@@ -28,6 +28,41 @@ Decisions (the project lead, 2026-11-30):
 - **case**: one point of the sweep, `<code>/<point>`, e.g. `surface3/grid4x4`.
 - **shard**: one piece of a case's sampling: `shots` shots drawn with one `seed`.
 - **result**: what one shard's run produced, uploaded by one person.
+- **variant**: a case run with one gate set and one decoder. Results are pooled and cross-checked
+  only within a variant.
+
+## Variants: the gate set and the decoder are the participant's choice, declared (2026-11-30)
+
+The project lead: "The user should be able to set up their own decoder/basis gate set in the
+simulation, but they need to fill in a form to specify the decoder/basis gate they use. They are
+not allowed to change the circuit and noise model."
+
+- **Fixed, always**: the case's logical circuit (the release's QASM), the machine, the speed, and
+  the noise model (`qccd-noise@3` on `qccd-physics@3`). Nobody uploads a circuit or a noise model.
+- **Gate set (`ms` or `rzz`)**: it changes the compiled programme, so the operator compiles every
+  case in **both** sets and each case has one fixed stim circuit (and one kit) per gate set:
+  `gate_sets: {"ms": {stim_sha256, kit}, "rzz": {stim_sha256, kit}}` in the manifest. A gate set a
+  family cannot compile to is absent for that case (and said why: `gate_sets_refused`). A
+  participant picks the gate set when claiming; the result's `stim_sha256` must be that gate
+  set's circuit.
+- **Decoder: any**, declared. `run.py --decoder pymatching|bposd|beam` runs the three the project
+  ships (beam: IonQ's beam search, `QCCD_BEAM_DECODER`), each with settings on the command line;
+  a participant may instead decode the kit's `circuit.stim` with their own decoder. Either way
+  the result declares the decoder: `{name, version, config, description, url}` — `name` and
+  `version` required; a decoder the project does not ship also needs `description` (what it is,
+  one or two sentences) and `url` (code or paper). The website's submit form asks for these and
+  fills them from `result.json` when `run.py` wrote it.
+- **Variant key** = `(gate_set, decoder name, decoder version, canonical JSON of decoder config)`.
+  Status (pooling, disagreement, finished) is per variant: a variant is finished when it reaches
+  the target with at least two people agreeing.
+- **The leaderboard**: a case's point on Goal 3 is its **reference variant**: `ms` with the case's
+  default decoder (the manifest's `decoder`), as before. Every other variant is listed with the
+  case (gate set, decoder, its own rate, status, contributors), and the Goal 3 page has a selector
+  to draw the points of one gate set and one decoder instead. Nothing is ranked across variants
+  without saying so.
+- **Claims** name the gate set (`{case, gate_set}`; default `ms`); the decoder is declared only
+  when the result is submitted. Seeds stay one sequence per case, so no two shards of a case, in
+  any variant, share a seed.
 
 ## The campaign manifest (`qccd.goal3_campaign.v1`)
 
@@ -81,7 +116,10 @@ as today (the published budget, a verdict).
   "campaign": "goal3-4ms@1", "case": "surface3/grid4x4",
   "stim_sha256": "<the sha256 of the circuit.stim it sampled>",
   "seed": 20261201000123, "shots": 100000, "errors": 9,
-  "decoder": {"name": "pymatching", "config": {}},
+  "gate_set": "ms",
+  "decoder": {"name": "pymatching", "version": "2.4.0", "config": {},
+              "description": "(required when the project does not ship this decoder)",
+              "url": "(required when the project does not ship this decoder)"},
   "versions": {"python": "3.14.0", "stim": "1.15.0", "numpy": "2.4.4", "pymatching": "2.4.0"},
   "seconds": 41.3, "platform": "Windows-11-AMD64"
 }
