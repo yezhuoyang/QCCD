@@ -2,6 +2,7 @@
 
     python goals/goal3/sweep.py --code surface5 [--family C2LR WISE ...] [--workers 3]
                                 [--list] [--max-points N] [--cool-us 300] [--speed 4] [--gate-set rzz]
+    python goals/goal3/sweep.py --code surface5 --prepare [--speed 4] [--family ...] [--work DIR]
 
 Each design point of each family (`families.py`) runs the code's experiment from its release
 (`boards.py`: the Z memory then the X memory on the same ions), minus the certificate chain:
@@ -31,6 +32,14 @@ A family compiled by the released qccdc is refused until a qccdc release carries
 and heats as the speed's square (`qccd.arch.speed`), where the main figure takes each family's own
 fixed time per rail.  Its rows go to `results/variants/speed<v>/` (`speed.py` runs each family's
 best point over a range of speeds).
+
+`--prepare` is the final run's compile (docs/goal3-tasks.md): steps 1-4 exactly as above, then the
+noisy stim circuit is written the way a reproduce zip writes it (`qccd.qec.reproduce.noisy_stim`,
+under qccd-noise@3) and checked noiseless, and nothing is sampled: the sampling is the campaign's
+shared tasks (`campaign.py`).  The speed is 4 m/s unless `--speed` says otherwise.  A point's row
+is `prepared` (with its circuit's SHA-256), or `refused`, `rules_failed`, `not_the_experiment` or
+`error`; rows go to `results/final/<code>.jsonl`, and each point's folder, `work_final/<code>/<point>/`,
+keeps the compile and `circuit.stim`, from which `campaign.py build` makes the point's kit.
 """
 
 from __future__ import annotations
@@ -51,6 +60,8 @@ sys.path.insert(0, str(HERE))
 
 TABLE = "helios"
 NOISE = "qccd-noise@3"
+#: the final run's shuttling speed, in m/s (docs/goal3-tasks.md): every family's straight rails
+FINAL_SPEED = 4.0
 PHYSICS = ROOT / "qccd" / "workspace" / "physics" / "qccd-physics@3.json"
 
 
@@ -121,10 +132,12 @@ def device_doc(point: dict, exp) -> dict:
         raise KeyError(point["generator"])
     if point.get("cool_us") is not None:
         prims = {**prims, "cool": {**prims["cool"], "us": point["cool_us"]}}
-    if point.get("speed_m_s") is not None:
-        from qccd.arch import speed
-        prims = speed.at_speed(prims, point["speed_m_s"])
     doc.update(primitives=prims, heating=heating, species=species, budget=phys["budget"])
+    if point.get("speed_m_s") is not None:
+        # a rail is this machine's own segment, at its drawn length (qccd.arch.speed.rail_um): half a
+        # pitch on a junction lattice, a whole one on a ring; a machine of mixed lengths is refused
+        from qccd.arch import speed
+        doc["primitives"] = speed.at_speed(prims, point["speed_m_s"], pitch=speed.rail_um(doc))
     doc["description"] = point.get("about", "")
     return doc
 
@@ -207,8 +220,11 @@ def conveyor_compile(exp, arch_p: Path, work: Path, gate_set: str | None = None)
     return final, cert
 
 
-def grade(code: str, point: dict, work_root: str) -> dict:
-    """One point: compile, rules, metrics, LER.  Never raises: a failure is a row."""
+def grade(code: str, point: dict, work_root: str, prepare: bool = False) -> dict:
+    """One point: compile, rules, metrics, LER.  Never raises: a failure is a row.
+
+    `prepare` stops before the LER: the noisy stim circuit is written to the point's folder
+    (`prepare_stim`) and the row is `prepared`."""
     from families import COMPILERS, RULES
     from qccd.compile.c2lr_router import Refused
     from qccd.qec import evaluate_memory
@@ -228,7 +244,16 @@ def grade(code: str, point: dict, work_root: str) -> dict:
         row["basis"] = exp.basis
         row["census"] = census(point, exp)
         arch_p = work / "device.arch.json"
-        arch_p.write_text(json.dumps(device_doc(point, exp), indent=1), encoding="utf-8")
+        from qccd.arch.speed import MixedRails, rail_um
+        try:
+            doc = device_doc(point, exp)
+        except MixedRails as exc:
+            return {**row, "status": "refused", "why": str(exc)[:400], "seconds": round(time.time() - t0, 1)}
+        if point.get("speed_m_s") is not None:
+            # the rail the speed priced: its length and the time the replay charges for it
+            row["rail_um"] = round(rail_um(doc), 6)
+            row["rail_us"] = round(float(doc["primitives"]["shuttle_segment"]["curve"][0]["us"]), 6)
+        arch_p.write_text(json.dumps(doc, indent=1), encoding="utf-8")
         row["ions"] = exp.n_data + exp.n_ancilla
         try:
             cooled, cert_p = compile_point(point, exp, arch_p, work)
@@ -268,6 +293,8 @@ def grade(code: str, point: dict, work_root: str) -> dict:
             # a program that breaks a rule is not a design: the figure never plots it, so its
             # LER is not sampled
             return {**row, "status": "rules_failed", "seconds": round(time.time() - t0, 1)}
+        if prepare:
+            return prepare_stim(row, rel, exp, cooled, arch_p, cert, work, t0)
         budget = dict((rel.manifest["qec"].get("ler")) or {})
         if point.get("ler_batch"):
             # the same seed and stop; only the batch is smaller, so a rate near 1 stops after one small batch
@@ -292,6 +319,28 @@ def grade(code: str, point: dict, work_root: str) -> dict:
     return row
 
 
+def prepare_stim(row: dict, rel, exp, cooled: Path, arch_p: Path, cert: dict, work: Path, t0: float) -> dict:
+    """The point's noisy stim circuit as its kit will carry it, checked noiseless, and the row
+    `prepared`: what `evaluate_memory` does before it samples, by the code a reproduce zip runs."""
+    import hashlib
+
+    from qccd.qec import noiseless_check
+    from qccd.qec.reproduce import noisy_stim
+    text, ex = noisy_stim(str(cooled), str(arch_p), rel.circuit_text(), rel.detectors(), NOISE, cert)
+    data = text.encode("utf-8")
+    (work / "circuit.stim").write_bytes(data)
+    chk = noiseless_check(ex.circuit)
+    row["ler_budget"] = dict(rel.manifest["qec"].get("ler") or {})
+    row["stim"] = {"sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data),
+                   "detectors": ex.stats.get("detectors"), "observables": ex.stats.get("observables"),
+                   "noise_digest": ex.evaluation.get("digest")}
+    row["budget"] = {k: round(float(v), 6) for k, v in ex.budget.items()}
+    if not chk.ok:
+        return {**row, "status": "not_the_experiment", "why": str(chk.to_json())[:400],
+                "seconds": round(time.time() - t0, 1)}
+    return {**row, "status": "prepared", "seconds": round(time.time() - t0, 1)}
+
+
 def main() -> int:
     from families import FAMILIES, points_for
     ap = argparse.ArgumentParser()
@@ -308,13 +357,21 @@ def main() -> int:
     ap.add_argument("--ler-batch", type=int, default=None,
                     help="sample in batches of this many shots, not the release's (a point past threshold "
                          "otherwise decodes a whole batch of failing shots, for hours under BP-OSD)")
+    ap.add_argument("--prepare", action="store_true",
+                    help="the final run's compile: rules, metrics and the noisy stim circuit, no sampling; rows to "
+                         f"results/final/ (speed {FINAL_SPEED:g} m/s unless --speed)")
     a = ap.parse_args()
+    if a.prepare:
+        if a.cool_us is not None or a.ler_batch or (a.gate_set and a.gate_set != "ms"):
+            ap.error("--prepare is the final run: no --cool-us, --gate-set rzz or --ler-batch")
+        if a.speed is None:
+            a.speed = FINAL_SPEED
     tag = f"cool{a.cool_us:g}us" if a.cool_us is not None else None
     if a.speed is not None:
         tag = (tag + "_" if tag else "") + f"speed{a.speed:g}"
     if a.gate_set and a.gate_set != "ms":
         tag = (tag + "_" if tag else "") + a.gate_set
-    a.work = a.work or str(HERE / (f"work_{tag}" if tag else "work"))
+    a.work = a.work or str(HERE / ("work_final" if a.prepare else f"work_{tag}" if tag else "work"))
     meta = json.loads((HERE / "codes" / f"{a.code}_z" / "meta.json").read_text(encoding="utf-8"))
     pts = []
     for fam in FAMILIES:
@@ -335,7 +392,7 @@ def main() -> int:
             print(f"{p['family']:9s} {p['name']:24s} {p['generator']}({p['params']})")
         print(f"{len(pts)} points")
         return 0
-    out = HERE / "results" / ("variants/" + tag if tag else "") / f"{a.code}.jsonl"
+    out = HERE / "results" / ("final" if a.prepare else "variants/" + tag if tag else "") / f"{a.code}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     done = set()
     if out.exists():
@@ -349,7 +406,7 @@ def main() -> int:
     # a process per point: a long programme's run takes gigabytes, and a worker that goes on to the next keeps them
     one_each = {"max_tasks_per_child": 1} if sys.version_info >= (3, 11) else {}
     with ProcessPoolExecutor(max_workers=a.workers, **one_each) as ex:
-        futs = {ex.submit(grade, a.code, p, a.work): p["name"] for p in todo}
+        futs = {ex.submit(grade, a.code, p, a.work, a.prepare): p["name"] for p in todo}
         for f in as_completed(futs):
             r = f.result()
             with out.open("a", encoding="utf-8") as fh:

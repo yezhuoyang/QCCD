@@ -3,6 +3,9 @@
 
     python run.py                 the published experiment: same seed, same budget, same decoder
     python run.py --shots 20000   a quick run with fewer shots (compared by its 95% interval)
+    python run.py --seed S --shots N --result result.json
+                                  one shard of a campaign (a kit's experiment.json names it): exactly
+                                  N shots drawn with seed S, decoded, written as a result to submit
 
 This script needs no part of the QCCD project.  It reads the two files beside it,
 
@@ -28,6 +31,11 @@ WHAT IS RUN (the same procedure as the project's `qccd/qec/decode.py::estimate_l
   a syndrome seen before is not decoded again, and the all-zero syndrome is never decoded.
 * The rate per round is 1 - (1 - LER)^(1/rounds); the interval is Wilson's 95% score interval.
 
+A SHARD (`--result`, a campaign's kit): the same sampler, error model and decoder, but exactly N
+shots in the batches experiment.json names, with no stop on the error count, and the result is
+`qccd.goal3_result.v1`: the campaign and case, the SHA-256 of the circuit.stim bytes it sampled,
+the seed, the shots, the errors, the decoder and its settings, the versions, the time, the platform.
+
 WHAT "REPRODUCED" MEANS.  stim documents a seeded sample as reproducible for one stim version
 on one machine architecture.  With the same versions on the same kind of machine the counts come
 out identical; on another machine or version they are another sample of the same distribution.
@@ -38,8 +46,10 @@ when the published rate lies inside the 95% interval of this run, or the two int
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
+import platform
 import sys
 import time
 from pathlib import Path
@@ -138,6 +148,73 @@ def versions() -> dict:
     return out
 
 
+def decoder(circuit, name: str, par: dict):
+    """`(error model, decode_batch, BP iterations)` for the decoder experiment.json names; the
+    decode is None when no error reaches a detector or an observable (the rate is exactly 0)."""
+    if circuit.num_observables == 0:
+        raise SystemExit("the circuit declares no observable: there is no logical error to count")
+    if name == "pymatching":
+        dem = circuit.detector_error_model(decompose_errors=True)
+    elif name == "bposd":
+        dem = circuit.detector_error_model(decompose_errors=False)
+    else:
+        raise SystemExit(f"experiment.json names a decoder this script does not know: {name!r}")
+    if dem.num_errors == 0:
+        return dem, None, None
+    if name == "pymatching":
+        import pymatching
+
+        return dem, pymatching.Matching.from_detector_error_model(dem).decode_batch, None
+    bp = BpOsd(dem, max_iter=par.get("bp_max_iter"), bp_method=par["bp_method"],
+               osd_method=par["osd_method"], osd_order=int(par["osd_order"]))
+    return dem, bp.decode_batch, bp.max_iter
+
+
+def shard(folder: Path = HERE, *, seed: int, shots: int, progress=None) -> dict:
+    """One shard of a campaign: exactly `shots` shots of `folder`'s circuit.stim drawn with `seed`
+    in experiment.json's batches, decoded as the published run decodes, and every logical error
+    counted (no stop on the error count).  The result is `qccd.goal3_result.v1`."""
+    import numpy as np
+    import stim
+
+    spec = json.loads((folder / "experiment.json").read_text(encoding="utf-8"))
+    if not spec.get("campaign") or not spec.get("case"):
+        raise SystemExit("this zip is not a campaign's kit: experiment.json names no campaign and case, so a "
+                         "result would have nothing to be submitted to")
+    if shots <= 0:
+        raise SystemExit(f"--shots must be positive, not {shots}")
+    raw = (folder / "circuit.stim").read_bytes()
+    circuit = stim.Circuit(raw.decode("utf-8"))
+    dec, samp = spec["decoder"], spec["sampling"]
+    name, par = dec["name"], dec.get("parameters") or {}
+    batch = int(samp["batch"])
+
+    t0 = time.time()
+    _dem, decode, max_iter = decoder(circuit, name, par)
+    errors = drawn = 0
+    if decode is not None:
+        sampler = circuit.compile_detector_sampler(seed=int(seed))
+        while drawn < shots:
+            k = min(batch, shots - drawn)
+            det, obs = sampler.sample(k, separate_observables=True)
+            errors += int(np.count_nonzero(np.any(decode(det) != obs, axis=1)))
+            drawn += k
+            if progress:
+                progress(errors, drawn, time.time() - t0)
+    config = {} if name == "pymatching" else {
+        "bp_method": par["bp_method"], "osd_method": par["osd_method"], "osd_order": int(par["osd_order"]),
+        "bp_max_iter": max_iter if max_iter is not None else par.get("bp_max_iter")}
+    have = versions()
+    used = ("pymatching",) if name == "pymatching" else ("ldpc", "scipy")
+    return {"schema": "qccd.goal3_result.v1", "campaign": spec["campaign"], "case": spec["case"],
+            "stim_sha256": hashlib.sha256(raw).hexdigest(), "seed": int(seed), "shots": int(shots),
+            "errors": int(errors), "decoder": {"name": name, "config": config},
+            "versions": {"python": platform.python_version(), "stim": have.get("stim"), "numpy": have.get("numpy"),
+                         **{k: have.get(k) for k in used}},
+            "seconds": round(time.time() - t0, 3),
+            "platform": f"{platform.system()}-{platform.release()}-{platform.machine()}"}
+
+
 def run(folder: Path = HERE, *, shots: int | None = None, seed: int | None = None,
         progress=None) -> dict:
     """Sample and decode `folder`'s circuit as its experiment.json says; the counts and rates.
@@ -162,30 +239,14 @@ def run(folder: Path = HERE, *, shots: int | None = None, seed: int | None = Non
         max_shots = min(max_shots, int(shots))
 
     t0 = time.time()
-    if circuit.num_observables == 0:
-        raise SystemExit("the circuit declares no observable: there is no logical error to count")
-    if name == "pymatching":
-        dem = circuit.detector_error_model(decompose_errors=True)
-    elif name == "bposd":
-        dem = circuit.detector_error_model(decompose_errors=False)
-    else:
-        raise SystemExit(f"experiment.json names a decoder this script does not know: {name!r}")
+    dem, decode, max_iter = decoder(circuit, name, par)
 
     n_shots = errors = 0
     stopped = "max_shots"
-    max_iter = None
-    if dem.num_errors == 0:
+    if decode is None:
         # no error mechanism reaches any detector or observable: the rate is exactly 0
         stopped = "exact"
     else:
-        if name == "pymatching":
-            import pymatching
-
-            decode = pymatching.Matching.from_detector_error_model(dem).decode_batch
-        else:
-            bp = BpOsd(dem, max_iter=par.get("bp_max_iter"), bp_method=par["bp_method"],
-                       osd_method=par["osd_method"], osd_order=int(par["osd_order"]))
-            decode, max_iter = bp.decode_batch, bp.max_iter
         sampler = circuit.compile_detector_sampler(seed=use_seed)
         while n_shots < max_shots:
             k = min(batch, max_shots - n_shots)
@@ -238,9 +299,26 @@ def main(argv=None) -> int:
     ap.add_argument("--seed", type=int, default=None,
                     help="another seed: an independent sample of the same experiment")
     ap.add_argument("--json", default=None, metavar="FILE", help="also write the result as JSON to FILE")
+    ap.add_argument("--result", default=None, metavar="FILE",
+                    help="a campaign's shard: draw exactly --shots shots with --seed (both required) and write "
+                         "the result to submit to FILE")
     ap.add_argument("--quiet", action="store_true", help="no progress lines")
     a = ap.parse_args(argv)
     _plain_console()
+
+    def progress(errors, shots, secs):
+        if not a.quiet:
+            print(f"  ... {errors} errors in {shots:,} shots ({secs:.0f} s)", file=sys.stderr, flush=True)
+
+    if a.result:
+        if a.seed is None or a.shots is None:
+            ap.error("--result needs the shard's --seed and --shots")
+        got = shard(HERE, seed=a.seed, shots=a.shots, progress=progress)
+        Path(a.result).write_text(json.dumps(got, indent=1) + "\n", encoding="utf-8")
+        print(f"{got['campaign']}  {got['case']}: {got['errors']} logical errors in {got['shots']:,} shots "
+              f"(seed {got['seed']}, {got['seconds']:.1f} s)")
+        print(f"result    {a.result}  (circuit.stim sha256 {got['stim_sha256'][:16]}...)")
+        return 0
 
     spec = json.loads((HERE / "experiment.json").read_text(encoding="utf-8"))
     pub = (spec.get("published") or {}).get("ler") or {}
@@ -255,10 +333,6 @@ def main(argv=None) -> int:
           f"batches of {int(samp['batch']):,}, seed {samp['seed']}"
           + (f"  (this run: at most {a.shots:,} shots)" if a.shots is not None else "")
           + (f"  (this run: seed {a.seed})" if a.seed is not None else ""))
-
-    def progress(errors, shots, secs):
-        if not a.quiet:
-            print(f"  ... {errors} errors in {shots:,} shots ({secs:.0f} s)", file=sys.stderr, flush=True)
 
     got = run(HERE, shots=a.shots, seed=a.seed, progress=progress)
     r = got["rounds"]
