@@ -136,6 +136,19 @@ class _Build:
             return
         self.settle()
         steps = 0
+        # Odd-even transposition, as WISE sorts (S7): every ion gets a target -- the layer's qubits
+        # their zones, every other ion the nearest zone nobody needs -- and a step swaps EVERY pair
+        # of its kind and parity that is out of order, all at once.  "Out of order" is a pair whose
+        # swap lowers the sum of the squared distances to the targets: on a line that is exactly
+        # odd-even transposition's test (the left ion's target lies right of the right ion's), and
+        # since every step lowers that sum, the steps can never go round in a circle.  The kind
+        # taken is the one that lowers it most per unit of time.  Where no pair of any kind is out
+        # of order before the layer's qubits are home, `_finish` takes them the rest of the way.
+        # (Until 2026-11-30 only the layer's qubits had targets, so a qubit that had to pass one
+        # already home stalled the sort and `_finish` moved one qubit a step: 5,435 of surface
+        # d=5's 5,880 swap steps on wise_h5_4x3 -- Ke's "the compiler might not make full use of
+        # parallel operations for WISE".)
+        target = self._targets(want)
         while not all(pos[i] == s for i, s in want.items()):
             steps += 1
             if steps > self.limit:
@@ -149,10 +162,10 @@ class _Build:
                     if x is None and y is None:
                         continue
                     g = 0
-                    if x in want:
-                        g += z.dist[e.u][want[x]] - z.dist[e.v][want[x]]
-                    if y in want:
-                        g += z.dist[e.v][want[y]] - z.dist[e.u][want[y]]
+                    for ion, here, there in ((x, e.u, e.v), (y, e.v, e.u)):
+                        if ion is not None:
+                            t = target[ion]
+                            g += z.dist[here][t] ** 2 - z.dist[there][t] ** 2
                     if g > 0:
                         active.append(e)
                         gain += g
@@ -163,6 +176,31 @@ class _Build:
                 self._finish(want)
                 return
             self.step(best[1], best[2])
+
+    def _targets(self, want: Mapping[str, str]) -> dict[str, str]:
+        """Every ion's zone at the end of the reconfiguration: the layer's qubits their own; an
+        ion standing in a zone no qubit of the layer needs stays; one that stands in the way goes
+        to the nearest zone left free (nearest first, then by name, so the programme is the same
+        every time)."""
+        z, pos = self.z, self.em.pos
+        target = dict(want)
+        taken = set(want.values())
+        moved = []
+        for ion in sorted(pos):
+            if ion in target:
+                continue
+            if pos[ion] not in taken:
+                target[ion] = pos[ion]
+                taken.add(pos[ion])
+            else:
+                moved.append(ion)
+        free = [s for s in z.sites if s not in taken]
+        cands = sorted((z.dist[pos[ion]][s], ion, s) for ion in moved for s in free)
+        for _, ion, s in cands:
+            if ion not in target and s not in taken:
+                target[ion] = s
+                taken.add(s)
+        return target
 
     def _finish(self, want: Mapping[str, str]) -> None:
         """What greedy steps leave: one qubit at a time goes all the way home, keeping its turn
@@ -183,7 +221,36 @@ class _Build:
                                   f"{sum(pos[i] != s for i, s in want.items())} qubit(s) still not home")
                 home = {want[i] for i in want if i != mover and pos[i] == want[i]}
                 nxt = self._next_hop(pos[mover], want[mover], home)
-                self.step(*self._edge(pos[mover], nxt))
+                kind, edges = self._edge(pos[mover], nxt)
+                self.step(kind, edges + self._alongside(kind, edges[0], want, mover))
+
+    def _alongside(self, kind: str, taken: Edge, want: Mapping[str, str], mover: str) -> list[Edge]:
+        """The other pairs of `kind` that can swap in the mover's step: every pair where a qubit
+        not yet home gets one zone nearer home and nothing else loses -- no qubit of the layer
+        moves away from home, none already home is disturbed.  The step is one kind and one
+        parity across the chip (W2), so whatever else of that kind helps rides along for free
+        (2026-11-30: the mover used to go alone, one pair a step, which is most of what made the
+        WISE animations look sequential)."""
+        z = self.z
+        out: list[Edge] = []
+        for e in z.edges[kind]:
+            if e is taken:
+                continue
+            x, y = self.at.get(e.u), self.at.get(e.v)
+            if x is None and y is None or mover in (x, y):
+                continue
+            ok, gain = True, 0
+            for ion, here, there in ((x, e.u, e.v), (y, e.v, e.u)):
+                if ion is None or ion not in want:
+                    continue
+                d = z.dist[there][want[ion]] - z.dist[here][want[ion]]
+                if d >= 0:
+                    ok = False
+                    break
+                gain -= d
+            if ok and gain > 0:
+                out.append(e)
+        return out
 
     def _next_hop(self, here: str, goal: str, home: set[str]) -> str:
         """The first hop of a shortest path that avoids `home`, or of a shortest path if none does."""
@@ -321,9 +388,11 @@ def compile_wise(qasm_text: str, arch: Architecture, *, name: str = "circuit", s
 
 
 def compile_with_router(qasm_text: str, arch_path, workdir, *, table: str = "helios",
-                        name: str = "circuit", gate_set: str = DEFAULT_GATE_SET) -> tuple[Path, Path]:
+                        name: str = "circuit", gate_set: str = DEFAULT_GATE_SET,
+                        pack: bool = True) -> tuple[Path, Path]:
     """`compile_with_qccdc`'s outputs from this router; returns (final programme, certificate).
-    `gate_set`: the native gate set ("ms", the default, or "rzz")."""
+    `gate_set`: the native gate set ("ms", the default, or "rzz").  `pack` runs broadcast packing
+    (`qccd.compile.broadcast_pack`, one angle a step: W10) on the certified programme."""
     from ..compile.cooling import CoolingPolicy, insert_cooling
     from ..cost.models import corrected_model
     t0 = time.time()
@@ -338,6 +407,11 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, table: str = "hel
     if ex.returncode:
         raise RouteError(f"export_arch failed: {(ex.stdout + ex.stderr)[-400:]}")
     prog, cert = compile_wise(qasm_text, arch, name=name, gate_set=gate_set)
+    if pack:
+        # as few laser steps as the rules allow: same operation, same position, one step
+        from .broadcast_pack import pack as pack_broadcasts
+        prog, cert, _ = pack_broadcasts(prog, cert, arch, same_angle=True,
+                                        model=corrected_model(table))
     prog.save(str(work / "prog.tsir.json"), indent=None)
     (work / "prog.qcert.json").write_text(json.dumps(cert), encoding="utf-8")
     # one broadcast cool before a batch over the budget, counted from the last cool (R7, the

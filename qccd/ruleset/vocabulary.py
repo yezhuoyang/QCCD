@@ -549,6 +549,22 @@ def _motion(ctx: Ctx, o):
     return _op(o, "motion").facts.get("motion")
 
 
+@term("axis(o)", "a name", "The axis transport operation o leaves its site along: \"horizontal\" "
+      "when its first rail runs more west-east than north-south, else \"vertical\"; none if it does "
+      "not move.  On a C2LR machine the horizontal legs and the vertical legs are driven apart "
+      "(C3), so it says which of the two broadcasts carries o.", "execution", kinds=("programme",),
+      programme="Read off the machine's drawing: the first two places of o's path.")
+def _axis(ctx: Ctx, o):
+    o = _op(o, "axis")
+    path = getattr(o, "path", None) or ()
+    if len(path) < 2:
+        return None
+    dev = ctx.hw.arch.device
+    a, b = dev.nodes[path[0].id].pos, dev.nodes[path[1].id].pos
+    dx, dy = abs(b[0] - a[0]), abs((b[1] if len(b) > 1 else 0.0) - (a[1] if len(a) > 1 else 0.0))
+    return "horizontal" if dx >= dy else "vertical"
+
+
 @term("same_broadcast(a, b)", "true or false", "Whether transport operations a and b are "
       "driven by one broadcast. Each layer of a machine built in layers has a broadcast of "
       "its own, so this is whether a and b move in a layer they share; an ion on a riser "

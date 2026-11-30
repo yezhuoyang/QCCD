@@ -88,7 +88,7 @@ assert R14 "A split takes the ion at the end of its chain, or pays to reorder"
   forall m:splits. at_chain_end(m) or swap_paid(m);
 
 assert R22 "A transport step is one waveform"
-  about "Under broadcast control every ion that moves in a step performs the exact same motion; a site may sit the step out, never do something else. On a machine built in layers each layer has a broadcast of its own, so the rule holds layer by layer: ions moving in different layers may do different things in one step. A swap-or-stay step on a C2LR machine is one shared waveform by construction -- each crystal's only choice is its direction bit -- so the different routes its crystals take are not judged here (C2, C4 are its rules); nor are a WISE swap step's two directions, one pair kind and parity across the machine (W2)."
+  about "Under broadcast control every ion that moves in a step performs the exact same motion; a site may sit the step out, never do something else. On a machine built in layers each layer has a broadcast of its own, so the rule holds layer by layer: ions moving in different layers may do different things in one step. A swap-or-stay step on a C2LR machine is one shared waveform by construction -- each crystal's only choice is its direction bit -- so the different routes its crystals take are not judged here: its horizontal legs and its vertical legs are two broadcasts, and C11 holds each of them to one motion (C2 and C4 are its other rules); nor are a WISE swap step's two directions, one pair kind and parity across the machine (W2)."
   source "collaborator review 2026-09; arXiv:2510.23519; arXiv:2305.12773"
   when control() != "direct":
   forall a, b:transport where simultaneous(a, b) and same_broadcast(a, b) and not exchange(a).
@@ -164,6 +164,13 @@ assert C9 "Every crystal is heated by every waveform"
   when c2lr_device() and models_heating():
   forall k:steps where c2lr_step(k). heats_every_crystal(k);
 
+assert C11 "Each axis moves as one"
+  about "A swap-or-stay step is broadcast: the horizontal legs share one set of waveforms and the vertical legs another (C3). So every crystal that leaves a horizontal leg in a step makes the same motion -- the same way along its leg, the same turn at its junction -- and so does every crystal that leaves a vertical leg. One diagonal for the whole chip in a step gives exactly this; a step whose crystals on one axis go two ways, as a checkerboard step's do, needs two waveforms on that axis."
+  source "arXiv:2403.00756; QCCD Transport Architectures deck, C2LR S4 and S5; the team's comment on Goal 3 (Ke, 2026-11-30)"
+  when c2lr_device():
+  forall a, b:transport where simultaneous(a, b) and exchange(a) and exchange(b) and axis(a) = axis(b).
+    motion(a) = motion(b);
+
 assert C10 "Control is shared signals plus one input and one switch per leg"
   about "A C2LR machine is driven by a fixed set of shared analog signals (27 in the paper), plus one digital input and one switch per leg: its document says so, and its drawing is the lattice of legs they drive."
   source "arXiv:2403.00756"
@@ -182,7 +189,7 @@ assert W1 "A zone holds one qubit, except for a gate"
   forall k:steps. pairs_only_to_gate_or_split(k);
 
 assert W2 "A swap step pairs zones by the chip's parity"
-  about "Every zone is odd or even, and zones of one parity class share their DACs. So a step's pairs are all of one parity: the same waveform plays on all of them. WISE needs this because two swap partners must play different waveforms. (S2)"
+  about "WISE sorts its ions by odd-even transposition. Along a row the gate zones alternate odd and even, and all odd zones share one set of DACs and all even zones another, so in a swap step every pair of neighbouring zones that swaps is of the same parity: either every (even, odd) pair -- zone 0 with 1, 2 with 3, ... -- or every (odd, even) pair -- 1 with 2, 3 with 4, ... -- across the whole chip, never a mix. The two zones of a pair play mirror waveforms, which is why a pair needs one odd and one even zone. Within the step each pair of that parity swaps its two ions or stays, by its own switch (S3), and all the pairs that swap do so at once. A swap across a junction zone, and one between two rows, are steps of their own kinds, each again one parity across the chip. (S2, S5, S7)"
   source "arXiv:2305.12773; QCCD Transport Architectures deck, WISE S2"
   when wise_device():
   forall k:steps where is_transport(k). one_parity(k);

@@ -178,10 +178,10 @@ def compile_point(point: dict, exp, arch_p: Path, work: Path) -> tuple[Path, Pat
     if point["generator"] == "conveyor":
         from qccd.compile import conveyor_router
         return conveyor_router.compile_with_router(exp.qasm, arch_p, work, n_data=exp.n_data, table=TABLE,
-                                                   positions=True, lazy_cooling=True, **gs)
+                                                   positions=True, lazy_cooling=True, pack=True, **gs)
     if point["generator"] == "grid":
         return c2lr_router.compile_with_router(exp.qasm, arch_p, work, table=TABLE, reads_together=True,
-                                               positions=True, lazy_cooling=True, **gs)
+                                               positions=True, lazy_cooling=True, pack=True, one_axis=True, **gs)
     if point["generator"] == "wise":
         return wise_router.compile_with_router(exp.qasm, arch_p, work, table=TABLE, **gs)
     return cyclone_router.compile_with_router(exp.qasm, arch_p, work, n_data=exp.n_data, table=TABLE, **gs)
@@ -212,10 +212,14 @@ def conveyor_compile(exp, arch_p: Path, work: Path, gate_set: str | None = None)
     # qccdc knows no chain order: a laser step it writes may reach two positions; R34 (F2) wants one
     prog, cert_doc, added = split_by_position(TSIR.load(str(tsir)), json.loads(Path(cert).read_text(encoding="utf-8")),
                                               arch)
+    # then as few laser steps as the rules allow: same operation, same position, one step
+    from qccd.compile.broadcast_pack import pack
+    prog, cert_doc, packed = pack(prog, cert_doc, arch, model=corrected_model(TABLE))
     prog.save(str(tsir), indent=None)
     Path(cert).write_text(json.dumps(cert_doc), encoding="utf-8")
     info = json.loads((work / "compile.json").read_text(encoding="utf-8"))
-    (work / "compile.json").write_text(json.dumps({**info, "position_split": added}, indent=1), encoding="utf-8")
+    (work / "compile.json").write_text(json.dumps({**info, "position_split": added, "packed": packed}, indent=1),
+                                       encoding="utf-8")
     cooled = insert_cooling(prog, arch, corrected_model(TABLE), policy=CoolingPolicy(lazy=True)).program
     cooled.meta.update(prog.meta)
     final = work / "prog.cooled.tsir.json"

@@ -6,8 +6,10 @@
 
 ruleset "c2lr-deck";
 title "C2LR swap-or-stay, as the deck writes it for Goal 3";
-about "The demonstrated C2LR rules (every junction runs the same single diagonal in a step), and a laser step reaches one chain position: where a leg holds two crystals, a pulse reaches the ones at the same position in every leg it plays in.";
+about "The demonstrated C2LR rules (every junction runs the same single diagonal in a step), every crystal of one axis moving the same way in a step (C11), and a laser step reaches one chain position: where a leg holds two crystals, a pulse reaches the ones at the same position in every leg it plays in.";
 
 include "c2lr-demonstrated";
 
-use R34;
+# C11 (Ke, 2026-11-30): every crystal of one axis makes the same motion in a step -- the broadcast
+# the deck's S4 and S5 describe, stated so that a step is checked against it
+use R34, C11;

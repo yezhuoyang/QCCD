@@ -264,9 +264,11 @@ def _run_step(em: Emitter, ops: Sequence[SourceOp], pl: Plan, t: int, ion: Mappi
 
 
 def compile_with_router(qasm_text: str, arch_path, workdir, *, n_data: int, table: str = "helios",
-                        name: str = "circuit", gate_set: str = DEFAULT_GATE_SET) -> tuple[Path, Path]:
+                        name: str = "circuit", gate_set: str = DEFAULT_GATE_SET,
+                        pack: bool = True) -> tuple[Path, Path]:
     """`compile_with_qccdc`'s outputs from this router; returns (final programme, certificate).
-    `gate_set`: the native gate set ("ms", the default, or "rzz").
+    `gate_set`: the native gate set ("ms", the default, or "rzz").  `pack` runs broadcast packing
+    (`qccd.compile.broadcast_pack`) on the certified programme.
     The cooling pass runs as for any machine: a rotation's splits heat the ancillas past the
     budget, so a step's gates follow a cooling (the team's feedback Q2)."""
     from ..compile.cooling import CoolingPolicy, insert_cooling
@@ -283,6 +285,10 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, n_data: int, tabl
     if ex.returncode:
         raise RouteError(f"export_arch failed: {(ex.stdout + ex.stderr)[-400:]}")
     prog, cert = compile_cyclone(qasm_text, arch, n_data, name=name, gate_set=gate_set)
+    if pack:
+        # as few laser steps as the rules allow: same operation, same position, one step
+        from .broadcast_pack import pack as pack_broadcasts
+        prog, cert, _ = pack_broadcasts(prog, cert, arch, model=corrected_model(table))
     prog.save(str(work / "prog.tsir.json"), indent=None)
     (work / "prog.qcert.json").write_text(json.dumps(cert), encoding="utf-8")
     # one broadcast cool before a batch over the budget, counted from the last cool (R7, the

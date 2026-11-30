@@ -714,7 +714,7 @@ def test_c2lr_packs_by_chain_position_only_when_asked(tmp_path):
         got[positions] = _judge(str(rs), prog, arch, cert).get("R34", 0)
     # the C2LR boards' packing (by kind) pulses a leg's two crystals together; Goal 3's does not
     assert got[False] > 0 and got[True] == 0
-    assert set(load_rules("c2lr-deck").ids) - set(load_rules("c2lr-demonstrated").ids) == {"R34"}
+    assert set(load_rules("c2lr-deck").ids) - set(load_rules("c2lr-demonstrated").ids) == {"R34", "C11"}
 
 
 def test_a_gate_swap_is_charged_on_the_ancilla_and_the_ion_it_changes_places_with(cyclone_prog, wise_prog):
@@ -738,3 +738,101 @@ def test_the_cost_table_reads_what_the_sweep_runs_on():
     assert n["r_2q"] == pytest.approx(5.39e-4) and n["leak_transport_per_s"] == pytest.approx(4.0e-4 / 55e-3)
     html = goal3_costs.section()
     assert html.count("<table") == 3 and goal3_costs.PENDING in html and "simulation assumption" in html
+
+
+# ------------------------------------------------------------------ the team's comments of 2026-11-30
+#
+# Ke: "Same operations on different ions at the same positions of the trapping sites should happen
+# at the same time" (broadcast packing), "the compiler might not make full use of parallel
+# operations for WISE" (the odd-even reconfiguration), and C2LR's transport broadcast (C11).
+
+
+@pytest.fixture(scope="module")
+def c2lr_prog(tmp_path_factory):
+    return _compile("C2LR", tmp_path_factory.mktemp("c2"))
+
+
+def test_no_run_of_laser_steps_could_be_packed_tighter(compiled):
+    """Every family's certified programme is already packed: a second packing finds nothing, and
+    so no two instructions of a run that the rules would let run together were left apart."""
+    from qccd.compile.broadcast_pack import pack
+    family, _exp, arch, _prog, cert, work = compiled
+    prog = TSIR.load(str(work / "prog.tsir.json"))
+    _p, _c, saved = pack(prog, cert, arch, same_angle=family == "WISE", model=corrected_model(TABLE))
+    assert saved == 0
+
+
+def test_packing_puts_the_same_pulse_on_a_control_and_its_target_in_one_step(wise_prog):
+    """The case Ke pointed at (wise_h5_3x2, steps 45-46): after the MS gate and the split, the
+    control's R(-pi/2, 0) and the target's R(-pi/2, 0) are one broadcast, and packing never makes a
+    programme longer."""
+    import boards
+    from qccd.compile.broadcast_pack import pack
+    _exp, arch, _prog, cert, work = wise_prog
+    plain, plain_cert = wise_router.compile_wise(boards.experiment("surface3").qasm, arch)
+    packed, packed_cert, saved = pack(plain, plain_cert, arch, same_angle=True, model=corrected_model(TABLE))
+    assert saved > 0 and len(packed.instructions) == len(plain.instructions) - saved
+    ms = _first(packed, lambda i: i.gate == "MS")
+    c, t = ms.pairs[0]
+    after = packed.instructions[packed.instructions.index(ms) + 1:]
+    both = [i for i in after if i.gate == "R" and c in i.ions and t in i.ions]
+    assert both, "the control's and the target's R(-pi/2, 0) should share one instruction"
+    assert set(_judge("wise", packed, arch, packed_cert)) <= {"R7"}       # uncooled: the cooling pass comes after
+
+
+def test_a_packed_instruction_keeps_r34_and_r12(compiled):
+    """What packing may not merge: two chain positions (R34), two gates in one trap (R12)."""
+    import families
+    family, _exp, arch, prog, cert, _work = compiled
+    fails = _judge(families.RULES[family], prog, arch, cert)
+    assert "R34" not in fails and "R12" not in fails
+
+
+def test_a_c2lr_gate_step_moves_every_crystal_the_same_way(c2lr_prog):
+    """C2LR's broadcast, made visible: a gate's crystal enters its partner's leg from its
+    horizontal leg, so every crystal an enter or exit step moves makes one and the same motion."""
+    _exp, arch, prog, cert, _work = c2lr_prog
+    exe = programme_execution(prog, arch, corrected_model(TABLE), check_metrics=False)
+    motions: dict[int, set] = {}
+    for o in exe.ops:
+        if o.kind == "move" and o.step is not None:
+            motions.setdefault(o.step, set()).add(o.facts.get("motion"))
+    gate_steps = [k for k in motions if (exe.steps[k]["instruction"].meta or {}).get("kind") in ("enter", "exit")]
+    assert gate_steps
+    assert all(len(motions[k]) == 1 for k in gate_steps)
+    assert "C11" not in _judge("c2lr-deck", prog, arch, cert)
+
+
+def test_c11_catches_a_step_whose_crystals_on_one_axis_go_two_ways():
+    """C11: the horizontal legs share one set of waveforms, so a step in which two horizontal
+    crystals turn different ways -- here a checkerboard step, two diagonals at once -- breaks it,
+    though R22 (which leaves swap-or-stay steps to the C rules) holds."""
+    from qccd.arch.c2lr import Variation, geometry
+    import boards
+    import sweep
+    point = {"family": "C2LR", "name": "c2lr5x4", "generator": "grid", "params": {"a": 5, "b": 4}, "species": "Yb-Ba"}
+    doc = copy.deepcopy(sweep.device_doc(point, boards.experiment("surface3")))
+    doc["control"]["c2lr"]["checkerboard"] = ["P1", "P2"]
+    arch = Architecture.from_json(doc)
+    geo = geometry(arch)
+    a = b = None
+    for j in geo.junctions:
+        if geo.colour is None or geo.colour.get(j) != 0:
+            continue
+        arm = geo.arm[j]
+        if a is None and "W" in arm and "S" in arm:
+            a = (arm["W"], arm["S"])
+        elif b is None and a and "E" in arm and "N" in arm and not {arm["E"], arm["N"]} & set(a):
+            b = (arm["E"], arm["N"])
+    assert a and b
+    prog = TSIR(name="c11", arch_spec="c11")
+    prog.instructions = [
+        Instruction.from_json({"type": "init", "id": 0, "placement": {"x": a[0], "y": b[0]}, "quanta": {"x": 0, "y": 0}}),
+        Instruction.from_json({"type": "simd", "id": 1, "class": "swap_or_stay", "mode": "inter",
+                               "template": {"kind": "swap_or_stay", "checkerboard": {"parity": 0, "pairing": "P1"},
+                                            "toward": ["x", "y"]}})]
+    rs = load_rules("c2lr-deck")
+    exe = programme_execution(prog, arch, corrected_model(TABLE), rule_config=legacy_config(rs) or None,
+                              check_metrics=False)
+    got = {x.id: x.verdict for x in check(rs, exe).results}
+    assert got["C11"] == FAILS and got["R22"] != FAILS

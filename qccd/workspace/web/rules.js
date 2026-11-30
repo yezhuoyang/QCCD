@@ -26,7 +26,7 @@
       id: 'rules-c2lr',
       title: 'Swap-or-stay lattices (C2LR)',
       blurb: 'What a C2LR step may do: one direction bit per leg, one shared waveform, crystals ending at leg centres, and the control it takes. They judge only a C2LR machine.',
-      rules: ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10']
+      rules: ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11']
     },
     {
       id: 'rules-wise',

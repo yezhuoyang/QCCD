@@ -641,10 +641,11 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, n_data: int,
                         wait: float | None = None,
                         data_at: Mapping[int, int] | None = None,
                         positions: bool = False, lazy_cooling: bool = False,
-                        gate_set: str = DEFAULT_GATE_SET) -> tuple[Path, Path]:
+                        gate_set: str = DEFAULT_GATE_SET, pack: bool = False) -> tuple[Path, Path]:
     """`compile_with_qccdc`'s outputs from this router; returns (final programme, certificate).
     `lazy_cooling` counts a gate's heat from the last cool the pass put in, as Goal 3's families do.
-    `gate_set`: the native gate set ("ms", the default, or "rzz")."""
+    `gate_set`: the native gate set ("ms", the default, or "rzz").  `pack` runs broadcast packing
+    (`qccd.compile.broadcast_pack`) on the certified programme, as Goal 3 does."""
     from ..compile.cooling import CoolingPolicy, insert_cooling
     from ..cost.models import corrected_model
     t0 = time.time()
@@ -661,6 +662,10 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, n_data: int,
     prog, cert = compile_conveyor(qasm_text, arch, n_data, name=name, per_layer=per_layer,
                                   align=align, wait=wait, data_at=data_at, positions=positions,
                                   gate_set=gate_set)
+    if pack:
+        # as few laser steps as the rules allow: same operation, same position, one step
+        from .broadcast_pack import pack as pack_broadcasts
+        prog, cert, _ = pack_broadcasts(prog, cert, arch, model=corrected_model(table))
     prog.save(str(work / "prog.tsir.json"), indent=None)
     (work / "prog.qcert.json").write_text(json.dumps(cert), encoding="utf-8")
     cooled = (insert_cooling(prog, arch, corrected_model(table), policy=CoolingPolicy(lazy=True)) if lazy_cooling

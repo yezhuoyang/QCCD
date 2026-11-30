@@ -353,9 +353,11 @@ def compile_helios(qasm_text: str, arch: Architecture, *, name: str = "circuit",
 
 
 def compile_with_router(qasm_text: str, arch_path, workdir, *, table: str = "helios",
-                        name: str = "circuit", gate_set: str = DEFAULT_GATE_SET) -> tuple[Path, Path]:
+                        name: str = "circuit", gate_set: str = DEFAULT_GATE_SET,
+                        pack: bool = True) -> tuple[Path, Path]:
     """Write, cool, replay, and check a certified Helios compilation.  `gate_set`: the native gate
-    set ("ms", the default, or "rzz")."""
+    set ("ms", the default, or "rzz").  `pack` runs broadcast packing
+    (`qccd.compile.broadcast_pack`) on the certified programme."""
     from .cooling import CoolingPolicy, insert_cooling
     t0 = time.time()
     work = Path(workdir)
@@ -369,6 +371,10 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, table: str = "hel
     if ex.returncode:
         raise RouteError(f"export_arch failed: {(ex.stdout + ex.stderr)[-400:]}")
     prog, cert = compile_helios(qasm_text, arch, name=name, gate_set=gate_set)
+    if pack:
+        # as few laser steps as the rules allow: same operation, same position, one step
+        from .broadcast_pack import pack as pack_broadcasts
+        prog, cert, _ = pack_broadcasts(prog, cert, arch, model=corrected_model(table))
     prog.save(str(work / "prog.tsir.json"), indent=None)
     (work / "prog.qcert.json").write_text(json.dumps(cert), encoding="utf-8")
     model = corrected_model(table)
