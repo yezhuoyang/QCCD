@@ -62,19 +62,23 @@ window.QCCD_G3C = (function(){
   function decLabel(d, settings){ d = d || {};
     var s = decName(d) + (d.version ? ' ' + d.version : ''), c = d.config && Object.keys(d.config).length ? canon(d.config) : '';
     return settings !== false && c ? s + ' ' + c : s; }
-  function vkey(gs, d){ d = d || {}; return [gs || 'ms', d.name || '', d.version || '', canon(d.config || {})].join('|'); }
-  // a case's variants (docs/goal3-tasks.md, Variants): the reference first, then the others the server
-  // lists under the case's pool; each {id, gate_set, decoder, reference, key, st}
+  // a case's variants (docs/goal3-tasks.md, Variants), as the server lists them under the case: every
+  // gate set and decoder that has results, the reference variants first (MS with the case's own decoder
+  // and settings, any version), each {vid, key, gate_set, decoder, reference, st, zip}.  A variant's vid
+  // is the hash of its key alone, so one variant has one vid on every case.  With no result yet, the
+  // case's reference stands for itself (no vid, no zip).
   function variants(c){
     var p = c.pool || {}, out = [], ref = null;
     (p.variants || []).forEach(function(v){
-      var x = {id: v.id || null, gate_set: v.gate_set || 'ms', decoder: v.decoder || {}, reference: !!v.reference, st: statusOf(v, c)};
-      x.key = vkey(x.gate_set, x.decoder);
+      var x = {vid: v.vid, key: v.vid, gate_set: v.gate_set, decoder: v.decoder || {}, reference: !!v.reference,
+               st: statusOf(v, c), zip: v.zip || null};
       if (x.reference && !ref) ref = x; else out.push(x);
     });
-    if (!ref) { ref = {id: null, gate_set: 'ms', decoder: c.decoder || {}, reference: true, st: status(c)}; ref.key = vkey('ms', ref.decoder); }
+    if (!ref) ref = {vid: null, key: 'ref', gate_set: 'ms', decoder: c.decoder || {}, reference: true, st: status(c), zip: null};
     return [ref].concat(out);
   }
+  // the server's own paths (/v1/...) as this site serves them (/official/v1/...)
+  function served(api, path){ return path ? api.replace(/\/v1$/, '') + path : null; }
   // GET /v1/campaigns lists the newest first; the latest created_at wins in any case
   function newest(d){
     var best = null;
@@ -111,7 +115,7 @@ window.QCCD_G3C = (function(){
     });
   }
   return {num: num, wilson: wilson, perRound: perRound, status: status, statusOf: statusOf, variants: variants,
-          canon: canon, vkey: vkey, shipped: shipped, decName: decName, decLabel: decLabel,
+          canon: canon, served: served, shipped: shipped, decName: decName, decLabel: decLabel,
           newest: newest, getJSON: getJSON, errText: errText, load: load};
 })();
 """
@@ -628,7 +632,7 @@ SCRIPT = r"""
       var links = H('small', 'links');
       if (d.url) { var a = H('a', null, 'link'); a.href = d.url; a.target = '_blank'; a.rel = 'noopener nofollow'; links.appendChild(a); }
       var s = d.source || {};
-      if (s.kind === 'file' && s.sha256) { var b = H('a', null, 'source'); b.href = API + '/decoder-sources/' + s.sha256; b.target = '_blank'; b.rel = 'noopener';
+      if (s.url) { var b = H('a', null, 'source'); b.href = C.served(API, s.url); b.target = '_blank'; b.rel = 'noopener';
         if (links.firstChild) links.appendChild(document.createTextNode(' · ')); links.appendChild(b); }
       else if (s.kind === 'pip') { if (links.firstChild) links.appendChild(document.createTextNode(' · ')); links.appendChild(document.createTextNode('pip ' + s.requirement)); }
       td.appendChild(links);
@@ -679,8 +683,7 @@ SCRIPT = r"""
   }
 
   // ---------------------------------------------------------------- a case's variants: its gate sets and decoders
-  function variantZip(id, v){ return v.id ? API + '/campaigns/' + encodeURIComponent(CID) + '/cases/' + enc(id) + '/variants/' + encodeURIComponent(v.id) + '.zip'
-                                          : kitHref((gsOf(CASES[id], v.gate_set) || {}).kit); }
+  function variantZip(id, v){ return v.zip ? C.served(API, v.zip) : kitHref((gsOf(CASES[id], v.gate_set) || {}).kit); }
   function variantsRow(k, vs){
     var tr = H('tr', 'variants'), td = H('td'); td.colSpan = 6; tr.appendChild(td); tr.setAttribute('data-variants', k.id);
     var t = H('table', 'g3t-vars'), hd = H('tr');
@@ -688,11 +691,18 @@ SCRIPT = r"""
     t.appendChild(hd);
     vs.forEach(function(v){
       var r = H('tr'), c1 = H('td'), s = v.st, d = v.decoder || {};
-      r.setAttribute('data-variant', v.key);
+      r.setAttribute('data-variant', v.vid || 'ref');
       c1.appendChild(H('b', null, gsName(v.gate_set) + ' · ' + C.decLabel(d, false)));
       if (v.reference) c1.appendChild(H('span', 'g3t-ref', 'reference'));
       if (d.config && Object.keys(d.config).length) c1.appendChild(H('small', null, C.canon(d.config)));
       if (!C.shipped(d.name) && d.description) c1.appendChild(H('small', null, d.description));
+      if (!C.shipped(d.name) && (d.url || (d.source || {}).url)) {
+        var ln = H('small', 'links');
+        if (d.url) { var la = H('a', null, 'link'); la.href = d.url; la.target = '_blank'; la.rel = 'noopener nofollow'; ln.appendChild(la); }
+        if ((d.source || {}).url) { var lb = H('a', null, 'source'); lb.href = C.served(API, d.source.url); lb.target = '_blank'; lb.rel = 'noopener';
+          if (ln.firstChild) ln.appendChild(document.createTextNode(' · ')); ln.appendChild(lb); }
+        c1.appendChild(ln);
+      }
       r.appendChild(c1);
       r.appendChild(rateTd(s.pr, s.lo, s.hi, 'no result yet'));
       var c3 = H('td'); c3.appendChild(chip(s.state)); r.appendChild(c3);

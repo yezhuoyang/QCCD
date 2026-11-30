@@ -344,7 +344,7 @@ SCRIPT = r"""
   var WORD = {finished: 'Finished', unfinished: 'Unfinished', disputed: 'Disputed'};
   function camp(){ return !!CAMP && !ARCH; }
   // which variant the charts draw (docs/goal3-tasks.md, Variants): 'ref', each case's reference
-  // (MS with the case's own decoder), or one variant key (gate set, decoder, version, settings)
+  // (MS with the case's own decoder), or one variant's vid (the same on every case)
   var VSEL = 'ref';
   function gsOf(k, g){ if (k.gate_sets) return k.gate_sets[g] || null; return g === 'ms' ? {stim_sha256: k.stim_sha256, kit: k.kit} : null; }
   function variantOf(k){ var vs = C.variants(k);
@@ -356,8 +356,7 @@ SCRIPT = r"""
       var s = v.st, sz = (c.sizes || {})[k.point], g = gsOf(k, v.gate_set) || gsOf(k, 'ms');
       out.push({f: k.family || 'Other', n: k.point || k.id, s: sz != null ? sz : (k.ions || 0), t: k.T_round_ms,
                 l: s.pr, lo: s.lo, hi: s.hi, e: s.shots ? s.errors : null, sh: s.shots, u: 'tasks/#' + k.id,
-                z: v.id ? API + '/campaigns/' + encodeURIComponent(CAMP.id) + '/cases/' + k.id.split('/').map(encodeURIComponent).join('/') +
-                          '/variants/' + encodeURIComponent(v.id) + '.zip' : g.kit.url,
+                z: v.zip ? C.served(API, v.zip) : g.kit.url,
                 zn: '', ref: true, cs: s, gs: v.gate_set, dec: C.decLabel(v.decoder, false), custom: !C.shipped(v.decoder.name),
                 decset: v.decoder.config && Object.keys(v.decoder.config).length ? C.canon(v.decoder.config) : '',
                 vref: v.reference});

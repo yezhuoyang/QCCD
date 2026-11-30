@@ -139,7 +139,6 @@ def _serve(app) -> tuple:
 class World:
     def __init__(self, pages):
         self.pages, self.signed, self.api_up, self.has_campaign = pages, True, True, True
-        self.augment = False
         self.posts: list = []
 
 
@@ -163,24 +162,17 @@ def _handler(world: World):
             return self.rfile.read(n) if n else b""
 
         def _official(self, method, raw=None):
-            """nginx's /official/ -> the official service (the one with the campaign, or one without);
-            with world.augment, the variants the contract adds and the server does not report yet"""
+            """nginx's /official/ -> the official service (the one with the campaign, or one without)"""
             if not world.api_up:
                 return self._send(502, "<html>Bad Gateway</html>", "text/html")
-            rest = unquote(urlparse(self.path).path)[len("/official/v1"):]
-            if world.augment and method == "POST" and rest == f"/campaigns/{CID}/results":
-                return self._send(200, _mock_record(json.loads(raw or b"{}")))
             to = (world.official if world.has_campaign else world.empty) + self.path[len("/official"):]
             req = urllib.request.Request(to, data=raw if method == "POST" else None, method=method,
                                          headers={"Content-Type": "application/json", "Accept": "application/json"})
             try:
                 with urllib.request.urlopen(req, timeout=30) as r:
-                    status, data, ctype = r.status, r.read(), r.headers.get("Content-Type", "application/json")
+                    return self._send(r.status, r.read(), r.headers.get("Content-Type", "application/json"))
             except urllib.error.HTTPError as e:
                 return self._send(e.code, e.read(), e.headers.get("Content-Type", "application/json"))
-            if world.augment and status == 200:
-                data = json.dumps(_augment(rest, json.loads(data), json.loads(raw or b"{}") if method == "POST" else None))
-            return self._send(status, data, ctype)
 
         def do_GET(self):
             path = urlparse(self.path).path
@@ -217,59 +209,33 @@ def _handler(world: World):
     return H
 
 
-# ------------------------------------------------------------------ variants, as the contract has them (mocked)
-# docs/goal3-tasks.md "Variants" and "Any decoder, reproducible by anyone": the server does not report
-# them yet, so the stand-in adds them to the real service's answers, in the shape this page reads:
-# each case's pool gains `variants` [{id, gate_set, decoder, reference, status, shots, errors, rate,
-# contributors, accepted, target}], a claim names its gate set, and a submission carries its result.
+# ------------------------------------------------------------------ variants, made with the real service
+# docs/goal3-tasks.md "Variants" and "Any decoder, reproducible by anyone": a gate set chosen when
+# claiming, any decoder declared with the result (a custom one with its source), pooled per variant.
 
 TN_SOURCE = "def make(dem):\n    raise NotImplementedError\n"
 TN = {"name": "tensornet", "version": "0.3", "config": {"bond": 16},
       "description": "A tensor-network maximum-likelihood decoder for small codes.", "url": "https://example.org/tensornet",
       "source": {"kind": "file", "filename": "tensornet.py", "entry": "tensornet:make",
-                 "sha256": __import__("hashlib").sha256(TN_SOURCE.encode()).hexdigest()}}
+                 "sha256": __import__("hashlib").sha256(TN_SOURCE.encode()).hexdigest(), "text": TN_SOURCE}}
 BPOSD = {"name": "bposd", "version": "0.2.1", "config": {"bp_method": "product_sum", "osd_method": "osd_cs", "osd_order": 7}}
 
 
-def _variant(vid, case, gate_set, decoder, status, errors, shots, who):
-    from qccd.official.campaigns import _interval
-    spec = SPEC[case]
-    return {"id": vid, "gate_set": gate_set, "decoder": decoder, "reference": False, "status": status, "shots": shots,
-            "errors": errors, "rate": _interval(errors, shots, spec["rounds"]), "contributors": who, "accepted": len(who),
-            "target": spec["target"]}
-
-
-EXTRA = {"surface3/grid4x4": [_variant("v3k9", "surface3/grid4x4", "rzz", BPOSD, "unfinished", 15, 30000, ["Grace Hopper"]),
-                              _variant("v7tn", "surface3/grid4x4", "ms", TN, "finished", 230, 500000,
-                                       ["Alan Turing", "Grace Hopper"])],
-         "surface3/cyclone2_n9": [_variant("v2pm", "surface3/cyclone2_n9", "rzz", SPEC["surface3/cyclone2_n9"]["decoder"],
-                                           "unfinished", 180, 10000, ["Ada Lovelace"])]}
-EXTRA_RESULTS = {"surface3/grid4x4": [{"id": "tr_tn", "campaign": CID, "case": "surface3/grid4x4", "status": "accepted",
-                                       "reasons": [], "by": "Alan Turing", "seed": BASE + 40, "shots": 100000, "errors": 47,
-                                       "created_at": time.time() - 3600, "agreement": "agrees",
-                                       "result": {"gate_set": "ms", "decoder": TN}}]}
-
-
-def _augment(rest, body, posted):
-    if rest == f"/campaigns/{CID}":
-        for c in body["cases"]:
-            d = {k: v for k, v in SPEC[c["id"]]["decoder"].items() if k != "label"}
-            ref = {"id": "v0" + c["id"].split("/")[1][:4], "gate_set": "ms", "decoder": d, "reference": True,
-                   **{k: c[k] for k in ("status", "shots", "errors", "rate", "contributors", "accepted", "target")}}
-            c["variants"] = [ref] + EXTRA.get(c["id"], [])
-    elif rest.startswith(f"/campaigns/{CID}/cases/"):
-        body["results"] = body["results"] + EXTRA_RESULTS.get(body["case"]["id"], [])
-    elif rest == f"/campaigns/{CID}/claim" and (posted or {}).get("gate_set") == "rzz":
-        g = SPEC[body["case"]]["gate_sets"]["rzz"]
-        body.update(gate_set="rzz", stim_sha256=g["stim_sha256"], kit=g["kit"])
-    return body
-
-
-def _mock_record(body):
-    r = body.get("result") or {}
-    return {"id": "tr_new", "campaign": CID, "case": r.get("case"), "status": "accepted", "reasons": [], "by": "Ada Lovelace",
-            "seed": r.get("seed"), "shots": r.get("shots"), "errors": r.get("errors"), "created_at": time.time(),
-            "agreement": "untested", "result": r}
+def _seed_variants(svc) -> dict:
+    """grid4x4 in RZZ with BP-OSD (one person), and in MS with a decoder of Alan's own, finished by two
+    people; cyclone2_n9 in RZZ with PyMatching.  Returns each variant's vid."""
+    def run(who, case, gate_set, decoder, errors):
+        c = svc.claim_task(CID, PEOPLE[who], case, gate_set=gate_set)
+        g = SPEC[case]["gate_sets"][gate_set]
+        rec = svc.submit_result(CID, PEOPLE[who], _result(case, c["seed"], c["shots"], errors, gate_set=gate_set,
+                                                          stim_sha256=g["stim_sha256"], decoder=decoder))
+        assert rec["status"] == "accepted", rec
+        return rec["variant"]
+    vids = {"bposd": run("grace", "surface3/grid4x4", "rzz", BPOSD, 45),
+            "tn": run("alan", "surface3/grid4x4", "ms", TN, 115)}
+    assert run("grace", "surface3/grid4x4", "ms", TN, 120) == vids["tn"]
+    vids["rzz_pm"] = run("ada", "surface3/cyclone2_n9", "rzz", {**SPEC["surface3/cyclone2_n9"]["decoder"], "config": {}}, 180)
+    return vids
 
 
 @pytest.fixture
@@ -312,7 +278,7 @@ def _shots(tmp_path) -> Path:
 
 
 def _val(out, i):
-    assert i < len(out["steps"]), ("the run stopped early", json.dumps(out)[-4000:])
+    assert i < len(out["steps"]), ("the run stopped early", out["steps"][-1], out.get("logs"))
     st = out["steps"][i]
     assert "error" not in st and st.get("ok", True), json.dumps(out)[:4000]
     return json.loads(st["value"]) if isinstance(st.get("value"), str) and st["value"][:1] in "[{" else st.get("value")
@@ -432,7 +398,7 @@ def test_the_tasks_page_lists_claims_and_submits(world, tmp_path):
     assert sum("Accepted, disagrees" in r for r in rec) == 1 and any("Alan Turing" in r and "disagrees" in r for r in rec)
     assert sum("agrees with the rest" in r for r in rec) == 4 and all(str(BASE)[:8] in r for r in rec[1:])
     p2 = _val(out, 8)
-    assert "Rejected" in p2 and "its stim_sha256 is not the case's: it sampled another circuit" in p2
+    assert "Rejected" in p2 and "its stim_sha256 is not the case's ms circuit: it sampled another circuit" in p2
     assert "Submissions (2, 1 accepted)" in p2 and "not judged yet" in p2
     assert _val(out, 9) == [], "controls on the Tasks page that agents cannot recognise"
     wrong = _val(out, 12)
@@ -565,55 +531,62 @@ def _set(sel, value, event="input"):
 
 @needs_chrome
 def test_variants_gate_sets_and_the_submit_form(world, tmp_path):
-    """Variants (mocked per the contract on top of the real service): a case lists its gate sets and
-    decoders, the reference marked, each with Download and reproduce; claiming asks the gate set (RZZ
-    disabled, with why, where a case has none); the Submit form takes a result run with RZZ and a decoder
+    """Variants on the real service: a case lists its gate sets and decoders, the reference marked, each
+    with Download and reproduce; claiming asks the gate set (RZZ disabled, with why, where a case has
+    none; a finished case still takes a claim); the Submit form takes a result run with RZZ and a decoder
     of one's own, asks what it is, a link and its source (a .py read and hashed in the browser), refuses a
-    gate set that is not the file's, and sends the result with all of it written in."""
+    gate set that is not the file's, and sends the result with all of it written in -- and the service
+    accepts it as its own variant."""
     import hashlib
-    world.augment = True
+    vids = _seed_variants(world.svc)
     shots = _shots(tmp_path)
     case = "surface3/grid4x4"
     rzz = SPEC[case]["gate_sets"]["rzz"]
+    # the claim the page makes is the case's next shard
+    seed = BASE + world.svc.case_record(CID, case)["shards_issued"]
     src = "import numpy as np\n\n\ndef make(dem):\n    return lambda dets: np.zeros((len(dets), 1), dtype=bool)\n"
-    mine = _result(case, BASE + 50, 100000, 52, gate_set="rzz", stim_sha256=rzz["stim_sha256"],
+    mine = _result(case, seed, 100000, 52, gate_set="rzz", stim_sha256=rzz["stim_sha256"],
                    decoder={"name": "mydec", "version": "0.1", "config": {"depth": 3}})
     give = ("(function(id, text, name){ var inp = document.getElementById(id), dt = new DataTransfer();"
             " dt.items.add(new File([text], name)); inp.files = dt.files; inp.dispatchEvent(new Event('change')); return 1; })")
+    q = f"[data-submit=\\\"{case}\\\"]"            # the case's submit box, in a JS string
     box = f"[data-submit=\"{case}\"]"
-    probs = ("JSON.stringify({probs: [].map.call(document.querySelectorAll('" + box.replace('"', '\\"') + " ul.g3t-probs li'), function(l){ return l.textContent; }),"
-             " send: !document.querySelector('" + box.replace('"', '\\"') + " button[data-hint=\"goal3tasks:send\"]').disabled})")
+    probs = ("JSON.stringify({probs: [].map.call(document.querySelectorAll('" + q + " ul.g3t-probs li'), function(l){ return l.textContent; }),"
+             " send: !document.querySelector('" + q + " button[data-hint=\\\"goal3tasks:send\\\"]').disabled})")
+    row = "tr[data-case=\\\"" + case + "\\\"]"
     steps = [
         {"wait": "document.querySelectorAll('#g3t-table tr[data-variants]').length === 3 && !!document.getElementById('g3t-next')",
          "timeout": 30000, "stopOnFail": True},                                                                   # 0
         {"eval": "JSON.stringify([].map.call(document.querySelectorAll('tr[data-variants=\"surface3/grid4x4\"] table tr'), function(tr){"
-                 " return {text: tr.innerText.replace(/\\s+/g, ' ').trim(), zip: (tr.querySelector('a.g3-dl') || {}).href || null,"
-                 " ref: !!tr.querySelector('.g3t-ref')}; }))"},                                                  # 1
+                 " var s = tr.querySelector('a[href*=\"decoder-sources\"]');"
+                 " return {vid: tr.getAttribute('data-variant'), text: tr.innerText.replace(/\\s+/g, ' ').trim(),"
+                 " zip: (tr.querySelector('a.g3-dl') || {}).href || null, ref: !!tr.querySelector('.g3t-ref'), source: s ? s.getAttribute('href') : null}; }))"},  # 1
         # claiming asks the gate set; a case with no RZZ compile says why
         {"eval": "JSON.stringify([].map.call(document.querySelectorAll('tr[data-case=\"surface3/c2lr4x4\"] select[data-hint=\"goal3tasks:gateset\"] option'),"
                  " function(o){ return [o.value, o.disabled, o.textContent]; }))"},                              # 2
-        {"eval": _set("tr[data-case=\"surface3/cyclone2_n9\"] select[data-hint=\"goal3tasks:gateset\"]", "rzz", "change")},  # 3
-        {"eval": "document.querySelector('tr[data-case=\"surface3/cyclone2_n9\"] button[data-hint=\"goal3tasks:claim\"]').click(); 1"},  # 4
+        # a finished case takes a claim: the decoder is not known until the result is in
+        {"eval": _set(f"tr[data-case=\"{case}\"] select[data-hint=\"goal3tasks:gateset\"]", "rzz", "change")},   # 3
+        {"eval": "document.querySelector('" + row + " button[data-hint=\\\"goal3tasks:claim\\\"]').click(); 1"},   # 4
         {"wait": "!!document.querySelector('#g3t-claims .g3t-box')", "timeout": 10000, "stopOnFail": True},     # 5
         {"eval": "JSON.stringify({text: document.querySelector('#g3t-claims .g3t-box').innerText,"
                  " kit: document.querySelector('#g3t-claims .g3t-box a[download]').getAttribute('href')})"},     # 6
         # Submit: the form takes the file, run with RZZ and a decoder of one's own
-        {"eval": "document.querySelector('tr[data-case=\"surface3/grid4x4\"] button[data-hint=\"goal3tasks:submit\"]').click(); 1"},  # 7
+        {"eval": "document.querySelector('" + row + " button[data-hint=\\\"goal3tasks:submit\\\"]').click(); 1"},  # 7
         {"wait": "!!document.getElementById('g3t-file-surface3-grid4x4')", "timeout": 5000, "stopOnFail": True},  # 8
         {"eval": give + "('g3t-file-surface3-grid4x4', " + json.dumps(json.dumps(mine)) + ", 'result.json')"},     # 9
-        {"wait": "!!document.querySelector('" + box.replace('"', '\\"') + " form.g3t-form')", "timeout": 5000, "stopOnFail": True},  # 10
-        {"eval": "JSON.stringify({gs: document.querySelector('" + box.replace('"', '\\"') + " select[data-hint=\"goal3tasks:f-gateset\"]').value,"
-                 " dec: document.querySelector('" + box.replace('"', '\\"') + " select[data-hint=\"goal3tasks:f-decoder\"]').value,"
-                 " name: document.querySelector('" + box.replace('"', '\\"') + " [data-hint=\"goal3tasks:f-name\"]').value,"
-                 " ver: document.querySelector('" + box.replace('"', '\\"') + " [data-hint=\"goal3tasks:f-version\"]').value,"
-                 " fixed: document.querySelector('" + box.replace('"', '\\"') + " .g3t-fixed').textContent})"},  # 11
+        {"wait": "!!document.querySelector('" + q + " form.g3t-form')", "timeout": 5000, "stopOnFail": True},    # 10
+        {"eval": "JSON.stringify({gs: document.querySelector('" + q + " select[data-hint=\\\"goal3tasks:f-gateset\\\"]').value,"
+                 " dec: document.querySelector('" + q + " select[data-hint=\\\"goal3tasks:f-decoder\\\"]').value,"
+                 " name: document.querySelector('" + q + " [data-hint=\\\"goal3tasks:f-name\\\"]').value,"
+                 " ver: document.querySelector('" + q + " [data-hint=\\\"goal3tasks:f-version\\\"]').value,"
+                 " fixed: document.querySelector('" + q + " .g3t-fixed').textContent})"},                      # 11
         {"eval": probs},                                                                                          # 12
         {"eval": _set(box + " [data-hint=\"goal3tasks:f-desc\"]", "A depth-limited search over the error model; ours.")},  # 13
         {"eval": _set(box + " [data-hint=\"goal3tasks:f-url\"]", "https://example.org/mydec")},                   # 14
-        {"eval": "document.querySelector('" + box.replace('"', '\\"') + " input[data-hint=\"goal3tasks:f-srckind\"][value=file]').click(); 1"},  # 15
+        {"eval": "document.querySelector('" + q + " input[data-hint=\\\"goal3tasks:f-srckind\\\"][value=file]').click(); 1"},  # 15
         {"wait": "!!document.getElementById('g3t-src-surface3-grid4x4')", "timeout": 5000, "stopOnFail": True},  # 16
         {"eval": give + "('g3t-src-surface3-grid4x4', " + json.dumps(src) + ", 'mydec.py')"},                     # 17
-        {"wait": "/SHA-256/.test(document.querySelector('" + box.replace('"', '\\"') + "').innerText)", "timeout": 5000, "stopOnFail": True},  # 18
+        {"wait": "/SHA-256/.test(document.querySelector('" + q + "').innerText)", "timeout": 5000, "stopOnFail": True},  # 18
         {"eval": probs},                                                                                          # 19
         # a gate set that is not the file's is refused, with why
         {"eval": _set(box + " select[data-hint=\"goal3tasks:f-gateset\"]", "ms", "change")},                     # 20
@@ -622,31 +595,35 @@ def test_variants_gate_sets_and_the_submit_form(world, tmp_path):
         {"eval": "JSON.stringify([JSON.parse(DECLARED_), [].filter.call(document.querySelectorAll('#g3t .tw'), function(w){"
                  " return w.scrollWidth > w.clientWidth + 1; }).map(function(w){ return [w.parentNode.className, w.scrollWidth, w.clientWidth]; })])"
                  .replace("DECLARED_", DECLARED)},                                                               # 23
-        {"eval": "var b = document.querySelector('" + box.replace('"', '\\"') + "'); window.scrollTo(0, 0); 1"},   # 24
-        {"sleep": 400},
-        {"shot": str(shots / "tasks_variants.png"), "full": True},                                                # 25
         # the case's submissions: who, gate set, decoder (a custom one with its description, link and source)
-        {"wait": "document.querySelectorAll('tr[data-panel=\"surface3/grid4x4\"] .g3t-list table tr').length === 7", "timeout": 10000},  # 26
+        {"wait": "document.querySelectorAll('tr[data-panel=\"surface3/grid4x4\"] .g3t-list table tr').length === 9", "timeout": 10000},  # 24
+        {"eval": "window.scrollTo(0, 0); 1"},                                                                    # 25
+        {"sleep": 400},                                                                                           # 26
+        {"shot": str(shots / "tasks_variants.png"), "full": True},                                                # 27
         {"eval": "JSON.stringify([].map.call(document.querySelectorAll('tr[data-panel=\"surface3/grid4x4\"] .g3t-list table tr'), function(tr){"
                  " var s = tr.querySelector('a[href*=\"decoder-sources\"]'); return {text: tr.innerText.replace(/\\s+/g, ' ').trim(),"
-                 " source: s ? s.getAttribute('href') : null}; }))"},                                           # 27
-        {"eval": "document.querySelector('" + box.replace('"', '\\"') + " button[data-hint=\"goal3tasks:send\"]').click(); 1"},  # 28
-        {"wait": "/Stored, and accepted/.test(document.querySelector('" + box.replace('"', '\\"') + "').innerText)", "timeout": 10000},  # 29
+                 " source: s ? s.getAttribute('href') : null}; }))"},                                           # 28
+        {"eval": "document.querySelector('" + q + " button[data-hint=\\\"goal3tasks:send\\\"]').click(); 1"},     # 29
+        {"wait": "/Stored, and accepted/.test(document.querySelector('" + q + "').innerText)", "timeout": 10000},  # 30
+        {"wait": "document.querySelectorAll('tr[data-variants=\"surface3/grid4x4\"] table tr').length === 5", "timeout": 10000},  # 31
     ]
     out = _drive(tmp_path, {"a": world.base + "/board/goal3/tasks/#surface3"}, steps)
     vs = _val(out, 1)
     assert len(vs) == 4, vs                                       # a head and three variants: the reference first
-    assert vs[1]["ref"] and vs[1]["text"].startswith("MS · PyMatching 2.4.0reference") and "Finished" in vs[1]["text"], vs[1]
-    assert vs[2]["text"].startswith("RZZ · BP-OSD 0.2.1") and '"osd_order":7' in vs[2]["text"] and "Grace Hopper" in vs[2]["text"]
-    assert vs[3]["text"].startswith("MS · tensornet 0.3") and "tensor-network" in vs[3]["text"]
-    assert "contains code written by Alan Turing, Grace Hopper; read it before running" in vs[3]["text"], vs[3]
-    assert vs[2]["zip"].endswith(f"/official/v1/campaigns/{CID.replace('@', '%40')}/cases/surface3/grid4x4/variants/v3k9.zip"), vs[2]
+    ref, tn, bp = vs[1], next(v for v in vs if v["vid"] == vids["tn"]), next(v for v in vs if v["vid"] == vids["bposd"])
+    assert ref["ref"] and ref["text"].startswith("MS · PyMatching 2.4.0reference") and "Finished" in ref["text"], ref
+    assert bp["text"].startswith("RZZ · BP-OSD 0.2.1") and '"osd_order":7' in bp["text"] and "Grace Hopper" in bp["text"], bp
+    assert tn["text"].startswith("MS · tensornet 0.3") and "tensor-network" in tn["text"] and "Finished" in tn["text"], tn
+    assert "contains code written by Alan Turing, Grace Hopper; read it before running" in tn["text"], tn
+    assert tn["source"] == f"/official/v1/decoder-sources/{TN['source']['sha256']}", tn
+    assert bp["zip"].endswith(f"/official/v1/campaigns/{CID}/cases/surface3/grid4x4/variants/{vids['bposd']}.zip"), bp
     assert all("Download and reproduce" in v["text"] for v in vs[1:])
     opts = _val(out, 2)
     assert opts[0][:2] == ["ms", False] and opts[1][:2] == ["rzz", True], opts
     assert "not for this case: C2LR's swap-or-stay compiler has no RZZ form yet" in opts[1][2], opts
     claim = _val(out, 6)
-    assert "gate set RZZ (R, VZ, RZZ)" in claim["text"] and claim["kit"] == "../kits/rzz/surface3/cyclone2_n9.zip", claim
+    assert f"Claimed: {case}, gate set RZZ (R, VZ, RZZ)" in claim["text"] and claim["kit"] == "../kits/rzz/surface3/grid4x4.zip", claim
+    assert f"--seed {seed} --shots 100000" in claim["text"], claim
     for d in ("--decoder pymatching", "--decoder bposd", "--decoder beam", "--decoder-module FILE.py:FACTORY"):
         assert d in claim["text"], (d, claim["text"])
     f = _val(out, 11)
@@ -655,21 +632,20 @@ def test_variants_gate_sets_and_the_submit_form(world, tmp_path):
     p1 = _val(out, 12)
     assert not p1["send"] and "say what your decoder is, in a sentence or two" in p1["probs"] \
         and "give its source: a published package, or a file" in p1["probs"], p1
-    p2 = _val(out, 19)
-    assert p2 == {"probs": [], "send": True}, p2
+    assert _val(out, 19) == {"probs": [], "send": True}
     p3 = _val(out, 21)
     assert not p3["send"] and "the file says gate set RZZ, the form MS" in p3["probs"], p3
     undeclared, wide = _val(out, 23)
     assert undeclared == [], "controls on the Tasks page that agents cannot recognise"
     assert wide == [], ("a table on the Tasks page scrolls sideways", wide)
     subs = _val(out, 28)
-    tn = [r for r in subs if "tensornet" in r["text"]]
-    assert tn and "Alan Turing" in tn[0]["text"] and "MS" in tn[0]["text"] and "link" in tn[0]["text"], subs
-    assert tn[0]["source"] == f"/official/v1/decoder-sources/{TN['source']['sha256']}", tn
-    assert out["steps"][30]["ok"], out["steps"][30]
+    mine_tn = [r for r in subs if "tensornet" in r["text"]]
+    assert len(mine_tn) == 2 and "Alan Turing" in mine_tn[-1]["text"] and "link" in mine_tn[0]["text"], subs
+    assert mine_tn[0]["source"] == f"/official/v1/decoder-sources/{TN['source']['sha256']}", mine_tn
+    assert out["steps"][30]["ok"] and out["steps"][31]["ok"], out["steps"][30:]
     # what went over the wire: the claim named its gate set; the result carries what the form says it ran
     posts = [p for p in world.posts if p[0].startswith("/official/")]
-    assert posts[0][1]["gate_set"] == "rzz" and posts[0][1]["case"] == "surface3/cyclone2_n9"
+    assert posts[0][1]["gate_set"] == "rzz" and posts[0][1]["case"] == case
     sent = posts[-1][1]["result"]
     assert sent["gate_set"] == "rzz" and sent["stim_sha256"] == rzz["stim_sha256"]
     assert sent["decoder"] == {"name": "mydec", "version": "0.1", "config": {"depth": 3},
@@ -677,15 +653,17 @@ def test_variants_gate_sets_and_the_submit_form(world, tmp_path):
                                "url": "https://example.org/mydec",
                                "source": {"kind": "file", "filename": "mydec.py", "entry": "mydec:make",
                                           "sha256": hashlib.sha256(src.encode()).hexdigest(), "text": src}}, sent["decoder"]
-    assert {k: sent[k] for k in ("case", "seed", "shots", "errors")} == {k: mine[k] for k in ("case", "seed", "shots", "errors")}
+    # and the service took it as a variant of its own: RZZ with mydec, credited to the person signed in
+    v = [x for x in world.svc.case_record(CID, case)["variants"] if x["decoder"]["name"] == "mydec"]
+    assert len(v) == 1 and v[0]["gate_set"] == "rzz" and v[0]["contributors"] == ["Ada Lovelace"], v
 
 
 @needs_chrome
 def test_goal3_shows_one_variant_at_a_time(world, tmp_path):
-    world.augment = True
+    vids = _seed_variants(world.svc)
     marks = ("JSON.stringify((function(){ var svg = document.querySelectorAll('#g3-panels svg')[1];"
              " return {n: svg.querySelectorAll('g.pt').length,"
-             " opts: [].map.call(document.querySelectorAll('#g3-variant option'), function(o){ return [o.value.split('|')[0], o.textContent]; }),"
+             " opts: [].map.call(document.querySelectorAll('#g3-variant option'), function(o){ return [o.value, o.textContent]; }),"
              " gs: [].map.call(document.querySelectorAll('#g3-zips tr'), function(tr){ return tr.innerText.replace(/\\s+/g, ' '); }),"
              " zips: [].map.call(document.querySelectorAll('#g3-zips a.g3-dl'), function(a){ return a.textContent + ' ' + a.getAttribute('href'); }),"
              " camp: document.getElementById('g3-camp-text').textContent,"
@@ -697,8 +675,7 @@ def test_goal3_shows_one_variant_at_a_time(world, tmp_path):
         {"wait": "!document.getElementById('g3-variant-l').hidden && document.querySelectorAll('#g3-panels svg').length === 2",
          "timeout": 30000, "stopOnFail": True},                                                                   # 0
         {"eval": marks},                                                                                          # 1
-        {"eval": "var s = document.getElementById('g3-variant'); s.value = [].filter.call(s.options, function(o){"
-                 " return /BP-OSD/.test(o.textContent); })[0].value; s.dispatchEvent(new Event('change')); 1"},  # 2
+        {"eval": _set("#g3-variant", vids["bposd"], "change")},                                                   # 2
         {"eval": marks},                                                                                          # 3
         {"eval": tip},                                                                                            # 4
         {"eval": DECLARED},                                                                                       # 5
@@ -708,13 +685,14 @@ def test_goal3_shows_one_variant_at_a_time(world, tmp_path):
     assert ref["n"] == 3 and ref["opts"][0] == ["ref", "MS · PyMatching (reference)"], ref
     assert {o[1] for o in ref["opts"][1:]} == {'RZZ · BP-OSD 0.2.1 {"bp_method":"product_sum","osd_method":"osd_cs","osd_order":7}',
                                                'MS · tensornet 0.3 {"bond":16}', "RZZ · PyMatching 2.4.0"}, ref["opts"]
+    assert {o[0] for o in ref["opts"][1:]} == set(vids.values()), ref["opts"]
     assert "each case’s reference variant" in ref["camp"] and ref["wide"] == 0, ref
     assert any("grid4x4" in r and "MS (R, VZ, MS) · PyMatching 2.4.0" in r for r in ref["gs"]), ref["gs"]
     one = _val(out, 3)
     # one variant: only the case that ran it, named by its gate set and decoder, with its own zip
     assert one["n"] == 1 and "the variant RZZ · BP-OSD 0.2.1" in one["camp"] and one["wide"] == 0, one
     assert any("grid4x4" in r and "RZZ (R, VZ, RZZ) · BP-OSD 0.2.1" in r and "Grace Hopper" in r for r in one["gs"]), one["gs"]
-    assert one["zips"] == [f"Download and reproduce /official/v1/campaigns/{CID.replace('@', '%40')}/cases/surface3/grid4x4/variants/v3k9.zip"], one
+    assert one["zips"] == [f"Download and reproduce /official/v1/campaigns/{CID}/cases/surface3/grid4x4/variants/{vids['bposd']}.zip"], one
     t = _val(out, 4)
     assert "Gate set RZZ (R, VZ, RZZ) · decoder BP-OSD 0.2.1" in t and "Contributors: Grace Hopper" in t, t
     assert _val(out, 5) == []
