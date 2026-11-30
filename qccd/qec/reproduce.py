@@ -606,7 +606,8 @@ def _readme(point: Point, r: dict) -> str:
     noisy = r.get("experiment") is not None             # a stim circuit and run.py, sampled or not
     kit = r.get("campaign")
     commit = b["commit"] or "main"
-    pip_qccd = f'pip install "qccd @ git+{REPO_URL}@{commit}"'
+    # with run.py's requirements, so that this step works on its own in a fresh environment
+    pip_qccd = f'pip install -r requirements.txt "qccd @ git+{REPO_URL}@{commit}"'
     L: list[str] = [f"# Download and reproduce: {point.board_title}", "",
                     f"**{point.title}**", "",
                     "This folder holds one data point of the QCCD leaderboard"
