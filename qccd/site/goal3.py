@@ -321,6 +321,8 @@ CSS = """
 .g3 .g3-st.finished{background:#e9f6ee;color:#17693a;border-color:#bfe0cb}
 .g3 .g3-st.unfinished{background:#eef1f6;color:#3a465c;border-color:#d3dae6}
 .g3 .g3-st.disputed{background:#fff3e0;color:#8a4b00;border-color:#f0cf9c}
+.g3 td.st small{display:block;color:var(--ink2);font-size:12px;margin-top:4px;min-width:90px}
+.g3 td small.iv{display:block;color:var(--ink2);font-size:12px}
 .g3-key>span[hidden]{display:none}
 .g3-key>span>span{margin-right:14px}
 """
@@ -339,11 +341,10 @@ SCRIPT = r"""
   function camp(){ return !!CAMP && !ARCH; }
   function campPts(c){
     return (CAMP.by[c.code] || []).map(function(k){
-      var s = C.status(k), kit = k.kit && (k.kit.url || k.kit), sz = (c.sizes || {})[k.point];
+      var s = C.status(k), sz = (c.sizes || {})[k.point];
       return {f: k.family || 'Other', n: k.point || k.id, s: sz != null ? sz : (k.ions || 0), t: k.T_round_ms,
               l: s.pr, lo: s.lo, hi: s.hi, e: s.shots ? s.errors : null, sh: s.shots, u: 'tasks/#' + k.id,
-              z: typeof kit === 'string' ? kit : null, zn: '', ref: true, cs: s,
-              gs: k.gate_set || (CAMP.model || {}).gate_set || 'ms'}; });
+              z: k.kit.url, zn: '', ref: true, cs: s, gs: (CAMP.model || {}).gate_set || 'ms'}; });
   }
   // every point's native gate set, in qccd.ir.gate_sets.labels()' words: "MS (R, VZ, MS)"
   var GATE_SETS = __GATE_SETS__;
@@ -368,6 +369,11 @@ SCRIPT = r"""
   // a campaign point's status, not by colour alone: a word, and its mark's shape
   function statusChip(p){ var s = H('span', 'g3-st ' + p.cs.state, (p.cs.state === 'finished' ? '✓ ' : p.cs.state === 'disputed' ? '! ' : '◔ ') + WORD[p.cs.state]);
     return s; }
+  // one cell: the status, and under it the people whose results it pools
+  function statusCell(p){ var td = H('td', 'st');
+    if (p && p.cs) { td.appendChild(statusChip(p)); td.appendChild(H('small', null, p.cs.who.length ? p.cs.who.join(', ') : 'nobody yet')); }
+    else if (p && p.by) td.appendChild(H('small', null, 'submitted by ' + p.by));
+    return td; }
 
   function panel(host, c, key, title){
     var ps = pts(c), fams = famsOf(c, ps), W = 560, Hh = 330, L = 58, R = 12, T = 12, B = 64;
@@ -421,7 +427,7 @@ SCRIPT = r"""
       mine.forEach(function(p, j){
         var x = xc(i) + (n > 1 ? -span / 2 + span * j / (n - 1) : 0), yy = y(p[key]), on = p === best, col = on ? ACC : GREY;
         var to = href(p), g = E('g', {'class': 'pt' + (to ? ' go' : ''), tabindex: to ? 0 : -1});
-        if (to) { g.setAttribute('role', 'link'); g.setAttribute('aria-label', p.n + ', ' + p.f + (p.cs ? ', ' + WORD[p.cs.state] + ': open its record' : ': open its page')); }
+        if (to) { g.setAttribute('role', 'link'); g.setAttribute('aria-label', p.n + ', ' + p.f + (p.cs ? ', ' + WORD[p.cs.state] + ': submit or see its submissions on the Tasks page' : ': open its page')); }
         if (key === 'l' && p.hi > 0) g.appendChild(E('line', {x1: x, x2: x, y1: y(p.lo > 0 ? p.lo : p.l), y2: y(p.hi),
           stroke: col, 'stroke-width': on ? 2 : 1.5, 'stroke-linecap': 'round', opacity: on ? 1 : .7}));
         var r = on ? 6 : 4.5, open_ = p.cs && p.cs.state !== 'finished';
@@ -474,7 +480,7 @@ SCRIPT = r"""
     }
     if (p.e != null && c.decoder) tip.appendChild(H('div', 'm', 'Decoded by ' + c.decoder));
     tip.appendChild(H('div', 'm', 'Gate set ' + gsLabel(p.gs)));
-    if (p.cs) tip.appendChild(H('div', 'm', 'Click to open its record on the Tasks page: every result, and a shard to claim.'));
+    if (p.cs) tip.appendChild(H('div', 'm', 'Click to open it on the Tasks page: submit a result for it, see its submissions, or claim a shard.'));
     else if (href(p)) tip.appendChild(H('div', 'm', 'Click to open its page: the ions moving, the program against the circuit, the rules and the noise.' +
       (p.z ? ' Its page, and the table below the charts, have its Download and reproduce button.' : '')));
     tip.style.display = 'block'; move(ev);
@@ -487,25 +493,21 @@ SCRIPT = r"""
   function table(host, c){
     var ps = pts(c), fams = famsOf(c, ps), tw = H('div', 'tw'), t = H('table');
     var hd = H('tr'), cm = camp();
-    ['family', 'gate set', 'fastest', 'ms / round', 'lowest LER', 'LER / round (95%)'].concat(cm ? ['status', 'contributors'] : [])
+    ['family', 'gate set', 'fastest', 'ms / round', 'lowest LER', 'LER / round (95%)'].concat(cm ? ['status, contributors'] : [])
       .forEach(function(s){ hd.appendChild(H('th', null, s)); });
     t.appendChild(hd);
     fams.forEach(function(f){
       var mine = ps.filter(function(p){ return p.f === f; }), rated = mine.filter(function(p){ return p.l > 0; }), tr = H('tr');
       tr.appendChild(H('td', null, f));
-      if (!mine.length) { ['', 'none ran', '', '', ''].concat(cm ? ['', ''] : []).forEach(function(s){ tr.appendChild(H('td', null, s)); }); t.appendChild(tr); return; }
+      if (!mine.length) { ['', 'none ran', '', '', ''].concat(cm ? [''] : []).forEach(function(s){ tr.appendChild(H('td', null, s)); }); t.appendChild(tr); return; }
       var ft = mine.reduce(function(a, b){ return b.t < a.t ? b : a; }),
           fl = rated.length ? rated.reduce(function(a, b){ return b.l < a.l ? b : a; }) : null;
       tr.appendChild(H('td', null, gsLabel(ft.gs) + (fl && fl.gs !== ft.gs ? ' · ' + gsLabel(fl.gs) : '')));
       tr.appendChild(namedDl(ft)); tr.appendChild(H('td', 'n', ms(ft.t)));
-      if (fl) { tr.appendChild(namedDl(fl)); tr.appendChild(H('td', 'n', sci(fl.l) + '  (' + sci(fl.lo) + ' to ' + sci(fl.hi) + ')')); }
+      if (fl) { tr.appendChild(namedDl(fl)); tr.appendChild(rateCell(fl)); }
       else { tr.appendChild(H('td', null, 'not sampled yet')); tr.appendChild(H('td')); }
-      if (cm) {
-        // the status and the people behind the lowest rate (the fastest, where nothing is sampled yet)
-        var q = fl || ft, td = H('td');
-        if (q.cs) td.appendChild(statusChip(q)); tr.appendChild(td);
-        tr.appendChild(H('td', null, q.cs ? (q.cs.who.join(', ') || 'nobody yet') : (q.by ? 'submitted by ' + q.by : '')));
-      }
+      // the status and the people behind the lowest rate (the fastest, where nothing is sampled yet)
+      if (cm) tr.appendChild(statusCell(fl || ft));
       t.appendChild(tr);
     });
     tw.appendChild(t); host.appendChild(tw);
@@ -515,16 +517,21 @@ SCRIPT = r"""
   // hardware program, the noisy stim circuit and the scripts that sample and decode it again
   function zipLink(p){
     var a = H('a', 'g3-dl'); a.href = p.z; a.setAttribute('download', p.zn || '');
-    a.title = 'A zip of ' + p.n + ': the circuit (QASM), the machine, the hardware program, the noisy stim circuit and the Python scripts that run it';
+    a.title = (p.cs ? 'The campaign’s kit of ' : 'A zip of ') + p.n + ': the circuit (QASM), the machine, the hardware program, the noisy stim circuit and the Python scripts that run it';
     var ic = E('svg', {width: 12, height: 12, viewBox: '0 0 12 12', 'aria-hidden': 'true'});
     ic.appendChild(E('path', {d: 'M6 1v7M2.5 5L6 8.5 9.5 5M1.5 11h9', fill: 'none', stroke: '#fff', 'stroke-width': 1.6,
       'stroke-linecap': 'round', 'stroke-linejoin': 'round'}));
-    a.appendChild(ic); a.appendChild(document.createTextNode('Download and reproduce')); return a; }
+    a.appendChild(ic); a.appendChild(document.createTextNode(p.cs ? 'Download kit' : 'Download and reproduce')); return a; }
+  // a rate and its interval: on one line for the archive, on two for a campaign (whose tables carry
+  // one more column and must still fit the sheet)
+  function rateCell(p){ var td = H('td', 'n');
+    if (!p.cs) { td.textContent = sci(p.l) + '  (' + sci(p.lo) + ' to ' + sci(p.hi) + ')'; return td; }
+    td.appendChild(document.createTextNode(sci(p.l))); td.appendChild(H('small', 'iv', sci(p.lo) + ' to ' + sci(p.hi))); return td; }
   // a point's name with its button under it
   function namedDl(p){ var td = named(p); if (p.z) { td.appendChild(H('br')); var a = zipLink(p); a.style.marginTop = '5px'; td.appendChild(a); } return td; }
   function zips(host, c){
     var ps = pts(c).filter(function(p){ return p.ref; }), fams = famsOf(c, ps), tw = H('div', 'tw'), t = H('table'), hd = H('tr'), cm = camp();
-    ['family', 'size', 'gate set', 'ms / round', 'LER / round (95%)', 'sample'].concat(cm ? ['status', 'contributors'] : []).concat([''])
+    ['family', 'size', 'gate set', 'ms / round', 'LER / round (95%)', 'sample'].concat(cm ? ['status, contributors'] : []).concat([''])
       .forEach(function(s){ hd.appendChild(H('th', null, s)); });
     t.appendChild(hd);
     var have = 0, all = 0;
@@ -532,10 +539,11 @@ SCRIPT = r"""
       var tr = H('tr'), td = H('td'); all++;
       tr.appendChild(H('td', null, f)); tr.appendChild(named(p)); tr.appendChild(H('td', null, gsLabel(p.gs)));
       tr.appendChild(H('td', 'n', bad ? '' : ms(p.t)));
-      tr.appendChild(H('td', 'n', bad ? 'broke a rule' : p.l > 0 ? sci(p.l) + '  (' + sci(p.lo) + ' to ' + sci(p.hi) + ')' : 'not sampled yet'));
-      tr.appendChild(H('td', 'n', bad || p.e == null ? '' : p.e + ' in ' + Number(p.sh).toLocaleString()));
-      if (cm) { var sc = H('td'); if (p.cs) sc.appendChild(statusChip(p)); tr.appendChild(sc);
-        tr.appendChild(H('td', null, p.cs ? (p.cs.who.join(', ') || 'nobody yet') : '')); }
+      tr.appendChild(bad ? H('td', 'n', 'broke a rule') : p.l > 0 ? rateCell(p) : H('td', 'n', 'not sampled yet'));
+      var smp = H('td', 'n', bad || p.e == null ? '' : (p.cs ? p.e + ' errors' : p.e + ' in ' + Number(p.sh).toLocaleString()));
+      if (p.cs && p.e != null) smp.appendChild(H('small', 'iv', 'in ' + Number(p.sh).toLocaleString() + ' shots'));
+      tr.appendChild(smp);
+      if (cm) tr.appendChild(statusCell(p));
       if (p.z) { td.appendChild(zipLink(p)); have++; } else td.textContent = 'not built yet';
       td.className = 'dl'; tr.appendChild(td); t.appendChild(tr);
     }
