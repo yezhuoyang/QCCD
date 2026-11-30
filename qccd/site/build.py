@@ -2116,6 +2116,11 @@ def build(out: Path) -> int:
     if g3:
         put("board/goal3/index.html", g3, 2, "board")
         print("  goal3        the reference sweep and the official entries, code by code")
+        # Goal 3 as tasks: the newest campaign's cases, read live from the official server
+        # (qccd/site/goal3_tasks.py, docs/goal3-tasks.md)
+        from . import goal3_tasks
+        put("board/goal3/tasks/index.html", goal3_tasks.page(PAGE, STYLE), 3, "board")
+        print("  goal3 tasks  the campaign's cases: claim a shard, submit a result, every record")
     # last, so it offers every Studio page the build wrote
     n_debug = debugpage.write(out, put, PAGE, STYLE, app_pages, index)
     print(f"  debug        {n_debug} programs to open, the rule language and its Python runtime")

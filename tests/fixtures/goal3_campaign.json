@@ -1,0 +1,475 @@
+{
+ "campaign": {
+  "schema": "qccd.goal3_campaign.v1",
+  "id": "goal3-4ms@1",
+  "title": "Goal 3, final run: every family at 4 m/s",
+  "created": "2026-12-01",
+  "source": {
+   "repository": "https://github.com/yezhuoyang/QCCD",
+   "commit": "0000000000000000000000000000000000000000"
+  },
+  "model": {
+   "noise": "qccd-noise@3",
+   "physics": "qccd-physics@3",
+   "speed_m_s": 4.0,
+   "gate_set": "ms"
+  },
+  "seed_base": 20261201,
+  "cases": [
+   {
+    "id": "surface3/grid4x4",
+    "code": "surface3",
+    "family": "Grid",
+    "point": "grid4x4",
+    "release": "goal3_surface3_mem@1",
+    "rounds": 6,
+    "ions": 17,
+    "T_round_ms": 34.1,
+    "rule_set": "standard",
+    "rules_failed": [],
+    "decoder": {
+     "name": "pymatching",
+     "label": "Minimum-weight perfect matching (pymatching 2.4.0)",
+     "config": {}
+    },
+    "stim_sha256": "259f3503ad4af85bd506de72ee825c299741aec796f9cf5c9390a26c44df7cb9",
+    "kit": {
+     "url": "kits/surface3/grid4x4.zip",
+     "sha256": "a7eb6d5a3396400da26f7925145cbc33740345d2f735d6acc2d3e2e22da77b14",
+     "bytes": 123456
+    },
+    "target": {
+     "errors": 200,
+     "max_shots": 2000000,
+     "shard_shots": 100000,
+     "min_contributors": 2
+    },
+    "status": {
+     "state": "finished",
+     "shots": 500000,
+     "errors": 212,
+     "contributors": [
+      "Ada Lovelace",
+      "Alan Turing",
+      "Grace Hopper"
+     ],
+     "results": 5,
+     "per_shot": 0.000424,
+     "per_round": 7.067915434688654e-05,
+     "per_round_lo": 6.178396616285387e-05,
+     "per_round_hi": 8.08546420438816e-05
+    }
+   },
+   {
+    "id": "surface3/c2lr4x4",
+    "code": "surface3",
+    "family": "C2LR",
+    "point": "c2lr4x4",
+    "release": "goal3_surface3_mem@1",
+    "rounds": 6,
+    "ions": 17,
+    "T_round_ms": 23.9,
+    "rule_set": "standard",
+    "rules_failed": [],
+    "decoder": {
+     "name": "pymatching",
+     "label": "Minimum-weight perfect matching (pymatching 2.4.0)",
+     "config": {}
+    },
+    "stim_sha256": "2c0da038fc0f3fe8335ec95c3c54bd9960e29a637953024644127ba969cb7e63",
+    "kit": {
+     "url": "kits/surface3/c2lr4x4.zip",
+     "sha256": "b5a197700351cda031c7c6d8ba3fb3ac4c0b179692637eaddf7cdf6ca375f470",
+     "bytes": 123456
+    },
+    "target": {
+     "errors": 200,
+     "max_shots": 2000000,
+     "shard_shots": 100000,
+     "min_contributors": 2
+    },
+    "status": {
+     "state": "unfinished",
+     "shots": 100000,
+     "errors": 41,
+     "contributors": [
+      "Ada Lovelace"
+     ],
+     "results": 1,
+     "per_shot": 0.00041,
+     "per_round": 6.834500987018544e-05,
+     "per_round_lo": 5.0383159297839875e-05,
+     "per_round_hi": 9.270827314467045e-05
+    }
+   },
+   {
+    "id": "surface3/cyclone2_n9",
+    "code": "surface3",
+    "family": "Cyclone",
+    "point": "cyclone2_n9",
+    "release": "goal3_surface3_mem@1",
+    "rounds": 6,
+    "ions": 17,
+    "T_round_ms": 22.4,
+    "rule_set": "standard",
+    "rules_failed": [],
+    "decoder": {
+     "name": "pymatching",
+     "label": "Minimum-weight perfect matching (pymatching 2.4.0)",
+     "config": {}
+    },
+    "stim_sha256": "2add1a1a76bdd3ecff371fc6e1fe706842d7782b30c632dd9a5e0af322a55602",
+    "kit": {
+     "url": "kits/surface3/cyclone2_n9.zip",
+     "sha256": "d1bca6f063332666fe823ada0188674b89d610240cb708589cc30e048c07ae65",
+     "bytes": 123456
+    },
+    "target": {
+     "errors": 200,
+     "max_shots": 200000,
+     "shard_shots": 10000,
+     "min_contributors": 2
+    },
+    "status": {
+     "state": "disputed",
+     "shots": 30000,
+     "errors": 892,
+     "contributors": [
+      "Ada Lovelace",
+      "Alan Turing",
+      "Grace Hopper"
+     ],
+     "results": 3,
+     "per_shot": 0.029733333333333334,
+     "per_round": 0.005018088974715229,
+     "per_round_lo": 0.004699999533012478,
+     "per_round_hi": 0.005357302730634728
+    }
+   },
+   {
+    "id": "surface5/grid6x6",
+    "code": "surface5",
+    "family": "Grid",
+    "point": "grid6x6",
+    "release": "goal3_surface5_mem@1",
+    "rounds": 10,
+    "ions": 49,
+    "T_round_ms": 54.0,
+    "rule_set": "standard",
+    "rules_failed": [],
+    "decoder": {
+     "name": "pymatching",
+     "label": "Minimum-weight perfect matching (pymatching 2.4.0)",
+     "config": {}
+    },
+    "stim_sha256": "85d960cc03523811b7f13e8718ee873a2697a62ba56bfab3daa03955fde0c2e5",
+    "kit": {
+     "url": "kits/surface5/grid6x6.zip",
+     "sha256": "4fd122ca5e2b2ff8f2312814962f4f1a0c7b5bb7c022a78e520a980425656ac8",
+     "bytes": 123456
+    },
+    "target": {
+     "errors": 200,
+     "max_shots": 2000000,
+     "shard_shots": 100000,
+     "min_contributors": 2
+    },
+    "status": {
+     "state": "unfinished",
+     "shots": 0,
+     "errors": 0,
+     "contributors": [],
+     "results": 0
+    }
+   }
+  ]
+ },
+ "records": {
+  "surface3/grid4x4": {
+   "campaign": "goal3-4ms@1",
+   "case": {
+    "id": "surface3/grid4x4",
+    "code": "surface3",
+    "family": "Grid",
+    "point": "grid4x4",
+    "release": "goal3_surface3_mem@1",
+    "rounds": 6,
+    "ions": 17,
+    "T_round_ms": 34.1,
+    "rule_set": "standard",
+    "rules_failed": [],
+    "decoder": {
+     "name": "pymatching",
+     "label": "Minimum-weight perfect matching (pymatching 2.4.0)",
+     "config": {}
+    },
+    "stim_sha256": "259f3503ad4af85bd506de72ee825c299741aec796f9cf5c9390a26c44df7cb9",
+    "kit": {
+     "url": "kits/surface3/grid4x4.zip",
+     "sha256": "a7eb6d5a3396400da26f7925145cbc33740345d2f735d6acc2d3e2e22da77b14",
+     "bytes": 123456
+    },
+    "target": {
+     "errors": 200,
+     "max_shots": 2000000,
+     "shard_shots": 100000,
+     "min_contributors": 2
+    },
+    "status": {
+     "state": "finished",
+     "shots": 500000,
+     "errors": 212,
+     "contributors": [
+      "Ada Lovelace",
+      "Alan Turing",
+      "Grace Hopper"
+     ],
+     "results": 5,
+     "per_shot": 0.000424,
+     "per_round": 7.067915434688654e-05,
+     "per_round_lo": 6.178396616285387e-05,
+     "per_round_hi": 8.08546420438816e-05
+    }
+   },
+   "results": [
+    {
+     "id": "gr_g_1",
+     "by": "Ada Lovelace",
+     "created_at": 1796086800,
+     "seed": 20261201000001,
+     "shots": 100000,
+     "errors": 43,
+     "state": "accepted",
+     "agrees": true
+    },
+    {
+     "id": "gr_g_2",
+     "by": "Grace Hopper",
+     "created_at": 1796090400,
+     "seed": 20261201000002,
+     "shots": 100000,
+     "errors": 39,
+     "state": "accepted",
+     "agrees": true
+    },
+    {
+     "id": "gr_g_3",
+     "by": "Ada Lovelace",
+     "created_at": 1796094000,
+     "seed": 20261201000003,
+     "shots": 100000,
+     "errors": 45,
+     "state": "accepted",
+     "agrees": true
+    },
+    {
+     "id": "gr_g_4",
+     "by": "Grace Hopper",
+     "created_at": 1796097600,
+     "seed": 20261201000004,
+     "shots": 100000,
+     "errors": 41,
+     "state": "accepted",
+     "agrees": true
+    },
+    {
+     "id": "gr_g_5",
+     "by": "Alan Turing",
+     "created_at": 1796101200,
+     "seed": 20261201000005,
+     "shots": 100000,
+     "errors": 44,
+     "state": "accepted",
+     "agrees": true
+    }
+   ]
+  },
+  "surface3/c2lr4x4": {
+   "campaign": "goal3-4ms@1",
+   "case": {
+    "id": "surface3/c2lr4x4",
+    "code": "surface3",
+    "family": "C2LR",
+    "point": "c2lr4x4",
+    "release": "goal3_surface3_mem@1",
+    "rounds": 6,
+    "ions": 17,
+    "T_round_ms": 23.9,
+    "rule_set": "standard",
+    "rules_failed": [],
+    "decoder": {
+     "name": "pymatching",
+     "label": "Minimum-weight perfect matching (pymatching 2.4.0)",
+     "config": {}
+    },
+    "stim_sha256": "2c0da038fc0f3fe8335ec95c3c54bd9960e29a637953024644127ba969cb7e63",
+    "kit": {
+     "url": "kits/surface3/c2lr4x4.zip",
+     "sha256": "b5a197700351cda031c7c6d8ba3fb3ac4c0b179692637eaddf7cdf6ca375f470",
+     "bytes": 123456
+    },
+    "target": {
+     "errors": 200,
+     "max_shots": 2000000,
+     "shard_shots": 100000,
+     "min_contributors": 2
+    },
+    "status": {
+     "state": "unfinished",
+     "shots": 100000,
+     "errors": 41,
+     "contributors": [
+      "Ada Lovelace"
+     ],
+     "results": 1,
+     "per_shot": 0.00041,
+     "per_round": 6.834500987018544e-05,
+     "per_round_lo": 5.0383159297839875e-05,
+     "per_round_hi": 9.270827314467045e-05
+    }
+   },
+   "results": [
+    {
+     "id": "gr_c_6",
+     "by": "Ada Lovelace",
+     "created_at": 1796104800,
+     "seed": 20261201000006,
+     "shots": 100000,
+     "errors": 41,
+     "state": "accepted",
+     "agrees": true
+    },
+    {
+     "id": "gr_c_7",
+     "by": "Grace Hopper",
+     "created_at": 1796108400,
+     "seed": 20261201000007,
+     "shots": 100000,
+     "errors": 12,
+     "state": "rejected",
+     "agrees": null,
+     "reason": "its stim_sha256 is not the case's: it sampled another circuit"
+    }
+   ]
+  },
+  "surface3/cyclone2_n9": {
+   "campaign": "goal3-4ms@1",
+   "case": {
+    "id": "surface3/cyclone2_n9",
+    "code": "surface3",
+    "family": "Cyclone",
+    "point": "cyclone2_n9",
+    "release": "goal3_surface3_mem@1",
+    "rounds": 6,
+    "ions": 17,
+    "T_round_ms": 22.4,
+    "rule_set": "standard",
+    "rules_failed": [],
+    "decoder": {
+     "name": "pymatching",
+     "label": "Minimum-weight perfect matching (pymatching 2.4.0)",
+     "config": {}
+    },
+    "stim_sha256": "2add1a1a76bdd3ecff371fc6e1fe706842d7782b30c632dd9a5e0af322a55602",
+    "kit": {
+     "url": "kits/surface3/cyclone2_n9.zip",
+     "sha256": "d1bca6f063332666fe823ada0188674b89d610240cb708589cc30e048c07ae65",
+     "bytes": 123456
+    },
+    "target": {
+     "errors": 200,
+     "max_shots": 200000,
+     "shard_shots": 10000,
+     "min_contributors": 2
+    },
+    "status": {
+     "state": "disputed",
+     "shots": 30000,
+     "errors": 892,
+     "contributors": [
+      "Ada Lovelace",
+      "Alan Turing",
+      "Grace Hopper"
+     ],
+     "results": 3,
+     "per_shot": 0.029733333333333334,
+     "per_round": 0.005018088974715229,
+     "per_round_lo": 0.004699999533012478,
+     "per_round_hi": 0.005357302730634728
+    }
+   },
+   "results": [
+    {
+     "id": "gr_y_8",
+     "by": "Ada Lovelace",
+     "created_at": 1796112000,
+     "seed": 20261201000008,
+     "shots": 10000,
+     "errors": 380,
+     "state": "accepted",
+     "agrees": true
+    },
+    {
+     "id": "gr_y_9",
+     "by": "Grace Hopper",
+     "created_at": 1796115600,
+     "seed": 20261201000009,
+     "shots": 10000,
+     "errors": 392,
+     "state": "accepted",
+     "agrees": true
+    },
+    {
+     "id": "gr_y_10",
+     "by": "Alan Turing",
+     "created_at": 1796119200,
+     "seed": 20261201000010,
+     "shots": 10000,
+     "errors": 120,
+     "state": "accepted",
+     "agrees": false
+    }
+   ]
+  },
+  "surface5/grid6x6": {
+   "campaign": "goal3-4ms@1",
+   "case": {
+    "id": "surface5/grid6x6",
+    "code": "surface5",
+    "family": "Grid",
+    "point": "grid6x6",
+    "release": "goal3_surface5_mem@1",
+    "rounds": 10,
+    "ions": 49,
+    "T_round_ms": 54.0,
+    "rule_set": "standard",
+    "rules_failed": [],
+    "decoder": {
+     "name": "pymatching",
+     "label": "Minimum-weight perfect matching (pymatching 2.4.0)",
+     "config": {}
+    },
+    "stim_sha256": "85d960cc03523811b7f13e8718ee873a2697a62ba56bfab3daa03955fde0c2e5",
+    "kit": {
+     "url": "kits/surface5/grid6x6.zip",
+     "sha256": "4fd122ca5e2b2ff8f2312814962f4f1a0c7b5bb7c022a78e520a980425656ac8",
+     "bytes": 123456
+    },
+    "target": {
+     "errors": 200,
+     "max_shots": 2000000,
+     "shard_shots": 100000,
+     "min_contributors": 2
+    },
+    "status": {
+     "state": "unfinished",
+     "shots": 0,
+     "errors": 0,
+     "contributors": [],
+     "results": 0
+    }
+   },
+   "results": []
+  }
+ }
+}
