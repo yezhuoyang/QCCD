@@ -955,6 +955,15 @@ def create_app(state: ServiceState) -> FastAPI:
         ws.emit("account.updated", {"state": "signed_out"})
         return out
 
+    # ---- Goal 3 as shared tasks (goal3tasks.py, docs/goal3-tasks.md): a shard runs as a job of kind "task"
+    @route("GET", "/api/tasks", write=False)
+    def goal3_tasks(request, actor, _):
+        return ws.goal3_tasks(q(request, "campaign"))
+
+    @route("POST", "/api/tasks/submit")
+    def goal3_task_submit(request, actor, b):
+        return ws.goal3_task_submit(actor, str(b.get("path") or ""))
+
     @route("GET", "/api/board-view", write=False)
     def board_view(request, actor, _):
         return ws.board_view(q(request, "board"), q(request, "design"), q(request, "rules"))

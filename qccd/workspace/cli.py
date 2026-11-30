@@ -31,6 +31,10 @@
     qccd bench run --compiler DIR --board B [--device F]  ...or on one board's circuit (the C2LR boards)
     qccd bench suite | reports | show REPORT | init-compiler DIR
     qccd bench publish DIR --server URL      upload a compiler (a person confirms at this terminal)
+    qccd task list [--campaign C]           Goal 3's shared tasks: every case and its status
+    qccd task next [--repeat K] [--campaign C]   claim the shard most needed, fetch the kit, run, submit
+    qccd task run CODE/POINT [--repeat K]   one shard of that case
+    qccd task submit result.json            a result run by hand (python run.py --seed S --shots N --result F)
     qccd trace [--session S] [--prompt P] [--full | --json | --open | --program | --check]
                                              what an agent did for a request, step by step; as a
                                              program (instructions with time, memory, effects)
@@ -61,7 +65,7 @@ GATE_SET_HELP = ("the native gate set the compiler lowers to: ms (R, VZ and the 
 
 COMMANDS = ("init", "studio", "web", "toolchain", "serve", "status", "stop", "agent", "mcp", "validate", "compile", "submit",
             "publish", "import", "export", "releases", "boards", "leaderboard", "trace", "ler", "bench", "login",
-            "logout", "grade", "review")
+            "logout", "grade", "review", "task")
 
 
 def _root(args) -> Path:
@@ -626,6 +630,47 @@ def cmd_login(a) -> int:
     return 1
 
 
+def cmd_task(a) -> int:
+    """Goal 3 as shared tasks (docs/goal3-tasks.md): no workspace needed, only `qccd login`."""
+    from . import goal3tasks as G
+    srv = a.server or None
+    try:
+        if a.action == "list":
+            st = G.campaign_status(a.campaign, srv)
+            if a.json:
+                print(json.dumps(st, indent=1))
+            else:
+                print("\n".join(G.status_lines(st)))
+            return 0
+        if a.action == "submit":
+            if not a.target:
+                print("qccd task submit: name the result file (result.json)", file=sys.stderr)
+                return 2
+            rec = G.submit_file(Path(a.target), srv)
+            print(G.record_line(rec))
+            return 0 if rec["status"] == "accepted" else 1
+        case = None
+        if a.action == "run":
+            if not a.target or a.target.count("/") != 1:
+                print("qccd task run: name the case as <code>/<point>, e.g. surface3/grid4x4", file=sys.stderr)
+                return 2
+            case = a.target
+        bad = 0
+        for i in range(max(1, a.repeat)):
+            if a.repeat > 1:
+                print(f"-- shard {i + 1} of {a.repeat}")
+            out = G.do_one(a.campaign, case, srv, log=lambda m: print("  " + m))
+            print(G.record_line(out["record"]))
+            bad += out["record"]["status"] != "accepted"
+        return 1 if bad else 0
+    except G.TaskError as e:
+        print(f"qccd task {a.action}: {e}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("\nstopped (a claim you hold stays yours for 24 hours)", file=sys.stderr)
+        return 130
+
+
 def cmd_logout(a) -> int:
     from .account import Accounts, server_url
     out = Accounts((a.server or server_url()).rstrip("/")).sign_out()
@@ -1127,6 +1172,14 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "login":
             p.add_argument("--no-open", action="store_true", help="print the page to open instead of opening it")
             p.add_argument("--again", action="store_true", help="sign in anew even if signed in")
+    p = sub.add_parser("task", help="Goal 3's shared tasks: list the cases, take the next one (claim, fetch the kit, "
+                                    "run it, submit), run one case's shard, or submit a result run by hand")
+    p.add_argument("action", choices=["list", "next", "run", "submit"])
+    p.add_argument("target", nargs="?", default=None, help="run: the case, <code>/<point>; submit: the result file")
+    p.add_argument("--campaign", default=None, help="the campaign's id (default the newest with unfinished cases)")
+    p.add_argument("--repeat", type=int, default=1, help="next/run: how many shards, one after another")
+    p.add_argument("--json", action="store_true", help="list: the whole status as JSON")
+    p.add_argument("--server", default=None, help=argparse.SUPPRESS)
     sub.add_parser("releases")
     sub.add_parser("boards", help="the leaderboards a design can be submitted to")
     p = sub.add_parser("trace", help="what an agent did for a request: calls, results, page actions")
@@ -1168,7 +1221,8 @@ def main(argv=None) -> int:
           "validate": cmd_validate, "compile": cmd_compile, "submit": cmd_submit, "publish": cmd_publish,
           "import": cmd_import, "export": cmd_export, "releases": cmd_releases, "boards": cmd_releases, "agent": cmd_agent, "mcp": cmd_mcp,
           "leaderboard": cmd_leaderboard, "trace": cmd_trace, "ler": cmd_ler, "bench": cmd_bench,
-          "login": cmd_login, "logout": cmd_logout, "grade": cmd_grade, "review": cmd_review}[a.cmd]
+          "login": cmd_login, "logout": cmd_logout, "grade": cmd_grade, "review": cmd_review,
+          "task": cmd_task}[a.cmd]
     from .core import WorkspaceError
     from .tasks import LOCK_NAME
     if a.cmd not in ("mcp", "serve"):
