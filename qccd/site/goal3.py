@@ -317,12 +317,16 @@ CSS = """
 .g3-tasks a{font-weight:600}
 .g3 .g3-camp{margin:0 0 8px;font:13.5px/1.5 var(--sans);color:var(--ink)}
 .g3 .g3-camp label{white-space:nowrap;color:var(--ink2);cursor:pointer;margin-left:6px}
+.g3 .g3-camp label[hidden]{display:none}
+.g3 .g3-camp select{font:13px var(--sans);padding:3px 6px;border:1px solid var(--line);border-radius:8px;max-width:300px}
 .g3 .g3-st{display:inline-block;font:600 12px/1 var(--sans);padding:4px 8px;border-radius:999px;white-space:nowrap;border:1px solid}
 .g3 .g3-st.finished{background:#e9f6ee;color:#17693a;border-color:#bfe0cb}
 .g3 .g3-st.unfinished{background:#eef1f6;color:#3a465c;border-color:#d3dae6}
 .g3 .g3-st.disputed{background:#fff3e0;color:#8a4b00;border-color:#f0cf9c}
-.g3 td.st small{display:block;color:var(--ink2);font-size:12px;margin-top:4px;min-width:90px}
-.g3 td small.iv{display:block;color:var(--ink2);font-size:12px}
+.g3 td.st small{display:block;color:var(--ink2);font-size:12px;margin-top:4px}
+.g3 td small.iv{display:block;color:var(--ink2);font-size:12px;white-space:normal}
+.g3 a.g3-dl.g3-dl2{white-space:normal;max-width:128px;line-height:1.25}
+.g3 td small.g3-warn{display:block;color:#8a5300;font-size:11.5px;margin-top:4px;white-space:normal;max-width:180px}
 .g3-key>span[hidden]{display:none}
 .g3-key>span>span{margin-right:14px}
 """
@@ -339,12 +343,40 @@ SCRIPT = r"""
   var C = window.QCCD_G3C, CAMP = null, ARCH = false, RED = '#b42318';
   var WORD = {finished: 'Finished', unfinished: 'Unfinished', disputed: 'Disputed'};
   function camp(){ return !!CAMP && !ARCH; }
+  // which variant the charts draw (docs/goal3-tasks.md, Variants): 'ref', each case's reference
+  // (MS with the case's own decoder), or one variant key (gate set, decoder, version, settings)
+  var VSEL = 'ref';
+  function gsOf(k, g){ if (k.gate_sets) return k.gate_sets[g] || null; return g === 'ms' ? {stim_sha256: k.stim_sha256, kit: k.kit} : null; }
+  function variantOf(k){ var vs = C.variants(k);
+    return VSEL === 'ref' ? vs[0] : vs.filter(function(v){ return v.key === VSEL; })[0] || null; }
   function campPts(c){
-    return (CAMP.by[c.code] || []).map(function(k){
-      var s = C.status(k), sz = (c.sizes || {})[k.point];
-      return {f: k.family || 'Other', n: k.point || k.id, s: sz != null ? sz : (k.ions || 0), t: k.T_round_ms,
-              l: s.pr, lo: s.lo, hi: s.hi, e: s.shots ? s.errors : null, sh: s.shots, u: 'tasks/#' + k.id,
-              z: k.kit.url, zn: '', ref: true, cs: s, gs: (CAMP.model || {}).gate_set || 'ms'}; });
+    var out = [];
+    (CAMP.by[c.code] || []).forEach(function(k){
+      var v = variantOf(k); if (!v) return;                        // a case nobody ran in this variant
+      var s = v.st, sz = (c.sizes || {})[k.point], g = gsOf(k, v.gate_set) || gsOf(k, 'ms');
+      out.push({f: k.family || 'Other', n: k.point || k.id, s: sz != null ? sz : (k.ions || 0), t: k.T_round_ms,
+                l: s.pr, lo: s.lo, hi: s.hi, e: s.shots ? s.errors : null, sh: s.shots, u: 'tasks/#' + k.id,
+                z: v.id ? API + '/campaigns/' + encodeURIComponent(CAMP.id) + '/cases/' + k.id.split('/').map(encodeURIComponent).join('/') +
+                          '/variants/' + encodeURIComponent(v.id) + '.zip' : g.kit.url,
+                zn: '', ref: true, cs: s, gs: v.gate_set, dec: C.decLabel(v.decoder, false), custom: !C.shipped(v.decoder.name),
+                decset: v.decoder.config && Object.keys(v.decoder.config).length ? C.canon(v.decoder.config) : '',
+                vref: v.reference});
+    });
+    return out;
+  }
+  // a point's gate set, and for a campaign's point its decoder: what the number is of
+  function gsDec(p){ return gsLabel(p.gs) + (p.dec ? ' · ' + p.dec : ''); }
+  // the variants present on this code, for the Show selector
+  function variantChoices(c){
+    var seen = {}, out = [], refs = {};
+    (CAMP.by[c.code] || []).forEach(function(k){
+      C.variants(k).forEach(function(v){
+        if (v.reference) { refs[C.decName(v.decoder)] = 1; return; }
+        if (!seen[v.key]) { seen[v.key] = 1; out.push([v.key, GATE_SETS[v.gate_set] ? GATE_SETS[v.gate_set].name + ' · ' + C.decLabel(v.decoder) : v.key]); }
+      });
+    });
+    var rn = Object.keys(refs);
+    return [['ref', 'MS · ' + (rn.length === 1 ? rn[0] : 'each case’s own decoder') + ' (reference)']].concat(out);
   }
   // every point's native gate set, in qccd.ir.gate_sets.labels()' words: "MS (R, VZ, MS)"
   var GATE_SETS = __GATE_SETS__;
@@ -479,7 +511,8 @@ SCRIPT = r"""
       if (p.cs.state === 'disputed') tip.appendChild(H('div', 'm', 'Disputed: a result disagrees with the rest; the operator looks, nothing is deleted.'));
     }
     if (p.e != null && c.decoder) tip.appendChild(H('div', 'm', 'Decoded by ' + c.decoder));
-    tip.appendChild(H('div', 'm', 'Gate set ' + gsLabel(p.gs)));
+    tip.appendChild(H('div', 'm', 'Gate set ' + gsLabel(p.gs) + (p.dec ? ' · decoder ' + p.dec + (p.vref ? ' (the reference)' : '') : '')));
+    if (p.decset) tip.appendChild(H('div', 'm', 'Decoder settings ' + p.decset));
     if (p.cs) tip.appendChild(H('div', 'm', 'Click to open it on the Tasks page: submit a result for it, see its submissions, or claim a shard.'));
     else if (href(p)) tip.appendChild(H('div', 'm', 'Click to open its page: the ions moving, the program against the circuit, the rules and the noise.' +
       (p.z ? ' Its page, and the table below the charts, have its Download and reproduce button.' : '')));
@@ -502,7 +535,7 @@ SCRIPT = r"""
       if (!mine.length) { ['', 'none ran', '', '', ''].concat(cm ? [''] : []).forEach(function(s){ tr.appendChild(H('td', null, s)); }); t.appendChild(tr); return; }
       var ft = mine.reduce(function(a, b){ return b.t < a.t ? b : a; }),
           fl = rated.length ? rated.reduce(function(a, b){ return b.l < a.l ? b : a; }) : null;
-      tr.appendChild(H('td', null, gsLabel(ft.gs) + (fl && fl.gs !== ft.gs ? ' · ' + gsLabel(fl.gs) : '')));
+      tr.appendChild(H('td', null, ft.dec ? gsDec(fl || ft) : gsLabel(ft.gs) + (fl && fl.gs !== ft.gs ? ' · ' + gsLabel(fl.gs) : '')));
       tr.appendChild(namedDl(ft)); tr.appendChild(H('td', 'n', ms(ft.t)));
       if (fl) { tr.appendChild(namedDl(fl)); tr.appendChild(rateCell(fl)); }
       else { tr.appendChild(H('td', null, 'not sampled yet')); tr.appendChild(H('td')); }
@@ -521,7 +554,14 @@ SCRIPT = r"""
     var ic = E('svg', {width: 12, height: 12, viewBox: '0 0 12 12', 'aria-hidden': 'true'});
     ic.appendChild(E('path', {d: 'M6 1v7M2.5 5L6 8.5 9.5 5M1.5 11h9', fill: 'none', stroke: '#fff', 'stroke-width': 1.6,
       'stroke-linecap': 'round', 'stroke-linejoin': 'round'}));
-    a.appendChild(ic); a.appendChild(document.createTextNode(p.cs ? 'Download kit' : 'Download and reproduce')); return a; }
+    // a campaign variant's own zip (its kit, its decoder, every contributor's seeds) reproduces it; a
+    // reference with no variant zip yet has its gate set's kit
+    var vz = p.cs && /\/variants\//.test(p.z);
+    // a campaign's tables carry one more column: its button may take two lines
+    if (p.cs) a.className = 'g3-dl g3-dl2';
+    if (vz) a.title = 'This variant of ' + p.n + ' (' + gsDec(p) + '): its kit, ' + (p.custom ? 'its decoder’s source, ' : '') +
+      'and REPRODUCE.md with every contributor’s seeds and the command for each';
+    a.appendChild(ic); a.appendChild(document.createTextNode(p.cs && !vz ? 'Download kit' : 'Download and reproduce')); return a; }
   // a rate and its interval: on one line for the archive, on two for a campaign (whose tables carry
   // one more column and must still fit the sheet)
   function rateCell(p){ var td = H('td', 'n');
@@ -537,14 +577,16 @@ SCRIPT = r"""
     var have = 0, all = 0;
     function line(f, p, bad){
       var tr = H('tr'), td = H('td'); all++;
-      tr.appendChild(H('td', null, f)); tr.appendChild(named(p)); tr.appendChild(H('td', null, gsLabel(p.gs)));
+      tr.appendChild(H('td', null, f)); tr.appendChild(named(p)); tr.appendChild(H('td', null, gsDec(p)));
       tr.appendChild(H('td', 'n', bad ? '' : ms(p.t)));
       tr.appendChild(bad ? H('td', 'n', 'broke a rule') : p.l > 0 ? rateCell(p) : H('td', 'n', 'not sampled yet'));
       var smp = H('td', 'n', bad || p.e == null ? '' : (p.cs ? p.e + ' errors' : p.e + ' in ' + Number(p.sh).toLocaleString()));
       if (p.cs && p.e != null) smp.appendChild(H('small', 'iv', 'in ' + Number(p.sh).toLocaleString() + ' shots'));
       tr.appendChild(smp);
       if (cm) tr.appendChild(statusCell(p));
-      if (p.z) { td.appendChild(zipLink(p)); have++; } else td.textContent = 'not built yet';
+      if (p.z) { td.appendChild(zipLink(p)); have++;
+        if (p.custom) td.appendChild(H('small', 'g3-warn', 'contains code written by ' + (p.cs.who.join(', ') || 'its submitter') + '; read it before running')); }
+      else td.textContent = 'not built yet';
       td.className = 'dl'; tr.appendChild(td); t.appendChild(tr);
     }
     fams.forEach(function(f){
@@ -775,12 +817,18 @@ SCRIPT = r"""
     var el = document.getElementById('g3-camp'), txt = document.getElementById('g3-camp-text');
     document.getElementById('g3-key-camp').hidden = !camp();
     el.hidden = !CAMP; if (!CAMP) return;
-    var mine = CAMP.by[c.code] || [], k = {finished: 0, unfinished: 0, disputed: 0}, who = {};
-    mine.forEach(function(x){ var s = C.status(x); k[s.state]++; s.who.forEach(function(w){ who[w] = 1; }); });
+    var ch = variantChoices(c), sel = document.getElementById('g3-variant');
+    if (!ch.some(function(x){ return x[0] === VSEL; })) VSEL = 'ref';
+    sel.textContent = ''; ch.forEach(function(x){ var o = H('option', null, x[1]); o.value = x[0]; sel.appendChild(o); });
+    sel.value = VSEL; sel.disabled = ARCH;
+    document.getElementById('g3-variant-l').hidden = ch.length < 2;
+    var mine = campPts(c), k = {finished: 0, unfinished: 0, disputed: 0}, who = {};
+    mine.forEach(function(x){ var s = x.cs; k[s.state]++; s.who.forEach(function(w){ who[w] = 1; }); });
     var np = Object.keys(who).length;
     txt.textContent = ARCH
       ? 'Showing the archive: the reference sweep, every point sampled once on one computer in 2026-11, before the campaign ' + CAMP.id + '.'
-      : 'Every rate is pooled from everyone’s results in the campaign ' + (CAMP.title || CAMP.id) + ': ' + mine.length + ' cases of this code, ' +
+      : 'Every rate is pooled from everyone’s results in the campaign ' + (CAMP.title || CAMP.id) + ', ' +
+        (VSEL === 'ref' ? 'each case’s reference variant' : 'the variant ' + sel.options[sel.selectedIndex].text) + ': ' + mine.length + ' cases of this code, ' +
         k.finished + ' finished, ' + k.unfinished + ' unfinished, ' + k.disputed + ' disputed; ' + np + (np === 1 ? ' person' : ' people') + ' contributing.';
   }
   function draw(i){
@@ -825,6 +873,8 @@ SCRIPT = r"""
   // the newest campaign, when there is one; with none (or no answer) the page stays the archive's
   var arch = document.getElementById('g3-archive');
   arch.onchange = function(){ ARCH = arch.checked; draw(cur); };
+  var vsel = document.getElementById('g3-variant');
+  vsel.onchange = function(){ VSEL = vsel.value; draw(cur); };
   if (typeof fetch === 'function' && C) C.load(API, null).then(function(m){
     if (!m || !(m.cases || []).length) return;
     m.by = {};
@@ -926,6 +976,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
         '<div class="g3-tabs" id="g3-tabs" role="tablist" aria-label="Code"></div>'
         '<p class="g3-code" id="g3-code"></p>'
         '<p class="g3-camp" id="g3-camp" hidden><span id="g3-camp-text"></span> '
+        '<label id="g3-variant-l" hidden>Show: <select id="g3-variant" data-hint="goal3:variant"></select></label> '
         '<label><input type="checkbox" id="g3-archive" data-hint="goal3:archive"> '
         "Show the archive (one computer, 2026-11)</label></p>"
         '<details><summary>About this code</summary><p id="g3-about"></p></details>'
@@ -1013,6 +1064,9 @@ def page(PAGE: str, STYLE: str) -> str | None:
 #: what each control on the page does, for the hover card and the agent (data-hint)
 HINTS = {"goal3:code": {"t": "Code", "d": "Show the two charts of this fixed QEC code: every architecture family at "
                                           "every size it was run at, and the submitted entries."},
+         "goal3:variant": {"t": "Show", "d": "Draw one variant of the campaign's cases: each case's reference (the MS gate "
+                                            "set with its own decoder), or one gate set and decoder that people ran; a case "
+                                            "nobody ran in it is left out."},
          "goal3:archive": {"t": "Show the archive (one computer, 2026-11)",
                            "d": "Draw the reference sweep's rates, each point sampled once on one computer, instead of "
                                 "the campaign's rates pooled from everyone's results."}}

@@ -29,7 +29,8 @@
    "decoder": {
     "name": "pymatching",
     "label": "Minimum-weight perfect matching (pymatching 2.4.0)",
-    "config": {}
+    "config": {},
+    "version": "2.4.0"
    },
    "stim_sha256": "259f3503ad4af85bd506de72ee825c299741aec796f9cf5c9390a26c44df7cb9",
    "kit": {
@@ -42,6 +43,24 @@
     "max_shots": 2000000,
     "shard_shots": 100000,
     "min_contributors": 2
+   },
+   "gate_sets": {
+    "ms": {
+     "stim_sha256": "259f3503ad4af85bd506de72ee825c299741aec796f9cf5c9390a26c44df7cb9",
+     "kit": {
+      "url": "kits/surface3/grid4x4.zip",
+      "sha256": "a7eb6d5a3396400da26f7925145cbc33740345d2f735d6acc2d3e2e22da77b14",
+      "bytes": 123456
+     }
+    },
+    "rzz": {
+     "stim_sha256": "f211eb3c92e7d7f9f1181c9a93a9e53785ed630d7269e2e0e57e3b4f8d09f6b5",
+     "kit": {
+      "url": "kits/rzz/surface3/grid4x4.zip",
+      "sha256": "eab09c10e9c5c25a17b2879172f123175ca58bc7b512eaea8e47e7514c8e7152",
+      "bytes": 125000
+     }
+    }
    }
   },
   {
@@ -58,7 +77,8 @@
    "decoder": {
     "name": "pymatching",
     "label": "Minimum-weight perfect matching (pymatching 2.4.0)",
-    "config": {}
+    "config": {},
+    "version": "2.4.0"
    },
    "stim_sha256": "2c0da038fc0f3fe8335ec95c3c54bd9960e29a637953024644127ba969cb7e63",
    "kit": {
@@ -71,6 +91,19 @@
     "max_shots": 2000000,
     "shard_shots": 100000,
     "min_contributors": 2
+   },
+   "gate_sets": {
+    "ms": {
+     "stim_sha256": "2c0da038fc0f3fe8335ec95c3c54bd9960e29a637953024644127ba969cb7e63",
+     "kit": {
+      "url": "kits/surface3/c2lr4x4.zip",
+      "sha256": "b5a197700351cda031c7c6d8ba3fb3ac4c0b179692637eaddf7cdf6ca375f470",
+      "bytes": 123456
+     }
+    }
+   },
+   "gate_sets_refused": {
+    "rzz": "C2LR's swap-or-stay compiler has no RZZ form yet"
    }
   },
   {
@@ -87,7 +120,8 @@
    "decoder": {
     "name": "pymatching",
     "label": "Minimum-weight perfect matching (pymatching 2.4.0)",
-    "config": {}
+    "config": {},
+    "version": "2.4.0"
    },
    "stim_sha256": "2add1a1a76bdd3ecff371fc6e1fe706842d7782b30c632dd9a5e0af322a55602",
    "kit": {
@@ -100,6 +134,24 @@
     "max_shots": 200000,
     "shard_shots": 10000,
     "min_contributors": 2
+   },
+   "gate_sets": {
+    "ms": {
+     "stim_sha256": "2add1a1a76bdd3ecff371fc6e1fe706842d7782b30c632dd9a5e0af322a55602",
+     "kit": {
+      "url": "kits/surface3/cyclone2_n9.zip",
+      "sha256": "d1bca6f063332666fe823ada0188674b89d610240cb708589cc30e048c07ae65",
+      "bytes": 123456
+     }
+    },
+    "rzz": {
+     "stim_sha256": "e221ef917e179f5bacb57def8a64a675a8984722e932175f219138d3af756a2c",
+     "kit": {
+      "url": "kits/rzz/surface3/cyclone2_n9.zip",
+      "sha256": "861862f802b43050c9746c7d83410a1cd0661f2d2a9952521f221fa1e9b2ae39",
+      "bytes": 125000
+     }
+    }
    }
   },
   {
@@ -116,7 +168,8 @@
    "decoder": {
     "name": "pymatching",
     "label": "Minimum-weight perfect matching (pymatching 2.4.0)",
-    "config": {}
+    "config": {},
+    "version": "2.4.0"
    },
    "stim_sha256": "85d960cc03523811b7f13e8718ee873a2697a62ba56bfab3daa03955fde0c2e5",
    "kit": {
@@ -129,6 +182,24 @@
     "max_shots": 2000000,
     "shard_shots": 100000,
     "min_contributors": 2
+   },
+   "gate_sets": {
+    "ms": {
+     "stim_sha256": "85d960cc03523811b7f13e8718ee873a2697a62ba56bfab3daa03955fde0c2e5",
+     "kit": {
+      "url": "kits/surface5/grid6x6.zip",
+      "sha256": "4fd122ca5e2b2ff8f2312814962f4f1a0c7b5bb7c022a78e520a980425656ac8",
+      "bytes": 123456
+     }
+    },
+    "rzz": {
+     "stim_sha256": "7fcf8106a130e2aa3506fd4b559f6710fb3b3e3d7824b7423c3adb6c37b753fc",
+     "kit": {
+      "url": "kits/rzz/surface5/grid6x6.zip",
+      "sha256": "a41527ea5cc7c76339d4f9427b17e2904a104afd0d3d612ebef73fafca104c12",
+      "bytes": 125000
+     }
+    }
    }
   }
  ]
