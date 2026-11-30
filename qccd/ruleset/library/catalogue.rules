@@ -246,6 +246,12 @@ assert Y5 "Every trap holds the same number of ions"
   when cyclone_device():
   forall k:steps. traps_level(k);
 
+assert Y6 "A ring has a trap for every ancilla"
+  about "The ring has at least as many traps as the code has ancilla qubits. The spare ions that level the traps (Y5) are not ancillas, so a ring of x traps holds at most one of the code's ancillas a trap."
+  source "Ke's Cyclone rule for Goal 3's final run (2026-11-30)"
+  when cyclone_device():
+  trap_for_every_ancilla();
+
 # ---------------------------------------------------------------- Helios
 
 assert HL1 "Helios has one ring, one X junction and eight operation zones"

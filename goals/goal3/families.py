@@ -16,7 +16,8 @@ family is data here, a generator and a rule for which sizes to try for a code; i
 * Cyclone -- one ring of x traps of up to n ions, data still and ancillas rotating in lockstep
              (arXiv:2511.15910): choose the code, sweep x and n <= 30, keep the rest at the paper's
              defaults.  Goal 3's circuits keep one ancilla per check, so a ring holds N + m ions and
-             not the paper's N + m/2.
+             not the paper's N + m/2.  Since the final run (2026-11-30) a ring has at least as many
+             traps as the code has ancillas (Ke's rule Y6), so x >= m (`cyclone.traps_for`).
 
 * Helios  -- Quantinuum Helios's published floorplan (arXiv:2511.05465): one 82-site storage ring
              that turns, one X junction, upper and lower caches and eight two-ion operation zones.

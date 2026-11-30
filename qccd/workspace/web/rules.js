@@ -37,8 +37,8 @@
     {
       id: 'rules-cyclone',
       title: 'Ring codesign (Cyclone)',
-      blurb: 'What a Cyclone ring may do: one closed ring, the data still, every ancilla one trap on in lockstep, at most 30 ions a trap, and the same number in every trap.',
-      rules: ['Y1', 'Y2', 'Y3', 'Y4', 'Y5']
+      blurb: 'What a Cyclone ring may do: one closed ring, the data still, every ancilla one trap on in lockstep, at most 30 ions a trap, the same number in every trap, and a trap for every ancilla.',
+      rules: ['Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6']
     },
     {
       id: 'rules-helios',

@@ -105,14 +105,14 @@
         {"label": "Repeat", "detail": "the next contact pattern arrives"}
       ]
     },
-    "rule_ids": ["Y1", "Y2", "Y3", "Y4", "Y5"],
+    "rule_ids": ["Y1", "Y2", "Y3", "Y4", "Y5", "Y6"],
     "rule_label": "Cyclone-only rules",
     "changes": [
       {
         "kind": "Add",
-        "rules": ["Y1", "Y2", "Y3", "Y4", "Y5", "R27"],
+        "rules": ["Y1", "Y2", "Y3", "Y4", "Y5", "Y6", "R27"],
         "when": "for the Cyclone ring",
-        "reason": "Y1-Y4 are the deck's ring, still-data, lockstep-rotation and 30-ions-a-trap rules; Y5 keeps the same number of ions in every trap, since one set of waveforms is broadcast to all of them (spare ions fill a trap that would be short); R27 is its one operation at a time in a trap."
+        "reason": "Y1-Y4 are the deck's ring, still-data, lockstep-rotation and 30-ions-a-trap rules; Y5 keeps the same number of ions in every trap, since one set of waveforms is broadcast to all of them (spare ions fill a trap that would be short); Y6 gives the ring at least as many traps as the code has ancillas; R27 is its one operation at a time in a trap."
       },
       {
         "kind": "Replace",
@@ -134,8 +134,8 @@
       }
     ],
     "verification": [
-      "The Cyclone compiler output passes Y1–Y5 and the deck's selected general rules.",
-      "Mutations catch moving data (Y2), leaving an ancilla behind (Y3), a non-ring floorplan (Y1), capacity 31 (Y4), and a trap one ion short (Y5)."
+      "The Cyclone compiler output passes Y1–Y6 and the deck's selected general rules.",
+      "Mutations catch moving data (Y2), leaving an ancilla behind (Y3), a non-ring floorplan (Y1), capacity 31 (Y4), a trap one ion short (Y5), and a ring with fewer traps than ancillas (Y6)."
     ]
   },
   {

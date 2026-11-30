@@ -69,17 +69,18 @@ def spares(data: int, ancillas: int, x: int) -> tuple[int, int]:
 
 
 def traps_for(data: int, ancillas: int) -> list[tuple[int, int]]:
-    """The (x, n) a code is swept at: from the smallest ring whose traps stay within 30 ions up
-    to a trap for every ancilla, or for every data qubit if there are more of those, each at the
-    least n that fits (a larger n only slows the gates, T4).  Six rings at most, evenly spread
-    on a logarithmic scale, the two ends always among them.  Every trap holds n ions (Y5), so
-    the rings are those whose trap count divides the ancillas, which need no rotating spare;
-    a code with no such ring in range (an odd number of ancillas with no even divisor) takes any
-    even count, and its spares rotate."""
+    """The (x, n) a code is swept at: from the smallest ring with a trap for every ancilla (Y6)
+    whose traps stay within 30 ions up to a trap for every data qubit if there are more of those,
+    each at the least n that fits (a larger n only slows the gates, T4).  Six rings at most,
+    evenly spread on a logarithmic scale, the two ends always among them.  Every trap holds n
+    ions (Y5), so the rings are those whose trap count divides the ancillas, which need no
+    rotating spare: with Y6 that is the ring of exactly one trap an ancilla, where the ancillas
+    are even.  A code with no such ring in range (an odd number of ancillas) takes any even
+    count, and its spares rotate."""
     total = data + ancillas
     if total <= 0:
         return []
-    low = 2
+    low = max(2, ancillas + ancillas % 2)
     while not fits(data, ancillas, low, MAX_IONS_PER_TRAP):
         low += 2
     high = max(data, ancillas)

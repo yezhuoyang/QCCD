@@ -125,6 +125,7 @@ def test_the_families_are_the_deck_s_three_and_their_sizes_the_deck_s():
         for p in families.points_for("Cyclone", meta):
             x, n = p["params"]["x"], p["params"]["n"]
             assert x % 2 == 0 and n <= 30 and x * n >= ions and cyclone.fits(ions - anc, anc, x, n), p["name"]
+            assert x >= anc, p["name"]                  # Y6: a trap for every ancilla
         for p in families.points_for("WISE", meta):
             assert wise.gate_zones(**p["params"]) >= 1.1 * ions, p["name"]
         for p in families.points_for("C2LR", meta):
@@ -350,8 +351,45 @@ def test_y5_every_trap_holds_the_same_number_of_ions(cyclone_prog):
     # the sizes swept need no rotating spare where the code's ancillas divide among some even ring
     from qccd.arch import cyclone
     assert all(cyclone.spares(25, 24, x)[1] == 0 for x, _n in cyclone.traps_for(25, 24))
-    assert [x for x, _n in cyclone.traps_for(72, 72)] == [6, 12, 18, 24, 36, 72]
+    assert [x for x, _n in cyclone.traps_for(72, 72)] == [72]
     assert cyclone.spares(7, 3, 2) == (1, 1)
+
+
+def test_y6_a_ring_has_a_trap_for_every_ancilla(cyclone_prog, tmp_path):
+    """Y6 (Ke's rule for the final run, 2026-11-30): a Cyclone ring has at least as many traps as
+    the code has ancilla qubits.  Surface d=3's 8 ancillas on 8 traps hold it; on 4 traps of 5 ions
+    (Y1-Y5 hold there) it fails, and the spares that level a ring are not counted as ancillas."""
+    import boards
+    import sweep
+    _exp, arch, prog, cert, _work = cyclone_prog
+    assert len(list(arch.device.loop_slots(next(iter(arch.device.loops))))) == 8
+    assert "Y6" not in _judge("cyclone-deck", prog, arch, cert)
+    exp = boards.experiment("surface3")
+    point = {"family": "Cyclone", "name": "cyclone4_n5", "generator": "cyclone", "params": {"x": 4, "n": 5}}
+    arch_p = tmp_path / "device.arch.json"
+    arch_p.write_text(json.dumps(sweep.device_doc(point, exp)), encoding="utf-8")
+    cooled, cert_p = sweep.compile_point(point, exp, arch_p, tmp_path)
+    small = Architecture.from_json(json.loads(arch_p.read_text(encoding="utf-8")))
+    got = _judge("cyclone-deck", TSIR.load(str(cooled)), small, json.loads(cert_p.read_text(encoding="utf-8")))
+    assert "Y6" in got and not {"Y1", "Y2", "Y3", "Y4", "Y5"} & set(got), got
+    # colour d=3 has 3 ancillas: a ring of 4 levels them with one rotating spare, which is no ancilla
+    exp3 = boards.experiment("color3")
+    pt3 = {"family": "Cyclone", "name": "cyclone4_n3", "generator": "cyclone", "params": {"x": 4, "n": 3}}
+    w3 = tmp_path / "c3"
+    w3.mkdir()
+    a3 = w3 / "device.arch.json"
+    a3.write_text(json.dumps(sweep.device_doc(pt3, exp3)), encoding="utf-8")
+    cooled3, cert3 = sweep.compile_point(pt3, exp3, a3, w3)
+    prog3 = TSIR.load(str(cooled3))
+    assert prog3.meta.get("spare_ions")
+    assert "Y6" not in _judge("cyclone-deck", prog3, Architecture.from_json(json.loads(a3.read_text(encoding="utf-8"))),
+                              json.loads(cert3.read_text(encoding="utf-8")))
+    # and the sweep only offers rings that hold it
+    import families
+    for code in ("surface3", "surface5", "color3", "color5", "color7", "hgp58", "bb72"):
+        meta = json.loads((GOAL / "codes" / f"{code}_z" / "meta.json").read_text(encoding="utf-8"))
+        pts = families.points_for("Cyclone", meta)
+        assert pts and all(p["params"]["x"] >= meta["n_ancilla"] for p in pts), code
 
 
 def test_r39_a_conveyor_loop_turns_as_one(tmp_path):
