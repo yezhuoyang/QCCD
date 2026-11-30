@@ -2,7 +2,7 @@
 
     python goals/goal3/sweep.py --code surface5 [--family C2LR WISE ...] [--workers 3]
                                 [--list] [--max-points N] [--cool-us 300] [--speed 4] [--gate-set rzz]
-    python goals/goal3/sweep.py --code surface5 --prepare [--speed 4] [--family ...] [--work DIR]
+    python goals/goal3/sweep.py --code surface5 --prepare [--speed 4] [--gate-set ms|rzz] [--family ...] [--work DIR]
 
 Each design point of each family (`families.py`) runs the code's experiment from its release
 (`boards.py`: the Z memory then the X memory on the same ions), minus the certificate chain:
@@ -36,10 +36,13 @@ best point over a range of speeds).
 `--prepare` is the final run's compile (docs/goal3-tasks.md): steps 1-4 exactly as above, then the
 noisy stim circuit is written the way a reproduce zip writes it (`qccd.qec.reproduce.noisy_stim`,
 under qccd-noise@3) and checked noiseless, and nothing is sampled: the sampling is the campaign's
-shared tasks (`campaign.py`).  The speed is 4 m/s unless `--speed` says otherwise.  A point's row
-is `prepared` (with its circuit's SHA-256), or `refused`, `rules_failed`, `not_the_experiment` or
-`error`; rows go to `results/final/<code>.jsonl`, and each point's folder, `work_final/<code>/<point>/`,
-keeps the compile and `circuit.stim`, from which `campaign.py build` makes the point's kit.
+shared tasks (`campaign.py`).  The speed is 4 m/s unless `--speed` says otherwise.  Every point is
+compiled in BOTH native gate sets, ms and rzz (docs/goal3-tasks.md, "Variants"; `--gate-set` does one):
+one row per (point, gate set), each naming its `gate_set`, and each `prepared` (with its circuit's
+SHA-256), or `refused` (a set the family's compiler cannot lower to, with why), `rules_failed`,
+`not_the_experiment` or `error`.  Rows go to `results/final/<code>.jsonl`, and each point's folder for
+a gate set, `work_final/<code>/<point>/<gate_set>/`, keeps the compile and `circuit.stim`, from which
+`campaign.py build` makes that gate set's kit.
 """
 
 from __future__ import annotations
@@ -238,6 +241,9 @@ def grade(code: str, point: dict, work_root: str, prepare: bool = False) -> dict
            **({"gate_set": point["gate_set"]} if point.get("gate_set") else {})}
     t0 = time.time()
     work = Path(work_root) / code / point["name"]
+    if prepare:
+        # the final run keeps each gate set's compile apart: <code>/<point>/<gate_set>/
+        work = work / (point.get("gate_set") or "ms")
     work.mkdir(parents=True, exist_ok=True)
     try:
         exp = load_exp(rel)
@@ -362,14 +368,14 @@ def main() -> int:
                          f"results/final/ (speed {FINAL_SPEED:g} m/s unless --speed)")
     a = ap.parse_args()
     if a.prepare:
-        if a.cool_us is not None or a.ler_batch or (a.gate_set and a.gate_set != "ms"):
-            ap.error("--prepare is the final run: no --cool-us, --gate-set rzz or --ler-batch")
+        if a.cool_us is not None or a.ler_batch:
+            ap.error("--prepare is the final run: no --cool-us or --ler-batch")
         if a.speed is None:
             a.speed = FINAL_SPEED
     tag = f"cool{a.cool_us:g}us" if a.cool_us is not None else None
     if a.speed is not None:
         tag = (tag + "_" if tag else "") + f"speed{a.speed:g}"
-    if a.gate_set and a.gate_set != "ms":
+    if a.gate_set and a.gate_set != "ms" and not a.prepare:
         tag = (tag + "_" if tag else "") + a.gate_set
     a.work = a.work or str(HERE / ("work_final" if a.prepare else f"work_{tag}" if tag else "work"))
     meta = json.loads((HERE / "codes" / f"{a.code}_z" / "meta.json").read_text(encoding="utf-8"))
@@ -383,7 +389,10 @@ def main() -> int:
         pts = [{**p, "cool_us": a.cool_us} for p in pts]
     if a.speed is not None:
         pts = [{**p, "speed_m_s": a.speed} for p in pts]
-    if a.gate_set and a.gate_set != "ms":
+    if a.prepare:
+        # every point in both gate sets, each its own row and folder (--gate-set: one of them)
+        pts = [{**p, "gate_set": g} for p in pts for g in ([a.gate_set] if a.gate_set else ["ms", "rzz"])]
+    elif a.gate_set and a.gate_set != "ms":
         pts = [{**p, "gate_set": a.gate_set} for p in pts]
     if a.ler_batch:
         pts = [{**p, "ler_batch": a.ler_batch} for p in pts]
@@ -400,8 +409,8 @@ def main() -> int:
             if ln.strip():
                 r = json.loads(ln)
                 if r.get("status") != "error":
-                    done.add(r["point"])
-    todo = [p for p in pts if p["name"] not in done]
+                    done.add((r["point"], r.get("gate_set")) if a.prepare else r["point"])
+    todo = [p for p in pts if ((p["name"], p.get("gate_set")) if a.prepare else p["name"]) not in done]
     print(f"{a.code}: {len(todo)} to run ({len(done)} already done), {a.workers} workers", flush=True)
     # a process per point: a long programme's run takes gigabytes, and a worker that goes on to the next keeps them
     one_each = {"max_tasks_per_child": 1} if sys.version_info >= (3, 11) else {}
@@ -412,7 +421,7 @@ def main() -> int:
             with out.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(r, default=str) + "\n")
             ler = (r.get("ler") or {}).get("per_round")
-            print(f"{r['family']:9s} {r['point']:24s} {r['status']:13s} "
+            print(f"{r['family']:9s} {r['point']:24s} {r.get('gate_set', ''):4s} {r['status']:13s} "
                   f"T/round={r.get('T_round_ms')} ler/round={ler} rules_failed={r.get('rules_failed')} "
                   f"{r.get('why', '')[:120]} ({r['seconds']} s)", flush=True)
     return 0

@@ -681,6 +681,11 @@ def _readme(point: Point, r: dict) -> str:
               "`circuit.stim` it read, the seed, the shots, the logical errors, the decoder and the versions it "
               "ran with. Submit that file. The same seed and shots give the same counts with the same versions on "
               "the same kind of machine.", "",
+              "The circuit and the noise are fixed; the decoder is yours to choose, and the result declares it. "
+              "`--decoder pymatching|bposd|beam` runs another of the three this project ships, with its settings "
+              "(`python run.py --help`); `--decoder-module my_decoder.py:make --decoder-name NAME --decoder-version V` "
+              "runs your own (`make(dem)` returns a function from detection events to observable flips, or a "
+              "sinter-style decoder), and the result then carries the file so that others can run it again.", "",
               "## 2. Rebuild the stim circuit from the hardware program", "",
               "`regenerate.py` uses the QCCD package, from the public repository at the commit this zip was "
               "built from. It replays `hardware_program.tsir.json` on `machine.arch.json` (the time, the rule "

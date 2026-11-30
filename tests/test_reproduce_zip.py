@@ -169,7 +169,7 @@ def test_the_sampling_script_uses_no_qccd_code():
         elif isinstance(node, ast.ImportFrom):
             assert node.level == 0, "no relative import"
             mods.add((node.module or "").split(".")[0])
-    assert mods <= {"__future__", "argparse", "hashlib", "json", "math", "platform", "sys", "time", "pathlib",
+    assert mods <= {"__future__", "argparse", "hashlib", "json", "math", "os", "platform", "sys", "time", "pathlib",
                     "importlib", "numpy", "stim", "pymatching", "ldpc", "scipy"}, mods
 
 

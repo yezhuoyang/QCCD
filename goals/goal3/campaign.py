@@ -5,17 +5,21 @@
                                          [--results goals/goal3/results/final] [--title ...]
                                          [--created 2026-12-01] [--seed-base 20261201] [--workers 1]
 
-The operator compiles every case first (`sweep.py --code <code> --prepare`): its rows land in
-`results/final/<code>.jsonl`, its folders in `work_final/<code>/<point>/`.  This builds, for every
-row that is `prepared`,
+The operator compiles every case first, in both gate sets (`sweep.py --code <code> --prepare`): its
+rows land in `results/final/<code>.jsonl`, one per (point, gate set), its folders in
+`work_final/<code>/<point>/<gate_set>/`.  This builds, for every row that is `prepared`,
 
-* the case's **kit**, `<out>/kits/<code>/<point>.zip`: the case's "Download and reproduce" zip
-  (`qccd.qec.reproduce`, the builder every board uses) from its work folder, with `experiment.json`
-  naming the campaign, the case and its target, and `run.py --seed S --shots N --result FILE`;
+* that gate set's **kit**, `<out>/kits/<code>/<point>/<gate_set>.zip`: the case's "Download and
+  reproduce" zip (`qccd.qec.reproduce`, the builder every board uses) from its work folder, with
+  `experiment.json` naming the campaign, the case and its target, and `run.py --seed S --shots N
+  --result FILE`;
 * the **manifest**, `<out>/<campaign>.json` (`qccd.goal3_campaign.v1`), which the server loads with
-  `python -m qccd.official.service add-campaign <manifest.json>`: every case with its circuit's
-  SHA-256 (of the `circuit.stim` bytes in its kit), its kit's SHA-256 and size, its decoder, and its
-  target from the release's LER budget.
+  `python -m qccd.official.service add-campaign <manifest.json>`: every case with its decoder, its
+  target from the release's LER budget, and per gate set (`gate_sets`) its circuit's SHA-256 (of the
+  `circuit.stim` bytes in its kit), its kit's SHA-256 and size, its time per round and its rail; a
+  gate set the case has no program in is in `gate_sets_refused`, with why.  The case's own
+  `stim_sha256`, `kit`, `T_round_ms`, `rail_um` and `rail_us` are its ms ones, the reference variant
+  (the server reads them); a case without an ms program is left out.
 
 A work folder is the case's only if its `circuit.stim` is the row's (the SHA-256 the sweep wrote),
 and the kit's `circuit.stim`, written again from the program, must be the same bytes: a folder that
@@ -65,7 +69,7 @@ def rows(results: Path, code: str) -> list[dict]:
     for ln in f.read_text(encoding="utf-8").splitlines() if f.is_file() else []:
         if ln.strip():
             r = json.loads(ln)
-            seen[(r["family"], r["point"])] = r
+            seen[(r["family"], r["point"], r.get("gate_set") or "ms")] = r
     return list(seen.values())
 
 
@@ -74,10 +78,10 @@ def sha256_hex(data: bytes) -> str:
 
 
 def work_folder(row: dict, roots: list[Path]) -> Path | None:
-    """The first root's folder of this point whose circuit.stim is the row's."""
+    """The first root's folder of this point and gate set whose circuit.stim is the row's."""
     want = (row.get("stim") or {}).get("sha256")
     for r in roots:
-        w = Path(r) / row["code"] / row["point"]
+        w = Path(r) / row["code"] / row["point"] / (row.get("gate_set") or "ms")
         f = w / "circuit.stim"
         if want and f.is_file() and (w / "prog.cooled.tsir.json").is_file() and sha256_hex(f.read_bytes()) == want:
             return w
@@ -128,13 +132,15 @@ def point_of(row: dict, work: Path, campaign: str):
 
 
 def build_kit(row: dict, roots: list[str], out: str, campaign: str) -> dict:
-    """One case's kit and its manifest entry.  Raises when no folder holds the row's compile or the
-    kit's circuit is not the prepared one."""
+    """One gate set's kit of a case, and the case's manifest entry with that gate set's part
+    (`gate_sets[<gs>]`).  Raises when no folder holds the row's compile or the kit's circuit is not
+    the prepared one."""
     from qccd.qec.reproduce import build, decoder_run_config
     t0 = time.time()
     work = work_folder(row, [Path(r) for r in roots])
     if work is None:
-        raise RuntimeError(f"{row['code']}/{row['point']}: no work folder holds the prepared compile (circuit.stim "
+        raise RuntimeError(f"{row['code']}/{row['point']} {row.get('gate_set') or 'ms'}: no work folder holds the "
+                           "prepared compile (circuit.stim "
                            f"{(row.get('stim') or {}).get('sha256', '?')[:12]})")
     data, info = build(point_of(row, work, campaign))
     with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -144,21 +150,46 @@ def build_kit(row: dict, roots: list[str], out: str, campaign: str) -> dict:
     if stim_sha != row["stim"]["sha256"]:
         raise RuntimeError(f"{row['code']}/{row['point']}: the kit's circuit.stim ({stim_sha[:12]}) is not the "
                            f"prepared one ({row['stim']['sha256'][:12]})")
-    dst = Path(out) / "kits" / row["code"] / f"{row['point']}.zip"
+    gs = row.get("gate_set") or "ms"
+    if exp["gate_set"]["name"] != gs:
+        raise RuntimeError(f"{row['code']}/{row['point']}: the {gs} row's program is in {exp['gate_set']['name']}")
+    url = f"kits/{row['code']}/{row['point']}/{gs}.zip"
+    dst = Path(out) / url
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_bytes(data)
     dec = exp["decoder"]
     return {
         "id": f"{row['code']}/{row['point']}", "code": row["code"], "family": row["family"], "point": row["point"],
         "release": row["release"], "rounds": int(exp["experiment"]["rounds"]), "ions": int(row["ions"]),
-        "T_round_ms": row["T_round_ms"], "rail_um": row.get("rail_um"), "rail_us": row.get("rail_us"),
         "rule_set": row["rule_set"], "rules_failed": list(row.get("rules_failed") or []),
         "decoder": {"name": dec["name"], "label": dec["label"], "config": decoder_run_config(dec)},
-        "stim_sha256": stim_sha,
-        "kit": {"url": f"kits/{row['code']}/{row['point']}.zip", "sha256": sha256_hex(data), "bytes": len(data)},
         "target": exp["target"],
+        "gate_sets": {gs: {"stim_sha256": stim_sha,
+                           "kit": {"url": url, "sha256": sha256_hex(data), "bytes": len(data)},
+                           "T_round_ms": row["T_round_ms"], "rail_um": row.get("rail_um"),
+                           "rail_us": row.get("rail_us")}},
         "_seconds": round(time.time() - t0, 1),
     }
+
+
+#: the gate sets every case is compiled in, the reference first (docs/goal3-tasks.md, "Variants")
+GATE_SETS = ("ms", "rzz")
+
+
+def case_entry(parts: list[dict], refused: dict) -> dict | None:
+    """One case of the manifest from its gate sets' parts (`build_kit`): every part's gate set,
+    the refused ones with why, and the ms one's circuit, kit, time and rail as the case's own (the
+    reference variant).  None without an ms part."""
+    by = {gs: part for part in parts for gs in part["gate_sets"]}
+    if "ms" not in by:
+        return None
+    ms = by["ms"]
+    case = {k: v for k, v in ms.items() if k != "gate_sets"}
+    case.update({k: ms["gate_sets"]["ms"][k] for k in ("stim_sha256", "kit", "T_round_ms", "rail_um", "rail_us")})
+    case["gate_sets"] = {gs: by[gs]["gate_sets"][gs] for gs in GATE_SETS if gs in by}
+    if refused:
+        case["gate_sets_refused"] = dict(sorted(refused.items()))
+    return case
 
 
 def _one(values: set, what: str):
@@ -174,7 +205,8 @@ def cmd_build(a) -> int:
     from qccd.qec.reproduce import REPO_URL, source_commit, source_dirty
     results = Path(a.results)
     codes = a.code or sorted(p.stem for p in results.glob("*.jsonl"))
-    todo = [r for c in codes for r in rows(results, c) if r.get("status") == "prepared"]
+    every = [r for c in codes for r in rows(results, c)]
+    todo = [r for r in every if r.get("status") == "prepared"]
     if not todo:
         print(f"no prepared rows in {results}", flush=True)
         return 1
@@ -182,7 +214,22 @@ def cmd_build(a) -> int:
     model = {"noise": _one({r["noise"] for r in todo}, "noise model"),
              "physics": _one({r["physics"] for r in todo}, "physics"),
              "speed_m_s": float(speed) if speed is not None else None,
-             "gate_set": _one({r.get("gate_set") or "ms" for r in todo}, "gate set")}
+             # the reference gate set (a case's own circuit and kit), and every set a case may have
+             "gate_set": "ms", "gate_sets": list(GATE_SETS)}
+    # a case's gate sets that have no program, and why; a row in error is the operator's to fix
+    refused: dict = {}
+    failed: list = []
+    seen = {(r["code"], r["point"], r.get("gate_set") or "ms") for r in every}
+    for r in every:
+        gs = r.get("gate_set") or "ms"
+        if r.get("status") == "error":
+            failed.append(f"{r['code']}/{r['point']} {gs} (error: {str(r.get('why', ''))[:80]})")
+        elif r.get("status") != "prepared":
+            refused.setdefault((r["code"], r["point"]), {})[gs] = f"{r.get('status')}: {r.get('why') or ''}".strip()[:400]
+    for code, point in {(r["code"], r["point"]) for r in todo}:
+        for gs in GATE_SETS:
+            if (code, point, gs) not in seen:
+                failed.append(f"{code}/{point} {gs} (not compiled)")
     created = a.created or datetime.date.today().isoformat()
     seed_base = a.seed_base if a.seed_base is not None else int(created.replace("-", ""))
     if source_dirty():
@@ -190,7 +237,7 @@ def cmd_build(a) -> int:
               flush=True)
     order = {c: i for i, c in enumerate(codes)}
     fam = {f: i for i, f in enumerate(FAMILIES)}
-    cases, failed = [], []
+    parts: dict = {}
     one_each = {"max_tasks_per_child": 1} if sys.version_info >= (3, 11) else {}
     t0 = time.time()
     # a process per kit: a long programme's extraction takes gigabytes, and a worker that goes on keeps them
@@ -198,20 +245,32 @@ def cmd_build(a) -> int:
         futs = {ex.submit(build_kit, r, [str(w) for w in a.work], str(a.out), a.campaign): r for r in todo}
         for f in as_completed(futs):
             r = futs[f]
+            gs = r.get("gate_set") or "ms"
             try:
                 c = f.result()
             except Exception as exc:  # noqa: BLE001 -- a case that cannot be built is reported, not built
-                failed.append(f"{r['code']}/{r['point']}")
-                print(f"{r['code']:9s} {r['point']:24s} NOT BUILT: {type(exc).__name__}: {exc}"[:400], flush=True)
+                failed.append(f"{r['code']}/{r['point']} {gs}")
+                print(f"{r['code']:9s} {r['point']:24s} {gs:4s} NOT BUILT: {type(exc).__name__}: {exc}"[:400], flush=True)
                 continue
             secs = c.pop("_seconds")
-            cases.append(c)
-            print(f"{c['code']:9s} {c['point']:24s} kit {c['kit']['bytes'] / 1e3:9.1f} KB  stim {c['stim_sha256'][:12]}"
-                  f"  shard {c['target']['shard_shots']:,}  ({secs} s)", flush=True)
+            parts.setdefault((r["code"], r["point"]), []).append(c)
+            g = c["gate_sets"][gs]
+            print(f"{c['code']:9s} {c['point']:24s} {gs:4s} kit {g['kit']['bytes'] / 1e3:9.1f} KB  stim "
+                  f"{g['stim_sha256'][:12]}  shard {c['target']['shard_shots']:,}  ({secs} s)", flush=True)
+    cases = []
+    for key, ps in parts.items():
+        case = case_entry(ps, refused.get(key, {}))
+        if case is None:
+            # its ms program broke a rule or was refused: a case is published by its reference variant
+            print(f"{key[0]:9s} {key[1]:24s} left out: no ms program ({refused.get(key, {}).get('ms', '')[:120]})",
+                  flush=True)
+            continue
+        cases.append(case)
     cases.sort(key=lambda c: (order.get(c["code"], 99), fam.get(c["family"], 99), c["point"]))
-    print(f"{len(cases)} of {len(todo)} kits built in {time.time() - t0:.0f} s", flush=True)
+    print(f"{sum(len(p) for p in parts.values())} of {len(todo)} kits built in {time.time() - t0:.0f} s; "
+          f"{len(cases)} cases", flush=True)
     if failed and not a.allow_missing:
-        print(f"the manifest is not written: {len(failed)} case(s) have no kit ({', '.join(failed)}); "
+        print(f"the manifest is not written: {len(failed)} kit(s) missing ({'; '.join(failed)}); "
               "--allow-missing writes it without them", flush=True)
         return 1
     v = model["speed_m_s"]
