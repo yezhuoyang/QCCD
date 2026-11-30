@@ -128,6 +128,19 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Deployed** 2026-11-30 23:42 UTC, `qccd-official:ce643a1`: Goal 3 shared tasks (section "Goal 3 tasks"
+below: campaigns, claims, results with a declared gate set and decoder, variants, kits and reproduction
+zips), and the Goal 3 compilers' broadcast packing, WISE odd-even reconfiguration and C2LR one-axis gates
+with rule C11 in `c2lr-deck`. Derived from `qccd-official:4440ec7` on the droplet, COPY only (`qccd/`,
+`arch/`, `Compiler/bridge` from the git archive of `ce643a14`, 1173 files == image); qccdc `9a761f289e00`,
+qcheck, runtime and wheels unchanged. The compose file gains the api's kits folder (`QCCD_OFFICIAL_KITS=/kits`,
+`./kits:/kits:ro`); the live file was patched in place and now equals this directory's. Census in
+`/root/qccd-ce643a1`: the rules stage over every stored submission identical in both images; full grades of
+a GHZ entry, the rzz rep9 smoke and a Goal 3 surface3 entry identical but for their seconds; on a copy of the
+database the five task tables are created and every existing table is unchanged (schema and row counts).
+No regrade, no redraw (no page changed). The site's accounts service gained the grant purpose `tasks` the
+same day (`/home/qccd/comments_api.py`, backup `.bak-cfa19d9`). Rollback: `*.bak-4440ec7`.
+
 **Deployed** 2026-11-26 04:33 UTC, `qccd-official:4440ec7`: every design page names its gate set (a
 Gate set counter in the head, the set on the Hardware program line), and every leaderboard surface
 and reproduce zip names every entry's gate set, MS too. Derived from `qccd-official:9ac563f` on the
