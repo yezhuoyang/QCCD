@@ -146,33 +146,52 @@ def open_files(arch: str | Path, program: str | Path, model: Any = None,
 def assertion_rules(text: str, prefix: str = "A") -> str:
     """Your own assertions as rule-language text.
 
-    Accepts a rule file (`assert A1 "...": formula;`, or the earlier `rule A1 "..." ...`), or
-    bare formulas one per paragraph (blank line between them), each optionally led by
-    `assert "<title>":`.  Bare formulas are numbered A1, A2, ...  The result parses with
+    Accepts a rule file (one with a `ruleset`, `param`, `use` or `include` line, taken as it is),
+    or paragraphs (a blank line between them) of any of these, mixed:
+
+    * a whole rule, `assert R1 "title" about "..." when <condition>: formula;` (or the earlier
+      `rule R1 ...`), kept as written -- what "Copy into my assertions" writes;
+    * a titled one without an id, `assert "title": formula;`, also with `about` and `when`
+      before the colon -- what the cookbook's examples are;
+    * a bare formula.
+
+    A paragraph without an id is numbered A1, A2, ...  The result parses with
     `qccd.ruleset.syntax.parse`."""
     text = (text or "").replace("\r\n", "\n").strip("\n")
     if not text.strip():
         return ""
-    if re.search(r"^\s*(?:rule|assert)\s+[A-Za-z_]", text, re.M):
+    if re.search(r"^\s*(?:ruleset|param|use|include|drop)\b", text, re.M):
         return text + "\n"
+    paras = [pa for pa in re.split(r"\n\s*\n", text) if pa.strip()]
+    if all(re.match(r"^\s*(?:rule|assert)\s+[A-Za-z_]", pa) for pa in paras):
+        return text + "\n"                     # whole rules only: kept exactly as written
     out, n = [], 0
-    for para in re.split(r"\n\s*\n", text):
+    for para in paras:
         lines = [ln for ln in para.split("\n")
                  if ln.strip() and not ln.strip().startswith(("#", "//"))]
         if not lines:
             continue
-        n += 1
-        title = f"assertion {n}"
-        m = re.match(r'^\s*assert(?:\s+"((?:[^"\\]|\\.)*)")?\s*:?\s*(.*)$', lines[0])
-        if m:
-            title = m.group(1) or title
-            lines = ([m.group(2)] if m.group(2).strip() else []) + lines[1:]
-        if not lines:
+        body = "\n".join(lines).strip()
+        if re.match(r"^(?:rule|assert)\s+[A-Za-z_]", body):
+            out.append(body if body.endswith(";") or body.startswith("rule") else body + ";")
+            out.append("")
             continue
-        body = "\n".join("  " + ln.strip() for ln in lines).rstrip()
-        if body.endswith(";"):
-            body = body[:-1].rstrip()
-        out.append(f'assert {prefix}{n} "{title}":\n{body};\n')
+        n += 1
+        m = re.match(r'^assert\s+"((?:[^"\\]|\\.)*)"(.*)$', body, re.S)
+        if m:
+            rest = m.group(2).strip()
+            if not rest.startswith(":") and re.match(r"^(?:about|source|when)\b", rest):
+                out.append(f'assert {prefix}{n} "{m.group(1)}"\n  {rest}' + ("" if rest.endswith(";") else ";"))
+                out.append("")
+                continue
+            title, rest = m.group(1), rest[1:] if rest.startswith(":") else rest
+        else:
+            m = re.match(r"^assert\s*:?\s*(.*)$", body, re.S)
+            title, rest = f"assertion {n}", (m.group(1) if m else body)
+        rest = "\n".join("  " + ln.strip() for ln in rest.strip().split("\n")).rstrip()
+        if rest.endswith(";"):
+            rest = rest[:-1].rstrip()
+        out.append(f'assert {prefix}{n} "{title}":\n{rest};\n')
     return "\n".join(out)
 
 

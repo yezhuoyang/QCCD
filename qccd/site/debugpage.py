@@ -152,7 +152,7 @@ def python_zip() -> bytes:
 # ------------------------------------------------------------------ what the page offers
 
 #: how a page of the site is grouped in the Open list, by where it lives
-GROUPS = (("board/", "Leaderboard"), ("reproduce/", "Reproduce"), ("compilation/", "Compilation"),
+GROUPS = (("board/goal3/", "Goal 3"), ("board/", "Leaderboard"), ("reproduce/", "Reproduce"), ("compilation/", "Compilation"),
           ("gadgets/", "Gadgets"), ("rules/", "Rules examples"), ("language/", "Language examples"),
           ("book/", "Tutorial examples"), ("physics/", "Physics"), ("", "Design and tutorial"))
 #: what makes a page a Studio page (the Studio's own data block): a board index draws an <svg> too
@@ -185,8 +185,36 @@ def catalogue(app_pages: list[tuple[str, str]], index: list[dict] | None = None)
     for r in out:
         if seen_t[r["t"]] > 1:
             r["t"] = f"{r['t']} · {r['u'].rsplit('/', 1)[-1].removesuffix('.html')}"
+    have = {r["u"] for r in out}
+    out += [r for r in goal3_pages() if r["u"] not in have]
     order = {name: i for i, (_, name) in enumerate(GROUPS)}
     out.sort(key=lambda r: (order.get(r["g"], 99), r["u"]))
+    return out
+
+
+#: Goal 3's codes, as its page names them
+GOAL3_CODES = {"surface3": "surface code d=3", "surface5": "surface code d=5", "surface7": "surface code d=7",
+               "color3": "colour code d=3", "color5": "colour code d=5", "color7": "colour code d=7",
+               "hgp58": "hypergraph product code [[58,4]]", "bb72": "bivariate bicycle code [[72,12,6]]"}
+
+
+def goal3_pages(manifest: Path | None = None) -> list[dict]:
+    """Every point page of Goal 3 (board/goal3/p/<code>/<point>.html), from the Goal 3 page manifest.
+    Those pages are written and deployed by goals/goal3/pages.py, not by the site build, so the build
+    never sees them: without this the Debug page could not open a single Goal 3 circuit."""
+    path = manifest or ROOT / "goals" / "goal3" / "pages.json"
+    if not path.is_file():
+        return []
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    out = []
+    for code in sorted(doc):
+        for point, row in sorted(doc[code].items()):
+            page = row.get("page") if isinstance(row, dict) else None
+            if not page or row.get("status") not in (None, "ok"):
+                continue
+            fam = row.get("family") or ""
+            out.append({"t": f"Goal 3 · {GOAL3_CODES.get(code, code)} · {fam} {point}".replace("  ", " "),
+                        "g": "Goal 3", "u": f"board/goal3/p/{page}"})
     return out
 
 
@@ -206,26 +234,208 @@ def rulesets() -> list[dict]:
     return out
 
 
-#: a few assertions to start from, in the rule language, offered in the Rules tab
-EXAMPLES = (
-    ("Every site holds at most one ion",
-     "assert \"one ion per site\":\nforall s:sites, t:instants. occupancy(s, t) <= 1;"),
-    ("An ion never stops in a junction",
-     "assert \"no ion rests in a junction\":\nforall i:ions, t:instants. not (position(i, t) in junctions);"),
-    ("A named site is never over capacity",
-     "assert \"C0 within capacity\":\nforall t:instants. occupancy(\"C0\", t) <= capacity(\"C0\");"),
-    ("Every two-ion gate starts cool",
-     "assert \"cool gates\":\nforall g:two_qubit_gates, i:ions(g). heat(i, start(g)) <= heat_budget();"),
-    ("A named ion never visits a named site",
-     "assert \"q0 stays out of C3\":\nforall t:instants. position(\"q0\", t) != \"C3\";"),
+#: The cookbook: worked examples that teach the rule language one pattern at a time, offered in the
+#: Rules tab's "Learn to write a rule" view.  Each is (group, title, what it shows, the text).  Every
+#: one of them is parsed and run on a programme by tests/test_debug_rules_library.py.
+COOKBOOK = (
+    ("Start here: one quantity, everywhere, always",
+     "Every site holds at most one ion",
+     "`forall s:sites, t:instants.` reads \"for every site s and every instant t\". After the full stop "
+     "comes what must be true for each of them. `occupancy(s, t)` is a word of the language (see Words). "
+     "A rule ends with `;`.",
+     'assert "one ion per site":\nforall s:sites, t:instants. occupancy(s, t) <= 1;'),
+    ("Start here: one quantity, everywhere, always",
+     "A named site is never over its capacity",
+     "Put a name in double quotes to mean the site, ion or rail of that name: \"C0\" is the site C0. "
+     "Pick a name off the picture or the Watch tab.",
+     'assert "C0 within capacity":\nforall t:instants. occupancy("C0", t) <= capacity("C0");'),
+    ("Start here: one quantity, everywhere, always",
+     "A named ion never visits a named site",
+     "`!=` is \"is not\". `position(i, t)` is where ion i stands at instant t.",
+     'assert "q0 stays out of C3":\nforall t:instants. position("q0", t) != "C3";'),
+    ("Start here: one quantity, everywhere, always",
+     "No ion ever stops in a junction",
+     "`in` asks whether something belongs to a set; `not (...)` turns true into false.",
+     'assert "no ion rests in a junction":\nforall i:ions, t:instants. not (position(i, t) in junctions);'),
+    ("Things that happen at the same time (broadcast)",
+     "Ions that move together all move the same way",
+     "Two variables over the same set compare every pair. `where` keeps only the pairs you mean: here, "
+     "transport operations in the same step. `motion(a)` names the waveform a needs, so equal motions "
+     "mean one broadcast waveform. This is R22 without its exceptions.",
+     'assert "one waveform a step":\nforall a, b:transport where simultaneous(a, b).\n  motion(a) = motion(b);'),
+    ("Things that happen at the same time (broadcast)",
+     "...except where the machine exchanges two ions by design",
+     "Add conditions to `where` with `and`. `exchange(a)` is true inside a C2LR swap-or-stay step or a "
+     "WISE swap step, which move two ions in opposite directions on purpose.",
+     'assert "one waveform a step, swaps apart":\nforall a, b:transport where simultaneous(a, b) and not exchange(a).\n  motion(a) = motion(b);'),
+    ("Things that happen at the same time (broadcast)",
+     "On a C2LR lattice, each axis moves as one",
+     "`when` makes a rule apply only to some machines: on any other it \"does not apply\". "
+     "`axis(a)` is \"horizontal\" or \"vertical\". This is C11.",
+     'assert "each axis one waveform"\n  when c2lr_device():\nforall a, b:transport where simultaneous(a, b) and exchange(a) and exchange(b) and axis(a) = axis(b).\n  motion(a) = motion(b);'),
+    ("Things that happen at the same time (broadcast)",
+     "No ion does two things at once",
+     "`a != b` leaves out an operation paired with itself; `disjoint(A, B)` says two sets share nothing. This is R8.",
+     'assert "one thing at a time":\nforall a, b:operations where a != b and simultaneous(a, b).\n  disjoint(ions(a), ions(b));'),
+    ("Things that happen at the same time (broadcast)",
+     "One gate at a time in a trap",
+     "`gates` is every laser gate; `site(a)` is where it happens. This is R12.",
+     'assert "one gate per trap":\nforall a, b:gates where a != b and simultaneous(a, b).\n  site(a) != site(b);'),
+    ("Things that happen at the same time (broadcast)",
+     "A laser step reaches one chain position",
+     "`laser(a)` is true of pulses, readouts and resets; `pattern(a)` is the chain position the laser "
+     "must reach. Equal patterns can share one step. This is R34.",
+     'assert "one position a step":\nforall a, b:operations where a != b and laser(a) and laser(b) and simultaneous(a, b).\n  pattern(a) = pattern(b);'),
+    ("Things that happen at the same time (broadcast)",
+     "Every step that moves ions moves them between traps",
+     "A variable can range over steps too: `steps` is every instruction of the programme. `mode(k)` says "
+     "whether a transport step works inside traps or between them.",
+     'assert "only inter-trap transport":\nforall k:steps where is_transport(k). mode(k) = "inter";'),
+    ("Only where it applies: when, implies",
+     "Only on a machine with broadcast control",
+     "`when` comes before the colon: if it is false for the machine, the rule does not apply rather than fail.",
+     'assert "broadcast machines move one way"\n  when control() != "direct":\nforall a, b:transport where simultaneous(a, b) and not exchange(a).\n  motion(a) = motion(b);'),
+    ("Only where it applies: when, implies",
+     "A storage zone holds at most two ions",
+     "`A implies B` is false only when A is true and B false: the bound is checked on storage zones alone.",
+     'assert "storage holds two":\nforall s:sites, t:instants. zone(s) = "storage" implies occupancy(s, t) <= 2;'),
+    ("Only where it applies: when, implies",
+     "Two-ion gates happen only where a laser can gate",
+     "`can(s, \"gate\")` asks whether site s is equipped for a gate.",
+     'assert "gates where lasers are":\nforall g:two_qubit_gates. can(site(g), "gate");'),
+    ("Heat and cooling",
+     "Every two-ion gate starts cool",
+     "A variable can range over a set that depends on another: `i:ions(g)` is each ion of gate g. "
+     "`heat(i, start(g))` is its energy when the gate begins. This is R7.",
+     'assert "cool gates":\nforall g:two_qubit_gates, i:ions(g).\n  heat(i, start(g)) <= heat_budget();'),
+    ("Heat and cooling",
+     "Every two-ion gate starts under half a quantum",
+     "Your own limit in place of the machine's budget. The replay knows an ion's heat where a gate "
+     "starts, so ask it there. Numbers are written plainly; comparisons are `<`, `<=`, `=`, `!=`, `>=`, `>`.",
+     'assert "colder gates":\nforall g:two_qubit_gates, i:ions(g).\n  heat(i, start(g)) <= 0.5;'),
+    ("Counting and existence",
+     "The programme uses at most 20 ions",
+     "`count(S)` is how many things set S holds. A rule need not have a `forall` at all.",
+     'assert "twenty ions at most":\ncount(ions) <= 20;'),
+    ("Counting and existence",
+     "The programme cools at least once",
+     "`coolings` is every cooling operation.",
+     'assert "it cools":\ncount(coolings) >= 1;'),
+    ("Counting and existence",
+     "q3 is measured at some point",
+     "`exists x:S. P` is true when P holds for at least one x in S.",
+     'assert "q3 is read out":\nexists m:measurements. "q3" in ions(m);'),
+    ("Counting and existence",
+     "No junction joins more than four rails",
+     "Rules about the machine itself need no instant: `degree(j)` is how many rails meet at j.",
+     'assert "X junctions at most":\nforall j:junctions. degree(j) <= 4;'),
+    ("Order and the circuit",
+     "Each qubit's operations keep the circuit's order",
+     "`circuit_ops` is the input circuit's operations; `first(c)` and `last(c)` the operations of the "
+     "programme that carry c out. This is R25.",
+     'assert "circuit order":\nforall c1, c2:circuit_ops where next_on_qubit(c1, c2) and performed(c1) and performed(c2).\n  end(last(c1)) <= start(first(c2));'),
+    ("Order and the circuit",
+     "Every two-qubit gate of the circuit runs exactly once",
+     "`needs_gate(c)` is true of the circuit's two-qubit gates; `gate_count(c)` counts how many gates of the programme carry c out.",
+     'assert "each gate once":\nforall c:circuit_ops where needs_gate(c). gate_count(c) = 1;'),
+    ("Your own rule, named",
+     "A rule with an id, a title and a note",
+     "Give a rule an id and a title, and say why in `about`: the id names it in the results and on the picture.",
+     'assert MINE1 "No ion stops in a junction"\n  about "Ions cross junctions; they never park there.":\nforall i:ions, t:instants. not (position(i, t) in junctions);'),
 )
+
+#: what a reader might type for what the rules call something else (the search reads these too)
+SYNONYMS = {
+    "direction": ["motion", "way", "waveform", "broadcast"],
+    "parallel": ["simultaneous", "broadcast", "together", "same time"],
+    "broadcast": ["waveform", "simultaneous"],
+    "collision": ["occupancy", "capacity", "pass"], "crash": ["occupancy", "capacity"],
+    "temperature": ["heat", "cool", "quanta"], "hot": ["heat"], "cold": ["cool", "heat"],
+    "laser": ["pulse", "gate", "position", "chain"], "swap": ["exchange", "swap-or-stay", "switched"],
+    "order": ["circuit", "next_on_qubit"], "trap": ["site", "zone"], "zone": ["site", "trap"],
+    "ring": ["loop", "cyclone"], "loop": ["ring", "conveyor"], "junction": ["crossing"],
+    "speed": ["time", "duration"], "time": ["duration", "instant", "clock"],
+}
+
+
+#: what people call a rule when they look for it, beyond its own words (the search reads these first)
+ALIASES = {
+    "R22": "broadcast broadcasting same direction parallel ions move together one waveform same way",
+    "C11": "broadcast broadcasting same direction parallel axis horizontal vertical",
+    "R11": "loop ring rotate one way",
+    "R4d": "broadcast channel dac switch",
+    "R8": "parallel at once two things",
+    "R12": "parallel two gates one trap",
+    "R34": "broadcast laser chain position same position parallel pulses",
+    "W2": "odd even odd-even parity transposition sort broadcast",
+    "W10": "broadcast one angle gate layer",
+    "Y3": "broadcast lockstep same direction ring",
+    "R39": "broadcast conveyor loop same direction",
+    "R5": "pass overtake cross collision",
+    "R2": "junction collision two ions",
+    "R1": "capacity collision too many ions",
+    "R7": "cool cooling temperature hot",
+    "R25": "order reorder sequence",
+}
+
+
+def library() -> dict:
+    """Every rule the website knows, for the Rules tab: grouped as the Rules page groups them
+    (qccd/workspace/web/rules.js), each with its words, its formula as written, and the rule sets
+    that use it."""
+    from ..ruleset import catalogue as _catalogue, load, names
+    js = (ROOT / "qccd" / "workspace" / "web" / "rules.js").read_text(encoding="utf-8")
+    groups = []
+
+    def dec(t: str) -> str:
+        return json.loads('"' + t.replace("\\'", "'").replace('"', '\\"') + '"')
+
+    for m in re.finditer(r"\{\s*id:\s*'([^']+)',\s*title:\s*'((?:[^'\\]|\\.)*)',\s*blurb:\s*'((?:[^'\\]|\\.)*)',"
+                         r"\s*rules:\s*\[([^\]]*)\]", js):
+        groups.append({"id": m.group(1), "title": dec(m.group(2)), "blurb": dec(m.group(3)),
+                       "rules": re.findall(r"'([^']+)'", m.group(4))})
+    sets: dict[str, list[str]] = {}
+    for n in names():
+        try:
+            for rid in load(n).ids:
+                sets.setdefault(rid, []).append(n)
+        except Exception:                    # a set that does not load is not offered either
+            continue
+    rules = []
+    for r in _catalogue().rules:
+        rules.append({"id": r.id, "title": r.title, "about": r.about, "source": r.source, "core": r.core,
+                      "when": r.when_text or "", "text": r.text, "sets": sorted(sets.get(r.id, [])),
+                      "aka": ALIASES.get(r.id, "")})
+    known = {r["id"] for r in rules}
+    for g in groups:
+        g["rules"] = [x for x in g["rules"] if x in known]
+    grouped = {x for g in groups for x in g["rules"]}
+    rest = [r["id"] for r in rules if r["id"] not in grouped]
+    if rest:
+        groups.append({"id": "rules-other", "title": "Other rules",
+                       "blurb": "Rules about a paper's own model, the machine's drawing and the programme's own claims.",
+                       "rules": rest})
+    return {"groups": groups, "rules": rules}
+
+
+def words() -> list[dict]:
+    """Every word of the rule language about a device and its programme: how it is written, what it
+    gives, what it means."""
+    from ..ruleset.vocabulary import TERMS
+    order = {"hardware": 0, "time": 1, "execution": 2, "circuit": 3, "model": 4}
+    out = [{"w": t.name, "sig": t.signature, "ret": t.returns, "m": t.meaning, "g": t.group, "set": bool(t.domain)}
+           for t in TERMS.values() if t.group in order]
+    out.sort(key=lambda x: (order[x["g"]], x["w"]))
+    return out
 
 
 def config(cat: list[dict], root: str = "../") -> dict:
     from ..debug.guide import guide
     api = json.loads((SRC / "debug_api.json").read_text(encoding="utf-8"))
+    from ..ruleset.syntax import KEYWORDS
     return {"root": root, "catalogue": cat, "rulesets": rulesets(),
-            "examples": [{"t": t, "text": x} for t, x in EXAMPLES],
+            "examples": [{"g": g, "t": t, "d": d, "text": x} for g, t, d, x in COOKBOOK],
+            "library": library(), "words": words(), "keywords": sorted(KEYWORDS), "synonyms": SYNONYMS,
             "guide": guide(),
             "python": {"version": PYODIDE_VERSION, "worker": "worker.js"},
             "verbs": sorted(api["verbs"])}

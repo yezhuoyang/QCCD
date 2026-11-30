@@ -9,6 +9,10 @@ long as it lasts.  Agents get the same thing twice: on the page (`qccd_page_act`
 
 ## Opening a program
 
+Open's list holds every Studio page the site build wrote and every point page of Goal 3
+(`board/goal3/p/<code>/<point>.html`, read from `goals/goal3/pages.json`: those pages are
+written and deployed by `goals/goal3/pages.py`, outside the site build).
+
 * **On the program you are looking at**: every Studio page (a leaderboard entry, a Reproduce
   run, a compiled example, the Design page with your own unsaved design) has a **Debug** button
   beside its Play/Step controls, and the site bar's **Debug** link does the same there.  The
@@ -36,7 +40,7 @@ everywhere: the page, the agent's verbs, `python -m qccd.debug` and `qccd_debug`
 | state | the State tab: the instruction, what moved, places over capacity, the hottest ions' n̄, what fails here, what you watch |
 | watch | the Watch tab: ions, sites, junctions, rails by id, from the Studio's selection, or picked on the picture; each gets a colour, ions a trail; **Isolate** fades every other ion; ◆◀ ▶◆ jump to the steps where anything watched changes |
 | expressions | the Watch tab: terms of the rule language evaluated at every step you visit, with `t` the instant after it: `occupancy("C0", t)`, `position("q3", t)` |
-| rules | the Rules tab: a rule set the website ships (standard, one per paper) and/or your own assertions; **Check** judges the program and crosses out every failure; ✗◀ ▶✗ jump between failures; an open rule shows what its failure usually means and the fix, **Why, at this step** and **Closest case** |
+| rules | the Rules tab, in four views. **Check**: a rule set the website ships (standard, one per paper) and/or your own assertions, typed in an editor that colours them as the checker reads them (keywords, words with their meaning on hover, names, numbers; a call to a word the language lacks is marked); **Check** judges the program and crosses out every failure; ✗◀ ▶✗ jump between failures; an open rule shows what its failure usually means and the fix, **Why, at this step**, **Closest case** and **Copy into my assertions**. **Find a rule**: every rule the website knows (the catalogue, grouped as the Rules page groups it), searched by what it is about ("same direction", "junction", "heat") or by id; each opens to its words and formula, the sets that use it, **Copy into my assertions** and **Check the program by this rule alone**. **Learn to write one**: the language in eight lines and a cookbook of worked examples, pattern by pattern, each with **Insert** and **Insert and check**. **Words**: every word of the language, searchable, inserted at the cursor |
 | why | the Why tab: every rule at the step shown (how many cases it judges here, how many fail), and one rule's cases there, each with its variables, the places it names and the value of every part of the rule; it follows the step |
 | notes | what an agent reviewing the program pinned to a step: in State at that step, beside the rule, as purple diamonds on the timeline and in the report; × removes one |
 | breakpoints | the Breakpoints tab: steps, conditions in the rule language over `t` (`occupancy("J0", t) > 0`), a rule starting to fail, something watched changing; **Continue ▶▶** runs to the next, ◀◀ to the previous |
@@ -53,7 +57,8 @@ optionally led by a title:
 
     forall t:instants. position("q0", t) != "C3";
 
-or whole rules (`assert MINE "...": formula;`).  A quoted name stands for the ion,
+or whole rules (`assert MINE "..." when <condition>: formula;`), mixed with the others paragraph by
+paragraph; a titled assertion may carry `about` and `when` before its colon.  A quoted name stands for the ion,
 site or rail of that name, as an argument too (`occupancy("C3", t)`).  Unknown words are
 refused before anything runs.
 

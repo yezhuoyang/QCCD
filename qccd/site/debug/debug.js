@@ -1038,20 +1038,141 @@ function verdictBadge(v, n) {
   return '<span class="q-vb q-na">could not be checked</span>';
 }
 
+// ------------------------------------------------------------------ the Rules tab
+//
+// Four views.  Check: a rule set and/or your own assertions, judged on the program.  Find a rule:
+// every rule the website knows, searchable, grouped as the Rules page groups them, each written
+// out with its words highlighted and one click from your assertions.  Learn to write one: the
+// language in a few lines and a cookbook of worked examples, pattern by pattern.  Words: every
+// word the language has, what it gives and what it means.  (Until 2026-11-30 the tab offered the
+// chosen rule set as one long text and five examples; a reader could not find "all ions moving
+// together move the same way" in it, let alone learn to write it.)
+
+var LIB = CFG.library || { groups: [], rules: [] };
+var LIB_BY = {};
+LIB.rules.forEach(function (r) { LIB_BY[r.id] = r; });
+var KW = {};
+(CFG.keywords || []).forEach(function (k) { KW[k] = 1; });
+var WORDS = {};
+(CFG.words || []).forEach(function (w) { WORDS[w.w] = w; });
+
+// a formula as the checker reads it: keywords, the language's words (with their meaning on
+// hover), names in quotes, numbers, a rule's id; a call to a word the language does not have is
+// marked, which is most of what goes wrong when a rule is first written
+function hl(text) {
+  var out = '', re = /"(?:[^"\\]|\\.)*"?|[A-Za-z_][A-Za-z0-9_]*|\d+(?:\.\d+)?(?:e-?\d+)?|<=|>=|!=|\s+|[^\sA-Za-z0-9_"]/g, m, prev = '';
+  while ((m = re.exec(text))) {
+    var t = m[0], rest = text.slice(re.lastIndex);
+    if (t.charAt(0) === '"') out += '<span class="q-hs">' + esc(t) + '</span>';
+    else if (/^\s+$/.test(t)) out += esc(t);
+    else if (/^\d/.test(t)) out += '<span class="q-hn">' + esc(t) + '</span>';
+    else if (/^[A-Za-z_]/.test(t)) {
+      if (KW[t]) out += '<span class="q-hk">' + t + '</span>';
+      else if (WORDS[t]) out += '<span class="q-hw" title="' + esc(WORDS[t].sig + ' → ' + WORDS[t].ret + ': ' + WORDS[t].m) + '">' + t + '</span>';
+      else if (prev === 'assert' && /^[A-Za-z][A-Za-z0-9_]*$/.test(t)) out += '<span class="q-hi">' + t + '</span>';
+      else if (/^\s*\(/.test(rest)) out += '<span class="q-hu" title="not a word of the rule language: see Words">' + t + '</span>';
+      else out += '<span class="q-hv">' + t + '</span>';
+    } else out += '<span class="q-ho">' + esc(t) + '</span>';
+    if (!/^\s+$/.test(t)) prev = t;
+  }
+  return out;
+}
+// the words a text calls that the language does not have
+function unknownWords(text) {
+  var bad = {}, re = /"(?:[^"\\]|\\.)*"|([A-Za-z_][A-Za-z0-9_]*)\s*\(/g, m;
+  while ((m = re.exec(text))) if (m[1] && !WORDS[m[1]] && !KW[m[1]]) bad[m[1]] = 1;
+  return Object.keys(bad);
+}
+// a catalogue rule written out as an assertion of your own, ready to edit
+function ruleAsAssertion(r, id) {
+  var body = String(r.text || '').replace(/\s+$/, '');
+  if (!/;$/.test(body)) body += ';';
+  return 'assert ' + (id || r.id + '_mine') + ' "' + String(r.title || '').replace(/"/g, "'") + '"' +
+    (r.when ? '\n  when ' + r.when : '') + ':\n' + body;
+}
+function ruleSearch(q) {
+  q = String(q || '').toLowerCase().trim();
+  if (!q) return null;
+  var syn = CFG.synonyms || {};
+  var terms = q.split(/[\s,]+/).filter(Boolean).map(function (w) {
+    var alts = [w].concat(syn[w] || []);
+    Object.keys(syn).forEach(function (k) { if (k.indexOf(' ') > 0 && q.indexOf(k) >= 0) alts = alts.concat(syn[k]); });
+    return alts;
+  });
+  var hits = {};
+  LIB.rules.forEach(function (r) {
+    var hay = (r.id + ' ' + r.title + ' ' + r.about + ' ' + r.text + ' ' + (r.when || '') + ' ' + r.sets.join(' ')).toLowerCase();
+    var aka = String(r.aka || '').toLowerCase();
+    if (r.id.toLowerCase() === q) { hits[r.id] = 100; return; }
+    var score = 0;
+    for (var i = 0; i < terms.length; i++) {
+      var best = 0;
+      terms[i].forEach(function (a, j) {
+        if (hay.indexOf(a) >= 0 || aka.indexOf(a) >= 0)
+          best = Math.max(best, (j ? 1 : 2) + (r.title.toLowerCase().indexOf(a) >= 0 ? 2 : 0) + (aka.indexOf(a) >= 0 ? 3 : 0));
+      });
+      if (!best) return;
+      score += best;
+    }
+    hits[r.id] = score;
+  });
+  return hits;
+}
+
+function rulesViewTabs() {
+  var v = S.rview || 'check';
+  function on(id) { return (v === id ? ' q-on' : '') + '" aria-selected="' + (v === id) + '"'; }
+  return '<div class="q-rvs" role="tablist">' +
+    '<button type="button" role="tab" data-rv="check" data-hint="debug:rules:v:check" class="q-rv' + on('check') + '>Check</button>' +
+    '<button type="button" role="tab" data-rv="find" data-hint="debug:rules:v:find" class="q-rv' + on('find') + '>Find a rule <span class="q-mut">' + LIB.rules.length + '</span></button>' +
+    '<button type="button" role="tab" data-rv="learn" data-hint="debug:rules:v:learn" class="q-rv' + on('learn') + '>Learn to write one</button>' +
+    '<button type="button" role="tab" data-rv="words" data-hint="debug:rules:v:words" class="q-rv' + on('words') + '>Words <span class="q-mut">' + (CFG.words || []).length + '</span></button></div>';
+}
+
 function renderRules() {
   var el = $('pRules');
+  var v = S.rview || 'check';
+  var h = rulesViewTabs();
+  if (v === 'find') h += findHTML();
+  else if (v === 'learn') h += learnHTML();
+  else if (v === 'words') h += wordsHTML();
+  else h += checkHTML();
+  el.innerHTML = h;
+  Array.prototype.forEach.call(el.querySelectorAll('[data-rv]'), function (b) {
+    b.onclick = function () { S.rview = b.getAttribute('data-rv'); renderRules(); };
+  });
+  if (v === 'find') wireFind(el);
+  else if (v === 'learn') wireLearn(el);
+  else if (v === 'words') wireWords(el);
+  else wireCheck(el);
+}
+
+// -- Check
+
+function editorHTML() {
+  var bad = unknownWords(S.rules.assertions || '');
+  return '<div class="q-ed" data-hint="debug:rules:assertions"><pre class="q-hl" id="rHl" aria-hidden="true">' + hl(S.rules.assertions || '') + '\n</pre>' +
+    '<textarea id="rAs" rows="6" spellcheck="false" aria-label="your assertions, in the rule language" placeholder="forall s:sites, t:instants. occupancy(s, t) <= 1;">' +
+    esc(S.rules.assertions) + '</textarea></div>' +
+    '<p class="q-mut q-edn" id="rUnk">' + (bad.length ? '<span class="q-bad">Not words of the language: ' + bad.map(esc).join(', ') + '.</span> See <a href="#" data-rv-link="words">Words</a>.'
+      : 'Keywords, <span class="q-hw">words</span>, <span class="q-hs">"names"</span> and <span class="q-hn">numbers</span> are coloured as the checker reads them; hover a word for its meaning.') + '</p>';
+}
+function checkHTML() {
+  var set = CFG.rulesets.filter(function (r) { return r.name === S.rules.set; })[0];
   var opts = '<option value="none"' + (S.rules.set === 'none' ? ' selected' : '') + '>none: only my assertions</option>' +
     CFG.rulesets.map(function (r) {
       return '<option value="' + esc(r.name) + '"' + (r.name === S.rules.set ? ' selected' : '') + '>' + esc(r.name) + ' — ' + esc(r.title || '') + ' (' + r.rules.length + ')</option>';
     }).join('');
-  var h = '<p class="q-mut">Judge the program by the website\'s rules or your own assertions, in the rule language of the ' +
-          '<a href="' + esc(CFG.root) + 'rules/" target="_blank" rel="noopener">Rules page</a>, by the grader\'s own checker. ' +
-          'Every failure is crossed out in red where and when it happens.</p>' +
+  var groups = {}, gorder = [];
+  CFG.examples.forEach(function (x, j) { if (!groups[x.g]) { groups[x.g] = []; gorder.push(x.g); } groups[x.g].push([x, j]); });
+  var h = '<p class="q-mut">Judge the program by the website\'s rules or your own assertions, by the grader\'s own checker. ' +
+          'Every failure is crossed out in red where and when it happens. To find a rule, or to learn to write one, use the tabs above.</p>' +
           '<label class="q-lab">Rule set <select id="rSet" data-hint="debug:rules:set">' + opts + '</select></label>' +
-          '<details id="rText"><summary>show the rule set\'s text</summary><pre class="q-code">' + esc(rulesetText(S.rules.set)) + '</pre></details>' +
+          (set ? '<p class="q-mut q-setline">' + esc(set.about || '') + ' <a href="#" id="rSeeSet" data-hint="debug:rules:seeset">See its ' + set.rules.length + ' rules, written out →</a></p>' : '') +
           '<label class="q-lab">Your assertions <select id="rEx" data-hint="debug:rules:example"><option value="">insert an example…</option>' +
-          CFG.examples.map(function (x, j) { return '<option value="' + j + '">' + esc(x.t) + '</option>'; }).join('') + '</select></label>' +
-          '<textarea id="rAs" rows="5" spellcheck="false" data-hint="debug:rules:assertions" placeholder="forall s:sites, t:instants. occupancy(s, t) <= 1;\n\nassert &quot;q0 stays out of C3&quot;:\nforall t:instants. position(&quot;q0&quot;, t) != &quot;C3&quot;;">' + esc(S.rules.assertions) + '</textarea>' +
+          gorder.map(function (g) {
+            return '<optgroup label="' + esc(g) + '">' + groups[g].map(function (p) { return '<option value="' + p[1] + '">' + esc(p[0].t) + '</option>'; }).join('') + '</optgroup>';
+          }).join('') + '</select></label>' + editorHTML() +
           '<div class="q-row"><button type="button" id="rCheck" class="q-p" data-hint="debug:rules:check"' + (S.rules.running ? ' disabled' : '') + '>' +
           (S.rules.running ? 'Checking…' : 'Check') + '</button><span id="pyState" class="q-mut"></span></div>' +
           '<div class="q-row"><button type="button" id="rAgent" class="q-tgl' + (S.agentHelp ? ' q-on' : '') + '" aria-pressed="' + S.agentHelp +
@@ -1078,11 +1199,14 @@ function renderRules() {
         '<button type="button" class="q-rbtn" data-hint="debug:rule" data-rule="' + esc(x.id) + '"><b>' + esc(x.id) + '</b> ' + esc(x.title) +
         (x.origin === 'yours' ? ' <span class="q-tag">yours</span>' : '') + '</button>' + verdictBadge(x.verdict, x.count) + '</div>';
       if (open) {
-        s += '<pre class="q-code">' + esc((x.when ? 'when ' + x.when + ':\n' : '') + x.text) + '</pre>';
+        var lib = LIB_BY[x.id];
+        if (lib && lib.about && x.origin !== 'yours') s += '<p class="q-about">' + esc(lib.about) + '</p>';
+        s += '<pre class="q-code q-hlc">' + hl((x.when ? 'when ' + x.when + ':\n' : '') + x.text) + '</pre>';
         if (x.reason) s += '<p class="q-mut">' + esc(x.reason) + '</p>';
         if (x.verdict === 'fails' || S.why.guide[x.id]) s += guideHTML(x.id);
         s += '<div class="q-row"><button type="button" class="q-mini" data-hint="debug:rules:why" data-why="' + esc(x.id) + '">Why, at this step</button>' +
              (x.verdict === 'holds' ? '<button type="button" class="q-mini" data-hint="debug:rules:closest" data-closest="' + esc(x.id) + '">Closest case</button>' : '') +
+             (lib ? '<button type="button" class="q-mini" data-hint="debug:rules:copy" data-copy="' + esc(x.id) + '">Copy into my assertions</button>' : '') +
              (x.failures && x.failures[0] && x.failures[0].step ? '<span class="q-mut">first fails at step ' + x.failures[0].step + '</span>' : '') + '</div>';
         if (S.why.closest[x.id]) s += closestHTML(S.why.closest[x.id]);
         var rn = S.notes.filter(function (n) { return n.rule === x.id; });
@@ -1100,16 +1224,49 @@ function renderRules() {
       return s + '</li>';
     }).join('') + '</ul>';
   }
-  el.innerHTML = h;
+  return h;
+}
+function wireEditor(el) {
+  var ta = $('rAs'), hlb = $('rHl');
+  if (!ta) return;
+  function sync() {
+    hlb.innerHTML = hl(ta.value) + '\n';
+    hlb.scrollTop = ta.scrollTop;
+    var bad = unknownWords(ta.value), u = $('rUnk');
+    if (u) u.innerHTML = bad.length ? '<span class="q-bad">Not words of the language: ' + bad.map(esc).join(', ') + '.</span> See <a href="#" data-rv-link="words">Words</a>.'
+      : 'Keywords, <span class="q-hw">words</span>, <span class="q-hs">"names"</span> and <span class="q-hn">numbers</span> are coloured as the checker reads them; hover a word for its meaning.';
+    wireRvLinks(el);
+  }
+  ta.oninput = function () { S.rules.assertions = ta.value; S.rules.caret = ta.selectionStart; sync(); };
+  ta.onscroll = function () { hlb.scrollTop = ta.scrollTop; };
+  ta.onkeyup = ta.onclick = function () { S.rules.caret = ta.selectionStart; };
+  ta.onchange = function () { writeUrl(); };
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(function () { hlb.style.height = ta.offsetHeight + 'px'; }).observe(ta);
+}
+function wireRvLinks(el) {
+  Array.prototype.forEach.call(el.querySelectorAll('[data-rv-link]'), function (a) {
+    a.onclick = function (e) { e.preventDefault(); S.rview = a.getAttribute('data-rv-link'); renderRules(); };
+  });
+}
+function addAssertion(text, view) {
+  var cur = S.rules.assertions || '';
+  S.rules.assertions = (cur.trim() ? cur.replace(/\s+$/, '') + '\n\n' : '') + text;
+  S.rview = view || 'check';
+  writeUrl();
+  renderRules();
+  var ta = $('rAs');
+  if (ta) { ta.focus(); ta.scrollTop = ta.scrollHeight; }
+}
+function wireCheck(el) {
   renderPy();
+  wireEditor(el);
+  wireRvLinks(el);
   $('rSet').onchange = function () { S.rules.set = this.value; renderRules(); writeUrl(); };
+  if ($('rSeeSet')) $('rSeeSet').onclick = function (e) { e.preventDefault(); S.rview = 'find'; S.rfind = { q: '', only: true }; renderRules(); };
   $('rEx').onchange = function () {
     var x = CFG.examples[+this.value]; if (!x) return;
-    var ta = $('rAs'); ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n\n' : '') + x.text;
-    S.rules.assertions = ta.value; this.value = ''; writeUrl();
+    addAssertion(x.text);
   };
-  $('rAs').oninput = function () { S.rules.assertions = this.value; };
-  $('rAs').onchange = function () { writeUrl(); };
   $('rCheck').onclick = function () { runCheck({}).catch(function () { /* said */ }); };
   $('rAgent').onclick = function () { reviewWithAgent(); };
   $('rRun').onclick = function () { runAgentReview(); };
@@ -1118,6 +1275,9 @@ function renderRules() {
   });
   Array.prototype.forEach.call(el.querySelectorAll('[data-closest]'), function (b) {
     b.onclick = function () { loadClosest(b.getAttribute('data-closest')).catch(function (e) { say(String(e.message || e)); }); };
+  });
+  Array.prototype.forEach.call(el.querySelectorAll('[data-copy]'), function (b) {
+    b.onclick = function () { addAssertion(ruleAsAssertion(LIB_BY[b.getAttribute('data-copy')])); };
   });
   wireGo(el);
   wireNotes(el);
@@ -1136,9 +1296,164 @@ function renderRules() {
     };
   });
 }
-function rulesetText(name) {
-  var r = CFG.rulesets.filter(function (x) { return x.name === name; })[0];
-  return r ? r.text : (name === 'none' ? '(no rule set: only your assertions are checked)' : '');
+
+// -- Find a rule
+
+function findHTML() {
+  var F = S.rfind || (S.rfind = { q: '', only: false });
+  F.open = F.open || {};
+  var set = CFG.rulesets.filter(function (r) { return r.name === S.rules.set; })[0];
+  var inSet = {};
+  if (set) set.rules.forEach(function (id) { inSet[id] = 1; });
+  var hits = ruleSearch(F.q);
+  var h = '<p class="q-mut">Every rule the website knows, as the grader reads it. Search by what a rule is about — ' +
+    '<a href="#" data-q="same direction">same direction</a>, <a href="#" data-q="junction">junction</a>, <a href="#" data-q="heat">heat</a>, ' +
+    '<a href="#" data-q="laser position">laser position</a>, <a href="#" data-q="order">order</a> — or by its id (R22, C11, W2). ' +
+    'Open one to read it, copy it into your assertions to change it, or check the program by it alone.</p>' +
+    '<div class="q-row"><input id="rQ" type="search" placeholder="search every rule…" value="' + esc(F.q) + '" data-hint="debug:rules:search" aria-label="search every rule"></div>' +
+    (set ? '<label class="q-chk"><input type="checkbox" id="rOnly"' + (F.only ? ' checked' : '') + '><span>only the ' + set.rules.length + ' rules of the set chosen under Check, <code>' + esc(set.name) + '</code></span></label>' : '');
+  var shown = 0;
+  LIB.groups.forEach(function (g) {
+    var ids = g.rules.filter(function (id) { return (!F.only || inSet[id]) && (!hits || hits[id]); });
+    if (hits) ids.sort(function (a, b) { return hits[b] - hits[a]; });
+    if (!ids.length) return;
+    shown += ids.length;
+    h += '<h4 class="q-gh">' + esc(g.title) + ' <span class="q-mut">' + ids.length + '</span></h4><p class="q-mut q-gb">' + esc(g.blurb) + '</p>';
+    h += '<ul class="q-lib">' + ids.map(function (id) {
+      var r = LIB_BY[id], open = !!F.open[id] || (hits && hits[id] === 100);
+      var s = '<li><button type="button" class="q-rbtn q-lr" data-lib="' + esc(id) + '" aria-expanded="' + open + '"><b>' + esc(id) + '</b> ' + esc(r.title) + '</button>' +
+        (r.core ? '<span class="q-core" title="in every rule set">core</span>' : '') +
+        (inSet[id] ? '<span class="q-inset" title="in the rule set chosen under Check">in ' + esc(set.name) + '</span>' : '');
+      if (open) {
+        s += '<div class="q-lbody"><p class="q-about">' + esc(r.about) + '</p>' +
+          '<pre class="q-code q-hlc">' + hl((r.when ? 'when ' + r.when + ':\n' : '') + r.text + ';') + '</pre>' +
+          '<p class="q-mut q-sets">' + (r.sets.length ? 'In the rule sets ' + r.sets.map(function (n) { return '<code>' + esc(n) + '</code>'; }).join(' ') : 'In no rule set yet: copy it into your assertions to use it.') +
+          (r.source ? '<br>Source: ' + esc(r.source) : '') + '</p>' +
+          '<div class="q-row"><button type="button" class="q-mini" data-copy="' + esc(id) + '" data-hint="debug:rules:copy">Copy into my assertions</button>' +
+          (r.sets.length ? '<button type="button" class="q-mini" data-only="' + esc(id) + '" data-hint="debug:rules:only">Check the program by this rule alone</button>' : '') +
+          '<a class="q-mini" href="' + esc(CFG.root) + 'rules/#' + esc(id) + '" target="_blank" rel="noopener">on the Rules page ↗</a></div></div>';
+      }
+      return s + '</li>';
+    }).join('') + '</ul>';
+  });
+  if (!shown) h += '<p class="q-mut">No rule matches. Try another word, or <a href="#" data-rv-link="learn">write your own</a>.</p>';
+  return h;
+}
+function wireFind(el) {
+  var F = S.rfind;
+  wireRvLinks(el);
+  var q = $('rQ');
+  q.oninput = function () {
+    F.q = q.value; var at = q.selectionStart; renderRules();
+    var q2 = $('rQ'); q2.focus(); try { q2.setSelectionRange(at, at); } catch (e) { /* a search box may refuse */ }
+  };
+  if ($('rOnly')) $('rOnly').onchange = function () { F.only = this.checked; renderRules(); };
+  Array.prototype.forEach.call(el.querySelectorAll('[data-q]'), function (a) {
+    a.onclick = function (e) { e.preventDefault(); F.q = a.getAttribute('data-q'); renderRules(); };
+  });
+  Array.prototype.forEach.call(el.querySelectorAll('[data-lib]'), function (b) {
+    b.onclick = function () { var id = b.getAttribute('data-lib'); F.open[id] = !(F.open[id] || (b.getAttribute('aria-expanded') === 'true')); renderRules(); };
+  });
+  Array.prototype.forEach.call(el.querySelectorAll('[data-copy]'), function (b) {
+    b.onclick = function () { addAssertion(ruleAsAssertion(LIB_BY[b.getAttribute('data-copy')])); };
+  });
+  Array.prototype.forEach.call(el.querySelectorAll('[data-only]'), function (b) {
+    b.onclick = function () {
+      var r = LIB_BY[b.getAttribute('data-only')];
+      var set = r.sets.indexOf(S.rules.set) >= 0 ? S.rules.set : r.sets[0];
+      S.rview = 'check'; S.rules.open[r.id] = true;
+      runCheck({ rules: set, only: [r.id] }).catch(function () { /* said */ });
+    };
+  });
+}
+
+// -- Learn to write one
+
+var GRAMMAR = [
+  ['forall x:S. P', 'P holds for every x in the set S — <code>forall i:ions, t:instants. heat(i, t) &lt;= 5</code>'],
+  ['exists x:S. P', 'P holds for at least one x in S'],
+  ['forall a, b:S where C. P', 'every pair from S for which C is true: <code>where simultaneous(a, b)</code> keeps pairs in one step'],
+  ['P and Q · P or Q · not P · P implies Q', 'combine conditions; <code>A implies B</code> only checks B where A is true'],
+  ['=  !=  <  <=  >  >=  in', 'compare numbers, names and places; <code>x in S</code> asks whether x belongs to S'],
+  ['"C0", "q3"', 'a name in double quotes is the site, ion or rail of that name'],
+  ['count(S), size(S), max(a, b)', 'numbers from sets and numbers'],
+  ['assert ID "title" when C: P;', 'a rule: an id and a title (both optional), when it applies (optional), the formula, and a closing <code>;</code>']
+];
+function learnHTML() {
+  var h = '<p class="q-mut">A rule is one statement about the program that must be true: for every <i>this</i>, <i>that</i> holds. ' +
+    'You write it with a handful of keywords and the language\'s <a href="#" data-rv-link="words">words</a> — about places, ions, operations, instants and the input circuit. ' +
+    'Every example below runs as it stands: press <b>Insert</b>, then <b>Check</b>.</p>' +
+    '<h4>The language in eight lines</h4><table class="q-gram">' + GRAMMAR.map(function (g) {
+      return '<tr><td><pre class="q-hlc">' + hl(g[0]) + '</pre></td><td>' + g[1] + '</td></tr>';
+    }).join('') + '</table>';
+  var groups = {}, order = [];
+  CFG.examples.forEach(function (x, j) { if (!groups[x.g]) { groups[x.g] = []; order.push(x.g); } groups[x.g].push([x, j]); });
+  order.forEach(function (g) {
+    h += '<h4 class="q-gh">' + esc(g) + '</h4>';
+    groups[g].forEach(function (p) {
+      var x = p[0];
+      h += '<div class="q-ex"><div class="q-ext"><b>' + esc(x.t) + '</b></div><p>' + md(x.d) + '</p>' +
+        '<pre class="q-code q-hlc">' + hl(x.text) + '</pre>' +
+        '<div class="q-row"><button type="button" class="q-mini" data-ins="' + p[1] + '" data-hint="debug:rules:insert">Insert</button>' +
+        '<button type="button" class="q-mini" data-insck="' + p[1] + '" data-hint="debug:rules:insertcheck">Insert and check</button></div></div>';
+    });
+  });
+  h += '<p class="q-mut">Every rule of the website is written the same way: open any in <a href="#" data-rv-link="find">Find a rule</a> and copy it to start from.</p>';
+  return h;
+}
+function wireLearn(el) {
+  wireRvLinks(el);
+  Array.prototype.forEach.call(el.querySelectorAll('[data-ins]'), function (b) {
+    b.onclick = function () { addAssertion(CFG.examples[+b.getAttribute('data-ins')].text); };
+  });
+  Array.prototype.forEach.call(el.querySelectorAll('[data-insck]'), function (b) {
+    b.onclick = function () {
+      addAssertion(CFG.examples[+b.getAttribute('data-insck')].text);
+      runCheck({}).catch(function () { /* said */ });
+    };
+  });
+}
+
+// -- Words
+
+var WORD_GROUPS = { hardware: 'The machine', time: 'Instants and the state', execution: 'The execution', circuit: 'The input circuit', model: 'The clock' };
+function wordsHTML() {
+  var q = String(S.rwq || '').toLowerCase().trim();
+  var h = '<p class="q-mut">Every word a rule may use. A word in <b>bold</b> is a set a variable can range over (<code>forall i:ions.</code>). ' +
+    'Press a word to put it into your assertions where the cursor was.</p>' +
+    '<div class="q-row"><input id="rWq" type="search" placeholder="search the words: heat, junction, step…" value="' + esc(S.rwq || '') + '" aria-label="search the words"></div>';
+  var by = {};
+  (CFG.words || []).forEach(function (w) {
+    if (q && (w.w + ' ' + w.sig + ' ' + w.ret + ' ' + w.m).toLowerCase().indexOf(q) < 0) return;
+    (by[w.g] = by[w.g] || []).push(w);
+  });
+  var any = false;
+  Object.keys(WORD_GROUPS).forEach(function (g) {
+    if (!by[g]) return;
+    any = true;
+    h += '<h4 class="q-gh">' + esc(WORD_GROUPS[g]) + ' <span class="q-mut">' + by[g].length + '</span></h4><ul class="q-words">' + by[g].map(function (w) {
+      return '<li><button type="button" class="q-ent" data-word="' + esc(w.sig) + '" title="insert ' + esc(w.sig) + '">' + (w.set ? '<b>' + esc(w.sig) + '</b>' : esc(w.sig)) +
+        '</button> <span class="q-mut">→ ' + esc(w.ret) + '</span><div class="q-wm">' + esc(w.m) + '</div></li>';
+    }).join('') + '</ul>';
+  });
+  if (!any) h += '<p class="q-mut">No word matches.</p>';
+  return h;
+}
+function wireWords(el) {
+  var q = $('rWq');
+  q.oninput = function () {
+    S.rwq = q.value; var at = q.selectionStart; renderRules();
+    var q2 = $('rWq'); q2.focus(); try { q2.setSelectionRange(at, at); } catch (e) { /* a search box may refuse */ }
+  };
+  Array.prototype.forEach.call(el.querySelectorAll('[data-word]'), function (b) {
+    b.onclick = function () {
+      var w = b.getAttribute('data-word'), cur = S.rules.assertions || '';
+      var at = typeof S.rules.caret === 'number' && S.rules.caret <= cur.length ? S.rules.caret : cur.length;
+      S.rules.assertions = cur.slice(0, at) + w + cur.slice(at);
+      S.rules.caret = at + w.length;
+      say('added ' + w + ' to your assertions (Check tab)');
+    };
+  });
 }
 
 // ------------------------------------------------------------------ explaining a rule
@@ -2026,6 +2341,16 @@ window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, {
   'debug:expr:remove': { t: 'Remove expression', d: 'stop evaluating it' },
   'debug:rules:set': { t: 'Rule set', d: 'the website\'s rule set to check: standard (this site\'s machine), one per paper, or none' },
   'debug:rules:example': { t: 'Example assertion', d: 'insert an example assertion to start from' },
+  'debug:rules:v:check': { t: 'Check', d: 'judge the program by a rule set and your own assertions' },
+  'debug:rules:v:find': { t: 'Find a rule', d: 'every rule the website knows, searchable, each written out' },
+  'debug:rules:v:learn': { t: 'Learn to write one', d: 'the rule language in eight lines, and worked examples pattern by pattern' },
+  'debug:rules:v:words': { t: 'Words', d: 'every word a rule may use, and what it means' },
+  'debug:rules:seeset': { t: 'The set, written out', d: 'every rule of the chosen set, searchable, in Find a rule' },
+  'debug:rules:copy': { t: 'Copy into my assertions', d: 'the rule as an assertion of your own, to change and check' },
+  'debug:rules:only': { t: 'This rule alone', d: 'check the program by this one rule' },
+  'debug:rules:search': { t: 'Search the rules', d: 'by what a rule is about, or by its id' },
+  'debug:rules:insert': { t: 'Insert', d: 'put this example into your assertions' },
+  'debug:rules:insertcheck': { t: 'Insert and check', d: 'put this example into your assertions and check the program by it' },
   'debug:rules:assertions': { t: 'Your assertions', d: 'your own rules in the rule language: a formula per paragraph, optionally led by assert "title":' },
   'debug:rules:check': { t: 'Check', d: 'judge the program by the rule set and your assertions, and cross out every failure' },
   'debug:rules:show': { t: 'Show on the picture', d: 'cross this rule\'s failures out on the picture' },

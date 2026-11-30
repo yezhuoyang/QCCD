@@ -344,15 +344,34 @@ def test_the_page_section(tmp_path):
     cat = dp.catalogue([("studio.html", "x"), ("board/rep5_mem/01_ring.html", "ring"), ("compilation/ex/bell.html", "bell"),
                         ("reproduce/jones/x.html", "j"), ("debug/index.html", "me")],
                        [{"u": "board/rep5_mem/01_ring.html", "t": "A ring"}])
-    assert [(r["g"], r["t"]) for r in cat] == [("Leaderboard", "A ring"), ("Reproduce", "j"), ("Compilation", "bell"),
-                                              ("Design and tutorial", "The Design page (a blank canvas, or your own design)")]
+    goal3 = [r for r in cat if r["g"] == "Goal 3"]
+    assert len(goal3) == len(dp.goal3_pages()) and all(r["u"].startswith("board/goal3/p/") for r in goal3)
+    assert any(r["u"] == "board/goal3/p/surface3/c2lr5x4.html" for r in goal3), "every Goal 3 circuit can be opened"
+    assert [(r["g"], r["t"]) for r in cat if r["g"] != "Goal 3"] == [
+        ("Leaderboard", "A ring"), ("Reproduce", "j"), ("Compilation", "bell"),
+        ("Design and tutorial", "The Design page (a blank canvas, or your own design)")]
     cfg = dp.config(cat)
     api = json.loads((dp.SRC / "debug_api.json").read_text(encoding="utf-8"))
     assert cfg["verbs"] == sorted(api["verbs"]) and cfg["rulesets"][0]["name"] == "standard"
     s = open_files(ARCH, PROG)
-    for title, text in dp.EXAMPLES:                       # every example the page offers runs
+    for _group, title, _what, text in dp.COOKBOOK:      # every example the page teaches with runs as it stands
         r = s.check(None, text)
-        assert r["rules"] and r["rules"][0]["verdict"] in ("holds", "fails"), title
+        assert r["rules"] and r["rules"][0]["verdict"] in ("holds", "fails", "does not apply"), title
+    # every rule the website knows is in the library, in a group, written out; copied into one's own
+    # assertions (as the page writes it, `ruleAsAssertion`) it parses
+    from qccd.ruleset import catalogue, parse
+    lib = cfg["library"]
+    assert {r["id"] for r in lib["rules"]} == {r.id for r in catalogue().rules}
+    assert sorted(x for g in lib["groups"] for x in g["rules"]) == sorted(r["id"] for r in lib["rules"])
+    for r in lib["rules"]:
+        body = r["text"].rstrip()
+        mine = (f'assert {r["id"]}_mine "{r["title"]}"' + (f'\n  when {r["when"]}' if r["when"] else "")
+                + ":\n" + body + ("" if body.endswith(";") else ";"))
+        assert [x.id for x in parse(mine).rules] == [r["id"] + "_mine"], r["id"]
+    c11 = next(r for r in lib["rules"] if r["id"] == "C11")
+    assert "c2lr-deck" in c11["sets"] and "same motion" in c11["about"]
+    assert {"forall", "where", "implies"} <= set(cfg["keywords"])
+    assert {"occupancy", "motion", "axis", "simultaneous"} <= {w["w"] for w in cfg["words"]}
     html = dp.page("<html><head><style>{style}{extra_css}</style></head><body>{body}__FOOTER__</body></html>"
                    .replace("{title}", ""), "", cfg)
     assert "window.QCCD_DEBUG_CONFIG=" in html and "__FOOTER__" not in html and "</script>" in html
