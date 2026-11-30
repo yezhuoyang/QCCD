@@ -64,6 +64,38 @@ not allowed to change the circuit and noise model."
   when the result is submitted. Seeds stay one sequence per case, so no two shards of a case, in
   any variant, share a seed.
 
+### Any decoder, reproducible by anyone (the project lead, 2026-11-30)
+
+"The leaderboard will show all this information: who submitted this simulation, with what gate
+set, what decoder. And our platform should also be able to produce the code (a zip file) with
+that user-specified decoder/gate set for others to verify. Our platform should support all
+different decoders, both gate sets."
+
+- **A decoder others can run.** A result whose decoder the project does not ship must carry the
+  decoder itself, in one of two forms, declared in `decoder.source`:
+  - `{"kind": "pip", "requirement": "somedecoder==1.2.3", "entry": "somedecoder.qccd:make"}` — a
+    published package and a factory in it; or
+  - `{"kind": "file", "filename": "my_decoder.py", "entry": "my_decoder:make", "sha256": "...",
+     "text": "<the file, at most 1 MB>"}` — one Python file, uploaded with the result.
+  The factory takes the experiment's `stim.DetectorErrorModel` and returns a callable mapping a
+  `numpy` bool array of detection events, shape `(shots, detectors)`, to the predicted
+  observable flips, shape `(shots, observables)`. A decoder object with sinter's
+  `compile_for_dem` interface is accepted too (`run.py` adapts it). The shipped decoders
+  (pymatching, bposd, beam) need no source: `run.py` has them.
+- **run.py** runs a custom decoder with `--decoder-module <file.py or module>:<factory>`
+  (and `--decoder-name/--decoder-version` for the declaration); the result then carries
+  `decoder.source` with the file's text (or the pip requirement) so the server can keep it.
+- **The server keeps the source** (never runs it), deduplicated by sha256, and **builds a
+  reproduction zip per variant**: `GET /v1/campaigns/<cid>/cases/<code>/<point>/variants/<vid>.zip`
+  = that gate set's kit + (for a custom decoder) the decoder file or a requirements line + a
+  `REPRODUCE.md` naming who submitted the variant's results and the exact command for each of
+  their seeds, e.g. `python run.py --seed S --shots N --decoder-module my_decoder.py:make --result r.json`.
+  `<vid>` is a short stable id of the variant key. The zip says, first line of REPRODUCE.md, that a
+  custom decoder is code written by the named person: read it before running it.
+- **The leaderboard shows, for every result**: who submitted it, when, the gate set, the decoder
+  (name, version, settings; a custom one links its source and description), seed, shots, errors,
+  and its verdict; and for every variant a **Download and reproduce** button for that variant's zip.
+
 ## The campaign manifest (`qccd.goal3_campaign.v1`)
 
 Written by the operator after the final compile (`goals/goal3/campaign.py build`), served at
