@@ -43,6 +43,28 @@ SCHEMA = [
          account_id TEXT, account_name TEXT, key_id TEXT, ip TEXT,
          created_at DOUBLE PRECISION NOT NULL, expires_at DOUBLE PRECISION NOT NULL,
          approved_at DOUBLE PRECISION, delivered_at DOUBLE PRECISION)""",
+    # Goal 3 as shared tasks (campaigns.py, docs/goal3-tasks.md): a campaign's manifest as loaded
+    # (never changed), its cases with the number of shards (seeds) each has issued, the claims
+    # (one seed reserved for one person) and every uploaded result, accepted or rejected
+    """CREATE TABLE IF NOT EXISTS campaigns (
+         id TEXT PRIMARY KEY, title TEXT NOT NULL, manifest TEXT NOT NULL, manifest_sha256 TEXT NOT NULL,
+         created_at DOUBLE PRECISION NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS campaign_cases (
+         campaign TEXT NOT NULL, case_id TEXT NOT NULL, position INTEGER NOT NULL, spec TEXT NOT NULL,
+         spec_sha256 TEXT NOT NULL, shards INTEGER NOT NULL, PRIMARY KEY (campaign, case_id))""",
+    """CREATE TABLE IF NOT EXISTS task_claims (
+         id TEXT PRIMARY KEY, campaign TEXT NOT NULL, case_id TEXT NOT NULL, shard INTEGER NOT NULL,
+         seed BIGINT NOT NULL, shots BIGINT NOT NULL, person TEXT NOT NULL, person_name TEXT NOT NULL,
+         uploader TEXT, created_at DOUBLE PRECISION NOT NULL, expires_at DOUBLE PRECISION NOT NULL,
+         used_at DOUBLE PRECISION, UNIQUE (campaign, case_id, seed))""",
+    """CREATE TABLE IF NOT EXISTS task_results (
+         id TEXT PRIMARY KEY, campaign TEXT NOT NULL, case_id TEXT NOT NULL, claim TEXT, seed BIGINT,
+         shots BIGINT, errors BIGINT, person TEXT NOT NULL, person_name TEXT NOT NULL, uploader TEXT,
+         status TEXT NOT NULL, reasons TEXT NOT NULL, result TEXT NOT NULL,
+         created_at DOUBLE PRECISION NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS task_claims_person ON task_claims (person, created_at)",
+    "CREATE INDEX IF NOT EXISTS task_results_case ON task_results (campaign, case_id, created_at)",
+    "CREATE INDEX IF NOT EXISTS task_results_person ON task_results (person, created_at)",
 ]
 
 #: columns added after a table was first deployed: (table, column, type).  An existing database

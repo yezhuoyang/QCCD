@@ -71,8 +71,9 @@ A workspace signs in there with a code the person approves on /connect/; this se
 for who approved it with a GRANT: {account id, name, purpose, code, expiry} signed with
 HMAC-SHA256 under QCCD_ACCOUNT_SECRET, which only this service and the official one hold (the
 unit reads it from EnvironmentFile=-/etc/qccd/account.env).  purpose "link" approves one
-sign-in code; "manage" lists or revokes the person's own keys.  Without the secret the route
-answers 503, and nothing else here changes.
+sign-in code; "manage" lists or revokes the person's own keys; "tasks" claims a Goal 3 shard
+or submits its result from the browser (docs/goal3-tasks.md), with no code.  Without the secret
+the route answers 503, and nothing else here changes.
 
 Errors are `{"error": "..."}` with the status that names them: 400 malformed, 401 not
 signed in, 403 not allowed (also a cross-site Origin, and a closed account), 404, 409 the
@@ -927,12 +928,13 @@ class App:
 
     def leaderboard_grant(self, req):
         """The signed-in person, vouched for to the official leaderboard for five minutes: to allow one
-        workspace's sign-in code (purpose "link"), or to see and revoke their keys ("manage")."""
+        workspace's sign-in code (purpose "link"), to see and revoke their keys ("manage"), or to claim
+        and submit Goal 3 tasks from the browser ("tasks", docs/goal3-tasks.md)."""
         u = req.require_user()
         b = req.json()
         purpose, code = b.get("purpose"), b.get("code")
-        if purpose not in ("link", "manage"):
-            raise HttpError(400, "purpose must be link or manage")
+        if purpose not in ("link", "manage", "tasks"):
+            raise HttpError(400, "purpose must be link, manage or tasks")
         if purpose == "link":
             if not isinstance(code, str) or not re.fullmatch(r"[A-Z0-9]{4}-[A-Z0-9]{4}", code):
                 raise HttpError(400, "a sign-in code looks like ABCD-EFGH")
