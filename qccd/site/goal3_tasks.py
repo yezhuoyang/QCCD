@@ -35,10 +35,10 @@ window.QCCD_G3C = (function(){
   }
   // 1 - (1 - p)^(1/rounds), as qccd.qec.decode.per_round
   function perRound(p, r){ return r > 1 ? (p >= 1 ? 1 : 1 - Math.pow(1 - p, 1 / r)) : p; }
-  // one case's status, from the pool the server keeps beside its manifest entry (campaigns.pool):
+  // a pool's status (campaigns.pool: the case's reference variant, or any one variant):
   // {state, shots, errors, pr, lo, hi, who, accepted, target}
-  function status(c){
-    var o = c.pool || {}, rate = o.rate || {}, t = o.target || c.target || {};
+  function statusOf(o, c){
+    var rate = o.rate || {}, t = o.target || c.target || {};
     var state = ['finished', 'unfinished', 'disputed'].indexOf(o.status) >= 0 ? o.status : 'unfinished';
     var pr = num(rate.per_round);
     return {state: state, shots: num(o.shots) || 0, errors: num(o.errors) || 0, pr: pr,
@@ -46,6 +46,34 @@ window.QCCD_G3C = (function(){
             who: (o.contributors || []).slice(), accepted: num(o.accepted) || 0,
             target: {errors: num(t.errors), max_shots: num(t.max_shots), shard_shots: num(t.shard_shots),
                      min_contributors: num(t.min_contributors) || 2}};
+  }
+  // a case's status is its reference variant's: MS with the case's own decoder
+  function status(c){ return statusOf(c.pool || {}, c); }
+  // canonical JSON (sorted keys), as the variant key compares decoder settings
+  function canon(v){
+    if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+    if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(function(k){ return JSON.stringify(k) + ':' + canon(v[k]); }).join(',') + '}';
+    return JSON.stringify(v === undefined ? null : v);
+  }
+  var DEC = {pymatching: 'PyMatching', bposd: 'BP-OSD', beam: 'Beam search'};
+  function shipped(name){ return Object.prototype.hasOwnProperty.call(DEC, name); }
+  function decName(d){ d = d || {}; return shipped(d.name) ? DEC[d.name] : (d.name || '?'); }
+  // "PyMatching 2.4.0", and its settings when it has any
+  function decLabel(d, settings){ d = d || {};
+    var s = decName(d) + (d.version ? ' ' + d.version : ''), c = d.config && Object.keys(d.config).length ? canon(d.config) : '';
+    return settings !== false && c ? s + ' ' + c : s; }
+  function vkey(gs, d){ d = d || {}; return [gs || 'ms', d.name || '', d.version || '', canon(d.config || {})].join('|'); }
+  // a case's variants (docs/goal3-tasks.md, Variants): the reference first, then the others the server
+  // lists under the case's pool; each {id, gate_set, decoder, reference, key, st}
+  function variants(c){
+    var p = c.pool || {}, out = [], ref = null;
+    (p.variants || []).forEach(function(v){
+      var x = {id: v.id || null, gate_set: v.gate_set || 'ms', decoder: v.decoder || {}, reference: !!v.reference, st: statusOf(v, c)};
+      x.key = vkey(x.gate_set, x.decoder);
+      if (x.reference && !ref) ref = x; else out.push(x);
+    });
+    if (!ref) { ref = {id: null, gate_set: 'ms', decoder: c.decoder || {}, reference: true, st: status(c)}; ref.key = vkey('ms', ref.decoder); }
+    return [ref].concat(out);
   }
   // GET /v1/campaigns lists the newest first; the latest created_at wins in any case
   function newest(d){
@@ -82,8 +110,9 @@ window.QCCD_G3C = (function(){
         return out; });
     });
   }
-  return {num: num, wilson: wilson, perRound: perRound, status: status, newest: newest, getJSON: getJSON,
-          errText: errText, load: load};
+  return {num: num, wilson: wilson, perRound: perRound, status: status, statusOf: statusOf, variants: variants,
+          canon: canon, vkey: vkey, shipped: shipped, decName: decName, decLabel: decLabel,
+          newest: newest, getJSON: getJSON, errText: errText, load: load};
 })();
 """
 
@@ -129,8 +158,12 @@ CSS = """
 .g3t td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .g3t .g3t-prog{width:110px;height:5px;border-radius:3px;background:var(--grid);margin:5px 0 0;overflow:hidden}
 .g3t .g3t-prog i{display:block;height:100%;background:var(--accent)}
-.g3t td.acts{white-space:nowrap}
+.g3t td.acts{white-space:normal;min-width:210px;max-width:270px}
 .g3t td.acts>*{margin:0 6px 6px 0;vertical-align:middle}
+.g3t td.rate{white-space:nowrap}
+.g3t td.rate small{display:block;color:var(--ink2);font-size:12px}
+.g3t td.why small{display:block;color:var(--ink2);font-size:12px;margin-top:3px;white-space:normal}
+.g3t td.acts small.g3t-warn{display:block;white-space:normal;font-size:11.5px;margin:2px 0 0}
 .g3t tr.flash>td{animation:g3tflash 1.6s ease-out}
 @keyframes g3tflash{from{background:#fff4c2}to{background:transparent}}
 @media (prefers-reduced-motion:reduce){.g3t tr.flash>td{animation:none}}
@@ -147,7 +180,34 @@ CSS = """
 .g3t h4.g3t-stored.ok{color:#17693a}.g3t h4.g3t-stored.bad{color:#a3261b}
 .g3t tr.panel>td{background:var(--card);padding:8px 10px 12px}
 .g3t table.g3t-subs{margin:4px 0;font-size:12.5px}
-.g3t table.g3t-subs td.why{max-width:320px;color:var(--ink2)}
+.g3t table.g3t-subs td.why{max-width:260px;color:var(--ink2)}
+.g3t table.g3t-subs td.dec{max-width:220px}
+.g3t td.dec small,.g3t table.g3t-vars td small{display:block;color:var(--ink2);font-size:12px;max-width:320px;overflow-wrap:anywhere}
+.g3t select.g3t-gs{font:13px var(--sans);padding:5px 6px;border:1px solid var(--line);border-radius:8px;background:var(--paper);max-width:180px}
+.g3t label.g3t-gsl{font:13.5px var(--sans);color:var(--ink2)}
+.g3t ul.g3t-decs{margin:4px 0 0;padding-left:18px;font-size:13px}
+.g3t ul.g3t-decs li{margin:3px 0}
+.g3t tr.variants>td{padding:0 10px 10px 18px;border-bottom:1px solid var(--line)}
+.g3t table.g3t-vars{margin:0;font-size:12.5px;background:var(--card);border-radius:8px}
+.g3t table.g3t-vars th{font-size:10.5px}
+.g3t .g3t-ref{display:inline-block;margin-left:6px;font:600 11px/1 var(--sans);padding:3px 6px;border-radius:999px;
+ background:var(--soft);color:var(--accent);border:1px solid #c9d8f0}
+.g3t form.g3t-form fieldset{border:1px solid var(--line);border-radius:10px;padding:8px 14px 12px;margin:8px 0;background:var(--paper)}
+.g3t form.g3t-form legend{font:600 14px var(--sans);color:var(--head);padding:0 6px}
+.g3t .g3t-fixed{margin:2px 0 8px;font-size:13px;color:var(--ink2)}
+.g3t label.g3t-f,.g3t div.g3t-f{display:grid;grid-template-columns:190px minmax(0,1fr);gap:4px 12px;align-items:start;margin:6px 0}
+.g3t .g3t-f .l,.g3t .g3t-kinds .l{font-size:13px;color:var(--ink);padding-top:5px}
+.g3t .g3t-f small{grid-column:2;color:var(--ink2);font-size:12px}
+.g3t .g3t-f input,.g3t .g3t-f textarea,.g3t .g3t-f select{font:13px var(--sans);padding:6px 8px;border:1px solid #cfd3dc;border-radius:8px;
+ background:#fff;color:var(--ink);width:100%;max-width:520px}
+.g3t .g3t-f textarea{font-family:var(--mono);font-size:12.5px}
+.g3t .g3t-f label.g3t-btn{justify-self:start}
+.g3t .g3t-other{border-top:1px dashed var(--line);margin-top:8px;padding-top:4px}
+.g3t .g3t-kinds{display:grid;grid-template-columns:190px auto auto 1fr;gap:12px;align-items:center;margin:6px 0}
+.g3t .g3t-radio{font-size:13px;white-space:nowrap}
+.g3t ul.g3t-probs{margin:6px 0;padding-left:18px;color:#9a3412;font-size:13px}
+@media (max-width:640px){.g3t label.g3t-f,.g3t div.g3t-f{grid-template-columns:1fr}.g3t .g3t-f small{grid-column:1}
+ .g3t .g3t-kinds{grid-template-columns:1fr}}
 """
 
 SCRIPT = r"""
@@ -176,6 +236,10 @@ SCRIPT = r"""
     s.lastChild.setAttribute('aria-hidden', 'true'); s.appendChild(document.createTextNode(WORD[state] || state));
     if (title) s.title = title; return s; }
   function hint(el, k){ el.setAttribute('data-hint', k); return el; }
+  // a rate per round, its 95% interval on a second line (the tables keep to the sheet)
+  function rateTd(pr, lo, hi, none){ var td = H('td', 'n rate');
+    if (pr == null) { td.textContent = none || '–'; return td; }
+    td.appendChild(document.createTextNode(sci(pr))); td.appendChild(H('small', null, sci(lo) + ' to ' + sci(hi))); return td; }
   function button(label, k, cls){ var b = hint(H('button', 'g3t-btn' + (cls ? ' ' + cls : ''), label), k); b.type = 'button'; return b; }
 
   // ---------------------------------------------------------------- who is reading
@@ -213,18 +277,55 @@ SCRIPT = r"""
   function untilOf(x){ return x == null ? null : x * 1000; }
   // where to submit, said wherever a person might wonder
   var REMIND = 'Ran a task? Submit its result.json here: press Submit result above, or Submit on the case’s row.';
+
+  // ---------------------------------------------------------------- gate sets: chosen when claiming
+  function gsLabel(g){ var x = D.gate_sets[g]; return x ? x.label : String(g); }
+  function gsName(g){ var x = D.gate_sets[g]; return x ? x.name : String(g); }
+  // a case's circuit and kit in one gate set (the manifest's gate_sets; a manifest without them has MS only)
+  function gsOf(k, g){ if (k.gate_sets) return k.gate_sets[g] || null; return g === 'ms' ? {stim_sha256: k.stim_sha256, kit: k.kit} : null; }
+  function gsWhyNot(k, g){ return (k.gate_sets_refused || {})[g] || 'the operator has no ' + gsName(g) + ' compile of this case'; }
+  var GSEL = {};                                     // the gate set chosen for a claim, by case ('' = Take the next task)
+  function gsSelect(k, key, hintKey, onchange){
+    var sel = hint(H('select', 'g3t-gs'), hintKey), want = GSEL[key] || 'ms';
+    Object.keys(D.gate_sets).forEach(function(g){
+      var o = H('option', null, gsLabel(g)); o.value = g;
+      if (k && !gsOf(k, g)) { o.disabled = true; o.textContent = gsLabel(g) + ' — not for this case: ' + gsWhyNot(k, g); }
+      sel.appendChild(o);
+    });
+    if (k && !gsOf(k, want)) want = 'ms';
+    sel.value = want;
+    sel.onchange = function(){ GSEL[key] = sel.value; if (onchange) onchange(sel.value); };
+    return sel;
+  }
+
+  // ---------------------------------------------------------------- your claims
+  // the decoders run.py runs, and a person's own
+  function decoderHelp(k){
+    var ul = H('ul', 'g3t-decs'), own = (k.decoder || {}).name;
+    [['pymatching', 'PyMatching'], ['bposd', 'BP-OSD (ldpc: product-sum BP, OSD-CS; its settings on the command line, as the kit’s README.md says)'],
+     ['beam', 'Beam search (IonQ’s; set QCCD_BEAM_DECODER to its code)']].forEach(function(d){
+      var li = H('li'); li.appendChild(H('code', null, '--decoder ' + d[0]));
+      li.appendChild(document.createTextNode(' ' + d[1] + (d[0] === own ? ': this case’s own decoder, the reference' : '')));
+      ul.appendChild(li);
+    });
+    var li = H('li'); li.appendChild(H('code', null, '--decoder-module FILE.py:FACTORY --decoder-name NAME --decoder-version VERSION'));
+    li.appendChild(document.createTextNode(' your own decoder on circuit.stim (FILE, FACTORY, NAME and VERSION are yours to name). ' +
+      'The Submit form then asks what it is, a link, and its source, so that anyone can run it again.'));
+    ul.appendChild(li);
+    return ul;
+  }
   function showClaims(){
     var host = $('g3t-claims'); host.textContent = '';
     claims().forEach(function(c, i){
-      var box = H('div', 'g3t-box');
+      var box = H('div', 'g3t-box'), k = CASES[c.case] || {}, gs = c.gate_set || 'ms';
       box.setAttribute('data-claim', c.case + '#' + c.seed);
-      box.appendChild(H('h3', null, (i === 0 && c.fresh ? 'Claimed: ' : 'Your claim: ') + c.case));
+      box.appendChild(H('h3', null, (i === 0 && c.fresh ? 'Claimed: ' : 'Your claim: ') + c.case + ', gate set ' + gsLabel(gs)));
       var p = H('p', null, 'Seed ' + c.seed + ', ' + n(c.shots) + ' shots. It is yours until ' + when(c.until / 1000) +
         ' (24 hours from the claim); after that the seed goes back to the pool.'); p.style.margin = '0';
       box.appendChild(p);
       var ol = H('ol'), li1 = H('li'), a = H('a', null, 'Download kit');
       a.href = c.kit || '#'; a.setAttribute('download', '');
-      li1.appendChild(a); li1.appendChild(document.createTextNode(' (' + c.case + (c.bytes ? ', ' + Math.round(c.bytes / 1024) + ' kB' : '') +
+      li1.appendChild(a); li1.appendChild(document.createTextNode(' (' + c.case + ', ' + gsName(gs) + (c.bytes ? ', ' + Math.round(c.bytes / 1024) + ' kB' : '') +
         ') and unzip it. It needs Python with stim, numpy and the decoder its requirements.txt names.'));
       ol.appendChild(li1);
       var li2 = H('li', null, 'In the kit’s folder, run:'), row = H('div', 'g3t-cmd'), pre = H('pre'),
@@ -233,9 +334,12 @@ SCRIPT = r"""
       var cp = button('Copy command', 'goal3tasks:copy', 'alt small');
       cp.onclick = function(){ var done = function(){ cp.textContent = 'Copied'; setTimeout(function(){ cp.textContent = 'Copy command'; }, 1500); };
         try { navigator.clipboard.writeText(cmd).then(done, function(){ cp.textContent = 'Select and copy it'; }); } catch (e) { cp.textContent = 'Select and copy it'; } };
-      row.appendChild(cp); li2.appendChild(row); ol.appendChild(li2);
+      row.appendChild(cp); li2.appendChild(row);
+      li2.appendChild(H('div', 'g3t-model', 'With any decoder: add one of these to the command (without one, run.py uses the case’s own):'));
+      li2.appendChild(decoderHelp(k));
+      ol.appendChild(li2);
       var li3 = H('li', 'g3t-step3', REMIND + ' '), sb = button('Submit', 'goal3tasks:submit', 'small');
-      sb.title = 'Open ' + c.case + '’s row: its submit box, and its submissions';
+      sb.title = 'Open ' + c.case + '’s row: its submit form, and its submissions';
       sb.onclick = function(){ openCase(c.case); }; li3.appendChild(sb); ol.appendChild(li3);
       box.appendChild(ol);
       host.appendChild(box);
@@ -255,10 +359,11 @@ SCRIPT = r"""
     var nx = button('Take the next task', 'goal3tasks:next'); nx.id = 'g3t-next';
     nx.onclick = function(){ claim(null, nx); };
     host.appendChild(nx);
+    var lab = H('label', 'g3t-gsl', 'Gate set '); lab.appendChild(gsSelect(null, '', 'goal3tasks:gateset')); host.appendChild(lab);
     host.appendChild(picker('g3t-file', 'goal3tasks:file', 'Submit result', 'g3t-btn alt', ''));
     host.appendChild(H('span', 'who', 'Signed in as ' + ME.name + '.'));
   }
-  // a file picker behind a button-like label; `want` is the case a row's box takes ('' for any)
+  // a file picker behind a button-like label; `want` is the case a row's form takes ('' for any)
   function picker(id, key, text, cls, want){
     var f = document.createDocumentFragment(), inp = hint(H('input', 'g3t-vh'), key), lab = H('label', cls, text);
     inp.type = 'file'; inp.id = id; inp.accept = '.json,application/json'; lab.htmlFor = id;
@@ -269,10 +374,12 @@ SCRIPT = r"""
   function claim(caseId, btn){
     if (!ME) { signIn(); return; }
     if (BUSY) return; BUSY = true;
-    var label = btn.textContent; btn.disabled = true; btn.textContent = 'Claiming…';
-    write('/claim', caseId ? {'case': caseId} : {}).then(function(c){
-      // the claim itself: {claim (its id), case, seed, shots, expires, kit, command, ...}
-      remember({campaign: CID, 'case': c.case, seed: c.seed, shots: c.shots, kit: kitHref(c.kit), bytes: c.kit.bytes,
+    var gs = GSEL[caseId || ''] || 'ms', label = btn.textContent; btn.disabled = true; btn.textContent = 'Claiming…';
+    var body = {gate_set: gs}; if (caseId) body['case'] = caseId;
+    write('/claim', body).then(function(c){
+      // the claim itself: {claim (its id), case, seed, shots, expires, gate_set, kit, command, ...}
+      var g = c.gate_set || gs, k = CASES[c.case] || {}, kit = c.kit || (gsOf(k, g) || {}).kit;
+      remember({campaign: CID, 'case': c.case, seed: c.seed, shots: c.shots, gate_set: g, kit: kitHref(kit), bytes: kit && kit.bytes,
                 command: c.command, until: untilOf(c.expires), fresh: true});
       showClaims(); note('');
       var box = document.querySelector('#g3t-claims .g3t-box'); if (box && box.scrollIntoView) box.scrollIntoView({block: 'nearest'});
@@ -284,10 +391,10 @@ SCRIPT = r"""
   // ---------------------------------------------------------------- a result file, checked before it is sent
   var HEX = /^[0-9a-f]{64}$/;
   function isInt(v){ return typeof v === 'number' && isFinite(v) && Math.floor(v) === v; }
-  // problems that stop it here (bad) and doubts the server settles (warn); `want`: the case a row's box takes
+  // what stops a file at once: not a result, or a result for another case than the form's
   function check(r, want){
-    var bad = [], warn = [];
-    if (!r || typeof r !== 'object' || Array.isArray(r)) return {bad: ['it is not a JSON object'], warn: []};
+    var bad = [];
+    if (!r || typeof r !== 'object' || Array.isArray(r)) return {bad: ['it is not a JSON object'], schema: true};
     if (r.schema !== 'qccd.goal3_result.v1') bad.push('its schema is ' + JSON.stringify(r.schema) + ', not "qccd.goal3_result.v1"');
     if (typeof r.campaign !== 'string' || !r.campaign) bad.push('it names no campaign');
     if (typeof r['case'] !== 'string' || !/^[^\/\s]+\/[^\/\s]+$/.test(r['case'])) bad.push('its case is not <code>/<point>');
@@ -295,81 +402,207 @@ SCRIPT = r"""
     if (!isInt(r.seed) || r.seed < 0) bad.push('its seed is not a whole number');
     if (!isInt(r.shots) || r.shots <= 0) bad.push('its shots are not a positive whole number');
     if (!isInt(r.errors) || r.errors < 0 || (isInt(r.shots) && r.errors > r.shots)) bad.push('its errors are not a whole number from 0 to its shots');
-    if (!r.decoder || typeof r.decoder !== 'object' || typeof r.decoder.name !== 'string') bad.push('it names no decoder');
-    if (bad.length) return {bad: bad, warn: warn, schema: true};
+    if (r.decoder != null && typeof r.decoder !== 'object') bad.push('its decoder is not an object');
+    if (bad.length) return {bad: bad, schema: true};
     if (want && r['case'] !== want) return {bad: ['it is a result for ' + r['case'] + ', not for ' + want +
-      ': submit it on that case’s row, or with Submit result at the top'], warn: []};
-    if (r.campaign !== CID) warn.push('it is for the campaign ' + r.campaign + ', not ' + CID);
-    var k = CASES[r['case']];
-    if (!k) warn.push('this campaign has no case ' + r['case']);
-    else {
-      if (k.stim_sha256 !== r.stim_sha256) warn.push('it sampled a different stim circuit from the case’s');
-      if (k.decoder.name !== r.decoder.name) warn.push('its decoder is ' + r.decoder.name + ', the case’s is ' + k.decoder.name);
-    }
-    var mine = claims().filter(function(c){ return String(c.seed) === String(r.seed); })[0];
-    if (!mine) warn.push('this browser holds no claim on seed ' + r.seed + ' (fine if you claimed it with qccd task or elsewhere)');
-    else if (mine.shots !== r.shots) warn.push('the claim was for ' + n(mine.shots) + ' shots, the result has ' + n(r.shots));
-    return {bad: bad, warn: warn};
+      ': submit it on that case’s row, or with Submit result at the top']};
+    if (!CASES[r['case']]) return {bad: ['this campaign (' + CID + ') has no case ' + r['case']]};
+    return {bad: []};
   }
-  // one submit flow, in two places: the box under the top buttons (key '') and each case's box (key = its id)
-  var PREV = {}, STORED = {};
+  // the form, one per case: the file, then what the person ran
+  var FORM = {}, PREV = {}, STORED = {}, HOSTS = {};
   function readResult(f, want){
     var rd = new FileReader();
-    rd.onload = function(){ var r; try { r = JSON.parse(String(rd.result)); } catch (e) { r = undefined; }
-      PREV[want] = {name: f.name, r: r, v: r === undefined ? {bad: ['it is not JSON'], warn: [], schema: true} : check(r, want)};
-      delete STORED[want]; drawSub(want); var h = subHost(want); if (h && h.scrollIntoView) h.scrollIntoView({block: 'nearest'}); };
-    rd.onerror = function(){ PREV[want] = {name: f.name, v: {bad: ['it could not be read'], warn: [], schema: true}}; drawSub(want); };
+    rd.onload = function(){
+      var r; try { r = JSON.parse(String(rd.result)); } catch (e) { r = undefined; }
+      var v = r === undefined ? {bad: ['it is not JSON'], schema: true} : check(r, want);
+      if (v.bad.length) { PREV[want] = {name: f.name, v: v}; delete STORED[want]; drawSub(want); scrollTo_(want); return; }
+      // a good file opens its case's form, wherever it was chosen
+      var id = r['case']; delete PREV[want]; if (!want) drawSub('');
+      FORM[id] = formFrom(f.name, r); delete STORED[id];
+      if (want) { drawSub(id); scrollTo_(id); } else openCase(id);
+    };
+    rd.onerror = function(){ PREV[want] = {name: f.name, v: {bad: ['it could not be read'], schema: true}}; drawSub(want); };
     rd.readAsText(f);
   }
-  function kv(t, rows){ rows.forEach(function(x){ var tr = H('tr'); tr.appendChild(H('th', null, x[0])); tr.appendChild(H('td', null, x[1])); t.appendChild(tr); }); return t; }
-  var HOSTS = {};
+  function scrollTo_(key){ var h = subHost(key); if (h && h.scrollIntoView) h.scrollIntoView({block: 'nearest'}); }
+  // the form's fields, filled from the file where it says them
+  function formFrom(name, r){
+    var k = CASES[r['case']], d = r.decoder || {}, src = d.source || {}, gs = r.gate_set;
+    if (!gs) Object.keys(D.gate_sets).forEach(function(g){ var x = gsOf(k, g); if (x && x.stim_sha256 === r.stim_sha256) gs = g; });
+    return {name: name, r: r, gs: gs || 'ms', dec: !d.name ? (k.decoder || {}).name || 'pymatching' : C.shipped(d.name) ? d.name : 'other',
+            ver: d.version || ((r.versions || {})[d.name] || ''), cfg: JSON.stringify(d.config || {}),
+            oname: C.shipped(d.name) ? '' : (d.name || ''), odesc: d.description || '', ourl: d.url || '',
+            kind: src.kind === 'pip' ? 'pip' : src.kind === 'file' ? 'file' : '', req: src.requirement || '', entry: src.entry || '',
+            file: src.kind === 'file' && src.text ? {filename: src.filename, sha256: src.sha256, text: src.text, bytes: src.text.length} : null};
+  }
   function subHost(key){ return key ? HOSTS[key] : $('g3t-sub'); }
+  function kv(t, rows){ rows.forEach(function(x){ var tr = H('tr'); tr.appendChild(H('th', null, x[0])); tr.appendChild(H('td', null, x[1])); t.appendChild(tr); }); return t; }
+  // what is wrong with the form against its file and its case: each problem a sentence; none, and it can be sent
+  function problems(F){
+    var r = F.r, k = CASES[r['case']], d = r.decoder || {}, out = [], g = gsOf(k, F.gs);
+    if (!g) out.push('this case has no ' + gsName(F.gs) + ' circuit: ' + gsWhyNot(k, F.gs));
+    else if (g.stim_sha256 !== r.stim_sha256) out.push('the file sampled another circuit than this case’s in the ' + gsName(F.gs) + ' gate set');
+    if (r.gate_set && r.gate_set !== F.gs) out.push('the file says gate set ' + gsName(r.gate_set) + ', the form ' + gsName(F.gs));
+    var nm = F.dec === 'other' ? F.oname.trim() : F.dec;
+    if (!nm) out.push('name your decoder');
+    else if (F.dec === 'other' && C.shipped(nm)) out.push(nm + ' is one of the decoders run.py ships: choose it in the list');
+    if (d.name && nm && d.name !== nm) out.push('the file says decoder ' + d.name + ', the form ' + nm);
+    if (!F.ver.trim()) out.push('give the decoder’s version');
+    else if (d.version && d.version !== F.ver.trim()) out.push('the file says version ' + d.version + ', the form ' + F.ver.trim());
+    var cfg = null; try { cfg = JSON.parse(F.cfg || '{}'); } catch (e) { cfg = undefined; }
+    if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) out.push('the settings are not a JSON object');
+    else if (d.config && C.canon(d.config) !== C.canon(cfg)) out.push('the file’s decoder settings are ' + C.canon(d.config) + ', the form’s ' + C.canon(cfg));
+    if (F.dec === 'other') {
+      if (!F.odesc.trim()) out.push('say what your decoder is, in a sentence or two');
+      if (!/^https?:\/\/\S+$/.test(F.ourl.trim())) out.push('give a link to its code or paper (http or https)');
+      if (!F.kind) out.push('give its source: a published package, or a file');
+      else if (F.kind === 'pip') {
+        if (!F.req.trim()) out.push('give the package’s pip requirement (as in somedecoder==1.2.3)');
+        if (!/^[A-Za-z_][\w.]*:[A-Za-z_]\w*$/.test(F.entry.trim())) out.push('give its factory as module:function (as in somedecoder.qccd:make)');
+      } else {
+        if (!F.file) out.push('choose its .py file');
+        else if (F.file.bytes > 1048576) out.push('its file is over 1 MB');
+        if (!/^[A-Za-z_]\w*:[A-Za-z_]\w*$/.test(F.entry.trim())) out.push('give its factory as file_stem:function (as in my_decoder:make)');
+      }
+      var s = d.source;
+      if (s && s.kind && F.kind && s.kind !== F.kind) out.push('the file’s decoder source is a ' + (s.kind === 'pip' ? 'package' : 'file') + ', the form’s a ' + (F.kind === 'pip' ? 'package' : 'file'));
+      else if (s && s.kind === 'file' && s.sha256 && F.file && s.sha256 !== F.file.sha256) out.push('the file names a decoder source with another SHA-256 than the .py chosen here');
+    }
+    return out;
+  }
+  // the result as it is sent: the file, with what the form says it ran written into it
+  function built(F){
+    var r = JSON.parse(JSON.stringify(F.r)), nm = F.dec === 'other' ? F.oname.trim() : F.dec;
+    r.gate_set = F.gs;
+    r.decoder = {name: nm, version: F.ver.trim(), config: JSON.parse(F.cfg || '{}')};
+    if (F.dec === 'other') {
+      r.decoder.description = F.odesc.trim(); r.decoder.url = F.ourl.trim();
+      r.decoder.source = F.kind === 'pip' ? {kind: 'pip', requirement: F.req.trim(), entry: F.entry.trim()}
+        : {kind: 'file', filename: F.file.filename, entry: F.entry.trim(), sha256: F.file.sha256, text: F.file.text};
+    }
+    return r;
+  }
+  function field(label, el, note){ var w = H('label', 'g3t-f'); w.appendChild(H('span', 'l', label)); w.appendChild(el);
+    if (note) w.appendChild(H('small', null, note)); return w; }
+  function input(key, value, attrs){ var e = hint(H(attrs && attrs.area ? 'textarea' : 'input'), key); e.value = value || '';
+    for (var a in (attrs || {})) if (a !== 'area') e.setAttribute(a, attrs[a]); return e; }
+  // the form in a case's box; a change of shape (decoder Other, source kind) draws it again, any other only the problems
+  function formInto(host, id){
+    var F = FORM[id], r = F.r, k = CASES[id], m = CAMP.model || {};
+    var form = H('form', 'g3t-form'); form.setAttribute('novalidate', ''); form.onsubmit = function(e){ e.preventDefault(); };
+    var s1 = H('fieldset'); s1.appendChild(H('legend', null, '1. Your result.json'));
+    s1.appendChild(kv(H('table', 'g3t-kv'), [['file', F.name], ['campaign', r.campaign], ['case', r['case']], ['seed', String(r.seed)], ['shots', n(r.shots)],
+      ['errors', n(r.errors)], ['rate per shot', sci(r.errors / r.shots)], ['stim circuit', r.stim_sha256.slice(0, 12) + '…']]));
+    s1.appendChild(picker('g3t-file-' + id.replace(/\W/g, '-'), 'goal3tasks:casefile', 'Choose another result.json', 'g3t-btn alt small', id));
+    form.appendChild(s1);
+    var s2 = H('fieldset'); s2.appendChild(H('legend', null, '2. What you ran'));
+    s2.appendChild(H('p', 'g3t-fixed', 'Fixed by the task: the circuit, the machine, ' + (m.speed_m_s || 4) + ' m/s, ' + (m.noise || 'qccd-noise@3') +
+      '. Yours to choose: the gate set and the decoder.'));
+    var gs = gsSelect(k, 'form:' + id, 'goal3tasks:f-gateset', function(v){ F.gs = v; update(); }); gs.value = F.gs; GSEL['form:' + id] = F.gs;
+    s2.appendChild(field('Gate set', gs, 'must be the one the file was run with'));
+    var dec = hint(H('select'), 'goal3tasks:f-decoder');
+    [['pymatching', 'PyMatching'], ['bposd', 'BP-OSD'], ['beam', 'Beam search'], ['other', 'Other: your own decoder']].forEach(function(x){
+      var o = H('option', null, x[1]); o.value = x[0]; dec.appendChild(o); });
+    dec.value = F.dec; dec.onchange = function(){ F.dec = dec.value; redraw(); };
+    s2.appendChild(field('Decoder', dec, (k.decoder || {}).name ? 'this case’s own is ' + C.decName(k.decoder) + ' (the reference)' : null));
+    var ver = input('goal3tasks:f-version', F.ver, {placeholder: 'as in 2.4.0'}); ver.oninput = function(){ F.ver = ver.value; update(); };
+    s2.appendChild(field('Version', ver));
+    var cfg = input('goal3tasks:f-config', F.cfg, {area: 1, rows: 2, spellcheck: 'false'}); cfg.oninput = function(){ F.cfg = cfg.value; update(); };
+    s2.appendChild(field('Settings (JSON)', cfg, '{} for none; BP-OSD’s as run.py wrote them'));
+    if (F.dec === 'other') {
+      var oth = H('div', 'g3t-other');
+      var on = input('goal3tasks:f-name', F.oname, {placeholder: 'yours to name'}); on.oninput = function(){ F.oname = on.value; update(); };
+      oth.appendChild(field('Name', on));
+      var od = input('goal3tasks:f-desc', F.odesc, {area: 1, rows: 2}); od.oninput = function(){ F.odesc = od.value; update(); };
+      oth.appendChild(field('What it is (required)', od, 'one or two sentences'));
+      var ou = input('goal3tasks:f-url', F.ourl, {type: 'url', placeholder: 'https://'}); ou.oninput = function(){ F.ourl = ou.value; update(); };
+      oth.appendChild(field('Link to its code or paper (required)', ou));
+      var kinds = H('div', 'g3t-kinds'); kinds.appendChild(H('span', 'l', 'Its source (required), so anyone can run it again'));
+      [['pip', 'a published package'], ['file', 'a file']].forEach(function(x){
+        var w = H('label', 'g3t-radio'), rb = hint(H('input'), 'goal3tasks:f-srckind'); rb.type = 'radio'; rb.name = 'kind-' + id; rb.value = x[0];
+        rb.checked = F.kind === x[0]; rb.onchange = function(){ F.kind = x[0]; redraw(); };
+        w.appendChild(rb); w.appendChild(document.createTextNode(' ' + x[1])); kinds.appendChild(w); });
+      oth.appendChild(kinds);
+      if (F.kind === 'pip') {
+        var rq = input('goal3tasks:f-pipreq', F.req, {placeholder: 'somedecoder==1.2.3'}); rq.oninput = function(){ F.req = rq.value; update(); };
+        oth.appendChild(field('pip requirement', rq));
+      }
+      if (F.kind === 'file') {
+        var fi = hint(H('input', 'g3t-vh'), 'goal3tasks:f-srcfile'), fl = H('label', 'g3t-btn alt small', F.file ? 'Choose another .py' : 'Choose its .py file');
+        fi.type = 'file'; fi.accept = '.py,text/x-python'; fi.id = 'g3t-src-' + id.replace(/\W/g, '-'); fl.htmlFor = fi.id;
+        fi.onchange = function(){ var x = fi.files && fi.files[0]; fi.value = ''; if (x) readSource(x, id); };
+        var w2 = H('div', 'g3t-f'); w2.appendChild(H('span', 'l', 'Its .py file (at most 1 MB)')); w2.appendChild(fi); w2.appendChild(fl);
+        if (F.file) w2.appendChild(H('small', null, F.file.filename + ', ' + n(F.file.bytes) + ' bytes, SHA-256 ' + F.file.sha256.slice(0, 16) + '…'));
+        oth.appendChild(w2);
+      }
+      if (F.kind) {
+        var en = input('goal3tasks:f-entry', F.entry, {placeholder: F.kind === 'pip' ? 'somedecoder.qccd:make' : 'my_decoder:make'});
+        en.oninput = function(){ F.entry = en.value; update(); };
+        oth.appendChild(field('Its factory', en, 'takes the experiment’s stim.DetectorErrorModel and returns the decoder'));
+      }
+      s2.appendChild(oth);
+    }
+    form.appendChild(s2);
+    var probs = H('ul', 'g3t-probs'); form.appendChild(probs);
+    if (F.err) form.appendChild(H('p', 'g3t-probs', 'Not sent: ' + F.err + '.'));
+    var row = H('div', 'g3t-bar'), go = button('Send result', 'goal3tasks:send'); go.onclick = function(){ send(id, go); };
+    var no = button('Cancel', 'goal3tasks:cancel', 'alt'); no.onclick = function(){ delete FORM[id]; drawSub(id); };
+    row.appendChild(go); row.appendChild(no); form.appendChild(row);
+    host.appendChild(form);
+    function update(){ var ps = problems(F); probs.textContent = '';
+      ps.forEach(function(x){ probs.appendChild(H('li', null, x)); });
+      probs.hidden = !ps.length; go.disabled = !!ps.length; go.title = ps.length ? 'Not yet: ' + ps.join('; ') : ''; }
+    function redraw(){ drawSub(id); }
+    update();
+  }
+  // the decoder's own file: its text, its size and its SHA-256, computed here
+  function readSource(f, id){
+    var F = FORM[id];
+    if (f.size > 1048576) { F.file = {filename: f.name, bytes: f.size, sha256: '', text: ''}; drawSub(id); return; }
+    f.arrayBuffer().then(function(buf){
+      return crypto.subtle.digest('SHA-256', buf).then(function(h){
+        var hex = Array.prototype.map.call(new Uint8Array(h), function(b){ return ('0' + b.toString(16)).slice(-2); }).join('');
+        F.file = {filename: f.name, bytes: buf.byteLength, sha256: hex, text: new TextDecoder('utf-8').decode(buf)};
+        if (!F.entry) F.entry = f.name.replace(/\.py$/, '') + ':make';
+        drawSub(id);
+      });
+    }, function(){ F.err = 'its file could not be read'; drawSub(id); });
+  }
   function drawSub(key){
     var host = subHost(key); if (!host) return;
     var P = PREV[key], S = STORED[key];
     host.textContent = '';
-    if (!key) { host.hidden = !P && !S; host.className = 'g3t-box' + (P && P.v.bad.length ? ' bad' : S ? (verdict(S) === 'rejected' ? ' bad' : ' ok') : ''); }
-    else {
-      host.className = 'g3t-box g3t-casesub';
-      host.appendChild(H('h3', null, 'Submit your result for ' + key));
-    }
+    if (!key) { host.hidden = !P; host.className = 'g3t-box bad'; }
+    else { host.className = 'g3t-box g3t-casesub'; host.appendChild(H('h3', null, 'Submit your result for ' + key)); }
     if (S) storedInto(host, S);
-    if (P) previewInto(host, key, P);
+    if (P) refusalInto(host, key, P);
+    else if (key && FORM[key]) formInto(host, key);
     else if (key) {
       if (!ME) { host.appendChild(H('p', 'g3t-model', 'Submitting is done under your own account.'));
         var si = button('Sign in to take tasks', 'goal3tasks:signin', 'small'); si.onclick = signIn; host.appendChild(si); }
       else {
-        host.appendChild(H('p', 'g3t-model', (S ? 'Another one? ' : '') + 'Choose the result.json that run.py wrote for a shard of ' + key +
-          '. The page checks it and shows what it says before anything is sent.'));
+        host.appendChild(H('p', 'g3t-model', (S ? 'Another one? ' : '') + 'Choose the result.json that run.py (or your own decoder) wrote for a shard of ' + key +
+          '; the form then asks what you ran: the gate set and the decoder.'));
         host.appendChild(picker('g3t-file-' + key.replace(/\W/g, '-'), 'goal3tasks:casefile', 'Choose result.json', 'g3t-btn small', key));
       }
     }
   }
-  function previewInto(host, key, P){
-    var r = P.r, v = P.v;
+  function refusalInto(host, key, P){
     host.appendChild(H(key ? 'h4' : 'h3', null, 'Submit ' + P.name + '?'));
-    if (v.bad.length) host.appendChild(H('p', 'g3t-probs', (v.schema ? 'This is not a Goal 3 result (qccd.goal3_result.v1): ' : 'Not here: ') +
-      v.bad.join('; ') + '. Nothing was sent.'));
-    else {
-      host.appendChild(kv(H('table', 'g3t-kv'), [['campaign', r.campaign], ['case', r['case']], ['seed', String(r.seed)],
-        ['shots', n(r.shots)], ['errors', n(r.errors)], ['rate per shot', sci(r.errors / r.shots)], ['decoder', r.decoder.name],
-        ['stim circuit', r.stim_sha256.slice(0, 12) + '…']]));
-      v.warn.forEach(function(w){ host.appendChild(H('p', 'g3t-warn', 'Note: ' + w + '. The server will say whether it accepts it.')); });
-    }
-    if (P.err) host.appendChild(H('p', 'g3t-probs', 'Not sent: ' + P.err + '.'));
-    var row = H('div', 'g3t-bar');
-    if (!v.bad.length) { var go = button('Send result', 'goal3tasks:send'); if (!key) go.id = 'g3t-send';
-      go.onclick = function(){ send(key, r, go); }; row.appendChild(go); }
-    var no = button(v.bad.length ? 'Close' : 'Cancel', 'goal3tasks:cancel', 'alt');
-    no.onclick = function(){ delete PREV[key]; drawSub(key); };
-    row.appendChild(no); host.appendChild(row);
+    host.appendChild(H('p', 'g3t-probs', (P.v.schema ? 'This is not a Goal 3 result (qccd.goal3_result.v1): ' : 'Not here: ') +
+      P.v.bad.join('; ') + '. Nothing was sent.'));
+    var row = H('div', 'g3t-bar'), no = button('Close', 'goal3tasks:cancel', 'alt');
+    no.onclick = function(){ delete PREV[key]; drawSub(key); }; row.appendChild(no); host.appendChild(row);
   }
-  function send(key, r, btn){
+  function send(id, btn){
+    var F = FORM[id]; if (problems(F).length) return;
+    var r = built(F);
     btn.disabled = true; btn.textContent = 'Sending…';
     write('/results', {result: r}).then(function(rec){
-      // the stored submission: {id, status, reasons, agreement, by, seed, shots, errors, created_at, case_status, ...}
-      delete PREV[key]; STORED[key] = rec; drawSub(key); forget(r.seed); showClaims(); refresh(r['case'], true);
-    }, function(e){ PREV[key].err = e.message; drawSub(key); });
+      // the stored submission: {id, status, reasons, agreement, by, seed, ..., result}
+      delete FORM[id]; STORED[id] = rec; drawSub(id); forget(r.seed); showClaims(); refresh(r['case'], true);
+    }, function(e){ F.err = e.message; drawSub(id); });
   }
   function storedInto(host, rec){
     var st = verdict(rec);
@@ -380,26 +613,45 @@ SCRIPT = r"""
   }
 
   // ---------------------------------------------------------------- one case's submissions
-  // a stored result: {status: accepted|rejected, reasons, agreement: agrees|disagrees|untested, by, seed, ...}
+  // a stored result: {status: accepted|rejected, reasons, agreement: agrees|disagrees|untested, by, seed, ..., result}
   function verdict(x){ return x.status === 'rejected' ? 'rejected' : x.agreement === 'disagrees' ? 'disagrees' : 'accepted'; }
   var AGREE = {agrees: 'agrees with the rest',
                disagrees: 'its 95% interval does not overlap the interval of everyone else’s results pooled',
                untested: 'not judged yet: the other results hold too few errors to judge it against'};
-  function subHead(){ var tr = H('tr'); ['who', 'when', 'seed', 'shots', 'errors', 'rate per round (95%)', 'verdict', 'why']
+  // a decoder in a cell: name, version and settings; a custom one its description, link and source
+  function decoderCell(d){
+    var td = H('td', 'dec'); d = d || {};
+    td.appendChild(H('div', null, C.decLabel(d, false)));
+    if (d.config && Object.keys(d.config).length) td.appendChild(H('small', null, C.canon(d.config)));
+    if (!C.shipped(d.name) && d.name) {
+      if (d.description) td.appendChild(H('small', null, d.description));
+      var links = H('small', 'links');
+      if (d.url) { var a = H('a', null, 'link'); a.href = d.url; a.target = '_blank'; a.rel = 'noopener nofollow'; links.appendChild(a); }
+      var s = d.source || {};
+      if (s.kind === 'file' && s.sha256) { var b = H('a', null, 'source'); b.href = API + '/decoder-sources/' + s.sha256; b.target = '_blank'; b.rel = 'noopener';
+        if (links.firstChild) links.appendChild(document.createTextNode(' · ')); links.appendChild(b); }
+      else if (s.kind === 'pip') { if (links.firstChild) links.appendChild(document.createTextNode(' · ')); links.appendChild(document.createTextNode('pip ' + s.requirement)); }
+      td.appendChild(links);
+    }
+    return td;
+  }
+  function subHead(){ var tr = H('tr'); ['who', 'when', 'gate set', 'decoder', 'seed', 'shots', 'errors', 'rate per round (95%)', 'verdict, and why']
     .forEach(function(s){ tr.appendChild(H('th', null, s)); }); return tr; }
   function subRow(x){
     // a result's own rate, per round as the case counts rounds, with Wilson's interval
-    var tr = H('tr'), st = verdict(x), k = CASES[x['case']] || {}, r = C.num(k.rounds) || 1;
+    var tr = H('tr'), st = verdict(x), k = CASES[x['case']] || {}, r = C.num(k.rounds) || 1, res = x.result || {};
     var sh = C.num(x.shots), e = C.num(x.errors), pr = null, lo = null, hi = null;
     if (sh > 0 && e != null && e >= 0 && e <= sh) { var w = C.wilson(e, sh); pr = C.perRound(e / sh, r); lo = C.perRound(w[0], r); hi = C.perRound(w[1], r); }
     tr.appendChild(H('td', null, x.by || '–'));
     tr.appendChild(H('td', null, when(x.created_at)));
+    tr.appendChild(H('td', null, gsName(x.gate_set || res.gate_set || 'ms')));
+    tr.appendChild(decoderCell(x.decoder || res.decoder));
     tr.appendChild(H('td', 'n', x.seed == null ? '–' : String(x.seed)));
     tr.appendChild(H('td', 'n', n(sh))); tr.appendChild(H('td', 'n', n(e)));
-    tr.appendChild(H('td', 'n', pr == null ? '–' : sci(pr) + '  (' + sci(lo) + ' to ' + sci(hi) + ')'));
+    tr.appendChild(rateTd(pr, lo, hi));
+    // the verdict, and under it why
     var why = st === 'rejected' ? (x.reasons || []).join('; ') : (AGREE[x.agreement] || '');
-    var td = H('td'); td.appendChild(chip(st, why)); tr.appendChild(td);
-    tr.appendChild(H('td', 'why', why));
+    var td = H('td', 'why'); td.appendChild(chip(st, why)); if (why) td.appendChild(H('small', null, why)); tr.appendChild(td);
     return tr;
   }
   function loadSubs(id, host){
@@ -413,17 +665,49 @@ SCRIPT = r"""
     host.textContent = '';
     host.appendChild(H('h4', 'g3t-subh', 'Submissions (' + rs.length + ', ' + acc + ' accepted)'));
     if (!rs.length) { host.appendChild(H('p', 'g3t-model', 'None yet. Claim a shard and be the first.')); return; }
-    host.appendChild(H('p', 'g3t-model', 'Every submission stays here, accepted or not, with why.'));
+    host.appendChild(H('p', 'g3t-model', 'Every submission stays here, accepted or not, with who sent it, the gate set and the decoder it ran, and why.'));
     var tw = H('div', 'tw'), t = H('table', 'g3t-subs'); t.appendChild(subHead());
     rs.slice().sort(function(a, b){ return (b.created_at || 0) - (a.created_at || 0); })
       .forEach(function(x){ t.appendChild(subRow(x)); });
     tw.appendChild(t); host.appendChild(tw);
   }
-  // a case's row opened: its submit box first, its submissions under it
+  // a case's row opened: its submit form first, its submissions under it
   function openCase(id){
     if (!CASES[id]) return;
     CUR = id.split('/')[0]; OPEN[id] = true; tabs(); table();
-    var b = subHost(id); if (b && b.scrollIntoView) b.scrollIntoView({block: 'center'});
+    var b = subHost(id); if (b && b.scrollIntoView) b.scrollIntoView({block: 'start'});
+  }
+
+  // ---------------------------------------------------------------- a case's variants: its gate sets and decoders
+  function variantZip(id, v){ return v.id ? API + '/campaigns/' + encodeURIComponent(CID) + '/cases/' + enc(id) + '/variants/' + encodeURIComponent(v.id) + '.zip'
+                                          : kitHref((gsOf(CASES[id], v.gate_set) || {}).kit); }
+  function variantsRow(k, vs){
+    var tr = H('tr', 'variants'), td = H('td'); td.colSpan = 6; tr.appendChild(td); tr.setAttribute('data-variants', k.id);
+    var t = H('table', 'g3t-vars'), hd = H('tr');
+    ['variant: gate set · decoder', 'LER / round (95%)', 'status', 'contributors', ''].forEach(function(s){ hd.appendChild(H('th', null, s)); });
+    t.appendChild(hd);
+    vs.forEach(function(v){
+      var r = H('tr'), c1 = H('td'), s = v.st, d = v.decoder || {};
+      r.setAttribute('data-variant', v.key);
+      c1.appendChild(H('b', null, gsName(v.gate_set) + ' · ' + C.decLabel(d, false)));
+      if (v.reference) c1.appendChild(H('span', 'g3t-ref', 'reference'));
+      if (d.config && Object.keys(d.config).length) c1.appendChild(H('small', null, C.canon(d.config)));
+      if (!C.shipped(d.name) && d.description) c1.appendChild(H('small', null, d.description));
+      r.appendChild(c1);
+      r.appendChild(rateTd(s.pr, s.lo, s.hi, 'no result yet'));
+      var c3 = H('td'); c3.appendChild(chip(s.state)); r.appendChild(c3);
+      r.appendChild(H('td', null, s.who.length ? s.who.join(', ') : 'nobody yet'));
+      var c5 = H('td', 'acts'), href = variantZip(k.id, v);
+      if (href) { var a = H('a', 'g3-dl', 'Download and reproduce'); a.href = href; a.setAttribute('download', '');
+        a.title = 'This variant’s kit: the ' + gsName(v.gate_set) + ' circuit, run.py, ' + (C.shipped(d.name) ? 'the decoder settings' : 'the decoder’s source') +
+          ', and REPRODUCE.md with every contributor’s seeds and the command for each';
+        c5.appendChild(a); }
+      if (!C.shipped(d.name) && d.name) c5.appendChild(H('small', 'g3t-warn', 'contains code written by ' + (s.who.join(', ') || 'its submitter') + '; read it before running'));
+      r.appendChild(c5);
+      t.appendChild(r);
+    });
+    td.appendChild(t);
+    return tr;
   }
 
   // ---------------------------------------------------------------- the cases
@@ -442,7 +726,7 @@ SCRIPT = r"""
           done = mine.filter(function(k){ return C.status(k).state === 'finished'; }).length;
       var b = hint(H('button', null, label(code) + '  ' + done + '/' + mine.length), 'goal3tasks:code'); b.type = 'button';
       b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', code === CUR ? 'true' : 'false');
-      b.title = done + ' of ' + mine.length + ' cases of ' + label(code) + ' finished';
+      b.title = done + ' of ' + mine.length + ' cases of ' + label(code) + ' finished (their reference variant)';
       b.onclick = function(){ CUR = code; if (location.hash !== '#' + code) history.replaceState(null, '', '#' + code); tabs(); table(); };
       host.appendChild(b);
     });
@@ -454,10 +738,12 @@ SCRIPT = r"""
     ['case', 'status', 'progress', 'contributors', 'LER / round (95%)', ''].forEach(function(s){ hd.appendChild(H('th', null, s)); });
     t.appendChild(hd);
     mine.forEach(function(k){
-      var s = C.status(k), tr = H('tr'), td;
+      // the row is the case's reference variant: MS with the case's own decoder
+      var s = C.status(k), tr = H('tr'), td, vs = C.variants(k);
       tr.id = 'case-' + k.id; tr.setAttribute('data-case', k.id);
       td = H('td', 'case'); td.appendChild(H('b', null, k.point));
       td.appendChild(H('small', null, k.family + ', ' + k.ions + ' ions' + (k.T_round_ms ? ', ' + (+k.T_round_ms).toFixed(1) + ' ms a round' : '')));
+      td.appendChild(H('small', null, 'reference: MS · ' + C.decName(k.decoder)));
       tr.appendChild(td);
       td = H('td'); td.appendChild(chip(s.state, s.state === 'disputed' ? 'a result disagrees with the rest; the operator looks, nothing is deleted'
         : s.state === 'finished' ? 'enough errors or shots, from enough people, all agreeing' : 'needs more shots or more people')); tr.appendChild(td);
@@ -470,20 +756,24 @@ SCRIPT = r"""
       tr.appendChild(td);
       td = H('td'); td.appendChild(H('div', null, s.who.length ? s.who.join(', ') : 'nobody yet'));
       td.appendChild(H('small', null, s.who.length + (s.who.length === 1 ? ' person' : ' people') + '; a case needs ' + s.target.min_contributors)); tr.appendChild(td);
-      tr.appendChild(H('td', 'n', s.pr == null ? 'no result yet' : sci(s.pr) + '  (' + sci(s.lo) + ' to ' + sci(s.hi) + ')'));
+      tr.appendChild(rateTd(s.pr, s.lo, s.hi, 'no result yet'));
       td = H('td', 'acts');
-      var kh = kitHref(k.kit);
-      if (kh) { var a = H('a', 'g3-dl', 'Download kit'); a.href = kh; a.setAttribute('download', '');
-        a.title = 'The case’s kit: its circuit, machine, hardware program, the fixed noisy stim circuit and run.py'; td.appendChild(a); }
-      if (s.state !== 'finished') {
-        var cb = button(ME ? 'Claim a shard' : 'Sign in to take tasks', ME ? 'goal3tasks:claim' : 'goal3tasks:signin', 'alt small');
-        cb.onclick = ME ? function(){ claim(k.id, cb); } : signIn; td.appendChild(cb);
-      }
+      var kit = H('a', 'g3-dl', 'Download kit'); kit.setAttribute('download', '');
+      var setKit = function(g){ var x = gsOf(k, g); kit.href = kitHref((x || gsOf(k, 'ms')).kit);
+        kit.title = 'The case’s ' + gsName(g) + ' kit: its circuit, machine, hardware program, the fixed noisy stim circuit and run.py'; };
+      setKit(GSEL[k.id] && gsOf(k, GSEL[k.id]) ? GSEL[k.id] : 'ms'); td.appendChild(kit);
+      if (ME) {
+        var gs = gsSelect(k, k.id, 'goal3tasks:gateset', setKit); gs.setAttribute('aria-label', 'Gate set to claim ' + k.id + ' in');
+        td.appendChild(gs);
+        var cb = button('Claim a shard', 'goal3tasks:claim', 'alt small'); cb.onclick = function(){ claim(k.id, cb); }; td.appendChild(cb);
+      } else { var sb2 = button('Sign in to take tasks', 'goal3tasks:signin', 'alt small'); sb2.onclick = signIn; td.appendChild(sb2); }
       var rb = button('Submit', 'goal3tasks:submit', 'alt small'); rb.setAttribute('aria-expanded', OPEN[k.id] ? 'true' : 'false');
       rb.title = 'Submit a result.json for ' + k.id + ', and see every submission it has';
       rb.onclick = function(){ OPEN[k.id] = !OPEN[k.id]; if (OPEN[k.id]) delete SUBS[k.id]; table(); };
       td.appendChild(rb); tr.appendChild(td);
       t.appendChild(tr);
+      // the variants the server lists, the reference marked
+      if ((k.pool.variants || []).length) t.appendChild(variantsRow(k, vs));
       if (OPEN[k.id]) {
         var pr = H('tr', 'panel'), pc = H('td'); pc.colSpan = 6; pr.appendChild(pc); pr.setAttribute('data-panel', k.id); t.appendChild(pr);
         rb.setAttribute('aria-controls', 'panel-' + k.id); pc.id = 'panel-' + k.id;
@@ -495,7 +785,8 @@ SCRIPT = r"""
     });
     tw.appendChild(t); host.appendChild(tw);
     var dec = mine[0] && (mine[0].decoder.label || mine[0].decoder.name);
-    if (dec) host.appendChild(H('p', 'g3t-model', 'Every case of ' + label(CUR) + ' is decoded by ' + dec + '.'));
+    if (dec) host.appendChild(H('p', 'g3t-model', 'Each case’s row is its reference variant: the MS gate set with its own decoder (' + label(CUR) + ': ' + dec + '). ' +
+      'Every other gate set and decoder anyone ran is listed under the case, with its own rate, status and people.'));
   }
   function summary(){
     var cs = CAMP.cases || [], k = {finished: 0, unfinished: 0, disputed: 0}, who = {};
@@ -558,14 +849,16 @@ HINTS = {
                                                         "that most needs one; the page then shows the kit and the command to run."},
     "goal3tasks:claim": {"t": "Claim a shard", "d": "Claim one shard of this case for 24 hours: a seed no one else has, and the "
                                                     "number of shots to sample with it."},
-    "goal3tasks:submit": {"t": "Submit", "d": "Open this case's row: a box to submit a result.json for it, and under it every "
-                                              "submission it has (who, when, seed, shots, errors, rate, accepted, rejected or "
-                                              "disagrees, and why). Pressed again, it closes."},
+    "goal3tasks:submit": {"t": "Submit", "d": "Open this case's row: its submit form (a result.json, then the gate set and "
+                                              "decoder you ran), and under it every submission it has (who, when, gate set, "
+                                              "decoder, seed, shots, errors, rate, accepted, rejected or disagrees, and why). "
+                                              "Pressed again, it closes."},
     "goal3tasks:casefile": {"t": "Choose result.json", "d": "Choose the result.json that run.py wrote for a shard of this case; "
-                                                            "a file for another case is refused with why, and nothing is sent "
+                                                            "the form fills from it and asks what you ran (gate set, decoder). A "
+                                                            "file for another case is refused with why, and nothing is sent "
                                                             "before you press Send result."},
-    "goal3tasks:file": {"t": "Submit result", "d": "Choose the result.json that run.py wrote; the page checks it and shows its "
-                                                   "campaign, case, seed, shots and errors before anything is sent."},
+    "goal3tasks:file": {"t": "Submit result", "d": "Choose the result.json that run.py wrote; the page opens its case's submit "
+                                                   "form, filled from the file, and sends nothing before you press Send result."},
     "goal3tasks:send": {"t": "Send result", "d": "Upload the checked result to the official server under your name; the answer "
                                                  "is the stored submission, accepted or rejected with the reason."},
     "goal3tasks:cancel": {"t": "Cancel", "d": "Put the chosen result away without sending it ."},
@@ -573,6 +866,32 @@ HINTS = {
     "goal3tasks:signin": {"t": "Sign in to take tasks", "d": "Open the site's sign-in: claiming a shard and submitting a "
                                                              "result are done under your own qccd.academy account."},
     "goal3tasks:retry": {"t": "Ask again", "d": "Ask the official server for the campaign again."},
+    "goal3tasks:gateset": {"t": "Gate set", "d": "The gate set to claim a shard in: MS (R, VZ, MS) or RZZ (R, VZ, RZZ). Each "
+                                                 "has its own compiled circuit and kit; one a case has no compile in is "
+                                                 "disabled, with why."},
+    "goal3tasks:f-gateset": {"t": "Gate set (the form)", "d": "The gate set the result was run in; it must be the file's, "
+                                                              "and the file's circuit must be the case's in that gate set."},
+    "goal3tasks:f-decoder": {"t": "Decoder (the form)", "d": "The decoder that decoded the shots: PyMatching, BP-OSD, Beam "
+                                                             "search, or Other (your own; it then needs a name, what it is, a "
+                                                             "link and its source)."},
+    "goal3tasks:f-version": {"t": "Version (the form)", "d": "The decoder's version, as in 2.4.0; it must be the file's "
+                                                             "where the file says one."},
+    "goal3tasks:f-config": {"t": "Settings (the form)", "d": "The decoder's settings as a JSON object ({} for none); they must "
+                                                             "be the file's where the file says them."},
+    "goal3tasks:f-name": {"t": "Name (the form)", "d": "Your own decoder's name: yours to choose."},
+    "goal3tasks:f-desc": {"t": "What it is (the form)", "d": "One or two sentences on what your own decoder does (required)."},
+    "goal3tasks:f-url": {"t": "Link (the form)", "d": "A link to your decoder's code or paper (required)."},
+    "goal3tasks:f-srckind": {"t": "Its source (the form)", "d": "How others get your decoder: a published package (a pip "
+                                                                "requirement and a factory) or one .py file uploaded with the "
+                                                                "result."},
+    "goal3tasks:f-pipreq": {"t": "pip requirement (the form)", "d": "The package and version pip installs, as in "
+                                                                    "somedecoder==1.2.3."},
+    "goal3tasks:f-srcfile": {"t": "Its .py file (the form)", "d": "Your decoder's Python file, at most 1 MB; the page reads it "
+                                                                  "and its SHA-256 and sends it with the result, so the server "
+                                                                  "can put it in the variant's reproduction zip."},
+    "goal3tasks:f-entry": {"t": "Its factory (the form)", "d": "module:function that takes the experiment's "
+                                                               "stim.DetectorErrorModel and returns the decoder, as in "
+                                                               "my_decoder:make."},
 }
 
 
@@ -590,8 +909,9 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
     """board/goal3/tasks/index.html.  `campaign` pins one campaign id; by default the page shows
     the newest the server lists."""
     from . import goal3
+    from ..ir import gate_sets
     data = {"api": "/official/v1", "goal": "../", "campaign": campaign,
-            "codes": _codes() if codes is None else codes}
+            "codes": _codes() if codes is None else codes, "gate_sets": gate_sets.labels()}
     body = (
         "<h1>Goal 3: tasks</h1>"
         '<p class="sub">Every number on Goal 3 is sampled by people like you: each case is a fixed noisy circuit, '
@@ -612,11 +932,14 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
         '<div id="g3t-table"></div>'
         "</div>"
         '<details class="g3t-how"><summary>How to do a task, by hand</summary><ol>'
-        "<li>Press <b>Take the next task</b> (the unfinished case that most needs a shard), or <b>Claim a shard</b> "
-        "on a case you choose. The shard is yours for 24 hours: a seed nobody else has, and a number of shots.</li>"
+        "<li>Choose a <b>Gate set</b> (MS or RZZ: each has its own compiled circuit) and press <b>Take the next task</b> "
+        "(the unfinished case that most needs a shard), or <b>Claim a shard</b> on a case you choose. The shard is yours "
+        "for 24 hours: a seed nobody else has, and a number of shots.</li>"
         "<li><b>Download kit</b>, unzip it, and run the command the page shows in its folder: "
         "<code>python run.py --seed S --shots N --result result.json</code>. It needs Python with stim, numpy and "
-        "the case&rsquo;s decoder (the kit&rsquo;s <code>requirements.txt</code>); no QCCD code.</li>"
+        "the case&rsquo;s decoder (the kit&rsquo;s <code>requirements.txt</code>); no QCCD code. Any decoder will do: "
+        "<code>--decoder pymatching</code>, <code>bposd</code> or <code>beam</code>, or your own with "
+        "<code>--decoder-module</code>. The circuit and the noise model are the task&rsquo;s and never change.</li>"
         "<li>Press <b>Submit result</b> and choose the <code>result.json</code> it wrote. The page shows its "
         "campaign, case, seed, shots and errors before it sends anything, and the stored submission after. <b>Submit</b> on a case&rsquo;s row does the "
         "same for that case, with its submissions under it.</li></ol>"
