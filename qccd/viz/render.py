@@ -2395,7 +2395,7 @@ const AXIS = {};
 
 // ---------- the static picture: built once, never rebuilt per frame ----------
 const SEGEL={}, SEGINFO={}, PAD_BY_SEG={}, PAD_BY_SITE={}, SITE_SPAN={},
-      SEG_BY_PAIR={}, NODEEL={}, CAPTXT={};
+      PAD_BY_JUNC={}, JUNC_SPAN={}, SEG_BY_PAIR={}, NODEEL={}, CAPTXT={};
 // what a layer of a machine built in layers is called: A, B, C, ... from the lowest
 const layerName = k => (k>=0 && k<26) ? String.fromCharCode(65+k) : 'L'+k;
 // A SEGMENT'S ROLE COLOUR IS DERIVED FROM ITS LABELS, here as in Python.  `D.roles`
@@ -2526,7 +2526,8 @@ function buildStatic(S){
   const gLoop=S.into.loop, gSeg=S.into.seg, gElec=S.into.elec, gNode=S.into.node;
   const SEGEL=S.reg.SEGEL, SEGINFO=S.reg.SEGINFO, PAD_BY_SEG=S.reg.PAD_BY_SEG,
         SEG_BY_PAIR=S.reg.SEG_BY_PAIR, NODEEL=S.reg.NODEEL, CAPTXT=S.reg.CAPTXT,
-        PAD_BY_SITE=S.reg.PAD_BY_SITE || {}, SITE_SPAN=S.reg.SITE_SPAN || {};
+        PAD_BY_SITE=S.reg.PAD_BY_SITE || {}, SITE_SPAN=S.reg.SITE_SPAN || {},
+        PAD_BY_JUNC=S.reg.PAD_BY_JUNC || {}, JUNC_SPAN=S.reg.JUNC_SPAN || {};
   const siteLen=c=>_siteLen(c,L), slots=c=>_slots(c);
   // --- loops: which segments form one closed orbit, and which way it is indexed -----
   const LOOPC=[C.anc, C.teal, C.accent, C.rotate_alt]; let li=0;
@@ -2665,6 +2666,25 @@ function buildStatic(S){
   // a `w_dc` drawn to scale there would either vanish or collide depending on the device.
   // The view that IS true to scale in both directions is the derived metal underlay,
   // which `qccd phys --html` puts under this same picture from the same technology.
+  // A JUNCTION'S OWN ELECTRODES.  `n_dc_pairs_junction` pairs along each of its axes, when
+  // the technology says (`qccd/arch/sizes.py`: 5 x 5 pairs on a 250 um WISE, Cyclone or
+  // Conveyor junction, from the team's sizes slide); absent, none, as before.  An axis is
+  // a direction its rails leave in, parallel rails being one axis: an X junction has two,
+  // an L-shaped corner two, a straight pass one.
+  const NJPAIR = clamp(0, Math.round(TECH.n_dc_pairs_junction||0), 9);
+  const juncAxes = {};
+  if(NJPAIR) for (const sg of A.segments){
+    if(sg.riser) continue;
+    const a=nodeById[sg.a], b=nodeById[sg.b]; if(!a||!b) continue;
+    for (const [n, o] of [[a, b], [b, a]]){
+      if(!(n.kind==='junction' || (n.cap||0)===0)) continue;
+      const dx=px(o)-px(n), dy=py(o)-py(n), h=Math.hypot(dx,dy); if(h<1e-9) continue;
+      let ux=dx/h, uy=dy/h; if(ux<-1e-12 || (Math.abs(ux)<1e-12 && uy<0)){ux=-ux;uy=-uy;}
+      const list = juncAxes[n.id] || (juncAxes[n.id]=[]);
+      // within ~10 degrees of one it has is the same axis
+      if(!list.some(c => Math.abs(c.ux*ux+c.uy*uy) > 0.985)) list.push({ux, uy});
+    }
+  }
   const sitePitch = {}, span = {};
   for (const n of A.nodes){
     const isJ = (n.kind==='junction' || (n.cap||0)===0);
@@ -2672,9 +2692,10 @@ function buildStatic(S){
     const nm = nmPerPx(ax.ux, ax.uy);
     const pit = nm>1e-12 ? PITCH_NM/nm : 0;
     sitePitch[n.id] = pit;
-    // a junction holds no ions and gets no control electrodes; it still keeps the rail
-    // tiling clear of its own square
-    const sp = isJ ? L.r_junc : NPAIR*pit/2;
+    // a junction holds no ions; it keeps the rail tiling clear of its own square, and of
+    // its own electrodes where the technology gives it some
+    const sp = isJ ? Math.max(L.r_junc, (juncAxes[n.id] ? NJPAIR*pit/2 : 0)) : NPAIR*pit/2;
+    if(isJ && juncAxes[n.id]) JUNC_SPAN[n.id] = sp;
     // NOT CLIPPED to fit between the neighbours.  A site's stack is `n_dc_pairs` at the
     // technology's pitch or it is not a measurement, and squeezing it to fit would draw a
     // pitch no process has and let a reader measure it.  When the stack does not fit --
@@ -2690,6 +2711,7 @@ function buildStatic(S){
   const railPlan = {};
   let nSitePairs = 0, nRailPairs = 0;
   for (const n of A.nodes) if(!(n.kind==='junction' || (n.cap||0)===0)) nSitePairs += NPAIR;
+  for (const id in juncAxes) nSitePairs += NJPAIR*juncAxes[id].length;
   for (const sg of A.segments){
     const I=SEGINFO[sg.id]; if(!I || I.len<1e-6) continue;
     const pit = PITCH_NM/Math.max(1e-12, nmPerPx(I.dx/I.len, I.dy/I.len));
@@ -2762,6 +2784,24 @@ function buildStatic(S){
     }
     list.pitch=pit;
     PAD_BY_SITE[n.id]=list;
+  }
+  // a junction's pairs: one stack along each axis, centred on it, at the same pitch a
+  // site's are.  `PAD_BY_JUNC[id]` is a list of stacks, each carrying its axis
+  if(tileSite && NJPAIR) for (const n of A.nodes){
+    const axes = juncAxes[n.id]; if(!axes) continue;
+    const x=px(n), y=py(n), stacks=[];
+    for (const ax of axes){
+      const nm = nmPerPx(ax.ux, ax.uy), pit = nm>1e-12 ? PITCH_NM/nm : 0;
+      if(!(pit>1e-6)) continue;
+      const list=[];
+      for(let i=0;i<NJPAIR;i++){
+        const o=(i-(NJPAIR-1)/2)*pit;
+        padPair(x+ax.ux*o, y+ax.uy*o, ax.ux, ax.uy, PAD_FRAC*pit, i, list);
+      }
+      list.pitch=pit; list.ax=ax;
+      stacks.push(list);
+    }
+    if(stacks.length) PAD_BY_JUNC[n.id]=stacks;
   }
   for (const sg of A.segments){
     const I=SEGINFO[sg.id], plan=railPlan[sg.id]; if(!I || !plan) continue;
@@ -2894,8 +2934,8 @@ const HWT = {}, HWLG = {};                 // the label elements, and the geomet
 const hwlFont = () => Math.min(12, Math.max(2.5, 0.18*L.g));
 const STAGE = {A, L, AXIS, role:ROLE, px, py, byId:nodeById,
                into:{loop:gLoop, seg:gSeg, elec:gElec, node:gNode},
-               reg:{SEGEL, SEGINFO, PAD_BY_SEG, PAD_BY_SITE, SITE_SPAN, SEG_BY_PAIR,
-                    NODEEL, CAPTXT, HWT, HWLG}};
+               reg:{SEGEL, SEGINFO, PAD_BY_SEG, PAD_BY_SITE, SITE_SPAN, PAD_BY_JUNC, JUNC_SPAN,
+                    SEG_BY_PAIR, NODEEL, CAPTXT, HWT, HWLG}};
 buildStatic(STAGE);
 
 // slot offsets, in px along the trap axis, for k ions resting on one site
@@ -3399,6 +3439,22 @@ function draw(){
     if(da<=db && da<=(SITE_SPAN[q.a]||0) && PAD_BY_SITE[q.a]) site=q.a;
     else if(db<=(SITE_SPAN[q.b]||0) && PAD_BY_SITE[q.b]) site=q.b;
     if(site){ for(const pr of PAD_BY_SITE[site]) litPair(pr, true); continue; }
+    // crossing a junction that has electrodes of its own: the pair under the ion on the
+    // stack along its way, with its two neighbours ramping, as on a rail
+    let jn=null;
+    if(da<=db && da<=(JUNC_SPAN[q.a]||0) && PAD_BY_JUNC[q.a]) jn=q.a;
+    else if(db<=(JUNC_SPAN[q.b]||0) && PAD_BY_JUNC[q.b]) jn=q.b;
+    if(jn){
+      const n=nodeById[jn], ox=q.x-px(n), oy=q.y-py(n);
+      const other=nodeById[jn===q.a ? q.b : q.a];
+      const wx=px(other)-px(n), wy=py(other)-py(n), wh=Math.hypot(wx,wy)||1;
+      let st=PAD_BY_JUNC[jn][0], bs=-1;
+      for(const s of PAD_BY_JUNC[jn]){ const c=Math.abs(s.ax.ux*wx/wh+s.ax.uy*wy/wh); if(c>bs){bs=c; st=s;} }
+      const along=ox*st.ax.ux+oy*st.ax.uy, m=st.length;
+      const near=clamp(0, Math.round(along/(st.pitch||1)+(m-1)/2), m-1);
+      for(let i=Math.max(0,near-1); i<=Math.min(m-1, near+1); i++) litPair(st[i], i===near);
+      continue;
+    }
     const sid=SEG_BY_PAIR[q.a+'>'+q.b]; if(sid===undefined) continue;
     const list=PAD_BY_SEG[sid];
     if(!list || !list.length){

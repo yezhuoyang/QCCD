@@ -2767,7 +2767,15 @@ function makeModel(prims, deg, ce, segs, opts) {
       // gives 3 rather than 2, which is a 0.58% cost error and completely invisible.
       else if (lengthScaling && pitch > 0) h = Math.max(1, _pyRound(num(segs[segId].length) / pitch));
       else h = 1;
-      var ch = _charge(h, 1, num(shuttle.us) * h, { shuttle: num(shuttle.quanta) * h });
+      var us = num(shuttle.us) * h;
+      // `shuttle_speed`: the machine says its speed and its segments their real lengths
+      // (`qccd/arch/speed.py::at_speed`), so each rail takes its own length over the speed
+      var sp = prims.scalars.shuttle_speed;
+      if (sp) {
+        var len = segs[segId].length;
+        us = num(len === undefined ? 1.0 : len) * num(sp.um_per_length) / num(sp.speed_m_s);
+      }
+      var ch = _charge(h, 1, us, { shuttle: num(shuttle.quanta) * h });
       var jp = jpoint(deg.get(dst) || 0);
       if (jp) ch = _overlap(ch, _charge(1, 1, num(jp.us), { junction: num(jp.quanta) }));
       for (var i = 0; i < (entails || []).length; i++) {

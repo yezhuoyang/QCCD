@@ -105,7 +105,13 @@ def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000
     page.parent.mkdir(parents=True, exist_ok=True)
     numbers = {"compiled": f"compiled by {row['compiler']}; the sweep skips the Lean step, so R10 is not "
                            f"claimed here"}
-    render_html(B._publishable(arch), prog, report.result, model, page,
+    # drawn at its real size, with its real DC electrodes (the team's sizes slide, 2026-11-30):
+    # the same nodes and rails, each where the family's element sizes put it
+    from qccd.arch import loads, sizes
+    placed, tech = sizes.drawn(json.loads((work / "device.arch.json").read_text(encoding="utf-8")),
+                               row["family"], row.get("params") or {})
+    drawn_arch = loads(json.dumps(placed))
+    render_html(B._publishable(drawn_arch), prog, report.result, model, page, tech=tech,
                 kicker=f"GOAL 3 · {rel.title.removeprefix('Goal 3: ').upper()}",
                 headline=f"{rel.title} on {row['point']}", lede=lede, source=source,
                 template_stems="*", max_frames=max_frames,

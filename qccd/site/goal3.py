@@ -1001,24 +1001,29 @@ def page(PAGE: str, STYLE: str) -> str | None:
         '<details id="g3-decbox" hidden><summary>A second decoder, tried on the same shots: beam search</summary>'
         '<div id="g3-dec"></div></details>'
         '<details id="g3-speedbox" open hidden><summary>Against the shuttling speed</summary>'
-        "<p>Each family&rsquo;s lowest-error size, with every straight rail carried at one speed in metres per "
-        "second: slower costs idle time, faster costs heat.</p>"
+        "<p>Each family&rsquo;s lowest-error size, with every ion carried at one speed in metres per second over "
+        "its machine&rsquo;s real distances: slower costs idle time, faster costs heat.</p>"
         '<div class="g3-panels" id="g3-speed"></div><div class="g3-key" id="g3-speed-key"></div>'
         '<details><summary>The same numbers as a table</summary><div id="g3-speed-table"></div></details>'
         "<details><summary>How the speed is counted</summary>"
-        "<p>In the charts at the top, a straight rail costs a fixed time whatever its length: 5 &micro;s in the "
-        "Helios nominal noise model, 10 &micro;s for a Cyclone move, half of WISE&rsquo;s 100 &micro;s. On the "
-        "464 &micro;m trap pitch these pages are drawn in, that is 93, 46 and 9 m/s. Here every rail is carried at "
-        "the same speed instead: it takes its length divided by the speed, and each shuttle leaves "
+        "<p>In the charts at the top, a rail costs each family&rsquo;s own fixed time whatever its length: 5 "
+        "&micro;s in the Helios nominal noise model, 10 &micro;s for a Cyclone move, half of WISE&rsquo;s 100 "
+        "&micro;s, 400 &micro;s for a C2LR swap. Here every ion is carried at the same speed instead, over the "
+        "real size of its machine (the team&rsquo;s table of sizes): 187.5 &micro;m from a C2LR or Grid trap to "
+        "its junction (a 375 &micro;m cell); 150 &micro;m between two WISE gate zones and 200 &micro;m to a 250 "
+        "&micro;m junction zone; 250, 350 or 450 &micro;m between Cyclone traps of up to 5, 15 or 30 ions; 250 "
+        "&micro;m between Conveyor loop slots; 106 &micro;m a step round Helios&rsquo;s 2.8 mm ring and 750 "
+        "&micro;m between its operation zones. A rail takes its length divided by the speed; a C2LR swap is 750 "
+        "&micro;m of travel, and a WISE swap is two halves of its path (150 &micro;m to a neighbour, 400 "
+        "&micro;m across a junction zone, 650 &micro;m between rows). Each shuttle leaves "
         "0.36 &times; (speed / 35 m/s)&sup2; quanta of motion behind. That is the fastest shuttle measured with "
         'less than a quantum of excitation (<a href="https://arxiv.org/abs/2201.07358">Sterk and colleagues</a>: '
         "35 m/s, at most 0.36 quanta), scaled as the square of the speed; at 4 m/s it gives 0.005 quanta a rail, "
         "which is what Quantinuum measures there for a barium&ndash;ytterbium crystal once the background heating "
         'is taken off (<a href="https://arxiv.org/abs/2206.11888">Burton and colleagues</a>: at most 0.03 quanta '
-        "for a round trip of four 375 &micro;m legs). The same measurement finds little excitation up to 6 m/s "
-        "through a junction and more above, so junction crossings, splits and merges, a C2LR swap-or-stay step "
-        "(its paper&rsquo;s own, at 3.3 m/s) and a WISE junction step keep their own times, and C2LR does not "
-        "change with the speed.</p>"
+        "for a round trip of four 375 &micro;m legs). The time an ion waits inside a junction, splits and merges, "
+        "and a C2LR reorder keep their own sources&rsquo; times: they are not a carry along a rail. A C2LR swap "
+        "keeps its paper&rsquo;s heat, measured at 3.0 to 3.3 m/s.</p>"
         "<p>No error is charged for a shuttle itself; the noise model has none. Speed reaches the logical error "
         "rate two ways: a slower rail is more idle time on every ion that waits through it (dephasing, idle "
         "leakage and background heating all grow with time), and a faster rail is more heat for the next two-ion "

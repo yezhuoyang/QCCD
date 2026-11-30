@@ -137,7 +137,8 @@ def test_the_manifest_is_the_contract_s(built):
         # the circuit's digest is the kit's circuit.stim bytes, which are the prepared circuit's
         stim = zipfile.ZipFile(io.BytesIO(data)).read("circuit.stim")
         assert part["stim_sha256"] == hashlib.sha256(stim).hexdigest() == rows[g]["stim"]["sha256"]
-        assert (part["T_round_ms"], part["rail_um"], part["rail_us"]) == (rows[g]["T_round_ms"], 464.0, 116.0)
+        # a Cyclone trap of up to 5 ions is 250 um (the sizes slide): 62.5 us at 4 m/s
+        assert (part["T_round_ms"], part["rail_um"], part["rail_us"]) == (rows[g]["T_round_ms"], 250.0, 62.5)
     # the case's own circuit and kit are the reference variant's, ms
     assert {k: c[k] for k in GATE_SET_KEYS} == c["gate_sets"]["ms"]
     assert c["gate_sets"]["ms"]["stim_sha256"] != c["gate_sets"]["rzz"]["stim_sha256"]
@@ -349,31 +350,36 @@ def test_run_py_without_result_is_the_reproduce_run_and_result_needs_its_shard(k
 
 
 def test_a_rail_at_4_m_s_takes_its_own_length():
-    """The shuttle price is one segment at the machine's drawn length over the speed: a junction
-    lattice's segment (junction to trap) is half the 464 um pitch, 232 um / 4 m/s = 58 us, and a
-    ring's a whole pitch, 464 um / 4 m/s = 116 us.  WISE's swap is two of its rails.  A machine
-    whose segments differ in length is refused, never priced at one of them."""
+    """Every rail at 4 m/s takes its real length (the team's sizes slide, `qccd.arch.sizes`): a Grid
+    trap to its junction is half a 375 um cell, 187.5 um / 4 m/s = 46.875 us; a Cyclone trap of up to
+    5 ions is 250 um, 62.5 us; WISE's gate zones are 150 um apart, and a swap between neighbours is
+    two halves of that path.  The cost model prices each segment at its own length, so a machine of
+    mixed lengths (WISE: 150 um between zones, 200 um to a junction zone) needs no single price.
+    `rail_um` stays the drawn reading of a plain machine and refuses mixed lengths."""
     import boards
     import sweep
-    from qccd.arch import speed
+    from qccd.arch import Architecture, sizes, speed
+    from qccd.cost.models import corrected_model
     exp = boards.experiment("surface3")
     us = lambda doc: doc["primitives"]["shuttle_segment"]["curve"][0]["us"]  # noqa: E731
-    grid = sweep.device_doc({"family": "Grid", "name": "grid4x4", "generator": "lattice", "params": {"a": 4, "b": 4},
-                             "speed_m_s": 4.0}, exp)
+    gp = {"family": "Grid", "name": "grid4x4", "generator": "lattice", "params": {"a": 4, "b": 4}}
+    wp = {"family": "WISE", "name": "wise_h3_3x3", "generator": "wise", "params": {"h": 3, "cx": 3, "cy": 3}}
+    grid = sweep.device_doc({**gp, "speed_m_s": 4.0}, exp)
     ring = sweep.device_doc({**POINT, "speed_m_s": 4.0}, exp)
-    wise = sweep.device_doc({"family": "WISE", "name": "wise_h3_3x3", "generator": "wise",
-                             "params": {"h": 3, "cx": 3, "cy": 3}, "speed_m_s": 4.0}, exp)
-    assert (speed.rail_um(grid), us(grid)) == (232.0, 58.0)
-    assert (speed.rail_um(ring), us(ring)) == (464.0, 116.0)
-    assert us(wise) == 116.0 and wise["primitives"]["wise_swap"]["us_by_kind"]["h"] == 232.0
-    # the cost model charges the point once a segment: a grid's trap -> junction -> trap is two
-    from qccd.arch import Architecture
-    from qccd.cost.models import corrected_model
-    arch = Architecture.from_json(grid)
+    wise = sweep.device_doc({**wp, "speed_m_s": 4.0}, exp)
+    assert us(grid) == pytest.approx(46.875) and us(ring) == pytest.approx(62.5) and us(wise) == pytest.approx(37.5)
+    assert wise["primitives"]["wise_swap"]["us_by_kind"]["h"] == pytest.approx(75.0)
     model = corrected_model(sweep.TABLE)
-    seg = next(iter(arch.device.segments.values()))
-    assert model.move(arch, seg, *seg.ends).us >= 58.0
-    mixed = json.loads(json.dumps(grid))
+    for doc, point in ((grid, gp), (ring, POINT), (wise, wp)):
+        arch = Architecture.from_json(doc)
+        um = sizes.segment_um(doc, point["family"], point["params"])
+        for sid, seg in arch.device.segments.items():
+            assert model.move(arch, seg, *seg.ends).us >= um[sid] / 4.0 - 1e-9
+    assert len(set(round(v, 6) for v in sizes.segment_um(wise, "WISE", wp["params"]).values())) > 1
+    # the drawn reading of a plain machine (no speed): one segment at the default pitch
+    plain = sweep.device_doc(gp, exp)
+    assert speed.rail_um(plain) == 232.0
+    mixed = json.loads(json.dumps(plain))
     mixed["geometry"]["segments"][0]["length"] = 1.0
     with pytest.raises(speed.MixedRails, match="not all one length"):
         speed.rail_um(mixed)

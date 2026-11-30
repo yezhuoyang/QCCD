@@ -28,9 +28,10 @@ Every family cools by the same rule and time, Cyclone included (the team's feedb
 main figure uses the Molmer-Sorensen set (`qccd.ir.gate_sets`); its rows go to `results/variants/rzz/`.
 A family compiled by the released qccdc is refused until a qccdc release carries the option.
 
-`--speed` is the shuttling speed, in m/s: every straight rail then takes its length over that speed
-and heats as the speed's square (`qccd.arch.speed`), where the main figure takes each family's own
-fixed time per rail.  Its rows go to `results/variants/speed<v>/` (`speed.py` runs each family's
+`--speed` is the shuttling speed, in m/s: every rail then takes its real length (`qccd.arch.sizes`,
+the team's slide of 2026-11-30) over that speed and heats as the speed's square (`qccd.arch.speed`),
+as do a C2LR swap-or-stay and a WISE swap over their paths, where the main figure takes each
+family's own fixed time per rail.  Its rows go to `results/variants/speed<v>/` (`speed.py` runs each family's
 best point over a range of speeds).
 
 `--prepare` is the final run's compile (docs/goal3-tasks.md): steps 1-4 exactly as above, then the
@@ -135,12 +136,12 @@ def device_doc(point: dict, exp) -> dict:
         raise KeyError(point["generator"])
     if point.get("cool_us") is not None:
         prims = {**prims, "cool": {**prims["cool"], "us": point["cool_us"]}}
-    doc.update(primitives=prims, heating=heating, species=species, budget=phys["budget"])
     if point.get("speed_m_s") is not None:
-        # a rail is this machine's own segment, at its drawn length (qccd.arch.speed.rail_um): half a
-        # pitch on a junction lattice, a whole one on a ring; a machine of mixed lengths is refused
-        from qccd.arch import speed
-        doc["primitives"] = speed.at_speed(prims, point["speed_m_s"], pitch=speed.rail_um(doc))
+        # each rail its real length (the team's slide, 2026-11-30), at one speed for every family
+        from qccd.arch import sizes, speed
+        doc, _ = sizes.with_lengths(doc, point["family"], p)
+        prims = speed.at_speed(prims, point["speed_m_s"], family=point["family"], params=p)
+    doc.update(primitives=prims, heating=heating, species=species, budget=phys["budget"])
     doc["description"] = point.get("about", "")
     return doc
 
@@ -254,15 +255,16 @@ def grade(code: str, point: dict, work_root: str, prepare: bool = False) -> dict
         row["basis"] = exp.basis
         row["census"] = census(point, exp)
         arch_p = work / "device.arch.json"
-        from qccd.arch.speed import MixedRails, rail_um
-        try:
-            doc = device_doc(point, exp)
-        except MixedRails as exc:
-            return {**row, "status": "refused", "why": str(exc)[:400], "seconds": round(time.time() - t0, 1)}
+        doc = device_doc(point, exp)
         if point.get("speed_m_s") is not None:
-            # the rail the speed priced: its length and the time the replay charges for it
-            row["rail_um"] = round(rail_um(doc), 6)
-            row["rail_us"] = round(float(doc["primitives"]["shuttle_segment"]["curve"][0]["us"]), 6)
+            # the rails the speed priced, each at its real length (qccd.arch.sizes): the family's most
+            # common rail and its time, and every distinct length the machine has
+            from qccd.arch import sizes
+            us = float(doc["primitives"]["shuttle_segment"]["curve"][0]["us"])
+            row["rail_um"] = round(us * float(point["speed_m_s"]), 6)        # 1 m/s is 1 um/us
+            row["rail_us"] = round(us, 6)
+            row["rails_um"] = sorted({round(v, 3) for v in
+                                      sizes.segment_um(doc, point["family"], point.get("params")).values()})
         arch_p.write_text(json.dumps(doc, indent=1), encoding="utf-8")
         row["ions"] = exp.n_data + exp.n_ancilla
         try:

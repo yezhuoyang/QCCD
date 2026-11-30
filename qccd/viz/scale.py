@@ -79,6 +79,8 @@ def tech_view_model(tech=None) -> dict:
         "g_dc": t.g_dc,
         "g_rf": t.g_rf,
         "n_dc_pairs": t.n_dc_pairs,
+        # pairs along each axis of a junction; 0 (none drawn) unless the technology says
+        "n_dc_pairs_junction": t.n_junction_pairs,
         # `l_dc + g_dc` by construction -- shipped rather than re-derived in the browser
         # because it is what the control tiling is spaced at, and a tiling pitch that the
         # page recomputes is a tiling pitch that can disagree with the one the DRC checks.

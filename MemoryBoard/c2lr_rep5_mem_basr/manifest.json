@@ -70,7 +70,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1831843,
+  "bytes": 1835908,
   "over_budget": [],
   "sites": 13,
   "junctions": 6,
@@ -173,7 +173,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1842401,
+  "bytes": 1846466,
   "over_budget": [],
   "sites": 12,
   "junctions": 5,
@@ -276,7 +276,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1847507,
+  "bytes": 1851572,
   "over_budget": [],
   "sites": 24,
   "junctions": 12,
@@ -379,7 +379,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1861945,
+  "bytes": 1866010,
   "over_budget": [],
   "sites": 40,
   "junctions": 21,

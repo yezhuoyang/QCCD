@@ -10,8 +10,9 @@ Decisions (the project lead, 2026-11-30):
 
 - **The final run** compiles every point once more, with a rail's shuttle time its real length
   divided by **4 m/s** for every family (`qccd.arch.speed`: time = length / speed, heat
-  0.36 (v / 35 m/s)^2 quanta; junction crossings, splits, merges, C2LR's and WISE's own steps keep
-  their own times), and with Ke's Cyclone rule (**Y6: a Cyclone ring has at least as many traps as
+  0.36 (v / 35 m/s)^2 quanta; the lengths are the team's sizes slide, `qccd.arch.sizes`: each
+  segment its own, a C2LR swap 750 um of travel, a WISE swap its path; junction dwell, splits,
+  merges and C2LR's reorder keep their own times), and with Ke's Cyclone rule (**Y6: a Cyclone ring has at least as many traps as
   the code has ancilla qubits**).
 - **Compiling is central**: the operator compiles every case, checks its rules and fixes its noisy
   stim circuit. A case is published only when its program holds every rule of its family's set.

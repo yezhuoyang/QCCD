@@ -389,11 +389,16 @@ class CorrectedModel(CostModel):
         else:
             hops = 1
         us = shuttle.us * hops
+        declared = arch.primitives.scalars.get("shuttle_speed")
         if self.shuttle_speed_m_s:
             # 1 m/s is 1 um/us, so the time along the rail is its length in um over the
             # speed in m/s; the heating stays per hop, since excitation is time-dominated
             # but calibrated per pitch (see length_scaling above)
             us = float(seg.length) * self.pitch_um / float(self.shuttle_speed_m_s)
+        elif declared:
+            # the MACHINE says its speed (`qccd.arch.speed.at_speed`), and its segments their
+            # real lengths (`qccd.arch.sizes.with_lengths`): each rail its own time
+            us = float(seg.length) * float(declared["um_per_length"]) / float(declared["speed_m_s"])
         charge = Charge(
             cost=float(hops),
             depth=1,
