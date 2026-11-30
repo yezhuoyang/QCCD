@@ -40,8 +40,11 @@ junction, 150 um between two WISE gate zones and 200 um to a junction zone, 250 
 between Cyclone traps, 106 um a step round Helios's 2.8 mm ring.  The steps a machine prices whole
 take their path over the same speed too: a C2LR swap-or-stay is 750 um of travel (the slide's
 note on Delaney 2024), and a WISE swap is two halves of its path (150 um to a neighbour, 400 um
-across a junction zone, 650 um between rows).  Without a family the old reading stands: every rail
-one trap pitch of the default technology.
+across a junction zone, 650 um between rows).  Since every segment is priced at its own length, a
+machine of mixed lengths (a WISE chip, a Cyclone ring) needs no single price.  Without a family the
+old reading stands: every rail one `pitch` (default one trap pitch of the default technology).
+`rail_um` is that drawn reading of a machine, one segment's length at the default pitch, and
+refuses a machine whose segments are not all one length.
 
 Junction dwell, splits, merges and C2LR's reorder-or-not keep their own sources' times: they are
 not a carry along a rail.
@@ -56,8 +59,8 @@ import copy
 import math
 from typing import Mapping
 
-__all__ = ["KICK_QUANTA", "KICK_M_S", "JUNCTION_M_S", "pitch_um", "rail_us", "rail_quanta", "implied_m_s",
-           "at_speed", "SOURCE"]
+__all__ = ["KICK_QUANTA", "KICK_M_S", "JUNCTION_M_S", "pitch_um", "rail_um", "rail_us", "rail_quanta",
+           "implied_m_s", "at_speed", "SOURCE", "MixedRails"]
 
 KICK_QUANTA, KICK_M_S = 0.36, 35.0       # arXiv:2201.07358: 35 m/s, at most 0.36 +- 0.08 quanta
 JUNCTION_M_S = 6.0                       # arXiv:2206.11888: negligible excitation up to 6 m/s through a junction
@@ -71,6 +74,25 @@ def pitch_um(tech=None) -> float:
     from ..phys.tech import Technology, load_technology
     t = tech if isinstance(tech, Technology) else load_technology(tech or "surface_default")
     return t.nm_per_unit_x.nm / 1000.0
+
+
+class MixedRails(ValueError):
+    """A machine whose segments are not all one length: one `shuttle_segment` point cannot price them."""
+
+
+def rail_um(arch, tech=None) -> float:
+    """The length of one of `arch`'s segments in micrometres: every segment's drawn length (in
+    lattice units, `Segment.length`) times the trap pitch.  A corner piece is charged one segment
+    as any other, so it counts too.  Raises `MixedRails` when the segments differ in length."""
+    from . import Architecture
+    a = arch if isinstance(arch, Architecture) else Architecture.from_json(dict(arch))
+    lengths = sorted({round(float(seg.length), 9) for seg in a.device.segments.values()})
+    if not lengths:
+        raise MixedRails(f"{a.name} has no segments to carry an ion along")
+    if len(lengths) > 1:
+        raise MixedRails(f"{a.name}'s segments are not all one length ({', '.join(f'{x:g}' for x in lengths)} "
+                         "lattice units): one shuttle price cannot give each its own time")
+    return lengths[0] * pitch_um(tech)
 
 
 def rail_us(length_um: float, speed_m_s: float) -> float:

@@ -337,6 +337,22 @@ def _traps_level(ctx: Ctx, k):
     return ctx.once("traps_level", make)[k.id]
 
 
+@term("trap_for_every_ancilla()", "true or false", "Whether the ring has at least as many traps as "
+      "the code has ancilla qubits: the programme's ions that are neither its data nor the spares "
+      "that level the traps (`program_meta`'s data_ions and spare_ions).", "execution",
+      kinds=("programme",))
+def _trap_for_every_ancilla(ctx: Ctx):
+    ctx.need("programme", "ancillas")
+    spare = set((ctx.exe.facts.get("program_meta") or {}).get("spare_ions") or ())
+    ancillas = {i.id for i in ctx.exe.ions} - _data(ctx) - spare
+    dev = ctx.hw.arch.device
+    if dev.loops:
+        traps = len(list(dev.loop_slots(next(iter(dev.loops)))))
+    else:
+        traps = sum(1 for s in ctx.hw.sites if isinstance(s, Site))
+    return traps >= len(ancillas)
+
+
 @term("laser(o)", "true or false", "Whether operation o needs a laser to reach its ions: a pulse, a "
       "two-ion gate, a readout or a reset.  A frame change and an identity are no pulse.",
       "execution", kinds=("programme",))

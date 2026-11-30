@@ -150,7 +150,9 @@ def data() -> dict | None:
         about = b.manifest.get("description", "").replace(
             "under qccd-noise@2, with Helios-class physics in which every number is cited",
             "under the team's Helios nominal noise model (qccd-noise@3)")
-        codes.append({"task": task, "id": b.id, "title": name, "short": short, "about": about,
+        codes.append({"task": task, "id": b.id, "code": code, "title": name, "short": short, "about": about,
+                      # every point's size, for a campaign's cases (which name their point, not its parameters)
+                      "sizes": {n: _size(r) for (_, n), r in rows.items()},
                       "ions": (b.manifest.get("qec") or {}).get("n_ions"), "rounds": spec.get("rounds"),
                       # the decoder of every rate of this code, with its parameters (the release's budget)
                       "decoder": decoder_label(None, (b.manifest.get("qec") or {}).get("ler")),
@@ -311,6 +313,22 @@ CSS = """
 .g3 td.dl{white-space:nowrap}
 .g3 td{vertical-align:top}
 .g3 .g3-dlnote{margin:2px 0 8px;font:13px/1.5 var(--sans);color:var(--ink2)}
+.g3-tasks{font:15px/1.5 var(--sans);color:var(--ink2);margin:0 0 14px}
+.g3-tasks a{font-weight:600}
+.g3 .g3-camp{margin:0 0 8px;font:13.5px/1.5 var(--sans);color:var(--ink)}
+.g3 .g3-camp label{white-space:nowrap;color:var(--ink2);cursor:pointer;margin-left:6px}
+.g3 .g3-camp label[hidden]{display:none}
+.g3 .g3-camp select{font:13px var(--sans);padding:3px 6px;border:1px solid var(--line);border-radius:8px;max-width:300px}
+.g3 .g3-st{display:inline-block;font:600 12px/1 var(--sans);padding:4px 8px;border-radius:999px;white-space:nowrap;border:1px solid}
+.g3 .g3-st.finished{background:#e9f6ee;color:#17693a;border-color:#bfe0cb}
+.g3 .g3-st.unfinished{background:#eef1f6;color:#3a465c;border-color:#d3dae6}
+.g3 .g3-st.disputed{background:#fff3e0;color:#8a4b00;border-color:#f0cf9c}
+.g3 td.st small{display:block;color:var(--ink2);font-size:12px;margin-top:4px}
+.g3 td small.iv{display:block;color:var(--ink2);font-size:12px;white-space:normal}
+.g3 a.g3-dl.g3-dl2{white-space:normal;max-width:128px;line-height:1.25}
+.g3 td small.g3-warn{display:block;color:#8a5300;font-size:11.5px;margin-top:4px;white-space:normal;max-width:180px}
+.g3-key>span[hidden]{display:none}
+.g3-key>span>span{margin-right:14px}
 """
 
 SCRIPT = r"""
@@ -320,6 +338,45 @@ SCRIPT = r"""
   var root = document.getElementById('g3'), tabs = document.getElementById('g3-tabs');
   var tip = document.createElement('div'); tip.className = 'g3-tip'; document.body.appendChild(tip);
   var live = {}, cur = 0;
+  // the newest Goal 3 campaign (docs/goal3-tasks.md), when the server has one: its pooled rates
+  // replace the reference sweep's, which stays as the archive (ARCH)
+  var C = window.QCCD_G3C, CAMP = null, ARCH = false, RED = '#b42318';
+  var WORD = {finished: 'Finished', unfinished: 'Unfinished', disputed: 'Disputed'};
+  function camp(){ return !!CAMP && !ARCH; }
+  // which variant the charts draw (docs/goal3-tasks.md, Variants): 'ref', each case's reference
+  // (MS with the case's own decoder), or one variant's vid (the same on every case)
+  var VSEL = 'ref';
+  function gsOf(k, g){ if (k.gate_sets) return k.gate_sets[g] || null; return g === 'ms' ? {stim_sha256: k.stim_sha256, kit: k.kit} : null; }
+  function variantOf(k){ var vs = C.variants(k);
+    return VSEL === 'ref' ? vs[0] : vs.filter(function(v){ return v.key === VSEL; })[0] || null; }
+  function campPts(c){
+    var out = [];
+    (CAMP.by[c.code] || []).forEach(function(k){
+      var v = variantOf(k); if (!v) return;                        // a case nobody ran in this variant
+      var s = v.st, sz = (c.sizes || {})[k.point], g = gsOf(k, v.gate_set) || gsOf(k, 'ms');
+      out.push({f: k.family || 'Other', n: k.point || k.id, s: sz != null ? sz : (k.ions || 0), t: k.T_round_ms,
+                l: s.pr, lo: s.lo, hi: s.hi, e: s.shots ? s.errors : null, sh: s.shots, u: 'tasks/#' + k.id,
+                z: v.zip ? C.served(API, v.zip) : g.kit.url,
+                zn: '', ref: true, cs: s, gs: v.gate_set, dec: C.decLabel(v.decoder, false), custom: !C.shipped(v.decoder.name),
+                decset: v.decoder.config && Object.keys(v.decoder.config).length ? C.canon(v.decoder.config) : '',
+                vref: v.reference});
+    });
+    return out;
+  }
+  // a point's gate set, and for a campaign's point its decoder: what the number is of
+  function gsDec(p){ return gsLabel(p.gs) + (p.dec ? ' · ' + p.dec : ''); }
+  // the variants present on this code, for the Show selector
+  function variantChoices(c){
+    var seen = {}, out = [], refs = {};
+    (CAMP.by[c.code] || []).forEach(function(k){
+      C.variants(k).forEach(function(v){
+        if (v.reference) { refs[C.decName(v.decoder)] = 1; return; }
+        if (!seen[v.key]) { seen[v.key] = 1; out.push([v.key, GATE_SETS[v.gate_set] ? GATE_SETS[v.gate_set].name + ' · ' + C.decLabel(v.decoder) : v.key]); }
+      });
+    });
+    var rn = Object.keys(refs);
+    return [['ref', 'MS · ' + (rn.length === 1 ? rn[0] : 'each case’s own decoder') + ' (reference)']].concat(out);
+  }
   // every point's native gate set, in qccd.ir.gate_sets.labels()' words: "MS (R, VZ, MS)"
   var GATE_SETS = __GATE_SETS__;
   function gsLabel(g){ var x = GATE_SETS[g || 'ms']; return x ? x.label : String(g); }
@@ -332,13 +389,22 @@ SCRIPT = r"""
     return m.toFixed(2) + '×10' + sup(e); }
   function sup(n){ var s = '⁰¹²³⁴⁵⁶⁷⁸⁹'; return String(n).replace('-', '⁻').replace(/\d/g, function(d){ return s[+d]; }); }
   function ms(v){ return v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2); }
-  function pts(c){ return c.points.map(function(p){ return {f: p.f, n: p.n, s: p.s, t: p.t, l: p.l, lo: p.lo, hi: p.hi,
-      e: p.e, sh: p.sh, u: p.u, z: p.z, zn: p.zn, ref: true}; }).concat(live[c.id] || []); }
+  function pts(c){ return (camp() ? campPts(c) : c.points.map(function(p){ return {f: p.f, n: p.n, s: p.s, t: p.t, l: p.l, lo: p.lo, hi: p.hi,
+      e: p.e, sh: p.sh, u: p.u, z: p.z, zn: p.zn, ref: true}; })).concat(live[c.id] || []); }
   // a point's own page: a reference size's studio page here, an entry's on the official server
   function href(p){ return p.sid ? API + '/submissions/' + encodeURIComponent(p.sid) + '/page' : (p.u || null); }
   function famsOf(c, ps){ var have = {}; ps.forEach(function(p){ have[p.f] = 1; });
-    return D.families.filter(function(f){ return (c.counts[f] && c.counts[f].tried) || have[f]; })
-      .concat(have.Other && D.families.indexOf('Other') < 0 ? ['Other'] : []); }
+    // a campaign's columns are its own families; the archive's, every family the sweep tried
+    return D.families.filter(function(f){ return (!camp() && c.counts[f] && c.counts[f].tried) || have[f]; })
+      .concat(Object.keys(have).filter(function(f){ return D.families.indexOf(f) < 0; })); }
+  // a campaign point's status, not by colour alone: a word, and its mark's shape
+  function statusChip(p){ var s = H('span', 'g3-st ' + p.cs.state, (p.cs.state === 'finished' ? '✓ ' : p.cs.state === 'disputed' ? '! ' : '◔ ') + WORD[p.cs.state]);
+    return s; }
+  // one cell: the status, and under it the people whose results it pools
+  function statusCell(p){ var td = H('td', 'st');
+    if (p && p.cs) { td.appendChild(statusChip(p)); td.appendChild(H('small', null, p.cs.who.length ? p.cs.who.join(', ') : 'nobody yet')); }
+    else if (p && p.by) td.appendChild(H('small', null, 'submitted by ' + p.by));
+    return td; }
 
   function panel(host, c, key, title){
     var ps = pts(c), fams = famsOf(c, ps), W = 560, Hh = 330, L = 58, R = 12, T = 12, B = 64;
@@ -369,25 +435,40 @@ SCRIPT = r"""
     svg.appendChild(E('text', {x: 14, y: T + (Hh - T - B) / 2, transform: 'rotate(-90 14 ' + (T + (Hh - T - B) / 2) + ')',
       'text-anchor': 'middle'}, key === 't' ? 'ms per round' : 'logical error rate per round'));
     fams.forEach(function(f, i){
-      var mine = ps.filter(function(p){ return p.f === f; }).sort(function(a, b){ return (a.s || 0) - (b.s || 0); });
-      var cnt = c.counts[f] || {tried: 0, failed: 0}, ok = cnt.tried - cnt.failed, sub = mine.filter(function(p){ return !p.ref; }).length;
+      var all = ps.filter(function(p){ return p.f === f; }).sort(function(a, b){ return (a.s || 0) - (b.s || 0); });
+      // a campaign case not sampled yet has a time and no rate
+      var mine = all.filter(function(p){ return p[key] > 0; });
+      var cnt = c.counts[f] || {tried: 0, failed: 0}, ok = cnt.tried - cnt.failed, sub = all.filter(function(p){ return !p.ref; }).length;
       svg.appendChild(E('text', {x: xc(i), y: Hh - B + 17, 'text-anchor': 'middle', 'class': 'fam'}, f + (D.caveats[f] ? '*' : '')));
-      svg.appendChild(E('text', {x: xc(i), y: Hh - B + 31, 'text-anchor': 'middle'}, cnt.tried ? ok + ' of ' + cnt.tried + ' sizes' : ''));
-      svg.appendChild(E('text', {x: xc(i), y: Hh - B + 45, 'text-anchor': 'middle'},
-        (cnt.failed ? cnt.failed + ' failed' : '') + (sub ? (cnt.failed ? ', ' : '') + sub + ' submitted' : '')));
+      if (camp()) {
+        var cps = all.filter(function(p){ return p.cs; }), st = function(w){ return cps.filter(function(p){ return p.cs.state === w; }).length; },
+            wait = cps.filter(function(p){ return !(p[key] > 0); }).length;
+        svg.appendChild(E('text', {x: xc(i), y: Hh - B + 31, 'text-anchor': 'middle'}, cps.length ? st('finished') + ' of ' + cps.length + ' finished' : ''));
+        svg.appendChild(E('text', {x: xc(i), y: Hh - B + 45, 'text-anchor': 'middle'},
+          [st('disputed') ? st('disputed') + ' disputed' : '', wait ? wait + ' not sampled' : '', sub ? sub + ' submitted' : '']
+            .filter(function(x){ return x; }).join(', ')));
+      } else {
+        svg.appendChild(E('text', {x: xc(i), y: Hh - B + 31, 'text-anchor': 'middle'}, cnt.tried ? ok + ' of ' + cnt.tried + ' sizes' : ''));
+        svg.appendChild(E('text', {x: xc(i), y: Hh - B + 45, 'text-anchor': 'middle'},
+          (cnt.failed ? cnt.failed + ' failed' : '') + (sub ? (cnt.failed ? ', ' : '') + sub + ' submitted' : '')));
+      }
       if (!mine.length) return;
       var best = mine.reduce(function(a, b){ return b[key] < a[key] ? b : a; });
       var n = mine.length, span = Math.min(colW * 0.62, 18 * n);
       mine.forEach(function(p, j){
         var x = xc(i) + (n > 1 ? -span / 2 + span * j / (n - 1) : 0), yy = y(p[key]), on = p === best, col = on ? ACC : GREY;
         var to = href(p), g = E('g', {'class': 'pt' + (to ? ' go' : ''), tabindex: to ? 0 : -1});
-        if (to) { g.setAttribute('role', 'link'); g.setAttribute('aria-label', p.n + ', ' + p.f + ': open its page'); }
+        if (to) { g.setAttribute('role', 'link'); g.setAttribute('aria-label', p.n + ', ' + p.f + (p.cs ? ', ' + WORD[p.cs.state] + ': submit or see its submissions on the Tasks page' : ': open its page')); }
         if (key === 'l' && p.hi > 0) g.appendChild(E('line', {x1: x, x2: x, y1: y(p.lo > 0 ? p.lo : p.l), y2: y(p.hi),
           stroke: col, 'stroke-width': on ? 2 : 1.5, 'stroke-linecap': 'round', opacity: on ? 1 : .7}));
-        var r = on ? 6 : 4.5;
-        g.appendChild(p.ref ? E('circle', {cx: x, cy: yy, r: r, fill: col, stroke: '#fff', 'stroke-width': 2})
+        var r = on ? 6 : 4.5, open_ = p.cs && p.cs.state !== 'finished';
+        // a campaign case: solid when finished, hollow while it is not, a dashed ring when disputed
+        if (open_) r -= 0.75;
+        g.appendChild(p.ref ? E('circle', {cx: x, cy: yy, r: r, fill: open_ ? '#fff' : col, stroke: open_ ? col : '#fff', 'stroke-width': open_ ? 2.25 : 2})
           : E('path', {d: 'M' + x + ' ' + (yy - r - 1.5) + 'l' + (r + 1.5) + ' ' + (r + 1.5) + 'l' + (-r - 1.5) + ' ' + (r + 1.5) + 'l' + (-r - 1.5) + ' ' + (-r - 1.5) + 'z',
                        fill: col, stroke: '#fff', 'stroke-width': 2}));
+        if (p.cs && p.cs.state === 'disputed') g.appendChild(E('circle', {cx: x, cy: yy, r: r + 4, fill: 'none', stroke: RED,
+          'stroke-width': 1.5, 'stroke-dasharray': '2.5 2', 'class': 'dsp'}));
         g.appendChild(E('circle', {cx: x, cy: yy, r: 11, 'class': 'hit'}));
         g.addEventListener('mouseenter', function(ev){ show(ev, p, c); });
         g.addEventListener('mousemove', move);
@@ -416,13 +497,23 @@ SCRIPT = r"""
   function show(ev, p, c){
     tip.textContent = '';
     tip.appendChild(H('b', null, p.n));
-    tip.appendChild(H('div', 'm', p.f + (p.ref ? ' · reference compile' : ' · submitted' + (p.by ? ' by ' + p.by : ''))));
+    tip.appendChild(H('div', 'm', p.f + (p.cs ? ' · ' + WORD[p.cs.state] + ', campaign ' + CAMP.id
+      : p.ref ? ' · reference compile' : ' · submitted' + (p.by ? ' by ' + p.by : ''))));
     tip.appendChild(H('div', null, ms(p.t) + ' ms per round'));
-    tip.appendChild(H('div', null, sci(p.l) + ' per round' + (p.hi ? '  (' + sci(p.lo) + ' to ' + sci(p.hi) + ')' : '')));
-    if (p.e != null) tip.appendChild(H('div', 'm', p.e + ' logical errors in ' + Number(p.sh).toLocaleString() + ' shots'));
+    tip.appendChild(H('div', null, p.l > 0 ? sci(p.l) + ' per round' + (p.hi ? '  (' + sci(p.lo) + ' to ' + sci(p.hi) + ')' : '') : 'No result yet'));
+    if (p.e != null) tip.appendChild(H('div', 'm', p.e + ' logical errors in ' + Number(p.sh).toLocaleString() + ' shots' + (p.cs ? ', everyone’s accepted results pooled' : '')));
+    if (p.cs) {
+      var T = p.cs.target;
+      tip.appendChild(H('div', 'm', 'Progress: ' + p.cs.errors + (T.errors ? ' of ' + T.errors : '') + ' errors, ' + Number(p.cs.shots).toLocaleString() +
+        (T.max_shots ? ' of ' + Number(T.max_shots).toLocaleString() : '') + ' shots'));
+      tip.appendChild(H('div', 'm', 'Contributors: ' + (p.cs.who.length ? p.cs.who.join(', ') : 'nobody yet') + ' (' + p.cs.who.length + ' of ' + T.min_contributors + ' needed)'));
+      if (p.cs.state === 'disputed') tip.appendChild(H('div', 'm', 'Disputed: a result disagrees with the rest; the operator looks, nothing is deleted.'));
+    }
     if (p.e != null && c.decoder) tip.appendChild(H('div', 'm', 'Decoded by ' + c.decoder));
-    tip.appendChild(H('div', 'm', 'Gate set ' + gsLabel(p.gs)));
-    if (href(p)) tip.appendChild(H('div', 'm', 'Click to open its page: the ions moving, the program against the circuit, the rules and the noise.' +
+    tip.appendChild(H('div', 'm', 'Gate set ' + gsLabel(p.gs) + (p.dec ? ' · decoder ' + p.dec + (p.vref ? ' (the reference)' : '') : '')));
+    if (p.decset) tip.appendChild(H('div', 'm', 'Decoder settings ' + p.decset));
+    if (p.cs) tip.appendChild(H('div', 'm', 'Click to open it on the Tasks page: submit a result for it, see its submissions, or claim a shard.'));
+    else if (href(p)) tip.appendChild(H('div', 'm', 'Click to open its page: the ions moving, the program against the circuit, the rules and the noise.' +
       (p.z ? ' Its page, and the table below the charts, have its Download and reproduce button.' : '')));
     tip.style.display = 'block'; move(ev);
   }
@@ -433,16 +524,22 @@ SCRIPT = r"""
 
   function table(host, c){
     var ps = pts(c), fams = famsOf(c, ps), tw = H('div', 'tw'), t = H('table');
-    var hd = H('tr'); ['family', 'gate set', 'fastest', 'ms / round', 'lowest LER', 'LER / round (95%)'].forEach(function(s){ hd.appendChild(H('th', null, s)); });
+    var hd = H('tr'), cm = camp();
+    ['family', 'gate set', 'fastest', 'ms / round', 'lowest LER', 'LER / round (95%)'].concat(cm ? ['status, contributors'] : [])
+      .forEach(function(s){ hd.appendChild(H('th', null, s)); });
     t.appendChild(hd);
     fams.forEach(function(f){
-      var mine = ps.filter(function(p){ return p.f === f; }), tr = H('tr');
+      var mine = ps.filter(function(p){ return p.f === f; }), rated = mine.filter(function(p){ return p.l > 0; }), tr = H('tr');
       tr.appendChild(H('td', null, f));
-      if (!mine.length) { ['', 'none ran', '', '', ''].forEach(function(s){ tr.appendChild(H('td', null, s)); }); t.appendChild(tr); return; }
-      var ft = mine.reduce(function(a, b){ return b.t < a.t ? b : a; }), fl = mine.reduce(function(a, b){ return b.l < a.l ? b : a; });
-      tr.appendChild(H('td', null, gsLabel(ft.gs) + (fl.gs !== ft.gs ? ' · ' + gsLabel(fl.gs) : '')));
+      if (!mine.length) { ['', 'none ran', '', '', ''].concat(cm ? [''] : []).forEach(function(s){ tr.appendChild(H('td', null, s)); }); t.appendChild(tr); return; }
+      var ft = mine.reduce(function(a, b){ return b.t < a.t ? b : a; }),
+          fl = rated.length ? rated.reduce(function(a, b){ return b.l < a.l ? b : a; }) : null;
+      tr.appendChild(H('td', null, ft.dec ? gsDec(fl || ft) : gsLabel(ft.gs) + (fl && fl.gs !== ft.gs ? ' · ' + gsLabel(fl.gs) : '')));
       tr.appendChild(namedDl(ft)); tr.appendChild(H('td', 'n', ms(ft.t)));
-      tr.appendChild(namedDl(fl)); tr.appendChild(H('td', 'n', sci(fl.l) + '  (' + sci(fl.lo) + ' to ' + sci(fl.hi) + ')'));
+      if (fl) { tr.appendChild(namedDl(fl)); tr.appendChild(rateCell(fl)); }
+      else { tr.appendChild(H('td', null, 'not sampled yet')); tr.appendChild(H('td')); }
+      // the status and the people behind the lowest rate (the fastest, where nothing is sampled yet)
+      if (cm) tr.appendChild(statusCell(fl || ft));
       t.appendChild(tr);
     });
     tw.appendChild(t); host.appendChild(tw);
@@ -452,30 +549,49 @@ SCRIPT = r"""
   // hardware program, the noisy stim circuit and the scripts that sample and decode it again
   function zipLink(p){
     var a = H('a', 'g3-dl'); a.href = p.z; a.setAttribute('download', p.zn || '');
-    a.title = 'A zip of ' + p.n + ': the circuit (QASM), the machine, the hardware program, the noisy stim circuit and the Python scripts that run it';
+    a.title = (p.cs ? 'The campaign’s kit of ' : 'A zip of ') + p.n + ': the circuit (QASM), the machine, the hardware program, the noisy stim circuit and the Python scripts that run it';
     var ic = E('svg', {width: 12, height: 12, viewBox: '0 0 12 12', 'aria-hidden': 'true'});
     ic.appendChild(E('path', {d: 'M6 1v7M2.5 5L6 8.5 9.5 5M1.5 11h9', fill: 'none', stroke: '#fff', 'stroke-width': 1.6,
       'stroke-linecap': 'round', 'stroke-linejoin': 'round'}));
-    a.appendChild(ic); a.appendChild(document.createTextNode('Download and reproduce')); return a; }
+    // a campaign variant's own zip (its kit, its decoder, every contributor's seeds) reproduces it; a
+    // reference with no variant zip yet has its gate set's kit
+    var vz = p.cs && /\/variants\//.test(p.z);
+    // a campaign's tables carry one more column: its button may take two lines
+    if (p.cs) a.className = 'g3-dl g3-dl2';
+    if (vz) a.title = 'This variant of ' + p.n + ' (' + gsDec(p) + '): its kit, ' + (p.custom ? 'its decoder’s source, ' : '') +
+      'and REPRODUCE.md with every contributor’s seeds and the command for each';
+    a.appendChild(ic); a.appendChild(document.createTextNode(p.cs && !vz ? 'Download kit' : 'Download and reproduce')); return a; }
+  // a rate and its interval: on one line for the archive, on two for a campaign (whose tables carry
+  // one more column and must still fit the sheet)
+  function rateCell(p){ var td = H('td', 'n');
+    if (!p.cs) { td.textContent = sci(p.l) + '  (' + sci(p.lo) + ' to ' + sci(p.hi) + ')'; return td; }
+    td.appendChild(document.createTextNode(sci(p.l))); td.appendChild(H('small', 'iv', sci(p.lo) + ' to ' + sci(p.hi))); return td; }
   // a point's name with its button under it
   function namedDl(p){ var td = named(p); if (p.z) { td.appendChild(H('br')); var a = zipLink(p); a.style.marginTop = '5px'; td.appendChild(a); } return td; }
   function zips(host, c){
-    var ps = pts(c).filter(function(p){ return p.ref; }), fams = famsOf(c, ps), tw = H('div', 'tw'), t = H('table'), hd = H('tr');
-    ['family', 'size', 'gate set', 'ms / round', 'LER / round (95%)', 'sample', ''].forEach(function(s){ hd.appendChild(H('th', null, s)); });
+    var ps = pts(c).filter(function(p){ return p.ref; }), fams = famsOf(c, ps), tw = H('div', 'tw'), t = H('table'), hd = H('tr'), cm = camp();
+    ['family', 'size', 'gate set', 'ms / round', 'LER / round (95%)', 'sample'].concat(cm ? ['status, contributors'] : []).concat([''])
+      .forEach(function(s){ hd.appendChild(H('th', null, s)); });
     t.appendChild(hd);
     var have = 0, all = 0;
     function line(f, p, bad){
       var tr = H('tr'), td = H('td'); all++;
-      tr.appendChild(H('td', null, f)); tr.appendChild(named(p)); tr.appendChild(H('td', null, gsLabel(p.gs)));
+      tr.appendChild(H('td', null, f)); tr.appendChild(named(p)); tr.appendChild(H('td', null, gsDec(p)));
       tr.appendChild(H('td', 'n', bad ? '' : ms(p.t)));
-      tr.appendChild(H('td', 'n', bad ? 'broke a rule' : sci(p.l) + '  (' + sci(p.lo) + ' to ' + sci(p.hi) + ')'));
-      tr.appendChild(H('td', 'n', bad ? '' : p.e + ' in ' + Number(p.sh).toLocaleString()));
-      if (p.z) { td.appendChild(zipLink(p)); have++; } else td.textContent = 'not built yet';
+      tr.appendChild(bad ? H('td', 'n', 'broke a rule') : p.l > 0 ? rateCell(p) : H('td', 'n', 'not sampled yet'));
+      var smp = H('td', 'n', bad || p.e == null ? '' : (p.cs ? p.e + ' errors' : p.e + ' in ' + Number(p.sh).toLocaleString()));
+      if (p.cs && p.e != null) smp.appendChild(H('small', 'iv', 'in ' + Number(p.sh).toLocaleString() + ' shots'));
+      tr.appendChild(smp);
+      if (cm) tr.appendChild(statusCell(p));
+      if (p.z) { td.appendChild(zipLink(p)); have++;
+        if (p.custom) td.appendChild(H('small', 'g3-warn', 'contains code written by ' + (p.cs.who.join(', ') || 'its submitter') + '; read it before running')); }
+      else td.textContent = 'not built yet';
       td.className = 'dl'; tr.appendChild(td); t.appendChild(tr);
     }
     fams.forEach(function(f){
       ps.filter(function(p){ return p.f === f; }).sort(function(a, b){ return (a.s || 0) - (b.s || 0); }).forEach(function(p){ line(f, p, false); });
-      (c.failed || []).filter(function(p){ return p.f === f && p.u; }).forEach(function(p){ line(f, p, true); });
+      // the archive's sizes that broke a rule; a campaign holds only programs that keep every rule
+      if (!cm) (c.failed || []).filter(function(p){ return p.f === f && p.u; }).forEach(function(p){ line(f, p, true); });
     });
     tw.appendChild(t); host.appendChild(tw);
     host.appendChild(H('p', 'g3r-why', have + ' of ' + all + ' points of this code have their files here.'));
@@ -695,6 +811,25 @@ SCRIPT = r"""
     host.appendChild(H('p', 'g3r-why', X.family + ', ' + X.point + ', gate set ' + gsLabel(X.gs) + '. ' + D.tried_about));
   }
 
+  // what the charts show: the campaign's pooled rates, or the archive; and the key's campaign marks
+  function campLine(c){
+    var el = document.getElementById('g3-camp'), txt = document.getElementById('g3-camp-text');
+    document.getElementById('g3-key-camp').hidden = !camp();
+    el.hidden = !CAMP; if (!CAMP) return;
+    var ch = variantChoices(c), sel = document.getElementById('g3-variant');
+    if (!ch.some(function(x){ return x[0] === VSEL; })) VSEL = 'ref';
+    sel.textContent = ''; ch.forEach(function(x){ var o = H('option', null, x[1]); o.value = x[0]; sel.appendChild(o); });
+    sel.value = VSEL; sel.disabled = ARCH;
+    document.getElementById('g3-variant-l').hidden = ch.length < 2;
+    var mine = campPts(c), k = {finished: 0, unfinished: 0, disputed: 0}, who = {};
+    mine.forEach(function(x){ var s = x.cs; k[s.state]++; s.who.forEach(function(w){ who[w] = 1; }); });
+    var np = Object.keys(who).length;
+    txt.textContent = ARCH
+      ? 'Showing the archive: the reference sweep, every point sampled once on one computer in 2026-11, before the campaign ' + CAMP.id + '.'
+      : 'Every rate is pooled from everyone’s results in the campaign ' + (CAMP.title || CAMP.id) + ', ' +
+        (VSEL === 'ref' ? 'each case’s reference variant' : 'the variant ' + sel.options[sel.selectedIndex].text) + ': ' + mine.length + ' cases of this code, ' +
+        k.finished + ' finished, ' + k.unfinished + ' unfinished, ' + k.disputed + ' disputed; ' + np + (np === 1 ? ' person' : ' people') + ' contributing.';
+  }
   function draw(i){
     cur = i; var c = D.codes[i];
     [].forEach.call(tabs.querySelectorAll('button'), function(b, j){ b.setAttribute('aria-selected', j === i ? 'true' : 'false'); });
@@ -703,6 +838,7 @@ SCRIPT = r"""
       c.rounds + ' of an X memory on the same ions. Compiled to ' + gsSet(c.gate_sets) +
       (c.decoder ? '; decoded by ' + c.decoder : '') + '.';
     document.getElementById('g3-about').textContent = c.about;
+    campLine(c);
     var pan = document.getElementById('g3-panels'); pan.textContent = '';
     panel(pan, c, 't', 'Time per syndrome round');
     panel(pan, c, 'l', 'Logical error rate per round (Z and X memories)');
@@ -731,6 +867,19 @@ SCRIPT = r"""
                 cf: e.conformance, gs: e.gate_set || 'ms'};
       });
     });
+    draw(cur);
+  }, function(){});
+  // the newest campaign, when there is one; with none (or no answer) the page stays the archive's
+  var arch = document.getElementById('g3-archive');
+  arch.onchange = function(){ ARCH = arch.checked; draw(cur); };
+  var vsel = document.getElementById('g3-variant');
+  vsel.onchange = function(){ VSEL = vsel.value; draw(cur); };
+  if (typeof fetch === 'function' && C) C.load(API, null).then(function(m){
+    if (!m || !(m.cases || []).length) return;
+    m.by = {};
+    m.cases.forEach(function(k){ var code = k.code || String(k.id).split('/')[0]; (m.by[code] = m.by[code] || []).push(k); });
+    CAMP = m;
+    document.getElementById('g3-tasks').hidden = false;
     draw(cur);
   }, function(){});
 })();
@@ -797,6 +946,9 @@ def page(PAGE: str, STYLE: str) -> str | None:
         "<h1>Goal 3: one code at a time, every architecture</h1>"
         '<p class="sub">For each fixed QEC code, every architecture family at every size its rules allow. '
         "Each family&rsquo;s best point is in colour; every other size is grey.</p>"
+        # shown once the official server lists a campaign (docs/goal3-tasks.md)
+        '<p class="g3-tasks" id="g3-tasks" hidden><a href="tasks/">Tasks: help finish Goal 3 &rarr;</a> '
+        "Take a case, sample it on your own computer, and submit what it found.</p>"
         '<details class="about"><summary>About this goal</summary>'
         "<p>Goal 1 ranks every code and every machine together, which leaves too many dimensions free to be one "
         "question. Goal 3 fixes the code and sweeps one axis, the architecture: which family runs the code&rsquo;s "
@@ -822,6 +974,10 @@ def page(PAGE: str, STYLE: str) -> str | None:
         '<div class="g3" id="g3">'
         '<div class="g3-tabs" id="g3-tabs" role="tablist" aria-label="Code"></div>'
         '<p class="g3-code" id="g3-code"></p>'
+        '<p class="g3-camp" id="g3-camp" hidden><span id="g3-camp-text"></span> '
+        '<label id="g3-variant-l" hidden>Show: <select id="g3-variant" data-hint="goal3:variant"></select></label> '
+        '<label><input type="checkbox" id="g3-archive" data-hint="goal3:archive"> '
+        "Show the archive (one computer, 2026-11)</label></p>"
         '<details><summary>About this code</summary><p id="g3-about"></p></details>'
         '<div class="g3-panels" id="g3-panels"></div>'
         '<div class="g3-key">'
@@ -829,6 +985,13 @@ def page(PAGE: str, STYLE: str) -> str | None:
         '<span><svg width="12" height="12"><circle cx="6" cy="6" r="4" fill="#8f8e88"/></svg>every other size</span>'
         '<span><svg width="12" height="12"><path d="M6 0.5l5.5 5.5-5.5 5.5-5.5-5.5z" fill="#8f8e88"/></svg>'
         "submitted entry</span>"
+        '<span id="g3-key-camp" hidden>'
+        '<span><svg width="12" height="12"><circle cx="6" cy="6" r="4.5" fill="#1f5bb5"/></svg>finished</span> '
+        '<span><svg width="12" height="12"><circle cx="6" cy="6" r="4" fill="#fff" stroke="#1f5bb5" stroke-width="2"/></svg>'
+        "unfinished: hover for its progress</span> "
+        '<span><svg width="16" height="16"><circle cx="8" cy="8" r="3.5" fill="#fff" stroke="#8f8e88" stroke-width="2"/>'
+        '<circle cx="8" cy="8" r="7" fill="none" stroke="#b42318" stroke-width="1.5" stroke-dasharray="2.5 2"/></svg>'
+        "disputed</span></span>"
         "<span>Bars: 95% interval</span><span>Click any point to open its page</span></div>"
         '<details id="g3-best" open><summary>Each family&rsquo;s best, with its files: download and reproduce</summary>'
         '<p class="g3-dlnote">Each <b>Download and reproduce</b> button downloads one zip: the circuit (QASM), the '
@@ -894,7 +1057,8 @@ def page(PAGE: str, STYLE: str) -> str | None:
         f"{tries}</div>"
     )
     from ..ir import gate_sets
-    js = SCRIPT.replace("__GATE_SETS__", json.dumps(gate_sets.labels())).replace("__DATA__", json.dumps(d, separators=(",", ":")).replace("</", "<\\/"))
+    from .goal3_tasks import SHARED_JS
+    js = SHARED_JS + SCRIPT.replace("__GATE_SETS__", json.dumps(gate_sets.labels())).replace("__DATA__", json.dumps(d, separators=(",", ":")).replace("</", "<\\/"))
     hints = "<script>window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, " + json.dumps(HINTS) + ");</script>"
     out = PAGE.format(title="Goal 3: one code at a time, every architecture - QCCD studio", style=STYLE,
                       extra_css=CSS + leaderboard.CSS, body=body)
@@ -903,4 +1067,10 @@ def page(PAGE: str, STYLE: str) -> str | None:
 
 #: what each control on the page does, for the hover card and the agent (data-hint)
 HINTS = {"goal3:code": {"t": "Code", "d": "Show the two charts of this fixed QEC code: every architecture family at "
-                                          "every size it was run at, and the submitted entries."}}
+                                          "every size it was run at, and the submitted entries."},
+         "goal3:variant": {"t": "Show", "d": "Draw one variant of the campaign's cases: each case's reference (the MS gate "
+                                            "set with its own decoder), or one gate set and decoder that people ran; a case "
+                                            "nobody ran in it is left out."},
+         "goal3:archive": {"t": "Show the archive (one computer, 2026-11)",
+                           "d": "Draw the reference sweep's rates, each point sampled once on one computer, instead of "
+                                "the campaign's rates pooled from everyone's results."}}

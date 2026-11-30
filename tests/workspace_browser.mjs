@@ -9,7 +9,7 @@
 //   {"page": "a", "eval": "<js expression>"}                     record the value
 //   {"page": "a", "frame": "<url part>", "eval"|"wait": ...}     the same, inside that frame
 //   {"page": "a", "wait": "<js predicate>", "timeout": 15000}    poll until truthy
-//   {"page": "a", "shot": "<png path>"}
+//   {"page": "a", "shot": "<png path>", "full": true|<height>}       "full": below the window too
 //   {"sleep": 500}
 //   {"http": {"method": "POST", "url": "...", "headers": {}, "body": {}}}   a raw request
 //   {"page": "a", "mouse": [["down", x, y], ["move", x, y], ["up", x, y]]}  a real pointer drag
@@ -100,7 +100,14 @@ try {
         rec.ok = !!(last && last.value); rec.ms = Date.now() - t0; if (last && last.error) rec.error = last.error;
       }
       else if (step.shot) {
-        const r = await tab.send('Page.captureScreenshot', { format: 'png' });
+        // "full": true (or a height in CSS pixels) captures the page below the window too
+        const p = { format: 'png' };
+        if (step.full) {
+          const m = (await tab.send('Page.getLayoutMetrics')).result, s = m.cssContentSize || m.contentSize;
+          p.captureBeyondViewport = true;
+          p.clip = { x: 0, y: 0, width: s.width, height: step.full === true ? s.height : Math.min(s.height, step.full), scale: 1 };
+        }
+        const r = await tab.send('Page.captureScreenshot', p);
         fs.writeFileSync(step.shot, Buffer.from(r.result.data, 'base64')); rec.ok = true;
       }
       else if (step.mouse) {

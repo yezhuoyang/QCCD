@@ -702,6 +702,79 @@ after use.
 `qccd-official_artifacts` (uploaded archives, by digest) and `qccd-official_spool` (jobs in
 flight). They are not backed up yet.
 
+## Goal 3 tasks
+
+Goal 3's final numbers are sampled by many people (docs/goal3-tasks.md is the contract;
+`qccd/official/campaigns.py` the server side, `qccd/workspace/goal3tasks.py` the client). The
+operator compiles every case centrally, in each gate set the family can compile to, and writes
+a campaign manifest (`qccd.goal3_campaign.v1`) with one stim circuit and one kit (a zip) per
+case and gate set (`gate_sets: {ms: {stim_sha256, kit}, rzz: {...}}`, and `gate_sets_refused`
+saying why one is missing). Signed-in people claim shards in a gate set, run a kit's
+`python run.py --seed S --shots N --result result.json` on their own computer with any decoder
+they declare, and upload the result. The server keeps five tables, created on start if missing
+(nothing existing changes): `campaigns` (the manifest as loaded), `campaign_cases` (each case
+and how many seeds it has issued, one sequence across gate sets), `task_claims` (with their
+gate set), `task_results` (every upload, accepted or rejected with why, with its gate set,
+decoder and variant) and `decoder_sources` (a custom decoder's file or pip requirement, kept by
+SHA-256 and never run).
+
+A **variant** is (gate set, decoder name, version, canonical config) -- plus, for a decoder the
+project does not ship, its source's SHA-256 -- and is pooled, judged and finished on its own.
+A case's **reference** variant is ms with the manifest's decoder, the same name and config at any
+version; the case's status is the reference variant with the most shots.
+
+| endpoint | who |
+|---|---|
+| `GET /official/v1/campaigns`, `/v1/campaigns/<cid>`, `/v1/campaigns/<cid>/cases/<code>/<point>`, `/v1/campaigns/<cid>/results` | anyone: the campaigns with counts; the manifest and every case's status with its variants; one case with EVERY result (the record: who, when, gate set, decoder, seed, shots, errors, verdict); every result of the campaign, newest first |
+| `GET /official/v1/campaigns/<cid>/kits/<code>/<point>.zip?gate_set=ms` | anyone: the case's kit in that gate set, served only when its SHA-256 is the manifest's |
+| `GET /official/v1/campaigns/<cid>/cases/<code>/<point>/variants/<vid>.zip` | anyone: a variant's reproduction zip (its gate set's kit, a custom decoder's file or `decoder-requirements.txt`, and `REPRODUCE.md`: whose code it is, who submitted which seed, the command for each), built once and kept under `<artifacts>/variant_zips/` |
+| `GET /official/v1/decoder-sources/<sha256>` | anyone: a custom decoder's source as uploaded |
+| `POST /official/v1/campaigns/<cid>/claim` `{case?, gate_set?}`, `/results` `{result}` | a person's key (`qccd login`), the site's grant of purpose `tasks` in the body (the Tasks page), or an operator token (`add-uploader`, credited to its name) |
+
+Limits per person: 20 open claims, 200 claims and 200 results in any 24 hours
+(`QCCD_TASK_MAX_OPEN_CLAIMS`, `QCCD_TASK_CLAIMS_PER_DAY`, `QCCD_TASK_RESULTS_PER_DAY`). A result
+body is at most 3 MB (a custom decoder's file, at most 1 MB, rides along; nginx allows 64 MB). A
+claim reserves its seed for 24 hours; a seed is never issued twice, so a late result is still
+accepted.
+
+**Loading a campaign.** The api reads kits from `/kits`, which `docker-compose.prod.yml` binds
+read-only from `/opt/qccd-official/kits/` (`QCCD_OFFICIAL_KITS`; without it, `<artifacts>/kits`).
+A kit goes at `kits/<campaign>/<its kit.url without the leading kits/>` -- the Goal 3 page's own
+`kits/` folder, copied under the campaign's id -- with the manifest beside them:
+
+```bash
+cd /opt/qccd-official
+mkdir -p kits/goal3-4ms@1 && tar -x -C kits/goal3-4ms@1 -f <kits.tar>      # <code>/<point>*.zip + manifest.json
+docker compose -f docker-compose.prod.yml run --rm api \
+    python -m qccd.official.service add-campaign /kits/goal3-4ms@1/manifest.json
+```
+
+It prints the campaign, its number of cases and `kits_missing` (`<case> <gate set>` of every kit
+not there yet: the claim still names the manifest's `kit.url` on the Goal 3 page, which a client
+tries next). The command refuses a manifest that breaks the schema (an unknown gate set, a case
+without ms, a gate set both offered and refused, two kits at one URL), a case whose
+`rules_failed` is not empty, `min_contributors` below 2, and any change to a campaign already
+loaded: a new compile is a new campaign id. Loading the same manifest again changes nothing. A
+kit replaced by a file with another hash is refused to every downloader (409 `kit_mismatch`)
+until the right one is back.
+
+**Reading a disputed case.** `GET /official/v1/campaigns/<cid>/cases/<code>/<point>` lists the
+case's `variants` (each with its status, rate, contributors, `disagreeing` and `zip`) and every
+result with `status`, `reasons`, `by`, `at`, `gate_set`, `decoder`, `variant`, `seed`, `shots`,
+`errors`, the uploaded JSON (versions, platform, seconds) and, for accepted ones, `agreement`:
+`agrees`, `disagrees` (its own 95% interval misses the interval of all the others of its variant
+pooled) or `untested` (those hold fewer than 50 errors and fewer than max_shots/10 shots).
+Compare the disagreeing results' `versions` and `platform` with the rest, and rerun their seeds
+from the variant's zip (`REPRODUCE.md` has each command): stim's samples are reproducible for one
+seed, one stim version and one machine architecture. Nothing is deleted; a result found wrong is
+answered by a new campaign or by the operator's note, never by an edit. A custom decoder's code
+is the participant's: read it before running it.
+
+**The site's grant.** The browser's Tasks page asks the accounts service for a grant of purpose
+`tasks` (`POST /api/leaderboard/grant {purpose: "tasks"}`, `qccd/site/comments_api.py`). Deploy
+that file to the site and restart `qccd-comments` before the page goes live; until then the
+site answers 400 for that purpose, and the command line (account keys) works regardless.
+
 ## Roles and limits
 
 | service | may | may not | limits in production |

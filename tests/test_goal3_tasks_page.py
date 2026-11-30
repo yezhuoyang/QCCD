@@ -1,0 +1,698 @@
+"""Goal 3 as tasks, on the website (docs/goal3-tasks.md): board/goal3/tasks/ and Goal 3 reading a campaign.
+
+Against the REAL official service (qccd/official/campaigns.py on a loopback port, the campaign of
+tests/fixtures/goal3_campaign.json loaded with add_campaign and its results made with claim_task and
+submit_result: surface3's grid4x4 finished, c2lr4x4 unfinished with one rejected upload,
+cyclone2_n9 disputed, and surface5's grid6x6 that nobody has sampled), behind a stand-in for the
+site (the pages, /api/me, and /api/leaderboard/grant signing real grants of purpose "tasks"), in
+real headless Chrome:
+
+* the Tasks page lists the campaign's cases with a status chip that is a word, not a colour, their
+  progress, contributors and pooled rate; a case's Submit opens its submit box first (a file for another
+  case is refused there, with why) and under it every submission with its verdict and why; the page
+  says where to submit under its top buttons, in each claim's steps and in the command-line fold-out;
+* Take the next task gets a grant of purpose "tasks" from the site and claims with it, then shows the
+  exact command and the kit; Submit result checks a result.json before sending, posts
+  {grant, result}, and shows the stored submission; a file that is not a result is never sent;
+* signed out, the buttons say "Sign in to take tasks"; with the server down, the page says so;
+* every control on both pages is declared for agents (data-hint + window.QCCD_HINTS);
+* Goal 3 draws the campaign's pooled rates (solid finished, hollow unfinished, a ring when disputed),
+  its tables gain a status column and fit the sheet, the archive is a toggle, and the Tasks link appears.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+import pytest
+
+pytest.importorskip("fastapi")
+pytest.importorskip("uvicorn")
+
+REPO = Path(__file__).resolve().parents[1]
+MANIFEST = json.loads((REPO / "tests" / "fixtures" / "goal3_campaign.json").read_text(encoding="utf-8"))
+CID = MANIFEST["id"]
+SPEC = {c["id"]: c for c in MANIFEST["cases"]}
+SECRET = "g" * 40
+#: the site's accounts, as the official service names a grant's person ("site:" + its id)
+PEOPLE = {"ada": {"id": "site:3", "name": "Ada Lovelace", "uploader": None},
+          "grace": {"id": "site:4", "name": "Grace Hopper", "uploader": None},
+          "alan": {"id": "site:5", "name": "Alan Turing", "uploader": None}}
+#: the seed of a case's n-th shard
+BASE = MANIFEST["seed_base"] * 1_000_000
+
+from chrome_path import CHROME  # noqa: E402
+needs_chrome = pytest.mark.skipif(not (shutil.which("node") and CHROME and Path(CHROME).exists()),
+                                  reason="needs node and Chrome")
+
+
+def _site_page(page: str, depth: int) -> str:
+    """What the site build's put() makes of a page: the bar, the comment layer, the footer."""
+    from qccd.site import build
+    page = build.with_nav(page, depth, "board", "[]")
+    return page.replace("__FOOTER__", build.FOOTER).replace("__SITEROOT__", "../" * depth)
+
+
+@pytest.fixture(scope="module")
+def pages():
+    from qccd.site import build, goal3, goal3_tasks
+    g3 = goal3.page(build.PAGE, build.STYLE)
+    assert g3, "this tree builds no Goal 3 page"
+    return {"/board/goal3/": _site_page(g3, 2),
+            "/board/goal3/tasks/": _site_page(goal3_tasks.page(build.PAGE, build.STYLE), 3)}
+
+
+def test_the_tasks_page_builds_and_declares_every_control():
+    from qccd.site import build, goal3, goal3_tasks
+    p = goal3_tasks.page(build.PAGE, build.STYLE, codes=[{"code": "surface3", "short": "Surface d=3", "title": "t"}])
+    assert "<h1>Goal 3: tasks</h1>" in p and "/official/v1" in p and "/api/leaderboard/grant" in p
+    assert "purpose: 'tasks'" in p and "python run.py --seed" in p and "qccd task next --repeat" in p
+    # every hint key the script writes has its description, and every description a control
+    used = set(re.findall(r"'(goal3tasks:[\w-]+)'", goal3_tasks.SCRIPT))
+    assert used == set(goal3_tasks.HINTS), (used ^ set(goal3_tasks.HINTS))
+    assert all(v["t"] and v["d"] for v in goal3_tasks.HINTS.values())
+    assert {"goal3:code", "goal3:archive"} <= set(goal3.HINTS)
+    # the labels the contract and the project lead name
+    for label in ("Take the next task", "Claim a shard", "Download kit", "'Submit'", "Submit result", "Choose result.json",
+                  "Submit your result for ", "Submissions (", "Sign in to take tasks"):
+        assert label in p, label
+    # the site build puts it beside Goal 3
+    src = (REPO / "qccd" / "site" / "build.py").read_text(encoding="utf-8")
+    assert '"board/goal3/tasks/index.html", goal3_tasks.page(PAGE, STYLE), 3' in src
+
+
+# ------------------------------------------------------------------ the real service, and a stand-in for the site
+
+def _result(case: str, seed: int, shots: int, errors: int, **over) -> dict:
+    r = {"schema": "qccd.goal3_result.v1", "campaign": CID, "case": case, "stim_sha256": SPEC[case]["stim_sha256"],
+         "seed": seed, "shots": shots, "errors": errors, "gate_set": "ms",
+         "decoder": {"name": SPEC[case]["decoder"]["name"], "version": SPEC[case]["decoder"]["version"], "config": {}},
+         "versions": {"python": "3.14.0", "stim": "1.15.0"}, "seconds": 41.3, "platform": "test"}
+    r.update(over)
+    return r
+
+
+def _seed(svc) -> None:
+    """The campaign's history: grid4x4 finished by three people, c2lr4x4 with one accepted and one
+    rejected upload, cyclone2_n9 disputed (Alan's shard lies outside everyone else's interval)."""
+    def run(who, case, errors, **over):
+        c = svc.claim_task(CID, PEOPLE[who], case)
+        rec = svc.submit_result(CID, PEOPLE[who], _result(case, c["seed"], c["shots"], errors, **over))
+        assert rec["status"] == ("rejected" if over else "accepted"), rec
+    for who, e in (("ada", 43), ("grace", 39), ("ada", 45), ("grace", 41), ("alan", 44)):
+        run(who, "surface3/grid4x4", e)
+    run("ada", "surface3/c2lr4x4", 41)
+    run("grace", "surface3/c2lr4x4", 12, stim_sha256="f" * 64)
+    for who, e in (("ada", 380), ("grace", 392), ("ada", 385), ("grace", 383), ("alan", 300)):
+        run(who, "surface3/cyclone2_n9", e)
+    got = {c["id"]: c["status"] for c in svc.campaign(CID)["cases"]}
+    assert got == {"surface3/grid4x4": "finished", "surface3/c2lr4x4": "unfinished",
+                   "surface3/cyclone2_n9": "disputed", "surface5/grid6x6": "unfinished"}, got
+
+
+def _serve(app) -> tuple:
+    import uvicorn
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    while not server.started:
+        time.sleep(0.05)
+    return server, f"http://127.0.0.1:{port}"
+
+
+class World:
+    def __init__(self, pages):
+        self.pages, self.signed, self.api_up, self.has_campaign = pages, True, True, True
+        self.posts: list = []
+
+
+def _handler(world: World):
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _send(self, status, body, ctype="application/json"):
+            data = body if isinstance(body, bytes) else body.encode("utf-8") if isinstance(body, str) \
+                else json.dumps(body).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", ctype + ("" if "charset" in ctype else "; charset=utf-8"))
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _raw(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            return self.rfile.read(n) if n else b""
+
+        def _official(self, method, raw=None):
+            """nginx's /official/ -> the official service (the one with the campaign, or one without)"""
+            if not world.api_up:
+                return self._send(502, "<html>Bad Gateway</html>", "text/html")
+            to = (world.official if world.has_campaign else world.empty) + self.path[len("/official"):]
+            req = urllib.request.Request(to, data=raw if method == "POST" else None, method=method,
+                                         headers={"Content-Type": "application/json", "Accept": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    return self._send(r.status, r.read(), r.headers.get("Content-Type", "application/json"))
+            except urllib.error.HTTPError as e:
+                return self._send(e.code, e.read(), e.headers.get("Content-Type", "application/json"))
+
+        def do_GET(self):
+            path = urlparse(self.path).path
+            if path in world.pages:
+                return self._send(200, world.pages[path], "text/html")
+            if path == "/api/me":
+                return self._send(200, {"user": {"name": "Ada Lovelace", "id": 3}}) if world.signed else \
+                    self._send(401, {"error": "not signed in"})
+            if path.startswith("/official/"):
+                return self._official("GET")
+            return self._send(404, {"error": "not found"})
+
+        def do_POST(self):
+            path, raw = urlparse(self.path).path, self._raw()
+            body = json.loads(raw or b"{}")
+            world.posts.append([unquote(path), body])
+            if path == "/__mock":
+                for k, v in body.items():
+                    setattr(world, k, v)
+                return self._send(200, {"ok": True})
+            if path == "/api/leaderboard/grant":
+                # the site's own grant (comments_api.leaderboard_grant): the signed-in person, five minutes
+                if not world.signed:
+                    return self._send(401, {"error": "not signed in"})
+                from qccd.official.accounts import sign_grant
+                now = time.time()
+                g = sign_grant({"v": 1, "aud": "qccd-official", "sub": "3", "name": "Ada Lovelace",
+                                "purpose": body.get("purpose"), "code": None, "iat": now, "exp": now + 300,
+                                "jti": f"j{len(world.posts)}"}, SECRET.encode())
+                return self._send(200, {"grant": g, "user": {"name": "Ada Lovelace"}})
+            if path.startswith("/official/"):
+                return self._official("POST", raw)
+            return self._send(404, {"error": "not found"})
+    return H
+
+
+# ------------------------------------------------------------------ variants, made with the real service
+# docs/goal3-tasks.md "Variants" and "Any decoder, reproducible by anyone": a gate set chosen when
+# claiming, any decoder declared with the result (a custom one with its source), pooled per variant.
+
+TN_SOURCE = "def make(dem):\n    raise NotImplementedError\n"
+TN = {"name": "tensornet", "version": "0.3", "config": {"bond": 16},
+      "description": "A tensor-network maximum-likelihood decoder for small codes.", "url": "https://example.org/tensornet",
+      "source": {"kind": "file", "filename": "tensornet.py", "entry": "tensornet:make",
+                 "sha256": __import__("hashlib").sha256(TN_SOURCE.encode()).hexdigest(), "text": TN_SOURCE}}
+BPOSD = {"name": "bposd", "version": "0.2.1", "config": {"bp_method": "product_sum", "osd_method": "osd_cs", "osd_order": 7}}
+
+
+def _seed_variants(svc) -> dict:
+    """grid4x4 in RZZ with BP-OSD (one person), and in MS with a decoder of Alan's own, finished by two
+    people; cyclone2_n9 in RZZ with PyMatching.  Returns each variant's vid."""
+    def run(who, case, gate_set, decoder, errors):
+        c = svc.claim_task(CID, PEOPLE[who], case, gate_set=gate_set)
+        g = SPEC[case]["gate_sets"][gate_set]
+        rec = svc.submit_result(CID, PEOPLE[who], _result(case, c["seed"], c["shots"], errors, gate_set=gate_set,
+                                                          stim_sha256=g["stim_sha256"], decoder=decoder))
+        assert rec["status"] == "accepted", rec
+        return rec["variant"]
+    vids = {"bposd": run("grace", "surface3/grid4x4", "rzz", BPOSD, 45),
+            "tn": run("alan", "surface3/grid4x4", "ms", TN, 115)}
+    assert run("grace", "surface3/grid4x4", "ms", TN, 120) == vids["tn"]
+    vids["rzz_pm"] = run("ada", "surface3/cyclone2_n9", "rzz", {**SPEC["surface3/cyclone2_n9"]["decoder"], "config": {}}, 180)
+    return vids
+
+
+@pytest.fixture
+def world(pages, tmp_path, monkeypatch):
+    from qccd.official.service import OfficialService, create_app
+    from qccd.workspace.tasks import RELEASES_DIR
+    monkeypatch.setenv("QCCD_ACCOUNT_SECRET", SECRET)
+    svc = OfficialService(f"sqlite:///{tmp_path / 'o.db'}", RELEASES_DIR, tmp_path / "artifacts",
+                          kits_dir=tmp_path / "kits")
+    svc.add_campaign(copy.deepcopy(MANIFEST))
+    _seed(svc)
+    empty = OfficialService(f"sqlite:///{tmp_path / 'e.db'}", RELEASES_DIR, tmp_path / "artifacts-e",
+                            kits_dir=tmp_path / "kits-e")
+    w = World(pages)
+    w.svc = svc
+    s1, w.official = _serve(create_app(svc))
+    s2, w.empty = _serve(create_app(empty))
+    s = ThreadingHTTPServer(("127.0.0.1", 0), _handler(w))
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    w.base = f"http://127.0.0.1:{s.server_address[1]}"
+    yield w
+    s.shutdown()
+    s1.should_exit = s2.should_exit = True
+
+
+def _drive(tmp_path, pages, steps):
+    spec = tmp_path / "spec.json"
+    spec.write_text(json.dumps({"chrome": CHROME, "pages": pages, "steps": steps}), encoding="utf-8")
+    r = subprocess.run(["node", str(REPO / "tests" / "workspace_browser.mjs"), str(spec)], capture_output=True,
+                       timeout=300, cwd=REPO)
+    out = json.loads(r.stdout.decode("utf-8") or "{}")
+    assert not out.get("fatal"), out
+    return out
+
+
+def _shots(tmp_path) -> Path:
+    d = Path(os.environ.get("QCCD_SHOTS") or tmp_path)
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _val(out, i):
+    assert i < len(out["steps"]), ("the run stopped early", out["steps"][-1], out.get("logs"))
+    st = out["steps"][i]
+    assert "error" not in st and st.get("ok", True), json.dumps(out)[:4000]
+    return json.loads(st["value"]) if isinstance(st.get("value"), str) and st["value"][:1] in "[{" else st.get("value")
+
+
+#: each case row: its id, its cells' text, and (last) its controls' labels joined by '|'
+ROWS = ("JSON.stringify([].map.call(document.querySelectorAll('#g3t-table tr[data-case]'), function(tr){"
+        " var cells = [].slice.call(tr.children, 0, -1).map(function(td){ return td.innerText.replace(/\\s+/g, ' ').trim(); });"
+        " var acts = [].map.call(tr.lastElementChild.querySelectorAll('a, button'), function(e){ return e.textContent; }).join('|');"
+        " return [tr.getAttribute('data-case')].concat(cells, [acts]); }))")
+#: every control inside the page's own part: declared, with a description an agent can read
+DECLARED = ("JSON.stringify([].filter.call(document.querySelectorAll('#g3t button, #g3t input, #g3t select, #g3t textarea, "
+            "#g3 button, #g3 input, #g3 select'), function(e){ var k = e.getAttribute('data-hint');"
+            " return !k || !(window.QCCD_HINTS || {})[k]; }).map(function(e){ return e.outerHTML.slice(0, 120); }))")
+
+
+@needs_chrome
+def test_the_tasks_page_lists_claims_and_submits(world, tmp_path):
+    shots = _shots(tmp_path)
+    # the next task for Ada is surface5/grid6x6 (nobody on it yet), its first shard: seed BASE + 0
+    result = _result("surface5/grid6x6", BASE, 100000, 3)
+    other = _result("surface3/grid4x4", BASE + 1, 100000, 3)
+    give = ("(function(id, text, name){ var inp = document.getElementById(id), dt = new DataTransfer();"
+            " dt.items.add(new File([text], name, {type: 'application/json'})); inp.files = dt.files;"
+            " inp.dispatchEvent(new Event('change')); return 'given'; })")
+    panel = "document.querySelector('tr[data-panel=\"%s\"]')"
+    submit = "document.querySelector('tr[data-case=\"%s\"] button[data-hint=\"goal3tasks:submit\"]').click(); 1"
+    steps = [
+        {"wait": "document.querySelectorAll('#g3t-table tr[data-case]').length === 3 && !!document.getElementById('g3t-next')",
+         "timeout": 30000, "stopOnFail": True},                                                                   # 0
+        {"eval": "JSON.stringify({sum: document.getElementById('g3t-sum').innerText, model: document.getElementById('g3t-model').innerText,"
+                 " tabs: [].map.call(document.querySelectorAll('#g3t-tabs button'), function(b){ return [b.textContent, b.getAttribute('aria-selected')]; }),"
+                 " bar: document.getElementById('g3t-bar').innerText, remind: document.getElementById('g3t-remind').innerText,"
+                 " how: [].map.call(document.querySelectorAll('details.g3t-how'), function(d){ return d.textContent; }).join(' '),"
+                 " text: document.getElementById('g3t').innerText})"},                                           # 1
+        {"eval": ROWS},                                                                                           # 2
+        # Submit on the disputed case: its submit box first, its submissions under it
+        {"eval": submit % "surface3/cyclone2_n9"},                                                               # 3
+        {"wait": (panel % "surface3/cyclone2_n9") + " && " + (panel % "surface3/cyclone2_n9") + ".querySelectorAll('.g3t-list table tr').length === 6",
+         "timeout": 10000},                                                                                       # 4
+        {"eval": "JSON.stringify({box: " + (panel % "surface3/cyclone2_n9") + ".querySelector('[data-submit]').innerText,"
+                 " first: " + (panel % "surface3/cyclone2_n9") + ".firstElementChild.firstElementChild.getAttribute('data-submit'),"
+                 " head: " + (panel % "surface3/cyclone2_n9") + ".querySelector('h4.g3t-subh').innerText,"
+                 " rows: [].map.call(" + (panel % "surface3/cyclone2_n9") + ".querySelectorAll('.g3t-list table tr'), function(tr){"
+                 " return tr.innerText.replace(/\\s+/g, ' ').trim(); })})"},                                    # 5
+        {"eval": submit % "surface3/c2lr4x4"},                                                                    # 6
+        {"wait": (panel % "surface3/c2lr4x4") + " && " + (panel % "surface3/c2lr4x4") + ".querySelectorAll('.g3t-list table tr').length === 3",
+         "timeout": 10000},                                                                                       # 7
+        {"eval": (panel % "surface3/c2lr4x4") + ".innerText.replace(/\\s+/g, ' ')"},                            # 8
+        {"eval": DECLARED},                                                                                       # 9
+        # a result for another case, chosen in c2lr4x4's box: refused there, with why
+        {"eval": give + "('g3t-file-surface3-c2lr4x4', " + json.dumps(json.dumps(other)) + ", 'result.json')"},   # 10
+        {"wait": "/Not here/.test(document.querySelector('[data-submit=\"surface3/c2lr4x4\"]').innerText)", "timeout": 5000},  # 11
+        {"eval": "JSON.stringify({text: document.querySelector('[data-submit=\"surface3/c2lr4x4\"]').innerText,"
+                 " send: !!document.querySelector('[data-submit=\"surface3/c2lr4x4\"] button[data-hint=\"goal3tasks:send\"]')})"},  # 12
+        {"eval": "document.querySelector('[data-submit=\"surface3/c2lr4x4\"] button[data-hint=\"goal3tasks:cancel\"]').click(); 1"},  # 13
+        # take the next task: a grant, then the claim, then the box with the command, the kit and where to submit
+        {"eval": "document.getElementById('g3t-next').click(); 1"},                                               # 14
+        {"wait": "!!document.querySelector('#g3t-claims .g3t-box')", "timeout": 10000, "stopOnFail": True},     # 15
+        {"eval": "JSON.stringify({text: document.querySelector('#g3t-claims .g3t-box').innerText,"
+                 " kit: document.querySelector('#g3t-claims .g3t-box a[download]').getAttribute('href'),"
+                 " step3: document.querySelector('#g3t-claims .g3t-step3').innerText,"
+                 " button: !!document.querySelector('#g3t-claims .g3t-step3 button[data-hint=\"goal3tasks:submit\"]')})"},  # 16
+        # back to surface3, its two cases open, for the picture
+        {"eval": "document.querySelector('#g3t-tabs button').click(); window.scrollTo(0, 0); 1"},                  # 17
+        {"shot": str(shots / "tasks_page.png"), "full": True},                                                    # 18
+        # a file that is not a result, at the top: never offered for sending
+        {"eval": give + "('g3t-file', '{\"schema\": \"something else\", \"shots\": 5}', 'bad.json')"},          # 19
+        {"wait": "!document.getElementById('g3t-sub').hidden", "timeout": 5000},                                # 20
+        {"eval": "JSON.stringify({text: document.getElementById('g3t-sub').innerText, send: !!document.getElementById('g3t-send')})"},  # 21
+        # the claim's own Submit: the case's row opens on its tab, and its box takes the result
+        {"eval": "document.querySelector('#g3t-claims .g3t-step3 button').click(); 1"},                           # 22
+        {"wait": "!!document.getElementById('g3t-file-surface5-grid6x6')", "timeout": 5000, "stopOnFail": True},  # 23
+        {"eval": give + "('g3t-file-surface5-grid6x6', " + json.dumps(json.dumps(result)) + ", 'result.json')"},  # 24
+        {"wait": "!!document.querySelector('[data-submit=\"surface5/grid6x6\"] button[data-hint=\"goal3tasks:send\"]')",
+         "timeout": 5000, "stopOnFail": True},                                                                    # 25
+        {"eval": "document.querySelector('[data-submit=\"surface5/grid6x6\"]').innerText"},                      # 26
+        {"eval": "document.querySelector('[data-submit=\"surface5/grid6x6\"] button[data-hint=\"goal3tasks:send\"]').click(); 1"},  # 27
+        {"wait": "/Stored, and accepted/.test(document.querySelector('[data-submit=\"surface5/grid6x6\"]').innerText)"
+                 " && /Submissions \\(1, 1 accepted\\)/.test(" + (panel % "surface5/grid6x6") + ".innerText)", "timeout": 10000},  # 28
+        {"eval": "JSON.stringify({sub: document.querySelector('[data-submit=\"surface5/grid6x6\"]').innerText,"
+                 " list: " + (panel % "surface5/grid6x6") + ".querySelector('.g3t-list').innerText,"
+                 " claims: document.querySelectorAll('#g3t-claims .g3t-box').length,"
+                 " tab: document.querySelector('#g3t-tabs button[aria-selected=true]').textContent})"},         # 29
+    ]
+    out = _drive(tmp_path, {"a": world.base + "/board/goal3/tasks/#surface3"}, steps)
+    head = _val(out, 1)
+    assert "4 cases, 1 finished, 2 unfinished, 1 disputed; 3 people contributing" in head["sum"], head
+    assert head["sum"].startswith("Goal 3, final run: every family at 4 m/s"), head
+    assert "goal3-4ms@1" in head["model"] and "4 m/s" in head["model"]
+    assert head["tabs"] == [["Surface d=3  1/3", "true"], ["Surface d=5  0/1", "false"]], head
+    assert "Take the next task" in head["bar"] and "Submit result" in head["bar"] and "Ada Lovelace" in head["bar"]
+    # where to submit: under the top buttons, and in the command-line fold-out
+    assert head["remind"] == "Ran a task? Submit its result.json here: press Submit result above, or Submit on the case’s row."
+    assert ("qccd task next submits by itself; a result.json you ran by hand: qccd task submit result.json, "
+            "or Submit on this page.") in head["how"]
+    # the page's word is Submit; "record" names nothing on it
+    assert not re.search(r"record", head["text"] + head["how"], re.I), "the word 'record' is still on the page"
+    rows = {r[0]: r[1:] for r in _val(out, 2)}
+    assert set(rows) == {"surface3/grid4x4", "surface3/c2lr4x4", "surface3/cyclone2_n9"}
+    g, c, y = rows["surface3/grid4x4"], rows["surface3/c2lr4x4"], rows["surface3/cyclone2_n9"]
+    # the status is a word (and a glyph), not a colour
+    assert (g[1], c[1], y[1]) == ("✓ Finished", "◔ Unfinished", "! Disputed"), (g[1], c[1], y[1])
+    assert "212 of 200 errors" in g[2] and "500,000 of 2,000,000 shots" in g[2]
+    assert g[3].startswith("Ada Lovelace, Grace Hopper, Alan Turing") and "3 people; a case needs 2" in g[3]
+    assert "41 of 200 errors" in c[2] and c[3].startswith("Ada Lovelace") and "1 person; a case needs 2" in c[3]
+    E = "[⁰¹²³⁴⁵⁶⁷⁸⁹]+"
+    assert re.fullmatch(rf"\d\.\d\d×10⁻{E} \d\.\d\d×10⁻{E} to \d\.\d\d×10⁻{E}", g[4]), g[4]
+    # every case: its kit, a gate set to claim a shard in, and a submission
+    assert g[5] == "Download kit|Claim a shard|Submit" and c[5] == g[5], (g[5], c[5])
+    p = _val(out, 5)
+    assert p["first"] == "surface3/cyclone2_n9", "the submit box is not the first thing in the case's row"
+    assert p["box"].startswith("Submit your result for surface3/cyclone2_n9") and "Choose result.json" in p["box"], p["box"]
+    assert p["head"] == "Submissions (5, 5 accepted)", p["head"]
+    rec = p["rows"]
+    assert rec[0].lower().startswith("who when gate set decoder seed shots errors rate per round (95%) verdict, and why")
+    assert sum("Accepted, disagrees" in r for r in rec) == 1 and any("Alan Turing" in r and "disagrees" in r for r in rec)
+    assert sum("agrees with the rest" in r for r in rec) == 4 and all(str(BASE)[:8] in r for r in rec[1:])
+    p2 = _val(out, 8)
+    assert "Rejected" in p2 and "its stim_sha256 is not the case's ms circuit: it sampled another circuit" in p2
+    assert "Submissions (2, 1 accepted)" in p2 and "not judged yet" in p2
+    assert _val(out, 9) == [], "controls on the Tasks page that agents cannot recognise"
+    wrong = _val(out, 12)
+    assert "it is a result for surface3/grid4x4, not for surface3/c2lr4x4" in wrong["text"] and not wrong["send"], wrong
+    claim = _val(out, 16)
+    assert f"python run.py --seed {BASE} --shots 100000 --result result.json" in claim["text"], claim
+    assert "Claimed: surface5/grid6x6" in claim["text"] and "24 hours" in claim["text"]
+    assert claim["kit"] == "../kits/surface5/grid6x6.zip"       # relative to Goal 3's page, from tasks/
+    assert claim["step3"].startswith("Ran a task? Submit its result.json here: press Submit result above, or Submit "
+                                     "on the case’s row.") and claim["button"], claim
+    bad = _val(out, 21)
+    assert "not a Goal 3 result" in bad["text"] and not bad["send"], bad
+    pre = _val(out, 26)
+    for want in ("Submit your result for surface5/grid6x6", "1. Your result.json", "2. What you ran", CID, str(BASE), "100,000",
+                 "Fixed by the task: the circuit, the machine, 4 m/s, qccd-noise@3. Yours to choose: the gate set and the decoder."):
+        assert want in pre, (want, pre)
+    done = _val(out, 29)
+    assert "Stored, and accepted" in done["sub"] and "Ada Lovelace" in done["sub"], done
+    assert "Ada Lovelace" in done["list"] and done["tab"] == "Surface d=5  0/1", done
+    assert done["claims"] == 0                                       # the claim it answered is put away
+    # what went over the wire: a grant of purpose "tasks" before every write, sent as {"grant": g, ...}
+    posts = [p for p in world.posts if p[0] != "/__mock"]
+    assert [p[0] for p in posts] == ["/api/leaderboard/grant", f"/official/v1/campaigns/{CID}/claim",
+                                     "/api/leaderboard/grant", f"/official/v1/campaigns/{CID}/results"], posts
+    assert posts[0][1] == {"purpose": "tasks"} and posts[2][1] == {"purpose": "tasks"}
+    assert set(posts[1][1]) == {"grant", "gate_set"} and posts[1][1]["gate_set"] == "ms"   # no case: the next task
+    assert set(posts[3][1]) == {"grant", "result"} and posts[3][1]["result"] == result
+    # and the service holds it: accepted, credited to the grant's person
+    rec = world.svc.case_record(CID, "surface5/grid6x6")
+    assert [(r["status"], r["by"], r["seed"]) for r in rec["results"]] == [("accepted", "Ada Lovelace", BASE)]
+
+
+@needs_chrome
+def test_signed_out_and_server_down(world, tmp_path):
+    world.signed = False
+    steps = [
+        {"wait": "document.querySelectorAll('#g3t-table tr[data-case]').length === 3", "timeout": 30000, "stopOnFail": True},
+        {"eval": "JSON.stringify({bar: document.getElementById('g3t-bar').innerText,"
+                 " next: !!document.getElementById('g3t-next'), file: !!document.getElementById('g3t-file'),"
+                 " rows: [].map.call(document.querySelectorAll('#g3t-table tr[data-case] td.acts button'), function(b){ return b.textContent; })})"},
+        {"eval": DECLARED},
+        {"http": {"method": "POST", "url": world.base + "/__mock", "body": {"api_up": False}}},
+        {"open": "b", "url": world.base + "/board/goal3/tasks/"},
+        {"page": "b", "wait": "/did not answer/.test(document.getElementById('g3t-note').innerText)", "timeout": 20000},
+        {"page": "b", "eval": "JSON.stringify({note: document.getElementById('g3t-note').innerText,"
+                              " main: document.getElementById('g3t-main').hidden})"},
+        {"http": {"method": "POST", "url": world.base + "/__mock", "body": {"api_up": True, "has_campaign": False}}},
+        {"open": "c", "url": world.base + "/board/goal3/tasks/"},
+        {"page": "c", "wait": "/No Goal 3 campaign is open yet/.test(document.getElementById('g3t-note').innerText)", "timeout": 20000},
+    ]
+    out = _drive(tmp_path, {"a": world.base + "/board/goal3/tasks/"}, steps)
+    s = _val(out, 1)
+    assert "Sign in to take tasks" in s["bar"] and not s["next"] and not s["file"], s
+    # every claim asks for a sign-in; Submit opens to every reader (its box then asks for a sign-in)
+    assert s["rows"].count("Sign in to take tasks") == 3 and s["rows"].count("Submit") == 3, s
+    assert _val(out, 2) == []
+    down = _val(out, 6)
+    assert "The official server did not answer" in down["note"] and down["main"], down
+    assert out["steps"][9]["ok"], out["steps"][9]
+    # nothing was written while signed out
+    assert not [p for p in world.posts if p[0].startswith("/official/")]
+
+
+@needs_chrome
+def test_goal3_reads_the_campaign(world, tmp_path):
+    shots = _shots(tmp_path)
+    marks = ("JSON.stringify((function(){ var svg = document.querySelectorAll('#g3-panels svg')[1];"
+             " var c = [].slice.call(svg.querySelectorAll('g.pt circle:not(.hit):not(.dsp)'));"
+             " return {solid: c.filter(function(e){ return e.getAttribute('fill') !== '#fff'; }).length,"
+             " hollow: c.filter(function(e){ return e.getAttribute('fill') === '#fff'; }).length,"
+             " rings: svg.querySelectorAll('circle.dsp').length,"
+             " links: [].map.call(svg.querySelectorAll('g.pt.go'), function(g){ return g.getAttribute('aria-label'); }),"
+             " heads: [].map.call(document.querySelectorAll('#g3-table th'), function(t){ return t.textContent; }),"
+             " zheads: [].map.call(document.querySelectorAll('#g3-zips th'), function(t){ return t.textContent; }),"
+             " rows: [].map.call(document.querySelectorAll('#g3-zips tr'), function(t){ return t.innerText.replace(/\\s+/g, ' '); }),"
+             # every table on the sheet fits it: no sideways scroll
+             " wide: [].filter.call(document.querySelectorAll('#g3-table .tw, #g3-zips .tw'), function(w){"
+             " return w.scrollWidth > w.clientWidth + 1; }).map(function(w){ return [w.parentNode.id, w.scrollWidth, w.clientWidth,"
+             " [].map.call(w.querySelectorAll('tr:nth-child(2) > td'), function(td){ return td.offsetWidth; })]; }),"
+             " camp: document.getElementById('g3-camp').hidden ? null : document.getElementById('g3-camp').innerText, tasks: !document.getElementById('g3-tasks').hidden,"
+             " key: !document.getElementById('g3-key-camp').hidden}; })())")
+    tip = ("(function(){ var g = [].filter.call(document.querySelectorAll('#g3-panels svg')[0].querySelectorAll('g.pt'), function(g){"
+           " return /c2lr4x4/.test(g.getAttribute('aria-label') || ''); })[0]; g.dispatchEvent(new MouseEvent('mouseenter', {clientX: 300, clientY: 300}));"
+           " return document.querySelector('.g3-tip').innerText; })()")
+    steps = [
+        {"wait": "!document.getElementById('g3-tasks').hidden && document.querySelectorAll('#g3-panels svg').length === 2",
+         "timeout": 30000, "stopOnFail": True},                                                                   # 0
+        {"eval": marks},                                                                                          # 1
+        {"eval": tip},                                                                                            # 2
+        {"eval": DECLARED},                                                                                       # 3
+        {"eval": "document.querySelector('.g3-tip').style.display = 'none'; window.scrollTo(0, 0); 1"},           # 4
+        {"shot": str(shots / "goal3_campaign.png"), "full": 2400},                                               # 5
+        {"eval": "var a = document.getElementById('g3-archive'); a.click(); 1"},                                  # 5
+        {"eval": marks},                                                                                          # 6
+        {"http": {"method": "POST", "url": world.base + "/__mock", "body": {"has_campaign": False}}},
+        {"open": "b", "url": world.base + "/board/goal3/"},
+        {"page": "b", "wait": "document.querySelectorAll('#g3-panels svg').length === 2", "timeout": 30000},
+        {"page": "b", "sleep": 1500},
+        {"page": "b", "eval": marks},                                                                             # 11
+    ]
+    out = _drive(tmp_path, {"a": world.base + "/board/goal3/#goal3_surface3_mem"}, steps)
+    m = _val(out, 1)
+    # the LER chart: one solid (finished grid4x4), two hollow (c2lr4x4, cyclone2_n9), one ring (cyclone2_n9)
+    assert (m["solid"], m["hollow"], m["rings"]) == (1, 2, 1), m
+    assert any("grid4x4, Grid, Finished: submit or see its submissions on the Tasks page" == x for x in m["links"]), m["links"]
+    assert m["tasks"] and m["key"] and "goal3-4ms@1" not in m["camp"] and "3 cases of this code" in m["camp"]
+    assert "Show the archive (one computer, 2026-11)" in m["camp"]
+    assert m["heads"][-1] == "status, contributors" and "status, contributors" in m["zheads"], (m["heads"], m["zheads"])
+    assert m["wide"] == [], ("a Goal 3 table scrolls sideways", m["wide"])
+    assert any("grid4x4" in r and "Finished" in r and "Ada Lovelace" in r for r in m["rows"]), m["rows"]
+    t = _val(out, 2)
+    assert "Unfinished" in t and "Progress: 41 of 200 errors, 100,000 of 2,000,000 shots" in t, t
+    assert "Contributors: Ada Lovelace (1 of 2 needed)" in t and "submit a result for it, see its submissions" in t, t
+    assert _val(out, 3) == []
+    a = _val(out, 7)
+    # the archive: the reference sweep as it was, every point solid, no campaign columns
+    assert a["hollow"] == 0 and a["rings"] == 0 and a["solid"] > 10 and "status, contributors" not in a["heads"], a
+    assert "Showing the archive" in a["camp"] and not a["key"]
+    n = _val(out, 12)
+    # no campaign: today's page
+    assert not n["tasks"] and not n["key"] and n["camp"] is None and n["hollow"] == 0 and "status, contributors" not in n["heads"], n
+    assert n["solid"] == a["solid"]
+
+
+def _set(sel, value, event="input"):
+    """A person typing into a field (or choosing in a select): the value, then the event the form listens to."""
+    return (f"(function(){{ var e = document.querySelector({json.dumps(sel)}); e.value = {json.dumps(value)};"
+            f" e.dispatchEvent(new Event({json.dumps(event)})); return 1; }})()")
+
+
+@needs_chrome
+def test_variants_gate_sets_and_the_submit_form(world, tmp_path):
+    """Variants on the real service: a case lists its gate sets and decoders, the reference marked, each
+    with Download and reproduce; claiming asks the gate set (RZZ disabled, with why, where a case has
+    none; a finished case still takes a claim); the Submit form takes a result run with RZZ and a decoder
+    of one's own, asks what it is, a link and its source (a .py read and hashed in the browser), refuses a
+    gate set that is not the file's, and sends the result with all of it written in -- and the service
+    accepts it as its own variant."""
+    import hashlib
+    vids = _seed_variants(world.svc)
+    shots = _shots(tmp_path)
+    case = "surface3/grid4x4"
+    rzz = SPEC[case]["gate_sets"]["rzz"]
+    # the claim the page makes is the case's next shard
+    seed = BASE + world.svc.case_record(CID, case)["shards_issued"]
+    src = "import numpy as np\n\n\ndef make(dem):\n    return lambda dets: np.zeros((len(dets), 1), dtype=bool)\n"
+    mine = _result(case, seed, 100000, 52, gate_set="rzz", stim_sha256=rzz["stim_sha256"],
+                   decoder={"name": "mydec", "version": "0.1", "config": {"depth": 3}})
+    give = ("(function(id, text, name){ var inp = document.getElementById(id), dt = new DataTransfer();"
+            " dt.items.add(new File([text], name)); inp.files = dt.files; inp.dispatchEvent(new Event('change')); return 1; })")
+    q = f"[data-submit=\\\"{case}\\\"]"            # the case's submit box, in a JS string
+    box = f"[data-submit=\"{case}\"]"
+    probs = ("JSON.stringify({probs: [].map.call(document.querySelectorAll('" + q + " ul.g3t-probs li'), function(l){ return l.textContent; }),"
+             " send: !document.querySelector('" + q + " button[data-hint=\\\"goal3tasks:send\\\"]').disabled})")
+    row = "tr[data-case=\\\"" + case + "\\\"]"
+    steps = [
+        {"wait": "document.querySelectorAll('#g3t-table tr[data-variants]').length === 3 && !!document.getElementById('g3t-next')",
+         "timeout": 30000, "stopOnFail": True},                                                                   # 0
+        {"eval": "JSON.stringify([].map.call(document.querySelectorAll('tr[data-variants=\"surface3/grid4x4\"] table tr'), function(tr){"
+                 " var s = tr.querySelector('a[href*=\"decoder-sources\"]');"
+                 " return {vid: tr.getAttribute('data-variant'), text: tr.innerText.replace(/\\s+/g, ' ').trim(),"
+                 " zip: (tr.querySelector('a.g3-dl') || {}).href || null, ref: !!tr.querySelector('.g3t-ref'), source: s ? s.getAttribute('href') : null}; }))"},  # 1
+        # claiming asks the gate set; a case with no RZZ compile says why
+        {"eval": "JSON.stringify([].map.call(document.querySelectorAll('tr[data-case=\"surface3/c2lr4x4\"] select[data-hint=\"goal3tasks:gateset\"] option'),"
+                 " function(o){ return [o.value, o.disabled, o.textContent]; }))"},                              # 2
+        # a finished case takes a claim: the decoder is not known until the result is in
+        {"eval": _set(f"tr[data-case=\"{case}\"] select[data-hint=\"goal3tasks:gateset\"]", "rzz", "change")},   # 3
+        {"eval": "document.querySelector('" + row + " button[data-hint=\\\"goal3tasks:claim\\\"]').click(); 1"},   # 4
+        {"wait": "!!document.querySelector('#g3t-claims .g3t-box')", "timeout": 10000, "stopOnFail": True},     # 5
+        {"eval": "JSON.stringify({text: document.querySelector('#g3t-claims .g3t-box').innerText,"
+                 " kit: document.querySelector('#g3t-claims .g3t-box a[download]').getAttribute('href')})"},     # 6
+        # Submit: the form takes the file, run with RZZ and a decoder of one's own
+        {"eval": "document.querySelector('" + row + " button[data-hint=\\\"goal3tasks:submit\\\"]').click(); 1"},  # 7
+        {"wait": "!!document.getElementById('g3t-file-surface3-grid4x4')", "timeout": 5000, "stopOnFail": True},  # 8
+        {"eval": give + "('g3t-file-surface3-grid4x4', " + json.dumps(json.dumps(mine)) + ", 'result.json')"},     # 9
+        {"wait": "!!document.querySelector('" + q + " form.g3t-form')", "timeout": 5000, "stopOnFail": True},    # 10
+        {"eval": "JSON.stringify({gs: document.querySelector('" + q + " select[data-hint=\\\"goal3tasks:f-gateset\\\"]').value,"
+                 " dec: document.querySelector('" + q + " select[data-hint=\\\"goal3tasks:f-decoder\\\"]').value,"
+                 " name: document.querySelector('" + q + " [data-hint=\\\"goal3tasks:f-name\\\"]').value,"
+                 " ver: document.querySelector('" + q + " [data-hint=\\\"goal3tasks:f-version\\\"]').value,"
+                 " fixed: document.querySelector('" + q + " .g3t-fixed').textContent})"},                      # 11
+        {"eval": probs},                                                                                          # 12
+        {"eval": _set(box + " [data-hint=\"goal3tasks:f-desc\"]", "A depth-limited search over the error model; ours.")},  # 13
+        {"eval": _set(box + " [data-hint=\"goal3tasks:f-url\"]", "https://example.org/mydec")},                   # 14
+        {"eval": "document.querySelector('" + q + " input[data-hint=\\\"goal3tasks:f-srckind\\\"][value=file]').click(); 1"},  # 15
+        {"wait": "!!document.getElementById('g3t-src-surface3-grid4x4')", "timeout": 5000, "stopOnFail": True},  # 16
+        {"eval": give + "('g3t-src-surface3-grid4x4', " + json.dumps(src) + ", 'mydec.py')"},                     # 17
+        {"wait": "/SHA-256/.test(document.querySelector('" + q + "').innerText)", "timeout": 5000, "stopOnFail": True},  # 18
+        {"eval": probs},                                                                                          # 19
+        # a gate set that is not the file's is refused, with why
+        {"eval": _set(box + " select[data-hint=\"goal3tasks:f-gateset\"]", "ms", "change")},                     # 20
+        {"eval": probs},                                                                                          # 21
+        {"eval": _set(box + " select[data-hint=\"goal3tasks:f-gateset\"]", "rzz", "change")},                    # 22
+        {"eval": "JSON.stringify([JSON.parse(DECLARED_), [].filter.call(document.querySelectorAll('#g3t .tw'), function(w){"
+                 " return w.scrollWidth > w.clientWidth + 1; }).map(function(w){ return [w.parentNode.className, w.scrollWidth, w.clientWidth]; })])"
+                 .replace("DECLARED_", DECLARED)},                                                               # 23
+        # the case's submissions: who, gate set, decoder (a custom one with its description, link and source)
+        {"wait": "document.querySelectorAll('tr[data-panel=\"surface3/grid4x4\"] .g3t-list table tr').length === 9", "timeout": 10000},  # 24
+        {"eval": "window.scrollTo(0, 0); 1"},                                                                    # 25
+        {"sleep": 400},                                                                                           # 26
+        {"shot": str(shots / "tasks_variants.png"), "full": True},                                                # 27
+        {"eval": "JSON.stringify([].map.call(document.querySelectorAll('tr[data-panel=\"surface3/grid4x4\"] .g3t-list table tr'), function(tr){"
+                 " var s = tr.querySelector('a[href*=\"decoder-sources\"]'); return {text: tr.innerText.replace(/\\s+/g, ' ').trim(),"
+                 " source: s ? s.getAttribute('href') : null}; }))"},                                           # 28
+        {"eval": "document.querySelector('" + q + " button[data-hint=\\\"goal3tasks:send\\\"]').click(); 1"},     # 29
+        {"wait": "/Stored, and accepted/.test(document.querySelector('" + q + "').innerText)", "timeout": 10000},  # 30
+        {"wait": "document.querySelectorAll('tr[data-variants=\"surface3/grid4x4\"] table tr').length === 5", "timeout": 10000},  # 31
+    ]
+    out = _drive(tmp_path, {"a": world.base + "/board/goal3/tasks/#surface3"}, steps)
+    vs = _val(out, 1)
+    assert len(vs) == 4, vs                                       # a head and three variants: the reference first
+    ref, tn, bp = vs[1], next(v for v in vs if v["vid"] == vids["tn"]), next(v for v in vs if v["vid"] == vids["bposd"])
+    assert ref["ref"] and ref["text"].startswith("MS · PyMatching 2.4.0reference") and "Finished" in ref["text"], ref
+    assert bp["text"].startswith("RZZ · BP-OSD 0.2.1") and '"osd_order":7' in bp["text"] and "Grace Hopper" in bp["text"], bp
+    assert tn["text"].startswith("MS · tensornet 0.3") and "tensor-network" in tn["text"] and "Finished" in tn["text"], tn
+    assert "contains code written by Alan Turing, Grace Hopper; read it before running" in tn["text"], tn
+    assert tn["source"] == f"/official/v1/decoder-sources/{TN['source']['sha256']}", tn
+    assert bp["zip"].endswith(f"/official/v1/campaigns/{CID}/cases/surface3/grid4x4/variants/{vids['bposd']}.zip"), bp
+    assert all("Download and reproduce" in v["text"] for v in vs[1:])
+    opts = _val(out, 2)
+    assert opts[0][:2] == ["ms", False] and opts[1][:2] == ["rzz", True], opts
+    assert "not for this case: C2LR's swap-or-stay compiler has no RZZ form yet" in opts[1][2], opts
+    claim = _val(out, 6)
+    assert f"Claimed: {case}, gate set RZZ (R, VZ, RZZ)" in claim["text"] and claim["kit"] == "../kits/rzz/surface3/grid4x4.zip", claim
+    assert f"--seed {seed} --shots 100000" in claim["text"], claim
+    for d in ("--decoder pymatching", "--decoder bposd", "--decoder beam", "--decoder-module FILE.py:FACTORY"):
+        assert d in claim["text"], (d, claim["text"])
+    f = _val(out, 11)
+    assert (f["gs"], f["dec"], f["name"], f["ver"]) == ("rzz", "other", "mydec", "0.1"), f
+    assert f["fixed"] == "Fixed by the task: the circuit, the machine, 4 m/s, qccd-noise@3. Yours to choose: the gate set and the decoder."
+    p1 = _val(out, 12)
+    assert not p1["send"] and "say what your decoder is, in a sentence or two" in p1["probs"] \
+        and "give its source: a published package, or a file" in p1["probs"], p1
+    assert _val(out, 19) == {"probs": [], "send": True}
+    p3 = _val(out, 21)
+    assert not p3["send"] and "the file says gate set RZZ, the form MS" in p3["probs"], p3
+    undeclared, wide = _val(out, 23)
+    assert undeclared == [], "controls on the Tasks page that agents cannot recognise"
+    assert wide == [], ("a table on the Tasks page scrolls sideways", wide)
+    subs = _val(out, 28)
+    mine_tn = [r for r in subs if "tensornet" in r["text"]]
+    assert len(mine_tn) == 2 and "Alan Turing" in mine_tn[-1]["text"] and "link" in mine_tn[0]["text"], subs
+    assert mine_tn[0]["source"] == f"/official/v1/decoder-sources/{TN['source']['sha256']}", mine_tn
+    assert out["steps"][30]["ok"] and out["steps"][31]["ok"], out["steps"][30:]
+    # what went over the wire: the claim named its gate set; the result carries what the form says it ran
+    posts = [p for p in world.posts if p[0].startswith("/official/")]
+    assert posts[0][1]["gate_set"] == "rzz" and posts[0][1]["case"] == case
+    sent = posts[-1][1]["result"]
+    assert sent["gate_set"] == "rzz" and sent["stim_sha256"] == rzz["stim_sha256"]
+    assert sent["decoder"] == {"name": "mydec", "version": "0.1", "config": {"depth": 3},
+                               "description": "A depth-limited search over the error model; ours.",
+                               "url": "https://example.org/mydec",
+                               "source": {"kind": "file", "filename": "mydec.py", "entry": "mydec:make",
+                                          "sha256": hashlib.sha256(src.encode()).hexdigest(), "text": src}}, sent["decoder"]
+    # and the service took it as a variant of its own: RZZ with mydec, credited to the person signed in
+    v = [x for x in world.svc.case_record(CID, case)["variants"] if x["decoder"]["name"] == "mydec"]
+    assert len(v) == 1 and v[0]["gate_set"] == "rzz" and v[0]["contributors"] == ["Ada Lovelace"], v
+
+
+@needs_chrome
+def test_goal3_shows_one_variant_at_a_time(world, tmp_path):
+    vids = _seed_variants(world.svc)
+    marks = ("JSON.stringify((function(){ var svg = document.querySelectorAll('#g3-panels svg')[1];"
+             " return {n: svg.querySelectorAll('g.pt').length,"
+             " opts: [].map.call(document.querySelectorAll('#g3-variant option'), function(o){ return [o.value, o.textContent]; }),"
+             " gs: [].map.call(document.querySelectorAll('#g3-zips tr'), function(tr){ return tr.innerText.replace(/\\s+/g, ' '); }),"
+             " zips: [].map.call(document.querySelectorAll('#g3-zips a.g3-dl'), function(a){ return a.textContent + ' ' + a.getAttribute('href'); }),"
+             " camp: document.getElementById('g3-camp-text').textContent,"
+             " wide: [].filter.call(document.querySelectorAll('#g3-table .tw, #g3-zips .tw'), function(w){ return w.scrollWidth > w.clientWidth + 1; }).length};"
+             " })())")
+    tip = ("(function(){ var g = document.querySelectorAll('#g3-panels svg')[1].querySelector('g.pt');"
+           " g.dispatchEvent(new MouseEvent('mouseenter', {clientX: 300, clientY: 300})); return document.querySelector('.g3-tip').innerText; })()")
+    steps = [
+        {"wait": "!document.getElementById('g3-variant-l').hidden && document.querySelectorAll('#g3-panels svg').length === 2",
+         "timeout": 30000, "stopOnFail": True},                                                                   # 0
+        {"eval": marks},                                                                                          # 1
+        {"eval": _set("#g3-variant", vids["bposd"], "change")},                                                   # 2
+        {"eval": marks},                                                                                          # 3
+        {"eval": tip},                                                                                            # 4
+        {"eval": DECLARED},                                                                                       # 5
+    ]
+    out = _drive(tmp_path, {"a": world.base + "/board/goal3/#goal3_surface3_mem"}, steps)
+    ref = _val(out, 1)
+    assert ref["n"] == 3 and ref["opts"][0] == ["ref", "MS · PyMatching (reference)"], ref
+    assert {o[1] for o in ref["opts"][1:]} == {'RZZ · BP-OSD 0.2.1 {"bp_method":"product_sum","osd_method":"osd_cs","osd_order":7}',
+                                               'MS · tensornet 0.3 {"bond":16}', "RZZ · PyMatching 2.4.0"}, ref["opts"]
+    assert {o[0] for o in ref["opts"][1:]} == set(vids.values()), ref["opts"]
+    assert "each case’s reference variant" in ref["camp"] and ref["wide"] == 0, ref
+    assert any("grid4x4" in r and "MS (R, VZ, MS) · PyMatching 2.4.0" in r for r in ref["gs"]), ref["gs"]
+    one = _val(out, 3)
+    # one variant: only the case that ran it, named by its gate set and decoder, with its own zip
+    assert one["n"] == 1 and "the variant RZZ · BP-OSD 0.2.1" in one["camp"] and one["wide"] == 0, one
+    assert any("grid4x4" in r and "RZZ (R, VZ, RZZ) · BP-OSD 0.2.1" in r and "Grace Hopper" in r for r in one["gs"]), one["gs"]
+    assert one["zips"] == [f"Download and reproduce /official/v1/campaigns/{CID}/cases/surface3/grid4x4/variants/{vids['bposd']}.zip"], one
+    t = _val(out, 4)
+    assert "Gate set RZZ (R, VZ, RZZ) · decoder BP-OSD 0.2.1" in t and "Contributors: Grace Hopper" in t, t
+    assert _val(out, 5) == []

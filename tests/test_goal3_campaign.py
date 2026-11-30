@@ -1,0 +1,385 @@
+"""Goal 3's final run as a campaign (docs/goal3-tasks.md): the compile side.
+
+* `sweep.py --prepare` compiles every point in both gate sets (ms and rzz), judges it and writes
+  the noisy stim circuit, and samples nothing;
+* `campaign.py build` makes one kit per (case, gate set) (the case's reproduce zip, naming the
+  campaign, the case and its target) and the manifest, `qccd.goal3_campaign.v1`, whose circuit
+  digests are the kits' `circuit.stim` bytes, per gate set;
+* a kit's `run.py --seed S --shots N --result FILE` draws exactly N shots, counts what
+  `estimate_ler` counts, writes `qccd.goal3_result.v1` with the gate set and the decoder declared,
+  and gives the same counts twice, with the case's decoder, another shipped one with its settings,
+  or the participant's own (`--decoder-module`).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+GOAL = ROOT / "goals" / "goal3"
+for p in (ROOT, GOAL):
+    if str(p) not in sys.path:
+        sys.path.insert(0, str(p))
+pytest.importorskip("stim")
+pytest.importorskip("pymatching")
+
+KIT_FILES = ["README.md", "circuit.qasm", "machine.arch.json", "hardware_program.tsir.json",
+             "hardware_program.txt", "certificate.qcert.json", "detectors.json", "circuit.stim",
+             "experiment.json", "run.py", "regenerate.py", "requirements.txt"]
+CASE_KEYS = {"id", "code", "family", "point", "release", "rounds", "ions", "T_round_ms", "rail_um", "rail_us",
+             "rule_set", "rules_failed", "decoder", "stim_sha256", "kit", "target", "gate_sets"}
+GATE_SET_KEYS = {"stim_sha256", "kit", "T_round_ms", "rail_um", "rail_us"}
+RESULT_KEYS = {"schema", "campaign", "case", "stim_sha256", "seed", "shots", "errors", "gate_set", "decoder",
+               "versions", "seconds", "platform"}
+POINT = {"family": "Cyclone", "name": "cyclone8_n3", "generator": "cyclone", "params": {"x": 8, "n": 3},
+         "deck": {"x": 8, "n": 3}, "about": "Cyclone: a ring of 8 traps of up to 3 ions"}
+CUSTOM = '''"""A custom decoder for the test: PyMatching, wrapped, as a factory and as a sinter-style object."""
+import numpy as np
+import pymatching
+
+
+def make(dem):
+    m = pymatching.Matching.from_detector_error_model(dem)
+    return lambda det: m.decode_batch(det)
+
+
+class _Sinter:
+    def compile_for_dem(self, *, dem):
+        m = pymatching.Matching.from_detector_error_model(dem)
+
+        class Compiled:
+            def decode_shots_bit_packed(self, *, bit_packed_detection_event_data):
+                det = np.unpackbits(bit_packed_detection_event_data, axis=1, bitorder="little",
+                                    count=dem.num_detectors).astype(bool)
+                return np.packbits(np.asarray(m.decode_batch(det), dtype=bool), axis=1, bitorder="little")
+        return Compiled()
+
+
+sinter_style = _Sinter()
+'''
+
+
+def _run(script: Path, *args: str) -> subprocess.CompletedProcess:
+    """A kit's script as a contributor runs it: in its folder, isolated, no QCCD code on the path."""
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "QCCD_BEAM_DECODER")}
+    return subprocess.run([sys.executable, "-I", str(script), *args], cwd=str(script.parent), env=env,
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    import campaign
+    import sweep
+    tmp = tmp_path_factory.mktemp("campaign")
+    work, results, out = tmp / "work", tmp / "results", tmp / "out"
+    rows = {g: sweep.grade("surface3", {**POINT, "speed_m_s": sweep.FINAL_SPEED, "gate_set": g}, str(work),
+                           prepare=True) for g in ("ms", "rzz")}
+    assert all(r["status"] == "prepared" for r in rows.values()), rows
+    results.mkdir()
+    (results / "surface3.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows.values()), encoding="utf-8")
+    rc = campaign.main(["build", "--campaign", "goal3-4ms@1", "--work", str(tmp / "elsewhere"), str(work),
+                        "--out", str(out), "--results", str(results), "--created", "2026-12-01"])
+    assert rc == 0
+    manifest = json.loads((out / "goal3-4ms@1.json").read_text(encoding="utf-8"))
+    return rows, work, out, manifest
+
+
+def test_prepare_compiles_both_gate_sets_judges_and_samples_nothing(built):
+    rows, work, _out, _m = built
+    for g, row in rows.items():
+        assert row["gate_set"] == g and row["speed_m_s"] == 4.0 and row["noise"] == "qccd-noise@3"
+        assert row["rules_failed"] == [] and "ler" not in row
+        folder = work / "surface3" / "cyclone8_n3" / g
+        assert not (folder / "ler_report.json").exists()
+        assert row["T_round_ms"] == row["T_ms"] / 6          # a Z then an X memory of 3 rounds each
+        stim = (folder / "circuit.stim").read_bytes()
+        assert row["stim"]["sha256"] == hashlib.sha256(stim).hexdigest() and row["stim"]["bytes"] == len(stim)
+        assert row["ler_budget"]["max_errors"] == 200 and row["ler_budget"]["max_shots"] == 2_000_000
+    assert rows["ms"]["stim"]["sha256"] != rows["rzz"]["stim"]["sha256"]
+
+
+def test_the_manifest_is_the_contract_s(built):
+    from qccd.official.campaigns import check_manifest
+    rows, _work, out, m = built
+    check_manifest(json.loads(json.dumps(m)))           # what the server loads
+    assert set(m) == {"schema", "id", "title", "created", "source", "model", "seed_base", "cases"}
+    assert m["schema"] == "qccd.goal3_campaign.v1" and m["id"] == "goal3-4ms@1"
+    assert m["title"] == "Goal 3, final run: every family at 4 m/s"
+    assert m["created"] == "2026-12-01" and m["seed_base"] == 20261201
+    assert m["source"]["repository"] == "https://github.com/yezhuoyang/QCCD"
+    assert m["model"] == {"noise": "qccd-noise@3", "physics": "qccd-physics@3", "speed_m_s": 4.0, "gate_set": "ms",
+                          "gate_sets": ["ms", "rzz"]}
+    [c] = m["cases"]
+    assert set(c) == CASE_KEYS and "gate_sets_refused" not in c
+    assert (c["id"], c["code"], c["family"], c["point"]) == ("surface3/cyclone8_n3", "surface3", "Cyclone", "cyclone8_n3")
+    assert c["release"] == "goal3_surface3_mem@1" and c["rounds"] == 3 and c["ions"] == 17
+    assert c["rule_set"] == "cyclone-deck" and c["rules_failed"] == []
+    from importlib import metadata
+    assert c["decoder"] == {"name": "pymatching", "config": {},
+                            "label": f"Minimum-weight perfect matching (pymatching {metadata.version('pymatching')})"}
+    assert c["target"] == {"errors": 200, "max_shots": 2_000_000, "shard_shots": 100_000, "min_contributors": 2}
+    assert sorted(c["gate_sets"]) == ["ms", "rzz"]
+    for g, part in c["gate_sets"].items():
+        assert set(part) == GATE_SET_KEYS
+        assert part["kit"]["url"] == f"kits/surface3/cyclone8_n3/{g}.zip"
+        data = (out / part["kit"]["url"]).read_bytes()
+        assert part["kit"]["sha256"] == hashlib.sha256(data).hexdigest() and part["kit"]["bytes"] == len(data)
+        # the circuit's digest is the kit's circuit.stim bytes, which are the prepared circuit's
+        stim = zipfile.ZipFile(io.BytesIO(data)).read("circuit.stim")
+        assert part["stim_sha256"] == hashlib.sha256(stim).hexdigest() == rows[g]["stim"]["sha256"]
+        # a Cyclone trap of up to 5 ions is 250 um (the sizes slide): 62.5 us at 4 m/s
+        assert (part["T_round_ms"], part["rail_um"], part["rail_us"]) == (rows[g]["T_round_ms"], 250.0, 62.5)
+    # the case's own circuit and kit are the reference variant's, ms
+    assert {k: c[k] for k in GATE_SET_KEYS} == c["gate_sets"]["ms"]
+    assert c["gate_sets"]["ms"]["stim_sha256"] != c["gate_sets"]["rzz"]["stim_sha256"]
+
+
+def test_the_kits_are_the_reproduce_zips_with_the_campaign_s_identity(built):
+    _rows, _work, out, m = built
+    [c] = m["cases"]
+    for g, part in c["gate_sets"].items():
+        z = zipfile.ZipFile(out / part["kit"]["url"])
+        assert z.namelist() == KIT_FILES
+        exp = json.loads(z.read("experiment.json"))
+        assert (exp["campaign"], exp["case"], exp["target"]) == ("goal3-4ms@1", "surface3/cyclone8_n3", c["target"])
+        assert exp["gate_set"]["name"] == g
+        assert exp["reproduces"] == "ler" and exp["published"]["ler"] is None
+        assert exp["noise"]["id"] == "qccd-noise@3" and exp["decoder"]["name"] == "pymatching"
+        assert exp["files"]["circuit.stim"]["sha256"] == "sha256:" + part["stim_sha256"]
+        readme = z.read("README.md").decode("utf-8")
+        assert "python run.py --seed SEED --shots SHOTS --result result.json" in readme and "goal3-4ms@1" in readme
+
+
+def test_the_rzz_kit_has_no_molmer_sorensen_gate(built):
+    """The rzz program pulses RZZ, which the noise model writes as SQRT_ZZ; the ms program's MS is
+    SQRT_XX.  Neither kit holds the other's entangler."""
+    _rows, _work, out, m = built
+    kits = {g: zipfile.ZipFile(out / p["kit"]["url"]) for g, p in m["cases"][0]["gate_sets"].items()}
+    prog = {g: z.read("hardware_program.txt").decode("utf-8") for g, z in kits.items()}
+    stim = {g: z.read("circuit.stim").decode("utf-8") for g, z in kits.items()}
+    assert re.search(r"\bMS\b", prog["ms"]) and not re.search(r"\bRZZ\b", prog["ms"])
+    assert re.search(r"\bRZZ\b", prog["rzz"]) and not re.search(r"\bMS\b", prog["rzz"])
+    assert "SQRT_XX" in stim["ms"] and "SQRT_ZZ" not in stim["ms"]
+    assert "SQRT_ZZ" in stim["rzz"] and "SQRT_XX" not in stim["rzz"]
+
+
+def test_a_rebuild_gives_the_same_kit(built, tmp_path):
+    import campaign
+    rows, work, out, m = built
+    for g in ("ms", "rzz"):
+        again = campaign.build_kit(rows[g], [str(work)], str(tmp_path), "goal3-4ms@1")
+        part = again["gate_sets"][g]
+        assert part == m["cases"][0]["gate_sets"][g]
+        assert (tmp_path / part["kit"]["url"]).read_bytes() == (out / part["kit"]["url"]).read_bytes()
+
+
+def test_a_folder_with_another_compile_is_passed_over(built, tmp_path):
+    import campaign
+    rows, work, _out, _m = built
+    row = rows["ms"]
+    mine = work / "surface3" / "cyclone8_n3" / "ms"
+    other = tmp_path / "surface3" / "cyclone8_n3" / "ms"
+    other.mkdir(parents=True)
+    for f in mine.iterdir():
+        other.joinpath(f.name).write_bytes(f.read_bytes())
+    (other / "circuit.stim").write_bytes(b"# another compile\n")
+    assert campaign.work_folder(row, [tmp_path, work]) == mine
+    with pytest.raises(RuntimeError, match="no work folder holds"):
+        campaign.build_kit(row, [str(tmp_path)], str(tmp_path / "out"), "goal3-4ms@1")
+
+
+def test_a_gate_set_without_a_program_is_refused_with_why():
+    import campaign
+    part = {"id": "c/p", "code": "c", "point": "p", "x": 1,
+            "gate_sets": {"ms": {"stim_sha256": "a" * 64, "kit": {"url": "k", "sha256": "b" * 64, "bytes": 1},
+                                 "T_round_ms": 1.0, "rail_um": 464.0, "rail_us": 116.0}}}
+    case = campaign.case_entry([part], {"rzz": "refused: qccdc lowers to ms only"})
+    assert case["gate_sets_refused"] == {"rzz": "refused: qccdc lowers to ms only"} and list(case["gate_sets"]) == ["ms"]
+    assert case["stim_sha256"] == "a" * 64 and case["x"] == 1
+    rzz_only = {**part, "gate_sets": {"rzz": part["gate_sets"]["ms"]}}
+    assert campaign.case_entry([rzz_only], {"ms": "rules_failed"}) is None
+
+
+def test_shard_shots_are_whole_batches_within_the_budget():
+    import campaign
+    match = {"decoder": "pymatching", "max_errors": 200, "max_shots": 2_000_000}
+    bposd = {"decoder": "bposd", "max_errors": 200, "max_shots": 2_000_000, "batch": 10_000}
+    assert campaign.shard_shots("surface5", match) == 100_000
+    assert campaign.shard_shots("color5", bposd) == 20_000 and campaign.shard_shots("hgp58", bposd) == 20_000
+    assert campaign.shard_shots("bb72", bposd) == 10_000
+    assert campaign.shard_shots("bb144", bposd) == 10_000                       # by its decoder
+    assert campaign.shard_shots("surface3", {**match, "max_shots": 50_000}) == 50_000
+
+
+@pytest.fixture(scope="module")
+def kit(built, tmp_path_factory):
+    _rows, _work, out, m = built
+    folder = tmp_path_factory.mktemp("kit")
+    case = m["cases"][0]
+    zipfile.ZipFile(out / case["gate_sets"]["rzz"]["kit"]["url"]).extractall(folder)
+    return folder, case
+
+
+def _shard(folder: Path, name: str, *args: str, seed: int = 20261201000007, shots: int = 3000) -> dict:
+    r = _run(folder / "run.py", "--seed", str(seed), "--shots", str(shots), "--result", name, "--quiet", *args)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return json.loads((folder / name).read_text(encoding="utf-8"))
+
+
+def _counts(r: dict) -> tuple:
+    return r["errors"], r["shots"], r["stim_sha256"], r["seed"], r["gate_set"]
+
+
+def test_run_py_result_is_the_contract_s_and_deterministic(kit):
+    folder, case = kit
+    a, b = _shard(folder, "a.json"), _shard(folder, "b.json")
+    assert set(a) == RESULT_KEYS
+    assert a["schema"] == "qccd.goal3_result.v1"
+    assert (a["campaign"], a["case"], a["seed"], a["shots"]) == ("goal3-4ms@1", "surface3/cyclone8_n3",
+                                                                 20261201000007, 3000)
+    assert a["gate_set"] == "rzz" and a["stim_sha256"] == case["gate_sets"]["rzz"]["stim_sha256"]
+    from importlib import metadata
+    assert a["decoder"] == {"name": "pymatching", "version": metadata.version("pymatching"), "config": {}}
+    assert set(a["versions"]) == {"python", "stim", "numpy", "pymatching"} and all(a["versions"].values())
+    assert 0 <= a["errors"] <= a["shots"] and a["seconds"] >= 0 and a["platform"]
+    assert _counts(a) == _counts(b)
+    # naming the case's own decoder is the same run
+    assert _counts(_shard(folder, "c.json", "--decoder", "pymatching")) == _counts(a)
+
+
+def test_a_shard_counts_what_estimate_ler_counts(kit, tmp_path):
+    """Exactly N shots in the kit's batches, no stop on errors: estimate_ler with no error cap."""
+    import stim
+    from qccd.qec.decode import estimate_ler
+    folder, _case = kit
+    spec = json.loads((folder / "experiment.json").read_text(encoding="utf-8"))
+    # more shots than one batch, and a number that is not a whole number of batches
+    shots = spec["sampling"]["batch"] + 1234
+    got = _shard(folder, str(tmp_path / "r.json"), seed=11, shots=shots)
+    est = estimate_ler(stim.Circuit((folder / "circuit.stim").read_text(encoding="utf-8")), decoder="pymatching",
+                       max_shots=shots, max_errors=shots + 1, batch=spec["sampling"]["batch"], seed=11)
+    assert (got["shots"], got["errors"]) == (est.shots, est.errors) == (shots, est.errors)
+
+
+def test_another_shipped_decoder_declares_exactly_what_it_ran(kit, tmp_path):
+    """--decoder bposd with its settings: the result names them, and BP-OSD counts what estimate_ler
+    with the same settings counts; twice, the same."""
+    pytest.importorskip("ldpc")
+    import stim
+    from importlib import metadata
+    from qccd.qec.decode import estimate_ler
+    folder, _case = kit
+    args = ("--decoder", "bposd", "--bp-max-iter", "20", "--osd-order", "7")
+    a = _shard(folder, str(tmp_path / "a.json"), *args, shots=2000)
+    b = _shard(folder, str(tmp_path / "b.json"), *args, shots=2000)
+    assert a["decoder"] == {"name": "bposd", "version": metadata.version("ldpc"),
+                            "config": {"bp_method": "product_sum", "osd_method": "osd_cs", "osd_order": 7,
+                                       "bp_max_iter": 20}}
+    assert set(a["versions"]) == {"python", "stim", "numpy", "ldpc", "scipy"}
+    assert _counts(a) == _counts(b)
+    spec = json.loads((folder / "experiment.json").read_text(encoding="utf-8"))
+    est = estimate_ler(stim.Circuit((folder / "circuit.stim").read_text(encoding="utf-8")), decoder="bposd",
+                       bp_max_iter=20, max_shots=2000, max_errors=2001, batch=spec["sampling"]["batch"],
+                       seed=20261201000007)
+    assert a["errors"] == est.errors
+    other = _shard(folder, str(tmp_path / "o.json"), "--decoder", "bposd", "--osd-order", "2", "--bp-method",
+                   "minimum_sum", shots=2000)
+    cfg = dict(other["decoder"]["config"])
+    assert cfg.pop("bp_max_iter") >= 100              # none given: the detector count, at least 100, as used
+    assert cfg == {"bp_method": "minimum_sum", "osd_method": "osd_cs", "osd_order": 2}
+
+
+def test_a_participant_s_own_decoder_is_run_and_carried(kit, tmp_path):
+    """A decoder file wrapping PyMatching, as a factory and as a sinter-style object, counts what
+    --decoder pymatching counts on the same seed, and the result carries the file itself."""
+    folder, _case = kit
+    f = tmp_path / "my_decoder.py"
+    f.write_text(CUSTOM, encoding="utf-8", newline="\n")
+    ref = _shard(folder, str(tmp_path / "ref.json"), "--decoder", "pymatching")
+    own = _shard(folder, str(tmp_path / "own.json"), "--decoder-module", f"{f}:make", "--decoder-name", "wrapped",
+                 "--decoder-version", "0.1", "--decoder-config", '{"note": "pymatching inside"}',
+                 "--decoder-description", "PyMatching, wrapped", "--decoder-url", "https://example.org/wrapped")
+    sinter = _shard(folder, str(tmp_path / "sinter.json"), "--decoder-module", f"{f}:sinter_style",
+                    "--decoder-name", "wrapped-sinter", "--decoder-version", "0.1")
+    assert own["errors"] == sinter["errors"] == ref["errors"] and own["shots"] == ref["shots"]
+    d = own["decoder"]
+    assert (d["name"], d["version"], d["config"]) == ("wrapped", "0.1", {"note": "pymatching inside"})
+    assert (d["description"], d["url"]) == ("PyMatching, wrapped", "https://example.org/wrapped")
+    data = f.read_bytes()
+    assert d["source"] == {"kind": "file", "filename": "my_decoder.py", "entry": "my_decoder:make",
+                           "sha256": hashlib.sha256(data).hexdigest(), "text": data.decode("utf-8")}
+    assert sinter["decoder"]["source"]["entry"] == "my_decoder:sinter_style"
+
+
+def test_run_py_says_what_is_wrong_with_a_decoder(kit, tmp_path):
+    folder, _case = kit
+    out = str(tmp_path / "x.json")
+    for args, said in ((("--decoder", "beam"), "QCCD_BEAM_DECODER"),
+                       (("--osd-order", "3"), "--decoder bposd"),
+                       (("--decoder-module", "json:loads"), "--decoder-requirement"),
+                       (("--decoder-module", "x.py:make", "--decoder-name", "pymatching", "--decoder-version", "1"),
+                        "ships")):
+        r = _run(folder / "run.py", "--seed", "1", "--shots", "100", "--result", out, *args)
+        if args[1] == "beam" and r.returncode == 0:
+            continue                                          # the beam decoder is built on this machine
+        assert r.returncode != 0 and said in r.stdout + r.stderr, (args, r.stdout + r.stderr)
+    assert not Path(out).exists()
+    r = _run(folder / "run.py", "--shots", "100", "--decoder", "bposd")
+    assert r.returncode != 0 and "--result" in r.stderr
+
+
+def test_run_py_without_result_is_the_reproduce_run_and_result_needs_its_shard(kit, tmp_path):
+    folder, _case = kit
+    r = _run(folder / "run.py", "--shots", "2000", "--quiet", "--json", str(tmp_path / "j.json"))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "No published rate to compare with." in r.stdout
+    j = json.loads((tmp_path / "j.json").read_text(encoding="utf-8"))
+    assert j["shots"] == 2000 and j["verdict"] == "nothing published" and "schema" not in j
+    bad = _run(folder / "run.py", "--shots", "100", "--result", str(tmp_path / "x.json"))
+    assert bad.returncode != 0 and "--seed" in bad.stderr and not (tmp_path / "x.json").exists()
+
+
+def test_a_rail_at_4_m_s_takes_its_own_length():
+    """Every rail at 4 m/s takes its real length (the team's sizes slide, `qccd.arch.sizes`): a Grid
+    trap to its junction is half a 375 um cell, 187.5 um / 4 m/s = 46.875 us; a Cyclone trap of up to
+    5 ions is 250 um, 62.5 us; WISE's gate zones are 150 um apart, and a swap between neighbours is
+    two halves of that path.  The cost model prices each segment at its own length, so a machine of
+    mixed lengths (WISE: 150 um between zones, 200 um to a junction zone) needs no single price.
+    `rail_um` stays the drawn reading of a plain machine and refuses mixed lengths."""
+    import boards
+    import sweep
+    from qccd.arch import Architecture, sizes, speed
+    from qccd.cost.models import corrected_model
+    exp = boards.experiment("surface3")
+    us = lambda doc: doc["primitives"]["shuttle_segment"]["curve"][0]["us"]  # noqa: E731
+    gp = {"family": "Grid", "name": "grid4x4", "generator": "lattice", "params": {"a": 4, "b": 4}}
+    wp = {"family": "WISE", "name": "wise_h3_3x3", "generator": "wise", "params": {"h": 3, "cx": 3, "cy": 3}}
+    grid = sweep.device_doc({**gp, "speed_m_s": 4.0}, exp)
+    ring = sweep.device_doc({**POINT, "speed_m_s": 4.0}, exp)
+    wise = sweep.device_doc({**wp, "speed_m_s": 4.0}, exp)
+    assert us(grid) == pytest.approx(46.875) and us(ring) == pytest.approx(62.5) and us(wise) == pytest.approx(37.5)
+    assert wise["primitives"]["wise_swap"]["us_by_kind"]["h"] == pytest.approx(75.0)
+    model = corrected_model(sweep.TABLE)
+    for doc, point in ((grid, gp), (ring, POINT), (wise, wp)):
+        arch = Architecture.from_json(doc)
+        um = sizes.segment_um(doc, point["family"], point["params"])
+        for sid, seg in arch.device.segments.items():
+            assert model.move(arch, seg, *seg.ends).us >= um[sid] / 4.0 - 1e-9
+    assert len(set(round(v, 6) for v in sizes.segment_um(wise, "WISE", wp["params"]).values())) > 1
+    # the drawn reading of a plain machine (no speed): one segment at the default pitch
+    plain = sweep.device_doc(gp, exp)
+    assert speed.rail_um(plain) == 232.0
+    mixed = json.loads(json.dumps(plain))
+    mixed["geometry"]["segments"][0]["length"] = 1.0
+    with pytest.raises(speed.MixedRails, match="not all one length"):
+        speed.rail_um(mixed)

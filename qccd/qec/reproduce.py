@@ -24,6 +24,11 @@ holds what the number was made from and the scripts that make it again:
 A board ranked by time has no noise experiment and no decoder: its zip has no `circuit.stim`,
 `detectors.json` or `run.py`, and `regenerate.py`'s replay is the reproduction.
 
+A **campaign kit** (`Point.campaign`, docs/goal3-tasks.md) is the same zip for a case whose rate is
+not yet sampled: no published rate, and `experiment.json` names the campaign, the case and its
+sampling target.  Its `run.py --seed S --shots N --result result.json` samples one shard and writes
+a `qccd.goal3_result.v1` result.
+
 This module is the one builder, used by every board:
 
     Point                 one data point: its files, its board's release, its published numbers
@@ -56,8 +61,8 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 __all__ = ["Point", "build", "write", "board_point", "write_board", "replay", "noisy_stim",
-           "decoder_config", "decoder_label", "decoder_labels", "link", "zip_name", "LABEL",
-           "REPO_URL", "ReproduceError"]
+           "decoder_config", "decoder_label", "decoder_labels", "decoder_run_config", "link", "zip_name",
+           "LABEL", "REPO_URL", "ReproduceError"]
 
 REPO = Path(__file__).resolve().parents[2]
 REPO_URL = "https://github.com/yezhuoyang/QCCD"
@@ -136,6 +141,16 @@ def decoder_config(ler: Mapping | None = None, budget: Mapping | None = None) ->
     return out
 
 
+def decoder_run_config(dec: Mapping) -> dict:
+    """The settings a decoder runs with, as a shard's result names them (`decoder.config` in
+    `qccd.goal3_result.v1`): nothing for PyMatching, BP-OSD's method, ordering, order and
+    iteration cap.  `dec` is `decoder_config(...)`; run.py computes the same from experiment.json."""
+    if dec.get("name") != "bposd":
+        return {}
+    par = dec.get("parameters") or {}
+    return {k: par.get(k) for k in ("bp_method", "osd_method", "osd_order", "bp_max_iter")}
+
+
 def decoder_label(ler: Mapping | None = None, budget: Mapping | None = None) -> str:
     """`decoder_config(...)["label"]`: "Minimum-weight perfect matching (pymatching 2.4.0)",
     "BP-OSD (ldpc 2.4.1: product-sum BP, 30 iterations; OSD-CS order 7)" (`qccd.qec.decode.describe_decoder`)."""
@@ -184,6 +199,8 @@ class Point:
     no_ler_reason: str = ""                 # why a point of a board with rates has none (it broke a rule)
     gate_set: str | None = None             # the native gate set the row says it was compiled to (None: the
                                             # program's own, `gate_set`)
+    campaign: Mapping | None = None         # a campaign kit: {"campaign", "case", "target"}, written into
+                                            # experiment.json; the point has a noise experiment and no rate yet
 
     @property
     def name(self) -> str:
@@ -404,7 +421,8 @@ def build(point: Point) -> tuple[bytes, dict]:
     if point.release:
         from ..workspace.tasks import find_release
         rel = find_release(point.release)
-    is_ler = point.ler is not None
+    # a campaign kit carries the noise experiment of a case whose rate is not sampled yet
+    is_ler = point.ler is not None or point.campaign is not None
     if is_ler and (rel is None or not rel.manifest.get("qec")):
         raise ReproduceError(f"{point.board} {point.entry}: a logical error rate needs the release of its "
                              "memory experiment")
@@ -462,13 +480,17 @@ def build(point: Point) -> tuple[bytes, dict]:
         budget = dict(point.budget if point.budget is not None else (q.get("ler") or {}))
         exp = MemoryExperiment.from_spec(spec, qasm)
         stim_text, ex = noisy_stim(prog, arch, qasm, spec, noise, cert_doc)
-        ler = dict(point.ler)
+        ler = dict(point.ler or {})
         if int(ler.get("rounds", exp.rounds)) != exp.rounds:
             raise ReproduceError(f"{point.board} {point.entry}: the published rate is over {ler.get('rounds')} "
                                  f"rounds, the release's experiment has {exp.rounds}")
         members["detectors.json"] = json.dumps(spec, indent=1, sort_keys=True) + "\n"
         members["circuit.stim"] = stim_text
-        dec = decoder_config(ler, budget)
+        if point.campaign is not None and not ler.get("tools"):
+            # a kit has no sample of its own yet: its decoder is named with the version it is built beside
+            from .decode import _installed
+            ler = {**ler, "tools": {d: _installed(d) for d in ("pymatching", "ldpc")}}
+        dec = decoder_config(ler or None, budget)
         if dec["name"] not in ("pymatching", "bposd"):
             raise ReproduceError(f"{point.board} {point.entry}: the published result's decoder ({dec['name']}) is "
                                  "not one the sampling script implements (pymatching, bposd)")
@@ -495,7 +517,7 @@ def build(point: Point) -> tuple[bytes, dict]:
                 "per_round_ms": (None if point.time_ms is None or not rounds_run else point.time_ms / rounds_run),
                 "rounds_run": rounds_run}
     record["published"] = {
-        "ler": dict(point.ler) if is_ler else None,
+        "ler": dict(point.ler) if point.ler is not None else None,
         "time": time_pub,
         "rules_failed": None if point.rules_failed is None else sorted(point.rules_failed),
         "numbers": dict(point.numbers) or None,
@@ -506,6 +528,10 @@ def build(point: Point) -> tuple[bytes, dict]:
     record["circuit"]["qubits"] = (exp.n_data + exp.n_ancilla) if exp is not None else None
     record["program"] = {"instructions": len(prog.instructions),
                          "provenance_paths_removed": bool(scrubbed)}
+    if point.campaign is not None:
+        record["campaign"] = str(point.campaign["campaign"])
+        record["case"] = str(point.campaign["case"])
+        record["target"] = dict(point.campaign["target"])
     record["built"] = {"repository": REPO_URL, "commit": source_commit(), "builder": "qccd/qec/reproduce.py",
                        **({"uncommitted_changes": True} if source_dirty() else {})}
     tools = {**TESTED, **{k: v for k, v in (point.tools or {}).items() if v and k in TESTED}}
@@ -577,8 +603,11 @@ def _fmt(x) -> str:
 
 def _readme(point: Point, r: dict) -> str:
     ler, t, b = r["published"]["ler"], r["published"]["time"], r["built"]
+    noisy = r.get("experiment") is not None             # a stim circuit and run.py, sampled or not
+    kit = r.get("campaign")
     commit = b["commit"] or "main"
-    pip_qccd = f'pip install "qccd @ git+{REPO_URL}@{commit}"'
+    # with run.py's requirements, so that this step works on its own in a fresh environment
+    pip_qccd = f'pip install -r requirements.txt "qccd @ git+{REPO_URL}@{commit}"'
     L: list[str] = [f"# Download and reproduce: {point.board_title}", "",
                     f"**{point.title}**", "",
                     "This folder holds one data point of the QCCD leaderboard"
@@ -594,7 +623,7 @@ def _readme(point: Point, r: dict) -> str:
                                    "; Quantinuum's set, where the default is MS (R, VZ, MS))")),
             ("hardware program", f"{r['program']['instructions']} instructions (`hardware_program.tsir.json`; "
                                  "`hardware_program.txt` is the same program as text)")]
-    if ler is not None:
+    if noisy:
         e, s, d, n = r["experiment"], r["sampling"], r["decoder"], r["noise"]
         par = ", ".join(f"{k}={v}" for k, v in d["parameters"].items() if k not in ("bp_max_iter_rule",))
         rows += [
@@ -607,6 +636,14 @@ def _readme(point: Point, r: dict) -> str:
             ("decoder", f"{d['label']}; parameters: {par}"),
             ("seed", f"`{s['seed']}`"),
             ("budget", s["stop"] + "; " + s["counted"]),
+        ]
+    if kit:
+        tg = r["target"]
+        rows += [("campaign", f"`{kit}`, case `{r['case']}`: shards of {int(tg['shard_shots']):,} shots, each with "
+                              f"its own seed, until {int(tg['errors'])} logical errors or {int(tg['max_shots']):,} "
+                              f"shots are pooled from at least {int(tg['min_contributors'])} people")]
+    if ler is not None:
+        rows += [
             ("published", f"**{ler['errors']} logical errors in {int(ler['shots']):,} shots**: LER per shot "
                           f"{ler['ler']:.6g} (95% interval {ler['lo']:.6g} to {ler['hi']:.6g}); **per round "
                           f"{ler['per_round']:.6g}** ({ler['per_round_lo']:.6g} to {ler['per_round_hi']:.6g}); "
@@ -633,7 +670,30 @@ def _readme(point: Point, r: dict) -> str:
           "```", "python -m venv .venv",
           ".venv\\Scripts\\activate          # Windows",
           "source .venv/bin/activate       # Linux, macOS", "```", ""]
-    if ler is not None:
+    if kit:
+        L += ["## 1. Run a shard of the campaign", "",
+              "`run.py` needs no QCCD code: it samples `circuit.stim` with stim and decodes with "
+              f"{r['decoder']['label'].split(' (')[0]}. Claim a shard (a seed and a number of shots) on the "
+              "Goal 3 page or with `qccd task next`, then run", "",
+              "```", "pip install -r requirements.txt",
+              "python run.py --seed SEED --shots SHOTS --result result.json", "```", "",
+              "It draws exactly `SHOTS` shots with `SEED`, in the batches `experiment.json` names, decodes every "
+              "one, and writes `result.json` (`qccd.goal3_result.v1`): the campaign, the case, the SHA-256 of the "
+              "`circuit.stim` it read, the seed, the shots, the logical errors, the decoder and the versions it "
+              "ran with. Submit that file. The same seed and shots give the same counts with the same versions on "
+              "the same kind of machine.", "",
+              "The circuit and the noise are fixed; the decoder is yours to choose, and the result declares it. "
+              "`--decoder pymatching|bposd|beam` runs another of the three this project ships, with its settings "
+              "(`python run.py --help`); `--decoder-module my_decoder.py:make --decoder-name NAME --decoder-version V` "
+              "runs your own (`make(dem)` returns a function from detection events to observable flips, or a "
+              "sinter-style decoder), and the result then carries the file so that others can run it again.", "",
+              "## 2. Rebuild the stim circuit from the hardware program", "",
+              "`regenerate.py` uses the QCCD package, from the public repository at the commit this zip was "
+              "built from. It replays `hardware_program.tsir.json` on `machine.arch.json` (the time, the rule "
+              "verdicts), then lets the noise model write the stim circuit again and checks that it is "
+              "`circuit.stim`, character for character.", "",
+              "```", pip_qccd, "python regenerate.py", "```", ""]
+    elif ler is not None:
         L += ["## 1. Reproduce the logical error rate", "",
               "`run.py` needs no QCCD code: it samples `circuit.stim` with stim and decodes with "
               f"{r['decoder']['label'].split(' (')[0]}.", "",
@@ -684,20 +744,20 @@ def _readme(point: Point, r: dict) -> str:
     if "certificate.qcert.json" in r["files"]:
         L.append("| `certificate.qcert.json` | the compiler's certificate: which instruction realises which circuit "
                  "operation |")
-    if ler is not None:
+    if noisy:
         L += ["| `detectors.json` | the experiment's detectors and observables, over the circuit's classical bits |",
               "| `circuit.stim` | the noisy stim circuit that is sampled: the hardware program under the noise model, "
               "with the detectors and observables |"]
     L += ["| `experiment.json` | everything above, machine-readable, with each file's SHA-256 |"]
-    if ler is not None:
+    if noisy:
         L.append("| `run.py` | samples and decodes `circuit.stim` (stim, numpy, the decoder; no QCCD code) |")
-    L += ["| `regenerate.py` | replays the program" + (" and rebuilds `circuit.stim`" if ler is not None else "")
+    L += ["| `regenerate.py` | replays the program" + (" and rebuilds `circuit.stim`" if noisy else "")
           + " with the QCCD package |",
           "| `requirements.txt` | the tested versions |", "",
           f"Source: {REPO_URL} at commit `{commit}`"
           + (" (built from a working tree with changes not yet committed)" if b.get("uncommitted_changes") else "")
           + ". The zip is built by `qccd/qec/reproduce.py`"
-          + ("; the sampling procedure `run.py` implements is `qccd/qec/decode.py::estimate_ler`." if ler is not None
+          + ("; the sampling procedure `run.py` implements is `qccd/qec/decode.py::estimate_ler`." if noisy
              else "; the replay is `qccd/verify`'s."), ""]
     return "\n".join(L)
 
