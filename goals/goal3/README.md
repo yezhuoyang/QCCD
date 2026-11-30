@@ -48,7 +48,7 @@ before the deck, back at the team's request (2026-11-23).  The team's comments o
 | Grid | the default QCCD machine: a x b X-junctions with a trap on every rail between them, every ion shuttled by itself | a, b | `grid-deck` | qccdc (the released compiler), its general router, its laser steps split by chain position |
 | C2LR | Cx x Cy cells, an X-junction and two legs each, one crystal per leg, moved by swap-or-stay steps (Yb-Ba, the demonstrated diagonals) | Cx, Cy | `c2lr-deck` | the baseline C2LR router |
 | WISE | Cx x Cy cells, a junction zone and h gate zones each, sorted by parallel switched swaps (a pair exchanges in one step), one kind of operation across the chip in a step | h, Cx, Cy | `wise` | the baseline WISE router |
-| Cyclone | one ring of x traps of up to n ions, L-shaped junctions at its corners; data still, ancillas rotating in lockstep, each swapping its way to its trap's edge to leave; every trap holds the same number of ions (Y5), spare ions filling a trap that would be short | x, n <= 30 | `cyclone-deck` | the baseline Cyclone router |
+| Cyclone | one ring of x traps of up to n ions, L-shaped junctions at its corners; data still, ancillas rotating in lockstep, each swapping its way to its trap's edge to leave; every trap holds the same number of ions (Y5), spare ions filling a trap that would be short; at least as many traps as ancillas (Y6) | x >= ancillas, n <= 30 | `cyclone-deck` | the baseline Cyclone router |
 | Helios | Quantinuum Helios's published floorplan (arXiv:2511.05465): an 82-site storage ring that turns, one X junction, two caches and eight two-ion operation zones on two legs | fixed (one point; codes over its qubits get none) | `helios-deck` | the baseline Helios batch router |
 | Conveyor | data traps that stand still beside one or two conveyor loops that carry the ancillas; a loop turns as one (R39), and the ancillas hop into the traps they face to gate | data traps (one data qubit each, or two), loops | `conveyor-deck` | the baseline conveyor router |
 
@@ -102,6 +102,20 @@ figure should take is with the team ([DECK.md](DECK.md), reading 18).
 python goals/goal3/speed.py --code surface5            # after the sweep: each family's best point, 1 to 35 m/s
 python goals/goal3/sweep.py --code surface5 --speed 4  # or a whole sweep at one speed (results/variants/speed4/)
 ```
+
+## The final run: a campaign of shared tasks
+
+The final run compiles every point once more at 4 m/s for every family, with Cyclone's Y6, and the sampling
+is shared ([docs/goal3-tasks.md](../../docs/goal3-tasks.md)). The operator compiles, judges and fixes each
+case's noisy stim circuit without sampling it (`results/final/<code>.jsonl`, folders in `work_final/`), then
+builds one kit per case and the campaign's manifest ([campaign.py](campaign.py)):
+
+```
+python goals/goal3/sweep.py --code surface5 --prepare --workers 3              # 4 m/s unless --speed
+python goals/goal3/campaign.py build --campaign goal3-4ms@1 --work goals/goal3/work_final --out out/goal3/campaign
+```
+
+A kit is the case's reproduce zip; `python run.py --seed S --shots N --result result.json` in it samples one shard.
 
 ## The figure
 
