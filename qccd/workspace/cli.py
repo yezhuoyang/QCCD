@@ -32,9 +32,13 @@
     qccd bench suite | reports | show REPORT | init-compiler DIR
     qccd bench publish DIR --server URL      upload a compiler (a person confirms at this terminal)
     qccd task list [--campaign C]           Goal 3's shared tasks: every case and its status
-    qccd task next [--repeat K] [--campaign C]   claim the shard most needed, fetch the kit, run, submit
-    qccd task run CODE/POINT [--repeat K]   one shard of that case
-    qccd task submit result.json            a result run by hand (python run.py --seed S --shots N --result F)
+    qccd task next [--repeat K] [--campaign C] [--gate-set ms|rzz] [--decoder pymatching|bposd|beam]
+                   [--decoder-config JSON] [--decoder-module f.py:make --decoder-name N --decoder-version V
+                    --decoder-description D --decoder-url U] [--decoder-args "..."]
+                                             claim the shard most needed, fetch the kit, run, submit
+    qccd task run CODE/POINT [--repeat K] [the same options]   one shard of that case
+    qccd task submit result.json [--decoder-description D --decoder-url U]
+                                             a result run by hand (python run.py --seed S --shots N --result F)
     qccd trace [--session S] [--prompt P] [--full | --json | --open | --program | --check]
                                              what an agent did for a request, step by step; as a
                                              program (instructions with time, memory, effects)
@@ -646,7 +650,7 @@ def cmd_task(a) -> int:
             if not a.target:
                 print("qccd task submit: name the result file (result.json)", file=sys.stderr)
                 return 2
-            rec = G.submit_file(Path(a.target), srv)
+            rec = G.submit_file(Path(a.target), srv, description=a.decoder_description, url=a.decoder_url)
             print(G.record_line(rec))
             return 0 if rec["status"] == "accepted" else 1
         case = None
@@ -655,11 +659,14 @@ def cmd_task(a) -> int:
                 print("qccd task run: name the case as <code>/<point>, e.g. surface3/grid4x4", file=sys.stderr)
                 return 2
             case = a.target
+        dargs = G.decoder_flags(a.decoder, a.decoder_config, a.decoder_module, a.decoder_name, a.decoder_version,
+                                a.decoder_args)
         bad = 0
         for i in range(max(1, a.repeat)):
             if a.repeat > 1:
                 print(f"-- shard {i + 1} of {a.repeat}")
-            out = G.do_one(a.campaign, case, srv, log=lambda m: print("  " + m))
+            out = G.do_one(a.campaign, case, srv, log=lambda m: print("  " + m), gate_set=a.gate_set,
+                           decoder_args=dargs, description=a.decoder_description, url=a.decoder_url)
             print(G.record_line(out["record"]))
             bad += out["record"]["status"] != "accepted"
         return 1 if bad else 0
@@ -1179,6 +1186,20 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--campaign", default=None, help="the campaign's id (default the newest with unfinished cases)")
     p.add_argument("--repeat", type=int, default=1, help="next/run: how many shards, one after another")
     p.add_argument("--json", action="store_true", help="list: the whole status as JSON")
+    p.add_argument("--gate-set", default=None, choices=["ms", "rzz"],
+                   help="next/run: the circuit to sample, compiled to that native gate set (default ms)")
+    p.add_argument("--decoder", default=None, choices=["pymatching", "bposd", "beam"],
+                   help="next/run: a decoder run.py ships (default the case's own)")
+    p.add_argument("--decoder-config", default=None, metavar="JSON", help="next/run: the decoder's settings")
+    p.add_argument("--decoder-module", default=None, metavar="FILE.py:FACTORY",
+                   help="next/run: a decoder of your own (a file or module, and its factory)")
+    p.add_argument("--decoder-name", default=None, help="next/run: your decoder's name, as the result declares it")
+    p.add_argument("--decoder-version", default=None, help="next/run: your decoder's version")
+    p.add_argument("--decoder-description", default=None,
+                   help="what your decoder is, in a sentence or two (written into the result before upload)")
+    p.add_argument("--decoder-url", default=None, help="your decoder's code or paper (written into the result)")
+    p.add_argument("--decoder-args", default=None, metavar="'...'",
+                   help="next/run: further options passed to run.py as they are")
     p.add_argument("--server", default=None, help=argparse.SUPPRESS)
     sub.add_parser("releases")
     sub.add_parser("boards", help="the leaderboards a design can be submitted to")

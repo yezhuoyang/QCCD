@@ -52,7 +52,7 @@ from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET
 from ..workspace.bundle import BundleError, extract_archive
 from ..workspace.jsonsafe import digest
 from ..workspace.tasks import TaskRelease
-from .campaigns import CampaignsMixin
+from .campaigns import MAX_RESULT_BODY, CampaignsMixin
 from .db import Database
 
 #: the benchmark suites of the Compiler board, next to the task releases of the Architecture board
@@ -955,9 +955,12 @@ def create_app(svc: OfficialService):
             return err(e)
 
     # ---- signing in with a qccd.academy account (accounts.py)
-    async def small_json(request: Request) -> dict:
+    async def small_json(request: Request, limit: int = 8192) -> dict:
+        cl = request.headers.get("content-length")
+        if cl and cl.isdigit() and int(cl) > limit:
+            raise OfficialError("too_large", "request body too large", 413)
         raw = await request.body()
-        if len(raw) > 8192:
+        if len(raw) > limit:
             raise OfficialError("too_large", "request body too large", 413)
         try:
             b = json.loads(raw.decode("utf-8")) if raw else {}
@@ -1076,10 +1079,26 @@ def create_app(svc: OfficialService):
             return err(e)
 
     @app.get("/v1/campaigns/{cid}/kits/{code}/{point}.zip")
-    async def campaign_kit(cid: str, code: str, point: str):
+    async def campaign_kit(cid: str, code: str, point: str, request: Request):
         try:
-            return FileResponse(svc.kit_path(cid, f"{code}/{point}"), media_type="application/zip",
-                                filename=f"{code}-{point}.zip", headers=DOWNLOAD_HEADERS)
+            gs = request.query_params.get("gate_set") or DEFAULT_GATE_SET
+            return FileResponse(svc.kit_path(cid, f"{code}/{point}", gs), media_type="application/zip",
+                                filename=f"{code}-{point}-{gs}.zip", headers=DOWNLOAD_HEADERS)
+        except OfficialError as e:
+            return err(e)
+
+    @app.get("/v1/campaigns/{cid}/cases/{code}/{point}/variants/{vid}.zip")
+    async def campaign_variant_zip(cid: str, code: str, point: str, vid: str):
+        try:
+            return FileResponse(svc.variant_zip(cid, f"{code}/{point}", vid), media_type="application/zip",
+                                filename=f"{code}-{point}-{vid}.zip", headers=DOWNLOAD_HEADERS)
+        except OfficialError as e:
+            return err(e)
+
+    @app.get("/v1/decoder-sources/{sha}")
+    async def decoder_source(sha: str):
+        try:
+            return JSONResponse(svc.decoder_source(sha), headers={"X-Content-Type-Options": "nosniff"})
         except OfficialError as e:
             return err(e)
 
@@ -1087,17 +1106,19 @@ def create_app(svc: OfficialService):
     async def campaign_claim(cid: str, request: Request):
         try:
             b = await small_json(request)
-            case = b.get("case")
+            case, gs = b.get("case"), b.get("gate_set")
             if case is not None and not isinstance(case, str):
                 raise OfficialError("bad_request", "case must be <code>/<point>", 400)
-            return svc.claim_task(cid, task_person(request, b), case or None)
+            if gs is not None and not isinstance(gs, str):
+                raise OfficialError("bad_request", "gate_set must be ms or rzz", 400)
+            return svc.claim_task(cid, task_person(request, b), case or None, gs or None)
         except OfficialError as e:
             return err(e)
 
     @app.post("/v1/campaigns/{cid}/results")
     async def campaign_result(cid: str, request: Request):
         try:
-            b = await small_json(request)
+            b = await small_json(request, MAX_RESULT_BODY)    # a custom decoder's file rides along
             return svc.submit_result(cid, task_person(request, b), b.get("result"))
         except OfficialError as e:
             return err(e)
@@ -1145,9 +1166,7 @@ def main(argv=None) -> int:
         except OfficialError as e:
             print(f"refused ({e.code}): {e}")
             return 1
-        missing = [c["id"] for c in doc["cases"]
-                   if not (svc.kits_dir / doc["id"] / c["code"] / f"{c['point']}.zip").is_file()]
-        print(json.dumps({**out, "kits_dir": str(svc.kits_dir), "kits_missing": missing}))
+        print(json.dumps({**out, "kits_dir": str(svc.kits_dir), "kits_missing": svc.missing_kits(doc["id"])}))
         return 0
     if a.cmd == "add-uploader":
         print(svc.create_uploader(a.name, a.quota))
