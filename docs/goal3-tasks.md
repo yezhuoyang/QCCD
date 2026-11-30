@@ -1,0 +1,146 @@
+# Goal 3 as shared tasks
+
+Goal 3's numbers used to come from one person's computer: every point compiled, sampled and decoded
+in one sweep (`goals/goal3/sweep.py`), the slow part being the sampling. This document is the
+contract for running it as **tasks** that every signed-in collaborator can take, run locally (by
+hand or through their agent) and submit, with several submissions per case so that each published
+number is cross-checked.
+
+Decisions (the project lead, 2026-11-30):
+
+- **The final run** compiles every point once more, with a rail's shuttle time its real length
+  divided by **4 m/s** for every family (`qccd.arch.speed`: time = length / speed, heat
+  0.36 (v / 35 m/s)^2 quanta; junction crossings, splits, merges, C2LR's and WISE's own steps keep
+  their own times), and with Ke's Cyclone rule (**Y6: a Cyclone ring has at least as many traps as
+  the code has ancilla qubits**).
+- **Compiling is central**: the operator compiles every case, checks its rules and fixes its noisy
+  stim circuit. A case is published only when its program holds every rule of its family's set.
+- **Sampling is shared**: a task is "sample this case's fixed stim circuit with these seeds and
+  decode it with this decoder". It needs no QCCD code: stim, numpy and the decoder.
+- **Trust is a fixed kit plus a cross-check**: the server checks every result against the kit (the
+  stim circuit's SHA-256, the seed it issued, the decoder) and publishes a case only when at least
+  two different people's results agree.
+
+## Words
+
+- **campaign**: one fixed set of cases, e.g. `goal3-4ms@1`. Its manifest never changes once
+  published; a new compile is a new campaign.
+- **case**: one point of the sweep, `<code>/<point>`, e.g. `surface3/grid4x4`.
+- **shard**: one piece of a case's sampling: `shots` shots drawn with one `seed`.
+- **result**: what one shard's run produced, uploaded by one person.
+
+## The campaign manifest (`qccd.goal3_campaign.v1`)
+
+Written by the operator after the final compile (`goals/goal3/campaign.py build`), served at
+`GET /official/v1/campaigns/<cid>` and loaded into the server by
+`python -m qccd.official.service add-campaign <manifest.json>`.
+
+```json
+{
+  "schema": "qccd.goal3_campaign.v1",
+  "id": "goal3-4ms@1",
+  "title": "Goal 3, final run: every family at 4 m/s",
+  "created": "2026-12-01",
+  "source": {"repository": "https://github.com/yezhuoyang/QCCD", "commit": "<sha>"},
+  "model": {"noise": "qccd-noise@3", "physics": "qccd-physics@3", "speed_m_s": 4.0, "gate_set": "ms"},
+  "seed_base": 20261201,
+  "cases": [
+    {"id": "surface3/grid4x4", "code": "surface3", "family": "Grid", "point": "grid4x4",
+     "release": "goal3_surface3_mem@1", "rounds": 3, "ions": 17,
+     "T_round_ms": 38.2, "rule_set": "grid-deck", "rules_failed": [],
+     "decoder": {"name": "pymatching", "label": "Minimum-weight perfect matching (pymatching 2.4.0)", "config": {}},
+     "stim_sha256": "<64 hex>", "kit": {"url": "kits/surface3/grid4x4.zip", "sha256": "<64 hex>", "bytes": 123456},
+     "target": {"errors": 200, "max_shots": 2000000, "shard_shots": 100000, "min_contributors": 2}}
+  ]
+}
+```
+
+`kit.url` is relative to the Goal 3 page (`/board/goal3/`); `target` comes from the release's LER
+budget (`max_errors`, `max_shots`), and `shard_shots` is chosen so one shard takes minutes, not hours.
+
+## The kit (a zip per case)
+
+It is the case's **Download and reproduce** zip (`qccd/qec/reproduce.py`), built from the final
+compile, plus the campaign's identity in `experiment.json` (`"campaign"`, `"case"`, `"target"`):
+`README.md`, `circuit.qasm`, `machine.arch.json`, `hardware_program.tsir.json`, `circuit.stim`,
+`detectors.json`, `experiment.json`, `run.py`, `regenerate.py`, `requirements.txt`. `run.py` gains:
+
+```
+python run.py --seed S --shots N --result result.json
+```
+
+which samples exactly `N` shots of `circuit.stim` with seed `S` (in the batches `experiment.json`
+names), decodes them with the case's decoder and writes a **result**. Without `--result` it behaves
+as today (the published budget, a verdict).
+
+## A result (`qccd.goal3_result.v1`)
+
+```json
+{
+  "schema": "qccd.goal3_result.v1",
+  "campaign": "goal3-4ms@1", "case": "surface3/grid4x4",
+  "stim_sha256": "<the sha256 of the circuit.stim it sampled>",
+  "seed": 20261201000123, "shots": 100000, "errors": 9,
+  "decoder": {"name": "pymatching", "config": {}},
+  "versions": {"python": "3.14.0", "stim": "1.15.0", "numpy": "2.4.4", "pymatching": "2.4.0"},
+  "seconds": 41.3, "platform": "Windows-11-AMD64"
+}
+```
+
+Errors are logical failures of the experiment (any observable flipped), counted per shot, exactly
+as `qccd.qec.decode.estimate_ler` counts them.
+
+## The server (`qccd/official`, new tables and endpoints)
+
+Who may write: a person signed in on qccd.academy, either through a workspace key (the existing
+`Authorization: Bearer <key>` of an account) or from the browser with a grant of purpose `tasks`
+(`POST /api/leaderboard/grant {purpose: "tasks"}` on the site, sent as `{"grant": ...}`). Reading
+is open like the leaderboards.
+
+| endpoint | what |
+|---|---|
+| `GET /v1/campaigns` | the campaigns, with counts of finished / unfinished / disputed cases |
+| `GET /v1/campaigns/<cid>` | the manifest, and every case's status (below) |
+| `GET /v1/campaigns/<cid>/cases/<code>/<point>` | one case: its status and EVERY result, accepted or not, as the record |
+| `POST /v1/campaigns/<cid>/claim` `{case?}` | a shard for the caller: `{case, seed, shots, kit, expires}`; without `case`, the unfinished case that most needs one (fewest contributors, then fewest shots), never one the caller already holds an open claim on |
+| `POST /v1/campaigns/<cid>/results` `{result}` | upload one result; the answer is the stored record, `accepted` or `rejected` with the reason |
+
+A **claim** reserves one seed for one person for 24 hours. Seeds are `seed_base * 1000000 + n`
+for the case's `n`-th shard, so no two shards share a seed. A result is **accepted** only when:
+its campaign and case exist; its `stim_sha256` is the case's; its seed was claimed by the
+uploader and is not already used; its `shots` equal the claim's; `0 <= errors <= shots`; its
+decoder name is the case's. Everything else is **rejected** and still listed, with why.
+
+A case's **status** pools its accepted results: `shots`, `errors`, the rate per shot and per
+round (`qccd.qec.decode.per_round`) with Wilson's 95% interval, the contributors (account names)
+and each result's agreement with the rest. A result **disagrees** when its own 95% interval
+does not overlap the interval of all the other accepted results pooled (once those hold at
+least 50 errors or the case's `max_shots`/10 shots). The case is:
+
+- `finished` when pooled errors reach `target.errors` or pooled shots reach `target.max_shots`,
+  at least `target.min_contributors` different people contributed, and no result disagrees;
+- `disputed` when any result disagrees (the operator looks; nothing is deleted);
+- `unfinished` otherwise.
+
+## Doing a task
+
+By hand, on the website (Goal 3 → Tasks): pick a case marked Unfinished (or press **Take the next
+task**), press **Claim a shard**, download the kit, run the command the page shows
+(`python run.py --seed ... --shots ... --result result.json`), then **Submit result** with
+`result.json`. The page shows the record at once.
+
+With an agent or the command line (signed in with `qccd login`):
+
+```
+qccd task list                       # the campaign's cases and their status
+qccd task next [--repeat K]          # claim the case that most needs a shard, download, run, submit
+qccd task run <code>/<point>         # one shard of that case
+qccd task submit result.json         # a result run by hand
+```
+
+## The leaderboard
+
+Goal 3's charts and tables read the campaign: every point's rate is the pooled rate, drawn solid
+when `finished` and hollow (with its progress) otherwise; every point's card names its
+contributors, its shots and errors, and links its record. The old single-computer numbers stay
+on the page only as an archive.
