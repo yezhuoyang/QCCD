@@ -132,10 +132,12 @@ def device_doc(point: dict, exp) -> dict:
         raise KeyError(point["generator"])
     if point.get("cool_us") is not None:
         prims = {**prims, "cool": {**prims["cool"], "us": point["cool_us"]}}
-    if point.get("speed_m_s") is not None:
-        from qccd.arch import speed
-        prims = speed.at_speed(prims, point["speed_m_s"])
     doc.update(primitives=prims, heating=heating, species=species, budget=phys["budget"])
+    if point.get("speed_m_s") is not None:
+        # a rail is this machine's own segment, at its drawn length (qccd.arch.speed.rail_um): half a
+        # pitch on a junction lattice, a whole one on a ring; a machine of mixed lengths is refused
+        from qccd.arch import speed
+        doc["primitives"] = speed.at_speed(prims, point["speed_m_s"], pitch=speed.rail_um(doc))
     doc["description"] = point.get("about", "")
     return doc
 
@@ -242,7 +244,16 @@ def grade(code: str, point: dict, work_root: str, prepare: bool = False) -> dict
         row["basis"] = exp.basis
         row["census"] = census(point, exp)
         arch_p = work / "device.arch.json"
-        arch_p.write_text(json.dumps(device_doc(point, exp), indent=1), encoding="utf-8")
+        from qccd.arch.speed import MixedRails, rail_um
+        try:
+            doc = device_doc(point, exp)
+        except MixedRails as exc:
+            return {**row, "status": "refused", "why": str(exc)[:400], "seconds": round(time.time() - t0, 1)}
+        if point.get("speed_m_s") is not None:
+            # the rail the speed priced: its length and the time the replay charges for it
+            row["rail_um"] = round(rail_um(doc), 6)
+            row["rail_us"] = round(float(doc["primitives"]["shuttle_segment"]["curve"][0]["us"]), 6)
+        arch_p.write_text(json.dumps(doc, indent=1), encoding="utf-8")
         row["ions"] = exp.n_data + exp.n_ancilla
         try:
             cooled, cert_p = compile_point(point, exp, arch_p, work)

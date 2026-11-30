@@ -32,7 +32,7 @@ pytest.importorskip("pymatching")
 KIT_FILES = ["README.md", "circuit.qasm", "machine.arch.json", "hardware_program.tsir.json",
              "hardware_program.txt", "certificate.qcert.json", "detectors.json", "circuit.stim",
              "experiment.json", "run.py", "regenerate.py", "requirements.txt"]
-CASE_KEYS = {"id", "code", "family", "point", "release", "rounds", "ions", "T_round_ms", "rule_set",
+CASE_KEYS = {"id", "code", "family", "point", "release", "rounds", "ions", "T_round_ms", "rail_um", "rail_us", "rule_set",
              "rules_failed", "decoder", "stim_sha256", "kit", "target"}
 RESULT_KEYS = {"schema", "campaign", "case", "stim_sha256", "seed", "shots", "errors", "decoder", "versions",
                "seconds", "platform"}
@@ -88,7 +88,9 @@ def test_the_manifest_is_the_contract_s(built):
     assert c["release"] == "goal3_surface3_mem@1" and c["rounds"] == 3 and c["ions"] == 17
     assert c["T_round_ms"] == row["T_round_ms"] and c["rule_set"] == "cyclone-deck" and c["rules_failed"] == []
     assert c["decoder"]["name"] == "pymatching" and c["decoder"]["config"] == {}
-    assert c["decoder"]["label"].startswith("Minimum-weight perfect matching")
+    from importlib import metadata
+    assert c["decoder"]["label"] == f"Minimum-weight perfect matching (pymatching {metadata.version('pymatching')})"
+    assert (c["rail_um"], c["rail_us"]) == (row["rail_um"], row["rail_us"]) == (464.0, 116.0)
     assert c["target"] == {"errors": 200, "max_shots": 2_000_000, "shard_shots": 100_000, "min_contributors": 2}
     kit = out / c["kit"]["url"]
     data = kit.read_bytes()
@@ -201,3 +203,34 @@ def test_run_py_without_result_is_the_reproduce_run_and_result_needs_its_shard(k
     assert j["shots"] == 2000 and j["verdict"] == "nothing published" and "schema" not in j
     bad = _run(folder / "run.py", "--shots", "100", "--result", str(tmp_path / "x.json"))
     assert bad.returncode != 0 and "--seed" in bad.stderr and not (tmp_path / "x.json").exists()
+
+
+def test_a_rail_at_4_m_s_takes_its_own_length():
+    """The shuttle price is one segment at the machine's drawn length over the speed: a junction
+    lattice's segment (junction to trap) is half the 464 um pitch, 232 um / 4 m/s = 58 us, and a
+    ring's a whole pitch, 464 um / 4 m/s = 116 us.  WISE's swap is two of its rails.  A machine
+    whose segments differ in length is refused, never priced at one of them."""
+    import boards
+    import sweep
+    from qccd.arch import speed
+    exp = boards.experiment("surface3")
+    us = lambda doc: doc["primitives"]["shuttle_segment"]["curve"][0]["us"]  # noqa: E731
+    grid = sweep.device_doc({"family": "Grid", "name": "grid4x4", "generator": "lattice", "params": {"a": 4, "b": 4},
+                             "speed_m_s": 4.0}, exp)
+    ring = sweep.device_doc({**POINT, "speed_m_s": 4.0}, exp)
+    wise = sweep.device_doc({"family": "WISE", "name": "wise_h3_3x3", "generator": "wise",
+                             "params": {"h": 3, "cx": 3, "cy": 3}, "speed_m_s": 4.0}, exp)
+    assert (speed.rail_um(grid), us(grid)) == (232.0, 58.0)
+    assert (speed.rail_um(ring), us(ring)) == (464.0, 116.0)
+    assert us(wise) == 116.0 and wise["primitives"]["wise_swap"]["us_by_kind"]["h"] == 232.0
+    # the cost model charges the point once a segment: a grid's trap -> junction -> trap is two
+    from qccd.arch import Architecture
+    from qccd.cost.models import corrected_model
+    arch = Architecture.from_json(grid)
+    model = corrected_model(sweep.TABLE)
+    seg = next(iter(arch.device.segments.values()))
+    assert model.move(arch, seg, *seg.ends).us >= 58.0
+    mixed = json.loads(json.dumps(grid))
+    mixed["geometry"]["segments"][0]["length"] = 1.0
+    with pytest.raises(speed.MixedRails, match="not all one length"):
+        speed.rail_um(mixed)

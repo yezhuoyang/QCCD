@@ -151,7 +151,8 @@ def build_kit(row: dict, roots: list[str], out: str, campaign: str) -> dict:
     return {
         "id": f"{row['code']}/{row['point']}", "code": row["code"], "family": row["family"], "point": row["point"],
         "release": row["release"], "rounds": int(exp["experiment"]["rounds"]), "ions": int(row["ions"]),
-        "T_round_ms": row["T_round_ms"], "rule_set": row["rule_set"], "rules_failed": list(row.get("rules_failed") or []),
+        "T_round_ms": row["T_round_ms"], "rail_um": row.get("rail_um"), "rail_us": row.get("rail_us"),
+        "rule_set": row["rule_set"], "rules_failed": list(row.get("rules_failed") or []),
         "decoder": {"name": dec["name"], "label": dec["label"], "config": decoder_run_config(dec)},
         "stim_sha256": stim_sha,
         "kit": {"url": f"kits/{row['code']}/{row['point']}.zip", "sha256": sha256_hex(data), "bytes": len(data)},

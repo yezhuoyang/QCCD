@@ -31,9 +31,16 @@ time on every ion that waits through it (the noise model's dephasing and idle le
 background heating, which accrues with time), and a faster rail is more heat for the next
 two-ion gate to meet, or one more cooling before it (rule R7).
 
-`at_speed` rewrites a machine's `shuttle_segment` point for one trap pitch; everything that
+`at_speed` rewrites a machine's `shuttle_segment` point for one rail; everything that
 prices a programme (the replay, the cooling pass, the page) reads that point, so they stay
 together.  Without it, nothing changes.
+
+**A rail is the machine's own.**  The cost model charges the `shuttle_segment` point once for
+every segment an ion crosses (`qccd.cost.models.CorrectedModel.move`: a trap -> junction -> trap
+move on a junction lattice is two charges, one a segment), so the point must price one segment
+at its drawn length: a junction lattice's segments are half a pitch (junction to trap), a
+ring's and a WISE chip's a whole one.  `rail_um` reads that length from the machine and refuses a
+machine whose segments are not all one length, since one point cannot price them all.
 """
 
 from __future__ import annotations
@@ -41,8 +48,8 @@ from __future__ import annotations
 import copy
 from typing import Mapping
 
-__all__ = ["KICK_QUANTA", "KICK_M_S", "JUNCTION_M_S", "pitch_um", "rail_us", "rail_quanta", "implied_m_s",
-           "at_speed", "SOURCE"]
+__all__ = ["KICK_QUANTA", "KICK_M_S", "JUNCTION_M_S", "pitch_um", "rail_um", "rail_us", "rail_quanta",
+           "implied_m_s", "at_speed", "SOURCE", "MixedRails"]
 
 KICK_QUANTA, KICK_M_S = 0.36, 35.0       # arXiv:2201.07358: 35 m/s, at most 0.36 +- 0.08 quanta
 JUNCTION_M_S = 6.0                       # arXiv:2206.11888: negligible excitation up to 6 m/s through a junction
@@ -56,6 +63,25 @@ def pitch_um(tech=None) -> float:
     from ..phys.tech import Technology, load_technology
     t = tech if isinstance(tech, Technology) else load_technology(tech or "surface_default")
     return t.nm_per_unit_x.nm / 1000.0
+
+
+class MixedRails(ValueError):
+    """A machine whose segments are not all one length: one `shuttle_segment` point cannot price them."""
+
+
+def rail_um(arch, tech=None) -> float:
+    """The length of one of `arch`'s segments in micrometres: every segment's drawn length (in
+    lattice units, `Segment.length`) times the trap pitch.  A corner piece is charged one segment
+    as any other, so it counts too.  Raises `MixedRails` when the segments differ in length."""
+    from . import Architecture
+    a = arch if isinstance(arch, Architecture) else Architecture.from_json(dict(arch))
+    lengths = sorted({round(float(seg.length), 9) for seg in a.device.segments.values()})
+    if not lengths:
+        raise MixedRails(f"{a.name} has no segments to carry an ion along")
+    if len(lengths) > 1:
+        raise MixedRails(f"{a.name}'s segments are not all one length ({', '.join(f'{x:g}' for x in lengths)} "
+                         "lattice units): one shuttle price cannot give each its own time")
+    return lengths[0] * pitch_um(tech)
 
 
 def rail_us(length_um: float, speed_m_s: float) -> float:
@@ -77,7 +103,8 @@ def implied_m_s(us: float, length_um: float | None = None) -> float:
 
 def at_speed(primitives: Mapping, speed_m_s: float, *, pitch: float | None = None) -> dict:
     """`primitives` with every straight rail carried at `speed_m_s`: the `shuttle_segment` point
-    becomes one pitch at that speed, with the kick's heat.  A WISE chip's swap between neighbours
+    becomes one rail of `pitch` um (default: one trap pitch; a machine's own is `rail_um`) at
+    that speed, with the kick's heat.  A WISE chip's swap between neighbours
     (`wise_swap.us_by_kind.h`) is two such rails, as the deck's t0 is twice its half.  Junction
     crossings, splits, merges, and the steps a machine prices whole (a C2LR swap-or-stay, a WISE
     junction step) keep their own sources' times: they are not a straight carry at one speed."""

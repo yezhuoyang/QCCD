@@ -486,6 +486,10 @@ def build(point: Point) -> tuple[bytes, dict]:
                                  f"rounds, the release's experiment has {exp.rounds}")
         members["detectors.json"] = json.dumps(spec, indent=1, sort_keys=True) + "\n"
         members["circuit.stim"] = stim_text
+        if point.campaign is not None and not ler.get("tools"):
+            # a kit has no sample of its own yet: its decoder is named with the version it is built beside
+            from .decode import _installed
+            ler = {**ler, "tools": {d: _installed(d) for d in ("pymatching", "ldpc")}}
         dec = decoder_config(ler or None, budget)
         if dec["name"] not in ("pymatching", "bposd"):
             raise ReproduceError(f"{point.board} {point.entry}: the published result's decoder ({dec['name']}) is "
