@@ -56,12 +56,18 @@ SCHEMA = [
          id TEXT PRIMARY KEY, campaign TEXT NOT NULL, case_id TEXT NOT NULL, shard INTEGER NOT NULL,
          seed BIGINT NOT NULL, shots BIGINT NOT NULL, person TEXT NOT NULL, person_name TEXT NOT NULL,
          uploader TEXT, created_at DOUBLE PRECISION NOT NULL, expires_at DOUBLE PRECISION NOT NULL,
-         used_at DOUBLE PRECISION, UNIQUE (campaign, case_id, seed))""",
+         used_at DOUBLE PRECISION, gate_set TEXT, UNIQUE (campaign, case_id, seed))""",
     """CREATE TABLE IF NOT EXISTS task_results (
          id TEXT PRIMARY KEY, campaign TEXT NOT NULL, case_id TEXT NOT NULL, claim TEXT, seed BIGINT,
          shots BIGINT, errors BIGINT, person TEXT NOT NULL, person_name TEXT NOT NULL, uploader TEXT,
          status TEXT NOT NULL, reasons TEXT NOT NULL, result TEXT NOT NULL,
-         created_at DOUBLE PRECISION NOT NULL)""",
+         created_at DOUBLE PRECISION NOT NULL, gate_set TEXT, decoder_name TEXT, decoder_version TEXT,
+         decoder_config TEXT, source_sha256 TEXT, variant TEXT)""",
+    # a decoder the project does not ship, as uploaded with an accepted result: kept by its
+    # SHA-256 (one row however many results use it) for reproduction zips, and never run
+    """CREATE TABLE IF NOT EXISTS decoder_sources (
+         sha256 TEXT PRIMARY KEY, kind TEXT NOT NULL, filename TEXT, entry TEXT NOT NULL, requirement TEXT,
+         text TEXT, bytes INTEGER NOT NULL, first_by TEXT NOT NULL, created_at DOUBLE PRECISION NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS task_claims_person ON task_claims (person, created_at)",
     "CREATE INDEX IF NOT EXISTS task_results_case ON task_results (campaign, case_id, created_at)",
     "CREATE INDEX IF NOT EXISTS task_results_person ON task_results (person, created_at)",

@@ -289,7 +289,11 @@ def _estimate_ler(be, a: dict) -> dict:
 
 def _task_next(be, a: dict) -> dict:
     """Start a `task` job (claim, fetch the kit, sample, submit -- `repeat` times) and wait (bounded)."""
-    params = {k: a[k] for k in ("campaign", "case", "repeat") if a.get(k) is not None}
+    params = {k: a[k] for k in ("campaign", "case", "repeat", "gate_set", "decoder", "decoder_config",
+                                "decoder_module", "decoder_name", "decoder_version", "decoder_description",
+                                "decoder_url") if a.get(k) is not None}
+    if "gate_set" in params:     # the circuit a shard samples: not the compile option a job's `gate_set` is
+        params["task_gate_set"] = params.pop("gate_set")
     params["timeout_s"] = 7200 * max(1, min(int(a.get("repeat") or 1), 20))
     j = be.call("POST", "/api/jobs", {"kind": "task", "params": params, "request_id": a.get("request_id"),
                                       "origin_prompt_id": a.get("origin_prompt_id")})
@@ -709,8 +713,10 @@ FEATURES: tuple[Feature, ...] = (
         "Goal 3 as shared tasks (docs/goal3-tasks.md): the campaign's cases (default the newest campaign with "
         "unfinished cases; campaign: its id) with each one's status -- finished (its target reached by at least two "
         "people whose results agree), unfinished, or disputed (a result disagrees; the operator looks) -- its pooled "
-        "errors and shots, the logical error rate per round with its 95% interval, and who contributed; and who this "
-        "computer is signed in as. Reading needs no sign-in.",
+        "errors and shots, the logical error rate per round with its 95% interval, and who contributed; the gate sets "
+        "it has a circuit in; and its VARIANTS (gate set x decoder x version x settings), each pooled on its own "
+        "with its reproduction zip -- the case's status is its reference variant's (ms with the case's own "
+        "decoder); and who this computer is signed in as. Reading needs no sign-in.",
         _obj({"campaign": _S}),
         lambda be, a: be.call("GET", "/api/tasks?" + _q({"campaign": a.get("campaign")})),
         ("GET /api/tasks",), read_only=True, cli=("task",), group="boards"),
@@ -721,19 +727,30 @@ FEATURES: tuple[Feature, ...] = (
         "download the case's kit from the official server and check its SHA-256 against the manifest, run "
         "`python run.py --seed S --shots N --result ...` in it (sampling the case's fixed stim circuit and decoding "
         "it: minutes, on this computer's CPU), and submit the result; the server answers with the record, accepted "
-        "or rejected with why. repeat: how many shards one after another (default 1, at most 20). Runs as a job: "
+        "or rejected with why. gate_set: ms (default) or rzz, the circuit to sample (a case may lack one). decoder: "
+        "pymatching, bposd or beam (run.py ships them; default the case's own), decoder_config its settings as JSON "
+        "text; or decoder_module 'my_decoder.py:make' (a file in this workspace) with decoder_name, decoder_version, "
+        "decoder_description and decoder_url -- the circuit and noise are fixed, the gate set and decoder are the "
+        "person's to choose and must be declared. repeat: how many shards one after another (default 1, at most 20). "
+        "Runs as a job: "
         "waits up to wait_s (default 45, max 50), then follow it once with qccd_get_job. Ask the person before "
         "taking many: it uses their computer for a while.",
-        _obj({"campaign": _S, "case": _S, "repeat": _I, "wait_s": _I, "request_id": _S, "origin_prompt_id": _S}),
+        _obj({"campaign": _S, "case": _S, "repeat": _I, "wait_s": _I, "request_id": _S, "origin_prompt_id": _S,
+              "gate_set": {"type": "string", "enum": ["ms", "rzz"]},
+              "decoder": {"type": "string", "enum": ["pymatching", "bposd", "beam"]}, "decoder_config": _S,
+              "decoder_module": _S, "decoder_name": _S, "decoder_version": _S, "decoder_description": _S,
+              "decoder_url": _S}),
         _task_next, ("POST /api/jobs", "GET /api/jobs/{jid}"), cli=("task",), job_kinds=("task",), group="boards"),
     Feature(
         "qccd_task_submit",
         "Submit a Goal 3 task result that was run by hand (`python run.py --seed S --shots N --result result.json` "
         "in a kit): path, the result file in this workspace. The server checks it against its case and the claim of "
         "the person signed in here and keeps it either way; returns the record (accepted, or rejected with why) and "
-        "the case's status after it.",
-        _obj({"path": _S}, ["path"]),
-        lambda be, a: be.call("POST", "/api/tasks/submit", {"path": a["path"]}),
+        "the case's status after it. A result declares its gate set and decoder itself; for a decoder the project "
+        "does not ship, decoder_description and decoder_url are written into it before it is sent.",
+        _obj({"path": _S, "decoder_description": _S, "decoder_url": _S}, ["path"]),
+        lambda be, a: be.call("POST", "/api/tasks/submit", {k: a[k] for k in ("path", "decoder_description",
+                                                                              "decoder_url") if a.get(k)}),
         ("POST /api/tasks/submit",), cli=("task",), group="boards"),
     Feature(
         "qccd_get_review",

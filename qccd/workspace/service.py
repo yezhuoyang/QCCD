@@ -962,7 +962,8 @@ def create_app(state: ServiceState) -> FastAPI:
 
     @route("POST", "/api/tasks/submit")
     def goal3_task_submit(request, actor, b):
-        return ws.goal3_task_submit(actor, str(b.get("path") or ""))
+        return ws.goal3_task_submit(actor, str(b.get("path") or ""), b.get("decoder_description"),
+                                    b.get("decoder_url"))
 
     @route("GET", "/api/board-view", write=False)
     def board_view(request, actor, _):

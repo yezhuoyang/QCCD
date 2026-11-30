@@ -14,6 +14,13 @@ failing that from the manifest's `kit.url` on the Goal 3 page, and is used only 
 is the manifest's.  Kits and results are kept under `~/.qccd/tasks` (`QCCD_TASKS_DIR` moves it),
 so a result that could not be uploaded can be sent later with `qccd task submit <file>`.
 
+Each case has a circuit (and a kit) per gate set: a claim names one (`ms`, the default, or
+`rzz`).  The decoder is the person's choice, declared in the result: one run.py ships
+(`--decoder pymatching|bposd|beam`, settings with `--decoder-config JSON`), or their own
+(`--decoder-module my_decoder.py:make --decoder-name N --decoder-version V`), whose result must
+also say what it is and where it comes from (`--decoder-description`, `--decoder-url`: written
+into the result before it is uploaded; run.py puts the file's text in `decoder.source`).
+
 Signing in is `qccd login` (account.py): the same key that submits designs claims and submits
 tasks, credited to the person.  The CLI (`qccd task ...`) and the workspace's agent tools
 (qccd_task_list / qccd_task_next / qccd_task_submit, features.py) both call this module.
@@ -40,7 +47,12 @@ from typing import Callable
 from .account import OfficialHTTPError, credential, official_call, server_url
 
 __all__ = ["TaskError", "tasks_dir", "campaigns", "resolve_campaign", "campaign_status", "claim", "fetch_kit",
-           "run_shard", "submit", "submit_file", "do_one", "record_line", "status_lines", "TasksMixin"]
+           "run_shard", "submit", "submit_file", "do_one", "record_line", "status_lines", "TasksMixin",
+           "decoder_flags", "complete_result", "SHIPPED"]
+
+#: the decoders run.py ships (qccd/official/campaigns.py SHIPPED_DECODERS), and the package whose
+#: version a result names when run.py did not
+SHIPPED = {"pymatching": "pymatching", "bposd": "ldpc", "beam": "beam"}
 
 MAX_KIT = 512 * 1024 * 1024
 MAX_UNPACKED = 2 * 1024 * 1024 * 1024
@@ -111,12 +123,23 @@ def campaign_status(cid: str | None = None, server: str | None = None) -> dict:
     return _call("GET", f"/v1/campaigns/{_q(cid)}", server=srv)
 
 
+def _variant_name(v: dict) -> str:
+    d = v.get("decoder") or {}
+    cfg = json.dumps(d.get("config"), sort_keys=True, separators=(",", ":")) if d.get("config") else ""
+    return f"{v.get('gate_set')} {d.get('name')} {d.get('version')}" + (f" {cfg}" if cfg else "")
+
+
 def _brief(case: dict) -> dict:
     r = case.get("rate") or {}
     return {"case": case["id"], "status": case["status"], "shots": case["shots"], "errors": case["errors"],
             "per_round": r.get("per_round"), "per_round_lo": r.get("per_round_lo"),
             "per_round_hi": r.get("per_round_hi"), "contributors": case.get("contributors") or [],
-            "target": case.get("target"), "disagreeing": len(case.get("disagreeing") or [])}
+            "target": case.get("target"), "disagreeing": len(case.get("disagreeing") or []),
+            "gate_sets": case.get("gate_sets"), "gate_sets_refused": case.get("gate_sets_refused"),
+            "variants": [{"vid": v["vid"], "variant": _variant_name(v), "reference": v["reference"],
+                          "status": v["status"], "shots": v["shots"], "errors": v["errors"],
+                          "per_round": (v.get("rate") or {}).get("per_round"), "contributors": v["contributors"],
+                          "zip": v.get("zip")} for v in case.get("variants") or []]}
 
 
 def _sci(x) -> str:
@@ -136,17 +159,88 @@ def status_lines(st: dict) -> list[str]:
         out.append(f"  {c['status']:10s} {c['id']:28s} {c['errors']:>6}/{t.get('errors', '?')} errors "
                    f"{c['shots']:>10}/{t.get('max_shots', '?')} shots  per round {_sci(r.get('per_round'))} "
                    f"[{_sci(r.get('per_round_lo'))}, {_sci(r.get('per_round_hi'))}]  "
-                   f"by {', '.join(c.get('contributors') or []) or '-'}")
+                   f"by {', '.join(c.get('contributors') or []) or '-'}"
+                   + (f"  (gate sets {', '.join(c['gate_sets'])})" if c.get("gate_sets") else ""))
+        for v in c.get("variants") or []:
+            if v.get("reference") and v.get("vid") == c.get("reference_vid"):
+                continue
+            vr = v.get("rate") or {}
+            out.append(f"      {v['status']:10s} {_variant_name(v)}: {v['errors']} errors in {v['shots']} shots, "
+                       f"per round {_sci(vr.get('per_round'))}, by {', '.join(v.get('contributors') or [])}")
     return out
 
 
 # ---------------------------------------------------------------------- one shard
 
-def claim(cid: str | None = None, case: str | None = None, server: str | None = None) -> dict:
+def claim(cid: str | None = None, case: str | None = None, server: str | None = None,
+          gate_set: str | None = None) -> dict:
     srv = _server(server)
     tok = _token(srv)
     cid = resolve_campaign(cid, srv)
-    return _call("POST", f"/v1/campaigns/{_q(cid)}/claim", {"case": case} if case else {}, server=srv, token=tok)
+    body = {"case": case} if case else {}
+    if gate_set:
+        body["gate_set"] = gate_set
+    return _call("POST", f"/v1/campaigns/{_q(cid)}/claim", body, server=srv, token=tok)
+
+
+def decoder_flags(decoder: str | None = None, config: str | None = None, module: str | None = None,
+                  name: str | None = None, version: str | None = None, extra: str | None = None) -> list:
+    """run.py's decoder options: one it ships (with its settings), or a module of the person's own.
+    A module given as a file is made absolute, since run.py runs inside the kit's folder."""
+    import shlex
+    out: list = []
+    if module:
+        if decoder:
+            raise TaskError("bad_request", "--decoder names one run.py ships; --decoder-module is your own: one, not "
+                            "both")
+        path, sep, factory = module.rpartition(":")
+        if not sep or not factory or not path:
+            raise TaskError("bad_request", "--decoder-module is <file.py or module>:<factory>, e.g. my_decoder.py:make")
+        if path.endswith(".py"):
+            p = Path(path).expanduser().resolve()
+            if not p.is_file():
+                raise TaskError("bad_request", f"--decoder-module: no file {path}")
+            path = str(p)
+        out += ["--decoder-module", f"{path}:{factory}"]
+        if name:
+            out += ["--decoder-name", name]
+        if version:
+            out += ["--decoder-version", version]
+    elif decoder:
+        if decoder not in SHIPPED:
+            raise TaskError("bad_request", f"--decoder is one run.py ships ({', '.join(SHIPPED)}); a decoder of your "
+                            "own is --decoder-module")
+        out += ["--decoder", decoder]
+    if config:
+        try:
+            json.loads(config)
+        except ValueError:
+            raise TaskError("bad_request", "--decoder-config must be JSON, e.g. '{\"osd_order\": 7}'") from None
+        out += ["--decoder-config", config]
+    if extra:
+        out += shlex.split(extra)
+    return out
+
+
+def complete_result(res: dict, gate_set: str | None = None, description: str | None = None,
+                    url: str | None = None) -> dict:
+    """What the person declares that run.py could not know: the gate set it was claimed in, a
+    shipped decoder's version (from the versions run.py recorded), and a decoder of their own's
+    description and URL."""
+    if gate_set and not res.get("gate_set"):
+        res["gate_set"] = gate_set
+    dec = res.get("decoder")
+    if isinstance(dec, dict):
+        if not dec.get("version") and dec.get("name") in SHIPPED:
+            v = (res.get("versions") or {}).get(SHIPPED[dec["name"]])
+            if v:
+                dec["version"] = v
+        if description:
+            dec["description"] = description
+        if url:
+            dec["url"] = url
+        dec.setdefault("config", {})
+    return res
 
 
 def _download(url: str, token: str | None, limit: int) -> bytes:
@@ -194,7 +288,8 @@ def fetch_kit(c: dict, server: str | None = None, log: Callable[[str], None] = l
     code, point = c["case"].split("/", 1)
     home = tasks_dir() / "kits" / c["campaign"] / code
     home.mkdir(parents=True, exist_ok=True)
-    zpath, unpacked = home / f"{point}.zip", home / point
+    stem = f"{point}-{c.get('gate_set') or 'ms'}"
+    zpath, unpacked = home / f"{stem}.zip", home / stem
     marker = unpacked / ".qccd-kit-sha256"
     if unpacked.is_dir() and marker.is_file() and marker.read_text().strip() == kit["sha256"]:
         return unpacked
@@ -227,13 +322,15 @@ def fetch_kit(c: dict, server: str | None = None, log: Callable[[str], None] = l
 
 
 def run_shard(kit_dir: Path, c: dict, out: Path, *, cancel: threading.Event | None = None,
-              log: Callable[[str], None] = lambda m: None) -> dict:
-    """`python run.py --seed S --shots N --result out` in the kit; the result it wrote."""
+              log: Callable[[str], None] = lambda m: None, decoder_args: list | None = None) -> dict:
+    """`python run.py --seed S --shots N --result out [decoder options]` in the kit; the result it wrote."""
     py = os.environ.get("QCCD_TASK_PYTHON") or sys.executable
     out.parent.mkdir(parents=True, exist_ok=True)
     out.unlink(missing_ok=True)
-    cmd = [py, "run.py", "--seed", str(c["seed"]), "--shots", str(c["shots"]), "--result", str(out)]
-    log(f"sampling {c['case']}: python run.py --seed {c['seed']} --shots {c['shots']} --result {out.name}")
+    cmd = [py, "run.py", "--seed", str(c["seed"]), "--shots", str(c["shots"]), "--result", str(out),
+           *(decoder_args or [])]
+    log(f"sampling {c['case']} ({c.get('gate_set') or 'ms'}): python run.py --seed {c['seed']} --shots {c['shots']} "
+        f"--result {out.name}" + (" " + " ".join(decoder_args) if decoder_args else ""))
     logf = out.with_suffix(".log")
     with open(logf, "wb") as lf:
         p = subprocess.Popen(cmd, cwd=str(kit_dir), stdout=lf, stderr=subprocess.STDOUT)
@@ -264,21 +361,36 @@ def submit(result: dict, server: str | None = None) -> dict:
                  token=_token(srv))
 
 
-def submit_file(path: Path, server: str | None = None) -> dict:
+def submit_file(path: Path, server: str | None = None, *, description: str | None = None,
+                url: str | None = None) -> dict:
+    """A result run by hand.  It declares itself; a decoder of your own's description and URL may be
+    added here, and are written into the file too, so the file is what was sent."""
     try:
         doc = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise TaskError("bad_result", f"{path} is not a readable JSON file ({e})") from None
+    if description or url:
+        if not isinstance(doc.get("decoder"), dict):
+            raise TaskError("bad_result", f"{path} declares no decoder to describe")
+        complete_result(doc, description=description, url=url)
+        Path(path).write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
     return submit(doc, server)
 
 
 def record_line(rec: dict) -> str:
     st = rec.get("case_status") or {}
     r = st.get("rate") or {}
-    head = (f"{rec['status']:8s} {rec.get('case') or '?'}  seed {rec.get('seed')}  {rec.get('errors')} errors / "
+    d = rec.get("decoder") or {}
+    head = (f"{rec['status']:8s} {rec.get('case') or '?'}  {rec.get('gate_set') or '?'}  {d.get('name')} "
+            f"{d.get('version')}  seed {rec.get('seed')}  {rec.get('errors')} errors / "
             f"{rec.get('shots')} shots  by {rec.get('by')}  [{rec.get('id')}]")
     if rec["status"] != "accepted":
         return head + f"\n         why: {rec.get('reason') or '; '.join(rec.get('reasons') or [])}"
+    vs = rec.get("variant_status") or {}
+    if vs:
+        head += (f"\n         this variant{' (the reference)' if vs.get('reference') else ''}: {vs['status']}, "
+                 f"{vs['errors']} errors in {vs['shots']} shots, by {', '.join(vs.get('contributors') or [])}; "
+                 f"reproduce: {vs.get('zip')}")
     if st:
         head += (f"\n         the case: {st['status']}, {st['errors']} errors in {st['shots']} shots, per round "
                  f"{_sci(r.get('per_round'))} [{_sci(r.get('per_round_lo'))}, {_sci(r.get('per_round_hi'))}], "
@@ -288,17 +400,21 @@ def record_line(rec: dict) -> str:
 
 
 def do_one(cid: str | None = None, case: str | None = None, server: str | None = None, *,
-           log: Callable[[str], None] = print, cancel: threading.Event | None = None) -> dict:
+           log: Callable[[str], None] = print, cancel: threading.Event | None = None,
+           gate_set: str | None = None, decoder_args: list | None = None, description: str | None = None,
+           url: str | None = None) -> dict:
     """Claim, fetch, sample, submit: one shard.  The result file stays under tasks_dir()/results."""
     srv = _server(server)
-    c = claim(cid, case, srv)
-    log(f"claimed {c['case']} of {c['campaign']}: seed {c['seed']}, {c['shots']} shots (yours until "
-        f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(c['expires']))})")
+    c = claim(cid, case, srv, gate_set)
+    log(f"claimed {c['case']} ({c.get('gate_set') or 'ms'}) of {c['campaign']}: seed {c['seed']}, {c['shots']} "
+        f"shots (yours until {time.strftime('%Y-%m-%d %H:%M', time.localtime(c['expires']))})")
     kit_dir = fetch_kit(c, srv, log)
     code, point = c["case"].split("/", 1)
     out = tasks_dir() / "results" / c["campaign"] / f"{code}__{point}__{c['seed']}.json"
     t0 = time.time()
-    res = run_shard(kit_dir, c, out, cancel=cancel, log=log)
+    res = run_shard(kit_dir, c, out, cancel=cancel, log=log, decoder_args=decoder_args)
+    complete_result(res, c.get("gate_set"), description, url)
+    out.write_text(json.dumps(res, indent=1) + "\n", encoding="utf-8")
     log(f"sampled in {time.time() - t0:.0f} s: {res.get('errors')} errors in {res.get('shots')} shots; submitting")
     try:
         rec = submit(res, srv)
@@ -323,13 +439,13 @@ class TasksMixin:
         return {"campaign": st["campaign"], "title": (st.get("manifest") or {}).get("title"),
                 "signed_in_as": acct.get("name"), "cases": [_brief(c) for c in st["cases"]]}
 
-    def goal3_task_submit(self, actor, path: str) -> dict:
+    def goal3_task_submit(self, actor, path: str, description: str | None = None, url: str | None = None) -> dict:
         from .core import WorkspaceError
         p = (self.root / str(path or "")).resolve()
         if not p.is_relative_to(self.root.resolve()) or not p.is_file():
             raise WorkspaceError("bad_request", "path must name a result file inside this workspace", status=422)
         try:
-            rec = submit_file(p)
+            rec = submit_file(p, description=description, url=url)
         except TaskError as e:
             raise WorkspaceError(e.code, str(e), status=422) from None
         return {"record": rec, "line": record_line(rec)}
@@ -337,18 +453,29 @@ class TasksMixin:
     def _job_task(self, jid, params, actor, origin_prompt_id, cancel) -> dict:
         repeat = max(1, min(int(params.get("repeat") or 1), 20))
         records, lines = [], []
+        module = params.get("decoder_module")
+        if module and ".py:" in module and not Path(module.rpartition(":")[0]).is_absolute():
+            module = str(self.root / module)                  # a file of the workspace's, as the agent names it
+        try:
+            dargs = decoder_flags(params.get("decoder"), params.get("decoder_config"), module,
+                                  params.get("decoder_name"), params.get("decoder_version"))
+        except TaskError as e:
+            return {"_status": "failed", "summary": str(e), "records": [], "lines": [], "refusal": e.code}
         for i in range(repeat):
             if cancel.is_set():
                 break
             try:
                 out = do_one(params.get("campaign"), params.get("case"),
-                             log=lambda m, i=i: self._progress(jid, "task", f"[{i + 1}/{repeat}] {m}"), cancel=cancel)
+                             log=lambda m, i=i: self._progress(jid, "task", f"[{i + 1}/{repeat}] {m}"), cancel=cancel,
+                             gate_set=params.get("task_gate_set"), decoder_args=dargs,
+                             description=params.get("decoder_description"), url=params.get("decoder_url"))
             except TaskError as e:
                 status = "cancelled" if e.code == "cancelled" else "failed"
                 return {"_status": status, "summary": f"shard {i + 1} of {repeat}: {e}", "records": records,
                         "lines": lines, "refusal": e.code}
-            records.append({k: out["record"].get(k) for k in ("id", "case", "status", "reason", "seed", "shots",
-                                                              "errors", "by", "agreement", "case_status")})
+            records.append({k: out["record"].get(k) for k in ("id", "case", "status", "reason", "gate_set", "decoder",
+                                                              "variant", "seed", "shots", "errors", "by", "agreement",
+                                                              "variant_status", "case_status")})
             lines.append(record_line(out["record"]))
         ok = sum(1 for r in records if r["status"] == "accepted")
         return {"_status": "succeeded" if ok == len(records) else "failed",

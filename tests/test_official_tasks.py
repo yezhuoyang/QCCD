@@ -1,16 +1,21 @@
 """Goal 3 as shared tasks on the official service (docs/goal3-tasks.md, qccd/official/campaigns.py).
 
-A campaign of two small fake cases: claims hand out seeds, results are checked against the kit
-and the claim and kept either way, accepted results pool into rates with Wilson intervals, and a
-case is finished only with two contributors and its target -- or disputed when one disagrees.
+A campaign of two small fake cases, one with an ms and an rzz circuit, one from before gate sets:
+claims hand out seeds (one sequence per case), results are checked against the gate set's circuit,
+the claim and the declared decoder, and kept either way; accepted results pool PER VARIANT (gate
+set, decoder, version, config) into rates with Wilson intervals; a variant is finished only with
+two contributors and its target, or disputed when one disagrees.  A decoder the project does not
+ship carries its source, which is kept (never run) and packed into the variant's reproduction zip.
 Grants are signed with the site's own scheme (`sign_grant`), keys come from the real sign-in flow."""
 
 from __future__ import annotations
 
 import copy
 import hashlib
+import io
 import json
 import time
+import zipfile
 
 import pytest
 
@@ -23,28 +28,46 @@ from qccd.qec.decode import per_round, wilson  # noqa: E402
 from qccd.workspace.tasks import RELEASES_DIR  # noqa: E402
 
 SECRET = "t" * 40
-STIM_A, STIM_B = "a" * 64, "b" * 64
-KIT_BYTES = b"PK-not-really-a-zip: the server only hashes and serves it"
+STIM_A, STIM_A_RZZ, STIM_B = "a" * 64, "d" * 64, "b" * 64
 
 
-def case(code, point, stim, *, shard=100, max_shots=1000, errors=100, decoder="pymatching", rounds=3):
+def kit_bytes(tag: str) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("run.py", "print('the kit')\n")
+        z.writestr("circuit.stim", f"# {tag}\n")
+        z.writestr("requirements.txt", "stim==1.15.0\n")
+    return buf.getvalue()
+
+
+KITS = {"kits/surface3/grid4x4.zip": kit_bytes("a ms"), "kits/surface3/grid4x4-rzz.zip": kit_bytes("a rzz"),
+        "kits/bb72/ring6.zip": kit_bytes("b")}
+
+
+def kit(url):
+    return {"url": url, "sha256": hashlib.sha256(KITS[url]).hexdigest(), "bytes": len(KITS[url])}
+
+
+def case(code, point, *, shard=100, max_shots=1000, errors=100, decoder="pymatching", rounds=3):
     return {"id": f"{code}/{point}", "code": code, "family": "Grid", "point": point,
             "release": f"goal3_{code}_mem@1", "rounds": rounds, "ions": 17, "T_round_ms": 38.2,
             "rule_set": "grid-deck", "rules_failed": [],
             "decoder": {"name": decoder, "label": "test decoder", "config": {}},
-            "stim_sha256": stim,
-            "kit": {"url": f"kits/{code}/{point}.zip", "sha256": hashlib.sha256(KIT_BYTES).hexdigest(),
-                    "bytes": len(KIT_BYTES)},
             "target": {"errors": errors, "max_shots": max_shots, "shard_shots": shard, "min_contributors": 2}}
 
 
+A = {**case("surface3", "grid4x4"),
+     "gate_sets": {"ms": {"stim_sha256": STIM_A, "kit": kit("kits/surface3/grid4x4.zip")},
+                   "rzz": {"stim_sha256": STIM_A_RZZ, "kit": kit("kits/surface3/grid4x4-rzz.zip")}}}
+B = {**case("bb72", "ring6", shard=1000, max_shots=10000, decoder="bposd"),       # written before gate sets
+     "stim_sha256": STIM_B, "kit": kit("kits/bb72/ring6.zip"),
+     "gate_sets_refused": {"rzz": "the ring's junctions are compiled for MS only"}}
 MANIFEST = {"schema": "qccd.goal3_campaign.v1", "id": "goal3-test@1", "title": "Goal 3, a test run",
             "created": "2026-11-30", "source": {"repository": "https://example.org/qccd", "commit": "0" * 40},
             "model": {"noise": "qccd-noise@3", "physics": "qccd-physics@3", "speed_m_s": 4.0, "gate_set": "ms"},
-            "seed_base": 20261130,
-            "cases": [case("surface3", "grid4x4", STIM_A),
-                      case("bb72", "ring6", STIM_B, shard=1000, max_shots=10000, decoder="bposd")]}
+            "seed_base": 20261130, "cases": [A, B]}
 BASE = 20261130 * 1_000_000
+MY_DECODER = "import numpy as np\n\ndef make(dem):\n    return lambda det: np.zeros((len(det), 1), dtype=bool)\n"
 
 
 def grant(purpose="tasks", sub="7", name="Ada Lovelace"):
@@ -68,25 +91,41 @@ def client(svc):
     return TestClient(create_app(svc))
 
 
+def put_kits(tmp_path):
+    for url, data in KITS.items():
+        p = tmp_path / "kits" / "goal3-test@1" / url[len("kits/"):]
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+
+
 def key(svc, sub="7", name="Ada Lovelace") -> dict:
     """An account key, through the real sign-in flow (accounts.py): the Authorization header."""
-    from qccd.official.accounts import sign_grant as sg
     link = svc.start_link("QCCD workspace on test-box", "10.0.0.1")
     now = time.time()
-    svc.approve_link(link["code"], sg({"v": 1, "aud": "qccd-official", "sub": sub, "name": name, "purpose": "link",
-                                       "code": link["code"], "iat": now, "exp": now + 300, "jti": "y"},
-                                      SECRET.encode()))
+    svc.approve_link(link["code"], sign_grant({"v": 1, "aud": "qccd-official", "sub": sub, "name": name,
+                                               "purpose": "link", "code": link["code"], "iat": now, "exp": now + 300,
+                                               "jti": "y"}, SECRET.encode()))
     tok = svc.collect_link(link["code"], link["poll_secret"])["token"]
     return {"Authorization": f"Bearer {tok}"}
 
 
-def result(claim, *, errors=9, **over):
+def result(claim, *, errors=9, decoder=None, **over):
     r = {"schema": "qccd.goal3_result.v1", "campaign": claim["campaign"], "case": claim["case"],
          "stim_sha256": claim["stim_sha256"], "seed": claim["seed"], "shots": claim["shots"], "errors": errors,
-         "decoder": {"name": claim["decoder"]["name"], "config": {}},
+         "gate_set": claim["gate_set"],
+         "decoder": decoder or {"name": claim["decoder"]["name"], "version": "2.4.0", "config": {}},
          "versions": {"python": "3.14.0", "stim": "1.15.0"}, "seconds": 1.0, "platform": "test"}
     r.update(over)
     return r
+
+
+def custom(text=MY_DECODER, **over):
+    d = {"name": "zero-decoder", "version": "0.1", "config": {"threshold": 3},
+         "description": "Predicts no flip, ever: a test of the plumbing.", "url": "https://example.org/zero",
+         "source": {"kind": "file", "filename": "zero_decoder.py", "entry": "zero_decoder:make",
+                    "sha256": hashlib.sha256(text.encode()).hexdigest(), "text": text}}
+    d.update(over)
+    return d
 
 
 def claim(client, hdr, case=None, **body):
@@ -111,31 +150,41 @@ def test_a_campaign_is_checked_loaded_once_and_never_changed(svc, tmp_path):
     with pytest.raises(OfficialError) as e:
         svc.add_campaign(changed)
     assert e.value.code == "campaign_exists"
+    a = copy.deepcopy(A)
     bad = [({"schema": "x"}, "schema"),
            ({"seed_base": -1}, "seed_base"),
            ({"cases": []}, "cases"),
-           ({"cases": [{**MANIFEST["cases"][0], "rules_failed": ["R22"]}]}, "holds every rule"),
-           ({"cases": [{**MANIFEST["cases"][0], "id": "x/y"}]}, "<code>/<point>"),
-           ({"cases": [MANIFEST["cases"][0], MANIFEST["cases"][0]]}, "twice"),
-           ({"cases": [{**MANIFEST["cases"][0], "stim_sha256": "nothex"}]}, "stim_sha256"),
-           ({"cases": [{**MANIFEST["cases"][0], "kit": {**MANIFEST["cases"][0]["kit"], "url": "../../etc/x.zip"}}]},
-            "relative"),
-           ({"cases": [{**MANIFEST["cases"][0],
-                        "target": {**MANIFEST["cases"][0]["target"], "min_contributors": 1}}]}, "at least 2")]
+           ({"cases": [{**a, "rules_failed": ["R22"]}]}, "holds every rule"),
+           ({"cases": [{**a, "id": "x/y"}]}, "<code>/<point>"),
+           ({"cases": [a, a]}, "twice"),
+           ({"cases": [{**B, "stim_sha256": "nothex"}]}, "stim_sha256"),
+           ({"cases": [{**B, "kit": {**B["kit"], "url": "../../etc/x.zip"}}]}, "relative"),
+           ({"cases": [{**a, "target": {**a["target"], "min_contributors": 1}}]}, "at least 2"),
+           # gate sets: known ones, ms always, each with its circuit and kit, none both offered and refused
+           ({"cases": [{**a, "gate_sets": {**a["gate_sets"], "cz": a["gate_sets"]["ms"]}}]}, "the gate sets are"),
+           ({"cases": [{**a, "gate_sets": {"rzz": a["gate_sets"]["rzz"]}}]}, "must have ms"),
+           ({"cases": [{**a, "gate_sets": {**a["gate_sets"], "rzz": {"kit": a["gate_sets"]["rzz"]["kit"]}}}]},
+            "gate set rzz: stim_sha256"),
+           ({"cases": [{**a, "gate_sets": {**a["gate_sets"], "rzz": {**a["gate_sets"]["rzz"],
+                                                                    "kit": a["gate_sets"]["ms"]["kit"]}}}]},
+            "is also"),
+           ({"cases": [{**a, "gate_sets_refused": {"rzz": "no"}}]}, "both offered and refused"),
+           ({"cases": [{**a, "gate_sets_refused": {"rzz": ""}}]}, "gate_sets_refused"),
+           ({"cases": [{**a, "stim_sha256": STIM_B}]}, "must be gate_sets.ms's")]
     for patch, words in bad:
         with pytest.raises(OfficialError) as e:
             svc.add_campaign({**copy.deepcopy(MANIFEST), "id": "other@1", **patch})
         assert e.value.code == "bad_manifest" and words in str(e.value), (patch, str(e.value))
-    # the operator's command: the same refusal, and a new campaign loads
+    # the operator's command: the same refusal, and a new campaign loads, naming the kits it lacks
     from qccd.official.service import main
-    db = svc.db.url
     p = tmp_path / "m.json"
     p.write_text(json.dumps(changed))
-    args = ["--db", db, "--artifacts", str(tmp_path / "artifacts"), "--kits", str(tmp_path / "kits")]
+    args = ["--db", svc.db.url, "--artifacts", str(tmp_path / "artifacts"), "--kits", str(tmp_path / "kits")]
     assert main(["add-campaign", str(p), *args]) == 1
     p.write_text(json.dumps({**changed, "id": "goal3-test@2"}))
     assert main(["add-campaign", str(p), *args]) == 0
     assert {c["id"] for c in svc.campaigns()["campaigns"]} == {"goal3-test@1", "goal3-test@2"}
+    assert svc.missing_kits("goal3-test@2") == ["surface3/grid4x4 ms", "surface3/grid4x4 rzz", "bb72/ring6 ms"]
 
 
 # ---------------------------------------------------------------------- reading is open
@@ -145,11 +194,16 @@ def test_every_get_route_is_open(client):
     assert r[0]["id"] == "goal3-test@1" and r[0]["counts"] == {"finished": 0, "unfinished": 2, "disputed": 0}
     c = client.get("/v1/campaigns/goal3-test@1").json()
     assert c["manifest"] == MANIFEST and [x["status"] for x in c["cases"]] == ["unfinished", "unfinished"]
+    assert [x["gate_sets"] for x in c["cases"]] == [["ms", "rzz"], ["ms"]]
+    assert c["cases"][1]["gate_sets_refused"] == {"rzz": "the ring's junctions are compiled for MS only"}
     one = client.get("/v1/campaigns/goal3-test@1/cases/surface3/grid4x4").json()
     assert one["case"]["id"] == "surface3/grid4x4" and one["results"] == [] and one["shots"] == 0
+    assert one["variants"] == [] and one["reference_vid"] is None
+    assert one["reference"] == {"gate_set": "ms", "decoder": {"name": "pymatching", "config": {}, "version": "any"}}
     assert client.get("/v1/campaigns/goal3-test@1/cases/surface3/nope").status_code == 404
     assert client.get("/v1/campaigns/nope").status_code == 404
     assert client.get("/v1/campaigns/goal3-test@1/results").json()["total"] == 0
+    assert client.get("/v1/decoder-sources/" + "0" * 64).status_code == 404
 
 
 def test_writing_needs_a_key_an_operator_token_or_a_tasks_grant(svc, client):
@@ -158,7 +212,7 @@ def test_writing_needs_a_key_an_operator_token_or_a_tasks_grant(svc, client):
         r = client.post("/v1/campaigns/goal3-test@1/claim", json={"grant": grant(purpose)})
         assert r.status_code == 403 and r.json()["error"]["code"] == "bad_grant"
     c = claim(client, {}, grant=grant())                                   # the browser
-    assert c["by"] == "Ada Lovelace" and c["seed"] == BASE + 0
+    assert c["by"] == "Ada Lovelace" and c["seed"] == BASE + 0 and c["gate_set"] == "ms"
     rec = submit(client, {}, result(c), grant=grant())
     assert rec["status"] == "accepted" and rec["by"] == "Ada Lovelace"
     # the same person through a workspace key: the claim is theirs whichever door they use
@@ -176,21 +230,41 @@ def test_writing_needs_a_key_an_operator_token_or_a_tasks_grant(svc, client):
 
 # ---------------------------------------------------------------------- acceptance
 
-def test_a_result_is_accepted_only_against_its_kit_and_its_claim_and_every_one_is_kept(svc, client):
+def test_a_result_is_accepted_only_against_its_circuit_its_claim_and_its_declared_decoder(svc, client):
     ada, bob = key(svc), key(svc, sub="8", name="Bob Babbage")
     c = claim(client, ada, "surface3/grid4x4")
-    assert (c["seed"], c["shots"]) == (BASE + 0, 100) and c["expires"] - time.time() > 23.9 * 3600
-    assert c["kit"]["download"] == "/v1/campaigns/goal3-test@1/kits/surface3/grid4x4.zip"
+    assert (c["seed"], c["shots"], c["gate_set"]) == (BASE + 0, 100, "ms") and c["expires"] - time.time() > 23.9 * 3600
+    assert c["kit"]["download"] == "/v1/campaigns/goal3-test@1/kits/surface3/grid4x4.zip?gate_set=ms"
     assert c["command"] == f"python run.py --seed {BASE} --shots 100 --result result.json"
     wrong = [(result(c, stim_sha256="c" * 64), "another circuit"),
+             (result(c, stim_sha256=STIM_A_RZZ), "not the case's ms circuit"),
              (result(c, shots=99), "not the claim's"),
-             (result(c, decoder={"name": "bposd"}), "not the case's"),
              (result(c, errors=101), "between 0 and"),
              (result(c, seed=BASE + 999), "not claimed by you"),
-             (result(c, schema="qccd.goal3_result.v0"), "schema")]
+             (result(c, schema="qccd.goal3_result.v0"), "schema"),
+             (result(c, gate_set=None), "must name its gate_set"),
+             (result(c, gate_set="rzz", stim_sha256=STIM_A_RZZ), "claimed for the ms circuit, not rzz"),
+             (result(c, decoder={"name": "pymatching", "config": {}}), "version is missing"),
+             (result(c, decoder="pymatching"), "declares no decoder"),
+             (result(c, decoder={"name": "pymatching", "version": "2.4.0", "config": [1]}), "config must be"),
+             (result(c, decoder={**custom(), "source": None}), "must carry its source"),
+             (result(c, decoder={**custom(), "description": ""}), "needs a description"),
+             (result(c, decoder={**custom(), "url": "javascript:alert(1)"}), "needs a url"),
+             (result(c, decoder={**custom(), "source": {**custom()["source"], "sha256": "0" * 64}}),
+              "not the SHA-256 of its text"),
+             (result(c, decoder={**custom(), "source": {**custom()["source"], "filename": "run.py",
+                                                         "entry": "run:make"}}), "kit's own"),
+             (result(c, decoder={**custom(), "source": {**custom()["source"], "entry": "other:make"}}),
+              "entry must be zero_decoder:<factory>"),
+             (result(c, decoder=custom("x" * (C.MAX_SOURCE + 1))), "larger than 1 MB"),
+             (result(c, decoder={**custom(), "source": {"kind": "pip", "requirement": "--index-url http://evil x",
+                                                         "entry": "x:make"}}), "one pip requirement"),
+             (result(c, decoder={**custom(), "source": {"kind": "svn"}}), "pip or file"),
+             (result(c, decoder={"name": "pymatching", "version": "2.4.0", "config": {},
+                                 "source": custom()["source"]}), "takes no source")]
     for res, why in wrong:
         rec = submit(client, ada, res)
-        assert rec["status"] == "rejected" and why in rec["reason"], (why, rec)
+        assert rec["status"] == "rejected" and why in rec["reason"], (why, rec["reason"])
     # someone else cannot use Ada's seed
     rec = submit(client, bob, result(c))
     assert rec["status"] == "rejected" and "not claimed by you" in rec["reason"] and rec["by"] == "Bob Babbage"
@@ -198,29 +272,64 @@ def test_a_result_is_accepted_only_against_its_kit_and_its_claim_and_every_one_i
     assert submit(client, ada, result(c))["status"] == "accepted"
     rec = submit(client, ada, result(c))
     assert rec["status"] == "rejected" and "already used" in rec["reason"]
-    # the record: every result, in order, with why
+    # the record: every result, in order, with who, when, the gate set, the decoder and why
     one = client.get("/v1/campaigns/goal3-test@1/cases/surface3/grid4x4").json()
     st = [(r["status"], r["by"]) for r in one["results"]]
-    assert len(st) == 9 and st.count(("accepted", "Ada Lovelace")) == 1
+    assert len(st) == len(wrong) + 3 and st.count(("accepted", "Ada Lovelace")) == 1
     assert all(r["reasons"] for r in one["results"] if r["status"] == "rejected")
+    ok = next(r for r in one["results"] if r["status"] == "accepted")
+    assert ok["gate_set"] == "ms" and ok["decoder"] == {"name": "pymatching", "version": "2.4.0", "config": {}}
+    assert ok["at"] > 0 and ok["variant"] == one["reference_vid"]
+    big = next(r for r in one["results"] if "larger than 1 MB" in r["reason"] if r["reasons"])
+    assert "text" not in json.dumps(big["result"]["decoder"]["source"])       # a file's text is never in a record
     assert one["shots"] == 100 and one["errors"] == 9 and one["accepted"] == 1
-    # a result naming another campaign or a case it does not have is kept too, in the campaign's list
+    # a result naming a case the campaign does not have is kept too, in the campaign's list
     rec = submit(client, ada, result(c, case="surface3/elsewhere"))
     assert rec["status"] == "rejected" and "no case" in rec["reason"]
-    assert client.get("/v1/campaigns/goal3-test@1/results").json()["total"] == 10
+    assert client.get("/v1/campaigns/goal3-test@1/results").json()["total"] == len(wrong) + 4
 
 
-def test_pooled_rates_are_wilsons_and_finished_needs_two_people_and_the_target(svc, client):
+# ---------------------------------------------------------------------- gate sets
+
+def test_a_claim_names_its_gate_set_and_seeds_are_one_sequence_per_case(svc, client, tmp_path):
+    put_kits(tmp_path)
+    ada = key(svc)
+    m = claim(client, ada, "surface3/grid4x4")
+    z = claim(client, ada, "surface3/grid4x4", gate_set="rzz")
+    assert (m["seed"], z["seed"]) == (BASE, BASE + 1)                       # one sequence across gate sets
+    assert z["gate_set"] == "rzz" and z["stim_sha256"] == STIM_A_RZZ
+    assert z["kit"]["url"] == "kits/surface3/grid4x4-rzz.zip"
+    assert client.get(z["kit"]["download"]).content == KITS["kits/surface3/grid4x4-rzz.zip"]
+    assert client.get(m["kit"]["download"]).content == KITS["kits/surface3/grid4x4.zip"]
+    r = client.post("/v1/campaigns/goal3-test@1/claim", headers=ada, json={"case": "bb72/ring6", "gate_set": "rzz"})
+    assert r.status_code == 409 and "compiled for MS only" in r.json()["error"]["message"]
+    r = client.post("/v1/campaigns/goal3-test@1/claim", headers=ada, json={"gate_set": "cz"})
+    assert r.status_code == 400
+    # the rzz result: its own circuit, its own claim
+    rec = submit(client, ada, result(z, stim_sha256=STIM_A))
+    assert rec["status"] == "rejected" and "not the case's rzz circuit" in rec["reason"]
+    rec = submit(client, ada, result(z))
+    assert rec["status"] == "accepted" and rec["gate_set"] == "rzz"
+    # without a case, an rzz claim goes only to a case that has an rzz circuit
+    bob = key(svc, sub="8", name="Bob Babbage")
+    assert claim(client, bob, gate_set="rzz")["case"] == "surface3/grid4x4"
+
+
+def test_pooling_is_per_variant_and_the_reference_is_ms_with_the_cases_decoder(svc, client):
     ada, bob = key(svc), key(svc, sub="8", name="Bob Babbage")
     url = "/v1/campaigns/goal3-test@1/cases/surface3/grid4x4"
-    errs = [30, 28, 35, 31]                       # target 100 errors: Ada alone reaches 124
-    for e in errs:
+    for e in [30, 28, 35, 31]:                           # target 100 errors: Ada alone reaches 124
         submit(client, ada, result(claim(client, ada, "surface3/grid4x4"), errors=e))
     one = client.get(url).json()
     assert one["errors"] == 124 and one["shots"] == 400 and one["progress"]["target_reached"]
     assert one["status"] == "unfinished" and one["contributors"] == ["Ada Lovelace"]   # one person is not enough
+    # Bob decodes with BP-OSD: another variant, which does not finish Ada's
+    other = {"name": "bposd", "version": "2.4.1", "config": {"osd_order": 7}}
+    rec = submit(client, bob, result(claim(client, bob, "surface3/grid4x4"), errors=29, decoder=other))
+    assert rec["status"] == "accepted" and rec["variant_status"]["reference"] is False
+    assert rec["case_status"]["status"] == "unfinished"
     rec = submit(client, bob, result(claim(client, bob, "surface3/grid4x4"), errors=29))
-    assert rec["case_status"]["status"] == "finished"
+    assert rec["case_status"]["status"] == "finished" and rec["variant_status"]["reference"] is True
     one = client.get(url).json()
     E, S = 153, 500
     lo, hi = wilson(E, S)
@@ -231,15 +340,25 @@ def test_pooled_rates_are_wilsons_and_finished_needs_two_people_and_the_target(s
     assert (one["rate"]["per_round_lo"], one["rate"]["per_round_hi"]) == pytest.approx((per_round(lo, 3),
                                                                                        per_round(hi, 3)))
     assert one["contributors"] == ["Ada Lovelace", "Bob Babbage"]
-    assert {r["agreement"] for r in one["results"]} == {"agrees"}
-    # a finished case takes no more claims
-    r = client.post("/v1/campaigns/goal3-test@1/claim", headers=bob, json={"case": "surface3/grid4x4"})
-    assert r.status_code == 409 and r.json()["error"]["code"] == "case_finished"
+    ref, bp = one["variants"]
+    assert ref["vid"] == one["reference_vid"] and ref["reference"] and ref["status"] == "finished"
+    assert ref["vid"] == C.variant_id(C.variant_key("ms", "pymatching", "2.4.0", {}))
+    assert bp == {**bp, "gate_set": "ms", "decoder": other, "reference": False, "status": "unfinished",
+                  "shots": 100, "errors": 29, "contributors": ["Bob Babbage"],
+                  "zip": f"/v1/campaigns/goal3-test@1/cases/surface3/grid4x4/variants/{bp['vid']}.zip"}
+    assert {r["agreement"] for r in one["results"]} == {"agrees", "untested"}
+    # another pymatching version is a variant of its own, and still the reference: the case shows the bigger
+    rec = submit(client, bob, result(claim(client, bob, "surface3/grid4x4"), errors=3,
+                                     decoder={"name": "pymatching", "version": "2.5.0", "config": {}}))
+    assert rec["variant_status"]["reference"] is True and rec["case_status"]["shots"] == 500
+    # a finished case still takes claims by name (for another decoder); the next task goes elsewhere
+    assert claim(client, bob, "surface3/grid4x4")["case"] == "surface3/grid4x4"
+    assert claim(client, ada)["case"] == "bb72/ring6"
     camp = client.get("/v1/campaigns").json()["campaigns"][0]
     assert camp["counts"] == {"finished": 1, "unfinished": 1, "disputed": 0}
 
 
-def test_a_result_that_disagrees_makes_the_case_disputed_and_nothing_is_deleted(svc, client):
+def test_a_result_that_disagrees_makes_its_variant_disputed_and_nothing_is_deleted(svc, client):
     ada, bob = key(svc), key(svc, sub="8", name="Bob Babbage")
     a = submit(client, ada, result(claim(client, ada, "bb72/ring6"), errors=100))      # 100 errors in 1000
     assert a["status"] == "accepted" and a["agreement"] == "untested"                 # nothing to compare with
@@ -249,11 +368,70 @@ def test_a_result_that_disagrees_makes_the_case_disputed_and_nothing_is_deleted(
     assert one["status"] == "disputed" and set(one["disagreeing"]) == {a["id"], b["id"]}
     assert len(one["results"]) == 2 and one["errors"] == 100
     assert client.get("/v1/campaigns").json()["campaigns"][0]["counts"]["disputed"] == 1
+    # a result in another variant is judged only against its own variant
+    c = submit(client, bob, result(claim(client, bob, "bb72/ring6"), errors=0,
+                                   decoder={"name": "beam", "version": "1", "config": {"beam_width": 8}}))
+    assert c["status"] == "accepted" and c["agreement"] == "untested"
+
+
+# ---------------------------------------------------------------------- any decoder, reproducible by anyone
+
+def test_a_custom_decoders_source_is_kept_once_and_packed_into_its_variants_zip(svc, client, tmp_path):
+    put_kits(tmp_path)
+    ada, bob = key(svc), key(svc, sub="8", name="Bob Babbage")
+    c1 = claim(client, ada, "surface3/grid4x4", gate_set="rzz")
+    r1 = submit(client, ada, result(c1, errors=4, decoder=custom()))
+    assert r1["status"] == "accepted"
+    src = r1["decoder"]["source"]
+    sha = hashlib.sha256(MY_DECODER.encode()).hexdigest()
+    assert src == {"kind": "file", "filename": "zero_decoder.py", "entry": "zero_decoder:make", "sha256": sha,
+                   "url": f"/v1/decoder-sources/{sha}"}
+    assert r1["decoder"]["description"].startswith("Predicts no flip") and r1["decoder"]["url"].startswith("https://")
+    got = client.get(src["url"]).json()
+    assert got["text"] == MY_DECODER and got["first_by"] == "Ada Lovelace" and "never run" in got["note"]
+    # the same file again (Bob's): one row, one variant
+    r2 = submit(client, bob, result(claim(client, bob, "surface3/grid4x4", gate_set="rzz"), errors=5,
+                                    decoder=custom()))
+    assert r2["variant"] == r1["variant"] and r2["variant_status"]["contributors"] == ["Ada Lovelace", "Bob Babbage"]
+    assert svc.db.one("SELECT COUNT(*) AS n FROM decoder_sources")["n"] == 1
+    # another program under the same name and version is another variant
+    r3 = submit(client, bob, result(claim(client, bob, "surface3/grid4x4", gate_set="rzz"), errors=5,
+                                    decoder=custom(MY_DECODER + "# v2\n")))
+    assert r3["status"] == "accepted" and r3["variant"] != r1["variant"]
+    assert r1["variant"] == C.variant_id(C.variant_key("rzz", "zero-decoder", "0.1", {"threshold": 3}, sha))
+    # the zip: the rzz kit, the decoder file, and REPRODUCE.md saying whose code it is and how to rerun each seed
+    r = client.get(r1["variant_status"]["zip"])
+    assert r.status_code == 200
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    assert sorted(z.namelist()) == ["REPRODUCE.md", "circuit.stim", "requirements.txt", "run.py", "zero_decoder.py"]
+    assert z.read("circuit.stim") == b"# a rzz\n" and z.read("zero_decoder.py").decode() == MY_DECODER
+    md = z.read("REPRODUCE.md").decode()
+    assert md.splitlines()[0].startswith("**A custom decoder is code written by Ada Lovelace, Bob Babbage: read it "
+                                         "before running it.**")
+    for c, who in ((c1, "Ada Lovelace"), (None, "Bob Babbage")):
+        assert who in md
+    assert (f"`python run.py --seed {c1['seed']} --shots 100 --decoder-module zero_decoder.py:make --decoder-name "
+            "zero-decoder --decoder-version '0.1' --decoder-config '{\"threshold\":3}' --result "
+            f"result-{c1['seed']}.json`") in md
+    assert client.get(r1["variant_status"]["zip"]).content == r.content                     # kept, not rebuilt
+    # a pip decoder: a requirements line, no file
+    pip = {**custom(), "name": "pipdec", "source": {"kind": "pip", "requirement": "somedecoder==1.2.3",
+                                                    "entry": "somedecoder.qccd:make"}}
+    r4 = submit(client, ada, result(claim(client, ada, "surface3/grid4x4"), errors=1, decoder=pip))
+    assert r4["status"] == "accepted" and r4["decoder"]["source"]["requirement"] == "somedecoder==1.2.3"
+    z = zipfile.ZipFile(io.BytesIO(client.get(r4["variant_status"]["zip"]).content))
+    assert z.read("decoder-requirements.txt") == b"somedecoder==1.2.3\n" and "zero_decoder.py" not in z.namelist()
+    assert "--decoder-module somedecoder.qccd:make" in z.read("REPRODUCE.md").decode()
+    # a shipped decoder's zip says nothing in it was written by a participant
+    r5 = submit(client, ada, result(claim(client, ada, "surface3/grid4x4"), errors=1))
+    md = zipfile.ZipFile(io.BytesIO(client.get(r5["variant_status"]["zip"]).content)).read("REPRODUCE.md").decode()
+    assert md.startswith("The decoder is pymatching 2.4.0, which run.py ships")
+    assert client.get("/v1/campaigns/goal3-test@1/cases/surface3/grid4x4/variants/000000000000.zip").status_code == 404
 
 
 # ---------------------------------------------------------------------- claims
 
-def test_seeds_are_the_cases_nth_shard_and_the_next_task_spreads_the_work(svc, client, monkeypatch):
+def test_the_next_task_spreads_the_work_and_limits_hold(svc, client, monkeypatch):
     ada, bob = key(svc), key(svc, sub="8", name="Bob Babbage")
     first = claim(client, ada)                    # both cases are empty: the first in the manifest
     assert first["case"] == "surface3/grid4x4" and first["seed"] == BASE + 0
@@ -279,7 +457,9 @@ def test_the_kit_is_served_only_when_it_is_the_manifests(svc, client, tmp_path):
     p.parent.mkdir(parents=True)
     p.write_bytes(b"something else")
     assert client.get(url).status_code == 409
-    p.write_bytes(KIT_BYTES)
+    p.write_bytes(KITS["kits/surface3/grid4x4.zip"])
     r = client.get(url)
-    assert r.status_code == 200 and r.content == KIT_BYTES
+    assert r.status_code == 200 and r.content == KITS["kits/surface3/grid4x4.zip"]
+    assert client.get(url + "?gate_set=rzz").json()["error"]["code"] == "no_kit"
+    assert client.get("/v1/campaigns/goal3-test@1/kits/bb72/ring6.zip?gate_set=rzz").status_code == 404
     assert client.get("/v1/campaigns/goal3-test@1/kits/surface3/other.zip").status_code == 404

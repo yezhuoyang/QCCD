@@ -1,24 +1,40 @@
 """Goal 3 as shared tasks: campaigns, claims, results and their pooling (docs/goal3-tasks.md).
 
 A CAMPAIGN is one fixed set of cases the operator compiled (`add-campaign <manifest.json>`); its
-manifest never changes once loaded.  A person signed in on qccd.academy CLAIMS a shard of a case
-(one seed, reserved for them for 24 hours), samples it with the case's kit on their own computer
-and uploads the RESULT.  The server checks the result against the kit and the claim, keeps it
-whether it is accepted or not (the record), and pools a case's accepted results:
+manifest never changes once loaded.  Each case has one fixed stim circuit and one kit PER GATE
+SET (`gate_sets: {"ms": {stim_sha256, kit}, "rzz": {...}}`; a manifest written before gate sets
+has only the case's own `stim_sha256` and `kit`, which are its ms circuit).  A person signed in
+on qccd.academy CLAIMS a shard of a case in a gate set (one seed, reserved for them for 24
+hours), samples it with that gate set's kit on their own computer, decodes it with ANY decoder
+they declare, and uploads the RESULT.  The server checks the result against the kit and the
+claim and keeps it whether it is accepted or not (the record).
+
+A VARIANT is (gate set, decoder name, decoder version, canonical JSON of the decoder's config),
+and for a decoder the project does not ship also the SHA-256 of its source: two different
+programs declared under one name and version are two variants, so a variant's reproduction zip
+holds exactly one decoder.  Everything is pooled per variant:
 
     rate        errors / shots, with Wilson's 95% interval (qccd.qec.decode.wilson)
     per round   1 - (1 - rate)^(1/rounds) (qccd.qec.decode.per_round), the interval likewise
     agreement   a result DISAGREES when its own 95% interval does not overlap the interval of
-                every other accepted result pooled -- tested once those others hold at least
-                50 errors or a tenth of the case's max_shots
+                every other accepted result of its variant pooled -- tested once those others
+                hold at least 50 errors or a tenth of the case's max_shots
     status      finished   the target is reached (errors or max_shots), at least
                            min_contributors different people contributed, and none disagrees
                 disputed   some result disagrees (the operator looks; nothing is deleted)
                 unfinished otherwise
 
-Seeds are `seed_base * 1000000 + n` for the case's n-th shard: a claim takes the next n of its
-case and an n is never issued twice, so a seed is never reused within a case (an expired
-claim's seed is simply never issued again).
+The case's REFERENCE variant -- its point on Goal 3 -- is ms with the manifest's decoder: the same
+name and canonical config, ANY version (a kit pins its decoder's version, but a participant's
+install may differ).  Every variant matching that is marked `reference`; the case's top-level
+status and rate are those of the reference variant with the most accepted shots.
+
+A decoder the project does not ship (pymatching, bposd, beam) is uploaded with its source -- a
+pip requirement or one Python file -- which the server keeps, deduplicated by SHA-256, and NEVER
+runs: it only packs it into the variant's reproduction zip for others to read and run.
+
+Seeds are `seed_base * 1000000 + n` for the case's n-th shard, one sequence per case across
+gate sets: no two shards of a case, in any variant, share a seed.
 
 Who may write: an account key (`Authorization: Bearer`, from signing a workspace in), a browser
 grant of purpose "tasks" in the body, or an operator's upload token (credited to its own name).
@@ -28,31 +44,50 @@ Reading is open.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import re
 import secrets
 import time
+import zipfile
 from pathlib import Path
 
+from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET
+from ..ir.gate_sets import GATE_SETS
+
 __all__ = ["CampaignsMixin", "check_manifest", "ManifestError", "CAMPAIGN_SCHEMA", "RESULT_SCHEMA",
-           "CLAIM_TTL_S", "MAX_OPEN_CLAIMS", "CLAIMS_PER_DAY", "RESULTS_PER_DAY"]
+           "CLAIM_TTL_S", "MAX_OPEN_CLAIMS", "CLAIMS_PER_DAY", "RESULTS_PER_DAY", "SHIPPED_DECODERS",
+           "case_gate_sets", "variant_key", "variant_id", "MAX_RESULT_BODY"]
 
 CAMPAIGN_SCHEMA = "qccd.goal3_campaign.v1"
 RESULT_SCHEMA = "qccd.goal3_result.v1"
+#: the decoders run.py ships: a result naming one needs no source
+SHIPPED_DECODERS = ("pymatching", "bposd", "beam")
 #: a claim reserves its seed for its person for this long
 CLAIM_TTL_S = 24 * 3600
 #: per person: open (unexpired, unused) claims at once, claims and results in the last 24 hours
 MAX_OPEN_CLAIMS = int(os.environ.get("QCCD_TASK_MAX_OPEN_CLAIMS", "20"))
 CLAIMS_PER_DAY = int(os.environ.get("QCCD_TASK_CLAIMS_PER_DAY", "200"))
 RESULTS_PER_DAY = int(os.environ.get("QCCD_TASK_RESULTS_PER_DAY", "200"))
-#: when the rest of a case's results are enough to judge one result against
+#: when the rest of a variant's results are enough to judge one result against
 AGREE_MIN_ERRORS = 50
 AGREE_MIN_SHOTS_FRACTION = 10
 SEED_STRIDE = 1_000_000
+#: a custom decoder's file, and the upload that carries it (JSON escaping can double a text)
+MAX_SOURCE = 1_000_000
+MAX_RESULT_BODY = 3 * MAX_SOURCE
+#: names a decoder file may not take: the kit's own scripts
+RESERVED_FILES = ("run.py", "regenerate.py")
 
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.@+-]{0,63}")
 _HEX64 = re.compile(r"[0-9a-f]{64}")
+_PYFILE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}\.py")
+_ENTRY = re.compile(r"[A-Za-z_][A-Za-z0-9_.]{0,127}:[A-Za-z_][A-Za-z0-9_]{0,63}")
+#: one requirement: a name, extras, version clauses -- no option (`--index-url`), no URL, one line
+_REQUIREMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}(\[[A-Za-z0-9._,-]{1,100}\])?"
+                          r"( ?(==|>=|<=|~=|!=|>|<|===) ?[A-Za-z0-9.*+!_-]{1,40})?"
+                          r"(, ?(==|>=|<=|~=|!=|>|<) ?[A-Za-z0-9.*+!_-]{1,40}){0,3}")
 
 
 class ManifestError(ValueError):
@@ -79,6 +114,43 @@ def _is_num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+def _text(v, n: int) -> bool:
+    return isinstance(v, str) and 0 < len(v.strip()) and len(v) <= n
+
+
+def case_gate_sets(spec: dict) -> dict:
+    """A case's circuit and kit per gate set; a manifest from before gate sets has the ms one only."""
+    gs = spec.get("gate_sets")
+    if isinstance(gs, dict) and gs:
+        return gs
+    return {DEFAULT_GATE_SET: {"stim_sha256": spec["stim_sha256"], "kit": spec["kit"]}}
+
+
+def variant_key(gate_set: str, name: str, version: str, config: dict, source_sha256: str | None = None) -> list:
+    """(gate set, decoder name, version, canonical config) -- and, for a decoder the project does
+    not ship, its source's SHA-256."""
+    key = [gate_set, name, version, _canon(config or {})]
+    if name not in SHIPPED_DECODERS:
+        key.append(source_sha256 or "")
+    return key
+
+
+def variant_id(key: list) -> str:
+    """The variant's short stable id: the first 12 hex digits of the SHA-256 of its canonical key."""
+    return _sha(key)[:12]
+
+
+def _check_kit(kit, where: str, need) -> None:
+    need(isinstance(kit, dict), f"{where}: kit must be {{url, sha256, bytes}}")
+    url = kit.get("url")
+    need(isinstance(url, str) and url and not url.startswith("/") and "://" not in url and "\\" not in url
+         and ".." not in url.split("/") and url.endswith(".zip"),
+         f"{where}: kit.url must be a relative path to a .zip (relative to /board/goal3/)")
+    need(isinstance(kit.get("sha256"), str) and _HEX64.fullmatch(kit["sha256"]),
+         f"{where}: kit.sha256 must be 64 lowercase hex digits")
+    need(_is_int(kit.get("bytes")) and kit["bytes"] >= 0, f"{where}: kit.bytes must be a byte count")
+
+
 def check_manifest(m) -> dict:
     """A campaign manifest (`qccd.goal3_campaign.v1`) as the contract states it, or ManifestError
     naming the first thing wrong."""
@@ -98,7 +170,7 @@ def check_manifest(m) -> dict:
          "seed_base must be a positive integer small enough that seed_base * 1000000 + n fits 63 bits")
     cases = m.get("cases")
     need(isinstance(cases, list) and cases, "cases must be a non-empty list")
-    seen = set()
+    seen, kit_urls = set(), {}
     for i, c in enumerate(cases):
         where = f"cases[{i}]"
         need(isinstance(c, dict), f"{where} must be an object")
@@ -120,16 +192,34 @@ def check_manifest(m) -> dict:
         d = c.get("decoder")
         need(isinstance(d, dict) and isinstance(d.get("name"), str) and d["name"]
              and isinstance(d.get("config", {}), dict), f"{where}: decoder must be {{name, label, config}}")
-        need(isinstance(c.get("stim_sha256"), str) and _HEX64.fullmatch(c["stim_sha256"]),
-             f"{where}: stim_sha256 must be 64 lowercase hex digits")
-        kit = c.get("kit")
-        need(isinstance(kit, dict), f"{where}: kit must be {{url, sha256, bytes}}")
-        url = kit.get("url")
-        need(isinstance(url, str) and url and not url.startswith("/") and "://" not in url and "\\" not in url
-             and ".." not in url.split("/"), f"{where}: kit.url must be a relative path (to /board/goal3/)")
-        need(isinstance(kit.get("sha256"), str) and _HEX64.fullmatch(kit["sha256"]),
-             f"{where}: kit.sha256 must be 64 lowercase hex digits")
-        need(_is_int(kit.get("bytes")) and kit["bytes"] >= 0, f"{where}: kit.bytes must be a byte count")
+        gsets = c.get("gate_sets")
+        if gsets is None:
+            need(isinstance(c.get("stim_sha256"), str) and _HEX64.fullmatch(c["stim_sha256"]),
+                 f"{where}: stim_sha256 must be 64 lowercase hex digits (or give gate_sets)")
+            _check_kit(c.get("kit"), where, need)
+        else:
+            need(isinstance(gsets, dict) and gsets, f"{where}: gate_sets must be {{ms: {{stim_sha256, kit}}, ...}}")
+            unknown = sorted(set(gsets) - set(GATE_SETS))
+            need(not unknown, f"{where}: gate_sets names {unknown}; the gate sets are {list(GATE_SETS)}")
+            need(DEFAULT_GATE_SET in gsets, f"{where}: gate_sets must have {DEFAULT_GATE_SET}, the reference "
+                                            "variant's gate set (the case's point on Goal 3)")
+            for gs, v in gsets.items():
+                w = f"{where}, gate set {gs}"
+                need(isinstance(v, dict) and isinstance(v.get("stim_sha256"), str)
+                     and _HEX64.fullmatch(v["stim_sha256"]), f"{w}: stim_sha256 must be 64 lowercase hex digits")
+                _check_kit(v.get("kit"), w, need)
+            ms = gsets[DEFAULT_GATE_SET]
+            need(c.get("stim_sha256") in (None, ms["stim_sha256"]) and c.get("kit") in (None, ms["kit"]),
+                 f"{where}: its own stim_sha256 and kit, when given, must be gate_sets.{DEFAULT_GATE_SET}'s")
+        refused = c.get("gate_sets_refused", {})
+        need(isinstance(refused, dict) and all(k in GATE_SETS and _text(v, 2000) for k, v in refused.items()),
+             f"{where}: gate_sets_refused must map a gate set to why the family cannot compile to it")
+        both = sorted(set(refused) & set(case_gate_sets(c)))
+        need(not both, f"{where}: {both} is both offered and refused")
+        for gs, v in case_gate_sets(c).items():
+            u = v["kit"]["url"]
+            need(u not in kit_urls, f"{where}, gate set {gs}: kit.url {u} is also {kit_urls.get(u)}'s")
+            kit_urls[u] = f"{c['id']} {gs}"
         t = c.get("target")
         need(isinstance(t, dict), f"{where}: target must be {{errors, max_shots, shard_shots, min_contributors}}")
         for k in ("errors", "max_shots", "shard_shots"):
@@ -151,9 +241,9 @@ def _interval(errors: int, shots: int, rounds: int) -> dict:
 
 
 def pool(case: dict, results: list) -> dict:
-    """A case's status from its ACCEPTED results (each {id, person, by, shots, errors}): the pooled
-    rates with their intervals, the contributors, each result's agreement with the rest, and
-    finished / disputed / unfinished."""
+    """A variant's status from its ACCEPTED results (each {id, person, by, shots, errors}): the
+    pooled rates with their intervals, the contributors, each result's agreement with the rest,
+    and finished / disputed / unfinished."""
     from ..qec.decode import wilson
     t, rounds = case["target"], int(case["rounds"])
     shots = sum(r["shots"] for r in results)
@@ -186,9 +276,88 @@ def pool(case: dict, results: list) -> dict:
                          "contributors": len(people), "target_reached": reached}}
 
 
+def _source_summary(src: dict | None) -> dict | None:
+    """What a record says of a decoder's source: never its text, and where to fetch it."""
+    if not isinstance(src, dict):
+        return None
+    out = {k: src.get(k) for k in ("kind", "filename", "requirement", "entry", "sha256") if src.get(k) is not None}
+    for k, v in list(out.items()):
+        out[k] = str(v)[:200]
+    if src.get("stored") and out.get("sha256"):
+        out["url"] = f"/v1/decoder-sources/{out['sha256']}"
+    return out
+
+
+def _check_decoder(dec, reasons: list) -> dict | None:
+    """The declared decoder of a result, checked: {name, version, config, description, url, source}
+    with the source's text and SHA-256 when it carries one; None (and why, in `reasons`) if not."""
+    if not isinstance(dec, dict):
+        reasons.append("it declares no decoder: {name, version, config} (and description, url and source "
+                       "for a decoder the project does not ship)")
+        return None
+    bad = len(reasons)
+    name, version, config = dec.get("name"), dec.get("version"), dec.get("config", {})
+    if not _text(name, 80) or not _NAME.fullmatch(name):
+        reasons.append("its decoder's name must be a short name (letters, digits, _ . @ + -)")
+    if not _text(version, 80):
+        reasons.append("its decoder's version is missing (the version of the decoder package or program)")
+    if not isinstance(config, dict) or len(_canon(config)) > 4096:
+        reasons.append("its decoder's config must be a JSON object (its settings) of at most 4 KB")
+    out = {"name": name, "version": version, "config": config if isinstance(config, dict) else {}}
+    src = dec.get("source")
+    if isinstance(name, str) and name in SHIPPED_DECODERS:
+        if src is not None:
+            reasons.append(f"{name} is a decoder run.py ships and takes no source: a decoder of your own needs a "
+                           "name of its own")
+        return out if len(reasons) == bad else None
+    # a decoder the project does not ship: what it is, where it comes from, and its code
+    if not _text(dec.get("description"), 1000):
+        reasons.append("a decoder the project does not ship needs a description (what it is, in a sentence or two)")
+    url = dec.get("url")
+    if not (isinstance(url, str) and re.fullmatch(r"https?://[^\s<>\"]{1,490}", url)):
+        reasons.append("a decoder the project does not ship needs a url (its code or paper, http(s)://...)")
+    out.update(description=dec.get("description"), url=url)
+    if not isinstance(src, dict):
+        reasons.append("a decoder the project does not ship must carry its source: {kind: pip, requirement, entry} "
+                       "or {kind: file, filename, entry, sha256, text}")
+        return None
+    kind = src.get("kind")
+    if kind == "pip":
+        req, entry = src.get("requirement"), src.get("entry")
+        if not (isinstance(req, str) and _REQUIREMENT.fullmatch(req)):
+            reasons.append("its source's requirement must be one pip requirement (a name, extras, versions; no "
+                           "option, URL or second line), e.g. somedecoder==1.2.3")
+        if not (isinstance(entry, str) and _ENTRY.fullmatch(entry)):
+            reasons.append("its source's entry must be module:factory, e.g. somedecoder.qccd:make")
+        if len(reasons) == bad:
+            s = {"kind": "pip", "requirement": req, "entry": entry}
+            out["source"] = {**s, "sha256": _sha(s)}
+    elif kind == "file":
+        fn, entry, sha, text = src.get("filename"), src.get("entry"), src.get("sha256"), src.get("text")
+        if not (isinstance(fn, str) and _PYFILE.fullmatch(fn)) or fn in RESERVED_FILES:
+            reasons.append("its source's filename must be one Python file name (my_decoder.py), not one of the "
+                           f"kit's own {list(RESERVED_FILES)}")
+        elif not (isinstance(entry, str) and entry == f"{fn[:-3]}:{entry.partition(':')[2]}"
+                  and _ENTRY.fullmatch(entry)):
+            reasons.append(f"its source's entry must be {fn[:-3]}:<factory>, a factory in that file")
+        if not isinstance(text, str) or not text:
+            reasons.append("its source's text (the file) is missing")
+        else:
+            raw = text.encode("utf-8")
+            if len(raw) > MAX_SOURCE:
+                reasons.append("its source's file is larger than 1 MB")
+            elif sha != hashlib.sha256(raw).hexdigest():
+                reasons.append("its source's sha256 is not the SHA-256 of its text (UTF-8)")
+        if len(reasons) == bad:
+            out["source"] = {"kind": "file", "filename": fn, "entry": entry, "sha256": sha, "text": text}
+    else:
+        reasons.append("its source's kind must be pip or file")
+    return out if len(reasons) == bad else None
+
+
 class CampaignsMixin:
     """`OfficialService` methods for Goal 3's campaigns (tables `campaigns`, `campaign_cases`,
-    `task_claims`, `task_results` in db.py)."""
+    `task_claims`, `task_results`, `decoder_sources` in db.py)."""
 
     kits_dir: Path
 
@@ -217,6 +386,12 @@ class CampaignsMixin:
                            "VALUES(?,?,?,?,?,0)", (m["id"], c["id"], i, _canon(c), _sha(c)))
         return {"campaign": m["id"], "cases": len(m["cases"]), "added": True, "manifest_sha256": digest}
 
+    def missing_kits(self, cid: str) -> list:
+        """`<case> <gate set>` of every kit the kits directory does not hold yet."""
+        camp = self._campaign(cid)
+        return [f"{c['id']} {gs}" for c in camp["manifest"]["cases"] for gs, v in case_gate_sets(c).items()
+                if not self._kit_file(camp["id"], v["kit"]).is_file()]
+
     # ------------------------------------------------------------------ reading (open)
 
     def _campaign(self, cid: str) -> dict:
@@ -234,25 +409,72 @@ class CampaignsMixin:
         return {**row, "spec": json.loads(row["spec"])}
 
     def _accepted(self, cid: str, case_id: str | None = None) -> dict:
+        """case -> its accepted results, oldest first, each with its variant."""
         where, args = "campaign=? AND status='accepted'", [cid]
         if case_id is not None:
             where += " AND case_id=?"
             args.append(case_id)
         out: dict = {}
-        for r in self.db.all(f"SELECT id, case_id, person, person_name, shots, errors FROM task_results "
-                             f"WHERE {where} ORDER BY created_at, id", args):
-            out.setdefault(r["case_id"], []).append({"id": r["id"], "person": r["person"], "by": r["person_name"],
-                                                     "shots": int(r["shots"]), "errors": int(r["errors"])})
+        for r in self.db.all(f"SELECT id, case_id, person, person_name, shots, errors, seed, gate_set, variant, "
+                             f"decoder_name, decoder_version, decoder_config, source_sha256, result, created_at "
+                             f"FROM task_results WHERE {where} ORDER BY created_at, id", args):
+            dec = (json.loads(r["result"]).get("decoder") or {})
+            out.setdefault(r["case_id"], []).append({
+                "id": r["id"], "person": r["person"], "by": r["person_name"], "shots": int(r["shots"]),
+                "errors": int(r["errors"]), "seed": r["seed"], "gate_set": r["gate_set"], "vid": r["variant"],
+                "created_at": r["created_at"],
+                "decoder": {"name": r["decoder_name"], "version": r["decoder_version"],
+                            "config": json.loads(r["decoder_config"] or "{}"),
+                            "description": dec.get("description"), "url": dec.get("url"),
+                            "source": dec.get("source")},
+                "source_sha256": r["source_sha256"]})
         return out
+
+    def _is_reference(self, spec: dict, gate_set: str, decoder: dict) -> bool:
+        d = spec["decoder"]
+        return (gate_set == DEFAULT_GATE_SET and decoder["name"] == d["name"]
+                and _canon(decoder.get("config") or {}) == _canon(d.get("config") or {}))
+
+    def _variants(self, cid: str, spec: dict, results: list) -> list:
+        """Every variant of a case with results: its key, whether it is the reference, its pooled status
+        and its reproduction zip.  The reference variants first, then by shots."""
+        by: dict = {}
+        for r in results:
+            by.setdefault(r["vid"], []).append(r)
+        out = []
+        for vid, rs in by.items():
+            first = rs[0]
+            dec = dict(first["decoder"])
+            dec["source"] = _source_summary(dec.get("source"))
+            if dec["name"] in SHIPPED_DECODERS:
+                dec = {k: dec[k] for k in ("name", "version", "config")}
+            st = pool(spec, rs)
+            out.append({"vid": vid, "gate_set": first["gate_set"], "decoder": dec,
+                        "reference": self._is_reference(spec, first["gate_set"], first["decoder"]), **st,
+                        "zip": f"/v1/campaigns/{cid}/cases/{spec['id']}/variants/{vid}.zip"})
+        out.sort(key=lambda v: (not v["reference"], -v["shots"], v["vid"]))
+        return out
+
+    def _case_status(self, cid: str, spec: dict, results: list, shards: int) -> dict:
+        """A case as GET shows it: the reference variant's status at the top, every variant below."""
+        variants = self._variants(cid, spec, results)
+        ref = next((v for v in variants if v["reference"]), None)
+        top = ({k: v for k, v in ref.items() if k not in ("vid", "gate_set", "decoder", "reference", "zip")}
+               if ref else pool(spec, []))
+        return {"id": spec["id"], **top, "reference_vid": ref["vid"] if ref else None,
+                "reference": {"gate_set": DEFAULT_GATE_SET, "decoder": {"name": spec["decoder"]["name"],
+                                                                       "config": spec["decoder"].get("config") or {},
+                                                                       "version": "any"}},
+                "gate_sets": sorted(case_gate_sets(spec)), "gate_sets_refused": spec.get("gate_sets_refused") or {},
+                "shards_issued": shards, "variants": variants}
 
     def _statuses(self, cid: str) -> list:
         acc = self._accepted(cid)
-        cases = self.db.all("SELECT case_id, spec, shards FROM campaign_cases WHERE campaign=? ORDER BY position",
-                            (cid,))
         out = []
-        for c in cases:
+        for c in self.db.all("SELECT case_id, spec, shards FROM campaign_cases WHERE campaign=? ORDER BY position",
+                             (cid,)):
             spec = json.loads(c["spec"])
-            out.append({"case": spec, "shards_issued": int(c["shards"]), **pool(spec, acc.get(c["case_id"], []))})
+            out.append((spec, self._case_status(cid, spec, acc.get(c["case_id"], []), int(c["shards"]))))
         return out
 
     def campaigns(self) -> dict:
@@ -260,7 +482,7 @@ class CampaignsMixin:
         for row in self.db.all("SELECT id, title, manifest_sha256, created_at FROM campaigns ORDER BY created_at DESC"):
             counts = {"finished": 0, "unfinished": 0, "disputed": 0}
             st = self._statuses(row["id"])
-            for s in st:
+            for _, s in st:
                 counts[s["status"]] += 1
             out.append({"id": row["id"], "title": row["title"], "created_at": row["created_at"],
                         "manifest_sha256": row["manifest_sha256"], "cases": len(st), "counts": counts})
@@ -268,37 +490,41 @@ class CampaignsMixin:
 
     def campaign(self, cid: str) -> dict:
         c = self._campaign(cid)
-        cases = []
-        for s in self._statuses(c["id"]):
-            spec = s.pop("case")
-            cases.append({"id": spec["id"], **s})
         return {"campaign": c["id"], "manifest": c["manifest"], "manifest_sha256": c["manifest_sha256"],
-                "cases": cases}
+                "cases": [s for _, s in self._statuses(c["id"])]}
 
     def _record(self, row: dict) -> dict:
+        res = json.loads(row["result"])
+        dec = res.get("decoder") if isinstance(res.get("decoder"), dict) else {}
+        decl = {k: dec.get(k) for k in ("name", "version", "config", "description", "url") if k in dec}
+        if dec.get("source") is not None:
+            decl["source"] = _source_summary(dec["source"])
+        reasons = json.loads(row["reasons"] or "[]")
         return {"id": row["id"], "campaign": row["campaign"], "case": row["case_id"], "status": row["status"],
-                "reasons": json.loads(row["reasons"] or "[]"), "by": row["person_name"], "seed": row["seed"],
-                "shots": row["shots"], "errors": row["errors"], "created_at": row["created_at"],
-                "result": json.loads(row["result"])}
+                "reasons": reasons, "reason": "; ".join(reasons) or None, "by": row["person_name"],
+                "at": row["created_at"], "created_at": row["created_at"],
+                "gate_set": row["gate_set"] if row["gate_set"] is not None else res.get("gate_set"),
+                "decoder": decl, "variant": row["variant"], "seed": row["seed"], "shots": row["shots"],
+                "errors": row["errors"], "result": res}
 
     def case_record(self, cid: str, case_id: str) -> dict:
-        """One case: its status, and EVERY result uploaded for it, accepted or not, oldest first."""
+        """One case: its variants, and EVERY result uploaded for it, accepted or not, oldest first."""
         c = self._case(self._campaign(cid)["id"], case_id)
         accepted = self._accepted(c["campaign"], c["case_id"]).get(c["case_id"], [])
-        st = pool(c["spec"], accepted)
+        st = self._case_status(c["campaign"], c["spec"], accepted, int(c["shards"]))
+        agreement = {rid: a for v in st["variants"] for rid, a in v["agreement"].items()}
         rows = self.db.all("SELECT * FROM task_results WHERE campaign=? AND case_id=? ORDER BY created_at, id",
                            (c["campaign"], c["case_id"]))
         results = []
         for r in rows:
             rec = self._record(r)
             if rec["status"] == "accepted":
-                rec["agreement"] = st["agreement"].get(rec["id"])
+                rec["agreement"] = agreement.get(rec["id"])
             results.append(rec)
-        now = _now()
         open_claims = self.db.one("SELECT COUNT(*) AS n FROM task_claims WHERE campaign=? AND case_id=? AND "
-                                  "used_at IS NULL AND expires_at>?", (c["campaign"], c["case_id"], now))
-        return {"campaign": c["campaign"], "case": c["spec"], "shards_issued": int(c["shards"]),
-                "open_claims": int(open_claims["n"]), **st, "results": results}
+                                  "used_at IS NULL AND expires_at>?", (c["campaign"], c["case_id"], _now()))
+        return {"campaign": c["campaign"], "case": c["spec"], "open_claims": int(open_claims["n"]),
+                **{k: v for k, v in st.items() if k != "id"}, "results": results}
 
     def campaign_results(self, cid: str, limit: int = 500) -> dict:
         """Every result of a campaign, newest first -- also those naming a case it does not have."""
@@ -308,18 +534,40 @@ class CampaignsMixin:
                            (c["id"], max(1, min(int(limit), 2000))))
         return {"campaign": c["id"], "total": int(n["n"]), "results": [self._record(r) for r in rows]}
 
+    def decoder_source(self, sha: str) -> dict:
+        """A custom decoder's source as uploaded with an accepted result (kept, never run)."""
+        from .service import OfficialError
+        row = self.db.one("SELECT * FROM decoder_sources WHERE sha256=?", (str(sha),))
+        if row is None:
+            raise OfficialError("not_found", "no decoder source with that SHA-256", 404)
+        return {"sha256": row["sha256"], "kind": row["kind"], "filename": row["filename"], "entry": row["entry"],
+                "requirement": row["requirement"], "text": row["text"], "bytes": row["bytes"],
+                "first_by": row["first_by"], "created_at": row["created_at"],
+                "note": "code written by a participant, kept as uploaded and never run by this server: read it "
+                        "before running it"}
+
     # ------------------------------------------------------------------ the kits
 
-    def kit_path(self, cid: str, case_id: str) -> Path:
-        """A case's kit as the operator put it in the kits directory (<kits>/<campaign>/<code>/<point>.zip),
-        served only when its SHA-256 is the manifest's."""
+    def _kit_file(self, cid: str, kit: dict) -> Path:
+        """Where the operator puts a kit: <kits>/<campaign>/<kit.url without its leading kits/>."""
+        rel = kit["url"].split("/")
+        if rel and rel[0] == "kits":
+            rel = rel[1:]
+        return Path(self.kits_dir, cid, *rel)
+
+    def kit_path(self, cid: str, case_id: str, gate_set: str = DEFAULT_GATE_SET) -> Path:
+        """A case's kit in a gate set, as the operator put it in the kits directory, served only when
+        its SHA-256 is the manifest's."""
         from .service import OfficialError
         c = self._case(self._campaign(cid)["id"], case_id)
         spec = c["spec"]
-        p = Path(self.kits_dir) / c["campaign"] / spec["code"] / f"{spec['point']}.zip"
+        v = case_gate_sets(spec).get(gate_set)
+        if v is None:
+            raise OfficialError("gate_set_unavailable", self._no_gate_set(spec, gate_set), 404)
+        p = self._kit_file(c["campaign"], v["kit"])
         if not p.is_file():
-            raise OfficialError("no_kit", f"this server holds no kit for {case_id} yet; the manifest's "
-                                f"kit.url ({spec['kit']['url']}, on the Goal 3 page) is the other place", 404)
+            raise OfficialError("no_kit", f"this server holds no {gate_set} kit for {case_id} yet; the manifest's "
+                                f"kit.url ({v['kit']['url']}, on the Goal 3 page) is the other place", 404)
         st = p.stat()
         cache = self.__dict__.setdefault("_kit_sha", {})
         key = (str(p), st.st_size, st.st_mtime_ns)
@@ -329,10 +577,114 @@ class CampaignsMixin:
                 for chunk in iter(lambda: f.read(1 << 20), b""):
                     h.update(chunk)
             cache[key] = h.hexdigest()
-        if cache[key] != spec["kit"]["sha256"]:
-            raise OfficialError("kit_mismatch", f"the kit this server holds for {case_id} is not the campaign's "
-                                "(its SHA-256 differs from the manifest's): the operator must replace it", 409)
+        if cache[key] != v["kit"]["sha256"]:
+            raise OfficialError("kit_mismatch", f"the {gate_set} kit this server holds for {case_id} is not the "
+                                "campaign's (its SHA-256 differs from the manifest's): the operator must replace it",
+                                409)
         return p
+
+    @staticmethod
+    def _no_gate_set(spec: dict, gate_set: str) -> str:
+        why = (spec.get("gate_sets_refused") or {}).get(gate_set)
+        return (f"{spec['id']} has no {gate_set} circuit" + (f": {why}" if why else "")
+                + f" (it has {', '.join(sorted(case_gate_sets(spec)))})")
+
+    # ------------------------------------------------------------------ a variant, for anyone to reproduce
+
+    @staticmethod
+    def _command(r: dict) -> str:
+        """The run.py command that reruns one accepted result."""
+        dec = r["decoder"]
+        cmd = f"python run.py --seed {r['seed']} --shots {r['shots']}"
+        if dec["name"] in SHIPPED_DECODERS:
+            cmd += f" --decoder {dec['name']}"
+            if dec.get("config"):
+                cmd += " --decoder-config '" + _canon(dec["config"]) + "'"
+        else:
+            src = dec.get("source") or {}
+            mod = f"{src.get('filename')}:{src.get('entry', ':').partition(':')[2]}" if src.get("kind") == "file" \
+                else src.get("entry")
+            cmd += (f" --decoder-module {mod} --decoder-name {dec['name']} --decoder-version '{dec['version']}'"
+                    + (" --decoder-config '" + _canon(dec["config"]) + "'" if dec.get("config") else ""))
+        return cmd + f" --result result-{r['seed']}.json"
+
+    def variant_zip(self, cid: str, case_id: str, vid: str) -> Path:
+        """The reproduction zip of one variant: its gate set's kit, the decoder's file (or its pip
+        requirement) when the project does not ship it, and REPRODUCE.md naming who submitted which
+        seeds and the command for each.  Built once per (kit, set of results), then kept."""
+        from .service import OfficialError
+        c = self._case(self._campaign(cid)["id"], case_id)
+        spec = c["spec"]
+        rs = [r for r in self._accepted(c["campaign"], c["case_id"]).get(c["case_id"], []) if r["vid"] == vid]
+        if not rs:
+            raise OfficialError("unknown_variant", f"{case_id} has no accepted result in a variant {vid!r}", 404)
+        gs = rs[0]["gate_set"]
+        kit = self.kit_path(c["campaign"], c["case_id"], gs)
+        dec = rs[0]["decoder"]
+        tag = _sha([case_gate_sets(spec)[gs]["kit"]["sha256"], [r["id"] for r in rs]])[:16]
+        out = self.artifacts / "variant_zips" / c["campaign"] / spec["code"] / spec["point"] / f"{vid}-{tag}.zip"
+        if out.is_file():
+            return out
+        src = None
+        if dec["name"] not in SHIPPED_DECODERS:
+            row = self.db.one("SELECT * FROM decoder_sources WHERE sha256=?", (rs[0]["source_sha256"],))
+            if row is None:
+                raise OfficialError("no_source", "this variant's decoder source is not on the server", 404)
+            src = row
+        buf = io.BytesIO()
+        with zipfile.ZipFile(kit) as kz, zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            names = set()
+            for info in kz.infolist():
+                n = info.filename.replace("\\", "/")
+                parts = [p for p in n.split("/") if p not in ("", ".")]
+                if info.is_dir() or not parts or n.startswith("/") or ":" in n or ".." in parts:
+                    continue
+                names.add("/".join(parts))
+                z.writestr("/".join(parts), kz.read(info))
+            if src is not None and src["kind"] == "file":
+                if src["filename"] in names:
+                    raise OfficialError("source_clash", f"the decoder file {src['filename']} has a kit file's name",
+                                        409)
+                z.writestr(src["filename"], src["text"])
+            if src is not None and src["kind"] == "pip":
+                z.writestr("decoder-requirements.txt", src["requirement"] + "\n")
+            z.writestr("REPRODUCE.md", self._reproduce_md(c["campaign"], spec, gs, vid, dec, src, rs))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_suffix(".part")
+        tmp.write_bytes(buf.getvalue())
+        os.replace(tmp, out)
+        return out
+
+    def _reproduce_md(self, cid, spec, gs, vid, dec, src, rs) -> str:
+        names = []
+        for r in rs:
+            if r["by"] not in names:
+                names.append(r["by"])
+        if src is not None:
+            what = (f"`{src['filename']}`" if src["kind"] == "file" else f"the pip package `{src['requirement']}`")
+            first = (f"**A custom decoder is code written by {', '.join(names)}: read it before running it.** "
+                     f"It is {what} (entry `{src['entry']}`, SHA-256 `{src['sha256']}`); qccd.academy keeps it as "
+                     "uploaded and never runs it.")
+        else:
+            first = (f"The decoder is {dec['name']} {dec['version']}, which run.py ships: nothing in this zip was "
+                     "written by a participant.")
+        lines = [first, "", f"# Reproduce {spec['id']} ({gs}, {dec['name']} {dec['version']})", "",
+                 f"Campaign `{cid}`, case `{spec['id']}` ({spec['family']}, {spec['rounds']} rounds), gate set `{gs}`, "
+                 f"variant `{vid}`. The circuit (`circuit.stim`, SHA-256 "
+                 f"`{case_gate_sets(spec)[gs]['stim_sha256']}`) and its noise are fixed by the campaign; the decoder "
+                 "is the participants' choice:", "",
+                 "```json", json.dumps({k: dec.get(k) for k in ("name", "version", "config", "description", "url")
+                                        if dec.get(k) is not None}, indent=1), "```", ""]
+        if src is not None and src["kind"] == "pip":
+            lines += ["Install it after reading it: `pip install -r decoder-requirements.txt`.", ""]
+        lines += ["`pip install -r requirements.txt`, then each command below draws exactly that seed's shots and "
+                  "writes the result it should reproduce (stim's samples are reproducible for one seed, one stim "
+                  "version and one machine architecture).", "",
+                  "| submitted by | when (UTC) | seed | shots | errors | command |", "|---|---|---|---|---|---|"]
+        for r in rs:
+            when = time.strftime("%Y-%m-%d %H:%M", time.gmtime(r["created_at"]))
+            lines.append(f"| {r['by']} | {when} | {r['seed']} | {r['shots']} | {r['errors']} | `{self._command(r)}` |")
+        return "\n".join(lines) + "\n"
 
     # ------------------------------------------------------------------ who writes
 
@@ -357,11 +709,16 @@ class CampaignsMixin:
 
     # ------------------------------------------------------------------ claims
 
-    def claim_task(self, cid: str, person: dict, case_id: str | None = None) -> dict:
-        """A shard for this person: one seed of a case, reserved for 24 hours.  Without a case, the
-        unfinished case that most needs one -- the fewest contributors, then the fewest shots (each
-        counting the claims still open on it) -- never one the person already holds an open claim on."""
+    def claim_task(self, cid: str, person: dict, case_id: str | None = None,
+                   gate_set: str | None = None) -> dict:
+        """A shard for this person in a gate set (default ms): one seed of a case, reserved for 24
+        hours.  Without a case, the unfinished case that most needs one in that gate set -- judged by
+        its variant with the case's own decoder -- the fewest contributors, then the fewest shots (each
+        counting the claims still open on it), never one the person already holds an open claim on."""
         from .service import OfficialError
+        gs = gate_set or DEFAULT_GATE_SET
+        if gs not in GATE_SETS:
+            raise OfficialError("bad_request", f"gate_set must be one of {', '.join(GATE_SETS)}", 400)
         camp = self._campaign(cid)
         now = _now()
         n_open = self.db.one("SELECT COUNT(*) AS n FROM task_claims WHERE person=? AND used_at IS NULL AND "
@@ -373,42 +730,58 @@ class CampaignsMixin:
                             (person["id"], now - 86400))["n"]
         if n_day >= CLAIMS_PER_DAY:
             raise OfficialError("rate_limited", f"at most {CLAIMS_PER_DAY} claims a day per person", 429)
-        mine = {r["case_id"] for r in self.db.all(
-            "SELECT case_id FROM task_claims WHERE campaign=? AND person=? AND used_at IS NULL AND expires_at>?",
-            (camp["id"], person["id"], now))}
-        statuses = {s["case"]["id"]: s for s in self._statuses(camp["id"])}
         if case_id is not None:
             c = self._case(camp["id"], case_id)
-            if statuses[c["case_id"]]["status"] == "finished":
-                raise OfficialError("case_finished", f"{case_id} is finished: it needs no more shards", 409)
+            if gs not in case_gate_sets(c["spec"]):
+                raise OfficialError("gate_set_unavailable", self._no_gate_set(c["spec"], gs), 409)
         else:
+            mine = {r["case_id"] for r in self.db.all(
+                "SELECT case_id FROM task_claims WHERE campaign=? AND person=? AND used_at IS NULL AND expires_at>?",
+                (camp["id"], person["id"], now))}
             pending: dict = {}
-            for r in self.db.all("SELECT case_id, person, shots FROM task_claims WHERE campaign=? AND "
-                                 "used_at IS NULL AND expires_at>?", (camp["id"], now)):
+            for r in self.db.all("SELECT case_id, person, shots FROM task_claims WHERE campaign=? AND gate_set=? AND "
+                                 "used_at IS NULL AND expires_at>?", (camp["id"], gs, now)):
                 p = pending.setdefault(r["case_id"], {"people": set(), "shots": 0})
                 p["people"].add(r["person"])
                 p["shots"] += int(r["shots"])
             acc = self._accepted(camp["id"])
             best = None
-            for pos, (cid_, s) in enumerate(statuses.items()):
-                if s["status"] != "unfinished" or cid_ in mine:
+            specs = [json.loads(r["spec"]) for r in self.db.all(
+                "SELECT spec FROM campaign_cases WHERE campaign=? ORDER BY position", (camp["id"],))]
+            for pos, spec in enumerate(specs):
+                cid_ = spec["id"]
+                if gs not in case_gate_sets(spec) or cid_ in mine:
+                    continue
+                # the case's own decoder in this gate set (any version): the variant with the most shots
+                own = [r for r in acc.get(cid_, []) if r["gate_set"] == gs and r["decoder"]["name"] ==
+                       spec["decoder"]["name"] and _canon(r["decoder"]["config"]) ==
+                       _canon(spec["decoder"].get("config") or {})]
+                by: dict = {}
+                for r in own:
+                    by.setdefault(r["vid"], []).append(r)
+                lead = max(by.values(), key=lambda rs: sum(r["shots"] for r in rs), default=[])
+                st = pool(spec, lead)
+                if st["status"] != "unfinished":
                     continue
                 p = pending.get(cid_, {"people": set(), "shots": 0})
-                people = {r["person"] for r in acc.get(cid_, [])} | p["people"]
-                key = (len(people), s["shots"] + p["shots"], pos)
+                people = {r["person"] for r in lead} | p["people"]
+                key = (len(people), st["shots"] + p["shots"], pos)
                 if best is None or key < best[0]:
                     best = (key, cid_)
             if best is None:
-                raise OfficialError("nothing_to_claim", "no unfinished case needs a shard from you now (every case is "
-                                    "finished, disputed, or already claimed by you)", 409)
+                raise OfficialError("nothing_to_claim", f"no unfinished case needs a {gs} shard from you now (every "
+                                    "case is finished, disputed, lacks that gate set, or is already claimed by you)",
+                                    409)
             c = self._case(camp["id"], best[1])
         spec = c["spec"]
+        v = case_gate_sets(spec)[gs]
         shots = int(spec["target"]["shard_shots"])
         base = int(camp["manifest"]["seed_base"]) * SEED_STRIDE
         claim_id = "tc_" + secrets.token_hex(8)
         with self.db.tx() as db:
-            # take the case's next n: the update locks the row until this commits, so two claims
-            # never read the same n (SQLite: BEGIN IMMEDIATE; PostgreSQL: the row lock)
+            # take the case's next n (one sequence across gate sets): the update locks the row until
+            # this commits, so two claims never read the same n (SQLite: BEGIN IMMEDIATE; PostgreSQL:
+            # the row lock)
             db.execute("UPDATE campaign_cases SET shards=shards+1 WHERE campaign=? AND case_id=?",
                        (camp["id"], c["case_id"]))
             n = int(db.one("SELECT shards FROM campaign_cases WHERE campaign=? AND case_id=?",
@@ -416,19 +789,20 @@ class CampaignsMixin:
             if n >= SEED_STRIDE:
                 raise OfficialError("seeds_exhausted", f"{c['case_id']} has issued all its seeds", 409)
             db.execute("INSERT INTO task_claims(id, campaign, case_id, shard, seed, shots, person, person_name, "
-                       "uploader, created_at, expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                       "uploader, created_at, expires_at, gate_set) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                        (claim_id, camp["id"], c["case_id"], n, base + n, shots, person["id"], person["name"],
-                        person.get("uploader"), now, now + CLAIM_TTL_S))
-        return {"claim": claim_id, "campaign": camp["id"], "case": c["case_id"], "seed": base + n, "shots": shots,
-                "expires": now + CLAIM_TTL_S, "by": person["name"],
-                "kit": {**spec["kit"], "download": f"/v1/campaigns/{camp['id']}/kits/{c['case_id']}.zip"},
-                "decoder": spec["decoder"], "stim_sha256": spec["stim_sha256"],
+                        person.get("uploader"), now, now + CLAIM_TTL_S, gs))
+        return {"claim": claim_id, "campaign": camp["id"], "case": c["case_id"], "gate_set": gs, "seed": base + n,
+                "shots": shots, "expires": now + CLAIM_TTL_S, "by": person["name"],
+                "kit": {**v["kit"], "download": f"/v1/campaigns/{camp['id']}/kits/{c['case_id']}.zip?gate_set={gs}"},
+                "decoder": spec["decoder"], "stim_sha256": v["stim_sha256"],
                 "command": f"python run.py --seed {base + n} --shots {shots} --result result.json"}
 
     # ------------------------------------------------------------------ results
 
     def submit_result(self, cid: str, person: dict, result) -> dict:
-        """Check one uploaded result against its case and the person's claim, and keep it either way."""
+        """Check one uploaded result against its case, its gate set and the person's claim, and keep it
+        either way.  A custom decoder's source is kept (deduplicated, never run) with an accepted one."""
         from .service import OfficialError
         camp = self._campaign(cid)
         if not isinstance(result, dict):
@@ -441,18 +815,26 @@ class CampaignsMixin:
         reasons: list = []
         case_id = result.get("case") if isinstance(result.get("case"), str) else ""
         seed, shots, errors = result.get("seed"), result.get("shots"), result.get("errors")
+        gs = result.get("gate_set")
         spec = None
         if result.get("schema") != RESULT_SCHEMA:
             reasons.append(f"schema must be {RESULT_SCHEMA!r}")
         if result.get("campaign") != camp["id"]:
             reasons.append(f"its campaign is {result.get('campaign')!r}, not {camp['id']!r}")
+        if gs not in GATE_SETS:
+            reasons.append(f"it must name its gate_set ({' or '.join(GATE_SETS)}), the circuit it sampled")
+            gs = None
         row = self.db.one("SELECT spec FROM campaign_cases WHERE campaign=? AND case_id=?", (camp["id"], case_id))
         if row is None:
             reasons.append(f"the campaign has no case {case_id!r}")
         else:
             spec = json.loads(row["spec"])
-            if result.get("stim_sha256") != spec["stim_sha256"]:
-                reasons.append("its stim_sha256 is not the case's: it sampled another circuit")
+            if gs is not None:
+                v = case_gate_sets(spec).get(gs)
+                if v is None:
+                    reasons.append(self._no_gate_set(spec, gs))
+                elif result.get("stim_sha256") != v["stim_sha256"]:
+                    reasons.append(f"its stim_sha256 is not the case's {gs} circuit: it sampled another circuit")
         claim = None
         if not _is_int(seed) or not 0 <= seed < 2 ** 63:
             reasons.append("its seed is not a seed this server issues")
@@ -465,38 +847,70 @@ class CampaignsMixin:
             elif claim["used_at"] is not None:
                 reasons.append("its seed is already used by an accepted result")
                 claim = None
+            elif gs is not None and (claim["gate_set"] or DEFAULT_GATE_SET) != gs:
+                reasons.append(f"its seed was claimed for the {claim['gate_set']} circuit, not {gs}")
+                claim = None
         if not _is_int(shots):
             reasons.append("its shots is not an integer")
         elif claim is not None and shots != int(claim["shots"]):
             reasons.append(f"its shots ({shots}) are not the claim's ({claim['shots']})")
         if not _is_int(errors) or not _is_int(shots) or not 0 <= errors <= shots:
             reasons.append("its errors must be an integer between 0 and its shots")
-        dec = result.get("decoder")
-        dname = dec.get("name") if isinstance(dec, dict) else None
-        if spec is not None and dname != spec["decoder"]["name"]:
-            reasons.append(f"its decoder is {dname!r}, not the case's {spec['decoder']['name']!r}")
+        dec = _check_decoder(result.get("decoder"), reasons)
         status = "rejected" if reasons else "accepted"
+        src = (dec or {}).get("source")
+
+        def kept(accepted: bool) -> str:
+            """What is kept of the result: all of it but a decoder file's text, which an accepted
+            result's source keeps in decoder_sources (`stored`: fetch it there)."""
+            out = dict(result)
+            if isinstance(result.get("decoder"), dict):
+                d = dict(result["decoder"])
+                if isinstance(d.get("source"), dict):
+                    s = src or d["source"]
+                    d["source"] = {k: s.get(k) for k in ("kind", "filename", "requirement", "entry", "sha256")
+                                   if s.get(k) is not None}
+                    if accepted and src:
+                        d["source"]["stored"] = True
+                out["decoder"] = d
+            return _canon(out)
+        if len(kept(False)) > 16384:
+            raise OfficialError("too_large", "a result (without its decoder file) is a few hundred bytes; this one is "
+                                "over 16 KB", 413)
+        vid = None
+        if status == "accepted":
+            vid = variant_id(variant_key(gs, dec["name"], dec["version"], dec["config"], (src or {}).get("sha256")))
         rid = "tr_" + secrets.token_hex(8)
-        stored = _canon(result)
-        if len(stored) > 16384:
-            raise OfficialError("too_large", "a result is a few hundred bytes; this one is over 16 KB", 413)
         with self.db.tx() as db:
             if status == "accepted":
                 cur = db.execute("UPDATE task_claims SET used_at=? WHERE id=? AND used_at IS NULL", (now, claim["id"]))
                 if getattr(cur, "rowcount", 1) == 0:
-                    status, reasons = "rejected", ["its seed is already used by an accepted result"]
+                    status, reasons, vid = "rejected", ["its seed is already used by an accepted result"], None
+            if status == "accepted" and src:
+                db.execute("INSERT INTO decoder_sources(sha256, kind, filename, entry, requirement, text, bytes, "
+                           "first_by, created_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT (sha256) DO NOTHING",
+                           (src["sha256"], src["kind"], src.get("filename"), src["entry"], src.get("requirement"),
+                            src.get("text"), len((src.get("text") or "").encode("utf-8")), person["name"], now))
+            ok = status == "accepted"
             db.execute("INSERT INTO task_results(id, campaign, case_id, claim, seed, shots, errors, person, person_name, "
-                       "uploader, status, reasons, result, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                       (rid, camp["id"], case_id[:200], claim["id"] if claim and status == "accepted" else None,
+                       "uploader, status, reasons, result, created_at, gate_set, decoder_name, decoder_version, "
+                       "decoder_config, source_sha256, variant) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (rid, camp["id"], case_id[:200], claim["id"] if claim and ok else None,
                         seed if _is_int(seed) and abs(seed) < 2 ** 63 else None,
                         shots if _is_int(shots) and abs(shots) < 2 ** 63 else None,
                         errors if _is_int(errors) and abs(errors) < 2 ** 63 else None,
                         person["id"], person["name"], person.get("uploader"), status, json.dumps(reasons),
-                        stored, now))
+                        kept(ok), now, gs, dec["name"] if dec else None, dec["version"] if dec else None,
+                        _canon(dec["config"]) if dec else None, (src or {}).get("sha256") if ok else None, vid))
         rec = self._record(self.db.one("SELECT * FROM task_results WHERE id=?", (rid,)))
-        rec["reason"] = "; ".join(rec["reasons"]) if rec["reasons"] else None
         if spec is not None:
-            st = pool(spec, self._accepted(camp["id"], case_id).get(case_id, []))
-            rec["agreement"] = st["agreement"].get(rid)
-            rec["case_status"] = {k: st[k] for k in ("status", "shots", "errors", "rate", "contributors", "progress")}
+            acc = self._accepted(camp["id"], case_id).get(case_id, [])
+            st = self._case_status(camp["id"], spec, acc, 0)
+            v = next((x for x in st["variants"] if x["vid"] == vid), None)
+            if v is not None:
+                rec["agreement"] = v["agreement"].get(rid)
+                rec["variant_status"] = {k: v[k] for k in ("vid", "reference", "status", "shots", "errors", "rate",
+                                                           "contributors", "progress", "zip")}
+            rec["case_status"] = {k: st[k] for k in ("status", "shots", "errors", "rate", "contributors", "progress",
+                                                     "reference_vid")}
         return rec
