@@ -31,14 +31,29 @@ time on every ion that waits through it (the noise model's dephasing and idle le
 background heating, which accrues with time), and a faster rail is more heat for the next
 two-ion gate to meet, or one more cooling before it (rule R7).
 
-`at_speed` rewrites a machine's `shuttle_segment` point for one trap pitch; everything that
-prices a programme (the replay, the cooling pass, the page) reads that point, so they stay
-together.  Without it, nothing changes.
+**Each rail its own length** (the team's slide, 2026-11-30: "use the real trap size and shuttling
+speed to calculate the shuttling time").  Given the architecture (`family`), `at_speed` declares
+the speed on the machine as a primitive, `shuttle_speed` = {speed_m_s, um_per_length}, and the
+segments carry their real lengths (`qccd.arch.sizes.with_lengths`); `CorrectedModel.move` then
+prices every rail at length x um_per_length / speed: 187.5 um from a C2LR or Grid trap to its
+junction, 150 um between two WISE gate zones and 200 um to a junction zone, 250 / 350 / 450 um
+between Cyclone traps, 106 um a step round Helios's 2.8 mm ring.  The steps a machine prices whole
+take their path over the same speed too: a C2LR swap-or-stay is 750 um of travel (the slide's
+note on Delaney 2024), and a WISE swap is two halves of its path (150 um to a neighbour, 400 um
+across a junction zone, 650 um between rows).  Without a family the old reading stands: every rail
+one trap pitch of the default technology.
+
+Junction dwell, splits, merges and C2LR's reorder-or-not keep their own sources' times: they are
+not a carry along a rail.
+
+`at_speed` rewrites the machine's primitives; everything that prices a programme (the replay, the
+cooling pass, the page) reads them, so they stay together.  Without it, nothing changes.
 """
 
 from __future__ import annotations
 
 import copy
+import math
 from typing import Mapping
 
 __all__ = ["KICK_QUANTA", "KICK_M_S", "JUNCTION_M_S", "pitch_um", "rail_us", "rail_quanta", "implied_m_s",
@@ -75,25 +90,74 @@ def implied_m_s(us: float, length_um: float | None = None) -> float:
     return (pitch_um() if length_um is None else float(length_um)) / float(us)
 
 
-def at_speed(primitives: Mapping, speed_m_s: float, *, pitch: float | None = None) -> dict:
-    """`primitives` with every straight rail carried at `speed_m_s`: the `shuttle_segment` point
-    becomes one pitch at that speed, with the kick's heat.  A WISE chip's swap between neighbours
-    (`wise_swap.us_by_kind.h`) is two such rails, as the deck's t0 is twice its half.  Junction
-    crossings, splits, merges, and the steps a machine prices whole (a C2LR swap-or-stay, a WISE
-    junction step) keep their own sources' times: they are not a straight carry at one speed."""
-    L = pitch_um() if pitch is None else float(pitch)
-    us, quanta = rail_us(L, speed_m_s), rail_quanta(speed_m_s)
+def at_speed(primitives: Mapping, speed_m_s: float, *, family: str | None = None,
+             params: Mapping | None = None, pitch: float | None = None) -> dict:
+    """`primitives` with every rail carried at `speed_m_s`, and the kick's heat on each.
+
+    With `family` (one of `qccd.arch.sizes.FAMILIES`), each rail takes ITS OWN length over the
+    speed: the machine declares `shuttle_speed`, which `CorrectedModel.move` reads with the
+    segment's `length` (write those with `qccd.arch.sizes.with_lengths`); the `shuttle_segment`
+    point keeps the heat and, for whoever reads a time off it, the family's most common rail.  A
+    C2LR swap-or-stay takes its 750 um over the speed, and a WISE swap two halves of its path.
+
+    Without one, every rail is one pitch (`pitch`, default the default technology's 464 um).
+
+    Junction crossings, splits, merges and C2LR's reorder-or-not keep their own sources' times."""
+    from . import sizes as S
+    quanta = rail_quanta(speed_m_s)
     out = copy.deepcopy(dict(primitives))
     old = (out.get("shuttle_segment") or {}).get("curve") or [{}]
     table = old[0].get("table", "helios")
+    if family is None:
+        L = pitch_um() if pitch is None else float(pitch)
+        what = f"{L:g} um"
+    else:
+        L = float(pitch) if pitch is not None else _typical_rail_um(family, params)
+        what = f"{L:g} um, the most common {family} rail; every rail takes its own length"
+        unit = S.sizes(family, params).um_per_unit
+        out["shuttle_speed"] = {
+            "speed_m_s": float(speed_m_s), "um_per_length": unit,
+            "note": f"a rail of length l takes l x {unit:g} um / {speed_m_s:g} m/s; lengths are {family}'s "
+                    "real element sizes (qccd.arch.sizes.with_lengths)",
+            "source": f"{S.SLIDE}; {SOURCE}"}
+    if speed_m_s <= 0:
+        raise ValueError(f"a shuttling speed is positive, not {speed_m_s}")
+    us = rail_us(L, speed_m_s)
     out["shuttle_segment"] = {"curve": [{
         "us": us, "quanta": quanta, "table": table,
-        "label": f"shuttle one rail: {L:g} um at {speed_m_s:g} m/s, {us:.4g} us, {quanta:.3g} quanta",
+        "label": f"shuttle one rail: {what} at {speed_m_s:g} m/s, {us:.4g} us, {quanta:.3g} quanta",
         "source": SOURCE}]}
     if "wise_swap" in out:
         by = dict(out["wise_swap"].get("us_by_kind") or {})
-        by["h"] = 2 * us
+        if family is None:
+            by["h"] = 2 * us
+            note = f"At {speed_m_s:g} m/s a swap between neighbours is two rails, {2 * us:.4g} us"
+        else:
+            paths = S.wise_paths_um()
+            for kind, um in paths.items():
+                by[kind] = 2 * rail_us(um, speed_m_s)
+            note = (f"At {speed_m_s:g} m/s a swap step is two halves of its path, "
+                    + ", ".join(f"{k} {2 * um:g} um = {by[k]:.4g} us" for k, um in paths.items()))
         out["wise_swap"] = {**out["wise_swap"], "us_by_kind": by,
-                            "note": f"{out['wise_swap'].get('note', '')}. At {speed_m_s:g} m/s a swap between "
-                                    f"neighbours is two rails, {2 * us:.4g} us".strip(". ")}
+                            "note": f"{out['wise_swap'].get('note', '')}. {note}".strip(". ")}
+    if family is not None and "swap_or_stay" in out:
+        step = dict(out["swap_or_stay"])
+        step["us"] = rail_us(S.C2LR_SWAP_UM, speed_m_s)
+        step["note"] = (f"{step.get('note', '')}. At {speed_m_s:g} m/s: {S.C2LR_SWAP_UM:g} um of effective travel "
+                        f"(the slide's note on Delaney 2024), {step['us']:.4g} us; the heat is the deck's").strip(". ")
+        out["swap_or_stay"] = step
     return out
+
+
+def _typical_rail_um(family: str, params: Mapping | None) -> float:
+    """The rail a family has most of, in um (what a reader of the `shuttle_segment` point sees)."""
+    from . import sizes as S
+    if family in ("C2LR", "Grid"):
+        return S.C2LR_CELL_UM / 2
+    if family == "WISE":
+        return S.SITE_UM
+    if family == "Cyclone":
+        return S.cyclone_trap(int((params or {}).get("n") or 1))[0]
+    if family == "Conveyor":
+        return S.JUNCTION_UM
+    return 2 * math.pi * (S.HELIOS_RING_DIAMETER_UM / 2) / 83      # Helios: one step round the ring

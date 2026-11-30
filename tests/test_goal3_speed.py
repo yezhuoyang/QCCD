@@ -84,6 +84,14 @@ def test_the_sweep_s_machine_is_unchanged_without_a_speed_and_slower_with_a_slow
     point = {"family": "Cyclone", "name": "cyclone8_n3", "generator": "cyclone", "params": {"x": 8, "n": 3}}
     plain = sweep.device_doc(point, exp)
     assert plain["primitives"]["shuttle_segment"]["curve"][0]["us"] == 10.0             # the deck's move
+    assert "shuttle_speed" not in plain["primitives"]
     slow = sweep.device_doc({**point, "speed_m_s": 1.0}, exp)
-    assert slow["primitives"]["shuttle_segment"]["curve"][0]["us"] == pytest.approx(464.0)
-    assert {k: v for k, v in slow.items() if k != "primitives"} == {k: v for k, v in plain.items() if k != "primitives"}
+    # a trap of up to 5 ions is 250 um (the team's sizes slide), so the typical rail at 1 m/s is 250 us
+    assert slow["primitives"]["shuttle_segment"]["curve"][0]["us"] == pytest.approx(250.0)
+    assert slow["primitives"]["shuttle_speed"]["speed_m_s"] == 1.0
+    # only the primitives and the segments' declared lengths differ: no node moved
+    strip = lambda d: {k: v for k, v in d.items() if k not in ("primitives", "geometry")}      # noqa: E731
+    assert strip(slow) == strip(plain)
+    assert slow["geometry"]["nodes"] == plain["geometry"]["nodes"]
+    assert [s["length"] for s in plain["geometry"]["segments"]] == [1.0] * len(plain["geometry"]["segments"])
+    assert {round(s["length"] * 50, 6) for s in slow["geometry"]["segments"]} == {250.0}

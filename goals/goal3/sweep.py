@@ -27,9 +27,10 @@ Every family cools by the same rule and time, Cyclone included (the team's feedb
 main figure uses the Molmer-Sorensen set (`qccd.ir.gate_sets`); its rows go to `results/variants/rzz/`.
 A family compiled by the released qccdc is refused until a qccdc release carries the option.
 
-`--speed` is the shuttling speed, in m/s: every straight rail then takes its length over that speed
-and heats as the speed's square (`qccd.arch.speed`), where the main figure takes each family's own
-fixed time per rail.  Its rows go to `results/variants/speed<v>/` (`speed.py` runs each family's
+`--speed` is the shuttling speed, in m/s: every rail then takes its real length (`qccd.arch.sizes`,
+the team's slide of 2026-11-30) over that speed and heats as the speed's square (`qccd.arch.speed`),
+as do a C2LR swap-or-stay and a WISE swap over their paths, where the main figure takes each
+family's own fixed time per rail.  Its rows go to `results/variants/speed<v>/` (`speed.py` runs each family's
 best point over a range of speeds).
 """
 
@@ -122,8 +123,10 @@ def device_doc(point: dict, exp) -> dict:
     if point.get("cool_us") is not None:
         prims = {**prims, "cool": {**prims["cool"], "us": point["cool_us"]}}
     if point.get("speed_m_s") is not None:
-        from qccd.arch import speed
-        prims = speed.at_speed(prims, point["speed_m_s"])
+        # each rail its real length (the team's slide, 2026-11-30), at one speed for every family
+        from qccd.arch import sizes, speed
+        doc, _ = sizes.with_lengths(doc, point["family"], p)
+        prims = speed.at_speed(prims, point["speed_m_s"], family=point["family"], params=p)
     doc.update(primitives=prims, heating=heating, species=species, budget=phys["budget"])
     doc["description"] = point.get("about", "")
     return doc

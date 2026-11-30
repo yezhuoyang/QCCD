@@ -516,8 +516,8 @@ function clearGroup(g) {
 
 function rebuildStatic() {
   clearGroup(gLoop); clearGroup(gSeg); clearGroup(gElec); clearGroup(gNode);
-  var maps = [SEGEL, SEGINFO, PAD_BY_SEG, PAD_BY_SITE, SITE_SPAN, SEG_BY_PAIR,
-              NODEEL, CAPTXT, HWT];
+  var maps = [SEGEL, SEGINFO, PAD_BY_SEG, PAD_BY_SITE, SITE_SPAN, PAD_BY_JUNC, JUNC_SPAN,
+              SEG_BY_PAIR, NODEEL, CAPTXT, HWT];
   for (var m = 0; m < maps.length; m++) {
     for (var k in maps[m]) if (has(maps[m], k)) delete maps[m][k];
   }
@@ -1942,6 +1942,9 @@ function liveMove(nid, x, y) {
   // well that stayed behind while its site moved would be the clearest possible way to
   // say the wrong thing about what holds an ion
   movePadRun(PAD_BY_SITE[nid], nx, ny, (rec && rec.ax) || AXIS[nid] || { ux: 1, uy: 0 });
+  // a junction's stacks travel with it the same way, each along its own axis
+  var jst = PAD_BY_JUNC[nid] || [];
+  for (var s = 0; s < jst.length; s++) movePadRun(jst[s], nx, ny, jst[s].ax);
   for (var i = 0; i < A.segments.length; i++) {
     var sg = A.segments[i];
     if (sg.a !== nid && sg.b !== nid) continue;
@@ -8441,7 +8444,7 @@ function elementAvatar(type, opt) {
   var into = { loop: el('g', {}), seg: el('g', {}), elec: el('g', {}), node: el('g', {}),
                pin: el('g', {}) };
   var reg = { SEGEL: {}, SEGINFO: {}, PAD_BY_SEG: {}, PAD_BY_SITE: {}, SITE_SPAN: {},
-              SEG_BY_PAIR: {}, NODEEL: {}, CAPTXT: {} };
+              PAD_BY_JUNC: {}, JUNC_SPAN: {}, SEG_BY_PAIR: {}, NODEEL: {}, CAPTXT: {} };
 
   // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> THE ONE CALL <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
   buildStatic({ A: { nodes: nodes, segments: segments, loops: D0.loops },

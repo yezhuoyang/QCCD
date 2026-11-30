@@ -91,12 +91,21 @@ A size a compiler refuses, or that breaks a rule, is recorded with its reason an
 
 ## The shuttling speed
 
-The main figure prices a straight rail at a fixed time whatever its length: 5 us in the noise model's example
-clock, 10 us for a Cyclone move, half of WISE's t0, which on the 464 um trap pitch the pages are drawn in is 93, 46
-and 9 m/s.  [speed.py](speed.py) runs each family's lowest-error point with every rail carried at one speed, from 1
-to 35 m/s (`results/speed/<code>.jsonl`): a rail takes its length over the speed and heats as the speed's square
-(`qccd.arch.speed`, with its sources).  The Goal 3 page draws both panels against the speed.  Which speed the main
-figure should take is with the team ([DECK.md](DECK.md), reading 18).
+The main figure prices a rail at each family's own fixed time whatever its length: 5 us in the noise model's
+example clock, 10 us for a Cyclone move, half of WISE's t0, 400 us for a C2LR swap.  [speed.py](speed.py) runs each
+family's lowest-error point with every ion carried at one speed, from 1 to 35 m/s (`results/speed/<code>.jsonl`),
+over its machine's REAL distances: the team's table of sizes (slide of 2026-11-30, `qccd.arch.sizes`) gives each
+element's length, so a rail is 187.5 um from a C2LR or Grid trap to its junction, 150 um between WISE gate zones and
+200 um to a junction zone, 250 / 350 / 450 um between Cyclone traps of up to 5 / 15 / 30 ions, 250 um between
+Conveyor loop slots, 106 um a step round Helios's ring.  A rail takes its length over the speed and heats as the
+speed's square (`qccd.arch.speed`, with its sources); a C2LR swap is 750 um of travel and a WISE swap two halves of
+its path.  The rows priced at one 464 um pitch for every family are kept in `results/speed_one_pitch/`.  The Goal 3
+page draws both panels against the speed.  Which speed the main figure should take is with the team
+([DECK.md](DECK.md), reading 18).
+
+The point pages draw each machine at its real size with its real DC electrodes (`sizes.drawn`): 9 pairs on a C2LR
+or Grid site at 37.5 um, 3 on a WISE gate zone, 5 / 7 / 9 on a Cyclone trap, 3 on a Conveyor site, and 5 x 5 on a
+WISE, Cyclone or Conveyor junction.  Helios publishes no electrode layout and keeps its functional drawing.
 
 ```
 python goals/goal3/speed.py --code surface5            # after the sweep: each family's best point, 1 to 35 m/s
