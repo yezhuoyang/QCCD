@@ -69,3 +69,15 @@ def test_the_site_refuses_strangers_malformed_requests_and_other_sites(site, mon
     monkeypatch.setenv("QCCD_ACCOUNT_SECRET", "")
     st, body = c.post("/api/leaderboard/grant", {"purpose": "manage"})
     assert st == 503 and "not set up" in body["error"]
+
+
+def test_a_tasks_grant_needs_no_code_and_is_good_for_tasks_only(site):
+    """Goal 3's Tasks page claims a shard and submits a result with a grant of purpose "tasks"
+    (docs/goal3-tasks.md); it carries no code and the official service takes it for nothing else."""
+    c = signed_in(site)
+    st, body = c.post("/api/leaderboard/grant", {"purpose": "tasks", "code": "ABCD-EFGH"})
+    assert st == 200
+    assert verify_grant(body["grant"], purpose="tasks")["name"] == "Ada Lovelace"
+    for other in ("link", "manage"):
+        with pytest.raises(GrantError):
+            verify_grant(body["grant"], purpose=other)

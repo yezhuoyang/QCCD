@@ -702,6 +702,61 @@ after use.
 `qccd-official_artifacts` (uploaded archives, by digest) and `qccd-official_spool` (jobs in
 flight). They are not backed up yet.
 
+## Goal 3 tasks
+
+Goal 3's final numbers are sampled by many people (docs/goal3-tasks.md is the contract;
+`qccd/official/campaigns.py` the server side, `qccd/workspace/goal3tasks.py` the client). The
+operator compiles every case centrally and writes a campaign manifest (`qccd.goal3_campaign.v1`)
+and one kit (a zip) per case; signed-in people claim shards, run a kit's
+`python run.py --seed S --shots N --result result.json` on their own computer, and upload the
+result. The server keeps four tables, created on start if missing (nothing existing changes):
+`campaigns` (the manifest as loaded), `campaign_cases` (each case and how many seeds it has
+issued), `task_claims` and `task_results` (every upload, accepted or rejected with why).
+
+| endpoint | who |
+|---|---|
+| `GET /official/v1/campaigns`, `/v1/campaigns/<cid>`, `/v1/campaigns/<cid>/cases/<code>/<point>`, `/v1/campaigns/<cid>/results` | anyone: the campaigns with counts; the manifest and every case's status; one case with EVERY result (the record); every result of the campaign, newest first |
+| `GET /official/v1/campaigns/<cid>/kits/<code>/<point>.zip` | anyone: the case's kit, served only when its SHA-256 is the manifest's |
+| `POST /official/v1/campaigns/<cid>/claim` `{case?}`, `/results` `{result}` | a person's key (`qccd login`), the site's grant of purpose `tasks` in the body (the Tasks page), or an operator token (`add-uploader`, credited to its name) |
+
+Limits per person: 20 open claims, 200 claims and 200 results in any 24 hours
+(`QCCD_TASK_MAX_OPEN_CLAIMS`, `QCCD_TASK_CLAIMS_PER_DAY`, `QCCD_TASK_RESULTS_PER_DAY`). A claim
+reserves its seed for 24 hours; a seed is never issued twice, so a late result is still
+accepted.
+
+**Loading a campaign.** The api reads kits from `/kits`, which `docker-compose.prod.yml` binds
+read-only from `/opt/qccd-official/kits/` (`QCCD_OFFICIAL_KITS`; without it, `<artifacts>/kits`).
+Put each case's kit at `kits/<campaign>/<code>/<point>.zip` and the manifest beside them:
+
+```bash
+cd /opt/qccd-official
+mkdir -p kits/goal3-4ms@1 && tar -x -C kits/goal3-4ms@1 -f <kits.tar>      # <code>/<point>.zip + manifest.json
+docker compose -f docker-compose.prod.yml run --rm api \
+    python -m qccd.official.service add-campaign /kits/goal3-4ms@1/manifest.json
+```
+
+It prints the campaign, its number of cases and `kits_missing` (cases whose kit is not there
+yet: the claim still names the manifest's `kit.url` on the Goal 3 page, which a client tries
+next). The command refuses a manifest that breaks the schema, a case whose `rules_failed` is not
+empty, `min_contributors` below 2, and any change to a campaign already loaded: a new compile
+is a new campaign id. Loading the same manifest again changes nothing. A kit replaced by a file
+with another hash is refused to every downloader (409 `kit_mismatch`) until the right one is back.
+
+**Reading a disputed case.** `GET /official/v1/campaigns/<cid>/cases/<code>/<point>` lists every
+result with `status`, `reasons`, `by`, `seed`, `shots`, `errors`, the uploaded JSON (versions,
+platform, seconds) and, for accepted ones, `agreement`: `agrees`, `disagrees` (its own 95%
+interval misses the interval of all the others pooled) or `untested` (the others hold fewer
+than 50 errors and fewer than max_shots/10 shots). `disagreeing` names the results that made it
+disputed. Compare their `versions` and `platform` with the rest, and rerun the seed with the
+kit (`python run.py --seed <seed> --shots <shots> --result check.json`): stim's samples are
+reproducible for one seed, one stim version and one machine architecture. Nothing is deleted;
+a result found wrong is answered by a new campaign or by the operator's note, never by an edit.
+
+**The site's grant.** The browser's Tasks page asks the accounts service for a grant of purpose
+`tasks` (`POST /api/leaderboard/grant {purpose: "tasks"}`, `qccd/site/comments_api.py`). Deploy
+that file to the site and restart `qccd-comments` before the page goes live; until then the
+site answers 400 for that purpose, and the command line (account keys) works regardless.
+
 ## Roles and limits
 
 | service | may | may not | limits in production |
