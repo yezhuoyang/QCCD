@@ -586,9 +586,10 @@ LESSONS = (
          {"say": "{n:INSIDE} ancilla moves leave from inside their chains, at step {at:INSIDE}: the rotation that "
                  "lost its swaps. Jump there.",
           "do": {"go": "failure"}, "expect": {"at_failure": True}, "tag": "a bad program"},
-         {"say": "Cyclone's rule set, `cyclone-deck`, does not carry Y7 (it is in the Library): check the whole set "
-                 "on the broken copy, and only your rule fails. A rule set can have gaps; your own rules fill them.",
-          "do": {"check": "all"}, "expect": {"fails": ["INSIDE"]}},
+         {"say": "Until 2026-12-01 Cyclone's rule set, `cyclone-deck`, had this gap: a rule written this way is how "
+                 "it was found, and the set now carries it as Y7. Check the whole set on the broken copy: Y7 fails "
+                 "beside your rule. A rule set can have gaps; your own rules find them.",
+          "do": {"check": "all"}, "expect": {"fails": ["INSIDE", "Y7"]}},
          {"say": "Last, the good program: your rule holds there, because every rotation the compiler wrote pays its "
                  "swaps.", "do": {"open": "good", "check": "mine"}, "button": "Open the good program and check",
           "expect": {"open": "good", "holds": ["INSIDE"]}},

@@ -116,7 +116,8 @@ python goals/goal3/sweep.py --code surface5 --speed 4  # or a whole sweep at one
 
 The final run compiles every point once more on the paper's Helios-based table (qccd-physics@5,
 qccd-noise@5, 4 m/s for every family, priced on each machine's real geometry by `qccd.arch.paper`),
-with Cyclone's Y6, and the sampling
+with Cyclone's Y6 and Y7 (an ancilla leaves its trap from the end of its chain: the in-chain swap, which every
+rotation was priced with but no rule judged until 2026-12-01), and the sampling
 is shared ([docs/goal3-tasks.md](../../docs/goal3-tasks.md)). The operator compiles, judges and fixes each
 case's noisy stim circuit without sampling it (`results/final/<code>.jsonl`, folders in `work_final/`), then
 builds one kit per case and the campaign's manifest ([campaign.py](campaign.py)):

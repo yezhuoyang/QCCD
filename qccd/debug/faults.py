@@ -205,8 +205,8 @@ def break_program(arch: Any, program: Any, fault: str, rules: Any = None, *, mod
 
     Returns `{"program": <TSIR JSON text>, "step": k, "rule": id, "fault": id, "title": ...,
     "story": ...}`, where step k (from 1) is the step of the copy where the rule fails.  `rules`
-    is the rule set the page judges by; a rule it does not carry (Y7 for Cyclone) is judged from
-    the website's catalogue.  Raises DebugError when the programme has no place for this fault."""
+    is the rule set the page judges by; a rule it does not carry is judged from the website's
+    catalogue.  Raises DebugError when the programme has no place for this fault."""
     f = FAULTS.get(fault)
     if f is None:
         raise DebugError(f"no fault {fault!r}: {', '.join(FAULTS)}")

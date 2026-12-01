@@ -112,7 +112,7 @@ unchanged, since the C2LR boards judge by it.
 | S4 gates, then rotate | R4b, and the compiler's step |
 | S5 one operation per trap | R27, R12 |
 | **S6 two rotations per round** | **not followed (the project owner's decision, 2026-11-06):** Goal 3 keeps the circuit's gate order, so R25 rather than R26, and a round takes as many rotations as that order needs |
-| S7 swap before leaving, T3 | 3 CX of time on the split, every step (lockstep waits for the slowest trap); its error, 3 x the two-qubit gate's (F1), on the ancilla and the ion it changes places with (`gate_swap`) |
+| S7 swap before leaving, T3 | 3 CX of time on the split, every step (lockstep waits for the slowest trap); its error, 3 x the two-qubit gate's (F1), on the ancilla and the ion it changes places with (`gate_swap`). On the paper's table (2026-12-01) a physical swap, 200 us and 2 quanta, in the split's time. Judged by **Y7** (2026-12-01): until then no rule saw a step that skipped it, as R14 ranges over splits and a rotation is none |
 | S8 flexible trap count | any even x, every trap waiting for the busiest in lockstep |
 | S10 cooling | **heats and cools as the other two do (Q2):** the noise model's split, merge, rail and background heat, and the same 3 ms cooling by R7 |
 | HW1-HW7 | Y4 and `cyclone.census`, which reproduces the deck's three example columns |

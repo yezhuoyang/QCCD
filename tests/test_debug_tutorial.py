@@ -198,4 +198,6 @@ def test_y7_sees_an_ancilla_leave_from_inside_its_chain(programs):
     t = open_documents(arch, b["program"], None)
     assert t.check(None, y7)["failing"] == ["Y7x"]
     assert t.check(None, r14)["failing"] == [], "R14 cannot see it: that is why Y7 exists"
-    assert t.check("cyclone-deck", None)["failing"] == [], "the deck does not carry Y7 (the lesson says so)"
+    # cyclone-deck carries Y7 since 2026-12-01 (the lesson says so): the set itself now fails the copy
+    assert t.check("cyclone-deck", None)["failing"] == ["Y7"]
+    assert s.check("cyclone-deck", None)["failing"] == []

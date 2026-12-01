@@ -634,6 +634,22 @@ def test_an_ion_leaving_from_inside_its_chain_swaps_with_the_end_it_leaves_by(cy
     assert paid.chain(s1) == ["a", "b"] and paid.chain(s0) == ["d2", "d1"]
 
 
+def test_cyclone_deck_judges_the_in_chain_swap(cyclone_prog):
+    """Y7 joined cyclone-deck on 2026-12-01: a rotation that drops its in-chain swaps moves ancillas out
+    of the middle of their chains, and no other rule of the set saw it (R14 ranges over splits, and a
+    Cyclone rotation is none).  The time is the same either way: the swap is priced in the step."""
+    _exp, arch, prog, cert, _work = cyclone_prog
+    paid = [i for i in prog.instructions if (i.meta or {}).get("gate_swaps")]
+    assert paid, "the router pays its swaps on every rotation"
+    assert "Y7" in load_rules("cyclone-deck").ids and "Y7" not in _judge("cyclone-deck", prog, arch, cert)
+    def unpay(p):
+        for i in p.instructions:
+            if (i.meta or {}).get("gate_swaps"):
+                del i.meta["gate_swaps"]
+    got = _judge("cyclone-deck", _forged(prog, unpay), arch, cert)
+    assert set(got) == {"Y7"} and got["Y7"] > 0, got
+
+
 
 def test_the_chain_order_keeps_every_ion_through_a_placement_it_missed(cyclone_prog):
     from qccd.verify.chains import Chains

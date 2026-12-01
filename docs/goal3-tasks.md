@@ -19,7 +19,8 @@ Decisions (the project lead, 2026-11-30):
   WISE swap a merge, an in-chain swap, a split and its path, a Cyclone hop an in-chain swap, a
   split, its rails and a merge), and the grader prices a design the same way. The run also has
   Ke's Cyclone rule (**Y6: a Cyclone ring has at least as many traps as the code has ancilla
-  qubits**) and the Goal 3 compilers' broadcast packing, WISE's odd-even reconfiguration and C2LR's
+  qubits**), Cyclone's in-chain swap judged (**Y7: an ancilla leaves its trap from the end of its chain**, the
+  deck's S7, added to `cyclone-deck` on 2026-12-01; every rotation was already priced with the swap) and the Goal 3 compilers' broadcast packing, WISE's odd-even reconfiguration and C2LR's
   one-axis gates (rule C11).
 - **Compiling is central**: the operator compiles every case, checks its rules and fixes its noisy
   stim circuit. A case is published only when its program holds every rule of its family's set.
