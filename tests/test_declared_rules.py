@@ -135,20 +135,20 @@ def test_goal_1_ranks_the_boards_rules_first_too(svc, monkeypatch):
 
 def test_goal_3_lists_the_boards_rules_first_code_by_code(svc, monkeypatch):
     def rows(task):
-        m = {"T_quantinuum": 120.0, "ler_per_round": 2e-4}
+        m = {"T_helios": 120.0, "ler_per_round": 2e-4}
         return ([{"id": "os_a", "display_name": "a", "by": "x", "created_at": 0, "metrics": m, "conformance": _conf(True)},
                  {"id": "os_b", "display_name": "b", "by": "x", "created_at": 0, "metrics": m, "conformance": _conf(False)}]
-                if task == "goal3_surface3_mem@1" else [], {})
+                if task == "goal3_surface3_mem@2" else [], {})
     monkeypatch.setattr(svc, "_ranked_rows", rows)
     monkeypatch.setattr(svc, "_entry_family", lambda sid: ("Grid", None))
 
     def s3(g):
-        return [e["id"] for e in next(r for r in g["releases"] if r["id"] == "goal3_surface3_mem@1")["entries"]]
+        return [e["id"] for e in next(r for r in g["releases"] if r["id"] == "goal3_surface3_mem@2")["entries"]]
     g = svc.goal_board("goal3")
     assert s3(g) == ["os_a"] and g["rules"] == "board" and g["counts"] == {"board": 1, "all": 2}
     every = svc.goal_board("goal3", rules="all")
     assert s3(every) == ["os_a", "os_b"]
-    assert next(r for r in every["releases"] if r["id"] == "goal3_surface3_mem@1")["entries"][1]["conformance"]["board"] is False
+    assert next(r for r in every["releases"] if r["id"] == "goal3_surface3_mem@2")["entries"][1]["conformance"]["board"] is False
 
 
 def test_a_track_board_keeps_its_own_set_and_lists_the_boards_rules_first(svc):

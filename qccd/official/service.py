@@ -532,8 +532,10 @@ class OfficialService(CampaignsMixin):
     GOALS = {"goal1": {"title": "The best QEC design under 200 ions", "noise": "qccd-noise@2", "max_ions": 200,
                        "rank_by": "ler_per_round_per_logical", "better": "low",
                        "unit": "per round per logical qubit"},
-             "goal3": {"title": "One code at a time, every architecture", "noise": "qccd-noise@2",
-                       "rank_by": "ler_per_round", "better": "low", "unit": "per round"}}
+             # Goal 3's releases name the goal; its noise is its current releases' (2026-12-01: the
+             # paper's table, qccd-noise@5), so it does not select them
+             "goal3": {"title": "One code at a time, every architecture", "noise": "qccd-noise@5",
+                       "select_by_noise": False, "rank_by": "ler_per_round", "better": "low", "unit": "per round"}}
 
     #: a goal's measures of size, from the experiment each entry ran: (name, better, unit)
     GOAL_SIZE_MEASURES = (("logical_qubits", "high", "logical qubits"), ("ions", "low", "ions"),
@@ -547,7 +549,8 @@ class OfficialService(CampaignsMixin):
         (`list_boards`)."""
         g = self.GOALS[goal]
         rels = [r for r in self.releases.values()
-                if not self.is_suite(r.id) and (r.manifest.get("qec") or {}).get("noise") == g["noise"]
+                if not self.is_suite(r.id)
+                and (not g.get("select_by_noise", True) or (r.manifest.get("qec") or {}).get("noise") == g["noise"])
                 and r.manifest.get("goal", "goal1") == goal and r.manifest.get("track") not in self.TRACKS]
         newest: dict = {}
         for r in rels:
@@ -676,7 +679,8 @@ class OfficialService(CampaignsMixin):
 
     def _goal3_board(self, rules: str | None = None) -> dict:
         """Goal 3, code by code: each release's public eligible entries with the family their
-        device declares, the time per round (`T_quantinuum` over every round the program runs:
+        device declares, the time per round (the release's ranked time -- `T_helios` on releases 2,
+        `T_quantinuum` on releases 1 -- over every round the program runs:
         a Z-then-X memory runs its rounds twice) and the logical error rate per round.  An entry
         that does not keep its board's rules is listed only when `rules` is "all"."""
         g = self.GOALS["goal3"]
@@ -686,13 +690,15 @@ class OfficialService(CampaignsMixin):
             spec = rel.detectors()
             rounds = int(spec.get("rounds") or 1) * (2 if str(spec.get("code", "")).endswith("_seq") else 1)
             rows, _ = self._ranked_rows(rel.id)
+            table = (rel.manifest.get("physics") or {}).get("rank_table", "quantinuum")
+            tkey = {"quantinuum": "T_quantinuum", "qccdsim_jones": "T_jones"}.get(table, f"T_{table}")
             keeps = [r for r in rows if (r.get("conformance") or {}).get("board", True)]
             counts["board"] += len(keeps)
             counts["all"] += len(rows)
             entries = []
             for r in (rows if view == "all" else keeps):
                 fam, dev = self._entry_family(r["id"])
-                T = r["metrics"].get("T_quantinuum")
+                T = r["metrics"].get(tkey)
                 entries.append({"id": r["id"], "by": r["by"], "display_name": r["display_name"],
                                 "created_at": r["created_at"], "family": fam, "device": dev,
                                 "T_round_ms": T / rounds if isinstance(T, (int, float)) else None,

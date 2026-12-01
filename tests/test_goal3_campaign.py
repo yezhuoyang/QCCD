@@ -123,7 +123,7 @@ def test_the_manifest_is_the_contract_s(built):
     [c] = m["cases"]
     assert set(c) == CASE_KEYS and "gate_sets_refused" not in c
     assert (c["id"], c["code"], c["family"], c["point"]) == ("surface3/cyclone8_n3", "surface3", "Cyclone", "cyclone8_n3")
-    assert c["release"] == "goal3_surface3_mem@1" and c["rounds"] == 3 and c["ions"] == 17
+    assert c["release"] == "goal3_surface3_mem@2" and c["rounds"] == 3 and c["ions"] == 17
     assert c["rule_set"] == "cyclone-deck" and c["rules_failed"] == []
     from importlib import metadata
     assert c["decoder"] == {"name": "pymatching", "config": {},

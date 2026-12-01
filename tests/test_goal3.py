@@ -43,7 +43,8 @@ def test_goal_3_releases_are_the_codes_z_then_x_memories():
     for code in CODES:
         rel = find_release(boards.release_id(code))
         exp = boards.experiment(code)
-        assert rel.manifest["goal"] == "goal3" and rel.manifest["qec"]["noise"] == "qccd-noise@2"
+        assert rel.manifest["goal"] == "goal3" and rel.manifest["qec"]["noise"] == "qccd-noise@5"
+        assert rel.manifest["physics"]["pricing"] == "paper" and rel.manifest["physics"]["rank_table"] == "helios"
         assert rel.circuit_text() == exp.qasm, f"{code}: the release is not what boards.py builds"
         spec = rel.detectors()
         assert (spec["basis"], spec["rounds"], spec["code"]) == ("XZ", exp.rounds, exp.code)
@@ -69,6 +70,9 @@ def test_goal_3_releases_stay_off_goal_1(svc):
     # each code's newest release; an older one keeps its board but is not on the goal
     assert g3 == {boards.release_id(c) for c in CODES} and not g1 & g3
     assert "goal3_bb72_mem@1" in svc.releases and "goal3_bb72_mem@1" not in g3
+    # releases 2 (bb72: 3) are the paper's table; releases 1 keep their boards, off the goal
+    assert "goal3_surface3_mem@1" in svc.releases and "goal3_surface3_mem@1" not in g3
+    assert {svc.releases[i].manifest["qec"]["noise"] for i in g3} == {"qccd-noise@5"}
     # Goal 1 is every noise@2 memory that names no goal, as before Goal 3 existed
     assert g1 == {r.id for r in svc.releases.values() if not svc.is_suite(r.id)
                   and (r.manifest.get("qec") or {}).get("noise") == "qccd-noise@2" and "goal" not in r.manifest}
@@ -116,7 +120,7 @@ def test_bb72_release_2_is_release_1_with_the_junction_starter():
 def test_the_goal_3_board_gives_family_time_per_round_and_ler(svc, monkeypatch):
     def rows(task):
         return ([{"id": f"os_{task[:14]}", "display_name": "d", "by": "Ada", "created_at": 0, "rank_value": 2e-4,
-                  "metrics": {"T_quantinuum": 120.0, "ler_per_round": 2e-4},
+                  "metrics": {"T_helios": 120.0, "ler_per_round": 2e-4},
                   "ler": {"per_round": 2e-4, "per_round_lo": 1e-4, "per_round_hi": 3e-4}}], {})
     monkeypatch.setattr(svc, "_ranked_rows", rows)
     monkeypatch.setattr(svc, "_entry_family", lambda sid: ("Cyclone", "cyclone24_n2"))
@@ -124,7 +128,7 @@ def test_the_goal_3_board_gives_family_time_per_round_and_ler(svc, monkeypatch):
     assert g["goal"] == "goal3" and g["families"] == ["Grid", "C2LR", "WISE", "Cyclone", "Helios", "Conveyor", "Other"]
     import boards
     assert [r["id"] for r in g["releases"]] == [boards.release_id(c) for c in CODES]
-    s5 = next(r for r in g["releases"] if r["id"] == "goal3_surface5_mem@1")
+    s5 = next(r for r in g["releases"] if r["id"] == "goal3_surface5_mem@2")
     assert s5["rounds"] == 10 and s5["ions"] == 49          # five rounds of Z, then five of X
     e = s5["entries"][0]
     assert e["family"] == "Cyclone" and e["device"] == "cyclone24_n2" and e["by"] == "Ada"
