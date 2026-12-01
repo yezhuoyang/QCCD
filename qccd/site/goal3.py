@@ -1028,7 +1028,12 @@ def page(PAGE: str, STYLE: str) -> str | None:
         "rate two ways: a slower rail is more idle time on every ion that waits through it (dephasing, idle "
         "leakage and background heating all grow with time), and a faster rail is more heat for the next two-ion "
         "gate to meet, or one more cooling before it. It is a simulation assumption, not a measurement of one "
-        "machine.</p></details></details>"
+        "machine.</p>"
+        "<p>The final run (the campaign of shared tasks) does not use this law: it takes the paper&rsquo;s "
+        "Helios-based table instead (qccd-physics@4, qccd-noise@5). Every family is carried at 6 m/s over the "
+        "same real distances, and every shuttle leaves 0.0075 quanta; a split and a merge take 80 &micro;s and "
+        "leave 1 quantum each; an in-chain swap is a physical swap, 200 &micro;s and 2 quanta, with no gate "
+        "error.</p></details></details>"
         '<details id="g3-reproduce" open><summary>Every point: download and reproduce</summary>'
         "<p>One zip file per point: the code&rsquo;s circuit, the point&rsquo;s machine, its hardware program, the "
         "noisy stim circuit the rate was sampled from, and two Python scripts. The first samples and decodes the "

@@ -2,7 +2,7 @@
 
     python goals/goal3/sweep.py --code surface5 [--family C2LR WISE ...] [--workers 3]
                                 [--list] [--max-points N] [--cool-us 300] [--speed 4] [--gate-set rzz]
-    python goals/goal3/sweep.py --code surface5 --prepare [--speed 4] [--gate-set ms|rzz] [--family ...] [--work DIR]
+    python goals/goal3/sweep.py --code surface5 --prepare [--speed 6] [--gate-set ms|rzz] [--family ...] [--work DIR]
 
 Each design point of each family (`families.py`) runs the code's experiment from its release
 (`boards.py`: the Z memory then the X memory on the same ions), minus the certificate chain:
@@ -37,7 +37,7 @@ best point over a range of speeds).
 `--prepare` is the final run's compile (docs/goal3-tasks.md): steps 1-4 exactly as above, then the
 noisy stim circuit is written the way a reproduce zip writes it (`qccd.qec.reproduce.noisy_stim`,
 under qccd-noise@3) and checked noiseless, and nothing is sampled: the sampling is the campaign's
-shared tasks (`campaign.py`).  The speed is 4 m/s unless `--speed` says otherwise.  Every point is
+shared tasks (`campaign.py`).  The speed is 6 m/s (FINAL_SPEED, on the paper's table) unless `--speed` says otherwise.  Every point is
 compiled in BOTH native gate sets, ms and rzz (docs/goal3-tasks.md, "Variants"; `--gate-set` does one):
 one row per (point, gate set), each naming its `gate_set`, and each `prepared` (with its circuit's
 SHA-256), or `refused` (a set the family's compiler cannot lower to, with why), `rules_failed`,

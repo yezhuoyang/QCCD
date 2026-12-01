@@ -160,7 +160,7 @@ def check_manifest(m) -> dict:
     need(isinstance(m, dict), "the manifest must be a JSON object")
     need(m.get("schema") == CAMPAIGN_SCHEMA, f"schema must be {CAMPAIGN_SCHEMA!r}")
     need(isinstance(m.get("id"), str) and _NAME.fullmatch(m["id"]),
-         "id must be a short name of letters, digits and _ . @ + - (e.g. goal3-4ms@1)")
+         "id must be a short name of letters, digits and _ . @ + - (e.g. goal3-6ms@1)")
     for k in ("title", "created"):
         need(isinstance(m.get(k), str) and m[k].strip(), f"{k} must be a non-empty string")
     for k in ("source", "model"):
