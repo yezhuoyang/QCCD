@@ -1234,6 +1234,33 @@
   "boot": {
    "use": "never",
    "does": "restarts the page"
+  },
+  "noiseSession": {
+   "use": "harness",
+   "does": "the evaluation the Noise mode reads: the live one after an edit, else the shipped programme's (made once)"
+  },
+  "noiseMode": {
+   "use": "agent",
+   "kind": "view",
+   "does": "the Noise mode: ions coloured by heat, every Pauli channel on the ion it hits, the noisy circuit with each channel's formula in the Program column, and the noise timeline under the stage; returns noiseState()",
+   "args": "on?: boolean (toggles without it)"
+  },
+  "noiseState": {
+   "use": "agent",
+   "kind": "read",
+   "does": "the Noise mode: on, the noise model, how many channels it books and their expected faults (in all, by budget line, and so far at the step on screen), the timeline's ions"
+  },
+  "noiseFocus": {
+   "use": "agent",
+   "kind": "view",
+   "does": "put one ion first in the noise timeline (its lane and its n-bar curve)",
+   "args": "ion: string"
+  },
+  "noiseAt": {
+   "use": "agent",
+   "kind": "read",
+   "does": "every Pauli channel charged at a step (the one on screen by default), each with its probability, targets, formula, the values the formula read and its source; turns the Noise mode on",
+   "args": "step?: number (0-based)"
   }
  }
 }

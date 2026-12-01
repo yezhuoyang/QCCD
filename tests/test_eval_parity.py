@@ -99,6 +99,15 @@ def _cases() -> list[dict]:
             # depth, which the browser once read in its place (8,808 against 5,444)
             from qccd.cost import deck_model
             out.append(_case(f"{device}:{kind}:deck", arch, prog, "qccdsim_jones", deck_model()))
+    # Goal 3's Helios clock and its noise model (qccd-noise@3): a Cyclone programme that pays for
+    # gate swaps, which the browser derives from the chain order as Python does, and a WISE one
+    # whose layers drive the residual channel
+    import gzip
+    for key in ("cyclone8_n3", "wise_h3_3x3", "c2lr5x4", "conveyor10_2L", "grid5x4"):
+        fx = ROOT / "tests" / "fixtures" / "noise"
+        a = json.loads(gzip.open(fx / f"{key}.arch.json.gz", "rt", encoding="utf-8").read())
+        t = gzip.open(fx / f"{key}.tsir.json.gz", "rt", encoding="utf-8").read()
+        out.append(_case(f"goal3:{key}", Architecture.from_json(a), load_program(json.loads(t)), "helios"))
     try:
         from qccd.site.evaluation import _small_programmes
     except ImportError:

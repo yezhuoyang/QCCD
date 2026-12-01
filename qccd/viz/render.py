@@ -723,7 +723,9 @@ _JS_DIR = Path(__file__).parent
 ENGINE_JS = ("js/transit.js", "js/edit.js", "engine.js", "js/evaluate.js")
 #: `tutorial.js` is data -- the course's lessons -- and it registers itself with the editor
 #: at its last line, so it must come after `editor.js` and needs nothing else.
-EDITOR_JS = ("js/editor.js", "js/tutorial.js")
+#: `noise.js` is the Noise mode (heat, Pauli channels, their formulas); it reads the editor's
+#: evaluation session and the page's own globals, so it comes after `editor.js`.
+EDITOR_JS = ("js/editor.js", "js/noise.js", "js/tutorial.js")
 #: THE 3-D STAGE, inlined only into a page that shows one (`render_html(stage3d=...)`):
 #: the vendored part of three.js (`tools/vendor_three.mjs`; 568 KB, which is why it is not
 #: in every page) and the stage itself, which reads the page's own globals and so comes
@@ -1163,13 +1165,72 @@ text-transform:uppercase;margin-right:4px}
    column or dock holding the pane doubles so each listing keeps a listing's width.
    Only the narrow regime still stacks them: two columns there would be under 200 px. */
 .row:not([data-layout="narrow"]) .progcol #paneP[data-view="both"],
-.row:not([data-layout="narrow"]) .dock #paneP.on[data-view="both"]{display:grid;
+.row:not([data-layout="narrow"]) .dock #paneP.on[data-view="both"],
+.row:not([data-layout="narrow"]) .progcol #paneP[data-view="noise"]:not([data-src="0"]),
+.row:not([data-layout="narrow"]) .dock #paneP.on[data-view="noise"]:not([data-src="0"]){display:grid;
   grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);
   column-gap:14px;row-gap:8px}
 .row:not([data-layout="narrow"]) #paneP[data-view="both"]>header{grid-column:1/-1}
 .row:not([data-layout="narrow"]) #paneP[data-view="both"] .pblock{grid-row:2;min-width:0}
+.row:not([data-layout="narrow"]) #paneP[data-view="noise"]>header{grid-column:1/-1}
+.row:not([data-layout="narrow"]) #paneP[data-view="noise"] .pblock{grid-row:2;min-width:0}
 .row:not([data-layout="narrow"]) .progcol[data-view="both"],
 .row:not([data-layout="narrow"]) .dock[data-view="both"]{width:min(760px,46vw)}
+/* THE NOISE MODE (js/noise.js): the Noise view of the Program column -- the noisy circuit, the
+   channel under the cursor explained -- and the timeline under the stage.  Off until asked for. */
+#paneP:not([data-view="noise"]) #pNoise{display:none}
+#paneP[data-view="noise"] #pHw{display:none}
+#paneP[data-view="noise"] .lst{min-height:80px}
+#pvnoise{display:none}
+body[data-noise="1"] #pvnoise{display:inline-block}
+.ln.nln{grid-template-columns:40px minmax(0,1fr);column-gap:8px;font:11.5px/22px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.nln .n{color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.nln .nzi{color:var(--muted)} .nln .nzi b{color:var(--navy);font-weight:600}
+.nln.cur{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.nln.nznow{background:color-mix(in srgb,#dc2626 7%,transparent)}
+.nln.sel{outline:1px solid #dc2626;outline-offset:-1px}
+.nzx{color:#dc2626;font-size:10px}
+.nzop{font-weight:700} .nz-x{color:#dc2626} .nz-y{color:#db2777} .nz-z{color:#7c3aed} .nz-d{color:#ea580c}
+.nzp{color:var(--ink)} .nzt{color:var(--ink)} .nzc{color:var(--muted);font-size:10.5px}
+.nwhy{flex:0 0 auto;max-height:44%;overflow:auto;border-top:1px solid var(--line);padding:8px 2px 2px;
+  font:12px/1.5 ui-sans-serif,system-ui,sans-serif;color:var(--ink)}
+.nwhy code,.nwhy .nzline,.nwhy .nzf{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}
+.nwhy .nzf{white-space:pre-wrap;word-break:break-word;background:var(--soft);border-radius:4px;padding:3px 6px;margin:3px 0}
+.nwhy .nzkv{display:inline-block;margin-right:10px;white-space:nowrap}
+.nwhy .nzdef{margin-top:2px} .nwhy .nzr{margin-top:3px} .nwhy .nzabout{margin-top:6px} .nwhy .nzsrc{margin-top:4px;font-size:11px}
+.ntime{flex:0 0 auto;display:none;border-top:1px solid var(--line);background:var(--panel);overflow:hidden;
+  font:11px ui-sans-serif,system-ui,sans-serif}
+body[data-noise="1"] .ntime{display:block}
+.ntime svg{display:block}
+.ntime .nzpad{padding:8px 12px}
+.ntime .nzwire{stroke:var(--muted);stroke-width:1}
+.ntime .nzlane{fill:var(--ink);text-anchor:end;font:600 11px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;cursor:pointer}
+.ntime .nzfocus{fill:#dc2626}
+.ntime .nzcol{fill:var(--muted);text-anchor:middle;font-size:9.5px}
+.ntime .nzcur{fill:color-mix(in srgb,var(--accent) 13%,transparent)}
+.ntime .nzcool{fill:rgba(56,189,248,.18);stroke:rgba(14,116,144,.5);stroke-dasharray:3 2}
+.ntime .nzidle{fill:url(#nzHatch);opacity:.75} .ntime .nzhatch{stroke:#9ca3af;stroke-width:1.6}
+.ntime .nzmove{fill:#ea8a2b} .ntime .nzjn{fill:var(--panel);stroke:#ea8a2b;stroke-width:1.5}
+.ntime .nzsub{fill:#c2610c;text-anchor:middle;font-size:9.5px}
+.ntime .nzswap{stroke:#ea8a2b;stroke-width:2.4;fill:none} .ntime .nzswapx{fill:#ea8a2b;text-anchor:middle;font-weight:700}
+.ntime .nzbox{fill:var(--panel);stroke:#3b6fb6;stroke-width:1.4} .ntime .nzvirt{stroke-dasharray:3 2}
+.ntime .nzboxt{fill:#3b6fb6;text-anchor:middle;font:600 9.5px ui-sans-serif,system-ui,sans-serif}
+.ntime .nzlink{stroke:#3b6fb6;stroke-width:2}
+.ntime .nzheat{fill:#ea8a2b} .ntime .nzheatt{fill:#c2610c;text-anchor:end;font-size:9.5px}
+.ntime .nzerr{text-anchor:middle;font-size:10px;font-weight:700}
+.ntime .nzlab{text-anchor:middle;font:700 10.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.ntime .nzlab.nz-x{fill:#dc2626} .ntime .nzlab.nz-y{fill:#db2777} .ntime .nzlab.nz-z{fill:#7c3aed} .ntime .nzlab.nz-d{fill:#ea580c}
+.ntime .nzerr.nz-x{fill:#dc2626} .ntime .nzerr.nz-y{fill:#db2777} .ntime .nzerr.nz-z{fill:#7c3aed} .ntime .nzerr.nz-d{fill:#ea580c}
+.ntime .nzaxis{stroke:var(--line)} .ntime .nzarea{fill:rgba(234,138,43,.14)} .ntime .nztrace{fill:none;stroke:#ea8a2b;stroke-width:2}
+.ntime .nzthr{stroke:#0e7490;stroke-dasharray:4 3} .ntime .nzthrt{fill:#0e7490;text-anchor:end;font-size:9.5px}
+.ntime .nzgate{fill:#dc2626} .ntime .nznote{fill:var(--muted);font-size:10px}
+.ntime .nzhit{fill:transparent;cursor:pointer}
+.ntime .nzhead{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;padding:4px 12px 0;font-size:11.5px;height:24px}
+.nzlegend{position:relative;display:inline-block;flex:0 0 auto;width:130px;height:22px;vertical-align:middle}
+.nzramp{position:absolute;left:0;right:0;top:2px;height:8px;border-radius:3px;
+  background:linear-gradient(90deg,rgb(158,202,225) 0%,rgb(253,230,138) 20%,rgb(251,146,60) 45%,rgb(220,38,38) 70%,rgb(127,29,29) 100%)}
+.nzlegend>span{position:absolute;top:11px;transform:translateX(-50%);font-size:9.5px;color:var(--muted)}
+.nzlegend>span:first-of-type{transform:none} .nzlegend>span:last-of-type{transform:translateX(-100%)}
 /* THE EXECUTING INSTRUCTION, top-left of the stage, on every page: the hardware line and,
    when the page carries a circuit, the statement it discharges.  It replaced the grey
    "now" boxes above each listing, which squeezed the listings and said it twice. */
@@ -2026,6 +2087,11 @@ textarea.src.out{min-height:120px;opacity:.85}
         <select id="mode" title="colour the marks by role or by heating" data-hint="colour">
         <option value="role" selected>role</option>
         <option value="heat">heating</option></select>
+        <!-- THE NOISE MODE (js/noise.js): ions coloured by n-bar, a ring on each ion a Pauli
+             channel hits, the noisy circuit with every channel's formula in the Program column,
+             and the lanes under the stage.  Off until pressed (or #noise). -->
+        <button class="tgl" id="tNoise" aria-pressed="false" data-hint="noise"
+                title="watch the heat and the noise: ions coloured by n-bar, every Pauli channel on the ion it hits, and the channels with their formulas beside the program">Noise</button>
         <!-- 3D: the same machine and programme as a stack of layers you can turn
              (`js/stage3d.js`).  Shown only on a page that carries the 3-D stage. -->
         <button class="tgl" id="t3d" aria-pressed="false" data-hint="stage3d"
@@ -2073,6 +2139,10 @@ textarea.src.out{min-height:120px;opacity:.85}
       </div>
       <div class="track" id="track" title="timeline by operation class"></div>
       <div class="tl" id="tl" title="the program in order; click to seek"></div>
+      <!-- THE NOISE TIMELINE (the Noise mode): a few ions' lanes over the steps around the one
+           playing, with every operation, transport, idle window, cooling, Pauli channel and rise
+           in n-bar, and the first ion's n-bar against the gate threshold -->
+      <div class="ntime" id="nTime" data-hint="noise:timeline"></div>
       <details class="legendfold" id="legendFold"><summary>Legend</summary>
         <div class="legend" id="legend"></div></details>
     </div>
@@ -2105,6 +2175,7 @@ textarea.src.out{min-height:120px;opacity:.85}
               <button class="on" id="pvhw" data-view="hw" title="the hardware instructions">Hardware</button>
               <button id="pvgates" data-view="gates" title="the circuit statements">Gates</button>
               <button id="pvboth" data-view="both" title="both, side by side">Both</button>
+              <button id="pvnoise" data-view="noise" data-hint="progview:noise" title="the noisy circuit: every instruction with the Pauli channels charged before and after it">Noise</button>
             </span>
             <span class="grow"></span>
             <button class="grip" id="pPin" data-hint="progpin" aria-pressed="false"
@@ -2125,6 +2196,21 @@ textarea.src.out{min-height:120px;opacity:.85}
               <button class="chip off" id="pChip"></button>
             </div>
             <footer class="pf" id="pFoot"></footer>
+          </div>
+          <!-- THE NOISY CIRCUIT (the Noise mode): each instruction with the Pauli channels the
+               noise model charges before and after it, and the one under the cursor explained -->
+          <div class="pblock" id="pNoise">
+            <div class="ph"><h4>Noise</h4><span class="sub" id="nCount" data-hint="noise:count"></span>
+              <span class="grow"></span>
+              <button class="tgl on" id="nFollow" aria-pressed="true" data-hint="noise:follow"
+                      title="keep the executing instruction in view">Follow</button>
+            </div>
+            <div class="wrapl">
+              <div class="lst" id="nScroll">
+                <div class="pad" id="nPad"><div class="win" id="nWin"></div></div>
+              </div>
+            </div>
+            <div class="nwhy" id="nWhy" data-hint="noise:why"></div>
           </div>
           <div class="pblock" id="paneQ" data-off="1">
             <div class="ph"><h4>Source circuit</h4><span class="sub" id="qCount"></span>
@@ -3221,12 +3307,17 @@ let PROGRAM_STALE = null;
 // ---------- draw ----------
 const MODE=document.getElementById('mode');
 const thr = PH.gate_threshold || 1;
-function heat(q){ if(!q) return C.cold;
-  const t=Math.min(1,Math.log10(1+q/thr)/2.2);
-  return `rgb(${Math.round(15+t*165)},${Math.round(118-t*83)},${Math.round(110-t*86)})`; }
+// THE HEAT MAP: cold blue, yellow at the gate threshold, orange, red at ten times it, dark red
+// at thirty -- on a log scale, as the Noise mode's legend (js/noise.js) draws it
+const HEAT_STOPS=[[0,[158,202,225]],[0.2,[253,230,138]],[0.45,[251,146,60]],[0.7,[220,38,38]],[1,[127,29,29]]];
+function heat(q){
+  const t=Math.min(1,Math.max(0,Math.log10(1+(q||0)/thr)/Math.log10(31)));
+  let k=1; while(k<HEAT_STOPS.length-1 && HEAT_STOPS[k][0]<t) k++;
+  const a=HEAT_STOPS[k-1], b=HEAT_STOPS[k], u=(t-a[0])/Math.max(1e-9,b[0]-a[0]);
+  return `rgb(${Math.round(a[1][0]+u*(b[1][0]-a[1][0]))},${Math.round(a[1][1]+u*(b[1][1]-a[1][1]))},${Math.round(a[1][2]+u*(b[1][2]-a[1][2]))})`; }
 
 function ionColour(ion, f, stt){
-  if (MODE.value === 'heat') return heat(stt.q[ion]||0);
+  if (MODE.value === 'heat' || document.body.getAttribute('data-noise') === '1') return heat(stt.q[ion]||0);
   const act = (f.pairs||[]).some(p => p[0]===ion || p[1]===ion);
   if (act) return f.check && f.check[0]==='Z' ? C.z : C.x;
   return C.data;
@@ -3256,11 +3347,13 @@ function ionMarks(ion){
         // (which the number inside it uses) would be white on white
         h: el('text',{'text-anchor':'middle','dominant-baseline':'central',
              fill:C.ink||'#1f2937','font-weight':700,'pointer-events':'none', display:'none',
-             stroke:'#ffffff','stroke-linejoin':'round','paint-order':'stroke'}) };
+             stroke:'#ffffff','stroke-linejoin':'round','paint-order':'stroke'}),
+        // the Noise mode's ring: a Pauli channel hits this ion at the step on screen
+        n: el('circle',{fill:'none','pointer-events':'none', display:'none'}) };
     p.t.textContent = ion.replace(/^[da]/,'');
     p.h.textContent = ion;
     gWell.append(p.w); gWell.append(p.s); gWell.append(p.k); gWell.append(p.l);
-    gIon.append(p.c); gTop.append(p.t); gTop.append(p.h);
+    gIon.append(p.c); gTop.append(p.n); gTop.append(p.t); gTop.append(p.h);
     IONP[ion]=p;
   }
   return p;
@@ -3314,7 +3407,7 @@ function clearTransients(){
 // programme and drawable on the current device.
 function drawInvalid(){
   clearTransients();
-  for(const ion in IONP){ const p=IONP[ion]; hide(p.w); hide(p.c); hide(p.t); hide(p.h); }
+  for(const ion in IONP){ const p=IONP[ion]; hide(p.w); hide(p.c); hide(p.t); hide(p.h); hide(p.n); }
   for(const c of HALO) hide(c);
   for(const id in CAPTXT) CAPTXT[id].textContent =
     '–/' + ((nodeById[id]||{}).cap ?? '?');
@@ -3497,7 +3590,7 @@ function draw(){
   // --- ions ----------------------------------------------------------------------
   const nMoving=Object.keys(flying).length;
   const wells = nMoving<=40;   // a 144-ion rigid rotation must not become one indigo slab
-  for(const ion in IONP){ if(!(ion in live)){const p=IONP[ion]; hide(p.w);hide(p.c);hide(p.t);hide(p.h);hide(p.s);hide(p.l);hide(p.k);} }
+  for(const ion in IONP){ if(!(ion in live)){const p=IONP[ion]; hide(p.w);hide(p.c);hide(p.t);hide(p.h);hide(p.s);hide(p.l);hide(p.k);hide(p.n);} }
   for(const ion in live){
     const pt=live[ion], p=ionMarks(ion);
     // WHO IS BEING ACTED ON.  `acts` carries every operand tuple; `pairs` is kept as the
@@ -3572,6 +3665,7 @@ function draw(){
     if(p.sw !== sw){ p.c.setAttribute('stroke-width', sw); p.sw = sw; }
     p.c.setAttribute('fill', ionColour(ion,f,stt));
     show(p.c);
+    if(globalThis.NOISE) NOISE.ring(ion, p.n, pt, r); else hide(p.n);
     // THE LASER, on the ion it is actually addressing.  The spot sits under the ion so
     // the ion stays the mark the eye finds, and the beam comes in from up and left at a
     // fixed angle -- it is a diagram of "a laser is pointed here", not a ray trace.  An
@@ -4875,6 +4969,7 @@ function archNowHTML(){
 // ---------- selection: one bus for the stage, both listings and the filter ----------
 function selectRef(kind, id){
   SEL = {kind:kind, id:id};
+  if(kind === 'ion' && globalThis.NOISE && NOISE.on()) NOISE.focus(id);
   ALIST.setSelection(archRowOf(kind, id));
   const hits = TOUCH[kind+':'+id];
   const chip=document.getElementById('pChip');
@@ -4989,6 +5084,7 @@ function syncCursor(force){
     QLIST.setCursor(ln>0 ? ln-1 : -1);      // setCursor always re-marks, so qRowCls runs
   }
   paintStageNow(f);
+  if(globalThis.NOISE) NOISE.cursor();
   paintNotes();
   updateChip();
   const ph=document.getElementById('playhead');
@@ -5141,16 +5237,20 @@ function progPinToggle(on){
 // WHAT THE PANE SHOWS: the hardware programme, the circuit statements, or both stacked.
 // Without a source circuit there is nothing to switch and the switch is not shown.
 function setProgView(v){
-  if(!SRC) v = 'hw';
-  if(['hw','gates','both'].indexOf(v) < 0) v = 'hw';
+  // the Noise view exists while the Noise mode is on (js/noise.js), with a circuit or without
+  const noise = !!(globalThis.NOISE && NOISE.on());
+  if(v === 'noise' ? !noise : !SRC) v = 'hw';
+  if(['hw','gates','both','noise'].indexOf(v) < 0) v = 'hw';
   PROG_VIEW = v;
   const pp = document.getElementById('paneP');
-  if(pp) pp.setAttribute('data-view', v);
-  for(const k of ['hw','gates','both']){
+  if(pp){ pp.setAttribute('data-view', v); pp.setAttribute('data-src', SRC ? '1' : '0'); }
+  for(const k of ['hw','gates','both','noise']){
     const b = document.getElementById('pv'+k); if(b) b.className = v === k ? 'on' : '';
   }
-  const seg = document.getElementById('pView'); if(seg) seg.style.display = SRC ? '' : 'none';
-  try { localStorage.setItem('qccd.studio.progview', v); } catch (e) { /* no store */ }
+  for(const k of ['gates','both']){ const b = document.getElementById('pv'+k); if(b) b.style.display = SRC ? '' : 'none'; }
+  const seg = document.getElementById('pView'); if(seg) seg.style.display = (SRC || noise) ? '' : 'none';
+  // the Noise view is the mode's, never remembered as the page's view
+  if(v !== 'noise') try { localStorage.setItem('qccd.studio.progview', v); } catch (e) { /* no store */ }
   syncQ();
   if(syncProgWidth()) sizeStage(); else sizeLists();
   return v;
@@ -5160,7 +5260,8 @@ function setProgView(v){
 // Learn pane never opens twice as wide.  Returns whether the width changed, so the caller
 // refits the canvas beside it.
 function syncProgWidth(){
-  const both = PROG_VIEW === 'both' && !!SRC;
+  // the Noise view is wide too: its channels and their formulas, and the circuit beside them
+  const both = (PROG_VIEW === 'both' && !!SRC) || PROG_VIEW === 'noise';
   let changed = false;
   const mark = (el, on) => {
     if(!el) return;
@@ -5269,6 +5370,7 @@ function sizeLists(){
   if(!PLIST) return;
   PLIST.measure(); ALIST.measure(); PLIST.paint(true); ALIST.paint(true);
   if(QLIST){ QLIST.measure(); QLIST.paint(true); }
+  if(globalThis.NOISE && NOISE.on()) NOISE.resize();
 }
 
 // ---------- build ----------
@@ -5857,6 +5959,7 @@ function fromHash(){
   const h = (location.hash || '').replace(/^#/, ''), parts = h.split('&'), dk = document.getElementById('dock');
   let m;
   if(parts.indexOf('embed') >= 0) embedMode(parts.indexOf('play') >= 0, parts.indexOf('go') >= 0);
+  if(parts.indexOf('noise') >= 0 && globalThis.NOISE && !NOISE.on()) NOISE.set(true);
   else if(h === 'design'){
     // the canvas, not the course: a lesson left open is folded away, the canvas untouched
     const pl = document.getElementById('paneL');

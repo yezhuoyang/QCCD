@@ -1,0 +1,519 @@
+// qccd/viz/js/noise.js -- THE NOISE MODE.
+//
+// The user (2026-12-01): a mode in which you watch, while the programme plays, how every ion
+// heats up (a heat map on the stage), where every Pauli error goes in (a mark on the ion it
+// hits, at the step it is charged), and the injected channels themselves in the Program column
+// beside the instructions, each with the formula that gives its probability -- "so the user can
+// check whether the noise model is right for their design".
+//
+// NOTHING HERE IS A SECOND NOISE MODEL.  The page carries the evaluation texts' parse trees
+// (`D.evaluation.payload`: the clock's noise model, qccd/evalset/library/qccd-noise@N.eval) and
+// `js/evaluate.js` reads them over the engine's replay with the grader's semantics
+// (tests/test_eval_parity.py holds the two to each other, budget line by budget line).  This
+// file only asks that interpreter for every channel it books (`noiseBookings`) and draws them:
+//
+//   * on the stage: ions coloured by n-bar (the template's heat colours), a ring on each ion a
+//     channel hits at the step on screen;
+//   * in the Program column, a Noise view: the programme as the noisy circuit is written -- each
+//     instruction with the channels charged before and after it -- and under it the selected
+//     channel's formula, the values it read, its result and its source;
+//   * under the stage, the timeline: a few ions' lanes over the steps around the one playing --
+//     their operations, transport, idle windows, cooling, every Pauli channel and every rise in
+//     n-bar -- and the first ion's n-bar against the gate threshold.
+//
+// The mode is off until asked for (the Noise button, `#noise`, `EDITOR.noiseMode`): a design
+// page stays quiet unless the reader asks (the user's rule, 2026-10-21).  It reads the page as
+// it is now: after an edit, the live evaluation; else the shipped programme's, made once.
+(function () {
+'use strict';
+var Q = globalThis.QCCD;
+if (!Q || !Q.evaluation || typeof document === 'undefined') return;
+var EV = Q.evaluation;
+
+var LIMIT = 2000000;              // bookings kept; a programme with more says it was cut
+var NZ = { on: false, data: null, sess: null, err: null, focus: null, sel: -1, list: null,
+           ringAt: -1, ring: null, tlAt: -2, tlKey: '' };
+
+function payload() { return (D.evaluation && D.evaluation.payload) || null; }
+function chans() { var p = payload(); return (p && p.channels) || []; }
+function noiseName() { return (D.evaluation && D.evaluation.noise) || 'the noise model'; }
+function thr() { return (PH && PH.gate_threshold) || 1; }
+function nt(v) { return EV.numText(v); }
+function px2(v) { return Math.round(v * 10) / 10; }
+
+// ------------------------------------------------------------------ the bookings
+
+// Everything the mode shows, from one walk of the noise model's channels: the bookings in the
+// programme's order, where each step's start, each step's expected faults and the running total,
+// and the listing's rows (a channel charged before its instruction comes before it).
+function compute(force) {
+  var ED = globalThis.EDITOR;
+  var s = ED && ED.noiseSession ? ED.noiseSession() : null;
+  if (!s) {
+    NZ.data = null; NZ.sess = null;
+    NZ.err = payload() ? 'the programme could not be priced in the browser' : 'this page carries no noise model';
+    return null;
+  }
+  if (!force && NZ.sess === s && (NZ.data || NZ.err)) return NZ.data;
+  NZ.sess = s; NZ.err = null; NZ.data = null; NZ.sel = -1;
+  var t0 = Date.now(), e, r;
+  try { e = s.evaluator(); r = EV.noiseBookings(e, chans(), { limit: LIMIT }); }
+  catch (err) { NZ.err = (err && err.message) || String(err); return null; }
+  var run = e.run, F = run.steps.length, list = r.list, n = list.length;
+  // index 0 is the preparation (step -1); step i is index i + 1
+  var first = new Int32Array(F + 2).fill(-1), last = new Int32Array(F + 2).fill(-1);
+  var per = new Float64Array(F + 1), cum = new Float64Array(F + 1);
+  var lines = [], lineIx = {};
+  chans().forEach(function (ch) {
+    (ch.counted.length ? ch.counted.map(function (c) { return c[0]; }) : [ch.name]).forEach(function (k) {
+      if (!Object.prototype.hasOwnProperty.call(lineIx, k)) { lineIx[k] = lines.length; lines.push(k); }
+    });
+  });
+  var lineStep = lines.map(function () { return new Float64Array(F + 1); });
+  for (var i = 0; i < n; i++) {
+    var b = list[i], ix = b.step + 1;
+    if (first[ix] < 0) first[ix] = i;
+    last[ix] = i + 1;
+    for (var j = 0; j < b.lines.length; j++) {
+      per[ix] += b.lines[j][1];
+      lineStep[lineIx[b.lines[j][0]]][ix] += b.lines[j][1];
+    }
+  }
+  var acc = 0;
+  for (var k = 0; k <= F; k++) { acc += per[k]; cum[k] = acc; }
+  // the rows: -1 the preparation's heading, -(i + 2) instruction i, >= 0 a booking
+  var rows = [], rowOf = new Int32Array(F).fill(-1), when = function (bk) { return chans()[bk.ch].when === 'before'; };
+  rows.push(-1);
+  if (first[0] >= 0) for (var p0 = first[0]; p0 < last[0]; p0++) rows.push(p0);
+  for (var st = 0; st < F; st++) {
+    var a = first[st + 1], z = last[st + 1], q;
+    if (a >= 0) for (q = a; q < z; q++) if (when(list[q])) rows.push(q);
+    rowOf[st] = rows.length;
+    rows.push(-(st + 2));
+    if (a >= 0) for (q = a; q < z; q++) if (!when(list[q])) rows.push(q);
+  }
+  NZ.data = { e: e, run: run, list: list, first: first, last: last, per: per, cum: cum,
+              lines: lines, lineStep: lineStep, rows: rows, rowOf: rowOf, truncated: r.truncated,
+              total: acc, ms: Date.now() - t0, aligned: F === P.frames.length };
+  NZ.ringAt = -1; NZ.tlAt = -2;
+  return NZ.data;
+}
+function data() { return NZ.on ? (NZ.data || compute()) : null; }
+function at(step) {
+  var d = data();
+  if (!d || step < -1 || step >= d.run.steps.length) return [];
+  var a = d.first[step + 1];
+  return a < 0 ? [] : d.list.slice(a, d.last[step + 1]);
+}
+function amountOf(b) { var t = 0; for (var i = 0; i < b.lines.length; i++) t += b.lines[i][1]; return t; }
+
+// ------------------------------------------------------------------ a channel, explained
+
+var OPCLS = { X_ERROR: 'x', Y_ERROR: 'y', Z_ERROR: 'z', DEPOLARIZE1: 'd', DEPOLARIZE2: 'd' };
+function opHTML(ch, p) {
+  return '<b class="nzop nz-' + (OPCLS[ch.op] || 'd') + '">' + esc(ch.op) + '</b>(<span class="nzp">' + esc(nt(p)) + '</span>)';
+}
+function targetsText(t) {
+  return t.length <= 6 ? t.join(' ') : t.slice(0, 5).join(' ') + ' … ' + t.length + ' ions';
+}
+// One booking, all of it: what it is, the line the noisy circuit carries, the formula, every
+// value the formula read under this binding, the result, the expected faults by budget line,
+// what it models and where the number comes from.
+function explain(b) {
+  var d = NZ.data, ch = chans()[b.ch], inputs = [];
+  try { inputs = EV.formulaInputs(d.e, ch.prob, b.env); } catch (err) { inputs = []; }
+  var stepTxt = b.step < 0 ? 'the preparation' : 'step ' + (b.step + 1);
+  var h = '<div class="nzh"><b>' + esc(ch.name) + '</b> <span class="mut">' + esc(ch.title || '') + ' &middot; ' +
+          esc(ch.when === 'before' ? 'charged before' : 'charged after') + ' its operation, ' + stepTxt + '</span></div>';
+  h += '<div class="nzline">' + opHTML(ch, b.p) + ' ' + esc(b.targets.join(' ')) + '</div>';
+  h += '<div class="nzf"><span class="mut">p =</span> ' + esc(EV.formulaText(ch.prob)) + '</div>';
+  var vals = inputs.filter(function (x) { return !x.body || x.text.indexOf('(') < 0; });
+  var defs = inputs.filter(function (x) { return x.body && x.text.indexOf('(') >= 0; });
+  if (vals.length) {
+    h += '<div class="nzv"><span class="mut">where</span> ' + vals.map(function (x) {
+      return '<span class="nzkv"><code>' + esc(x.text) + '</code> = <b>' + esc(x.valueText) + '</b></span>';
+    }).join(' ') + '</div>';
+  }
+  defs.forEach(function (x) {
+    h += '<div class="nzv nzdef"><code>' + esc(x.text) + '</code> = <b>' + esc(x.valueText) + '</b> <span class="mut">— ' +
+         esc(x.body) + '</span></div>';
+  });
+  h += '<div class="nzr"><span class="mut">=</span> <b>' + esc(nt(b.p)) + '</b> <span class="mut">&middot; expected faults ' +
+       esc(nt(amountOf(b))) + (b.lines.length > 1 || b.lines[0][0] !== ch.name
+         ? ' (' + b.lines.map(function (l) { return esc(l[0]) + ' ' + esc(nt(l[1])); }).join(', ') + ')' : '') + '</span></div>';
+  if (ch.about) h += '<div class="nzabout">' + esc(ch.about) + '</div>';
+  if (ch.source) h += '<div class="nzsrc mut">source: ' + esc(ch.source) + '</div>';
+  return h;
+}
+
+// ------------------------------------------------------------------ the Program column's view
+
+function renderRow(r, row) {
+  var d = NZ.data, k = r._k;
+  if (!d) { k[0].textContent = ''; k[1].textContent = ''; return; }
+  var v = d.rows[row];
+  r._ref = null;
+  if (v === -1) {
+    k[0].textContent = '';
+    k[1].innerHTML = '<span class="nzi">prepare</span> <span class="mut">every ion starts in |0⟩</span>';
+    return;
+  }
+  if (v < 0) {
+    var i = -v - 2, f = P.frames[i] || {};
+    k[0].textContent = String(i);
+    k[1].innerHTML = '<span class="nzi"><b>' + esc(opText(f)) + '</b> ' + argsHTML(f) + '</span>';
+    return;
+  }
+  var b = d.list[v], ch = chans()[b.ch];
+  k[0].innerHTML = '<span class="nzx">✖</span>';
+  k[1].innerHTML = opHTML(ch, b.p) + ' <span class="nzt">' + esc(targetsText(b.targets)) + '</span> <span class="nzc">' + esc(ch.name) + '</span>';
+}
+function rowStep(row) {
+  var d = NZ.data, v = d ? d.rows[row] : -1;
+  if (v === undefined || v === -1) return -1;
+  return v < 0 ? -v - 2 : d.list[v].step;
+}
+function rowCls(row) { return NZ.data && rowStep(row) === frame && NZ.data.rows[row] >= 0 ? ' nznow' : ''; }
+function pick(row) {
+  var d = NZ.data;
+  if (!d) return;
+  var v = d.rows[row], st = rowStep(row);
+  if (v >= 0) { NZ.sel = v; NZ.list.setSelection(row); }
+  else { NZ.sel = -1; NZ.list.setSelection(-1); }
+  if (st >= 0 && st !== frame) seek(st);
+  paintWhy();
+}
+function paintWhy() {
+  var w = document.getElementById('nWhy');
+  if (!w) return;
+  var d = NZ.data;
+  if (!d) { w.innerHTML = '<span class="mut">' + esc(NZ.err || '') + '</span>'; return; }
+  var b = NZ.sel >= 0 ? d.list[NZ.sel] : null;
+  if (!b || b.step !== frame) {
+    var here = at(frame);
+    b = here.length ? here.reduce(function (x, y) { return amountOf(y) > amountOf(x) ? y : x; }) : null;
+    if (NZ.sel >= 0 && d.list[NZ.sel].step !== frame) { NZ.sel = -1; if (NZ.list) NZ.list.setSelection(-1); }
+  }
+  w.innerHTML = b ? explain(b)
+    : '<span class="mut">No channel is charged at step ' + (frame + 1) + '. Click a red line to see its formula.</span>';
+}
+function paintCount() {
+  var c = document.getElementById('nCount'), d = NZ.data;
+  if (!c) return;
+  if (!d) { c.textContent = NZ.err || ''; return; }
+  c.textContent = d.list.length.toLocaleString() + ' channels · ' + nt(d.total) + ' expected faults' +
+                  (d.truncated ? ' (first ' + d.list.length.toLocaleString() + ')' : '');
+}
+function buildList() {
+  if (NZ.list || !document.getElementById('nScroll')) return;
+  NZ.list = makeList('nScroll', 'nPad', 'nWin', { render: renderRow, onPick: pick, cells: ['n', 'a'], cls: 'ln nln',
+    rowCls: rowCls,
+    onFollow: function (v) { var b = document.getElementById('nFollow'); if (b) { b.className = 'tgl' + (v ? ' on' : ''); b.setAttribute('aria-pressed', v ? 'true' : 'false'); } } });
+  var fb = document.getElementById('nFollow');
+  if (fb) fb.onclick = function () { NZ.list.setFollow(!NZ.list.follow); if (NZ.list.follow) cursor(true); };
+}
+function fillList() {
+  buildList();
+  if (!NZ.list) return;
+  NZ.list.measure();
+  NZ.list.setCount(NZ.data ? NZ.data.rows.length : 0);
+  paintCount();
+}
+
+// ------------------------------------------------------------------ the stage
+
+// the rings of the step on screen: every ion a channel hits, its probabilities added, and the
+// kind of the largest
+function ringsAt(f) {
+  if (NZ.ringAt === f && NZ.ring) return NZ.ring;
+  var out = {};
+  at(f).forEach(function (b) {
+    var op = chans()[b.ch].op, a = b.p;
+    b.targets.forEach(function (ion) {
+      var o = out[ion] || (out[ion] = { p: 0, top: 0, op: op, n: 0 });
+      o.p += a; o.n++;
+      if (a > o.top) { o.top = a; o.op = op; }
+    });
+  });
+  NZ.ringAt = f; NZ.ring = out;
+  return out;
+}
+var RINGCOL = { x: '#dc2626', y: '#db2777', z: '#7c3aed', d: '#ea580c' };
+function ring(ion, c, pt, r) {
+  if (!c) return;
+  var o = NZ.on && NZ.data ? ringsAt(frame)[ion] : null;
+  if (!o) { c.setAttribute('display', 'none'); return; }
+  var w = Math.max(1.1, Math.min(4.2, 0.55 * (Math.log10(o.p) + 8)));
+  c.setAttribute('cx', pt.x); c.setAttribute('cy', pt.y);
+  c.setAttribute('r', r + 1.6 + w);
+  c.setAttribute('stroke', RINGCOL[OPCLS[o.op] || 'd']);
+  c.setAttribute('stroke-width', w);
+  c.setAttribute('stroke-dasharray', o.op === 'Z_ERROR' ? '3 2' : 'none');
+  c.removeAttribute('display');
+}
+function heatLegend() {
+  var t = thr(), stops = [0, t, 10 * t, 30 * t];
+  return '<span class="nzlegend" title="n̄, the motional quanta an ion has gathered since it was last cooled; the gate threshold is ' +
+         esc(nt(t)) + '"><i class="nzramp"></i>' + stops.map(function (v, i) {
+           return '<span style="left:' + (i ? Math.round(100 * Math.log10(1 + v / t) / Math.log10(31)) : 0) + '%">' + esc(nt(v)) + '</span>';
+         }).join('') + '</span>';
+}
+// THE TIMELINE'S HEAD: the step on screen's channels, the running total, and the heat colours.
+// Not on the stage card: the card sits on the canvas, and a taller one covers the machine.
+function headHTML() {
+  var d = NZ.data;
+  if (!d) return '<div class="nzhead mut">noise: ' + esc(NZ.err || 'not computed') + '</div>';
+  var here = at(frame), sum = 0;
+  here.forEach(function (b) { sum += amountOf(b); });
+  var so = d.cum[Math.min(frame + 1, d.cum.length - 1)];
+  return '<div class="nzhead" title="expected faults: the sum of every channel’s probability, the number of errors one run is expected to suffer"><b>' +
+    esc(noiseName()) + '</b> <span class="mut">step ' + (frame + 1) + ':</span> ' + (here.length
+    ? '<b>' + here.length + '</b> channel' + (here.length === 1 ? '' : 's') + ' <b>' + esc(nt(sum)) + '</b>'
+    : 'no channel') + ' <span class="mut">&middot; so far</span> <b>' + esc(nt(so)) + '</b> <span class="mut">/ ' + esc(nt(d.total)) +
+    ' expected faults' + (d.truncated ? ' (first ' + d.list.length.toLocaleString() + ' channels)' : '') +
+    '</span><span class="grow"></span><span class="mut">n̄</span> ' + heatLegend() + '</div>';
+}
+
+// ------------------------------------------------------------------ the timeline
+
+function stepOps(st, ion) { return st.ops.filter(function (o) { return o.ions.indexOf(ion) >= 0; }); }
+// the ions the lanes show: the focus (the reader's, else the first operated at the step on
+// screen), then whoever shares a two-ion gate or a gate swap with it in the window
+function laneIons(run, a, b) {
+  var focus = NZ.focus && run.ionIdx.has(NZ.focus) ? NZ.focus : null;
+  if (!focus) {
+    for (var s = frame; s < Math.min(run.steps.length, frame + 40) && !focus; s++) {
+      var os = run.steps[s].ops;
+      for (var k = 0; k < os.length && !focus; k++) if (os[k].kind !== 'move' && os[k].kind !== 'cool' && os[k].ions.length) focus = os[k].ions[0];
+    }
+    if (!focus && run.ions.length) focus = run.ions[0];
+  }
+  var out = focus ? [focus] : [];
+  for (var j = a; j < b && out.length < LANES; j++) {
+    run.steps[j].ops.forEach(function (o) {
+      if ((o.kind === 'gate2' || o.kind === 'gate_swap') && o.ions.indexOf(focus) >= 0)
+        o.ions.forEach(function (x) { if (out.indexOf(x) < 0 && out.length < LANES) out.push(x); });
+    });
+  }
+  return out;
+}
+var LANE_H = 28, LEFT = 58, TOP = 34, PLOT_H = 46, LANES = 3;
+function shortWindow() { return typeof innerHeight === 'number' && innerHeight > 0 && innerHeight < 900; }
+function tlSVG(W) {
+  var d = NZ.data, run = d.run, F = run.steps.length;
+  var N = Math.max(6, Math.min(36, Math.floor((W - LEFT - 12) / 30)));
+  var a = Math.max(0, Math.min(frame - Math.floor(N * 0.4), F - N)), b = Math.min(F, a + N);
+  var cw = (W - LEFT - 12) / Math.max(1, b - a);
+  var tight = shortWindow();
+  LANES = tight ? 2 : 3; PLOT_H = tight ? 30 : 46; TOP = tight ? 28 : 34; LANE_H = tight ? 25 : 28;
+  var ions = laneIons(run, a, b), focus = ions[0];
+  var H = TOP + ions.length * LANE_H + 14 + PLOT_H + (tight ? 8 : 26);
+  var X = function (j) { return LEFT + (j - a) * cw; }, Y = function (li) { return TOP + li * LANE_H + LANE_H / 2; };
+  var h = ['<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">',
+           '<defs><pattern id="nzHatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+           '<line x1="0" y1="0" x2="0" y2="5" class="nzhatch"/></pattern></defs>'];
+  var j, li;
+  // columns: the step on screen, cooling, and a click target each
+  for (j = a; j < b; j++) {
+    var st = run.steps[j];
+    if (j === frame) h.push('<rect class="nzcur" x="' + px2(X(j)) + '" y="4" width="' + px2(cw) + '" height="' + (H - 8) + '"/>');
+    if (st.kind === 'cool') h.push('<rect class="nzcool" x="' + px2(X(j) + 1) + '" y="' + (TOP - 4) + '" width="' + px2(cw - 2) + '" height="' + (ions.length * LANE_H + 4) + '"><title>cool: n̄ back to 0</title></rect>');
+    h.push('<text class="nzcol" x="' + px2(X(j) + cw / 2) + '" y="' + (tight ? 11 : 14) + '">' + (j + 1) + '</text>');
+  }
+  // lanes
+  ions.forEach(function (ion, li2) {
+    var y = Y(li2), ai = run.ionIdx.get(ion);
+    h.push('<text class="nzlane' + (li2 ? '' : ' nzfocus') + '" x="' + (LEFT - 6) + '" y="' + (y + 4) + '" data-ion="' + esc(ion) + '">' + esc(ion) + '</text>');
+    h.push('<line class="nzwire" x1="' + LEFT + '" y1="' + y + '" x2="' + (W - 10) + '" y2="' + y + '"/>');
+    for (var jj = a; jj < b; jj++) {
+      var s2 = run.steps[jj], ops = stepOps(s2, ion), x0 = X(jj), xm = x0 + cw / 2;
+      var placed = s2.pos0 && ai !== undefined && s2.pos0[ai] >= 0;
+      if (!ops.length && placed && s2.dt > 0 && s2.kind !== 'cool') {
+        h.push('<rect class="nzidle" x="' + px2(x0 + 1) + '" y="' + (y - 5) + '" width="' + px2(cw - 2) + '" height="10"><title>idle ' + esc(nt(s2.dt)) + ' µs</title></rect>');
+      }
+      ops.forEach(function (o) {
+        var bw = Math.min(cw - 6, 26), bx = xm - bw / 2;
+        if (o.kind === 'move') {
+          var ent = (o.entails || []).join('+') || 'shuttle', jn = o.path.slice(1, -1).some(function (nd) { return (run.degs[nd] || 0) >= 3; });
+          h.push('<rect class="nzmove" x="' + px2(x0 + 2) + '" y="' + (y - 3) + '" width="' + px2(cw - 4) + '" height="6"><title>' + esc(ent) + ': ' + esc(o.path.join(' → ')) + '</title></rect>');
+          if (jn) h.push('<rect class="nzjn" x="' + px2(xm - 4) + '" y="' + (y - 4) + '" width="8" height="8"/>');
+          if (li2 === 0 && cw >= 36) h.push('<text class="nzsub" x="' + px2(xm) + '" y="' + (y + 15) + '">' + esc(ent.length > 12 ? ent.slice(0, 11) + '…' : ent) + '</text>');
+        } else if (o.kind === 'gate_swap') {
+          var other = o.ions[0] === ion ? o.ions[1] : o.ions[0], ol = ions.indexOf(other);
+          if (ol > li2) h.push('<path class="nzswap" d="M' + px2(bx) + ' ' + y + ' L' + px2(bx + bw) + ' ' + Y(ol) + ' M' + px2(bx) + ' ' + Y(ol) + ' L' + px2(bx + bw) + ' ' + y + '"><title>gate swap ' + esc(o.ions.join(' ↔ ')) + ' (three two-ion gates)</title></path>');
+          else if (ol < 0) h.push('<text class="nzswapx" x="' + px2(xm) + '" y="' + (y + 4) + '">✕<title>gate swap with ' + esc(other) + '</title></text>');
+        } else if (o.kind === 'cool') {
+          // drawn as the column
+        } else {
+          var lab = o.kind === 'gate2' ? (o.gate || 'MS') : o.kind === 'measure' ? 'M' : o.kind === 'reset' ? '|0⟩' : (o.gate || '1Q');
+          h.push('<rect class="nzbox' + (o.gate === 'VZ' ? ' nzvirt' : '') + '" x="' + px2(bx) + '" y="' + (y - 9) + '" width="' + px2(bw) + '" height="18" rx="3"><title>' + esc(o.label()) + '</title></rect>');
+          h.push('<text class="nzboxt" x="' + px2(xm) + '" y="' + (y + 4) + '">' + esc(lab.length > 4 ? lab.slice(0, 4) : lab) + '</text>');
+          if (o.kind === 'gate2' && li2 === 0) {
+            var pl = ions.indexOf(o.ions[0] === ion ? o.ions[1] : o.ions[0]);
+            if (pl > 0) h.push('<line class="nzlink" x1="' + px2(xm) + '" y1="' + (y + 9) + '" x2="' + px2(xm) + '" y2="' + (Y(pl) - 9) + '"/>');
+          }
+        }
+      });
+      // a rise in n-bar this step beyond the steady background (transport, a junction, a swap):
+      // the background heats every placed ion every step, and is the curve's slope below
+      if (ai !== undefined && s2.nbar0 && s2.nbar1 && s2.kind !== 'cool') {
+        var dn = s2.nbar1[ai] - s2.nbar0[ai], ex = dn - (placed ? (run.anomalousPerUs || 0) * s2.dt : 0);
+        if (ex > 1e-6) {
+          h.push('<path class="nzheat" d="M' + px2(x0 + cw - 9) + ' ' + (y - 9) + ' l4 -7 l4 7 z"><title>Δn̄ = ' + esc(nt(dn)) + ' (n̄ ' + esc(nt(s2.nbar0[ai])) + ' → ' + esc(nt(s2.nbar1[ai])) + ')</title></path>');
+          if (jj === frame && cw >= 40) h.push('<text class="nzheatt" x="' + px2(x0 + cw - 5) + '" y="' + (y - 18) + '">Δn̄ ' + esc(nt(dn)) + '</text>');
+        }
+      }
+    }
+  });
+  // every Pauli channel, on the ion it hits: before its operation on the left, after on the right
+  for (j = a; j < b; j++) {
+    at(j).forEach(function (bk) {
+      var ch = chans()[bk.ch];
+      bk.targets.forEach(function (ion) {
+        li = ions.indexOf(ion);
+        if (li < 0) return;
+        var x = X(j) + (ch.when === 'before' ? 5 : cw - 5), y = Y(li) - 12;
+        h.push('<text class="nzerr nz-' + (OPCLS[ch.op] || 'd') + '" x="' + px2(x) + '" y="' + (y + 4) + '">✖<title>' + esc(ch.op + '(' + nt(bk.p) + ') — ' + ch.name + ', ' + (ch.when === 'before' ? 'before' : 'after') + ' step ' + (j + 1)) + '</title></text>');
+      });
+    });
+  }
+  // the step on screen's largest channel on the first ion, written out (the rest are in the column)
+  var mine = frame >= a && frame < b ? at(frame).filter(function (x) { return x.targets.indexOf(focus) >= 0; }) : [];
+  if (mine.length) {
+    var big = mine.reduce(function (x, y) { return y.p > x.p ? y : x; }), bch = chans()[big.ch];
+    var lx = Math.min(W - 12, Math.max(LEFT + 4, X(frame) + cw / 2));
+    h.push('<text class="nzlab nz-' + (OPCLS[bch.op] || 'd') + '" x="' + px2(lx) + '" y="' + (tight ? 20 : 23) + '">' + esc(bch.op + ' ' + nt(big.p)) +
+           (mine.length > 1 ? ' +' + (mine.length - 1) : '') + '</text>');
+  }
+  // the focus ion's n-bar against the gate threshold
+  if (focus !== undefined) {
+    var ai2 = run.ionIdx.get(focus), y0 = TOP + ions.length * LANE_H + 14, y1 = y0 + PLOT_H, top = thr() * 1.5;
+    for (j = a; j < b; j++) { var sj = run.steps[j]; if (sj.nbar0 && sj.nbar1) top = Math.max(top, sj.nbar0[ai2], sj.nbar1[ai2]); }
+    var Yv = function (v) { return y1 - (v / top) * (PLOT_H - 6); }, pts = [];
+    for (j = a; j < b; j++) {
+      var sk = run.steps[j];
+      if (!sk.nbar0 || !sk.nbar1) continue;
+      pts.push(px2(X(j)) + ',' + px2(Yv(sk.nbar0[ai2])));
+      pts.push(px2(X(j) + cw) + ',' + px2(Yv(sk.nbar1[ai2])));
+    }
+    h.push('<line class="nzaxis" x1="' + LEFT + '" y1="' + y1 + '" x2="' + (W - 10) + '" y2="' + y1 + '"/>' +
+           '<text class="nzcol" x="' + (LEFT + 2) + '" y="' + (y0 + 4) + '" style="text-anchor:start">' + esc(nt(top)) + '</text>');
+    if (pts.length) h.push('<polygon class="nzarea" points="' + px2(X(a)) + ',' + y1 + ' ' + pts.join(' ') + ' ' + px2(X(b)) + ',' + y1 + '"/>' +
+                           '<polyline class="nztrace" points="' + pts.join(' ') + '"/>');
+    h.push('<line class="nzthr" x1="' + LEFT + '" y1="' + px2(Yv(thr())) + '" x2="' + (W - 10) + '" y2="' + px2(Yv(thr())) + '"/>' +
+           '<text class="nzthrt" x="' + (W - 12) + '" y="' + px2(Yv(thr()) - 3) + '">gate threshold n̄ = ' + esc(nt(thr())) + '</text>');
+    h.push('<text class="nzlane" x="' + (LEFT - 6) + '" y="' + (y0 + 12) + '">n̄ ' + esc(focus) + '</text>');
+    // where a two-ion gate reads it
+    for (j = a; j < b; j++) {
+      run.steps[j].ops.forEach(function (o) {
+        if (o.kind !== 'gate2' || o.ions.indexOf(focus) < 0) return;
+        var bk = at(j).filter(function (x) { return chans()[x.ch].op === 'DEPOLARIZE2' && x.targets.indexOf(focus) >= 0; })[0];
+        h.push('<circle class="nzgate" cx="' + px2(X(j) + cw / 2) + '" cy="' + px2(Yv(run.steps[j].nbar0[ai2])) + '" r="3.5"><title>' +
+               esc((o.gate || 'MS') + ' reads n̄ = ' + nt(run.steps[j].nbar0[ai2]) + (bk ? '; p₂Q = ' + nt(bk.p) : '')) + '</title></circle>');
+      });
+    }
+    if (!tight) h.push('<text class="nznote" x="' + LEFT + '" y="' + (y1 + 16) + '">✖ Pauli channel (red X, violet Z, orange depolarizing) · ▲ n̄ rises · orange bar: transport · hatched: idle · blue: cooling · one column per instruction, not to scale</text>');
+  }
+  // the click targets last, on top
+  for (j = a; j < b; j++) h.push('<rect class="nzhit" data-step="' + j + '" x="' + px2(X(j)) + '" y="0" width="' + px2(cw) + '" height="' + (H - (tight ? 4 : 22)) + '"/>');
+  h.push('</svg>');
+  return { svg: h.join(''), a: a, b: b, ions: ions, height: H };
+}
+function paintTimeline(force) {
+  var box = document.getElementById('nTime');
+  if (!box) return null;
+  if (!NZ.on || !NZ.data) { box.innerHTML = NZ.on ? headHTML() : ''; return null; }
+  var W = Math.max(360, box.clientWidth || 900), key = frame + '|' + W + '|' + NZ.focus;
+  if (!force && NZ.tlKey === key) return NZ.tl;
+  NZ.tlKey = key;
+  NZ.tl = tlSVG(W);
+  box.innerHTML = headHTML() + NZ.tl.svg;
+  return NZ.tl;
+}
+function tlClick(ev) {
+  var t = ev && ev.target, id = t && t.getAttribute && t.getAttribute('data-ion');
+  if (id) { focus(id); return; }
+  var s = t && t.getAttribute && t.getAttribute('data-step');
+  if (s !== null && s !== undefined && s !== '') seek(parseInt(s, 10));
+}
+
+// ------------------------------------------------------------------ the mode
+
+function cursor(force) {
+  if (!NZ.on) return;
+  // an edit replaced the evaluation (or undid back to the shipped one): read it again
+  var ED = globalThis.EDITOR, s = ED && ED.noiseSession ? ED.noiseSession() : null;
+  if (s !== NZ.sess) { compute(true); fillList(); force = true; }
+  if (NZ.list) {
+    var d = NZ.data, row = d && frame < d.rowOf.length ? d.rowOf[frame] : -1;
+    NZ.list.setCursor(row);
+    if (force && row >= 0 && NZ.list.follow) NZ.list.scrollToRow(row, CENTRE);
+  }
+  paintWhy();
+  paintTimeline(false);
+}
+function setOn(on) {
+  on = on === undefined ? !NZ.on : !!on;
+  NZ.on = on;
+  document.body.setAttribute('data-noise', on ? '1' : '0');
+  var b = document.getElementById('tNoise');
+  if (b) { b.className = 'tgl' + (on ? ' on' : ''); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  var menu = document.getElementById('mode');
+  if (on) {
+    if (menu && NZ.colour === undefined) { NZ.colour = menu.value; menu.value = 'heat'; }
+    compute(false);
+    // the Program column shows the noise; leaving the mode gives it back what it showed
+    if (typeof PROG_VIEW !== 'undefined' && PROG_VIEW !== 'noise') NZ.was = PROG_VIEW;
+    setProgView('noise');
+    fillList();
+    cursor(true);
+  } else {
+    if (menu && NZ.colour !== undefined) { menu.value = NZ.colour; NZ.colour = undefined; }
+    if (typeof PROG_VIEW !== 'undefined' && PROG_VIEW === 'noise') setProgView(NZ.was || 'hw');
+    paintTimeline(true);
+  }
+  if (typeof sizeStage === 'function') sizeStage();
+  draw();
+  return state();
+}
+function focus(ion) {
+  NZ.focus = ion || null;
+  NZ.tlKey = '';
+  paintTimeline(true);
+  return NZ.focus;
+}
+// what an agent or a test reads: the mode, and the step on screen with every channel charged there
+function state() {
+  var d = NZ.on ? data() : null;
+  var out = { on: NZ.on, noise: noiseName(), error: NZ.err || null, frame: frame };
+  if (!d) return out;
+  out.channels = d.list.length; out.expected_faults = d.total; out.truncated = d.truncated; out.ms = d.ms;
+  out.so_far = d.cum[Math.min(frame + 1, d.cum.length - 1)];
+  out.lines = {}; d.lines.forEach(function (k, i) { var t = 0; for (var j = 0; j < d.lineStep[i].length; j++) t += d.lineStep[i][j]; out.lines[k] = t; });
+  out.timeline = NZ.tl ? { from: NZ.tl.a, to: NZ.tl.b, ions: NZ.tl.ions } : null;
+  out.focus = NZ.tl && NZ.tl.ions.length ? NZ.tl.ions[0] : NZ.focus;
+  return out;
+}
+// every channel charged at a step (the one on screen by default), each with its formula and the
+// values it read
+function bookingsAt(step) {
+  if (!NZ.on) setOn(true);
+  var s = step === undefined || step === null ? frame : Number(step);
+  return at(s).map(function (b) {
+    var ch = chans()[b.ch], ins = [];
+    try { ins = EV.formulaInputs(NZ.data.e, ch.prob, b.env); } catch (err) { ins = []; }
+    return { channel: ch.name, op: ch.op, p: b.p, targets: b.targets.slice(), when: ch.when, step: b.step,
+             formula: EV.formulaText(ch.prob), inputs: ins.map(function (x) { return [x.text, x.valueText]; }),
+             expected_faults: amountOf(b), lines: b.lines.map(function (l) { return l.slice(); }), source: ch.source || '' };
+  });
+}
+
+globalThis.NOISE = { on: function () { return NZ.on; }, ring: ring, cursor: cursor,
+                     focus: focus, set: setOn, state: state, bookingsAt: bookingsAt, paint: paintTimeline,
+                     resize: function () { if (NZ.list) { NZ.list.measure(); NZ.list.paint(true); } NZ.tlKey = ''; paintTimeline(true); },
+                     relist: function () { if (NZ.on) { compute(true); fillList(); cursor(true); } } };
+var tb = document.getElementById('tNoise');
+if (tb) tb.onclick = function () { setOn(); };
+var tl = document.getElementById('nTime');
+if (tl) tl.onclick = tlClick;
+})();

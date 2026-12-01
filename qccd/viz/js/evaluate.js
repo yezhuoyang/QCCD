@@ -89,6 +89,136 @@ function gateOps(f) {
   return out;
 }
 
+// ------------------------------------------------------------------ chain order
+//
+// `qccd.verify.chains`, rule for rule: where in its trap each ion stands, so a step that pays
+// for gate swaps (the Cyclone deck's S7) swaps each ion leaving from inside its chain with the
+// ion at the end it leaves by -- the `gate_swap` operations the noise model charges.  Read the
+// Python for the reasons; this is a transcription, held to it by tests/test_eval_parity.py.
+var CHAIN_EPS = 1e-9;
+function chainFrames(dev) {
+  var inc = {}, nid, sid;
+  for (nid in dev.nodes) if (own(dev.nodes, nid)) inc[nid] = [];
+  for (sid in dev.segments) if (own(dev.segments, sid)) {
+    var sg = dev.segments[sid];
+    if (own(inc, sg.a)) inc[sg.a].push(sid);
+    if (own(inc, sg.b)) inc[sg.b].push(sid);
+  }
+  function xy(n) { var p = dev.nodes[n].pos; return [Number(Q.unbox(p[0])), p.length > 1 ? Number(Q.unbox(p[1])) : 0.0]; }
+  function other(s, n) { var g = dev.segments[s]; return g.a === n ? g.b : g.a; }
+  var slotOf = {};
+  for (var lid in dev.loops) if (own(dev.loops, lid)) {
+    var lp = dev.loops[lid], ns = lp.nodes, k = ns.length;
+    for (var i = 0; i < k; i++) {
+      if ((lp.closed || (0 < i && i < k - 1)) && !own(slotOf, ns[i])) slotOf[ns[i]] = [ns[((i - 1) % k + k) % k], ns[(i + 1) % k]];
+    }
+  }
+  var out = {};
+  for (nid in dev.nodes) {
+    if (!own(dev.nodes, nid) || dev.nodes[nid].kind !== 'site') continue;
+    var here = xy(nid), vec = {}, keys = [];
+    inc[nid].forEach(function (s) {
+      var t = xy(other(s, nid));
+      if (!own(vec, s)) keys.push(s);
+      vec[s] = [t[0] - here[0], t[1] - here[1]];
+    });
+    var ends = {};
+    if (own(slotOf, nid)) {
+      var prev = slotOf[nid][0], nxt = slotOf[nid][1], a = xy(prev), b = xy(nxt);
+      var axis = [b[0] - a[0], b[1] - a[1]];
+      if (Math.abs(axis[0]) <= CHAIN_EPS && Math.abs(axis[1]) <= CHAIN_EPS) axis = [1.0, 0.0];
+      keys.forEach(function (s) {
+        var o = other(s, nid), d = vec[s];
+        ends[s] = o === prev ? 0 : o === nxt ? 1 : (d[0] * axis[0] + d[1] * axis[1] < 0 ? 0 : 1);
+      });
+      out[nid] = ends;
+      continue;
+    }
+    var sx = 0, sy = 0;
+    keys.forEach(function (s) { sx += Math.abs(vec[s][0]); sy += Math.abs(vec[s][1]); });
+    var alongX = sx >= sy;
+    keys.forEach(function (s) {
+      var d = vec[s], main = alongX ? d[0] : d[1], side = alongX ? d[1] : d[0];
+      ends[s] = Math.abs(main) > CHAIN_EPS ? (main < 0 ? 0 : 1) : (side < 0 ? 0 : 1);
+    });
+    out[nid] = ends;
+  }
+  return out;
+}
+function Chains(dev) { this.frame = chainFrames(dev); this.order = {}; this.at = {}; }
+Chains.prototype.start = function (placement) {
+  for (var ion in placement) if (own(placement, ion)) {
+    var site = placement[ion], old = own(this.at, ion) ? this.at[ion] : null;
+    if (old !== null) {
+      var ch = this.order[old]; ch.splice(ch.indexOf(ion), 1);
+      if (!ch.length) delete this.order[old];
+    }
+    (own(this.order, site) ? this.order[site] : (this.order[site] = [])).push(ion);
+    this.at[ion] = site;
+  }
+};
+Chains.prototype.end = function (site, rail) {
+  var ends = own(this.frame, site) ? this.frame[site] : {};
+  return rail !== null && rail !== undefined && own(ends, rail) ? ends[rail] : 1;
+};
+// one step's moves, each [ion, src, dst, first rail, last rail]: {swaps: [[ion, partner]], fromInside: [ion]}
+Chains.prototype.move = function (moves, gateSwaps) {
+  var self = this, swaps = [], inside = [], trains = {}, tkeys = [], listed = {};
+  moves.forEach(function (m) {
+    if (m[1] === m[2] || own(listed, m[0])) return;
+    listed[m[0]] = 1;
+    var key = m[1] + '\u0000' + m[3];
+    if (!own(trains, key)) { trains[key] = []; tkeys.push(key); }
+    trains[key].push(m);
+  });
+  var arriving = [];
+  tkeys.forEach(function (key) {
+    var group = trains[key], src = group[0][1], first = group[0][3];
+    var chain = own(self.order, src) ? self.order[src] : [];
+    var end = self.end(src, first), leaving = {};
+    group.forEach(function (m) { leaving[m[0]] = 1; });
+    function dist(i) { var k = chain.indexOf(i); return end === 0 ? k : chain.length - 1 - k; }
+    var order = group.filter(function (m) { return chain.indexOf(m[0]) >= 0; })
+                     .map(function (m, j) { return [dist(m[0]), j, m]; })
+                     .sort(function (x, y) { return x[0] - y[0] || x[1] - y[1]; })
+                     .map(function (x) { return x[2]; });
+    order.forEach(function (m, rank) {
+      var ion = m[0], k = chain.indexOf(ion), edge = end === 0 ? rank : chain.length - 1 - rank;
+      if (k === edge) return;
+      var blockers = chain.slice(Math.min(k, edge), Math.max(k, edge) + 1);
+      if (blockers.some(function (b) { return !own(leaving, b); })) {
+        if (gateSwaps) {
+          var partner = chain[edge];
+          chain[k] = partner; chain[edge] = ion;
+          swaps.push([ion, partner]);
+        } else inside.push(ion);
+      }
+    });
+    order.forEach(function (m, rank) { arriving.push([rank, arriving.length, m]); });
+    var r = order.length;
+    group.forEach(function (m) { if (chain.indexOf(m[0]) < 0) arriving.push([r++, arriving.length, m]); });
+    order.forEach(function (m) {
+      var k = chain.indexOf(m[0]);
+      if (k >= 0) chain.splice(k, 1);
+      delete self.at[m[0]];
+    });
+    if (!chain.length) delete self.order[src];
+  });
+  arriving.sort(function (x, y) { return x[0] - y[0] || x[1] - y[1]; }).forEach(function (a) {
+    var m = a[2], ion = m[0], dst = m[2], last = m[4];
+    var stale = own(self.at, ion) ? self.at[ion] : null;
+    delete self.at[ion];
+    if (stale !== null && own(self.order, stale) && self.order[stale].indexOf(ion) >= 0) {
+      self.order[stale].splice(self.order[stale].indexOf(ion), 1);
+      if (!self.order[stale].length) delete self.order[stale];
+    }
+    var chain = own(self.order, dst) ? self.order[dst] : (self.order[dst] = []);
+    if (self.end(dst, last) === 0) chain.unshift(ion); else chain.push(ion);
+    self.at[ion] = dst;
+  });
+  return { swaps: swaps, fromInside: inside };
+};
+
 // `build_run`: the run the texts are read over.  `model` is the engine's pricing model (the
 // page's clock), `dev` the engine's device, `state` the editor's {control, budget, primitives}.
 function buildRun(frames, loops, model, classes, dev, state, clock) {
@@ -178,19 +308,32 @@ function collector(frames, dev) {
   if (sameArr(finalP, lastP)) finalP = lastP;
   if (sameArr(finalQ, lastQ)) finalQ = lastQ;
   function nodeAt(P, ion) { var a = ionIdx.get(ion); if (a === undefined) return null; var v = P[a]; return v < 0 ? null : nodes[v]; }
-  var t = 0, ops = [];
+  var t = 0, ops = [], chains = new Chains(dev);
   for (var s = 0; s < steps.length; s++) {
     var st = steps[s], f = st.frame, pf = priced.perFrame[s];
     st.cost = pf[0]; st.dt = pf[2];
     st.t0 = t; t = t + pf[2]; st.t1 = t;
     // a transport step's depth is its cycles' (above); any other step is one deep per cycle
     if (f.type !== 'simd') st.depth = st.cycles;
+    if (f.type === 'init') chains.start(f.place || {});
     if (f.type === 'simd') {
       var byIon = {}, order = [];
       for (var mi = 0; mi < st.moves.length; mi++) {
         var mv = st.moves[mi];
         if (!own(byIon, mv.ion)) { byIon[mv.ion] = []; order.push(mv.ion); }
         byIon[mv.ion].push(mv);
+      }
+      // a step that pays for gate swaps swaps each ion leaving from inside its chain with the
+      // ion at the end it leaves by, before the moves (`qccd.evalset.model.build_run`)
+      var moved = chains.move(order.map(function (ion) {
+        var ms0 = byIon[ion];
+        return [ion, ms0[0].src, ms0[ms0.length - 1].dst, ms0[0].seg, ms0[ms0.length - 1].seg];
+      }), !!f.gate_swaps);
+      st.fromInside = moved.fromInside;
+      for (var si = 0; si < moved.swaps.length; si++) {
+        var sw = moved.swaps[si];
+        var gs = new Op(ops.length, st, 'gate_swap', [sw[0], sw[1]], nodeAt(st.pos0, sw[0]), 'SWAP');
+        ops.push(gs); st.ops.push(gs);
       }
       for (var oi = 0; oi < order.length; oi++) {
         var ms = byIon[order[oi]];
@@ -352,6 +495,7 @@ word('coolings', kinds(['cool']), true);
 word('moves', kinds(['move']), true);
 word('preparations', kinds(['prepare']), true);
 word('qubit_operations', kinds(['gate1', 'gate2', 'measure', 'reset']), true);
+word('gate_swaps', kinds(['gate_swap']), true);
 word('hops', function (c) {
   if (c.run._hops) return c.run._hops;
   var out = [];
@@ -912,7 +1056,7 @@ function session(payload, frames, loops, model, classes, dev, state, opts) {
     return page;
   }
   return { value: value, requirements: requirements, page: all, payload: payload,
-           run: function () { return ev().run; } };
+           run: function () { return ev().run; }, evaluator: function () { return ev(); } };
 }
 
 // Everything the studio reports, from one evaluation payload: every metric (or why it cannot
@@ -921,8 +1065,165 @@ function evaluatePage(payload, frames, loops, model, classes, dev, state, opts) 
   return session(payload, frames, loops, model, classes, dev, state, opts).page();
 }
 
+// ------------------------------------------------------------------ the noise, place by place
+//
+// EVERY PAULI CHANNEL THE NOISE MODEL WRITES, where it writes it: one booking per binding of a
+// channel whose probability is above zero and whose targets are not empty -- exactly the places
+// `noiseBudget` adds up (and `emit_circuit` writes into the Stim circuit), kept one by one so
+// the page can show each beside the step it belongs to.  A booking is
+//   {ch: channel index, step: the step's index (-1 the preparation), p, targets: [ion],
+//    env: the binding, lines: [[budget line, expected faults]]}
+// and the step is the one the channel's first variable names (an operation's, a step's, an
+// instant's or a hop's).  `opts.limit` stops the walk after so many bookings (`truncated`).
+function stepOfValue(v) {
+  if (v instanceof Step) return v;
+  if (v instanceof Op) return v.step;
+  if (v instanceof Instant) return v.step;
+  if (v instanceof Hop) return v.op ? v.op.step : null;
+  return null;
+}
+function noiseBookings(e, channels, opts) {
+  opts = opts || {};
+  var limit = opts.limit || Infinity, list = [], truncated = false;
+  channels.forEach(function (ch, ci) {
+    if (truncated) return;
+    var first = ch.binders.length && ch.binders[0][0].length ? ch.binders[0][0][0] : null;
+    e.eachBinding(ch.binders, ch.where, {}, function (b) {
+      var p = e.term(ch.prob, b);
+      if (p === null || p === undefined || !(p > 0)) return false;
+      var tg = e.term(ch.targets, b);
+      var targets = typeof tg === 'string' ? [tg] : (tg instanceof Set ? Array.from(tg) : (tg ? Array.from(tg) : []));
+      if (!targets.length) return false;
+      var amount = ch.op === 'DEPOLARIZE2' ? p : p * targets.length, lines;
+      if (!ch.counted.length) lines = [[ch.name, amount]];
+      else if (ch.counted.length === 1 && !ch.counted[0][1]) lines = [[ch.counted[0][0], amount]];
+      else {
+        var terms = ch.counted.map(function (c) { return Number(e.term(c[1], b)); });
+        var whole = terms.reduce(function (a, x) { return a + x; }, 0);
+        lines = ch.counted.map(function (c, j) { return [c[0], whole ? amount * terms[j] / whole : 0]; });
+      }
+      var st = first ? stepOfValue(b[first]) : null;
+      list.push({ ch: ci, step: st ? st.index : -1, p: p, targets: targets, env: Object.assign({}, b), lines: lines });
+      if (list.length >= limit) { truncated = true; return true; }
+      return false;
+    });
+  });
+  // in the programme's order: by step, then a channel charged before its operation first, then the text's order
+  var when = function (k) { return channels[k.ch].when === 'before' ? 0 : 1; };
+  list.forEach(function (k, i) { k.i = i; });
+  list.sort(function (a, b) { return a.step - b.step || when(a) - when(b) || a.ch - b.ch || a.i - b.i; });
+  return { list: list, truncated: truncated };
+}
+
+// THE TEXT OF A TERM, as the Evaluation page prints it, and the values it reads.  `formulaText`
+// writes a parse tree back as the language reads; `formulaInputs` lists every name and call in
+// it with its value under a binding -- parameters, defines (with their own bodies, one level
+// down each), words -- so a page can print "p = <formula>, where scale = 1, gate_nbar(g) = 3.1".
+var MATH_WORDS = { min: 1, max: 1, exp: 1, ln: 1, pow: 1, sqrt: 1, sin: 1, abs: 1, ceil: 1, pi: 1, size: 1, count: 1 };
+var PREC = { or: 1, implies: 1, and: 2, '=': 3, '!=': 3, '<': 3, '<=': 3, '>': 3, '>=': 3, 'in': 3, notin: 3, '+': 4, '-': 4, '*': 5, '/': 5 };
+var OPTXT = { '*': '×', notin: 'not in', '!=': '≠', '<=': '≤', '>=': '≥' };
+function numText(v) {
+  if (typeof v !== 'number') return String(v);
+  if (Number.isInteger(v)) return String(v);
+  var a = Math.abs(v);
+  if (a !== 0 && (a < 1e-3 || a >= 1e5)) return v.toExponential(2).replace('e+', 'e');
+  return String(Number(v.toPrecision(4)));
+}
+function bindersText(bs) {
+  return bs.map(function (b) { return b[0].join(', ') + ':' + formulaText(b[1]); }).join(', ');
+}
+// `ASCII`: the operators as the language spells them (`*`, `!=`, `<=`), which the parser reads
+// back (`formulaSource`); the page prints the typeset ones.  A number is printed exactly as it
+// was written, always: rounding it would show a formula that is not the model's.
+var ASCII = false;
+function formulaSource(n) { ASCII = true; try { return formulaText(n); } finally { ASCII = false; } }
+function formulaText(n, outer) {
+  if (!n) return '';
+  switch (n[0]) {
+    case 'n': return String(n[1]);
+    case 's': return JSON.stringify(n[1]);
+    case 'c': return n[1] === null ? 'none' : String(n[1]);
+    case 'v': return n[1];
+    case 'f': return n[1] + '(' + n[2].map(function (a) { return formulaText(a); }).join(', ') + ')';
+    case '!': return 'not ' + formulaText(n[1], 6);
+    case '{': return '{' + n[1].map(function (a) { return formulaText(a); }).join(', ') + '}';
+    case '?':
+      var t = 'if ' + formulaText(n[1]) + ' then ' + formulaText(n[2]) + ' else ' + formulaText(n[3]);
+      return outer ? '(' + t + ')' : t;
+    case 'g':
+      var body = formulaText(n[2]) + ' for ' + bindersText(n[3]) + (n[4] ? ' where ' + formulaText(n[4]) : '');
+      if (n[1] === 'set') return '{' + body + '}';
+      if (n[1] === 'count') return 'count(' + bindersText(n[3]) + (n[4] ? ' where ' + formulaText(n[4]) : '') + ')';
+      return n[1] + '(' + body + ')';
+    case 'q':
+      var q = (n[1] === 'all' ? 'forall ' : 'exists ') + bindersText(n[2]) + (n[3] ? ' where ' + formulaText(n[3]) : '') + '. ' + formulaText(n[4]);
+      return outer ? '(' + q + ')' : q;
+    case 'b':
+      var p = PREC[n[1]] || 3;
+      // a right operand of the same precedence keeps its brackets: a - (b - c), a / (b / c)
+      var s = formulaText(n[2], p) + ' ' + (ASCII ? (n[1] === 'notin' ? 'not in' : n[1]) : (OPTXT[n[1]] || n[1])) + ' ' + formulaText(n[3], p + 0.5);
+      return outer && outer > p ? '(' + s + ')' : s;
+  }
+  return '?';
+}
+function valueText(v) {
+  if (v === null || v === undefined) return 'none';
+  if (typeof v === 'number') return numText(v);
+  if (typeof v === 'boolean' || typeof v === 'string') return String(v);
+  if (v instanceof Op || v instanceof Step) return v.label();
+  if (v instanceof Instant) return v.edge + ' of ' + v.step.label();
+  if (v instanceof Set || Array.isArray(v)) {
+    var a = Array.from(v);
+    return '{' + a.slice(0, 6).map(valueText).join(', ') + (a.length > 6 ? ', … ' + a.length + ' in all' : '') + '}';
+  }
+  return String(v);
+}
+function formulaInputs(e, node, env, depth) {
+  var out = [], seen = {};
+  depth = depth === undefined ? 2 : depth;
+  function add(text, v, body) {
+    if (own(seen, text)) return;
+    seen[text] = 1;
+    out.push({ text: text, value: v, valueText: valueText(v), body: body || null });
+  }
+  function walk(n, en, d) {
+    if (!n || typeof n !== 'object') return;
+    switch (n[0]) {
+      case 'v':
+        if (own(en, n[1])) { if (d === depth) add(n[1], en[n[1]]); return; }
+        if (e.known(n[1])) {
+          var df = own(e.defines, n[1]) ? e.defines[n[1]] : null;
+          add(n[1], e.value(n[1]), df ? formulaText(df.body) : null);
+        }
+        return;
+      case 'f':
+        n[2].forEach(function (a) { walk(a, en, d); });
+        if (own(MATH_WORDS, n[1])) return;
+        var text = formulaText(n), v;
+        try { v = e.term(n, en); } catch (err) { v = null; }
+        var dd = own(e.defines, n[1]) ? e.defines[n[1]] : null;
+        add(text, v, dd ? n[1] + '(' + dd.args.join(', ') + ') = ' + formulaText(dd.body) : null);
+        if (dd && d > 0) {
+          var inner = {};
+          dd.args.forEach(function (a, i) { try { inner[a] = e.term(n[2][i], en); } catch (err) { inner[a] = null; } });
+          walk(dd.body, inner, d - 1);
+        }
+        return;
+      case 'g': case 'q': return;   // an aggregate is read whole: its value is the call around it
+      case 'b': walk(n[2], en, d); walk(n[3], en, d); return;
+      case '!': walk(n[1], en, d); return;
+      case '?': walk(n[1], en, d); walk(n[2], en, d); walk(n[3], en, d); return;
+      case '{': n[1].forEach(function (a) { walk(a, en, d); }); return;
+    }
+  }
+  walk(node, env, depth);
+  return out;
+}
+
 var API = { buildRun: buildRun, collector: collector, deviceRun: deviceRun, Evaluator: Evaluator, session: session,
-            evaluatePage: evaluatePage, noiseBudget: noiseBudget, WORDS: W };
+            evaluatePage: evaluatePage, noiseBudget: noiseBudget, noiseBookings: noiseBookings,
+            formulaText: formulaText, formulaSource: formulaSource, formulaInputs: formulaInputs, valueText: valueText, numText: numText,
+            Chains: Chains, WORDS: W };
 if (Q) Q.evaluation = API;
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

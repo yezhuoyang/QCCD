@@ -54,6 +54,18 @@ its parser), plus `if C then a else b`. The grammar is in `qccd/evalset/syntax.p
   the hardware table and the Report's "Judged by the evaluation" section show those values until
   the page is changed, and the browser's (`js/evaluate.js`, recorded off the editor's own price
   walk) after. `EDITOR.evaluationCheck()` holds the browser to the shipped values.
+* **The Noise mode of every studio page** (`js/noise.js`, the Noise button or `#noise`;
+  2026-12-01). The page's interpreter books every channel of the clock's noise model one by one
+  (`noiseBookings`: the places `noise_budget` adds up, kept apart) over the page as it is now.
+  The stage colours each ion by n-bar and rings each ion a channel hits at the step on screen.
+  The Program column's Noise view lists the noisy circuit, each instruction with the channels
+  charged before and after it. Under it, the selected channel shows its formula as the text
+  writes it (`formulaText`), every value it read under its binding (`formulaInputs`:
+  parameters, defines with their bodies, words such as `gate_nbar(g)` or `waited(i, o)`), the
+  result, its budget lines, `about` and `source`. Under the stage, a timeline draws a few ions'
+  lanes (operations, transport, idle windows, cooling, every channel, every rise in n-bar above
+  the background) and the first ion's n-bar against the gate threshold. Agents: `EDITOR.noiseMode`,
+  `noiseState`, `noiseAt`, `noiseFocus`.
 * **The boards.** The memory boards' noise panel lists the noise text's budget lines by the
   clauses that book them; the waiting column sums the lines the text prices by elapsed time.
   The leaderboard links each measure to its definition on the Evaluation page.
@@ -74,7 +86,13 @@ its parser), plus `if C then a else b`. The grammar is in `qccd/evalset/syntax.p
 * a clock is a table; the interpreter's shortcuts give what the plain walk gives.
 
 `tests/test_eval_parity.py`: the two interpreters agree on every metric, requirement and budget
-line (13 cases: two Goal 1 entries, five devices, the deck model twice, four small programmes).
+line (18 cases: two Goal 1 entries, five devices, the deck model twice, four small programmes, and
+since 2026-12-01 a surface d=3 point of each Goal 3 family on the Helios clock under
+`qccd-noise@3`: Cyclone with its gate swaps, WISE with its swap steps, C2LR, Conveyor, Grid).
+`tests/test_noise_mode.py`: the Noise mode's bookings add up, line by line and place by place, to
+`noise_budget` on every parity case; every channel's formula, printed back as source
+(`formulaSource`), parses to the tree the text holds; and on a rendered Goal 3 page the mode turns
+on and off, lists, explains and draws what the grader books.
 `tests/test_eval_page.py`: on an emitted page, the browser gives the shipped values, and after
 an edit the evaluation of the edited device.
 
@@ -99,6 +117,16 @@ Writing the grader's behaviour down exposed choices that were only in code:
 * `depth` is read off the moves (a route one deep per rail and per charged split or merge), not
   off a pricing model's step count: under the deck model the two differ (5,444 and 8,808 on
   the ring's deck programme), and the browser once showed the second;
+* the browser's run had no gate swaps (the word `gate_swaps` was missing and the chain order not
+  kept), so a Cyclone page's browser evaluation could not book `qccd-noise@3`'s gate-swap
+  channels; `js/evaluate.js` now keeps the chain order as `qccd.verify.chains` does (2026-12-01);
+* the browser priced a WISE swap step as plain moves (38.55 ms of transport against the replay's
+  103 on the d=3 point); `engine.js` now has `wise_swap`'s twin (`wisePairs`, `wiseStep`);
+* `build_run` joined the replay's cycles and heat to instructions by id, and Goal 3's Grid
+  programmes reuse ids 0..41: a later instruction's time and heat landed on an earlier step
+  (time_cooling 6 ms against 129, idle dephasing 0.0133 against 0.0107 on the d=3 point). It
+  joins by the instruction itself now (2026-12-01); graded Grid results before that date were
+  computed with the merge;
 * seven task files named a table that does not exist (`qccdsim_transport`); their
   `T_transport` was never computed and a copy of `T_jones` was reported in its place.
 

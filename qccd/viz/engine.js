@@ -1330,6 +1330,74 @@ function junctionNodes(dev) {
 //
 // `bendsOf(dev)`: {node id: true} for every bend, the set the re-pricer, the lowerer and
 // the stage read (`makeModel(..., {bends})`).
+// THE WISE SWAP STEP (`qccd.arch.wise.Zones`, `replay.wise_pairs_of`): on a chip whose geometry
+// says family wise, each swap kind's pairs of gate zones, as {kind: {"u|v": true}} with u < v;
+// null on any other machine or one whose zones are not all connected.  A step of a swap class
+// whose every move is one of its kind's pairs is one exchange, priced by the kind
+// (`wiseStep`), its heat staying its routes'.  Every caller passes it as `makeModel(...,
+// {wise})`, as it passes the bends.
+var WISE_KINDS = { h0: 1, h1: 1, x: 1, vr0: 1, vr1: 1, vl0: 1, vl1: 1 };
+function wisePairs(dev) {
+  var p = (dev && dev.params) || {};
+  if (unbox(p.family) !== 'wise') return null;
+  var h = Number(unbox(p.h)), cx = Number(unbox(p.cx)), cy = Number(unbox(p.cy));
+  if (!(h >= 0 && cx >= 0 && cy >= 0)) return null;
+  var k = h + 1, m = cx * k, out = {}, nbrs = {}, sites = [], r, c;
+  var g = function (rr, cc) { return 'G' + rr + '_' + cc; };
+  for (r = 0; r < cy; r++) for (c = 0; c < m; c++) if (c % k) { sites.push(g(r, c)); nbrs[g(r, c)] = []; }
+  var add = function (kind, u, v) {
+    (out[kind] || (out[kind] = {}))[u < v ? u + '|' + v : v + '|' + u] = true;
+    if (own(nbrs, u) && own(nbrs, v)) { nbrs[u].push(v); nbrs[v].push(u); }
+  };
+  for (r = 0; r < cy; r++) {
+    for (c = 0; c < m; c++) {
+      if (c % k === 0) { if (c && c + 1 < m) add('x', g(r, c - 1), g(r, c + 1)); continue; }
+      if (c + 1 < m && (c + 1) % k) add('h' + (c % 2), g(r, c), g(r, c + 1));
+    }
+  }
+  for (r = 0; r < cy - 1; r++) {
+    for (c = 0; c < m; c += k) {
+      add('vr' + (r % 2), g(r, c + 1), g(r + 1, c + 1));
+      if (c) add('vl' + (r % 2), g(r, c - 1), g(r + 1, c - 1));
+    }
+  }
+  // `Zones` refuses a chip whose gate zones are not all connected: then nothing is a swap step
+  if (sites.length) {
+    var seen = {}, todo = [sites[0]];
+    seen[sites[0]] = 1;
+    while (todo.length) {
+      var x = todo.shift();
+      for (var i = 0; i < nbrs[x].length; i++) if (!own(seen, nbrs[x][i])) { seen[nbrs[x][i]] = 1; todo.push(nbrs[x][i]); }
+    }
+    for (var j = 0; j < sites.length; j++) if (!own(seen, sites[j])) return null;
+  }
+  return out;
+}
+// `wise_swap_kind`: the kind of a WISE swap step, if frame `f` (explicit moves, one cycle) is
+// one -- its class names a kind, every move is one of that kind's pairs, each pair used once and
+// no zone in two, its two ions exchanging or one moving into its empty partner -- else null
+function _wiseKind(pairs, f) {
+  var parts = String(f.cls === undefined || f.cls === null ? '' : f.cls).split('_');
+  if (parts.length !== 2 || parts[0] !== 'wise' || !own(WISE_KINDS, parts[1])) return null;
+  var kind = parts[1], allowed = own(pairs, kind) ? pairs[kind] : {}, used = {}, keys = [];
+  for (var i = 0; i < f.moves.length; i++) {
+    var path = f.moves[i][1], src = path[0], dst = path[path.length - 1];
+    var key = src < dst ? src + '|' + dst : dst + '|' + src;
+    if (!own(allowed, key)) return null;
+    if (!own(used, key)) { used[key] = []; keys.push(key); }
+    used[key].push({ ion: f.moves[i][0], src: src, dst: dst });
+  }
+  var zones = {};
+  for (var j = 0; j < keys.length; j++) {
+    var ps = used[keys[j]];
+    if (ps.length > 2 || (ps.length === 2 && (ps[0].src !== ps[1].dst || ps[0].ion === ps[1].ion))) return null;
+    var e = keys[j].split('|');
+    for (var z = 0; z < e.length; z++) { if (own(zones, e[z])) return null; }
+    for (z = 0; z < e.length; z++) zones[e[z]] = 1;
+  }
+  return kind;
+}
+
 var NO_BENDS = {};
 function bendsOf(dev, deg) {
   deg = deg || degrees(dev);
@@ -2731,6 +2799,15 @@ function makeModel(prims, deg, ce, segs, opts) {
     // the C2LR device this model prices (`c2lrContext`), or null: a swap-or-stay step is
     // expanded from the device, so a model with no device cannot price one
     _c2lr: opts.c2lr || null,
+    // the WISE chip's swap pairs (`wisePairs`), or null: only a machine that prices a swap step
+    // (`wise_swap`) has any
+    _wise: (opts.wise && own(prims.scalars, 'wise_swap')) ? opts.wise : null,
+    // `CorrectedModel.wise_step`: the kind's time from `us_by_kind`, by its letter; the deck
+    // model (`CostModel.wise_step`) counts one step and no time
+    wiseStep: function (kindW) {
+      if (kind === 'deck') return _charge(1, 1, 0, {});
+      return _charge(1, 1, num(scalar('wise_swap').us_by_kind[kindW.charAt(0)]), {});
+    },
     // `CostModel.c2lr_step` / `CorrectedModel.c2lr_step`: [mover, stayer] for one step.  ONE
     // waveform, so its time is the primitive's however many move, on a channel of its own;
     // the deck's unit is routing operations, one per mover, as the base class counts it
@@ -3225,6 +3302,12 @@ function priceFrames(frames, loops, model, classes, opts) {
           if (!own(origPos, ionb)) origPos[ionb] = own(pos, ionb) ? pos[ionb] : null;
           finalPos[ionb] = path[path.length - 1];
           pos[ionb] = path[path.length - 1];
+        }
+        // ONE EXCHANGE: a WISE swap step lasts its kind's time however its routes run; its heat
+        // stays the routes' (`replay.py`, `wise_c`), so only the time and the depth change
+        if (model._wise) {
+          var wk = _wiseKind(model._wise, f);
+          if (wk !== null) { var wc = model.wiseStep(wk); fus = wc.us; fd = wc.depth; }
         }
         // keyed by ION: a programme that lists one ion twice in a cycle is illegal (R8
         // reports it), but it must not be able to corrupt the occupancy counters on the
@@ -7382,7 +7465,7 @@ var API = {
   totalCapacity: totalCapacity, hardwareReport: hardwareReport,
   allCorners: allCorners, cornerEndpoints: cornerEndpoints,
   // bends and slots -- `Device.is_bend` / `loop_slots` / `slot_walk`
-  bendsOf: bendsOf, slotsOf: slotsOf, loopSlots: loopSlots, slotWalk: slotWalk,
+  bendsOf: bendsOf, wisePairs: wisePairs, slotsOf: slotsOf, loopSlots: loopSlots, slotWalk: slotWalk,
   rotationPaths: rotationPaths,
   // schema -- SHIPPED as data by qccd/arch/schema.py::export_schema(); no copy here
   setSchema: setSchema, schema: schema, schemaVersion: schemaVersion,
