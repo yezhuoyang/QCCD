@@ -128,6 +128,16 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Campaign loaded** 2026-12-01 12:05 UTC: `goal3-6ms@1` (manifest SHA-256 `003ccb06fc3ac7a0`), 218 cases
+(surface3 21, color3 21, surface5 28, color5 31, surface7 30, color7 29, hgp58 30, bb72 28), each in ms and
+rzz: 436 kits, compiled at `6069f761` (6 m/s, `qccd-physics@4`, `qccd-noise@5`), every case's rules hold.
+Not cases: surface7 helios98 (97 qubits, 82 ring sites) and bb72's four Grid sizes (unroutable, as in the
+archive). Kits under `/opt/qccd-official/kits/goal3-6ms@1/` and the site's `board/goal3/kits/`;
+`kits_missing` empty; all 436 hashes checked against the manifest. Checked before loading: a surface3 ms
+kit and a bb72 rzz kit from a fresh venv (run.py, bposd, regenerate.py: REPRODUCED), and claim, kit
+download, run, submit, pooling of two people, an rzz variant, a forged result rejected and kept, and a
+variant zip, on a throwaway container of the same image (removed).
+
 **Deployed** 2026-12-01 01:09 UTC, `qccd-official:a1fb32a`: the studio template at page stamp
 `b10bbae93fbc0574` (junction electrodes drawn), real element sizes (`qccd.arch.sizes`), and
 `qccd-physics@4` + `qccd-noise@5`, the paper's Helios-based table Goal 3's campaign `goal3-6ms@1` compiles
