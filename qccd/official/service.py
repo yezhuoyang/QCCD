@@ -54,6 +54,7 @@ from ..workspace.jsonsafe import digest
 from ..workspace.tasks import TaskRelease
 from .campaigns import MAX_RESULT_BODY, CampaignsMixin
 from .db import Database
+from .errors import OfficialError  # noqa: F401  (one class however the service starts)
 
 #: the benchmark suites of the Compiler board, next to the task releases of the Architecture board
 SUITES_DEFAULT = str(Path(__file__).resolve().parents[1] / "bench" / "suites")
@@ -67,13 +68,6 @@ except ImportError:  # pragma: no cover
 __all__ = ["OfficialService", "OfficialError", "create_app"]
 
 MAX_ARCHIVE = 64 * 1024 * 1024
-
-
-class OfficialError(Exception):
-    def __init__(self, code: str, message: str, status: int = 400):
-        super().__init__(message)
-        self.code = code
-        self.status = status
 
 
 def _now() -> float:

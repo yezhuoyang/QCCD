@@ -55,6 +55,7 @@ from pathlib import Path
 
 from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET
 from ..ir.gate_sets import GATE_SETS
+from .errors import OfficialError
 
 __all__ = ["CampaignsMixin", "check_manifest", "ManifestError", "CAMPAIGN_SCHEMA", "RESULT_SCHEMA",
            "CLAIM_TTL_S", "MAX_OPEN_CLAIMS", "CLAIMS_PER_DAY", "RESULTS_PER_DAY", "SHIPPED_DECODERS",
@@ -366,7 +367,6 @@ class CampaignsMixin:
     def add_campaign(self, manifest: dict) -> dict:
         """Load a campaign.  The same manifest again changes nothing; a different one under an
         existing id is refused (a new compile is a new campaign)."""
-        from .service import OfficialError
         try:
             m = check_manifest(manifest)
         except ManifestError as e:
@@ -390,7 +390,6 @@ class CampaignsMixin:
         """Close a campaign to new claims, for a reason everyone reads (its model replaced, say).
         Nothing is deleted: its cases, claims and results stay on the record and readable, and a
         result for a seed already claimed is still taken.  Closing again changes nothing."""
-        from .service import OfficialError
         camp = self._campaign(cid)
         reason = str(reason or "").strip()
         if not reason or len(reason) > 1000:
@@ -416,14 +415,12 @@ class CampaignsMixin:
     # ------------------------------------------------------------------ reading (open)
 
     def _campaign(self, cid: str) -> dict:
-        from .service import OfficialError
         row = self.db.one("SELECT * FROM campaigns WHERE id=?", (str(cid),))
         if row is None:
             raise OfficialError("unknown_campaign", f"no campaign {cid!r}", 404)
         return {**row, "manifest": json.loads(row["manifest"])}
 
     def _case(self, cid: str, case_id: str) -> dict:
-        from .service import OfficialError
         row = self.db.one("SELECT * FROM campaign_cases WHERE campaign=? AND case_id=?", (str(cid), str(case_id)))
         if row is None:
             raise OfficialError("unknown_case", f"the campaign {cid} has no case {case_id!r}", 404)
@@ -559,7 +556,6 @@ class CampaignsMixin:
 
     def decoder_source(self, sha: str) -> dict:
         """A custom decoder's source as uploaded with an accepted result (kept, never run)."""
-        from .service import OfficialError
         row = self.db.one("SELECT * FROM decoder_sources WHERE sha256=?", (str(sha),))
         if row is None:
             raise OfficialError("not_found", "no decoder source with that SHA-256", 404)
@@ -581,7 +577,6 @@ class CampaignsMixin:
     def kit_path(self, cid: str, case_id: str, gate_set: str = DEFAULT_GATE_SET) -> Path:
         """A case's kit in a gate set, as the operator put it in the kits directory, served only when
         its SHA-256 is the manifest's."""
-        from .service import OfficialError
         c = self._case(self._campaign(cid)["id"], case_id)
         spec = c["spec"]
         v = case_gate_sets(spec).get(gate_set)
@@ -635,7 +630,6 @@ class CampaignsMixin:
         """The reproduction zip of one variant: its gate set's kit, the decoder's file (or its pip
         requirement) when the project does not ship it, and REPRODUCE.md naming who submitted which
         seeds and the command for each.  Built once per (kit, set of results), then kept."""
-        from .service import OfficialError
         c = self._case(self._campaign(cid)["id"], case_id)
         spec = c["spec"]
         rs = [r for r in self._accepted(c["campaign"], c["case_id"]).get(c["case_id"], []) if r["vid"] == vid]
@@ -715,7 +709,6 @@ class CampaignsMixin:
         """The person a claim or result is credited to: an account key's account, an operator token's
         own name, or the account a site grant of purpose "tasks" names."""
         from .accounts import GrantError, verify_grant
-        from .service import OfficialError
         if token:
             up = self.authenticate(token, client_host)
             if up.get("kind") == "account" and up.get("account_id"):
@@ -738,7 +731,6 @@ class CampaignsMixin:
         hours.  Without a case, the unfinished case that most needs one in that gate set -- judged by
         its variant with the case's own decoder -- the fewest contributors, then the fewest shots (each
         counting the claims still open on it), never one the person already holds an open claim on."""
-        from .service import OfficialError
         gs = gate_set or DEFAULT_GATE_SET
         if gs not in GATE_SETS:
             raise OfficialError("bad_request", f"gate_set must be one of {', '.join(GATE_SETS)}", 400)
@@ -829,7 +821,6 @@ class CampaignsMixin:
     def submit_result(self, cid: str, person: dict, result) -> dict:
         """Check one uploaded result against its case, its gate set and the person's claim, and keep it
         either way.  A custom decoder's source is kept (deduplicated, never run) with an accepted one."""
-        from .service import OfficialError
         camp = self._campaign(cid)
         if not isinstance(result, dict):
             raise OfficialError("bad_request", "the body must be {\"result\": {...}}", 400)

@@ -484,3 +484,24 @@ def test_a_closed_campaign_takes_no_claims_and_keeps_its_record(svc, client, tmp
     assert c["closed"] and c["closed_reason"].startswith("its shuttle model")
     d = client.get("/v1/campaigns/goal3-test@1").json()
     assert d["closed"] and d["cases"] and client.get("/v1/campaigns/goal3-test@1/results").status_code == 200
+
+
+def test_refusals_keep_their_codes_when_the_service_runs_as_main(tmp_path, monkeypatch):
+    """Production starts the api as `python -m qccd.official.service serve`: the handlers live in a
+    SECOND copy of service.py.  A refusal raised by the campaign code must still be caught there and
+    answered with its own code -- before 2026-12-01 each one was a bare 500 (two OfficialError classes)."""
+    import runpy
+    from starlette.testclient import TestClient
+    g = runpy.run_module("qccd.official.service", run_name="qccd_official_service_as_main")
+    assert g["OfficialService"] is not OfficialService                    # really a second copy
+    monkeypatch.setenv("QCCD_ACCOUNT_SECRET", SECRET)
+    s = g["OfficialService"](f"sqlite:///{tmp_path / 'm.db'}", RELEASES_DIR, tmp_path / "artifacts",
+                             kits_dir=tmp_path / "kits")
+    s.add_campaign(copy.deepcopy(MANIFEST))
+    c = TestClient(g["create_app"](s), raise_server_exceptions=False)
+    r = c.post("/v1/campaigns/goal3-test@1/claim", json={})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "unauthorized"
+    assert c.get("/v1/campaigns/no-such@1").status_code == 404
+    s.close_campaign("goal3-test@1", "replaced")
+    r = c.post("/v1/campaigns/goal3-test@1/claim", headers=key(s), json={"case": "surface3/grid4x4"})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "campaign_closed"
