@@ -128,6 +128,21 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Deployed** 2026-12-01 01:09 UTC, `qccd-official:a1fb32a`: the studio template at page stamp
+`b10bbae93fbc0574` (junction electrodes drawn), real element sizes (`qccd.arch.sizes`), and
+`qccd-physics@4` + `qccd-noise@5`, the paper's Helios-based table Goal 3's campaign `goal3-6ms@1` compiles
+on at 6 m/s. **Flattened**: the chain of images derived FROM one another had reached Docker's layer limit
+(`ce643a1` held 123 layers; the build stopped with "max depth exceeded"), so `Dockerfile.derive` copies
+`ce643a1`'s whole filesystem into one layer (`FROM scratch`, `COPY --from=prod / /`) and declares its config
+again; the image has 5 layers. Checked: the config (user, env, cmd, workdir, entrypoint) equals
+`ce643a1`'s, and outside `qccd/`, `arch/` and `Compiler/bridge` all 14,088 entries under /opt /usr /etc
+/bin /lib /sbin /var /root /home have the same mode, owner, size and SHA-256 but the per-container
+`/etc/hostname` and `/etc/hosts`; `qccd/`, `arch/` and `Compiler/bridge` are the git archive of `a1fb32a6`
+(1176 files == image). Census in `/root/qccd-a1fb32a` against `ce643a1`: the rules stage over every stored
+submission identical; full grades of a GHZ entry, the rzz rep9 smoke and a Goal 3 surface3 entry identical
+but for their seconds. `worker redraw` drew all 86 entry pages (0 failed), every one at the new stamp.
+Rollback: `*.bak-ce643a1`. The next derive can go FROM this image again (5 layers).
+
 **Deployed** 2026-11-30 23:42 UTC, `qccd-official:ce643a1`: Goal 3 shared tasks (section "Goal 3 tasks"
 below: campaigns, claims, results with a declared gate set and decoder, variants, kits and reproduction
 zips), and the Goal 3 compilers' broadcast packing, WISE odd-even reconfiguration and C2LR one-axis gates
