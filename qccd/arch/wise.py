@@ -167,7 +167,10 @@ def primitives(base: Mapping) -> dict:
     priced("ms_gate", float(base["ms_gate"]["us"]), "384 + 70 us; the noise model's gate rather than the deck's 100")
     priced("measure", float(base["measure"]["us"]), "384 + 150 us")
     priced("reset", float(base["reset"]["us"]), "384 + 20 us")
-    split_q = 2.0                    # Helios Nominal Noise Model Sec. 5: split 2, merge grouped with it
+    # the physics' own split and merge heat (qccd-physics@3: 2 and 0, grouped on the split;
+    # qccd-physics@4, the paper's table: 1 each, per operation)
+    split_q = float(base["split"]["curve"][0]["quanta"])
+    merge_q = float(base["merge"]["curve"][0]["quanta"])
     rail_q = float(base["shuttle_segment"]["curve"][0]["quanta"])
     step = c2lr.C2LR_DECK["Yb-Ba"]["swap_or_stay"]
     out["wise_swap"] = {
@@ -181,11 +184,18 @@ def primitives(base: Mapping) -> dict:
                                          "label": "half of t0 per rail: a two-qubit gate's merge half or split half; "
                                                   "heat from the noise model, as the paper gives none",
                                          "source": f"{_DECK} T1; Helios Nominal Noise Model Sec. 5"}]}
-    grouped = {"us": 0.0, "quanta": split_q, "table": table, "source": f"{_DECK} T1; Helios Nominal Noise Model Sec. 5",
-               "label": "inside the half's time. A merge and split together heat each ion of the pair by 2 "
-                        "quanta; the replay deposits it on the ion that moves in each half"}
-    out["merge"] = {"curve": [dict(grouped)]}
-    out["split"] = {"curve": [dict(grouped)]}
+    if merge_q == 0:
+        # qccd-physics@3 groups the merge's heat with the split: each half deposits the split's 2
+        half = {"merge": split_q, "split": split_q}
+        why = (f"A merge and split together heat each ion of the pair by {split_q:g} quanta; the replay deposits it "
+               "on the ion that moves in each half")
+    else:
+        half = {"merge": merge_q, "split": split_q}
+        why = f"The merge half {merge_q:g} quanta, the split half {split_q:g}, on the ion that moves in each"
+    for key in ("merge", "split"):
+        out[key] = {"curve": [{"us": 0.0, "quanta": half[key], "table": table,
+                               "source": f"{_DECK} T1; {base[key]['curve'][0].get('source', 'Helios Nominal Noise Model Sec. 5')}",
+                               "label": f"inside the half's time. {why}"}]}
     out["junction_cross"] = {"curve_by_degree": {
         d: [{"us": 0.0, "quanta": 0.014, "table": table, "label": "inside a step's time; heat is the "
              "noise model's proxy per crossing. A swap step's crossing is in its own price",

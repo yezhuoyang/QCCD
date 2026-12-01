@@ -63,10 +63,12 @@ if str(ROOT) not in sys.path:
 sys.path.insert(0, str(HERE))
 
 TABLE = "helios"
-NOISE = "qccd-noise@3"
+#: the noise model and physics of the final campaign: the paper's Helios-based table (2026-11-30)
+NOISE = "qccd-noise@5"
 #: the final run's shuttling speed, in m/s (docs/goal3-tasks.md): every family's straight rails
-FINAL_SPEED = 4.0
-PHYSICS = ROOT / "qccd" / "workspace" / "physics" / "qccd-physics@3.json"
+FINAL_SPEED = 6.0
+PHYSICS_ID = "qccd-physics@4"
+PHYSICS = ROOT / "qccd" / "workspace" / "physics" / f"{PHYSICS_ID}.json"
 
 
 def release(code: str):
@@ -140,7 +142,10 @@ def device_doc(point: dict, exp) -> dict:
         # each rail its real length (the team's slide, 2026-11-30), at one speed for every family
         from qccd.arch import sizes, speed
         doc, _ = sizes.with_lengths(doc, point["family"], p)
-        prims = speed.at_speed(prims, point["speed_m_s"], family=point["family"], params=p)
+        # at the table's own speed, the table's heat a shuttle; at any other, the speed law
+        table_q = phys["primitives"]["shuttle_segment"]["curve"][0]["quanta"]
+        quanta = table_q if abs(float(point["speed_m_s"]) - FINAL_SPEED) < 1e-9 else None
+        prims = speed.at_speed(prims, point["speed_m_s"], family=point["family"], params=p, quanta=quanta)
     doc.update(primitives=prims, heating=heating, species=species, budget=phys["budget"])
     doc["description"] = point.get("about", "")
     return doc
@@ -237,7 +242,7 @@ def grade(code: str, point: dict, work_root: str, prepare: bool = False) -> dict
     from qccd.compile.c2lr_router import Refused
     from qccd.qec import evaluate_memory
     rel = release(code)
-    row = {"code": code, "release": rel.id, "noise": NOISE, "physics": "qccd-physics@3", "family": point["family"],
+    row = {"code": code, "release": rel.id, "noise": NOISE, "physics": PHYSICS_ID, "family": point["family"],
            "point": point["name"], "generator": point["generator"], "params": point["params"],
            "deck": point.get("deck") or {}, "compiler": COMPILERS[point["family"]],
            "rule_set": RULES[point["family"]],

@@ -113,7 +113,8 @@ def implied_m_s(us: float, length_um: float | None = None) -> float:
 
 
 def at_speed(primitives: Mapping, speed_m_s: float, *, family: str | None = None,
-             params: Mapping | None = None, pitch: float | None = None) -> dict:
+             params: Mapping | None = None, pitch: float | None = None,
+             quanta: float | None = None) -> dict:
     """`primitives` with every rail carried at `speed_m_s`, and the kick's heat on each.
 
     With `family` (one of `qccd.arch.sizes.FAMILIES`), each rail takes ITS OWN length over the
@@ -124,9 +125,13 @@ def at_speed(primitives: Mapping, speed_m_s: float, *, family: str | None = None
 
     Without one, every rail is one pitch (`pitch`, default the default technology's 464 um).
 
-    Junction crossings, splits, merges and C2LR's reorder-or-not keep their own sources' times."""
+    Junction crossings, splits, merges and C2LR's reorder-or-not keep their own sources' times.
+
+    `quanta`, when given, is the heat of one shuttle in place of the speed law's: the paper's table
+    (qccd-physics@4) gives 0.0075 quanta a shuttle at 6 m/s, Burton 2023's single-ion round-trip proxy."""
     from . import sizes as S
-    quanta = rail_quanta(speed_m_s)
+    law = quanta is None
+    quanta = rail_quanta(speed_m_s) if law else float(quanta)
     out = copy.deepcopy(dict(primitives))
     old = (out.get("shuttle_segment") or {}).get("curve") or [{}]
     table = old[0].get("table", "helios")
@@ -148,7 +153,8 @@ def at_speed(primitives: Mapping, speed_m_s: float, *, family: str | None = None
     out["shuttle_segment"] = {"curve": [{
         "us": us, "quanta": quanta, "table": table,
         "label": f"shuttle one rail: {what} at {speed_m_s:g} m/s, {us:.4g} us, {quanta:.3g} quanta",
-        "source": SOURCE}]}
+        "source": SOURCE if law else f"{SOURCE.split(';')[0]}; heat {quanta:g} quanta a shuttle, as the "
+                                     "paper's Helios-based table gives it (Burton 2023 Table I)"}]}
     if "wise_swap" in out:
         by = dict(out["wise_swap"].get("us_by_kind") or {})
         if family is None:

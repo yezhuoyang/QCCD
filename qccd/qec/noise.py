@@ -506,6 +506,11 @@ MODELS: dict[str, NoiseModel] = {"qccd-noise@1": NoiseModel(), "qccd-noise@2": N
 from .noise_at4 import NoiseModel4, NoiseAt4Config
 MODELS["qccd-noise@4"] = NoiseModel4()
 
+#: The paper's Helios-based table (2026-11-30), Goal 3's final campaign: qccd-noise@3's channels
+#: without the gate swap's (the table's in-chain swap is physical, qccd-physics@4), its text
+#: qccd/evalset/library/qccd-noise@5.eval
+MODELS["qccd-noise@5"] = NoiseModel3(id="qccd-noise@5")
+
 
 #: Which text a model's knobs set, knob by knob: (NoiseModel field, the text's parameter).
 _KNOBS = (("scale", "scale"), ("heating", "heating"), ("chain", "chain"), ("idle", "idle"),

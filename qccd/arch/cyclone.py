@@ -134,16 +134,29 @@ def primitives(base: Mapping, n: int) -> dict:
     table = point("split")["table"]
     split_q, merge_q, rail_q = (float(point(k)["quanta"]) for k in ("split", "merge", "shuttle_segment"))
     g = chain_gate_us(n, float(out["ms_gate"]["us"]))
-    swaps = 3
     out["ms_gate"]["us"] = g
     out["ms_gate"]["note"] = f"{out['ms_gate']['note']}. In a trap of {n}: deck T4's law, scaled to 70 us"
     noise = "Helios Nominal Noise Model Sec. 5"
-    out["split"] = {"curve": [{"us": SPLIT_US + swaps * g, "quanta": split_q, "table": table,
-                               "label": "split 80 us, carrying its ancilla's GateSwap, 3 CX; the noise model's split "
-                                        "heat",
-                               "source": f"{_DECK} T1, T3; S7; {noise}"}]}
+    if "ion_swap" in out and float(point("ion_swap").get("us", 0)) >= 100:
+        # the paper's table (qccd-physics@4): the ancilla reaches its trap's edge by a physical
+        # in-chain swap, 200 us and 2 quanta, with no gate error (qccd-noise@5 has no gate-swap
+        # channel).  Its heat rides on the split, i.e. on the ancilla: the partner's share would be
+        # wiped by the global cooling that every gate batch after a rotation starts with anyway
+        # (split + merge is already over the gate budget), so where it lands changes no gate.
+        sw = point("ion_swap")
+        split_us, split_heat = SPLIT_US + float(sw["us"]), split_q + float(sw["quanta"])
+        label = (f"split 80 us, carrying its ancilla's in-chain swap, {float(sw['us']):g} us and "
+                 f"{float(sw['quanta']):g} quanta (a physical swap, no gate); the split's own {split_q:g}")
+        src = f"{_DECK} T1; S7; {sw.get('source', '')}"
+    else:
+        # Ke's GateSwap (feedback F1): three CX, their time here, their error in qccd-noise@3
+        split_us, split_heat = SPLIT_US + 3 * g, split_q
+        label = "split 80 us, carrying its ancilla's GateSwap, 3 CX; the noise model's split heat"
+        src = f"{_DECK} T1, T3; S7; {noise}"
+    out["split"] = {"curve": [{"us": split_us, "quanta": split_heat, "table": table, "label": label,
+                               "source": src}]}
     out["merge"] = {"curve": [{"us": MERGE_US, "quanta": merge_q, "table": table,
-                               "label": "merge, 80 us; the noise model's heat (grouped with the split)",
+                               "label": f"merge, 80 us, {merge_q:g} quanta",
                                "source": f"{_DECK} T1; {noise}"}]}
     out["shuttle_segment"] = {"curve": [{"us": MOVE_US, "quanta": rail_q, "table": table,
                                          "label": "the move between traps, 10 us; a corner is two rails: "

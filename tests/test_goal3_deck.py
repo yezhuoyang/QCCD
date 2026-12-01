@@ -485,9 +485,10 @@ def test_cyclone_prices_are_the_deck_s(cyclone_prog):
     g = cyclone.chain_gate_us(3)
     assert g == pytest.approx(70.0)
     uniq = {round(u, 6) for u in _us(prog, arch, lambda i: i.type == "simd")}
-    # s + t on the slowest hop, which lockstep waits for: split 80 + GateSwap 3g + merge 80 + move 10, and
-    # round the ring's short side two degree-2 crossings of 10 each (T1, T2)
-    assert uniq == {80 + 3 * g + 80 + 10 + 2 * 10}
+    # s + t on the slowest hop, which lockstep waits for: split 80 + the in-chain swap 200 (the paper's table,
+    # a physical swap, in place of the deck's GateSwap 3g) + merge 80 + move 10, and round the ring's short
+    # side two degree-2 crossings of 10 each (T1, T2)
+    assert uniq == {80 + 200 + 80 + 10 + 2 * 10}
     assert set(_us(prog, arch, lambda i: i.gate == "MS")) == {g}
     # feedback Q2: Cyclone cools by the other families' rule and time, so its ions heat and a cool takes 3 ms
     assert set(_us(prog, arch, lambda i: i.type == "cool")) == {3000.0}
@@ -534,9 +535,10 @@ def test_a_page_past_the_frame_cap_checks_the_frames_it_animates(wise_prog):
 
 
 def _stim(family_fixture) -> str:
+    import sweep
     from qccd.qec.extract import extract
     _family, exp, arch, prog, cert, _work = family_fixture
-    return str(extract(prog, arch, exp, noise="qccd-noise@3", cert=cert).circuit)
+    return str(extract(prog, arch, exp, noise=sweep.NOISE, cert=cert).circuit)
 
 
 def test_the_physics_is_the_noise_model_s_numbers():
@@ -557,7 +559,11 @@ def test_the_noise_text_writes_the_model_s_stim_column(compiled):
     text = _stim(compiled)
     nums = {float(x) for x in re.findall(r"(?:DEPOLARIZE[12]|X_ERROR|Z_ERROR)\(([0-9.e+-]+)\)", text)}
     close = lambda v: any(math.isclose(v, n, rel_tol=1e-6) for n in nums)  # noqa: E731
-    assert close(5 / 4 * (5.5e-4 - 1.1e-5)), "2Q cooled, excluding cooling dephasing, ~6.74e-4"
+    # the two-ion gate: 5r/4 + 9.5e-4 x the excess quanta, never below the cooled baseline (a merge's quantum,
+    # the paper's table, can stand between a cooling and the gate)
+    two = [float(x) for x in re.findall(r"DEPOLARIZE2\(([0-9.e+-]+)\)", text)]
+    base = 5 / 4 * (5.5e-4 - 1.1e-5)
+    assert two and min(two) >= base * (1 - 1e-9), "2Q cooled, excluding cooling dephasing, ~6.74e-4"
     assert close(9e-5), "2Q leakage, folded"
     assert close(2.07e-5), "1Q computational"
     assert close(8.4e-6), "1Q leakage, folded"
@@ -733,7 +739,10 @@ def test_the_cost_table_reads_what_the_sweep_runs_on():
     from qccd.site import goal3_costs
     n = goal3_costs._numbers()
     assert n["us_cool"] == PHYS["primitives"]["cool"]["us"] == 3000
-    assert (n["split_q"], n["merge_q"], n["rail_q"], n["junction_q"]) == (2.0, 0.0, 0.1, 0.014)
+    assert (n["split_q"], n["merge_q"], n["rail_q"], n["junction_q"]) == (1.0, 1.0, 0.0075, 0.014)
+    import sweep
+    assert (goal3_costs.PHYSICS_ID, goal3_costs.NOISE_ID, goal3_costs.SPEED_M_S) == \
+        (sweep.PHYSICS_ID, sweep.NOISE, sweep.FINAL_SPEED)
     assert n["c2lr_us"] == c2lr.C2LR_DECK["Yb-Ba"]["swap_or_stay"]["us"] == 400
     assert n["r_2q"] == pytest.approx(5.39e-4) and n["leak_transport_per_s"] == pytest.approx(4.0e-4 / 55e-3)
     html = goal3_costs.section()
@@ -836,3 +845,38 @@ def test_c11_catches_a_step_whose_crystals_on_one_axis_go_two_ways():
                               check_metrics=False)
     got = {x.id: x.verdict for x in check(rs, exe).results}
     assert got["C11"] == FAILS and got["R22"] != FAILS
+
+
+def test_the_final_campaign_runs_on_the_paper_s_table():
+    """The user, 2026-11-30: the website's noise parameters are the paper's Helios-based table --
+    every row, as the sweep's physics, noise model and speed carry it."""
+    import sweep
+    from qccd.evalset import load
+    assert (sweep.PHYSICS_ID, sweep.NOISE, sweep.FINAL_SPEED) == ("qccd-physics@4", "qccd-noise@5", 6.0)
+    p = sweep.physics()["primitives"]
+    pt = lambda k: p[k]["curve"][0]                                          # noqa: E731
+    assert (p["1q_gate"]["us"], p["ms_gate"]["us"], p["measure"]["us"], p["reset"]["us"], p["cool"]["us"]) == \
+        (5, 70, 150, 20, 3000)
+    assert (pt("split")["us"], pt("split")["quanta"], pt("merge")["us"], pt("merge")["quanta"]) == (80, 1, 80, 1)
+    assert (pt("ion_swap")["us"], pt("ion_swap")["quanta"]) == (200, 2)
+    assert pt("shuttle_segment")["quanta"] == 0.0075
+    assert {d: c[0]["quanta"] for d, c in p["junction_cross"]["curve_by_degree"].items()} == {"3": 0.014, "4": 0.014}
+    assert sweep.physics()["heating"]["anomalous_rate_quanta_per_ms"] == 0.003
+    ev = load(sweep.NOISE)
+    par = {k: float(eval(ev.param_text[k], {}, {})) for k in ("r_1q", "r_2q", "leak_1q", "leak_2q", "leak_fold",
+                                                              "p_reset", "p_readout", "p_crosstalk", "slope")}
+    assert 1.5 * par["r_1q"] == pytest.approx(2.07e-5) and 1.25 * par["r_2q"] == pytest.approx(6.7375e-4)
+    assert par["leak_fold"] * par["leak_1q"] == pytest.approx(8.4e-6)
+    assert par["leak_fold"] * par["leak_2q"] / 2 == pytest.approx(9.0e-5)
+    assert (par["p_readout"], par["p_reset"], par["p_crosstalk"], par["slope"]) == (4.3e-4, 5e-5, 7.2e-5, 9.5e-4)
+    names = [c.name for c in ev.channels]
+    assert "gate_swap" not in names and "gate_swap_leakage" not in names, "the in-chain swap has no gate error"
+    # a shuttle at the table's speed carries the table's heat; the speed law stays for any other speed
+    exp = __import__("boards").experiment("surface3")
+    point = {"family": "Cyclone", "name": "cyclone8_n3", "generator": "cyclone", "params": {"x": 8, "n": 3}}
+    at6 = sweep.device_doc({**point, "speed_m_s": 6.0}, exp)["primitives"]
+    at4 = sweep.device_doc({**point, "speed_m_s": 4.0}, exp)["primitives"]
+    assert at6["shuttle_segment"]["curve"][0]["quanta"] == 0.0075
+    assert at4["shuttle_segment"]["curve"][0]["quanta"] == pytest.approx(0.36 * (4 / 35) ** 2)
+    # Cyclone's ancilla reaches its trap's edge by the physical swap: 80 + 200 us
+    assert at6["split"]["curve"][0]["us"] == 280 and at6["split"]["curve"][0]["quanta"] == 3
