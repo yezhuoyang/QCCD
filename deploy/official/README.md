@@ -138,6 +138,30 @@ kit and a bb72 rzz kit from a fresh venv (run.py, bposd, regenerate.py: REPRODUC
 download, run, submit, pooling of two people, an rzz variant, a forged result rejected and kept, and a
 variant zip, on a throwaway container of the same image (removed).
 
+**Deployed** 2026-12-01 19:47 UTC, `qccd-official:dd1d8c5`: one `OfficialError` however the api starts. The
+api runs as `python -m qccd.official.service serve`, so its handlers live in `__main__`, and `campaigns.py`'s
+`from .service import OfficialError` loaded a second class the handlers did not catch: every refusal from the
+campaign code (sign in, closed campaign, unknown case, bad input) had answered a bare 500 since campaigns
+shipped. The class now lives in `qccd/official/errors.py`. Derived from `qccd-official:7a8932c`, COPY of the
+three files from `dd1d8c50`. Checked live: an unsigned claim answers 401 `unauthorized`, an unknown campaign
+404. Rollback: `*.bak-7a8932c`.
+
+**Deployed** 2026-12-01 19:39 UTC, `qccd-official:7a8932c`: Goal 3 on the paper's table. `qccd.arch.paper` and
+`qccd-physics@5` (4 m/s on each rail's real length, background heating 29 quanta/s on every ion, junction
+1 µs and 4e-3 quanta, split/merge 80 µs and 1 quantum, in-chain swap 200 µs and 2, each family's steps
+composed from those rows); Goal 3 releases 2 (bb72: 3) on `qccd-noise@5` and the `helios` table with
+`"pricing": "paper"`, so the grader measures a design's geometry and ignores the lengths it declares; the
+Goal 3 board picks its releases by goal, not by noise, and ranks by the release's table (`T_helios`); the
+`close-campaign` command (campaigns gain `closed_at`, `closed_reason`; a closed campaign refuses claims with
+409 `campaign_closed` and keeps its record). Derived from `qccd-official:a1fb32a`, COPY only (`qccd/`, `arch/`,
+`Compiler/bridge` from the git archive of `7a8932c1`; 9 layers). Census in `/root/qccd-7a8932c`: the rules
+stage over every stored submission identical; full grades of a GHZ entry, the rzz rep9 smoke and a Goal 3
+surface3 entry identical but for their seconds; on a copy of the database WITH its WAL (the first copy
+without it showed no campaign tables) the two columns are added, every row count kept, closing is idempotent
+and a claim then answers 409. After the switch `goal3-6ms@1` was closed with `close-campaign` ("Replaced by
+goal3-paper@1 ...") and the nginx stopgap that had refused its claims (in `/etc/nginx/snippets/qccd-official.conf`,
+backup `.bak-20261201-stopgap-removed`) was removed. Rollback: `*.bak-a1fb32a`.
+
 **Deployed** 2026-12-01 01:09 UTC, `qccd-official:a1fb32a`: the studio template at page stamp
 `b10bbae93fbc0574` (junction electrodes drawn), real element sizes (`qccd.arch.sizes`), and
 `qccd-physics@4` + `qccd-noise@5`, the paper's Helios-based table Goal 3's campaign `goal3-6ms@1` compiles
@@ -795,6 +819,16 @@ without ms, a gate set both offered and refused, two kits at one URL), a case wh
 loaded: a new compile is a new campaign id. Loading the same manifest again changes nothing. A
 kit replaced by a file with another hash is refused to every downloader (409 `kit_mismatch`)
 until the right one is back.
+
+**Closing a campaign.** When a campaign's model is replaced (as `goal3-6ms@1` was by `goal3-paper@1` on
+2026-12-01), close it; it takes no new claims (409 `campaign_closed`, with the reason), a seed already
+claimed still takes its result, and its record stays readable. Every reader (`/v1/campaigns`, the Goal 3
+page, `qccd tasks`) shows that it is closed and why, and picks the newest open campaign instead. Closing
+again changes nothing.
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T api     python -m qccd.official.service close-campaign <cid> --reason "<why, at most 1000 characters>"
+```
 
 **Reading a disputed case.** `GET /official/v1/campaigns/<cid>/cases/<code>/<point>` lists the
 case's `variants` (each with its status, rate, contributors, `disagreeing` and `zip`) and every
