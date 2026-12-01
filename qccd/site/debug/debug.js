@@ -16,6 +16,14 @@
 //
 // Everything a person can do here an agent can do through `window.QCCD_DEBUG` (declared in
 // debug_api.json) and the declared controls (`data-hint` + `window.QCCD_HINTS` below).
+//
+// WHAT THE PAGE IS FOR (the user, 2026-12-01): checking a compiled program against its rules.
+// So the panel opens on Rules -- the program's own rule set, Check, your own rules beside it,
+// every verdict -- and the rest (This step, Watch, Breakpoints, Report) are tools a click away.
+// The program is shown view-only (the Studio's own #embed mode): nothing on the machine can be
+// edited here, and none of the Design page's tools load their panels.  Nothing of the panel
+// shows before a program is open.  The Tutorial teaches the rules on real Goal 3 programs and
+// on copies of them broken on purpose (qccd/debug/faults.py), one architecture at a time.
 (function () {
 'use strict';
 var CFG = window.QCCD_DEBUG_CONFIG || { root: '../', catalogue: [], rulesets: [], examples: [], python: {} };
@@ -52,12 +60,22 @@ var S = {
   why: { rule: null, at: null, key: '', list: null, cases: null, busy: false, error: '', closest: {}, guide: {} },
   notes: [], noteSeq: 0,               // what an agent reviewing the program pinned to a step
   fixOpen: {}, agentHelp: false, runHelp: false,
-  tab: 'state', pending: null, picking: false, flash: null,
+  tab: 'rules', pending: null, picking: false, flash: null,
+  rfilter: 'all', rq: '',              // the results list: which verdicts, and a text filter
+  pageSet: null,                       // the rule set the program's own page was judged by (D.ruleset)
+  pair: null,                          // the device and programme as the Studio exported them, once per program
+  broken: null,                        // the broken copy open now: {fault, rule, step, story, from}
+  lesson: null,                        // the tutorial: {id, at} while a lesson runs
   active: HOST === 'frame'             // in a Studio page: whether the panel is open
 };
+// the tab names a link or an agent used before 2026-12-01: State and Why are one tab now, This step
+var TAB_ALIAS = { state: 'step', why: 'step', tutorial: 'learn' };
+function tabName(t) { t = String(t || ''); return TAB_ALIAS[t] || (['rules', 'step', 'learn', 'watch', 'breaks', 'report'].indexOf(t) >= 0 ? t : 'rules'); }
 
 // ------------------------------------------------------------------ the controls (both hosts)
 
+// the step bar: stepping, and the failures -- the two things a rule check needs.  Following ions
+// (Watch) and running to breakpoints (Breakpoints) carry their own buttons in their tabs.
 var TOOLS_HTML =
   '<span class="q-tp">' +
   '<button id="dFirst" type="button" data-hint="debug:first" title="first step (Home)" aria-label="first step">&#x23EE;</button>' +
@@ -67,28 +85,26 @@ var TOOLS_HTML =
   '<button id="dFwd" type="button" data-hint="debug:forward" title="forward one step (Right arrow)" aria-label="forward one step">&#x25B6;</button>' +
   '<button id="dLast" type="button" data-hint="debug:last" title="last step (End)" aria-label="last step">&#x23ED;</button></span>' +
   '<span class="q-sep"></span>' +
-  '<button id="dPrevFail" type="button" class="q-fail" data-hint="debug:prevfail" title="previous step where a rule fails (Shift+Left)">&#x2717;&#x25C0;</button>' +
-  '<button id="dNextFail" type="button" class="q-fail" data-hint="debug:nextfail" title="next step where a rule fails (Shift+Right)">&#x25B6;&#x2717;</button>' +
-  '<button id="dPrevEv" type="button" class="q-ev" data-hint="debug:prevevent" title="previous step where something you watch changes (Alt+Left)">&#x25C6;&#x25C0;</button>' +
-  '<button id="dNextEv" type="button" class="q-ev" data-hint="debug:nextevent" title="next step where something you watch changes (Alt+Right)">&#x25B6;&#x25C6;</button>' +
-  '<button id="dContBack" type="button" data-hint="debug:continueback" title="run backward to the previous breakpoint (Shift+F8)">&#x25C0;&#x25C0;</button>' +
-  '<button id="dCont" type="button" class="q-p" data-hint="debug:continue" title="run forward to the next breakpoint (F8)">Continue &#x25B6;&#x25B6;</button>' +
+  '<span class="q-fnav"><button id="dPrevFail" type="button" class="q-fail" data-hint="debug:prevfail" title="the previous step where a rule fails (Shift+Left)">&#x25C0; failure</button>' +
+  '<span id="dFails" class="q-fcount" aria-live="polite"></span>' +
+  '<button id="dNextFail" type="button" class="q-fail" data-hint="debug:nextfail" title="the next step where a rule fails (Shift+Right)">failure &#x25B6;</button></span>' +
   '<span class="q-grow"></span>' +
-  '<button id="dIsolate" type="button" class="q-tgl" aria-pressed="false" data-hint="debug:isolate">Isolate</button>' +
-  '<button id="dTrails" type="button" class="q-tgl q-on" aria-pressed="true" data-hint="debug:trails">Trails</button>' +
-  '<button id="dCrosses" type="button" class="q-tgl q-on" aria-pressed="true" data-hint="debug:crosses">Crosses</button>';
+  '<button id="dCrosses" type="button" class="q-tgl q-on" aria-pressed="true" data-hint="debug:crosses" title="the red crosses where rules fail, on the picture">Crosses</button>';
+// Rules first and largest: what the page is for.  This step, then the tutorial; the tools after them.
 var SIDE_HTML =
+  '<div id="dCoach" aria-live="polite" hidden></div>' +
   '<div id="dTabs" role="tablist">' +
-  '<button type="button" role="tab" data-tab="state" data-hint="debug:tab:state" aria-selected="true">State</button>' +
-  '<button type="button" role="tab" data-tab="watch" data-hint="debug:tab:watch">Watch</button>' +
-  '<button type="button" role="tab" data-tab="rules" data-hint="debug:tab:rules">Rules</button>' +
-  '<button type="button" role="tab" data-tab="why" data-hint="debug:tab:why">Why</button>' +
-  '<button type="button" role="tab" data-tab="breaks" data-hint="debug:tab:breaks">Breakpoints</button>' +
-  '<button type="button" role="tab" data-tab="report" data-hint="debug:tab:report">Report</button></div>' +
-  '<div class="q-pane" id="pState" data-pane="state"></div>' +
+  '<button type="button" role="tab" data-tab="rules" data-hint="debug:tab:rules" class="q-tmain" aria-selected="true">Rules</button>' +
+  '<button type="button" role="tab" data-tab="step" data-hint="debug:tab:step">This step</button>' +
+  '<button type="button" role="tab" data-tab="learn" data-hint="debug:tab:learn">Tutorial</button>' +
+  '<span class="q-grow"></span>' +
+  '<button type="button" role="tab" data-tab="watch" data-hint="debug:tab:watch" class="q-tsub">Watch</button>' +
+  '<button type="button" role="tab" data-tab="breaks" data-hint="debug:tab:breaks" class="q-tsub">Breakpoints</button>' +
+  '<button type="button" role="tab" data-tab="report" data-hint="debug:tab:report" class="q-tsub">Report</button></div>' +
+  '<div class="q-pane" id="pRules" data-pane="rules"></div>' +
+  '<div class="q-pane" id="pStep" data-pane="step" hidden></div>' +
+  '<div class="q-pane" id="pLearn" data-pane="learn" hidden></div>' +
   '<div class="q-pane" id="pWatch" data-pane="watch" hidden></div>' +
-  '<div class="q-pane" id="pRules" data-pane="rules" hidden></div>' +
-  '<div class="q-pane" id="pWhy" data-pane="why" hidden></div>' +
   '<div class="q-pane" id="pBreaks" data-pane="breaks" hidden></div>' +
   '<div class="q-pane" id="pReport" data-pane="report" hidden></div>';
 var TIME_HTML = '<svg id="dTimeSvg" aria-label="timeline: every step, the steps where rules fail and where what you watch changes"></svg>';
@@ -140,8 +156,13 @@ function attach(win) {
     st.id = 'qdbg-css';
     st.textContent = FRAME_CSS;
     (doc.head || doc.documentElement).appendChild(st);
-    // debugging a program, not designing one: the element rail folds (one click opens it again)
-    try { if (S.fold && typeof win.foldPanel === 'function') win.foldPanel(doc.getElementById('rail'), true); } catch (e) { /* stays */ }
+    // debugging a program, not designing one: the Studio's own view-only mode (#embed) -- the
+    // stage, the Program column and the transport; no head, tools, rail or editing.  A page
+    // opened from the site carries #embed in its address already; one drawn from a file or a
+    // broken copy (srcdoc, no address) is put in it here, by the Studio's own function.
+    try {
+      if (doc.body.getAttribute('data-embed') !== '1' && typeof win.embedMode === 'function') win.embedMode(false, false);
+    } catch (e) { /* it stays as it is */ }
     try { if (typeof win.relayout === 'function') win.relayout(); } catch (e) { /* lays out itself */ }
   }
   // every frame the Studio draws, the overlay follows (ions move between frames too)
@@ -164,6 +185,10 @@ function attach(win) {
     B.svg.addEventListener('click', onStageClick, true);
   }
   S.win = win; S.B = B;
+  // the rule set this program's own page was judged by (a leaderboard or Goal 3 page says so), the
+  // one Check starts from; any other page starts from the website's standard set
+  var own = B.D && B.D.ruleset && B.D.ruleset.ruleset;
+  S.pageSet = own && CFG.rulesets.some(function (r) { return r.name === own; }) ? own : null;
   syncFrames(true);
 }
 
@@ -508,7 +533,7 @@ function paint() {
   // gauges: beside what a case names, the number its rule compares with its limit -- for every
   // failure that starts at this step, and every case Why shows at this step
   var gs = [], wc = S.why.cases;
-  var whyHere = S.tab === 'why' && wc && wc.step === i + 1 && !wc.every_step;
+  var whyHere = S.tab === 'step' && wc && wc.step === i + 1 && !wc.every_step;
   if (S.crosses && S.F) here().forEach(function (x) {
     if (x.gauge && x.f0 === i && !(whyHere && x.rule === wc.rule)) gs.push({ g: x.gauge, where: x.where, values: x.values });   // Why draws its own
   });
@@ -755,19 +780,90 @@ function pyJSON(fn, args) {
     return r;
   });
 }
-// the device and programme as the Studio exports them, opened once per programme
-function pySession() {
-  if (!S.win || !S.win.EDITOR) return Promise.reject(new Error('open a program first'));
+// The device and programme as the Studio exports them.  The program is view-only here, so it is
+// exported once per program opened, not on every call: an export of a Goal 3 program is a few
+// hundred kilobytes, and Why, watch expressions and conditions call Python on every step.  In a
+// Studio page's own panel the person may still edit (the Design page), so there it is exported
+// again when the Studio's program changes (its frames are a new array then).
+function exported() {
+  if (!S.win || !S.win.EDITOR) throw new Error('open a program first');
+  if (S.pair && S.pair.frames === S.frames) return S.pair;
   var pair;
   try { pair = S.win.EDITOR.exportPair(); }
-  catch (e) { return Promise.reject(new Error('the Studio cannot export this design: ' + (e.message || e))); }
+  catch (e) { throw new Error('the Studio cannot export this design: ' + (e.message || e)); }
+  var tsir = completeExport(pair.tsir.text, S.frames);
+  S.pair = { arch: pair.arch.text, tsir: tsir, frames: S.frames,
+             digest: pair.arch.text.length + ':' + tsir.length + ':' + hash(tsir) + hash(pair.arch.text) };
+  return S.pair;
+}
+// The Studio's export (Q.framesToTsir) writes a program back from the animation's frames, and drops
+// what the rules need but the animation's writer did not ask for: a single-ion pulse's ions (a frame
+// keeps them as `acts`), every gate's angles (`params`), and the step annotations the page keeps
+// (`gate_swaps`, `batch`, `round`, ...).  Without them R34 and R12 judged pulses that touched no ion,
+// W10 compared no angles, and a Cyclone rotation lost the swaps that order its chains (found
+// 2026-12-01).  The frames carry all of it, one frame per instruction: it is put back here, so the
+// rules judge the program the page shows as the grader judges the program it was drawn from.
+var EXPORT_META = ['batch', 'check', 'kind', 'round', 'group', 'phase', 'trigger', 'hops', 'window', 'gate_swaps', 'call'];
+function completeExport(text, frames) {
+  var doc;
+  try { doc = JSON.parse(text); } catch (e) { return text; }
+  (doc.instructions || []).forEach(function (d, i) {
+    var f = frames && frames[i];
+    if (!f || (f.id !== undefined && f.id !== d.id)) return;
+    if (d.type === 'gate') {
+      if (!(d.ions && d.ions.length) && !(d.pairs && d.pairs.length) && f.acts && f.acts.length) {
+        var ions = [], single = f.acts.every(function (a) { return a.length === 1; });
+        f.acts.forEach(function (a) { a.forEach(function (x) { ions.push(x); }); });
+        d.ions = ions;
+        if (single) d.arity = 1;
+      }
+      if (f.params && f.params.length && !(d.params && d.params.length)) d.params = f.params.map(function (p) { return p.slice(); });
+    }
+    var m = d.meta || {};
+    EXPORT_META.forEach(function (k) { if (f[k] !== undefined && m[k] === undefined) m[k] = f[k]; });
+    if (Object.keys(m).length) d.meta = m;
+  });
+  return JSON.stringify(doc);
+}
+// What the rules judge: the program the page was drawn from.  A page with a "Download and reproduce"
+// zip (every Goal 3 point) carries the very documents the grader judged -- the machine, the program
+// with its own notes (which ions are data, which spares), and the certificate with the circuit -- so
+// they are read from there; any other page, from the Studio's export, completed from its frames.
+function b64(buf) {
+  var u = new Uint8Array(buf), out = '', CH = 0x8000;
+  for (var i = 0; i < u.length; i += CH) out += String.fromCharCode.apply(null, u.subarray(i, i + CH));
+  return btoa(out);
+}
+function sourcePair() {
+  if (S.pairP && S.pairP.frames === S.frames) return S.pairP.p;
+  var frames = S.frames, rep = S.B && S.B.D && S.B.D.reproduce, href = rep && rep.href;
+  var p;
+  if (href && !S.broken && S.src && !VIA_SERVICE) {
+    p = fetch(new URL(href, S.win.location.href).href).then(function (r) {
+      if (!r.ok) throw new Error('the zip answered ' + r.status);
+      return r.arrayBuffer();
+    }).then(function (buf) { return pyJSON('unpack_reproduce', [b64(buf)]); }).then(function (r) {
+      if ((JSON.parse(r.tsir).instructions || []).length !== S.n) throw new Error('the zip holds another program');
+      return { arch: r.arch, tsir: r.tsir, cert: r.certificate || '', from: 'zip', frames: frames,
+               digest: 'zip:' + r.tsir.length + ':' + hash(r.tsir) + hash(r.arch) };
+    }).catch(function () { return exported(); });
+  } else {
+    p = Promise.resolve().then(exported);
+  }
+  S.pairP = { frames: frames, p: p };
+  return p;
+}
+function pySession() {
+  if (!S.win || !S.win.EDITOR) return Promise.reject(new Error('open a program first'));
   var model = (S.B.D && S.B.D.model) || null;
-  var digest = pair.arch.text.length + ':' + pair.tsir.text.length + ':' + hash(pair.tsir.text) + hash(pair.arch.text);
-  if (PY.key && PY.digest === digest) return Promise.resolve(PY.key);
-  return pyJSON('open_session', [pair.arch.text, pair.tsir.text, JSON.stringify(model), S.title || 'programme']).then(function (r) {
-    PY.key = r.key; PY.digest = digest; PY.summary = r.summary;
-    PY.aligned = r.summary.steps === S.n;
-    return r.key;
+  return pyStart().then(sourcePair).then(function (pair) {
+    S.pair = pair;
+    if (PY.key && PY.digest === pair.digest) return PY.key;
+    return pyJSON('open_session', [pair.arch, pair.tsir, JSON.stringify(model), S.title || 'programme', pair.cert || '']).then(function (r) {
+      PY.key = r.key; PY.digest = pair.digest; PY.summary = r.summary;
+      PY.aligned = r.summary.steps === S.n;
+      return r.key;
+    });
   });
 }
 function hash(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
@@ -777,33 +873,48 @@ function pyCall(verb, args) {
 
 // ------------------------------------------------------------------ rules
 
+// Check: the rule set and your own rules together ("all"), your rules alone ("mine"), or the set's
+// rules named in `only`.  Every verdict comes back at once, each failure located.
 function runCheck(opts) {
   opts = opts || {};
   if (opts.rules !== undefined) S.rules.set = String(opts.rules);
   if (opts.assertions !== undefined) S.rules.assertions = String(opts.assertions);
   if (!S.B) return Promise.reject(new Error('open a program first'));
-  S.rules.running = true; S.rules.error = ''; renderPane();
+  var mine = opts.scope === 'mine';
+  if (mine && !String(S.rules.assertions || '').trim()) {
+    S.rules.error = 'Your rules are empty: write one, load a file, or insert an example first';
+    say(S.rules.error); renderRules(); return Promise.reject(new Error(S.rules.error));
+  }
+  S.rules.running = true; S.rules.error = ''; S.rules.scope = mine ? 'mine' : (opts.only ? 'only' : 'all');
+  if (S.tab === 'rules') renderRules();
   var t0 = Date.now();
-  var set = S.rules.set === 'none' ? null : S.rules.set;
+  var set = mine ? null : setArg();
   var args = { rules: set, assertions: S.rules.assertions || null, limit: 400 };
   if (opts.only) args.only = opts.only;
-  say('checking…');
+  say(PY.state === 'ready' ? 'checking…' : 'starting the rule checker (once), then checking…');
   return pyCall('check', args).then(function (r) {
     S.rules.running = false; S.rules.stale = false;
     S.rules.result = r; S.rules.ms = Date.now() - t0;
     S.rules.shown = {};
+    S.rules.open = {};
     r.rules.forEach(function (x) { if (x.verdict === 'fails') S.rules.shown[x.id] = true; });
+    if (S.rfilter !== 'all' && !r.rules.some(function (x) { return verdictClass(x.verdict) === S.rfilter; })) S.rfilter = 'all';
     indexFailures();
+    S.tl = null;
     writeUrl();
-    say(r.failing.length ? plural(r.failing.length, 'rule') + ' fail: ' + r.failing.join(', ') : 'every rule that applies holds');
+    say(r.failing.length ? plural(r.failing.length, 'rule') + ' fail: ' + r.failing.join(', ') + ' (failure ▶ goes to the first)'
+                         : 'every rule that applies holds');
+    if (S.tab === 'rules') renderRules();
     refresh();
+    lessonTick();
     return r;
   }, function (e) {
     S.rules.running = false; S.rules.error = String(e.message || e);
-    say(S.rules.error); renderPane();
+    say(S.rules.error); if (S.tab === 'rules') renderRules();
     throw e;
   });
 }
+function verdictClass(v) { return v === 'fails' ? 'fails' : v === 'holds' ? 'holds' : 'na'; }
 
 // the located failures, by frame: `at[i]` every failure crossed out at frame i
 function indexFailures() {
@@ -841,34 +952,53 @@ function selectFailure(x) {
 function refresh() {
   if (!S.B) return;
   var inp = $('dStep');
-  if (document.activeElement !== inp) inp.value = String(S.cur + 1);
+  if (inp && document.activeElement !== inp) inp.value = String(S.cur + 1);
   paint();
-  renderPane();
+  // what depends on the step: this step's tab, the error card, the cursor on the timeline.  The
+  // Rules tab does not change with the step (its list is the whole program's), so stepping never
+  // rebuilds it -- it was most of a step's time with a long result open.
+  if (S.tab === 'step') renderStep();
+  else if (S.tab === 'watch') renderWatch();
+  else if (S.tab === 'learn') renderLearn();
+  else if (S.tab === 'breaks' || S.tab === 'report') renderPane();
   renderErr();
   drawTimeline();
+  failCount();
   writeUrl();
   if (S.exprs.length && S.tab === 'watch') evalExprs();
-  if (S.tab === 'why' && (S.why.at !== S.cur || S.why.key !== whyKey())) whySoon();
+  if (S.tab === 'step' && S.rules.result && (S.why.at !== S.cur || S.why.key !== whyKey())) whySoon();
+  lessonTick();
+}
+// beside the failure buttons: how many steps start a failure, and which of them this is
+function failCount() {
+  var el = $('dFails'); if (!el) return;
+  var st = failureStarts();
+  if (!S.F) { el.textContent = ''; el.title = 'check the rules first'; return; }
+  var k = st.indexOf(S.cur);
+  el.textContent = st.length ? (k >= 0 ? (k + 1) + ' / ' + st.length : st.length + '') : '0';
+  el.title = st.length ? plural(st.length, 'step') + ' where a rule starts failing' : 'no rule fails';
+  el.className = 'q-fcount' + (st.length ? ' q-bad' : ' q-ok');
 }
 
 function showTab(t) {
-  S.tab = t;
+  S.tab = tabName(t);
   Array.prototype.forEach.call(document.querySelectorAll('#dTabs [role=tab]'), function (b) {
-    b.setAttribute('aria-selected', b.getAttribute('data-tab') === t ? 'true' : 'false');
+    b.setAttribute('aria-selected', b.getAttribute('data-tab') === S.tab ? 'true' : 'false');
   });
   Array.prototype.forEach.call(document.querySelectorAll('#dbgSide .q-pane'), function (p) {
-    p.hidden = p.getAttribute('data-pane') !== t;
+    p.hidden = p.getAttribute('data-pane') !== S.tab;
   });
   renderPane();
+  if (S.tab === 'step' && S.B && S.rules.result && (S.why.at !== S.cur || S.why.key !== whyKey())) whySoon();
   writeUrl();
 }
 
 function renderPane() {
   var t = S.tab;
-  if (t === 'state') renderState();
+  if (t === 'rules') renderRules();
+  else if (t === 'step') renderStep();
+  else if (t === 'learn') renderLearn();
   else if (t === 'watch') renderWatch();
-  else if (t === 'rules') renderRules();
-  else if (t === 'why') renderWhy();
   else if (t === 'breaks') renderBreaks();
   else if (t === 'report') renderReport();
 }
@@ -892,32 +1022,37 @@ function stateOf(i) {
            checked: !!S.rules.result, stale: !!S.rules.stale };
 }
 
-function renderState() {
-  var el = $('pState');
-  if (!S.B) { el.innerHTML = '<p class="q-mut">Open a program to step through it.</p>'; return; }
+// THIS STEP: the instruction, the failures that are here, every rule at work at this step (what
+// was the Why tab), then what moved, what you watch and the hottest ions (what was the State tab).
+function renderStep() {
+  var el = $('pStep'); if (!el) return;
+  if (!S.B) { el.innerHTML = '<p class="q-mut">Open a program first.</p>'; return; }
   var st = stateOf(S.cur), f = frameAt(S.cur);
   var h = '<h3>Step ' + st.step + ' <span class="q-mut">/ ' + st.of + '</span> <code>' + esc(st.type) + '</code>' +
           (st.class ? ' <code>' + esc(st.class) + '</code>' : '') + '</h3>';
   h += '<p class="q-what">' + esc(st.instruction) + '</p>';
-  if (f.moves && f.moves.length) {
-    h += '<details open><summary>' + plural(f.moves.length, 'ion') + ' move</summary><ul class="q-kv">' +
-      f.moves.slice(0, 40).map(function (m) { return '<li>' + ent(m[0]) + ' <span class="q-mut">' + esc((m[1] || []).join(' → ')) + '</span></li>'; }).join('') +
-      (f.moves.length > 40 ? '<li class="q-mut">… and ' + (f.moves.length - 40) + ' more</li>' : '') + '</ul></details>';
-  } else if (st.moved.length) {
-    h += '<p><b>Moved:</b> ' + st.moved.slice(0, 40).map(function (x) { return ent(x); }).join(' ') + (st.moved.length > 40 ? ' …' : '') + '</p>';
-  }
   if (S.rules.result) {
     var fl = st.failures;
-    h += '<h4>' + (fl.length ? '<span class="q-bad">✗ ' + plural(fl.length, 'failure') + ' here</span>' : '<span class="q-ok">✓ no shown rule fails here</span>') +
+    h += '<h4>' + (fl.length ? '<span class="q-bad">\u2717 ' + plural(fl.length, 'failure') + ' here</span>' : '<span class="q-ok">\u2713 no rule fails here</span>') +
          (S.rules.stale ? ' <span class="q-mut">(the program changed since it was checked)</span>' : '') + '</h4>';
     if (fl.length) h += '<ul class="q-fails">' + fl.slice(0, 30).map(function (x, j) {
       return '<li><button type="button" class="q-fl" data-hint="debug:failure" data-fi="' + j + '"><b>' + esc(x.rule) + '</b> ' +
         (x.starts_here ? '<span class="q-new">starts here</span> ' : '<span class="q-mut">since step ' + x.from + '</span> ') + esc(x.message) + '</button></li>';
     }).join('') + '</ul>';
+    h += whyHTML();
   } else {
-    h += '<p class="q-mut">Rules: not checked yet. Open <b>Rules</b> and press Check to see what fails here.</p>';
+    h += '<div class="q-callout">Check the rules first, in <b>Rules</b>: then this tab lists every rule at this step, how many cases ' +
+         'it judges here and whether they hold, with the values each case compares. ' +
+         '<button type="button" class="q-mini" data-hint="debug:step:check" id="sCheck">Check all</button></div>';
   }
   if (st.notes.length) h += '<h4>Notes at this step</h4>' + notesHTML(st.notes);
+  if (f.moves && f.moves.length) {
+    h += '<details' + (f.moves.length <= 12 ? ' open' : '') + '><summary>' + plural(f.moves.length, 'ion') + ' move</summary><ul class="q-kv">' +
+      f.moves.slice(0, 40).map(function (m) { return '<li>' + ent(m[0]) + ' <span class="q-mut">' + esc((m[1] || []).join(' \u2192 ')) + '</span></li>'; }).join('') +
+      (f.moves.length > 40 ? '<li class="q-mut">\u2026 and ' + (f.moves.length - 40) + ' more</li>' : '') + '</ul></details>';
+  } else if (st.moved.length) {
+    h += '<p><b>Moved:</b> ' + st.moved.slice(0, 40).map(function (x) { return ent(x); }).join(' ') + (st.moved.length > 40 ? ' \u2026' : '') + '</p>';
+  }
   if (st.over_capacity.length) h += '<p class="q-bad"><b>Over capacity:</b> ' + st.over_capacity.map(function (o) { return ent(o.place) + ' ' + o.ions + '/' + o.capacity; }).join(', ') + '</p>';
   if (S.watch.length) {
     h += '<h4>Watched</h4><ul class="q-kv">' + S.watch.map(function (w) {
@@ -925,13 +1060,17 @@ function renderState() {
     }).join('') + '</ul>';
   }
   if (st.hottest.length && st.hottest[0].nbar > 0) {
-    h += '<h4>Hottest ions <span class="q-mut">(n̄, the Studio\'s heating)</span></h4><p>' +
-      st.hottest.map(function (x) { return ent(x.ion) + ' ' + x.nbar; }).join(' · ') + '</p>';
+    h += '<h4>Hottest ions <span class="q-mut">(n\u0304, the Studio\'s heating)</span></h4><p>' +
+      st.hottest.map(function (x) { return ent(x.ion) + ' ' + x.nbar; }).join(' \u00b7 ') + '</p>';
   }
+  var keep = el.scrollTop;
   el.innerHTML = h;
-  Array.prototype.forEach.call(el.querySelectorAll('.q-fl'), function (b) {
+  el.scrollTop = keep;
+  Array.prototype.forEach.call(el.querySelectorAll('.q-fl[data-fi]'), function (b) {
     b.onclick = function () { var x = here()[+b.getAttribute('data-fi')]; if (x) selectFailure(x); };
   });
+  if ($('sCheck')) $('sCheck').onclick = function () { runCheck({}).catch(function () { /* said */ }); };
+  wireWhy(el);
   wireEnts(el);
   wireNotes(el);
 }
@@ -950,8 +1089,13 @@ function renderWatch() {
   var el = $('pWatch');
   if (!S.B) { el.innerHTML = '<p class="q-mut">Open a program to watch its ions, sites, junctions and rails.</p>'; return; }
   var ids = allIds();
-  var h = '<p class="q-mut">Highlight and follow parts of the machine: each gets a colour on the picture, ions a trail, and ' +
-          '◆◀ ▶◆ jump to the steps where any of them changes.</p>' +
+  var h = '<p class="q-mut q-small">Highlight and follow parts of the machine: each gets a colour on the picture, ions a trail; ' +
+          'the arrows below go to the steps where any of them changes (Alt+\u2190 / Alt+\u2192).</p>' +
+          '<div class="q-row"><button id="dPrevEv" type="button" class="q-ev" data-hint="debug:prevevent" title="previous step where something you watch changes (Alt+Left)">\u25C0 change</button>' +
+          '<button id="dNextEv" type="button" class="q-ev" data-hint="debug:nextevent" title="next step where something you watch changes (Alt+Right)">change \u25B6</button>' +
+          '<span class="q-grow"></span>' +
+          '<button id="dIsolate" type="button" class="q-tgl' + (S.isolate ? ' q-on' : '') + '" aria-pressed="' + S.isolate + '" data-hint="debug:isolate">Isolate</button>' +
+          '<button id="dTrails" type="button" class="q-tgl' + (S.trails ? ' q-on' : '') + '" aria-pressed="' + S.trails + '" data-hint="debug:trails">Trails</button></div>' +
           '<div class="q-row"><input id="wIn" list="wIds" placeholder="q0, C3, J1 …" data-hint="debug:watch:input" aria-label="ids to watch">' +
           '<datalist id="wIds">' + ids.slice(0, 3000).map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' +
           '<button type="button" id="wAdd" data-hint="debug:watch:add">Watch</button></div>' +
@@ -981,6 +1125,10 @@ function renderWatch() {
   }).join('') + '</ul>';
   el.innerHTML = h;
   var inp = $('wIn');
+  $('dPrevEv').onclick = function () { nextEvent(true); };
+  $('dNextEv').onclick = function () { nextEvent(false); };
+  $('dIsolate').onclick = function () { S.isolate = !S.isolate; renderWatch(); paint(); };
+  $('dTrails').onclick = function () { S.trails = !S.trails; renderWatch(); paint(); };
   $('wAdd').onclick = function () { addWatch(inp.value.split(/[\s,]+/)); inp.value = ''; };
   inp.onkeydown = function (e) { if (e.key === 'Enter') $('wAdd').onclick(); };
   $('wSel').onclick = function () {
@@ -1124,107 +1272,163 @@ function rulesViewTabs() {
   function on(id) { return (v === id ? ' q-on' : '') + '" aria-selected="' + (v === id) + '"'; }
   return '<div class="q-rvs" role="tablist">' +
     '<button type="button" role="tab" data-rv="check" data-hint="debug:rules:v:check" class="q-rv' + on('check') + '>Check</button>' +
-    '<button type="button" role="tab" data-rv="find" data-hint="debug:rules:v:find" class="q-rv' + on('find') + '>Find a rule <span class="q-mut">' + LIB.rules.length + '</span></button>' +
-    '<button type="button" role="tab" data-rv="learn" data-hint="debug:rules:v:learn" class="q-rv' + on('learn') + '>Learn to write one</button>' +
+    '<button type="button" role="tab" data-rv="find" data-hint="debug:rules:v:find" class="q-rv' + on('find') + '>Library <span class="q-mut">' + LIB.rules.length + '</span></button>' +
+    '<button type="button" role="tab" data-rv="learn" data-hint="debug:rules:v:learn" class="q-rv' + on('learn') + '>Examples <span class="q-mut">' + CFG.examples.length + '</span></button>' +
     '<button type="button" role="tab" data-rv="words" data-hint="debug:rules:v:words" class="q-rv' + on('words') + '>Words <span class="q-mut">' + (CFG.words || []).length + '</span></button></div>';
 }
 
 function renderRules() {
-  var el = $('pRules');
+  var el = $('pRules'); if (!el) return;
   var v = S.rview || 'check';
+  var keep = el.scrollTop, focus = document.activeElement && document.activeElement.id;
   var h = rulesViewTabs();
   if (v === 'find') h += findHTML();
   else if (v === 'learn') h += learnHTML();
   else if (v === 'words') h += wordsHTML();
   else h += checkHTML();
   el.innerHTML = h;
+  el.scrollTop = keep;
   Array.prototype.forEach.call(el.querySelectorAll('[data-rv]'), function (b) {
-    b.onclick = function () { S.rview = b.getAttribute('data-rv'); renderRules(); };
+    b.onclick = function () { S.rview = b.getAttribute('data-rv'); renderRules(); lessonTick(); };
   });
   if (v === 'find') wireFind(el);
   else if (v === 'learn') wireLearn(el);
   else if (v === 'words') wireWords(el);
   else wireCheck(el);
+  if (focus && $(focus) && /^(rFq|rQ|rWq)$/.test(focus)) $(focus).focus();
 }
 
 // -- Check
+//
+// 1. The rule set: the one this program's page was judged by, chosen already, and Check all.
+// 2. Your rules: written here, inserted from Examples or the Library, loaded from a file, saved.
+// 3. The verdicts, every rule one row, failing first; chips filter them, a box searches them.
 
+function setObj() {
+  if (S.rules.set === 'file' && S.rules.fileSet) return { name: 'file', title: S.rules.fileSet.name, rules: S.rules.fileSet.ids || [] };
+  return CFG.rulesets.filter(function (r) { return r.name === S.rules.set; })[0] || null;
+}
+// what Python is handed for the rule set chosen: a name, a loaded file's text, or none
+function setArg() {
+  if (S.rules.set === 'none') return null;
+  if (S.rules.set === 'file') return S.rules.fileSet ? S.rules.fileSet.text : null;
+  return S.rules.set;
+}
+function mineCount(text) {
+  return String(text || '').split(/\n\s*\n/).filter(function (x) { return /\S/.test(x.replace(/^\s*#.*$/mg, '')); }).length;
+}
 function editorHTML() {
   var bad = unknownWords(S.rules.assertions || '');
   return '<div class="q-ed" data-hint="debug:rules:assertions"><pre class="q-hl" id="rHl" aria-hidden="true">' + hl(S.rules.assertions || '') + '\n</pre>' +
-    '<textarea id="rAs" rows="6" spellcheck="false" aria-label="your assertions, in the rule language" placeholder="forall s:sites, t:instants. occupancy(s, t) <= 1;">' +
+    '<textarea id="rAs" rows="6" spellcheck="false" aria-label="your rules, in the rule language" placeholder="assert MINE &quot;A site holds one ion at most&quot;:&#10;forall s:sites, t:instants. occupancy(s, t) <= 1;">' +
     esc(S.rules.assertions) + '</textarea></div>' +
-    '<p class="q-mut q-edn" id="rUnk">' + (bad.length ? '<span class="q-bad">Not words of the language: ' + bad.map(esc).join(', ') + '.</span> See <a href="#" data-rv-link="words">Words</a>.'
-      : 'Keywords, <span class="q-hw">words</span>, <span class="q-hs">"names"</span> and <span class="q-hn">numbers</span> are coloured as the checker reads them; hover a word for its meaning.') + '</p>';
+    '<p class="q-mut q-edn" id="rUnk">' + edNote(bad) + '</p>';
+}
+function edNote(bad) {
+  return bad.length ? '<span class="q-bad">Not words of the language: ' + bad.map(esc).join(', ') + '.</span> See <a href="#" data-rv-link="words">Words</a>.'
+    : 'One rule a paragraph, each <code>assert ID "title":</code> then the formula and <code>;</code>. Keywords, <span class="q-hw">words</span>, ' +
+      '<span class="q-hs">"names"</span> and <span class="q-hn">numbers</span> are coloured as the checker reads them; hover a word for its meaning.';
 }
 function checkHTML() {
-  var set = CFG.rulesets.filter(function (r) { return r.name === S.rules.set; })[0];
-  var opts = '<option value="none"' + (S.rules.set === 'none' ? ' selected' : '') + '>none: only my assertions</option>' +
-    CFG.rulesets.map(function (r) {
-      return '<option value="' + esc(r.name) + '"' + (r.name === S.rules.set ? ' selected' : '') + '>' + esc(r.name) + ' — ' + esc(r.title || '') + ' (' + r.rules.length + ')</option>';
-    }).join('');
+  var set = setObj(), n = set ? set.rules.length : 0, mine = mineCount(S.rules.assertions);
+  var opts = CFG.rulesets.map(function (r) {
+      return '<option value="' + esc(r.name) + '"' + (r.name === S.rules.set ? ' selected' : '') + '>' + esc(r.name) +
+        (r.name === S.pageSet ? ' (this program\'s)' : '') + ' \u2014 ' + esc(r.title || '') + ' (' + r.rules.length + ')</option>';
+    }).join('') +
+    (S.rules.fileSet ? '<option value="file"' + (S.rules.set === 'file' ? ' selected' : '') + '>from your file: ' + esc(S.rules.fileSet.name) + '</option>' : '') +
+    '<option value="none"' + (S.rules.set === 'none' ? ' selected' : '') + '>none: only your rules</option>';
   var groups = {}, gorder = [];
   CFG.examples.forEach(function (x, j) { if (!groups[x.g]) { groups[x.g] = []; gorder.push(x.g); } groups[x.g].push([x, j]); });
-  var h = '<p class="q-mut">Judge the program by the website\'s rules or your own assertions, by the grader\'s own checker. ' +
-          'Every failure is crossed out in red where and when it happens. To find a rule, or to learn to write one, use the tabs above.</p>' +
-          '<label class="q-lab">Rule set <select id="rSet" data-hint="debug:rules:set">' + opts + '</select></label>' +
-          (set ? '<p class="q-mut q-setline">' + esc(set.about || '') + ' <a href="#" id="rSeeSet" data-hint="debug:rules:seeset">See its ' + set.rules.length + ' rules, written out →</a></p>' : '') +
-          '<label class="q-lab">Your assertions <select id="rEx" data-hint="debug:rules:example"><option value="">insert an example…</option>' +
-          gorder.map(function (g) {
-            return '<optgroup label="' + esc(g) + '">' + groups[g].map(function (p) { return '<option value="' + p[1] + '">' + esc(p[0].t) + '</option>'; }).join('') + '</optgroup>';
-          }).join('') + '</select></label>' + editorHTML() +
-          '<div class="q-row"><button type="button" id="rCheck" class="q-p" data-hint="debug:rules:check"' + (S.rules.running ? ' disabled' : '') + '>' +
-          (S.rules.running ? 'Checking…' : 'Check') + '</button><span id="pyState" class="q-mut"></span></div>' +
-          '<div class="q-row"><button type="button" id="rAgent" class="q-tgl' + (S.agentHelp ? ' q-on' : '') + '" aria-pressed="' + S.agentHelp +
-          '" data-hint="debug:rules:agent">Review with my agent</button><span class="q-mut">your own Codex, Claude Code or Cursor, working in this panel while you watch</span></div>' +
-          (S.agentHelp ? agentHelpHTML() : '') +
-          '<div class="q-row"><button type="button" id="rRun" class="q-tgl' + (S.runHelp ? ' q-on' : '') + '" aria-pressed="' + S.runHelp +
-          '" data-hint="debug:rules:run">Run agent review</button><span class="q-mut">with your own Claude or ChatGPT account, in Docker on your computer: a report page when it is done</span></div>' +
-          (S.runHelp ? runHelpHTML() : '');
-  if (S.rules.error) h += '<p class="q-bad">' + esc(S.rules.error) + '</p>';
-  var r = S.rules.result;
-  if (r) {
-    var c = { holds: 0, fails: 0, na: 0 };
-    r.rules.forEach(function (x) { if (x.verdict === 'holds') c.holds++; else if (x.verdict === 'fails') c.fails++; else c.na++; });
-    h += '<h4>' + plural(r.rules.length, 'rule') + ': <span class="q-ok">' + c.holds + ' hold</span> · <span class="q-bad">' + c.fails + ' fail</span> · ' +
-         '<span class="q-mut">' + c.na + ' do not apply</span> <span class="q-mut">(' + (S.rules.ms / 1000).toFixed(1) + ' s)</span></h4>';
-    if (S.rules.stale) h += '<p class="q-bad">The program changed since this check: press Check again.</p>';
-    if (S.B && S.B.P.truncated) h += '<p class="q-mut">This page carries the first ' + S.n + ' of ' + S.B.P.n_instructions + ' instructions (a page shows at most 20,000): the rules judged those.</p>';
-    else if (PY.aligned === false) h += '<p class="q-mut">The Studio exported ' + PY.summary.steps + ' instructions for an animation of ' + S.n + ' frames; failures are drawn by position.</p>';
-    var order = r.rules.slice().sort(function (a, b) { return (a.verdict === 'fails' ? 0 : 1) - (b.verdict === 'fails' ? 0 : 1); });
-    h += '<ul class="q-rl">' + order.map(function (x) {
-      var open = !!S.rules.open[x.id];
-      var s = '<li class="' + (x.verdict === 'fails' ? 'q-f' : '') + '"><div class="q-rh">' +
-        (x.verdict === 'fails' ? '<input type="checkbox" data-hint="debug:rules:show" data-show="' + esc(x.id) + '"' + (S.rules.shown[x.id] ? ' checked' : '') + ' title="cross it out on the picture" aria-label="show ' + esc(x.id) + ' on the picture">' : '<span class="q-cbsp"></span>') +
-        '<button type="button" class="q-rbtn" data-hint="debug:rule" data-rule="' + esc(x.id) + '"><b>' + esc(x.id) + '</b> ' + esc(x.title) +
-        (x.origin === 'yours' ? ' <span class="q-tag">yours</span>' : '') + '</button>' + verdictBadge(x.verdict, x.count) + '</div>';
-      if (open) {
-        var lib = LIB_BY[x.id];
-        if (lib && lib.about && x.origin !== 'yours') s += '<p class="q-about">' + esc(lib.about) + '</p>';
-        s += '<pre class="q-code q-hlc">' + hl((x.when ? 'when ' + x.when + ':\n' : '') + x.text) + '</pre>';
-        if (x.reason) s += '<p class="q-mut">' + esc(x.reason) + '</p>';
-        if (x.verdict === 'fails' || S.why.guide[x.id]) s += guideHTML(x.id);
-        s += '<div class="q-row"><button type="button" class="q-mini" data-hint="debug:rules:why" data-why="' + esc(x.id) + '">Why, at this step</button>' +
-             (x.verdict === 'holds' ? '<button type="button" class="q-mini" data-hint="debug:rules:closest" data-closest="' + esc(x.id) + '">Closest case</button>' : '') +
-             (lib ? '<button type="button" class="q-mini" data-hint="debug:rules:copy" data-copy="' + esc(x.id) + '">Copy into my assertions</button>' : '') +
-             (x.failures && x.failures[0] && x.failures[0].step ? '<span class="q-mut">first fails at step ' + x.failures[0].step + '</span>' : '') + '</div>';
-        if (S.why.closest[x.id]) s += closestHTML(S.why.closest[x.id]);
-        var rn = S.notes.filter(function (n) { return n.rule === x.id; });
-        if (rn.length) s += notesHTML(rn);
-        if (x.failures) {
-          s += '<ul class="q-fails">' + x.failures.slice(0, 60).map(function (f, j) {
-            var steps = f.step === null || f.step === undefined ? 'every step' : 'step ' + f.step + (f.until && f.until > f.step ? '–' + f.until : '');
-            var where = (f.where || []).filter(function (w) { return w.kind !== 'circuit'; }).map(function (w) { return w.id; }).slice(0, 4).join(', ');
-            return '<li><button type="button" class="q-fl" data-hint="debug:failure" data-rule="' + esc(x.id) + '" data-j="' + j + '"><b>' + steps + '</b>' +
-              (where ? ' <span class="q-where">' + esc(where) + '</span>' : '') + ' ' + esc(f.message) + '</button></li>';
-          }).join('') + (x.failures.length > 60 ? '<li class="q-mut">… ' + (x.failures.length - 60) + ' more</li>' : '') +
-          (x.truncated ? '<li class="q-mut">' + x.count + ' counterexamples in all; the first ' + x.failures.length + ' spans are located</li>' : '') + '</ul>';
-        }
-      }
-      return s + '</li>';
-    }).join('') + '</ul>';
-  }
+  var label = S.rules.running ? 'Checking\u2026' : 'Check all ' + (S.rules.set === 'none' ? '' : n + ' rules') +
+              (mine ? (S.rules.set === 'none' ? plural(mine, 'rule') + ' of yours' : ' + ' + mine + ' of yours') : '');
+  var h = '<section class="q-card"><div class="q-cardh"><span class="q-num">1</span>The rule set</div>' +
+          '<select id="rSet" class="q-wide" data-hint="debug:rules:set" aria-label="the rule set">' + opts + '</select>' +
+          (set ? '<p class="q-mut q-small">' + (S.rules.set === S.pageSet ? 'The rules this program was judged by on the website. ' : '') +
+            '<a href="#" id="rSeeSet" data-hint="debug:rules:seeset">Read its ' + n + ' rules \u2192</a></p>' : '') +
+          '<div class="q-row"><button type="button" id="rCheck" class="q-p q-big" data-hint="debug:rules:check"' + (S.rules.running ? ' disabled' : '') + '>' +
+          esc(label) + '</button><span id="pyState" class="q-mut q-small"></span></div></section>';
+  h += '<section class="q-card"><div class="q-cardh"><span class="q-num">2</span>Your rules <span class="q-mut">' + (mine ? '(' + mine + ')' : '') + '</span>' +
+       '<span class="q-grow"></span>' +
+       '<button type="button" id="rLoad" class="q-mini" data-hint="debug:rules:load" title="read rules from a .rules or .txt file">Load\u2026</button>' +
+       '<input type="file" id="rFile" accept=".rules,.txt,text/plain" hidden aria-label="a rules file">' +
+       '<button type="button" id="rSave" class="q-mini" data-hint="debug:rules:save" title="your rules as a .rules file"' + (mine ? '' : ' disabled') + '>Save</button>' +
+       '<button type="button" id="rClear" class="q-mini" data-hint="debug:rules:clear" title="empty Your rules"' + (mine ? '' : ' disabled') + '>Clear</button></div>' +
+       '<select id="rEx" class="q-wide" data-hint="debug:rules:example" aria-label="insert an example"><option value="">Insert an example\u2026</option>' +
+       gorder.map(function (g) {
+         return '<optgroup label="' + esc(g) + '">' + groups[g].map(function (q) { return '<option value="' + q[1] + '">' + esc(q[0].t) + '</option>'; }).join('') + '</optgroup>';
+       }).join('') + '</select>' + editorHTML() +
+       '<div class="q-row"><button type="button" id="rCheckMine" data-hint="debug:rules:checkmine"' + (S.rules.running || !mine ? ' disabled' : '') +
+       '>Check your rules alone</button><span class="q-mut q-small">The Library and Examples add rules here.</span></div></section>';
+  if (S.rules.error) h += '<p class="q-bad q-errline">' + esc(S.rules.error) + '</p>';
+  h += resultsHTML();
   return h;
+}
+
+function resultsHTML() {
+  var r = S.rules.result;
+  if (!r) return S.B ? '<p class="q-mut q-small">No check yet: press <b>Check all</b>. Every rule gets a verdict, and every failure is crossed out in red on the picture, where and when it happens.</p>' : '';
+  var c = { fails: 0, holds: 0, na: 0 };
+  r.rules.forEach(function (x) { c[verdictClass(x.verdict)]++; });
+  var what = S.rules.scope === 'mine' ? 'your rules' : (r.ruleset ? r.ruleset : 'your rules') + (S.rules.scope !== 'mine' && S.rules.assertions.trim() && r.ruleset ? ' and yours' : '');
+  var h = '<section class="q-res"><div class="q-sumh"><b>' + plural(r.rules.length, 'rule') + '</b> <span class="q-mut">\u00b7 ' + esc(what) + ' \u00b7 ' + (S.rules.ms / 1000).toFixed(1) + ' s' +
+          (S.broken ? ' \u00b7 on the broken copy' : '') + '</span>' +
+          (S.pair && S.pair.from === 'zip' ? '<div class="q-mut q-small" title="the machine, the program and the certificate of the page\'s Download and reproduce zip">' +
+            'judged on the documents the grader judged: the page\'s reproduce zip, circuit included</div>' : '') + '</div>';
+  h += '<div class="q-chips" role="group" aria-label="show">' +
+       chip('fails', '\u2717 ' + c.fails + ' fail', c.fails) + chip('holds', '\u2713 ' + c.holds + ' hold', c.holds) +
+       chip('na', c.na + ' do not apply', c.na) + chip('all', 'all ' + r.rules.length, r.rules.length) +
+       '<input id="rFq" type="search" class="q-fq" placeholder="filter\u2026" value="' + esc(S.rq) + '" data-hint="debug:rules:filter" aria-label="filter the verdicts"></div>';
+  if (S.rules.stale) h += '<p class="q-bad">The program changed since this check: press Check again.</p>';
+  if (S.B && S.B.P.truncated) h += '<p class="q-mut q-small">This page carries the first ' + S.n + ' of ' + S.B.P.n_instructions + ' instructions (a page shows at most 20,000): the rules judged those.</p>';
+  else if (PY.aligned === false) h += '<p class="q-mut q-small">The Studio exported ' + PY.summary.steps + ' instructions for an animation of ' + S.n + ' frames; failures are drawn by position.</p>';
+  var q = String(S.rq || '').toLowerCase().trim();
+  var order = r.rules.filter(function (x) {
+    if (S.rfilter !== 'all' && verdictClass(x.verdict) !== S.rfilter) return false;
+    return !q || (x.id + ' ' + x.title + ' ' + (x.text || '')).toLowerCase().indexOf(q) >= 0;
+  }).sort(function (a, b) {
+    var ra = { fails: 0, holds: 1, na: 2 }[verdictClass(a.verdict)], rb = { fails: 0, holds: 1, na: 2 }[verdictClass(b.verdict)];
+    return ra - rb || (a.origin === 'yours' ? -1 : 0) - (b.origin === 'yours' ? -1 : 0);
+  });
+  if (!order.length) h += '<p class="q-mut q-small">No verdict matches.</p>';
+  h += '<ul class="q-rl">' + order.map(ruleRowHTML).join('') + '</ul></section>';
+  return h;
+}
+function chip(k, label, n) {
+  return '<button type="button" class="q-chip q-c-' + k + (S.rfilter === k ? ' q-on' : '') + '" data-rf="' + k + '" data-hint="debug:rules:verdicts"' +
+    (n || k === 'all' ? '' : ' disabled') + ' aria-pressed="' + (S.rfilter === k) + '">' + esc(label) + '</button>';
+}
+function ruleRowHTML(x) {
+  var open = !!S.rules.open[x.id];
+  var s = '<li class="' + (x.verdict === 'fails' ? 'q-f' : '') + (open ? ' q-open' : '') + '" data-row="' + esc(x.id) + '"><div class="q-rh">' +
+    (x.verdict === 'fails' ? '<input type="checkbox" data-hint="debug:rules:show" data-show="' + esc(x.id) + '"' + (S.rules.shown[x.id] ? ' checked' : '') + ' title="cross it out on the picture" aria-label="show ' + esc(x.id) + ' on the picture">' : '<span class="q-cbsp"></span>') +
+    '<button type="button" class="q-rbtn" data-hint="debug:rule" data-rule="' + esc(x.id) + '" aria-expanded="' + open + '"><b>' + esc(x.id) + '</b> ' + esc(x.title) +
+    (x.origin === 'yours' ? ' <span class="q-tag">yours</span>' : '') + '</button>' + verdictBadge(x.verdict, x.count) + '</div>';
+  if (open) {
+    var lib = LIB_BY[x.id];
+    if (lib && lib.about && x.origin !== 'yours') s += '<p class="q-about">' + esc(lib.about) + '</p>';
+    s += '<pre class="q-code q-hlc">' + hl((x.when ? 'when ' + x.when + ':\n' : '') + x.text) + '</pre>';
+    if (x.reason) s += '<p class="q-mut q-small">' + esc(x.reason) + '</p>';
+    if (x.verdict === 'fails' || S.why.guide[x.id]) s += guideHTML(x.id);
+    var f0 = x.failures && x.failures[0] && x.failures[0].step;
+    s += '<div class="q-row">' +
+         (f0 ? '<button type="button" class="q-mini q-fail" data-hint="debug:rules:first" data-first="' + esc(x.id) + '">First failure: step ' + f0 + '</button>' : '') +
+         '<button type="button" class="q-mini" data-hint="debug:rules:why" data-why="' + esc(x.id) + '">Its cases at this step</button>' +
+         (x.verdict === 'holds' ? '<button type="button" class="q-mini" data-hint="debug:rules:closest" data-closest="' + esc(x.id) + '">Closest case</button>' : '') +
+         (lib && x.origin !== 'yours' ? '<button type="button" class="q-mini" data-hint="debug:rules:copy" data-copy="' + esc(x.id) + '">Copy into your rules</button>' : '') + '</div>';
+    if (S.why.closest[x.id]) s += closestHTML(S.why.closest[x.id]);
+    var rn = S.notes.filter(function (n) { return n.rule === x.id; });
+    if (rn.length) s += notesHTML(rn);
+    if (x.failures) {
+      s += '<ul class="q-fails">' + x.failures.slice(0, 60).map(function (f, j) {
+        var steps = f.step === null || f.step === undefined ? 'every step' : 'step ' + f.step + (f.until && f.until > f.step ? '\u2013' + f.until : '');
+        var where = (f.where || []).filter(function (w) { return w.kind !== 'circuit'; }).map(function (w) { return w.id; }).slice(0, 4).join(', ');
+        return '<li><button type="button" class="q-fl" data-hint="debug:failure" data-rule="' + esc(x.id) + '" data-j="' + j + '"><b>' + steps + '</b>' +
+          (where ? ' <span class="q-where">' + esc(where) + '</span>' : '') + ' ' + esc(f.message) + '</button></li>';
+      }).join('') + (x.failures.length > 60 ? '<li class="q-mut">\u2026 ' + (x.failures.length - 60) + ' more</li>' : '') +
+      (x.truncated ? '<li class="q-mut">' + x.count + ' counterexamples in all; the first ' + x.failures.length + ' spans are located</li>' : '') + '</ul>';
+    }
+  }
+  return s + '</li>';
 }
 function wireEditor(el) {
   var ta = $('rAs'), hlb = $('rHl');
@@ -1232,15 +1436,15 @@ function wireEditor(el) {
   function sync() {
     hlb.innerHTML = hl(ta.value) + '\n';
     hlb.scrollTop = ta.scrollTop;
-    var bad = unknownWords(ta.value), u = $('rUnk');
-    if (u) u.innerHTML = bad.length ? '<span class="q-bad">Not words of the language: ' + bad.map(esc).join(', ') + '.</span> See <a href="#" data-rv-link="words">Words</a>.'
-      : 'Keywords, <span class="q-hw">words</span>, <span class="q-hs">"names"</span> and <span class="q-hn">numbers</span> are coloured as the checker reads them; hover a word for its meaning.';
+    var u = $('rUnk');
+    if (u) u.innerHTML = edNote(unknownWords(ta.value));
     wireRvLinks(el);
   }
-  ta.oninput = function () { S.rules.assertions = ta.value; S.rules.caret = ta.selectionStart; sync(); };
+  ta.oninput = function () { S.rules.assertions = ta.value; S.rules.caret = ta.selectionStart; sync(); lessonTick(); };
   ta.onscroll = function () { hlb.scrollTop = ta.scrollTop; };
   ta.onkeyup = ta.onclick = function () { S.rules.caret = ta.selectionStart; };
-  ta.onchange = function () { writeUrl(); };
+  // the counts on the buttons follow what is written, once the person stops typing
+  ta.onchange = ta.onblur = function () { writeUrl(); renderRules(); };
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(function () { hlb.style.height = ta.offsetHeight + 'px'; }).observe(ta);
 }
 function wireRvLinks(el) {
@@ -1248,30 +1452,82 @@ function wireRvLinks(el) {
     a.onclick = function (e) { e.preventDefault(); S.rview = a.getAttribute('data-rv-link'); renderRules(); };
   });
 }
-function addAssertion(text, view) {
+// a rule added to Your rules: after what is there, a blank line between (or in its place, replace)
+function addAssertion(text, view, replace) {
   var cur = S.rules.assertions || '';
-  S.rules.assertions = (cur.trim() ? cur.replace(/\s+$/, '') + '\n\n' : '') + text;
+  S.rules.assertions = (!replace && cur.trim() ? cur.replace(/\s+$/, '') + '\n\n' : '') + text;
   S.rview = view || 'check';
   writeUrl();
-  renderRules();
+  if (S.tab !== 'rules') showTab('rules'); else renderRules();
   var ta = $('rAs');
-  if (ta) { ta.focus(); ta.scrollTop = ta.scrollHeight; }
+  if (ta) { ta.scrollTop = ta.scrollHeight; }
+  lessonTick();
+}
+// a file of rules: a rule set (it says `ruleset "..."`) is checked as the set; anything else is rules
+// of your own, put into Your rules
+function loadRulesText(name, text) {
+  text = String(text || '').replace(/\r\n/g, '\n');
+  if (/^\s*ruleset\s+"/m.test(text)) {
+    var ids = [], m, re = /^\s*assert\s+([A-Za-z][\w]*)/mg;
+    while ((m = re.exec(text))) ids.push(m[1]);
+    var use = /^\s*use\s+([^;]+);/mg;
+    while ((m = use.exec(text))) m[1].split(',').forEach(function (x) { if (x.trim()) ids.push(x.trim()); });
+    S.rules.fileSet = { name: name, text: text, ids: ids };
+    S.rules.set = 'file';
+    say(name + ' is a rule set: it is the set to check now (its includes count too)');
+    renderRules();
+    return { as: 'set', rules: ids.length };
+  }
+  addAssertion(text.trim(), 'check');
+  say(name + ': ' + plural(mineCount(text), 'rule') + ' added to Your rules');
+  return { as: 'mine', rules: mineCount(text) };
+}
+function saveRules() {
+  var text = (S.rules.assertions || '').trim() + '\n';
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['# rules written on the QCCD Debug page\n\n' + text], { type: 'text/plain' }));
+  a.download = 'my.rules'; document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  say('your rules saved as my.rules');
 }
 function wireCheck(el) {
   renderPy();
   wireEditor(el);
   wireRvLinks(el);
   $('rSet').onchange = function () { S.rules.set = this.value; renderRules(); writeUrl(); };
-  if ($('rSeeSet')) $('rSeeSet').onclick = function (e) { e.preventDefault(); S.rview = 'find'; S.rfind = { q: '', only: true }; renderRules(); };
+  if ($('rSeeSet')) $('rSeeSet').onclick = function (e) { e.preventDefault(); S.rview = 'find'; S.rfind = { q: '', only: true, open: {} }; renderRules(); };
   $('rEx').onchange = function () {
     var x = CFG.examples[+this.value]; if (!x) return;
     addAssertion(x.text);
   };
   $('rCheck').onclick = function () { runCheck({}).catch(function () { /* said */ }); };
-  $('rAgent').onclick = function () { reviewWithAgent(); };
-  $('rRun').onclick = function () { runAgentReview(); };
+  $('rCheckMine').onclick = function () { runCheck({ scope: 'mine' }).catch(function () { /* said */ }); };
+  $('rLoad').onclick = function () { $('rFile').click(); };
+  $('rFile').onchange = function () {
+    var f = this.files && this.files[0]; if (!f) return;
+    var fr = new FileReader();
+    fr.onload = function () { loadRulesText(f.name, String(fr.result)); };
+    fr.onerror = function () { say('could not read ' + f.name); };
+    fr.readAsText(f);
+  };
+  $('rSave').onclick = saveRules;
+  $('rClear').onclick = function () { S.rules.assertions = ''; writeUrl(); renderRules(); };
+  Array.prototype.forEach.call(el.querySelectorAll('[data-rf]'), function (b) {
+    b.onclick = function () { S.rfilter = b.getAttribute('data-rf'); renderRules(); };
+  });
+  if ($('rFq')) $('rFq').oninput = function () {
+    S.rq = this.value; var at = this.selectionStart; renderRules();
+    var q2 = $('rFq'); if (q2) { q2.focus(); try { q2.setSelectionRange(at, at); } catch (e) { /* fine */ } }
+  };
   Array.prototype.forEach.call(el.querySelectorAll('[data-why]'), function (b) {
     b.onclick = function () { showWhy(b.getAttribute('data-why')).catch(function () { /* said */ }); };
+  });
+  Array.prototype.forEach.call(el.querySelectorAll('[data-first]'), function (b) {
+    b.onclick = function () {
+      var id = b.getAttribute('data-first');
+      var hit = S.F && S.F.list.filter(function (e) { return e.rule === id && !e.always; })[0];
+      if (hit) { if (!S.rules.shown[id]) { S.rules.shown[id] = true; indexFailures(); } selectFailure(hit); }
+    };
   });
   Array.prototype.forEach.call(el.querySelectorAll('[data-closest]'), function (b) {
     b.onclick = function () { loadClosest(b.getAttribute('data-closest')).catch(function (e) { say(String(e.message || e)); }); };
@@ -1283,16 +1539,16 @@ function wireCheck(el) {
   wireNotes(el);
   wireEnts(el);
   Array.prototype.forEach.call(el.querySelectorAll('[data-rule].q-rbtn'), function (b) {
-    b.onclick = function () { var id = b.getAttribute('data-rule'); S.rules.open[id] = !S.rules.open[id]; renderRules(); };
+    b.onclick = function () { var id = b.getAttribute('data-rule'); S.rules.open[id] = !S.rules.open[id]; renderRules(); lessonTick(); };
   });
   Array.prototype.forEach.call(el.querySelectorAll('[data-show]'), function (b) {
-    b.onchange = function () { S.rules.shown[b.getAttribute('data-show')] = b.checked; indexFailures(); refresh(); };
+    b.onchange = function () { S.rules.shown[b.getAttribute('data-show')] = b.checked; indexFailures(); S.tl = null; refresh(); };
   });
   Array.prototype.forEach.call(el.querySelectorAll('.q-fl[data-rule]'), function (b) {
     b.onclick = function () {
       var id = b.getAttribute('data-rule'), j = +b.getAttribute('data-j');
       var hit = S.F && S.F.list.filter(function (e) { return e.rule === id; })[j];
-      if (hit) { if (!S.rules.shown[id]) { S.rules.shown[id] = true; indexFailures(); } selectFailure(hit); }
+      if (hit) { if (!S.rules.shown[id]) { S.rules.shown[id] = true; indexFailures(); S.tl = null; } selectFailure(hit); }
     };
   });
 }
@@ -1301,16 +1557,20 @@ function wireCheck(el) {
 
 function findHTML() {
   var F = S.rfind || (S.rfind = { q: '', only: false });
-  F.open = F.open || {};
-  var set = CFG.rulesets.filter(function (r) { return r.name === S.rules.set; })[0];
+  F.open = F.open || {}; F.pick = F.pick || {};
+  var set = setObj();
   var inSet = {};
   if (set) set.rules.forEach(function (id) { inSet[id] = 1; });
   var hits = ruleSearch(F.q);
-  var h = '<p class="q-mut">Every rule the website knows, as the grader reads it. Search by what a rule is about — ' +
-    '<a href="#" data-q="same direction">same direction</a>, <a href="#" data-q="junction">junction</a>, <a href="#" data-q="heat">heat</a>, ' +
-    '<a href="#" data-q="laser position">laser position</a>, <a href="#" data-q="order">order</a> — or by its id (R22, C11, W2). ' +
-    'Open one to read it, copy it into your assertions to change it, or check the program by it alone.</p>' +
+  var picked = Object.keys(F.pick).filter(function (k) { return F.pick[k]; });
+  var h = '<p class="q-mut q-small">Every rule the website knows, as the grader reads it. Search by what a rule is about — ' +
+    '<a href="#" data-q="same direction">same direction</a>, <a href="#" data-q="odd even">odd even</a>, <a href="#" data-q="swap">swap</a>, ' +
+    '<a href="#" data-q="laser position">laser position</a>, <a href="#" data-q="junction">junction</a>, <a href="#" data-q="heat">heat</a> — or by its id (R22, C11, W2). ' +
+    'Tick rules to add them to Your rules together.</p>' +
     '<div class="q-row"><input id="rQ" type="search" placeholder="search every rule…" value="' + esc(F.q) + '" data-hint="debug:rules:search" aria-label="search every rule"></div>' +
+    (picked.length ? '<div class="q-pickbar"><b>' + plural(picked.length, 'rule') + ' ticked</b> <span class="q-mut">' + esc(picked.join(', ')) + '</span><span class="q-grow"></span>' +
+      '<button type="button" class="q-p q-mini" id="rAddPicked" data-hint="debug:rules:addpicked">Add to your rules</button>' +
+      '<button type="button" class="q-mini" id="rUnpick" data-hint="debug:rules:unpick">Untick all</button></div>' : '') +
     (set ? '<label class="q-chk"><input type="checkbox" id="rOnly"' + (F.only ? ' checked' : '') + '><span>only the ' + set.rules.length + ' rules of the set chosen under Check, <code>' + esc(set.name) + '</code></span></label>' : '');
   var shown = 0;
   LIB.groups.forEach(function (g) {
@@ -1321,22 +1581,23 @@ function findHTML() {
     h += '<h4 class="q-gh">' + esc(g.title) + ' <span class="q-mut">' + ids.length + '</span></h4><p class="q-mut q-gb">' + esc(g.blurb) + '</p>';
     h += '<ul class="q-lib">' + ids.map(function (id) {
       var r = LIB_BY[id], open = !!F.open[id] || (hits && hits[id] === 100);
-      var s = '<li><button type="button" class="q-rbtn q-lr" data-lib="' + esc(id) + '" aria-expanded="' + open + '"><b>' + esc(id) + '</b> ' + esc(r.title) + '</button>' +
+      var s = '<li><input type="checkbox" data-pick="' + esc(id) + '" data-hint="debug:rules:pick"' + (F.pick[id] ? ' checked' : '') + ' aria-label="tick ' + esc(id) + '">' +
+        '<button type="button" class="q-rbtn q-lr" data-lib="' + esc(id) + '" aria-expanded="' + open + '"><b>' + esc(id) + '</b> ' + esc(r.title) + '</button>' +
         (r.core ? '<span class="q-core" title="in every rule set">core</span>' : '') +
         (inSet[id] ? '<span class="q-inset" title="in the rule set chosen under Check">in ' + esc(set.name) + '</span>' : '');
       if (open) {
         s += '<div class="q-lbody"><p class="q-about">' + esc(r.about) + '</p>' +
           '<pre class="q-code q-hlc">' + hl((r.when ? 'when ' + r.when + ':\n' : '') + r.text + ';') + '</pre>' +
-          '<p class="q-mut q-sets">' + (r.sets.length ? 'In the rule sets ' + r.sets.map(function (n) { return '<code>' + esc(n) + '</code>'; }).join(' ') : 'In no rule set yet: copy it into your assertions to use it.') +
+          '<p class="q-mut q-sets">' + (r.sets.length ? 'In the rule sets ' + r.sets.map(function (n) { return '<code>' + esc(n) + '</code>'; }).join(' ') : 'In no rule set yet: add it to your rules to use it.') +
           (r.source ? '<br>Source: ' + esc(r.source) : '') + '</p>' +
-          '<div class="q-row"><button type="button" class="q-mini" data-copy="' + esc(id) + '" data-hint="debug:rules:copy">Copy into my assertions</button>' +
+          '<div class="q-row"><button type="button" class="q-mini" data-copy="' + esc(id) + '" data-hint="debug:rules:copy">Copy into your rules</button>' +
           (r.sets.length ? '<button type="button" class="q-mini" data-only="' + esc(id) + '" data-hint="debug:rules:only">Check the program by this rule alone</button>' : '') +
           '<a class="q-mini" href="' + esc(CFG.root) + 'rules/#' + esc(id) + '" target="_blank" rel="noopener">on the Rules page ↗</a></div></div>';
       }
       return s + '</li>';
     }).join('') + '</ul>';
   });
-  if (!shown) h += '<p class="q-mut">No rule matches. Try another word, or <a href="#" data-rv-link="learn">write your own</a>.</p>';
+  if (!shown) h += '<p class="q-mut">No rule matches. Try another word, or <a href="#" data-rv-link="learn">write your own from an example</a>.</p>';
   return h;
 }
 function wireFind(el) {
@@ -1354,6 +1615,16 @@ function wireFind(el) {
   Array.prototype.forEach.call(el.querySelectorAll('[data-lib]'), function (b) {
     b.onclick = function () { var id = b.getAttribute('data-lib'); F.open[id] = !(F.open[id] || (b.getAttribute('aria-expanded') === 'true')); renderRules(); };
   });
+  Array.prototype.forEach.call(el.querySelectorAll('[data-pick]'), function (b) {
+    b.onchange = function () { F.pick[b.getAttribute('data-pick')] = b.checked; renderRules(); };
+  });
+  if ($('rAddPicked')) $('rAddPicked').onclick = function () {
+    var ids = Object.keys(F.pick).filter(function (k) { return F.pick[k] && LIB_BY[k]; });
+    F.pick = {};
+    addAssertion(ids.map(function (id) { return ruleAsAssertion(LIB_BY[id]); }).join('\n\n'));
+    say(plural(ids.length, 'rule') + ' added to Your rules: press Check all, or Check your rules alone');
+  };
+  if ($('rUnpick')) $('rUnpick').onclick = function () { F.pick = {}; renderRules(); };
   Array.prototype.forEach.call(el.querySelectorAll('[data-copy]'), function (b) {
     b.onclick = function () { addAssertion(ruleAsAssertion(LIB_BY[b.getAttribute('data-copy')])); };
   });
@@ -1382,7 +1653,7 @@ var GRAMMAR = [
 function learnHTML() {
   var h = '<p class="q-mut">A rule is one statement about the program that must be true: for every <i>this</i>, <i>that</i> holds. ' +
     'You write it with a handful of keywords and the language\'s <a href="#" data-rv-link="words">words</a> — about places, ions, operations, instants and the input circuit. ' +
-    'Every example below runs as it stands: press <b>Insert</b>, then <b>Check</b>.</p>' +
+    'Every example below runs as it stands: press <b>Insert</b>, then <b>Check</b>. The <b>Tutorial</b> tab teaches the same, step by step, on Goal 3 programs.</p>' +
     '<h4>The language in eight lines</h4><table class="q-gram">' + GRAMMAR.map(function (g) {
       return '<tr><td><pre class="q-hlc">' + hl(g[0]) + '</pre></td><td>' + g[1] + '</td></tr>';
     }).join('') + '</table>';
@@ -1395,10 +1666,10 @@ function learnHTML() {
       h += '<div class="q-ex"><div class="q-ext"><b>' + esc(x.t) + '</b></div><p>' + md(x.d) + '</p>' +
         '<pre class="q-code q-hlc">' + hl(x.text) + '</pre>' +
         '<div class="q-row"><button type="button" class="q-mini" data-ins="' + p[1] + '" data-hint="debug:rules:insert">Insert</button>' +
-        '<button type="button" class="q-mini" data-insck="' + p[1] + '" data-hint="debug:rules:insertcheck">Insert and check</button></div></div>';
+        '<button type="button" class="q-mini" data-insck="' + p[1] + '" data-hint="debug:rules:insertcheck">Insert and check it alone</button></div></div>';
     });
   });
-  h += '<p class="q-mut">Every rule of the website is written the same way: open any in <a href="#" data-rv-link="find">Find a rule</a> and copy it to start from.</p>';
+  h += '<p class="q-mut">Every rule of the website is written the same way: open any in the <a href="#" data-rv-link="find">Library</a> and copy it to start from.</p>';
   return h;
 }
 function wireLearn(el) {
@@ -1409,7 +1680,7 @@ function wireLearn(el) {
   Array.prototype.forEach.call(el.querySelectorAll('[data-insck]'), function (b) {
     b.onclick = function () {
       addAssertion(CFG.examples[+b.getAttribute('data-insck')].text);
-      runCheck({}).catch(function () { /* said */ });
+      runCheck({ scope: 'mine' }).catch(function () { /* said */ });
     };
   });
 }
@@ -1464,8 +1735,12 @@ function wireWords(el) {
 
 var OPS = { '<=': '≤', '>=': '≥', '!=': '≠', 'in': '∈', 'notin': '∉', '<': '<', '>': '>', '=': '=' };
 function num(v) { return typeof v === 'number' ? String(+v.toPrecision(6)) : String(v); }
+// a little Markdown: `code`, **bold**, *italic* (never inside code)
 function md(s) {
-  return esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  return esc(s).split(/(`[^`]+`)/).map(function (part) {
+    if (/^`[^`]+`$/.test(part)) return '<code>' + part.slice(1, -1) + '</code>';
+    return part.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\*([^*\s][^*]*)\*/g, '<i>$1</i>');
+  }).join('');
 }
 function guideHTML(id) {
   var g = CFG.guide && CFG.guide[id];
@@ -1507,7 +1782,7 @@ function renderErr() {
 
 function whyKey() { return S.rules.set + '\u0000' + S.rules.assertions; }
 function whyArgs() {
-  return { step: S.cur + 1, rules: S.rules.set === 'none' ? null : S.rules.set, assertions: S.rules.assertions || null };
+  return { step: S.cur + 1, rules: setArg(), assertions: S.rules.assertions || null };
 }
 var whyTimer = null;
 function whySoon() { clearTimeout(whyTimer); whyTimer = setTimeout(function () { loadWhy().catch(function () { /* shown */ }); }, 160); }
@@ -1515,25 +1790,25 @@ function loadWhy() {
   if (!S.B) return Promise.resolve(null);
   var at = S.cur, key = whyKey(), rule = S.why.rule, args = whyArgs();
   S.why.busy = true; S.why.error = '';
-  if (S.tab === 'why') renderWhy();
+  if (S.tab === 'step') renderStep();
   var jobs = [pyCall('rules_at', args)];
   if (rule) jobs.push(pyCall('inspect', Object.assign({ rule: rule, limit: 30 }, args)));
   return Promise.all(jobs).then(function (rs) {
     if (S.cur !== at || whyKey() !== key || S.why.rule !== rule) return null;   // stepped on meanwhile
     S.why.busy = false; S.why.at = at; S.why.key = key; S.why.list = rs[0]; S.why.cases = rs[1] || null;
-    if (S.tab === 'why') renderWhy();
+    if (S.tab === 'step') renderStep();
     paint();
     return { rules: rs[0], inspect: rs[1] || null };
   }, function (e) {
     S.why.busy = false; S.why.error = String(e.message || e);
-    if (S.tab === 'why') renderWhy();
+    if (S.tab === 'step') renderStep();
     throw e;
   });
 }
-// the Why tab, on one rule (or on the one already chosen, for undefined)
+// This step, on one rule (or on the one already chosen, for undefined)
 function showWhy(rule) {
   if (rule !== undefined && rule !== S.why.rule) { S.why.rule = rule; S.why.cases = null; }
-  if (S.tab !== 'why') showTab('why'); else renderWhy();
+  if (S.tab !== 'step') showTab('step'); else renderStep();
   return loadWhy();
 }
 var HERE_RANK = { 'fails': 0, 'holds': 1, 'too many cases': 2, 'could not be checked': 3, 'nothing to judge': 4, 'does not apply': 5 };
@@ -1543,16 +1818,13 @@ function hereBadge(r) {
   if (r.here === 'nothing to judge') return '<span class="q-vb q-na">nothing here</span>';
   return '<span class="q-vb q-na" title="' + esc(r.note || '') + '">' + esc(r.here) + '</span>';
 }
-function renderWhy() {
-  var el = $('pWhy'); if (!el) return;
-  if (!S.B) { el.innerHTML = '<p class="q-mut">Open a program to see its rules at work, step by step.</p>'; return; }
+// every rule at this step, in This step: how many cases each judges here, and one rule's cases
+function whyHTML() {
   var L = S.why.list, fresh = !!L && S.why.at === S.cur && S.why.key === whyKey();
-  var h = '<p class="q-mut">Every rule of ' + (S.rules.set === 'none' ? 'your assertions' : 'the <b>' + esc(S.rules.set) + '</b> set') +
-          ' at this step: how many cases it judges here and whether they hold. Choose a rule to see each case with the values it compares. ' +
-          'Step, and the list follows.</p>' +
-          '<h3>Step ' + (S.cur + 1) + ' <span class="q-mut">/ ' + S.n + '</span></h3><p class="q-what">' + esc(describe(frameAt(S.cur), S.cur)) + '</p>';
+  var h = '<h4>Every rule at this step <span class="q-mut">(' + (S.rules.set === 'none' ? 'your rules' : esc(S.rules.set) + (S.rules.assertions.trim() ? ' and yours' : '')) + ')</span></h4>' +
+          '<p class="q-mut q-small">How many cases each rule judges at this step, and whether they hold. Choose one to see every case with the values it compares.</p>';
   if (S.why.error) h += '<p class="q-bad">' + esc(S.why.error) + '</p>';
-  if (!fresh) h += '<p class="q-mut">' + (S.why.busy ? 'judging this step…' : 'loading…') + ' <span id="pyState"></span></p>';
+  if (!fresh) h += '<p class="q-mut">' + (S.why.busy ? 'judging this step\u2026' : 'loading\u2026') + ' <span id="pyState"></span></p>';
   if (L) {
     var rank = function (r) { return own(HERE_RANK, r.here) ? HERE_RANK[r.here] : 9; };
     var rows = L.rules.slice().sort(function (a, b) { return rank(a) - rank(b); });
@@ -1562,13 +1834,15 @@ function renderWhy() {
         esc(r.id) + '" aria-expanded="' + sel + '"><b>' + esc(r.id) + '</b> ' + esc(r.title) + '</button>' + hereBadge(r) + '</div>' + (sel ? casesHTML() : '') + '</li>';
     }).join('') + '</ul>';
   }
-  el.innerHTML = h;
+  return h;
+}
+function wireWhy(el) {
   renderPy();
   Array.prototype.forEach.call(el.querySelectorAll('[data-wr]'), function (b) {
     b.onclick = function () {
       var id = b.getAttribute('data-wr');
       S.why.rule = S.why.rule === id ? null : id; S.why.cases = null;
-      renderWhy();
+      renderStep();
       if (S.why.rule) loadWhy().catch(function () { /* shown */ });
       else paint();
     };
@@ -1577,7 +1851,6 @@ function renderWhy() {
   if (gd) gd.addEventListener('toggle', function () { S.why.guide[S.why.rule] = gd.open; });
   if ($('wyClosest')) $('wyClosest').onclick = function () { loadClosest(S.why.rule).catch(function (e) { say(String(e.message || e)); }); };
   wireGo(el);
-  wireEnts(el);
 }
 function casesHTML() {
   var id = S.why.rule, c = S.why.cases;
@@ -1631,7 +1904,7 @@ function treeHTML(t) {
 function loadClosest(id) {
   if (!id) return Promise.reject(new Error('choose a rule first'));
   say('looking for the closest case of ' + id + '…');
-  return pyCall('closest', { rule: id, rules: S.rules.set === 'none' ? null : S.rules.set, assertions: S.rules.assertions || null })
+  return pyCall('closest', { rule: id, rules: setArg(), assertions: S.rules.assertions || null })
     .then(function (r) {
       S.why.closest[id] = r;
       renderPane();
@@ -1770,7 +2043,9 @@ function runAgentReview() {
 
 function renderBreaks() {
   var el = $('pBreaks');
-  var h = '<p class="q-mut"><b>Continue ▶▶</b> runs from this step to the next breakpoint; <b>◀◀</b> runs back to the previous one.</p>' +
+  var h = '<div class="q-row"><button id="dContBack" type="button" data-hint="debug:continueback" title="run backward to the previous breakpoint (Shift+F8)">\u25C0\u25C0 back</button>' +
+    '<button id="dCont" type="button" class="q-p" data-hint="debug:continue" title="run forward to the next breakpoint (F8)">Continue \u25B6\u25B6</button></div>' +
+    '<p class="q-mut q-small"><b>Continue</b> (F8) runs from this step to the next breakpoint; <b>back</b> (Shift+F8) to the previous one.</p>' +
     '<label class="q-chk"><input type="checkbox" id="bFail" data-hint="debug:breaks:onfail"' + (S.bps.onFail ? ' checked' : '') + '> stop where a shown rule starts failing</label>' +
     '<label class="q-chk"><input type="checkbox" id="bWatch" data-hint="debug:breaks:onwatch"' + (S.bps.onWatch ? ' checked' : '') + '> stop where something you watch changes</label>' +
     '<h4>On steps</h4><div class="q-row"><input id="bStepIn" type="number" min="1" placeholder="step" data-hint="debug:breaks:stepinput" aria-label="a step number">' +
@@ -1791,7 +2066,9 @@ function renderBreaks() {
       (c.error ? '<div class="q-sub q-bad">' + esc(c.error) + '</div>' : '') + '</li>';
   }).join('') + '</ul>';
   el.innerHTML = h;
-  $('bFail').onchange = function () { S.bps.onFail = this.checked; drawTimeline(); };
+  $('dCont').onclick = function () { continueRun(false); };
+  $('dContBack').onclick = function () { continueRun(true); };
+  $('bFail').onchange = function () { S.bps.onFail = this.checked; S.tl = null; drawTimeline(); };
   $('bWatch').onchange = function () { S.bps.onWatch = this.checked; };
   var addStep = function (s) { s = Math.round(+s); if (s >= 1 && s <= S.n && S.bps.steps.indexOf(s) < 0) S.bps.steps.push(s); renderBreaks(); drawTimeline(); };
   $('bStepAdd').onclick = function () { addStep($('bStepIn').value); };
@@ -1829,7 +2106,8 @@ function stateParams() {
   if (S.rules.set && S.rules.set !== 'standard') q.set('rules', S.rules.set);
   if (S.rules.assertions.trim()) q.set('assert', S.rules.assertions);
   if (S.rules.result) q.set('check', '1');
-  if (S.tab !== 'state') q.set('tab', S.tab);
+  if (S.tab !== 'rules') q.set('tab', S.tab);
+  if (S.lesson) q.set('lesson', S.lesson.id + '.' + (S.lesson.at + 1));
   return q;
 }
 // this page, as a path under the site's root (board/five_qubit/08_torus4x4.html)
@@ -1862,7 +2140,7 @@ function hashState() {
   if (!/^debug(&|$)/.test(h)) return null;
   var q = new URLSearchParams(h.replace(/^debug&?/, ''));
   return { step: +q.get('step') || null, watch: (q.get('watch') || '').split(',').filter(Boolean),
-           rules: q.get('rules'), assertions: q.get('assert'), check: q.get('check') === '1', tab: q.get('tab') };
+           rules: q.get('rules'), assertions: q.get('assert'), check: q.get('check') === '1', tab: q.get('tab') && tabName(q.get('tab')) };
 }
 var urlTimer = null;
 function writeUrl() {
@@ -1915,11 +2193,20 @@ function report() {
 }
 function renderReport() {
   var el = $('pReport'), rep = report();
-  el.innerHTML = '<p class="q-mut">What the page shows, as a bug report: paste it into a comment, an issue or a message. The link reopens this page on this program, at this step, with these rules and this watch list.</p>' +
+  el.innerHTML = '<p class="q-mut q-small">What the page shows, as a bug report: paste it into a comment, an issue or a message. The link reopens this page on this program, at this step, with these rules and this watch list.</p>' +
     '<div class="q-row"><button type="button" id="repCopy" class="q-p" data-hint="debug:report:copy">Copy as Markdown</button>' +
     '<button type="button" id="repLink" data-hint="debug:report:link">Copy the link</button>' +
     '<button type="button" id="repJson" data-hint="debug:report:json">Download as data</button></div>' +
-    '<pre class="q-code q-rep">' + esc(rep.markdown) + '</pre>';
+    '<pre class="q-code q-rep">' + esc(rep.markdown) + '</pre>' +
+    '<h4>Have an agent review it</h4>' +
+    '<div class="q-row"><button type="button" id="rAgent" class="q-tgl' + (S.agentHelp ? ' q-on' : '') + '" aria-pressed="' + S.agentHelp +
+    '" data-hint="debug:rules:agent">Review with my agent</button><span class="q-mut q-small">your own Codex, Claude Code or Cursor, working in this panel while you watch</span></div>' +
+    (S.agentHelp ? agentHelpHTML() : '') +
+    '<div class="q-row"><button type="button" id="rRun" class="q-tgl' + (S.runHelp ? ' q-on' : '') + '" aria-pressed="' + S.runHelp +
+    '" data-hint="debug:rules:run">Run agent review</button><span class="q-mut q-small">with your own Claude or ChatGPT account, in Docker on your computer: a report page when it is done</span></div>' +
+    (S.runHelp ? runHelpHTML() : '');
+  $('rAgent').onclick = function () { reviewWithAgent(); };
+  $('rRun').onclick = function () { runAgentReview(); };
   $('repCopy').onclick = function () { copy(rep.markdown, 'report copied'); };
   $('repLink').onclick = function () { copy(rep.link, 'link copied'); };
   $('repJson').onclick = function () {
@@ -1936,35 +2223,301 @@ function copy(text, ok) {
 
 // ------------------------------------------------------------------ the timeline
 
+// The timeline: every step, red where a shown rule fails, a tick where something watched changes,
+// breakpoints and notes.  Everything but the cursor is the same from step to step, so it is drawn
+// once (until the check, the watch list, the breakpoints, the notes or the width change) and a
+// step moves the cursor alone -- redrawing a few thousand failure spans on every step was a good
+// part of a step's time.
 function drawTimeline() {
   var svg = $('dTimeSvg'); if (!svg) return;
   var W = Math.max(200, svg.clientWidth || svg.parentNode.clientWidth || 800), H = 44, n = Math.max(1, S.n);
-  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
   var x = function (i) { return 6 + (W - 12) * (n === 1 ? 0.5 : i / (n - 1)); };
-  var h = '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="transparent"/>' +
-          '<line x1="6" y1="22" x2="' + (W - 6) + '" y2="22" stroke="#cfceca" stroke-width="2"/>';
-  if (S.F) {
-    var bins = {};
-    S.F.list.forEach(function (e) {
-      if (!S.rules.shown[e.rule] || e.always) return;
-      var a = Math.round(x(e.f0)), b = Math.round(x(e.f1));
-      h += '<rect x="' + a + '" y="16" width="' + Math.max(2, b - a) + '" height="12" fill="' + RED + '" fill-opacity="0.16"/>';
-      bins[a] = 1;
+  var key = [W, n, S.F ? S.F.list.length : -1, Object.keys(S.rules.shown).filter(function (k) { return S.rules.shown[k]; }).join(','),
+             S.watch.map(function (w) { return w.id + w.color; }).join(','), S.bps.steps.join(','), S.notes.length].join('|');
+  if (!S.tl || S.tl.key !== key || !svg.querySelector('#tlCur')) {
+    var h = '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="transparent"/>' +
+            '<line x1="6" y1="22" x2="' + (W - 6) + '" y2="22" stroke="#cfceca" stroke-width="2"/>';
+    if (S.F) {
+      var bins = {}, spans = {};
+      S.F.list.forEach(function (e) {
+        if (!S.rules.shown[e.rule] || e.always) return;
+        var a = Math.round(x(e.f0)), b = Math.round(x(e.f1)), k = a + ':' + b;
+        if (!spans[k]) { spans[k] = 1; h += '<rect x="' + a + '" y="16" width="' + Math.max(2, b - a) + '" height="12" fill="' + RED + '" fill-opacity="0.16"/>'; }
+        bins[a] = 1;
+      });
+      for (var px in bins) h += '<line x1="' + px + '" y1="12" x2="' + px + '" y2="32" stroke="' + RED + '" stroke-width="2"/>';
+    }
+    S.watch.forEach(function (w, row) {
+      var ev = eventsOf(w.id), last = -9, y = 37 + (row % 2) * 4;
+      for (var i = 0; i < S.n; i++) if (ev[i]) { var px2 = Math.round(x(i)); if (px2 - last >= 2) { h += '<rect x="' + (px2 - 1) + '" y="' + y + '" width="2" height="3" fill="' + w.color + '"/>'; last = px2; } }
     });
-    for (var px in bins) h += '<line x1="' + px + '" y1="12" x2="' + px + '" y2="32" stroke="' + RED + '" stroke-width="2"/>';
+    S.bps.steps.forEach(function (s) { var p = x(s - 1); h += '<path d="M' + (p - 4) + ' 2 L' + (p + 4) + ' 2 L' + p + ' 9 Z" fill="#2a78d6"/>'; });
+    S.notes.forEach(function (nt) { var p = x(nt.step - 1); h += '<path d="M' + p + ' 34 L' + (p + 4) + ' 38 L' + p + ' 42 L' + (p - 4) + ' 38 Z" fill="' + NOTE_INK + '"/>'; });
+    h += '<line id="tlCur" x1="0" y1="4" x2="0" y2="40" stroke="#111827" stroke-width="2"' + (S.B ? '' : ' display="none"') + '/>';
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.innerHTML = h;
+    S.tl = { key: key };
+    svg.onclick = function (e) {
+      var r = svg.getBoundingClientRect(), f = (e.clientX - r.left) / Math.max(1, r.width);
+      goto(Math.round(f * (Math.max(1, S.n) - 1)));
+    };
   }
-  S.watch.forEach(function (w, row) {
-    var ev = eventsOf(w.id), last = -9, y = 37 + (row % 2) * 4;
-    for (var i = 0; i < S.n; i++) if (ev[i]) { var px2 = Math.round(x(i)); if (px2 - last >= 2) { h += '<rect x="' + (px2 - 1) + '" y="' + y + '" width="2" height="3" fill="' + w.color + '"/>'; last = px2; } }
+  var cur = svg.querySelector('#tlCur');
+  if (cur && S.B) { var cx = x(S.cur).toFixed(1); cur.setAttribute('x1', cx); cur.setAttribute('x2', cx); cur.removeAttribute('display'); }
+}
+
+// ------------------------------------------------------------------ the tutorial
+//
+// Lessons are data (qccd/site/debugpage.py LESSONS, in CFG.lessons): each opens a Goal 3 program of
+// one architecture, and walks through writing a rule, checking it, and testing it on the program as
+// compiled and on a copy broken on purpose (qccd/debug/faults.py, made in the page's Python).  A
+// step says something, may show a rule, may point at a control, may offer to do itself ("Do it for
+// me"), and moves on by itself once what it asks for is true -- whoever did it.
+
+var LESSONS = CFG.lessons || [];
+var TSTORE = 'qccd.debug.tutorial';
+function lessonsDone() { try { return JSON.parse(localStorage.getItem(TSTORE) || '{}') || {}; } catch (e) { return {}; } }
+function markDone(id) { var d = lessonsDone(); d[id] = 1; try { localStorage.setItem(TSTORE, JSON.stringify(d)); } catch (e) { /* kept for the visit */ } }
+function lessonById(id) { return LESSONS.filter(function (l) { return l.id === id; })[0] || null; }
+function curLesson() { var l = S.lesson && lessonById(S.lesson.id); return l ? { l: l, at: S.lesson.at, st: l.steps[S.lesson.at] } : null; }
+// the lesson's Goal 3 page: the point it names, else its family's first on its code
+function lessonProgram(l) {
+  var g3 = CFG.catalogue.filter(function (r) { return r.g === 'Goal 3' && r.c === l.code && r.f === l.family; });
+  return g3.filter(function (r) { return r.p === l.point; })[0] || g3[0] || null;
+}
+var FAMILY_INK = { C2LR: '#0f766e', WISE: '#7c3aed', Cyclone: '#b45309', Grid: '#1d4ed8', Conveyor: '#be185d', Helios: '#4d7c0f' };
+function famChip(f) { return '<span class="q-fam" style="--fam:' + (FAMILY_INK[f] || '#475569') + '">' + esc(f) + '</span>'; }
+
+function startLesson(id, at) {
+  var l = lessonById(id); if (!l) throw new Error('no lesson ' + id + ': the lessons are ' + LESSONS.map(function (x) { return x.id; }).join(', '));
+  S.lesson = { id: id, at: Math.max(0, Math.min(l.steps.length - 1, at || 0)), met: false };
+  writeUrl();
+  // the first step opens the program: on the Debug page nothing else is on screen before it is open
+  var first = l.steps[S.lesson.at];
+  var go = Promise.resolve();
+  if (HOST === 'frame' && first && first.do && first.do.open && (!S.B || S.lesson.at === 0)) go = lessonDo();
+  else if (HOST === 'frame') {
+    // resumed in the middle (a link, ?lesson=T5.7): what the lesson had open by then, the program or its copy
+    var last = null, wrote = null;
+    for (var j = S.lesson.at; j >= 0 && !last; j--) if (l.steps[j].do && l.steps[j].do.open) last = l.steps[j].do;
+    // and the rule it had written by then, unless Your rules hold something of the reader's
+    for (var w = S.lesson.at - 1; w >= 0 && wrote === null; w--) if (l.steps[w].do && l.steps[w].do.write !== undefined) wrote = l.steps[w].do.write === 'rule' ? l.steps[w].rule : l.steps[w].do.write;
+    if (wrote && !String(S.rules.assertions || '').trim()) S.rules.assertions = String(wrote);
+    var prog = lessonProgram(l);
+    if (last && last.open === 'broken' && !(S.broken && S.broken.fault === last.fault)) go = openBroken(last.fault, l);
+    else if (last && (!S.B || S.broken || !prog || S.src !== prog.u)) go = openLessonProgram(l);
+  }
+  return go.then(function () { renderTutorial(); lessonTick(); return lessonStatus(); },
+                 function (e) { S.lessonErr = String((e && e.message) || e); renderTutorial(); return lessonStatus(); });
+}
+function lessonStatus() {
+  var L = curLesson();
+  return L ? { lesson: L.l.id, title: L.l.title, step: L.at + 1, of: L.l.steps.length, met: !!S.lesson.met } : { lesson: null };
+}
+function lessonGo(delta) {
+  var L = curLesson(); if (!L) return;
+  var to = L.at + delta;
+  if (to >= L.l.steps.length) {
+    markDone(L.l.id);
+    var nx = LESSONS[LESSONS.indexOf(L.l) + 1];
+    S.lesson = null;
+    say('lesson ' + L.l.id + ' done' + (nx ? ': next, ' + nx.title : ': that was the last one'));
+    S.lessonNext = nx ? nx.id : null;
+    renderTutorial(); if (S.B) showTab('learn'); writeUrl();
+    return;
+  }
+  S.lesson.at = Math.max(0, to); S.lesson.met = false;
+  renderTutorial(); writeUrl(); lessonTick();
+  var st = L.l.steps[S.lesson.at];
+  if (st && st.point) setTimeout(function () { pointAt(st.point); }, 150);
+}
+// do the step's action, in its order: open, the rule set, Your rules, check, the views, then go
+function lessonDo() {
+  var L = curLesson(); if (!L) return Promise.resolve();
+  var l = L.l, st = L.st, d = st.do || {};
+  S.lessonBusy = true; renderTutorial();
+  var chain = Promise.resolve();
+  if (d.open === 'good') chain = chain.then(function () { return openLessonProgram(l); });
+  else if (d.open === 'broken') chain = chain.then(function () { return openBroken(d.fault, l); });
+  chain = chain.then(function () {
+    if (d.write !== undefined) { S.rules.assertions = d.write === 'rule' ? String(st.rule || '') : String(d.write); S.rview = 'check'; writeUrl(); }
+    if (d.write !== undefined || d.check) { if (S.tab !== 'rules' && !d.tab) showTab('rules'); else if (S.tab === 'rules') renderRules(); }
+    if (d.check) return runCheck(d.check === 'mine' ? { scope: 'mine' } : {}).catch(function () { /* said */ });
+  }).then(function () {
+    if (d.tab) showTab(d.tab);
+    if (d.rview) {
+      S.rview = d.rview;
+      if (d.rview === 'find') S.rfind = { q: d.q || '', only: false, open: {}, pick: {} };
+      if (d.rview === 'words') S.rwq = d.q || '';
+      if (S.tab !== 'rules') showTab('rules'); else renderRules();
+    }
+    if (d.open_rule) {
+      S.rules.open[d.open_rule] = true; S.rfilter = 'all'; S.rview = 'check';
+      if (S.tab !== 'rules') showTab('rules'); else renderRules();
+      var row = document.querySelector('#pRules [data-row="' + d.open_rule + '"]');
+      if (row && row.scrollIntoView) row.scrollIntoView({ block: 'center' });
+    }
+    if (d.go === 'failure') { var fs = failureStarts(); if (fs.length) { goto(fs[0]); var x = (S.F.at[fs[0]] || []).filter(function (e) { return e.f0 === fs[0]; })[0]; if (x) selectFailure(x); } }
+    else if (typeof d.go === 'number') goto(d.go - 1);
+  }).then(function () { S.lessonBusy = false; renderTutorial(); lessonTick(); }, function (e) {
+    S.lessonBusy = false; S.lessonErr = String((e && e.message) || e); say(S.lessonErr); renderTutorial();
   });
-  S.bps.steps.forEach(function (s) { var p = x(s - 1); h += '<path d="M' + (p - 4) + ' 2 L' + (p + 4) + ' 2 L' + p + ' 9 Z" fill="#2a78d6"/>'; });
-  S.notes.forEach(function (nt) { var p = x(nt.step - 1); h += '<path d="M' + p + ' 34 L' + (p + 4) + ' 38 L' + p + ' 42 L' + (p - 4) + ' 38 Z" fill="' + NOTE_INK + '"/>'; });
-  if (S.B) h += '<line x1="' + x(S.cur) + '" y1="4" x2="' + x(S.cur) + '" y2="40" stroke="#111827" stroke-width="2"/>';
-  svg.innerHTML = h;
-  svg.onclick = function (e) {
-    var r = svg.getBoundingClientRect(), f = (e.clientX - r.left) / Math.max(1, r.width);
-    goto(Math.round(f * (n - 1)));
-  };
+  S.lessonErr = '';
+  return chain;
+}
+function openLessonProgram(l) {
+  var prog = lessonProgram(l);
+  if (!prog) return Promise.reject(new Error('this site has no Goal 3 ' + l.family + ' program for ' + l.code));
+  var ready = S.B && !S.broken && S.src === prog.u ? Promise.resolve() : open(prog.u);
+  return ready.then(function () { S.rules.set = l.set; if (S.tab === 'rules') renderRules(); });
+}
+// a copy of the open lesson program broken on purpose: Python finds the place and draws the page
+function openBroken(fault, l) {
+  var prog = lessonProgram(l);
+  var first = S.B && !S.broken && prog && S.src === prog.u ? Promise.resolve() : openLessonProgram(l);
+  var model;
+  return first.then(function () {
+    model = (S.B.D && S.B.D.model) || null;
+    var f = (CFG.faults || {})[fault] || {};
+    say('making the broken copy: ' + (f.title || fault) + '\u2026 (the rule checker finds the place, then draws the page)');
+    return pyStart().then(sourcePair);
+  }).then(function (pair) {
+    return pyJSON('broken_page', [pair.arch, pair.tsir, fault, l.set, JSON.stringify(model)]);
+  }).then(function (r) {
+    var b = { fault: r.fault, rule: r.rule, step: r.step, story: r.story, title: r.title, from: prog.u, family: l.family, set: l.set };
+    return openHTML(r.html, 'Broken copy \u00b7 ' + l.family + ' \u00b7 ' + r.title).then(function () {
+      S.broken = b; S.rules.set = l.set;
+      say('the broken copy is open: ' + r.story);
+      renderPane();
+    });
+  });
+}
+// whether the step asks for what is true now
+function lessonMet() {
+  var L = curLesson(); if (!L) return false;
+  var ex = L.st.expect; if (!ex) return false;
+  var r = S.rules.result, v = {};
+  if (r) r.rules.forEach(function (x) { v[x.id] = x.verdict; });
+  var prog = lessonProgram(L.l);
+  if (ex.open === 'good' && !(S.B && !S.broken && prog && S.src === prog.u)) return false;
+  if (ex.open === 'broken' && !(S.B && S.broken)) return false;
+  if (ex.checked && !(r && !S.rules.running)) return false;
+  if (ex.fails && !(r && !S.rules.running && ex.fails.every(function (id) { return v[id] === 'fails'; }))) return false;
+  if (ex.holds && !(r && ex.holds.every(function (id) { return v[id] === 'holds'; }))) return false;
+  if (ex.na && !(r && ex.na.every(function (id) { return v[id] === 'does not apply'; }))) return false;
+  if (ex.at_failure && !(S.B && failureStarts().indexOf(S.cur) >= 0)) return false;
+  if (ex.step && !(S.B && S.cur + 1 === ex.step)) return false;
+  if (ex.tab && S.tab !== ex.tab) return false;
+  if (ex.rview && !(S.tab === 'rules' && (S.rview || 'check') === ex.rview)) return false;
+  if (ex.opened && !(S.tab === 'rules' && S.rules.open[ex.opened])) return false;
+  if (ex.wrote && String(S.rules.assertions || '').indexOf(ex.wrote) < 0) return false;
+  return true;
+}
+// after anything that may have done what the step asks: mark it, and move on a moment later
+var lessonT = null;
+function lessonTick() {
+  var L = curLesson(); if (!L || !L.st.expect) return;
+  var met = lessonMet();
+  if (met === !!S.lesson.met) return;
+  S.lesson.met = met;
+  renderTutorial();
+  clearTimeout(lessonT);
+  if (met) {
+    var at = S.lesson.at, id = S.lesson.id;
+    lessonT = setTimeout(function () { if (S.lesson && S.lesson.id === id && S.lesson.at === at && S.lesson.met) lessonGo(1); }, 1400);
+  }
+}
+function pointAt(sel) {
+  var el = null;
+  try { el = document.querySelector(sel); } catch (e) { el = null; }
+  if (!el) return false;
+  if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+  el.classList.remove('q-point'); void el.offsetWidth; el.classList.add('q-point');
+  setTimeout(function () { el.classList.remove('q-point'); }, 2600);
+  return true;
+}
+var TAGS = { 'a good rule': 'q-tg-good', 'a better rule': 'q-tg-good', 'a bad rule': 'q-tg-bad', 'a bad program': 'q-tg-badp',
+             'a rule to test': 'q-tg-test', 'a rule file': 'q-tg-test' };
+function lessonsListHTML(compact) {
+  var done = lessonsDone();
+  return '<ol class="q-lessons' + (compact ? ' q-compact' : '') + '">' + LESSONS.map(function (l) {
+    return '<li class="' + (done[l.id] ? 'q-done' : '') + '"><button type="button" class="q-lesson" data-hint="debug:learn:start" data-lesson="' + esc(l.id) + '">' +
+      '<span class="q-lt"><b>' + esc(l.title) + '</b>' + (done[l.id] ? ' <span class="q-ok" title="done">\u2713</span>' : '') + '</span>' +
+      '<span class="q-lm">' + famChip(l.family) + ' <span class="q-mut">' + esc(l.blurb) + '</span></span></button></li>';
+  }).join('') + '</ol>';
+}
+// the Tutorial tab: every lesson; the step of the lesson being played is in the coach, above the tabs
+function renderTutorial() { renderCoach(); if (S.tab === 'learn') renderLearn(); }
+function renderLearn() {
+  var el = $('pLearn'); if (!el) return;
+  var L = curLesson();
+  if (HOST === 'inpage' && !L) {
+    el.innerHTML = '<p>The tutorial runs on the Debug page, on Goal 3 programs and copies of them broken on purpose: ' +
+      'how to write a rule, load rules, and test whether each rule is right.</p>' +
+      '<p><a class="q-go" href="' + esc(CFG.root) + 'debug/?lesson=T1" target="_blank" rel="noopener" data-hint="debug:learn:page">Open the tutorial</a></p>';
+    return;
+  }
+  var nx = !L && S.lessonNext && lessonById(S.lessonNext);
+  el.innerHTML = (nx ? '<div class="q-callout q-ok-callout">Lesson done. <button type="button" class="q-p q-mini" data-hint="debug:learn:start" data-lesson="' + esc(nx.id) + '">Next: ' + esc(nx.title) + '</button></div>' : '') +
+    (L ? '<div class="q-callout">You are in lesson ' + (LESSONS.indexOf(L.l) + 1) + ', <b>' + esc(L.l.title) + '</b>, step ' + (L.at + 1) + ' of ' + L.l.steps.length +
+         ': its step is the card above the tabs. Choose another lesson to switch.</div>' : '') +
+    '<p class="q-mut q-small">How to write a rule, load rules, and check whether each rule is right \u2014 on real Goal 3 programs, one architecture at a time. ' +
+    'Each rule is tested twice: on the program as compiled (a right rule holds) and on a copy broken on purpose (a right rule fails, where it was broken).</p>' +
+    lessonsListHTML(false);
+  wireLessonList(el);
+}
+// THE COACH: the lesson's step, above the tabs, so whatever tab the step opens, the step stays in view
+function renderCoach() {
+  var el = $('dCoach'); if (!el) return;
+  var L = curLesson();
+  if (!L) { el.hidden = true; el.innerHTML = ''; return; }
+  var l = L.l, st = L.st, n = l.steps.length, mini = !!S.coachMini;
+  var h = '<div class="q-chead"><b class="q-ctitle">' + (LESSONS.indexOf(l) + 1) + '. ' + esc(l.title) + '</b>' + famChip(l.family) +
+          '<span class="q-grow"></span><span class="q-mut q-small">' + (L.at + 1) + ' / ' + n + '</span>' +
+          '<button type="button" class="q-mini" id="lMin" data-hint="debug:learn:min" aria-expanded="' + !mini + '" title="' + (mini ? 'show the step' : 'fold the step away') + '">' + (mini ? '\u25BE' : '\u25B4') + '</button>' +
+          '<button type="button" class="q-mini" id="lAll" data-hint="debug:learn:all" title="leave the lesson" aria-label="leave the lesson">\u00d7</button></div>';
+  if (!mini) {
+    h += '<div class="q-dots">' + l.steps.map(function (_, j) { return '<i class="' + (j < L.at ? 'q-d-done' : j === L.at ? 'q-d-now' : '') + '"></i>'; }).join('') + '</div>' +
+         '<div class="q-lstep">' + (st.tag ? '<span class="q-tg ' + (TAGS[st.tag] || '') + '">' + esc(st.tag) + '</span>' : '') +
+         '<p>' + md(fillCounts(st.say)) + '</p>' +
+         (st.rule ? '<pre class="q-code q-hlc q-lrule">' + hl(st.rule) + '</pre>' : '') +
+         (S.broken && S.broken.story && st.do && st.do.open === 'broken' && S.lesson.met ? '<p class="q-mut q-small"><b>What was broken:</b> ' + esc(S.broken.story) + '</p>' : '') +
+         '</div>';
+    if (S.lessonErr) h += '<p class="q-bad q-small">' + esc(S.lessonErr) + '</p>';
+    h += '<div class="q-row q-lnav"><button type="button" id="lBack" data-hint="debug:learn:back"' + (L.at ? '' : ' disabled') + ' aria-label="the previous step">\u25C0</button>';
+    if (st.do) h += '<button type="button" class="' + (S.lesson.met ? '' : 'q-p') + '" id="lDo" data-hint="debug:learn:do"' + (S.lessonBusy ? ' disabled' : '') + '>' +
+                    esc(S.lessonBusy ? 'Working\u2026' : (st.button || 'Do it for me')) + '</button>';
+    if (st.point) h += '<button type="button" id="lPoint" data-hint="debug:learn:point">Show me where</button>';
+    h += '<span class="q-grow"></span>' +
+         (st.expect ? '<span class="q-lstate ' + (S.lesson.met ? 'q-ok' : 'q-mut') + '">' + (S.lesson.met ? '\u2713 done' : 'or do it yourself') + '</span>' : '') +
+         '<button type="button" id="lNext" class="' + (S.lesson.met || !st.expect ? 'q-p' : '') + '" data-hint="debug:learn:next">' + (L.at + 1 === n ? 'Finish \u2713' : 'Next \u25B6') + '</button></div>';
+  }
+  el.innerHTML = h;
+  el.hidden = false;
+  $('lMin').onclick = function () { S.coachMini = !S.coachMini; renderCoach(); };
+  $('lAll').onclick = function () { S.lesson = null; renderTutorial(); writeUrl(); };
+  if ($('lDo')) $('lDo').onclick = function () { lessonDo(); };
+  if ($('lPoint')) $('lPoint').onclick = function () { if (!pointAt(st.point)) say('that part of the page is not showing now'); };
+  if ($('lBack')) $('lBack').onclick = function () { lessonGo(-1); };
+  if ($('lNext')) $('lNext').onclick = function () { lessonGo(1); };
+}
+// {n:ID} and {at:ID} in a lesson's words: how many cases of rule ID failed in the last check, and
+// its first failing step -- the program decides them, so the lesson never quotes a number of its own
+function fillCounts(text) {
+  var r = S.rules.result, by = {};
+  if (r) r.rules.forEach(function (x) { by[x.id] = x; });
+  return String(text || '').replace(/\{(n|at):([A-Za-z]\w*)\}/g, function (_, k, id) {
+    var x = by[id];
+    if (!x || x.verdict !== 'fails') return '\u2026';
+    if (k === 'n') return String(x.count || (x.failures || []).length);
+    var f = (x.failures || []).filter(function (q) { return q.step; })[0];
+    return f ? String(f.step) : '\u2026';
+  });
+}
+function wireLessonList(el) {
+  Array.prototype.forEach.call(el.querySelectorAll('[data-lesson]'), function (b) {
+    b.onclick = function () { startLesson(b.getAttribute('data-lesson')).catch(function (e) { say(String(e.message || e)); }); };
+  });
 }
 
 // ------------------------------------------------------------------ opening a program
@@ -1986,46 +2539,86 @@ function autosaved() {
              nodes: (geo.nodes || []).length || null };
   } catch (e) { return null; }
 }
+var FAMILIES = ['C2LR', 'WISE', 'Cyclone', 'Grid', 'Conveyor', 'Helios'];
+var CODE_NAMES = { surface3: 'surface d=3', surface5: 'surface d=5', surface7: 'surface d=7', color3: 'colour d=3', color5: 'colour d=5',
+                   color7: 'colour d=7', hgp58: 'HGP [[58,4]]', bb72: 'BB [[72,12,6]]' };
+function goal3HTML() {
+  var g3 = CFG.catalogue.filter(function (r) { return r.g === 'Goal 3' && r.c; });
+  if (!g3.length) return '<p class="q-mut">This site carries no Goal 3 program.</p>';
+  var codes = [];
+  g3.forEach(function (r) { if (codes.indexOf(r.c) < 0) codes.push(r.c); });
+  codes.sort(function (a, b) { var o = Object.keys(CODE_NAMES); return (o.indexOf(a) + 99) % 99 - (o.indexOf(b) + 99) % 99; });
+  var code = S.g3code && codes.indexOf(S.g3code) >= 0 ? S.g3code : codes[0];
+  var h = '<div class="q-codes" role="tablist">' + codes.map(function (c) {
+    return '<button type="button" role="tab" class="q-code-t' + (c === code ? ' q-on' : '') + '" aria-selected="' + (c === code) + '" data-hint="debug:start:code" data-code="' + esc(c) + '">' + esc(CODE_NAMES[c] || c) + '</button>';
+  }).join('') + '</div><table class="q-g3"><tbody>';
+  FAMILIES.concat(g3.map(function (r) { return r.f; }).filter(function (f, i, a) { return FAMILIES.indexOf(f) < 0 && a.indexOf(f) === i; })).forEach(function (f) {
+    var rows = g3.filter(function (r) { return r.c === code && r.f === f; });
+    if (!rows.length) return;
+    h += '<tr><th>' + famChip(f) + '</th><td>' + rows.map(function (r) {
+      return '<button type="button" class="q-pt" data-hint="debug:start:program" data-src="' + esc(r.u) + '" title="' + esc(r.t + (r.n ? ' \u00b7 ' + r.n + ' instructions' : '') + (r.s ? ' \u00b7 rules: ' + r.s : '')) + '">' + esc(r.p) + '</button>';
+    }).join('') + '</td></tr>';
+  });
+  return h + '</tbody></table>';
+}
 function renderStart() {
   var el = $('dStart'), mine = autosaved();
   var groups = {};
-  CFG.catalogue.forEach(function (r) { (groups[r.g] = groups[r.g] || []).push(r); });
-  el.innerHTML = '<div class="q-start"><h2>Debug a program, step by step</h2>' +
-    '<p class="q-lead">Open a program, step through it forward and back, watch ions, sites, junctions and rails, and check it ' +
-    'against the website\'s rules or your own assertions. Every failure is crossed out in red on the picture, where and when it happens.</p>' +
-    '<div class="q-cards">' +
-    (mine ? '<div class="q-card"><h3>Your design</h3><p>The design you last left on the Design page: <b>' + esc(mine.name) + '</b>' +
-      (mine.calls ? ', with a program of ' + plural(mine.calls, 'statement') : ', with no program written yet') + '.</p>' +
-      '<button type="button" class="q-p" id="sMine" data-hint="debug:start:design">Debug my design</button></div>' : '') +
-    '<div class="q-card"><h3>Design one here</h3><p>Open the Design page in this frame: build a machine and write its program, then check it here. Your work stays in the frame.</p>' +
-    '<button type="button" id="sStudio" data-hint="debug:start:studio">Open the Design page</button></div>' +
-    '<div class="q-card"><h3>A file from your computer</h3><p>A Studio page saved from this site (.html), a saved design (.studio.json, .arch.json), ' +
-    'or a machine and its program together: choose the .arch.json and the .tsir.json at once.</p>' +
-    '<input type="file" id="sFile" multiple accept=".html,.htm,.json" data-hint="debug:start:file" aria-label="open a file"></div>' +
-    '<div class="q-card q-wide"><h3>A program from the website</h3><input id="sQ" type="search" placeholder="search ' + CFG.catalogue.length +
-    ' programs: a board, a design, a paper…" data-hint="debug:start:search" aria-label="search the programs"><div id="sList" class="q-list"></div></div>' +
+  CFG.catalogue.forEach(function (r) { if (r.g !== 'Goal 3') (groups[r.g] = groups[r.g] || []).push(r); });
+  el.innerHTML = '<div class="q-start">' +
+    '<header class="q-hero"><h2>Check a compiled program against its rules</h2>' +
+    '<p class="q-lead">Open a program, and the rules it was judged by are ready: press <b>Check all</b> and every rule gets a verdict, ' +
+    'with every failure crossed out in red on the machine, at the step it happens. Write rules of your own beside them, load them from a file, ' +
+    'and step to each failure to see why.</p></header>' +
+    '<div class="q-sgrid">' +
+    '<section class="q-card q-tutcard"><h3>New here? The tutorial</h3><p class="q-mut">' + LESSONS.length + ' short lessons on real Goal 3 programs: ' +
+    'write a rule, load rules, and test whether each rule is right \u2014 on the program as compiled and on a copy broken on purpose. ' +
+    'Broadcasting, WISE\'s odd-even swaps and Cyclone\'s in-chain swap included.</p>' + lessonsListHTML(true) + '</section>' +
+    '<section class="q-card q-g3card"><h3>Goal 3 programs</h3><p class="q-mut">Every code on every architecture, each opened with its own rule set.</p>' +
+    '<div id="sG3">' + goal3HTML() + '</div></section>' +
+    '</div>' +
+    '<section class="q-card q-wide"><h3>Any program on the website</h3><input id="sQ" type="search" placeholder="search ' + CFG.catalogue.length +
+    ' programs: a leaderboard entry, a paper, an example\u2026" data-hint="debug:start:search" aria-label="search the programs"><div id="sList" class="q-list"></div></section>' +
+    '<div class="q-sgrid q-sgrid-s">' +
+    '<section class="q-card"><h3>A file from your computer</h3><p class="q-mut">A Studio page saved from this site (.html), or a machine and its program together: ' +
+    'choose the .arch.json and the .tsir.json at once.</p><input type="file" id="sFile" multiple accept=".html,.htm,.json" data-hint="debug:start:file" aria-label="open a file"></section>' +
+    (mine ? '<section class="q-card"><h3>Your design</h3><p class="q-mut">The design you last left on the Design page, <b>' + esc(mine.name) + '</b>' +
+      (mine.calls ? ', with a program of ' + plural(mine.calls, 'statement') : ', with no program yet') + ' (opened view-only).</p>' +
+      '<button type="button" id="sMine" data-hint="debug:start:design">Check my design</button></section>' : '') +
     '</div></div>';
   var list = function () {
-    var q = ($('sQ').value || '').toLowerCase().split(/\s+/).filter(Boolean), h = '', shown = 0;
+    var q = ($('sQ').value || '').toLowerCase().split(/\s+/).filter(Boolean), h = '';
     Object.keys(groups).forEach(function (g) {
-      var rows = groups[g].filter(function (r) { var s = (r.t + ' ' + r.u).toLowerCase(); return q.every(function (w) { return s.indexOf(w) >= 0; }); });
+      var rows = groups[g].filter(function (r) { var t = (r.t + ' ' + r.u).toLowerCase(); return q.every(function (w) { return t.indexOf(w) >= 0; }); });
       if (!rows.length) return;
-      h += '<h4>' + esc(g) + ' <span class="q-mut">' + rows.length + '</span></h4>' + rows.slice(0, q.length ? 200 : 12).map(function (r) {
-        shown++;
+      var cap = q.length ? 120 : 6;
+      h += '<h4>' + esc(g) + ' <span class="q-mut">' + rows.length + '</span></h4>' + rows.slice(0, cap).map(function (r) {
         return '<button type="button" class="q-src" data-hint="debug:start:program" data-src="' + esc(r.u) + '">' + esc(r.t) + '<small>' + esc(r.u) + '</small></button>';
-      }).join('') + (rows.length > (q.length ? 200 : 12) ? '<p class="q-mut">… type to narrow ' + rows.length + ' programs</p>' : '');
+      }).join('') + (rows.length > cap ? '<p class="q-mut q-small">\u2026 type to narrow ' + rows.length + ' programs</p>' : '');
     });
     $('sList').innerHTML = h || '<p class="q-mut">No program matches.</p>';
     Array.prototype.forEach.call($('sList').querySelectorAll('[data-src]'), function (b) {
       b.onclick = function () { open(b.getAttribute('data-src')); };
     });
   };
+  var wireG3 = function () {
+    Array.prototype.forEach.call(el.querySelectorAll('#sG3 [data-code]'), function (b) {
+      b.onclick = function () { S.g3code = b.getAttribute('data-code'); $('sG3').innerHTML = goal3HTML(); wireG3(); };
+    });
+    Array.prototype.forEach.call(el.querySelectorAll('#sG3 [data-src]'), function (b) {
+      b.onclick = function () { open(b.getAttribute('data-src')); };
+    });
+  };
+  wireG3();
+  wireLessonList(el);
   $('sQ').oninput = list; list();
   if ($('sMine')) $('sMine').onclick = function () { open('design'); };
-  $('sStudio').onclick = function () { open('studio'); };
   $('sFile').onchange = function () { openFiles(this.files); };
 }
+// The start (nothing open) is the whole page: no step bar, no panels, no timeline.  They come when
+// a program opens.
 function showStart(on) {
+  document.body.setAttribute('data-qopen', on ? '0' : '1');
   $('dStart').style.display = on ? '' : 'none';
   $('dFrame').style.visibility = on ? 'hidden' : 'visible';
   if (on) renderStart();
@@ -2034,13 +2627,14 @@ function showStart(on) {
 var opening = null;
 function open(src, opts) {
   opts = opts || {};
-  src = String(src || '').replace(/^\/+/, '');
+  src = String(src || '').replace(/^\/+/, '').replace(/#.*$/, '');
   var frame = $('dFrame');
   var page = src === 'design' || src === 'studio' ? 'studio.html' : src;
   var hit = CFG.catalogue.filter(function (r) { return r.u === page; })[0];
-  S.src = src; S.kind = src === 'design' ? 'design' : src === 'studio' ? 'studio' : 'page'; S.fold = S.kind === 'page';
+  S.src = src; S.kind = src === 'design' ? 'design' : src === 'studio' ? 'studio' : 'page';
   S.title = src === 'design' ? 'your design' : src === 'studio' ? 'the Design page' : (hit ? hit.t : src);
-  return load(function () { frame.removeAttribute('srcdoc'); frame.src = CFG.root + page + (src === 'studio' || src === 'design' ? '#design' : ''); }, function (win) {
+  // view-only (#embed): the program is checked here, never edited
+  return load(function () { frame.removeAttribute('srcdoc'); frame.src = CFG.root + page + '#embed'; }, function (win) {
     if (src === 'design') {
       var mine = autosaved();
       if (!mine) throw new Error('the Design page has saved no design in this browser yet');
@@ -2052,7 +2646,7 @@ function open(src, opts) {
 }
 function openHTML(html, title, after) {
   var frame = $('dFrame');
-  S.src = null; S.kind = 'file'; S.title = title; S.fold = true;
+  S.src = null; S.kind = 'file'; S.title = title;
   return load(function () { frame.removeAttribute('src'); frame.srcdoc = html; }, after || null, {});
 }
 function openFiles(files) {
@@ -2070,13 +2664,13 @@ function openFiles(files) {
     var arch = docs.filter(function (d) { return d.doc && d.doc.geometry && d.doc.schema_version; })[0];
     if (tsir && !arch) throw new Error(tsir.name + ' is a program: choose its .arch.json together with it (both files at once)');
     if (tsir && arch) {
-      say('drawing ' + tsir.name + ' on ' + arch.name + ' (the rule language draws it, as the site would)…');
+      say('drawing ' + tsir.name + ' on ' + arch.name + ' (the rule language draws it, as the site would)\u2026');
       return pyJSON('render_page', [arch.text, tsir.text, 'null']).then(function (r) { return openHTML(r.html, tsir.name + ' on ' + arch.name); });
     }
-    // a saved design (.studio.json), a machine (.arch.json) or an edit list: the Design page opens it
+    // a saved design (.studio.json) or a machine (.arch.json): the Studio opens it, view-only
     var saved = docs[0], frame = $('dFrame');
-    S.src = null; S.kind = 'file'; S.title = saved.name; S.fold = false;
-    return load(function () { frame.removeAttribute('srcdoc'); frame.src = CFG.root + 'studio.html#design'; }, function (win) {
+    S.src = null; S.kind = 'file'; S.title = saved.name;
+    return load(function () { frame.removeAttribute('srcdoc'); frame.src = CFG.root + 'studio.html#embed'; }, function (win) {
       var r = win.EDITOR.importText(saved.text);
       if (!r || r.ok === false) throw new Error(saved.name + ' could not be opened: ' + ((((r || {}).problems || [])[0] || {}).message || 'the Studio refused it'));
     }, {});
@@ -2085,11 +2679,14 @@ function openFiles(files) {
 // load: set the frame going, wait for its Studio, attach, then apply what the link asked for
 function load(start, after, opts) {
   var frame = $('dFrame');
-  S.B = null; S.win = null; S.frames = null; S.n = 0; S.cur = 0; S.F = null; S.events = {};
-  S.rules.result = null; S.rules.stale = false; PY.key = null; PY.digest = null;
+  var keepSet = S.rules.set;
+  S.B = null; S.win = null; S.frames = null; S.n = 0; S.cur = 0; S.F = null; S.events = {}; S.pair = null; S.pairP = null; S.broken = null; S.tl = null;
+  S.rules.result = null; S.rules.stale = false; S.rules.open = {}; PY.key = null; PY.digest = null;
+  S.why.list = null; S.why.cases = null; S.why.rule = null; S.why.closest = {};
   showStart(false);
-  say('opening ' + S.title + '…');
-  $('dSrc').innerHTML = esc(S.title) + (S.src && S.kind === 'page' ? ' <a href="' + esc(CFG.root + S.src) + '" target="_blank" rel="noopener" data-hint="debug:source:page">open the page</a>' : '');
+  say('opening ' + S.title + '\u2026');
+  $('dSrc').innerHTML = esc(S.title) + (S.src && S.kind === 'page' ? ' <a href="' + esc(CFG.root + S.src) + '" target="_blank" rel="noopener" data-hint="debug:source:page">open its page \u2197</a>' : '');
+  renderPane();
   opening = new Promise(function (resolve, reject) {
     var t0 = Date.now(), done = false;
     frame.onload = function () {
@@ -2104,11 +2701,17 @@ function load(start, after, opts) {
           if (!win.EDITOR) throw new Error('this page has no Studio animation to debug');
           if (after) after(win);
           attach(win);
+          // the program's own rule set, where its page names one; else the set chosen before
+          S.rules.set = S.pageSet || (keepSet && keepSet !== 'file' ? keepSet : 'standard');
           var p = S.pending; S.pending = null;
+          if (p && p.rules) S.rules.set = p.rules;
           if (p && p.watch) addWatch(p.watch);
           goto(p && p.step ? Math.max(0, Math.min(S.n - 1, p.step - 1)) : 0);
-          say(S.n ? 'Step 1 to ' + S.n + ': ◀ ▶ or the arrow keys step; Rules checks the program' : 'this program has no steps yet: write one in the Studio\'s Write pane');
+          renderPane();
+          say(S.n ? 'Step 1 to ' + S.n + ': the arrows step; Rules \u2192 Check all checks the program' : 'this program has no steps');
           if (p && p.check) runCheck({}).catch(function () {});
+          // the rule checker starts loading now, so the first Check does not wait for it
+          if (!VIA_SERVICE && PY.state === 'off') setTimeout(function () { if (PY.state === 'off') pyStart().catch(function () { /* said where it is used */ }); }, 1200);
           resolve({ title: S.title, src: S.src, steps: S.n });
         } catch (e) { say(String(e.message || e)); reject(e); }
       })();
@@ -2145,6 +2748,7 @@ var API = {
              rules: { set: S.rules.set, assertions: S.rules.assertions, checked: !!r, stale: S.rules.stale, running: S.rules.running,
                       failing: r ? r.failing : null, error: S.rules.error || null },
              python: PY.state, tab: S.tab, why: S.why.rule ? { rule: S.why.rule } : null, notes: S.notes.length,
+             broken: S.broken ? { fault: S.broken.fault, rule: S.broken.rule, step: S.broken.step } : null, lesson: lessonStatus(),
              error_here: S.B ? errorsHere().map(function (x) { return { rule: x.rule, message: x.message }; }) : [],
              breakpoints: { steps: S.bps.steps, conditions: S.bps.conds.map(function (c) { return c.text; }), on_failure: S.bps.onFail, on_watch: S.bps.onWatch } };
   },
@@ -2213,7 +2817,7 @@ var API = {
   review: function (a) {
     need(); a = arg(a);
     var same = S.rules.result && !S.rules.stale && (a.rules === undefined || String(a.rules) === S.rules.set);
-    showTab('rules');
+    showTab('rules'); S.rview = 'check';
     return (same ? Promise.resolve(S.rules.result) : runCheck({ rules: a.rules })).then(function (r) {
       return { ruleset: r.ruleset || null, failing: r.failing, notes: S.notes.length,
                rules: r.rules.map(function (x) {
@@ -2241,7 +2845,7 @@ var API = {
     if (!a.rule) throw new Error('closest needs a rule: an id from check or review');
     var id = String(a.rule);
     if (id !== S.why.rule) { S.why.rule = id; S.why.cases = null; }
-    showTab('why');
+    showTab('step');
     return loadClosest(id).then(function (r) {
       if (a.go && r.found && r.case.step) { goto(r.case.step - 1); loadWhy().catch(function () { /* shown */ }); }
       else loadWhy().catch(function () { /* shown */ });
@@ -2285,7 +2889,8 @@ window.QCCD_DEBUG = API;
 
 // what every control does, in the words an agent and the hover card read (docs/agent-interface.md)
 window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, {
-  'debug:open': { t: 'Open', d: 'choose the program to debug: one from the website, your design, the Design page, or a file' },
+  'debug:open': { t: 'Programs', d: 'choose the program to check: a Goal 3 program, any program of the website, your design, or a file' },
+  'debug:learn': { t: 'Tutorial', d: 'the lessons: how to write and load rules, and test whether each is right' },
   'debug:source': { t: 'Program', d: 'the program open in the page' },
   'debug:source:page': { t: 'Open the page', d: 'the program\'s own page, in a new tab' },
   'debug:fullpage': { t: 'Open in the Debug page', d: 'this program on the Debug page, in a new tab: its list of every program, files from your computer' },
@@ -2306,16 +2911,16 @@ window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, {
   'debug:crosses': { t: 'Crosses', d: 'show or hide the red crosses where rules fail' },
   'debug:split': { t: 'Divider', d: 'drag to make the panel wider or narrower' },
   'debug:timeline': { t: 'Timeline', d: 'every step: red where rules fail, coloured ticks where watched things change, blue marks for breakpoints, purple diamonds for notes; click to go there' },
-  'debug:tab:state': { t: 'State', d: 'the state after this step: the instruction, what moved, what fails here, what you watch' },
   'debug:tab:watch': { t: 'Watch', d: 'ions, sites, junctions and rails to highlight and follow, and watch expressions' },
-  'debug:tab:rules': { t: 'Rules', d: 'check the program against a rule set and your own assertions' },
-  'debug:tab:why': { t: 'Why', d: 'every rule at this step: how many cases it judges here and whether they hold; a rule\'s cases with the values each compares; it follows the step' },
+  'debug:tab:rules': { t: 'Rules', d: 'check the program: its own rule set and your rules, every verdict, every failure crossed out on the picture' },
+  'debug:tab:step': { t: 'This step', d: 'the step shown: its instruction, the failures here, every rule at work at this step with its cases, what moved, what you watch' },
+  'debug:tab:learn': { t: 'Tutorial', d: 'lessons on Goal 3 programs: write a rule, load rules, and test whether each rule is right on the program and on a copy broken on purpose' },
   'debug:why:rule': { t: 'A rule at this step', d: 'show this rule\'s cases at this step: its variables, the places it names, and the value of every part of the rule' },
   'debug:why:closest': { t: 'Closest case', d: 'of every case this rule judges in the whole program, the one that holds with the least room (the hottest gate under the heat budget)' },
   'debug:why:gostep': { t: 'Go to that step', d: 'show the step it happens at' },
-  'debug:error:why': { t: 'Why?', d: 'every case of this rule at this step, with the values it compares (the Why tab)' },
+  'debug:error:why': { t: 'Why?', d: 'every case of this rule at this step, with the values it compares (This step)' },
   'debug:error:fix': { t: 'How to fix it', d: 'what a failure of this rule usually means, and what to change' },
-  'debug:rules:why': { t: 'Why, at this step', d: 'this rule\'s cases at the step shown, with the values each compares (the Why tab)' },
+  'debug:rules:why': { t: 'Its cases at this step', d: 'this rule\'s cases at the step shown, with the values each compares (This step)' },
   'debug:rules:closest': { t: 'Closest case', d: 'the case of this rule that holds with the least room, in the whole program' },
   'debug:rules:agent': { t: 'Review with my agent', d: 'write a review request into your own agent\'s chat (Codex, Claude Code or Cursor), which works in this panel while you watch; where this page has no chat, how to open it with one' },
   'debug:agent:open': { t: 'Open this page with my agent', d: 'this page from your own computer, with a chat to your agent (your workspace must be running: qccd web)' },
@@ -2340,19 +2945,19 @@ window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, {
   'debug:expr:add': { t: 'Add expression', d: 'evaluate it at every step you visit' },
   'debug:expr:remove': { t: 'Remove expression', d: 'stop evaluating it' },
   'debug:rules:set': { t: 'Rule set', d: 'the website\'s rule set to check: standard (this site\'s machine), one per paper, or none' },
-  'debug:rules:example': { t: 'Example assertion', d: 'insert an example assertion to start from' },
+  'debug:rules:example': { t: 'Insert an example', d: 'insert an example rule into Your rules, to start from' },
   'debug:rules:v:check': { t: 'Check', d: 'judge the program by a rule set and your own assertions' },
-  'debug:rules:v:find': { t: 'Find a rule', d: 'every rule the website knows, searchable, each written out' },
-  'debug:rules:v:learn': { t: 'Learn to write one', d: 'the rule language in eight lines, and worked examples pattern by pattern' },
+  'debug:rules:v:find': { t: 'Library', d: 'every rule the website knows, searchable, each written out, to read, tick and add to Your rules' },
+  'debug:rules:v:learn': { t: 'Examples', d: 'the rule language in eight lines, and worked examples pattern by pattern' },
   'debug:rules:v:words': { t: 'Words', d: 'every word a rule may use, and what it means' },
-  'debug:rules:seeset': { t: 'The set, written out', d: 'every rule of the chosen set, searchable, in Find a rule' },
-  'debug:rules:copy': { t: 'Copy into my assertions', d: 'the rule as an assertion of your own, to change and check' },
+  'debug:rules:seeset': { t: 'The set, written out', d: 'every rule of the chosen set, searchable, in the Library' },
+  'debug:rules:copy': { t: 'Copy into your rules', d: 'the rule as one of Your rules, to change and check' },
   'debug:rules:only': { t: 'This rule alone', d: 'check the program by this one rule' },
   'debug:rules:search': { t: 'Search the rules', d: 'by what a rule is about, or by its id' },
-  'debug:rules:insert': { t: 'Insert', d: 'put this example into your assertions' },
-  'debug:rules:insertcheck': { t: 'Insert and check', d: 'put this example into your assertions and check the program by it' },
-  'debug:rules:assertions': { t: 'Your assertions', d: 'your own rules in the rule language: a formula per paragraph, optionally led by assert "title":' },
-  'debug:rules:check': { t: 'Check', d: 'judge the program by the rule set and your assertions, and cross out every failure' },
+  'debug:rules:insert': { t: 'Insert', d: 'put this example into Your rules' },
+  'debug:rules:insertcheck': { t: 'Insert and check it alone', d: 'put this example into Your rules and check the program by your rules alone' },
+  'debug:rules:assertions': { t: 'Your rules', d: 'your own rules in the rule language: one a paragraph, each assert ID "title": then the formula and ;' },
+  'debug:rules:check': { t: 'Check all', d: 'judge the program by the rule set and Your rules, and cross out every failure' },
   'debug:rules:show': { t: 'Show on the picture', d: 'cross this rule\'s failures out on the picture' },
   'debug:breaks:onfail': { t: 'Stop at failures', d: 'Continue stops where a shown rule starts failing' },
   'debug:breaks:onwatch': { t: 'Stop at changes', d: 'Continue stops where something you watch changes' },
@@ -2371,17 +2976,37 @@ window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, {
   'debug:report:link': { t: 'Copy the link', d: 'copy the link that reopens the page exactly here' },
   'debug:report:json': { t: 'Download as data', d: 'the report and every verdict as a JSON file' },
   'debug:start:design': { t: 'Debug my design', d: 'open the design you last left on the Design page' },
-  'debug:start:studio': { t: 'Open the Design page', d: 'design a machine and write its program in the frame, then check it' },
   'debug:start:file': { t: 'Open a file', d: 'a Studio page, a saved design, or a machine and its program together (the person\'s to choose)' },
   'debug:start:search': { t: 'Search programs', d: 'find a program of the website by its title or path' },
-  'debug:start:program': { t: 'A program', d: 'open this program in the page' }
+  'debug:start:program': { t: 'A program', d: 'open this program in the page, view-only, with the rule set it was judged by' },
+  'debug:start:code': { t: 'A Goal 3 code', d: 'show the Goal 3 programs of this code, architecture by architecture' },
+  'debug:step:check': { t: 'Check all', d: 'check the program by its rule set and your rules (as Check all in Rules)' },
+  'debug:rules:checkmine': { t: 'Check your rules alone', d: 'judge the program by Your rules only, each with its own verdict' },
+  'debug:rules:load': { t: 'Load rules', d: 'read rules from a .rules or .txt file on your computer: a rule set (it says ruleset "...") becomes the set to check, anything else goes into Your rules' },
+  'debug:rules:save': { t: 'Save your rules', d: 'download Your rules as a .rules file' },
+  'debug:rules:clear': { t: 'Clear your rules', d: 'empty Your rules' },
+  'debug:rules:verdicts': { t: 'Show verdicts', d: 'show only the rules that fail, hold or do not apply, or all of them' },
+  'debug:rules:filter': { t: 'Filter verdicts', d: 'show only the rules whose id, title or formula has these words' },
+  'debug:rules:first': { t: 'First failure', d: 'go to the first step where this rule fails and point at the place' },
+  'debug:rules:pick': { t: 'Tick a rule', d: 'tick this rule to add it to Your rules with the others ticked' },
+  'debug:rules:addpicked': { t: 'Add the ticked rules', d: 'add every ticked rule to Your rules, ready to check together' },
+  'debug:rules:unpick': { t: 'Untick all', d: 'untick every ticked rule' },
+  'debug:learn:start': { t: 'A lesson', d: 'start this lesson: it opens its Goal 3 program and walks through writing, loading and testing rules' },
+  'debug:learn:all': { t: 'Leave the lesson', d: 'leave the lesson; every lesson is in the Tutorial tab' },
+  'debug:learn:min': { t: 'Fold the step', d: 'fold the step of the lesson away to a line, or show it again' },
+  'debug:learn:do': { t: 'Do it for me', d: 'do what this step of the lesson asks: open the program or its broken copy, write the rule, check, go to the failure' },
+  'debug:learn:point': { t: 'Show me where', d: 'flash the part of the page this step is about' },
+  'debug:learn:back': { t: 'Back', d: 'the previous step of the lesson' },
+  'debug:learn:next': { t: 'Next', d: 'the next step of the lesson (it moves on by itself once the step is done)' },
+  'debug:learn:page': { t: 'Open the tutorial', d: 'the tutorial on the Debug page, in a new tab' }
 });
 
 // ------------------------------------------------------------------ wiring
 
 function syncToggles() {
   [['dIsolate', S.isolate], ['dTrails', S.trails], ['dCrosses', S.crosses]].forEach(function (p) {
-    var b = $(p[0]); b.className = 'q-tgl' + (p[1] ? ' q-on' : ''); b.setAttribute('aria-pressed', String(!!p[1]));
+    var b = $(p[0]); if (!b) return;
+    b.className = 'q-tgl' + (p[1] ? ' q-on' : ''); b.setAttribute('aria-pressed', String(!!p[1]));
   });
 }
 // the toolbar, the tabs and the timeline: the same on both hosts
@@ -2393,12 +3018,6 @@ function wireTools() {
   $('dStep').onchange = function () { goto((+this.value || 1) - 1); };
   $('dPrevFail').onclick = function () { nextFailure(true); };
   $('dNextFail').onclick = function () { nextFailure(false); };
-  $('dPrevEv').onclick = function () { nextEvent(true); };
-  $('dNextEv').onclick = function () { nextEvent(false); };
-  $('dCont').onclick = function () { continueRun(false); };
-  $('dContBack').onclick = function () { continueRun(true); };
-  $('dIsolate').onclick = function () { S.isolate = !S.isolate; syncToggles(); paint(); };
-  $('dTrails').onclick = function () { S.trails = !S.trails; syncToggles(); paint(); };
   $('dCrosses').onclick = function () { S.crosses = !S.crosses; syncToggles(); paint(); };
   Array.prototype.forEach.call(document.querySelectorAll('#dTabs [role=tab]'), function (b) {
     b.onclick = function () { showTab(b.getAttribute('data-tab')); };
@@ -2428,6 +3047,9 @@ function onKey(e) {
 }
 function wirePage() {
   $('dOpen').onclick = function () { showStart(true); };
+  if ($('dLearn')) $('dLearn').onclick = function () {
+    if (S.B) showTab('learn'); else { showStart(true); var t = document.querySelector('.q-tutcard'); if (t && t.scrollIntoView) t.scrollIntoView({ block: 'start' }); }
+  };
   document.addEventListener('keydown', onKey);
   // the divider: the panel's width, remembered
   var split = $('dSplit'), side = $('dbgSide');
@@ -2535,13 +3157,19 @@ function boot() {
   var q = new URLSearchParams(location.search);
   if (q.get('rules')) S.rules.set = q.get('rules');
   if (q.get('assert')) S.rules.assertions = q.get('assert');
-  if (q.get('tab')) S.tab = q.get('tab');
+  if (q.get('tab')) S.tab = tabName(q.get('tab'));
   showTab(S.tab);
-  drawTimeline();
-  var src = q.get('src');
+  var src = q.get('src'), ls = /^(\w+)(?:\.(\d+))?$/.exec(q.get('lesson') || '');
+  if (ls && lessonById(ls[1]) && !src) {
+    showStart(true);
+    startLesson(ls[1], ls[2] ? +ls[2] - 1 : 0).catch(function (e) { say(String(e.message || e)); });
+    return;
+  }
   if (src) {
-    S.pending = { step: +q.get('step') || null, watch: (q.get('watch') || '').split(',').filter(Boolean), check: q.get('check') === '1' };
-    open(src).catch(function () { showStart(true); });
+    S.pending = { step: +q.get('step') || null, watch: (q.get('watch') || '').split(',').filter(Boolean), check: q.get('check') === '1',
+                  rules: q.get('rules') || null };
+    if (ls && lessonById(ls[1])) S.lesson = { id: ls[1], at: Math.max(0, (+ls[2] || 1) - 1), met: false };
+    open(src).then(function () { if (S.lesson) showTab('learn'); }, function () { showStart(true); });
   } else showStart(true);
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

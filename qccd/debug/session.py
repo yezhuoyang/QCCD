@@ -1097,6 +1097,16 @@ class Session:
             elif isinstance(v, CircuitOp):
                 c = self.exe.circuit[v.id] if self.exe.circuit and 0 <= v.id < len(self.exe.circuit) else None
                 add("circuit", v.id, text=str(getattr(c, "text", "") or ""))
+            elif isinstance(v, StepEntity):
+                # a rule about a whole step (W2's parity, W10's one gate) names no place of its own:
+                # the places and ions of the step's operations are where it is drawn
+                for o in self.exe.ops_of(step=v.id)[:12]:
+                    if o.site is not None:
+                        add(self.kind_of(o.site.id), o.site.id)
+                    if o.path:
+                        add(self.kind_of(o.path[-1].id), o.path[-1].id)
+                    for i in o.ions:
+                        ion(i, o.start)
             elif isinstance(v, (list, tuple, set, frozenset)):
                 for x in list(v)[:12]:
                     if isinstance(x, Site):

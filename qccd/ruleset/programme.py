@@ -294,6 +294,7 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
                 o = mk("move", [i], None, motion=motion_signature(v, i),
                        split="split" in entails, merge="merge" in entails,
                        swap_paid=paid, at_chain_end=src_occ <= 2,
+                       from_inside=i in moved["from_inside"],
                        exchange=bool(c2 is not None and c2.exchange) or bool(v.wise_swap))
                 if ms[-1].dst in bends:
                     o.facts["malformed"] = True

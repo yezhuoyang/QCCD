@@ -111,7 +111,7 @@ if (INPAGE) {
     expect(/R7 broken at step 7/.test(out.banner) && !(await ev("document.getElementById('dErr').hidden")), 'stepping onto the failure stops on it, as on an exception');
     const ins = await ev("QCCD_DEBUG.inspect({rule: 'R7', step: 7})");
     expect(ins && ins.failing === 1 && ins.shown.length === 2, 'inspect gives both cases of R7 at step 7');
-    expect(await until("document.querySelectorAll('#pWhy .q-case').length === 2", 10000), 'the Why tab shows the person the same two cases');
+    expect(await until("document.querySelectorAll('#pStep .q-case').length === 2", 10000), 'This step shows the person the same two cases');
     out.gauges = await ev("document.querySelectorAll('#qdbg .qdbg-gauge').length");
     expect(out.gauges >= 1, 'a gauge of heat against its budget is drawn on the picture');
     const nt = await ev("QCCD_DEBUG.note({step: 7, rule: 'R7', text: 'q0 enters the MS gate hot: cool it first', by: 'Test agent'})");
@@ -125,13 +125,13 @@ if (INPAGE) {
     expect(why.rules.some((r) => r.id === 'R7' && r.here === 'nothing to judge'), 'every rule at step 6: R7 judges nothing there');
     await shot('debug_review.png');
     // on the website itself there is no chat: the button says how to open this page with one's agent
-    await ev("document.querySelector('#dTabs [data-tab=rules]').click(), document.getElementById('rAgent').click(), true");
+    await ev("document.querySelector('#dTabs [data-tab=report]').click(), document.getElementById('rAgent').click(), true");
     const help = await ev("(document.querySelector('.q-agenthelp a') || {}).href || ''");
     out.agent_link = help;
     expect(help.indexOf('http://127.0.0.1:47100/web/' + page) === 0,
            'without a chat, Review with my agent links this page through the person\'s workspace');
     await ev('QCCD_DEBUG.goto({step: 7})');
-    await ev("document.querySelector('[data-rule=R7].q-rbtn').click(), document.getElementById('eFix').click(), true");
+    await ev("document.querySelector('#dTabs [data-tab=rules]').click(), document.querySelector('[data-rule=R7].q-rbtn').click(), document.getElementById('eFix').click(), true");
     await sleep(200);
     expect(await ev("!!document.querySelector('#dErr .q-guide')"), 'How to fix it shows the guide\'s row in the error');
     await shot('debug_rules_agent.png');
@@ -151,11 +151,21 @@ if (INPAGE) {
 try {
   await send('Page.navigate', { url: BASE ? new URL('debug/', BASE).href : `http://127.0.0.1:${server.address().port}/debug/` });
   for (let i = 0; i < 100 && !(await ev('!!window.QCCD_DEBUG').catch(() => false)); i++) await new Promise((r) => setTimeout(r, 100));
+  // nothing open: the start is the page -- no step bar, no panel, no timeline (the user, 2026-12-01)
+  expect(await ev("document.body.getAttribute('data-qopen') === '0' && getComputedStyle(document.getElementById('dbgSide')).display === 'none' && getComputedStyle(document.getElementById('dTools')).display === 'none'"),
+         'before a program is open there is no panel and no step bar');
+  expect(await ev("document.querySelectorAll('#dStart [data-lesson]').length") >= 9, 'the start offers the tutorial\'s lessons');
+  await shot('debug_start.png');
   const offered = await ev(`QCCD_DEBUG.sources({limit: 100000}).programs.map(function (p) { return p.src; })`);
   expect(offered.indexOf(page) >= 0, `the Open list offers ${page}`);
   const opened = await ev(`QCCD_DEBUG.open({src: ${JSON.stringify(page)}})`);
   out.steps = opened.steps;
   expect(opened.steps > 2, 'the program opened with its steps');
+  expect(await ev("document.body.getAttribute('data-qopen') === '1' && getComputedStyle(document.getElementById('dbgSide')).display !== 'none'"), 'the panel came with the program');
+  expect(await ev("QCCD_DEBUG.status().tab") === 'rules', 'the panel opens on Rules');
+  // view-only: the Studio's own #embed mode, nothing of the Design page's tools
+  expect(await ev("(function () { var w = document.getElementById('dFrame').contentWindow; return w.document.body.getAttribute('data-embed') === '1' && w.EDITOR.viewOnly(); })()"),
+         'the program is shown view-only, in the Studio\'s own embed mode');
   const s3 = await ev('QCCD_DEBUG.goto({step: 3})');
   const back = await ev('QCCD_DEBUG.step({delta: -1})');
   out.stepped = [s3.step, back.step];
@@ -182,7 +192,7 @@ try {
   // a review on the Debug page: the same verbs, the same panels, the gauges on the framed picture
   const ins = await ev("QCCD_DEBUG.inspect({rule: 'R7', step: 7})");
   expect(ins && ins.failing === 1, 'inspect gives R7\'s failing case at step 7');
-  expect(await until("document.querySelectorAll('#pWhy .q-case').length === 2", 10000), 'the Why tab shows both cases');
+  expect(await until("document.querySelectorAll('#pStep .q-case').length === 2", 10000), 'This step shows both cases');
   out.banner = await ev("(document.getElementById('dErr') || {}).textContent || ''");
   expect(/R7 broken at step 7/.test(out.banner), 'the error is said over the stage');
   out.gauges = await ev("document.getElementById('dFrame').contentDocument.querySelectorAll('#qdbg .qdbg-gauge').length");

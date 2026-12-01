@@ -5,7 +5,7 @@
 // (debug/qccd-py.zip), once, then answers calls to `qccd.debug.web`: every function there
 // takes and returns JSON text, so nothing but strings crosses into the page.
 //
-//   page -> worker   {id, fn, args}             fn: open_session | call | rulesets | render_page
+//   page -> worker   {id, fn, args}             fn: open_session | call | rulesets | render_page | broken_page
 //   worker -> page   {id, ok: true, out}        out: the function's JSON text
 //                    {id, ok: false, error}     the runtime itself failed (a refusal is in `out`)
 //                    {progress: "..."}          what the first load is doing

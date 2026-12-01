@@ -1,52 +1,106 @@
-# Debugging a program step by step
+# Checking a program against its rules
 
-The website's **Debug page** (`/debug/`, in the site bar after Design) opens any program the
-site shows and lets you take it apart: step forward and back, watch ions and places, stop at
-breakpoints, and check it against the website's rules or your own assertions.  Every failure
-is crossed out in red on the picture, at the site, junction, rail or ion it is about, for as
-long as it lasts.  Agents get the same thing twice: on the page (`qccd_page_act` action
+The website's **Debug page** (`/debug/`, in the site bar after Design) is for one thing first:
+**checking a compiled program against its rules**.  Open a program, and the rule set it was
+judged by on the website is already chosen; **Check all** gives every rule a verdict and crosses
+out every failure in red on the machine, at the site, junction, rail or ion it is about, at the
+step it happens.  Rules of your own sit beside the set: written in a highlighting editor, taken
+from the Library, or loaded from a file.  Stepping, watching ions, breakpoints and a report are
+there too, as tools.  Agents get the same thing twice: on the page (`qccd_page_act` action
 `debug`) and headless (`qccd_debug`).
+
+The program is shown **view-only**, in the Studio's own embed mode (`#embed`): the machine, the
+Program column and the transport, none of the Design page's tools.  Nothing on the machine can be
+edited here.  Until a program is open the page is its start: no step bar, no panel, no timeline.
 
 ## Opening a program
 
-Open's list holds every Studio page the site build wrote and every point page of Goal 3
-(`board/goal3/p/<code>/<point>.html`, read from `goals/goal3/pages.json`: those pages are
-written and deployed by `goals/goal3/pages.py`, outside the site build).
-
+* **A Goal 3 program**: the start lists every Goal 3 point (`board/goal3/p/<code>/<point>.html`,
+  from `goals/goal3/pages.json`; those pages are written and deployed by `goals/goal3/pages.py`,
+  outside the site build) by code and architecture, each opened with its family's rule set.
+* **Any program of the website**: every Studio page the site build wrote, searchable.
 * **On the program you are looking at**: every Studio page (a leaderboard entry, a Reproduce
   run, a compiled example, the Design page with your own unsaved design) has a **Debug** button
   beside its Play/Step controls, and the site bar's **Debug** link does the same there.  The
-  debugger opens as a panel beside the program, at the step you are on: no other page, no
-  reload.  The element rail folds while it is open; **×** (or Debug again) closes it and puts
-  everything back.  A link with `#debug&step=12&watch=q3&check=1` opens a page that way.
-* **On the Debug page** (`/debug/`), press **Open**: a program from the website (every Studio page the site
-  build wrote, searchable), your design (the one the Design page last saved in this browser),
-  the Design page itself (design and write a program in the frame, then check it there), or a
-  file: a Studio page saved from the site, a saved design (`.studio.json`, `.arch.json`), or a
-  device and its program together (choose the `.arch.json` and the `.tsir.json` at once; the
-  page draws them as the site would).
+  debugger opens as a panel beside the program, at the step you are on.  A link with
+  `#debug&step=12&watch=q3&check=1` opens a page that way.
+* **Your design** (the one the Design page last saved in this browser, view-only) or **a file**:
+  a Studio page saved from the site, or a machine and its program together (choose the
+  `.arch.json` and the `.tsir.json` at once; the page draws them as the site would).
 * **A link**: `debug/?src=board/surface3_mem/02_ring16.html&step=40&watch=q3,J1&rules=standard&assert=...&check=1`
-  opens exactly that. The Report tab writes this link for you.
+  opens exactly that; `debug/?lesson=T5` opens a lesson of the tutorial.  The Report tab writes
+  the link for you.
 
-The program runs in its own Studio page, unchanged, inside the frame: whatever the Studio's
-status line says ("Step 7 / 311") is the step the debugger is on.  **Steps count from 1**,
-everywhere: the page, the agent's verbs, `python -m qccd.debug` and `qccd_debug`.
+Whatever the Studio's status line says ("Step 7 / 311") is the step the debugger is on.
+**Steps count from 1**, everywhere: the page, the agent's verbs, `python -m qccd.debug` and
+`qccd_debug`.
 
-## What you can do
+## The panel
 
-| | |
+**Rules** is the first tab, and the panel opens on it:
+
+1. **The rule set**: the one the program's page was judged by (`D.ruleset` on a leaderboard or
+   Goal 3 page; `standard` elsewhere), any other the website ships, a rule set loaded from a file,
+   or none.  **Check all** judges the program by the set and your rules together.
+2. **Your rules**: an editor that colours rules as the checker reads them (keywords, words with
+   their meaning on hover, names, numbers; a word the language lacks is underlined in red as you
+   type).  **Load…** reads a `.rules` or `.txt` file (a rule set file, one that says
+   `ruleset "..."`, becomes the set to check; anything else goes into Your rules), **Save**
+   downloads them as `my.rules`, **Insert an example** adds one of the cookbook's.  **Check your
+   rules alone** judges them without the set.
+3. **The verdicts**: every rule one row, failing first, each with its own verdict (✓ holds,
+   ✗ fails ×n, does not apply); chips show only the failing, holding or not applying ones, and a
+   box filters by words.  A row opens to the rule's meaning, its formula, what a failure usually
+   means and the fix, **First failure: step k**, **Its cases at this step**, **Closest case** and
+   **Copy into your rules**, then every located failure.
+
+Beside **Check**, the Rules tab has the **Library** (every rule the website knows, grouped as the
+Rules page groups them, searched by what it is about -- "same direction", "odd even", "swap" -- or
+by id; tick several and **Add to your rules**), **Examples** (the language in eight lines and a
+cookbook of worked rules, pattern by pattern) and **Words** (every word of the language).
+
+| tab | |
 |---|---|
-| step | ⏮ ◀ Step [n] ▶ ⏭, the arrow keys, Home/End, or a click on the timeline |
-| state | the State tab: the instruction, what moved, places over capacity, the hottest ions' n̄, what fails here, what you watch |
-| watch | the Watch tab: ions, sites, junctions, rails by id, from the Studio's selection, or picked on the picture; each gets a colour, ions a trail; **Isolate** fades every other ion; ◆◀ ▶◆ jump to the steps where anything watched changes |
-| expressions | the Watch tab: terms of the rule language evaluated at every step you visit, with `t` the instant after it: `occupancy("C0", t)`, `position("q3", t)` |
-| rules | the Rules tab, in four views. **Check**: a rule set the website ships (standard, one per paper) and/or your own assertions, typed in an editor that colours them as the checker reads them (keywords, words with their meaning on hover, names, numbers; a call to a word the language lacks is marked); **Check** judges the program and crosses out every failure; ✗◀ ▶✗ jump between failures; an open rule shows what its failure usually means and the fix, **Why, at this step**, **Closest case** and **Copy into my assertions**. **Find a rule**: every rule the website knows (the catalogue, grouped as the Rules page groups it), searched by what it is about ("same direction", "junction", "heat") or by id; each opens to its words and formula, the sets that use it, **Copy into my assertions** and **Check the program by this rule alone**. **Learn to write one**: the language in eight lines and a cookbook of worked examples, pattern by pattern, each with **Insert** and **Insert and check**. **Words**: every word of the language, searchable, inserted at the cursor |
-| why | the Why tab: every rule at the step shown (how many cases it judges here, how many fail), and one rule's cases there, each with its variables, the places it names and the value of every part of the rule; it follows the step |
-| notes | what an agent reviewing the program pinned to a step: in State at that step, beside the rule, as purple diamonds on the timeline and in the report; × removes one |
-| breakpoints | the Breakpoints tab: steps, conditions in the rule language over `t` (`occupancy("J0", t) > 0`), a rule starting to fail, something watched changing; **Continue ▶▶** runs to the next, ◀◀ to the previous |
-| report | the Report tab: what the page shows as Markdown (program, rules, failures with places, this step, the watch list) and the link that reopens it exactly here |
+| This step | the instruction, the failures here, **every rule at this step** (how many cases it judges here and whether they hold; one rule's cases with the values each compares), what moved, what you watch, the hottest ions' n̄ |
+| Tutorial | the lessons (below) |
+| Watch | ions, sites, junctions, rails by id, from the Studio's selection, or picked on the picture; each gets a colour, ions a trail; **Isolate** fades every other ion; **◀ change / change ▶** jump to the steps where anything watched changes; expressions of the rule language evaluated at every step (`occupancy("C0", t)`) |
+| Breakpoints | steps, conditions in the rule language over `t` (`occupancy("J0", t) > 0`), a rule starting to fail, something watched changing; **Continue ▶▶** (F8) runs to the next, **◀◀ back** (Shift+F8) to the previous |
+| Report | what the page shows as Markdown and the link that reopens it exactly here; **Review with my agent** and **Run agent review** |
 
-### Assertions
+The step bar carries ⏮ ◀ Step [n] ▶ ⏭ (the arrow keys, Home/End, or a click on the timeline),
+**◀ failure / failure ▶** with how many steps start a failure (Shift+arrows), and **Crosses**.
+Notes an agent pins to a step show in This step, beside the rule, as purple diamonds on the
+timeline and in the report.
+
+## The tutorial
+
+Nine lessons (`qccd/site/debugpage.py` `LESSONS`), each on a real Goal 3 program of one
+architecture: find your way around; your first rule and how to test a rule; broadcasting (Grid);
+broadcasting on C2LR (why R22 leaves exchanges out, one waveform per axis, laser chain positions); WISE's odd-even
+swaps; WISE's one angle a layer; Cyclone's in-chain swap; conveyor and Helios loops; loading a
+rule file and checking many rules at once.  A rule is tested twice -- on the program as compiled
+(a right rule holds) and on a **copy broken on purpose** in the one way the rule is there to
+catch (a right rule fails, at the step that was broken) -- and every lesson shows a bad rule
+next to the good one: one that fails on a good program (it says more than the machine promises),
+one that holds on a broken program (it looks at the wrong steps, or ranges over a set that is
+empty there).
+
+The broken copies are made in the page's Python by `qccd/debug/faults.py`, from whatever program
+is open: two adjacent steps a broadcast machine cannot run together are run as one (an even-pair
+and an odd-pair WISE swap step: W2; two transport steps of different motions: R22; two pulse steps
+at different chain positions: R34), one pulse of a WISE rotation layer is given the next layer's
+angle (W10), or a Cyclone rotation's in-chain swaps are dropped (Y7).  The search keeps the first place where the change
+breaks the rule (judged by the grader's evaluator) and the copy still replays; the page draws it
+with the Studio's own renderer and opens it as "Broken copy · ...".
+
+A lesson's step stays in view above the tabs (the coach): what to do and why, the rule it is
+about (tagged good, bad, or a rule to test), **Do it for me**, **Show me where**, and it moves on
+by itself once the step is done, whoever did it.  Counts a lesson quotes (`{n:ID}`, `{at:ID}`) are
+filled in from the check, so a lesson reads right on whichever program the site carries.
+`tests/test_debug_tutorial.py` plays every lesson against Goal 3 programs compiled as the sweep
+compiles them.
+
+### Your rules
 
 The rule language of the website's Rules page (docs/rule-language.md; grammar in
 `qccd/ruleset/syntax.py`, words in `qccd/ruleset/vocabulary.py`).  One formula per paragraph,

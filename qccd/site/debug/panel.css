@@ -171,3 +171,84 @@
 #dbgSide .q-wm{font-size:12.5px;color:var(--ink2);padding-left:4px}
 #dbgSide table.q-gram pre{background:none;border:0;padding:0;max-height:none}
 #dbgSide .q-chk span{flex:1 1 auto}
+
+/* 2026-12-01: the panel is for checking rules.  Rules is the first and largest tab; the tools after
+   it are smaller.  The Rules tab is two numbered cards (the rule set, your rules) over the verdicts. */
+#dTabs{align-items:flex-end}
+#dTabs [role=tab].q-tmain{font-size:14px;font-weight:600}
+#dTabs [role=tab].q-tsub{font-size:12px!important;padding:6px 5px!important;color:var(--ink3)}
+#dTabs .q-grow{flex:1 1 auto}
+#dbgSide .q-small{font-size:12px}
+#dbgSide .q-card{border:1px solid var(--line);border-radius:9px;background:var(--card,#fbfaf7);padding:8px 10px 6px;margin:6px 0 10px}
+#dbgSide .q-cardh{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--head);margin:0 0 6px}
+#dbgSide .q-num{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;
+ background:var(--accent);color:#fff;font-size:11px;font-weight:700;flex:0 0 auto}
+#dbg select.q-wide{width:100%;box-sizing:border-box;margin:2px 0 4px}
+#dbg button.q-big{font-size:14px;padding:7px 16px;font-weight:600}
+#dbgSide .q-errline{background:#fff6f5;border:1px solid #f0c9c6;border-radius:6px;padding:5px 8px}
+#dbgSide .q-res{margin-top:4px}
+#dbgSide .q-sumh{font-size:13px;margin:2px 0 6px}
+#dbgSide .q-chips{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin:0 0 6px}
+#dbg button.q-chip{border-radius:14px;padding:2px 10px;font-size:12px}
+#dbg button.q-chip.q-c-fails{color:#b4231e;border-color:#efc4c1}
+#dbg button.q-chip.q-c-holds{color:#127a4a;border-color:#bfe3cf}
+#dbg button.q-chip.q-on{background:var(--soft);border-color:#9cb9e4;color:#173f7e;font-weight:600}
+#dbg button.q-chip.q-c-fails.q-on{background:#fde3e1;border-color:#e6a8a4;color:#8f1c18}
+#dbg button.q-chip.q-c-holds.q-on{background:#e4f5ec;border-color:#9fd3b6;color:#0d5c37}
+#dbgSide input.q-fq{flex:1 1 90px;min-width:70px;font-size:12px;padding:2px 7px}
+#dbgSide ul.q-rl li.q-open{background:#fcfcfa}
+#dbgSide .q-callout{background:#f3f6fb;border:1px solid #d5e1f2;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:12.5px;color:var(--ink2)}
+#dbgSide .q-ok-callout{background:#eefaf3;border-color:#bfe3cf}
+#dbgSide .q-pickbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#eef4fc;border:1px solid #bcd4f2;border-radius:8px;
+ padding:5px 8px;margin:4px 0 8px;font-size:12.5px;position:sticky;top:0;z-index:2}
+#dbgSide ul.q-lib li input[type=checkbox]{margin:0 2px 0 0}
+/* the step bar's failure navigation */
+#dbgBar .q-fnav{display:inline-flex;align-items:center;gap:4px}
+#dbgBar .q-fcount{font-size:12px;min-width:2.2em;text-align:center;color:var(--ink3);font-variant-numeric:tabular-nums}
+#dbgBar .q-fcount.q-bad{color:#b4231e;font-weight:700}
+#dbgBar .q-fcount.q-ok{color:#127a4a}
+
+/* the tutorial */
+#dbg .q-fam{display:inline-block;font-size:11px;font-weight:700;color:var(--fam);border:1px solid color-mix(in srgb,var(--fam) 40%,#fff);
+ background:color-mix(in srgb,var(--fam) 8%,#fff);border-radius:4px;padding:0 6px;white-space:nowrap}
+#dbg ol.q-lessons{list-style:none;margin:6px 0;padding:0;counter-reset:ls}
+#dbg ol.q-lessons li{counter-increment:ls;margin:0 0 5px}
+#dbg button.q-lesson{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;white-space:normal;padding:7px 9px 7px 34px;
+ position:relative;border-radius:8px;background:#fff}
+#dbg button.q-lesson::before{content:counter(ls);position:absolute;left:9px;top:8px;width:18px;height:18px;border-radius:50%;background:#e8edf5;
+ color:#173f7e;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
+#dbg li.q-done button.q-lesson::before{background:#d9f2e4;color:#127a4a}
+#dbg button.q-lesson:hover{border-color:#9cb9e4;background:#f7faff}
+#dbg .q-lt{font-size:13px}
+#dbg .q-lm{font-size:12px;display:flex;gap:6px;align-items:baseline}
+#dbg ol.q-compact .q-lm .q-mut{display:none}
+#dbgSide .q-lhead{display:flex;align-items:center;gap:6px}
+#dbgSide h3.q-ltitle{margin:8px 0 4px;font-size:15.5px}
+#dbgSide .q-dots{display:flex;gap:4px;align-items:center;margin:0 0 8px}
+#dbgSide .q-dots i{width:8px;height:8px;border-radius:50%;background:#e2e0d8;display:inline-block}
+#dbgSide .q-dots i.q-d-done{background:#7cc59f}
+#dbgSide .q-dots i.q-d-now{background:var(--accent);box-shadow:0 0 0 2px #cfe0f6}
+#dbgSide .q-dots span{margin-left:6px}
+#dbgSide .q-lstep{background:#fff;border:1px solid var(--line);border-radius:9px;padding:9px 12px;margin:0 0 8px;font-size:13.5px;line-height:1.55}
+#dbgSide .q-lstep p{margin:4px 0}
+#dbgSide pre.q-lrule{margin:8px 0 4px}
+#dbgSide .q-tg{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;border-radius:4px;padding:1px 7px;margin:0 0 4px}
+#dbgSide .q-tg-good{background:#e4f5ec;color:#0d5c37}
+#dbgSide .q-tg-bad{background:#fde3e1;color:#8f1c18}
+#dbgSide .q-tg-badp{background:#fff0dc;color:#8a4b06}
+#dbgSide .q-tg-test{background:#eef2f8;color:#173f7e}
+#dbgSide .q-lstate{font-size:12.5px;margin:4px 0}
+#dbgSide .q-lnav{border-top:1px solid #f0efea;padding-top:8px;margin-top:10px}
+#dbgSide .q-go{display:inline-block;padding:6px 12px;border-radius:6px;background:var(--accent);color:#fff;font-weight:600;text-decoration:none}
+/* "show me where": a control the lesson is about, flashed */
+@keyframes qpoint{0%{box-shadow:0 0 0 0 rgba(31,91,181,.55)}70%{box-shadow:0 0 0 9px rgba(31,91,181,0)}100%{box-shadow:0 0 0 0 rgba(31,91,181,0)}}
+#dbg .q-point,#dbgStage.q-point{outline:2px solid var(--accent);outline-offset:2px;animation:qpoint 1.1s ease-out 2;border-radius:6px}
+/* the coach: the lesson's step above the tabs */
+#dCoach{flex:0 0 auto;max-height:52%;overflow:auto;background:linear-gradient(180deg,#f2f6fd,#fbfcfe);border-bottom:2px solid #bcd4f2;padding:7px 12px 4px}
+#dCoach[hidden]{display:none}
+#dCoach .q-chead{display:flex;align-items:center;gap:6px}
+#dCoach .q-ctitle{font-size:13px;color:var(--head)}
+#dCoach .q-dots{margin:5px 0 6px}
+#dCoach .q-lstep{margin:0 0 4px;padding:7px 10px;font-size:13px}
+#dCoach .q-lnav{margin:4px 0 2px;padding-top:0;border-top:0}
+#dCoach .q-lstate{font-size:12px}

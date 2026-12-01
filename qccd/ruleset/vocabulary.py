@@ -785,6 +785,15 @@ def _swap_paid(ctx: Ctx, o):
     return bool(_op(o, "swap_paid").facts.get("swap_paid"))
 
 
+@term("from_inside(o)", "true or false", "Whether transport operation o carries its ion out of its "
+      "chain from inside it: other ions stood between it and the end facing the rail it leaves by, "
+      "and no in-chain swap brought it to that end first.  Read from the order inside every chain, "
+      "tracked step by step (an ion arriving at a chain joins it at the end it came in by).",
+      "execution", kinds=("programme",))
+def _from_inside(ctx: Ctx, o):
+    return bool(_op(o, "from_inside").facts.get("from_inside"))
+
+
 @term("at_chain_end(o)", "true or false", "Whether split o takes the ion at the end of its chain "
       "that faces the rail it leaves by.", "execution",
       programme="A programme does not record the order inside a chain, so only a chain of at "

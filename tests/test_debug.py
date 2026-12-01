@@ -465,7 +465,7 @@ def test_the_workspace_studio_debugs_and_hands_a_review_to_the_agent(tmp_path, m
             {"wait": "!!document.getElementById('dbg') && QCCD_DEBUG_INPAGE.active", "timeout": 20000},
             {"eval": "QCCD_DEBUG.check({rules: 'standard'}).then(function (r) { return JSON.stringify({n: r.rules.length,"
                      " failing: r.failing, py: QCCD_DEBUG.status().python}); })"},
-            {"eval": "document.querySelector('#dTabs [data-tab=rules]').click(), document.getElementById('rAgent').click(),"
+            {"eval": "document.querySelector('#dTabs [data-tab=report]').click(), document.getElementById('rAgent').click(),"
                      " JSON.stringify({chat: document.getElementById('qcl-text').value,"
                      " help: !!document.querySelector('.q-agenthelp')})"},
             # the chat and the panel share the right edge: the chat stands left of the panel while it is open
@@ -549,7 +549,7 @@ def test_a_website_page_opened_with_my_agent_is_reviewed_in_its_panel(tmp_path, 
             {"frame": "/chatframe", "wait": "window.QCCD_LIVE && QCCD_LIVE.state().paired && QCCD_LIVE.state().connected"
                                             " && !!QCCD_LIVE.state().view", "timeout": 30000, "stopOnFail": True},      # 1
             {"eval": "QCCD_DEBUG.check({rules: 'standard'}).then(function (r) { return r.failing.join(','); })"},     # 2
-            {"eval": "document.querySelector('#dTabs [data-tab=rules]').click(), document.getElementById('rAgent').click(), true"},  # 3
+            {"eval": "document.querySelector('#dTabs [data-tab=report]').click(), document.getElementById('rAgent').click(), true"},  # 3
             {"frame": "/chatframe", "eval": "document.getElementById('qcl-text').value"},                               # 4
             act("debug", verb="inspect", args=[{"rule": "R7", "step": 7}]),                                             # 5
             # the chat frame stands left of the open panel, not over it
