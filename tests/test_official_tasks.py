@@ -463,3 +463,24 @@ def test_the_kit_is_served_only_when_it_is_the_manifests(svc, client, tmp_path):
     assert client.get(url + "?gate_set=rzz").json()["error"]["code"] == "no_kit"
     assert client.get("/v1/campaigns/goal3-test@1/kits/bb72/ring6.zip?gate_set=rzz").status_code == 404
     assert client.get("/v1/campaigns/goal3-test@1/kits/surface3/other.zip").status_code == 404
+
+
+def test_a_closed_campaign_takes_no_claims_and_keeps_its_record(svc, client, tmp_path):
+    """The operator closes a campaign whose model is replaced (2026-12-01): no new claims, a seed
+    already claimed still takes its result, and every reader sees that it is closed and why."""
+    put_kits(tmp_path)
+    ada = key(svc)
+    before = claim(client, ada, "surface3/grid4x4")
+    out = svc.close_campaign("goal3-test@1", "its shuttle model is replaced by the paper's table")
+    assert out["closed"] and out["changed"]
+    assert not svc.close_campaign("goal3-test@1", "again")["changed"]              # closing again changes nothing
+    with pytest.raises(Exception):
+        svc.close_campaign("goal3-test@1", "")
+    r = client.post("/v1/campaigns/goal3-test@1/claim", headers=ada, json={"case": "surface3/grid4x4"})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "campaign_closed"
+    assert "paper's table" in r.json()["error"]["message"]
+    assert submit(client, ada, result(before))["status"] == "accepted"
+    [c] = client.get("/v1/campaigns").json()["campaigns"]
+    assert c["closed"] and c["closed_reason"].startswith("its shuttle model")
+    d = client.get("/v1/campaigns/goal3-test@1").json()
+    assert d["closed"] and d["cases"] and client.get("/v1/campaigns/goal3-test@1/results").status_code == 200

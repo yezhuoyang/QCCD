@@ -114,15 +114,16 @@ python goals/goal3/sweep.py --code surface5 --speed 4  # or a whole sweep at one
 
 ## The final run: a campaign of shared tasks
 
-The final run compiles every point once more on the paper's Helios-based table (qccd-physics@4,
-qccd-noise@5, 6 m/s for every family), with Cyclone's Y6, and the sampling
+The final run compiles every point once more on the paper's Helios-based table (qccd-physics@5,
+qccd-noise@5, 4 m/s for every family, priced on each machine's real geometry by `qccd.arch.paper`),
+with Cyclone's Y6, and the sampling
 is shared ([docs/goal3-tasks.md](../../docs/goal3-tasks.md)). The operator compiles, judges and fixes each
 case's noisy stim circuit without sampling it (`results/final/<code>.jsonl`, folders in `work_final/`), then
 builds one kit per case and the campaign's manifest ([campaign.py](campaign.py)):
 
 ```
-python goals/goal3/sweep.py --code surface5 --prepare --workers 3              # 6 m/s unless --speed
-python goals/goal3/campaign.py build --campaign goal3-6ms@1 --work goals/goal3/work_final --out out/goal3/campaign
+python goals/goal3/sweep.py --code surface5 --prepare --workers 3              # 4 m/s (the paper's table) unless --speed
+python goals/goal3/campaign.py build --campaign goal3-paper@1 --work goals/goal3/work_final --out out/goal3/campaign
 ```
 
 A kit is the case's reproduce zip; `python run.py --seed S --shots N --result result.json` in it samples one shard.

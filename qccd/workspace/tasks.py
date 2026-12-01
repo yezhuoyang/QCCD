@@ -240,8 +240,46 @@ def _same(a, b) -> bool:
     return canonical_text(normalize_numbers(_bare(a))) == canonical_text(normalize_numbers(_bare(b)))
 
 
+def _pricing(release: TaskRelease) -> str | None:
+    """How the release prices a design: None (its physics blocks, merged as below) or `paper`
+    (`qccd.arch.paper.PRICING`: the paper's table on the design's measured geometry)."""
+    return ((release.manifest.get("physics") or {}).get("pricing")) or None
+
+
+def _paper_scored(arch_doc: Mapping, release: TaskRelease) -> tuple[dict, dict]:
+    """A design on a release priced by the paper's table: its geometry measured (each rail its real
+    length, from its family's element sizes), the table's rows composed into its family's steps,
+    nothing of the design's own physics used.  A number the design carries that differs from the
+    priced machine's is listed in `ignored`, a declared rail length among them."""
+    from ..arch import paper
+    priced = paper.machine(arch_doc, physics_doc=release.physics())
+    ignored: list = []
+
+    def walk(d, r, path):
+        if isinstance(d, Mapping):
+            for k, v in d.items():
+                if k in DESCRIPTIVE_KEYS:
+                    continue
+                walk(v, r.get(k, _MISSING) if isinstance(r, Mapping) else _MISSING, path + (str(k),))
+        elif r is _MISSING or not _same(d, r):
+            ignored.append(".".join(path))
+
+    for b in FIXED_BLOCKS:
+        if b in arch_doc:
+            walk(arch_doc[b], priced.get(b, _MISSING), (b,))
+    mine = {sg["id"]: sg.get("length") for sg in (arch_doc.get("geometry") or {}).get("segments") or ()}
+    for sg in (priced.get("geometry") or {}).get("segments") or ():
+        if mine.get(sg["id"]) is not None and not _same(mine[sg["id"]], sg["length"]):
+            ignored.append(f"geometry.segments.{sg['id']}.length")
+    return priced, {"added": [], "ignored": ignored, "pricing": "paper", "family": paper.family_of(arch_doc)}
+
+
 def scored_device(arch_doc: Mapping, release: TaskRelease) -> tuple[dict, dict]:
     """The machine a design is scored as on `release`, and what of its own physics that kept.
+
+    A release whose physics says `"pricing": "paper"` prices the design by the paper's table on
+    its measured geometry instead (`_paper_scored`, `qccd.arch.paper`): what follows is the rule
+    for every other release.
 
     Geometry, zones, control and wiring are the design's.  The fixed blocks are the release's,
     except where the release has no number at all and the design brings one -- a
@@ -256,6 +294,8 @@ def scored_device(arch_doc: Mapping, release: TaskRelease) -> tuple[dict, dict]:
     """
     from ..api import _template_doc
 
+    if _pricing(release) == "paper":
+        return _paper_scored(arch_doc, release)
     ref = release.physics()
     tpl = _template_doc(None)
     added: list = []
@@ -333,8 +373,13 @@ def board_device(arch_doc: Mapping, release: TaskRelease) -> dict:
 
 
 def physics_mismatch(arch_doc: Mapping, release: TaskRelease) -> list:
-    """The fixed blocks whose values differ from the release's trusted physics."""
+    """The fixed blocks whose values differ from the release's trusted physics (on a release priced
+    by the paper's table, from the machine that table makes of the design: its family's composed
+    steps are the release's, not the design's own)."""
     ref = release.physics()
+    if _pricing(release) == "paper":
+        from ..arch import paper
+        ref = paper.machine(arch_doc, physics_doc=ref)
     out = []
     for b in FIXED_BLOCKS:
         if canonical_text(normalize_numbers(arch_doc.get(b))) != canonical_text(normalize_numbers(ref.get(b))):
@@ -385,13 +430,15 @@ def build_release(task: str, release: str, circuit_text: str, physics: Mapping, 
                   qec: Mapping | None = None, rank_table: str = "qccdsim_jones",
                   tables: list | None = None, goal: str | None = None,
                   track: str = "codesign-artifact", rules: str | None = None,
-                  gate_sets: list | None = None) -> Path:
+                  gate_sets: list | None = None, pricing: str | None = None) -> Path:
     """Write a release directory (a maintainer tool; releases are immutable once published).
     `goal` names the leaderboard goal the release belongs to when it is not Goal 1's
     (`OfficialService.GOALS`).  `track` is the family of boards it is ranked beside (the C2LR
     boards' own, `c2lr`); `rules` the rule set (`qccd/ruleset/library`) its entries are judged
     by as well as by the replay's rules (the grader's rules stage); `gate_sets` the native gate
-    sets it takes a program in (`qccd.ir.gate_sets`), left out for every set."""
+    sets it takes a program in (`qccd.ir.gate_sets`), left out for every set; `pricing` how a
+    design is priced: left out, by the physics blocks (`scored_device`); `paper`, by the paper's
+    table on the design's measured geometry (`qccd.arch.paper`)."""
     d = Path(out_dir) / f"{task}@{release}"
     d.mkdir(parents=True, exist_ok=False)
     (d / "circuit.qasm").write_bytes(circuit_text.encode("utf-8"))
@@ -408,7 +455,8 @@ def build_release(task: str, release: str, circuit_text: str, physics: Mapping, 
         "physics": {"file": "physics.json", "digest": _sha256_file(d / "physics.json"),
                     "model": "corrected", "rank_table": rank_table,
                     "tables": list(tables or ["qccdsim_jones", "transport_excitation"]),
-                    "fixed_blocks": list(FIXED_BLOCKS)},
+                    "fixed_blocks": list(FIXED_BLOCKS),
+                    **({"pricing": str(pricing)} if pricing else {})},
         "design_variables": ["geometry", "zone_types", "control", "name", "description"],
         "allowed_transformations": ["insert:cool"],
         "required_checks": ["bundle", "device", "physics_lock", "program", "rules",

@@ -9,12 +9,15 @@ number is cross-checked.
 Decisions (the project lead, 2026-11-30):
 
 - **The final run** compiles every point once more on the paper's Helios-based table
-  (`qccd-physics@4`, `qccd-noise@5`): a rail's shuttle time is its real length divided by
-  **6 m/s** for every family, and every shuttle leaves 0.0075 quanta of motion (`qccd.arch.speed`;
-  the lengths are the team's sizes slide, `qccd.arch.sizes`: each segment its own, a C2LR swap
-  750 um of travel, a WISE swap its path). A split and a merge take 80 us and leave 1 quantum each;
-  an in-chain swap is a physical swap, 200 us and 2 quanta, with no gate error (Cyclone's swap by
-  three gates is gone). Junction dwell and C2LR's reorder keep their own times. The run also has
+  (`qccd-physics@5`, `qccd-noise@5`, `qccd.arch.paper`; the table as of 2026-12-01): a rail's
+  shuttle time is its real length divided by **4 m/s** for every family (the lengths are the
+  team's sizes slide, `qccd.arch.sizes`); every ion heats at the background's 29 quanta/s, at rest
+  or moving, so a shuttle's heat is kappa_lin d = Gamma_bg d / v (7.25 quanta/m); a junction
+  crossing adds 1 us and 4e-3 quanta; a split and a merge take 80 us and leave 1 quantum each;
+  an in-chain swap is a physical swap, 200 us and 2 quanta, with no gate error. Each family's own
+  steps are composed from those rows (a C2LR swap-or-stay is 750 um of travel and one crossing, a
+  WISE swap a merge, an in-chain swap, a split and its path, a Cyclone hop an in-chain swap, a
+  split, its rails and a merge), and the grader prices a design the same way. The run also has
   Ke's Cyclone rule (**Y6: a Cyclone ring has at least as many traps as the code has ancilla
   qubits**) and the Goal 3 compilers' broadcast packing, WISE's odd-even reconfiguration and C2LR's
   one-axis gates (rule C11).
@@ -28,7 +31,7 @@ Decisions (the project lead, 2026-11-30):
 
 ## Words
 
-- **campaign**: one fixed set of cases, e.g. `goal3-6ms@1`. Its manifest never changes once
+- **campaign**: one fixed set of cases, e.g. `goal3-paper@1`. Its manifest never changes once
   published; a new compile is a new campaign.
 - **case**: one point of the sweep, `<code>/<point>`, e.g. `surface3/grid4x4`.
 - **shard**: one piece of a case's sampling: `shots` shots drawn with one `seed`.
@@ -110,8 +113,8 @@ Written by the operator after the final compile (`goals/goal3/campaign.py build`
 ```json
 {
   "schema": "qccd.goal3_campaign.v1",
-  "id": "goal3-6ms@1",
-  "title": "Goal 3, final run: every family at 6 m/s",
+  "id": "goal3-paper@1",
+  "title": "Goal 3, final run: the paper's table, every family at 4 m/s",
   "created": "2026-12-01",
   "source": {"repository": "https://github.com/yezhuoyang/QCCD", "commit": "<sha>"},
   "model": {"noise": "qccd-noise@3", "physics": "qccd-physics@3", "speed_m_s": 4.0, "gate_set": "ms"},
@@ -150,7 +153,7 @@ as today (the published budget, a verdict).
 ```json
 {
   "schema": "qccd.goal3_result.v1",
-  "campaign": "goal3-6ms@1", "case": "surface3/grid4x4",
+  "campaign": "goal3-paper@1", "case": "surface3/grid4x4",
   "stim_sha256": "<the sha256 of the circuit.stim it sampled>",
   "seed": 20261201000123, "shots": 100000, "errors": 9,
   "gate_set": "ms",

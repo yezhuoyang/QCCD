@@ -1131,7 +1131,7 @@ def main(argv=None) -> int:
     import uvicorn
     ap = argparse.ArgumentParser(prog="python -m qccd.official.service")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for n in ("serve", "add-uploader", "regrade", "thin-provenance", "add-campaign"):
+    for n in ("serve", "add-uploader", "regrade", "thin-provenance", "add-campaign", "close-campaign"):
         p = sub.add_parser(n)
         p.add_argument("--db", default=os.environ.get("QCCD_OFFICIAL_DB", "sqlite:///official/official.db"))
         p.add_argument("--releases", default=os.environ.get("QCCD_OFFICIAL_RELEASES",
@@ -1150,6 +1150,9 @@ def main(argv=None) -> int:
             p.add_argument("task")
         if n == "add-campaign":
             p.add_argument("manifest", help="a Goal 3 campaign manifest (qccd.goal3_campaign.v1)")
+        if n == "close-campaign":
+            p.add_argument("campaign", help="the campaign's id")
+            p.add_argument("--reason", required=True, help="why, as every reader of the campaign sees it")
         if n == "thin-provenance":
             p.add_argument("--apply", action="store_true",
                            help="store the thinned bundles and queue them to be graded again (default: list them)")
@@ -1167,6 +1170,13 @@ def main(argv=None) -> int:
             print(f"refused ({e.code}): {e}")
             return 1
         print(json.dumps({**out, "kits_dir": str(svc.kits_dir), "kits_missing": svc.missing_kits(doc["id"])}))
+        return 0
+    if a.cmd == "close-campaign":
+        try:
+            print(json.dumps(svc.close_campaign(a.campaign, a.reason)))
+        except OfficialError as e:
+            print(f"refused ({e.code}): {e}")
+            return 1
         return 0
     if a.cmd == "add-uploader":
         print(svc.create_uploader(a.name, a.quota))

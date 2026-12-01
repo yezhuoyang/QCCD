@@ -37,7 +37,7 @@ best point over a range of speeds).
 `--prepare` is the final run's compile (docs/goal3-tasks.md): steps 1-4 exactly as above, then the
 noisy stim circuit is written the way a reproduce zip writes it (`qccd.qec.reproduce.noisy_stim`,
 under qccd-noise@3) and checked noiseless, and nothing is sampled: the sampling is the campaign's
-shared tasks (`campaign.py`).  The speed is 6 m/s (FINAL_SPEED, on the paper's table) unless `--speed` says otherwise.  Every point is
+shared tasks (`campaign.py`).  The speed is 4 m/s (FINAL_SPEED): there every machine is priced by the paper's table on its real geometry (`qccd.arch.paper.machine`); any other `--speed` keeps the speed law (`qccd.arch.speed`).  Every point is
 compiled in BOTH native gate sets, ms and rzz (docs/goal3-tasks.md, "Variants"; `--gate-set` does one):
 one row per (point, gate set), each naming its `gate_set`, and each `prepared` (with its circuit's
 SHA-256), or `refused` (a set the family's compiler cannot lower to, with why), `rules_failed`,
@@ -63,11 +63,11 @@ if str(ROOT) not in sys.path:
 sys.path.insert(0, str(HERE))
 
 TABLE = "helios"
-#: the noise model and physics of the final campaign: the paper's Helios-based table (2026-11-30)
+#: the noise model and physics of the final campaign: the paper's Helios-based table (tab:error_model, 2026-12-01)
 NOISE = "qccd-noise@5"
 #: the final run's shuttling speed, in m/s (docs/goal3-tasks.md): every family's straight rails
-FINAL_SPEED = 6.0
-PHYSICS_ID = "qccd-physics@4"
+FINAL_SPEED = 4.0
+PHYSICS_ID = "qccd-physics@5"
 PHYSICS = ROOT / "qccd" / "workspace" / "physics" / f"{PHYSICS_ID}.json"
 
 
@@ -138,14 +138,24 @@ def device_doc(point: dict, exp) -> dict:
         raise KeyError(point["generator"])
     if point.get("cool_us") is not None:
         prims = {**prims, "cool": {**prims["cool"], "us": point["cool_us"]}}
+    if point.get("speed_m_s") is not None and abs(float(point["speed_m_s"]) - FINAL_SPEED) < 1e-9             and point.get("cool_us") is None:
+        # the final run: the paper's table on the machine's real geometry, each family's steps
+        # composed from its rows (qccd.arch.paper), as the grader prices a design
+        from qccd.arch import paper
+        if point["generator"] == "grid":
+            doc["species"] = {"pair": point["species"]}
+        doc = paper.machine(doc, point["family"], p, physics_doc=phys)
+        doc["description"] = point.get("about", "")
+        return doc
+    # the table's `shuttle_speed` (1 um a unit) holds only for rails in um, which `paper.machine` writes;
+    # the deck's own times and the speed law price rails their own way
+    prims.pop("shuttle_speed", None)
     if point.get("speed_m_s") is not None:
         # each rail its real length (the team's slide, 2026-11-30), at one speed for every family
         from qccd.arch import sizes, speed
         doc, _ = sizes.with_lengths(doc, point["family"], p)
-        # at the table's own speed, the table's heat a shuttle; at any other, the speed law
-        table_q = phys["primitives"]["shuttle_segment"]["curve"][0]["quanta"]
-        quanta = table_q if abs(float(point["speed_m_s"]) - FINAL_SPEED) < 1e-9 else None
-        prims = speed.at_speed(prims, point["speed_m_s"], family=point["family"], params=p, quanta=quanta)
+        # any speed but the final one: the speed law (time = length / speed, heat 0.36 (v / 35)^2)
+        prims = speed.at_speed(prims, point["speed_m_s"], family=point["family"], params=p)
     doc.update(primitives=prims, heating=heating, species=species, budget=phys["budget"])
     doc["description"] = point.get("about", "")
     return doc

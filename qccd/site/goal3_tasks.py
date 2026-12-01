@@ -79,10 +79,13 @@ window.QCCD_G3C = (function(){
   }
   // the server's own paths (/v1/...) as this site serves them (/official/v1/...)
   function served(api, path){ return path ? api.replace(/\/v1$/, '') + path : null; }
-  // GET /v1/campaigns lists the newest first; the latest created_at wins in any case
+  // GET /v1/campaigns lists the newest first; the latest created_at wins in any case, an open
+  // campaign before a closed one (a closed one is shown only when no campaign is open)
   function newest(d){
     var best = null;
-    ((d && d.campaigns) || []).forEach(function(c){ if (!best || (num(c.created_at) || 0) > (num(best.created_at) || 0)) best = c; });
+    function later(c){ return !best || (!c.closed && best.closed) ||
+      (!!c.closed === !!best.closed && (num(c.created_at) || 0) > (num(best.created_at) || 0)); }
+    ((d && d.campaigns) || []).forEach(function(c){ if (later(c)) best = c; });
     return best ? best.id : null;
   }
   function getJSON(url){
@@ -110,6 +113,7 @@ window.QCCD_G3C = (function(){
         (d.cases || []).forEach(function(x){ pools[x.id] = x; });
         for (var k in m) out[k] = m[k];
         out.id = d.campaign || m.id || cid;
+        out.closed = !!d.closed; out.closed_reason = d.closed_reason || '';
         out.cases = (m.cases || []).map(function(c){ var x = {}; for (var j in c) x[j] = c[j]; x.pool = pools[c.id] || {}; return x; });
         return out; });
     });
@@ -358,6 +362,11 @@ SCRIPT = r"""
     if (!ME) {
       var s = button('Sign in to take tasks', 'goal3tasks:signin'); s.onclick = signIn; host.appendChild(s);
       host.appendChild(H('span', 'who', 'Reading is open to every member. Taking a task and submitting its result are done under your own account.'));
+      return;
+    }
+    if (CAMP.closed) {
+      host.appendChild(H('span', 'who', 'This campaign is closed to new claims: ' + (CAMP.closed_reason || 'the operator closed it') +
+        '. Its cases and every submission stay readable.'));
       return;
     }
     var nx = button('Take the next task', 'goal3tasks:next'); nx.id = 'g3t-next';
@@ -772,7 +781,9 @@ SCRIPT = r"""
       var setKit = function(g){ var x = gsOf(k, g); kit.href = kitHref((x || gsOf(k, 'ms')).kit);
         kit.title = 'The case’s ' + gsName(g) + ' kit: its circuit, machine, hardware program, the fixed noisy stim circuit and run.py'; };
       setKit(GSEL[k.id] && gsOf(k, GSEL[k.id]) ? GSEL[k.id] : 'ms'); td.appendChild(kit);
-      if (ME) {
+      if (CAMP.closed) {
+        /* a closed campaign takes no claims: its kits and submissions stay readable */
+      } else if (ME) {
         var gs = gsSelect(k, k.id, 'goal3tasks:gateset', setKit); gs.setAttribute('aria-label', 'Gate set to claim ' + k.id + ' in');
         td.appendChild(gs);
         var cb = button('Claim a shard', 'goal3tasks:claim', 'alt small'); cb.onclick = function(){ claim(k.id, cb); }; td.appendChild(cb);
@@ -808,6 +819,7 @@ SCRIPT = r"""
     var m = CAMP.model || {}, bits = [CAMP.id];
     if (m.noise) bits.push('noise ' + m.noise); if (m.physics) bits.push('physics ' + m.physics);
     if (m.speed_m_s) bits.push(m.speed_m_s + ' m/s on every rail'); if (CAMP.created) bits.push('published ' + CAMP.created);
+    if (CAMP.closed) bits.push('closed: ' + (CAMP.closed_reason || 'the operator closed it'));
     $('g3t-model').textContent = bits.join(' · ');
   }
   function note(text, bad){ var p = $('g3t-note'); p.hidden = !text; p.textContent = text || ''; p.className = 'g3t-note' + (bad ? ' bad' : ''); }

@@ -107,12 +107,13 @@ def campaigns(server: str | None = None) -> list:
 
 
 def resolve_campaign(cid: str | None, server: str | None = None) -> str:
-    """The campaign named, else the newest one with unfinished cases, else the newest."""
+    """The campaign named, else the newest open one with unfinished cases, else the newest open one;
+    a closed campaign (no new claims) only when it is named."""
     if cid:
         return cid
-    cs = campaigns(server)
+    cs = [c for c in campaigns(server) if not c.get("closed")]
     if not cs:
-        raise TaskError("no_campaign", "the official server has no Goal 3 campaign yet")
+        raise TaskError("no_campaign", "the official server has no open Goal 3 campaign")
     open_ = [c for c in cs if (c.get("counts") or {}).get("unfinished")]
     return (open_ or cs)[0]["id"]
 

@@ -82,6 +82,8 @@ COLUMNS = [
     ("uploaders", "label", "TEXT"), ("uploaders", "last_used_at", "DOUBLE PRECISION"),
     # who a submission is credited to on the leaderboard
     ("submissions", "account_id", "TEXT"), ("submissions", "credit", "TEXT"),
+    # a campaign the operator closed (`close-campaign`): no new claims; its record stays
+    ("campaigns", "closed_at", "DOUBLE PRECISION"), ("campaigns", "closed_reason", "TEXT"),
 ]
 
 

@@ -739,11 +739,14 @@ def test_the_cost_table_reads_what_the_sweep_runs_on():
     from qccd.site import goal3_costs
     n = goal3_costs._numbers()
     assert n["us_cool"] == PHYS["primitives"]["cool"]["us"] == 3000
-    assert (n["split_q"], n["merge_q"], n["rail_q"], n["junction_q"]) == (1.0, 1.0, 0.0075, 0.014)
+    assert (n["split_q"], n["merge_q"], n["rail_q"], n["junction_q"]) == (1.0, 1.0, 0.0, 0.004)
+    assert n["anomalous_per_s"] == pytest.approx(29.0) and n["junction_us"] == 1.0
     import sweep
     assert (goal3_costs.PHYSICS_ID, goal3_costs.NOISE_ID, goal3_costs.SPEED_M_S) == \
         (sweep.PHYSICS_ID, sweep.NOISE, sweep.FINAL_SPEED)
-    assert n["c2lr_us"] == c2lr.C2LR_DECK["Yb-Ba"]["swap_or_stay"]["us"] == 400
+    assert n["c2lr_us"] == 750 / 4 and (n["c2lr_swap_q"], n["c2lr_stay_q"]) == (0.004, 0.0)
+    assert (n["reorder_us"], n["reorder_q"]) == (200.0, 2.0)
+    assert (n["wise_h"], n["wise_x"], n["wise_v"]) == (360 + 150 / 4, 360 + 400 / 4 + 1, 360 + 650 / 4 + 2)
     assert n["r_2q"] == pytest.approx(5.39e-4) and n["leak_transport_per_s"] == pytest.approx(4.0e-4 / 55e-3)
     html = goal3_costs.section()
     assert html.count("<table") == 3 and goal3_costs.PENDING in html and "simulation assumption" in html
@@ -848,35 +851,113 @@ def test_c11_catches_a_step_whose_crystals_on_one_axis_go_two_ways():
 
 
 def test_the_final_campaign_runs_on_the_paper_s_table():
-    """The user, 2026-11-30: the website's noise parameters are the paper's Helios-based table --
-    every row, as the sweep's physics, noise model and speed carry it."""
+    """The user, 2026-12-01: the noise model is the paper's Helios-based table (tab:error_model) --
+    every row, as the sweep's physics, noise model and speed carry it, on each machine's real
+    geometry, with each family's own steps composed from its rows (qccd.arch.paper)."""
     import sweep
+    from qccd.arch import paper
     from qccd.evalset import load
-    assert (sweep.PHYSICS_ID, sweep.NOISE, sweep.FINAL_SPEED) == ("qccd-physics@4", "qccd-noise@5", 6.0)
+    assert (sweep.PHYSICS_ID, sweep.NOISE, sweep.FINAL_SPEED) == ("qccd-physics@5", "qccd-noise@5", 4.0)
+    assert (paper.PHYSICS_ID, paper.SPEED_M_S) == (sweep.PHYSICS_ID, sweep.FINAL_SPEED)
     p = sweep.physics()["primitives"]
     pt = lambda k: p[k]["curve"][0]                                          # noqa: E731
     assert (p["1q_gate"]["us"], p["ms_gate"]["us"], p["measure"]["us"], p["reset"]["us"], p["cool"]["us"]) == \
         (5, 70, 150, 20, 3000)
     assert (pt("split")["us"], pt("split")["quanta"], pt("merge")["us"], pt("merge")["quanta"]) == (80, 1, 80, 1)
     assert (pt("ion_swap")["us"], pt("ion_swap")["quanta"]) == (200, 2)
-    assert pt("shuttle_segment")["quanta"] == 0.0075
-    assert {d: c[0]["quanta"] for d, c in p["junction_cross"]["curve_by_degree"].items()} == {"3": 0.014, "4": 0.014}
-    assert sweep.physics()["heating"]["anomalous_rate_quanta_per_ms"] == 0.003
+    # a linear shuttle: d / 4 m/s, and kappa_lin d = Gamma_bg d / v, which is the background's heat over its time
+    assert p["shuttle_speed"] == {**p["shuttle_speed"], "speed_m_s": 4.0, "um_per_length": 1.0}
+    assert pt("shuttle_segment")["quanta"] == 0.0
+    assert sweep.physics()["heating"]["anomalous_rate_quanta_per_ms"] == 0.029
+    assert 29.0 / 4.0 == pytest.approx(7.3, abs=0.06)                        # quanta a metre, the paper's ~7.3
+    assert {d: (c[0]["us"], c[0]["quanta"]) for d, c in p["junction_cross"]["curve_by_degree"].items()} == \
+        {"3": (1.0, 0.004), "4": (1.0, 0.004)}
+    assert "gate_swap" not in p
     ev = load(sweep.NOISE)
     par = {k: float(eval(ev.param_text[k], {}, {})) for k in ("r_1q", "r_2q", "leak_1q", "leak_2q", "leak_fold",
-                                                              "p_reset", "p_readout", "p_crosstalk", "slope")}
+                                                              "p_reset", "p_readout", "p_crosstalk", "slope",
+                                                              "leak_transport_per_s")}
     assert 1.5 * par["r_1q"] == pytest.approx(2.07e-5) and 1.25 * par["r_2q"] == pytest.approx(6.7375e-4)
     assert par["leak_fold"] * par["leak_1q"] == pytest.approx(8.4e-6)
     assert par["leak_fold"] * par["leak_2q"] / 2 == pytest.approx(9.0e-5)
+    assert par["leak_fold"] * par["leak_transport_per_s"] * 55e-3 == pytest.approx(3.0e-4)
     assert (par["p_readout"], par["p_reset"], par["p_crosstalk"], par["slope"]) == (4.3e-4, 5e-5, 7.2e-5, 9.5e-4)
     names = [c.name for c in ev.channels]
     assert "gate_swap" not in names and "gate_swap_leakage" not in names, "the in-chain swap has no gate error"
-    # a shuttle at the table's speed carries the table's heat; the speed law stays for any other speed
+    # every family on its real geometry: rails in um, each its own length at 4 m/s
     exp = __import__("boards").experiment("surface3")
     point = {"family": "Cyclone", "name": "cyclone8_n3", "generator": "cyclone", "params": {"x": 8, "n": 3}}
+    at4 = sweep.device_doc({**point, "speed_m_s": 4.0}, exp)
+    pr = at4["primitives"]
+    assert {sg["length"] for sg in at4["geometry"]["segments"]} == {250.0}
+    assert pr["shuttle_speed"]["um_per_length"] == 1.0 and pt("shuttle_segment")["quanta"] == 0.0
+    # Cyclone's ancilla reaches its trap's edge by the physical swap: 80 + 200 us, 1 + 2 quanta
+    assert (pr["split"]["curve"][0]["us"], pr["split"]["curve"][0]["quanta"]) == (280, 3)
+    # any other speed keeps the speed law
     at6 = sweep.device_doc({**point, "speed_m_s": 6.0}, exp)["primitives"]
-    at4 = sweep.device_doc({**point, "speed_m_s": 4.0}, exp)["primitives"]
-    assert at6["shuttle_segment"]["curve"][0]["quanta"] == 0.0075
-    assert at4["shuttle_segment"]["curve"][0]["quanta"] == pytest.approx(0.36 * (4 / 35) ** 2)
-    # Cyclone's ancilla reaches its trap's edge by the physical swap: 80 + 200 us
-    assert at6["split"]["curve"][0]["us"] == 280 and at6["split"]["curve"][0]["quanta"] == 3
+    assert at6["shuttle_segment"]["curve"][0]["quanta"] == pytest.approx(0.36 * (6 / 35) ** 2)
+
+
+def test_each_family_s_steps_are_composed_from_the_paper_s_rows():
+    """C2LR's swap-or-stay and reorder, WISE's swap and Cyclone's hop, from the table's rows alone."""
+    from qccd.arch import paper
+    base = paper.physics()["primitives"]
+    c2 = paper.primitives(base, "C2LR")
+    assert c2["swap_or_stay"]["us"] == 187.5 and (c2["swap_or_stay"]["quanta_swap"], c2["swap_or_stay"]["quanta_stay"]) == (0.004, 0.0)
+    assert (c2["reorder_or_not"]["us"], c2["reorder_or_not"]["quanta_reverse"], c2["reorder_or_not"]["quanta_stay"]) == (200, 2, 0)
+    w = paper.primitives(base, "WISE")
+    assert w["wise_swap"]["us_by_kind"] == {"h": 360 + 37.5, "x": 360 + 100 + 1, "v": 360 + 162.5 + 2}
+    assert [(w[k]["curve"][0]["us"], w[k]["curve"][0]["quanta"]) for k in ("split", "merge")] == [(80, 1), (80, 1)]
+    assert w["ms_gate"]["us"] == 70 + 384                                    # the shim charge stays: control timing
+    assert w["junction_cross"]["curve_by_degree"]["4"][0]["quanta"] == 0.004
+    for fam, um in (("C2LR", 187.5), ("WISE", 150.0), ("Conveyor", 250.0)):
+        assert paper.primitives(base, fam)["shuttle_segment"]["curve"][0]["us"] == um / 4
+    assert paper.primitives(base, "Cyclone", {"n": 12})["shuttle_segment"]["curve"][0]["us"] == 350 / 4
+
+
+def test_the_grader_measures_a_machine_and_ignores_the_lengths_it_declares():
+    """A design's rails are priced at their real length, from its geometry: a length it writes is not used."""
+    import sweep
+    from qccd.arch import paper
+    exp = __import__("boards").experiment("surface3")
+    point = {"family": "WISE", "name": "wise_h3_3x3", "generator": "wise", "params": {"h": 3, "cx": 3, "cy": 3}}
+    doc = sweep.device_doc({**point, "speed_m_s": 4.0}, exp)
+    assert paper.family_of(doc) == "WISE"
+    cheat = json.loads(json.dumps(doc))
+    for sg in cheat["geometry"]["segments"]:
+        sg["length"] = 1e-3
+    again = paper.machine(cheat)
+    assert [sg["length"] for sg in again["geometry"]["segments"]] == [sg["length"] for sg in doc["geometry"]["segments"]]
+    assert sorted({sg["length"] for sg in again["geometry"]["segments"]}) == [150.0, 200.0, 250.0]
+
+
+def test_the_grader_prices_a_goal3_design_by_the_paper_s_table():
+    """The current Goal 3 releases say `"pricing": "paper"`: the grader scores a design as the
+    final run's sweep built it -- the same machine, nothing listed as its own -- and measures the
+    rails of one that declares other lengths (2026-12-01)."""
+    import sweep
+    from qccd.arch import paper
+    from qccd.workspace.tasks import find_release, physics_mismatch, scored_device
+    rel = find_release(sweep.release("surface3").id)
+    assert rel.manifest["physics"]["pricing"] == paper.PRICING
+    assert (rel.manifest["physics"]["rank_table"], rel.manifest["qec"]["noise"]) == ("helios", sweep.NOISE)
+    assert rel.physics()["primitives"] == paper.physics()["primitives"]
+    exp = __import__("boards").experiment("surface3")
+    for point in ({"family": "WISE", "name": "wise_h3_3x3", "generator": "wise", "params": {"h": 3, "cx": 3, "cy": 3}},
+                  {"family": "Cyclone", "name": "cyclone8_n3", "generator": "cyclone", "params": {"x": 8, "n": 3}},
+                  {"family": "C2LR", "name": "c2lr4x4", "generator": "grid", "params": {"a": 4, "b": 4},
+                   "species": "Yb-Ba"}):
+        doc = sweep.device_doc({**point, "speed_m_s": sweep.FINAL_SPEED}, exp)
+        scored, own = scored_device(doc, rel)
+        assert own["ignored"] == [] and own["added"] == [] and own["family"] == point["family"]
+        assert physics_mismatch(scored, rel) == []
+        for b in ("primitives", "heating", "budget"):
+            assert scored[b] == doc[b], (point["name"], b)
+        assert [s["length"] for s in scored["geometry"]["segments"]] == [s["length"] for s in doc["geometry"]["segments"]]
+    cheat = json.loads(json.dumps(doc))
+    cheat["geometry"]["segments"][0]["length"] = 1.0
+    cheat["primitives"]["swap_or_stay"]["us"] = 1.0
+    scored, own = scored_device(cheat, rel)
+    assert scored["geometry"]["segments"][0]["length"] == 187.5 and scored["primitives"]["swap_or_stay"]["us"] == 187.5
+    assert "primitives.swap_or_stay.us" in own["ignored"]
+    assert f"geometry.segments.{cheat['geometry']['segments'][0]['id']}.length" in own["ignored"]

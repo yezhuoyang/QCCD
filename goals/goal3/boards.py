@@ -11,8 +11,12 @@ and the grader's two numbers are the ones the Goal 3 figure plots:
   one memory's (the experiment's `rounds` is d);
 * time per round = `T_quantinuum` / 2d, both memories' rounds.
 
-The physics, noise model and metrics are Goal 1's (qccd-physics@2, qccd-noise@2, the
-`quantinuum` table), so a design graded here and one graded on a Goal 1 board are graded alike.
+Releases 1 (bb72: 1 and 2) took Goal 1's physics, noise model and metrics (qccd-physics@2,
+qccd-noise@2, the `quantinuum` table).  The current releases (2; bb72: 3, 2026-12-01) are the
+paper's: qccd-physics@5 and qccd-noise@5 on the `helios` table, and `"pricing": "paper"`, so the
+grader prices a design as the final run's sweep does -- each rail measured from the design's
+geometry and carried at 4 m/s, each family's steps composed from the table (`qccd.arch.paper`).
+The circuit, detectors and LER budget are release 1's, byte for byte.
 The LER budget is the sweep's (sweep.py BUDGET) without its time limit: every colour point of the
 sweep stopped on its error count, and a time limit would make the estimate depend on the
 machine.  Each manifest says `"goal": "goal3"`, which keeps these boards off Goal 1's ranking.
@@ -43,8 +47,13 @@ _BPOSD = {"decoder": "bposd", "max_shots": 2_000_000, "max_errors": 200, "batch"
 _LONG = {"compile_timeout_s": 3600, "lean_timeout_s": 3600}
 _ROUNDS = {3: "Three", 5: "Five", 6: "Six", 7: "Seven", 10: "Ten", 12: "Twelve"}
 _NOISE = ("Goal 3 fixes this code and compares architectures by the time per round and the logical error "
-          "rate per round (a round fails when either memory does) under qccd-noise@2, with Helios-class "
-          "physics in which every number is cited.")
+          "rate per round (a round fails when either memory does) under the paper's Helios-based table "
+          "(qccd-noise@5, qccd-physics@5): every rail measured from the machine's geometry and carried at "
+          "4 m/s, every family's own steps built from the table's rows.")
+#: the time a round is ranked by: the replay on the paper's `helios` table
+METRICS_G3 = [{"name": "T_helios", "unit": "ms", "better": "low",
+               "about": "replayed time under corrected_model('helios'), the paper's table"}] + METRICS_2[1:]
+PHYSICS_5 = ROOT / "qccd" / "workspace" / "physics" / "qccd-physics@5.json"
 _SCHEDULE = {
     "surface": "the hook-safe N-Z schedule (circuit distance {d})",
     "color": "the off-the-hook schedule with one auxiliary per plaquette (circuit distance {cd}, "
@@ -66,14 +75,14 @@ _BB72_START = {"generator": "ring", "name": "conveyor96_96d_j",
 #: code, release, order on the Leaderboard, starter (the sweep's lowest-LER grid as (a, b), or a
 #: device), limits
 RELEASES = [
-    ("surface3", "1", 20, (5, 5), None),
-    ("surface5", "1", 21, (9, 8), None),
-    ("surface7", "1", 22, (10, 9), _LONG),
-    ("color3", "1", 23, (4, 3), None),
-    ("color5", "1", 24, (6, 5), None),
-    ("color7", "1", 25, (9, 8), _LONG),
-    ("bb72", "2", 26, _BB72_START, _LONG),
-    ("hgp58", "1", 27, (12, 12), _LONG),
+    ("surface3", "2", 20, (5, 5), None),
+    ("surface5", "2", 21, (9, 8), None),
+    ("surface7", "2", 22, (10, 9), _LONG),
+    ("color3", "2", 23, (4, 3), None),
+    ("color5", "2", 24, (6, 5), None),
+    ("color7", "2", 25, (9, 8), _LONG),
+    ("bb72", "3", 26, _BB72_START, _LONG),
+    ("hgp58", "2", 27, (12, 12), _LONG),
 ]
 
 
@@ -114,7 +123,7 @@ def describe(code: str, exp: MemoryExperiment) -> tuple[str, str]:
 
 
 def main() -> int:
-    physics = json.loads(PHYSICS_2.read_text(encoding="utf-8"))
+    physics = json.loads(PHYSICS_5.read_text(encoding="utf-8"))
     for code, release, order, start, limits in RELEASES:
         task = task_id(code)
         if (RELEASES_DIR / f"{task}@{release}").exists():
@@ -124,11 +133,11 @@ def main() -> int:
         title, text = describe(code, exp)
         budget = _MATCH if exp.matchable else _BPOSD
         d = build_release(task, release, exp.qasm, physics, title=title, description=text, out_dir=RELEASES_DIR,
-                          metrics=METRICS_2 + LER_METRICS + [PER_LOGICAL], rank_by="ler_per_round",
+                          metrics=METRICS_G3 + LER_METRICS + [PER_LOGICAL], rank_by="ler_per_round",
                           starter=start if isinstance(start, dict) else
                           {"generator": "grid", "name": f"grid{start[0]}x{start[1]}", "params": {"a": start[0], "b": start[1]}},
-                          order=order, rank_table="quantinuum", tables=["quantinuum"], limits=limits,
-                          qec={"experiment": exp.name, "detectors": exp.spec(), "noise": "qccd-noise@2",
+                          order=order, rank_table="helios", tables=["helios"], limits=limits, pricing="paper",
+                          qec={"experiment": exp.name, "detectors": exp.spec(), "noise": "qccd-noise@5",
                                "ler": budget, "logical_qubits": exp.logical_qubits,
                                "n_ions": exp.n_data + exp.n_ancilla},
                           goal="goal3")

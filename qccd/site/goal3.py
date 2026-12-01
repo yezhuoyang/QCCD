@@ -875,7 +875,8 @@ SCRIPT = r"""
   var vsel = document.getElementById('g3-variant');
   vsel.onchange = function(){ VSEL = vsel.value; draw(cur); };
   if (typeof fetch === 'function' && C) C.load(API, null).then(function(m){
-    if (!m || !(m.cases || []).length) return;
+    // a closed campaign's numbers are not drawn: the page keeps the archive until one is open
+    if (!m || !(m.cases || []).length || m.closed) return;
     m.by = {};
     m.cases.forEach(function(k){ var code = k.code || String(k.id).split('/')[0]; (m.by[code] = m.by[code] || []).push(k); });
     CAMP = m;
@@ -1030,10 +1031,14 @@ def page(PAGE: str, STYLE: str) -> str | None:
         "gate to meet, or one more cooling before it. It is a simulation assumption, not a measurement of one "
         "machine.</p>"
         "<p>The final run (the campaign of shared tasks) does not use this law: it takes the paper&rsquo;s "
-        "Helios-based table instead (qccd-physics@4, qccd-noise@5). Every family is carried at 6 m/s over the "
-        "same real distances, and every shuttle leaves 0.0075 quanta; a split and a merge take 80 &micro;s and "
-        "leave 1 quantum each; an in-chain swap is a physical swap, 200 &micro;s and 2 quanta, with no gate "
-        "error.</p></details></details>"
+        "Helios-based table instead (qccd-physics@5, qccd-noise@5). Every family is carried at 4 m/s over its "
+        "rails&rsquo; real lengths, and every ion heats at the background&rsquo;s 29 quanta a second, at rest "
+        "or moving, so a shuttle&rsquo;s heat is &kappa;<sub>lin</sub>d = &Gamma;<sub>bg</sub>d/v, 7.25 quanta a "
+        "metre; a junction crossing adds 1 &micro;s and 4 &times; 10<sup>&minus;3</sup> quanta; a split and a "
+        "merge take 80 &micro;s and leave 1 quantum each; an in-chain swap is a physical swap, 200 &micro;s "
+        "and 2 quanta, with no gate error. Each architecture&rsquo;s own steps (C2LR&rsquo;s swap-or-stay, "
+        "WISE&rsquo;s swap, Cyclone&rsquo;s hop) are built from these rows, and the grader prices a submitted "
+        "design the same way, from its geometry.</p></details></details>"
         '<details id="g3-reproduce" open><summary>Every point: download and reproduce</summary>'
         "<p>One zip file per point: the code&rsquo;s circuit, the point&rsquo;s machine, its hardware program, the "
         "noisy stim circuit the rate was sampled from, and two Python scripts. The first samples and decodes the "

@@ -2,8 +2,8 @@
 architecture's own terms (the team's feedback F1, Ke, 2026-11-07).
 
 Each row is the term as the feedback writes it, and beside it what the Goal 3 sweep charges.  The
-"Goal 3 charges" figures are read from what the sweep runs on -- qccd-physics@4 and qccd-noise@5's
-parameters (the paper's Helios-based table, 2026-11-30), and the prices in `qccd.arch.c2lr`, `qccd.arch.wise` and `qccd.arch.cyclone` -- so the
+"Goal 3 charges" figures are read from what the sweep runs on -- qccd-physics@5 and qccd-noise@5's
+parameters (the paper's Helios-based table, as of 2026-12-01), and each family's steps as `qccd.arch.paper` composes them -- so the
 table cannot say one thing while the points do another.  Where the feedback marks a value for the
 noise-model team to verify, the sweep keeps the noise model's own (its slide 6, Q3).
 """
@@ -19,7 +19,7 @@ __all__ = ["section"]
 _ROOT = Path(__file__).resolve().parents[2]
 PENDING = "to be verified by the noise-model team"
 #: what Goal 3's sweep runs on (goals/goal3/sweep.py PHYSICS_ID, NOISE, FINAL_SPEED; a test holds them equal)
-PHYSICS_ID, NOISE_ID, SPEED_M_S = "qccd-physics@4", "qccd-noise@5", 6.0
+PHYSICS_ID, NOISE_ID, SPEED_M_S = "qccd-physics@5", "qccd-noise@5", 4.0
 
 
 def _e(s: str) -> str:
@@ -65,7 +65,7 @@ def _pitch_um() -> float:
 
 def _numbers() -> dict:
     """What the sweep runs on, read where it is defined."""
-    from ..arch import c2lr, cyclone, wise
+    from ..arch import cyclone, paper, sizes, wise
     from ..evalset import load
     phys = json.loads((_ROOT / f"qccd/workspace/physics/{PHYSICS_ID}.json").read_text(encoding="utf-8"))
     p = phys["primitives"]
@@ -74,7 +74,9 @@ def _numbers() -> dict:
     par = {k: _arith(ev.param_text[k]) for k in ("r_1q", "r_2q", "leak_1q", "leak_2q", "leak_fold",
                                                  "p_reset", "p_readout", "p_crosstalk", "t_lin", "t_g",
                                                  "slope", "leak_transport_per_s")}
-    step = c2lr.C2LR_DECK["Yb-Ba"]["swap_or_stay"]
+    c2 = paper.primitives(p, "C2LR")
+    step, reorder = c2["swap_or_stay"], c2["reorder_or_not"]
+    wsw = paper.primitives(p, "WISE")["wise_swap"]["us_by_kind"]
     return {
         "us_1q": float(p["1q_gate"]["us"]), "us_ms": float(p["ms_gate"]["us"]), "us_measure": float(p["measure"]["us"]),
         "us_reset": float(p["reset"]["us"]), "us_cool": float(p["cool"]["us"]),
@@ -87,8 +89,9 @@ def _numbers() -> dict:
         "swap_us": float(curve("ion_swap")["us"]), "swap_q": float(curve("ion_swap")["quanta"]),
         "junction_us": float(p["junction_cross"]["curve_by_degree"]["3"][0]["us"]),
         "c2lr_us": float(step["us"]), "c2lr_swap_q": float(step["quanta_swap"]), "c2lr_stay_q": float(step["quanta_stay"]),
-        "reorder_us": float(c2lr.C2LR_DECK["Yb-Ba"]["reorder_or_not"]["us"]),
-        "reorder_q": float(c2lr.C2LR_DECK["Yb-Ba"]["reorder_or_not"]["quanta"]),
+        "reorder_us": float(reorder["us"]), "reorder_q": float(reorder["quanta_reverse"]),
+        "wise_h": wsw["h"], "wise_x": wsw["x"], "wise_v": wsw["v"], "c2lr_travel_um": sizes.C2LR_SWAP_UM,
+        "speed": float(p["shuttle_speed"]["speed_m_s"]),
         "t0": wise.SWAP_US, "shim": wise.SHIM_US, "wise_1q": wise.PULSE_1Q_US, "residual": wise.RESIDUAL_1Q,
         "cy_split": cyclone.SPLIT_US, "cy_move": cyclone.MOVE_US, "cy_merge": cyclone.MERGE_US,
         "pitch_um": _pitch_um(),
@@ -138,12 +141,14 @@ def section() -> str:
          "in the idle window; its 1.1 × 10⁻⁵ is inside the two-qubit r",
          f"{_g(n['us_cool'] / 1000)} ms, every family"],
         ["Doppler cooling", "—", "5.3 reference", "—", "not used"],
-        ["anomalous heating", "per second", f"{_g(n['anomalous_per_s'])} a second, all three families",
-         "through the two-qubit heating penalty", "as written"],
+        ["background heating", "per second", f"{_g(n['anomalous_per_s'])} a second, every ion, at rest or moving",
+         "through the two-qubit heating penalty",
+         "the paper's Γ_bg (Burton 2023 Fig. 3), whose κ_lin = Γ_bg / v prices a shuttle"],
         ["shuttle, one rail", "10 to 100 µs (Jaewon)", "—", "10⁻⁵ to 10⁻⁴ a shuttle; loss 10⁻⁶",
-         f"{_g(SPEED_M_S)} m/s over each rail's real length, every family; {_g(n['rail_q'])} a shuttle (the "
-         "paper's table: Burton 2023 Table I, the single-ion round-trip proxy); a rotation by d slots is d "
-         "shuttles; no error a shuttle. “Against the shuttling speed”, above, runs the speed law instead"],
+         f"{_g(SPEED_M_S)} m/s over each rail's real length, every family; its heat is κ_lin d = Γ_bg × its time "
+         f"({_g(n['anomalous_per_s'] / SPEED_M_S)} quanta a metre), nothing of its own (the paper's table); a "
+         "rotation by d slots is d rails; no error a shuttle. “Against the shuttling speed”, above, runs the speed "
+         "law instead"],
         ["split", f"{_g(n['split_us'])} µs", f"6 (Helios: 2 or 4.16) {pend}", pend,
          f"{_g(n['split_q'])} a split, {_g(n['split_us'])} µs (the paper's table, per operation)"],
         ["merge", f"{_g(n['merge_us'])} µs", f"6 (Helios: grouped with the split) {pend}", pend,
@@ -153,33 +158,39 @@ def section() -> str:
          "table: Pino 2021 Table II, the axial heating bound)"],
         ["junction crossing", "100 µs, three rails (Jaewon: 50 to 200 µs)", "3 (Helios proxy: 0.014)",
          "10⁻³ to 10⁻² a junction, cool after; loss 10⁻⁵",
-         f"{_g(n['junction_q'])}, the noise model's proxy; no error a crossing"],
+         f"{_g(n['junction_us'])} µs and {_g(n['junction_q'])} quanta on top of its rails (the paper's table: "
+         "Burton 2023 Table II, background-subtracted); no error a crossing"],
         ["when to cool", "—", "R7: one broadcast cool before a batch, if any pair is over the heat budget",
          "the same rule for all three families (Q2)",
          f"as written, a budget of {_g(n['budget'])} quantum, counted from the last cool"],
     ]
     own = [
         ["junction step",
-         f"swap-or-stay, one of 4 types a step (F3): {_g(n['c2lr_us'])} µs (Yb-Ba; Ba-Sr 312.5 µs). Two swaps 0.56 / "
+         f"swap-or-stay, one of 4 types a step (F3): 400 µs (Yb-Ba; Ba-Sr 312.5 µs). Two swaps 0.56 / "
          f"0.31, two stays 0.53 / 0.10. No fidelity measured; loss 10⁻⁵ a swap, 10⁻⁶ a stay"
-         f"<br><b>Goal 3:</b> {_g(n['c2lr_us'])} µs; {_g(n['c2lr_swap_q'])} a swap, {_g(n['c2lr_stay_q'])} a stay "
-         "(the stretch mode less the cooled residue, halved); no error",
-         f"the same time and cost as C2LR: {_g(n['c2lr_us'])} µs, the same heat and loss"
-         f"<br><b>Goal 3:</b> {_g(n['c2lr_us'])} µs; the heat of its rails, crossings, split and merge, "
-         "not C2LR's", "a degree-2 corner, 10 µs; heat from the shared junction row"
-         f"<br><b>Goal 3:</b> 10 µs; a corner's two rails, {_g(2 * n['rail_q'])}"],
+         f"<br><b>Goal 3:</b> from the paper's rows: {_g(n['c2lr_travel_um'])} µm at {_g(n['speed'])} m/s, "
+         f"{_g(n['c2lr_us'])} µs; {_g(n['c2lr_swap_q'])} a swap (one junction crossing), "
+         f"{_g(n['c2lr_stay_q'])} a stay; no error",
+         f"the same time and cost as C2LR: 400 µs, the same heat and loss"
+         f"<br><b>Goal 3:</b> from the paper's rows: merge, in-chain swap and split (80 + 200 + 80 µs), the "
+         f"path at {_g(n['speed'])} m/s and 1 µs a junction zone: h {_g(n['wise_h'])} µs, x {_g(n['wise_x'])} "
+         f"µs, v {_g(n['wise_v'])} µs; heat of its split, merge and crossings",
+         "a degree-2 corner, 10 µs; heat from the shared junction row"
+         f"<br><b>Goal 3:</b> a bend: its rails' real length at {_g(n['speed'])} m/s, no junction charge"],
         ["waveform overheads", "10 µs interpolation a step; 20 µs crystal rotation (Yb-Ba)"
          "<br><b>Goal 3:</b> inside the 400 µs (deck T2 to T4)",
          f"switch word 21 µs; shims 128 × 3 µs = {_g(n['shim'])} µs before each layer; shim drift 25 mV/m a "
          f"reconfiguration<br><b>Goal 3:</b> {_g(n['shim'])} µs in every layer's price; the word under t0; no drift "
          "error", "—"],
-        ["reorder", f"reorder-or-not: {_g(n['reorder_us'])} µs, +19.5 / 7 mq (Helios: {_g(n['reorder_q'])}); loss 10⁻⁶"
-         "<br><b>Goal 3:</b> priced; the router has no use for it", "—", "—"],
+        ["reorder", "reorder-or-not: 93 µs, +19.5 / 7 mq (Helios: 0.007); loss 10⁻⁶"
+         f"<br><b>Goal 3:</b> an in-chain swap, {_g(n['reorder_us'])} µs and {_g(n['reorder_q'])} quanta on a "
+         "reversed crystal (the paper's row); the router has no use for it", "—", "—"],
         ["ion swap", "done by swap-or-stay",
          f"zone to zone, one step (F4). Error ~5 × 10⁻³ (two-ion swap, Jaewon); loss ~10⁻⁶. Heat: split + merge = 12. "
          f"Time: t0 = {_g(n['t0'])} µs, split + merge = 160 µs, two-ion swap 42 to 120 µs (Jaewon). {pend}"
-         f"<br><b>Goal 3:</b> one step, t0 = {_g(n['t0'])} µs; {_g(n['split_q'] + n['merge_q'] + n['rail_q'])} "
-         "(split, merge, rail); no error",
+         f"<br><b>Goal 3:</b> one step, {_g(n['wise_h'])} µs between neighbours; "
+         f"{_g(n['split_q'] + n['merge_q'])} (split, merge; the in-chain swap's 2 are not charged, as the ion "
+         "is over the gate budget and cooled anyway); no error",
          "GateSwap = 3 CX: 3 × 70 µs and 3 × the two-qubit error"
          f"<br><b>Goal 3:</b> the paper's table instead: a physical in-chain swap, {_g(n['swap_us'])} µs in every "
          f"split and {_g(n['swap_q'])} quanta, no gate error"],
@@ -187,7 +198,8 @@ def section() -> str:
          "a reconfiguration, (2m + kn) × t0, at worst 22 ms, serial (F5)"
          "<br><b>Goal 3:</b> the router's real steps; the census shows the worst case",
          f"a ring hop, split / move / merge {_g(n['cy_split'])} / {_g(n['cy_move'])} / {_g(n['cy_merge'])} µs; "
-         "about 3 rotations a round (Q1)<br><b>Goal 3:</b> as written"],
+         "about 3 rotations a round (Q1)<br><b>Goal 3:</b> split 80 + 200 µs (with the in-chain swap), the move "
+         f"its rails' real length at {_g(n['speed'])} m/s, merge 80 µs"],
         ["broadcast", "a step reaches one chain position (F2): a leg's two crystals one position at a time",
          f"the same (F2); a layer's pulse leaves the zones it skips a residual {_g(n['residual'])} (deck T9)",
          "the same (F2), with each trap's laser switched by itself: one position in every trap a step plays in"],

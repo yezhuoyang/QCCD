@@ -160,7 +160,7 @@ def check_manifest(m) -> dict:
     need(isinstance(m, dict), "the manifest must be a JSON object")
     need(m.get("schema") == CAMPAIGN_SCHEMA, f"schema must be {CAMPAIGN_SCHEMA!r}")
     need(isinstance(m.get("id"), str) and _NAME.fullmatch(m["id"]),
-         "id must be a short name of letters, digits and _ . @ + - (e.g. goal3-6ms@1)")
+         "id must be a short name of letters, digits and _ . @ + - (e.g. goal3-paper@1)")
     for k in ("title", "created"):
         need(isinstance(m.get(k), str) and m[k].strip(), f"{k} must be a non-empty string")
     for k in ("source", "model"):
@@ -386,6 +386,27 @@ class CampaignsMixin:
                            "VALUES(?,?,?,?,?,0)", (m["id"], c["id"], i, _canon(c), _sha(c)))
         return {"campaign": m["id"], "cases": len(m["cases"]), "added": True, "manifest_sha256": digest}
 
+    def close_campaign(self, cid: str, reason: str) -> dict:
+        """Close a campaign to new claims, for a reason everyone reads (its model replaced, say).
+        Nothing is deleted: its cases, claims and results stay on the record and readable, and a
+        result for a seed already claimed is still taken.  Closing again changes nothing."""
+        from .service import OfficialError
+        camp = self._campaign(cid)
+        reason = str(reason or "").strip()
+        if not reason or len(reason) > 1000:
+            raise OfficialError("bad_request", "a closed campaign says why, in at most 1000 characters", 400)
+        if camp.get("closed_at") is not None:
+            return {"campaign": camp["id"], "closed": True, "closed_at": camp["closed_at"],
+                    "reason": camp.get("closed_reason"), "changed": False}
+        now = _now()
+        self.db.execute("UPDATE campaigns SET closed_at=?, closed_reason=? WHERE id=?", (now, reason, camp["id"]))
+        return {"campaign": camp["id"], "closed": True, "closed_at": now, "reason": reason, "changed": True}
+
+    @staticmethod
+    def _closed(row: dict) -> dict:
+        return {"closed": row.get("closed_at") is not None, "closed_at": row.get("closed_at"),
+                "closed_reason": row.get("closed_reason")}
+
     def missing_kits(self, cid: str) -> list:
         """`<case> <gate set>` of every kit the kits directory does not hold yet."""
         camp = self._campaign(cid)
@@ -479,19 +500,21 @@ class CampaignsMixin:
 
     def campaigns(self) -> dict:
         out = []
-        for row in self.db.all("SELECT id, title, manifest_sha256, created_at FROM campaigns ORDER BY created_at DESC"):
+        for row in self.db.all("SELECT id, title, manifest_sha256, created_at, closed_at, closed_reason FROM campaigns "
+                               "ORDER BY created_at DESC"):
             counts = {"finished": 0, "unfinished": 0, "disputed": 0}
             st = self._statuses(row["id"])
             for _, s in st:
                 counts[s["status"]] += 1
             out.append({"id": row["id"], "title": row["title"], "created_at": row["created_at"],
-                        "manifest_sha256": row["manifest_sha256"], "cases": len(st), "counts": counts})
+                        "manifest_sha256": row["manifest_sha256"], "cases": len(st), "counts": counts,
+                        **self._closed(row)})
         return {"campaigns": out}
 
     def campaign(self, cid: str) -> dict:
         c = self._campaign(cid)
         return {"campaign": c["id"], "manifest": c["manifest"], "manifest_sha256": c["manifest_sha256"],
-                "cases": [s for _, s in self._statuses(c["id"])]}
+                **self._closed(c), "cases": [s for _, s in self._statuses(c["id"])]}
 
     def _record(self, row: dict) -> dict:
         res = json.loads(row["result"])
@@ -720,6 +743,9 @@ class CampaignsMixin:
         if gs not in GATE_SETS:
             raise OfficialError("bad_request", f"gate_set must be one of {', '.join(GATE_SETS)}", 400)
         camp = self._campaign(cid)
+        if camp.get("closed_at") is not None:
+            raise OfficialError("campaign_closed", f"the campaign {camp['id']} is closed to new claims: "
+                                f"{camp.get('closed_reason') or 'the operator closed it'}", 409)
         now = _now()
         n_open = self.db.one("SELECT COUNT(*) AS n FROM task_claims WHERE person=? AND used_at IS NULL AND "
                              "expires_at>?", (person["id"], now))["n"]
