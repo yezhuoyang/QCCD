@@ -696,3 +696,31 @@ def test_goal3_shows_one_variant_at_a_time(world, tmp_path):
     t = _val(out, 4)
     assert "Gate set RZZ (R, VZ, RZZ) · decoder BP-OSD 0.2.1" in t and "Contributors: Grace Hopper" in t, t
     assert _val(out, 5) == []
+
+
+@needs_chrome
+def test_a_closed_campaign_reads_but_takes_no_claims(world, tmp_path):
+    """The operator closed the campaign (close-campaign, 2026-12-01): the Tasks page still lists its cases
+    and says it is closed and why, with no Take button and no claim on any row; the Goal 3 page then shows
+    today's page, not the closed campaign's columns."""
+    world.svc.close_campaign(MANIFEST["id"], "replaced by the paper's table")
+    steps = [
+        {"wait": "document.querySelectorAll('#g3t-table tr[data-case]').length === 3", "timeout": 30000, "stopOnFail": True},
+        {"eval": "JSON.stringify({bar: document.getElementById('g3t-bar').innerText,"
+                 " next: !!document.getElementById('g3t-next'), page: document.getElementById('g3t').innerText})"},
+        {"eval": ROWS},
+        {"open": "b", "url": world.base + "/board/goal3/"},
+        {"page": "b", "wait": "document.querySelectorAll('#g3-panels svg').length === 2", "timeout": 30000},
+        {"page": "b", "sleep": 1500},
+        {"page": "b", "eval": "JSON.stringify({tasks: !document.getElementById('g3-tasks').hidden,"
+                              " camp: document.getElementById('g3-camp').hidden})"},
+    ]
+    out = _drive(tmp_path, {"a": world.base + "/board/goal3/tasks/"}, steps)
+    s = _val(out, 1)
+    assert "closed to new claims: replaced by the paper's table" in s["bar"] and not s["next"], s
+    assert "closed: replaced by the paper's table" in s["page"], s["page"][:600]
+    rows = _val(out, 2)
+    assert len(rows) == 3 and not any("Take" in r[-1] or "Sign in" in r[-1] for r in rows), rows
+    g = _val(out, 6)
+    assert not g["tasks"] and g["camp"], g
+    assert not [p for p in world.posts if p[0].endswith("/claim")]
