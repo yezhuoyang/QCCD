@@ -12,10 +12,12 @@ and the grader's two numbers are the ones the Goal 3 figure plots:
 * time per round = `T_quantinuum` / 2d, both memories' rounds.
 
 Releases 1 (bb72: 1 and 2) took Goal 1's physics, noise model and metrics (qccd-physics@2,
-qccd-noise@2, the `quantinuum` table).  The current releases (2; bb72: 3, 2026-12-01) are the
-paper's: qccd-physics@5 and qccd-noise@5 on the `helios` table, and `"pricing": "paper"`, so the
-grader prices a design as the final run's sweep does -- each rail measured from the design's
-geometry and carried at 4 m/s, each family's steps composed from the table (`qccd.arch.paper`).
+qccd-noise@2, the `quantinuum` table).  Releases 2 (bb72: 3, 2026-12-01) took qccd-physics@5 and
+qccd-noise@5.  The current releases (3; bb72: 4, 2026-12-01) are the paper's error model exactly
+(Table II, Eqs. 1-2, App. B; the user: "100% consistent with the paper"): qccd-physics@6 and
+qccd-noise@6 on the `helios` table, and `"pricing": "paper"`, so the grader prices a design as the
+final run's sweep does -- each rail measured from the design's geometry and carried at 4 m/s, each
+family's steps composed from the table's rows and nothing else (`qccd.arch.paper`).
 The circuit, detectors and LER budget are release 1's, byte for byte.
 The LER budget is the sweep's (sweep.py BUDGET) without its time limit: every colour point of the
 sweep stopped on its error count, and a time limit would make the estimate depend on the
@@ -47,13 +49,13 @@ _BPOSD = {"decoder": "bposd", "max_shots": 2_000_000, "max_errors": 200, "batch"
 _LONG = {"compile_timeout_s": 3600, "lean_timeout_s": 3600}
 _ROUNDS = {3: "Three", 5: "Five", 6: "Six", 7: "Seven", 10: "Ten", 12: "Twelve"}
 _NOISE = ("Goal 3 fixes this code and compares architectures by the time per round and the logical error "
-          "rate per round (a round fails when either memory does) under the paper's Helios-based table "
-          "(qccd-noise@5, qccd-physics@5): every rail measured from the machine's geometry and carried at "
-          "4 m/s, every family's own steps built from the table's rows.")
+          "rate per round (a round fails when either memory does) under the paper's error model "
+          "(qccd-noise@6, qccd-physics@6): every rail measured from the machine's geometry and carried at "
+          "4 m/s, every family's own steps built from the table's rows, every operation its table time.")
 #: the time a round is ranked by: the replay on the paper's `helios` table
 METRICS_G3 = [{"name": "T_helios", "unit": "ms", "better": "low",
                "about": "replayed time under corrected_model('helios'), the paper's table"}] + METRICS_2[1:]
-PHYSICS_5 = ROOT / "qccd" / "workspace" / "physics" / "qccd-physics@5.json"
+PHYSICS_6 = ROOT / "qccd" / "workspace" / "physics" / "qccd-physics@6.json"
 _SCHEDULE = {
     "surface": "the hook-safe N-Z schedule (circuit distance {d})",
     "color": "the off-the-hook schedule with one auxiliary per plaquette (circuit distance {cd}, "
@@ -75,14 +77,14 @@ _BB72_START = {"generator": "ring", "name": "conveyor96_96d_j",
 #: code, release, order on the Leaderboard, starter (the sweep's lowest-LER grid as (a, b), or a
 #: device), limits
 RELEASES = [
-    ("surface3", "2", 20, (5, 5), None),
-    ("surface5", "2", 21, (9, 8), None),
-    ("surface7", "2", 22, (10, 9), _LONG),
-    ("color3", "2", 23, (4, 3), None),
-    ("color5", "2", 24, (6, 5), None),
-    ("color7", "2", 25, (9, 8), _LONG),
-    ("bb72", "3", 26, _BB72_START, _LONG),
-    ("hgp58", "2", 27, (12, 12), _LONG),
+    ("surface3", "3", 20, (5, 5), None),
+    ("surface5", "3", 21, (9, 8), None),
+    ("surface7", "3", 22, (10, 9), _LONG),
+    ("color3", "3", 23, (4, 3), None),
+    ("color5", "3", 24, (6, 5), None),
+    ("color7", "3", 25, (9, 8), _LONG),
+    ("bb72", "4", 26, _BB72_START, _LONG),
+    ("hgp58", "3", 27, (12, 12), _LONG),
 ]
 
 
@@ -123,7 +125,7 @@ def describe(code: str, exp: MemoryExperiment) -> tuple[str, str]:
 
 
 def main() -> int:
-    physics = json.loads(PHYSICS_5.read_text(encoding="utf-8"))
+    physics = json.loads(PHYSICS_6.read_text(encoding="utf-8"))
     for code, release, order, start, limits in RELEASES:
         task = task_id(code)
         if (RELEASES_DIR / f"{task}@{release}").exists():
@@ -137,7 +139,7 @@ def main() -> int:
                           starter=start if isinstance(start, dict) else
                           {"generator": "grid", "name": f"grid{start[0]}x{start[1]}", "params": {"a": start[0], "b": start[1]}},
                           order=order, rank_table="helios", tables=["helios"], limits=limits, pricing="paper",
-                          qec={"experiment": exp.name, "detectors": exp.spec(), "noise": "qccd-noise@5",
+                          qec={"experiment": exp.name, "detectors": exp.spec(), "noise": "qccd-noise@6",
                                "ler": budget, "logical_qubits": exp.logical_qubits,
                                "n_ions": exp.n_data + exp.n_ancilla},
                           goal="goal3")

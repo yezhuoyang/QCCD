@@ -12,8 +12,12 @@
 // (tests/test_eval_parity.py holds the two to each other, budget line by budget line).  This
 // file only asks that interpreter for every channel it books (`noiseBookings`) and draws them:
 //
-//   * on the stage: ions coloured by n-bar (the template's heat colours), a ring on each ion a
-//     channel hits at the step on screen;
+//   * on the stage: ions coloured by the n-bar the noise model reads (the template's heat
+//     colours), a ring on each ion a channel hits at the step on screen, and -- the transport
+//     bar's "n̄" and "noise events" -- each ion's n-bar and the channels charged on it written
+//     above it, so a line of the listing can be found on the machine (the user, 2026-12-01);
+//   * in the Source circuit, each statement followed by the channels charged while the
+//     machine carries it out;
 //   * in the Program column, a Noise view: the programme as the noisy circuit is written -- each
 //     instruction with the channels charged before and after it -- and under it the selected
 //     channel's formula, the values it read, its result and its source;
@@ -32,7 +36,7 @@ var EV = Q.evaluation;
 
 var LIMIT = 2000000;              // bookings kept; a programme with more says it was cut
 var NZ = { on: false, data: null, sess: null, err: null, focus: null, sel: -1, list: null,
-           ringAt: -1, ring: null, tlAt: -2, tlKey: '' };
+           ringAt: -1, ring: null, tlAt: -2, tlKey: '', labAt: -1, lab: null };
 
 function payload() { return (D.evaluation && D.evaluation.payload) || null; }
 function chans() { var p = payload(); return (p && p.channels) || []; }
@@ -92,11 +96,62 @@ function compute(force) {
     rows.push(-(st + 2));
     if (a >= 0) for (q = a; q < z; q++) if (!when(list[q])) rows.push(q);
   }
+  var rowOfB = new Int32Array(n).fill(-1);
+  for (var ri = 0; ri < rows.length; ri++) if (rows[ri] >= 0) rowOfB[rows[ri]] = ri;
   NZ.data = { e: e, run: run, list: list, first: first, last: last, per: per, cum: cum,
-              lines: lines, lineStep: lineStep, rows: rows, rowOf: rowOf, truncated: r.truncated,
-              total: acc, ms: Date.now() - t0, aligned: F === P.frames.length };
-  NZ.ringAt = -1; NZ.tlAt = -2;
+              lines: lines, lineStep: lineStep, rows: rows, rowOf: rowOf, rowOfB: rowOfB, truncated: r.truncated,
+              total: acc, ms: Date.now() - t0, aligned: F === P.frames.length, src: undefined };
+  NZ.ringAt = -1; NZ.tlAt = -2; NZ.labAt = -1;
   return NZ.data;
+}
+// THE SOURCE CIRCUIT'S ROWS: every statement, and under it the channels charged at the steps
+// that carry it out -- the steps the certificate's join says realise it, and before those the
+// shuttling towards it (the template's `qMarksFor`, which the stage card reads too).  A step
+// the join names no statement for (cooling, the compiler's own bookkeeping) stays with the
+// statement before it; channels charged before the first statement come first.
+// null when the page carries no circuit, or the programme on screen is not the one it compiled.
+function srcRows() {
+  var d = NZ.data;
+  if (!d) return null;
+  if (d.src !== undefined) return d.src;
+  d.src = null;
+  if (typeof SRC === 'undefined' || !SRC || typeof circuitOf !== 'function' || !circuitOf() || !d.aligned) return null;
+  var nL = SRC.lines.length, F = d.run.steps.length, lineOf = new Int32Array(F + 1), cur = 0, cnt = new Int32Array(nL + 1), L, i;
+  for (var st = 0; st < F; st++) {
+    L = qFirstLine(qMarksFor(P.frames[st] || {}));
+    if (L > 0 && L <= nL) cur = L;
+    lineOf[st + 1] = cur;
+  }
+  // A STEP THAT CARRIES OUT SEVERAL STATEMENTS AT ONCE (a broadcast pulse, a batch of gates):
+  // each channel goes under the statement of the ion it hits -- the ion is the qubit in a
+  // compiled programme (`q12` carries q[12]) -- and only one that hits none of them (crosstalk
+  // on the whole chip) under the step's first
+  var S = circuitOf(), lineFor = function (b) {
+    var base = lineOf[b.step + 1];
+    if (b.step < 0) return base;
+    var ids = (S.realises || {})[(P.frames[b.step] || {}).id] || [];
+    if (ids.length < 2) return base;
+    for (var t = 0; t < b.targets.length; t++) {
+      var m = /^q(\d+)$/.exec(b.targets[t]);
+      if (!m) continue;
+      for (var u = 0; u < ids.length; u++) { var o = QOP[ids[u]]; if (o && o.line <= nL && o.q.indexOf(+m[1]) >= 0) return o.line; }
+    }
+    return base;
+  };
+  var lineB = new Int32Array(d.list.length);
+  for (i = 0; i < d.list.length; i++) { lineB[i] = lineFor(d.list[i]); cnt[lineB[i]]++; }
+  var start = new Int32Array(nL + 1), rows = new Int32Array(d.list.length + nL), at = new Int32Array(nL + 1).fill(-1);
+  // line 0's channels first, then for each line L its own row and its channels
+  var pos = cnt[0];
+  for (L = 1; L <= nL; L++) { at[L] = pos; rows[pos] = -L; pos++; start[L] = pos; pos += cnt[L]; }
+  for (i = 0; i < d.list.length; i++) rows[start[lineB[i]]++] = i;
+  d.src = { rows: rows, at: at };
+  return d.src;
+}
+function srcRelist() {
+  if (typeof qRelist !== 'function') return;
+  var s = NZ.on ? srcRows() : null;
+  if (s) qRelist(s.rows, s.at); else qRelist(null, null);
 }
 function data() { return NZ.on ? (NZ.data || compute()) : null; }
 function at(step) {
@@ -165,8 +220,36 @@ function renderRow(r, row) {
     return;
   }
   var b = d.list[v], ch = chans()[b.ch];
-  k[0].innerHTML = '<span class="nzx">✖</span>';
+  k[0].innerHTML = '<span class="nzx" title="' + esc(XTIP) + '">✖</span>';
   k[1].innerHTML = opHTML(ch, b.p) + ' <span class="nzt">' + esc(targetsText(b.targets)) + '</span> <span class="nzc">' + esc(ch.name) + '</span>';
+}
+var XTIP = 'a noise channel: the line the noisy (Stim) circuit gets here -- the error, its probability, the ions it hits ' +
+           'and the noise model\'s name for it. Click it for its formula; it is written over those ions on the machine.';
+// a channel's row in the Source circuit (the template's `renderSrcRow` hands it here)
+function srcRow(r, v) {
+  var d = NZ.data, k = r._k, b = d && d.list[v];
+  if (!b) { k[0].textContent = ''; k[1].textContent = ''; return; }
+  var ch = chans()[b.ch];
+  k[0].innerHTML = '<span class="nzx" title="' + esc(XTIP) + '">✖</span>';
+  k[1].innerHTML = '  ' + opHTML(ch, b.p) + ' <span class="nzt">' + esc(targetsText(b.targets)) + '</span> <span class="nzc">' + esc(ch.name) +
+                   ' · ' + (b.step < 0 ? 'preparation' : 'step ' + (b.step + 1)) + '</span>';
+}
+function srcRowCls(v) {
+  var d = NZ.data, b = d && d.list[v];
+  return ' nzq' + (b && b.step === frame ? ' nznow' : '');
+}
+// a channel picked in either list: the step it is charged at, selected in the Program
+// column's view, explained under it, and written over its ions on the machine
+function pickChannel(v) {
+  var d = NZ.data;
+  if (!d || !d.list[v]) return;
+  NZ.sel = v;
+  var row = d.rowOfB[v];
+  if (NZ.list && row >= 0) { NZ.list.setSelection(row); NZ.list.scrollToRow(row, CENTRE); }
+  if (d.list[v].step >= 0 && d.list[v].step !== frame) seek(d.list[v].step);
+  NZ.labAt = -1;
+  paintWhy();
+  draw();
 }
 function rowStep(row) {
   var d = NZ.data, v = d ? d.rows[row] : -1;
@@ -181,7 +264,9 @@ function pick(row) {
   if (v >= 0) { NZ.sel = v; NZ.list.setSelection(row); }
   else { NZ.sel = -1; NZ.list.setSelection(-1); }
   if (st >= 0 && st !== frame) seek(st);
+  NZ.labAt = -1;
   paintWhy();
+  draw();
 }
 function paintWhy() {
   var w = document.getElementById('nWhy');
@@ -251,6 +336,166 @@ function ring(ion, c, pt, r) {
   c.setAttribute('stroke-dasharray', o.op === 'Z_ERROR' ? '3 2' : 'none');
   c.removeAttribute('display');
 }
+// THE n-bar THE NOISE MODEL READS, of one ion after the step on screen: the evaluation's replay
+// (what the timeline plots and a gate's error reads), not the template's own heat tally
+function nbar(ion) {
+  var d = NZ.on ? data() : null;
+  if (!d || !d.aligned) return null;
+  var st = d.run.steps[frame], ai = d.run.ionIdx.get(ion);
+  if (!st || ai === undefined) return null;
+  var a = st.nbar1 || st.nbar0;
+  return a ? a[ai] : null;
+}
+
+// THE LABELS OVER THE IONS: n-bar, and the step's channels on the ion they hit (largest first,
+// three at most); the channel picked in a list is written however the boxes are set.  Above
+// whatever the template already writes there (the hardware and the qubit labels).
+function labOn(k) {
+  try { var v = localStorage.getItem('qccd.studio.noise.' + k); return v === null ? true : v === '1'; } catch (e) { return true; }
+}
+function labSet(k, on) {
+  try { localStorage.setItem('qccd.studio.noise.' + k, on ? '1' : '0'); } catch (e) { /* no store */ }
+  var cb = document.getElementById(k === 'nbar' ? 'tNzBar' : 'tNzEv');
+  if (cb) cb.checked = !!on;
+}
+var LABG = null, LABP = [], SVGNS = 'http://www.w3.org/2000/svg';
+// the step's channels by the ion they hit, likeliest first (the picked one before all)
+function labLines(f) {
+  if (NZ.labAt === f && NZ.lab) return NZ.lab;
+  var out = {}, ev = labOn('events'), d = NZ.data, selB = d && NZ.sel >= 0 ? d.list[NZ.sel] : null;
+  if (selB && selB.step !== f) selB = null;
+  at(f).forEach(function (b) {
+    var ch = chans()[b.ch], mine = b === selB;
+    if (!ev && !mine) return;
+    b.targets.forEach(function (ion) {
+      (out[ion] || (out[ion] = [])).push({ t: ch.op + '(' + nt(b.p) + ') ' + ch.name, c: 'nz-' + (OPCLS[ch.op] || 'd') + (mine ? ' sel' : ''), p: mine ? 2 : b.p });
+    });
+  });
+  for (var ion in out) out[ion].sort(function (x, y) { return y.p - x.p; });
+  NZ.labAt = f; NZ.lab = out;
+  return out;
+}
+function nbarText(q) { return 'n̄ ' + (q ? String(Number(q.toPrecision(2))) : '0'); }
+// ONE BLOCK PER PLACE.  Ions that sit together (a trap's chain, a few pixels apart) would write
+// over each other, so they share a block: one line per ion, each starting with the ion's name.
+// A lone ion's block needs no name.  Blocks that would still overlap are pushed up past the
+// one in their way.  Sizes are screen pixels at any zoom.
+var LAB_EVENTS = 3, LAB_BLOCK = 6;
+// the labels' size on screen: the template's, for every name on the stage (`setLabelSize`)
+function labPx() { return (typeof HWL_PX === 'number' && HWL_PX > 0) ? HWL_PX : 11; }
+function paintLabels() {
+  var svgEl = document.getElementById('svg');
+  if (!svgEl || !document.createElementNS || typeof IONP === 'undefined') return;
+  var d = NZ.on ? data() : null, nb = !!d && labOn('nbar');
+  var lines = d ? labLines(frame) : {};
+  if (!d || (!nb && !Object.keys(lines).length)) { if (LABG) LABG.setAttribute('display', 'none'); return; }
+  if (!LABG) { LABG = document.createElementNS(SVGNS, 'g'); LABG.setAttribute('id', 'nzLabels'); svgEl.appendChild(LABG); }
+  else if (LABG !== svgEl.lastChild) svgEl.appendChild(LABG);
+  LABG.removeAttribute('display');
+  // screen pixels per drawing unit, measured on an ion's own mark (the stage's zoom and fit)
+  var scale = 0, ion;
+  for (ion in IONP) { var c0 = IONP[ion].c; if (c0 && c0.getScreenCTM && c0.getAttribute('display') !== 'none') { var m0 = c0.getScreenCTM(); if (m0 && m0.a) { scale = Math.abs(m0.a); break; } } }
+  if (!scale) scale = (svgEl.clientWidth || 1000) / ((typeof VB !== 'undefined' && VB && VB.w) || 1000);
+  var LAB_PX = labPx(), fs = LAB_PX / scale;
+  // every ion with something to say, and where its label starts (above what the template writes)
+  var items = [];
+  for (ion in IONP) {
+    var p = IONP[ion], c = p.c, ev = lines[ion] || [], q = nb ? nbar(ion) : null;
+    if (!c || c.getAttribute('display') === 'none' || (!ev.length && q === null)) continue;
+    var cx = parseFloat(c.getAttribute('cx')), cy = parseFloat(c.getAttribute('cy')), r = parseFloat(c.getAttribute('r')) || 4;
+    var top = cy - 1.15 * r;
+    if (p.h && p.h.getAttribute('display') !== 'none') top -= 1.15 * (parseFloat(p.h.getAttribute('font-size')) || fs);
+    if (typeof QLAB !== 'undefined' && QLAB[ion] && QLAB[ion].getAttribute('display') !== 'none') top -= 1.15 * (parseFloat(QLAB[ion].getAttribute('font-size')) || fs);
+    var chars = q === null ? 0 : nbarText(q).length;
+    for (var e0 = 0; e0 < Math.min(ev.length, LAB_EVENTS); e0++) chars = Math.max(chars, ev[e0].t.length);
+    items.push({ ion: ion, x: cx, top: top, ev: ev, q: q, wpx: chars * 0.62 * LAB_PX });
+  }
+  // places: ions whose labels would overlap across, on the same line, are one place
+  items.sort(function (a, b) { return a.x - b.x; });
+  var groups = [], lineH = 1.3 * LAB_PX / scale;
+  items.forEach(function (it) {
+    var g = null;
+    for (var k = groups.length - 1; k >= 0 && k >= groups.length - 6; k--) {
+      var last = groups[k].items[groups[k].items.length - 1];
+      if ((it.x - last.x) * scale < Math.max(4 * LAB_PX, (it.wpx + last.wpx) / 2 + 6) && Math.abs(it.top - last.top) < lineH) { g = groups[k]; break; }
+    }
+    if (g) g.items.push(it); else groups.push({ items: [it] });
+  });
+  // each place's lines, top to bottom: the channels (likeliest first), then n-bar
+  var blocks = groups.map(function (g) {
+    var one = g.items.length === 1, out = [], evs = [], x = 0, top = Infinity;
+    g.items.forEach(function (it) {
+      x += it.x; top = Math.min(top, it.top);
+      it.ev.forEach(function (e) { evs.push({ t: (one ? '' : it.ion + ': ') + e.t, c: e.c, p: e.p }); });
+    });
+    evs.sort(function (a, b) { return b.p - a.p; });
+    var cap = one ? LAB_EVENTS : LAB_BLOCK;
+    out = evs.slice(0, cap);
+    if (evs.length > cap) out.push({ t: '+' + (evs.length - cap) + ' more', c: 'more' });
+    if (nb) {
+      if (one) { if (g.items[0].q !== null) out.push({ t: nbarText(g.items[0].q), c: 'nb' }); }
+      else for (var k4 = 0; k4 < g.items.length; k4 += 4)      // four ions to a line
+        out.push({ t: g.items.slice(k4, k4 + 4).map(function (it) { return it.ion + ' ' + nbarText(it.q); }).join('  '), c: 'nb' });
+    }
+    var w = 0; out.forEach(function (l) { w = Math.max(w, l.t.length); });
+    return { x: x / g.items.length, bottom: top - 0.2 * fs, lines: out, w: w * 0.62 * fs, h: out.length * 1.12 * fs,
+             one: one ? g.items[0].ion : null, at: top - 0.2 * fs };
+  });
+  // pushed up past any block already placed in their way
+  blocks.sort(function (a, b) { return b.bottom - a.bottom; });
+  var placed = [];
+  blocks.forEach(function (b) {
+    for (var guard = 0; guard < 40; guard++) {
+      var hit = null;
+      for (var k = 0; k < placed.length; k++) {
+        var o = placed[k];
+        if (Math.abs(o.x - b.x) < (o.w + b.w) / 2 + 2 / scale && b.bottom > o.bottom - o.h - 1 / scale && b.bottom - b.h < o.bottom) { hit = o; break; }
+      }
+      if (!hit) break;
+      b.bottom = hit.bottom - hit.h - 2 / scale;
+    }
+    // A LONE ION'S BLOCK PUSHED AWAY FROM IT says whose it is
+    if (b.one && b.at - b.bottom > 0.5 * fs) b.lines = b.lines.map(function (l) {
+      return l.c === 'more' ? l : { t: b.one + (l.c === 'nb' ? ' ' : ': ') + l.t, c: l.c };
+    });
+    placed.push(b);
+  });
+  // draw: one pooled <text> per block, its lines as tspans
+  for (var bi = 0; bi < placed.length; bi++) {
+    var b = placed[bi], t = LABP[bi];
+    if (!t) { t = document.createElementNS(SVGNS, 'text'); t.setAttribute('text-anchor', 'middle'); LABG.appendChild(t); LABP[bi] = t; t._key = null; }
+    var key = b.lines.map(function (l) { return l.c + '|' + l.t; }).join('\n');
+    if (t._key !== key) {
+      t._key = key;
+      while (t.firstChild) t.removeChild(t.firstChild);
+      b.lines.forEach(function (l) { var ts = document.createElementNS(SVGNS, 'tspan'); ts.setAttribute('class', l.c); ts.textContent = l.t; t.appendChild(ts); });
+    }
+    t.setAttribute('font-size', fs);
+    var kids = t.childNodes, nK = kids.length;
+    for (var j = 0; j < nK; j++) { kids[j].setAttribute('x', b.x); kids[j].setAttribute('y', b.bottom - (nK - 1 - j) * 1.12 * fs); }
+    t.removeAttribute('display');
+  }
+  for (var z = placed.length; z < LABP.length; z++) LABP[z].setAttribute('display', 'none');
+}
+function wireLabels() {
+  [['nbar', 'tNzBar'], ['events', 'tNzEv']].forEach(function (kv) {
+    var cb = document.getElementById(kv[1]);
+    if (!cb) return;
+    cb.checked = labOn(kv[0]);
+    cb.onchange = function () { labSet(kv[0], cb.checked); NZ.labAt = -1; draw(); };
+  });
+}
+// what an agent sets: either label, or both; returns what is shown
+function labels(o) {
+  if (o && typeof o === 'object') {
+    if (o.nbar !== undefined) labSet('nbar', !!o.nbar);
+    if (o.events !== undefined) labSet('events', !!o.events);
+    NZ.labAt = -1;
+    if (typeof draw === 'function') draw();
+  }
+  return { nbar: labOn('nbar'), events: labOn('events') };
+}
+
 function heatLegend() {
   var t = thr(), stops = [0, t, 10 * t, 30 * t];
   return '<span class="nzlegend" title="n̄, the motional quanta an ion has gathered since it was last cooled; the gate threshold is ' +
@@ -271,7 +516,14 @@ function headHTML() {
     ? '<b>' + here.length + '</b> channel' + (here.length === 1 ? '' : 's') + ' <b>' + esc(nt(sum)) + '</b>'
     : 'no channel') + ' <span class="mut">&middot; so far</span> <b>' + esc(nt(so)) + '</b> <span class="mut">/ ' + esc(nt(d.total)) +
     ' expected faults' + (d.truncated ? ' (first ' + d.list.length.toLocaleString() + ' channels)' : '') +
-    '</span><span class="grow"></span><span class="mut">n̄</span> ' + heatLegend() + '</div>';
+    '</span><span class="grow"></span><span class="mut">n̄</span> ' + heatLegend() + '</div>' + keyHTML();
+}
+// WHAT THE MARKS MEAN, in view while the mode is on: the reader is not left to guess
+function keyHTML() {
+  return '<div class="nzkey"><b>On the machine:</b> an ion\'s colour is its n̄ (the scale, right) · ' +
+    '<span class="ringk"></span>a ring = a noise channel hits that ion at this step ' +
+    '(<span class="nz-x">red X</span>, <span class="nz-z">violet Z, dashed</span>, <span class="nz-d">orange depolarizing</span>; thicker = likelier) · ' +
+    '<b>✖</b> = one noise channel, a line of the noisy circuit: click one in a list to see it written over its ion, with its formula</div>';
 }
 
 // ------------------------------------------------------------------ the timeline
@@ -401,7 +653,7 @@ function tlSVG(W) {
     if (pts.length) h.push('<polygon class="nzarea" points="' + px2(X(a)) + ',' + y1 + ' ' + pts.join(' ') + ' ' + px2(X(b)) + ',' + y1 + '"/>' +
                            '<polyline class="nztrace" points="' + pts.join(' ') + '"/>');
     h.push('<line class="nzthr" x1="' + LEFT + '" y1="' + px2(Yv(thr())) + '" x2="' + (W - 10) + '" y2="' + px2(Yv(thr())) + '"/>' +
-           '<text class="nzthrt" x="' + (W - 12) + '" y="' + px2(Yv(thr()) - 3) + '">gate threshold n̄ = ' + esc(nt(thr())) + '</text>');
+           '<text class="nzthrt" x="' + (W - 12) + '" y="' + px2(Yv(thr()) - 3) + '">gate threshold: n̄ ' + esc(nt(thr())) + ' gathered since cooled</text>');
     h.push('<text class="nzlane" x="' + (LEFT - 6) + '" y="' + (y0 + 12) + '">n̄ ' + esc(focus) + '</text>');
     // where a two-ion gate reads it
     for (j = a; j < b; j++) {
@@ -443,7 +695,7 @@ function cursor(force) {
   if (!NZ.on) return;
   // an edit replaced the evaluation (or undid back to the shipped one): read it again
   var ED = globalThis.EDITOR, s = ED && ED.noiseSession ? ED.noiseSession() : null;
-  if (s !== NZ.sess) { compute(true); fillList(); force = true; }
+  if (s !== NZ.sess) { compute(true); fillList(); force = true; srcRelist(); }
   if (NZ.list) {
     var d = NZ.data, row = d && frame < d.rowOf.length ? d.rowOf[frame] : -1;
     NZ.list.setCursor(row);
@@ -457,7 +709,8 @@ function setOn(on) {
   NZ.on = on;
   document.body.setAttribute('data-noise', on ? '1' : '0');
   var b = document.getElementById('tNoise');
-  if (b) { b.className = 'tgl' + (on ? ' on' : ''); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  if (b) { b.className = 'tgl noisy' + (on ? ' on' : ''); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+           b.textContent = on ? 'Leave noisy mode' : 'Noisy mode'; }
   var menu = document.getElementById('mode');
   if (on) {
     if (menu && NZ.colour === undefined) { NZ.colour = menu.value; menu.value = 'heat'; }
@@ -466,10 +719,13 @@ function setOn(on) {
     if (typeof PROG_VIEW !== 'undefined' && PROG_VIEW !== 'noise') NZ.was = PROG_VIEW;
     setProgView('noise');
     fillList();
+    srcRelist();
     cursor(true);
   } else {
     if (menu && NZ.colour !== undefined) { menu.value = NZ.colour; NZ.colour = undefined; }
     if (typeof PROG_VIEW !== 'undefined' && PROG_VIEW === 'noise') setProgView(NZ.was || 'hw');
+    NZ.sel = -1;
+    srcRelist();
     paintTimeline(true);
   }
   if (typeof sizeStage === 'function') sizeStage();
@@ -482,11 +738,20 @@ function focus(ion) {
   paintTimeline(true);
   return NZ.focus;
 }
+// one channel by its index in the lists (what a list row holds)
+function booking(v) {
+  var d = NZ.on ? data() : null, b = d && d.list[v];
+  if (!b) return null;
+  var ch = chans()[b.ch];
+  return { step: b.step, p: b.p, channel: ch.name, op: ch.op, targets: b.targets.slice(), when: ch.when };
+}
 // what an agent or a test reads: the mode, and the step on screen with every channel charged there
 function state() {
   var d = NZ.on ? data() : null;
-  var out = { on: NZ.on, noise: noiseName(), error: NZ.err || null, frame: frame };
+  var out = { on: NZ.on, noise: noiseName(), error: NZ.err || null, frame: frame, labels: labels() };
   if (!d) return out;
+  var sr = srcRows();
+  out.source_rows = sr ? sr.rows.length : null;
   out.channels = d.list.length; out.expected_faults = d.total; out.truncated = d.truncated; out.ms = d.ms;
   out.so_far = d.cum[Math.min(frame + 1, d.cum.length - 1)];
   out.lines = {}; d.lines.forEach(function (k, i) { var t = 0; for (var j = 0; j < d.lineStep[i].length; j++) t += d.lineStep[i][j]; out.lines[k] = t; });
@@ -510,8 +775,11 @@ function bookingsAt(step) {
 
 globalThis.NOISE = { on: function () { return NZ.on; }, ring: ring, cursor: cursor,
                      focus: focus, set: setOn, state: state, bookingsAt: bookingsAt, paint: paintTimeline,
+                     nbar: nbar, labels: paintLabels, setLabels: labels, srcRow: srcRow, srcRowCls: srcRowCls,
+                     pickChannel: pickChannel, booking: booking,
                      resize: function () { if (NZ.list) { NZ.list.measure(); NZ.list.paint(true); } NZ.tlKey = ''; paintTimeline(true); },
-                     relist: function () { if (NZ.on) { compute(true); fillList(); cursor(true); } } };
+                     relist: function () { if (NZ.on) { compute(true); fillList(); srcRelist(); cursor(true); } } };
+wireLabels();
 var tb = document.getElementById('tNoise');
 if (tb) tb.onclick = function () { setOn(); };
 var tl = document.getElementById('nTime');

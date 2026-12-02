@@ -49,8 +49,9 @@ cx q[1],q[2];
 """
 
 
-def _page(tmp_path: Path):
-    """A three-ion program whose instructions carry `meta.op`, and its page."""
+def _page(tmp_path: Path, **render_kw):
+    """A three-ion program whose instructions carry `meta.op`, and its page (`render_kw` to
+    `render_html`: the Noise mode's test renders it with a noise model)."""
     m = Machine.grid(3, 3, name="srcpane")
     arch = m.arch
 
@@ -101,7 +102,7 @@ def _page(tmp_path: Path):
     model = corrected_model()
     res = verify(prog, arch, model, check_metrics=False).result
     out = tmp_path / "srcpane.html"
-    render_html(arch, prog, res, model, out, source=source)
+    render_html(arch, prog, res, model, out, source=source, **render_kw)
     return out, source
 
 

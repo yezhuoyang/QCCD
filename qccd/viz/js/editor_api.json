@@ -1256,6 +1256,18 @@
    "does": "put one ion first in the noise timeline (its lane and its n-bar curve)",
    "args": "ion: string"
   },
+  "noiseLabels": {
+   "use": "agent",
+   "kind": "view",
+   "does": "what the Noise mode writes over each ion: its n-bar (nbar) and the noise channels charged on it at the step on screen (events); both on by default, remembered; returns what is shown",
+   "args": "o?: {nbar?: boolean, events?: boolean}"
+  },
+  "labelSize": {
+   "use": "agent",
+   "kind": "view",
+   "does": "the size of every label on the stage (sites, junctions, ions, q labels, the noisy mode's): '+' or '-' a step, 'fit' (the default: the drawing's own size, following the zoom) or a factor 0.5-4; remembered; returns {scale, px}",
+   "args": "m?: '+' | '-' | 'fit' | number"
+  },
   "noiseAt": {
    "use": "agent",
    "kind": "read",

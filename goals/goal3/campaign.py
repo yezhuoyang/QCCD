@@ -1,6 +1,6 @@
 """Goal 3's final run as a campaign: one kit per case and the campaign's manifest (docs/goal3-tasks.md).
 
-    python goals/goal3/campaign.py build --campaign goal3-paper@1 --work <root> [<root> ...]
+    python goals/goal3/campaign.py build --campaign goal3-paper@2 --work <root> [<root> ...]
                                          --out out/goal3/campaign [--code surface3 ...]
                                          [--results goals/goal3/results/final] [--title ...]
                                          [--created 2026-12-01] [--seed-base 20261201] [--workers 1]
@@ -292,7 +292,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build", help="every prepared case's kit and the campaign's manifest")
-    b.add_argument("--campaign", required=True, help="the campaign's id, e.g. goal3-paper@1")
+    b.add_argument("--campaign", required=True, help="the campaign's id, e.g. goal3-paper@2")
     b.add_argument("--work", type=Path, nargs="+", required=True, help="work roots holding <code>/<point>/")
     b.add_argument("--out", type=Path, required=True)
     b.add_argument("--code", nargs="*", default=[])

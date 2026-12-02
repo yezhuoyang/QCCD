@@ -87,18 +87,18 @@ def built(tmp_path_factory):
     assert all(r["status"] == "prepared" for r in rows.values()), rows
     results.mkdir()
     (results / "surface3.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows.values()), encoding="utf-8")
-    rc = campaign.main(["build", "--campaign", "goal3-paper@1", "--work", str(tmp / "elsewhere"), str(work),
+    rc = campaign.main(["build", "--campaign", "goal3-paper@2", "--work", str(tmp / "elsewhere"), str(work),
                         "--out", str(out), "--results", str(results), "--created", "2026-12-01"])
     assert rc == 0
-    manifest = json.loads((out / "goal3-paper@1.json").read_text(encoding="utf-8"))
+    manifest = json.loads((out / "goal3-paper@2.json").read_text(encoding="utf-8"))
     return rows, work, out, manifest
 
 
 def test_prepare_compiles_both_gate_sets_judges_and_samples_nothing(built):
     rows, work, _out, _m = built
     for g, row in rows.items():
-        assert row["gate_set"] == g and row["speed_m_s"] == 4.0 and row["noise"] == "qccd-noise@5"
-        assert row["physics"] == "qccd-physics@5"
+        assert row["gate_set"] == g and row["speed_m_s"] == 4.0 and row["noise"] == "qccd-noise@6"
+        assert row["physics"] == "qccd-physics@6"
         assert row["rules_failed"] == [] and "ler" not in row
         folder = work / "surface3" / "cyclone8_n3" / g
         assert not (folder / "ler_report.json").exists()
@@ -114,16 +114,16 @@ def test_the_manifest_is_the_contract_s(built):
     rows, _work, out, m = built
     check_manifest(json.loads(json.dumps(m)))           # what the server loads
     assert set(m) == {"schema", "id", "title", "created", "source", "model", "seed_base", "cases"}
-    assert m["schema"] == "qccd.goal3_campaign.v1" and m["id"] == "goal3-paper@1"
+    assert m["schema"] == "qccd.goal3_campaign.v1" and m["id"] == "goal3-paper@2"
     assert m["title"] == "Goal 3, final run: the paper's table, every family at 4 m/s"
     assert m["created"] == "2026-12-01" and m["seed_base"] == 20261201
     assert m["source"]["repository"] == "https://github.com/yezhuoyang/QCCD"
-    assert m["model"] == {"noise": "qccd-noise@5", "physics": "qccd-physics@5", "speed_m_s": 4.0, "gate_set": "ms",
+    assert m["model"] == {"noise": "qccd-noise@6", "physics": "qccd-physics@6", "speed_m_s": 4.0, "gate_set": "ms",
                           "gate_sets": ["ms", "rzz"]}
     [c] = m["cases"]
     assert set(c) == CASE_KEYS and "gate_sets_refused" not in c
     assert (c["id"], c["code"], c["family"], c["point"]) == ("surface3/cyclone8_n3", "surface3", "Cyclone", "cyclone8_n3")
-    assert c["release"] == "goal3_surface3_mem@2" and c["rounds"] == 3 and c["ions"] == 17
+    assert c["release"] == "goal3_surface3_mem@3" and c["rounds"] == 3 and c["ions"] == 17
     assert c["rule_set"] == "cyclone-deck" and c["rules_failed"] == []
     from importlib import metadata
     assert c["decoder"] == {"name": "pymatching", "config": {},
@@ -152,13 +152,13 @@ def test_the_kits_are_the_reproduce_zips_with_the_campaign_s_identity(built):
         z = zipfile.ZipFile(out / part["kit"]["url"])
         assert z.namelist() == KIT_FILES
         exp = json.loads(z.read("experiment.json"))
-        assert (exp["campaign"], exp["case"], exp["target"]) == ("goal3-paper@1", "surface3/cyclone8_n3", c["target"])
+        assert (exp["campaign"], exp["case"], exp["target"]) == ("goal3-paper@2", "surface3/cyclone8_n3", c["target"])
         assert exp["gate_set"]["name"] == g
         assert exp["reproduces"] == "ler" and exp["published"]["ler"] is None
-        assert exp["noise"]["id"] == "qccd-noise@5" and exp["decoder"]["name"] == "pymatching"
+        assert exp["noise"]["id"] == "qccd-noise@6" and exp["decoder"]["name"] == "pymatching"
         assert exp["files"]["circuit.stim"]["sha256"] == "sha256:" + part["stim_sha256"]
         readme = z.read("README.md").decode("utf-8")
-        assert "python run.py --seed SEED --shots SHOTS --result result.json" in readme and "goal3-paper@1" in readme
+        assert "python run.py --seed SEED --shots SHOTS --result result.json" in readme and "goal3-paper@2" in readme
 
 
 def test_the_rzz_kit_has_no_molmer_sorensen_gate(built):
@@ -178,7 +178,7 @@ def test_a_rebuild_gives_the_same_kit(built, tmp_path):
     import campaign
     rows, work, out, m = built
     for g in ("ms", "rzz"):
-        again = campaign.build_kit(rows[g], [str(work)], str(tmp_path), "goal3-paper@1")
+        again = campaign.build_kit(rows[g], [str(work)], str(tmp_path), "goal3-paper@2")
         part = again["gate_sets"][g]
         assert part == m["cases"][0]["gate_sets"][g]
         assert (tmp_path / part["kit"]["url"]).read_bytes() == (out / part["kit"]["url"]).read_bytes()
@@ -196,7 +196,7 @@ def test_a_folder_with_another_compile_is_passed_over(built, tmp_path):
     (other / "circuit.stim").write_bytes(b"# another compile\n")
     assert campaign.work_folder(row, [tmp_path, work]) == mine
     with pytest.raises(RuntimeError, match="no work folder holds"):
-        campaign.build_kit(row, [str(tmp_path)], str(tmp_path / "out"), "goal3-paper@1")
+        campaign.build_kit(row, [str(tmp_path)], str(tmp_path / "out"), "goal3-paper@2")
 
 
 def test_a_gate_set_without_a_program_is_refused_with_why():
@@ -246,7 +246,7 @@ def test_run_py_result_is_the_contract_s_and_deterministic(kit):
     a, b = _shard(folder, "a.json"), _shard(folder, "b.json")
     assert set(a) == RESULT_KEYS
     assert a["schema"] == "qccd.goal3_result.v1"
-    assert (a["campaign"], a["case"], a["seed"], a["shots"]) == ("goal3-paper@1", "surface3/cyclone8_n3",
+    assert (a["campaign"], a["case"], a["seed"], a["shots"]) == ("goal3-paper@2", "surface3/cyclone8_n3",
                                                                  20261201000007, 3000)
     assert a["gate_set"] == "rzz" and a["stim_sha256"] == case["gate_sets"]["rzz"]["stim_sha256"]
     from importlib import metadata

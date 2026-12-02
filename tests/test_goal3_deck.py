@@ -765,7 +765,10 @@ def test_the_cost_table_reads_what_the_sweep_runs_on():
     assert (n["wise_h"], n["wise_x"], n["wise_v"]) == (360 + 150 / 4, 360 + 400 / 4 + 1, 360 + 650 / 4 + 2)
     assert n["r_2q"] == pytest.approx(5.39e-4) and n["leak_transport_per_s"] == pytest.approx(4.0e-4 / 55e-3)
     html = goal3_costs.section()
-    assert html.count("<table") == 3 and goal3_costs.PENDING in html and "simulation assumption" in html
+    assert html.count("<table") == 3 and goal3_costs.PENDING in html and "chip-wide" in html
+    # the paper's error model (qccd-physics@6): every operation its table time, cooled above n-bar = 1
+    assert (n["us_1q"], n["us_ms"], n["budget"], n["p_reset_crosstalk"]) == (5.0, 70.0, 0.95, 3.5e-6)
+    assert "standalone-reset crosstalk" in html and "does not end it" in html
 
 
 # ------------------------------------------------------------------ the team's comments of 2026-11-30
@@ -867,13 +870,14 @@ def test_c11_catches_a_step_whose_crystals_on_one_axis_go_two_ways():
 
 
 def test_the_final_campaign_runs_on_the_paper_s_table():
-    """The user, 2026-12-01: the noise model is the paper's Helios-based table (tab:error_model) --
-    every row, as the sweep's physics, noise model and speed carry it, on each machine's real
-    geometry, with each family's own steps composed from its rows (qccd.arch.paper)."""
+    """The user, 2026-12-01: the noise model is the paper's error model, "100% consistent with the
+    paper" (Table II, Eqs. 1-2, App. B) -- every row, as the sweep's physics, noise model and speed
+    carry it, on each machine's real geometry, with each family's own steps composed from its rows
+    and nothing else (qccd.arch.paper)."""
     import sweep
     from qccd.arch import paper
     from qccd.evalset import load
-    assert (sweep.PHYSICS_ID, sweep.NOISE, sweep.FINAL_SPEED) == ("qccd-physics@5", "qccd-noise@5", 4.0)
+    assert (sweep.PHYSICS_ID, sweep.NOISE, sweep.FINAL_SPEED) == ("qccd-physics@6", "qccd-noise@6", 4.0)
     assert (paper.PHYSICS_ID, paper.SPEED_M_S) == (sweep.PHYSICS_ID, sweep.FINAL_SPEED)
     p = sweep.physics()["primitives"]
     pt = lambda k: p[k]["curve"][0]                                          # noqa: E731
@@ -900,6 +904,16 @@ def test_the_final_campaign_runs_on_the_paper_s_table():
     assert (par["p_readout"], par["p_reset"], par["p_crosstalk"], par["slope"]) == (4.3e-4, 5e-5, 7.2e-5, 9.5e-4)
     names = [c.name for c in ev.channels]
     assert "gate_swap" not in names and "gate_swap_leakage" not in names, "the in-chain swap has no gate error"
+    # App. B: no residual drive; a standalone reset's crosstalk, 3.5e-6 a spectator; Sec. Error model: a
+    # virtual frame change does not end an idle window; Fig. 3: cool when either ion exceeds n-bar = 1
+    assert "residual_drive" not in names and "reset_crosstalk" in names
+    assert float(ev.param_text["p_reset_crosstalk"]) == 3.5e-6
+    chan = {c.name: c for c in ev.channels}
+    assert {d.name: d.text for d in ev.defines}["idle_s"].startswith("idle(i, o)")
+    assert 'gate(o) != "VZ"' in chan["idle_dephasing"].text and 'gate(o) != "VZ"' in chan["idle_leakage"].text
+    assert p["ms_gate"]["max_quanta"] == 0.95
+    assert sweep.physics()["composition"] == {**sweep.physics()["composition"], "wise_layer_shim": False,
+                                              "cyclone_chain_law": False}
     # every family on its real geometry: rails in um, each its own length at 4 m/s
     exp = __import__("boards").experiment("surface3")
     point = {"family": "Cyclone", "name": "cyclone8_n3", "generator": "cyclone", "params": {"x": 8, "n": 3}}
@@ -909,6 +923,14 @@ def test_the_final_campaign_runs_on_the_paper_s_table():
     assert pr["shuttle_speed"]["um_per_length"] == 1.0 and pt("shuttle_segment")["quanta"] == 0.0
     # Cyclone's ancilla reaches its trap's edge by the physical swap: 80 + 200 us, 1 + 2 quanta
     assert (pr["split"]["curve"][0]["us"], pr["split"]["curve"][0]["quanta"]) == (280, 3)
+    # every operation its table time, on every family: no WISE shim, no Cyclone chain-length law
+    big = sweep.device_doc({**point, "name": "cyclone6_n24", "params": {"x": 6, "n": 24}, "speed_m_s": 4.0}, exp)
+    assert big["primitives"]["ms_gate"]["us"] == 70
+    wpt = {"family": "WISE", "name": "wise_h3_3x3", "generator": "wise", "params": {"h": 3, "cx": 3, "cy": 3},
+           "speed_m_s": 4.0}
+    wp = sweep.device_doc(wpt, exp)["primitives"]
+    assert (wp["1q_gate"]["us"], wp["ms_gate"]["us"], wp["measure"]["us"], wp["reset"]["us"]) == (5, 70, 150, 20)
+    assert wp["1q_gate"]["residual_inactive"] == 0
     # any other speed keeps the speed law
     at6 = sweep.device_doc({**point, "speed_m_s": 6.0}, exp)["primitives"]
     assert at6["shuttle_segment"]["curve"][0]["quanta"] == pytest.approx(0.36 * (6 / 35) ** 2)
@@ -924,7 +946,11 @@ def test_each_family_s_steps_are_composed_from_the_paper_s_rows():
     w = paper.primitives(base, "WISE")
     assert w["wise_swap"]["us_by_kind"] == {"h": 360 + 37.5, "x": 360 + 100 + 1, "v": 360 + 162.5 + 2}
     assert [(w[k]["curve"][0]["us"], w[k]["curve"][0]["quanta"]) for k in ("split", "merge")] == [(80, 1), (80, 1)]
-    assert w["ms_gate"]["us"] == 70 + 384                                    # the shim charge stays: control timing
+    assert w["ms_gate"]["us"] == 70 + 384                    # qccd-physics@5 (release 2): the shim charge stays
+    comp = paper.physics()["composition"]                    # qccd-physics@6: the paper's table time, every family
+    assert paper.primitives(base, "WISE", composition=comp)["ms_gate"]["us"] == 70
+    assert paper.primitives(base, "Cyclone", {"n": 24}, comp)["ms_gate"]["us"] == 70
+    assert paper.primitives(base, "Cyclone", {"n": 24})["ms_gate"]["us"] > 70
     assert w["junction_cross"]["curve_by_degree"]["4"][0]["quanta"] == 0.004
     for fam, um in (("C2LR", 187.5), ("WISE", 150.0), ("Conveyor", 250.0)):
         assert paper.primitives(base, fam)["shuttle_segment"]["curve"][0]["us"] == um / 4

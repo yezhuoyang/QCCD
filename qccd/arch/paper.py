@@ -14,8 +14,9 @@ in-chain swap          200 us                       2
 global cooling         3 ms                         to the cooled state
 =====================  ===========================  =======================================
 
-with the gates, readout, reset and the idle channels in `qccd-noise@5`.  The numbers live in
-`qccd/workspace/physics/qccd-physics@5.json`; this module only composes them.
+with the gates, readout, reset and the idle channels in `qccd-noise@6`.  The numbers live in
+`qccd/workspace/physics/qccd-physics@6.json`; this module only composes them.  (qccd-physics@5 and
+qccd-noise@5, which release 2 pins, are composed as they were: see `primitives`' `composition`.)
 
 **Background heating is the shuttle's heat.**  kappa_lin = Gamma_bg / v says a shuttle heats an
 ion at the background rate over its time, so the machine heats every ion at Gamma_bg = 29
@@ -41,10 +42,11 @@ none from the architecture deck's own numbers:
   heat is charged on the routes, as every move's is; the in-chain swap's 2 quanta are not
   charged, since the split and merge already put every swapped ion over the gate's budget of 1
   quantum (rule R7), so it is cooled before its next gate whatever it carries and no number can
-  change.  The 384 us shim charge before every layer stays: it is control timing, not transport.
+  change.  Its gates, readout and resets take the table's times: qccd-physics@6 has no 384 us
+  shim charge before a layer and no residual drive (qccd-physics@5 had both).
 * Cyclone: an ancilla leaving its trap first reaches the trap's edge by an in-chain swap, so its
-  split is 80 + 200 us and 1 + 2 quanta; the chain-length gate law stays (deck T4, scaled to the
-  table's 70 us).  A ring corner is a bend (R18), priced by its length.
+  split is 80 + 200 us and 1 + 2 quanta; its gate is the table's 70 us however long the chain
+  (qccd-physics@5 kept deck T4's chain-length law).  A ring corner is a bend (R18), priced by its length.
 * Helios, Conveyor, Grid: their rails, junctions, splits and merges, as above.
 """
 
@@ -59,7 +61,7 @@ from typing import Mapping
 __all__ = ["PHYSICS_ID", "PRICING", "SPEED_M_S", "physics", "family_of", "params_of", "lengths_um", "primitives",
            "machine", "SOURCE"]
 
-PHYSICS_ID = "qccd-physics@5"
+PHYSICS_ID = "qccd-physics@6"
 #: what a release's physics says to be priced this way (`qccd.workspace.tasks.scored_device`)
 PRICING = "paper"
 SPEED_M_S = 4.0
@@ -115,8 +117,17 @@ def _point(prims: Mapping, key: str) -> dict:
     return prims[key]["curve"][0]
 
 
-def primitives(base: Mapping, family: str | None, params: Mapping | None = None) -> dict:
-    """`base` (qccd-physics@5's primitives) with `family`'s own steps composed from the table."""
+def primitives(base: Mapping, family: str | None, params: Mapping | None = None,
+               composition: Mapping | None = None) -> dict:
+    """`base` (a physics document's primitives) with `family`'s own steps composed from the table.
+
+    `composition` is the physics document's block of that name.  qccd-physics@6 sets
+    `wise_layer_shim` and `cyclone_chain_law` false: every operation takes the table's duration
+    on every architecture, as the paper says (the user, 2026-12-01).  Absent (qccd-physics@5, which
+    release 2 pins), both stay on: WISE's 384 us shim before every layer and its residual drive,
+    Cyclone's chain-length gate law."""
+    comp = {"wise_layer_shim": True, "cyclone_chain_law": True, **dict(composition or {})}
+    table_ops = {k: copy.deepcopy(dict(base[k])) for k in ("1q_gate", "ms_gate", "measure", "reset")}
     from . import sizes as S
     out = copy.deepcopy(dict(base))
     v = float(out["shuttle_speed"]["speed_m_s"])
@@ -146,6 +157,12 @@ def primitives(base: Mapping, family: str | None, params: Mapping | None = None)
     if family == "WISE":
         from . import wise as W
         out = W.primitives(out)
+        if not comp["wise_layer_shim"]:
+            # the table's durations, and no residual drive: the paper charges neither
+            for key, op in table_ops.items():
+                out[key] = {**op, "note": f"{op.get('note', '')}. On WISE as on every architecture: the "
+                                          "table's duration, with no per-layer shim charge".strip(". ")}
+            out["1q_gate"]["residual_inactive"] = 0
         for key in ("split", "merge"):           # the table's, not folded into the step's time
             out[key] = copy.deepcopy(base[key])
         out["junction_cross"] = copy.deepcopy(base["junction_cross"])
@@ -166,6 +183,8 @@ def primitives(base: Mapping, family: str | None, params: Mapping | None = None)
         from . import cyclone as C
         n = int((params or {}).get("n") or 0)
         out = C.primitives(out, n)               # split 80 + 200 us, 1 + 2 quanta; the chain-length gate law
+        if not comp["cyclone_chain_law"]:
+            out["ms_gate"] = table_ops["ms_gate"]  # the table's 70 us, whatever the chain
         out["shuttle_segment"] = rail_point
         out["junction_cross"] = copy.deepcopy(base["junction_cross"])
     return out
@@ -176,7 +195,7 @@ def machine(doc: Mapping, family: str | None = None, params: Mapping | None = No
     """`doc` priced by the table: its segments their real lengths in um, the speed declared, the
     family's steps composed, and the table's heating, species and budget.
 
-    `family` defaults to `family_of(doc)`; `physics_doc` to qccd-physics@5."""
+    `family` defaults to `family_of(doc)`; `physics_doc` to qccd-physics@6."""
     ph = copy.deepcopy(dict(physics_doc or physics()))
     fam = family if family is not None else family_of(doc)
     p = params_of(doc, fam) if (fam is not None and params is None) else dict(params or {})
@@ -184,7 +203,7 @@ def machine(doc: Mapping, family: str | None = None, params: Mapping | None = No
     um = lengths_um(out, fam, p)
     for sg in (out.get("geometry") or {}).get("segments") or ():
         sg["length"] = round(um[sg["id"]], 6)
-    prims = primitives(ph["primitives"], fam, p)
+    prims = primitives(ph["primitives"], fam, p, ph.get("composition"))
     species = ph["species"]
     if fam in ("C2LR", "Grid"):
         from . import c2lr

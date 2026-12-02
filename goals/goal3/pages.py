@@ -34,19 +34,27 @@ for p in (ROOT, ROOT / "Codesign" / "scripts", HERE):
 TABLE = "helios"
 
 
-def rows(code: str) -> list[dict]:
-    """The code's results, the last line of a point winning (as plot.py and the site read them)."""
+def rows(code: str, results: Path | None = None) -> list[dict]:
+    """The code's results, the last line of a point winning (as plot.py and the site read them).
+    The final run (`results/final/`) holds a row per gate set: a point's page is its
+    Molmer-Sorensen compile, the one the Goal 3 page draws."""
     seen: dict = {}
-    for ln in (HERE / "results" / f"{code}.jsonl").read_text(encoding="utf-8").splitlines():
+    for ln in ((results or HERE / "results") / f"{code}.jsonl").read_text(encoding="utf-8").splitlines():
         if ln.strip():
             r = json.loads(ln)
+            if r.get("gate_set", "ms") != "ms":
+                continue
             seen[(r["family"], r["point"])] = r
     return list(seen.values())
 
 
-def find_work(code: str, point: str, roots: list[Path]) -> Path | None:
+def find_work(code: str, point: str, roots: list[Path], gate_set: str | None = None) -> Path | None:
+    """The point's work folder: `<root>/<code>/<point>/`, or the final run's
+    `<root>/<code>/<point>/<gate_set>/` for a row that names its gate set."""
     for r in roots:
         w = r / code / point
+        if gate_set:
+            w = w / gate_set
         if (w / "prog.cooled.tsir.json").is_file():
             return w
     return None
@@ -97,6 +105,11 @@ def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000
                  f"({t_ms:.1f} ms in all, {TABLE} table); LER per round {ler['per_round']:.2e}, 95% interval "
                  f"{ler['per_round_lo']:.1e} to {ler['per_round_hi']:.1e} ({ler['errors']} logical errors in "
                  f"{ler['shots']:,} shots)")
+    elif row["status"] == "prepared":
+        # the final run publishes its circuits for the website's users to sample (the user, 2026-11-30)
+        claim = (f"{row['family']} {row['point']}: {t_ms / rounds:.1f} ms per round over {rounds} rounds "
+                 f"({t_ms:.1f} ms in all, {row.get('physics') or TABLE}); judged by {row['noise']}. Its logical "
+                 f"error rate is sampled by the website's users from the published circuit")
     else:
         claim = f"{row['family']} {row['point']}: breaks {', '.join(failed) or row.get('rules_failed')}. {row.get('why', '')}"
     lede = (f"{claim}  |  {len(prog)} instructions against {len(source['ops'])} circuit statements; rules "
@@ -121,7 +134,10 @@ def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000
                 # the page is served as board/goal3/p/<code>/<point>.html: Goal 3's page is two folders up
                 notes=B.study_notes({"key": row["point"], "claim": claim}, [], numbers,
                                     f"../../#{rel.manifest['task']}"),
-                reproduce=reproduce_link(row))
+                reproduce=reproduce_link(row),
+                # the noise model the row was judged by (qccd-noise@6 for the final run: the paper's
+                # table); without it the page would read its clock's, qccd-noise@3
+                noise=row.get("noise"))
     if row["status"] == "ok":
         lr = json.loads((work / "ler_report.json").read_text(encoding="utf-8"))
         # the sweep's noise model, on the experiment the release fixes
@@ -163,16 +179,18 @@ def main() -> int:
     ap.add_argument("--point", nargs="*", default=[])
     ap.add_argument("--gzip", action="store_true", help="keep only <page>.html.gz, as the site serves them")
     ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--results", type=Path, default=None,
+                    help="the rows to draw (default results/; the final run's are results/final/)")
     a = ap.parse_args()
-    codes = a.code or sorted(p.stem for p in (HERE / "results").glob("*.jsonl"))
+    codes = a.code or sorted(p.stem for p in (a.results or HERE / "results").glob("*.jsonl"))
     index_p = a.out / "pages.json"
     index = json.loads(index_p.read_text(encoding="utf-8")) if index_p.exists() else {}
     todo = []
     for code in codes:
-        for row in rows(code):
-            if row["status"] not in ("ok", "rules_failed") or (a.point and row["point"] not in a.point):
+        for row in rows(code, a.results):
+            if row["status"] not in ("ok", "rules_failed", "prepared") or (a.point and row["point"] not in a.point):
                 continue
-            w = find_work(code, row["point"], a.work)
+            w = find_work(code, row["point"], a.work, row.get("gate_set"))
             if w is None:
                 print(f"{code} {row['point']}: no work folder", flush=True)
                 continue

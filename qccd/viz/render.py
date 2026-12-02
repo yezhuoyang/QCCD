@@ -143,11 +143,11 @@ def _json_number(v):
     return v
 
 
-def evaluation_view(arch: Architecture, prog: TSIR, model: CostModel) -> dict:
+def evaluation_view(arch: Architecture, prog: TSIR, model: CostModel, noise: str | None = None) -> dict:
     """THE EVALUATION, as a studio page carries it.
 
     The parse trees of what the page is judged by -- every board metric, the hardware budget
-    (`board.eval`) and the noise model of its clock, `qccd.evalset.for_page` -- for the
+    (`board.eval`) and the noise model of its clock or the named `noise`, `qccd.evalset.for_page` -- for the
     browser's interpreter (`js/evaluate.js`) to read after an edit, and the values the
     grader's interpreter (`qccd.evalset`) gives them on the shipped machine and programme, for
     the page to show until then and to check itself against.  A metric that cannot be computed
@@ -160,8 +160,8 @@ def evaluation_view(arch: Architecture, prog: TSIR, model: CostModel) -> dict:
 
     pol = getattr(model, "policy", None)
     table = getattr(pol, "table", None) or "qccdsim_jones"
-    ev = for_page(table)
-    block: dict = {"payload": payload(ev), "clock": table, "noise": noise_for_clock(table),
+    ev = for_page(table, noise)
+    block: dict = {"payload": payload(ev), "clock": table, "noise": noise or noise_for_clock(table),
                    "model": str(getattr(model, "name", "") or "corrected"),
                    "closed_loops": {lid: list(lp.nodes) for lid, lp in arch.device.loops.items()
                                     if lp.closed}}
@@ -369,7 +369,7 @@ def build_view_model(
             f["gate"] = instr.gate
         meta = instr.meta or {}
         for key in ("batch", "check", "kind", "round", "group", "phase", "trigger",
-                    "hops", "window", "gate_swaps"):
+                    "hops", "window", "gate_swaps", "c2lr_merge", "c2lr_merged"):
             if key in meta:
                 f[key] = meta[key]
         if isinstance(meta.get("call"), int) and not isinstance(meta.get("call"), bool):
@@ -1226,6 +1226,9 @@ body[data-noise="1"] .ntime{display:block}
 .ntime .nzgate{fill:#dc2626} .ntime .nznote{fill:var(--muted);font-size:10px}
 .ntime .nzhit{fill:transparent;cursor:pointer}
 .ntime .nzhead{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;padding:4px 12px 0;font-size:11.5px;height:24px}
+.ntime .nzkey{padding:1px 12px 0;font-size:11px;color:var(--muted);line-height:15px}
+.ntime .nzkey b{color:var(--ink);font-weight:600}
+.ntime .nzkey .ringk{display:inline-block;width:9px;height:9px;border-radius:50%;border:2px solid #ea580c;vertical-align:-1px;margin:0 2px}
 .nzlegend{position:relative;display:inline-block;flex:0 0 auto;width:130px;height:22px;vertical-align:middle}
 .nzramp{position:absolute;left:0;right:0;top:2px;height:8px;border-radius:3px;
   background:linear-gradient(90deg,rgb(158,202,225) 0%,rgb(253,230,138) 20%,rgb(251,146,60) 45%,rgb(220,38,38) 70%,rgb(127,29,29) 100%)}
@@ -1254,6 +1257,19 @@ body[data-noise="1"] .ntime{display:block}
   fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:0.35em;
   stroke-linejoin:round;pointer-events:none}
 #tQLab{display:inline-flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap}
+.tsz{display:inline-flex;align-items:center;gap:1px;white-space:nowrap}
+.tsz .tgl{padding:2px 6px;min-width:0} #tTxtFit{font-variant-numeric:tabular-nums;min-width:42px}
+/* THE NOISE MODE'S LABELS over the ions (js/noise.js): each ion's n-bar, and the noise channels
+   charged at the step on screen, written on the ion they hit -- the transport bar's "n̄" and
+   "noise events", shown while the mode is on */
+#nzLabels text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:600;
+  fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:0.32em;stroke-linejoin:round;pointer-events:none}
+#nzLabels .nb{fill:#0e7490} #nzLabels .nz-x{fill:#dc2626} #nzLabels .nz-y{fill:#db2777}
+#nzLabels .nz-z{fill:#7c3aed} #nzLabels .nz-d{fill:#ea580c} #nzLabels .more{fill:var(--muted)}
+#nzLabels .sel{font-weight:800;text-decoration:underline}
+#nzLabs{display:none;align-items:center;gap:8px;font-size:12px;white-space:nowrap}
+body[data-noise="1"] #nzLabs{display:inline-flex}
+#nzLabs label{display:inline-flex;align-items:center;gap:3px}
 /* what an instruction means, on hover over a listing row or the stage card */
 #opTip{position:fixed;z-index:95;max-width:460px;background:var(--panel);
   border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.16);
@@ -1355,6 +1371,9 @@ body[data-embed="1"] #eCount,body[data-embed="1"] #eProb{display:none!important}
 .ql.qh{background:color-mix(in srgb,var(--active) 26%,transparent)}
 .ql.qw{background:color-mix(in srgb,var(--active) 10%,transparent)}
 .ql.qz .a{color:var(--muted)}
+/* the Noise mode's channels under the statement they were charged for (js/noise.js) */
+.ql.nzq .n{font-size:10px} .ql.nzq .a{font-size:11px}
+.ql.nzq.nznow{background:color-mix(in srgb,#dc2626 7%,transparent)}
 .tab.off{display:none}
 /* THE COURSE IS THE TUTORIAL'S.  A design page -- a board entry, a compiled example, the
    blank canvas -- shows no Learn tab and never opens the Learn pane: the page is busy
@@ -1678,6 +1697,12 @@ ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
 background:var(--panel);color:var(--ink);max-width:150px;min-width:70px}
 .tgl{padding:3px 9px;font-size:11.5px;border-radius:6px}
 .tgl.on{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:650}
+/* the Noisy mode's door: its own colour, so it reads as a mode you enter (js/noise.js) */
+.tgl.noisy{border:1.5px solid #ea580c;color:#c2410c;font-weight:650;
+  background:linear-gradient(90deg,color-mix(in srgb,#fde68a 45%,var(--panel)),color-mix(in srgb,#fca5a5 40%,var(--panel)))}
+.tgl.noisy::before{content:"\2716";margin-right:5px;font-size:10px;color:#dc2626}
+.tgl.noisy.on{background:linear-gradient(90deg,#ea580c,#dc2626);border-color:#dc2626;color:#fff}
+.tgl.noisy.on::before{color:#fff}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .seg button{border:0;border-radius:0;padding:3px 9px;font-size:11.5px}
 .seg button.on{background:var(--navy);color:#fff;font-weight:650}
@@ -2087,11 +2112,21 @@ textarea.src.out{min-height:120px;opacity:.85}
         <select id="mode" title="colour the marks by role or by heating" data-hint="colour">
         <option value="role" selected>role</option>
         <option value="heat">heating</option></select>
-        <!-- THE NOISE MODE (js/noise.js): ions coloured by n-bar, a ring on each ion a Pauli
-             channel hits, the noisy circuit with every channel's formula in the Program column,
-             and the lanes under the stage.  Off until pressed (or #noise). -->
-        <button class="tgl" id="tNoise" aria-pressed="false" data-hint="noise"
-                title="watch the heat and the noise: ions coloured by n-bar, every Pauli channel on the ion it hits, and the channels with their formulas beside the program">Noise</button>
+        <!-- THE NOISY MODE (js/noise.js): ions coloured by n-bar, a ring on each ion a Pauli
+             channel hits, the noisy circuit with every channel's formula in the Program column and
+             the Source circuit, the labels over the ions and the lanes under the stage.  Off until
+             pressed (or #noise): by default the page is the page it always was (the user,
+             2026-12-01: "user only see all these noise when they enter noisy mode"), and the
+             button is its own colour so it reads as a mode you enter, not one more toggle. -->
+        <button class="tgl noisy" id="tNoise" aria-pressed="false" data-hint="noise"
+                title="enter the noisy mode: ions coloured by n-bar, every noise channel on the ion it hits, and the channels with their formulas beside the program and the circuit">Noisy mode</button>
+        <!-- what the Noise mode writes over each ion (js/noise.js): its n-bar, and the noise
+             channels charged on it at the step on screen.  Shown while the mode is on; both on
+             until unticked, remembered (`qccd.studio.noise.nbar`, `qccd.studio.noise.events`) -->
+        <span id="nzLabs"><label title="write each ion's n̄ above it"><input type="checkbox"
+               id="tNzBar" data-hint="noise:nbar">n̄</label><label
+               title="write each noise channel above the ion it hits, at the step it is charged"><input
+               type="checkbox" id="tNzEv" data-hint="noise:events">noise events</label></span>
         <!-- 3D: the same machine and programme as a stack of layers you can turn
              (`js/stage3d.js`).  Shown only on a page that carries the 3-D stage. -->
         <button class="tgl" id="t3d" aria-pressed="false" data-hint="stage3d"
@@ -2105,6 +2140,12 @@ textarea.src.out{min-height:120px;opacity:.85}
              off by default, remembered (`qccd.studio.qlabels`) -->
         <label id="tQLab" title="write each ion's virtual qubit above it"><input
                type="checkbox" id="tQLabels" data-hint="qlabels">q labels</label>
+        <!-- THE LABELS' SIZE (`setLabelSize`): every name on the stage, fitted to the zoom by
+             default; smaller, back to fit, larger.  Remembered (`qccd.studio.textsize`). -->
+        <span class="tsz" id="tTxt"><button class="tgl" id="tTxtDn" data-hint="textsize"
+               title="smaller labels">A&minus;</button><button class="tgl" id="tTxtFit" data-hint="textsize"
+               title="labels at the drawing's own size, growing and shrinking with the zoom (click to go back to it)">100%</button><button
+               class="tgl" id="tTxtUp" data-hint="textsize" title="larger labels">A+</button></span>
       </div>
       <div class="ebar" id="ebar">
         <span class="etools" id="etools">
@@ -3014,6 +3055,15 @@ let HWL = true;
 try { HWL = localStorage.getItem('qccd.studio.hwlabels') !== '0'; } catch(e) { HWL = true; }
 let HWL_SHOWN = null, HWL_LIVE = false;   // LIVE: the page has drawn once; until then nothing redraws
 let HWL_FS = 0;                            // the labels' size at the current zoom, in user units (0: not yet measured)
+let HWL_PX = 11;                           // the same size on screen, in css px: the qubit and noisy-mode labels read it
+// THE LABELS' SIZE, one setting for every name on the stage -- sites, junctions, ions, the
+// qubit labels and the noisy mode's n-bar and events (the user, 2026-12-01: "adjustable, and by
+// default always fit with the current view size").  Fit is the drawing's own size -- a fraction
+// of the lattice step (`hwlFont`), so a zoom scales a label exactly as it scales the machine --
+// and the reader's factor (A- / A+) multiplies it.  Remembered (`qccd.studio.textsize`).
+let TXT_MUL = 1;
+try { const v = parseFloat(localStorage.getItem('qccd.studio.textsize')); if(v > 0 && v <= 4) TXT_MUL = v; } catch(e) { TXT_MUL = 1; }
+const TXT_STEPS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 const HWT = {}, HWLG = {};                 // the label elements, and the geometry each is placed from
 // the labels' size in user units: a fraction of the lattice step, so a label sits between
 // its own bar's electrodes (to 0.40 g) and the next row's (from 0.60 g)
@@ -3317,6 +3367,10 @@ function heat(q){
   return `rgb(${Math.round(a[1][0]+u*(b[1][0]-a[1][0]))},${Math.round(a[1][1]+u*(b[1][1]-a[1][1]))},${Math.round(a[1][2]+u*(b[1][2]-a[1][2]))})`; }
 
 function ionColour(ion, f, stt){
+  // IN THE NOISE MODE, THE n-bar THE NOISE MODEL READS (the evaluation's replay, js/noise.js):
+  // the number written over the ion, plotted in the timeline and read by its gates' error
+  if (document.body.getAttribute('data-noise') === '1' && globalThis.NOISE){
+    const q = NOISE.nbar(ion); if(q !== null) return heat(q); }
   if (MODE.value === 'heat' || document.body.getAttribute('data-noise') === '1') return heat(stt.q[ion]||0);
   const act = (f.pairs||[]).some(p => p[0]===ion || p[1]===ion);
   if (act) return f.check && f.check[0]==='Z' ? C.z : C.x;
@@ -3755,6 +3809,7 @@ function draw(){
   slider.value=String(frame);
   syncCursor();
   paintQLabels();
+  if(globalThis.NOISE) NOISE.labels();
   // THE SAME FRAME, to the 3-D stage: where `TRANSIT.place` put every ion, as drawn above.
   // It computes no position of its own (`js/stage3d.js`).
   if(globalThis.STAGE3D) STAGE3D.frame(live, flying, f, stt);
@@ -3901,18 +3956,21 @@ const applyVB=()=>{
   hwlRefresh();
 };
 // HARDWARE LABELS, drawn or not: the reader's choice (`HWL`), and only while there is room
-// for them.  A label is drawn between 9 and 13 css px tall whatever the zoom: a four-site
-// register in a 360 px embed used to draw its names at 4 px and then hide them as
-// unreadable, so a reader who pressed Labels saw nothing happen (reader comment,
-// 2026-11-07).  It is hidden when the two nearest nodes stand closer on screen than 2.4
-// label heights, where the names would overlap (a 144-site ring at fit), and comes back
-// as you zoom in.  Called on every view change; it redraws only when the answer flips.
+// for them.  A label is the drawing's own size (`hwlFont`), so it grows and shrinks with the
+// zoom (the user, 2026-12-01), never under 8 css px -- a four-site register in a 360 px
+// embed once drew its names at 4 px and then hid them as unreadable, so a reader who
+// pressed Labels saw nothing happen (reader comment, 2026-11-07) -- times the reader's
+// factor (`TXT_MUL`).  It is hidden when the two nearest nodes stand closer on screen than
+// 2.4 fitted label heights, where the names would overlap (a 144-site ring at fit), and
+// comes back as you zoom in.  Called on every view change; it redraws only when the answer
+// flips.
 // Per-element `display`, never a class, so the harness reads what the browser shows.
 function hwlScale(){
   const r = svg.getBoundingClientRect ? svg.getBoundingClientRect() : null;
   const w = (r && r.width) || svg.clientWidth || L.W, h = (r && r.height) || svg.clientHeight || L.H;
   const k = Math.min(w/Math.max(1e-9, VB.w), h/Math.max(1e-9, VB.h));
-  return {k, px: Math.min(13, Math.max(9, hwlFont()*k))};   // css px per user unit; the label's css px
+  const fit = Math.max(8, hwlFont()*k);       // the drawing's own size on screen
+  return {k, fit, px: fit*TXT_MUL};           // css px per user unit; the label's css px
 }
 // the closest two nodes of the device, in user units: the room a label has
 function hwlGap(){
@@ -3924,7 +3982,7 @@ function hwlGap(){
 }
 function hwlLegible(){
   const s = hwlScale();
-  return hwlGap()*s.k >= 2.4*s.px;
+  return hwlGap()*s.k >= 2.4*s.fit;
 }
 // one label's size and place, for a size `fs` in user units: a junction's name sits below
 // and right of its square; a site's across the bar from its ions, past the electrodes, on
@@ -3946,8 +4004,13 @@ function hwlRefresh(force){
   // below its first callers); nothing is drawn yet then, and the initial call settles it
   let on, s;
   try { s = hwlScale(); on = !!HWL && hwlLegible(); } catch(e) { return HWL_SHOWN; }
+  // the qubit and noisy-mode labels take the same size: redrawn when it changes
+  if(Math.abs(s.px - HWL_PX) > 0.05){
+    HWL_PX = s.px;
+    if(HWL_LIVE){ paintQLabels(); if(globalThis.NOISE) NOISE.labels(); }
+  }
   if(on){
-    // the labels follow the zoom: the same 9 to 13 css px at every view box
+    // the labels follow the zoom: the drawing's own size at every view box
     HWL_FS = s.px / s.k;
     for(const id in HWT){ const g = HWLG[id]; if(g) hwlPlace(HWT[id], g, HWL_FS); }
   }
@@ -3967,6 +4030,26 @@ function setHwLabels(on){
   return {on: HWL, shown: HWL_SHOWN};
 }
 document.getElementById('tLabels').onclick = () => setHwLabels();
+// the labels' size: `setLabelSize('+')` / `('-')` a step, `('fit')` the drawing's own, or a factor
+function setLabelSize(m){
+  if(m === '+' || m === '-'){
+    let i = 0; while(i < TXT_STEPS.length - 1 && TXT_STEPS[i] < TXT_MUL - 1e-9) i++;
+    if(m === '+') TXT_MUL = TXT_STEPS[Math.min(TXT_STEPS.length - 1, TXT_STEPS[i] > TXT_MUL + 1e-9 ? i : i + 1)];
+    else TXT_MUL = TXT_STEPS[Math.max(0, i - 1)];
+  } else if(m === undefined || m === null || m === 'fit') TXT_MUL = 1;
+  else { const v = Number(m); if(v > 0) TXT_MUL = Math.min(4, Math.max(0.5, v)); }
+  try { localStorage.setItem('qccd.studio.textsize', String(TXT_MUL)); } catch(e) { /* no store */ }
+  const b = document.getElementById('tTxtFit'); if(b) b.textContent = Math.round(100*TXT_MUL) + '%';
+  hwlRefresh(true);
+  if(HWL_LIVE){ paintQLabels(); if(globalThis.NOISE) NOISE.labels(); }
+  return {scale: TXT_MUL, px: Math.round(10*HWL_PX)/10};
+}
+{
+  const dn = document.getElementById('tTxtDn'), up = document.getElementById('tTxtUp'), fit = document.getElementById('tTxtFit');
+  if(dn) dn.onclick = () => setLabelSize('-');
+  if(up) up.onclick = () => setLabelSize('+');
+  if(fit){ fit.onclick = () => setLabelSize('fit'); fit.textContent = Math.round(100*TXT_MUL) + '%'; }
+}
 placeScaleBar();
 hwlRefresh(true);
 // FIT never draws more than ~1.5 css px per user unit: a two-site canvas used to fill the
@@ -5081,7 +5164,7 @@ function syncCursor(force){
   if(QLIST){
     QMARK = qMarksFor(f);
     const ln = qFirstLine(QMARK);
-    QLIST.setCursor(ln>0 ? ln-1 : -1);      // setCursor always re-marks, so qRowCls runs
+    QLIST.setCursor(ln>0 ? qRowOfLine(ln) : -1);      // setCursor always re-marks, so qRowCls runs
   }
   paintStageNow(f);
   if(globalThis.NOISE) NOISE.cursor();
@@ -5106,6 +5189,19 @@ function syncCursor(force){
 // ======================================================================
 const SRC = D.source || null;
 let QLIST = null, QMARK = null;
+// THE SOURCE LIST'S ROWS: one per line of the circuit -- or, in the Noise mode, each line
+// followed by the noise channels charged while the machine carries it out (js/noise.js).
+// null: row i is line i + 1; else rows[i] = -L for line L, or a channel's index, and
+// QROWAT[L] the row of line L.
+let QROWS = null, QROWAT = null;
+function qLineOfRow(row){ if(!QROWS) return row+1; const v=QROWS[row]; return v<0 ? -v : 0; }
+function qRowOfLine(L){ return QROWS ? (QROWAT ? QROWAT[L] : -1) : L-1; }
+function qRelist(rows, rowAt){
+  QROWS = rows || null; QROWAT = rows ? rowAt : null;
+  if(!QLIST) return;
+  QLIST.setCount(QROWS ? QROWS.length : SRC.lines.length);
+  syncCursor(true);
+}
 
 const QOP = {}, QOPLINE = {}, QINSTR = {}, FIDX = {};
 if(SRC){
@@ -5162,21 +5258,25 @@ function qNowHTML(f){
     + ' is the compiler&#39;s own bookkeeping</i>';
 }
 function qRowCls(row){
-  const L=row+1, k=(QMARK||{})[L];
+  if(QROWS && QROWS[row]>=0) return globalThis.NOISE ? NOISE.srcRowCls(QROWS[row]) : '';
+  const L=qLineOfRow(row), k=(QMARK||{})[L];
   return (k===2?' qh':(k===1?' qw':'')) + (QOPLINE[L]?'':' qz');
 }
 function renderSrcRow(r,row){
   const k=r._k;
-  k[0].textContent = String(row+1);
-  k[1].textContent = SRC.lines[row] || '';
-  const ops = QOPLINE[row+1];
+  if(QROWS && QROWS[row]>=0){ r._ref=null; if(globalThis.NOISE) NOISE.srcRow(r, QROWS[row]); return; }
+  const L=qLineOfRow(row);
+  k[0].textContent = String(L);
+  k[1].textContent = SRC.lines[L-1] || '';
+  const ops = QOPLINE[L];
   r._ref = ops ? {kind:'op', id:ops[0]} : null;
 }
 // Click a statement, land on the instruction that discharges it.  The inverse of the
 // cursor, and the direction a compiler bug is usually chased in: you know which gate
 // looks wrong, you want to see what the machine did about it.
 function pickSrc(row){
-  const ops = QOPLINE[row+1];
+  if(QROWS && QROWS[row]>=0){ if(globalThis.NOISE) NOISE.pickChannel(QROWS[row]); return; }
+  const ops = QOPLINE[qLineOfRow(row)];
   // `FIDX` indexes the shipped frames: no statement lands anywhere in an authored programme
   if(!ops || !circuitOf()) return;
   let best = -1;
@@ -5729,7 +5829,7 @@ function paintQLabels(){
       t.textContent = /^q\d+$/.test(ion) ? ion.replace(/^q(\d+)$/, 'q[$1]') : ion; QLAB_G.appendChild(t); QLAB[ion] = t; }
     if(c.getAttribute('display') === 'none'){ t.setAttribute('display', 'none'); continue; }
     const cx = parseFloat(c.getAttribute('cx')), cy = parseFloat(c.getAttribute('cy')), r = parseFloat(c.getAttribute('r')) || 4;
-    const fs = Math.max(0.95 * r, 10 / scale);
+    const fs = HWL_PX / scale;                 // the labels' size (`setLabelSize`), following the zoom
     t.setAttribute('x', cx); t.setAttribute('y', cy - 1.15 * r - 0.25 * fs); t.setAttribute('font-size', fs); t.removeAttribute('display');
   }
 }
@@ -6023,6 +6123,7 @@ def render_html(
     notes: dict | None = None,
     stage3d: "str | bool" = "auto",
     reproduce: dict | None = None,
+    noise: str | None = None,
 ) -> Path:
     """Write the self-contained page.  Returns the path written.
 
@@ -6042,12 +6143,15 @@ def render_html(
     without one shows no such button.  `stage3d` says whether
     the page carries the 3-D stage (`js/stage3d.js` and the vendored three.js, 0.6 MB):
     `"auto"` gives it to a machine built in layers and to no other, `"always"` and
-    `"never"` say so outright."""
+    `"never"` say so outright.  `noise` names the noise model the programme is judged by
+    (`qccd/evalset/library/<noise>.eval`), which the evaluation and the Noise mode read; the
+    default is the one of the model's clock (`qccd.evalset.noise_for_clock`)."""
     view = build_view_model(arch, prog, res, model, max_frames=max_frames,
                             kicker=kicker, headline=headline, lede=lede,
                             control=control, provenance=provenance,
                             template_stems=template_stems, metal=metal,
-                            source=source, tech=tech)
+                            source=source, tech=tech,
+                            **({"evaluation": evaluation_view(arch, prog, model, noise)} if noise else {}))
     view["open_pane"] = open_pane
     if ruleset:
         # absent unless given, so every other page is byte-identical to before

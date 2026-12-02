@@ -511,6 +511,11 @@ MODELS["qccd-noise@4"] = NoiseModel4()
 #: qccd/evalset/library/qccd-noise@5.eval
 MODELS["qccd-noise@5"] = NoiseModel3(id="qccd-noise@5")
 
+#: The paper's error model exactly (Table II, Eqs. 1-2, App. B; 2026-12-01): qccd-noise@5 with an idle
+#: window a virtual frame change does not end, standalone-reset crosstalk, and no residual drive; its
+#: text qccd/evalset/library/qccd-noise@6.eval
+MODELS["qccd-noise@6"] = NoiseModel3(id="qccd-noise@6")
+
 
 #: Which text a model's knobs set, knob by knob: (NoiseModel field, the text's parameter).
 _KNOBS = (("scale", "scale"), ("heating", "heating"), ("chain", "chain"), ("idle", "idle"),

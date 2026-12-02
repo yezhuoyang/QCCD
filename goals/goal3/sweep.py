@@ -63,11 +63,11 @@ if str(ROOT) not in sys.path:
 sys.path.insert(0, str(HERE))
 
 TABLE = "helios"
-#: the noise model and physics of the final campaign: the paper's Helios-based table (tab:error_model, 2026-12-01)
-NOISE = "qccd-noise@5"
+#: the noise model and physics of the final campaign: the paper's error model exactly (Table II, Eqs. 1-2, App. B; 2026-12-01)
+NOISE = "qccd-noise@6"
 #: the final run's shuttling speed, in m/s (docs/goal3-tasks.md): every family's straight rails
 FINAL_SPEED = 4.0
-PHYSICS_ID = "qccd-physics@5"
+PHYSICS_ID = "qccd-physics@6"
 PHYSICS = ROOT / "qccd" / "workspace" / "physics" / f"{PHYSICS_ID}.json"
 
 

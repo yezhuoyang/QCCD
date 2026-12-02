@@ -186,6 +186,43 @@ def _rebuild(
     )
 
 
+def _merge_before_cool(prog: TSIR, arch: Architecture, model: CostModel, rule_config: Mapping,
+                       policy: CoolingPolicy, ions: tuple[str, ...]) -> TSIR:
+    """On C2LR, the gates still over R7's budget with a cool right before them: their leg's merge,
+    inside the gate, heats them past it (1 quantum, on a budget of 0.95 under qccd-physics@6).  The
+    paper cools a gate whose ion is over n-bar = 1 at the gate (Fig. 3), so the cool goes after the
+    merge: the cool before such a gate becomes a merging cool (`meta.c2lr_merge`, the merge then
+    the cool) and the gate a merged one (`meta.c2lr_merged`, MS and split).  Elsewhere, and where
+    nothing is over, the programme is returned as it is."""
+    import dataclasses
+    from ..verify.c2lr import tracker_for
+    if tracker_for(arch) is None or not policy.broadcast:
+        return prog
+    left = replay(prog, arch, model, check_rules=True, only_rules=["R7"], keep_cycles=False,
+                  rule_config=rule_config)
+    over = {v.instr_id for v in left.rules.violations if v.rule == "R7"}
+    if not over:
+        return prog
+    out: list[Instruction] = []
+    seq = prog.id_seq
+    for instr in prog.instructions:
+        if instr.id in over and instr.type == "gate" and not (instr.meta or {}).get("c2lr_merged"):
+            k = len(out) - 1
+            while k >= 0 and out[k].type in ("decode", "barrier"):
+                k -= 1
+            if k >= 0 and out[k].type == "cool" and out[k].broadcast:
+                out[k] = dataclasses.replace(out[k], meta={**(out[k].meta or {}), "c2lr_merge": True})
+            else:
+                out.append(_cool(seq, policy, "R7_gate", {"batch": instr.meta.get("batch"),
+                                                          "before_instruction": instr.id, "c2lr_merge": True},
+                                 ions))
+                seq += 1
+            instr = dataclasses.replace(instr, meta={**(instr.meta or {}), "c2lr_merged": True})
+        out.append(instr)
+    return TSIR(name=prog.name, arch_spec=prog.arch_spec, instructions=out, metrics=dict(prog.metrics),
+                meta=dict(prog.meta), id_seq=seq)
+
+
 def insert_cooling(
     prog: TSIR,
     arch: Architecture,
@@ -234,11 +271,23 @@ def insert_cooling(
         for _ in range(policy.max_iterations):
             left = replay(cooled, arch, model, check_rules=True, only_rules=["R7"], keep_cycles=False,
                           rule_config=rule_config)
-            more = {v.instr_id: "R7_gate" for v in left.rules.violations if v.rule == "R7"}
+            # a gate with a cool already right before it is one no cool before it can fix (a C2LR
+            # gate its own merge heats over: `_merge_before_cool`), so it is not given another
+            after_cool, prev = set(), None
+            for ins in cooled.instructions:
+                if ins.type in ("decode", "barrier"):
+                    continue
+                if prev is not None and prev.type == "cool":
+                    after_cool.add(ins.id)
+                prev = ins
+            more = {v.instr_id: "R7_gate" for v in left.rules.violations
+                    if v.rule == "R7" and v.instr_id not in after_cool}
             if not more:
                 break
             offenders.update(more)
             cooled = _rebuild(cooled, prog.arch_spec, more, policy, name, base_meta, all_ions)
+    # C2LR: a gate its own merge heats over the budget is cooled after the merge (the paper's Fig. 3)
+    cooled = _merge_before_cool(cooled, arch, model, rule_config, policy, all_ions)
     triggers = {"R7_gate": len(offenders), "ion_loss": 0}
     iterations = 1
     converged = True

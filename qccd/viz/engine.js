@@ -3032,6 +3032,8 @@ function priceFrames(frames, loops, model, classes, opts) {
         inLeg.sort(_cmpStr);
         if (inLeg.length) {
           try { mg = model.c2lrGate(); } catch (err) { mg = null; warnings.push(err.message); }
+          // merged by the cool before it (`c2lr_merged`, replay.py): MS and split only
+          if (mg && f.c2lr_merged) mg = [_charge(0, 0, 0, {}), mg[1]];
         }
         if (mg) for (var lm = 0; lm < inLeg.length; lm++) _deposit(q, life, comp, inLeg[lm], mg[0].q, peak);
       }
@@ -3047,6 +3049,12 @@ function priceFrames(frames, loops, model, classes, opts) {
       var ch0;
       try { ch0 = model.nonTransport(f.type, f.gate, _singleQubit(f)); }
       catch (err) { ch0 = _charge(0, 1, 0, {}); warnings.push(err.message); }
+      if (f.type === 'cool' && f.c2lr_merge) {
+        // a merging cool (replay.py, `c2lr_merge`): the next gate's merge, then the cool
+        var mc = null;
+        try { mc = model.c2lrGate(); } catch (err) { warnings.push(err.message); }
+        if (mc) ch0 = _charge(mc[0].cost + ch0.cost, mc[0].depth + ch0.depth, mc[0].us + ch0.us, ch0.q);
+      }
       if (mg) {
         ch0 = _charge(mg[0].cost + ch0.cost + mg[1].cost, mg[0].depth + ch0.depth + mg[1].depth,
                       mg[0].us + ch0.us + mg[1].us, ch0.q);

@@ -187,3 +187,127 @@ def test_the_noise_mode_on_a_page(page, tmp_path):
     assert got["off"] == {"on": False, "view": got["before"]["view"], "mode": got["before"]["mode"], "time": "none"}
     bad = [x for x in (res.get("logs") or {}).get("a", []) if x.startswith("EXC") or x.startswith("error")]
     assert not bad, bad
+
+
+# ------------------------------------------------------------------ the program and the machine, side by side
+
+def test_the_noise_mode_ties_the_listings_to_the_machine(tmp_path):
+    """The user (2026-12-01): "the user cannot find correspondence between the program and the
+    QCCD animation".  So, on a page with a circuit: every channel is listed in the Source circuit
+    under the statement its step carries out; the ions are coloured by the n-bar the noise model
+    reads; with the transport bar's "n̄" and "noise events" ticked, that n-bar and the step's
+    channels are written over the ions; unticked, nothing is -- except a channel picked in a list,
+    written over the ion it hits."""
+    if not _chrome():
+        pytest.skip("no Chrome")
+    import test_source_pane as SP
+    path, _source = SP._page(tmp_path, noise="qccd-noise@6")
+    probe = (
+        "(() => { const out = {};"
+        " const s = EDITOR.noiseMode(true); out.state = s;"
+        " out.labels0 = EDITOR.noiseLabels({nbar: true, events: true});"
+        # every channel row sits under the statement its step realises (when it realises one)
+        " let line = 0, checked = 0; const wrong = [];"
+        " for (let i = 0; i < QROWS.length; i++) { const v = QROWS[i];"
+        "   if (v < 0) { line = -v; continue; }"
+        "   const bk = NZ_BOOK(v); if (!bk || bk.step < 0) continue;"
+        "   const ids = (circuitOf().realises[P.frames[bk.step].id] || []);"
+        "   if (ids.length === 1) { checked++; if (QOP[ids[0]].line !== line) wrong.push([v, bk.step, line, QOP[ids[0]].line]); } }"
+        " out.src = {rows: QROWS.length, checked: checked, wrong: wrong, lines: QROWS.filter(v => v < 0).length};"
+        # the first two-ion gate, on screen
+        " let g = -1; for (let i = 0; i < P.frames.length; i++) if (P.frames[i].type === 'gate' && (P.frames[i].pairs || []).length) { g = i; break; }"
+        " seek(g); draw(); out.gate = g;"
+        " const vis = () => [...document.querySelectorAll('#nzLabels text')].filter(t => t.getAttribute('display') !== 'none' && getComputedStyle(document.getElementById('nzLabels')).display !== 'none' && !document.getElementById('nzLabels').hasAttribute('display'));"
+        " out.on = vis().map(t => t.textContent);"
+        " out.colour = Object.keys(IONP).filter(i => IONP[i].c.getAttribute('display') !== 'none').map(i => [i, IONP[i].c.getAttribute('fill'), heat(NOISE.nbar(i))]);"
+        " EDITOR.noiseLabels({nbar: false, events: false}); out.off = vis().map(t => t.textContent);"
+        " const here = EDITOR.noiseAt(g); const big = here.reduce((a, b) => b.p > a.p ? b : a);"
+        " let pickRow = -1; for (let i = 0; i < QROWS.length; i++) { const v = QROWS[i]; if (v >= 0) { const bk = NZ_BOOK(v); if (bk.step === g && bk.p === big.p && bk.channel === big.channel) { pickRow = i; break; } } }"
+        " pickSrc(pickRow); out.picked = {frame: frame, want: g, labels: vis().map(t => t.innerHTML), channel: big.channel, op: big.op,"
+        "   sel: document.querySelectorAll('#nWin .nln.sel').length};"
+        " out.key = (document.querySelector('#nTime .nzkey') || {}).innerText || '';"
+        " EDITOR.noiseLabels({nbar: true, events: true}); EDITOR.noiseMode(false);"
+        " out.after = {rows: QROWS, count: QLIST.rows()};"
+        " return JSON.stringify(out); })()")
+    # a booking by its index, as the lists hold it (the mode's own data, through its read verbs)
+    helper = "window.NZ_BOOK = function (v) { return NOISE.booking(v); }; true"
+    spec = tmp_path / "spec.json"
+    spec.write_text(json.dumps({"chrome": _chrome(), "pages": {"a": path.resolve().as_uri()}, "steps": [
+        {"page": "a", "wait": "!!window.EDITOR && !!window.NOISE && EDITOR.ready && EDITOR.ready()", "timeout": 40000, "stopOnFail": True},
+        {"sleep": 400},
+        {"page": "a", "eval": helper},
+        {"page": "a", "eval": probe}]}), encoding="utf-8")
+    r = subprocess.run([node, str(TESTS / "workspace_browser.mjs"), str(spec)], capture_output=True, timeout=300, cwd=ROOT)
+    res = json.loads(r.stdout.decode("utf-8") or "{}")
+    st = res.get("steps", [])
+    assert len(st) == 4 and st[0]["ok"] and st[3].get("value"), json.dumps(res)[:3000]
+    got = json.loads(st[3]["value"])
+    s = got["state"]
+    assert s["on"] and not s["error"] and s["noise"] == "qccd-noise@6" and s["channels"] > 0
+    assert got["labels0"] == {"nbar": True, "events": True}
+    # the Source circuit: every line, every channel, each under the statement its step carries out
+    src = got["src"]
+    assert src["lines"] == len(SP.QASM.splitlines()) and src["rows"] == src["lines"] + s["channels"], src
+    assert s["source_rows"] == src["rows"]
+    assert src["checked"] > 0 and not src["wrong"], src
+    # the stage: coloured by the noise model's n-bar, and both labels written
+    assert got["colour"] and all(f == h for _i, f, h in got["colour"]), got["colour"]
+    assert any("n̄" in t for t in got["on"]) and any(("DEPOLARIZE" in t or "ERROR" in t) for t in got["on"]), got["on"]
+    # unticked: nothing; a channel picked in the Source circuit: that one, on its ion, and selected
+    assert got["off"] == [], got["off"]
+    pk = got["picked"]
+    assert pk["frame"] == pk["want"] and pk["sel"] == 1, pk
+    assert len(pk["labels"]) >= 1 and all('class="nz-' in h and " sel" in h for h in pk["labels"]), pk
+    assert any(pk["op"] in h and pk["channel"] in h for h in pk["labels"]), pk
+    # the marks explained where they are drawn
+    assert "ring" in got["key"] and "✖" in got["key"] and "n̄" in got["key"], got["key"]
+    # off: the Source circuit is the circuit again
+    assert got["after"]["rows"] is None and got["after"]["count"] == src["lines"]
+    bad = [x for x in (res.get("logs") or {}).get("a", []) if x.startswith("EXC") or x.startswith("error")]
+    assert not bad, bad
+
+
+def test_every_label_follows_the_zoom_and_the_readers_size(tmp_path):
+    """The user (2026-12-01): the size of the qubit, noise and site/junction labels "should be
+    adjustable, and by default always fit with the current view size" -- one size for all of them,
+    the drawing's own (a zoom scales it as it scales the machine), times the reader's A- / A+."""
+    if not _chrome():
+        pytest.skip("no Chrome")
+    import test_source_pane as SP
+    path, _source = SP._page(tmp_path, noise="qccd-noise@6")
+    m = ("(() => { const h = sel => { const e = [...document.querySelectorAll(sel)].find(x => x.getAttribute('display') !== 'none'"
+         " && x.getBoundingClientRect().height > 0); return e ? e.getBoundingClientRect().height : null; };"
+         " return {px: HWL_PX, q: h('#qLabels text'), noise: h('#nzLabels tspan'), btn: document.getElementById('tTxtFit').textContent}; })()")
+    probe = (
+        "(async () => { const out = {}; const wait = t => new Promise(r => setTimeout(r, t));"
+        " localStorage.setItem('qccd.studio.qlabels', '1'); EDITOR.labelSize('fit'); EDITOR.noiseMode(true);"
+        " let g = -1; for (let i = 0; i < P.frames.length; i++) if (P.frames[i].type === 'gate' && (P.frames[i].pairs || []).length) { g = i; break; }"
+        " seek(g); draw(); await wait(300); out.fit = " + m + ";"
+        " for (let i = 0; i < 2; i++) { document.getElementById('zIn').click(); await wait(250); } draw(); await wait(300);"
+        " out.zoomed = " + m + ";"
+        " document.getElementById('tTxtUp').click(); await wait(200); out.up = " + m + ";"
+        " out.verb = EDITOR.labelSize('-'); out.verb2 = EDITOR.labelSize('-'); out.down = " + m + ";"
+        " document.getElementById('tTxtFit').click(); await wait(200); out.back = " + m + ";"
+        " out.stored = localStorage.getItem('qccd.studio.textsize');"
+        " EDITOR.noiseMode(false); return JSON.stringify(out); })()")
+    spec = tmp_path / "spec.json"
+    spec.write_text(json.dumps({"chrome": _chrome(), "pages": {"a": path.resolve().as_uri()}, "steps": [
+        {"page": "a", "wait": "!!window.EDITOR && !!window.NOISE && EDITOR.ready && EDITOR.ready()", "timeout": 40000, "stopOnFail": True},
+        {"sleep": 400},
+        {"page": "a", "eval": probe}]}), encoding="utf-8")
+    r = subprocess.run([node, str(TESTS / "workspace_browser.mjs"), str(spec)], capture_output=True, timeout=300, cwd=ROOT)
+    res = json.loads(r.stdout.decode("utf-8") or "{}")
+    st = res.get("steps", [])
+    assert len(st) == 3 and st[0]["ok"] and st[2].get("value"), json.dumps(res)[:3000]
+    got = json.loads(st[2]["value"])
+    f, z = got["fit"], got["zoomed"]
+    assert f["btn"] == "100%" and f["q"] and f["noise"], got
+    # a zoom in scales every label with the machine
+    assert z["px"] > 1.5 * f["px"] and z["q"] > 1.5 * f["q"] and z["noise"] > 1.5 * f["noise"], got
+    # the reader's size: a step up, two down, and back to fit
+    assert got["up"]["btn"] == "125%" and got["up"]["px"] > z["px"] * 1.2 and got["up"]["q"] > z["q"], got
+    assert got["verb"]["scale"] == 1 and got["verb2"]["scale"] == 0.8 and got["down"]["btn"] == "80%", got
+    assert got["down"]["px"] < z["px"] and got["down"]["noise"] < z["noise"], got
+    assert got["back"]["btn"] == "100%" and abs(got["back"]["px"] - z["px"]) < 0.1 and got["stored"] == "1", got
+    bad = [x for x in (res.get("logs") or {}).get("a", []) if x.startswith("EXC") or x.startswith("error")]
+    assert not bad, bad

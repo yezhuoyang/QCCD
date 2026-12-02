@@ -494,10 +494,23 @@ def replay(
             res.peak_quanta_ion = ion
         res.quanta_components[component] = res.quanta_components.get(component, 0.0) + value
 
+    # THE MERGE BEFORE THE COOL (qccd-physics@6, the paper's Fig. 3: a gate is cooled first when
+    # either ion's n-bar exceeds 1, and on C2LR the n-bar the gate meets is after its leg's merge).
+    # A broadcast cool whose `meta.c2lr_merge` is set merges the legs of the gate that follows it
+    # (`meta.c2lr_merged`) before cooling: it lasts the merge's time and the cool's, and the gate
+    # then pays only MS and split.  The merge's heat is the cool's to wipe.  A merged gate must
+    # follow such a cool directly.
+    merge_cool_pending = False
     for instr in prog.instructions:
         t0 = t
         if probe is not None:
             probe(instr, current)
+        merged = bool((instr.meta or {}).get("c2lr_merged"))
+        if merged and not (merge_cool_pending and instr.type == "gate"):
+            raise ReplayError(f"instruction {instr.id}: a gate whose legs are merged (c2lr_merged) must "
+                              f"directly follow a cool that merges them (c2lr_merge)")
+        if instr.type not in ("decode", "barrier"):     # neither moves nor heats an ion
+            merge_cool_pending = False
 
         # ---------------------------------------------------------- init
         if instr.type == "init":
@@ -752,6 +765,9 @@ def replay(
                                      and pos_before.get(a) in c2lr.legs for i in (a, b)})
                     if in_leg:
                         merge_c, split_c = model.c2lr_gate(arch)
+                        if merged:
+                            # merged by the cool before it, which also took the merge's time
+                            merge_c = Charge()
                         for ion in in_leg:
                             for comp, val in merge_c.quanta.items():
                                 _bump(ion, comp, val)
@@ -797,6 +813,14 @@ def replay(
                 "measure": model.measure,
                 "reset": model.reset,
             }[instr.type](arch)
+            if instr.type == "cool" and (instr.meta or {}).get("c2lr_merge"):
+                if c2lr is None or not instr.broadcast:
+                    raise ReplayError(f"instruction {instr.id}: a merging cool (c2lr_merge) needs a C2LR "
+                                      f"machine and a broadcast cool")
+                merge_c, _ = model.c2lr_gate(arch)
+                charge = Charge(cost=merge_c.cost + charge.cost, depth=merge_c.depth + charge.depth,
+                                us=merge_c.us + charge.us, quanta=dict(charge.quanta))
+                merge_cool_pending = True
             if instr.type == "measure":
                 res.n_measure += len(instr.ions)
             elif instr.type == "reset":

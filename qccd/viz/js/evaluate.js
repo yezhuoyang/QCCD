@@ -620,6 +620,43 @@ word('waited', function (c, i, o) {
   var key = i + '|' + o.step.index + '|' + o.step.kind;
   return own(c.run._waited, key) ? c.run._waited[key] : 0.0;
 });
+// qccd/evalset/words.py's _physical_table: per (ion, step) a physical operation reaches, the time
+// since the ion's last physical one and that one's kind.  A frame change (VZ) is not physical.
+function physicalTable(run) {
+  if (run._physical) return run._physical;
+  var acc = {}, last = {}, idle = {}, prev = {};
+  run.ions.forEach(function (ion) { acc[ion] = 0.0; last[ion] = null; });
+  var all = [run.prepare].concat(run.steps);
+  for (var s = 0; s < all.length; s++) {
+    var st = all[s], ops = {}, phys = [];
+    for (var k = 0; k < st.ops.length; k++) {
+      var x = st.ops[k];
+      if (own(OPERATED, x.kind) && !(x.kind === 'gate1' && x.gate === 'VZ')) phys.push(x);
+    }
+    for (var a = 0; a < phys.length; a++) for (var j = 0; j < phys[a].ions.length; j++) {
+      var ion = phys[a].ions[j], key = ion + '|' + st.index + '|' + st.kind;
+      idle[key] = own(acc, ion) ? acc[ion] : 0.0;
+      prev[key] = own(last, ion) ? last[ion] : null;
+      if (st.kind !== 'readout') ops[ion] = 1;
+    }
+    for (var ion2 in acc) if (own(acc, ion2)) {
+      if (own(ops, ion2)) acc[ion2] = 0.0;
+      else if (st.inProgramme && st.dt > 0) acc[ion2] += st.dt;
+    }
+    for (var b = 0; b < phys.length; b++) for (var m = 0; m < phys[b].ions.length; m++)
+      if (own(ops, phys[b].ions[m])) last[phys[b].ions[m]] = phys[b].kind;
+  }
+  return (run._physical = { idle: idle, prev: prev });
+}
+word('idle', function (c, i, o) {
+  o = op_(o, 'idle');
+  var key = i + '|' + o.step.index + '|' + o.step.kind, t = physicalTable(c.run).idle;
+  return own(t, key) ? t[key] : 0.0;
+});
+word('after_measure', function (c, i, x) {
+  var st = step_(x, 'after_measure'), key = i + '|' + st.index + '|' + st.kind, t = physicalTable(c.run).prev;
+  return own(t, key) && t[key] === 'measure';
+});
 word('deposited', function (c, comp) { return Number((c.run.priced.comp || {})[comp] || 0); });
 
 word('primitive', function (c, p, f) {

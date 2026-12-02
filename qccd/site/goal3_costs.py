@@ -2,8 +2,8 @@
 architecture's own terms (the team's feedback F1, Ke, 2026-11-07).
 
 Each row is the term as the feedback writes it, and beside it what the Goal 3 sweep charges.  The
-"Goal 3 charges" figures are read from what the sweep runs on -- qccd-physics@5 and qccd-noise@5's
-parameters (the paper's Helios-based table, as of 2026-12-01), and each family's steps as `qccd.arch.paper` composes them -- so the
+"Goal 3 charges" figures are read from what the sweep runs on -- qccd-physics@6 and qccd-noise@6's
+parameters (the paper's error model, Table II and App. B, as of 2026-12-01), and each family's steps as `qccd.arch.paper` composes them -- so the
 table cannot say one thing while the points do another.  Where the feedback marks a value for the
 noise-model team to verify, the sweep keeps the noise model's own (its slide 6, Q3).
 """
@@ -19,7 +19,7 @@ __all__ = ["section"]
 _ROOT = Path(__file__).resolve().parents[2]
 PENDING = "to be verified by the noise-model team"
 #: what Goal 3's sweep runs on (goals/goal3/sweep.py PHYSICS_ID, NOISE, FINAL_SPEED; a test holds them equal)
-PHYSICS_ID, NOISE_ID, SPEED_M_S = "qccd-physics@5", "qccd-noise@5", 4.0
+PHYSICS_ID, NOISE_ID, SPEED_M_S = "qccd-physics@6", "qccd-noise@6", 4.0
 
 
 def _e(s: str) -> str:
@@ -72,11 +72,12 @@ def _numbers() -> dict:
     curve = lambda k: p[k]["curve"][0]                       # noqa: E731
     ev = load(NOISE_ID)
     par = {k: _arith(ev.param_text[k]) for k in ("r_1q", "r_2q", "leak_1q", "leak_2q", "leak_fold",
-                                                 "p_reset", "p_readout", "p_crosstalk", "t_lin", "t_g",
+                                                 "p_reset", "p_readout", "p_crosstalk", "p_reset_crosstalk", "t_lin", "t_g",
                                                  "slope", "leak_transport_per_s")}
-    c2 = paper.primitives(p, "C2LR")
+    comp = phys.get("composition")
+    c2 = paper.primitives(p, "C2LR", composition=comp)
     step, reorder = c2["swap_or_stay"], c2["reorder_or_not"]
-    wsw = paper.primitives(p, "WISE")["wise_swap"]["us_by_kind"]
+    wsw = paper.primitives(p, "WISE", composition=comp)["wise_swap"]["us_by_kind"]
     return {
         "us_1q": float(p["1q_gate"]["us"]), "us_ms": float(p["ms_gate"]["us"]), "us_measure": float(p["measure"]["us"]),
         "us_reset": float(p["reset"]["us"]), "us_cool": float(p["cool"]["us"]),
@@ -112,9 +113,9 @@ def section() -> str:
     pend = f"<i>{_e(PENDING)}</i>"
     p1, p2 = 1.5 * n["r_1q"], 1.25 * n["r_2q"]
     shared = [
-        ["one-qubit gate", f"{_g(n['us_1q'])} µs (WISE {_g(n['wise_1q'])} + {_g(n['shim'])} µs)",
+        ["one-qubit gate", f"{_g(n['us_1q'])} µs, every family",
          f"r = {_g(n['r_1q'])} → DEPOLARIZE1, p = {_g(p1)}", "10⁻⁶ to 10⁻⁵ a gate", "as written"],
-        ["two-qubit gate", f"{_g(n['us_ms'])} µs (Cyclone: grows with the trap, deck T4; WISE + {_g(n['shim'])} µs)",
+        ["two-qubit gate", f"{_g(n['us_ms'])} µs, every family, whatever the chain",
          f"r = 5.5 × 10⁻⁴ → DEPOLARIZE2, p = 6.875 × 10⁻⁴; {_g(n['r_2q'])} without cooling dephasing",
          "10⁻⁵ to 10⁻⁴ a gate",
          f"p = {_g(p2)}: the r without cooling dephasing, since cooling counts in the idle window"],
@@ -128,13 +129,17 @@ def section() -> str:
         ["readout", f"{_g(n['us_measure'])} µs", f"{_g(n['p_readout'])}, symmetric (M or MR)", "below 10⁻⁴ a shot",
          "as written"],
         ["measurement crosstalk", "—", f"{_g(n['p_crosstalk'])} a spectator, DEPOLARIZE1 (the same for MR)", "—",
-         "every other ion on the chip, once for each ion read out with it: a simulation assumption (weak, "
-         "independent scattering, first order)"],
+         "chip-wide: every ion outside the measured batch, once for each ion read out with it, charged at the "
+         "measurement and not again at its reset (the paper, App. B)"],
+        ["standalone-reset crosstalk", "—", "—", "—",
+         f"{_g(n['p_reset_crosstalk'])} from each ion reset without its own measurement before it, DEPOLARIZE1 on "
+         "every ion outside the reset batch (the paper, App. B)"],
         ["idle dephasing", "the idle window", f"Z_ERROR, p = ½[1 − exp(−t/T_lin − (t/T_g)²)], "
          f"T_lin = {n['t_lin']:.0f} s, T_g = {n['t_g']:.2f} s", "below 10⁻⁶ an hour",
-         "as written, once over each window"],
+         "as written, once over each window, from an ion's last gate, measurement or reset to its next; a "
+         "virtual frame change (VZ) does not end it (the paper, Sec. Error model)"],
         ["idle leakage", "the idle window", "the transport-layer rate × 0.75", "—",
-         f"0.75 × 4.0 × 10⁻⁴ an ion per 55 ms, Jaewon's report's rate"],
+         f"0.75 × 4.0 × 10⁻⁴ an ion per 55 ms (the paper's table: 3.0 × 10⁻⁴ t / 55 ms), over the same window"],
     ]
     motion = [
         ["ground-state cooling", f"{_g(n['us_cool'] / 1000)} ms (Helios)", "the gate mode back to 0.05",
@@ -162,7 +167,8 @@ def section() -> str:
          "Burton 2023 Table II, background-subtracted); no error a crossing"],
         ["when to cool", "—", "R7: one broadcast cool before a batch, if any pair is over the heat budget",
          "the same rule for all three families (Q2)",
-         f"as written, a budget of {_g(n['budget'])} quantum, counted from the last cool"],
+         f"before a gate, only if either ion's n̄ exceeds 1 (the paper, Fig. 3): {_g(n['budget'])} above the "
+         "cooled 0.05, counted from the last cool"],
     ]
     own = [
         ["junction step",
@@ -180,8 +186,8 @@ def section() -> str:
         ["waveform overheads", "10 µs interpolation a step; 20 µs crystal rotation (Yb-Ba)"
          "<br><b>Goal 3:</b> inside the 400 µs (deck T2 to T4)",
          f"switch word 21 µs; shims 128 × 3 µs = {_g(n['shim'])} µs before each layer; shim drift 25 mV/m a "
-         f"reconfiguration<br><b>Goal 3:</b> {_g(n['shim'])} µs in every layer's price; the word under t0; no drift "
-         "error", "—"],
+         f"reconfiguration<br><b>Goal 3:</b> not charged: the paper's table has no shim, and every operation "
+         "takes its table time; no drift error", "—"],
         ["reorder", "reorder-or-not: 93 µs, +19.5 / 7 mq (Helios: 0.007); loss 10⁻⁶"
          f"<br><b>Goal 3:</b> an in-chain swap, {_g(n['reorder_us'])} µs and {_g(n['reorder_q'])} quanta on a "
          "reversed crystal (the paper's row); the router has no use for it", "—", "—"],
@@ -201,7 +207,8 @@ def section() -> str:
          "about 3 rotations a round (Q1)<br><b>Goal 3:</b> split 80 + 200 µs (with the in-chain swap), the move "
          f"its rails' real length at {_g(n['speed'])} m/s, merge 80 µs"],
         ["broadcast", "a step reaches one chain position (F2): a leg's two crystals one position at a time",
-         f"the same (F2); a layer's pulse leaves the zones it skips a residual {_g(n['residual'])} (deck T9)",
+         f"the same (F2); a layer's pulse leaves the zones it skips a residual {_g(n['residual'])} (deck T9)"
+         "<br><b>Goal 3:</b> not charged (the paper has no such channel)",
          "the same (F2), with each trap's laser switched by itself: one position in every trap a step plays in"],
     ]
     return (

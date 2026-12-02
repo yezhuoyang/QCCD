@@ -8,8 +8,13 @@ number is cross-checked.
 
 Decisions (the project lead, 2026-11-30):
 
-- **The final run** compiles every point once more on the paper's Helios-based table
-  (`qccd-physics@5`, `qccd-noise@5`, `qccd.arch.paper`; the table as of 2026-12-01): a rail's
+- **The final run** compiles every point once more on the paper's error model, exactly
+  (`qccd-physics@6`, `qccd-noise@6`, `qccd.arch.paper`; Table II, Eqs. 1-2 and App. B as of
+  2026-12-01; the user: "100% consistent with the paper"). Every operation takes the table's time
+  on every architecture (no WISE shim or residual drive, no Cyclone chain-length gate law); a gate
+  is preceded by a global cooling only if either ion's n-bar exceeds 1; an idle window runs from an
+  ion's last gate, measurement or reset to its next, a virtual frame change leaving it intact; a
+  standalone reset adds 3.5e-6 crosstalk on every ion outside its batch. A rail's
   shuttle time is its real length divided by **4 m/s** for every family (the lengths are the
   team's sizes slide, `qccd.arch.sizes`); every ion heats at the background's 29 quanta/s, at rest
   or moving, so a shuttle's heat is kappa_lin d = Gamma_bg d / v (7.25 quanta/m); a junction
@@ -32,7 +37,7 @@ Decisions (the project lead, 2026-11-30):
 
 ## Words
 
-- **campaign**: one fixed set of cases, e.g. `goal3-paper@1`. Its manifest never changes once
+- **campaign**: one fixed set of cases, e.g. `goal3-paper@2`. Its manifest never changes once
   published; a new compile is a new campaign.
 - **case**: one point of the sweep, `<code>/<point>`, e.g. `surface3/grid4x4`.
 - **shard**: one piece of a case's sampling: `shots` shots drawn with one `seed`.
@@ -114,7 +119,7 @@ Written by the operator after the final compile (`goals/goal3/campaign.py build`
 ```json
 {
   "schema": "qccd.goal3_campaign.v1",
-  "id": "goal3-paper@1",
+  "id": "goal3-paper@2",
   "title": "Goal 3, final run: the paper's table, every family at 4 m/s",
   "created": "2026-12-01",
   "source": {"repository": "https://github.com/yezhuoyang/QCCD", "commit": "<sha>"},
@@ -154,7 +159,7 @@ as today (the published budget, a verdict).
 ```json
 {
   "schema": "qccd.goal3_result.v1",
-  "campaign": "goal3-paper@1", "case": "surface3/grid4x4",
+  "campaign": "goal3-paper@2", "case": "surface3/grid4x4",
   "stim_sha256": "<the sha256 of the circuit.stim it sampled>",
   "seed": 20261201000123, "shots": 100000, "errors": 9,
   "gate_set": "ms",
