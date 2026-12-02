@@ -213,7 +213,7 @@ assert W10 "A gate layer is one gate at one angle"
   forall k:steps. one_kind(k);
 
 assert W11 "Every layer pays for its shims first"
-  about "Shim voltages are set before each reconfiguration or gate layer and held fixed throughout it: 128 shims at 3 us each. A gate, readout or reset carries the charge in its price, and a reconfiguration opens with a layer that charges them and plays no pulse. (S11)"
+  about "Shim voltages are set before each reconfiguration or gate layer and held fixed throughout it: 128 shims at 3 us each. A gate, readout or reset carries the charge in its price, and a reconfiguration opens with a layer that charges them and plays no pulse. A machine whose physics sets the charge itself carries that one instead: the paper's error model (qccd-physics@6, Goal 3 from release 3) times every operation by its table on every architecture and charges no shim. (S11)"
   source "arXiv:2305.12773; QCCD Transport Architectures deck, WISE S11 and T4"
   when wise_device():
   shims_in_every_layer() and (forall k:steps. shim_opens(k));

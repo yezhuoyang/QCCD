@@ -163,6 +163,13 @@ def primitives(base: Mapping, family: str | None, params: Mapping | None = None,
                 out[key] = {**op, "note": f"{op.get('note', '')}. On WISE as on every architecture: the "
                                           "table's duration, with no per-layer shim charge".strip(". ")}
             out["1q_gate"]["residual_inactive"] = 0
+            # what W11 reads: the shim charge a layer carries on this machine (none, in the table)
+            out["wise_layer"] = {
+                "us": 0.0,
+                "note": "the shim charge a gate, readout or reset layer carries on WISE: none, as the paper's "
+                        "table times every operation the same on every architecture (WISE's 128 shims at 3 us "
+                        "are not charged); W11 holds every layer to this",
+                "source": f"{SOURCE}; the user, 2026-12-01 (the paper's error model)"}
         for key in ("split", "merge"):           # the table's, not folded into the step's time
             out[key] = copy.deepcopy(base[key])
         out["junction_cross"] = copy.deepcopy(base["junction_cross"])

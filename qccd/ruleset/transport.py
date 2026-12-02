@@ -210,11 +210,15 @@ def _shim_opens(ctx: Ctx, k):
 
 
 @term("shims_in_every_layer()", "true or false", "Whether every layer's price on this machine carries "
-      "its shim charge: the time of 128 shims at 3 us each, before the pulse.", "hardware")
+      "its shim charge: the time of 128 shims at 3 us each, before the pulse -- or, on a machine whose "
+      "physics sets the charge itself (`wise_layer`: the paper's table, qccd-physics@6, charges none), "
+      "that charge.", "hardware")
 def _shims(ctx: Ctx):
     from ..arch.wise import SHIM_US
     prim = ctx.hw.arch.primitives.scalars
-    return all(float(prim[p]["us"]) >= SHIM_US for p in ("1q_gate", "ms_gate", "measure", "reset"))
+    layer = prim.get("wise_layer") if hasattr(prim, "get") else None
+    need = float(layer["us"]) if layer and layer.get("us") is not None else SHIM_US
+    return all(float(prim[p]["us"]) >= need for p in ("1q_gate", "ms_gate", "measure", "reset"))
 
 
 @term("ring_device()", "true or false", "Whether the machine is one closed ring: every site on the "

@@ -1003,3 +1003,24 @@ def test_the_grader_prices_a_goal3_design_by_the_paper_s_table():
     assert scored["geometry"]["segments"][0]["length"] == 187.5 and scored["primitives"]["swap_or_stay"]["us"] == 187.5
     assert "primitives.swap_or_stay.us" in own["ignored"]
     assert f"geometry.segments.{cheat['geometry']['segments'][0]['id']}.length" in own["ignored"]
+
+
+def test_w11_holds_each_layer_to_the_shim_charge_its_physics_sets():
+    """W11 (the deck's S11) asks every WISE layer to carry its shim charge.  Under the paper's table
+    (qccd-physics@6) no operation carries one, and the machine says so (`wise_layer`, 0 us): every
+    Goal 3 WISE point of release 3 failed W11 until the rule read it.  A machine that sets no charge
+    of its own -- every qccd-physics@5 machine, release 2 -- is still held to 128 shims at 3 us."""
+    from types import SimpleNamespace as NS
+    from qccd.arch import paper
+    from qccd.arch.wise import SHIM_US
+    from qccd.ruleset.transport import _shims
+    base = paper.physics()["primitives"]
+    comp = paper.physics()["composition"]
+    rule = lambda prim: _shims(NS(hw=NS(arch=NS(primitives=NS(scalars=prim)))))
+    at6 = paper.primitives(base, "WISE", composition=comp)
+    assert at6["wise_layer"]["us"] == 0 and at6["1q_gate"]["us"] == 5 and rule(at6)
+    at5 = paper.primitives(base, "WISE")
+    assert "wise_layer" not in at5 and at5["1q_gate"]["us"] >= SHIM_US and rule(at5)
+    # a machine pricing the table's times but claiming no charge of its own is still held to the shim
+    bare = {k: v for k, v in at6.items() if k != "wise_layer"}
+    assert not rule(bare)
