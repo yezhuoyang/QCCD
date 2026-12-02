@@ -87,7 +87,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 4685380,
+  "bytes": 4749638,
   "over_budget": [],
   "sites": 144,
   "junctions": 77,
@@ -210,7 +210,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 4684169,
+  "bytes": 4748427,
   "over_budget": [],
   "sites": 144,
   "junctions": 77,
@@ -333,7 +333,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 5085151,
+  "bytes": 5149409,
   "over_budget": [],
   "sites": 72,
   "junctions": 0,
@@ -389,7 +389,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1760024,
+  "bytes": 1824282,
   "r10": null,
   "over_budget": [],
   "sites": 40,
@@ -417,7 +417,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1910403,
+  "bytes": 1974661,
   "r10": null,
   "over_budget": [],
   "sites": 288,
@@ -445,7 +445,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1774400,
+  "bytes": 1838658,
   "r10": null,
   "over_budget": [
    "dacs 1728 > max_dacs 128"
@@ -475,7 +475,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1732645,
+  "bytes": 1796903,
   "r10": null,
   "over_budget": [],
   "sites": 2,
@@ -506,7 +506,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1787226,
+  "bytes": 1851484,
   "r10": null,
   "over_budget": [
    "dacs 1280 > max_dacs 128"
@@ -536,7 +536,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1800423,
+  "bytes": 1864681,
   "r10": null,
   "over_budget": [
    "dacs 1600 > max_dacs 128"
@@ -569,7 +569,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1812084,
+  "bytes": 1876342,
   "r10": null,
   "over_budget": [
    "dacs 1280 > max_dacs 128"
@@ -599,7 +599,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1841630,
+  "bytes": 1905888,
   "r10": null,
   "over_budget": [],
   "sites": 168,
@@ -627,7 +627,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1831474,
+  "bytes": 1895732,
   "r10": null,
   "over_budget": [],
   "sites": 144,
@@ -655,7 +655,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1765415,
+  "bytes": 1829673,
   "r10": null,
   "over_budget": [],
   "sites": 32,

@@ -61,7 +61,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1779530,
+  "bytes": 1841515,
   "over_budget": [],
   "sites": 2,
   "junctions": 0,
@@ -137,7 +137,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1834220,
+  "bytes": 1896205,
   "over_budget": [],
   "sites": 72,
   "junctions": 0,
@@ -205,7 +205,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1847054,
+  "bytes": 1909039,
   "over_budget": [
    "dacs 1600 > max_dacs 128"
   ],
@@ -294,7 +294,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1835001,
+  "bytes": 1896986,
   "over_budget": [
    "dacs 1280 > max_dacs 128"
   ],
@@ -372,7 +372,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1850113,
+  "bytes": 1912098,
   "over_budget": [
    "dacs 1680 > max_dacs 128"
   ],
@@ -450,7 +450,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1912051,
+  "bytes": 1974036,
   "over_budget": [
    "dacs 5760 > max_dacs 128"
   ],
@@ -528,7 +528,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1917557,
+  "bytes": 1979542,
   "over_budget": [],
   "sites": 144,
   "junctions": 77,
@@ -596,7 +596,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1874549,
+  "bytes": 1936534,
   "over_budget": [
    "dacs 1280 > max_dacs 128"
   ],
@@ -678,7 +678,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1881710,
+  "bytes": 1943695,
   "over_budget": [
    "dacs 1480 > max_dacs 128"
   ],
@@ -756,7 +756,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1852411,
+  "bytes": 1914396,
   "over_budget": [],
   "sites": 40,
   "junctions": 0,
@@ -832,7 +832,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1969367,
+  "bytes": 2031352,
   "over_budget": [],
   "sites": 144,
   "junctions": 0,
@@ -908,7 +908,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1832365,
+  "bytes": 1894350,
   "over_budget": [],
   "sites": 32,
   "junctions": 8,
@@ -984,7 +984,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1985626,
+  "bytes": 2047611,
   "over_budget": [],
   "sites": 288,
   "junctions": 46,
@@ -1052,7 +1052,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1988392,
+  "bytes": 2050377,
   "over_budget": [],
   "sites": 168,
   "junctions": 24,
@@ -1078,7 +1078,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1770724,
+  "bytes": 1832709,
   "r10": null,
   "over_budget": [
    "dacs 1728 > max_dacs 128"

@@ -138,6 +138,19 @@ kit and a bb72 rzz kit from a fresh venv (run.py, bposd, regenerate.py: REPRODUC
 download, run, submit, pooling of two people, an rzz variant, a forged result rejected and kept, and a
 variant zip, on a throwaway container of the same image (removed).
 
+**Deployed** 2026-12-01 23:24 UTC, `qccd-official:cbaeb24`: the Noise mode on every design page, and the
+evaluation's run joined to the programme by the instruction itself. `build_run` had keyed the replay's cycles
+and heat probe by `instr.id`, and Goal 3's Grid programmes reuse ids 0..41, so a later instruction's time
+and heat landed on an earlier step (on the d=3 Grid point the idle dephasing came out 0.0133 instead of
+0.0107). Also carries `397f761a` (cyclone-deck with Y7), whose own image `qccd-official:397f761` was censused
+but never switched. Derived from `qccd-official:dd1d8c5` on the droplet: COPY of `qccd/`, `arch/` and
+`Compiler/bridge` from the git archive of `cbaeb249` (1213 files == image). Census in `/root/qccd-cbaeb24`
+(`noise_census.py`: every stored submission's noisy circuit sha256, noise budget and `metrics.eval` values,
+under both images): 86 of 86 identical, none with repeated instruction ids, so nothing to regrade; full
+grades of the GHZ entry, the rzz rep9 smoke and a Goal 3 surface3 entry equal `397f761`'s. `worker redraw`
+drew all 86 entry pages (0 failed, 16 min) at page stamp `a12f192b260d051b`; a public entry page carries the
+Noise button. Rollback: `*.bak-dd1d8c5`.
+
 **Deployed** 2026-12-01 19:47 UTC, `qccd-official:dd1d8c5`: one `OfficialError` however the api starts. The
 api runs as `python -m qccd.official.service serve`, so its handlers live in `__main__`, and `campaigns.py`'s
 `from .service import OfficialError` loaded a second class the handlers did not catch: every refusal from the
