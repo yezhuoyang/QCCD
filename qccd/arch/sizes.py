@@ -26,9 +26,12 @@ is then the distance between its two ends -- the same number the page draws and 
 one junction (250 um) apart (the slide's note: "WISE vertical pitch assumed equal to junction
 height").  A Conveyor loop slot is where a rail leaves the loop for its data trap, so slots are one
 junction apart and the rest of the drawing keeps its proportions.  Helios publishes no electrode
-layout (`qccd.arch.helios` draws functional regions on purpose), so its page keeps today's
-drawing; its lengths are the published 2.8 mm ring, whose 83 stops are 106 um apart, and the
-750 um operation-zone pitch, which sets the scale of the legs.
+layout, but `qccd.arch.helios` draws it to scale at `UNIT_UM` a unit (the team's slides "Helios
+Rules and Layout", Ke Sun 2026-12-02, H19-H20): the published 2.8 mm ring, whose 83 stops are
+106 um apart, then on each leg 0.6 mm of junction approach, a 1.9 mm cache of 8 sites, four
+operation zones at the published 750 um pitch, a 0.7 mm gap and 6.3 mm of leg storage (49 sites),
+the legs 0.85 mm apart, 15.3 mm in all.  So its lengths are its drawn distances, as on every other
+machine.
 """
 
 from __future__ import annotations
@@ -155,9 +158,11 @@ def sizes(family: str, params: Mapping | None = None) -> Sizes:
                      "sites 150 um with 3 pairs, junctions 250 um (= WISE); a loop slot is where a rail "
                      "leaves the loop, so slots are one junction (250 um) apart", replaced=False)
     if family == "Helios":
-        return Sizes(family, HELIOS_ZONE_PITCH_UM / 1.15, None, UNKNOWN_PAIR_UM, 0,
-                     f"{RANSFORD}: 750 um operation-zone pitch, 2.8 mm ring; no electrode layout published, "
-                     "so the drawing is the functional floorplan", replaced=False)
+        # `qccd.arch.helios` draws the machine to scale at one step a UNIT_UM: as C2LR's, the
+        # drawing is already where the sizes put it
+        return Sizes(family, UNIT_UM, None, UNKNOWN_PAIR_UM, 0,
+                     f"{RANSFORD}: 750 um operation-zone pitch, 2.8 mm ring, 15.3 mm long; the legs' regions "
+                     "from Fig. 2b's proportions (H20); no electrode layout published", replaced=False)
     raise KeyError(f"not one of the six architectures the slide sizes: {family!r}")
 
 
@@ -202,33 +207,12 @@ def _place_rows(doc: dict, size_um, pitch_um: float) -> None:
             n["pos"] = [round(xs[n["id"]] / UNIT_UM, 6), round(k * pitch_um / UNIT_UM, 6)]
 
 
-def _helios_um(doc: Mapping) -> dict[str, tuple[float, float]]:
-    """Helios's nodes in um, for its lengths only (its page keeps the functional drawing): the ring
-    at the published 2.8 mm diameter, its junction on it, and the legs in the floorplan's
-    proportions at the 750 um operation-zone pitch (1.15 drawing units in `qccd.arch.helios`)."""
-    nodes = {n["id"]: n for n in _nodes(doc)}
-    ring = [i for i in nodes if i.startswith("R") and i[1:].isdigit()]
-    out: dict[str, tuple[float, float]] = {}
-    r = HELIOS_RING_DIAMETER_UM / 2
-    x0 = nodes["X0"]["pos"]
-    out["X0"] = (r, 0.0)
-    for nid in ring:
-        x, y = nodes[nid]["pos"]
-        th = math.atan2(float(y), float(x))
-        out[nid] = (r * math.cos(th), r * math.sin(th))
-    leg = HELIOS_ZONE_PITCH_UM / 1.15
-    for nid, n in nodes.items():
-        if nid not in out:
-            out[nid] = (r + (float(n["pos"][0]) - float(x0[0])) * leg, (float(n["pos"][1]) - float(x0[1])) * leg)
-    return out
-
-
 def place(doc: Mapping, family: str, params: Mapping | None = None) -> dict:
     """A copy of the machine document with every node where its real size puts it.
 
     The topology, ids, capacities and everything else are untouched; only `pos` moves, and only on
     the families whose elements differ in size along a row (WISE, Cyclone).  C2LR, Grid and Conveyor
-    are already drawn at one step a cell / a slot, and Helios keeps its functional drawing."""
+    are already drawn at one step a cell / a slot, and Helios to scale (`qccd.arch.helios`)."""
     s = sizes(family, params)
     out = copy.deepcopy(dict(doc))
     if not s.replaced:
@@ -243,8 +227,6 @@ def place(doc: Mapping, family: str, params: Mapping | None = None) -> dict:
 
 
 def _um_positions(doc: Mapping, family: str, params: Mapping | None) -> dict[str, tuple[float, float]]:
-    if family == "Helios":
-        return _helios_um(doc)
     s = sizes(family, params)
     placed = place(doc, family, params)
     return {n["id"]: (float(n["pos"][0]) * s.um_per_unit, float(n["pos"][1]) * s.um_per_unit)

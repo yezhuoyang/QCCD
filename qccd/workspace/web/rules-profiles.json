@@ -183,14 +183,14 @@
   {
     "id": "helios",
     "title": "Quantinuum Helios",
-    "ruleset": "helios",
+    "ruleset": "helios-deck",
     "scope": "The published 98-qubit Helios QCCD: a rotatable storage ring feeds upper and lower cache, logic and leg-storage regions through one X junction.",
     "source": "Ransford et al., Helios, arXiv:2511.05465",
     "source_url": "https://arxiv.org/abs/2511.05465",
     "architecture": {
       "label": "helios_98 functional floorplan",
       "reference": "qccd.arch.helios.device_doc()",
-      "facts": ["98 Ba-137 qubits", "82-qubit rotatable storage ring + one X junction", "8 two-ion operation zones / 16-qubit batches"]
+      "facts": ["98 Ba-137 qubits", "82-qubit rotatable storage ring + one X junction", "8 two-ion operation zones / 16-qubit batches", "two-qubit gates only in zones 2 and 4 of each leg", "drawn to scale: 2.8 mm ring, 750 um zone pitch, 15.3 mm long"]
     },
     "visual": {
       "title": "One Helios logic batch",
@@ -201,7 +201,7 @@
         {"label": "Store / reload", "detail": "return results while preparing the next batch"}
       ]
     },
-    "rule_ids": ["HL1", "HL2", "HL3", "HL4", "R6", "R11", "R22"],
+    "rule_ids": ["HL1", "HL2", "HL3", "HL4", "HS1", "HS2", "HS3", "HS6", "HS7", "HS10", "HS11", "HS12", "HS13", "R6", "R11", "R22"],
     "rule_label": "Helios physical and transport rules",
     "changes": [
       {
@@ -209,6 +209,12 @@
         "rules": ["HL1", "HL2", "HL3", "HL4"],
         "when": "for a machine declaring the Helios functional floorplan",
         "reason": "These rules pin the published regions, 16-qubit operation batch, logic-zone abilities and bidirectional broadcast-controlled storage ring."
+      },
+      {
+        "kind": "Add",
+        "rules": ["HS1", "HS2", "HS3", "HS6", "HS7", "HS10", "HS11", "HS12", "HS13"],
+        "when": "for a Helios programme, from the team's slides (Ke Sun, Helios Rules and Layout, 2026-12-02)",
+        "reason": "Each is the slide's H rule of the same number: logic only in the eight operation zones, a pair a zone and sixteen ions a batch, cooling anywhere, two-qubit gates only in zones 2 and 4 of each leg and on a pair cooled after it last moved, pulses, preparation and readout in any of the eight, and a virtual Z. The slides' scheduling rules (H4, H5, H8, H9, H14-H18) describe how Helios runs a layer; the baseline router schedules differently, so they are not judged."
       },
       {
         "kind": "Keep",
@@ -219,7 +225,8 @@
     ],
     "verification": [
       "The Helios baseline compiler keeps the qubits in the storage ring, turns it to bring each operation's ions to the cache and into an operation zone, never moves one ion past another, emits a source certificate, and passes the Helios rule set.",
-      "Topology mutations catch a missing operation zone, an incorrect logic batch capacity, logic enabled in storage, and a missing ring direction."
+      "Topology mutations catch a missing operation zone, an incorrect logic batch capacity, logic enabled in storage, and a missing ring direction.",
+      "A two-qubit gate in zone 1 or 3 fails HS6 (and R6, through the zone's gate2); a programme with its coolings removed fails HS7."
     ]
   }
 ]

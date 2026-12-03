@@ -165,7 +165,8 @@ def _zone(ctx: Ctx, s):
 
 
 @term("can(s, a)", "true or false", "Whether site s is equipped for ability a: \"gate\" (a laser "
-      "gate), \"spam\" (preparation and measurement) or \"cool\" (cooling).", "hardware",
+      "gate), \"gate2\" (a two-ion gate: a zone that gates runs both kinds unless its zone type "
+      "says gate2 false), \"spam\" (preparation and measurement) or \"cool\" (cooling).", "hardware",
       schedule="A paper's machine that declares no abilities is taken to allow everything; its "
                "own rules then say where each operation may run.")
 def _can(ctx: Ctx, s, a):

@@ -72,8 +72,10 @@ def hardware_of(arch) -> Hardware:
         except KeyError:
             abilities[Site(n)] = frozenset()
             continue
-        abilities[Site(n)] = frozenset(k for k in ("gate", "spam", "cool", "measure", "reset")
-                                       if z.get(k, False))
+        abilities[Site(n)] = frozenset([k for k in ("gate", "spam", "cool", "measure", "reset")
+                                        if z.get(k, False)]
+                                       # a two-ion gate: the zone's `gate` unless it says `gate2`
+                                       + (["gate2"] if arch.can(n, "gate2") else []))
     try:
         curve = arch.primitives.degree_curve("junction_cross")
         priced = frozenset(d for d in range(0, 16) if curve.get(d) is not None)

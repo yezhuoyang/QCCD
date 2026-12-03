@@ -43,8 +43,8 @@
     {
       id: 'rules-helios',
       title: 'Ring, cache and operation zones (Helios)',
-      blurb: 'What a Helios machine must be: one storage ring and one X junction, eight two-ion operation zones, logic only there, and a ring that turns under broadcast control.',
-      rules: ['HL1', 'HL2', 'HL3', 'HL4']
+      blurb: 'What a Helios machine must be and do: one storage ring and one X junction, eight two-ion operation zones, logic only there, a ring that turns under broadcast control, a pair a zone and sixteen ions a batch, and two-qubit gates only in zones 2 and 4 of each leg, on a pair cooled after it moved.',
+      rules: ['HL1', 'HL2', 'HL3', 'HL4', 'HS1', 'HS2', 'HS3', 'HS6', 'HS7', 'HS10', 'HS11', 'HS12', 'HS13']
     }
   ];
   var ARCHITECTURES = window.QCCD_RULE_PROFILES || [];

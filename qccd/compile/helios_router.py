@@ -3,20 +3,27 @@
 This is a baseline, not Quantinuum's proprietary real-time compiler.  It works the way the paper
 describes Helios working (arXiv:2511.05465, Fig. 2; rule HL4): qubits rest in the rotatable storage
 ring, the ring turns to bring the crystal wanted to the X junction, and a batch of up to sixteen
-qubits is processed in the eight two-ion operation zones at once.
+qubits is processed in the eight two-ion operation zones at once.  Only four of the eight run a
+two-qubit gate: the 2nd and 4th of each leg from the junction (Ke Sun, "Helios Rules and Layout",
+2026-12-02, H6; zone type `operation_2q`, `gate2`); the other four run single-qubit gates,
+preparation and measurement only (H10, H12, H13).
 
     homes      qubit q rests on ring-storage site R<q>.  The X junction sits on the ring between R81
                and R0; nothing ever rests on it, so an ion crossing it passes nobody.
     a batch    up to eight loads, one a zone, from the front of the circuit: the two qubits of a
-               two-qubit gate whose turn it is for both, or one or two qubits whose next operation
-               is on one qubit (a pulse, a readout, a reset).  Earliest operation first.
+               two-qubit gate whose turn it is for both (at most one a two-qubit zone: four), or
+               one or two qubits whose next operation is on one qubit (a pulse, a readout, a
+               reset).  Earliest operation first.
+    zones      a gate's pair goes to a two-qubit zone; one or two single-qubit loads go to a
+               single-qubit zone first, then to a two-qubit zone left free.
     loading    a leg (X0 - cache - four operation zones) fills from its far zone inwards, so a qubit
                on its way passes only empty zones; the ring turns (the shorter way) to bring each
-               qubit to R0, and it moves R0 -> X0 -> cache -> its zone.  The next qubit fetched is
-               the one nearest R0 among those whose zone is next on either leg.
+               qubit to R0, and it moves R0 -> X0 -> the cache's sites -> its zone.  The next qubit
+               fetched is the one nearest R0 among those whose zone is next on either leg.
     running    every zone plays, in order, each operation all of whose qubits are in it and whose
-               turn it is; the zones play side by side (`Emitter.play_queues`): a laser step
-               addresses one chain position (R34), one operation at a time in a zone (R12).
+               turn it is, and a two-qubit gate only in a two-qubit zone; the zones play side by
+               side (`Emitter.play_queues`): a laser step addresses one chain position (R34), one
+               operation at a time in a zone (R12), so the four two-qubit zones gate together (H9).
     unloading  the near zones first, and in a zone the ion at the end toward X0 first, so an ion
                leaves a zone the way it came in, and every qubit goes back to its home on the ring.
     rotation   one storage site a step, every ion on the ring moving to the next site (the declared
@@ -50,8 +57,8 @@ from .layered import Emitter, certificate
 COMPILER_NAME = "helios-batch-router (baseline)"
 RING = "storage_ring"
 ROTATE = {1: "helios_rotate_cw", -1: "helios_rotate_ccw"}
-#: each leg: its cache, then its operation zones from X0 outwards
-LEGS = {"U": ("UC", ("UO0", "UO1", "UO2", "UO3")), "L": ("LC", ("LO0", "LO1", "LO2", "LO3"))}
+#: each leg's operation zones from X0 outwards (the slides' zones 1-4; 2 and 4 run two-qubit gates)
+LEGS = {"U": ("UO0", "UO1", "UO2", "UO3"), "L": ("LO0", "LO1", "LO2", "LO3")}
 ONE_QUBIT = set(U3) | {"measure", "reset"}
 
 
@@ -98,7 +105,9 @@ class _Helios:
         self.home = dict(home)
         self._us: tuple[float, float] | None = None           # (a rail, a junction crossing), in us
         self.zone_of: dict[int, str] = {}                     # qubit -> its zone, while it is in one
-        self.held: dict[str, list[int]] = {z: [] for _, zs in LEGS.values() for z in zs}
+        self.held: dict[str, list[int]] = {z: [] for zs in LEGS.values() for z in zs}
+        #: the zones that run a two-qubit gate (H6): `gate2` on their zone type
+        self.two = frozenset(z for z in self.held if arch.can(z, "gate2"))
 
     # ---------------------------------------------------------------- moving
 
@@ -203,21 +212,33 @@ class _Helios:
 
     # ---------------------------------------------------------------- a batch
 
-    def load(self, units: list[tuple[int, ...]], ops: Sequence[int]) -> None:
-        """Bring each unit (one or two qubits) to a zone of its own: each leg fills from its far zone
-        inwards; the next qubit fetched is the one nearest R0 among those that may go next."""
-        free = {leg: [z for z in reversed(zs) if not self.held[z]] for leg, (_, zs) in LEGS.items()}
-        todo = list(units)
-        while todo:
-            legs = [leg for leg in free if free[leg]]
-            if not legs:
-                raise RouteError("more loads than free operation zones")
-            unit = min(todo, key=lambda u: min(self._distance(q) for q in u))
-            # the leg whose next zone is nearer X0 last: fill the leg with more room
-            leg = max(legs, key=lambda g: len(free[g]))
-            zone = free[leg].pop(0)
-            todo.remove(unit)
-            rest = list(unit)
+    def assign(self, units: list[tuple[tuple[int, ...], bool]]) -> dict[str, tuple[int, ...]]:
+        """A zone for each unit (its qubits, and whether they come for a two-qubit gate): a gate's
+        pair in a two-qubit zone, single-qubit loads in a single-qubit zone first, then in a
+        two-qubit zone left free; each kind spread over the leg with more room."""
+        free = {kind: {leg: [z for z in zs if not self.held[z] and (z in self.two) == kind]
+                       for leg, zs in LEGS.items()} for kind in (True, False)}
+        out: dict[str, tuple[int, ...]] = {}
+        for qs, pair in sorted(units, key=lambda u: not u[1]):
+            kinds = (True,) if pair else (False, True)
+            kind = next((k for k in kinds if any(free[k].values())), None)
+            if kind is None:
+                raise RouteError(f"no free {'two-qubit' if pair else 'operation'} zone for {qs}")
+            leg = max(free[kind], key=lambda g: len(free[kind][g]))
+            out[free[kind][leg].pop()] = qs            # the far zone first: the leg fills inwards
+        return out
+
+    def load(self, units: list[tuple[tuple[int, ...], bool]], ops: Sequence[int]) -> None:
+        """Bring each unit (one or two qubits) to a zone of its own (`assign`): each leg fills from
+        its far zone inwards; the next qubit fetched is the one nearest R0 among those that may go
+        next."""
+        where = self.assign(units)
+        todo = {leg: [z for z in reversed(zs) if z in where] for leg, zs in LEGS.items()}
+        while any(todo.values()):
+            heads = [zs[0] for zs in todo.values() if zs]
+            zone = min(heads, key=lambda z: min(self._distance(q) for q in where[z]))
+            next(zs for zs in todo.values() if zs and zs[0] == zone).pop(0)
+            rest = list(where[zone])
             while rest:
                 q = min(rest, key=self._distance)
                 rest.remove(q)
@@ -243,7 +264,7 @@ class _Helios:
         """Every qubit in a zone goes back to the ring: the near zones first, in a zone the last one in
         first.  A qubit takes the free site nearest R0 (the ring turns at most a site or two), and that
         is its home from then on: qubits used together stay near each other, and near the junction."""
-        for _, zs in LEGS.values():
+        for zs in LEGS.values():
             for z in zs:
                 while self.held[z]:
                     q = self.held[z][-1]
@@ -254,17 +275,20 @@ class _Helios:
                     self._move(q, self.slots[0], ops)
 
 
-def _batch(queues: dict[int, deque], zones: int) -> list[tuple[int, ...]]:
-    """The next batch's loads: earliest operation first, a two-qubit gate whose turn it is for both
-    its qubits as a pair, a qubit whose next operation is on it alone paired with the next such."""
+def _batch(queues: dict[int, deque], zones: int, two_qubit_zones: int) -> list[tuple[tuple[int, ...], bool]]:
+    """The next batch's loads, each (its qubits, whether they come for a two-qubit gate): earliest
+    operation first, a two-qubit gate whose turn it is for both its qubits as a pair while a
+    two-qubit zone is left (H6), a qubit whose next operation is on it alone paired with the next
+    such."""
     heads = []
     for q, qq in queues.items():
         if qq:
             heads.append((qq[0].i, q))
     heads.sort()
-    units: list[tuple[int, ...]] = []
+    units: list[tuple[tuple[int, ...], bool]] = []
     used: set[int] = set()
     single: int | None = None
+    pairs = 0
     for _, q in heads:
         if q in used or len(units) >= zones:
             continue
@@ -272,16 +296,17 @@ def _batch(queues: dict[int, deque], zones: int) -> list[tuple[int, ...]]:
         if op.name in GATES_2Q:
             a, b = op.qubits
             other = b if q == a else a
-            if other in used or not queues[other] or queues[other][0].i != op.i:
+            if pairs >= two_qubit_zones or other in used or not queues[other] or queues[other][0].i != op.i:
                 continue
-            units.append((a, b))
+            units.append(((a, b), True))
             used |= {a, b}
+            pairs += 1
         else:
             if single is None:
                 single = q
-                units.append((q,))
+                units.append(((q,), False))
             else:
-                units[units.index((single,))] = (single, q)
+                units[units.index(((single,), False))] = ((single, q), False)
                 single = None
             used.add(q)
     return units
@@ -296,7 +321,7 @@ def compile_helios(qasm_text: str, arch: Architecture, *, name: str = "circuit",
     gate_set = resolve_gate_set(gate_set)
     if (arch.device.params or {}).get("family") != "helios":
         raise Refused(f"{arch.name} is not a Helios functional floorplan")
-    if RING not in arch.device.loops or any(z not in arch.device.nodes for _, zs in LEGS.values() for z in zs):
+    if RING not in arch.device.loops or any(z not in arch.device.nodes for zs in LEGS.values() for z in zs):
         raise Refused(f"{arch.name} has no {RING} or not its eight operation zones")
     n, ops, _ = _parse(qasm_text)
     slots = _storage(arch)
@@ -321,12 +346,15 @@ def compile_helios(qasm_text: str, arch: Architecture, *, name: str = "circuit",
         if op.name != "barrier":
             for q in op.qubits:
                 queues[q].append(op)
-    zones = sum(len(zs) for _, zs in LEGS.values())
+    zones = sum(len(zs) for zs in LEGS.values())
+    two = sum(1 for zs in LEGS.values() for z in zs if arch.can(z, "gate2"))
+    if not two:
+        raise Refused(f"{arch.name} has no operation zone that runs a two-qubit gate")
     while any(queues.values()):
-        units = _batch(queues, zones)
+        units = _batch(queues, zones, two)
         if not units:
             raise RouteError("no operation can run: the circuit's order is stuck")
-        h.load(units, [queues[u[0]][0].i for u in units])
+        h.load(units, [queues[u[0][0]][0].i for u in units])
         plays: list[list[SourceOp]] = []
         for z, qs in h.held.items():
             if not qs:
@@ -337,6 +365,8 @@ def compile_helios(qasm_text: str, arch: Architecture, *, name: str = "circuit",
                 for q in qs:
                     if queues[q]:
                         op = queues[q][0]
+                        if op.name in GATES_2Q and z not in h.two:
+                            continue                         # H6: not in a single-qubit zone
                         if set(op.qubits) <= here and all(queues[p] and queues[p][0].i == op.i for p in op.qubits):
                             if nxt is None or op.i < nxt.i:
                                 nxt = op

@@ -124,17 +124,19 @@ def test_a_full_ring_is_refused():
         helios_router.compile_helios(_qasm(82, "h q[0];\n"), architecture())
 
 
-def test_a_batch_runs_its_gates_in_the_eight_zones_at_once():
-    """Eight independent CNOTs are one batch: one MS step plays them all, in eight zones."""
+def test_a_batch_runs_its_pairs_in_the_four_two_qubit_zones_at_once():
+    """Eight independent CNOTs are two batches of four: only zones 2 and 4 of each leg run a two-qubit
+    gate (Ke Sun, "Helios Rules and Layout", 2026-12-02, H6), and each batch's MS step plays its four
+    pairs in all four of them at once (H9)."""
     q = _qasm(16, "".join(f"cx q[{2 * k}],q[{2 * k + 1}];\n" for k in range(8)))
     prog, _ = helios_router.compile_helios(q, architecture())
-    pos, zones = {}, set()
+    pos, steps = {}, []
     for ins in prog.instructions:
         pos.update(ins.placement or {})
         pos.update({p.ion: p.dst for p in ins.participants})
-        if ins.type == "gate" and ins.gate == "MS" and len(ins.pairs) == 8:
-            zones = {pos[a] for a, b in ins.pairs if pos[a] == pos[b]}
-    assert len(zones) == 8 and all(z[1] == "O" for z in zones)
+        if ins.type == "gate" and ins.gate == "MS":
+            steps.append({pos[a] for a, b in ins.pairs if pos[a] == pos[b]})
+    assert steps == [{"UO1", "UO3", "LO1", "LO3"}] * 2
 
 
 def test_a_laser_step_split_by_chain_position_keeps_the_certificate_right():

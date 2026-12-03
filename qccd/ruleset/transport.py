@@ -65,13 +65,18 @@ def _helios_device(ctx: Ctx):
     return _params(ctx).get("family") == "helios"
 
 
+#: Helios's operation zones: one zone type before the slides (2026-12-02), then single- and
+#: two-qubit zones (H6)
+HELIOS_LOGIC = ("operation", "operation_1q", "operation_2q")
+
+
 def _helios_regions(ctx: Ctx) -> tuple[list[Site], list[Site], list[Site], list[Site]]:
     by_zone = {
         zone: [s for s in ctx.hw.sites if ctx.hw.zone.get(s) == zone]
-        for zone in ("ring_storage", "cache", "operation", "leg_storage")
+        for zone in ("ring_storage", "cache", "leg_storage")
     }
-    return (by_zone["ring_storage"], by_zone["cache"], by_zone["operation"],
-            by_zone["leg_storage"])
+    operation = [s for s in ctx.hw.sites if ctx.hw.zone.get(s) in HELIOS_LOGIC]
+    return (by_zone["ring_storage"], by_zone["cache"], operation, by_zone["leg_storage"])
 
 
 @term("helios_topology()", "true or false", "Whether the machine has the published Helios "
@@ -84,7 +89,7 @@ def _helios_topology(ctx: Ctx):
     if (params.get("qubits"), params.get("ring_storage_qubits"),
             params.get("operation_zones")) != (98, 82, 8):
         return False
-    if len(ring) != 82 or len(cache) != 2 or len(operation) != 8 or not legs:
+    if len(ring) != 82 or len(cache) < 2 or len(operation) != 8 or not legs:
         return False
     if len(loops) != 1 or not set(ring).issubset(set(loops[0])):
         return False
@@ -120,6 +125,85 @@ def _helios_ring_control(ctx: Ctx):
     return ((arch.control.get("wiring") or {}).get("scheme") == "broadcast_groups"
             and classes.get("helios_rotate_cw", {}).get("delta") == 1
             and classes.get("helios_rotate_ccw", {}).get("delta") == -1)
+
+
+def _helios_legs(ctx: Ctx) -> list[list[Site]]:
+    """Each leg's operation zones, from the junction outwards (by the rails between them)."""
+    dev = ctx.hw.arch.device
+    operation = set(_helios_regions(ctx)[2])
+    junctions = list(ctx.hw.junctions)
+    if len(junctions) != 1:
+        return []
+    legs = []
+    x0 = junctions[0].id
+    for sid in dev.incidence[x0]:
+        seg = dev.segments[sid]
+        if seg.loop is not None:
+            continue                                   # a rail of the ring, not a leg
+        here, prev, zones = seg.other(x0), x0, []
+        while True:
+            if Site(here) in operation:
+                zones.append(Site(here))
+            nxt = [dev.segments[x].other(here) for x in dev.incidence[here]]
+            nxt = [n for n in nxt if n != prev]
+            if len(nxt) != 1:
+                break
+            prev, here = here, nxt[0]
+        legs.append(zones)
+    return legs
+
+
+@term("helios_two_qubit_zones()", "true or false", "Whether exactly four of Helios's operation "
+      "zones run a two-qubit gate, the 2nd and 4th of each leg counted from the junction, and the "
+      "other four only single-qubit gates, preparation and measurement.", "hardware")
+def _helios_two_qubit_zones(ctx: Ctx):
+    legs = _helios_legs(ctx)
+    if len(legs) != 2 or any(len(z) != 4 for z in legs):
+        return False
+    gate2 = lambda s: "gate2" in ctx.hw.abilities.get(s, ())         # noqa: E731
+    return all([gate2(s) for s in zones] == [False, True, False, True] for zones in legs)
+
+
+@term("helios_logic_ions(t)", "a number", "How many ions stand in Helios's operation zones at "
+      "instant t: the batch being processed.", "time", kinds=("programme",))
+def _helios_logic_ions(ctx: Ctx, t):
+    from .vocabulary import _instant
+    k = _instant(ctx, t, "helios_logic_ions")
+    operation = ctx.once("helios_logic", lambda: _helios_regions(ctx)[2])
+    return sum(ctx.exe.occupancy.at(s, k) for s in operation)
+
+
+@term("cooled_since_moved(i, t)", "true or false", "Whether ion i has been cooled since it last "
+      "moved, by instant t: a cooling that reached it began no earlier than its last transport "
+      "ended, and ended by t.", "time", kinds=("programme",))
+def _cooled_since_moved(ctx: Ctx, i, t):
+    import bisect
+    from .model import TRANSPORT_KINDS
+    from .vocabulary import _instant
+
+    def make():
+        moved: dict = {}
+        cooled: dict = {}
+        for o in ctx.exe.ops_of(TRANSPORT_KINDS):
+            for ion in o.ions:
+                moved.setdefault(ion, []).append(o.end)
+        for o in ctx.exe.ops_of(("cool",)):
+            for ion in o.ions:
+                cooled.setdefault(ion, []).append((o.end, o.start))
+        for v in moved.values():
+            v.sort()
+        for v in cooled.values():
+            v.sort()
+        return moved, cooled
+    moved, cooled = ctx.once("cooled_since_moved", make)
+    k = _instant(ctx, t, "cooled_since_moved")
+    ends = moved.get(i, [])
+    j = bisect.bisect_right(ends, k)
+    last = ends[j - 1] if j else -1
+    # the coolings that ended by t: is one of them begun at or after the last move's end?
+    cs = cooled.get(i, [])
+    upto = bisect.bisect_right(cs, (k, float("inf")))
+    return any(start >= last for _, start in cs[:upto])
 
 
 @term("one_parity(k)", "true or false", "Whether WISE step k plays one kind of pair at one parity: "
