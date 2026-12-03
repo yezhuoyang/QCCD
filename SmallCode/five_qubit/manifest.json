@@ -11,12 +11,12 @@
   "prefix": "SmallCode/five_qubit/stationary_chain_five_qubit",
   "qasm": "SmallCode/five_qubit/five_qubit_esm.qasm",
   "numbers": {
-   "T_jones": 9.155,
-   "p_eff_vs_threshold": 0.276,
-   "T_transport": 7.159,
+   "T_jones": 11.218,
+   "p_eff_vs_threshold": 0.275,
+   "T_transport": 9.222,
    "ions_per_instruction": 1.0,
    "transport_instructions": 22,
-   "us_per_ion": 161.36,
+   "us_per_ion": 207.18,
    "dacs": 48,
    "area_mm2": 0.114,
    "pads_per_trap": 4.5,
@@ -39,7 +39,7 @@
   },
   "status": "ok",
   "page": "01_stationary_chain.html",
-  "instructions": 139,
+  "instructions": 221,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -49,26 +49,104 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 46% of its round.",
+    "note": "the lattice cools too; 45% of its round.",
     "kind": "note"
    },
    {
-    "frame": 2,
-    "step": 3,
+    "frame": 9,
+    "step": 10,
     "id": 2,
     "label": "the busiest shuttle (1 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 39% of this round that is transport is made of instructions like this one.",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 32% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    }
   ],
-  "bytes": 1869973,
+  "bytes": 1917707,
   "over_budget": [],
   "sites": 2,
   "junctions": 0,
   "loops": 0
  },
  {
-  "key": "02_h2_racetrack",
+  "key": "02_chain",
+  "family": "line",
+  "title": "Five-qubit code [[5,1,3]] on chain \u2014 a line of traps",
+  "arch": "arch/chain.arch.json",
+  "claim": "one linear trap",
+  "kicker": "5-QUBIT CODESIGN",
+  "short": "chain",
+  "answer": false,
+  "prefix": "SmallCode/five_qubit/chain_five_qubit",
+  "qasm": "SmallCode/five_qubit/five_qubit_esm.qasm",
+  "numbers": {
+   "T_jones": 11.965,
+   "p_eff_vs_threshold": 0.257,
+   "T_transport": 8.579,
+   "ions_per_instruction": 1.21,
+   "transport_instructions": 52,
+   "us_per_ion": 107.94,
+   "dacs": 1728,
+   "area_mm2": 5.626,
+   "pads_per_trap": 8.88,
+   "buildable": true,
+   "drc_clean": true,
+   "drc": {
+    "min_width": 0,
+    "min_gap": 0,
+    "rf_dc_clearance": 0,
+    "overlap": 0,
+    "dc_pairs_per_site": 0
+   },
+   "r10": true,
+   "T_source": "replay"
+  },
+  "r10": true,
+  "reproduce": {
+   "href": "reproduce/02_chain.zip",
+   "name": "five_qubit-02_chain-reproduce.zip"
+  },
+  "status": "ok",
+  "page": "02_chain.html",
+  "instructions": 188,
+  "rules_failed": [],
+  "rules_passed": 25,
+  "disqualified": false,
+  "marks": [
+   {
+    "frame": 1,
+    "step": 2,
+    "id": 1,
+    "label": "cool",
+    "note": "the lattice cools too; 33% of its round.",
+    "kind": "note"
+   },
+   {
+    "frame": 4,
+    "step": 5,
+    "id": 4,
+    "label": "a typical shuttle",
+    "note": "a handful of ions, each on its own route: the 52% of this round that is transport is made of instructions like this one.",
+    "kind": "note"
+   },
+   {
+    "frame": 25,
+    "step": 26,
+    "id": 20,
+    "label": "the busiest shuttle (2 ions)",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.2. Every hop is the `shuttle` class, whatever its direction.",
+    "kind": "note"
+   }
+  ],
+  "bytes": 1950713,
+  "over_budget": [
+   "dacs 1728 > max_dacs 128"
+  ],
+  "sites": 72,
+  "junctions": 0,
+  "loops": 0
+ },
+ {
+  "key": "03_h2_racetrack",
   "family": "junction-free loop",
   "title": "Five-qubit code [[5,1,3]] on h2_racetrack \u2014 Quantinuum's H2 loop",
   "arch": "arch/h2_racetrack.arch.json",
@@ -79,12 +157,12 @@
   "prefix": "SmallCode/five_qubit/h2_racetrack_five_qubit",
   "qasm": "SmallCode/five_qubit/five_qubit_esm.qasm",
   "numbers": {
-   "T_jones": 12.85,
+   "T_jones": 13.79,
    "p_eff_vs_threshold": 0.257,
-   "T_transport": 8.292,
+   "T_transport": 9.232,
    "ions_per_instruction": 1.15,
    "transport_instructions": 106,
-   "us_per_ion": 73.85,
+   "us_per_ion": 80.49,
    "dacs": 72,
    "area_mm2": 3.183,
    "pads_per_trap": 7.65,
@@ -102,12 +180,12 @@
   },
   "r10": true,
   "reproduce": {
-   "href": "reproduce/02_h2_racetrack.zip",
-   "name": "five_qubit-02_h2_racetrack-reproduce.zip"
+   "href": "reproduce/03_h2_racetrack.zip",
+   "name": "five_qubit-03_h2_racetrack-reproduce.zip"
   },
   "status": "ok",
-  "page": "02_h2_racetrack.html",
-  "instructions": 191,
+  "page": "03_h2_racetrack.html",
+  "instructions": 262,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -117,7 +195,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 21% of its round.",
+    "note": "the lattice cools too; 20% of its round.",
     "kind": "note"
    },
    {
@@ -125,97 +203,21 @@
     "step": 5,
     "id": 4,
     "label": "a typical shuttle",
-    "note": "a handful of ions, each on its own route: the 70% of this round that is transport is made of instructions like this one.",
+    "note": "a handful of ions, each on its own route: the 65% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    },
    {
-    "frame": 50,
-    "step": 51,
+    "frame": 69,
+    "step": 70,
     "id": 48,
     "label": "the busiest shuttle (3 ions)",
     "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.2. Every hop is the `shuttle` class, whatever its direction.",
     "kind": "note"
    }
   ],
-  "bytes": 1903415,
+  "bytes": 1948053,
   "over_budget": [],
   "sites": 40,
-  "junctions": 0,
-  "loops": 1
- },
- {
-  "key": "03_cyclone_base_j",
-  "family": "loop, no spurs",
-  "title": "Five-qubit code [[5,1,3]] on cyclone_base_j \u2014 Cyclone's base loop with junction corners: ring(38, 2, 0), 72 slots, no docks",
-  "arch": "SmallCode/five_qubit/cyclone_base_j.arch.json",
-  "claim": "Cyclone's base, rotation on a loop without spurs; its only junctions are the four corners, which the rotation passes",
-  "kicker": "5-QUBIT CODESIGN",
-  "short": "cyclone_base_j",
-  "answer": false,
-  "prefix": "SmallCode/five_qubit/cyclone_base_j_five_qubit",
-  "qasm": "SmallCode/five_qubit/five_qubit_esm.qasm",
-  "numbers": {
-   "T_jones": 12.965,
-   "p_eff_vs_threshold": 0.257,
-   "T_transport": 8.741,
-   "ions_per_instruction": 1.11,
-   "transport_instructions": 54,
-   "us_per_ion": 131.0,
-   "dacs": 38,
-   "area_mm2": 6.039,
-   "pads_per_trap": 8.75,
-   "buildable": false,
-   "drc_clean": false,
-   "drc": {
-    "min_width": 0,
-    "min_gap": 0,
-    "rf_dc_clearance": 0,
-    "overlap": 0,
-    "dc_pairs_per_site": 4
-   },
-   "r10": true,
-   "T_source": "replay"
-  },
-  "r10": true,
-  "reproduce": {
-   "href": "reproduce/03_cyclone_base_j.zip",
-   "name": "five_qubit-03_cyclone_base_j-reproduce.zip"
-  },
-  "status": "ok",
-  "page": "03_cyclone_base_j.html",
-  "instructions": 148,
-  "rules_failed": [],
-  "rules_passed": 25,
-  "disqualified": false,
-  "marks": [
-   {
-    "frame": 1,
-    "step": 2,
-    "id": 1,
-    "label": "cool",
-    "note": "the lattice cools too; 30% of its round.",
-    "kind": "note"
-   },
-   {
-    "frame": 4,
-    "step": 5,
-    "id": 4,
-    "label": "a typical shuttle",
-    "note": "a handful of ions, each on its own route: the 61% of this round that is transport is made of instructions like this one.",
-    "kind": "note"
-   },
-   {
-    "frame": 17,
-    "step": 18,
-    "id": 16,
-    "label": "the busiest shuttle (2 ions)",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.1. Every hop is the `shuttle` class, whatever its direction.",
-    "kind": "note"
-   }
-  ],
-  "bytes": 1927597,
-  "over_budget": [],
-  "sites": 72,
   "junctions": 0,
   "loops": 1
  },
@@ -231,12 +233,12 @@
   "prefix": "SmallCode/five_qubit/grid5x5_five_qubit",
   "qasm": "SmallCode/five_qubit/five_qubit_esm.qasm",
   "numbers": {
-   "T_jones": 14.335,
+   "T_jones": 14.688,
    "p_eff_vs_threshold": 0.258,
-   "T_transport": 11.801,
+   "T_transport": 12.154,
    "ions_per_instruction": 1.16,
    "transport_instructions": 38,
-   "us_per_ion": 209.77,
+   "us_per_ion": 216.32,
    "dacs": 1600,
    "area_mm2": 1.894,
    "pads_per_trap": 0.0,
@@ -259,7 +261,7 @@
   },
   "status": "ok",
   "page": "04_grid5x5.html",
-  "instructions": 132,
+  "instructions": 161,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -277,19 +279,19 @@
     "step": 5,
     "id": 4,
     "label": "a typical shuttle",
-    "note": "a handful of ions, each on its own route: the 64% of this round that is transport is made of instructions like this one.",
+    "note": "a handful of ions, each on its own route: the 63% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    },
    {
-    "frame": 29,
-    "step": 30,
+    "frame": 32,
+    "step": 33,
     "id": 26,
     "label": "the busiest shuttle (2 ions)",
     "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.2. Every hop is the `shuttle` class, whatever its direction.",
     "kind": "note"
    }
   ],
-  "bytes": 1939590,
+  "bytes": 1975907,
   "over_budget": [
    "dacs 1600 > max_dacs 128"
   ],
@@ -309,12 +311,12 @@
   "prefix": "SmallCode/five_qubit/tanner_five_qubit",
   "qasm": "SmallCode/five_qubit/five_qubit_esm.qasm",
   "numbers": {
-   "T_jones": 14.415,
+   "T_jones": 14.742,
    "p_eff_vs_threshold": 0.258,
-   "T_transport": 11.831,
+   "T_transport": 12.158,
    "ions_per_instruction": 1.0,
    "transport_instructions": 38,
-   "us_per_ion": 245.0,
+   "us_per_ion": 251.63,
    "dacs": 1000,
    "area_mm2": 26.933,
    "pads_per_trap": 5.16,
@@ -337,7 +339,7 @@
   },
   "status": "ok",
   "page": "05_tanner.html",
-  "instructions": 132,
+  "instructions": 161,
   "rules_failed": [
    "R20",
    "R21"
@@ -358,7 +360,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 27% of its round.",
+    "note": "the lattice cools too; 26% of its round.",
     "kind": "note"
    },
    {
@@ -366,11 +368,11 @@
     "step": 5,
     "id": 4,
     "label": "the busiest shuttle (1 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 65% of this round that is transport is made of instructions like this one.",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 63% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    }
   ],
-  "bytes": 1947721,
+  "bytes": 1984031,
   "over_budget": [
    "dacs 1000 > max_dacs 128"
   ],
@@ -379,83 +381,7 @@
   "loops": 0
  },
  {
-  "key": "06_cyclone_dual_loop_j",
-  "family": "two loops",
-  "title": "Five-qubit code [[5,1,3]] on cyclone_dual_loop_j \u2014 data loop and ancilla loop with junction corners: dual_loop(38), two loops of 72 slots",
-  "arch": "SmallCode/five_qubit/cyclone_dual_loop_j.arch.json",
-  "claim": "two loops, the ancilla loop rotating; each loop's four corners are junctions",
-  "kicker": "5-QUBIT CODESIGN",
-  "short": "cyclone_dual_loop_j",
-  "answer": false,
-  "prefix": "SmallCode/five_qubit/cyclone_dual_loop_j_five_qubit",
-  "qasm": "SmallCode/five_qubit/five_qubit_esm.qasm",
-  "numbers": {
-   "T_jones": 14.415,
-   "p_eff_vs_threshold": 0.258,
-   "T_transport": 12.059,
-   "ions_per_instruction": 1.28,
-   "transport_instructions": 308,
-   "us_per_ion": 23.69,
-   "dacs": 44,
-   "area_mm2": 12.275,
-   "pads_per_trap": 9.08,
-   "buildable": false,
-   "drc_clean": false,
-   "drc": {
-    "min_width": 0,
-    "min_gap": 0,
-    "rf_dc_clearance": 32,
-    "overlap": 32,
-    "dc_pairs_per_site": 8
-   },
-   "r10": true,
-   "T_source": "replay"
-  },
-  "r10": true,
-  "reproduce": {
-   "href": "reproduce/06_cyclone_dual_loop_j.zip",
-   "name": "five_qubit-06_cyclone_dual_loop_j-reproduce.zip"
-  },
-  "status": "ok",
-  "page": "06_cyclone_dual_loop_j.html",
-  "instructions": 402,
-  "rules_failed": [],
-  "rules_passed": 25,
-  "disqualified": false,
-  "marks": [
-   {
-    "frame": 1,
-    "step": 2,
-    "id": 1,
-    "label": "cool",
-    "note": "the lattice cools too; 27% of its round.",
-    "kind": "note"
-   },
-   {
-    "frame": 4,
-    "step": 5,
-    "id": 4,
-    "label": "a typical shuttle",
-    "note": "a handful of ions, each on its own route: the 65% of this round that is transport is made of instructions like this one.",
-    "kind": "note"
-   },
-   {
-    "frame": 98,
-    "step": 99,
-    "id": 95,
-    "label": "the busiest shuttle (4 ions)",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.3. Every hop is the `shuttle` class, whatever its direction.",
-    "kind": "note"
-   }
-  ],
-  "bytes": 2034288,
-  "over_budget": [],
-  "sites": 144,
-  "junctions": 0,
-  "loops": 2
- },
- {
-  "key": "07_torus4x4",
+  "key": "06_torus4x4",
   "family": "torus",
   "title": "Five-qubit code [[5,1,3]] on torus 4x4 \u2014 a periodic lattice",
   "arch": "SmallCode/five_qubit/torus4x4.arch.json",
@@ -466,12 +392,12 @@
   "prefix": "SmallCode/five_qubit/torus4x4_five_qubit",
   "qasm": "SmallCode/five_qubit/five_qubit_esm.qasm",
   "numbers": {
-   "T_jones": 14.46,
+   "T_jones": 14.778,
    "p_eff_vs_threshold": 0.258,
-   "T_transport": 11.933,
+   "T_transport": 12.251,
    "ions_per_instruction": 1.05,
    "transport_instructions": 39,
-   "us_per_ion": 228.17,
+   "us_per_ion": 233.0,
    "dacs": 1280,
    "area_mm2": 1.453,
    "pads_per_trap": 7.5,
@@ -489,12 +415,12 @@
   },
   "r10": true,
   "reproduce": {
-   "href": "reproduce/07_torus4x4.zip",
-   "name": "five_qubit-07_torus4x4-reproduce.zip"
+   "href": "reproduce/06_torus4x4.zip",
+   "name": "five_qubit-06_torus4x4-reproduce.zip"
   },
   "status": "ok",
-  "page": "07_torus4x4.html",
-  "instructions": 133,
+  "page": "06_torus4x4.html",
+  "instructions": 168,
   "rules_failed": [
    "R20",
    "R21"
@@ -515,7 +441,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 27% of its round.",
+    "note": "the lattice cools too; 26% of its round.",
     "kind": "note"
    },
    {
@@ -523,25 +449,101 @@
     "step": 5,
     "id": 4,
     "label": "a typical shuttle",
-    "note": "a handful of ions, each on its own route: the 65% of this round that is transport is made of instructions like this one.",
+    "note": "a handful of ions, each on its own route: the 63% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    },
    {
-    "frame": 33,
-    "step": 34,
+    "frame": 42,
+    "step": 43,
     "id": 30,
     "label": "the busiest shuttle (2 ions)",
     "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.1. Every hop is the `shuttle` class, whatever its direction.",
     "kind": "note"
    }
   ],
-  "bytes": 1926777,
+  "bytes": 1964575,
   "over_budget": [
    "dacs 1280 > max_dacs 128"
   ],
   "sites": 32,
   "junctions": 16,
   "loops": 0
+ },
+ {
+  "key": "07_cyclone_base_j",
+  "family": "loop, no spurs",
+  "title": "Five-qubit code [[5,1,3]] on cyclone_base_j \u2014 Cyclone's base loop with junction corners: ring(38, 2, 0), 72 slots, no docks",
+  "arch": "SmallCode/five_qubit/cyclone_base_j.arch.json",
+  "claim": "Cyclone's base, rotation on a loop without spurs; its only junctions are the four corners, which the rotation passes",
+  "kicker": "5-QUBIT CODESIGN",
+  "short": "cyclone_base_j",
+  "answer": false,
+  "prefix": "SmallCode/five_qubit/cyclone_base_j_five_qubit",
+  "qasm": "SmallCode/five_qubit/five_qubit_esm.qasm",
+  "numbers": {
+   "T_jones": 14.906,
+   "p_eff_vs_threshold": 0.258,
+   "T_transport": 10.682,
+   "ions_per_instruction": 1.11,
+   "transport_instructions": 54,
+   "us_per_ion": 145.1,
+   "dacs": 38,
+   "area_mm2": 6.039,
+   "pads_per_trap": 8.75,
+   "buildable": false,
+   "drc_clean": false,
+   "drc": {
+    "min_width": 0,
+    "min_gap": 0,
+    "rf_dc_clearance": 0,
+    "overlap": 0,
+    "dc_pairs_per_site": 4
+   },
+   "r10": true,
+   "T_source": "replay"
+  },
+  "r10": true,
+  "reproduce": {
+   "href": "reproduce/07_cyclone_base_j.zip",
+   "name": "five_qubit-07_cyclone_base_j-reproduce.zip"
+  },
+  "status": "ok",
+  "page": "07_cyclone_base_j.html",
+  "instructions": 225,
+  "rules_failed": [],
+  "rules_passed": 25,
+  "disqualified": false,
+  "marks": [
+   {
+    "frame": 1,
+    "step": 2,
+    "id": 1,
+    "label": "cool",
+    "note": "the lattice cools too; 32% of its round.",
+    "kind": "note"
+   },
+   {
+    "frame": 4,
+    "step": 5,
+    "id": 4,
+    "label": "a typical shuttle",
+    "note": "a handful of ions, each on its own route: the 53% of this round that is transport is made of instructions like this one.",
+    "kind": "note"
+   },
+   {
+    "frame": 22,
+    "step": 23,
+    "id": 16,
+    "label": "the busiest shuttle (2 ions)",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.1. Every hop is the `shuttle` class, whatever its direction.",
+    "kind": "note"
+   }
+  ],
+  "bytes": 1973471,
+  "over_budget": [],
+  "sites": 72,
+  "junctions": 0,
+  "loops": 1
  },
  {
   "key": "08_grid9x9",
@@ -555,12 +557,12 @@
   "prefix": "SmallCode/five_qubit/grid9x9_five_qubit",
   "qasm": "SmallCode/five_qubit/five_qubit_esm.qasm",
   "numbers": {
-   "T_jones": 14.54,
+   "T_jones": 14.929,
    "p_eff_vs_threshold": 0.258,
-   "T_transport": 11.963,
+   "T_transport": 12.352,
    "ions_per_instruction": 1.13,
    "transport_instructions": 39,
-   "us_per_ion": 214.43,
+   "us_per_ion": 221.8,
    "dacs": 5760,
    "area_mm2": 6.286,
    "pads_per_trap": 0.0,
@@ -583,7 +585,7 @@
   },
   "status": "ok",
   "page": "08_grid9x9.html",
-  "instructions": 133,
+  "instructions": 164,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -593,7 +595,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 27% of its round.",
+    "note": "the lattice cools too; 26% of its round.",
     "kind": "note"
    },
    {
@@ -601,19 +603,19 @@
     "step": 5,
     "id": 4,
     "label": "a typical shuttle",
-    "note": "a handful of ions, each on its own route: the 65% of this round that is transport is made of instructions like this one.",
+    "note": "a handful of ions, each on its own route: the 63% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    },
    {
-    "frame": 29,
-    "step": 30,
+    "frame": 32,
+    "step": 33,
     "id": 26,
     "label": "the busiest shuttle (2 ions)",
     "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.1. Every hop is the `shuttle` class, whatever its direction.",
     "kind": "note"
    }
   ],
-  "bytes": 2004136,
+  "bytes": 2040850,
   "over_budget": [
    "dacs 5760 > max_dacs 128"
   ],
@@ -633,12 +635,12 @@
   "prefix": "SmallCode/five_qubit/deck_unit_cell_five_qubit",
   "qasm": "SmallCode/five_qubit/five_qubit_esm.qasm",
   "numbers": {
-   "T_jones": 14.54,
+   "T_jones": 14.929,
    "p_eff_vs_threshold": 0.258,
-   "T_transport": 11.963,
+   "T_transport": 12.352,
    "ions_per_instruction": 1.13,
    "transport_instructions": 39,
-   "us_per_ion": 214.43,
+   "us_per_ion": 221.8,
    "dacs": 44,
    "area_mm2": 6.286,
    "pads_per_trap": 0.0,
@@ -661,7 +663,7 @@
   },
   "status": "ok",
   "page": "09_deck_unit_cell.html",
-  "instructions": 133,
+  "instructions": 164,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -671,7 +673,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 27% of its round.",
+    "note": "the lattice cools too; 26% of its round.",
     "kind": "note"
    },
    {
@@ -679,26 +681,102 @@
     "step": 5,
     "id": 4,
     "label": "a typical shuttle",
-    "note": "a handful of ions, each on its own route: the 65% of this round that is transport is made of instructions like this one.",
+    "note": "a handful of ions, each on its own route: the 63% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    },
    {
-    "frame": 29,
-    "step": 30,
+    "frame": 32,
+    "step": 33,
     "id": 26,
     "label": "the busiest shuttle (2 ions)",
     "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.1. Every hop is the `shuttle` class, whatever its direction.",
     "kind": "note"
    }
   ],
-  "bytes": 2009644,
+  "bytes": 2046360,
   "over_budget": [],
   "sites": 144,
   "junctions": 77,
   "loops": 0
  },
  {
-  "key": "10_random16",
+  "key": "10_cyclone_dual_loop_j",
+  "family": "two loops",
+  "title": "Five-qubit code [[5,1,3]] on cyclone_dual_loop_j \u2014 data loop and ancilla loop with junction corners: dual_loop(38), two loops of 72 slots",
+  "arch": "SmallCode/five_qubit/cyclone_dual_loop_j.arch.json",
+  "claim": "two loops, the ancilla loop rotating; each loop's four corners are junctions",
+  "kicker": "5-QUBIT CODESIGN",
+  "short": "cyclone_dual_loop_j",
+  "answer": false,
+  "prefix": "SmallCode/five_qubit/cyclone_dual_loop_j_five_qubit",
+  "qasm": "SmallCode/five_qubit/five_qubit_esm.qasm",
+  "numbers": {
+   "T_jones": 15.23,
+   "p_eff_vs_threshold": 0.258,
+   "T_transport": 12.874,
+   "ions_per_instruction": 1.28,
+   "transport_instructions": 308,
+   "us_per_ion": 25.52,
+   "dacs": 44,
+   "area_mm2": 12.275,
+   "pads_per_trap": 9.08,
+   "buildable": false,
+   "drc_clean": false,
+   "drc": {
+    "min_width": 0,
+    "min_gap": 0,
+    "rf_dc_clearance": 32,
+    "overlap": 32,
+    "dc_pairs_per_site": 8
+   },
+   "r10": true,
+   "T_source": "replay"
+  },
+  "r10": true,
+  "reproduce": {
+   "href": "reproduce/10_cyclone_dual_loop_j.zip",
+   "name": "five_qubit-10_cyclone_dual_loop_j-reproduce.zip"
+  },
+  "status": "ok",
+  "page": "10_cyclone_dual_loop_j.html",
+  "instructions": 461,
+  "rules_failed": [],
+  "rules_passed": 25,
+  "disqualified": false,
+  "marks": [
+   {
+    "frame": 1,
+    "step": 2,
+    "id": 1,
+    "label": "cool",
+    "note": "the lattice cools too; 26% of its round.",
+    "kind": "note"
+   },
+   {
+    "frame": 4,
+    "step": 5,
+    "id": 4,
+    "label": "a typical shuttle",
+    "note": "a handful of ions, each on its own route: the 61% of this round that is transport is made of instructions like this one.",
+    "kind": "note"
+   },
+   {
+    "frame": 110,
+    "step": 111,
+    "id": 95,
+    "label": "the busiest shuttle (4 ions)",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.3. Every hop is the `shuttle` class, whatever its direction.",
+    "kind": "note"
+   }
+  ],
+  "bytes": 2076743,
+  "over_budget": [],
+  "sites": 144,
+  "junctions": 0,
+  "loops": 2
+ },
+ {
+  "key": "11_random16",
   "family": "random graph",
   "title": "Five-qubit code [[5,1,3]] on random 4-regular graph, 16 junctions",
   "arch": "SmallCode/five_qubit/random16.arch.json",
@@ -709,24 +787,24 @@
   "prefix": "SmallCode/five_qubit/random16_five_qubit",
   "qasm": "SmallCode/five_qubit/five_qubit_esm.qasm",
   "numbers": {
-   "T_jones": 15.03,
+   "T_jones": 15.393,
    "p_eff_vs_threshold": 0.258,
-   "T_transport": 12.317,
+   "T_transport": 12.68,
    "ions_per_instruction": 1.0,
    "transport_instructions": 41,
-   "us_per_ion": 242.07,
+   "us_per_ion": 249.1,
    "build_error": "TypeError",
    "r10": true,
    "T_source": "replay"
   },
   "r10": true,
   "reproduce": {
-   "href": "reproduce/10_random16.zip",
-   "name": "five_qubit-10_random16-reproduce.zip"
+   "href": "reproduce/11_random16.zip",
+   "name": "five_qubit-11_random16-reproduce.zip"
   },
   "status": "ok",
-  "page": "10_random16.html",
-  "instructions": 135,
+  "page": "11_random16.html",
+  "instructions": 166,
   "rules_failed": [
    "R20",
    "R21"
@@ -747,7 +825,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 26% of its round.",
+    "note": "the lattice cools too; 25% of its round.",
     "kind": "note"
    },
    {
@@ -755,11 +833,11 @@
     "step": 5,
     "id": 4,
     "label": "the busiest shuttle (1 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 66% of this round that is transport is made of instructions like this one.",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 64% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    }
   ],
-  "bytes": 1968000,
+  "bytes": 2004722,
   "over_budget": [
    "dacs 1280 > max_dacs 128"
   ],
@@ -768,7 +846,7 @@
   "loops": 0
  },
  {
-  "key": "11_cylinder6x4",
+  "key": "12_cylinder6x4",
   "family": "torus",
   "title": "Five-qubit code [[5,1,3]] on cylinder 6x4 \u2014 four concentric rings with spokes",
   "arch": "SmallCode/five_qubit/cylinder6x4.arch.json",
@@ -779,12 +857,12 @@
   "prefix": "SmallCode/five_qubit/cylinder6x4_five_qubit",
   "qasm": "SmallCode/five_qubit/five_qubit_esm.qasm",
   "numbers": {
-   "T_jones": 15.48,
+   "T_jones": 15.991,
    "p_eff_vs_threshold": 0.258,
-   "T_transport": 12.631,
+   "T_transport": 13.142,
    "ions_per_instruction": 1.02,
    "transport_instructions": 43,
-   "us_per_ion": 235.8,
+   "us_per_ion": 244.8,
    "dacs": 1680,
    "area_mm2": 0.787,
    "pads_per_trap": 0.86,
@@ -802,12 +880,12 @@
   },
   "r10": true,
   "reproduce": {
-   "href": "reproduce/11_cylinder6x4.zip",
-   "name": "five_qubit-11_cylinder6x4-reproduce.zip"
+   "href": "reproduce/12_cylinder6x4.zip",
+   "name": "five_qubit-12_cylinder6x4-reproduce.zip"
   },
   "status": "ok",
-  "page": "11_cylinder6x4.html",
-  "instructions": 137,
+  "page": "12_cylinder6x4.html",
+  "instructions": 182,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -817,7 +895,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 25% of its round.",
+    "note": "the lattice cools too; 24% of its round.",
     "kind": "note"
    },
    {
@@ -825,19 +903,19 @@
     "step": 5,
     "id": 4,
     "label": "a typical shuttle",
-    "note": "a handful of ions, each on its own route: the 67% of this round that is transport is made of instructions like this one.",
+    "note": "a handful of ions, each on its own route: the 65% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    },
    {
-    "frame": 119,
-    "step": 120,
+    "frame": 161,
+    "step": 162,
     "id": 108,
     "label": "the busiest shuttle (2 ions)",
     "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.",
     "kind": "note"
    }
   ],
-  "bytes": 1944147,
+  "bytes": 1983925,
   "over_budget": [
    "dacs 1680 > max_dacs 128"
   ],
@@ -846,7 +924,7 @@
   "loops": 0
  },
  {
-  "key": "12_ladder_2x72",
+  "key": "13_ladder_2x72",
   "family": "rails + highways",
   "title": "Five-qubit code [[5,1,3]] on ladder_2x72 \u2014 rails and highways",
   "arch": "arch/ladder_2x72.arch.json",
@@ -857,12 +935,12 @@
   "prefix": "SmallCode/five_qubit/ladder_2x72_five_qubit",
   "qasm": "SmallCode/five_qubit/five_qubit_esm.qasm",
   "numbers": {
-   "T_jones": 17.665,
+   "T_jones": 18.108,
    "p_eff_vs_threshold": 0.258,
-   "T_transport": 14.769,
+   "T_transport": 15.212,
    "ions_per_instruction": 1.0,
    "transport_instructions": 72,
-   "us_per_ion": 174.44,
+   "us_per_ion": 179.69,
    "dacs": 56,
    "area_mm2": 22.846,
    "pads_per_trap": 6.0,
@@ -880,12 +958,12 @@
   },
   "r10": true,
   "reproduce": {
-   "href": "reproduce/12_ladder_2x72.zip",
-   "name": "five_qubit-12_ladder_2x72-reproduce.zip"
+   "href": "reproduce/13_ladder_2x72.zip",
+   "name": "five_qubit-13_ladder_2x72-reproduce.zip"
   },
   "status": "ok",
-  "page": "12_ladder_2x72.html",
-  "instructions": 166,
+  "page": "13_ladder_2x72.html",
+  "instructions": 200,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -903,18 +981,18 @@
     "step": 5,
     "id": 4,
     "label": "the busiest shuttle (1 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 71% of this round that is transport is made of instructions like this one.",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 69% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    }
   ],
-  "bytes": 2063313,
+  "bytes": 2100544,
   "over_budget": [],
   "sites": 288,
   "junctions": 46,
   "loops": 0
  },
  {
-  "key": "13_ring24_8_j",
+  "key": "14_ring24_8_j",
   "family": "ring + docks",
   "title": "Five-qubit code [[5,1,3]] on ring24_8_j \u2014 a small ring with junction corners: ring(14, 2, 8), 24 slots, 8 docks",
   "arch": "SmallCode/five_qubit/ring24_8_j.arch.json",
@@ -925,12 +1003,12 @@
   "prefix": "SmallCode/five_qubit/ring24_8_j_five_qubit",
   "qasm": "SmallCode/five_qubit/five_qubit_esm.qasm",
   "numbers": {
-   "T_jones": 20.74,
+   "T_jones": 20.972,
    "p_eff_vs_threshold": 0.258,
-   "T_transport": 17.181,
+   "T_transport": 17.413,
    "ions_per_instruction": 1.28,
    "transport_instructions": 121,
-   "us_per_ion": 100.87,
+   "us_per_ion": 101.92,
    "dacs": 35,
    "area_mm2": 2.232,
    "pads_per_trap": 2.25,
@@ -948,12 +1026,12 @@
   },
   "r10": true,
   "reproduce": {
-   "href": "reproduce/13_ring24_8_j.zip",
-   "name": "five_qubit-13_ring24_8_j-reproduce.zip"
+   "href": "reproduce/14_ring24_8_j.zip",
+   "name": "five_qubit-14_ring24_8_j-reproduce.zip"
   },
   "status": "ok",
-  "page": "13_ring24_8_j.html",
-  "instructions": 215,
+  "page": "14_ring24_8_j.html",
+  "instructions": 238,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -967,30 +1045,30 @@
     "kind": "note"
    },
    {
-    "frame": 2,
-    "step": 3,
+    "frame": 3,
+    "step": 4,
     "id": 2,
     "label": "a typical shuttle",
     "note": "a handful of ions, each on its own route: the 75% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    },
    {
-    "frame": 63,
-    "step": 64,
+    "frame": 69,
+    "step": 70,
     "id": 60,
     "label": "the busiest shuttle (4 ions)",
     "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.3. Every hop is the `shuttle` class, whatever its direction.",
     "kind": "note"
    }
   ],
-  "bytes": 1929333,
+  "bytes": 1964562,
   "over_budget": [],
   "sites": 32,
   "junctions": 8,
   "loops": 1
  },
  {
-  "key": "14_ring144_24v_j",
+  "key": "15_ring144_24v_j",
   "family": "ring + docks",
   "title": "Five-qubit code [[5,1,3]] on ring144_24v_j \u2014 the shipped ring with junction corners: ring(74, 2, 24), 144 slots, 24 docks",
   "arch": "SmallCode/five_qubit/ring144_24v_j.arch.json",
@@ -1001,12 +1079,12 @@
   "prefix": "SmallCode/five_qubit/ring144_24v_j_five_qubit",
   "qasm": "SmallCode/five_qubit/five_qubit_esm.qasm",
   "numbers": {
-   "T_jones": 24.355,
+   "T_jones": 24.569,
    "p_eff_vs_threshold": 0.259,
-   "T_transport": 22.107,
+   "T_transport": 22.321,
    "ions_per_instruction": 1.1,
    "transport_instructions": 366,
-   "us_per_ion": 47.77,
+   "us_per_ion": 48.12,
    "dacs": 46,
    "area_mm2": 11.749,
    "pads_per_trap": 5.14,
@@ -1024,12 +1102,12 @@
   },
   "r10": true,
   "reproduce": {
-   "href": "reproduce/14_ring144_24v_j.zip",
-   "name": "five_qubit-14_ring144_24v_j-reproduce.zip"
+   "href": "reproduce/15_ring144_24v_j.zip",
+   "name": "five_qubit-15_ring144_24v_j-reproduce.zip"
   },
   "status": "ok",
-  "page": "14_ring144_24v_j.html",
-  "instructions": 460,
+  "page": "15_ring144_24v_j.html",
+  "instructions": 482,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -1047,51 +1125,22 @@
     "step": 5,
     "id": 4,
     "label": "a typical shuttle",
-    "note": "a handful of ions, each on its own route: the 79% of this round that is transport is made of instructions like this one.",
+    "note": "a handful of ions, each on its own route: the 78% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    },
    {
-    "frame": 141,
-    "step": 142,
+    "frame": 149,
+    "step": 150,
     "id": 137,
     "label": "the busiest shuttle (3 ions)",
     "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.1. Every hop is the `shuttle` class, whatever its direction.",
     "kind": "note"
    }
   ],
-  "bytes": 2058562,
+  "bytes": 2093523,
   "over_budget": [],
   "sites": 168,
   "junctions": 24,
   "loops": 1
- },
- {
-  "key": "15_chain",
-  "family": "line",
-  "title": "Five-qubit code [[5,1,3]] on chain \u2014 a line of traps",
-  "arch": "arch/chain.arch.json",
-  "claim": "one linear trap",
-  "kicker": "5-QUBIT CODESIGN",
-  "short": "chain",
-  "answer": false,
-  "refusal": "unroutable: q2 cannot reach C35 from C38 within 150 cycles",
-  "status": "ok",
-  "page": "15_chain.html",
-  "instructions": 0,
-  "rules_failed": [],
-  "rules_passed": 25,
-  "disqualified": false,
-  "marks": [],
-  "numbers": {
-   "r10": null
-  },
-  "bytes": 1859300,
-  "r10": null,
-  "over_budget": [
-   "dacs 1728 > max_dacs 128"
-  ],
-  "sites": 72,
-  "junctions": 0,
-  "loops": 0
  }
 ]

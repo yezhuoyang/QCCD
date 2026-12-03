@@ -48,7 +48,7 @@
   },
   "evaluation": {
    "name": "qccd-noise@1",
-   "digest": "sha256:e46c03f0624231d046973baea76f1e69e93a85b16745d43b230ddca8223db818"
+   "digest": "sha256:6afc1f2dae4dda8e366d8683c77b47b26ce537fac16eeeb3041f76f8dbd82944"
   }
  },
  "check": {
@@ -62,20 +62,30 @@
   "random_observables": []
  },
  "ler": {
-  "ler": 0.0013466666666666666,
-  "lo": 0.0011734165215386,
-  "hi": 0.0015454569076639145,
+  "ler": 0.0013533333333333333,
+  "lo": 0.0011796259356938997,
+  "hi": 0.0015525804853876862,
   "shots": 150000,
-  "errors": 202,
-  "per_round": 0.00044909054101172075,
-  "per_round_lo": 0.0003912919299171591,
-  "per_round_hi": 0.0005154179125379521,
+  "errors": 203,
+  "per_round": 0.0004513147654866545,
+  "per_round_lo": 0.0003933633596749919,
+  "per_round_hi": 0.0005177948937389321,
   "rounds": 3,
   "decoder": "pymatching",
-  "seconds": 0.491,
+  "seconds": 0.052,
   "seed": 20260928,
   "stim_version": "1.15.0",
-  "stopped": "max_errors"
+  "stopped": "max_errors",
+  "decoder_config": {
+   "decoder": "pymatching",
+   "library": "pymatching",
+   "version": "2.3.1",
+   "method": "minimum-weight perfect matching",
+   "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+   "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+  },
+  "decode_seconds": 0.035,
+  "unsolved": 0
  },
  "budget": {
   "ms_base": 0.1324799999999966,
@@ -84,8 +94,8 @@
   "gate_1q": 0.00780000000001646,
   "measure": 0.05280000000000151,
   "reset": 0.08,
-  "idle": 0.0005919540885198082,
-  "total": 0.2736719540885344
+  "idle": 0.0007183774081823691,
+  "total": 0.27379837740819696
  },
  "stats": {
   "n_ms": 72,
@@ -93,13 +103,13 @@
   "n_vz": 24,
   "n_measure": 24,
   "n_reset": 16,
-  "n_cool": 21,
+  "n_cool": 32,
   "n_readout_appended": 9,
-  "n_instructions": 433,
+  "n_instructions": 775,
   "nbar_max": 0.0,
   "nbar_mean_at_ms": 0.0,
   "chain_max": 4,
-  "t_us": 41665.0,
+  "t_us": 50589.0,
   "t_readout_us": 120.0,
   "ions": 17,
   "qubits": 17,
@@ -112,7 +122,7 @@
  },
  "tools": {
   "stim": "1.15.0",
-  "pymatching": "2.4.0",
+  "pymatching": "2.3.1",
   "ldpc": "2.4.1"
  }
 }

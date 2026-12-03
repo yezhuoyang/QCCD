@@ -1237,24 +1237,12 @@
    "spam": false,
    "cool": true
   },
-  "ancilla": {
-   "capacity": 2,
-   "gate": true,
-   "spam": true,
-   "cool": true
-  },
   "trap": {
    "capacity": 2,
    "gate": true,
    "spam": true,
    "cool": true,
    "note": "general-purpose trap: gate, measure and cool all available"
-  },
-  "tfactory": {
-   "capacity": 4,
-   "gate": true,
-   "spam": true,
-   "cool": true
   },
   "load": {
    "capacity": 8,
@@ -2049,5 +2037,5 @@
   "E38": 1,
   "E39": 2
  },
- "sha256": "7ae0778cfbaa5ec08f801b8525bc7126e72c561e086295e5b768852cf2b3436c"
+ "sha256": "ef73edf90b5a570b2fc7fe1ab14fc17f3b88e09dfd46a1220d9497f0e016aaf2"
 }

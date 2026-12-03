@@ -29,35 +29,37 @@
   }
  },
  "primitives": {
-  "shuttle_segment": {
+  "1q_gate": {
+   "fidelity": 0.999975,
+   "source": "2305.03828",
+   "us": 5
+  },
+  "cool": {
+   "broadcastable": true,
+   "note": "Doppler sheet beams cover the whole trap, so one cooling operation cools every ion: it costs schedule time but does not serialize per ion (R7c)",
+   "removes_quanta": "all",
+   "scope": "global",
+   "source": "2606.06455",
+   "us": 300
+  },
+  "gate_swap": {
+   "gates": 3,
+   "note": "3 CX, distance-independent; R14's hidden cost of splitting off-edge",
+   "source": "2510.23519"
+  },
+  "ion_swap": {
    "curve": [
     {
-     "us": 5,
-     "quanta": 0.1,
-     "table": "qccdsim_jones",
-     "source": "2510.23519",
-     "label": "t7 ion shuttling, one segment"
-    },
-    {
-     "us": 10,
-     "quanta": 0.1,
-     "table": "cyclone",
-     "source": "2511.15910",
-     "label": "move, one shuttling zone; quanta borrowed from Jones"
-    },
-    {
-     "us": 12,
-     "quanta": 1.0,
-     "table": "transport_excitation",
+     "quanta": 1,
      "source": "2605.25118",
-     "label": "single-ion transport, fast operating point"
+     "table": "transport_excitation",
+     "us": 18
     },
     {
-     "us": 14,
      "quanta": 0.1,
-     "table": "transport_excitation",
      "source": "2605.25118",
-     "label": "single-ion transport, slow operating point"
+     "table": "transport_excitation",
+     "us": 20
     }
    ]
   },
@@ -65,167 +67,165 @@
    "curve_by_degree": {
     "2": [
      {
-      "us": 10,
+      "label": "L-junction; superseded by R18, a bend is not a junction",
       "quanta": 0.5,
-      "table": "cyclone",
       "source": "2511.15910",
-      "label": "L-junction; superseded by R18, a bend is not a junction"
+      "table": "cyclone",
+      "us": 10
      }
     ],
     "3": [
      {
-      "us": 100,
-      "quanta": 3.0,
-      "table": "qccdsim_jones",
+      "label": "t10-t11 junction entry/exit",
+      "quanta": 3,
       "source": "2510.23519",
-      "label": "t10-t11 junction entry/exit"
+      "table": "qccdsim_jones",
+      "us": 100
      },
      {
-      "us": 100,
-      "quanta": 3.0,
-      "table": "cyclone",
+      "label": "degree-3 junction crossing; quanta borrowed from Jones",
+      "quanta": 3,
       "source": "2511.15910",
-      "label": "degree-3 junction crossing; quanta borrowed from Jones"
+      "table": "cyclone",
+      "us": 100
      },
      {
-      "us": 200,
-      "quanta": 3.0,
-      "table": "measured",
+      "label": "~200 us one-way measured: 85 round trips in ~34 ms",
+      "quanta": 3,
       "source": "1210.3655",
-      "label": "~200 us one-way measured: 85 round trips in ~34 ms"
+      "table": "measured",
+      "us": 200
      }
     ],
     "4": [
      {
-      "us": 120,
-      "quanta": 3.0,
-      "table": "cyclone",
+      "label": "X-junction crossing; quanta borrowed from Jones",
+      "quanta": 3,
       "source": "2511.15910",
-      "label": "X-junction crossing; quanta borrowed from Jones"
+      "table": "cyclone",
+      "us": 120
      },
      {
-      "us": 120,
-      "quanta": 3.0,
-      "table": "qccdsim_jones",
+      "label": "Jones gives no degree-4 figure; Cyclone's is carried over",
+      "quanta": 3,
       "source": "2511.15910",
-      "label": "Jones gives no degree-4 figure; Cyclone's is carried over"
+      "table": "qccdsim_jones",
+      "us": 120
      }
     ]
    }
   },
-  "split": {
-   "curve": [
-    {
-     "us": 80,
-     "quanta": 6.0,
-     "table": "qccdsim_jones",
-     "source": "2510.23519",
-     "label": "t8-t9 split and merge -- 60x a shuttle in heating"
-    },
-    {
-     "us": 80,
-     "quanta": 6.0,
-     "table": "cyclone",
-     "source": "2511.15910",
-     "label": "split; quanta borrowed from Jones (Cyclone charges none)"
-    },
-    {
-     "us": 30,
-     "quanta": 1.0,
-     "table": "transport_excitation",
-     "source": "2605.25118",
-     "label": "fast split, n~1"
-    },
-    {
-     "us": 40,
-     "quanta": 0.1,
-     "table": "transport_excitation",
-     "source": "2605.25118",
-     "label": "slow split, n~0.1"
-    }
-   ]
+  "measure": {
+   "fidelity": 0.9984,
+   "source": "2305.03828",
+   "us": 120
   },
   "merge": {
    "curve": [
     {
-     "us": 80,
-     "quanta": 6.0,
+     "quanta": 6,
+     "source": "2510.23519",
      "table": "qccdsim_jones",
-     "source": "2510.23519"
+     "us": 80
     },
     {
-     "us": 80,
-     "quanta": 6.0,
+     "quanta": 6,
+     "source": "2511.15910",
      "table": "cyclone",
-     "source": "2511.15910"
+     "us": 80
     },
     {
-     "us": 30,
-     "quanta": 1.0,
+     "quanta": 1,
+     "source": "2605.25118",
      "table": "transport_excitation",
-     "source": "2605.25118"
+     "us": 30
     },
     {
-     "us": 40,
      "quanta": 0.1,
+     "source": "2605.25118",
      "table": "transport_excitation",
-     "source": "2605.25118"
+     "us": 40
     }
    ]
-  },
-  "ion_swap": {
-   "curve": [
-    {
-     "us": 18,
-     "quanta": 1.0,
-     "table": "transport_excitation",
-     "source": "2605.25118"
-    },
-    {
-     "us": 20,
-     "quanta": 0.1,
-     "table": "transport_excitation",
-     "source": "2605.25118"
-    }
-   ]
-  },
-  "gate_swap": {
-   "gates": 3,
-   "note": "3 CX, distance-independent; R14's hidden cost of splitting off-edge",
-   "source": "2510.23519"
   },
   "ms_gate": {
-   "us": 25,
-   "fidelity_at_n0": 0.99816,
-   "error_vs_quanta": "linear:2.0e-3",
-   "error_vs_chain": "murali:2",
    "chain_note": "G1: laser-intensity instability grows with chain length as A ~ N/ln N (Murali et al., ISCA 2020). The value is the reference chain length at which fidelity_at_n0 and error_vs_quanta were measured -- 2, from a two-ion gate zone.",
-   "max_quanta": 1.0,
+   "error_vs_chain": "murali:2",
+   "error_vs_quanta": "linear:2.0e-3",
+   "fidelity_at_n0": 0.99816,
+   "max_quanta": 1,
+   "note": "1.84e-3 two-qubit infidelity measured on H2 (2305.03828). max_quanta is R7's gate budget; PLAN \u00a70.4 puts it at 1-2 quanta, 1.0 is the strict end",
    "source": "2305.03828",
-   "note": "1.84e-3 two-qubit infidelity measured on H2 (2305.03828). max_quanta is R7's gate budget; PLAN \u00a70.4 puts it at 1-2 quanta, 1.0 is the strict end"
-  },
-  "1q_gate": {
-   "us": 5,
-   "fidelity": 0.999975,
-   "source": "2305.03828"
-  },
-  "measure": {
-   "us": 120,
-   "fidelity": 0.9984,
-   "source": "2305.03828"
+   "us": 25
   },
   "reset": {
-   "us": 50,
    "error": 0.005,
-   "source": "2510.23519"
+   "source": "2510.23519",
+   "us": 50
   },
-  "cool": {
-   "us": 300,
-   "removes_quanta": "all",
-   "broadcastable": true,
-   "scope": "global",
-   "source": "2606.06455",
-   "note": "Doppler sheet beams cover the whole trap, so one cooling operation cools every ion: it costs schedule time but does not serialize per ion (R7c)"
+  "shuttle_segment": {
+   "curve": [
+    {
+     "label": "t7 ion shuttling, one segment",
+     "quanta": 0.1,
+     "source": "2510.23519",
+     "table": "qccdsim_jones",
+     "us": 5
+    },
+    {
+     "label": "move, one shuttling zone; quanta borrowed from Jones",
+     "quanta": 0.1,
+     "source": "2511.15910",
+     "table": "cyclone",
+     "us": 10
+    },
+    {
+     "label": "single-ion transport, fast operating point",
+     "quanta": 1,
+     "source": "2605.25118",
+     "table": "transport_excitation",
+     "us": 12
+    },
+    {
+     "label": "single-ion transport, slow operating point",
+     "quanta": 0.1,
+     "source": "2605.25118",
+     "table": "transport_excitation",
+     "us": 14
+    }
+   ]
+  },
+  "split": {
+   "curve": [
+    {
+     "label": "t8-t9 split and merge -- 60x a shuttle in heating",
+     "quanta": 6,
+     "source": "2510.23519",
+     "table": "qccdsim_jones",
+     "us": 80
+    },
+    {
+     "label": "split; quanta borrowed from Jones (Cyclone charges none)",
+     "quanta": 6,
+     "source": "2511.15910",
+     "table": "cyclone",
+     "us": 80
+    },
+    {
+     "label": "fast split, n~1",
+     "quanta": 1,
+     "source": "2605.25118",
+     "table": "transport_excitation",
+     "us": 30
+    },
+    {
+     "label": "slow split, n~0.1",
+     "quanta": 0.1,
+     "source": "2605.25118",
+     "table": "transport_excitation",
+     "us": 40
+    }
+   ]
   }
  },
  "heating": {
@@ -234,18 +234,18 @@
   "source": "2605.25118"
  },
  "species": {
-  "qubit": "Ba+",
-  "coolant": "Sr+",
-  "sympathetic": true,
-  "coolant_fraction": 0.5,
   "T_coh_s": 600,
-  "source": "2510.23519"
+  "coolant": "Sr+",
+  "coolant_fraction": 0.5,
+  "qubit": "Ba+",
+  "source": "2510.23519",
+  "sympathetic": true
  },
  "budget": {
-  "max_dacs": 128,
-  "max_junctions": 200,
+  "junction_electrode_multiplier": 2,
   "max_area_mm2": 100,
-  "junction_electrode_multiplier": 2
+  "max_dacs": 128,
+  "max_junctions": 200
  },
  "geometry": {
   "generator": "grid",

@@ -1828,24 +1828,12 @@
    "spam": false,
    "cool": true
   },
-  "ancilla": {
-   "capacity": 2,
-   "gate": true,
-   "spam": true,
-   "cool": true
-  },
   "trap": {
    "capacity": 2,
    "gate": true,
    "spam": true,
    "cool": true,
    "note": "general-purpose trap: gate, measure and cool all available"
-  },
-  "tfactory": {
-   "capacity": 4,
-   "gate": true,
-   "spam": true,
-   "cool": true
   },
   "load": {
    "capacity": 8,
@@ -1884,7 +1872,7 @@
       "split",
       "merge"
      ],
-     "note": "lifts one ion out of the rail's potential and inserts it into the ancilla trap: split at the source, merge at the destination. A conveyor-belt rotation entails neither -- the whole chain moves with the potential (2305.03828)"
+     "note": "lifts one ion out of the rail's potential and inserts it into the dock trap: split at the source, merge at the destination. A conveyor-belt rotation entails neither -- the whole chain moves with the potential (2305.03828)"
     },
     {
      "id": "undock",
@@ -2882,7 +2870,7 @@
     "split",
     "merge"
    ],
-   "note": "lifts one ion out of the rail's potential and inserts it into the ancilla trap: split at the source, merge at the destination. A conveyor-belt rotation entails neither -- the whole chain moves with the potential (2305.03828)"
+   "note": "lifts one ion out of the rail's potential and inserts it into the dock trap: split at the source, merge at the destination. A conveyor-belt rotation entails neither -- the whole chain moves with the potential (2305.03828)"
   },
   "undock": {
    "id": "undock",
@@ -3024,5 +3012,5 @@
   "T4_3v.a": 0,
   "T4_3v.b": 0
  },
- "sha256": "f2bb039d8fcba8052c8659abf9bd2cc5d191d9a4bc0b93d661a26048924383a2"
+ "sha256": "67ec0c78204390231bdfd40b5c68835de61ef63ef816c3f75ce836924f4a31a6"
 }

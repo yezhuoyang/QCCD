@@ -865,6 +865,50 @@
   }
  },
  "primitives": {
+  "ion_swap": {
+   "curve": [
+    {
+     "us": 18.0,
+     "quanta": 1.0,
+     "table": "transport_excitation",
+     "source": "2605.25118"
+    },
+    {
+     "us": 20.0,
+     "quanta": 0.1,
+     "table": "transport_excitation",
+     "source": "2605.25118"
+    }
+   ]
+  },
+  "merge": {
+   "curve": [
+    {
+     "us": 80.0,
+     "quanta": 6.0,
+     "table": "qccdsim_jones",
+     "source": "2510.23519"
+    },
+    {
+     "us": 80.0,
+     "quanta": 6.0,
+     "table": "cyclone",
+     "source": "2511.15910"
+    },
+    {
+     "us": 30.0,
+     "quanta": 1.0,
+     "table": "transport_excitation",
+     "source": "2605.25118"
+    },
+    {
+     "us": 40.0,
+     "quanta": 0.1,
+     "table": "transport_excitation",
+     "source": "2605.25118"
+    }
+   ]
+  },
   "shuttle_segment": {
    "curve": [
     {
@@ -929,50 +973,6 @@
     }
    ]
   },
-  "merge": {
-   "curve": [
-    {
-     "us": 80.0,
-     "quanta": 6.0,
-     "table": "qccdsim_jones",
-     "source": "2510.23519"
-    },
-    {
-     "us": 80.0,
-     "quanta": 6.0,
-     "table": "cyclone",
-     "source": "2511.15910"
-    },
-    {
-     "us": 30.0,
-     "quanta": 1.0,
-     "table": "transport_excitation",
-     "source": "2605.25118"
-    },
-    {
-     "us": 40.0,
-     "quanta": 0.1,
-     "table": "transport_excitation",
-     "source": "2605.25118"
-    }
-   ]
-  },
-  "ion_swap": {
-   "curve": [
-    {
-     "us": 18.0,
-     "quanta": 1.0,
-     "table": "transport_excitation",
-     "source": "2605.25118"
-    },
-    {
-     "us": 20.0,
-     "quanta": 0.1,
-     "table": "transport_excitation",
-     "source": "2605.25118"
-    }
-   ]
-  },
   "junction_cross": {
    "curve_by_degree": {
     "2": [
@@ -1025,43 +1025,43 @@
     ]
    }
   },
+  "1q_gate": {
+   "fidelity": 0.999975,
+   "source": "2305.03828",
+   "us": 5
+  },
+  "cool": {
+   "broadcastable": true,
+   "note": "Doppler sheet beams cover the whole trap, so one cooling operation cools every ion: it costs schedule time but does not serialize per ion (R7c)",
+   "removes_quanta": "all",
+   "scope": "global",
+   "source": "2606.06455",
+   "us": 300
+  },
   "gate_swap": {
    "gates": 3,
    "note": "3 CX, distance-independent; R14's hidden cost of splitting off-edge",
    "source": "2510.23519"
   },
-  "ms_gate": {
-   "us": 25,
-   "fidelity_at_n0": 0.99816,
-   "error_vs_quanta": "linear:2.0e-3",
-   "error_vs_chain": "murali:2",
-   "chain_note": "G1: laser-intensity instability grows with chain length as A ~ N/ln N (Murali et al., ISCA 2020). The value is the reference chain length at which fidelity_at_n0 and error_vs_quanta were measured -- 2, from a two-ion gate zone.",
-   "max_quanta": 1.0,
-   "source": "2305.03828",
-   "note": "1.84e-3 two-qubit infidelity measured on H2 (2305.03828). max_quanta is R7's gate budget; PLAN \u00a70.4 puts it at 1-2 quanta, 1.0 is the strict end"
-  },
-  "1q_gate": {
-   "us": 5,
-   "fidelity": 0.999975,
-   "source": "2305.03828"
-  },
   "measure": {
-   "us": 120,
    "fidelity": 0.9984,
-   "source": "2305.03828"
+   "source": "2305.03828",
+   "us": 120
+  },
+  "ms_gate": {
+   "chain_note": "G1: laser-intensity instability grows with chain length as A ~ N/ln N (Murali et al., ISCA 2020). The value is the reference chain length at which fidelity_at_n0 and error_vs_quanta were measured -- 2, from a two-ion gate zone.",
+   "error_vs_chain": "murali:2",
+   "error_vs_quanta": "linear:2.0e-3",
+   "fidelity_at_n0": 0.99816,
+   "max_quanta": 1,
+   "note": "1.84e-3 two-qubit infidelity measured on H2 (2305.03828). max_quanta is R7's gate budget; PLAN \u00a70.4 puts it at 1-2 quanta, 1.0 is the strict end",
+   "source": "2305.03828",
+   "us": 25
   },
   "reset": {
-   "us": 50,
    "error": 0.005,
-   "source": "2510.23519"
-  },
-  "cool": {
-   "us": 300,
-   "removes_quanta": "all",
-   "broadcastable": true,
-   "scope": "global",
-   "source": "2606.06455",
-   "note": "Doppler sheet beams cover the whole trap, so one cooling operation cools every ion: it costs schedule time but does not serialize per ion (R7c)"
+   "source": "2510.23519",
+   "us": 50
   }
  },
  "heating": {
@@ -1070,18 +1070,18 @@
   "source": "2605.25118"
  },
  "species": {
-  "qubit": "Ba+",
-  "coolant": "Sr+",
-  "sympathetic": true,
-  "coolant_fraction": 0.5,
   "T_coh_s": 600,
-  "source": "2510.23519"
+  "coolant": "Sr+",
+  "coolant_fraction": 0.5,
+  "qubit": "Ba+",
+  "source": "2510.23519",
+  "sympathetic": true
  },
  "budget": {
-  "max_dacs": 128,
-  "max_junctions": 200,
+  "junction_electrode_multiplier": 2,
   "max_area_mm2": 100,
-  "junction_electrode_multiplier": 2
+  "max_dacs": 128,
+  "max_junctions": 200
  },
  "node_caps": {
   "S0": {
@@ -1497,5 +1497,5 @@
   "V12": 0,
   "V14": 0
  },
- "sha256": "caf60455748e5ea7f8af53d851e2acfce590d71ec9a279de98532fcfb1e81ffc"
+ "sha256": "c395997b67f0c1b5085965c9a9b1d4a110b3a9b2a5bcbf5ad6681be5c7b0af2d"
 }
