@@ -528,7 +528,7 @@ class OfficialService(CampaignsMixin):
                        "unit": "per round per logical qubit"},
              # Goal 3's releases name the goal; its noise is its current releases' (2026-12-01: the
              # paper's table, qccd-noise@5), so it does not select them
-             "goal3": {"title": "One code at a time, every architecture", "noise": "qccd-noise@5",
+             "goal3": {"title": "One code at a time, every architecture", "noise": "qccd-noise@6",
                        "select_by_noise": False, "rank_by": "ler_per_round", "better": "low", "unit": "per round"}}
 
     #: a goal's measures of size, from the experiment each entry ran: (name, better, unit)
