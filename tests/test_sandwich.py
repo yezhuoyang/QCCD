@@ -74,15 +74,23 @@ def rules_failed(machine, prog, cert, table="qccdsim_jones") -> list[str]:
 
 # ------------------------------------------------------------------------------ the machine
 
-@pytest.mark.parametrize("layers, n_layers, risers, nodes", [(1, 1, 0, 28), (2, 2, 8, 24), (3, 3, 16, 24)])
+@pytest.mark.parametrize("layers, n_layers, risers, nodes", [(1, 1, 0, 32), (2, 2, 8, 32), (3, 3, 16, 32)])
 def test_one_graph_built_three_ways(layers, n_layers, risers, nodes):
     m = conveyor_sandwich(8, layers=layers)
     d = m.arch.device
+    # 8 data traps, 8 slots a loop and 4 bends a loop
     assert (len(d.layers), len(d.risers), len(d.nodes)) == (n_layers, risers, nodes)
     assert m.violations() == [], "every build is clean under R18-R21"
     roles = sandwich_roles(m.arch)
     assert roles["positions"] == 8 and len(roles["data"]) == 8
     assert [len(lp["slots"]) for lp in roles["loops"]] == [8, 8]
+    # every loop turns on four bends, never on a slot (R40), and only the data traps gate (R41)
+    for lp in roles["loops"]:
+        corners = d.corners(lp["id"])
+        assert len(corners) == 4 and all(d.is_bend(c) for c in corners)
+        assert list(d.loop_slots(lp["id"])) == lp["slots"]
+    gates = {n for n, v in d.nodes.items() if v.zone_type and m.arch.zone(v.zone_type).get("gate")}
+    assert gates == set(roles["data"])
     for lp in roles["loops"]:
         for k, slot in enumerate(lp["slots"]):
             assert d.segment_between(slot, roles["data"][k]) is not None, "slot k faces trap k"
@@ -124,6 +132,41 @@ def test_a_machine_that_is_not_a_sandwich_says_so():
 
 
 # ------------------------------------------------------------------------------ the router
+
+#: TWO_CHECKS, then a change of basis as a Z-then-X memory makes one: a Hadamard between two
+#: resets, which leads to no two-qubit gate
+BETWEEN_RESETS = TWO_CHECKS + """reset q[4];
+h q[4];
+reset q[4];
+h q[4];
+cx q[4],q[0];
+h q[4];
+measure q[4] -> c[0];
+"""
+
+
+@pytest.mark.parametrize("layers", [1, 3])
+def test_every_gate_plays_in_a_trap_even_one_that_meets_no_one(layers):
+    """A slot has no gate laser (R41): a one-qubit gate on an ancilla plays in the trap it visits
+    for its next two-qubit gate, or, when none follows (an `h` before a `reset`), in the trap it
+    faces, carried down for it alone."""
+    m = conveyor_sandwich(4, layers=layers)
+    prog, cert = compile_conveyor(BETWEEN_RESETS, m.arch, 4, name="between_resets")
+    assert rules_failed(m, prog, cert) == []
+    d = m.arch.device
+    on_loop = {n for lp in d.loops.values() for n in lp.nodes}
+    pos: dict[str, str] = {}
+    for ins in prog.instructions:
+        if ins.type == "init":
+            pos.update(ins.placement)
+        for p in ins.participants:
+            pos[p.ion] = p.dst
+        if ins.type == "gate":
+            ions = [i for pair in ins.pairs for i in pair] if ins.pairs else list(ins.ions)
+            assert not any(pos[i] in on_loop for i in ions), ins
+        if ins.type in ("measure", "reset"):
+            assert all(pos[i] in on_loop for i in ins.ions if i in ("q4", "q5")), "read out where it rides"
+
 
 @pytest.mark.parametrize("layers", [1, 2, 3])
 def test_a_programme_passes_the_standard_rules_on_every_build(layers):

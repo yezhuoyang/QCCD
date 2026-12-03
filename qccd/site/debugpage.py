@@ -682,6 +682,8 @@ ALIASES = {
     "W10": "broadcast one angle gate layer",
     "Y3": "broadcast lockstep same direction ring",
     "R39": "broadcast conveyor loop same direction",
+    "R40": "conveyor ring loop corner bend turn trapping zone site",
+    "R41": "conveyor gate dock ring loop laser where gates run",
     "R5": "pass overtake cross collision",
     "R2": "junction collision two ions",
     "R1": "capacity collision too many ions",

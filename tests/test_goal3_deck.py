@@ -412,6 +412,115 @@ def test_r39_a_conveyor_loop_turns_as_one(tmp_path):
         pass
 
 
+def _conveyor(tmp: Path, traps: int, loops: int, capacity: int):
+    """Goal 3's Conveyor point of that size on surface d=3, compiled as the final run compiles it."""
+    import boards
+    import sweep
+    exp = boards.experiment("surface3")
+    point = {"family": "Conveyor", "name": f"conveyor{traps}_{loops}L", "generator": "conveyor",
+             "params": {"traps": traps, "loops": loops, "capacity": capacity}, "speed_m_s": sweep.FINAL_SPEED}
+    arch_p = tmp / "device.arch.json"
+    arch_p.write_text(json.dumps(sweep.device_doc(point, exp)), encoding="utf-8")
+    cooled, cert_p = sweep.compile_point(point, exp, arch_p, tmp)
+    arch = Architecture.from_json(json.loads(arch_p.read_text(encoding="utf-8")))
+    return arch, TSIR.load(str(cooled)), json.loads(cert_p.read_text(encoding="utf-8"))
+
+
+def _site_corners(arch) -> set[str]:
+    dev = arch.device
+    return {c for lid in dev.loops for c in dev.corners(lid) if dev.nodes[c].kind == "site"}
+
+
+def _empty_programme(arch):
+    prog = TSIR(name="x", arch_spec="a")
+    first = next(n for n, v in arch.device.nodes.items() if v.kind == "site")
+    prog.add(Instruction(type="init", id=prog.next_id(), placement={"q0": first}, quanta={"q0": 0.0}))
+    return prog, {"circuit_ops": [], "map": {"0": "q0"}}
+
+
+def _loop_turning_on_its_slots(doc: dict, lid: str = "L0") -> dict:
+    """The sandwich as it was drawn before 2026-12-02: loop `lid` turns on its end slots, its
+    corner junctions gone."""
+    out = copy.deepcopy(doc)
+    geo = out["geometry"]
+    bends = {n["id"] for n in geo["nodes"] if n["id"].startswith(lid + "C")}
+    loop = next(lp for lp in geo["loops"] if lp["id"] == lid)
+    slots = [n for n in loop["nodes"] if n not in bends]
+    geo["nodes"] = [n for n in geo["nodes"] if n["id"] not in bends]
+    geo["segments"] = [s for s in geo["segments"] if not set(s["ends"]) & bends and s.get("loop") != lid]
+    for k in range(len(slots)):
+        a, b = slots[k], slots[(k + 1) % len(slots)]
+        geo["segments"].append({"id": f"{lid}E{k}", "ends": [a, b], "length": 1.0, "capacity": 1, "loop": lid,
+                                "labels": ["rail"]})
+    loop["nodes"] = slots
+    for n in geo["nodes"]:
+        n.pop("corner", None)
+        n.pop("degree", None)
+    for s in geo["segments"]:
+        s.pop("corner_endpoints", None)
+    return out
+
+
+@pytest.mark.parametrize("traps, loops, capacity", [(10, 1, 2), (10, 2, 3)])
+def test_r40_a_conveyor_loop_turns_on_bends_not_on_trapping_sites(traps, loops, capacity, tmp_path):
+    """R40 (Ke Sun, Debug page, 2026-12-02): no trapping site on a corner of a ring.  Goal 3's
+    conveyor turns every loop on four bare bends, one step beyond its end slots, and still has a
+    slot facing every data trap; the drawing before, whose inner loop turned on four of its slots
+    (conveyor10_1L's L0S0, L0S4, L0S5, L0S9), fails R40 four times."""
+    import sweep
+    point = {"family": "Conveyor", "name": f"conveyor{traps}_{loops}L", "generator": "conveyor",
+             "params": {"traps": traps, "loops": loops, "capacity": capacity}, "speed_m_s": sweep.FINAL_SPEED}
+    doc = sweep.device_doc(point, None)
+    arch = Architecture.from_json(doc)
+    dev = arch.device
+    assert _site_corners(arch) == set()
+    for lid in dev.loops:
+        corners = dev.corners(lid)
+        assert len(corners) == 4 and all(dev.is_bend(c) for c in corners), lid
+        assert len(dev.loop_slots(lid)) == traps, "a slot facing every data trap"
+    prog, cert = _empty_programme(arch)
+    assert "R40" not in _judge("conveyor-deck", prog, arch, cert)
+    old = Architecture.from_json(_loop_turning_on_its_slots(doc))
+    assert _site_corners(old) == {"L0S0", f"L0S{traps // 2 - 1}", f"L0S{traps // 2}", f"L0S{traps - 1}"}
+    prog, cert = _empty_programme(old)
+    assert _judge("conveyor-deck", prog, old, cert).get("R40") == 4
+
+
+@pytest.mark.parametrize("traps, loops, capacity", [(10, 1, 2), (10, 2, 3)])
+def test_r41_gates_run_only_in_docks(traps, loops, capacity, tmp_path):
+    """R41 (Ke Sun, Debug page, 2026-12-02): gates run only in docks, never in the ring.  A loop's
+    slots declare no gate laser, so the docks are the machine's only gate sites; the router carries
+    an ancilla's one-qubit gates down with it, and every gate of the program, frame changes
+    included, plays on ions in a data trap.  A gate played on a riding ancilla fails R41 and R6."""
+    arch, prog, cert = _conveyor(tmp_path, traps, loops, capacity)
+    dev = arch.device
+    gate_sites = {n for n, v in dev.nodes.items() if v.zone_type and arch.zone(v.zone_type).get("gate")}
+    assert gate_sites == {f"D{k}" for k in range(traps)}
+    assert _judge("conveyor-deck", prog, arch, cert) == {}
+    on_loop = {n for lp in dev.loops.values() for n in lp.nodes}
+    pos: dict[str, str] = {}
+    gates = 0
+    for ins in prog.instructions:
+        if ins.type == "init":
+            pos.update(ins.placement)
+        for p in ins.participants:
+            pos[p.ion] = p.dst
+        if ins.type == "gate":
+            ions = [i for pair in ins.pairs for i in pair] if ins.pairs else list(ins.ions)
+            assert not any(pos[i] in on_loop for i in ions), ins
+            gates += 1
+    assert gates > 0
+    # an X check's ancilla plays its Hadamards in the trap, not on its slot
+    anc = next(i for i in pos if i not in prog.meta["data_ions"])
+    start = next(k for k, i in enumerate(prog.instructions) if i.type == "init")
+    pulse = next(i for i in prog.instructions if i.type == "gate" and not i.pairs and i.gate != "VZ")
+
+    def on_a_slot(p):
+        p.instructions.insert(start + 1, replace(pulse, id=p.next_id(), ions=(anc,), params=(pulse.params[0],)))
+    got = _judge("conveyor-deck", _forged(prog, on_a_slot), arch, cert)
+    assert "R41" in got and "R6" in got, got
+
+
 def test_the_rule_words_run_in_the_debug_page_s_python():
     """The Debug page's bundle holds no compiler, so a word that needs one fails there on WISE alone."""
     from qccd.site.debugpage import PY_PACKAGES

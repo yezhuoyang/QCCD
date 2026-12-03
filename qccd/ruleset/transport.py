@@ -387,6 +387,28 @@ def _loop_turns_whole(ctx: Ctx, k):
     return ctx.once("loop_turns_whole", make)[k.id]
 
 
+@term("corner(n)", "true or false", "Whether node n is a corner of a named loop: a node of the loop where "
+      "its rail turns, the way in and the way out pointing different ways as drawn.  A bare junction "
+      "there is a bend an ion is carried round; a site there is a trap on the turn.", "hardware")
+def _corner(ctx: Ctx, n):
+    def make() -> frozenset:
+        dev = getattr(ctx.hw.arch, "device", None)
+        if dev is None:
+            raise NotApplicable("corner needs the machine's drawing, and this execution carries none")
+        return frozenset(Site(c) for lid in dev.loops for c in dev.corners(lid))
+    return n in ctx.once("loop_corners", make)
+
+
+@term("docks", "a set of sites", "The sites off every named loop: on a conveyor, the traps and docks "
+      "beside its loops, where an ion stands still while a loop turns.  A slot of a loop is none.",
+      "hardware", domain=True)
+def _docks(ctx: Ctx):
+    def make() -> list:
+        on = {s for slots in ctx.hw.loops.values() for s in slots}
+        return [s for s in ctx.hw.sites if s not in on]
+    return ctx.once("docks", make)
+
+
 @term("traps_level(k)", "true or false", "Whether every trap of the ring holds the same number of "
       "ions once step k is over: counted from where the programme puts its ions at the start and "
       "every move since.", "execution", kinds=("programme",))

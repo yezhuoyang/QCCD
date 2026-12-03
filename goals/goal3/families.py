@@ -32,7 +32,9 @@ family is data here, a generator and a rule for which sizes to try for a code; i
              compiled by qccdc's general router, whose rotation mode declines a memory experiment
              (it cannot read out an ion that rides the loop): ions were shuttled one at a time
              along the loop past ions standing on it, which is not a conveyor (the team's comment,
-             Ke, 2026-11-20).  Those rows are in results/loop_by_general_router/.
+             Ke, 2026-11-20).  Those rows are in results/loop_by_general_router/.  Since 2026-12-02 a
+             loop turns its corners on bends, not on slots (R40), and its slots have no gate laser:
+             gates run only in the data traps (R41; Ke Sun's two rules from the Debug page).
 
 * Grid    -- the default QCCD machine: a lattice of X-junctions with a trap on every rail between
              them, every ion shuttled by itself through the junctions, as in QCCDSim
@@ -54,7 +56,7 @@ RULES = {"Grid": "grid-deck",           # this website's standard rules and F2's
          "WISE": "wise",
          "Cyclone": "cyclone-deck",
          "Helios": "helios-deck",          # helios (the published floorplan, HL1-HL4) and F2's R34
-         "Conveyor": "conveyor-deck"}      # conveyor (the standard rules) and F2's R34
+         "Conveyor": "conveyor-deck"}      # conveyor (the standard rules), F2's R34, R39, R40 and R41
 #: which compiler a family's points come from
 COMPILERS = {"Grid": "qccdc (the released compiler), its general router",
              "C2LR": "the baseline C2LR router", "WISE": "the baseline WISE router",
@@ -76,8 +78,9 @@ CAVEATS = {
               "the one junction (a qubit crosses it at least twice a batch, 100 us a crossing) and the zones' splits "
               "and merges; prices are the noise model's, as for the others, where the Helios paper gives none",
     "Conveyor": "a baseline router: the loops take turns, and a trap plays one gate at a time; not one of the "
-                "deck's architectures, so its prices are the noise model's defaults; its loop slots carry lasers, "
-                "so an ancilla is prepared and read out where it rides",
+                "deck's architectures, so its prices are the noise model's defaults; its loop slots have readout and "
+                "reset lasers but no gate laser, so an ancilla is prepared and read out where it rides and plays "
+                "its one-qubit gates in the trap it visits",
 }
 #: the plot's order and each family's colour (its best point; every other point is grey)
 COLOURS = {"Grid": "#72B7B2", "C2LR": "#54A24B", "WISE": "#F58518", "Cyclone": "#B279A2", "Helios": "#4C78A8",

@@ -482,3 +482,15 @@ assert R39 "A conveyor loop turns as one"
   source "arXiv:2305.03828; the team's comment on Goal 3 (Ke, 2026-11-20)"
   when conveyor_device():
   forall k:steps where is_transport(k). loop_turns_whole(k);
+
+assert R40 "A conveyor loop turns on bends, not on trapping sites"
+  about "No trapping site stands on a corner of a conveyor loop: where the loop's rail turns, it turns on a bare junction that an ion is carried round, never on a site where an ion stops or hops to a trap. A corner is a node of a named loop where the loop's way in and way out point different ways, as drawn; every slot of a loop stands on a straight stretch of it."
+  source "Ke Sun, Debug page, 2026-12-02"
+  when conveyor_device():
+  forall s:sites. not corner(s);
+
+assert R41 "Gates run only in docks"
+  about "On a conveyor the gate lasers are in the docks beside the loops; a loop only carries ions. Every ion a gate acts on, on one ion or on two, stands in a dock (a site off every loop) when the gate starts, and so for as long as it plays, never on a slot of a loop. Preparation, readout and cooling are not gates: where they may run is R6's, by what each site declares."
+  source "Ke Sun, Debug page, 2026-12-02"
+  when conveyor_device():
+  forall g:gates, i:ions(g). position(i, start(g)) in docks;

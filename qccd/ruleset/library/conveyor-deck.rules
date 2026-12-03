@@ -5,11 +5,13 @@
 # as one, even where every site has a switch.  Goal 3's first Conveyor points were a loop with dock spurs compiled by qccdc's general
 # router, which shuttled ions one at a time along the loop past ions standing on it; nothing judged
 # that, since the machine declared a switch at every site (the team's comment, Ke, 2026-11-20).
+# R40 and R41 are Ke Sun's two rules from the Debug page (2026-12-02): a loop turns its corners on
+# bends, never on a trapping site, and gates run only in the docks, never on a loop.
 
 ruleset "conveyor-deck";
 title "Conveyor-belt transport, as Goal 3 judges it";
-about "Loops under broadcast control, judged by the standard rules with no transport rule removed; a loop turns as one, every ion on it carried the same way in a step; and a laser step reaches one chain position: where a trap holds several ions, a pulse reaches the ones at the same position in every trap it plays in.";
+about "Loops under broadcast control, judged by the standard rules with no transport rule removed; a loop turns as one, every ion on it carried the same way in a step, and turns its corners on bends, never on a trapping site; gates run only in the docks beside the loops; and a laser step reaches one chain position: where a trap holds several ions, a pulse reaches the ones at the same position in every trap it plays in.";
 
 include "conveyor";
 
-use R34, R39;
+use R34, R39, R40, R41;
