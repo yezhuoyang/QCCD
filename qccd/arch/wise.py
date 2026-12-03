@@ -27,6 +27,15 @@ rail and 0.014 a junction crossed, so 2.1 on each ion of a neighbour swap and 2.
 junction step, where C2LR's step deposits 0.14.  Every layer cools after its gates' splits, so
 the difference moves no cooling.
 
+**Parity** (W12; Ke, Debug page, 2026-12-02).  Every zone, gate zone or junction zone, is odd or
+even on a chessboard, (row + column) mod 2, the column counting every zone of the row.  The odd
+electrodes share one waveform set and the even ones another, so each swap kind pairs an odd zone with
+an even one and is named by a parity: an `h` kind by its west zone's, a kind between rows by its
+upper junction zone's.  The `x` kind, straight across a junction zone, pairs two zones of one parity,
+which the two waveform sets cannot play: the replay still prices it, for programmes written before
+W12, but no router takes it.  A qubit changes cell through the two junction zones between rows, on
+one side (`vr`, `vl`) or diagonally (`vd`, `va`).
+
 **A two-qubit gate merges, gates and splits** (S9): one ion moves into its partner's zone (the
 merge half `a`), the MS pulse, and it moves back (the split half `b`), each half t0 / 2.
 
@@ -43,8 +52,8 @@ from dataclasses import dataclass
 from typing import Mapping
 
 __all__ = ["SWAP_US", "SHIM_US", "DYNAMIC_DACS", "KINDS", "device_doc", "primitives", "census", "is_wise",
-           "ctl_classes", "swap_kind", "gate_zone", "junction_zone", "gate_zones", "sizes_for", "Edge", "Zones",
-           "NotWise"]
+           "ctl_classes", "swap_kind", "gate_zone", "junction_zone", "gate_zones", "zone_at", "parity", "sizes_for",
+           "Edge", "Zones", "NotWise"]
 
 SWAP_US = 100.0              # deck T1, t0
 SHIM_US = 3.0 * 128          # deck T4: 128 shims x 3 us each, before every layer
@@ -62,14 +71,36 @@ def junction_zone(r: int, c: int) -> str:
     return f"X{r}_{c}"
 
 
+def zone_at(zone: str) -> tuple[int, int] | None:
+    """(row, column) of a gate zone `G{r}_{c}` or a junction zone `X{r}_{c}`; None for any other name."""
+    z = str(zone)
+    if len(z) < 4 or z[0] not in "GX" or "_" not in z:
+        return None
+    r, _, c = z[1:].partition("_")
+    return (int(r), int(c)) if r.isdigit() and c.isdigit() else None
+
+
+def parity(zone: str) -> int | None:
+    """A zone's parity, 1 odd and 0 even (Ke, Debug page, 2026-12-02): it alternates along each row,
+    a junction zone counting as a site of the row; it is staggered between neighbouring rows like a
+    chessboard; and so it alternates between vertically neighbouring junction zones.  That is (row +
+    column) mod 2, the column counting every zone of the row.  None for a name that is no zone."""
+    at = zone_at(zone)
+    return None if at is None else (at[0] + at[1]) % 2
+
+
 def gate_zones(h: int, cx: int, cy: int) -> int:
     """How many qubits the model holds: one per gate zone while sorting."""
     return h * cx * cy
 
 
-#: the swap steps' kinds: within a cell at parity 0 or 1, across a junction zone, and between rows
-#: on either side of the junction at parity 0 or 1
-KINDS = ("h0", "h1", "x", "vr0", "vr1", "vl0", "vl1")
+#: the swap steps' kinds, each named by a parity (`parity`): within a cell, the pairs whose west zone
+#: has parity 0 or 1; across a junction zone (`x`); and between rows, through the two junction zones
+#: of a column whose upper one has parity 0 or 1 -- on its east side (`vr`), its west side (`vl`),
+#: west above to east below (`vd`) or east above to west below (`va`).  Every kind but `x` pairs an
+#: odd zone with an even one, so the chip's two waveform sets can play it (W12); an `x` pair's two
+#: zones have the same parity, so `Zones.drivable` leaves it out and only an older programme has one.
+KINDS = ("h0", "h1", "x", "vr0", "vr1", "vl0", "vl1", "vd0", "vd1", "va0", "va1")
 
 
 def ctl_classes() -> list[dict]:
@@ -211,17 +242,23 @@ class NotWise(ValueError):
 @dataclass(frozen=True)
 class Edge:
     """A pair of gate zones a swap step can exchange: `u` <- `v` is its merge half, and
-    `in_` and `out` are the rails each half takes, where it is more than the one between them."""
+    `in_` and `out` are the rails each half takes, where it is more than the one between them.
+    `mid` is the junction zones between them, in order from `u`."""
 
     kind: str
     u: str
     v: str
     in_: tuple[str, ...] = ()
     out: tuple[str, ...] = ()
+    mid: tuple[str, ...] = ()
 
 
 class Zones:
-    """The gate zones as a graph whose edges are the swap steps' pairs."""
+    """The gate zones as a graph whose edges are the swap steps' pairs.
+
+    `edges` is every kind the replay prices; `drivable` the kinds whose every pair joins an odd zone
+    and an even one, which the chip's two waveform sets can play (W12), and `nbrs` and `dist` are
+    over those: a router's graph.  `routable` says whether it joins every gate zone."""
 
     #: a swap step's time in t0: a neighbour, and a junction step across a junction zone or
     #: between rows (C2LR's 400 us, feedback F1)
@@ -232,6 +269,10 @@ class Zones:
         if p.get("family") != "wise":
             raise NotWise(f"{arch.name} is not a WISE chip: its geometry does not say family wise")
         self.h, self.cx, self.cy = int(p["h"]), int(p["cx"]), int(p["cy"])
+        prims = getattr(getattr(arch, "primitives", None), "scalars", None) or {}
+        by = dict((prims.get("wise_swap") or {}).get("us_by_kind") or {}) if hasattr(prims, "get") else {}
+        self.prices = ({kind: float(us) / float(by["h"]) for kind, us in by.items()}
+                       if by.get("h") and all(kd in by for kd in self.COST) else {})
         k = self.h + 1
         m = self.cx * k
         self.sites = [gate_zone(r, c) for r in range(self.cy) for c in range(m) if c % k]
@@ -245,29 +286,56 @@ class Zones:
                 if c % k == 0:      # a junction zone
                     if c and c + 1 < m:
                         add(Edge("x", gate_zone(r, c - 1), gate_zone(r, c + 1),
-                                 (f"H{r}_{c}", f"H{r}_{c - 1}"), (f"H{r}_{c - 1}", f"H{r}_{c}")))
+                                 (f"H{r}_{c}", f"H{r}_{c - 1}"), (f"H{r}_{c - 1}", f"H{r}_{c}"),
+                                 (junction_zone(r, c),)))
                     continue
                 if c + 1 < m and (c + 1) % k:
-                    add(Edge(f"h{c % 2}", gate_zone(r, c), gate_zone(r, c + 1)))
+                    # one parity for the chip: the pairs whose west zone is even, or odd (chessboard)
+                    add(Edge(f"h{(r + c) % 2}", gate_zone(r, c), gate_zone(r, c + 1)))
         for r in range(self.cy - 1):
             for c in range(0, m, k):
+                p = (r + c) % 2                 # the upper junction zone's parity
+                mid = (junction_zone(r, c), junction_zone(r + 1, c))
                 # the row below's rail to its junction zone, the column, this row's rail away
                 rails = (f"H{r + 1}_{c}", f"V{r}_{c}", f"H{r}_{c}")
-                add(Edge(f"vr{r % 2}", gate_zone(r, c + 1), gate_zone(r + 1, c + 1), rails, rails[::-1]))
+                add(Edge(f"vr{p}", gate_zone(r, c + 1), gate_zone(r + 1, c + 1), rails, rails[::-1], mid))
                 if c:
                     rails = (f"H{r + 1}_{c - 1}", f"V{r}_{c}", f"H{r}_{c - 1}")
-                    add(Edge(f"vl{r % 2}", gate_zone(r, c - 1), gate_zone(r + 1, c - 1), rails, rails[::-1]))
+                    add(Edge(f"vl{p}", gate_zone(r, c - 1), gate_zone(r + 1, c - 1), rails, rails[::-1], mid))
+                    # the diagonals: west above to east below, and east above to west below
+                    rails = (f"H{r + 1}_{c}", f"V{r}_{c}", f"H{r}_{c - 1}")
+                    add(Edge(f"vd{p}", gate_zone(r, c - 1), gate_zone(r + 1, c + 1), rails, rails[::-1], mid))
+                    rails = (f"H{r + 1}_{c - 1}", f"V{r}_{c}", f"H{r}_{c}")
+                    add(Edge(f"va{p}", gate_zone(r, c + 1), gate_zone(r + 1, c - 1), rails, rails[::-1], mid))
         self.slots = [e for kind, es in self.edges.items() if kind.startswith("h") for e in es]
+        if not self._joined(self.edges):
+            raise NotWise(f"{arch.name}'s gate zones are not all connected")
+        self.drivable = {kind: es for kind, es in self.edges.items()
+                         if all(parity(e.u) != parity(e.v) for e in es)}
         self.nbrs: dict[str, list[str]] = {s: [] for s in self.sites}
-        for es in self.edges.values():
+        for es in self.drivable.values():
             for e in es:
                 self.nbrs[e.u].append(e.v)
                 self.nbrs[e.v].append(e.u)
         for v in self.nbrs.values():
             v.sort()
         self.dist = {s: self._bfs(s) for s in self.sites}
-        if any(len(d) != len(self.sites) for d in self.dist.values()):
-            raise NotWise(f"{arch.name}'s gate zones are not all connected")
+        self.routable = all(len(d) == len(self.sites) for d in self.dist.values())
+
+    def _joined(self, edges: Mapping[str, list[Edge]]) -> bool:
+        nbrs: dict[str, set[str]] = {s: set() for s in self.sites}
+        for es in edges.values():
+            for e in es:
+                nbrs[e.u].add(e.v)
+                nbrs[e.v].add(e.u)
+        seen = {self.sites[0]} if self.sites else set()
+        todo = list(seen)
+        while todo:
+            for y in nbrs[todo.pop()]:
+                if y not in seen:
+                    seen.add(y)
+                    todo.append(y)
+        return len(seen) == len(self.sites)
 
     def _bfs(self, src: str) -> dict[str, int]:
         out = {src: 0}
@@ -280,8 +348,11 @@ class Zones:
                     todo.append(y)
         return out
 
-    def cost(self, kind: str) -> int:
-        return self.COST[kind[0]]
+    def cost(self, kind: str) -> float:
+        """A step of `kind`'s time in t0: the machine's own price (`wise_swap`) where it has one, so
+        a router weighs a junction step as the physics does (the paper's table: 524.5 us against a
+        neighbour's 397.5 at 4 m/s, not the deck's 4 to 1), else the deck's."""
+        return self.prices.get(kind[0], self.COST[kind[0]])
 
 
 def is_wise(doc: Mapping) -> bool:

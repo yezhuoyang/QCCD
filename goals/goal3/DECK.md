@@ -78,7 +78,7 @@ unchanged, since the C2LR boards judge by it.
 | deck | here |
 |---|---|
 | S1 zones and storage | W1, R1 (zone capacity 2) |
-| S2 zone parity | W2 |
+| S2 zone parity | W2; **W12** (Ke, Debug page, 2026-12-02): every zone, junction zones included, is odd or even on a chessboard, each parity's zones play one operation in a step and nearest neighbours a different one, so a step's pairs have their west zone of one parity in every row, and no swap runs straight across a junction zone. See reading 22 |
 | S3 one bit per zone | R22 as written: each half of a swap is one motion, so nothing needs relaxing |
 | S4 one operation kind per step | W4, R4b |
 | S5 switchable swap | W2: a step's pairs are one kind and one parity, the same pairing the machine derives |
@@ -246,6 +246,16 @@ Each is open unless it says it was answered.
     memory experiment. Its loop slots carry lasers, so an ancilla is prepared and read out where it rides. A loop
     with dock spurs in which every ion that gates is docked is another conveyor; qccdc's rotation mode compiles
     it for a syndrome round but not for a memory, whose data are read out.
+22. **Crossing a junction zone under W12.** The zones either side of a junction zone have one parity, so a
+    swap straight across it (`x`) is two mirror motions from one waveform set, which W12 refuses. Ke's
+    rule counts the junction zone as a site of the row, which is the deck's S8 reading: an ion would cross
+    in two steps, standing in the junction zone between them. Here no ion rests on a junction zone (reading
+    9, R23), so a qubit changes cell through the two junction zones between rows instead, on one side (`vr`,
+    `vl`) or diagonally (`vd`, `va`, added for this): one junction step a crossing, as `x` was, but one kind
+    of the eight for each direction and row parity, where `x` served every row at once. On h = 3 chips that
+    costs the most. A chip of one row has no such path, and its compile is refused. Reading S8 the deck's
+    way (junction zones as sites, R23 dropped for WISE) would let a row's neighbour steps carry ions into
+    and out of junction zones with the rest, and is the team's call.
 
 ## Differences from the paper the deck may want to check
 

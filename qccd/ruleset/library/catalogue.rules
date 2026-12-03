@@ -189,7 +189,7 @@ assert W1 "A zone holds one qubit, except for a gate"
   forall k:steps. pairs_only_to_gate_or_split(k);
 
 assert W2 "A swap step pairs zones by the chip's parity"
-  about "WISE sorts its ions by odd-even transposition. Along a row the gate zones alternate odd and even, and all odd zones share one set of DACs and all even zones another, so in a swap step every pair of neighbouring zones that swaps is of the same parity: either every (even, odd) pair -- zone 0 with 1, 2 with 3, ... -- or every (odd, even) pair -- 1 with 2, 3 with 4, ... -- across the whole chip, never a mix. The two zones of a pair play mirror waveforms, which is why a pair needs one odd and one even zone. Within the step each pair of that parity swaps its two ions or stays, by its own switch (S3), and all the pairs that swap do so at once. A swap across a junction zone, and one between two rows, are steps of their own kinds, each again one parity across the chip. (S2, S5, S7)"
+  about "WISE sorts its ions by odd-even transposition. Along a row the zones alternate odd and even, staggered between rows like a chessboard (W12), and all odd zones share one set of DACs and all even zones another, so in a swap step every pair of neighbouring zones that swaps is of the same parity: either every pair whose west zone is even or every pair whose west zone is odd, across the whole chip, never a mix. The two zones of a pair play mirror waveforms, which is why a pair needs one odd and one even zone. Within the step each pair of that parity swaps its two ions or stays, by its own switch (S3), and all the pairs that swap do so at once. A swap across a junction zone, and one between two rows, are steps of their own kinds, each again one parity across the chip. (S2, S5, S7)"
   source "arXiv:2305.12773; QCCD Transport Architectures deck, WISE S2"
   when wise_device():
   forall k:steps where is_transport(k). one_parity(k);
@@ -217,6 +217,12 @@ assert W11 "Every layer pays for its shims first"
   source "arXiv:2305.12773; QCCD Transport Architectures deck, WISE S11 and T4"
   when wise_device():
   shims_in_every_layer() and (forall k:steps. shim_opens(k));
+
+assert W12 "Odd and even zones each play one operation in a step"
+  about "Every zone of the chip, gate zone or junction zone, is odd or even. The parity alternates along each row, a junction zone counting as a site of the row; it is staggered between neighbouring rows like a chessboard; and it alternates between vertically neighbouring junction zones. The odd electrodes share one set of waveforms and the even ones another, and a zone's switch only chooses whether it plays its parity's waveform or holds still. So in a transport step every zone of one parity that takes part does the same thing -- each gate zone the same motion the same way (exchanging with its east neighbour, say), each junction zone the same turn between the same two arms -- and two nearest neighbours that both take part do different things. A zone that holds still takes no part, so two neighbours holding still break nothing, and a laser step holds every zone still. A swap's two zones play mirror motions, so they must be one odd and one even: two zones of one parity, such as the two either side of a junction zone, cannot swap in one step."
+  source "Ke Sun, Debug page, 2026-12-02; arXiv:2305.12773"
+  when wise_device():
+  forall k:steps where is_transport(k). one_operation_per_parity(k);
 
 # ---------------------------------------------------------------- Cyclone
 #
