@@ -213,7 +213,7 @@ task**), press **Claim a shard**, download the kit, run the command the page sho
 (`python run.py --seed ... --shots ... --result result.json`), then **Submit result** with
 `result.json`. The page shows the record at once.
 
-With an agent or the command line (signed in with `qccd login`):
+With the command line (signed in with `qccd login`):
 
 ```
 qccd task list                       # the campaign's cases and their status
@@ -221,6 +221,13 @@ qccd task next [--repeat K]          # claim the case that most needs a shard, d
 qccd task run <code>/<point>         # one shard of that case
 qccd task submit result.json         # a result run by hand
 ```
+
+With an agent in the workspace (`qccd_task_next`), you need not sign in first. The task runs as
+a job. If this computer is not signed in, or qccd.academy no longer accepts its key, the job waits
+for you (up to 15 minutes). Its card in the Studio's chat has **Sign in to qccd.academy**: it opens
+the site, where you press **Allow**. The task then starts by itself, and the card follows it to the
+record. The Leaderboard panel's Sign in and `qccd login` work the same way. Only you can sign in;
+the agent cannot.
 
 ## The leaderboard
 

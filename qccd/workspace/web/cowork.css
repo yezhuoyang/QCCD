@@ -219,6 +219,7 @@
 .qcl-btable td{padding:4px 5px;border-bottom:1px solid var(--soft,#eef2f6)}
 .qcl-btable td.n{text-align:right;font-variant-numeric:tabular-nums}
 .qcl-btable tr.mine td{background:#eef4fc;font-weight:600}
-.qcl-card.pub.ok{border-color:#9ad3ae;background:var(--ok_bg,#e7f5ec)}
-.qcl-card.pub.bad{border-color:#f0a8a2;background:var(--bad_bg,#fdeceb)}
-.qcl-card.pub.busy{border-color:#9dbfe9;background:#f3f7fd}
+.qcl-card.pub.ok,.qcl-card.task.ok{border-color:#9ad3ae;background:var(--ok_bg,#e7f5ec)}
+.qcl-card.pub.bad,.qcl-card.task.bad{border-color:#f0a8a2;background:var(--bad_bg,#fdeceb)}
+.qcl-card.pub.busy,.qcl-card.task.busy{border-color:#9dbfe9;background:#f3f7fd}
+.qcl-card.task .qcl-mono{white-space:pre-wrap;word-break:normal;overflow-wrap:anywhere}
