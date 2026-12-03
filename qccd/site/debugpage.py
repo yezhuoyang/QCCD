@@ -221,7 +221,8 @@ def goal3_pages(manifest: Path | None = None) -> list[dict]:
     for code in sorted(doc):
         for point, row in sorted(doc[code].items()):
             page = row.get("page") if isinstance(row, dict) else None
-            if not page or row.get("status") not in (None, "ok"):
+            # "prepared": compiled and judged, its rate left to the campaign (the final run's rows)
+            if not page or row.get("status") not in (None, "ok", "prepared"):
                 continue
             fam = row.get("family") or ""
             r = {"t": f"Goal 3 · {GOAL3_CODES.get(code, code)} · {fam} {point}".replace("  ", " "),
