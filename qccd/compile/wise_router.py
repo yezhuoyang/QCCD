@@ -14,7 +14,12 @@ delayed and ops in one layer share no qubit; only a run of readouts reads out to
 (`c2lr_router.layers_reading_together`).
 
 A swap step is one kind of pair and one parity across the whole chip (S4, S5), and the kinds are
-`qccd.arch.wise.ctl_classes`'.  The two ions of each pair in it exchange zones in that one step
+`qccd.arch.wise.ctl_classes`', each pairing an odd zone with an even one on the chip's chessboard
+(W12: the odd zones share one waveform set and the even ones another).  So a step within the cells
+pairs, in every row at once, each zone of one parity with its east neighbour, and a pair's merge
+half and split half for a gate are one step for the whole chip; a qubit crosses into the next cell
+of its row through the junction zones between rows (`vd`, `va`), never straight across one junction
+zone (`x`), whose two zones have the same parity.  The two ions of each pair in it exchange zones in that one step
 (the team's feedback F4), not one moving in and the other out.  The paper's odd-even sort reaches any arrangement in at most
 2m + kn steps (S7).  This router takes a real schedule from the same steps rather than that worst
 case: at each step, the kind whose swaps bring the layer's qubits closest per unit of time.  Only
@@ -155,7 +160,7 @@ class _Build:
                 raise Refused(f"unroutable: {steps} swap steps and {sum(pos[i] != s for i, s in want.items())} "
                               f"qubit(s) still not home")
             best = None
-            for kind, edges in sorted(z.edges.items()):
+            for kind, edges in sorted(z.drivable.items()):
                 active, gain = [], 0
                 for e in edges:
                     x, y = self.at.get(e.u), self.at.get(e.v)
@@ -233,7 +238,7 @@ class _Build:
         WISE animations look sequential)."""
         z = self.z
         out: list[Edge] = []
-        for e in z.edges[kind]:
+        for e in z.drivable[kind]:
             if e is taken:
                 continue
             x, y = self.at.get(e.u), self.at.get(e.v)
@@ -268,7 +273,7 @@ class _Build:
         return next(y for y in self.z.nbrs[here] if d[y] == d[here] - 1)
 
     def _edge(self, a: str, b: str) -> tuple[str, list[Edge]]:
-        for kind, edges in sorted(self.z.edges.items()):
+        for kind, edges in sorted(self.z.drivable.items()):
             for e in edges:
                 if {e.u, e.v} == {a, b}:
                     return kind, [e]
@@ -288,10 +293,23 @@ class _Build:
             self.em.play(ops, self.ion)
 
     def assign(self, ops: Sequence[SourceOp]) -> tuple[list[tuple[SourceOp, Edge]], list[SourceOp]]:
-        """Each gate its pair of neighbouring zones, the nearest first; those that find none wait."""
+        """Each gate its pair of neighbouring zones, the nearest first; those that find none wait.
+        The pairs are all of one parity where that seats as many gates for no more than one hop more
+        a gate, so the layer merges in one step and splits in one (W12: one parity's zones play one
+        operation, so pairs of both parities merge in two steps)."""
+        mixed = self._assign(ops, self.z.slots)
+        best = mixed
+        for kind in ("h0", "h1"):
+            one = self._assign(ops, [e for e in self.z.slots if e.kind == kind])
+            if len(one[0]) == len(mixed[0]) and one[2] <= mixed[2] + len(ops) and (best is mixed or one[2] < best[2]):
+                best = one
+        return best[0], best[1]
+
+    def _assign(self, ops: Sequence[SourceOp], slots: Sequence[Edge]) -> tuple[list[tuple[SourceOp, Edge]], list[SourceOp], int]:
         z, pos, ion = self.z, self.em.pos, self.ion
         used: set[str] = set()
         got, later = [], []
+        total = 0
 
         def price(op: SourceOp, e: Edge) -> tuple[int, int]:
             a, b = pos[ion[op.qubits[0]]], pos[ion[op.qubits[1]]]
@@ -300,7 +318,7 @@ class _Build:
         order = sorted(ops, key=lambda o: (z.dist[pos[ion[o.qubits[0]]]][pos[ion[o.qubits[1]]]], o.i))
         for op in order:
             best = None
-            for e in z.slots:
+            for e in slots:
                 if e.u in used or e.v in used:
                     continue
                 c = price(op, e)
@@ -311,7 +329,8 @@ class _Build:
                 continue
             used |= {best[1].u, best[1].v}
             got.append((op, best[1]))
-        return got, sorted(later, key=lambda o: o.i)
+            total += best[0][0]
+        return got, sorted(later, key=lambda o: o.i), total
 
     def two_qubit(self, ops: Sequence[SourceOp]) -> None:
         pending = list(ops)
@@ -364,6 +383,9 @@ def compile_wise(qasm_text: str, arch: Architecture, *, name: str = "circuit", s
         z = Zones(arch)
     except NotWise as exc:
         raise Refused(str(exc)) from None
+    if not z.routable:
+        raise Refused(f"{arch.name}: the steps two waveform sets can play (W12) do not join every gate zone; "
+                      "a chip of one row crosses a junction zone only by an x swap, whose two zones have one parity")
     n, ops, _ = _parse(qasm_text)
     plan = layers_reading_together(ops)
     at = place(z, n, plan, seed=seed)

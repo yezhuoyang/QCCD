@@ -712,6 +712,69 @@ def test_a_wise_swap_is_one_step_and_its_class_alone_earns_nothing(wise_prog):
             assert us != [pytest.approx(wise.SWAP_US)] and {"R5", "W2"} <= set(failed), failed
 
 
+def _one_step(arch, cls, pairs):
+    """A programme of one WISE step: each (u, v) pair exchanges its two ions."""
+    zones = wise.Zones(arch)
+    via = {frozenset((e.u, e.v)): e for es in zones.edges.values() for e in es}
+    prog = TSIR(name="x", arch_spec="a")
+    place = {f"i{n}_{w}": z for n, pair in enumerate(pairs) for w, z in enumerate(pair)}
+    prog.add(Instruction(type="init", id=prog.next_id(), placement=place, quanta={i: 0.0 for i in place}))
+    parts = []
+    for n, (u, v) in enumerate(pairs):
+        e = via[frozenset((u, v))]
+        to_u, to_v = (e.in_, e.out) if (u, v) == (e.u, e.v) else (e.out, e.in_)
+        parts += [Participant(f"i{n}_0", u, v, via=to_v), Participant(f"i{n}_1", v, u, via=to_u)]
+    prog.add(Instruction(type="simd", id=prog.next_id(), cls=cls, mode="inter", participants=tuple(parts)))
+    return _judge("wise", prog, arch, {"circuit_ops": [], "map": {}})
+
+
+def test_w12_the_zones_are_a_chessboard_and_every_driven_pair_is_odd_with_even(wise_prog):
+    """W12 (Ke, Debug page, 2026-12-02): every zone, gate zone or junction zone, is odd or even;
+    the parity alternates along a row (a junction zone counting), is staggered between rows like a
+    chessboard, and alternates between vertically neighbouring junction zones."""
+    _exp, arch, _prog, _cert, _work = wise_prog
+    assert [wise.parity(z) for z in ("X0_0", "G0_1", "G0_2", "G0_3", "X0_4", "G0_5")] == [0, 1, 0, 1, 0, 1]
+    assert [wise.parity(z) for z in ("X0_0", "X1_0", "X2_0")] == [0, 1, 0]
+    assert wise.parity("G0_1") != wise.parity("G1_1")
+    z = wise.Zones(arch)
+    assert all(wise.parity(e.u) == wise.parity(e.v) for e in z.edges["x"])
+    assert set(z.drivable) == set(wise.KINDS) - {"x"} and z.routable
+    assert all(wise.parity(e.u) != wise.parity(e.v) for es in z.drivable.values() for e in es)
+    # each kind is one parity's: an h kind by its west zone, the others by their upper junction zone
+    assert all(int(k[-1]) == wise.parity(e.u) for k in ("h0", "h1") for e in z.edges[k])
+    assert all(int(k[-1]) == wise.parity(e.mid[0]) for k in z.edges if k[0] == "v" for e in z.edges[k])
+
+
+def test_w12_one_operation_for_each_parity_and_another_for_its_neighbours(wise_prog):
+    """Ke's step 13 (surface d=3 on wise_h3_3x3, final run of 2026-12-01): the pairs of a step were
+    chosen by column, so G0_6 and G1_6, neighbours on the chessboard, both moved west.  On the
+    chessboard the pairs of one step have their west zone of one parity in every row."""
+    _exp, arch, prog, cert, _work = wise_prog
+    # by column: row 0's pair from column 1, row 1's from column 1 -- both west zones moving east
+    got = _one_step(arch, "wise_h1", [("G0_1", "G0_2"), ("G1_1", "G1_2")])
+    assert "W12" in got, got
+    # on the chessboard: row 1's pair starts a column on, and the step is one parity's
+    got = _one_step(arch, "wise_h1", [("G0_1", "G0_2"), ("G1_2", "G1_3"), ("G2_1", "G2_2")])
+    assert not {"W2", "W12"} & set(got), got
+    # neighbours that both hold still break nothing: one pair alone
+    assert "W12" not in _one_step(arch, "wise_h1", [("G0_1", "G0_2")])
+    # between rows: the junction zones of one parity turn the same way, so one kind is one step
+    assert not {"W2", "W12"} & set(_one_step(arch, "wise_vr0", [("G0_1", "G1_1"), ("G0_5", "G1_5")]))
+    assert "W12" in _one_step(arch, "wise_vr0", [("G0_1", "G1_1"), ("G0_3", "G1_3")])
+    # the router's programme holds it, and never swaps across a junction zone
+    assert "W12" not in _judge("wise", prog, arch, cert)
+    assert not any(i.cls == "wise_x" for i in prog.instructions)
+
+
+def test_w12_catches_a_swap_across_a_junction_zone(wise_prog):
+    """The two zones either side of a junction zone have one parity, so they would play mirror
+    motions from one waveform set: W2 and W5 hold the step (it is the chip's own pair of its kind),
+    and only W12 sees it."""
+    _exp, arch, _prog, _cert, _work = wise_prog
+    got = _one_step(arch, "wise_x", [("G0_3", "G0_5")])
+    assert "W12" in got and not {"W2", "W5"} & set(got), got
+
+
 def test_the_lazy_cooling_pass_never_cools_more_and_keeps_r7(cyclone_prog):
     from qccd.compile.cooling import CoolingPolicy, insert_cooling
     _exp, arch, _prog, _cert, work = cyclone_prog

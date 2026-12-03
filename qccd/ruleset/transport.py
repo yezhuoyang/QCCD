@@ -180,6 +180,74 @@ def _one_kind(ctx: Ctx, k):
     return len({tuple(p) for p in (ins.params or ())}) <= 1
 
 
+def _wise_edges(ctx: Ctx) -> dict[frozenset, object]:
+    """{a pair's two zones: its `Edge`} for every pair of the machine, whatever its kind: W2 judges
+    the kind a step names, W12 what its pairs play."""
+    def make():
+        from ..arch.wise import Zones
+        return {frozenset((e.u, e.v)): e for es in Zones(ctx.hw.arch).edges.values() for e in es}
+    return ctx.once("wise_edges", make)
+
+
+def _heading(a: str, b: str) -> str:
+    """The compass heading from zone a to the next zone b on its path: east is a larger column,
+    south a larger row."""
+    from ..arch.wise import zone_at
+    (ra, ca), (rb, cb) = zone_at(a), zone_at(b)
+    return "E" if cb > ca else "W" if cb < ca else "S" if rb > ra else "N"
+
+
+def wise_operations(ctx: Ctx, k) -> dict[str, tuple] | None:
+    """What each zone of WISE transport step k plays, from the pairs its moves use: zone -> its
+    operation.  A pair the step uses plays both its ends, whether one ion moves or two: a gate zone
+    plays (gate zone, the step's class, the headings of the path to its partner), a junction zone on
+    the way (junction zone, the step's class, the two arms the path joins there).  A zone in no
+    pair holds still and is not in the map.  None where a move is no pair of the machine, or a
+    zone would play two operations, or the step names no WISE class."""
+    from ..arch.wise import swap_kind
+    ins = _step(ctx, k, "wise_operations")["instruction"]
+    if swap_kind(ins.cls) is None and _half(ins.cls) is None:
+        return None
+    pairs = _wise_edges(ctx)
+    out: dict[str, tuple] = {}
+    for p in ins.participants:
+        e = pairs.get(frozenset((p.src, p.dst)))
+        if e is None:
+            return None
+        path = (e.u, *e.mid, e.v)
+        heads = [_heading(a, b) for a, b in zip(path, path[1:])]
+        back = {"E": "W", "W": "E", "N": "S", "S": "N"}
+        got = {e.u: ("gate zone", ins.cls, "".join(heads)),
+               e.v: ("gate zone", ins.cls, "".join(back[h] for h in reversed(heads)))}
+        for i, j in enumerate(e.mid, start=1):
+            got[j] = ("junction zone", ins.cls, "".join(sorted((back[heads[i - 1]], heads[i]))))
+        for zone, op in got.items():
+            if out.setdefault(zone, op) != op:
+                return None
+    return out
+
+
+@term("one_operation_per_parity(k)", "true or false", "Whether WISE transport step k can be played by "
+      "the chip's two shared waveform sets: every zone that takes part plays its parity's one operation "
+      "-- every odd gate zone the same motion, every odd junction zone the same turn, and likewise the "
+      "even ones -- and no two nearest neighbours (along a row or a junction column, or between rows) "
+      "that both take part play the same.  A zone's operation is its pair's end: the step's class and "
+      "the headings to its partner, or the two arms a junction zone joins.  Zones that hold still take "
+      "no part.", "execution", kinds=("programme",))
+def _one_operation_per_parity(ctx: Ctx, k):
+    from ..arch.wise import parity, zone_at
+    ops = wise_operations(ctx, k)
+    if ops is None:
+        return False
+    per: dict[tuple, set] = {}
+    for zone, op in ops.items():
+        per.setdefault((parity(zone), op[0]), set()).add(op)
+    if any(len(v) > 1 for v in per.values()):
+        return False
+    at = {zone_at(z): op for z, op in ops.items()}
+    return not any(at.get((r + dr, c + dc)) == op for (r, c), op in at.items() for dr, dc in ((0, 1), (1, 0)))
+
+
 @term("pairs_only_to_gate_or_split(k)", "true or false", "Whether, once step k is over, a zone that "
       "holds two ions is on its way to a gate or a split: step k is a gate's merge or split half (one "
       "parity merging or splitting while another waits), their two-ion gate, or their cooling, and "

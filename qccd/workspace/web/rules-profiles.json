@@ -57,14 +57,14 @@
         {"label": "Split again", "detail": "no pair remains accidentally merged"}
       ]
     },
-    "rule_ids": ["W1", "W2", "W4", "W5", "W10", "W11"],
+    "rule_ids": ["W1", "W2", "W4", "W5", "W10", "W11", "W12"],
     "rule_label": "WISE-only rules",
     "changes": [
       {
         "kind": "Strengthen",
         "rules": ["R4", "R22"],
         "when": "for every WISE reconfiguration layer",
-        "reason": "W2 requires one parity, while W4 requires one operation kind across the chip. W5 says where a swap happens: between the pair's two zones, over the rail that joins them, with no trapping site of its own. W10 applies the same idea to gates, and W11 requires the shim charge before the layer."
+        "reason": "W2 requires one parity, while W4 requires one operation kind across the chip. W12 holds every zone, gate zone or junction zone, to its parity's one waveform set: the zones of one parity (a chessboard, junction zones included) play one operation in a step and nearest neighbours a different one, so no swap straight across a junction zone, whose two zones have one parity. W5 says where a swap happens: between the pair's two zones, over the rail that joins them, with no trapping site of its own. W10 applies the same idea to gates, and W11 requires the shim charge before the layer."
       },
       {
         "kind": "Not applicable",
@@ -81,7 +81,7 @@
     ],
     "verification": [
       "The generated WISE compiler output passes its complete rule set.",
-      "Mutations independently fail mixed parity (W2), mixed gate angles (W10), missing shim charge (W11), a pair left merged (W1), and two ions crossing outside a swap step (W5)."
+      "Mutations independently fail mixed parity (W2), mixed gate angles (W10), missing shim charge (W11), a pair left merged (W1), two ions crossing outside a swap step (W5), and a swap across a junction zone, whose two zones share a waveform set (W12)."
     ]
   },
   {

@@ -1336,7 +1336,9 @@ function junctionNodes(dev) {
 // whose every move is one of its kind's pairs is one exchange, priced by the kind
 // (`wiseStep`), its heat staying its routes'.  Every caller passes it as `makeModel(...,
 // {wise})`, as it passes the bends.
-var WISE_KINDS = { h0: 1, h1: 1, x: 1, vr0: 1, vr1: 1, vl0: 1, vl1: 1 };
+// The kinds are named by the chip's chessboard parity, (row + column) mod 2 (W12): `h` by its
+// west zone's, the between-rows kinds by the upper junction zone's.
+var WISE_KINDS = { h0: 1, h1: 1, x: 1, vr0: 1, vr1: 1, vl0: 1, vl1: 1, vd0: 1, vd1: 1, va0: 1, va1: 1 };
 function wisePairs(dev) {
   var p = (dev && dev.params) || {};
   if (unbox(p.family) !== 'wise') return null;
@@ -1352,13 +1354,18 @@ function wisePairs(dev) {
   for (r = 0; r < cy; r++) {
     for (c = 0; c < m; c++) {
       if (c % k === 0) { if (c && c + 1 < m) add('x', g(r, c - 1), g(r, c + 1)); continue; }
-      if (c + 1 < m && (c + 1) % k) add('h' + (c % 2), g(r, c), g(r, c + 1));
+      if (c + 1 < m && (c + 1) % k) add('h' + ((r + c) % 2), g(r, c), g(r, c + 1));
     }
   }
   for (r = 0; r < cy - 1; r++) {
     for (c = 0; c < m; c += k) {
-      add('vr' + (r % 2), g(r, c + 1), g(r + 1, c + 1));
-      if (c) add('vl' + (r % 2), g(r, c - 1), g(r + 1, c - 1));
+      var p = (r + c) % 2;
+      add('vr' + p, g(r, c + 1), g(r + 1, c + 1));
+      if (c) {
+        add('vl' + p, g(r, c - 1), g(r + 1, c - 1));
+        add('vd' + p, g(r, c - 1), g(r + 1, c + 1));
+        add('va' + p, g(r, c + 1), g(r + 1, c - 1));
+      }
     }
   }
   // `Zones` refuses a chip whose gate zones are not all connected: then nothing is a swap step
