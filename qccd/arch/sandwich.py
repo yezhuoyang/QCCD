@@ -25,6 +25,13 @@ It is built three ways, from the same parts (`layers`):
 `Codesign/scripts/q07_layers.py` compares them on the boards.  The router that drives
 either is `qccd.compile.conveyor_router`.
 
+A loop turns its four corners on bare junctions, never on a slot: a slot stands on a straight
+stretch of the loop, where a rail leaves for the trap it faces, and a corner is a bend an ion is
+carried round (`Device.is_bend`).  So a loop of 2 w slots has four bends besides, one step beyond
+its end slots (R40, Ke Sun, 2026-12-02).  And a slot only carries: its zone (`SLOT_ZONE`) has no
+gate laser, so a gate plays in a data trap (R41); an ancilla is still prepared, read out and
+cooled where it rides.
+
 The roles of the nodes travel in the document's `provenance["sandwich"]`:
 
     {"positions": P, "data": [trap id, ...],              # trap k, in ring order
@@ -36,12 +43,33 @@ from __future__ import annotations
 from .builder import DeviceBuilder
 from .device import Architecture, Device
 
-__all__ = ["conveyor_sandwich", "sandwich_roles", "CONVEYOR", "HOP"]
+__all__ = ["conveyor_sandwich", "sandwich_roles", "CONVEYOR", "HOP", "SLOT_ZONE"]
 
 #: the movement classes a sandwich declares: a loop's rotation, and the hop between a slot
 #: and its data trap
 CONVEYOR = "conveyor"
 HOP = "shuttle"
+#: the zone type of a loop's slots: the data traps' zone less its gate laser
+SLOT_ZONE = "slot"
+
+
+def _bent_loop(d: DeviceBuilder, lid: str, slots: list[str], width: int, first: tuple[float, ...],
+               second: tuple[float, ...], out: float) -> None:
+    """Close loop `lid` through its `2 * width` slots round four bare corners.
+
+    The slots run along one row (`first`: its y, and its z on a machine in layers) and back
+    along the other (`second`); a corner stands `out` steps beyond the end slots of both rows,
+    so the loop turns on junctions an ion is carried round (`Device.is_bend`), never on a slot
+    (R40)."""
+    end, start = float(width - 1 + out), float(-out)
+    corners = [(f"{lid}C0", (end, *first)), (f"{lid}C1", (end, *second)),
+               (f"{lid}C2", (start, *second)), (f"{lid}C3", (start, *first))]
+    for cid, pos in corners:
+        d.junction(cid, *pos, labels=["corner"])
+    nodes = slots[:width] + [corners[0][0], corners[1][0]] + slots[width:] + [corners[2][0], corners[3][0]]
+    for i in range(len(nodes)):
+        d.segment(f"{lid}E{i}", nodes[i], nodes[(i + 1) % len(nodes)], loop=lid, labels=["rail"])
+    d.loop(lid, nodes, closed=True, kind="ring")
 
 
 def _racetrack(width: int) -> list[tuple[float, float]]:
@@ -70,10 +98,8 @@ def _layered(width: int, loops: int, zone: str) -> tuple[Device, dict]:
         lid = f"L{g}"
         slots = [f"{lid}S{k}" for k in range(n)]
         for k, (x, y) in enumerate(pts):
-            d.site(slots[k], x, y, z, zone=zone, labels=["rail"])
-        for k in range(n):
-            d.segment(f"{lid}E{k}", slots[k], slots[(k + 1) % n], loop=lid, labels=["rail"])
-        d.loop(lid, slots, closed=True, kind="ring")
+            d.site(slots[k], x, y, z, zone=SLOT_ZONE, labels=["rail"])
+        _bent_loop(d, lid, slots, width, (0.0, z), (1.0, z), 1.0)
         for k in range(n):
             d.segment(f"{lid}R{k}", slots[k], data[k], labels=["riser"])
         roles.append({"id": lid, "slots": slots})
@@ -98,24 +124,11 @@ def _planar(width: int, loops: int, zone: str) -> tuple[Device, dict]:
         r = 1.0 if g == 0 else 3.0
         slots = [f"{lid}S{k}" for k in range(n)]
         for k in range(n):
-            d.site(slots[k], *at(k, r), zone=zone, labels=["rail"])
-        nodes = list(slots)
-        if g == 0:
-            for k in range(n):
-                d.segment(f"{lid}E{k}", slots[k], slots[(k + 1) % n], loop=lid, labels=["rail"])
-        else:
-            # the outer loop's ends go round the data traps: two corners at each end, bare
-            # junctions an ion is carried round (`Device.is_bend`)
-            corners = [(f"{lid}C0", (float(width), r)), (f"{lid}C1", (float(width), -r)),
-                       (f"{lid}C2", (-1.0, -r)), (f"{lid}C3", (-1.0, r))]
-            for cid, pos in corners:
-                d.junction(cid, *pos, labels=["corner"])
-            nodes = slots[:width] + [corners[0][0], corners[1][0]] + slots[width:] \
-                + [corners[2][0], corners[3][0]]
-            for i in range(len(nodes)):
-                d.segment(f"{lid}E{i}", nodes[i], nodes[(i + 1) % len(nodes)], loop=lid,
-                          labels=["rail"])
-        d.loop(lid, nodes, closed=True, kind="ring")
+            d.site(slots[k], *at(k, r), zone=SLOT_ZONE, labels=["rail"])
+        # both loops turn on bare corners (`Device.is_bend`), never on a slot (R40): the inner
+        # loop's one step beyond its end slots, the outer loop's round the data traps and the
+        # inner loop's corners, one step further out
+        _bent_loop(d, lid, slots, width, (r,), (-r,), 1.0 if g == 0 else 2.0)
         for k in range(n):
             d.segment(f"{lid}R{k}", slots[k], data[k], labels=["spur"])
         roles.append({"id": lid, "slots": slots})
@@ -140,10 +153,8 @@ def _mixed(width: int, zone: str) -> tuple[Device, dict]:
         lid = f"L{g}"
         slots = [f"{lid}S{k}" for k in range(n)]
         for k in range(n):
-            d.site(slots[k], *at(k, r), z, zone=zone, labels=["rail"])
-        for k in range(n):
-            d.segment(f"{lid}E{k}", slots[k], slots[(k + 1) % n], loop=lid, labels=["rail"])
-        d.loop(lid, slots, closed=True, kind="ring")
+            d.site(slots[k], *at(k, r), z, zone=SLOT_ZONE, labels=["rail"])
+        _bent_loop(d, lid, slots, width, (r, z), (-r, z), 1.0)
         for k in range(n):
             d.segment(f"{lid}R{k}", slots[k], data[k], labels=[label])
         roles.append({"id": lid, "slots": slots})
@@ -183,6 +194,10 @@ def conveyor_sandwich(positions: int, *, layers: int = 3, loops: int = 2,
     zones = {k: dict(v) for k, v in doc.get("zone_types", {}).items()}
     if capacity is not None:
         zones.setdefault(zone, {})["capacity"] = int(capacity)
+    # a slot is the data traps' zone less its gate laser: the docks gate, a loop carries (R41)
+    zones[SLOT_ZONE] = {**zones.get(zone, {}), "gate": False,
+                        "note": "a conveyor loop's slot: an ion rides here, and is prepared, read out "
+                                "and cooled here; it gates only in the trap it faces"}
     doc["zone_types"] = zones
     # the two movements it makes, declared: a loop's rotation is a shift along a rail (which
     # is what lets R23 see a conveyor), a hop between a slot and its trap is a shuttle

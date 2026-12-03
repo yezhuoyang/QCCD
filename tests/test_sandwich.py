@@ -74,15 +74,23 @@ def rules_failed(machine, prog, cert, table="qccdsim_jones") -> list[str]:
 
 # ------------------------------------------------------------------------------ the machine
 
-@pytest.mark.parametrize("layers, n_layers, risers, nodes", [(1, 1, 0, 28), (2, 2, 8, 24), (3, 3, 16, 24)])
+@pytest.mark.parametrize("layers, n_layers, risers, nodes", [(1, 1, 0, 32), (2, 2, 8, 32), (3, 3, 16, 32)])
 def test_one_graph_built_three_ways(layers, n_layers, risers, nodes):
     m = conveyor_sandwich(8, layers=layers)
     d = m.arch.device
+    # 8 data traps, 8 slots a loop and 4 bends a loop
     assert (len(d.layers), len(d.risers), len(d.nodes)) == (n_layers, risers, nodes)
     assert m.violations() == [], "every build is clean under R18-R21"
     roles = sandwich_roles(m.arch)
     assert roles["positions"] == 8 and len(roles["data"]) == 8
     assert [len(lp["slots"]) for lp in roles["loops"]] == [8, 8]
+    # every loop turns on four bends, never on a slot (R40), and only the data traps gate (R41)
+    for lp in roles["loops"]:
+        corners = d.corners(lp["id"])
+        assert len(corners) == 4 and all(d.is_bend(c) for c in corners)
+        assert list(d.loop_slots(lp["id"])) == lp["slots"]
+    gates = {n for n, v in d.nodes.items() if v.zone_type and m.arch.zone(v.zone_type).get("gate")}
+    assert gates == set(roles["data"])
     for lp in roles["loops"]:
         for k, slot in enumerate(lp["slots"]):
             assert d.segment_between(slot, roles["data"][k]) is not None, "slot k faces trap k"

@@ -7,7 +7,7 @@
       id: 'rules-static',
       title: 'Static & occupancy',
       blurb: 'What may exist or be occupied at an instant: setup, capacities of sites, rails and junctions, and the machine\u2019s topology and geometry.',
-      rules: ['R0', 'R1', 'R2', 'R3', 'R13', 'R18', 'R19', 'R20', 'R21', 'R23']
+      rules: ['R0', 'R1', 'R2', 'R3', 'R13', 'R18', 'R19', 'R20', 'R21', 'R23', 'R40']
     },
     {
       id: 'rules-transport',
@@ -20,7 +20,7 @@
       title: 'Operations & timing',
       blurb: 'What may run at a site and when: capabilities, cooling and heating, gate serialization, circuit correctness, ordering and duration.',
       rules: ['R6', 'R6b', 'R7', 'R7b', 'R7c', 'R8', 'R9', 'R10', 'R12', 'R15', 'R16', 'R17',
-              'R24', 'R25', 'R26', 'R27', 'R29', 'R30', 'R32', 'R33', 'R34', 'R38']
+              'R24', 'R25', 'R26', 'R27', 'R29', 'R30', 'R32', 'R33', 'R34', 'R38', 'R41']
     },
     {
       id: 'rules-c2lr',
