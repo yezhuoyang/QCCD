@@ -1262,6 +1262,12 @@
    "does": "what the Noise mode writes over each ion: its n-bar (nbar) and the noise channels charged on it at the step on screen (events); both on by default, remembered; returns what is shown",
    "args": "o?: {nbar?: boolean, events?: boolean}"
   },
+  "gateSites": {
+   "use": "agent",
+   "kind": "view",
+   "does": "highlight the sites where a gate can run: two-qubit (and single-qubit) in green, single-qubit only in blue, from the zone types' gate and gate2; returns {on, two, one} (site counts)",
+   "args": "on?: boolean (toggles without it)"
+  },
   "labelSize": {
    "use": "agent",
    "kind": "view",

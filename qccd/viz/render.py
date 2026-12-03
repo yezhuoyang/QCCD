@@ -1257,6 +1257,10 @@ body[data-noise="1"] .ntime{display:block}
   fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:0.35em;
   stroke-linejoin:round;pointer-events:none}
 #tQLab{display:inline-flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap}
+#gsLegend{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;white-space:nowrap;color:var(--ink)}
+#gsLegend i{display:inline-block;width:14px;height:9px;border-radius:5px;margin-left:4px}
+#gsLegend i.gs2{background:rgba(22,163,74,.45);border:1.5px solid #16a34a}
+#gsLegend i.gs1{background:rgba(37,99,235,.40);border:1.5px solid #2563eb}
 .tsz{display:inline-flex;align-items:center;gap:1px;white-space:nowrap}
 .tsz .tgl{padding:2px 6px;min-width:0} #tTxtFit{font-variant-numeric:tabular-nums;min-width:42px}
 /* THE NOISE MODE'S LABELS over the ions (js/noise.js): each ion's n-bar, and the noise channels
@@ -2136,6 +2140,12 @@ textarea.src.out{min-height:120px;opacity:.85}
              embeds hide); the choice is remembered (`qccd.studio.hwlabels`). -->
         <button class="tgl on" id="tLabels" aria-pressed="true" data-hint="hwlabels"
                 title="the names a hardware program uses, beside every site, junction and ion">Labels</button>
+        <!-- THE GATE SITES (`setGateSites`): which sites can run a gate, in two colours -- a
+             two-qubit gate (and a single-qubit one), or a single-qubit gate only -- read from the
+             zone types' `gate` and `gate2`.  Off by default, remembered (`qccd.studio.gatesites`). -->
+        <button class="tgl" id="tGateSites" aria-pressed="false" data-hint="gatesites"
+                title="colour every site where a gate can run: green, two-qubit and single-qubit gates; blue, single-qubit gates only">Highlight gate sites</button>
+        <span id="gsLegend" style="display:none"><i class="gs2"></i><span id="gsN2"></span><i class="gs1"></i><span id="gsN1"></span></span>
         <!-- QUBIT LABELS: each ion's virtual qubit in the circuit's spelling (q45 -> q[45]),
              off by default, remembered (`qccd.studio.qlabels`) -->
         <label id="tQLab" title="write each ion's virtual qubit above it"><input
@@ -3809,6 +3819,7 @@ function draw(){
   slider.value=String(frame);
   syncCursor();
   paintQLabels();
+  paintGateSites(false);
   if(globalThis.NOISE) NOISE.labels();
   // THE SAME FRAME, to the 3-D stage: where `TRANSIT.place` put every ion, as drawn above.
   // It computes no position of its own (`js/stage3d.js`).
@@ -4049,6 +4060,66 @@ function setLabelSize(m){
   if(dn) dn.onclick = () => setLabelSize('-');
   if(up) up.onclick = () => setLabelSize('+');
   if(fit){ fit.onclick = () => setLabelSize('fit'); fit.textContent = Math.round(100*TXT_MUL) + '%'; }
+}
+
+// ---------- the gate sites: where a gate may run ----------
+// The user, 2026-12-02: one button that shows which sites can run a single-qubit gate and which a
+// two-qubit gate, in two colours.  Read from the zone types the machine declares (`gate`, and
+// `gate2` for a two-ion gate, which defaults to `gate`): on every family but Helios a zone that
+// gates gates both kinds; on a Conveyor only the docks gate; on Helios two of each leg's four
+// operation zones run a two-qubit gate.  Drawn under the sites (gHilite), so the machine's own
+// marks stay on top; repainted when the machine changes (an edit), from `draw`.
+let GATESITES = false;
+try { GATESITES = localStorage.getItem('qccd.studio.gatesites') === '1'; } catch(e) { GATESITES = false; }
+const gGate = el('g', {id:'gateSites'}); gHilite.appendChild(gGate);
+let GATESITES_KEY = null, GATESITES_N = {one:0, two:0};
+// 2: a two-qubit gate here (and a single-qubit one); 1: a single-qubit gate only; 0: no gate
+function gateKind(n){
+  if(!n || n.kind === 'junction') return 0;
+  const z = (A.zone_types || {})[n.zone];
+  if(!z || !z.gate) return 0;
+  return (z.gate2 === undefined || z.gate2 === null || z.gate2) ? 2 : 1;
+}
+function paintGateSites(force){
+  const key = GATESITES ? A.nodes.length + '|' + JSON.stringify(A.zone_types || {}) + '|' + L.g + '|' + L.sx + '|' + L.ox : '';
+  if(!force && key === GATESITES_KEY) return GATESITES_N;
+  GATESITES_KEY = key;
+  while(gGate.firstChild) gGate.removeChild(gGate.firstChild);
+  const lg = document.getElementById('gsLegend');
+  let one = 0, two = 0;
+  if(GATESITES){
+    for(const n of A.nodes){
+      const k = gateKind(n);
+      if(!k) continue;
+      if(k === 2) two++; else one++;
+      const x = px(n), y = py(n), ax = AXIS[n.id] || {ux:1, uy:0};
+      const len = siteLen(n.cap) + 1.6*L.site_t, h = 3.2*L.site_t, c = k === 2 ? '#16a34a' : '#2563eb';
+      gGate.appendChild(el('rect', {x:x-len/2, y:y-h/2, width:len, height:h, rx:h/2, fill:c, 'fill-opacity':0.30,
+        stroke:c, 'stroke-width':1.6*L.sw_node, 'data-gate':String(k), 'data-node':n.id,
+        transform:`rotate(${Math.atan2(ax.uy, ax.ux)*180/Math.PI} ${x} ${y})`}));
+    }
+  }
+  GATESITES_N = {one, two};
+  if(lg){
+    lg.style.display = GATESITES ? '' : 'none';
+    const a = document.getElementById('gsN2'), b = document.getElementById('gsN1');
+    if(a) a.textContent = two + ' two-qubit (and single-qubit)';
+    if(b) b.textContent = one + ' single-qubit only';
+  }
+  return GATESITES_N;
+}
+// the button's one verb: `setGateSites()` flips, `setGateSites(true|false)` sets
+function setGateSites(on){
+  GATESITES = on === undefined ? !GATESITES : !!on;
+  try { localStorage.setItem('qccd.studio.gatesites', GATESITES ? '1' : '0'); } catch(e) { /* no store */ }
+  const b = document.getElementById('tGateSites');
+  if(b){ b.className = 'tgl' + (GATESITES ? ' on' : ''); b.setAttribute('aria-pressed', GATESITES ? 'true' : 'false'); }
+  const n = paintGateSites(true);
+  return {on: GATESITES, two: n.two, one: n.one};
+}
+{
+  const b = document.getElementById('tGateSites');
+  if(b){ b.onclick = () => setGateSites(); if(GATESITES){ b.className = 'tgl on'; b.setAttribute('aria-pressed', 'true'); } }
 }
 placeScaleBar();
 hwlRefresh(true);

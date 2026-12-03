@@ -419,6 +419,8 @@ def export_consumers() -> dict:
         # -- zone types (closed in the schema, but the READERS are not in the schema) ---
         F("zone_types.*.capacity", "integer", 1, "qccd.verify.rules.r1_capacity"),
         F("zone_types.*.gate", "boolean", False, "qccd.verify.rules.r6_capability"),
+        # two-ion gates here too; absent, the zone's `gate` (a zone that gates gates both kinds)
+        F("zone_types.*.gate2", "boolean", None, "qccd.verify.rules.r6_capability"),
         F("zone_types.*.spam", "boolean", False, "qccd.verify.rules.r6_capability"),
         F("zone_types.*.cool", "boolean", False, "qccd.verify.rules.r6_capability"),
         F("zone_types.*.photoionization", "boolean", False, None),

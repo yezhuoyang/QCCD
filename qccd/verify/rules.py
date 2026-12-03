@@ -722,6 +722,21 @@ def r6_capability(v: CycleView) -> list[Violation]:
                         "R6", v.instr.id, f"gate at {site} whose zone type {zt!r} has gate=false"
                     )
                 )
+        # a two-ion gate needs a zone that runs two-ion gates (`gate2`)
+        seen: dict[str, None] = {}
+        for a, b in iter_pairs(v.instr):
+            for ion in (a, b):
+                site = v.pos_before.get(ion)
+                if site is not None and site not in seen:
+                    seen[site] = None
+        for site in seen:
+            if arch.can(site, "gate") and not arch.can(site, "gate2"):
+                zt = arch.device.nodes[site].zone_type
+                out.append(
+                    Violation(
+                        "R6", v.instr.id, f"two-ion gate at {site} whose zone type {zt!r} has gate2=false"
+                    )
+                )
     elif v.instr.type in ("measure", "reset"):
         for ion in v.instr.ions:
             site = v.pos_before.get(ion)

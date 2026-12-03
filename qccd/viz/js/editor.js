@@ -4675,6 +4675,7 @@ var HINTS = {
   'noise:count': { t: 'Channels', d: 'How many Pauli channels the noise model writes into this program, and the faults they add up to: the expected number of errors in one run, the sum of every channel’s probability (a two-ion depolarizing channel counts once, a one-ion channel once per ion).' },
   'noise:follow': { t: 'Follow', d: 'Keep the executing instruction and its channels in view as the program plays.' },
   'noise:why': { t: 'Why this probability', d: 'The channel under the cursor: the Stim line it writes, the noise model’s formula for its probability, every value the formula read here (the parameters, the ion’s n̄, how long it waited), the result, and the paper the number comes from.' },
+  'gatesites': { t: 'Highlight gate sites', d: 'Colour every site where a gate can run, read from the machine’s zone types: green where a two-qubit gate can run (and a single-qubit one), blue where only a single-qubit gate can. Sites left uncoloured run no gate (storage, a loop, a junction). On most machines a site that gates runs both kinds; on a Conveyor only the docks gate; on Helios two of each leg’s four operation zones run a two-qubit gate. Remembered.' },
   'textsize': { t: 'Label size', d: 'The size of every name on the machine: sites, junctions, ions, the q labels and the noisy mode’s n̄ and noise events. By default (100%) a label is the drawing’s own size, so it grows and shrinks as you zoom in and out; A− and A+ make every label smaller or larger from there, and the percentage puts them back. Remembered.' },
   'noise:nbar': { t: 'n̄ over the ions', d: 'While the Noise mode is on, write each ion’s n̄ above it: the motional quanta it has gathered since it was last cooled, as the noise model reads it after the step on screen. The ion’s colour is the same number on the heat scale. Remembered.' },
   'noise:events': { t: 'Noise events over the ions', d: 'While the Noise mode is on, write every noise channel charged at the step on screen above the ion it hits: the Stim error, its probability and the noise model’s name for it, e.g. DEPOLARIZE1(2.07e-5) gate_1q (the three likeliest per ion). These are the ✖ lines of the Program and Source circuit columns. Remembered.' },
@@ -11668,6 +11669,8 @@ var API = {
   noiseLabels: function (o) { return globalThis.NOISE ? globalThis.NOISE.setLabels(o) : null; },
   // the size of every name on the stage (the template's `setLabelSize`)
   labelSize: function (m) { return typeof setLabelSize === 'function' ? setLabelSize(m) : null; },
+  // where a gate may run (the template's `setGateSites`)
+  gateSites: function (on) { return typeof setGateSites === 'function' ? setGateSites(on) : null; },
   refusedLine: refusedLine,
   testDrivePlan: testDrivePlan, testDrive: testDrive, pressTestDrive: pressTestDrive,
   programToTsir: programToTsir, exportPair: exportPair,

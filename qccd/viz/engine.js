@@ -6460,6 +6460,8 @@ function _can(w, site, capability) {
   if (!n || n.zone === null || n.zone === undefined) return false;
   var z = w.zoneTypes[n.zone];
   if (!z) return false;
+  // a two-ion gate: a zone that gates gates both kinds unless it says `gate2: false`
+  if (capability === 'gate2') return !!z.gate && !!(z.gate2 === undefined || z.gate2 === null ? z.gate : z.gate2);
   return !!z[capability];
 }
 
@@ -6488,6 +6490,19 @@ function _r6(w) {
         var n = w.dev.nodes[gs[i]];
         out.push(_v('R6', w.id, 'gate at ' + gs[i] + ' whose zone type ' +
                     pyRepr(n && n.zone !== undefined ? n.zone : null) + ' has gate=false'));
+      }
+    }
+    // a two-ion gate needs a zone that runs two-ion gates (`gate2`)
+    var pr = w.f.pairs || [], seen = [], j, s2;
+    for (i = 0; i < pr.length; i++) for (j = 0; j < 2; j++) {
+      s2 = w.posBefore[pr[i][j]];
+      if (s2 !== undefined && seen.indexOf(s2) < 0) seen.push(s2);
+    }
+    for (i = 0; i < seen.length; i++) {
+      if (_can(w, seen[i], 'gate') && !_can(w, seen[i], 'gate2')) {
+        var n2 = w.dev.nodes[seen[i]];
+        out.push(_v('R6', w.id, 'two-ion gate at ' + seen[i] + ' whose zone type ' +
+                    pyRepr(n2 && n2.zone !== undefined ? n2.zone : null) + ' has gate2=false'));
       }
     }
   } else if (w.type === 'measure' || w.type === 'reset') {
