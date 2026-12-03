@@ -471,7 +471,7 @@ class OfficialService(CampaignsMixin):
                 "title": rel.title, "track": rel.manifest.get("track"),
                 "rank_by": key, "better": better, "metrics": metrics, "rows": rows,
                 "rules": view, "board_rules": rel.manifest.get("rules") or "standard",
-                "gate_sets": list(rel.gate_sets),
+                "gate_sets": [] if self.is_suite(task) else list(rel.gate_sets),
                 "counts": {"board": sum(1 for r in every if r["conformance"]["board"]), "all": len(every)}}
 
     def _ranked_rows(self, task: str) -> tuple[list, dict]:

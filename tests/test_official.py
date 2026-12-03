@@ -77,6 +77,15 @@ def test_tasks_come_from_the_servers_own_releases(svc):
     assert e.value.code == "unknown_task"
 
 
+def test_a_compiler_boards_leaderboard_names_no_gate_set(svc):
+    """A compiler suite takes a compiler, not a program in a gate set: its leaderboard answers
+    with an empty list where a design board names the gate sets it takes (/board/ asks for both)."""
+    assert svc.is_suite("suite@1")
+    board = svc.leaderboard("suite@1")
+    assert board["track"] == "compiler" and board["gate_sets"] == []
+    assert svc.leaderboard("ghz4@1")["gate_sets"]
+
+
 @needs_toolchain
 def test_upload_is_idempotent_and_graded_independently(svc, local, tmp_path):
     token = svc.create_uploader("alice")
