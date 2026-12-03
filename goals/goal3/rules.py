@@ -46,7 +46,7 @@ def compiled(code: str) -> list[dict]:
     return [r for r in seen.values() if r.get("T_ms") is not None]
 
 
-def judge(code: str, row: dict, roots: list[Path]) -> dict:
+def judge(code: str, row: dict, roots: list[Path], tolerance: float = 1e-6) -> dict:
     """The point's program, from the first folder that replays to the row's time, judged by its
     family's set."""
     from qccd.arch import load
@@ -66,7 +66,9 @@ def judge(code: str, row: dict, roots: list[Path]) -> dict:
                                   corrected_model(sweep.TABLE), circuit=circuit_of_certificate(cert),
                                   rule_config=legacy_config(rs) or None, check_metrics=False)
         t_ms = max(exe.instant_time) / 1000.0
-        if abs(t_ms - row["T_ms"]) > 1e-6 * max(1.0, row["T_ms"]):
+        # `tolerance`: an archive program replayed under today's prices (a regrade) may end a little
+        # off its row's time; the folder is still that compile when no other comes closer
+        if abs(t_ms - row["T_ms"]) > tolerance * max(1.0, row["T_ms"]):
             ends.append(f"{w}: {t_ms} ms")
             continue
         rep = check(rs, exe)
@@ -82,6 +84,9 @@ def main() -> None:
     ap.add_argument("--work", type=Path, nargs="+", required=True)
     ap.add_argument("--code", nargs="+", default=sorted(p.stem for p in (HERE / "results").glob("*.jsonl")))
     ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--tolerance", type=float, default=1e-6,
+                    help="how far (relative) a folder's replay may end from the row's time: raise it to regrade "
+                         "archive programs under today's prices")
     a = ap.parse_args()
     doc = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
     if "sets" not in doc:            # the earlier layout (one shared set) is replaced whole
@@ -94,7 +99,7 @@ def main() -> None:
     with ProcessPoolExecutor(a.workers) as pool:
         for code in a.code:
             rows = compiled(code)
-            futs = [(row, pool.submit(judge, code, row, a.work)) for row in rows]
+            futs = [(row, pool.submit(judge, code, row, a.work, a.tolerance)) for row in rows]
             fams: dict = {}
             for row, f in futs:
                 v = f.result()

@@ -153,6 +153,8 @@ def data() -> dict | None:
         codes.append({"task": task, "id": b.id, "code": code, "title": name, "short": short, "about": about,
                       # every point's size, for a campaign's cases (which name their point, not its parameters)
                       "sizes": {n: _size(r) for (_, n), r in rows.items()},
+                      # every compiled point's own page (pages.py), so a campaign's case opens its animation
+                      "pages": {n: "p/" + m["page"] for n, m in sorted(mine.items()) if m.get("page")},
                       "ions": (b.manifest.get("qec") or {}).get("n_ions"), "rounds": spec.get("rounds"),
                       # the decoder of every rate of this code, with its parameters (the release's budget)
                       "decoder": decoder_label(None, (b.manifest.get("qec") or {}).get("ler")),
@@ -355,7 +357,9 @@ SCRIPT = r"""
       var v = variantOf(k); if (!v) return;                        // a case nobody ran in this variant
       var s = v.st, sz = (c.sizes || {})[k.point], g = gsOf(k, v.gate_set) || gsOf(k, 'ms');
       out.push({f: k.family || 'Other', n: k.point || k.id, s: sz != null ? sz : (k.ions || 0), t: k.T_round_ms,
-                l: s.pr, lo: s.lo, hi: s.hi, e: s.shots ? s.errors : null, sh: s.shots, u: 'tasks/#' + k.id,
+                // a click opens the point's animation (the user, 2026-12-02); the case's task is its Submit link
+                l: s.pr, lo: s.lo, hi: s.hi, e: s.shots ? s.errors : null, sh: s.shots,
+                u: (c.pages || {})[k.point] || 'tasks/#' + k.id, tk: 'tasks/#' + k.id,
                 z: v.zip ? C.served(API, v.zip) : g.kit.url,
                 zn: '', ref: true, cs: s, gs: v.gate_set, dec: C.decLabel(v.decoder, false), custom: !C.shipped(v.decoder.name),
                 decset: v.decoder.config && Object.keys(v.decoder.config).length ? C.canon(v.decoder.config) : '',
@@ -598,7 +602,11 @@ SCRIPT = r"""
   }
   function named(p){ var td = H('td'), to = href(p);
     if (!to) { td.textContent = p.n; return td; }
-    var a = H('a', null, p.n); a.href = to; a.target = '_blank'; a.rel = 'noopener'; td.appendChild(a); return td; }
+    var a = H('a', null, p.n); a.href = to; a.target = '_blank'; a.rel = 'noopener'; td.appendChild(a);
+    // a campaign's case: its animation above, and beside it the way to submit a result for it
+    if (p.tk && p.tk !== to) { var sb = H('a', 'g3-submit', 'Submit'); sb.href = p.tk;
+      sb.title = 'run this case and submit your result (the task page)'; td.appendChild(document.createTextNode(' · ')); td.appendChild(sb); }
+    return td; }
   // the sizes that failed, each with its reason; one whose program broke a rule opens its page
   function failures(host, c){
     var fs = c.failed || [];
