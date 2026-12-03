@@ -264,12 +264,12 @@ def test_architecture_rule_profiles_are_complete_scoped_and_unique():
 
     profiles = json.loads((REPO / "qccd/workspace/web/rules-profiles.json").read_text())
     assert [p["id"] for p in profiles] == ["c2lr", "wise", "cyclone", "conveyor", "helios"]
-    assert [p["ruleset"] for p in profiles] == ["c2lr", "wise", "cyclone-deck", "conveyor", "helios"]
+    assert [p["ruleset"] for p in profiles] == ["c2lr", "wise", "cyclone-deck", "conveyor", "helios-deck"]
     assert set(profiles[0]["rule_ids"]) == {f"C{i}" for i in range(1, 11)}
     assert set(profiles[1]["rule_ids"]) == {"W1", "W2", "W4", "W5", "W10", "W11", "W12"}
     assert set(profiles[2]["rule_ids"]) == {"Y1", "Y2", "Y3", "Y4", "Y5", "Y6", "Y7"}
     assert {"R4d", "R11", "R22"} <= set(profiles[3]["rule_ids"])
-    assert {"HL1", "HL2", "HL3", "HL4"} <= set(profiles[4]["rule_ids"])
+    assert {"HL1", "HL2", "HL3", "HL4", "HS6", "HS7"} <= set(profiles[4]["rule_ids"])
     catalogue_ids = {r.id for r in catalogue().rules}
     assert all(set(p["rule_ids"]) <= catalogue_ids & set(load(p["ruleset"]).ids)
                for p in profiles)

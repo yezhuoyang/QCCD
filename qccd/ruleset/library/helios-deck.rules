@@ -2,11 +2,28 @@
 # published floorplan, HL1-HL4) and R34, the team's feedback F2 (Ke, 2026-11-07), which Goal 3 applies
 # to every architecture: a laser step addresses one chain position, so the two ions of an operation
 # zone are pulsed one position at a time.  `helios` itself is left as it is (the Rules page's demo).
+#
+# HS1-HS13 are the team's slides "Helios Rules and Layout" (Ke Sun, 2026-12-02), each its H rule of the
+# same number: logic only in the eight operation zones (H1), a pair a zone and sixteen a batch (H2),
+# cooling anywhere (H3), two-qubit gates only in zones 2 and 4 of each leg (H6), on a pair cooled after
+# it last moved (H7), pulses, resets and readouts in any of the eight (H10, H12, H13) and a virtual Z
+# (H11).  The slides' other rules describe how Helios schedules a layer, and the baseline router
+# schedules differently, so they are not judged:
+#   H4  a batch's single-ion operations before its pairs merge: the router plays each zone's operations
+#       in the circuit's order (R25), a CX's pulses around its entangler included;
+#   H5  sorting the next batch into the cache while the logic region cools: the router loads one ion at
+#       a time through the cache, with nothing overlapping a cooling;
+#   H8, H9 gate four pairs, shift every pair one zone, re-cool, gate four more: the router loads a gate's
+#       pair straight into a two-qubit zone, so the four two-qubit zones gate together (H9's first
+#       half) and the next pairs come in the next batch, with no shift;
+#   H14-H18 leg storage as a stack filled by finished batches and emptied at a layer's end: the router
+#       returns every ion to the ring after its batch, and leaves leg storage empty.
 
 ruleset "helios-deck";
 title "Quantinuum Helios, as Goal 3 judges it";
-about "The general programme and transport rules, the published Helios floorplan (one storage ring, one X junction, eight two-ion operation zones, logic only there, a ring that turns under broadcast control), and a laser step reaches one chain position: where a zone holds two ions, a pulse reaches the ones at the same position in every zone it plays in.";
+about "The general programme and transport rules, the published Helios floorplan (one storage ring, one X junction, eight two-ion operation zones, logic only there, a ring that turns under broadcast control), and the team's Helios rules: a pair a zone and sixteen ions a batch, two-qubit gates only in zones 2 and 4 of each leg on a pair cooled after it moved, pulses, preparation and readout in any of the eight, a virtual Z. A laser step reaches one chain position: where a zone holds two ions, a pulse reaches the ones at the same position in every zone it plays in.";
 
 include "helios";
 
 use R34;
+use HS1, HS2, HS3, HS6, HS7, HS10, HS11, HS12, HS13;

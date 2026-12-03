@@ -49,7 +49,7 @@ before the deck, back at the team's request (2026-11-23).  The team's comments o
 | C2LR | Cx x Cy cells, an X-junction and two legs each, one crystal per leg, moved by swap-or-stay steps (Yb-Ba, the demonstrated diagonals) | Cx, Cy | `c2lr-deck` | the baseline C2LR router |
 | WISE | Cx x Cy cells, a junction zone and h gate zones each, sorted by parallel switched swaps (a pair exchanges in one step), one kind of operation across the chip in a step | h, Cx, Cy | `wise` | the baseline WISE router |
 | Cyclone | one ring of x traps of up to n ions, L-shaped junctions at its corners; data still, ancillas rotating in lockstep, each swapping its way to its trap's edge to leave; every trap holds the same number of ions (Y5), spare ions filling a trap that would be short; at least as many traps as ancillas (Y6) | x >= ancillas, n <= 30 | `cyclone-deck` | the baseline Cyclone router |
-| Helios | Quantinuum Helios's published floorplan (arXiv:2511.05465): an 82-site storage ring that turns, one X junction, two caches and eight two-ion operation zones on two legs | fixed (one point; codes over its qubits get none) | `helios-deck` | the baseline Helios batch router |
+| Helios | Quantinuum Helios's published floorplan (arXiv:2511.05465), to scale since 2026-12-02 (Ke Sun's slides "Helios Rules and Layout", H19-H20): an 82-site storage ring 2.8 mm across that turns, one X junction, and on each of two legs a cache of 8 sites, four two-ion operation zones at 750 um (the 2nd and 4th run two-qubit gates, H6) and 49 sites of leg storage, 15.3 mm in all | fixed (one point; codes over its qubits get none) | `helios-deck` | the baseline Helios batch router |
 | Conveyor | data traps that stand still beside one or two conveyor loops that carry the ancillas; a loop turns as one (R39) and turns its corners on bends, never on a trapping site (R40), and the ancillas hop into the traps they face to gate: gates run only in those traps (R41) | data traps (one data qubit each, or two), loops | `conveyor-deck` | the baseline conveyor router |
 
 Every family heats and cools by the same rule (R7) and time (3 ms), and in every family a laser step
@@ -105,7 +105,10 @@ page draws both panels against the speed.  Which speed the main figure should ta
 
 The point pages draw each machine at its real size with its real DC electrodes (`sizes.drawn`): 9 pairs on a C2LR
 or Grid site at 37.5 um, 3 on a WISE gate zone, 5 / 7 / 9 on a Cyclone trap, 3 on a Conveyor site, and 5 x 5 on a
-WISE, Cyclone or Conveyor junction.  Helios publishes no electrode layout and keeps its functional drawing.
+WISE, Cyclone or Conveyor junction.  Helios publishes no electrode layout; since 2026-12-02 it is drawn to scale at
+50 um a unit from the slides' lengths (`qccd.arch.helios`), so its rails are priced as drawn: 106 um round the ring,
+835 um from the junction to the first cache site, 237.5 um between cache sites, 750 um between operation zones,
+1139 um across the gap to leg storage and 128.6 um between storage sites.
 
 ```
 python goals/goal3/speed.py --code surface5            # after the sweep: each family's best point, 1 to 35 m/s

@@ -63,7 +63,8 @@ def test_every_profile_rule_is_in_the_rule_set_the_website_names():
         "wise": ("wise", {"W1", "W2", "W4", "W5", "W10", "W11", "W12"}),
         "cyclone": ("cyclone-deck", {"Y1", "Y2", "Y3", "Y4", "Y5", "Y6", "Y7"}),
         "conveyor": ("conveyor", {"R3", "R4", "R4d", "R5", "R11", "R14", "R22", "R23"}),
-        "helios": ("helios", {"HL1", "HL2", "HL3", "HL4", "R6", "R11", "R22"}),
+        "helios": ("helios-deck", {"HL1", "HL2", "HL3", "HL4", "HS1", "HS2", "HS3", "HS6", "HS7", "HS10", "HS11",
+                                   "HS12", "HS13", "R6", "R11", "R22"}),
     }
     for profile in PROFILES:
         ruleset, focus = expected[profile["id"]]

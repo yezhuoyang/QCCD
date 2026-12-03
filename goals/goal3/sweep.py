@@ -170,8 +170,9 @@ def census(point: dict, exp) -> dict:
     if point["generator"] == "wise":
         return wise.census(p["h"], p["cx"], p["cy"])
     if point["generator"] == "helios":
-        return {"ring_sites": 82, "x_junctions": 1, "caches": 2, "operation_zones": 8, "qubits": 98,
-                "batch_qubits": 16}
+        return {"ring_sites": 82, "x_junctions": 1, "caches": 2, "cache_sites": 16, "operation_zones": 8,
+                "two_qubit_zones": 4, "leg_storage_sites": 98, "qubits": 98, "batch_qubits": 16,
+                "length_mm": 15.3}
     if point["generator"] == "ring":
         w, v = p["width"] - 2, p["verticals"]
         return {"loop_slots": 2 * w, "docks": v, "corners": p.get("corners", "site")}

@@ -297,6 +297,74 @@ assert HL4 "The storage ring rotates under broadcast control"
   when helios_device():
   helios_ring_control();
 
+# Helios as the team's slides write it (Ke Sun, "Helios Rules and Layout", 2026-12-02): each HS rule
+# is the slide's H rule of the same number.  helios_logic_zones are Helios's eight operation zones.
+
+param helios_logic_zones = {"operation_1q", "operation_2q"};
+
+assert HS1 "Logic runs only in the operation zones"
+  about "Preparation and reset, single- and two-qubit gates and measurement run only in Helios's eight operation zones. The storage ring, the cache and leg storage allow only transport and cooling. Cooling itself may run anywhere (HS3), and a virtual Z reaches no ion (HS11). (H1)"
+  source "Ke Sun, Helios Rules and Layout (2026-12-02); arXiv:2511.05465"
+  when helios_device():
+  forall o:operations where kind(o) in {"gate1", "gate2", "measure", "reset"} and laser(o).
+    zone(site(o)) in helios_logic_zones;
+
+assert HS2 "An operation zone holds one pair, and a batch at most sixteen ions"
+  about "Each operation zone holds one ion or one pair of ions, and every other trapping site -- ring, cache and leg storage -- one ion, so a batch in the eight zones holds at most sixteen. Each BY or YB crystal counts as one ion. The machine declares these capacities (R1 then holds every site to its own), and at no instant do more than sixteen ions stand in the operation zones. (H2, H19)"
+  source "Ke Sun, Helios Rules and Layout (2026-12-02); arXiv:2511.05465"
+  when helios_device():
+  (forall s:sites where zone(s) in helios_logic_zones. capacity(s) = 2)
+  and (forall s:sites where zone(s) not in helios_logic_zones. capacity(s) = 1)
+  and (forall t:instants. helios_logic_ions(t) <= 16);
+
+assert HS3 "Any ion can be cooled in any region"
+  about "Every trapping site -- ring, cache, operation zone and leg storage -- can cool the ion it holds, and cooling leaves the qubit's state alone. (H3)"
+  source "Ke Sun, Helios Rules and Layout (2026-12-02); arXiv:2511.05465"
+  when helios_device():
+  forall s:sites. can(s, "cool");
+
+assert HS6 "Two-qubit gates run only in the four two-qubit zones"
+  about "Only zones 2 and 4 of each leg, counted from the junction, run a two-qubit gate; zones 1 and 3 run single-qubit gates, preparation and measurement only. The machine says so (gate2 on its zone types), and every two-qubit gate of the programme stands in one of the four. R6 refuses such a gate too, through gate2; this rule names it. (H6)"
+  source "Ke Sun, Helios Rules and Layout (2026-12-02); arXiv:2511.05465"
+  when helios_device():
+  helios_two_qubit_zones()
+  and (forall g:two_qubit_gates. can(site(g), "gate2"));
+
+assert HS7 "A two-qubit gate acts on a cooled pair alone in its zone"
+  about "A two-qubit gate acts on a pair of ions standing alone in one zone, both ground-state cooled after they last moved: bringing the pair together heats it, so a cooling comes between the pair's arrival and its gate. Helios's native gate is RZZ(theta); Goal 3 compiles every circuit to both the RZZ and the Molmer-Sorensen set, so the gate's kind is not judged here. (H7)"
+  source "Ke Sun, Helios Rules and Layout (2026-12-02); arXiv:2511.05465"
+  when helios_device():
+  forall g:two_qubit_gates, i:ions(g).
+    position(i, start(g)) = site(g) and occupancy(site(g), start(g)) = 2
+    and cooled_since_moved(i, start(g));
+
+assert HS10 "Single-qubit gates run in all eight zones"
+  about "Every operation zone is equipped for the single-qubit pulse U1Q(theta, phi), and every pulse of the programme runs in one of them. (H10)"
+  source "Ke Sun, Helios Rules and Layout (2026-12-02); arXiv:2511.05465"
+  when helios_device():
+  (forall s:sites where zone(s) in helios_logic_zones. can(s, "gate"))
+  and (forall g:single_qubit_gates where laser(g). zone(site(g)) in helios_logic_zones);
+
+assert HS11 "A Z rotation is virtual"
+  about "RZ(theta) is done in software, as a change of the qubit's frame: no laser reaches the ion and it takes no time. (H11)"
+  source "Ke Sun, Helios Rules and Layout (2026-12-02); arXiv:2511.05465"
+  when helios_device():
+  forall g:single_qubit_gates where not laser(g). duration(g) = 0;
+
+assert HS12 "Preparation and reset run in all eight zones"
+  about "Every operation zone can prepare and reset a qubit, mid-circuit too, and every reset of the programme runs in one of them. (H12)"
+  source "Ke Sun, Helios Rules and Layout (2026-12-02); arXiv:2511.05465"
+  when helios_device():
+  (forall s:sites where zone(s) in helios_logic_zones. can(s, "spam"))
+  and (forall o:resets. zone(site(o)) in helios_logic_zones);
+
+assert HS13 "Measurement runs in all eight zones"
+  about "Every operation zone can measure a qubit, and every measurement of the programme runs in one of them. (The measured ion is first displaced from the RF null; that is inside the measurement and not judged here.) (H13)"
+  source "Ke Sun, Helios Rules and Layout (2026-12-02); arXiv:2511.05465"
+  when helios_device():
+  (forall s:sites where zone(s) in helios_logic_zones. can(s, "spam"))
+  and (forall o:measurements. zone(site(o)) in helios_logic_zones);
+
 # ---------------------------------------------------------------- gates and their places
 
 assert R6 "Each operation runs only where the site is equipped for it"

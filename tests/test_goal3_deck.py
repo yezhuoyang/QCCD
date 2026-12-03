@@ -1196,3 +1196,149 @@ def test_w11_holds_each_layer_to_the_shim_charge_its_physics_sets():
     # a machine pricing the table's times but claiming no charge of its own is still held to the shim
     bare = {k: v for k, v in at6.items() if k != "wise_layer"}
     assert not rule(bare)
+
+
+# ------------------------------------------------------------------ Helios, as Ke's slides draw it
+
+
+def _helios_doc():
+    from qccd.arch import helios
+    return helios.device_doc("helios98")
+
+
+def test_helios_is_drawn_to_scale_and_priced_by_its_real_lengths():
+    """Ke Sun's slides "Helios Rules and Layout" (2026-12-02), H19 and H20: a 2.8 mm ring of 82 sites and
+    the junction; on each leg 0.6 mm of approach, a 1.9 mm cache of 8 sites, 4 zones at 750 um, a 0.7 mm gap
+    and 6.3 mm of storage of 49 sites; the legs 0.85 mm apart, 15.3 mm in all.  Goal 3 prices every rail by
+    that length at 4 m/s (`paper.machine`)."""
+    from qccd.arch import helios, paper, sizes
+    doc = _helios_doc()
+    nodes = {n["id"]: n for n in doc["geometry"]["nodes"]}
+    um = lambda nid: tuple(c * helios.UNIT_UM for c in nodes[nid]["pos"])        # noqa: E731
+    zone = lambda z: [n for n in nodes.values() if n.get("zone_type") == z]       # noqa: E731
+    assert (len(zone("ring_storage")), len(zone("cache")), len(zone("operation_1q")) + len(zone("operation_2q")),
+            len(zone("leg_storage"))) == (82, 16, 8, 98)
+    caps = {z: v["capacity"] for z, v in doc["zone_types"].items()}
+    assert caps == {"ring_storage": 1, "cache": 1, "operation_1q": 2, "operation_2q": 2, "leg_storage": 1}
+    assert sum(caps[n["zone_type"]] for n in nodes.values() if n.get("zone_type")) == 212      # H19's ~212
+    # the ring: every site 1.4 mm from its centre, the junction on it
+    for nid in ["X0"] + [f"R{i}" for i in range(82)]:
+        assert math.hypot(*um(nid)) == pytest.approx(1400.0, abs=1e-3)
+    x0 = um("X0")[0]
+    for leg, y in (("U", 425.0), ("L", -425.0)):
+        assert {round(um(n)[1], 6) for n in nodes if n[0] == leg and n[1] in "COL"} == {y}
+        # region by region, from the junction: each site at the middle of its share of the region
+        assert um(f"{leg}C0")[0] - x0 == pytest.approx(600 + 1900 / 16)
+        assert um(f"{leg}C7")[0] - x0 == pytest.approx(600 + 1900 - 1900 / 16)
+        assert [um(f"{leg}O{i}")[0] - x0 for i in range(4)] == pytest.approx([2500 + 375 + 750 * i for i in range(4)])
+        assert um(f"{leg}L0")[0] - x0 == pytest.approx(2500 + 3000 + 700 + 6300 / 98)
+        assert um(f"{leg}L48")[0] - x0 == pytest.approx(12500 - 6300 / 98)
+    assert um("UL48")[0] + 6300 / 98 - (-1400.0) == pytest.approx(15300.0)        # 15.3 mm, ring to storage's end
+    # every rail's real length, as Goal 3 writes it into the machine and prices it
+    priced = paper.machine(doc, "Helios")
+    lengths = {sg["id"]: sg["length"] for sg in priced["geometry"]["segments"]}
+    assert lengths == pytest.approx(sizes.segment_um(doc, "Helios"))
+    by_ends = {tuple(sg["ends"]): lengths[sg["id"]] for sg in priced["geometry"]["segments"]}
+    assert by_ends[("X0", "UC0")] == pytest.approx(math.hypot(600 + 1900 / 16, 425))
+    assert by_ends[("UC0", "UC1")] == pytest.approx(237.5)
+    assert by_ends[("UC7", "UO0")] == pytest.approx(1900 / 16 + 375)
+    assert by_ends[("UO0", "UO1")] == by_ends[("UO2", "UO3")] == pytest.approx(750.0)
+    assert by_ends[("UO3", "UL0")] == pytest.approx(375 + 700 + 6300 / 98)
+    assert by_ends[("UL0", "UL1")] == pytest.approx(6300 / 49)
+    assert by_ends[("X0", "R0")] == pytest.approx(2 * 1400 * math.sin(math.pi / 83))
+    arch = Architecture.from_json(priced)
+    model = corrected_model(TABLE)
+    for sid in ("EU0", "EU9", "EU12", "ER5"):
+        seg = arch.device.segments[sid]
+        assert model.move(arch, seg, *seg.ends).us == pytest.approx(lengths[sid] / 4.0)       # 4 m/s
+
+
+def test_helios_runs_two_qubit_gates_in_zones_2_and_4_of_each_leg():
+    """H6: of each leg's four operation zones, counted from the junction, the 2nd and 4th run a two-qubit
+    gate (`operation_2q`); the 1st and 3rd only single-qubit gates, preparation and measurement."""
+    doc = _helios_doc()
+    arch = Architecture.from_json(doc)
+    zt = doc["zone_types"]
+    assert zt["operation_1q"] == {"capacity": 2, "gate": True, "gate2": False, "spam": True, "cool": True}
+    assert zt["operation_2q"] == {"capacity": 2, "gate": True, "gate2": True, "spam": True, "cool": True}
+    assert sorted(n for n in arch.device.nodes if arch.can(n, "gate2")) == ["LO1", "LO3", "UO1", "UO3"]
+    assert sorted(n for n in arch.device.nodes if arch.can(n, "gate")) == sorted(
+        f"{leg}O{i}" for leg in "UL" for i in range(4))
+    rs = load_rules("helios-deck")
+    assert {"HS1", "HS2", "HS3", "HS6", "HS7", "HS10", "HS11", "HS12", "HS13"} <= set(rs.ids)
+    for rid in ("HS1", "HS2", "HS6", "HS7"):
+        rule = next(r for r in rs.rules if r.id == rid)
+        assert rule.source.startswith("Ke Sun, Helios Rules and Layout (2026-12-02); arXiv:2511.05465"), rid
+
+
+def _helios_pair(zone: str, *, cool: bool = True) -> TSIR:
+    """Two ions in one operation zone and one entangler on them, cooled first unless not."""
+    prog = TSIR(name=f"a pair in {zone}", arch_spec="arch/helios98.arch.json")
+    prog.add(Instruction(type="init", id=prog.next_id(), placement={"q0": zone, "q1": zone},
+                         quanta={"q0": 0.0, "q1": 0.0}))
+    if cool:
+        prog.add(Instruction(type="cool", id=prog.next_id(), broadcast=True))
+    prog.add(Instruction(type="gate", id=prog.next_id(), gate="MS", mode="intra", pairs=(("q0", "q1"),)))
+    return prog
+
+
+def _failed(rs_name, prog, arch):
+    from qccd.verify import verify
+    rs = load_rules(rs_name)
+    exe = programme_execution(prog, arch, corrected_model(TABLE), rule_config=legacy_config(rs) or None,
+                              check_metrics=False)
+    new = {x.id for x in check(rs, exe).results if x.verdict == FAILS}
+    old = set(verify(prog, arch, corrected_model(TABLE), check_metrics=False).rules.failed())
+    return new, old
+
+
+def test_a_two_qubit_gate_in_a_one_qubit_zone_is_refused():
+    """A pair gated in zone 1 or 3 fails R6 (through gate2) in both verifiers and HS6 by name; the same
+    pair in zone 2 or 4 holds both.  HS7 asks the pair to be cooled after it last moved."""
+    arch = Architecture.from_json(_helios_doc())
+    for zone in ("UO0", "UO2", "LO0", "LO2"):
+        new, old = _failed("helios-deck", _helios_pair(zone), arch)
+        assert "HS6" in new and "R6" in old, (zone, new, old)
+        assert not new - {"R6", "HS6"}, (zone, new)
+    for zone in ("UO1", "UO3", "LO1", "LO3"):
+        new, old = _failed("helios-deck", _helios_pair(zone), arch)
+        assert not {"R6", "HS6", "HS7"} & new and "R6" not in old, (zone, new, old)
+
+
+@pytest.fixture(scope="module")
+def helios_prog(tmp_path_factory):
+    """Surface d=3 on Helios as the final run compiles it: priced by the paper's table at 4 m/s."""
+    import boards
+    import sweep
+    exp = boards.experiment("surface3")
+    point = {"family": "Helios", "name": "helios98", "generator": "helios", "params": {}, "speed_m_s": 4.0}
+    work = tmp_path_factory.mktemp("h")
+    arch_p = work / "device.arch.json"
+    arch_p.write_text(json.dumps(sweep.device_doc(point, exp)), encoding="utf-8")
+    cooled, cert_p = sweep.compile_point(point, exp, arch_p, work)
+    arch = Architecture.from_json(json.loads(arch_p.read_text(encoding="utf-8")))
+    return exp, arch, TSIR.load(str(cooled)), json.loads(cert_p.read_text(encoding="utf-8")), work
+
+
+def test_the_helios_router_holds_helios_deck(helios_prog):
+    """The baseline batch router's programme holds every rule of helios-deck, HS1-HS13 included: every
+    two-qubit gate in one of the four two-qubit zones, at most four pairs a step, each pair cooled after
+    it last moved.  Without its coolings, HS7 (and R7) fail."""
+    import families
+    _exp, arch, prog, cert, _work = helios_prog
+    assert families.RULES["Helios"] == "helios-deck"
+    assert _judge("helios-deck", prog, arch, cert) == {}
+    pos: dict[str, str] = {}
+    two_qubit_steps = 0
+    for ins in prog.instructions:
+        pos.update(ins.placement or {})
+        if ins.type == "gate" and ins.pairs:
+            two_qubit_steps += 1
+            sites = {pos[a] for a, b in ins.pairs} | {pos[b] for a, b in ins.pairs}
+            assert sites <= {"UO1", "UO3", "LO1", "LO3"} and len(ins.pairs) <= 4, (ins.id, sites)
+        pos.update({p.ion: p.dst for p in ins.participants})
+    assert two_qubit_steps
+    uncooled = _forged(prog, lambda p: p.instructions.__setitem__(
+        slice(None), [i for i in p.instructions if i.type != "cool"]))
+    got = _judge("helios-deck", uncooled, arch, cert)
+    assert "HS7" in got and "R7" in got, got
