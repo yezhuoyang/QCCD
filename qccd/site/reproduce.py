@@ -13,6 +13,7 @@ import re
 from pathlib import Path
 
 from ..repro import catalog
+from . import learn
 
 ROOT = Path(__file__).resolve().parents[2] / "Reproduce"
 
@@ -1091,6 +1092,10 @@ def page(PAGE: str, STYLE: str) -> str:
         '<p class="rp-more"><a href="method/">How a paper is checked, and which rules each '
         'paper\'s model has</a> · <a href="method/#considered">Papers we read and did not '
         "reproduce</a> · <a href=\"../rules/#sets\">every paper's rule set</a></p>",
+        learn.swap_box(1, "Each paper is replayed under its own rules, and how a chain is reordered is one place the "
+                       "papers differ: QCCDSim, for one, reorders it with a gate swap (three two-ion gates that "
+                       "exchange two qubits' states). This website's language has no gate swap. A swap here is "
+                       "always physical, and every programme outside a paper's own replay is held to R42 and R34."),
         "<script>document.querySelectorAll('tr.rp-row').forEach(function(r){"
         "r.addEventListener('click',function(e){if(e.target.closest('a'))return;"
         "location.href=r.getAttribute('data-href');});});</script>",
@@ -1129,6 +1134,9 @@ def _method_page(PAGE: str, STYLE: str) -> str:
         "places (one waveform per cycle, gates and transport never in the same cycle), and under "
         "it most of these schedules would not be legal at all; that is a different question, "
         "and it is not the one asked here.</p>",
+        learn.swap_box(2, "A paper's own rules say how it reorders a chain, and its replay is judged by them. Where a "
+                       "paper's circuits are compiled by this website's own compiler (H2's), a reorder is the "
+                       "physical swap, as everywhere else on this site."),
         "<p>The same goes for the Studio pages. Each replayed run opens in the Studio as a "
         "programme in our language, and the Studio plays it one instruction at a time (the "
         "operations of one kind that start together), so the runtime it shows is its "

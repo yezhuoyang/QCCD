@@ -37,6 +37,10 @@ family is data here, a generator and a rule for which sizes to try for a code; i
              Ke, 2026-11-20).  Those rows are in results/loop_by_general_router/.  Since 2026-12-02 a
              loop turns its corners on bends, not on slots (R40), and its slots have no gate laser:
              gates run only in the data traps (R41; Ke Sun's two rules from the Debug page).
+             Since 2026-12-03 a gate runs only in a full dock (R43, Ke Sun, Debug page): a data trap holds
+             its data and exactly one visitor, so it is sized for one visitor however many loops pass it
+             (it was sized for one a loop, and so was never full when a gate ran), and spare ions fill the
+             traps a code's data do not fill, as Cyclone's do (Y5).
 
 * Grid    -- the default QCCD machine: a lattice of X-junctions with a trap on every rail between
              them, every ion shuttled by itself through the junctions, as in QCCDSim
@@ -154,7 +158,8 @@ def points_for(family: str, meta: dict) -> list[dict]:
                 if any(p["name"] == name for p in pts):
                     continue
                 pts.append({"family": family, "name": name, "generator": "conveyor",
-                            "params": {"traps": traps, "loops": loops, "capacity": math.ceil(data / traps) + loops},
+                            # its data and one visitor (R43: a gate runs only in a full dock); spares fill a short trap
+                            "params": {"traps": traps, "loops": loops, "capacity": math.ceil(data / traps) + 1},
                             "about": f"Conveyor: {traps} data traps of {math.ceil(data / traps)} data qubit(s) beside "
                                      f"{loops} conveyor loop{'s' if loops > 1 else ''} of {traps} slots that "
                                      f"carr{'y' if loops > 1 else 'ies'} the ancillas"})

@@ -111,11 +111,12 @@ def test_the_families_are_the_deck_s_three_and_their_sizes_the_deck_s():
         meta = json.loads((GOAL / "codes" / f"{code}_z" / "meta.json").read_text(encoding="utf-8"))
         # Helios's floorplan is fixed: one point where the code's qubits fit its 98, none where not
         assert len(families.points_for("Helios", meta)) == (1 if meta["ions"] <= families.HELIOS_QUBITS else 0), code
-        # a conveyor's loops have a slot for every ancilla, and a trap room for its data and a visitor a loop
+        # a conveyor's loops have a slot for every ancilla, and a trap room for its data and one visitor:
+        # however many loops pass it, a gate runs only in a full dock (R43), so it is sized for one
         data = meta["ions"] - meta["n_ancilla"]
         for p in families.points_for("Conveyor", meta):
             traps, loops, cap = (p["params"][k] for k in ("traps", "loops", "capacity"))
-            assert traps % 2 == 0 and traps * loops >= meta["n_ancilla"] and traps * (cap - loops) >= data, p["name"]
+            assert traps % 2 == 0 and traps * loops >= meta["n_ancilla"] and traps * (cap - 1) >= data, p["name"]
         assert families.points_for("Conveyor", meta), code
         for p in families.points_for("Grid", meta):
             assert 2 * p["params"]["a"] * p["params"]["b"] - p["params"]["a"] - p["params"]["b"] >= 1.1 * meta["ions"], p["name"]
@@ -144,7 +145,7 @@ def _compile(family: str, tmp: Path):
              "WISE": {"family": "WISE", "name": "wise_h3_3x3", "generator": "wise", "params": {"h": 3, "cx": 3, "cy": 3}},
              "Cyclone": {"family": "Cyclone", "name": "cyclone8_n3", "generator": "cyclone", "params": {"x": 8, "n": 3}},
              "Conveyor": {"family": "Conveyor", "name": "conveyor10_2L", "generator": "conveyor",
-                          "params": {"traps": 10, "loops": 2, "capacity": 3}}}[family]
+                          "params": {"traps": 10, "loops": 2, "capacity": 2}}}[family]
     work = tmp / family
     work.mkdir()
     arch_p = work / "device.arch.json"
@@ -461,7 +462,7 @@ def _loop_turning_on_its_slots(doc: dict, lid: str = "L0") -> dict:
     return out
 
 
-@pytest.mark.parametrize("traps, loops, capacity", [(10, 1, 2), (10, 2, 3)])
+@pytest.mark.parametrize("traps, loops, capacity", [(10, 1, 2), (10, 2, 2)])
 def test_r40_a_conveyor_loop_turns_on_bends_not_on_trapping_sites(traps, loops, capacity, tmp_path):
     """R40 (Ke Sun, Debug page, 2026-12-02): no trapping site on a corner of a ring.  Goal 3's
     conveyor turns every loop on four bare bends, one step beyond its end slots, and still has a
@@ -486,7 +487,7 @@ def test_r40_a_conveyor_loop_turns_on_bends_not_on_trapping_sites(traps, loops, 
     assert _judge("conveyor-deck", prog, old, cert).get("R40") == 4
 
 
-@pytest.mark.parametrize("traps, loops, capacity", [(10, 1, 2), (10, 2, 3)])
+@pytest.mark.parametrize("traps, loops, capacity", [(10, 1, 2), (10, 2, 2)])
 def test_r41_gates_run_only_in_docks(traps, loops, capacity, tmp_path):
     """R41 (Ke Sun, Debug page, 2026-12-02): gates run only in docks, never in the ring.  A loop's
     slots declare no gate laser, so the docks are the machine's only gate sites; the router carries
@@ -519,6 +520,49 @@ def test_r41_gates_run_only_in_docks(traps, loops, capacity, tmp_path):
         p.instructions.insert(start + 1, replace(pulse, id=p.next_id(), ions=(anc,), params=(pulse.params[0],)))
     got = _judge("conveyor-deck", _forged(prog, on_a_slot), arch, cert)
     assert "R41" in got and "R6" in got, got
+
+
+@pytest.mark.parametrize("traps, loops, capacity", [(10, 1, 2), (10, 2, 2), (6, 2, 3)])
+def test_r43_a_gate_runs_only_in_a_full_dock(traps, loops, capacity, tmp_path):
+    """R43 (Ke Sun, Debug page, 2026-12-03): a dock's lasers are fixed, and its ions line up with
+    them only when it holds its capacity, so a gate runs in a dock only while it is full.  A data
+    trap is sized for its data and one visitor however many loops pass it, and spare ions fill the
+    traps a code's data leave short: surface d=3's nine data in six traps of two leave three traps
+    one short.  Every gate of the program then starts in a full trap.  The sizing before, room for
+    a visitor a loop, leaves every two-loop trap one short when its gate runs."""
+    arch, prog, cert = _conveyor(tmp_path, traps, loops, capacity)
+    dev = arch.device
+    assert _judge("conveyor-deck", prog, arch, cert) == {}
+    spares = prog.meta.get("spare_ions", [])
+    init = next(i for i in prog.instructions if i.type == "init")
+    held = {}
+    for ion, site in init.placement.items():
+        held[site] = held.get(site, 0) + 1
+    data_traps = {f"D{k}" for k in range(traps)}
+    # every data trap starts with its capacity less the one visitor, spares making up the difference
+    assert all(held.get(t, 0) == dev.nodes[t].capacity - 1 for t in data_traps), held
+    assert len(spares) == traps * (capacity - 1) - 9
+    assert set(spares) <= set(prog.meta["data_ions"]) and not set(spares) & set(prog.meta["qubit_map"].values())
+    pos = dict(init.placement)
+    gates = 0
+    for ins in prog.instructions:
+        for p in ins.participants:
+            pos[p.ion] = p.dst
+        if ins.type == "gate":
+            site = pos[(ins.pairs[0][0] if ins.pairs else ins.ions[0])]
+            assert sum(v == site for v in pos.values()) == dev.nodes[site].capacity, ins
+            gates += 1
+    assert gates > 0
+    if loops == 2:
+        # a visitor a loop, as the family sized its traps before: never full when a gate runs
+        big = copy.deepcopy(arch.to_json())
+        for node in big["geometry"]["nodes"]:
+            if node["id"] in data_traps:
+                node["capacity"] = node.get("capacity", capacity) + 1
+        for z in big.get("zone_types", {}).values():
+            if "capacity" in z and z["capacity"] == capacity:
+                z["capacity"] = capacity + 1
+        assert _judge("conveyor-deck", prog, Architecture.from_json(big), cert).get("R43", 0) > 0
 
 
 def test_the_rule_words_run_in_the_debug_page_s_python():

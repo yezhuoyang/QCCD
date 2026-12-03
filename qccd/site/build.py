@@ -1068,6 +1068,7 @@ def language_page(built: dict) -> str:
                     "carry them, pulse them, cool them. The <a href=\"../machine/\">Machine</a> page made the machine a "
                     "text, <var>M</var>, with sites, rails, loops, zones and prices. This page is the language in which "
                     "<var>M</var> is told what to do, one cycle at a time."),
+            learn.swap_box(1, "One statement is easy to underrate: the one that changes the order of the ions inside a trap. It moves ions, it is slow and it heats them, and two core rules lean on it."),
             learn.ask("Why does a hardware language need to exist at all? A quantum circuit already says what to compute.",
                       "Because a circuit says <i>what</i> and this machine needs <i>where and when</i>: which ion carries "
                       "which qubit, along which rails it travels, in which trap it meets its partner, when it is cooled. "
@@ -1667,6 +1668,7 @@ def physics_page(d: dict, runs: dict[str, dict] | None = None) -> str:
                        "need it to understand the studio: from one trapped ion to the noise model. Each section "
                        "says which rule it stands behind. The next page, <a href=\"../machine/\">Machine</a>, turns "
                        "the hardware into a text with a grammar, the object every later page is about.")
+               + learn.swap_box(1, "A trap holds its ions in a line, and the line has an order. Changing it is a transport move of its own, with a real time and a real heat, and every later page keeps count of it.")
                + learn.ask("Why does a quantum computer built from trapped ions need to <i>move</i> anything at all?",
                            "Because its two-qubit gate works only on ions sharing one trap, and a trap holds only a "
                            "short chain well. So any pair of qubits that must interact has to be brought together, and "

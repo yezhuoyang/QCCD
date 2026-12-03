@@ -562,3 +562,9 @@ assert R41 "Gates run only in docks"
   source "Ke Sun, Debug page, 2026-12-02"
   when conveyor_device():
   forall g:gates, i:ions(g). position(i, start(g)) in docks;
+
+assert R43 "A gate runs only in a full dock"
+  about "A dock may hold more than two ions, but a gate runs in it only while it holds exactly its capacity: its lasers are fixed, and the ions line up with them only in a full dock. Every gate, on one ion or on two, starts in a site that holds as many ions as it can; nothing moves during a gate, so the dock stays full for as long as it plays. A compiler meets it by sizing each dock for what it holds when a gate runs (on a conveyor, a data trap's data and the one ancilla visiting it) and by filling a short dock with spare ions."
+  source "Ke Sun, Debug page, 2026-12-03"
+  when conveyor_device():
+  forall g:gates. occupancy(site(g), start(g)) = capacity(site(g));

@@ -43,12 +43,15 @@ def test_every_lesson_is_well_formed():
     ids = [l["id"] for l in dp.LESSONS]
     assert len(ids) == len(set(ids)) >= 9
     sets = set(names())
-    g3 = {(r["c"], r["f"]) for r in dp.goal3_pages()}
+    pages = dp.goal3_pages()
+    g3 = {(r["c"], r["f"]) for r in pages}
+    points = {(r["c"], r["p"]) for r in pages}
     families = set()
     for l in dp.LESSONS:
         families.add(l["family"])
         assert l["set"] in sets, l["id"]
         assert (l["code"], l["family"]) in g3, f"{l['id']}: no Goal 3 {l['family']} program on {l['code']}"
+        assert not l.get("point") or (l["code"], l["point"]) in points, f"{l['id']}: {l['point']} is not in the latest compile"
         failing = set()
         for n, st in enumerate(l["steps"], 1):
             where = f"{l['id']} step {n}"

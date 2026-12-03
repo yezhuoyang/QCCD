@@ -194,8 +194,9 @@ def compile_point(point: dict, exp, arch_p: Path, work: Path) -> tuple[Path, Pat
         return conveyor_compile(exp, arch_p, work, **gs)
     if point["generator"] == "conveyor":
         from qccd.compile import conveyor_router
+        # full docks (R43, Ke Sun, 2026-12-03): spares fill a short data trap, one visitor at a time
         return conveyor_router.compile_with_router(exp.qasm, arch_p, work, n_data=exp.n_data, table=TABLE,
-                                                   lazy_cooling=True, pack=True, **gs)
+                                                   lazy_cooling=True, pack=True, full_docks=True, **gs)
     if point["generator"] == "grid":
         return c2lr_router.compile_with_router(exp.qasm, arch_p, work, table=TABLE, reads_together=True,
                                                lazy_cooling=True, pack=True, one_axis=True, **gs)

@@ -71,7 +71,11 @@ GATES: list[tuple[str, str, str, str, str]] = [
     ("rz", "rz(0.7854) q[0];", "rz(θ)", "any angle about z, which this machine pays for in pulses", "chain4"),
     ("cx", "cx q[0],q[1];", "cx", "the entangler: carry one ion to the other, then one two-ion pulse with four single-ion pulses around it", "grid2x3"),
     ("cz", "cz q[0],q[1];", "cz", "a CNOT with two more pulses around it, on the same pair of ions", "race8"),
-    ("swap", "swap q[0],q[1];", "swap", "three CNOTs in a row, so three two-ion pulses at one trap", "ring6d"),
+    # the circuit's SWAP gate exchanges two qubits' states; the machine's `swap` statement is another
+    # thing, a physical swap that moves the ions themselves (docs/tsir.md, "The order inside a chain")
+    ("swap", "swap q[0],q[1];", "swap (the circuit's gate)",
+     "the circuit's SWAP gate exchanges two qubits' states: three CNOTs in a row, so three two-ion pulses at one "
+     "trap. It is not the machine's swap statement, which moves the ions themselves (a physical swap, 200 µs)", "ring6d"),
     ("measure", "measure q[0] -> c[0];", "measure", "reading the qubit out, in a trap that can do it: a laser asks the ion whether it is 0 or 1", "chain4"),
     ("reset", "reset q[0];", "reset", "putting the qubit back to 0, with a laser, in the same kind of trap", "race8"),
 ]

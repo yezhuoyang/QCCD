@@ -348,6 +348,8 @@ def test_the_page_section(tmp_path):
     goal3 = [r for r in cat if r["g"] == "Goal 3"]
     assert len(goal3) == len(dp.goal3_pages()) and all(r["u"].startswith("board/goal3/p/") for r in goal3)
     assert any(r["u"] == "board/goal3/p/surface3/c2lr5x4.html" for r in goal3), "every Goal 3 circuit can be opened"
+    assert all(r["u"] != "board/goal3/p/surface3/cyclone2_n9.html" for r in goal3),         "an archive point (Ke Sun's Y6 failure) is not offered once the final run is in"
+
     assert [(r["g"], r["t"]) for r in cat if r["g"] != "Goal 3"] == [
         ("Leaderboard", "A ring"), ("Reproduce", "j"), ("Compilation", "bell"),
         ("Design and tutorial", "The Design page (a blank canvas, or your own design)")]
@@ -376,6 +378,21 @@ def test_the_page_section(tmp_path):
     html = dp.page("<html><head><style>{style}{extra_css}</style></head><body>{body}__FOOTER__</body></html>"
                    .replace("{title}", ""), "", cfg)
     assert "window.QCCD_DEBUG_CONFIG=" in html and "__FOOTER__" not in html and "</script>" in html
+
+
+def test_goal3_pages_offers_the_latest_compile_only(tmp_path):
+    """The final run's points ("prepared") supersede the archive's ("ok"): the archive was judged by
+    older rules.  A manifest with no final run lists what it has; a failed row is never listed."""
+    from qccd.site import debugpage as dp
+    row = lambda st, pg: {"status": st, "page": pg, "family": "Cyclone", "instructions": 9}
+    m = tmp_path / "pages.json"
+    m.write_text(json.dumps({"surface3": {"old": row("ok", "surface3/old.html"),
+                                          "new": row("prepared", "surface3/new.html"),
+                                          "bad": row("rules_failed", "surface3/bad.html")}}), encoding="utf-8")
+    assert [r["p"] for r in dp.goal3_pages(m)] == ["new"]
+    m.write_text(json.dumps({"surface3": {"old": row("ok", "surface3/old.html"),
+                                          "bad": row("rules_failed", "surface3/bad.html")}}), encoding="utf-8")
+    assert [r["p"] for r in dp.goal3_pages(m)] == ["old"]
 
 
 def test_the_mirror_lets_the_rule_language_compile():

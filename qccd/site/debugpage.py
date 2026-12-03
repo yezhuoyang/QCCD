@@ -203,9 +203,15 @@ GOAL3_CODES = {"surface3": "surface code d=3", "surface5": "surface code d=5", "
 
 
 def goal3_pages(manifest: Path | None = None) -> list[dict]:
-    """Every point page of Goal 3 (board/goal3/p/<code>/<point>.html), from the Goal 3 page manifest.
-    Those pages are written and deployed by goals/goal3/pages.py, not by the site build, so the build
-    never sees them: without this the Debug page could not open a single Goal 3 circuit."""
+    """The point pages of Goal 3's latest compile (board/goal3/p/<code>/<point>.html), from the Goal 3
+    page manifest.  Those pages are written and deployed by goals/goal3/pages.py, not by the site build,
+    so the build never sees them: without this the Debug page could not open a single Goal 3 circuit.
+
+    THE LATEST COMPILE ONLY (the user, 2026-12-03).  The manifest keeps every page ever drawn: the
+    archive's points ("ok") beside the final run's ("prepared").  The archive was compiled by older
+    compilers and judged by older rules, so its programs fail rules the site holds today (Ke Sun found
+    two Cyclone points that break Y6, and none of them knows the chain-order rules R34 and R42).  Once
+    the final run is in the manifest, the archive is not offered; a manifest without it lists what it has."""
     path = manifest or ROOT / "goals" / "goal3" / "pages.json"
     if not path.is_file():
         return []
@@ -217,21 +223,23 @@ def goal3_pages(manifest: Path | None = None) -> list[dict]:
             for fam, row in fams.items():
                 if isinstance(row, dict) and row.get("set"):
                     sets[(code, fam)] = row["set"]
+    rows = [(code, point, row) for code in sorted(doc) for point, row in sorted(doc[code].items())
+            if isinstance(row, dict) and row.get("page")]
+    # "prepared": compiled and judged, its rate left to the campaign (the final run's rows)
+    latest = {"prepared"} if any(row.get("status") == "prepared" for _, _, row in rows) else {None, "ok"}
     out = []
-    for code in sorted(doc):
-        for point, row in sorted(doc[code].items()):
-            page = row.get("page") if isinstance(row, dict) else None
-            # "prepared": compiled and judged, its rate left to the campaign (the final run's rows)
-            if not page or row.get("status") not in (None, "ok", "prepared"):
-                continue
-            fam = row.get("family") or ""
-            r = {"t": f"Goal 3 · {GOAL3_CODES.get(code, code)} · {fam} {point}".replace("  ", " "),
-                 "g": "Goal 3", "u": f"board/goal3/p/{page}", "c": code, "f": fam, "p": point}
-            if row.get("instructions"):
-                r["n"] = int(row["instructions"])
-            if sets.get((code, fam)):
-                r["s"] = sets[(code, fam)]
-            out.append(r)
+    for code, point, row in rows:
+        page = row["page"]
+        if row.get("status") not in latest:
+            continue
+        fam = row.get("family") or ""
+        r = {"t": f"Goal 3 · {GOAL3_CODES.get(code, code)} · {fam} {point}".replace("  ", " "),
+             "g": "Goal 3", "u": f"board/goal3/p/{page}", "c": code, "f": fam, "p": point}
+        if row.get("instructions"):
+            r["n"] = int(row["instructions"])
+        if sets.get((code, fam)):
+            r["s"] = sets[(code, fam)]
+        out.append(r)
     return out
 
 
@@ -617,6 +625,13 @@ LESSONS = (
                  "steps carried ions between the loop and its docks: every rule covers its own part of the machine, "
                  "so check the whole set, never one rule alone.", "do": {"go": "failure"},
           "expect": {"at_failure": True}},
+         {"say": "One of this set's rules came from a reader of this page. **R43** (Ke Sun, 2026-12-03): a dock's "
+                 "lasers are fixed, and the ions line up with them only when the dock is full, so a gate plays only "
+                 "in a *full* dock. The compiler sizes each dock for what it holds when a gate runs, a data trap's "
+                 "data and the one ancilla visiting it, and fills a short dock with spare ions that take part in no "
+                 "gate. Open the good program and check the set: R43 holds.",
+          "do": {"open": "good", "check": "all"}, "button": "Open the good program and check",
+          "expect": {"open": "good", "holds": ["R43"]}},
          {"say": "**Helios** has a storage ring that rotates the same way under broadcast control (**HL4**). Its "
                  "Goal 3 programs are long, thousands of steps: open one from **Programs** (Goal 3, Helios) and check "
                  "`helios-deck`; the first check there takes a minute or two.",

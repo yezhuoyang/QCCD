@@ -159,8 +159,10 @@ def section() -> str:
         ["merge", f"{_g(n['merge_us'])} µs", f"6 (Helios: grouped with the split) {pend}", pend,
          f"{_g(n['merge_q'])} a merge, {_g(n['merge_us'])} µs (the paper's table, per operation)"],
         ["in-chain swap", "—", "—", "—",
-         f"{_g(n['swap_us'])} µs and {_g(n['swap_q'])} quanta, a physical swap with no gate error (the paper's "
-         "table: Pino 2021 Table II, the axial heating bound)"],
+         f"<b>a <code>swap</code> instruction</b>: two neighbouring ions of a chain trade places, "
+         f"{_g(n['swap_us'])} µs and {_g(n['swap_q'])} quanta on each, a physical swap with no gate error (the paper's "
+         "table: Pino 2021 Table II, the axial heating bound). The only way a chain is reordered in place, "
+         "written wherever an ion must reach its chain's end to leave (R42), on every family"],
         ["junction crossing", "100 µs, three rails (Jaewon: 50 to 200 µs)", "3 (Helios proxy: 0.014)",
          "10⁻³ to 10⁻² a junction, cool after; loss 10⁻⁵",
          f"{_g(n['junction_us'])} µs and {_g(n['junction_q'])} quanta on top of its rails (the paper's table: "
@@ -198,13 +200,15 @@ def section() -> str:
          f"{_g(n['split_q'] + n['merge_q'])} (split, merge; the in-chain swap's 2 are not charged, as the ion "
          "is over the gate budget and cooled anyway); no error",
          "GateSwap = 3 CX: 3 × 70 µs and 3 × the two-qubit error"
-         f"<br><b>Goal 3:</b> the paper's table instead: a physical in-chain swap, {_g(n['swap_us'])} µs in every "
-         f"split and {_g(n['swap_q'])} quanta, no gate error"],
+         f"<br><b>Goal 3:</b> no gate swap: the paper's table instead, a physical swap, one <code>swap</code> "
+         f"instruction for each neighbour an ancilla passes on its way to its chain's end (R42), {_g(n['swap_us'])} µs "
+         f"and {_g(n['swap_q'])} quanta on each ion, no gate error"],
         ["bulk transport", "—",
          "a reconfiguration, (2m + kn) × t0, at worst 22 ms, serial (F5)"
          "<br><b>Goal 3:</b> the router's real steps; the census shows the worst case",
          f"a ring hop, split / move / merge {_g(n['cy_split'])} / {_g(n['cy_move'])} / {_g(n['cy_merge'])} µs; "
-         "about 3 rotations a round (Q1)<br><b>Goal 3:</b> split 80 + 200 µs (with the in-chain swap), the move "
+         "about 3 rotations a round (Q1)<br><b>Goal 3:</b> the swaps that bring each ancilla to its chain's end "
+         f"(R42), then split {_g(n['split_us'])} µs, the move "
          f"its rails' real length at {_g(n['speed'])} m/s, merge 80 µs"],
         ["broadcast", "a step reaches one chain position (F2): a leg's two crystals one position at a time",
          f"the same (F2); a layer's pulse leaves the zones it skips a residual {_g(n['residual'])} (deck T9)"
