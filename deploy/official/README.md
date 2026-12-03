@@ -138,6 +138,28 @@ kit and a bb72 rzz kit from a fresh venv (run.py, bposd, regenerate.py: REPRODUC
 download, run, submit, pooling of two people, an rzz variant, a forged result rejected and kept, and a
 variant zip, on a throwaway container of the same image (removed).
 
+**Deployed** 2026-12-03 17:54 UTC, `qccd-official:fa0f02f`, campaign **`goal3-paper@3`** loaded and `goal3-paper@2`
+closed: chain order is hardware -- parallel lasers hit one chain position in every site (R34), ions leave a chain
+from its end (R42), `swap` is an instruction with its positions -- and qccd-de's R43 (a conveyor gate starts in a
+full dock). Derived from `4f8ebdc`, COPY of `qccd/`, `arch/`, `Compiler/bridge` from git archive `fa0f02fb`
+(1247 files checked in the image, 0 differ). Page stamp `a747ccd81e76da05`. Census in `/root/qccd-fa0f02f`: a
+fresh GHZ entry from the new toolchain is eligible; the rules stage over the 86 stored submissions now FAILS 85
+(R34 all 85, R42 56 of them; 73 passed under `4f8ebdc`, 12 already failed older rules; none trips R43; the rzz
+rep9 smoke `os_3dc12022c95973c4` alone still passes), identical to the trial image `e3835bd`'s census. **The
+stored submissions are not regraded and `worker redraw` was not run**: a redrawn entry page judges its programme
+by today's rules, so 85 pages would show R34/R42 failing beside an eligible leaderboard row. Both wait for the
+maintainer's decision. `goal3-paper@3`: the final run compiled again under these rules, 217 cases (Grid 27, C2LR
+59, WISE 84, Cyclone 15, Helios 5, Conveyor 27, the same cases as `@2`), each in ms and rzz (434 kits, 459 MB),
+manifest from `fa0f02fb` (SHA-256 `73802d818a9494c8`), seed base 20261203; every case's rules hold; the rows are
+`goals/goal3/results/final/`. Checked before loading: all 434 kit hashes against the manifest; a color3 Cyclone
+kit from a fresh venv with QCCD from GitHub at `fa0f02fb` (run.py with bposd, and regenerate.py: REPRODUCED, 28
+rules, stim identical); claim, kit download, run, submit, pooling of two people, an rzz variant, a forged result
+rejected and kept, and a variant zip, on a throwaway container of the image (removed). Live: `/v1/campaigns`
+lists `@3` open and `@2` closed with its reason, a kit downloads, an unsigned claim answers 401. Kits at
+`/opt/qccd-official/kits/goal3-paper@3/` and on the site at `board/goal3/kits/` (`@2`'s site kits moved to
+`/root/goal3-paper2-site-kits-20261203`). The static site was deployed from `fa0f02fb` the same hour (backup
+`/root/qccd-site-backups/site-before-chain-order-20261203.tgz`). Rollback: `*.bak-4f8ebdc`.
+
 **Deployed** 2026-12-03 06:18 UTC, `qccd-official:4f8ebdc`, and campaign **`goal3-paper@2`** loaded: Goal 3's
 final run on the paper's error model, 217 cases (Grid 27, C2LR 59, WISE 84, Cyclone 15, Helios 5, Conveyor 27),
 each in ms and rzz (434 kits, 443 MB), manifest built from `3f50c357` (the commit the kits name), seed base
