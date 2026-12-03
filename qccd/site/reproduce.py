@@ -1094,8 +1094,8 @@ def page(PAGE: str, STYLE: str) -> str:
         "reproduce</a> · <a href=\"../rules/#sets\">every paper's rule set</a></p>",
         learn.swap_box(1, "Each paper is replayed under its own rules, and how a chain is reordered is one place the "
                        "papers differ: QCCDSim, for one, reorders it with a gate swap (three two-ion gates that "
-                       "exchange two qubits' states). This website's language has no gate swap. A swap here is "
-                       "always physical, and every programme outside a paper's own replay is held to R42 and R34."),
+                       "exchange two qubits' states). This website's language has no gate swap: a swap here is "
+                       "always physical."),
         "<script>document.querySelectorAll('tr.rp-row').forEach(function(r){"
         "r.addEventListener('click',function(e){if(e.target.closest('a'))return;"
         "location.href=r.getAttribute('data-href');});});</script>",
