@@ -439,3 +439,111 @@ def _drive(spec, path: Path) -> dict:
     out = json.loads(r.stdout.decode("utf-8"))
     assert not out.get("fatal"), out["fatal"]
     return out
+
+
+def test_a_goal3_task_waits_on_its_card_for_the_person_to_sign_in(tmp_path, monkeypatch):
+    """An agent starts a Goal 3 task on a computer nobody signed in on.  The job waits; its card in
+    the person's chat offers Sign in; the person's click starts the real sign-in (a code on the
+    official service, shown on the card); their Allow -- here the official service approving that
+    code with the site's grant, as /connect/ does -- gives the service its key, and the SAME job
+    then claims, runs the kit and submits, the card following it to the record.  Nobody tells the
+    agent to go ahead."""
+    import socket
+    import threading
+    import time
+    import uvicorn
+    from test_official_accounts import SECRET, grant
+    from test_task_cli import manifest
+    from qccd.official.service import OfficialService, create_app
+    from qccd.workspace.tasks import RELEASES_DIR
+    monkeypatch.setenv("QCCD_ACCOUNT_SECRET", SECRET)
+    svc = OfficialService(f"sqlite:///{tmp_path / 'o.db'}", RELEASES_DIR, tmp_path / "artifacts",
+                          kits_dir=tmp_path / "kits")
+    svc.add_campaign(manifest("stub@1", tmp_path / "kits"))
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    server = uvicorn.Server(uvicorn.Config(create_app(svc), host="127.0.0.1", port=port, log_level="warning"))
+    threading.Thread(target=server.run, daemon=True).start()
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(0.05)
+    url = f"http://127.0.0.1:{port}"
+    for k, v in {"QCCD_OFFICIAL_URL": url, "QCCD_SITE_URL": url,      # the Allow page: this server, not the site
+                 "QCCD_CREDENTIALS": str(tmp_path / "home" / "credentials.json"),
+                 "QCCD_TASKS_DIR": str(tmp_path / "home" / "tasks"), "QCCD_RUNTIME_DIR": str(tmp_path / "runtime"),
+                 "QCCD_CODEX": "none", "QCCD_CLAUDE": "none", "QCCD_CURSOR": "none"}.items():
+        monkeypatch.setenv(k, v)
+    Workspace.init(tmp_path / "ws", "ghz4@1").close()
+    info = ensure_service(tmp_path / "ws", python=sys.executable)
+    allowed: dict = {}
+
+    def person_presses_allow():            # once the card shows the code, a few seconds later
+        t0 = time.time()
+        while time.time() - t0 < 180 and not allowed:
+            code = (service_request(info, "GET", "/api/account", token="owner").get("signin") or {}).get("code")
+            if code:
+                time.sleep(4)
+                svc.approve_link(code, grant(code=code, name="Ada Lovelace"))
+                allowed["code"] = code
+            time.sleep(0.3)
+    th = threading.Thread(target=person_presses_allow, daemon=True)
+    th.start()
+    try:
+        base = f"http://127.0.0.1:{info['port']}"
+        code = service_request(info, "POST", "/api/pair-code", {}, token="owner")["code"]
+        tok = info["agent_token"]
+        agent = ("(function(method, path, body){ return fetch(path, {method: method, headers: {'Content-Type': "
+                 "'application/json', 'Authorization': 'Bearer " + tok + "'}, body: body ? JSON.stringify(body) : "
+                 "undefined}).then(function(r){ return r.json().then(function(d){ return {status: r.status, data: d}; }); }); })")
+        has = "QCCD_LIVE.chat().items.some(function(i){ return %s; })"
+        card = ("JSON.stringify({text: (document.querySelector('.qcl-card.task') || {}).textContent || '', "
+                "cls: (document.querySelector('.qcl-card.task') || {}).className || '', "
+                "buttons: [].map.call(document.querySelectorAll('.qcl-card.task button'), function(b){ return b.textContent; })})")
+        steps = [
+            {"wait": "window.QCCD_LIVE && QCCD_LIVE.state().paired && QCCD_LIVE.state().connected "
+                     "&& document.querySelector('#qcl-dock.qcl-chat')", "timeout": 40000, "stopOnFail": True},  # 0
+            {"eval": "QCCD_LIVE.chatSend('Take a Goal 3 task').then(function(d){ window.__p = d.prompt_id; return d.prompt_id; })"},
+            {"eval": agent + "('POST', '/api/jobs', {kind: 'task', params: {case: 'rep5/chain'}, "
+                     "origin_prompt_id: window.__p}).then(function(r){ return r.status; })"},                   # 2
+            {"wait": has % "i.type === 'task' && i.signin && !i.signin.pending"
+                     + " && !!document.querySelector('.qcl-card.task button.pri')", "timeout": 30000},          # 3
+            {"eval": card},                                                                                     # 4
+            {"shot": str(tmp_path / "task-signin.png")},                                                        # 5
+            {"eval": "[].filter.call(document.querySelectorAll('.qcl-card.task button'), function(b){ "
+                     "return b.textContent === 'Sign in to qccd.academy'; })[0].click(); 'clicked'"},          # 6
+            {"wait": has % "i.type === 'task' && i.signin && i.signin.pending"
+                     + " && (document.querySelector('.qcl-card.task') || {}).textContent.indexOf('press Allow') >= 0",
+             "timeout": 20000},                                                                                 # 7
+            {"eval": card},                                                                                     # 8
+            {"shot": str(tmp_path / "task-allow.png")},                                                         # 9
+            {"wait": has % "i.type === 'task' && i.status === 'succeeded'"
+                     + " && (document.querySelector('.qcl-card.task.ok') || {}).textContent", "timeout": 120000},  # 10
+            {"eval": card},                                                                                     # 11
+            {"shot": str(tmp_path / "task-done.png")},                                                          # 12
+        ]
+        out = _drive({"pages": {"a": f"{base}/studio#pair={code}"}, "steps": steps}, tmp_path / "task.json")
+        st = out["steps"]
+        for i, x in enumerate(st):
+            assert not x.get("error"), (i, x)
+            if "ok" in x:
+                assert x["ok"], (i, x)
+        assert st[2]["value"] == 200
+        first = json.loads(st[4]["value"])
+        assert "busy" in first["cls"] and "not signed in" in first["text"]
+        assert first["buttons"] == ["Sign in to qccd.academy", "Cancel"]
+        waiting = json.loads(st[8]["value"])
+        assert allowed.get("code", "") in waiting["text"] or "press Allow" in waiting["text"]
+        assert "Open the page again" in waiting["buttons"]
+        done = json.loads(st[11]["value"])
+        assert "accepted" in done["text"] and "Ada Lovelace" in done["text"] and done["buttons"] == [], done
+        rows = svc.db.all("SELECT person FROM task_claims")
+        assert len(rows) == 1                                 # one claim, made after the sign-in
+    finally:
+        try:
+            service_request(info, "POST", "/api/shutdown", {}, token="owner")
+        except Exception:
+            pass
+        server.should_exit = True

@@ -305,6 +305,12 @@ def _task_next(be, a: dict) -> dict:
             break
         _t.sleep(1.0)
     if jj["status"] in ("queued", "running"):
+        if (jj.get("progress") or {}).get("stage") == "signin":
+            return {"job_id": jid, "status": jj["status"], "progress": jj.get("progress"),
+                    "next": "nobody is signed in to qccd.academy here, so the job is waiting for the person: its "
+                            "card in their chat has Sign in (only they can sign in; you cannot). Tell them in one "
+                            "line to press it and Allow on qccd.academy; the task then starts by itself and the card "
+                            "follows it to the record. Do not ask them to tell you to go ahead."}
         return {"job_id": jid, "status": jj["status"], "progress": jj.get("progress"),
                 "next": "still sampling: follow it once with qccd_get_job(job_id, wait_s=50), or tell the person "
                         "the job card will show the record"}
@@ -722,8 +728,10 @@ FEATURES: tuple[Feature, ...] = (
         ("GET /api/tasks",), read_only=True, cli=("task",), group="boards"),
     Feature(
         "qccd_task_next",
-        "Take Goal 3 tasks on this computer, credited to the person signed in here (only a person signs in: if nobody "
-        "is, say `qccd login`). One task: claim the shard the campaign most needs (or of `case`, '<code>/<point>'), "
+        "Take Goal 3 tasks on this computer, credited to the person signed in here. Only a person signs in: if nobody "
+        "is, the job waits for them (up to 15 minutes) and its card in their chat offers Sign in; it goes on by itself "
+        "once they have, so call this anyway and tell them in one line to sign in there. One task: claim the shard "
+        "the campaign most needs (or of `case`, '<code>/<point>'), "
         "download the case's kit from the official server and check its SHA-256 against the manifest, run "
         "`python run.py --seed S --shots N --result ...` in it (sampling the case's fixed stim circuit and decoding "
         "it: minutes, on this computer's CPU), and submit the result; the server answers with the record, accepted "

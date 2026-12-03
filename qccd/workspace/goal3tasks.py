@@ -21,9 +21,13 @@ Each case has a circuit (and a kit) per gate set: a claim names one (`ms`, the d
 also say what it is and where it comes from (`--decoder-description`, `--decoder-url`: written
 into the result before it is uploaded; run.py puts the file's text in `decoder.source`).
 
-Signing in is `qccd login` (account.py): the same key that submits designs claims and submits
-tasks, credited to the person.  The CLI (`qccd task ...`) and the workspace's agent tools
-(qccd_task_list / qccd_task_next / qccd_task_submit, features.py) both call this module.
+Signing in is the person's (account.py): `qccd login`, or Sign in in the Studio, gives this
+computer the key that submits designs, claims and submits tasks, credited to them.  The CLI
+(`qccd task ...`) and the workspace's agent tools (qccd_task_list / qccd_task_next /
+qccd_task_submit, features.py) both call this module.  The CLI refuses a task while nobody is
+signed in; the workspace's task job WAITS for the person instead (`wait_for_signin`, at most
+SIGNIN_WAIT_S): its card in the chat offers Sign in, and the job goes on by itself once the key
+arrives, so an agent asked to do Goal 3 does not stop at the sign-in.  An agent never signs in.
 """
 
 from __future__ import annotations
@@ -48,7 +52,7 @@ from .account import OfficialHTTPError, credential, official_call, server_url
 
 __all__ = ["TaskError", "tasks_dir", "campaigns", "resolve_campaign", "campaign_status", "claim", "fetch_kit",
            "run_shard", "submit", "submit_file", "do_one", "record_line", "status_lines", "TasksMixin",
-           "decoder_flags", "complete_result", "SHIPPED"]
+           "decoder_flags", "complete_result", "SHIPPED", "wait_for_signin", "SIGNIN_WAIT_S"]
 
 #: the decoders run.py ships (qccd/official/campaigns.py SHIPPED_DECODERS), and the package whose
 #: version a result names when run.py did not
@@ -56,6 +60,14 @@ SHIPPED = {"pymatching": "pymatching", "bposd": "ldpc", "beam": "beam"}
 
 MAX_KIT = 512 * 1024 * 1024
 MAX_UNPACKED = 2 * 1024 * 1024 * 1024
+
+#: how long the workspace's task job waits for the person to sign in before it gives up
+SIGNIN_WAIT_S = 15 * 60
+#: what the waiting job says, to the person on its card and to the agent that started it
+SIGNIN_WAITING = ("waiting for you to sign in to qccd.academy (Sign in on this card, or in the Studio's "
+                  "Leaderboard panel, or `qccd login` in a terminal): the task starts by itself once you do")
+SIGNIN_AGAIN = ("qccd.academy no longer accepts this computer's key (signed out, or revoked on the site): "
+                + SIGNIN_WAITING.replace("to sign in", "to sign in again", 1))
 
 
 class TaskError(Exception):
@@ -98,6 +110,38 @@ def _token(server: str) -> str:
         raise TaskError("not_signed_in", "this computer is not signed in to qccd.academy: run `qccd login` first "
                         "(a task is credited to the person who runs it)")
     return c["token"]
+
+
+def wait_for_signin(server: str | None = None, *, cancel: threading.Event | None = None,
+                    refused: str | None = None, wait_s: float | None = None,
+                    on_wait: Callable[[], None] = lambda: None) -> str:
+    """'signed_in' once this computer holds a key for `server` other than `refused` (one the server
+    turned away) -- at once if it already does --, 'cancelled', or 'timeout' after `wait_s`
+    (default SIGNIN_WAIT_S).  It only watches the credentials file: the sign-in itself is the
+    person's (the Studio's Sign in, or `qccd login`, in any process).  `on_wait` runs once, when
+    it starts to wait."""
+    srv = _server(server)
+    deadline = time.time() + (SIGNIN_WAIT_S if wait_s is None else wait_s)
+    waiting = False
+    while True:
+        c = credential(srv)
+        if c and c["token"] != refused:
+            return "signed_in"
+        if cancel is not None and cancel.is_set():
+            return "cancelled"
+        if time.time() >= deadline:
+            return "timeout"
+        if not waiting:
+            waiting = True
+            on_wait()
+        if cancel is not None:
+            cancel.wait(1.0)
+        else:
+            time.sleep(1.0)
+
+
+def _span(s: float) -> str:
+    return f"{round(s / 60)} minutes" if s >= 120 else f"{round(s)} seconds"
 
 
 # ---------------------------------------------------------------------- reading
@@ -181,7 +225,13 @@ def claim(cid: str | None = None, case: str | None = None, server: str | None = 
     body = {"case": case} if case else {}
     if gate_set:
         body["gate_set"] = gate_set
-    return _call("POST", f"/v1/campaigns/{_q(cid)}/claim", body, server=srv, token=tok)
+    try:
+        return _call("POST", f"/v1/campaigns/{_q(cid)}/claim", body, server=srv, token=tok)
+    except TaskError as e:
+        if e.code == "unauthorized":         # a key signed out or revoked on the site
+            raise TaskError("signed_out", "qccd.academy no longer accepts this computer's key (signed out, or "
+                            "revoked on the site): sign in again (`qccd login`)") from None
+        raise
 
 
 def decoder_flags(decoder: str | None = None, config: str | None = None, module: str | None = None,
@@ -462,18 +512,39 @@ class TasksMixin:
                                   params.get("decoder_name"), params.get("decoder_version"))
         except TaskError as e:
             return {"_status": "failed", "summary": str(e), "records": [], "lines": [], "refusal": e.code}
+        srv = _server(None)
         for i in range(repeat):
             if cancel.is_set():
                 break
-            try:
-                out = do_one(params.get("campaign"), params.get("case"),
-                             log=lambda m, i=i: self._progress(jid, "task", f"[{i + 1}/{repeat}] {m}"), cancel=cancel,
-                             gate_set=params.get("task_gate_set"), decoder_args=dargs,
-                             description=params.get("decoder_description"), url=params.get("decoder_url"))
-            except TaskError as e:
-                status = "cancelled" if e.code == "cancelled" else "failed"
-                return {"_status": status, "summary": f"shard {i + 1} of {repeat}: {e}", "records": records,
-                        "lines": lines, "refusal": e.code}
+            # nobody signed in (or the key was refused): wait for the person, then go on by itself
+            refused, retried = None, False
+            while True:
+                waited: list = []
+                got = wait_for_signin(srv, cancel=cancel, refused=refused, wait_s=SIGNIN_WAIT_S,
+                                      on_wait=lambda r=refused: (waited.append(1), self._progress(
+                                          jid, "signin", SIGNIN_AGAIN if r else SIGNIN_WAITING)))
+                if got != "signed_in":
+                    why = ("cancelled while waiting for you to sign in" if got == "cancelled" else
+                           f"nobody signed in to qccd.academy within {_span(SIGNIN_WAIT_S)}, so no shard was taken: "
+                           "sign in (Sign in in the Studio's Leaderboard panel, or `qccd login`) and ask again")
+                    return {"_status": "cancelled" if got == "cancelled" else "failed",
+                            "summary": f"shard {i + 1} of {repeat}: {why}", "records": records, "lines": lines,
+                            "refusal": "cancelled" if got == "cancelled" else "not_signed_in"}
+                if waited:
+                    self._progress(jid, "task", f"[{i + 1}/{repeat}] signed in: claiming a shard")
+                try:
+                    out = do_one(params.get("campaign"), params.get("case"),
+                                 log=lambda m, i=i: self._progress(jid, "task", f"[{i + 1}/{repeat}] {m}"),
+                                 cancel=cancel, gate_set=params.get("task_gate_set"), decoder_args=dargs,
+                                 description=params.get("decoder_description"), url=params.get("decoder_url"))
+                    break
+                except TaskError as e:
+                    if e.code == "signed_out" and not retried:
+                        retried, refused = True, (credential(srv) or {}).get("token")
+                        continue
+                    status = "cancelled" if e.code == "cancelled" else "failed"
+                    return {"_status": status, "summary": f"shard {i + 1} of {repeat}: {e}", "records": records,
+                            "lines": lines, "refusal": e.code}
             records.append({k: out["record"].get(k) for k in ("id", "case", "status", "reason", "gate_set", "decoder",
                                                               "variant", "seed", "shots", "errors", "by", "agreement",
                                                               "variant_status", "case_status")})

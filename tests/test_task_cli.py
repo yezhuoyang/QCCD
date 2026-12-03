@@ -239,3 +239,99 @@ def test_the_agents_tools_take_list_and_submit_through_the_workspace(world, tmp_
             F.BY_NAME["qccd_task_submit"].call(be, {"path": "../outside.json"})
     finally:
         ws.close()
+
+
+# ---------------------------------------------------------------------- nobody signed in: the job waits
+
+def _tool_backend(ws):
+    class Backend:              # what the MCP adapter does: the tool's service call, in process
+        def call(self, method, path, body=None, timeout=None):
+            if path == "/api/jobs":
+                return ws.start_job({"kind": "agent", "id": "agent:test"}, body["kind"], body["params"])
+            return ws.job(path.rsplit("/", 1)[1])
+    return Backend()
+
+
+def _until(pred, what, timeout=30):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        v = pred()
+        if v:
+            return v
+        time.sleep(0.1)
+    raise AssertionError(f"timed out waiting for {what}")
+
+
+def test_a_task_job_waits_for_the_person_to_sign_in_and_then_goes_on_by_itself(world, tmp_path):
+    """An agent asked to do Goal 3 on a computer nobody signed in on: the job does not fail. It
+    waits, its card offers Sign in, the agent is told to say so (not to ask for a go-ahead), and
+    the person's sign-in -- here, the key appearing in the credentials file, as `qccd login` or the
+    Studio leaves it -- lets the same job claim, sample and submit."""
+    from qccd.workspace import features as F
+    from qccd.workspace.app import Workspace
+    from qccd.workspace.account import credential
+    tok = credential(world["url"])["token"]
+    write_credential(world["url"], None)                 # nobody is signed in here
+    ws = Workspace.init(tmp_path / "ws", "ghz4@1")
+    try:
+        out = F.BY_NAME["qccd_task_next"].call(_tool_backend(ws), {"case": "rep5/chain", "wait_s": 3})
+        assert out["status"] == "running" and out["progress"]["stage"] == "signin", out
+        assert "Sign in" in out["next"] and "go ahead" in out["next"]
+        jid = out["job_id"]
+        card = ws._task_card(0, jid, ws.job(jid))
+        assert card["type"] == "task" and card["signin"]["signed_in"] is False and card["signin"]["pending"] is None
+        assert "sign in" in card["progress"] and "token" not in json.dumps(card)
+        assert world["svc"].db.one("SELECT COUNT(*) AS n FROM task_claims")["n"] == 0    # nothing claimed yet
+        write_credential(world["url"], {"token": tok})                                  # the person signed in
+        j = _until(lambda: (lambda x: x if x["status"] not in ("queued", "running") else None)(ws.job(jid)), "the job")
+        assert j["status"] == "succeeded", j
+        assert j["result"]["records"][0]["status"] == "accepted" and j["result"]["records"][0]["case"] == "rep5/chain"
+        card = ws._task_card(0, jid, j)
+        assert "signin" not in card and card["lines"] and "accepted" in card["lines"][0]
+    finally:
+        ws.close()
+
+
+def test_a_task_job_nobody_signs_in_for_gives_up_and_one_can_be_cancelled(world, tmp_path, monkeypatch):
+    from qccd.workspace.app import Workspace
+    write_credential(world["url"], None)
+    monkeypatch.setattr(G, "SIGNIN_WAIT_S", 1.5)
+    ws = Workspace.init(tmp_path / "ws", "ghz4@1")
+    try:
+        jid = ws.start_job({"kind": "agent", "id": "agent:test"}, "task", {"case": "rep5/chain"})["job_id"]
+        j = _until(lambda: (lambda x: x if x["status"] not in ("queued", "running") else None)(ws.job(jid)), "the job")
+        assert j["status"] == "failed" and j["result"]["refusal"] == "not_signed_in", j
+        assert "nobody signed in" in j["result"]["summary"]
+        monkeypatch.setattr(G, "SIGNIN_WAIT_S", 60)
+        jid = ws.start_job({"kind": "agent", "id": "agent:test"}, "task", {"case": "rep5/chain"})["job_id"]
+        _until(lambda: (ws.job(jid).get("progress") or {}).get("stage") == "signin", "the wait")
+        ws.cancel_job({"kind": "human", "id": "view:test"}, jid)
+        j = _until(lambda: (lambda x: x if x["status"] not in ("queued", "running") else None)(ws.job(jid)), "the job",
+                   timeout=15)
+        assert j["status"] == "cancelled", j
+        assert world["svc"].db.one("SELECT COUNT(*) AS n FROM task_claims")["n"] == 0
+    finally:
+        ws.close()
+
+
+def test_a_key_the_server_refuses_waits_for_a_new_sign_in(world, tmp_path):
+    """A key signed out or revoked on the site: the claim is refused (401), and the job waits for
+    the person to sign in again instead of failing; the CLI says to sign in again."""
+    from qccd.workspace.app import Workspace
+    from qccd.workspace.account import credential
+    tok = credential(world["url"])["token"]
+    write_credential(world["url"], {"token": "revoked-key", "account": {"id": "a1", "name": "Ada"}})
+    with pytest.raises(G.TaskError) as e:
+        G.claim("stub@1", "rep5/chain")
+    assert e.value.code == "signed_out" and "sign in again" in str(e.value)
+    ws = Workspace.init(tmp_path / "ws", "ghz4@1")
+    try:
+        jid = ws.start_job({"kind": "agent", "id": "agent:test"}, "task", {"case": "rep5/chain"})["job_id"]
+        p = _until(lambda: (lambda x: x if x.get("stage") == "signin" else None)(ws.job(jid).get("progress") or {}),
+                   "the wait")
+        assert "no longer accepts" in p["message"] and "sign in again" in p["message"]
+        write_credential(world["url"], {"token": tok})
+        j = _until(lambda: (lambda x: x if x["status"] not in ("queued", "running") else None)(ws.job(jid)), "the job")
+        assert j["status"] == "succeeded" and j["result"]["records"][0]["status"] == "accepted", j
+    finally:
+        ws.close()
