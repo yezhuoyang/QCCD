@@ -56,6 +56,7 @@ _ZONE_TYPE = {
     "props": {
         "capacity": {"type": "integer", "min": 0},
         "gate": {"type": "boolean"},
+        "gate2": {"type": "boolean"},
         "spam": {"type": "boolean"},
         "cool": {"type": "boolean"},
         "photoionization": {"type": "boolean"},
