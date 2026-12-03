@@ -3118,8 +3118,8 @@ def test_the_parity_harness_catches_a_planted_drift(tmp_path, mutation, why):
 #: Each must be caught, and each is caught only because those buckets exist -- the
 #: pre-existing corpus reports a clean zero for every one of them.
 @pytest.mark.parametrize("anchor,replacement,why", [
-    ("    return out.sort(_cmpStr);\n  }",
-     "    return out;\n  }",
+    ("'site') out.push(nid);\n    }\n    return out.sort(_cmpStr);\n  }",
+     "'site') out.push(nid);\n    }\n    return out;\n  }",
      "the sort on classParticipants' `any` branch (bucket 11)"),
     ("  var labels = [orbit, /s$/.test(orbit) ? orbit.slice(0, -1) : orbit];",
      "  var labels = [orbit, orbit];",
