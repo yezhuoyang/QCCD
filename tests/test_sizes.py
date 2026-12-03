@@ -106,8 +106,30 @@ def test_helios_ring_and_zones():
     ops = [um[sg["id"]] for sg in doc["geometry"]["segments"]
            if all("O" in e and e[0] in "UL" for e in sg["ends"])]
     assert ops and all(v == pytest.approx(750.0) for v in ops)
-    assert sizes.drawn(doc, "Helios") == (doc, None)
+    placed, tech = sizes.drawn(doc, "Helios")
+    assert placed == doc
     del zones
+
+
+def test_a_helios_page_measures_its_drawing_at_50_um_a_unit():
+    """The scale bar on a Helios page read 20 mm across a 2.8 mm ring (2026-12-03): the page measured
+    a drawing made at 50 um a unit at the default technology's 464 um.  Measured as the page
+    measures it, the ring is the paper's 2.8 mm and the machine its 15.3 mm."""
+    from qccd.arch import helios
+    from qccd.viz.scale import tech_view_model
+    doc = helios.device_doc("helios98")
+    _, tech = sizes.drawn(doc, "Helios")
+    v = tech_view_model(tech)
+    assert v["nm_per_unit_x"] == v["nm_per_unit_y"] == 50000
+    xs = [n["pos"][0] for n in doc["geometry"]["nodes"]]
+    ys = [n["pos"][1] for n in doc["geometry"]["nodes"]]
+    ring = [n["pos"] for n in doc["geometry"]["nodes"] if n["id"].startswith("R")]
+    diameter_mm = (max(p[1] for p in ring) - min(p[1] for p in ring)) * v["nm_per_unit_y"] / 1e6
+    assert diameter_mm == pytest.approx(2.8, abs=0.01)
+    assert (max(xs) - min(xs)) * v["nm_per_unit_x"] / 1e6 == pytest.approx(15.3, abs=0.1)
+    assert (max(ys) - min(ys)) * v["nm_per_unit_y"] / 1e6 == pytest.approx(2.8, abs=0.01)
+    # its electrodes are the default process's: none is published
+    assert v["n_dc_pairs"] == tech_view_model()["n_dc_pairs"]
 
 
 def test_at_speed_declares_the_speed_and_prices_each_rail_by_its_length():
