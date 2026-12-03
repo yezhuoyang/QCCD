@@ -30,7 +30,7 @@ from ..arch import Architecture
 from ..cost.models import QUANTA_COMPONENTS, Charge, CostModel
 from ..ir.tsir import C2LR_TEMPLATES, TSIR, Instruction, Participant, iter_operands, iter_pairs
 from .c2lr import StepError as _C2LRError, tracker_for, why_not_c2lr as _not_c2lr
-from .chains import Chains, ChainStep
+from .chains import Chains, ChainStep, passing
 from .rules import CycleView, ResolvedMove, RuleReport, check_cycle, conveyor_nodes, rails_to_loop
 
 __all__ = ["ReplayResult", "CycleRecord", "replay", "ReplayError", "bend_vias"]
@@ -218,47 +218,6 @@ def _segments_for(arch: Architecture, p: Participant) -> list:
         return [arch.device.segment_between(p.src, p.dst)]
     except KeyError as exc:
         raise ReplayError(f"ion {p.ion}: {exc}") from None
-
-
-def wise_pairs_of(arch: Architecture) -> dict[str, set[frozenset]] | None:
-    """On a WISE chip that prices its swap steps (`wise_swap`), each swap kind's pairs of zones
-    (`qccd.arch.wise.Zones`); None on any other machine."""
-    if (getattr(arch.device, "params", None) or {}).get("family") != "wise":
-        return None
-    if "wise_swap" not in arch.primitives.scalars:
-        return None
-    from ..arch.wise import NotWise, Zones
-    try:
-        z = Zones(arch)
-    except NotWise:
-        return None
-    return {kind: {frozenset((e.u, e.v)) for e in es} for kind, es in z.edges.items()}
-
-
-def wise_swap_kind(pairs: Mapping[str, set[frozenset]], instr: Instruction, subs) -> str | None:
-    """The kind of a WISE swap step, if `instr` is one: its class names a swap kind, it runs in
-    one cycle, and every move is one of that kind's pairs, each pair used once and no zone in two
-    -- its two ions exchanging, or one moving into its empty partner.  Anything else is None, and
-    is priced and judged as plain moves.  The class alone earns nothing (`device_exchange`)."""
-    from ..arch.wise import swap_kind
-    kind = swap_kind(instr.cls)
-    if kind is None or len(subs) != 1:
-        return None
-    allowed = pairs.get(kind, set())
-    used: dict[frozenset, list] = {}
-    for p in subs[0]:
-        e = frozenset((p.src, p.dst))
-        if e not in allowed:
-            return None
-        used.setdefault(e, []).append(p)
-    zones: set[str] = set()
-    for e, ps in used.items():
-        if len(ps) > 2 or (len(ps) == 2 and (ps[0].src != ps[1].dst or ps[0].ion == ps[1].ion)):
-            return None
-        if zones & e:
-            return None
-        zones |= e
-    return kind
 
 
 #: the order the derived primitives are charged in, whatever produced them
@@ -481,14 +440,12 @@ def replay(
     # programme (C1), and each cycle's account of it rides on its `CycleView`.  None on any
     # other device, where nothing below changes.
     c2lr = tracker_for(arch)
-    # On a WISE chip, the pairs each swap kind may exchange (`qccd.arch.wise.Zones`): a step of a
-    # swap class whose every move is one of them is one exchange, priced by its kind.  None on any
-    # other device, where nothing below changes.
-    wise_pairs = wise_pairs_of(arch)
     # THE ORDER INSIDE EVERY CHAIN (`qccd.verify.chains`): part of the programme's semantics,
     # kept here so that every rule, the noise model and the page read one order.  Each cycle's
     # account of it rides on its view (`CycleView.chain`).
     chain_order = Chains(arch.device)
+    # the trapping sites, where an ion carried through would pass the ions standing there (R44)
+    trap_sites = frozenset(n.id for n in arch.device.nodes.values() if n.kind == "site")
 
     def _bump(ion: str, component: str, value: float) -> None:
         if value == 0.0:
@@ -598,8 +555,6 @@ def replay(
                         f"arXiv:2403.00756 (assumed)")
             else:
                 subs = _resolve_participants(arch, instr, pos)
-            wise_kind = wise_swap_kind(wise_pairs, instr, subs) if wise_pairs is not None else None
-            wise_c = model.wise_step(arch, wise_kind) if wise_kind is not None else None
             for sub in subs:
                 pos_before = dict(pos)
                 occ_before = Counter(occ)
@@ -622,8 +577,24 @@ def replay(
                            f"{list(moved['at'][p.ion])}" for p in sub
                            if getattr(p, "at", None) is not None and p.ion in moved["at"]
                            and tuple(p.at) != tuple(moved["at"][p.ion])]
+                # every ion the step carries past another (R44): along a rail the other way, or
+                # through a trap where an ion stays
+                movers = {p.ion for p in sub}
+                standing: dict[str, list[str]] = {}
+                for ion_, here_ in pos_before.items():
+                    if ion_ not in movers:
+                        standing.setdefault(here_, []).append(ion_)
+                hops_of = []
+                for p, segs in zip(sub, routes):
+                    node_, hops = p.src, []
+                    for seg in segs:
+                        nxt_ = seg.other(node_)
+                        hops.append((seg.id, node_, nxt_))
+                        node_ = nxt_
+                    hops_of.append((p.ion, hops))
                 chain_step = ChainStep(from_inside=tuple(moved["from_inside"]), moved=moved["at"],
-                                       problems=tuple(claimed))
+                                       problems=tuple(claimed),
+                                       passed=passing(hops_of, standing, trap_sites))
                 implied = (move_entails(declared, sub, occ, routes, conveyor, rails)
                            if c2lr_step is None else [((), ())] * len(sub))
                 for p, segs, (entails, judged) in zip(sub, routes, implied):
@@ -674,12 +645,6 @@ def replay(
                         for ion in c2lr_step.reversed:
                             per_ion_charge[ion] = mover_c
                         cycle_cost = mover_c.cost * len(c2lr_step.reversed)
-                if wise_c is not None:
-                    # one exchange: the step lasts its kind's time however its routes run.  Its
-                    # heat stays the routes' (rails, crossings, and the split and merge its class
-                    # declares), which is what the page re-prices frame by frame
-                    cycle_us = wise_c.us
-                    cycle_depth = wise_c.depth
 
                 # keyed by ion: a program that lists one ion twice in a cycle is
                 # illegal (R8 reports it), but it must not be able to corrupt the
@@ -728,7 +693,6 @@ def replay(
                         config=rule_config,
                         transits=dict(transits),
                         c2lr=facts,
-                        wise_swap=wise_c is not None,
                         chain=chain_step,
                     )
                     if on_cycle is not None:
@@ -833,6 +797,22 @@ def replay(
                 charge = model.swap(arch, len(instr.pairs))
             except KeyError as exc:
                 raise ReplayError(f"instruction {instr.id}: {exc.args[0]}") from None
+            if c2lr is not None:
+                # C2LR: two crystals sharing a leg sit in two wells (C1), so a swap there is merge,
+                # swap, split, as a gate there is merge, MS, split: the merge's heat before, the
+                # split's after, and both their times in the instruction's
+                in_leg = sorted({i for a, b in instr.pairs
+                                 if pos.get(a) == pos.get(b) and pos.get(a) in c2lr.legs for i in (a, b)})
+                if in_leg:
+                    merge_c, split_c = model.c2lr_gate(arch)
+                    for ion in in_leg:
+                        for comp, val in merge_c.quanta.items():
+                            _bump(ion, comp, val)
+                    charge = Charge(cost=merge_c.cost + charge.cost + split_c.cost,
+                                    depth=merge_c.depth + charge.depth + split_c.depth,
+                                    us=merge_c.us + charge.us + split_c.us,
+                                    quanta=dict(charge.quanta))
+                    split_after = (split_c, in_leg)
         elif instr.type in ("cool", "measure", "reset"):
             # named ions must exist, exactly as a transport participant must be where it
             # says it is -- otherwise a one-character typo surfaces as a bare KeyError

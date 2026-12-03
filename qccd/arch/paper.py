@@ -33,17 +33,20 @@ technology's trap pitch (464 um a drawing unit).
 **Each architecture's own steps are composed from the rows** (the user's choice, 2026-12-01),
 none from the architecture deck's own numbers:
 
-* C2LR swap-or-stay: the slide's 750 um of travel at 4 m/s (187.5 us); a swapped ion crosses
-  the junction once (4e-3), a staying one does not (0).
+* C2LR swap-or-stay: the slide's 750 um of travel at 4 m/s (187.5 us); a crystal that changes
+  leg crosses the junction once (4e-3), a staying one does not (0).  Two crystals trade legs by
+  an enter, a `swap` instruction in the leg they share (merge 80 us, swap 200 us and 2 quanta,
+  split 80 us, as a gate there merges and splits) and an exit (the project lead, 2026-12-03).
 * C2LR reorder-or-not: a crystal reversed in its well is an in-chain swap, 200 us and 2 quanta;
   one left alone pays nothing but the step's time.
-* WISE swap step: the pair merges, swaps in its well and splits (80 + 200 + 80 us), its ions
-  travel their path at 4 m/s, and each junction zone crossed adds 1 us.  The split's and merge's
-  heat is charged on the routes, as every move's is; the in-chain swap's 2 quanta are not
-  charged, since the split and merge already put every swapped ion over the gate's budget of 1
-  quantum (rule R7), so it is cooled before its next gate whatever it carries and no number can
-  change.  Its gates, readout and resets take the table's times: qccd-physics@6 has no 384 us
-  shim charge before a layer and no residual drive (qccd-physics@5 had both).
+* WISE: two qubits trade zones by a merge half (one ion travels its path at 4 m/s into its
+  partner's zone and merges, 80 us and 1 quantum), a `swap` instruction (the in-chain swap, 200 us
+  and 2 quanta on each ion) and a split half (the other ion splits off, 80 us and 1 quantum, and
+  travels back), each junction zone crossed adding 1 us; every part is an instruction of the
+  programme (the project lead, 2026-12-03; until then one swap step held all three, its swap
+  neither written nor heated).  Its gates, readout and resets take the table's times:
+  qccd-physics@6 has no 384 us shim charge before a layer and no residual drive (qccd-physics@5
+  had both).
 * Cyclone: an ancilla leaving its trap first reaches the trap's end by in-chain swaps, each a
   `swap` instruction of the programme's own at the table's 200 us and 2 quanta (rule R42; until
   2026-12-03 one swap was folded into every split, 80 + 200 us); its split is the table's 80 us and 1
@@ -178,18 +181,6 @@ def primitives(base: Mapping, family: str | None, params: Mapping | None = None,
             out[key] = copy.deepcopy(base[key])
         out["junction_cross"] = copy.deepcopy(base["junction_cross"])
         out["shuttle_segment"] = rail_point
-        paths = S.wise_paths_um()
-        crossings = {"h": 0, "x": 1, "v": 2}
-        fixed = float(merge["us"]) + float(swap["us"]) + float(split["us"])
-        by = {k: fixed + um / v + crossings[k] * float(junction["us"]) for k, um in paths.items()}
-        out["wise_swap"] = {
-            "us_by_kind": by,
-            "note": "a swap step: the pair merges, swaps in its well and splits (80 + 200 + 80 us), its ions travel "
-                    f"their path at {v:g} m/s (" + ", ".join(f"{k} {um:g} um" for k, um in paths.items()) +
-                    "), and each junction zone crossed adds 1 us. The split's and merge's heat is the routes'; the "
-                    "in-chain swap's 2 quanta are not charged, as the split and merge already put every swapped ion "
-                    "over the gate's budget, so it is cooled before its next gate whatever it carries",
-            "source": f"{SOURCE}: split / merge, in-chain swap, linear shuttle, junction crossing; {S.SLIDE}"}
     if family == "Cyclone":
         from . import cyclone as C
         n = int((params or {}).get("n") or 0)

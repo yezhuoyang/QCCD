@@ -289,10 +289,10 @@ COOKBOOK = (
      "mean one broadcast waveform. This is R22 without its exceptions.",
      'assert "one waveform a step":\nforall a, b:transport where simultaneous(a, b).\n  motion(a) = motion(b);'),
     ("Things that happen at the same time (broadcast)",
-     "...except where the machine exchanges two ions by design",
-     "Add conditions to `where` with `and`. `exchange(a)` is true inside a C2LR swap-or-stay step or a "
-     "WISE swap step, which move two ions in opposite directions on purpose.",
-     'assert "one waveform a step, swaps apart":\nforall a, b:transport where simultaneous(a, b) and not exchange(a).\n  motion(a) = motion(b);'),
+     "...except a C2LR step, whose routes are the machine's",
+     "Add conditions to `where` with `and`. `exchange(a)` is true inside a C2LR swap-or-stay step, whose "
+     "crystals take the machine's own routes and may move in different directions by design.",
+     'assert "one waveform a step, C2LR steps apart":\nforall a, b:transport where simultaneous(a, b) and not exchange(a).\n  motion(a) = motion(b);'),
     ("Things that happen at the same time (broadcast)",
      "On a C2LR lattice, each axis moves as one",
      "`when` makes a rule apply only to some machines: on any other it \"does not apply\". "
@@ -486,7 +486,7 @@ LESSONS = (
      "steps": [
          {"say": "Open the C2LR program.", "do": {"open": "good"}, "expect": {"open": "good"}},
          {"say": "Read **R22** in the Library. It judges every pair of moving ions `where ... and not exchange(a)`: "
-                 "it leaves out the **swap-or-stay** steps, in which crystals trade legs across their junctions and "
+                 "it leaves out the **swap-or-stay** steps, in which crystals cross their junctions into partner legs and "
                  "may move in different directions by design, all played by one shared junction waveform. A rule "
                  "with no such exception would be wrong for C2LR: it would refuse what the machine is built to do.",
           "do": {"rview": "find", "q": "R22"}, "expect": {"rview": "find"}},
@@ -512,7 +512,7 @@ LESSONS = (
      "blurb": "The parity rule W2: a rule that says too much, the right one, and the broken copy it catches.",
      "steps": [
          {"say": "WISE sorts its ions by **odd-even transposition**: along a row, neighbouring gate zones swap their "
-                 "ions. All odd zones share one set of DACs and all even zones another, so a swap step uses **one "
+                 "ions. All odd zones share one set of DACs and all even zones another, so a sorting step uses **one "
                  "parity across the chip**: every (0,1), (2,3), ... pair, or every (1,2), (3,4), ... pair, never a "
                  "mix. That is rule **W2**.", "do": {"open": "good"}, "expect": {"open": "good"}},
          {"say": "Find it in the **Library**: search *odd even*.", "point": "#rQ",
@@ -529,16 +529,18 @@ LESSONS = (
           "rule": _a("PAR", "A step that moves ions is one parity",
                      "forall k:steps where is_transport(k). one_parity(k);"),
           "tag": "a good rule", "do": {"write": "rule", "check": "mine"}, "expect": {"holds": ["PAR"]}},
-         {"say": "Now test it the other way: a broken copy where an even-pair swap step and an odd-pair swap step "
+         {"say": "Now test it the other way: a broken copy where a step of even pairs and a step of odd pairs "
                  "run as one.", "do": {"open": "broken", "fault": "parity"}, "button": "Make the broken copy",
           "expect": {"open": "broken"}},
          {"say": "Check your rule and the whole WISE set together.", "do": {"check": "all"},
           "expect": {"fails": ["W2", "PAR"]}, "tag": "a bad program"},
-         {"say": "Both fail, at step {at:W2}, the merged step. Jump there: some of the swapping pairs start at an "
-                 "even zone and some at an odd one.", "do": {"go": "failure"}, "expect": {"at_failure": True}},
-         {"say": "Two ions that trade zones cross each other: only a **swap step** of the machine's own pairs may do "
-                 "that (**W5**); anywhere else it is a collision (**R5**). Read W5 in the Library.",
-          "do": {"rview": "find", "q": "W5"}, "expect": {"rview": "find"}},
+         {"say": "Both fail, at step {at:W2}, the merged step. Jump there: some of its pairs start at an even zone "
+                 "and some at an odd one.", "do": {"go": "failure"}, "expect": {"at_failure": True}},
+         {"say": "No step lets two ions trade zones: they would pass each other. A pair trades by a merge half, a "
+                 "**swap instruction** (a physical swap, 200 µs and 2 quanta on each ion) and a split half, each a "
+                 "line of the program. **R44**, in every rule set, refuses any step that carries one ion past another. "
+                 "Read R44 in the Library.",
+          "do": {"rview": "find", "q": "R44"}, "expect": {"rview": "find"}},
      ]},
     {"id": "T6", "title": "WISE: one gate, one angle, a layer", "family": "WISE", "code": "surface3",
      "point": "wise_h3_3x3", "set": "wise",

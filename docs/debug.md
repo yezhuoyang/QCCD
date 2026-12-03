@@ -86,8 +86,8 @@ one that holds on a broken program (it looks at the wrong steps, or ranges over 
 empty there).
 
 The broken copies are made in the page's Python by `qccd/debug/faults.py`, from whatever program
-is open: two adjacent steps a broadcast machine cannot run together are run as one (an even-pair
-and an odd-pair WISE swap step: W2; two transport steps of different motions: R22; two pulse steps
+is open: two adjacent steps a broadcast machine cannot run together are run as one (a merge half
+of even WISE pairs and one of odd pairs: W2; two transport steps of different motions: R22; two pulse steps
 at different chain positions: R34), one pulse of a WISE rotation layer is given the next layer's
 angle (W10), or one physical swap before a Cyclone or Grid transport step is left out, so an ion leaves from
 inside its chain (R42).  The search keeps the first place where the change

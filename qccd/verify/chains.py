@@ -22,6 +22,11 @@ claims can be checked against them.
   bring every leaving ion to its end first.
 * **arriving.**  An ion arrives at the end facing the rail it arrives on.  A train keeps its
   order, so its leader ends up innermost.
+* **never passing.**  No transport step carries one ion past another (R44): two ions travelling
+  one rail in opposite directions in one step would pass through each other on the rail's RF null,
+  and an ion carried through a trap where an ion stays would have to pass it.  Where two ions
+  must trade places a programme writes the swap: `passing` names every ion a step carries past
+  another, and is the one definition of it.
 
 What a programme states (`qccd.ir.tsir`): a laser instruction's `at` is the chain positions it
 addresses, the same in every trap it plays in; a swap's `at` is the two positions it exchanges; a
@@ -34,7 +39,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Iterable, Mapping, Sequence
 
-__all__ = ["Chains", "ChainStep", "frames", "pattern_text", "plan_rounds", "laser_operands", "NO_PULSE"]
+__all__ = ["Chains", "ChainStep", "frames", "pattern_text", "plan_rounds", "laser_operands", "passing",
+           "NO_PULSE"]
 
 _EPS = 1e-9
 #: gates that are no pulse: a frame change and an identity reach no chain position
@@ -71,6 +77,8 @@ class ChainStep:
     #: positions the instruction states that the order does not have, and a swap that is not
     #: two neighbours of one chain (R0)
     problems: tuple[str, ...] = ()
+    #: each ion the step carries past another, and what it passes (R44, `passing`)
+    passed: Mapping[str, str] = field(default_factory=dict)
 
 
 def frames(dev) -> dict[str, dict[str, int]]:
@@ -123,6 +131,47 @@ def pattern_text(pat: tuple[int, tuple[int, ...]] | None) -> str:
         return "none"
     n, pos = pat
     return f"{','.join(str(p) for p in pos)} of {n}"
+
+
+def passing(paths: Sequence[tuple[str, Sequence[tuple[str, str, str]]]],
+            standing: Mapping[str, Sequence[str]], sites) -> dict[str, str]:
+    """Every ion one transport step carries past another ion (R44), and what it passes.
+
+    `paths` is each mover's route, `(ion, hops)`, a hop being `(rail, from node, to node)` in the
+    order the ion takes them; `standing` is site -> the ions standing there that do not move in the
+    step; `sites` holds the machine's trapping sites (a junction holds no chain).  An ion passes
+    another where
+
+    * the other travels one of its rails the other way in the same step: on a rail an ion rides the
+      RF null, a single line, so the two would pass through each other (the head-on exchange of
+      R5, on every machine and with no exemption); or
+    * its route runs THROUGH a site where an ion stands: entering the chain at one end and leaving
+      by the other, it would have to pass every ion standing there.
+
+    Ions that leave one site together, a train, or ride one rail the same way, pass nobody, and
+    arriving at a site where ions stand is a merge, not a pass.  Trading places is the `swap`
+    instruction's: two neighbours of one chain, 200 us and 2 quanta in the paper's table."""
+    going: dict[tuple[str, str], list[str]] = {}
+    for ion, hops in paths:
+        for rail, a, _b in hops:
+            going.setdefault((rail, a), []).append(ion)
+    out: dict[str, str] = {}
+    for ion, hops in paths:
+        why = None
+        for rail, a, b in hops:
+            other = next((o for o in going.get((rail, b), ()) if o != ion), None)
+            if other is not None:
+                why = f"{other} on rail {rail}, travelling the other way in the same step"
+                break
+        if why is None:
+            for _rail, _a, b in hops[:-1]:
+                here = [o for o in standing.get(b, ()) if o != ion]
+                if b in sites and here:
+                    why = f"{', '.join(sorted(here))} standing in {b}, which its route runs through"
+                    break
+        if why is not None:
+            out[ion] = why
+    return out
 
 
 def plan_rounds(seqs: Mapping[str, Sequence[tuple[str, str, int]]]) -> list[list[tuple[str, str, int]]]:

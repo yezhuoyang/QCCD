@@ -273,7 +273,7 @@ def drawn(doc: Mapping, family: str, params: Mapping | None = None) -> tuple[dic
 
 
 def wise_paths_um(h: int | None = None) -> dict[str, float]:
-    """How far each ion of a WISE swap step travels, by the step's kind: a neighbour (`h`), across a
+    """How far a WISE pair's merge or split half carries its ion, by the pair's kind: a neighbour (`h`), across a
     junction zone (`x`, 200 + 200 um) and between rows through the junction zones (`v`, 200 + 250
     + 200 um)."""
     to_junction = SITE_UM / 2 + JUNCTION_UM / 2

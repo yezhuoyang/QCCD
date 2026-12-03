@@ -138,7 +138,6 @@ def test_at_speed_declares_the_speed_and_prices_each_rail_by_its_length():
     assert prims["shuttle_speed"] == {**prims["shuttle_speed"], "speed_m_s": 5.0, "um_per_length": 50.0}
     paths = sizes.wise_paths_um()
     assert paths == {"h": 150.0, "x": 400.0, "v": 650.0}
-    assert prims["wise_swap"]["us_by_kind"] == pytest.approx({k: 2 * um / 5.0 for k, um in paths.items()})
     lengths, unit = sizes.with_lengths(doc, "WISE")
     assert unit == 50.0
     arch = loads(json.dumps({**lengths, "primitives": prims, "heating": PHYSICS["heating"],

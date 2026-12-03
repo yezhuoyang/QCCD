@@ -42,7 +42,7 @@ a check.
 | R11 | checked | unidirectional per loop per cycle; every junction degree is priceable |
 | R12 | checked | ≤ 1 gate per trap per cycle |
 | R13 | checked | ≤ 15 ions in a trap at gate time |
-| R14 | checked | an ion splits out of its chain only from the end that faces the rail it leaves by. The replay keeps the order inside every chain (`qccd.verify.chains`: `init` lists a site's ions from position 1, a `swap` instruction exchanges two neighbours, a move leaves and arrives by the ends its rails meet), so a split from inside a chain fails unless physical swaps brought the ion to its end first. R42 (core, in every rule set) says the same of every transport |
+| R14 | checked | an ion splits out of its chain only from the end that faces the rail it leaves by. The replay keeps the order inside every chain (`qccd.verify.chains`: `init` lists a site's ions from position 1, a `swap` instruction exchanges two neighbours, a move leaves and arrives by the ends its rails meet), so a split from inside a chain fails unless physical swaps brought the ion to its end first. R42 (core, in every rule set) says the same of every transport, and R44 (core) that no transport passes one ion by another: two ions trade places only by a `swap` |
 | R15 | **partial** | quanta composed additively, which R15 says is an *upper bound* |
 | R16 | checked when the model models heating | gate error evaluated from the carried `n̄`, not a constant |
 | R17 | checked when the model models time | anomalous heating accrued per elapsed µs |

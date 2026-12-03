@@ -39,8 +39,8 @@ prices every rail at length x um_per_length / speed: 187.5 um from a C2LR or Gri
 junction, 150 um between two WISE gate zones and 200 um to a junction zone, 250 / 350 / 450 um
 between Cyclone traps, 106 um a step round Helios's 2.8 mm ring.  The steps a machine prices whole
 take their path over the same speed too: a C2LR swap-or-stay is 750 um of travel (the slide's
-note on Delaney 2024), and a WISE swap is two halves of its path (150 um to a neighbour, 400 um
-across a junction zone, 650 um between rows).  Since every segment is priced at its own length, a
+note on Delaney 2024).  A WISE pair's merge half and split half each travel the pair's path (150 um
+to a neighbour, 400 um across a junction zone, 650 um between rows), as rails like any other.  Since every segment is priced at its own length, a
 machine of mixed lengths (a WISE chip, a Cyclone ring) needs no single price.  Without a family the
 old reading stands: every rail one `pitch` (default one trap pitch of the default technology).
 `rail_um` is that drawn reading of a machine, one segment's length at the default pitch, and
@@ -121,7 +121,8 @@ def at_speed(primitives: Mapping, speed_m_s: float, *, family: str | None = None
     speed: the machine declares `shuttle_speed`, which `CorrectedModel.move` reads with the
     segment's `length` (write those with `qccd.arch.sizes.with_lengths`); the `shuttle_segment`
     point keeps the heat and, for whoever reads a time off it, the family's most common rail.  A
-    C2LR swap-or-stay takes its 750 um over the speed, and a WISE swap two halves of its path.
+    C2LR swap-or-stay takes its 750 um over the speed.  A WISE pair's merge and split halves are
+    moves like any other, each rail its own length over the speed.
 
     Without one, every rail is one pitch (`pitch`, default the default technology's 464 um).
 
@@ -155,19 +156,6 @@ def at_speed(primitives: Mapping, speed_m_s: float, *, family: str | None = None
         "label": f"shuttle one rail: {what} at {speed_m_s:g} m/s, {us:.4g} us, {quanta:.3g} quanta",
         "source": SOURCE if law else f"{SOURCE.split(';')[0]}; heat {quanta:g} quanta a shuttle, as the "
                                      "paper's Helios-based table gives it (Burton 2023 Table I)"}]}
-    if "wise_swap" in out:
-        by = dict(out["wise_swap"].get("us_by_kind") or {})
-        if family is None:
-            by["h"] = 2 * us
-            note = f"At {speed_m_s:g} m/s a swap between neighbours is two rails, {2 * us:.4g} us"
-        else:
-            paths = S.wise_paths_um()
-            for kind, um in paths.items():
-                by[kind] = 2 * rail_us(um, speed_m_s)
-            note = (f"At {speed_m_s:g} m/s a swap step is two halves of its path, "
-                    + ", ".join(f"{k} {2 * um:g} um = {by[k]:.4g} us" for k, um in paths.items()))
-        out["wise_swap"] = {**out["wise_swap"], "us_by_kind": by,
-                            "note": f"{out['wise_swap'].get('note', '')}. {note}".strip(". ")}
     if family is not None and "swap_or_stay" in out:
         step = dict(out["swap_or_stay"])
         step["us"] = rail_us(S.C2LR_SWAP_UM, speed_m_s)

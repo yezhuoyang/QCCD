@@ -369,9 +369,13 @@ def test_a_rail_at_4_m_s_takes_its_own_length():
     ring = sweep.device_doc({**POINT, "speed_m_s": 4.0}, exp)
     wise = sweep.device_doc({**wp, "speed_m_s": 4.0}, exp)
     assert us(grid) == pytest.approx(46.875) and us(ring) == pytest.approx(62.5) and us(wise) == pytest.approx(37.5)
-    # a WISE swap between neighbours: merge, in-chain swap and split (80 + 200 + 80 us) and its 150 um path
-    assert wise["primitives"]["wise_swap"]["us_by_kind"]["h"] == pytest.approx(360 + 37.5)
     model = corrected_model(sweep.TABLE)
+    # a WISE pair between neighbours trades its ions by a merge half (its 150 um rail, the merge), a
+    # physical swap and a split half (the split, the rail back): 37.5 + 80 + 200 + 80 + 37.5 us (R44)
+    from qccd.arch.wise import Zones
+    from qccd.compile.wise_router import exchange_us
+    warch = Architecture.from_json(wise)
+    assert exchange_us(Zones(warch), warch, model)["h0"] == pytest.approx(37.5 + 80 + 200 + 80 + 37.5)
     for doc, point in ((grid, gp), (ring, POINT), (wise, wp)):
         arch = Architecture.from_json(doc)
         um = sizes.segment_um(doc, point["family"], point["params"])

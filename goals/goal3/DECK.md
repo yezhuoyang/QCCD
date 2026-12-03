@@ -58,7 +58,7 @@ unchanged, since the C2LR boards judge by it.
 | S5 parallel axes | C3 |
 | S6 multi-well waveforms | inside the step's primitive; the checkerboard form is off, as the deck says it isn't needed |
 | S7 step shape | C4, C5, C7 |
-| S8 swap-or-stay | C6, and the R2, R3, R5, R22 exemption |
+| S8 swap-or-stay | C6, and the R2, R3, R22 exemption. **No swap in the step (the project lead, 2026-12-03):** two crystals both shifted toward one junction would pass each other on its rails, a physical swap hidden in a transport, so R44 (a core rule) and R5 refuse it. Two crystals trade legs by an enter, a `swap` instruction in the leg they then share (merge, swap, split: 360 us and 2 quanta each, the paper's table) and an exit of the other crystal by the enter's step type (C1) |
 | S9 constant frequency | C8, 1.4 MHz recorded on the primitive |
 | S10 reorder-or-not | the machine prices it (93 us); the router never reorders a crystal: it keeps each leg's order (`qccd.verify.chains`) and splits a layer's pulses by the position they address (R34, F2) |
 | **S11 enter and exit (open)** | the platform's existing reading: C1's enter-exit window, one crystal enters by a step and leaves by the same type, merge + MS + split between. Marked open, as the deck has it |
@@ -82,7 +82,7 @@ unchanged, since the C2LR boards judge by it.
 | S3 one bit per zone | R22 as written: each half of a swap is one motion, so nothing needs relaxing |
 | S4 one operation kind per step | W4, R4b |
 | S5 switchable swap | W2: a step's pairs are one kind and one parity, the same pairing the machine derives |
-| S6 swap mechanism | **one step (F4):** the pair exchanges its ions in the step, priced by kind (`wise_swap`): t0 between neighbours, a junction step of C2LR's 400 us across a junction zone or between rows (F1). The replay calls it an exchange only where every move is the chip's own pair of that kind, so R2, R3, R5 and R22 leave the crossing alone as for a C2LR exchange |
+| S6 swap mechanism | **merge, swap, split (the project lead, 2026-12-03):** a pair trades its two ions by a merge half (one ion along its rails into its partner's zone, merge 80 us and 1 quantum), a `swap` instruction there (a physical swap, 200 us and 2 quanta each) and a split half (the other ion out, 80 us and 1 quantum), every cost the paper table's. No step passes two ions (R44, a core rule). Until then a pair exchanged its ions in one step (F4, `wise_swap`), the two crossing on the rail between the zones: a physical swap hidden in a transport, now gone with W5 |
 | S7 odd-even sort | an algorithm, so no rule. The router takes real steps from the same step types; the deck's worst case is reported beside it (`reconfiguration_ms`) |
 | S8 junction occupancy | R2, R23. See "Readings" |
 | S9 transport-assisted gates | R6, R6b, R12: a pair merges into one gate zone, gates, splits |
@@ -134,7 +134,7 @@ answers to the first round's questions.
 | F1 the cost terms | a table on the Goal 3 page ([`goal3_costs.py`](../../qccd/site/goal3_costs.py)): every term of the error model, cooling, motion and transport, and each architecture's own, beside what the sweep charges, read from the physics, the noise model and the prices the sweep runs on. Values the feedback marks for the noise-model team to verify (split and merge heat 6, junction 3, WISE swap error ~5 x 10⁻³ and heat 12, the per-shuttle and per-junction errors, ion loss) are shown and marked, and the sweep keeps the noise model's own until they are verified (Q3) |
 | F2 a laser step addresses one chain position | **R34**, in all three rule sets. The replay does not keep the order inside a chain (#22), so it is kept beside it ([`chains.py`](../../qccd/verify/chains.py)), the same way for the compilers and the rules; nothing an older rule judges changes. Each compiler packs a layer by chain position: C2LR's and Conveyor's always (since 2026-12-03, when R34 became a core rule on every machine; the boards' packing by kind is gone), WISE's by construction, Cyclone's by playing, at each instruction, the position most traps are ready for |
 | F3 one C2LR junction type a step | already so: a step's template names one diagonal for every junction, C6 judges it, and `c2lr-demonstrated` refuses the checkerboard form. C6's text now says "the same diagonal at every junction" |
-| F4 a WISE swap is one step | done (S6 above): one exchange step, t0, not two half steps |
+| F4 a WISE swap is one step | done, then replaced (2026-12-03, S6 above): one exchange step passed the two ions on a rail and hid the physical swap's cost; a pair now trades by a merge half, a `swap` instruction and a split half |
 | F5 WISE is serial | an observation; no change |
 | Q1 three Cyclone rotations a round | fine with the circuit's order kept, as here |
 | Q2 should Cyclone pay for cooling | yes: the same rule (R7) and time (3 ms) for all three families, and Cyclone heats as the others do. The cooling pass now counts a gate's heat from the last cool it put in (`CoolingPolicy.lazy`) for all three, which matters most on Cyclone, whose traps gate in turn: one broadcast cool serves them all |
@@ -152,7 +152,7 @@ Six notes pinned on the Rules and Goal 3 pages, after the five families went up.
 | Cyclone: "every trapping zone need to hold the same number of ions", ex. colour d=3 | **Y5**, in `cyclone-deck`. One set of waveforms is broadcast to every trap, so every trap holds the same number of data qubits and of ancillas after every step. Colour d=3's traps held 4 and 6. Where a code's qubits do not divide among the traps, spare ions fill them: a spare among the data stands still; a spare in an ancilla's place rotates with the ancillas and pays the same gate swap. The sweep takes rings whose trap count divides the ancillas where there are any, which need no rotating spare. BB72's 6- and 72-trap rings were level already; its 10, 16, 26 and 44-trap rings were not (`results/uneven_traps/`), and its level rings are 6, 12, 18, 24, 36 and 72 |
 | Helios: "why is it preferable for ions to complete a full loop rather than shuttling back and forth through junctions? Does this help reduce error rates?" | It does not reduce error; it was the baseline router's choice, and a consequence of the 5 us rail. The router turned the ring the way that carried fewer ions across the X junction, whatever the distance: on colour d=3 its first fetch went 75 sites round rather than 7 back. At 5 us a rail and 120 us a crossing that is in fact quicker (375 us against 875). **Now** the turn is chosen by time at the machine's own prices, so at a shuttling speed of a few m/s it goes back and forth through the junction |
 | "Add default QCCD architecture" | **Grid**, a sixth family: the junction lattice of this website's boards, every ion shuttled by itself, compiled by the released qccdc, judged by `grid-deck` (the standard rules and R34). It was Goal 3's baseline before the deck (`results/pre_deck/`) |
-| WISE: "the ion-swapping is wrong: need to add one more trapping site in between every two trapping sites, mainly for ion swap. Or add one more rule that ions can swap in between trapping sites" | The second: **W5**, in `wise`. A swap is a switched swap between a pair's two zones, over the rail that joins them, with no site of its own; two ions cross on a rail only so. Until now only the exemptions in R2, R3 and R5 implied it. No program or number changes. A site between every two zones would be a different chip (2h - 1 sites a cell) and a recompile of every WISE point; see reading 19 |
+| WISE: "the ion-swapping is wrong: need to add one more trapping site in between every two trapping sites, mainly for ion swap. Or add one more rule that ions can swap in between trapping sites" | First the second (**W5**, a swap between a pair's two zones over the rail that joins them). **Since 2026-12-03 neither:** two ions never pass each other (R44, a core rule); a pair trades its ions inside one of its two zones, by a merge half, a `swap` instruction (a physical swap, priced as one) and a split half, so no extra site is needed and W5 is gone. Every WISE point was recompiled; see reading 19 |
 | "How is the shuttling speed counted? m/s?" | It was not. A rail cost a fixed time whatever its length: 5 us in the noise model's example clock, 10 us for a Cyclone move (deck T1), half of WISE's t0. On the 464 um trap pitch the pages are drawn in that is 93, 46 and 9 m/s. **Now** `qccd.arch.speed` prices a rail from a speed in m/s, and `speed.py` runs each family's best point at 1 to 35 m/s; the Goal 3 page draws it ("Against the shuttling speed"). The main figure keeps each family's own prices until the team picks a speed; see reading 18 |
 
 ## The comments on the Debug page (Ke Sun, 2026-12-02)
@@ -241,10 +241,12 @@ Each is open unless it says it was answered.
     since the same paper finds coherent excitation above 6 m/s through a junction. A WISE swap between neighbours
     is two rails, as t0 is twice its half. No error is charged for a shuttle itself. Open: which speed the main
     figure should take, and whether a junction's time should scale too.
-19. **Where a WISE swap happens.** Between the pair's two zones, over the rail that joins them (W5), as the
-    feedback's F4 made it one step. The other reading the comment offers, a trapping site between every two
-    zones where the pair merges, turns and splits, would make a cell 2h - 1 sites and price a swap as a merge, a
-    crystal rotation and a split there; it changes every WISE program.
+19. **Where a WISE swap happens.** In one of the pair's two zones, by an explicit `swap` instruction (the
+    project lead, 2026-12-03): the merge half brings one ion into its partner's zone, the swap exchanges the
+    two there (200 us, 2 quanta each), and the split half takes the other out. Until then the pair exchanged its
+    ions in one step, the two crossing on the rail between the zones (F4, W5), which is a physical swap no
+    instruction showed or priced. The comment's other reading, a trapping site between every two zones, would
+    make a cell 2h - 1 sites; it is not needed, since a gate zone holds two ions for a gate already.
 20. **Cyclone's spare ions.** Y5 needs every trap to hold the same number; the deck does not say what fills a
     trap when a code's qubits do not divide. Here: spare ions, which are real ions (they heat, are cooled, and
     lengthen their chain), carry no qubit, and where they stand in an ancilla's place rotate and are gate-swapped

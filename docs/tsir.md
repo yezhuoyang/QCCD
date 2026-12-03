@@ -77,7 +77,12 @@ arrives at the end its last rail meets, a train keeping its order; and only a **
 order in place.  A swap is a physical swap, never three two-ion gates: each of its `pairs` is two
 ions next to each other in one chain, and they exchange places, every pair at the same two
 positions `at: [k, k+1]` (one waveform, priced by the machine's `ion_swap`: 200 us and 2 quanta on
-each ion on the paper's table).
+each ion on the paper's table).  It is also the only way two ions trade places: no transport passes
+one ion by another (R44, a core rule since 2026-12-03) -- not two ions on one rail the opposite ways
+in a step, not a route through a trap where an ion stands.  Where the two stand in two wells of one
+trap (a C2LR leg holding two crystals, a WISE pair merged into one zone) the swap is merge, swap,
+split, so a WISE pair trades by a merge half, a swap and a split half, and two C2LR crystals by an
+enter, a swap and an exit.
 
 A programme states the positions it reaches, and R0 holds it to them: a pulse, readout or reset
 says the position(s) each operand stands at (`at`, the same in every trap it plays in), and a

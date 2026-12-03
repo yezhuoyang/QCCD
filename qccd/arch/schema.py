@@ -468,8 +468,6 @@ def export_consumers() -> dict:
         F("primitives.<name>.quanta", "number", None,
           "qccd.cost.models.CorrectedModel.c2lr_step (reorder_or_not)"),
         F("primitives.<name>.com_mhz", "number", None, "qccd.verify (C8, recorded)"),
-        F("primitives.<name>.us_by_kind", "any", None,
-          "qccd.cost.models.CorrectedModel.wise_step (wise_swap)"),
         F("primitives.<name>.speed_m_s", "number", None,
           "qccd.cost.models.CorrectedModel.move (shuttle_speed)"),
         F("primitives.<name>.um_per_length", "number", None,

@@ -67,14 +67,14 @@ def test_at_speed_rewrites_the_rail_and_nothing_else():
             assert out[key] == base[key], key                          # junctions, splits, merges, gates: their own
 
 
-def test_a_wise_swap_between_neighbours_is_two_rails():
+def test_wise_has_no_exchange_primitive_a_pair_trades_by_halves_and_a_swap():
+    # since 2026-12-03 no step exchanges two ions (R44): the machine prices rails, merges, splits and
+    # the physical swap, and nothing of its own for an exchange
     from qccd.arch import wise
     prims = wise.primitives(PHYSICS["primitives"])
     out = speed.at_speed(prims, 9.28)
-    assert out["wise_swap"]["us_by_kind"]["h"] == pytest.approx(2 * out["shuttle_segment"]["curve"][0]["us"])
-    assert out["wise_swap"]["us_by_kind"]["h"] == pytest.approx(wise.SWAP_US, rel=1e-3)      # the deck's t0 is 9.28 m/s
-    # a junction step keeps C2LR's time
-    assert out["wise_swap"]["us_by_kind"]["x"] == prims["wise_swap"]["us_by_kind"]["x"]
+    assert "wise_swap" not in prims and "wise_swap" not in out
+    assert out["ion_swap"] == prims["ion_swap"]                                 # a swap does not move
 
 
 def test_the_sweep_s_machine_is_unchanged_without_a_speed_and_slower_with_a_slow_one():

@@ -691,7 +691,7 @@ function clockModel(table) {
     kind: 'corrected', corner_hops: 1, junction_min_degree: PH.junction_min_degree || 3,
     length_scaling: false, pitch: 1.0, include_anomalous: true,
     anomalous_per_ms: PH.anomalous_per_ms || 0, policy: { table: table, objective: 'fastest' },
-    c2lr: c2lrOf(dev), bends: Q.bendsOf(dev), wise: Q.wisePairs(dev) });
+    c2lr: c2lrOf(dev), bends: Q.bendsOf(dev) });
   m._pair = Q.pairIndex(dev);
   return m;
 }
@@ -808,7 +808,7 @@ function repriceNow() {
       include_anomalous: !(D.model && D.model.include_anomalous === false),
       anomalous_per_ms: PH.anomalous_per_ms || 0,
       policy: PH.policy || { table: 'qccdsim_jones', objective: 'fastest' },
-      c2lr: c2lrOf(dev), bends: Q.bendsOf(dev), wise: Q.wisePairs(dev)
+      c2lr: c2lrOf(dev), bends: Q.bendsOf(dev)
     });
   } catch (err) {
     PRICE = { blocked: [{ kind: 'no_curve', message: err.message, count: 1 }] };
@@ -11473,7 +11473,7 @@ function shippedSession() {
     include_anomalous: !(D.model && D.model.include_anomalous === false),
     anomalous_per_ms: PH.anomalous_per_ms || 0,
     policy: PH.policy || { table: 'qccdsim_jones', objective: 'fastest' },
-    c2lr: c2lrOf(dev), bends: Q.bendsOf(dev), wise: Q.wisePairs(dev) });
+    c2lr: c2lrOf(dev), bends: Q.bendsOf(dev) });
   model._pair = Q.pairIndex(dev);
   SHIPPED_SESSION = Q.evaluation.session(pl, SHIPPED_FRAMES || P.frames, A.loops, model, classes, dev, evalState(),
                                          { closedLoops: closedLoopsOf(dev), mk: clockModel });

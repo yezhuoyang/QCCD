@@ -307,21 +307,6 @@ def test_y2_and_y3_catch_data_moved_and_an_ancilla_left_behind(cyclone_prog):
         pass
 
 
-def test_w5_catches_two_ions_crossing_outside_a_swap_step(wise_prog):
-    """A swap happens between a pair's two zones, in a swap step (W5, the team's comment of
-    2026-11-23): the same two moves under a gate's merge class are two ions crossing on a rail."""
-    _exp, arch, prog, cert, _work = wise_prog
-    from qccd.arch.wise import swap_kind
-    def is_swap(i):
-        moves = {(p.src, p.dst) for p in i.participants} if i.type == "simd" else set()
-        return swap_kind(i.cls) is not None and any((b, a) in moves for a, b in moves)
-    assert "W5" not in _judge("wise", prog, arch, cert)
-    def change(p):
-        i = p.instructions.index(_first(p, is_swap))
-        p.instructions[i] = replace(p.instructions[i], cls="wise_h0_a")
-    assert "W5" in _judge("wise", _forged(prog, change), arch, cert)
-
-
 def test_y5_every_trap_holds_the_same_number_of_ions(cyclone_prog):
     """Y5 (the team's comment of 2026-11-23): one set of waveforms is broadcast to every trap, so
     every trap holds the same number of ions after every step, spare ions filling a trap that would
@@ -623,13 +608,13 @@ def test_wise_prices_are_the_deck_s(wise_prog):
     assert uniq(lambda i: i.type == "measure") == {150.0 + 384}
     assert uniq(lambda i: i.type == "reset") == {20.0 + 384}
     assert uniq(lambda i: i.type == "cool") == {3000.0}
-    # T1 and feedback F4: a swap is one step, t0 = 100 us between neighbours; a junction step, across a
-    # junction zone or between rows, is C2LR's 400 us (feedback F1); a gate's merge or split half is t0 / 2
-    assert uniq(lambda i: i.cls in ("wise_h0", "wise_h1")) == {100.0}
-    assert uniq(lambda i: i.cls == "wise_x") <= {400.0}
-    assert uniq(lambda i: i.cls in ("wise_vr0", "wise_vr1", "wise_vl0", "wise_vl1")) <= {400.0}
-    assert uniq(lambda i: str(i.cls).endswith(("_a", "_b"))) == {50.0}
-    assert any(i.cls in ("wise_h0", "wise_h1") and len(i.participants) >= 2 for i in prog.instructions)
+    # T1: a merge or split half between neighbours is t0 / 2; a pair trades its ions by a merge half, a
+    # physical swap at the machine's in-chain price and a split half (R44: no step passes two ions)
+    assert uniq(lambda i: str(i.cls).startswith(("wise_h0_", "wise_h1_"))) == {50.0}
+    assert uniq(lambda i: str(i.cls).startswith("wise_v")) == {150.0}      # between rows: rails and junction zones
+    assert uniq(lambda i: i.type == "swap") == {200.0}
+    assert not any(i.type == "simd" and len({p.src for p in i.participants} & {p.dst for p in i.participants})
+                   for i in prog.instructions)                              # no step moves into a zone another leaves
 
 
 def test_cyclone_prices_are_the_deck_s(cyclone_prog):
@@ -886,29 +871,54 @@ def test_r34_refuses_two_chain_positions_in_one_laser_step(cyclone_prog):
     assert "R34" not in _judge("cyclone-deck", prog, arch, cert)
 
 
-def test_a_wise_swap_is_one_step_and_its_class_alone_earns_nothing(wise_prog):
+def test_r44_a_wise_pair_trades_by_merge_swap_split_never_in_one_step(wise_prog):
+    """Two ions never pass each other (R44, a core rule; the project lead, 2026-12-03).  A WISE pair
+    trades its ions by a merge half, a physical swap in the zone they then share and a split half,
+    each priced as itself; the same trade as one step crosses the two on a rail and is refused."""
+    from qccd.compile.chain_order import explicit
+    from qccd.compile.wise_router import exchange_us
     from qccd.verify.replay import replay
-    _exp, arch, _prog, _cert, _work = wise_prog
+    _exp, arch, prog, cert, _work = wise_prog
+    # the router's programme writes its swaps, holds R44, and needs no swap added for its splits
+    assert any(i.type == "swap" for i in prog.instructions)
+    assert not any(i.type == "simd" and i.cls and not re.match(r"^wise_\w+_[ab]$", i.cls)
+                   for i in prog.instructions)
+    assert "R44" not in _judge("wise", prog, arch, cert)
+    assert explicit(prog, cert, arch, model=corrected_model(TABLE))[2]["swaps"] == 0
     e = wise.Zones(arch).edges["h0"][0]
-    for cls, ok in (("wise_h0", True), ("wise_h1", False)):
+    merge = Instruction(type="simd", id=0, cls="wise_h0_a", mode="inter",
+                        participants=(Participant("q", e.v, e.u, via=e.in_),))
+    swap = Instruction(type="swap", id=0, pairs=(("p", "q"),), at=(1, 2))
+    split = Instruction(type="simd", id=0, cls="wise_h0_b", mode="inter",
+                        participants=(Participant("p", e.u, e.v, via=e.out),))
+    crossing = Instruction(type="simd", id=0, cls="wise_h0_a", mode="inter",
+                           participants=(Participant("p", e.u, e.v, via=e.out),
+                                         Participant("q", e.v, e.u, via=e.in_)))
+
+    def programme(*steps):
         prog = TSIR(name="x", arch_spec="a")
         prog.add(Instruction(type="init", id=prog.next_id(), placement={"p": e.u, "q": e.v},
                              quanta={"p": 0.0, "q": 0.0}))
-        prog.add(Instruction(type="simd", id=prog.next_id(), cls=cls, mode="inter",
-                             participants=(Participant("p", e.u, e.v), Participant("q", e.v, e.u))))
-        failed = _judge("wise", prog, arch, {"circuit_ops": [], "map": {"0": "p", "1": "q"}})
-        res = replay(prog, arch, corrected_model(TABLE), check_rules=False, keep_cycles=True)
-        us = [c.t1 - c.t0 for c in res.cycles if c.instr_id == prog.instructions[-1].id]
-        if ok:
-            # the device's own pair, exchanging: t0, and R3, R5 and R22 leave its crossing alone
-            assert us == [pytest.approx(wise.SWAP_US)] and not {"R3", "R5", "R22", "W2"} & set(failed), failed
-        else:
-            # the same moves under another kind's class are plain moves, judged in full
-            assert us != [pytest.approx(wise.SWAP_US)] and {"R5", "W2"} <= set(failed), failed
+        for st in steps:
+            prog.add(replace(st, id=prog.next_id()))
+        return prog
+    circ = {"circuit_ops": [], "map": {"0": "p", "1": "q"}}
+    traded = programme(merge, swap, split)
+    failed = _judge("wise", traded, arch, circ)
+    assert not {"R44", "R5", "R42", "W1", "W2", "W12"} & set(failed), failed
+    model = corrected_model(TABLE)
+    res = replay(traded, arch, model, check_rules=False, keep_cycles=True)
+    us = sum(c.t1 - c.t0 for c in res.cycles if c.instr_id != traded.instructions[0].id)
+    assert us == pytest.approx(exchange_us(wise.Zones(arch), arch, model)["h0"])
+    # without the swap the split leaves from inside the chain (R42): the swap is not optional
+    assert "R42" in _judge("wise", programme(merge, split), arch, circ)
+    # in one step the two pass each other on the rail between the zones
+    assert {"R44", "R5"} <= set(_judge("wise", programme(crossing), arch, circ))
 
 
 def _one_step(arch, cls, pairs):
-    """A programme of one WISE step: each (u, v) pair exchanges its two ions."""
+    """A programme of one WISE merge half (`cls` + "_a"): in each (u, v) pair, the ion of the edge's
+    `v` zone moves into its `u` zone, where the other stands."""
     zones = wise.Zones(arch)
     via = {frozenset((e.u, e.v)): e for es in zones.edges.values() for e in es}
     prog = TSIR(name="x", arch_spec="a")
@@ -917,9 +927,8 @@ def _one_step(arch, cls, pairs):
     parts = []
     for n, (u, v) in enumerate(pairs):
         e = via[frozenset((u, v))]
-        to_u, to_v = (e.in_, e.out) if (u, v) == (e.u, e.v) else (e.out, e.in_)
-        parts += [Participant(f"i{n}_0", u, v, via=to_v), Participant(f"i{n}_1", v, u, via=to_u)]
-    prog.add(Instruction(type="simd", id=prog.next_id(), cls=cls, mode="inter", participants=tuple(parts)))
+        parts.append(Participant(f"i{n}_{0 if e.v == u else 1}", e.v, e.u, via=e.in_))
+    prog.add(Instruction(type="simd", id=prog.next_id(), cls=cls + "_a", mode="inter", participants=tuple(parts)))
     return _judge("wise", prog, arch, {"circuit_ops": [], "map": {}})
 
 
@@ -963,11 +972,11 @@ def test_w12_one_operation_for_each_parity_and_another_for_its_neighbours(wise_p
 
 def test_w12_catches_a_swap_across_a_junction_zone(wise_prog):
     """The two zones either side of a junction zone have one parity, so they would play mirror
-    motions from one waveform set: W2 and W5 hold the step (it is the chip's own pair of its kind),
-    and only W12 sees it."""
+    motions from one waveform set: W2 holds the step (it is the chip's own pair of its kind), and
+    only W12 sees it."""
     _exp, arch, _prog, _cert, _work = wise_prog
     got = _one_step(arch, "wise_x", [("G0_3", "G0_5")])
-    assert "W12" in got and not {"W2", "W5"} & set(got), got
+    assert "W12" in got and "W2" not in got, got
 
 
 def test_the_lazy_cooling_pass_never_cools_more_and_keeps_r7(cyclone_prog):
@@ -1005,8 +1014,12 @@ def test_a_physical_swap_is_an_op_on_the_two_ions_it_exchanges(cyclone_prog, wis
     assert swaps and [tuple(o.ions) for o in swaps] == pairs
     assert all(o.step.pos0[o.ions[0]] == o.step.pos0[o.ions[1]] for o in swaps)
     assert not [o for o in run.ops if o.kind == "gate_swap"], "a swap is never three gates"
+    # WISE's too: a pair trades its ions by a merge half, a swap and a split half (R44)
     _exp, warch, wprog, _cert, _work = wise_prog
-    assert not [o for o in build_run(wprog, warch, TABLE).ops if o.kind == "swap"]
+    wswaps = [o for o in build_run(wprog, warch, TABLE).ops if o.kind == "swap"]
+    assert wswaps and [tuple(o.ions) for o in wswaps] == [tuple(p) for i in wprog.instructions
+                                                          if i.type == "swap" for p in i.pairs]
+    assert all(o.step.pos0[o.ions[0]] == o.step.pos0[o.ions[1]] for o in wswaps)
 
 
 def test_the_cost_table_reads_what_the_sweep_runs_on():
@@ -1020,7 +1033,8 @@ def test_the_cost_table_reads_what_the_sweep_runs_on():
         (sweep.PHYSICS_ID, sweep.NOISE, sweep.FINAL_SPEED)
     assert n["c2lr_us"] == 750 / 4 and (n["c2lr_swap_q"], n["c2lr_stay_q"]) == (0.004, 0.0)
     assert (n["reorder_us"], n["reorder_q"]) == (200.0, 2.0)
-    assert (n["wise_h"], n["wise_x"], n["wise_v"]) == (360 + 150 / 4, 360 + 400 / 4 + 1, 360 + 650 / 4 + 2)
+    # a pair trades by two halves, each its path and junction zones, around merge, swap and split (R44)
+    assert (n["wise_h"], n["wise_x"], n["wise_v"]) == (360 + 2 * 150 / 4, 360 + 2 * (400 / 4 + 1), 360 + 2 * (650 / 4 + 2))
     assert n["r_2q"] == pytest.approx(5.39e-4) and n["leak_transport_per_s"] == pytest.approx(4.0e-4 / 55e-3)
     html = goal3_costs.section()
     assert html.count("<table") == 3 and goal3_costs.PENDING in html and "chip-wide" in html
@@ -1204,7 +1218,8 @@ def test_each_family_s_steps_are_composed_from_the_paper_s_rows():
     assert c2["swap_or_stay"]["us"] == 187.5 and (c2["swap_or_stay"]["quanta_swap"], c2["swap_or_stay"]["quanta_stay"]) == (0.004, 0.0)
     assert (c2["reorder_or_not"]["us"], c2["reorder_or_not"]["quanta_reverse"], c2["reorder_or_not"]["quanta_stay"]) == (200, 2, 0)
     w = paper.primitives(base, "WISE")
-    assert w["wise_swap"]["us_by_kind"] == {"h": 360 + 37.5, "x": 360 + 100 + 1, "v": 360 + 162.5 + 2}
+    # no exchange step of its own: a pair trades by two halves and the table's in-chain swap (R44)
+    assert "wise_swap" not in w and (w["ion_swap"]["curve"][0]["us"], w["ion_swap"]["curve"][0]["quanta"]) == (200, 2)
     assert [(w[k]["curve"][0]["us"], w[k]["curve"][0]["quanta"]) for k in ("split", "merge")] == [(80, 1), (80, 1)]
     assert w["ms_gate"]["us"] == 70 + 384                    # qccd-physics@5 (release 2): the shim charge stays
     comp = paper.physics()["composition"]                    # qccd-physics@6: the paper's table time, every family

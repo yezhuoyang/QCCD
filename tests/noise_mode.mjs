@@ -28,7 +28,7 @@ for (const c of cases.cases) {
   try {
     const st = Q.applyProgram(c.calls).ok, dev = st.device;
     const m = Q.makeModel(st.primitives, Q.degrees(dev), Q.cornerEndpoints(dev), dev.segments,
-      Object.assign({ bends: Q.bendsOf(dev), wise: Q.wisePairs(dev), c2lr: Q.c2lrContext(dev, st.control, st.name, c.classes || {}) },
+      Object.assign({ bends: Q.bendsOf(dev), c2lr: Q.c2lrContext(dev, st.control, st.name, c.classes || {}) },
                     c.model, { policy: { table: c.clock, objective: 'fastest' } }));
     m._pair = Q.pairIndex(dev);
     const s = E.session(c.payload, c.frames, c.loops, m, c.classes || {}, dev,

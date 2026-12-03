@@ -42,13 +42,13 @@ assert R24 "Every two-qubit gate of the circuit is performed, and no other" core
 # ---------------------------------------------------------------- transport
 
 assert R2 "A junction holds one ion at a time"
-  about "Where three or more rails meet, only one ion may be at any moment, resting or passing through. An ion here is a qubit ion with the coolant ion that shares its well: a qubit-coolant pair crosses a junction as one crystal, as the Ba-Yb pair does through an X-junction. Two qubit ions in one junction at once is what the rule refuses -- except during a swap-or-stay exchange on a C2LR machine, where the shared junction waveform exchanges the two wells nearest it by design, and the routes are the machine's own matching, never the programme's; and during a WISE swap step, whose pairs the replay finds are the machine's own."
+  about "Where three or more rails meet, only one ion may be at any moment, resting or passing through. An ion here is a qubit ion with the coolant ion that shares its well: a qubit-coolant pair crosses a junction as one crystal, as the Ba-Yb pair does through an X-junction. Two qubit ions in one junction at once is what the rule refuses -- except during a swap-or-stay exchange on a C2LR machine, where the shared junction waveform exchanges the two wells nearest it by design, and the routes are the machine's own matching, never the programme's. Two crystals that trade places there are R44's to refuse: they pass each other."
   source "deck_v3; arXiv:2510.23519; arXiv:2206.11888; arXiv:2403.00756":
   forall j:junctions, t:instants where not exchange(t).
     occupancy(j, t) <= 1;
 
 assert R3 "A rail carries at most its capacity"
-  about "No more ions travel along one rail at once than the rail is built for (one, on most machines). A swap-or-stay exchange on a C2LR machine carries its two crystals along the junction's two rails by design, and so does a WISE swap step its pair's; neither is judged here."
+  about "No more ions travel along one rail at once than the rail is built for (one, on most machines). A swap-or-stay step on a C2LR machine carries its crystals along the junction's rails by design, and is not judged here; two crystals that trade places in one are R44's to refuse."
   source "deck_v3; arXiv:2510.23519":
   forall r:rails, t:instants where not exchange(t).
     occupancy(r, t) <= capacity(r);
@@ -70,9 +70,9 @@ assert R4b "A step either moves ions or gates them, never both"
     mode(k) in {"intra", "inter"} and not carries_gates(k);
 
 assert R5 "No two ions pass each other on a rail in one step"
-  about "Within one step, two ions may not travel the same rail in opposite directions, one from each end: an ion rides the rail's RF null, a single line, so the two would have to pass through each other. Exchanging two ions inside one trap by rotating their crystal is a different operation, the ion swap, and this rule does not concern it; nor does a swap-or-stay exchange on a C2LR machine, whose two crystals pass each other through the junction's shared waveform by design, nor a WISE swap step, whose pair exchanges through its switched swap."
-  source "deck_v3":
-  forall a, b:hops where simultaneous(a, b) and rail(a) = rail(b) and not exchange(a).
+  about "Within one step, two ions may not travel the same rail in opposite directions, one from each end: an ion rides the rail's RF null, a single line, so the two would have to pass through each other. No machine is exempt: a C2LR swap-or-stay exchange and a WISE swap step passed two ions this way until 2026-12-03, and now trade them by a swap instruction. Exchanging two ions inside one trap by rotating their crystal is that instruction, the physical swap, and R44, a core rule, says of every transport what this rule says of a rail."
+  source "deck_v3; the project lead, 2026-12-03":
+  forall a, b:hops where simultaneous(a, b) and rail(a) = rail(b).
     not (from(a) = to(b) and to(a) = from(b));
 
 assert R11 "Along a loop, every ion moves the same way in a step"
@@ -88,7 +88,7 @@ assert R14 "A split takes the ion at the end of its chain, or pays to reorder"
   forall m:splits. at_chain_end(m) or swap_paid(m);
 
 assert R22 "A transport step is one waveform"
-  about "Under broadcast control every ion that moves in a step performs the exact same motion; a site may sit the step out, never do something else. On a machine built in layers each layer has a broadcast of its own, so the rule holds layer by layer: ions moving in different layers may do different things in one step. A swap-or-stay step on a C2LR machine is one shared waveform by construction -- each crystal's only choice is its direction bit -- so the different routes its crystals take are not judged here: its horizontal legs and its vertical legs are two broadcasts, and C11 holds each of them to one motion (C2 and C4 are its other rules); nor are a WISE swap step's two directions, one pair kind and parity across the machine (W2)."
+  about "Under broadcast control every ion that moves in a step performs the exact same motion; a site may sit the step out, never do something else. On a machine built in layers each layer has a broadcast of its own, so the rule holds layer by layer: ions moving in different layers may do different things in one step. A swap-or-stay step on a C2LR machine is one shared waveform by construction -- each crystal's only choice is its direction bit -- so the different routes its crystals take are not judged here: its horizontal legs and its vertical legs are two broadcasts, and C11 holds each of them to one motion (C2 and C4 are its other rules)."
   source "collaborator review 2026-09; arXiv:2510.23519; arXiv:2305.12773"
   when control() != "direct":
   forall a, b:transport where simultaneous(a, b) and same_broadcast(a, b) and not exchange(a).
@@ -109,8 +109,8 @@ assert R23 "A junction is crossed, not rested on"
 # recorded rather than decided, and the checkerboard steps C6 allows are assumed.
 
 assert C1 "A leg holds one crystal, or two between an enter and its exit"
-  about "A leg holds one crystal. It holds two only after a swap-or-stay step moved a crystal toward a junction into a partner leg whose crystal stayed (an enter), and until that crystal leaves again by the same step type it entered by (its exit): the crystal that entered is the one that leaves, and no other step type takes it out."
-  source "arXiv:2403.00756"
+  about "A leg holds one crystal. It holds two only after a swap-or-stay step moved a crystal toward a junction into a partner leg whose crystal stayed (an enter), and until a crystal leaves again by the same step type it entered by (its exit): the crystal that entered is the one that leaves, and no other step type takes it out. A swap instruction in the leg (a physical swap, R44) brings the other crystal to the end the enter came in by: that one then leaves, by the enter's step type, and the two have traded legs."
+  source "arXiv:2403.00756; the project lead, 2026-12-03 (two crystals trade legs by an enter, a swap and an exit)"
   when c2lr_device():
   (forall s:legs, t:instants. occupancy(s, t) <= 1 or entered(s, t))
   and (forall k:steps. exits_as_entered(k));
@@ -182,14 +182,14 @@ assert C10 "Control is shared signals plus one input and one switch per leg"
 # A chip of cells, one junction zone and h gate zones each, sorted by parallel switched swaps
 # (arXiv:2305.12773), as the team's transport deck writes it.  Each rule applies only to such a device.
 
-assert W1 "A zone holds one qubit, except for a gate"
-  about "The trap is split into zones. A reconfiguration holds one qubit per zone: a swap step exchanges the two ions of a pair inside the step. Two qubits share a zone after a step only because it merged them for a gate, and they split again before anything else happens there. (S1)"
+assert W1 "A zone holds one qubit, except for a gate or a swap"
+  about "The trap is split into zones. A reconfiguration holds one qubit per zone. Two qubits share a zone after a step only because it merged them, for a gate or for a swap instruction that exchanges them (a pair trades zones by a merge half, the swap and a split half: R44), and they split again before anything else happens there. (S1)"
   source "arXiv:2305.12773; QCCD Transport Architectures deck, WISE S1"
   when wise_device():
   forall k:steps. pairs_only_to_gate_or_split(k);
 
-assert W2 "A swap step pairs zones by the chip's parity"
-  about "WISE sorts its ions by odd-even transposition. Along a row the zones alternate odd and even, staggered between rows like a chessboard (W12), and all odd zones share one set of DACs and all even zones another, so in a swap step every pair of neighbouring zones that swaps is of the same parity: either every pair whose west zone is even or every pair whose west zone is odd, across the whole chip, never a mix. The two zones of a pair play mirror waveforms, which is why a pair needs one odd and one even zone. Within the step each pair of that parity swaps its two ions or stays, by its own switch (S3), and all the pairs that swap do so at once. A swap across a junction zone, and one between two rows, are steps of their own kinds, each again one parity across the chip. (S2, S5, S7)"
+assert W2 "A sorting step pairs zones by the chip's parity"
+  about "WISE sorts its ions by odd-even transposition. Along a row the zones alternate odd and even, staggered between rows like a chessboard (W12), and all odd zones share one set of DACs and all even zones another, so in a step every pair of neighbouring zones that plays is of the same parity: either every pair whose west zone is even or every pair whose west zone is odd, across the whole chip, never a mix. The two zones of a pair play mirror waveforms, which is why a pair needs one odd and one even zone. A step is one half of the pairs' motion, the same way for all of them: the merge half moves one ion of each pair into its partner's zone, the split half moves one out; each pair plays or stays by its own switch (S3). A pair trades its two ions by a merge half, a swap instruction and a split half (R44). A pair across a junction zone, and one between two rows, are kinds of their own, each again one parity across the chip. (S2, S5, S7)"
   source "arXiv:2305.12773; QCCD Transport Architectures deck, WISE S2"
   when wise_device():
   forall k:steps where is_transport(k). one_parity(k);
@@ -199,12 +199,6 @@ assert W4 "One kind of operation runs across the chip in a step"
   source "arXiv:2305.12773; QCCD Transport Architectures deck, WISE S4"
   when wise_device():
   forall k:steps where is_transport(k). mode(k) = "inter" and not carries_gates(k);
-
-assert W5 "Two neighbouring zones swap their ions between them"
-  about "A swap is a switched swap: the two ions of a pair of neighbouring zones meet in the space between the two zones, turn about each other as one two-ion crystal, and part into each other's zone, all inside one step. No trapping site stands between the two zones, and none is needed: the exchange happens over the rail that joins them. It is the only way two ions pass each other on this chip, so two ions cross on a rail only in a swap step, and only as one of the chip's own pairs of that step's kind. (S5, S6)"
-  source "arXiv:2305.12773; QCCD Transport Architectures deck, WISE S5 and S6; the team's comment on Goal 3 (Ke, 2026-11-23)"
-  when wise_device():
-  forall k:steps where is_transport(k). swaps_between_zones(k);
 
 assert W10 "A gate layer is one gate at one angle"
   about "The circuit is broken into a few basis gates and run as layers, one gate kind across the chip per layer. A frame change is not a pulse, so it is free of this. Many traps may gate at once, but all must run the same gate. (S10)"
@@ -556,6 +550,11 @@ assert R42 "An ion leaves its chain from its end" core
   about "An ion can leave a chain only from the end that faces the rail it leaves by. One further in must first be brought to that end by physical swaps: a swap instruction exchanges two neighbouring ions of a chain (200 us and 2 quanta in the paper's table), and nothing else reorders a chain in place. A move out from the middle of a chain asks for something no trap can do. Ions leaving one trap by one rail in one step go as a train, the one nearest the end first. A chain of two is no exception: its far ion has the near one in the way. The order is kept from the start: an init lists each chain from position 1, and an ion joins a chain at the end it comes in by."
   source "Ke Sun and the project lead, 2026-12-03 (a swap is a physical swap, and an instruction of its own); the paper's timing table (in-chain swap, Pino 2021); QCCD Transport Architectures deck, Cyclone S7":
   forall o:transport. not from_inside(o);
+
+assert R44 "Ions never pass each other in transport" core
+  about "A transport step never carries one ion past another. On a rail an ion rides the RF null, a single line, so two ions travelling one rail in opposite directions in one step would pass through each other; carried through a trap where an ion stands, an ion would have to pass it. Where two ions must trade places, the program writes the physical swap: a swap instruction exchanges two neighbouring ions of one chain, 200 us and 2 quanta in the paper's table. Two ions in neighbouring traps therefore trade places by a merge into one of them, a swap and a split, each an instruction the program shows and pays for. No step does it for free: not a WISE swap step, not a C2LR swap-or-stay exchange, not ions shuttled through each other."
+  source "the project lead, 2026-12-03 (a physical swap hidden in a transport step is a serious mistake); Ke Sun, 2026-12-03 (a physical swap costs 200 us and heats the ions); the paper's timing table (in-chain swap, Pino 2021)":
+  forall o:transport. not passes(o);
 
 assert R41 "Gates run only in docks"
   about "On a conveyor the gate lasers are in the docks beside the loops; a loop only carries ions. Every ion a gate acts on, on one ion or on two, stands in a dock (a site off every loop) when the gate starts, and so for as long as it plays, never on a slot of a loop. Preparation, readout and cooling are not gates: where they may run is R6's, by what each site declares."

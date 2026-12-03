@@ -167,10 +167,6 @@ class CycleView:
     #: On a C2LR device, what this cycle did to the legs (`qccd.verify.c2lr.C2LRStep`),
     #: computed by the replay and never read from the programme; None on any other device.
     c2lr: object = None
-    #: On a WISE chip, whether this cycle is a swap step the replay found to be the device's own
-    #: pairs of its kind exchanging (`qccd.verify.replay.wise_swap_kind`); never read from the
-    #: programme.  False on any other device.
-    wise_swap: bool = False
     #: What this cycle did to the order inside the chains and what it reached there
     #: (`qccd.verify.chains.ChainStep`), kept by the replay from the programme's start; None
     #: only for a view built by hand.
@@ -314,18 +310,15 @@ def device_exchange(v: CycleView) -> bool:
     """Is this cycle a C2LR swap-or-stay step, whose routes the replay derived from the
     machine's own matching?
 
-    R2, R3, R5 and R22 do not judge its crossings: in a swap two crystals cross one junction
-    and pass each other on its two rails BY DESIGN -- the shared junction waveform exchanges
-    the two wells nearest it (arXiv:2403.00756) -- and every crystal's motion differs from its
-    partner's.  The exemption is earned by where the routes come from, not by what the
-    programme calls its step: `CycleView.c2lr` is set by the replay alone, so the same
-    exchange written as plain moves, even under the class `swap_or_stay`, is judged in full.
-
-    A WISE swap step is the same exchange through a switched swap (arXiv:2305.12773 S5, S6):
-    `CycleView.wise_swap`, which the replay sets only where every move is one of the machine's
-    pairs of the step's kind."""
+    R2, R3 and R22 do not judge its crossings: the shared junction waveform moves every crystal
+    of the step at once (arXiv:2403.00756), and a crystal's motion differs from its partner's
+    by design.  The exemption is earned by where the routes come from, not by what the
+    programme calls its step: `CycleView.c2lr` is set by the replay alone, so the same step
+    written as plain moves, even under the class `swap_or_stay`, is judged in full.  R5 judges
+    it like any other step: two crystals that trade legs pass each other on a rail, which only a
+    swap instruction may do (R44; the project lead, 2026-12-03)."""
     step = v.c2lr
-    return (step is not None and bool(getattr(step, "exchange", False))) or bool(v.wise_swap)
+    return step is not None and bool(getattr(step, "exchange", False))
 
 
 def r2_junction_exclusive(v: CycleView) -> list[Violation]:
@@ -694,8 +687,7 @@ def r4b_intra_inter(v: CycleView) -> list[Violation]:
 
 
 def r5_no_exchange(v: CycleView) -> list[Violation]:
-    if device_exchange(v):
-        return []
+    # no machine is exempt (R44): two ions trade places only by a swap instruction
     seen: dict[str, set[tuple[str, str]]] = defaultdict(set)
     out = []
     for m in v.moves:

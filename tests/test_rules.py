@@ -513,6 +513,47 @@ def test_r0_holds_a_swap_to_two_neighbours_at_the_positions_it_states():
     assert _chain_rules(ok, arch) == {}
 
 
+def _r44(prog, arch) -> list[str]:
+    """R44's failures under the rule language (a core rule, judged only there): its examples."""
+    from qccd.ruleset import FAILS, check, load
+    from qccd.ruleset.programme import programme_execution
+    got = {r.id: r for r in check(load("standard"), programme_execution(prog, arch, deck_model())).results}
+    return list(got["R44"].examples) if got["R44"].verdict == FAILS else []
+
+
+def _nudge(*parts: Participant) -> Instruction:
+    return Instruction(type="simd", id=1, cls="nudge", mode="inter", participants=parts)
+
+
+def test_r44_ions_never_pass_each_other():
+    """R44, a core rule (the project lead, 2026-12-03): no transport carries one ion past another --
+    not two ions on one rail the opposite ways in a step, not one through a trap where another stands.
+    Two ions trade places only by a physical swap, which the programme writes and pays for."""
+    arch = tiny_ring(zone="big")
+    from qccd.verify.chains import passing
+    crossing = prog_of(init(d0="S1", d1="S2"), _nudge(Participant("d0", "S1", "S2"), Participant("d1", "S2", "S1")))
+    got = _r44(crossing, arch)
+    assert len(got) == 2 and "move d0 S1" in got[0] and "move d1 S2" in got[1], got
+    why = passing([("d0", [("E1", "S1", "S2")]), ("d1", [("E1", "S2", "S1")])], {}, {"S1", "S2"})
+    assert why == {"d0": "d1 on rail E1, travelling the other way in the same step",
+                   "d1": "d0 on rail E1, travelling the other way in the same step"}
+    through = prog_of(init(d0="S1", d1="S2"), _nudge(Participant("d0", "S1", "S3", via=("E1", "E2"))))
+    got = _r44(through, arch)
+    assert len(got) == 1 and "move d0 S1" in got[0], got
+    why = passing([("d0", [("E1", "S1", "S2"), ("E2", "S2", "S3")])], {"S2": ["d1"]}, {"S1", "S2", "S3"})
+    assert why == {"d0": "d1 standing in S2, which its route runs through"}
+    # a train one way passes nobody, and nor does the same route through an empty trap
+    train = prog_of(init(d0="S1", d1="S2"), _nudge(Participant("d0", "S1", "S2"), Participant("d1", "S2", "S3")))
+    assert _r44(train, arch) == []
+    assert _r44(prog_of(init(d0="S1", d1="S5"), _nudge(Participant("d0", "S1", "S3", via=("E1", "E2")))), arch) == []
+    # the trade the crossing meant: the two merged into one trap, a physical swap, and a split
+    merged = prog_of(init(d0="S1", d1="S2"), _nudge(Participant("d0", "S1", "S2")),
+                     Instruction(type="swap", id=2, pairs=(("d0", "d1"),), at=(1, 2)),
+                     Instruction(type="simd", id=3, cls="nudge", mode="inter",
+                                 participants=(Participant("d1", "S2", "S1"),)))
+    assert _r44(merged, arch) == [] and _chain_rules(merged, arch) == {}
+
+
 def test_r34_a_broadcast_pulse_reaches_one_chain_position():
     """Every machine (Ke Sun, 2026-12-03): a laser step reaches the ions at one position of chains of
     one length; at position 1 of S1 and position 2 of S2 it is two steps.  (`arity=1`: the ions are a

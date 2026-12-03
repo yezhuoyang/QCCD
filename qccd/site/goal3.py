@@ -1023,8 +1023,9 @@ def page(PAGE: str, STYLE: str) -> str | None:
         "&micro;m junction zone; 250, 350 or 450 &micro;m between Cyclone traps of up to 5, 15 or 30 ions; 250 "
         "&micro;m between Conveyor loop slots; 106 &micro;m a step round Helios&rsquo;s 2.8 mm ring and 750 "
         "&micro;m between its operation zones. A rail takes its length divided by the speed; a C2LR swap is 750 "
-        "&micro;m of travel, and a WISE swap is two halves of its path (150 &micro;m to a neighbour, 400 "
-        "&micro;m across a junction zone, 650 &micro;m between rows). Each shuttle leaves "
+        "&micro;m of travel, and a WISE pair&rsquo;s merge half and split half each travel its path (150 "
+        "&micro;m to a neighbour, 400 &micro;m across a junction zone, 650 &micro;m between rows), with a "
+        "physical swap between them. Each shuttle leaves "
         "0.36 &times; (speed / 35 m/s)&sup2; quanta of motion behind. That is the fastest shuttle measured with "
         'less than a quantum of excitation (<a href="https://arxiv.org/abs/2201.07358">Sterk and colleagues</a>: '
         "35 m/s, at most 0.36 quanta), scaled as the square of the speed; at 4 m/s it gives 0.005 quanta a rail, "

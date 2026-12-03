@@ -19,7 +19,9 @@ layer share no qubit, which is parallelism, not reordering.
 One layer is played as
   1. its one-qubit gates, measurements and resets, where the crystals are;
   2. its two-qubit gates: route each pair's crystals into two legs that pair at a junction
-     (parallel swap-or-stay steps, each the variation that brings the pairs closest);
+     (parallel swap-or-stay steps, each the variation that brings the pairs closest; two
+     crystals trade legs by an enter, a `swap` instruction in the leg they share and an exit,
+     never by passing each other -- R44, `_Build.shift`);
      ENTER -- one crystal of each pair shifted toward the junction, the other away, so it
      joins its partner's leg (C1's two-crystal exception); the pulses, MS between them
      (the replay prices merge + MS + split); EXIT -- the same variation, the same crystal
@@ -572,6 +574,10 @@ class _Build:
             for ion, leg in after.items():
                 self.at.setdefault(leg, ion)
         else:
+            if ins.type == "swap" and self.chains is not None:
+                broken = self.chains.swap(ins.pairs, ins.at)
+                if broken:
+                    raise RouteError(f"instruction {ins.id}: {broken[0]}")
             self.trk.observe(self.pos, self.pos, ins)
         self.prog.add(ins)
         return ins
@@ -650,10 +656,11 @@ class _Build:
     def gap(self, pairs: Sequence[tuple[str, str]], pos: Mapping[str, str]) -> int:
         return sum(self.lat.dist[pos[a]][pos[b]] - 1 for a, b in pairs)
 
-    def best_step(self, pairs: Sequence[tuple[str, str]]) -> tuple[int, str, list[str]] | None:
-        """The one swap-or-stay step that brings the pairs closest: for each diagonal, the
-        swaps (and moves into empty legs) taken greedily while each still helps.  Only legs
-        holding a crystal of a pair are considered; every other crystal stays."""
+    def best_step(self, pairs: Sequence[tuple[str, str]]) -> tuple[int, str, list[frozenset]] | None:
+        """The one diagonal's worth of motion that brings the pairs closest: for each diagonal,
+        the pairs of legs whose crystals trade (and the moves into empty legs) taken greedily
+        while each still helps.  Only legs holding a crystal of a pair are considered; every
+        other crystal stays.  `shift` plays the edges chosen."""
         mine = {i for p in pairs for i in p}
         base = self.gap(pairs, self.pos)
         best = None
@@ -690,9 +697,31 @@ class _Build:
                 chosen.append(e)
             gain = base - self.gap(pairs, pos)
             if chosen and gain > 0 and (best is None or gain > best[0]):
-                toward = sorted(self.at[leg] for e in chosen for leg in e if leg in self.at)
-                best = (gain, d, toward)
+                best = (gain, d, chosen)
         return best
+
+    def shift(self, diagonal: str, edges: Sequence[frozenset], kind: str) -> None:
+        """Play the edges (pairs of legs under `diagonal`): a crystal alone at an edge moves into
+        the empty leg, in one swap-or-stay step; two crystals trade legs WITHOUT PASSING EACH
+        OTHER (R44): one enters the other's leg in that step, a `swap` instruction exchanges the
+        two in the leg they share (a physical swap, priced merge + swap + split), and the other
+        exits by the enter's step type into the leg left empty (C1).  The crystal that enters is
+        the horizontal one when every enter is (`one_axis`), else the one in the first leg."""
+        toward, trades = [], []
+        for e in edges:
+            x, y = sorted(e)
+            a, b = self.at.get(x), self.at.get(y)
+            if a is not None and b is not None:
+                if self.one_axis and not self.lat.horizontal(x):
+                    a, b = b, a
+                toward.append(a)
+                trades.append((a, b))
+            elif a is not None or b is not None:
+                toward.append(a if a is not None else b)
+        self.step(diagonal, toward, kind)
+        if trades:
+            self.emit(type="swap", pairs=tuple(sorted(trades)), at=(1, 2), meta={"kind": "swap"})
+            self.step(diagonal, [b for _, b in trades], kind)
 
     def route(self, pairs: Sequence[tuple[str, str]]) -> None:
         """Parallel steps while one helps; each strictly lowers the total gap, so it ends."""
@@ -700,15 +729,15 @@ class _Build:
             got = self.best_step(pairs)
             if got is None:
                 return
-            self.step(got[1], got[2], "route")
+            self.shift(got[1], got[2], "route")
 
     def route_one(self, a: str, b: str) -> None:
-        """One pair alone, along a shortest path: `a` swaps (or moves) one leg at a time
+        """One pair alone, along a shortest path: `a` trades (or moves) one leg at a time
         until it stands beside `b`, which never moves.  Always arrives."""
         path = self.lat.path(self.pos[a], self.pos[b])
         for x, y in zip(path, path[1:-1]):
-            toward = [a] + ([self.at[y]] if y in self.at else [])
-            self.step(self.lat.edge[frozenset((x, y))], toward, "route")
+            e = frozenset((x, y))
+            self.shift(self.lat.edge[e], [e], "route")
 
     def gate_pairs(self, ops: Sequence[SourceOp], ion: Mapping[int, str]) -> None:
         """Enter, the pulses, exit: per diagonal one enter step (the first operand of each

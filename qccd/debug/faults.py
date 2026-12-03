@@ -54,15 +54,16 @@ def _crossing(i: dict) -> bool:
     return any((b, a) in moves for a, b in moves)
 
 
-_WISE = re.compile(r"^wise_h(\d)(_[ab])?$")
+_WISE = re.compile(r"^wise_h(\d)_([ab])$")
 
 
 def _parity(a: dict, b: dict) -> int:
+    """Two halves the same way, one of each parity (a merge half of even pairs and one of odd
+    pairs, say): merged, the even and the odd zones would play two motions in one step."""
     ma, mb = _WISE.match(str(a.get("class") or "")), _WISE.match(str(b.get("class") or ""))
     if not (ma and mb) or ma.group(1) == mb.group(1) or ma.group(2) != mb.group(2):
         return 0
-    # a swap step of each parity, neither exchanging ions, teaches it plainest
-    return 3 if not ma.group(2) and not _crossing(a) and not _crossing(b) else 2 if not ma.group(2) else 1
+    return 1
 
 
 def _layer(a: dict, _b: dict | None = None) -> int:

@@ -38,7 +38,7 @@ for (const c of cases.cases) {
         include_anomalous: true, anomalous_per_ms: c.model.anomalous_per_ms, policy: { table, objective: 'fastest' } };
   const mk = (table) => {
     const m = Q.makeModel(st.primitives, Q.degrees(dev), Q.cornerEndpoints(dev), dev.segments,
-                          Object.assign({ bends: Q.bendsOf(dev), wise: Q.wisePairs(dev),
+                          Object.assign({ bends: Q.bendsOf(dev),
                                           c2lr: Q.c2lrContext(dev, st.control, st.name, c.classes || {}) }, opts(table)));
     m._pair = Q.pairIndex(dev);
     return m;

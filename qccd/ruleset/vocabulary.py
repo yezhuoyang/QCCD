@@ -702,15 +702,15 @@ def _drivable(ctx: Ctx, k):
 
 
 @term("exchange(x)", "true or false", "Whether x -- a step, an instant, an operation or a hop -- "
-      "belongs to a C2LR swap-or-stay step, whose crystals exchange through the junctions by "
-      "the machine's matching, or to a WISE swap step, whose every move the replay found to be "
-      "one of the machine's pairs of the step's kind.  Either is established by the replay from the "
-      "machine, never read from the programme, so a programme cannot claim this for a move it "
-      "wrote itself.", "execution",
+      "belongs to a C2LR swap-or-stay step, whose crystals cross the junctions into partner legs by "
+      "the machine's matching.  It is established by the replay from the machine, never read from "
+      "the programme, so a programme cannot claim this for a move it wrote itself.  No step trades "
+      "two ions (R44): a WISE pair trades by two halves and a swap instruction, and has no exchange "
+      "step since 2026-12-03.", "execution",
       programme="An instant is the one during such a step; an operation or hop is one of its "
                 "moves.",
-      schedule="Never: a paper's timed schedule has no swap-or-stay steps, so R2, R3, R5 and "
-               "R22 judge all of it.")
+      schedule="Never: a paper's timed schedule has no swap-or-stay steps, so R2, R3 and R22 "
+               "judge all of it.")
 def _exchange(ctx: Ctx, x):
     if ctx.exe.kind != "programme":
         return False
@@ -798,6 +798,16 @@ def _swap_paid(ctx: Ctx, o):
       "execution", kinds=("programme",))
 def _from_inside(ctx: Ctx, o):
     return bool(_op(o, "from_inside").facts.get("from_inside"))
+
+
+@term("passes(o)", "true or false", "Whether transport operation o carries its ion past another "
+      "ion: along one of its rails another ion travels the other way in the same step, or its route "
+      "runs through a trap where an ion stands.  On a rail an ion rides the RF null, a single line, so "
+      "two ions cannot pass there; through a trap an ion would have to pass the chain standing in it.  "
+      "Ions trade places only by a swap instruction (`qccd.verify.chains.passing`).",
+      "execution", kinds=("programme",))
+def _passes(ctx: Ctx, o):
+    return bool(_op(o, "passes").facts.get("passes"))
 
 
 @term("at_chain_end(o)", "true or false", "Whether split o takes the ion at the end of its chain "

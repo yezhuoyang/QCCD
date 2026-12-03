@@ -43,8 +43,8 @@ def _wise_pairs(ctx: Ctx) -> dict[tuple[str, str], set[tuple[str, str]]]:
 
 
 def _half(cls: str | None) -> tuple[str, str] | None:
-    parts = str(cls or "").split("_")
-    return (parts[1], parts[2]) if len(parts) == 3 and parts[0] == "wise" and parts[2] in "ab" else None
+    from ..arch.wise import half_of
+    return half_of(cls)
 
 
 @term("wise_device()", "true or false", "Whether the machine is a WISE chip: its drawing says so, as "
@@ -206,29 +206,14 @@ def _cooled_since_moved(ctx: Ctx, i, t):
     return any(start >= last for _, start in cs[:upto])
 
 
-@term("one_parity(k)", "true or false", "Whether WISE step k plays one kind of pair at one parity: "
-      "its class names them, and each of its moves is one of the machine's pairs of that kind.  A "
-      "swap step's pairs each exchange their two ions, or move one into an empty partner, and no "
-      "zone is in two of them; a gate's merge or split half moves one way, and no zone takes part "
-      "twice.", "execution", kinds=("programme",))
+@term("one_parity(k)", "true or false", "Whether WISE step k plays one kind of pair at one parity, "
+      "one way: its class names the kind and a half (the merge half `a`, one ion of a pair moving into "
+      "its partner's zone, or the split half `b`, one moving out), and each of its moves is one of the "
+      "machine's pairs of that kind taken that way, no zone taking part twice.  Two ions of a pair "
+      "trade zones only by a merge half, a swap instruction and a split half (R44).", "execution",
+      kinds=("programme",))
 def _one_parity(ctx: Ctx, k):
-    from ..arch.wise import swap_kind
     ins = _step(ctx, k, "one_parity")["instruction"]
-    kind = swap_kind(ins.cls)
-    if kind is not None:
-        allowed = {frozenset(m) for m in _wise_pairs(ctx).get((kind, "a"), set())}
-        used: dict[frozenset, list] = {}
-        for p in ins.participants:
-            e = frozenset((p.src, p.dst))
-            if e not in allowed:
-                return False
-            used.setdefault(e, []).append(p)
-        zones: set[str] = set()
-        for e, ps in used.items():
-            if len(ps) > 2 or (len(ps) == 2 and (ps[0].src != ps[1].dst or ps[0].ion == ps[1].ion)) or zones & e:
-                return False
-            zones |= e
-        return True
     key = _half(ins.cls)
     if key is None:
         return False
@@ -239,19 +224,6 @@ def _one_parity(ctx: Ctx, k):
             return False
         seen |= {p.src, p.dst}
     return True
-
-
-@term("swaps_between_zones(k)", "true or false", "Whether every two ions that pass each other in "
-      "WISE step k do so as a switched swap: the step is a swap step, and the two are one of the "
-      "machine's pairs of its kind exchanging zones.  A step in which no two ions cross holds it.",
-      "execution", kinds=("programme",))
-def _swaps_between(ctx: Ctx, k):
-    from ..arch.wise import swap_kind
-    ins = _step(ctx, k, "swaps_between_zones")["instruction"]
-    moves = {(p.src, p.dst) for p in ins.participants}
-    if not any((b, a) in moves for a, b in moves):
-        return True
-    return swap_kind(ins.cls) is not None and bool(_one_parity(ctx, k))
 
 
 @term("one_kind(k)", "true or false", "Whether step k is one kind of operation across the chip: a "
@@ -288,9 +260,8 @@ def wise_operations(ctx: Ctx, k) -> dict[str, tuple] | None:
     the way (junction zone, the step's class, the two arms the path joins there).  A zone in no
     pair holds still and is not in the map.  None where a move is no pair of the machine, or a
     zone would play two operations, or the step names no WISE class."""
-    from ..arch.wise import swap_kind
     ins = _step(ctx, k, "wise_operations")["instruction"]
-    if swap_kind(ins.cls) is None and _half(ins.cls) is None:
+    if _half(ins.cls) is None:
         return None
     pairs = _wise_edges(ctx)
     out: dict[str, tuple] = {}
@@ -333,32 +304,39 @@ def _one_operation_per_parity(ctx: Ctx, k):
 
 
 @term("pairs_only_to_gate_or_split(k)", "true or false", "Whether, once step k is over, a zone that "
-      "holds two ions is on its way to a gate or a split: step k is a gate's merge or split half (one "
-      "parity merging or splitting while another waits), their two-ion gate, or their cooling, and "
-      "any other step, a swap step included, leaves every zone holding one.", "execution",
-      kinds=("programme",))
+      "holds two ions is on its way to a gate or a swap and then a split: step k is a pair's merge or "
+      "split half (one parity merging or splitting while another waits), their two-ion gate, their "
+      "swap instruction, or their cooling, and any other step leaves every zone holding one.",
+      "execution", kinds=("programme",))
 def _pairs_only(ctx: Ctx, k):
     st = _step(ctx, k, "pairs_only_to_gate_or_split")
     if not st["holds_two"]:
         return True
     ins = st["instruction"]
-    return _half(ins.cls) is not None or ins.type == "cool" or (ins.type == "gate" and ins.gate in ENTANGLERS)
+    return (_half(ins.cls) is not None or ins.type in ("cool", "swap")
+            or (ins.type == "gate" and ins.gate in ENTANGLERS))
 
 
-@term("shim_opens(k)", "true or false", "Whether swap step k, if it opens a reconfiguration, comes "
-      "straight after the layer that charges its shims: a step with no pulse, an identity.  A step "
-      "that merges for a gate is that gate's layer, and carries its charge in the gate's price.",
-      "execution", kinds=("programme",))
+@term("shim_opens(k)", "true or false", "Whether step k, if it opens a reconfiguration, comes "
+      "straight after the layer that charges its shims: a step with no pulse, an identity.  A "
+      "reconfiguration is the merge halves, swap instructions and split halves that sort the qubits "
+      "for a layer's gates; a step that merges for a gate is that gate's layer, and carries its charge "
+      "in the gate's price.", "execution", kinds=("programme",))
 def _shim_opens(ctx: Ctx, k):
     steps = ctx.exe.steps
-    if (_step(ctx, k, "shim_opens")["instruction"].meta or {}).get("kind") != "swap_step":
+    if (_step(ctx, k, "shim_opens")["instruction"].meta or {}).get("kind") not in RECONFIGURE:
         return True
     for j in range(k.id - 1, -1, -1):
         ins = steps[j]["instruction"]
         if ins.type == "cool":          # the cooling pass may stand between them
             continue
-        return (ins.meta or {}).get("kind") in ("swap_step", "shim_charge")
+        return ins.type == "swap" or (ins.meta or {}).get("kind") in RECONFIGURE + ("shim_charge",)
     return False
+
+
+#: the steps of a WISE reconfiguration, as the WISE router names them: the
+#: merge half and the split half around each layer of swaps
+RECONFIGURE = ("sort_merge", "sort_split")
 
 
 @term("shims_in_every_layer()", "true or false", "Whether every layer's price on this machine carries "

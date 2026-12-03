@@ -77,7 +77,12 @@ def _numbers() -> dict:
     comp = phys.get("composition")
     c2 = paper.primitives(p, "C2LR", composition=comp)
     step, reorder = c2["swap_or_stay"], c2["reorder_or_not"]
-    wsw = paper.primitives(p, "WISE", composition=comp)["wise_swap"]["us_by_kind"]
+    # a WISE pair trades zones by a merge half, a swap instruction and a split half: each half one
+    # ion along the pair's path at the speed, through its junction zones (h none, x one, v two)
+    v = float(p["shuttle_speed"]["speed_m_s"])
+    j_us = float(p["junction_cross"]["curve_by_degree"]["3"][0]["us"])
+    fixed = float(curve("merge")["us"]) + float(curve("ion_swap")["us"]) + float(curve("split")["us"])
+    wsw = {k: fixed + 2 * (um / v + {"h": 0, "x": 1, "v": 2}[k] * j_us) for k, um in sizes.wise_paths_um().items()}
     return {
         "us_1q": float(p["1q_gate"]["us"]), "us_ms": float(p["ms_gate"]["us"]), "us_measure": float(p["measure"]["us"]),
         "us_reset": float(p["reset"]["us"]), "us_cool": float(p["cool"]["us"]),
@@ -177,12 +182,14 @@ def section() -> str:
          f"swap-or-stay, one of 4 types a step (F3): 400 µs (Yb-Ba; Ba-Sr 312.5 µs). Two swaps 0.56 / "
          f"0.31, two stays 0.53 / 0.10. No fidelity measured; loss 10⁻⁵ a swap, 10⁻⁶ a stay"
          f"<br><b>Goal 3:</b> from the paper's rows: {_g(n['c2lr_travel_um'])} µm at {_g(n['speed'])} m/s, "
-         f"{_g(n['c2lr_us'])} µs; {_g(n['c2lr_swap_q'])} a swap (one junction crossing), "
-         f"{_g(n['c2lr_stay_q'])} a stay; no error",
+         f"{_g(n['c2lr_us'])} µs; {_g(n['c2lr_swap_q'])} on a crystal that changes leg (one junction crossing), "
+         f"{_g(n['c2lr_stay_q'])} a stay; no error. Two crystals never cross: they trade legs by an enter, a "
+         "<code>swap</code> instruction in the leg they share and an exit (R44)",
          f"the same time and cost as C2LR: 400 µs, the same heat and loss"
-         f"<br><b>Goal 3:</b> from the paper's rows: merge, in-chain swap and split (80 + 200 + 80 µs), the "
-         f"path at {_g(n['speed'])} m/s and 1 µs a junction zone: h {_g(n['wise_h'])} µs, x {_g(n['wise_x'])} "
-         f"µs, v {_g(n['wise_v'])} µs; heat of its split, merge and crossings",
+         f"<br><b>Goal 3:</b> no exchange step: a merge half, a <code>swap</code> instruction and a split half "
+         f"(80 + 200 + 80 µs), each half its path at {_g(n['speed'])} m/s and 1 µs a junction zone: h "
+         f"{_g(n['wise_h'])} µs, x {_g(n['wise_x'])} µs, v {_g(n['wise_v'])} µs for a pair; heat of the merge, "
+         "the swap, the split and the crossings",
          "a degree-2 corner, 10 µs; heat from the shared junction row"
          f"<br><b>Goal 3:</b> a bend: its rails' real length at {_g(n['speed'])} m/s, no junction charge"],
         ["waveform overheads", "10 µs interpolation a step; 20 µs crystal rotation (Yb-Ba)"
@@ -193,12 +200,15 @@ def section() -> str:
         ["reorder", "reorder-or-not: 93 µs, +19.5 / 7 mq (Helios: 0.007); loss 10⁻⁶"
          f"<br><b>Goal 3:</b> an in-chain swap, {_g(n['reorder_us'])} µs and {_g(n['reorder_q'])} quanta on a "
          "reversed crystal (the paper's row); the router has no use for it", "—", "—"],
-        ["ion swap", "done by swap-or-stay",
+        ["ion swap", "done by swap-or-stay"
+         f"<br><b>Goal 3:</b> an enter, a <code>swap</code> instruction ({_g(n['merge_us'])} µs merge, "
+         f"{_g(n['swap_us'])} µs and {_g(n['swap_q'])} quanta on each, {_g(n['split_us'])} µs split, as a gate in a "
+         "leg merges and splits) and an exit: never two crystals crossing (R44)",
          f"zone to zone, one step (F4). Error ~5 × 10⁻³ (two-ion swap, Jaewon); loss ~10⁻⁶. Heat: split + merge = 12. "
          f"Time: t0 = {_g(n['t0'])} µs, split + merge = 160 µs, two-ion swap 42 to 120 µs (Jaewon). {pend}"
-         f"<br><b>Goal 3:</b> one step, {_g(n['wise_h'])} µs between neighbours; "
-         f"{_g(n['split_q'] + n['merge_q'])} (split, merge; the in-chain swap's 2 are not charged, as the ion "
-         "is over the gate budget and cooled anyway); no error",
+         f"<br><b>Goal 3:</b> a merge half, a <code>swap</code> instruction and a split half, "
+         f"{_g(n['wise_h'])} µs between neighbours; {_g(n['merge_q'])} on the ion that merges, {_g(n['swap_q'])} "
+         f"on each from the swap, {_g(n['split_q'])} on the ion that splits; no error",
          "GateSwap = 3 CX: 3 × 70 µs and 3 × the two-qubit error"
          f"<br><b>Goal 3:</b> no gate swap: the paper's table instead, a physical swap, one <code>swap</code> "
          f"instruction for each neighbour an ancilla passes on its way to its chain's end (R42), {_g(n['swap_us'])} µs "

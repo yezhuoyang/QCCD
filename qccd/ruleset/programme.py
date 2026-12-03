@@ -229,8 +229,6 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
                 excepted(during, c2.excepted_before | c2.excepted_after)
                 if c2.exchange:
                     exchange_instants.add(during)
-            if v.wise_swap:
-                exchange_instants.add(during)
         after = len(instants)
         instants.append(f"after step {k}")
         times.append(t1)
@@ -266,8 +264,6 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
                               "type": ins.type, "cls": ins.cls,
                               "mode": ins.mode, "carries_gates": bool(ins.pairs or ins.gate)
                               if ins.type == "simd" else False}
-        if v.wise_swap:
-            st["exchange"] = True
         if c2 is not None:
             st["exchange"] = c2.exchange
             st["c2lr_template"] = c2.template
@@ -291,6 +287,7 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
                     routes.append((m.ion, [m]))
                     last[m.ion] = (len(routes) - 1, m.dst)
             inside = set(cs.from_inside) if cs is not None else set()
+            passed = dict(cs.passed) if cs is not None else {}
             stated = {p.ion: p.at for p in ins.participants if p.at is not None}
             for i, ms in routes:
                 path = [Site(ms[0].src)] + [Site(m.dst) for m in ms]
@@ -299,8 +296,8 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
                        split="split" in entails, merge="merge" in entails,
                        # a reorder is a swap instruction of its own, never paid inside a move
                        swap_paid=False, at_chain_end=i not in inside,
-                       from_inside=i in inside,
-                       exchange=bool(c2 is not None and c2.exchange) or bool(v.wise_swap))
+                       from_inside=i in inside, passes=i in passed,
+                       exchange=bool(c2 is not None and c2.exchange))
                 got = cs.moved.get(i) if cs is not None else None
                 if i in stated and got is not None and tuple(stated[i]) != tuple(got):
                     o.facts["misplaced"] = True
@@ -308,6 +305,8 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
                                                 f"give {list(got)}")
                 if got is not None:
                     o.facts["at"] = tuple(got)
+                if i in passed:
+                    o.facts["passes_what"] = passed[i]
                 if ms[-1].dst in bends:
                     o.facts["malformed"] = True
                 o.path = tuple(path)

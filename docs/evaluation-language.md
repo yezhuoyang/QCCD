@@ -88,7 +88,8 @@ its parser), plus `if C then a else b`. The grammar is in `qccd/evalset/syntax.p
 `tests/test_eval_parity.py`: the two interpreters agree on every metric, requirement and budget
 line (18 cases: two Goal 1 entries, five devices, the deck model twice, four small programmes, and
 since 2026-12-01 a surface d=3 point of each Goal 3 family on the Helios clock under
-`qccd-noise@3`: Cyclone with its gate swaps, WISE with its swap steps, C2LR, Conveyor, Grid).
+`qccd-noise@3`: Cyclone with its gate swaps, WISE with its swap steps, C2LR, Conveyor, Grid; since 2026-12-03 WISE and
+C2LR trade ions by `swap` instructions, R44).
 `tests/test_noise_mode.py`: the Noise mode's bookings add up, line by line and place by place, to
 `noise_budget` on every parity case; every channel's formula, printed back as source
 (`formulaSource`), parses to the tree the text holds; and on a rendered Goal 3 page the mode turns
@@ -121,7 +122,9 @@ Writing the grader's behaviour down exposed choices that were only in code:
   kept), so a Cyclone page's browser evaluation could not book `qccd-noise@3`'s gate-swap
   channels; `js/evaluate.js` now keeps the chain order as `qccd.verify.chains` does (2026-12-01);
 * the browser priced a WISE swap step as plain moves (38.55 ms of transport against the replay's
-  103 on the d=3 point); `engine.js` now has `wise_swap`'s twin (`wisePairs`, `wiseStep`);
+  103 on the d=3 point); `engine.js` had `wise_swap`'s twin until 2026-12-03, when the one-step
+  exchange went (R44): a pair trades by two halves and a `swap` instruction, priced as every swap;
+* a swap in a C2LR leg is merge, swap, split in both replays (`in_leg`, `_inLeg`), as a gate there is;
 * `build_run` joined the replay's cycles and heat to instructions by id, and Goal 3's Grid
   programmes reuse ids 0..41: a later instruction's time and heat landed on an earlier step
   (time_cooling 6 ms against 129, idle dephasing 0.0133 against 0.0107 on the d=3 point). It

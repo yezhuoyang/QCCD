@@ -1330,81 +1330,6 @@ function junctionNodes(dev) {
 //
 // `bendsOf(dev)`: {node id: true} for every bend, the set the re-pricer, the lowerer and
 // the stage read (`makeModel(..., {bends})`).
-// THE WISE SWAP STEP (`qccd.arch.wise.Zones`, `replay.wise_pairs_of`): on a chip whose geometry
-// says family wise, each swap kind's pairs of gate zones, as {kind: {"u|v": true}} with u < v;
-// null on any other machine or one whose zones are not all connected.  A step of a swap class
-// whose every move is one of its kind's pairs is one exchange, priced by the kind
-// (`wiseStep`), its heat staying its routes'.  Every caller passes it as `makeModel(...,
-// {wise})`, as it passes the bends.
-// The kinds are named by the chip's chessboard parity, (row + column) mod 2 (W12): `h` by its
-// west zone's, the between-rows kinds by the upper junction zone's.
-var WISE_KINDS = { h0: 1, h1: 1, x: 1, vr0: 1, vr1: 1, vl0: 1, vl1: 1, vd0: 1, vd1: 1, va0: 1, va1: 1 };
-function wisePairs(dev) {
-  var p = (dev && dev.params) || {};
-  if (unbox(p.family) !== 'wise') return null;
-  var h = Number(unbox(p.h)), cx = Number(unbox(p.cx)), cy = Number(unbox(p.cy));
-  if (!(h >= 0 && cx >= 0 && cy >= 0)) return null;
-  var k = h + 1, m = cx * k, out = {}, nbrs = {}, sites = [], r, c;
-  var g = function (rr, cc) { return 'G' + rr + '_' + cc; };
-  for (r = 0; r < cy; r++) for (c = 0; c < m; c++) if (c % k) { sites.push(g(r, c)); nbrs[g(r, c)] = []; }
-  var add = function (kind, u, v) {
-    (out[kind] || (out[kind] = {}))[u < v ? u + '|' + v : v + '|' + u] = true;
-    if (own(nbrs, u) && own(nbrs, v)) { nbrs[u].push(v); nbrs[v].push(u); }
-  };
-  for (r = 0; r < cy; r++) {
-    for (c = 0; c < m; c++) {
-      if (c % k === 0) { if (c && c + 1 < m) add('x', g(r, c - 1), g(r, c + 1)); continue; }
-      if (c + 1 < m && (c + 1) % k) add('h' + ((r + c) % 2), g(r, c), g(r, c + 1));
-    }
-  }
-  for (r = 0; r < cy - 1; r++) {
-    for (c = 0; c < m; c += k) {
-      var p = (r + c) % 2;
-      add('vr' + p, g(r, c + 1), g(r + 1, c + 1));
-      if (c) {
-        add('vl' + p, g(r, c - 1), g(r + 1, c - 1));
-        add('vd' + p, g(r, c - 1), g(r + 1, c + 1));
-        add('va' + p, g(r, c + 1), g(r + 1, c - 1));
-      }
-    }
-  }
-  // `Zones` refuses a chip whose gate zones are not all connected: then nothing is a swap step
-  if (sites.length) {
-    var seen = {}, todo = [sites[0]];
-    seen[sites[0]] = 1;
-    while (todo.length) {
-      var x = todo.shift();
-      for (var i = 0; i < nbrs[x].length; i++) if (!own(seen, nbrs[x][i])) { seen[nbrs[x][i]] = 1; todo.push(nbrs[x][i]); }
-    }
-    for (var j = 0; j < sites.length; j++) if (!own(seen, sites[j])) return null;
-  }
-  return out;
-}
-// `wise_swap_kind`: the kind of a WISE swap step, if frame `f` (explicit moves, one cycle) is
-// one -- its class names a kind, every move is one of that kind's pairs, each pair used once and
-// no zone in two, its two ions exchanging or one moving into its empty partner -- else null
-function _wiseKind(pairs, f) {
-  var parts = String(f.cls === undefined || f.cls === null ? '' : f.cls).split('_');
-  if (parts.length !== 2 || parts[0] !== 'wise' || !own(WISE_KINDS, parts[1])) return null;
-  var kind = parts[1], allowed = own(pairs, kind) ? pairs[kind] : {}, used = {}, keys = [];
-  for (var i = 0; i < f.moves.length; i++) {
-    var path = f.moves[i][1], src = path[0], dst = path[path.length - 1];
-    var key = src < dst ? src + '|' + dst : dst + '|' + src;
-    if (!own(allowed, key)) return null;
-    if (!own(used, key)) { used[key] = []; keys.push(key); }
-    used[key].push({ ion: f.moves[i][0], src: src, dst: dst });
-  }
-  var zones = {};
-  for (var j = 0; j < keys.length; j++) {
-    var ps = used[keys[j]];
-    if (ps.length > 2 || (ps.length === 2 && (ps[0].src !== ps[1].dst || ps[0].ion === ps[1].ion))) return null;
-    var e = keys[j].split('|');
-    for (var z = 0; z < e.length; z++) { if (own(zones, e[z])) return null; }
-    for (z = 0; z < e.length; z++) zones[e[z]] = 1;
-  }
-  return kind;
-}
-
 var NO_BENDS = {};
 function bendsOf(dev, deg) {
   deg = deg || degrees(dev);
@@ -2819,15 +2744,6 @@ function makeModel(prims, deg, ce, segs, opts) {
     // the C2LR device this model prices (`c2lrContext`), or null: a swap-or-stay step is
     // expanded from the device, so a model with no device cannot price one
     _c2lr: opts.c2lr || null,
-    // the WISE chip's swap pairs (`wisePairs`), or null: only a machine that prices a swap step
-    // (`wise_swap`) has any
-    _wise: (opts.wise && own(prims.scalars, 'wise_swap')) ? opts.wise : null,
-    // `CorrectedModel.wise_step`: the kind's time from `us_by_kind`, by its letter; the deck
-    // model (`CostModel.wise_step`) counts one step and no time
-    wiseStep: function (kindW) {
-      if (kind === 'deck') return _charge(1, 1, 0, {});
-      return _charge(1, 1, num(scalar('wise_swap').us_by_kind[kindW.charAt(0)]), {});
-    },
     // `CostModel.c2lr_step` / `CorrectedModel.c2lr_step`: [mover, stayer] for one step.  ONE
     // waveform, so its time is the primitive's however many move, on a channel of its own;
     // the deck's unit is routing operations, one per mover, as the base class counts it
@@ -3280,6 +3196,19 @@ function priceFrames(frames, loops, model, classes, opts) {
     var st0 = trk.observe(before, pos, instr);
     if (onCycle) c2lrNow = _c2lrFacts(trk, st0, before);
   }
+  // the ions of `pairs` whose two crystals share a C2LR leg, sorted (`in_leg`, replay.py): a gate
+  // or a swap on them is merge, the gate or the swap, split
+  function _inLeg(pairs) {
+    var seen = {}, out = [];
+    for (var i = 0; i < pairs.length; i++) {
+      var s0 = pos[pairs[i][0]];
+      if (s0 === undefined || s0 !== pos[pairs[i][1]] || !own(trk.legs, s0)) continue;
+      for (var j = 0; j < 2; j++) {
+        if (!own(seen, pairs[i][j])) { seen[pairs[i][j]] = true; out.push(pairs[i][j]); }
+      }
+    }
+    return out.sort(_cmpStr);
+  }
 
   // Overwrite pool slot `i`, growing the pool only when a cycle is wider than any before.
   // `entails` is what R14 judges (the class's declaration); `priced` what the move is charged
@@ -3366,16 +3295,7 @@ function priceFrames(frames, loops, model, classes, opts) {
       // that is the n-bar the MS gate sees -- the one R7 bounds -- and the split's after it.
       var inLeg = null, mg = null;
       if (trk && f.type === 'gate' && !_singleQubit(f)) {
-        var lp = f.pairs || [], seenL = {};
-        inLeg = [];
-        for (var li = 0; li < lp.length; li++) {
-          var la0 = pos[lp[li][0]];
-          if (la0 === undefined || la0 !== pos[lp[li][1]] || !own(trk.legs, la0)) continue;
-          for (var lj = 0; lj < 2; lj++) {
-            if (!own(seenL, lp[li][lj])) { seenL[lp[li][lj]] = true; inLeg.push(lp[li][lj]); }
-          }
-        }
-        inLeg.sort(_cmpStr);
+        inLeg = _inLeg(f.pairs || []);
         if (inLeg.length) {
           try { mg = model.c2lrGate(); } catch (err) { mg = null; warnings.push(err.message); }
           // merged by the cool before it (`c2lr_merged`, replay.py): MS and split only
@@ -3424,7 +3344,8 @@ function priceFrames(frames, loops, model, classes, opts) {
       // A PHYSICAL SWAP (`replay.py`): each pair, two neighbouring ions of one chain, exchange
       // places.  Nobody changes site; where in the chain is the chain order's.  One waveform:
       // the step lasts one swap, each ion of every pair takes its heat, and the n-bar the rules
-      // see is the one at its start, as for a gate.
+      // see is the one at its start, as for a gate.  C2LR: two crystals sharing a leg sit in two
+      // wells (C1), so a swap there is merge, swap, split, as a gate there is merge, MS, split.
       var sp = f.pairs || [], swIons = [], qSw = {};
       for (var swi = 0; swi < sp.length; swi++) {
         for (var swj = 0; swj < 2; swj++) {
@@ -3434,16 +3355,25 @@ function priceFrames(frames, loops, model, classes, opts) {
         }
         // a pair that is not two neighbours of one chain (two sites, say) is R0's to judge
         swIons.push(sp[swi][0], sp[swi][1]);
-        qSw[sp[swi][0]] = q[sp[swi][0]] || 0; qSw[sp[swi][1]] = q[sp[swi][1]] || 0;
       }
-      var chSw;
+      var chSw, swLeg = trk ? _inLeg(sp) : [], swMg = null;
       try { chSw = model.swap(sp.length); }
       catch (err) { throw new EngineError('instruction ' + fid + ': ' + err.message); }
+      if (swLeg.length) {
+        try { swMg = model.c2lrGate(); } catch (err) { swMg = null; warnings.push(err.message); }
+      }
+      if (swMg) for (var swm = 0; swm < swLeg.length; swm++) _deposit(q, life, comp, swLeg[swm], swMg[0].q, peak);
+      for (var swq = 0; swq < swIons.length; swq++) qSw[swIons[swq]] = q[swIons[swq]] || 0;
       for (var swk = 0; swk < swIons.length; swk++) _deposit(q, life, comp, swIons[swk], chSw.q, peak);
+      if (swMg) {
+        chSw = _charge(swMg[0].cost + chSw.cost + swMg[1].cost, swMg[0].depth + chSw.depth + swMg[1].depth,
+                       swMg[0].us + chSw.us + swMg[1].us, chSw.q);
+        for (var sws = 0; sws < swLeg.length; sws++) _deposit(q, life, comp, swLeg[sws], swMg[1].q, peak);
+      }
       fc += chSw.cost; fd += chSw.depth; fus += chSw.us;
       _anom(model, pos, q, life, comp, fus, peak);
       if (chn) chainNow = { inside: {}, at: {}, problems: chn.swap(sp, f.at || []) };
-      _observe(pos, { id: fid, type: 'swap', cls: null, template: false });
+      _observe(pos, { id: fid, type: 'swap', cls: null, template: false, pairs: sp });
       _fire(f, fid, 'swap', null, null, 0, swIons, pos, occ, qSw, EMPTY, NONE);
     } else if (f.type === 'simd') {
       // `entails` is read from the CLASS TABLE, not from the frame: after
@@ -3689,12 +3619,6 @@ function priceFrames(frames, loops, model, classes, opts) {
           if (!own(origPos, ionb)) origPos[ionb] = own(pos, ionb) ? pos[ionb] : null;
           finalPos[ionb] = path[path.length - 1];
           pos[ionb] = path[path.length - 1];
-        }
-        // ONE EXCHANGE: a WISE swap step lasts its kind's time however its routes run; its heat
-        // stays the routes' (`replay.py`, `wise_c`), so only the time and the depth change
-        if (model._wise) {
-          var wk = _wiseKind(model._wise, f);
-          if (wk !== null) { var wc = model.wiseStep(wk); fus = wc.us; fd = wc.depth; }
         }
         // keyed by ION: a programme that lists one ion twice in a cycle is illegal (R8
         // reports it), but it must not be able to corrupt the occupancy counters on the
@@ -4235,6 +4159,7 @@ C2LRTracker.prototype.exitProblems = function (leaving, before, v, how) {
 // `observe`: a cycle that is not a C2LR template.  `instr` is `{id, type, cls, template}`
 // (`template` true for a rotation) or null for a re-placement.
 C2LRTracker.prototype.observe = function (before, after, instr) {
+  if (instr && instr.type === 'swap' && instr.pairs) this.swap(instr.pairs);
   var excB = this.excepted(before), moved = [], ion;
   for (ion in before) if (own(before, ion) && after[ion] !== before[ion]) moved.push(ion);
   var c1 = [], c2 = [];
@@ -4257,6 +4182,23 @@ C2LRTracker.prototype.observe = function (before, after, instr) {
                      checkBefore: check });
 };
 C2LRTracker.prototype.init = function (before, after) { this.observe(before, after, null); };
+// `swap`: a `swap` instruction, each pair two crystals sharing a leg, trade ends.  The one that
+// now stands at the end an enter came in by takes over that enter's record, so it is the one C1
+// lets leave, by the step type of the enter (an exit after a swap completes the trade).
+C2LRTracker.prototype.swap = function (pairs) {
+  for (var i = 0; i < pairs.length; i++) {
+    var a = pairs[i][0], b = pairs[i][1];
+    var na = own(this.near, a) ? this.near[a] : null, nb = own(this.near, b) ? this.near[b] : null;
+    if (na !== null || nb !== null) {
+      delete this.near[a]; delete this.near[b];
+      if (nb !== null) this.near[a] = nb;
+      if (na !== null) this.near[b] = na;
+    }
+    var ea = own(this.entered, a), eb = own(this.entered, b);
+    if (ea && !eb) { this.entered[b] = this.entered[a]; delete this.entered[a]; }
+    else if (eb && !ea) { this.entered[a] = this.entered[b]; delete this.entered[b]; }
+  }
+};
 
 function _c2lrClass(cx, cls) {
   if (!cls) return false;
@@ -6204,8 +6146,10 @@ function _pSwap(ctx, args, kw) {
   if (k.length !== 2 || k[1] !== k[0] + 1 || k[0] < 1) {
     throw ProgError('a swap exchanges two neighbouring chain positions k, k+1, not ' + pyRepr(k));
   }
-  _emitFrame(ctx, { type: 'swap', cls: null, mode: null,
-                    pairs: pairs.map(function (p) { return [String(p[0]), String(p[1])]; }), at: k });
+  var pp = pairs.map(function (p) { return [String(p[0]), String(p[1])]; });
+  _emitFrame(ctx, { type: 'swap', cls: null, mode: null, pairs: pp, at: k });
+  var w = _c2lrWalker(ctx);
+  if (w && !w.dead) w.trk.swap(pp);       // who is near which end, and who may leave (C1)
 }
 
 function _pReset(ctx, args, kw) {
@@ -6842,8 +6786,8 @@ function _r5(w) {
   // is both bits set -- the same answer a set of (src, dst) string keys gives, at a
   // fraction of the cost.  This runs once per move of every cycle: 648,000 evaluations on
   // the shipped deck programme, where the difference between building a string key and
-  // OR-ing an integer is most of the rule pass.
-  if (_c2lrExchange(w)) return [];
+  // OR-ing an integer is most of the rule pass.  No machine is exempt (R44): two ions trade
+  // places only by a swap instruction, never by passing on a rail.
   var dir = w._dir, out = [], i, m, sid;
   for (sid in dir) if (own(dir, sid)) delete dir[sid];
   for (i = 0; i < w.nmv; i++) {
@@ -7901,7 +7845,7 @@ var API = {
   totalCapacity: totalCapacity, hardwareReport: hardwareReport,
   allCorners: allCorners, cornerEndpoints: cornerEndpoints,
   // bends and slots -- `Device.is_bend` / `loop_slots` / `slot_walk`
-  bendsOf: bendsOf, wisePairs: wisePairs, slotsOf: slotsOf, loopSlots: loopSlots, slotWalk: slotWalk,
+  bendsOf: bendsOf, slotsOf: slotsOf, loopSlots: loopSlots, slotWalk: slotWalk,
   rotationPaths: rotationPaths,
   // schema -- SHIPPED as data by qccd/arch/schema.py::export_schema(); no copy here
   setSchema: setSchema, schema: schema, schemaVersion: schemaVersion,
