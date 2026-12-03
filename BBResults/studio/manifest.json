@@ -98,7 +98,7 @@
    "T_source": "replay",
    "rules_ok": true
   },
-  "bytes": 4416896,
+  "bytes": 4443482,
   "r10": true,
   "over_budget": [],
   "sites": 196,
@@ -204,7 +204,7 @@
    "T_source": "replay",
    "rules_ok": true
   },
-  "bytes": 4345415,
+  "bytes": 4372001,
   "r10": true,
   "over_budget": [],
   "sites": 236,
@@ -310,7 +310,7 @@
    "T_source": "replay",
    "rules_ok": true
   },
-  "bytes": 4579118,
+  "bytes": 4605704,
   "r10": true,
   "over_budget": [],
   "sites": 292,
@@ -416,7 +416,7 @@
    "T_source": "replay",
    "rules_ok": true
   },
-  "bytes": 4541548,
+  "bytes": 4568134,
   "r10": true,
   "over_budget": [],
   "sites": 294,
@@ -440,7 +440,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1886281,
+  "bytes": 1912867,
   "r10": null,
   "over_budget": [],
   "sites": 148,
@@ -464,7 +464,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 2092195,
+  "bytes": 2118781,
   "r10": null,
   "over_budget": [],
   "sites": 312,
@@ -488,7 +488,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1971057,
+  "bytes": 1997643,
   "r10": null,
   "over_budget": [],
   "sites": 300,
@@ -638,7 +638,7 @@
    "T_source": "replay",
    "rules_ok": false
   },
-  "bytes": 3570026,
+  "bytes": 3596612,
   "r10": true,
   "over_budget": [],
   "sites": 432,
@@ -778,7 +778,7 @@
    "T_source": "replay",
    "rules_ok": true
   },
-  "bytes": 3569863,
+  "bytes": 3596449,
   "r10": true,
   "over_budget": [],
   "sites": 432,
@@ -918,7 +918,7 @@
    "T_source": "replay",
    "rules_ok": true
   },
-  "bytes": 3570342,
+  "bytes": 3596928,
   "r10": true,
   "over_budget": [],
   "sites": 432,
@@ -942,7 +942,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 2008597,
+  "bytes": 2035183,
   "r10": null,
   "over_budget": [],
   "sites": 360,
@@ -1082,7 +1082,7 @@
    "T_source": "replay",
    "rules_ok": true
   },
-  "bytes": 3658989,
+  "bytes": 3685575,
   "r10": true,
   "over_budget": [],
   "sites": 576,
