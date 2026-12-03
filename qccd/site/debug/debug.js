@@ -799,11 +799,11 @@ function exported() {
 // The Studio's export (Q.framesToTsir) writes a program back from the animation's frames, and drops
 // what the rules need but the animation's writer did not ask for: a single-ion pulse's ions (a frame
 // keeps them as `acts`), every gate's angles (`params`), and the step annotations the page keeps
-// (`gate_swaps`, `batch`, `round`, ...).  Without them R34 and R12 judged pulses that touched no ion,
-// W10 compared no angles, and a Cyclone rotation lost the swaps that order its chains (found
-// 2026-12-01).  The frames carry all of it, one frame per instruction: it is put back here, so the
+// (`batch`, `round`, ...).  Without them R34 and R12 judged pulses that touched no ion, and W10
+// compared no angles (found 2026-12-01).  A physical swap and the chain positions an instruction
+// states (`at`) are frame fields, and the export writes them itself.  The frames carry all of it, one frame per instruction: it is put back here, so the
 // rules judge the program the page shows as the grader judges the program it was drawn from.
-var EXPORT_META = ['batch', 'check', 'kind', 'round', 'group', 'phase', 'trigger', 'hops', 'window', 'gate_swaps', 'call'];
+var EXPORT_META = ['batch', 'check', 'kind', 'round', 'group', 'phase', 'trigger', 'hops', 'window', 'call'];
 function completeExport(text, frames) {
   var doc;
   try { doc = JSON.parse(text); } catch (e) { return text; }

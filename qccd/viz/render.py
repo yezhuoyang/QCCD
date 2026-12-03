@@ -345,6 +345,10 @@ def build_view_model(
                     [p.ion, _node_path(arch, p)] for p in instr.participants
                 ]
                 f["entails"] = list(arch.entails(instr.cls) if instr.cls else ())
+        elif instr.type == "swap":
+            # a physical swap (`qccd.verify.chains`): the pairs, and the two chain positions
+            # every pair exchanges -- the stage draws each pair passing round each other
+            f["pairs"] = [list(p) for p in instr.pairs]
         elif instr.type == "gate":
             f["pairs"] = [list(p) for p in iter_pairs(instr)]
             # `iter_pairs` yields nothing for a one-qubit gate, which is what every
@@ -367,9 +371,12 @@ def build_view_model(
             f["ions"] = list(instr.ions)
         if instr.gate:
             f["gate"] = instr.gate
+        # the chain positions the instruction states it reaches (`Instruction.at`)
+        if instr.at:
+            f["at"] = list(instr.at)
         meta = instr.meta or {}
         for key in ("batch", "check", "kind", "round", "group", "phase", "trigger",
-                    "hops", "window", "gate_swaps", "c2lr_merge", "c2lr_merged"):
+                    "hops", "window", "c2lr_merge", "c2lr_merged"):
             if key in meta:
                 f[key] = meta[key]
         if isinstance(meta.get("call"), int) and not isinstance(meta.get("call"), bool):
@@ -515,6 +522,9 @@ def build_view_model(
             "nodes": nodes,
             "segments": segments,
             "loops": loops,
+            # which loops close: the stage keeps the order inside every chain
+            # (`QCCD.chainFrames`), and a slot's two neighbours are read off its loop
+            "loops_closed": [lid for lid, lp in dev.loops.items() if lp.closed],
             "summary": dev.summary(),
             "hardware": hw_view,
             "zone_types": {k: dict(v) for k, v in arch.zone_types.items()},
@@ -607,6 +617,8 @@ def build_view_model(
             "shuttle": _pt("shuttle_segment"),
             "split": _pt("split"),
             "merge": _pt("merge"),
+            # a physical swap's heat, on each ion of every pair (`swap` frames)
+            "ion_swap": _pt("ion_swap"),
             "junction_by_degree": junction_q,
             "corner_hops": getattr(model, "corner_hops", 1),
             "junction_min_degree": min_degree,
@@ -3127,6 +3139,10 @@ function applyFrame(st, f) {
     for(const ion in both) st.q[ion]=(st.q[ion]||0)+mergeQ+splitQ;
     return;
   }
+  // A PHYSICAL SWAP heats each ion of every pair by the machine's `ion_swap` (`replay.py`)
+  if (f.type==='swap'){ const sq=PH.ion_swap ? PH.ion_swap.quanta : 0;
+    for(const [a,b] of (f.pairs||[])){ st.q[a]=(st.q[a]||0)+sq; st.q[b]=(st.q[b]||0)+sq; }
+    return; }
   if (f.type!=='simd') return;
   if (f.c2lr){
     // ONE WAVEFORM, every crystal on the device playing it: the movers (the device's
@@ -3301,25 +3317,61 @@ function pathsOf(f, prev){
   }
   return out;
 }
-// ---------- slot order, carried forward across frames ----------
-// Re-deriving the order inside each frame cannot satisfy both invariants at once: WITHIN
-// a frame the order must not change (or two ions cross straight through each other), and
-// ACROSS a boundary it must not change either (or an ion jumps a whole slot pitch). Both
-// were measured on the shipped deck program -- 40% of frames overlapping, or a 6.5 px
-// seam at every dock. So the order is computed ONCE, forward, exactly as a real trap
-// evolves: departures leave, arrivals join at the end they approach from, and everyone
-// already in the trap keeps their place.
-// The walk itself is `transit.js::slotOrder`; what stays here is turning frames into the
-// three plain tables it reads.
+// ---------- slot order: the programme's own order inside every chain ----------
+// WHERE AN ION STANDS IN ITS TRAP IS PART OF THE PROGRAMME (`qccd.verify.chains`): a broadcast
+// laser reaches one chain position a step (R34), and an ion leaves its chain only by the end
+// that faces the rail it leaves on (R42).  So the stage does not guess the order from the
+// drawing -- a guess once put a Cyclone laser on the middle ion of one trap and the end ion of
+// the next while the rules judged both the same position.  It keeps the order the rules judge:
+// the engine's `Chains`, walked over the frames as the replay walks the programme (an `init`
+// lists each chain from position 1, a `swap` exchanges two neighbours, a move leaves and
+// arrives by the ends its rails meet), and draws each trap with position 1 at the end it lies
+// toward.  Carried forward, never re-derived, so no mark jumps at a frame boundary;
+// `transit.js` interpolates every ion between its two slots.
+function chainView(){
+  const nodes={}, segments={}, loops={}, flat={}, closed={};
+  for(const lid of (A.loops_closed||[])) closed[lid]=true;
+  for(const n of A.nodes) nodes[n.id]={kind:n.kind, pos:[n.x, n.y]};
+  // a riser joins two panels of a layered machine: its two ends are one point of the device
+  for(const sg of A.segments){ segments[sg.id]={a:sg.a, b:sg.b}; if(sg.riser) flat[sg.id]=true; }
+  for(const lid in A.loops) loops[lid]={nodes:A.loops[lid], closed:!!closed[lid]};
+  const dev={nodes, segments, loops}, Q=globalThis.QCCD;
+  // which drawn end of each trap is position 1: its head direction, in the device's frame,
+  // taken through the stage's own projection and read along the trap's drawn axis
+  const heads=Q.chainHeads(dev, flat), first={};
+  for(const id in heads){ const n=nodeById[id], h=heads[id], ax=AXIS[id]; if(!n||!ax) continue;
+    const q={x:n.x+h[0], y:n.y+h[1]}, dx=px(q)-px(n), dy=py(q)-py(n);
+    first[id] = (dx*ax.ux + dy*ax.uy) > 0 ? 'end' : 'start'; }
+  return {chains: new Q.Chains(dev, Q.chainFrames(dev, flat)), first};
+}
+// the chains as the stage draws them: {place: [ion, ...]} from the trap's negative end
+function drawnChains(ch, first){
+  const out={};
+  for(const id in ch.order){ const L0=ch.order[id]; if(!L0.length || !nodeById[id]) continue;
+    const place=SITE_OF[id]||id, list=first[id]==='end' ? L0.slice().reverse() : L0.slice();
+    out[place] = out[place] ? out[place].concat(list) : list; }
+  return out;
+}
 function deriveSlots(frames){
   SLOTS.length = 0;
-  const steps=[];
+  const cv=chainView(), ch=cv.chains;
+  const rail=(a,b)=>{ const s=SPUR_CTX.pair[a+'>'+b]; return s===undefined ? null : s; };
   for(let i=0;i<frames.length;i++){
-    steps.push({before: before[i]||{}, pos: states[i].pos,
-                paths: pathsOf(frames[i]||{}, before[i]||{})});
+    const f=frames[i]||{};
+    if(f.type==='init') ch.start(f.place||{});
+    else if(f.type==='swap') ch.swap(f.pairs||[], f.at||[]);
+    else if(f.type==='simd'){
+      // each mover as the replay hands it to the chains: where it leaves, where it stops, and
+      // the rails it leaves and arrives by; a rotation's movers in ion order, as the engine
+      // lists them
+      const paths=pathsOf(f, before[i]||{}), mv=[];
+      const ions = f.moves ? f.moves.map(m=>m[0]) : Object.keys(paths).sort((a,b)=>a<b?-1:a>b?1:0);
+      for(const ion of ions){ const w=paths[ion]; if(!w || w.length<2) continue;
+        mv.push([ion, w[0], w[w.length-1], rail(w[0], w[1]), rail(w[w.length-2], w[w.length-1])]); }
+      ch.move(mv);
+    }
+    SLOTS[i]=drawnChains(ch, cv.first);
   }
-  const ord = TRANSIT.slotOrder(steps);
-  for(let i=0;i<ord.length;i++) SLOTS[i]=ord[i];
 }
 deriveStage(P.frames);
 
@@ -3529,9 +3581,10 @@ function draw(){
   const ordEnd=SLOTS[frame]||{}, ordStart=(frame>0?SLOTS[frame-1]:null)||{};
   // a C2LR step is drawn by its own rule (`transit.js`, part 5): swaps on two sides of their
   // junction, every crystal that keeps its leg shifting and coming back
+  // a physical swap is drawn as its pairs going round each other in their traps (part 6)
   const PL = TRANSIT.place({before: before[frame]||{}, pos: stt.pos, paths: paths,
                             t: t, rest: !(phase<1), ordStart: ordStart, ordEnd: ordEnd,
-                            c2lr: f.c2lr || null});
+                            c2lr: f.c2lr || null, swaps: f.type==='swap' ? (f.pairs||null) : null});
   const live=PL.live, flying=PL.flying;
   const over={};
   for(const ion in flying){
@@ -3809,6 +3862,8 @@ function draw(){
         + `${P.max_simd_classes} class per step, so nothing of a different class can join`
       : f.type==='gate'
         ? `${(f.pairs||[]).length} contact${(f.pairs||[]).length===1?'':'s'} in this batch`
+        : f.type==='swap' ? `physical swap: ${(f.pairs||[]).length} pair${(f.pairs||[]).length===1?'':'s'} of neighbours exchange places`
+          + ((f.at&&f.at.length)?` at positions ${f.at.join(' and ')} of every chain`:'')
         : f.type==='cool' ? 'global cooling: one operation, every ion'
         : f.type==='measure' ? 'readout' : (f.type==='reset'?'reset':'');
   // a refused statement stands on the stage, not only in the Write pane: an edit that
@@ -4832,6 +4887,7 @@ function opText(f){
   if(!f) return '';
   if(f.shift) return 'rotate';
   if(f.moves || f.type==='simd') return 'transport';
+  if(f.type==='swap') return 'swap';
   if(f.type==='gate'){
     const g=f.gate||'', n=gateOps(f).length;
     if((g==='R'||g==='MS'||g==='RZZ') && f.params && f.params.length) return n>1?'broadcast':'pulse';
@@ -4876,6 +4932,13 @@ function argsHTML(f){
     }
     return out.join(', ')+(n>2?' <i class="mut">+'+(n-2)+'</i>':'');
   }
+  // the chain positions an instruction states it reaches (`at`), after its operands
+  const atTxt = (f.at && f.at.length) ? ' <i class="mut">at '+f.at.join(',')+'</i>' : '';
+  if(f.type==='swap'){
+    const n=(f.pairs||[]).length, show=(f.pairs||[]).slice(0,2);
+    return show.map(p=>ref('ion',p[0])+'&harr;'+ref('ion',p[1])).join(', ')
+      +(n>2?' <i class="mut">+'+(n-2)+'</i>':'')+atTxt;
+  }
   if(f.type==='gate'){
     const kw=opText(f), S=f.sites||[], at=i=>(S[i]||S[0]);
     const ops=gateOps(f).map((xs,i)=>[xs.map(q=>ref('ion',q)).join(','), at(i)]);
@@ -4885,7 +4948,7 @@ function argsHTML(f){
     if(kw==='pulse') txt=waveText(f,0)+' '+show[0][0]+(show[0][1]?' @'+ref('site',show[0][1]):'');
     else if(kw==='broadcast') txt=show.map((o,i)=>waveText(f,i)+' '+o[0]+(o[1]?'@'+ref('site',o[1]):'')).join(', ');
     else txt=waveText(f,0)+' '+show.map(o=>o[0]+(o[1]?' @'+ref('site',o[1]):'')).join(' / ');
-    return txt+(n>2?' <i class="mut">+'+(n-2)+'</i>':'');
+    return txt+(n>2?' <i class="mut">+'+(n-2)+'</i>':'')+atTxt;
   }
   if(f.type==='cool')
     return (f.broadcast?'':(f.ions||[]).slice(0,2).map(i=>ref('ion',i)).join(','))
@@ -4893,7 +4956,7 @@ function argsHTML(f){
   if(f.ions && f.ions.length){
     const n=f.ions.length;
     return f.ions.slice(0,2).map(i=>ref('ion',i)).join(',')
-      +(n>2?' <i class="mut">+'+(n-2)+'</i>':'');
+      +(n>2?' <i class="mut">+'+(n-2)+'</i>':'')+atTxt;
   }
   if(f.place){
     const ks=Object.keys(f.place);
@@ -5004,6 +5067,7 @@ function archRowFor(f){
   else if(f.type==='cool') key = 'primitive:cool';
   else if(f.type==='measure') key = 'primitive:measure';
   else if(f.type==='reset') key = 'primitive:reset';
+  else if(f.type==='swap') key = 'curve:ion_swap';
   if(key && ix[key] && ix[key].length){
     const r = AROW_OF_N[ix[key][0]];
     if(r!==undefined) return AVIEW.indexOf(r);
@@ -5990,11 +6054,13 @@ const OPS = {
   COOL:  { name: 'cool — remove motional quanta', what: 'Sympathetic cooling of the listed ions (or every ion, when broadcast). Transport heats an ion, so the cooling pass inserts one before the gates that need it. The first cool is the state preparation.', formal: 'cool;   cool q0,q1;', costk: 'gate' },
   RESET: { name: 'pump — prepare ions in |0⟩ (reset)', what: 'Re-initialises the listed ions, mid-circuit; an ancilla is reset before every check it serves.', formal: 'pump q153;', costk: 'gate' },
   MEAS:  { name: 'readout — read ions out (measure)', what: 'Projective readout of the listed ions into classical bits; the syndrome.', formal: 'readout q153 -> c0;', costk: 'gate' },
+  SWAP:  { name: 'swap — two neighbours of a chain exchange places (a physical swap)', what: 'The only way the order inside a trap changes where it stands. Each listed pair is two ions next to each other in one chain; the electrodes turn the pair about their middle and they trade places. One waveform, so every pair stands at the same two chain positions (at k,k+1) and the step lasts one swap however many traps play it. It costs time and heats both ions; it is no gate, and moves no qubit from one ion to another. A broadcast laser reaches one chain position a step, and an ion leaves its trap only by the end facing its rail, so the compiler swaps ions into place before they leave.', formal: 'swap q0,q1 at 2,3;', costk: 'swap' },
   BARRIER: { name: 'barrier — an explicit synchronisation', what: 'Costs nothing; marks a point everything before must finish by.', formal: 'barrier;', costk: '' }
 };
 function opCost(kind){
   try {
     if(kind === 'shuttle' && PH.shuttle) return 'one hop: ' + PH.shuttle.us + ' µs, +' + PH.shuttle.quanta + ' quanta; entering a junction: ' + Object.keys(PH.junction_by_degree || {}).map(d => { const j = PH.junction_by_degree[d]; return 'degree ' + d + ' ' + j.us + ' µs / +' + j.quanta; }).join(', ');
+    if(kind === 'swap' && PH.ion_swap) return 'one swap: ' + PH.ion_swap.us + ' µs, +' + PH.ion_swap.quanta + ' quanta on each ion of every pair';
     if(kind === 'splitmerge' && PH.split && PH.merge) return 'split ' + PH.split.us + ' µs / +' + PH.split.quanta + ' quanta, merge ' + PH.merge.us + ' µs / +' + PH.merge.quanta + ' quanta, plus the junction crossing of the rail node';
     if(kind === 'gate' && PH.scalars) return Object.keys(PH.scalars).filter(k => /gate|ms|beam|cool|measure|readout|reset|spam/i.test(k)).map(k => { const v = PH.scalars[k]; const t = (v && typeof v === 'object') ? [(v.us != null ? v.us + ' µs' : ''), (v.quanta != null ? '+' + v.quanta + ' quanta' : '')].filter(Boolean).join(' / ') : String(v); return k.replace(/_/g, ' ') + ' = ' + t; }).join(', ');
   } catch(e){}
@@ -6004,6 +6070,7 @@ function opKey(f){
   if(!f) return null;
   if(f.type === 'init') return 'INIT'; if(f.type === 'cool') return 'COOL'; if(f.type === 'reset') return 'RESET';
   if(f.type === 'measure') return 'MEAS'; if(f.type === 'barrier') return 'BARRIER';
+  if(f.type === 'swap') return 'SWAP';
   if(f.type === 'gate') return OPS[f.gate] ? f.gate : 'MS';
   if(f.type === 'simd'){ const c = String(f.cls || '');
     return { rotate_cw: 'ROT.CW', rotate_ccw: 'ROT.CCW', dock: 'DOCK', undock: 'UNDOCK', sort_merge: 'SORT.M', sort_split: 'SORT.S' }[c] || 'SHUT'; }

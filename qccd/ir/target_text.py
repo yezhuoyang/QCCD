@@ -57,7 +57,7 @@ class SyntaxError_(ValueError):
 KEYWORDS = {"init": "init", "transport": "simd", "shuttle": "shuttle", "rotate": "rotate",
             "gate": "gate", "readout": "measure", "pump": "reset", "cool": "cool",
             "barrier": "barrier", "decode": "decode", "fill": "fill", "claim": "claim",
-            "swap_or_stay": "swap_or_stay", "reorder_or_not": "reorder_or_not"}
+            "swap_or_stay": "swap_or_stay", "reorder_or_not": "reorder_or_not", "swap": "swap"}
 
 #: call method -> the keyword its statement starts with (`move` and `simd` are both transport)
 KEYWORD_OF = {**{m: k for k, m in KEYWORDS.items()}, "move": "transport"}
@@ -194,6 +194,11 @@ def call_text(method: str, args: list | tuple = (), kwargs: dict | None = None) 
     if method == "reorder_or_not":
         rev = args[0] if args else kw.pop("reverse", ())
         return "reorder_or_not" + (f" {_ions(rev)}" if rev else "") + _meta(kw) + ";"
+    if method == "swap":
+        pairs = args[0] if args else kw.pop("pairs")
+        at = args[1] if len(args) > 1 else kw.pop("at")
+        return ("swap " + " / ".join(_ions(p) for p in pairs) + " at " + ",".join(str(x) for x in at)
+                + _meta(kw) + ";")
     raise SyntaxError_(f"no statement prints the call {method!r}")
 
 
@@ -353,6 +358,13 @@ def parse_call(stmt: str) -> tuple[str, list, dict]:
     if word == "reorder_or_not":
         ions = [x.strip() for x in rest.split(",") if x.strip()]
         return "reorder_or_not", ([ions] if ions else []), meta
+    if word == "swap":
+        # `swap a,b / c,d at k,k+1;`: the pairs, and the two chain positions every pair exchanges
+        m = re.fullmatch(r"(.*?)\s+at\s+(\d+)\s*,\s*(\d+)", rest)
+        if not m:
+            raise SyntaxError_("`swap a,b / c,d at k,k+1` exchanges neighbours at chain positions k and k+1")
+        pairs = [[x.strip() for x in op.split(",") if x.strip()] for op in m.group(1).split("/") if op.strip()]
+        return "swap", [pairs, [int(m.group(2)), int(m.group(3))]], meta
     raise SyntaxError_(word)
 
 
@@ -380,6 +392,11 @@ def instruction_text(ins, device=None) -> str:
     `device` (an `arch.device`) turns rails into the sites they pass."""
     d = ins if isinstance(ins, dict) else ins.to_json()
     t = d.get("type")
+    # the chain positions the instruction states it reaches, after its operands
+    at = f" at {','.join(str(x) for x in d['at'])}" if d.get("at") else ""
+    if t == "swap":
+        # a physical swap: each pair, two neighbours of one chain, exchange places
+        return "swap " + " / ".join(_ions(pr) for pr in d.get("pairs") or []) + at + ";"
     if t == "init":
         return "init " + ", ".join(f"{q}@{s}" for q, s in (d.get("placement") or {}).items()) + ";"
     if t == "simd":
@@ -414,16 +431,16 @@ def instruction_text(ins, device=None) -> str:
                    for i, q in enumerate(singles)]
             if len(ops) == 1:
                 w, s = ops[0]
-                return f"pulse {w}" + (f" @{s}" if s else "") + ";"
-            return "broadcast " + ", ".join(w.replace(" ", " ", 1) + (f"@{s}" if s else "") for w, s in ops) + ";"
+                return f"pulse {w}" + (f" @{s}" if s else "") + at + ";"
+            return "broadcast " + ", ".join(w.replace(" ", " ", 1) + (f"@{s}" if s else "") for w, s in ops) + at + ";"
         ops = [_ions(pr) + (f" @{sites[i]}" if i < len(sites) and sites[i] else "") for i, pr in enumerate(pairs)] or \
               [f"{q}" + (f" @{sites[i]}" if i < len(sites) and sites[i] else "") for i, q in enumerate(singles)]
         head = word(0) if params else g
-        return f"gate {head} " + " / ".join(ops) + ";"
+        return f"gate {head} " + " / ".join(ops) + at + ";"
     if t in ("measure", "reset", "decode"):
         word = {"measure": "readout", "reset": "pump", "decode": "decode"}[t]
         ions = d.get("ions") or []
-        return word + (f" {_ions(ions)}" if ions else "") + ";"
+        return word + (f" {_ions(ions)}" if ions else "") + at + ";"
     if t == "cool":
         ions = d.get("ions") or []
         return "cool" + ("" if d.get("broadcast") or not ions else f" {_ions(ions)}") + ";"

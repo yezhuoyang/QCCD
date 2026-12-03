@@ -30,10 +30,13 @@ export function mk(tag) {
     setAttribute(k, v) { this.attrs[k] = v; },
     getAttribute(k) { return this.attrs[k]; },
     removeAttribute(k) { delete this.attrs[k]; },
-    append(...c) { this.children.push(...c); },
-    appendChild(c) { this.children.push(c); return c; },
-    insertBefore(c) { this.children.push(c); return c; },
-    replaceChildren(...c) { this.children.length = 0; this.children.push(...c); },
+    append(...c) { for (const x of c) if (x && typeof x === 'object') x._parent = this; this.children.push(...c); },
+    appendChild(c) { if (c && typeof c === 'object') c._parent = this; this.children.push(c); return c; },
+    insertBefore(c) { if (c && typeof c === 'object') c._parent = this; this.children.push(c); return c; },
+    replaceChildren(...c) { this.children.length = 0; this.append(...c); },
+    // every element of a real page has a parent (the page's own markup holds it), and page code
+    // reads one (the head's Gate set counter titles its grandparent): one is made on first read
+    get parentNode() { return this._parent || (this._parent = mk('div')); },
     addEventListener() {}, remove() {},
     set textContent(v) { this._text = v; }, get textContent() { return this._text; },
     set innerHTML(v) { this._html = v; }, get innerHTML() { return this._html || ''; },
@@ -53,6 +56,7 @@ export function installShim() {
     addEventListener() {}, documentElement: mk('html'), body: mk('body'),
     activeElement: null,
   };
+  globalThis.document.body._parent = globalThis.document.documentElement;
   globalThis.window = {
     addEventListener() {}, devicePixelRatio: 1, innerWidth: 1600, innerHeight: 900,
     matchMedia: () => ({ matches: false, addEventListener() {} }),

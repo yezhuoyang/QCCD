@@ -186,18 +186,20 @@ def test_every_fault_breaks_its_rule_where_it_says_and_the_good_program_keeps_it
         assert next(x for x in kept.check(*args)["rules"] if x["id"] == f.rule)["verdict"] == "holds", fid
 
 
-def test_y7_sees_an_ancilla_leave_from_inside_its_chain(programs):
-    """Y7 (2026-12-01): Cyclone's in-chain swap was priced but judged by no rule -- R14 ranges over
-    splits, and a Cyclone rotation is none.  `from_inside` reads the chain order the replay keeps."""
+def test_r42_sees_an_ancilla_leave_from_inside_its_chain(programs):
+    """R42 (core since 2026-12-03, Cyclone's Y7 from 2026-12-01): an ion leaves its chain from its end.
+    Cyclone's in-chain swap is a physical swap, an instruction of its own; R14 ranges over splits, and a
+    Cyclone rotation is none.  `from_inside` reads the chain order the replay keeps."""
     arch, good = programs("Cyclone")
-    y7 = 'assert Y7x "y":\nforall o:transport. not from_inside(o);'
+    r42 = 'assert R42x "y":\nforall o:transport. not from_inside(o);'
     r14 = 'assert R14x "r":\nforall m:splits. at_chain_end(m) or swap_paid(m);'
     s = open_documents(arch, good, None)
-    assert s.check(None, y7)["failing"] == [] and s.check(None, "count(splits) = 0;")["failing"] == []
+    assert s.check(None, r42)["failing"] == [] and s.check(None, "count(splits) = 0;")["failing"] == []
+    assert any(i.get("type") == "swap" for i in json.loads(good)["instructions"]), "the router writes its swaps"
     b = break_program(arch, good, "unpaid", "cyclone-deck")
     t = open_documents(arch, b["program"], None)
-    assert t.check(None, y7)["failing"] == ["Y7x"]
-    assert t.check(None, r14)["failing"] == [], "R14 cannot see it: that is why Y7 exists"
-    # cyclone-deck carries Y7 since 2026-12-01 (the lesson says so): the set itself now fails the copy
-    assert t.check("cyclone-deck", None)["failing"] == ["Y7"]
+    assert t.check(None, r42)["failing"] == ["R42x"]
+    assert t.check(None, r14)["failing"] == [], "R14 cannot see it: that is why R42 judges every transport"
+    # every rule set carries R42: the set itself fails the copy
+    assert "R42" in t.check("cyclone-deck", None)["failing"]
     assert s.check("cyclone-deck", None)["failing"] == []

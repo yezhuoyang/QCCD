@@ -634,13 +634,12 @@ def compile_conveyor(qasm_text: str, arch: Architecture, n_data: int, *, name: s
                      per_layer: bool | None = None, align: str = "best",
                      wait: float | None = None,
                      data_at: Mapping[int, int] | None = None,
-                     positions: bool = False,
                      gate_set: str = DEFAULT_GATE_SET) -> tuple[TSIR, dict]:
     """`(programme, certificate)` for `qasm_text` on the sandwich `arch`, uncooled.
 
-    `positions`: pack every laser step by the chain position it addresses (R34, the team's
-    feedback F2): a pulse, readout or reset reaches the ions at one position of chains of one
-    length, and the others wait for the next step.  Off by default: the boards keep their packing.
+    Every laser step is packed by the chain position it addresses (R34, the team's feedback F2, a
+    core rule since 2026-12-03): a pulse, readout or reset reaches the ions at one position of chains
+    of one length, and the others wait for the next step.
 
     `gate_set`: the native gate set the gates are lowered to (`qccd.ir.gate_sets`: "ms", the
     default, or "rzz").
@@ -696,7 +695,7 @@ def compile_conveyor(qasm_text: str, arch: Architecture, n_data: int, *, name: s
                           "qubit_map": {str(q): ion[q] for q in range(n)},
                           "data_ions": [ion[q] for q in range(n_data)],
                           "waveforms": "one a layer" if per_layer else "one"})
-        em = Emitter(prog, dict(placement), chains=Chains(dev) if positions else None, gate_set=gate_set)
+        em = Emitter(prog, dict(placement), chains=Chains(dev), gate_set=gate_set)
         em.emit(type="init", placement=dict(placement), quanta={i: 0.0 for i in placement},
                 meta={"compiler": COMPILER_NAME, "circuit": name, "arch": arch.name})
         em.emit(type="cool", broadcast=True, meta={"kind": "state_prep"})
@@ -721,7 +720,7 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, n_data: int,
                         per_layer: bool | None = None, align: str = "best",
                         wait: float | None = None,
                         data_at: Mapping[int, int] | None = None,
-                        positions: bool = False, lazy_cooling: bool = False,
+                        lazy_cooling: bool = False,
                         gate_set: str = DEFAULT_GATE_SET, pack: bool = False) -> tuple[Path, Path]:
     """`compile_with_qccdc`'s outputs from this router; returns (final programme, certificate).
     `lazy_cooling` counts a gate's heat from the last cool the pass put in, as Goal 3's families do.
@@ -741,7 +740,7 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, n_data: int,
     if ex.returncode:
         raise RouteError(f"export_arch failed: {(ex.stdout + ex.stderr)[-400:]}")
     prog, cert = compile_conveyor(qasm_text, arch, n_data, name=name, per_layer=per_layer,
-                                  align=align, wait=wait, data_at=data_at, positions=positions,
+                                  align=align, wait=wait, data_at=data_at,
                                   gate_set=gate_set)
     if pack:
         # as few laser steps as the rules allow: same operation, same position, one step

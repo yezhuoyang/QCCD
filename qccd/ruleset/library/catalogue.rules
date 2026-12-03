@@ -17,7 +17,7 @@ param c2lr_forms = {"diagonal", "checkerboard"};
 # ---------------------------------------------------------------- what every model shares
 
 assert R0 "Every operation finds its ions where it says they are" core
-  about "Each operation names its ions and where they are; replaying the execution from the start must find them there, and every ion must end it standing in a site.":
+  about "Each operation names its ions and where they are; replaying the execution from the start must find them there, and every ion must end it standing in a site. Where an operation states the chain positions it reaches (a laser step's and a swap's `at`, a move's position in the chain it leaves and the one it joins), the order kept from the start must have them there; a swap names two neighbours of one chain.":
   setup_ok()
   and (forall o:operations. well_formed(o) and found(o))
   and (forall i:ions. position(i, final()) != none);
@@ -83,7 +83,7 @@ assert R11 "Along a loop, every ion moves the same way in a step"
   and (forall j:junctions. priced(j));
 
 assert R14 "A split takes the ion at the end of its chain, or pays to reorder"
-  about "An ion leaves its chain from the end that faces the rail; an ion further in must first be swapped to that end, which costs gates."
+  about "An ion leaves its chain from the end that faces the rail; an ion further in must first be swapped to that end. In a programme the order inside every chain is kept from the start and a reorder is a swap instruction of its own, so a split from inside a chain is one no swap prepared (R42 says it of every move). A paper's timed schedule may instead pay a reorder inside the split, as its model charges it."
   source "arXiv:2510.23519":
   forall m:splits. at_chain_end(m) or swap_paid(m);
 
@@ -265,12 +265,6 @@ assert Y6 "A ring has a trap for every ancilla"
   when cyclone_device():
   trap_for_every_ancilla();
 
-assert Y7 "An ancilla leaves its trap from the end of its chain"
-  about "An ion can leave a chain only from the end that faces the rail it leaves by. When a rotation takes an ancilla that stands inside its trap's chain, the ancilla first trades places with the ion at that end -- the in-chain swap, a physical swap of 200 us and 2 quanta in Goal 3's table (Pino 2021) -- and the rotation step says it pays for those swaps. A step that moves an ancilla out from the middle of its chain without them asks for something no trap can do. The swap is priced in the split's time; this rule judges that it happens."
-  source "QCCD Transport Architectures deck, Cyclone S7; the paper's timing table (in-chain swap, 2026-11-30)"
-  when cyclone_device():
-  forall o:transport. not from_inside(o);
-
 # ---------------------------------------------------------------- Helios
 
 assert HL1 "Helios has one ring, one X junction and eight operation zones"
@@ -410,9 +404,9 @@ assert R33 "A two-ion gate acts on ions in one zone or in neighbouring zones"
     position(i, start(g)) = position(j, start(g))
     or neighbours(position(i, start(g)), position(j, start(g)));
 
-assert R34 "A laser step addresses one chain position"
-  about "Lasers broadcast across the chip reach one position in a chain at a time. In a step, every pulse, readout and reset reaches the ions at the same positions of chains of the same length; ions at another position wait for the next step. This holds even where each trap's laser is switched on and off by itself. A frame change and an identity are no pulse. Position 1 is the end of a trap toward the previous trap of its ring, or on any other site the end with the smaller coordinate."
-  source "QCCD Studio Feedback (Ke, 2026-11-07), F2":
+assert R34 "A laser step addresses one chain position" core
+  about "Lasers broadcast across the chip reach one position in a chain at a time. In a step, every pulse, readout and reset reaches the ions at the same positions of chains of the same length; ions at another position wait for the next step. This holds on every machine, even where each trap's laser is switched on and off by itself. A laser instruction states the positions it reaches (`at`), and R0 holds it to them. A frame change and an identity are no pulse. Position 1 is the end of a trap toward the previous trap of its ring, or on any other site the end with the smaller coordinate; the order is kept from the start, and only a swap changes it in place."
+  source "QCCD Studio Feedback (Ke, 2026-11-07), F2; every architecture (Ke Sun, 2026-12-03)":
   forall a, b:operations where a != b and laser(a) and laser(b) and simultaneous(a, b).
     pattern(a) = pattern(b);
 
@@ -557,6 +551,11 @@ assert R40 "A conveyor loop turns on bends, not on trapping sites"
   source "Ke Sun, Debug page, 2026-12-02"
   when conveyor_device():
   forall s:sites. not corner(s);
+
+assert R42 "An ion leaves its chain from its end" core
+  about "An ion can leave a chain only from the end that faces the rail it leaves by. One further in must first be brought to that end by physical swaps: a swap instruction exchanges two neighbouring ions of a chain (200 us and 2 quanta in the paper's table), and nothing else reorders a chain in place. A move out from the middle of a chain asks for something no trap can do. Ions leaving one trap by one rail in one step go as a train, the one nearest the end first. A chain of two is no exception: its far ion has the near one in the way. The order is kept from the start: an init lists each chain from position 1, and an ion joins a chain at the end it comes in by."
+  source "Ke Sun and the project lead, 2026-12-03 (a swap is a physical swap, and an instruction of its own); the paper's timing table (in-chain swap, Pino 2021); QCCD Transport Architectures deck, Cyclone S7":
+  forall o:transport. not from_inside(o);
 
 assert R41 "Gates run only in docks"
   about "On a conveyor the gate lasers are in the docks beside the loops; a loop only carries ions. Every ion a gate acts on, on one ion or on two, stands in a dock (a site off every loop) when the gate starts, and so for as long as it plays, never on a slot of a loop. Preparation, readout and cooling are not gates: where they may run is R6's, by what each site declares."

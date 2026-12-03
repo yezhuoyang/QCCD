@@ -12,8 +12,8 @@
     {
       id: 'rules-transport',
       title: 'Transport & control',
-      blurb: 'How ions may move: declared movement classes, rail ordering, loop direction, split placement and the waveforms that can run together.',
-      rules: ['R4', 'R4b', 'R4d', 'R5', 'R11', 'R14', 'R22', 'R31', 'R35', 'R36', 'R37', 'R39']
+      blurb: 'How ions may move: declared movement classes, rail ordering, loop direction, split placement, the order inside a chain and the waveforms that can run together.',
+      rules: ['R4', 'R4b', 'R4d', 'R5', 'R11', 'R14', 'R22', 'R31', 'R35', 'R36', 'R37', 'R39', 'R42']
     },
     {
       id: 'rules-operation',
@@ -38,7 +38,7 @@
       id: 'rules-cyclone',
       title: 'Ring codesign (Cyclone)',
       blurb: 'What a Cyclone ring may do: one closed ring, the data still, every ancilla one trap on in lockstep, at most 30 ions a trap, the same number in every trap, and a trap for every ancilla.',
-      rules: ['Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6', 'Y7']
+      rules: ['Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6']
     },
     {
       id: 'rules-helios',

@@ -530,20 +530,20 @@ function keyHTML() {
 
 function stepOps(st, ion) { return st.ops.filter(function (o) { return o.ions.indexOf(ion) >= 0; }); }
 // the ions the lanes show: the focus (the reader's, else the first operated at the step on
-// screen), then whoever shares a two-ion gate or a gate swap with it in the window
+// screen), then whoever shares a two-ion gate or a physical swap with it in the window
 function laneIons(run, a, b) {
   var focus = NZ.focus && run.ionIdx.has(NZ.focus) ? NZ.focus : null;
   if (!focus) {
     for (var s = frame; s < Math.min(run.steps.length, frame + 40) && !focus; s++) {
       var os = run.steps[s].ops;
-      for (var k = 0; k < os.length && !focus; k++) if (os[k].kind !== 'move' && os[k].kind !== 'cool' && os[k].ions.length) focus = os[k].ions[0];
+      for (var k = 0; k < os.length && !focus; k++) if (os[k].kind !== 'move' && os[k].kind !== 'cool' && os[k].kind !== 'swap' && os[k].ions.length) focus = os[k].ions[0];
     }
     if (!focus && run.ions.length) focus = run.ions[0];
   }
   var out = focus ? [focus] : [];
   for (var j = a; j < b && out.length < LANES; j++) {
     run.steps[j].ops.forEach(function (o) {
-      if ((o.kind === 'gate2' || o.kind === 'gate_swap') && o.ions.indexOf(focus) >= 0)
+      if ((o.kind === 'gate2' || o.kind === 'swap') && o.ions.indexOf(focus) >= 0)
         o.ions.forEach(function (x) { if (out.indexOf(x) < 0 && out.length < LANES) out.push(x); });
     });
   }
@@ -590,10 +590,10 @@ function tlSVG(W) {
           h.push('<rect class="nzmove" x="' + px2(x0 + 2) + '" y="' + (y - 3) + '" width="' + px2(cw - 4) + '" height="6"><title>' + esc(ent) + ': ' + esc(o.path.join(' → ')) + '</title></rect>');
           if (jn) h.push('<rect class="nzjn" x="' + px2(xm - 4) + '" y="' + (y - 4) + '" width="8" height="8"/>');
           if (li2 === 0 && cw >= 36) h.push('<text class="nzsub" x="' + px2(xm) + '" y="' + (y + 15) + '">' + esc(ent.length > 12 ? ent.slice(0, 11) + '…' : ent) + '</text>');
-        } else if (o.kind === 'gate_swap') {
+        } else if (o.kind === 'swap') {
           var other = o.ions[0] === ion ? o.ions[1] : o.ions[0], ol = ions.indexOf(other);
-          if (ol > li2) h.push('<path class="nzswap" d="M' + px2(bx) + ' ' + y + ' L' + px2(bx + bw) + ' ' + Y(ol) + ' M' + px2(bx) + ' ' + Y(ol) + ' L' + px2(bx + bw) + ' ' + y + '"><title>gate swap ' + esc(o.ions.join(' ↔ ')) + ' (three two-ion gates)</title></path>');
-          else if (ol < 0) h.push('<text class="nzswapx" x="' + px2(xm) + '" y="' + (y + 4) + '">✕<title>gate swap with ' + esc(other) + '</title></text>');
+          if (ol > li2) h.push('<path class="nzswap" d="M' + px2(bx) + ' ' + y + ' L' + px2(bx + bw) + ' ' + Y(ol) + ' M' + px2(bx) + ' ' + Y(ol) + ' L' + px2(bx + bw) + ' ' + y + '"><title>physical swap ' + esc(o.ions.join(' ↔ ')) + ': two neighbours of one chain exchange places</title></path>');
+          else if (ol < 0) h.push('<text class="nzswapx" x="' + px2(xm) + '" y="' + (y + 4) + '">✕<title>physical swap with ' + esc(other) + '</title></text>');
         } else if (o.kind === 'cool') {
           // drawn as the column
         } else {

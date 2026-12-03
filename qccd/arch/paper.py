@@ -44,9 +44,13 @@ none from the architecture deck's own numbers:
   quantum (rule R7), so it is cooled before its next gate whatever it carries and no number can
   change.  Its gates, readout and resets take the table's times: qccd-physics@6 has no 384 us
   shim charge before a layer and no residual drive (qccd-physics@5 had both).
-* Cyclone: an ancilla leaving its trap first reaches the trap's edge by an in-chain swap, so its
-  split is 80 + 200 us and 1 + 2 quanta; its gate is the table's 70 us however long the chain
-  (qccd-physics@5 kept deck T4's chain-length law).  A ring corner is a bend (R18), priced by its length.
+* Cyclone: an ancilla leaving its trap first reaches the trap's end by in-chain swaps, each a
+  `swap` instruction of the programme's own at the table's 200 us and 2 quanta (rule R42; until
+  2026-12-03 one swap was folded into every split, 80 + 200 us); its split is the table's 80 us and 1
+  quantum, and its gate the table's 70 us however long the chain (qccd-physics@5 kept deck T4's
+  chain-length law).  A ring corner is a bend (R18), priced by its length.
+* Every family: an ion leaves a chain only from its end (R42), so a programme on any machine that
+  needs a reorder writes swaps, each priced by the in-chain swap row.
 * Helios, Conveyor, Grid: their rails, junctions, splits and merges, as above.
 """
 
@@ -189,7 +193,7 @@ def primitives(base: Mapping, family: str | None, params: Mapping | None = None,
     if family == "Cyclone":
         from . import cyclone as C
         n = int((params or {}).get("n") or 0)
-        out = C.primitives(out, n)               # split 80 + 200 us, 1 + 2 quanta; the chain-length gate law
+        out = C.primitives(out, n)               # split 80 us; the chain-length gate law; swaps are instructions
         if not comp["cyclone_chain_law"]:
             out["ms_gate"] = table_ops["ms_gate"]  # the table's 70 us, whatever the chain
         out["shuttle_segment"] = rail_point

@@ -199,6 +199,11 @@ def compile_with_qccdc(qasm_text: str, arch, workdir, *, cool: bool = True,
     closed loop, else compile.  The program returned is the cooled one when `cool`, cooled
     under the heating of the operating-point `table` (the board's rank table).
     A `compile.json` beside the outputs records the mode used, the timings and the log.
+
+    qccdc keeps no order inside a chain, so its programme is then made to keep it and to say so
+    (`qccd.compile.chain_order.explicit`): the physical swaps that bring each leaving ion to its
+    chain's end (R42), one chain position a laser step (R34), and every position stated.  The
+    programme and certificate files are rewritten in place; `compile.json` counts what was added.
     """
     work = Path(workdir)
     work.mkdir(parents=True, exist_ok=True)
@@ -285,6 +290,15 @@ def compile_with_qccdc(qasm_text: str, arch, workdir, *, cool: bool = True,
             raise CompileFailed("crash", f"qccdc was asked for gate_set={gate_set!r} and wrote a programme that "
                                          f"says {said!r}" + (f" and holds {', '.join(other)} pulses" if other else ""),
                                 log[-6000:])
+    # the order inside every chain, made explicit (R34, R42): qccdc keeps none
+    from ..compile.chain_order import explicit
+    from ..cost.models import corrected_model
+    from ..ir.tsir import TSIR
+
+    ordered, cert_doc, chain_report = explicit(TSIR.load(str(tsir)), json.loads(cert.read_text(encoding="utf-8")),
+                                               load_arch(arch_doc), model=corrected_model(table))
+    ordered.save(str(tsir), indent=None)
+    cert.write_text(json.dumps(cert_doc), encoding="utf-8")
     prog = tsir
     if cool:
         cooled = work / "prog.cooled.tsir.json"
@@ -301,6 +315,6 @@ def compile_with_qccdc(qasm_text: str, arch, workdir, *, cool: bool = True,
         log = log.replace(root + "\\", "").replace(root + "/", "")
     (work / "compile.json").write_text(json.dumps({
         "mode": used, "cool": cool, "compile_s": round(t_compile, 3),
-        "total_s": round(time.time() - t0, 3), "log": log[-6000:],
+        "total_s": round(time.time() - t0, 3), "log": log[-6000:], "chain_order": chain_report,
         **({"gate_set": gate_set} if set_args else {})}, indent=1), encoding="utf-8")
     return prog, cert

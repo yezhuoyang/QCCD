@@ -492,8 +492,15 @@ function syncArch() {
     if (drawn.riser[sid]) srec.riser = true;
     segments.push(srec);
   }
-  for (lid in dev.loops) if (has(dev.loops, lid)) loops[lid] = dev.loops[lid].nodes.slice();
+  var closed = [];
+  for (lid in dev.loops) if (has(dev.loops, lid)) {
+    loops[lid] = dev.loops[lid].nodes.slice();
+    if (dev.loops[lid].closed) closed.push(lid);
+  }
   A.nodes = nodes; A.segments = segments; A.loops = loops;
+  // which loops close: the order inside the chains (`QCCD.chainFrames`) reads a slot's two
+  // neighbours off its loop, and an open loop's two ends are no slot
+  A.loops_closed = closed;
   A.zone_types = STATE.zone_types;
   // THE NAME TOO: a device from a gallery card is named after what made it, and the
   // price line, the export header and the recompile hint all read `A.name` -- which
@@ -5268,6 +5275,8 @@ var CHECKS = {
     return { ok: !missing.length, why: 'not measured', have: missing.join(', '), facts: {} };
   },
   cooled: function () { for (var i = 0; i < P.frames.length; i++) if (P.frames[i].type === 'cool') return { ok: true, facts: { coolFrame: i } }; return { ok: false, why: 'no cooling', facts: {} }; },
+  // a physical swap (`swap a,b at k,k+1;`): the one statement that reorders a chain in place (R42)
+  swapped: function () { for (var i = 0; i < P.frames.length; i++) if (P.frames[i].type === 'swap') return { ok: true, facts: { swapFrame: i } }; return { ok: false, why: 'no swap', facts: {} }; },
   lowered: function () {
     var errs = lowerErrors();
     if (PARSE_ERRS.length) return { ok: false, why: 'the programme does not parse', have: PARSE_ERRS[0].message, facts: {} };

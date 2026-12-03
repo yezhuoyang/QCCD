@@ -18,7 +18,7 @@ transport numbers beat it, and it only fills what the deck also lacks.
 | compilers | [`c2lr_router.py`](../../qccd/compile/c2lr_router.py), [`wise_router.py`](../../qccd/compile/wise_router.py), [`cyclone_router.py`](../../qccd/compile/cyclone_router.py) |
 | rule sets | [`c2lr-deck`](../../qccd/ruleset/library/c2lr-deck.rules), [`wise`](../../qccd/ruleset/library/wise.rules), [`cyclone-deck`](../../qccd/ruleset/library/cyclone-deck.rules), [`conveyor-deck`](../../qccd/ruleset/library/conveyor-deck.rules), [`grid-deck`](../../qccd/ruleset/library/grid-deck.rules) |
 | the shuttling speed | [`speed.py`](../../qccd/arch/speed.py) (the law), [`speed.py`](speed.py) (the runs) |
-| chain order, for R34 and the gate swap | [`chains.py`](../../qccd/verify/chains.py) |
+| chain order, for R34, R42 and the physical swap | [`chains.py`](../../qccd/verify/chains.py) |
 | the cost table on the Goal 3 page (F1) | [`goal3_costs.py`](../../qccd/site/goal3_costs.py) |
 | families and sizes | [`families.py`](families.py) |
 | tests, the deck's tables included | [`test_goal3_deck.py`](../../tests/test_goal3_deck.py) |
@@ -112,7 +112,7 @@ unchanged, since the C2LR boards judge by it.
 | S4 gates, then rotate | R4b, and the compiler's step |
 | S5 one operation per trap | R27, R12 |
 | **S6 two rotations per round** | **not followed (the project owner's decision, 2026-11-06):** Goal 3 keeps the circuit's gate order, so R25 rather than R26, and a round takes as many rotations as that order needs |
-| S7 swap before leaving, T3 | 3 CX of time on the split, every step (lockstep waits for the slowest trap); its error, 3 x the two-qubit gate's (F1), on the ancilla and the ion it changes places with (`gate_swap`). On the paper's table (2026-12-01) a physical swap, 200 us and 2 quanta, in the split's time. Judged by **Y7** (2026-12-01): until then no rule saw a step that skipped it, as R14 ranges over splits and a rotation is none |
+| S7 swap before leaving, T3 | since 2026-12-03 a physical swap, an instruction of its own (`swap`, priced by `ion_swap`: 200 us and 2 quanta on each ion on the paper's table, no gate error), written before every rotation that needs it, one neighbour at a time, so an ancilla k places from its trap's end takes k swaps. Judged by the core rule **R42** on every machine (it was Cyclone's Y7 from 2026-12-01). Until 2026-12-01 it was 3 CX of time folded into the split, with the error of three two-qubit gates (F1, `gate_swap`, still in the frozen noise@3) |
 | S8 flexible trap count | any even x, every trap waiting for the busiest in lockstep |
 | S10 cooling | **heats and cools as the other two do (Q2):** the noise model's split, merge, rail and background heat, and the same 3 ms cooling by R7 |
 | HW1-HW7 | Y4 and `cyclone.census`, which reproduces the deck's three example columns |
@@ -132,7 +132,7 @@ answers to the first round's questions.
 | item | here |
 |---|---|
 | F1 the cost terms | a table on the Goal 3 page ([`goal3_costs.py`](../../qccd/site/goal3_costs.py)): every term of the error model, cooling, motion and transport, and each architecture's own, beside what the sweep charges, read from the physics, the noise model and the prices the sweep runs on. Values the feedback marks for the noise-model team to verify (split and merge heat 6, junction 3, WISE swap error ~5 x 10⁻³ and heat 12, the per-shuttle and per-junction errors, ion loss) are shown and marked, and the sweep keeps the noise model's own until they are verified (Q3) |
-| F2 a laser step addresses one chain position | **R34**, in all three rule sets. The replay does not keep the order inside a chain (#22), so it is kept beside it ([`chains.py`](../../qccd/verify/chains.py)), the same way for the compilers and the rules; nothing an older rule judges changes. Each compiler packs a layer by chain position: C2LR's when asked (`positions=True`, the boards keep their packing), WISE's by construction, Cyclone's by playing, at each instruction, the position most traps are ready for |
+| F2 a laser step addresses one chain position | **R34**, in all three rule sets. The replay does not keep the order inside a chain (#22), so it is kept beside it ([`chains.py`](../../qccd/verify/chains.py)), the same way for the compilers and the rules; nothing an older rule judges changes. Each compiler packs a layer by chain position: C2LR's and Conveyor's always (since 2026-12-03, when R34 became a core rule on every machine; the boards' packing by kind is gone), WISE's by construction, Cyclone's by playing, at each instruction, the position most traps are ready for |
 | F3 one C2LR junction type a step | already so: a step's template names one diagonal for every junction, C6 judges it, and `c2lr-demonstrated` refuses the checkerboard form. C6's text now says "the same diagonal at every junction" |
 | F4 a WISE swap is one step | done (S6 above): one exchange step, t0, not two half steps |
 | F5 WISE is serial | an observation; no change |

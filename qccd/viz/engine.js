@@ -2803,6 +2803,19 @@ function makeModel(prims, deg, ce, segs, opts) {
     _anomalousPerUs: (opts.include_anomalous === false || kind === 'deck')
       ? 0 : (opts.anomalous_per_ms || 0) / 1000.0,
     nonTransport: nonTransport,
+    // `CostModel.swap` / `CorrectedModel.swap`: one `swap` instruction of `n` pairs, a physical
+    // swap in each of `n` traps -- one waveform, so one swap's time however many traps play it,
+    // and its heat (channel `swap`) on each ion of every pair.  The deck counts one operation a
+    // pair and one step.
+    swap: function (n) {
+      if (kind === 'deck') return _charge(n, 1, 0, {});
+      if (!prims.curves.ion_swap) {
+        throw new EngineError('architecture prices no physical swap (`ion_swap`), and a swap ' +
+                              'instruction needs one');
+      }
+      var p = pt('ion_swap');
+      return _charge(n, 1, num(p.us), { swap: num(p.quanta) });
+    },
     // the C2LR device this model prices (`c2lrContext`), or null: a swap-or-stay step is
     // expanded from the device, so a model with no device cannot price one
     _c2lr: opts.c2lr || null,
@@ -2894,6 +2907,319 @@ function _pyRound(x) {
   return (f % 2 === 0) ? f : f + 1;
 }
 
+// ------------------------------------------------------------------ chain order
+//
+// `qccd.verify.chains`, rule for rule: where in its trap each ion stands, step by step.  The
+// order is part of a programme's meaning -- a broadcast laser reaches one chain position a step
+// (R34), an ion leaves a chain only from the end facing the rail it leaves by (R42, R14) -- so
+// the pricing walk keeps it for the rules, and the stage draws every trap in it, so that what is
+// drawn and what is judged cannot disagree.  Read the Python for the reasons; this is a
+// transcription, held to it by tests/test_engine_parity.py and tests/test_eval_parity.py.
+//
+//   position 1      the end toward the previous node of the loop a site is a slot of; on any
+//                   other site the end with the smaller coordinate along its rails' main axis
+//   init            a site's ions in the order the placement lists them, from position 1
+//   swap            two neighbours of one chain exchange places (a physical swap): the only
+//                   change of order in place
+//   leaving         by the end facing the rail left on; a train goes nearest-that-end first
+//   arriving        at the end facing the rail arrived by; a train keeps its order
+var CHAIN_EPS = 1e-9;
+// The laser operands of a frame (`chains.laser_operands`): a pulse's pairs or ions, a readout's
+// or reset's ions, one array each; none for a frame change (VZ, I) or any other frame.
+var NO_PULSE = { VZ: 1, I: 1 };
+function laserOperands(f) {
+  if (f.type === 'gate') {
+    if (own(NO_PULSE, String(f.gate))) return [];
+    if (f.acts) return f.acts.map(function (a) { return a.slice(); });
+    return (f.pairs || []).map(function (p) { return p.slice(); });
+  }
+  if (f.type === 'measure' || f.type === 'reset') return (f.ions || []).map(function (i) { return [i]; });
+  return [];
+}
+// `chains.frames`: site -> {rail: 0 or 1}, which end of the site each of its rails meets, 0
+// being position 1's.  `dev` is the engine's device ({nodes: {id: {kind, pos}}, segments:
+// {id: {a, b}}, loops: {id: {nodes, closed}}}); `flat`, if given, names rails whose two ends
+// are to be read as one point (a riser, drawn across two panels of a layered machine).
+function chainFrames(dev, flat) {
+  var inc = {}, nid, sid;
+  for (nid in dev.nodes) if (own(dev.nodes, nid)) inc[nid] = [];
+  for (sid in dev.segments) if (own(dev.segments, sid)) {
+    var sg = dev.segments[sid];
+    if (own(inc, sg.a)) inc[sg.a].push(sid);
+    if (own(inc, sg.b) && sg.b !== sg.a) inc[sg.b].push(sid);
+  }
+  function xy(n) { var p = dev.nodes[n].pos; return [num(p[0]), p.length > 1 ? num(p[1]) : 0.0]; }
+  function other(s, n) { var g = dev.segments[s]; return g.a === n ? g.b : g.a; }
+  var slotOf = {};
+  for (var lid in dev.loops) if (own(dev.loops, lid)) {
+    var lp = dev.loops[lid], ns = lp.nodes, k = ns.length;
+    for (var i = 0; i < k; i++) {
+      if ((lp.closed || (0 < i && i < k - 1)) && !own(slotOf, ns[i])) {
+        slotOf[ns[i]] = [ns[((i - 1) % k + k) % k], ns[(i + 1) % k]];
+      }
+    }
+  }
+  var out = {};
+  for (nid in dev.nodes) {
+    if (!own(dev.nodes, nid) || dev.nodes[nid].kind !== 'site') continue;
+    var here = xy(nid), vec = {}, keys = [];
+    inc[nid].forEach(function (s) {
+      var t = (flat && flat[s]) ? here : xy(other(s, nid));
+      if (!own(vec, s)) keys.push(s);
+      vec[s] = [t[0] - here[0], t[1] - here[1]];
+    });
+    var ends = {};
+    if (own(slotOf, nid)) {
+      var prev = slotOf[nid][0], nxt = slotOf[nid][1], a = xy(prev), b = xy(nxt);
+      var axis = [b[0] - a[0], b[1] - a[1]];
+      if (Math.abs(axis[0]) <= CHAIN_EPS && Math.abs(axis[1]) <= CHAIN_EPS) axis = [1.0, 0.0];
+      keys.forEach(function (s) {
+        var o = other(s, nid), d = vec[s];
+        ends[s] = o === prev ? 0 : o === nxt ? 1 : (d[0] * axis[0] + d[1] * axis[1] < 0 ? 0 : 1);
+      });
+      out[nid] = ends;
+      continue;
+    }
+    var sx = 0, sy = 0;
+    keys.forEach(function (s) { sx += Math.abs(vec[s][0]); sy += Math.abs(vec[s][1]); });
+    var alongX = sx >= sy;
+    keys.forEach(function (s) {
+      var d = vec[s], main = alongX ? d[0] : d[1], side = alongX ? d[1] : d[0];
+      ends[s] = Math.abs(main) > CHAIN_EPS ? (main < 0 ? 0 : 1) : (side < 0 ? 0 : 1);
+    });
+    out[nid] = ends;
+  }
+  return out;
+}
+// Which way position 1 lies from each site, in the device's own coordinates: the direction the
+// frame above measures its ends along, toward its 0 end.  The stage turns this into which end of
+// a drawn trap is position 1.  `flat` as for `chainFrames`.
+function chainHeads(dev, flat) {
+  var out = {}, nid;
+  var slotOf = {};
+  for (var lid in dev.loops) if (own(dev.loops, lid)) {
+    var lp = dev.loops[lid], ns = lp.nodes, k = ns.length;
+    for (var i = 0; i < k; i++) {
+      if ((lp.closed || (0 < i && i < k - 1)) && !own(slotOf, ns[i])) {
+        slotOf[ns[i]] = [ns[((i - 1) % k + k) % k], ns[(i + 1) % k]];
+      }
+    }
+  }
+  function xy(n) { var p = dev.nodes[n].pos; return [num(p[0]), p.length > 1 ? num(p[1]) : 0.0]; }
+  var sums = {};
+  for (var sid in dev.segments) if (own(dev.segments, sid)) {
+    var g = dev.segments[sid];
+    if (flat && flat[sid]) continue;
+    [[g.a, g.b], [g.b, g.a]].forEach(function (e) {
+      if (!own(dev.nodes, e[0]) || !own(dev.nodes, e[1])) return;
+      var p = xy(e[0]), q = xy(e[1]), s = sums[e[0]] || (sums[e[0]] = [0, 0]);
+      s[0] += Math.abs(q[0] - p[0]); s[1] += Math.abs(q[1] - p[1]);
+    });
+  }
+  for (nid in dev.nodes) {
+    if (!own(dev.nodes, nid) || dev.nodes[nid].kind !== 'site') continue;
+    if (own(slotOf, nid)) {
+      var a = xy(slotOf[nid][0]), b = xy(slotOf[nid][1]), ax = [b[0] - a[0], b[1] - a[1]];
+      if (Math.abs(ax[0]) <= CHAIN_EPS && Math.abs(ax[1]) <= CHAIN_EPS) ax = [1.0, 0.0];
+      out[nid] = [-ax[0], -ax[1]];
+    } else {
+      var sm = sums[nid] || [0, 0];
+      out[nid] = sm[0] >= sm[1] ? [-1.0, 0.0] : [0.0, -1.0];
+    }
+  }
+  return out;
+}
+// `chains.plan_rounds`: each site's swaps, in its order, packed into broadcast steps of one pair
+// of positions each.  `seqs` is {site: [[ion at k, ion at k+1, k], ...]}, `order` its sites in
+// the order Python's dict holds them.
+function planRounds(seqs, order) {
+  var head = {}, out = [];
+  order = order || Object.keys(seqs);
+  order.forEach(function (s) { head[s] = 0; });
+  for (;;) {
+    var ready = {}, ks = [];
+    order.forEach(function (s) {
+      if (head[s] < seqs[s].length) {
+        var k = seqs[s][head[s]][2];
+        if (!own(ready, k)) { ready[k] = []; ks.push(k); }
+        ready[k].push(s);
+      }
+    });
+    if (!ks.length) return out;
+    var best = ks[0];
+    ks.forEach(function (k) {
+      if (ready[k].length > ready[best].length || (ready[k].length === ready[best].length && k < best)) best = k;
+    });
+    out.push(ready[best].map(function (s) { return seqs[s][head[s]]; }));
+    ready[best].forEach(function (s) { head[s]++; });
+  }
+}
+function Chains(dev, frame) {
+  this.frame = frame || chainFrames(dev); this.order = {}; this.at = {};
+}
+Chains.prototype.start = function (placement) {
+  for (var ion in placement) if (own(placement, ion)) {
+    var site = placement[ion], old = own(this.at, ion) ? this.at[ion] : null;
+    if (old !== null) {
+      var ch = this.order[old]; ch.splice(ch.indexOf(ion), 1);
+      if (!ch.length) delete this.order[old];
+    }
+    (own(this.order, site) ? this.order[site] : (this.order[site] = [])).push(ion);
+    this.at[ion] = site;
+  }
+};
+Chains.prototype.chain = function (site) { return own(this.order, site) ? this.order[site].slice() : []; };
+Chains.prototype.position = function (ion) {
+  if (!own(this.at, ion)) return null;
+  return this.order[this.at[ion]].indexOf(ion) + 1;
+};
+// [chain length, [positions, sorted]] for a laser to reach `ions`, or null if they are not all
+// in one site's chain
+Chains.prototype.pattern = function (ions) {
+  var site = null;
+  for (var i = 0; i < ions.length; i++) {
+    var s = own(this.at, ions[i]) ? this.at[ions[i]] : null;
+    if (s === null || (site !== null && s !== site)) return null;
+    site = s;
+  }
+  if (site === null) return null;
+  var chain = this.order[site];
+  return [chain.length, ions.map(function (x) { return chain.indexOf(x) + 1; }).sort(function (a, b) { return a - b; })];
+};
+Chains.prototype.end = function (site, rail) {
+  var ends = own(this.frame, site) ? this.frame[site] : {};
+  return rail !== null && rail !== undefined && own(ends, rail) ? ends[rail] : 1;
+};
+// One `swap` instruction; returns what is wrong, in Python's words (empty if nothing).  A pair of
+// two ions in one chain is exchanged even when they are not neighbours.
+Chains.prototype.swap = function (pairs, at) {
+  var problems = [], sites = {}, want = (at || []).map(Number);
+  if (want.length && (want.length !== 2 || want[1] !== want[0] + 1)) {
+    problems.push('swap at ' + pyRepr(want) + ': a swap exchanges two neighbouring positions k, k+1');
+    want = [];
+  }
+  for (var p = 0; p < pairs.length; p++) {
+    var a = pairs[p][0], b = pairs[p][1];
+    var sa = own(this.at, a) ? this.at[a] : null, sb = own(this.at, b) ? this.at[b] : null;
+    if (sa === null || sb === null || sa !== sb) {
+      problems.push('swap ' + a + ',' + b + ': the two ions are not in one chain');
+      continue;
+    }
+    if (own(sites, sa)) problems.push('swap ' + a + ',' + b + ': a second pair in ' + sa + "'s chain in one swap");
+    sites[sa] = 1;
+    var chain = this.order[sa], i = chain.indexOf(a), j = chain.indexOf(b);
+    if (Math.abs(i - j) !== 1) {
+      problems.push('swap ' + a + ',' + b + ': they stand at positions ' + (i + 1) + ' and ' + (j + 1) +
+                    ' of ' + sa + ', not next to each other');
+    } else if (want.length && (Math.min(i, j) + 1 !== want[0] || Math.max(i, j) + 1 !== want[1])) {
+      problems.push('swap ' + a + ',' + b + ': they stand at positions ' + (Math.min(i, j) + 1) + ',' +
+                    (Math.max(i, j) + 1) + ' of ' + sa + ', not at ' + want[0] + ',' + want[1]);
+    }
+    chain[i] = b; chain[j] = a;
+  }
+  return problems;
+};
+// The trains of one step's moves, each move [ion, src, dst, first rail, last rail], keyed by
+// (source, first rail) in the order Python's dict would hold them
+function _trains(self, moves, held) {
+  var trains = {}, keys = [], listed = {};
+  for (var i = 0; i < moves.length; i++) {
+    var m = moves[i];
+    if (m[1] === m[2] || own(listed, m[0])) continue;
+    if (held && (own(self.at, m[0]) ? self.at[m[0]] : null) !== m[1]) continue;
+    listed[m[0]] = 1;
+    var key = m[1] + '\u0000' + m[3];
+    if (!own(trains, key)) { trains[key] = []; keys.push(key); }
+    trains[key].push(m);
+  }
+  return { trains: trains, keys: keys };
+}
+// `chains.exits`: {site: [[ion at k, ion at k+1, k], ...]} -- the swaps that bring every leaving
+// ion to the end it leaves by -- and the sites in the order they were met.  Changes nothing.
+Chains.prototype.exits = function (moves) {
+  var self = this, out = {}, sites = [], work = {}, s;
+  for (s in this.order) if (own(this.order, s)) work[s] = this.order[s].slice();
+  var tr = _trains(this, moves, true);
+  tr.keys.forEach(function (key) {
+    var group = tr.trains[key], src = group[0][1], first = group[0][3];
+    var chain = work[src], end = self.end(src, first), leaving = {};
+    var ions = group.map(function (m) { return m[0]; });
+    ions.forEach(function (i) { leaving[i] = 1; });
+    var ranked = ions.map(function (ion, j) {
+      var k = chain.indexOf(ion);
+      return [end === 0 ? k : chain.length - 1 - k, j, ion];
+    }).sort(function (x, y) { return x[0] - y[0] || x[1] - y[1]; });
+    ranked.forEach(function (r, rank) {
+      var ion = r[2], target = end === 0 ? rank : chain.length - 1 - rank;
+      var k = chain.indexOf(ion), step = k > target ? -1 : 1;
+      while (k !== target) {
+        var j = k + step;
+        if (own(leaving, chain[j])) break;
+        var lo = Math.min(k, j);
+        if (!own(out, src)) { out[src] = []; sites.push(src); }
+        out[src].push([chain[lo], chain[lo + 1], lo + 1]);
+        var t = chain[k]; chain[k] = chain[j]; chain[j] = t;
+        k = j;
+      }
+    });
+  });
+  return { swaps: out, sites: sites };
+};
+// `chains.move`: one step's moves, each [ion, src, dst, first rail, last rail].  Returns
+// {fromInside: [ion, ...], at: {ion: [position left, position joined]}}.
+Chains.prototype.move = function (moves) {
+  var self = this, inside = [], at = {}, atKeys = [];
+  var tr = _trains(this, moves, false), arriving = [];
+  tr.keys.forEach(function (key) {
+    var group = tr.trains[key], src = group[0][1], first = group[0][3];
+    var chain = own(self.order, src) ? self.order[src] : [];
+    var end = self.end(src, first), leaving = {};
+    group.forEach(function (m) { leaving[m[0]] = 1; });
+    function dist(i) { var k = chain.indexOf(i); return end === 0 ? k : chain.length - 1 - k; }
+    var order = group.filter(function (m) { return chain.indexOf(m[0]) >= 0; })
+                     .map(function (m, j) { return [dist(m[0]), j, m]; })
+                     .sort(function (x, y) { return x[0] - y[0] || x[1] - y[1]; })
+                     .map(function (x) { return x[2]; });
+    order.forEach(function (m, rank) {
+      var ion = m[0], k = chain.indexOf(ion), edge = end === 0 ? rank : chain.length - 1 - rank;
+      if (!own(at, ion)) atKeys.push(ion);
+      at[ion] = [k + 1, null];
+      if (k === edge) return;
+      var blockers = chain.slice(Math.min(k, edge), Math.max(k, edge) + 1);
+      if (blockers.some(function (b) { return !own(leaving, b); })) inside.push(ion);
+    });
+    order.forEach(function (m, rank) { arriving.push([rank, arriving.length, m]); });
+    var r = order.length;
+    group.forEach(function (m) { if (chain.indexOf(m[0]) < 0) arriving.push([r++, arriving.length, m]); });
+    order.forEach(function (m) {
+      var k = chain.indexOf(m[0]);
+      if (k >= 0) chain.splice(k, 1);
+      delete self.at[m[0]];
+    });
+    if (!chain.length) delete self.order[src];
+  });
+  arriving.sort(function (x, y) { return x[0] - y[0] || x[1] - y[1]; }).forEach(function (a) {
+    var m = a[2], ion = m[0], dst = m[2], last = m[4];
+    var stale = own(self.at, ion) ? self.at[ion] : null;
+    delete self.at[ion];
+    if (stale !== null && own(self.order, stale) && self.order[stale].indexOf(ion) >= 0) {
+      self.order[stale].splice(self.order[stale].indexOf(ion), 1);
+      if (!self.order[stale].length) delete self.order[stale];
+    }
+    var chain = own(self.order, dst) ? self.order[dst] : (self.order[dst] = []);
+    if (self.end(dst, last) === 0) chain.unshift(ion); else chain.push(ion);
+    self.at[ion] = dst;
+  });
+  atKeys.forEach(function (ion) { at[ion][1] = self.position(ion); });
+  return { fromInside: inside, at: at };
+};
+// a copy of every chain, {site: [ion, ...]} from position 1
+Chains.prototype.snapshot = function () {
+  var out = {};
+  for (var s in this.order) if (own(this.order, s)) out[s] = this.order[s].slice();
+  return out;
+};
+
 // Re-price the shipped frames against the CURRENT architecture.  This is the extension of
 // `applyFrame`: same walk, same order, now also accumulating cost / depth / us and
 // re-deriving the constants instead of reading baked ones.
@@ -2939,6 +3265,16 @@ function priceFrames(frames, loops, model, classes, opts) {
   var c2cx = model._c2lr || null;
   var trk = (c2cx && c2cx.on && c2cx.geo) ? new C2LRTracker(c2cx) : null;
   var c2lrNow = null, assumed = [];
+  // THE ORDER INSIDE EVERY CHAIN (`Chains`, the twin of the replay's), kept wherever there is a
+  // device to read it on: each cycle hands the rules what it did to the order (`w.chain`, the
+  // twin of `CycleView.chain`) -- the ions that left a chain from inside it, which R14 judges.
+  var chn = opts.chains || (w && w.dev ? new Chains(w.dev) : null), chainNow = null;
+  function _chainMove(mv) {
+    if (!chn) return;
+    var got = chn.move(mv), inside = {};
+    for (var ci = 0; ci < got.fromInside.length; ci++) inside[got.fromInside[ci]] = true;
+    chainNow = { inside: inside, at: got.at, problems: [] };
+  }
   function _observe(before, instr) {
     if (!trk) return;
     var st0 = trk.observe(before, pos, instr);
@@ -2980,9 +3316,11 @@ function priceFrames(frames, loops, model, classes, opts) {
   var NONE = [];
   function _fire(f, fid, type, cls, mode, nmoves, participants, posBefore, occBefore,
                  quanta, tr, added) {
-    var facts = c2lrNow;
-    c2lrNow = null;
+    var facts = c2lrNow, chained = chainNow;
+    c2lrNow = null; chainNow = null;
     if (!onCycle) return;
+    // what this cycle did to the order inside the chains, or null: R14's
+    w.chain = chained;
     w.f = f; w.id = fid; w.type = type; w.cls = cls; w.mode = mode;
     // what this cycle did to a C2LR device's legs, or null: the C rules' and the exemption's
     w.c2lr = facts;
@@ -3014,6 +3352,7 @@ function priceFrames(frames, loops, model, classes, opts) {
         _occSet(f.place[k], +1);
       }
       if (trk) trk.init(placedBefore, pos);
+      if (chn) chn.start(f.place);
       // NO CycleView: `replay.py` records an `init` cycle and `continue`s before the rule
       // pass, so a mirror that judged it would report violations Python never can.
     } else if (f.type === 'gate' || f.type === 'measure' || f.type === 'reset' ||
@@ -3081,6 +3420,31 @@ function priceFrames(frames, loops, model, classes, opts) {
       _fire(f, fid, f.type, f.cls === undefined ? null : f.cls,
             f.mode === undefined ? null : f.mode, 0, NONE, pos, occ,
             qStart === null ? q : qStart, EMPTY, NONE);
+    } else if (f.type === 'swap') {
+      // A PHYSICAL SWAP (`replay.py`): each pair, two neighbouring ions of one chain, exchange
+      // places.  Nobody changes site; where in the chain is the chain order's.  One waveform:
+      // the step lasts one swap, each ion of every pair takes its heat, and the n-bar the rules
+      // see is the one at its start, as for a gate.
+      var sp = f.pairs || [], swIons = [], qSw = {};
+      for (var swi = 0; swi < sp.length; swi++) {
+        for (var swj = 0; swj < 2; swj++) {
+          if (!own(pos, sp[swi][swj])) {
+            throw new EngineError('instruction ' + fid + ': swap names unplaced ion ' + pyRepr(sp[swi][swj]));
+          }
+        }
+        // a pair that is not two neighbours of one chain (two sites, say) is R0's to judge
+        swIons.push(sp[swi][0], sp[swi][1]);
+        qSw[sp[swi][0]] = q[sp[swi][0]] || 0; qSw[sp[swi][1]] = q[sp[swi][1]] || 0;
+      }
+      var chSw;
+      try { chSw = model.swap(sp.length); }
+      catch (err) { throw new EngineError('instruction ' + fid + ': ' + err.message); }
+      for (var swk = 0; swk < swIons.length; swk++) _deposit(q, life, comp, swIons[swk], chSw.q, peak);
+      fc += chSw.cost; fd += chSw.depth; fus += chSw.us;
+      _anom(model, pos, q, life, comp, fus, peak);
+      if (chn) chainNow = { inside: {}, at: {}, problems: chn.swap(sp, f.at || []) };
+      _observe(pos, { id: fid, type: 'swap', cls: null, template: false });
+      _fire(f, fid, 'swap', null, null, 0, swIons, pos, occ, qSw, EMPTY, NONE);
     } else if (f.type === 'simd') {
       // `entails` is read from the CLASS TABLE, not from the frame: after
       // `declare_class("dock", entails=[])` the baked list on the frame is a lie.
@@ -3149,6 +3513,7 @@ function priceFrames(frames, loops, model, classes, opts) {
         fc += cCost; fd += cD; fus += cUs;
         work += cN + 1;
         if (onCycle) c2lrNow = _c2lrFacts(trk, cst, cBefore);
+        _chainMove(cParts.map(function (cp) { return [cp.ion, cp.src, cp.dst, cp.via[0], cp.via[1]]; }));
         _fire(f, fid, 'simd', f.cls === undefined ? null : f.cls,
               f.mode === undefined ? null : f.mode, cN, cWp, cPb, cOb, q, cTr, NONE);
       } else if (f.shift) {
@@ -3193,6 +3558,9 @@ function priceFrames(frames, loops, model, classes, opts) {
               }
             }
             var sEnt = _moveEntails(ent, sParts, occ, sRoutes, model._segs, onLoop, loopRails);
+            _chainMove(sParts.map(function (sp1, k1) {
+              return [sp1[0], sp1[1], sp1[2], sRoutes[k1][0], sRoutes[k1][sRoutes[k1].length - 1]];
+            }));
             for (var ii = 0; ii < sParts.length; ii++) {
               var ion = sParts[ii][0], dstNode = sParts[ii][2], segId = sRoutes[ii][0];
               var entI = sEnt[ii][0], judgedI = sEnt[ii][1], wk = sWalks[ii], ch;
@@ -3278,6 +3646,10 @@ function priceFrames(frames, loops, model, classes, opts) {
           mRoutes.push(rt);
         }
         var mEnt = _moveEntails(ent, mParts, occ, mRoutes, model._segs, onLoop, loopRails);
+        _chainMove(mParts.map(function (mp, k2) {
+          var r2 = mRoutes[k2];
+          return [mp[0], mp[1], mp[2], r2.length ? r2[0] : null, r2.length ? r2[r2.length - 1] : null];
+        }));
         for (var mi = 0; mi < f.moves.length; mi++) {
           var ionb = f.moves[mi][0], path = f.moves[mi][1], entM = mEnt[mi][0], judgedM = mEnt[mi][1];
           // TWO LEVELS OF COMPOSITION, and getting them the wrong way round is invisible
@@ -3356,7 +3728,8 @@ function priceFrames(frames, loops, model, classes, opts) {
   }
   return { totals: totals, comp: comp, perFrame: perFrame, life: life, q: q,
            transits: transits, peak: peak.v, peakIon: peak.ion, warnings: warnings,
-           occ: occ, pos: pos, assumed: assumed };
+           occ: occ, pos: pos, assumed: assumed,
+           chains: chn ? chn.snapshot() : null };
 }
 // What one cycle hands the C rules: the tracker's step, and the state before it in full
 // (`CycleView.pos_before` / `occ_before`, which C1, C5 and C7 judge when nothing judged it
@@ -5550,7 +5923,7 @@ var PCALLS = {
   init: _pInit, fill: _pFill, rotate: _pRotate, simd: _pSimd, move: _pMove,
   shuttle: _pShuttle, gate: _pGate, cool: _pCool, measure: _pMeasure, reset: _pReset,
   barrier: _pBarrier, decode: _pDecode, claim: _pClaim,
-  swap_or_stay: _pSwapOrStay, reorder_or_not: _pReorderOrNot
+  swap_or_stay: _pSwapOrStay, reorder_or_not: _pReorderOrNot, swap: _pSwap
 };
 function programMethods() { return Object.keys(PCALLS).sort(_cmpStr); }
 
@@ -5819,6 +6192,22 @@ function _pMeasure(ctx, args, kw) {
   _emitFrame(ctx, { type: 'measure', cls: null, mode: null, ions: ions });
 }
 
+// `Program.swap`: a physical swap, each pair two neighbours of one chain, every pair at the
+// same two chain positions `at` (k, k+1); refused in Python's words before any replay
+function _pSwap(ctx, args, kw) {
+  var pairs = args[0] === undefined ? (kw.pairs || []) : args[0];
+  var at = args[1] === undefined ? (kw.at || []) : args[1];
+  if (!pairs.length || pairs.some(function (p) { return !p || p.length !== 2; })) {
+    throw ProgError('a swap names pairs of two ions, each two neighbours of one chain');
+  }
+  var k = at.map(function (x) { return Math.trunc(Number(unbox(x))); });
+  if (k.length !== 2 || k[1] !== k[0] + 1 || k[0] < 1) {
+    throw ProgError('a swap exchanges two neighbouring chain positions k, k+1, not ' + pyRepr(k));
+  }
+  _emitFrame(ctx, { type: 'swap', cls: null, mode: null,
+                    pairs: pairs.map(function (p) { return [String(p[0]), String(p[1])]; }), at: k });
+}
+
 function _pReset(ctx, args, kw) {
   var ions = (args[0] === undefined ? (kw.ions || []) : args[0]).map(String);
   _emitFrame(ctx, { type: 'reset', cls: null, mode: null, ions: ions });
@@ -5903,7 +6292,7 @@ var PARG_NAMES = {
   move: ['ion', 'src', 'dst', 'via', 'cls'], shuttle: ['ion', 'path', 'cls'],
   gate: ['name', 'pairs', 'sites'], cool: ['ions'], measure: ['ions'], reset: ['ions'],
   barrier: [], decode: ['ions'], claim: [],
-  swap_or_stay: ['diagonal', 'toward'], reorder_or_not: ['reverse']
+  swap_or_stay: ['diagonal', 'toward'], reorder_or_not: ['reverse'], swap: ['pairs', 'at']
 };
 
 function lowerProgram(stmts, dev, loops, opts) {
@@ -6035,6 +6424,7 @@ function framesToInstructions(frames, dev, classes) {
     if (f.ions && f.ions.length) d.ions = f.ions.slice();
     if (f.sites && f.sites.length) d.sites = f.sites.slice();
     if (f.broadcast) d.broadcast = true;
+    if (f.at && f.at.length) d.at = f.at.slice();
     if (f.place) d.placement = _shallow(f.place);
     if (f.place) {
       var q = {};
@@ -6160,6 +6550,10 @@ function renderProgramStmt(s) {
     var rev = _ttArg(a, kw, 0, 'reverse', []);
     return 'reorder_or_not' + (rev && rev.length ? ' ' + _ttIons(rev) : '') + _ttMeta(kw) + ';';
   }
+  if (m === 'swap') {
+    var spairs = _ttArg(a, kw, 0, 'pairs', []), sat = _ttArg(a, kw, 1, 'at', []);
+    return 'swap ' + spairs.map(_ttIons).join(' / ') + ' at ' + sat.map(String).join(',') + _ttMeta(kw) + ';';
+  }
   // a verb the target syntax has no word for keeps the call form
   var parts = [], i;
   for (i = 0; i < (s.args || []).length; i++) parts.push(lit(s.args[i]));
@@ -6172,7 +6566,7 @@ function renderProgramStmt(s) {
 var TT_KEYWORDS = { init: 'init', transport: 'simd', shuttle: 'shuttle', rotate: 'rotate',
   gate: 'gate', readout: 'measure', pump: 'reset', cool: 'cool', barrier: 'barrier',
   decode: 'decode', fill: 'fill', claim: 'claim', swap_or_stay: 'swap_or_stay',
-  reorder_or_not: 'reorder_or_not' };
+  reorder_or_not: 'reorder_or_not', swap: 'swap' };
 function _ttSplit(s, sep) {
   var out = [], depth = 0, cur = '', i, ch;
   for (i = 0; i < s.length; i++) {
@@ -6260,6 +6654,13 @@ function parseTargetStatement(text, line) {
     if (m2[2]) args = [m2[1] || null, m2[2]];
   } else if (word === 'claim') {
     _ttSplit(rest, ',').forEach(function (it) { var j = it.indexOf('='); kw[it.slice(0, j).trim()] = _ttUnlit(it.slice(j + 1)); });
+  } else if (word === 'swap') {
+    // `swap a,b / c,d at k,k+1;`: the pairs, and the two chain positions every pair exchanges
+    m2 = /^(.*?)\s+at\s+(\d+)\s*,\s*(\d+)$/.exec(rest);
+    if (!m2) throw _ttPerr(line, '`swap a,b / c,d at k,k+1` exchanges neighbours at chain positions k and k+1');
+    args = [m2[1].split('/').map(function (x) { return x.trim(); }).filter(function (x) { return x; })
+                 .map(function (op) { return op.split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; }); }),
+            [parseInt(m2[2], 10), parseInt(m2[3], 10)]];
   } else if (word === 'swap_or_stay') {
     m2 = /^(?:(?!toward\b|checkerboard\b)(\S+))?\s*(?:toward\s+(\S+))?\s*(?:checkerboard\s+(.+))?$/.exec(rest) || [];
     args = [m2[1] || null]; if (m2[2]) args.push(m2[2].split(','));
@@ -6590,7 +6991,11 @@ function _r8(w) {
     once[p] = (once[p] || 0) + 1;
   }
   for (ion in once) if (own(once, ion)) {
-    if (once[ion] > 1) {
+    // a swap's pairs are counted as a transport's participants: an ion in two pairs of one
+    // swap would stand in two places of its chain at once
+    if (once[ion] > 1 && w.type === 'swap') {
+      out.push(_v('R8', w.id, 'ion ' + ion + ' is in ' + once[ion] + ' pairs of one swap'));
+    } else if (once[ion] > 1) {
       out.push(_v('R8', w.id, 'ion ' + ion + ' is a participant ' + once[ion] +
                   ' times in one cycle; the ion->site map would not be a function'));
     }
@@ -6673,16 +7078,17 @@ function _r13(w) {
   return out;
 }
 
+// `r14_split_at_edge`: an ion splits out of its chain only from the end facing the rail it
+// leaves by, read from the chain order the pricing walk keeps (`w.chain`).
 function _r14(w) {
-  var out = [];
+  var out = [], inside = w.chain ? w.chain.inside : null, seen = {};
+  if (!inside) return out;
   for (var i = 0; i < w.nmv; i++) {
     var m = w.moves[i];
-    if (m.entails.indexOf('split') < 0) continue;
-    var occ = w.occBefore[m.src] === undefined ? (w.occ[m.src] || 0) : w.occBefore[m.src];
-    if (occ > 2 && !w.f.gate_swaps) {
-      out.push(_v('R14', w.id, 'ion ' + m.ion + ' splits from a chain of ' + occ + ' at ' +
-                  m.src + ' with no gate_swap accounted; R14 charges 3 CX to reach the edge'));
-    }
+    if (m.entails.indexOf('split') < 0 || !own(inside, m.ion) || own(seen, m.ion)) continue;
+    seen[m.ion] = true;
+    out.push(_v('R14', w.id, 'ion ' + m.ion + ' splits from inside its chain at ' + m.src +
+                ': an ion stands between it and the end it leaves by, and no swap brought it there'));
   }
   return out;
 }
@@ -7521,6 +7927,8 @@ var API = {
   renderProgramStmt: renderProgramStmt, renderProgramSource: renderProgramSource,
   // pricing
   pickPoint: pickPoint, makeModel: makeModel, priceFrames: priceFrames, moveEntails: _moveEntails,
+  Chains: Chains, chainFrames: chainFrames, chainHeads: chainHeads, planRounds: planRounds,
+  laserOperands: laserOperands,
   conveyorNodes: _conveyorNodes, spurRails: _spurRails,
   pairIndex: pairIndex, validateProgram: validateProgram, loopLengths: loopLengths,
   // lint

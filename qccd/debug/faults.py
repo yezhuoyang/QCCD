@@ -35,7 +35,7 @@ class Fault:
     story: str           #: what was done and why the machine cannot do it ({a}, {b}: the steps merged)
     families: tuple      #: the machines it makes sense on
     edit: str            #: "merge" (two adjacent steps run as one), "retune" (one pulse of a layer at
-                         #: the next layer's angle) or "unpay" (a rotation's swaps dropped)
+                         #: the next layer's angle) or "drop" (one swap instruction left out)
     pick: Callable[[dict, dict], int]   #: how good a candidate (a, b) is: 0 not one, higher first
     clean: tuple = ()    #: rules the copy should still keep, so the lesson is about one rule
     fits: Callable[[Any, int], bool] | None = None   #: from the good programme's replay: is place k a clean one?
@@ -117,8 +117,9 @@ def _apart(s, k: int) -> bool:
     return bool(sa and sb) and not (sa & sb) and pa != pb
 
 
-def _rotation(a: dict, _b: dict | None = None) -> int:
-    return 1 if a.get("type") == "simd" and (a.get("meta") or {}).get("gate_swaps") else 0
+def _swap(a: dict, _b: dict | None = None) -> int:
+    """A physical swap that brings an ion to the end of its chain before it leaves."""
+    return 1 if a.get("type") == "swap" else 0
 
 
 FAULTS: dict[str, Fault] = {f.id: f for f in (
@@ -141,11 +142,11 @@ FAULTS: dict[str, Fault] = {f.id: f for f in (
           "moves them in one step, but under broadcast control every ion moving in a step makes the same "
           "motion.",
           ("Grid", "Helios", "Conveyor"), "merge", _moves),
-    Fault("unpaid", "Y7", "an ancilla leaves from inside its chain without the in-chain swap",
-          "Step {a} rotated the ancillas one trap on, and the ancillas that stood inside a chain first "
-          "swapped with the ion at the chain's end (the in-chain swap, 200 us). The broken copy drops "
-          "those swaps: the ancillas leave from the middle of their chains, which no trap can do.",
-          ("Cyclone",), "unpay", _rotation),
+    Fault("unpaid", "R42", "an ion leaves from inside its chain without the swap that brings it out",
+          "Step {a} was a physical swap: two neighbours of a chain exchanged places (200 us), bringing an "
+          "ion to the end of its chain before it left. The broken copy leaves the swap out, so the ion "
+          "leaves from inside its chain, past an ion that stays, which no trap can do.",
+          ("Cyclone", "Grid"), "drop", _swap),
 )}
 
 
@@ -195,7 +196,10 @@ def _candidates(prog: dict, fault: Fault, good=None) -> Iterator[tuple[int, dict
             a["params"] = ps
             a["meta"] = {**(a.get("meta") or {}), "broken": "one pulse at another angle"}
         else:
-            a["meta"] = {**(a.get("meta") or {}), "gate_swaps": False, "broken": "the in-chain swaps dropped"}
+            out["instructions"].pop(k)
+            if k < len(out["instructions"]):
+                nxt = out["instructions"][k]
+                nxt["meta"] = {**(nxt.get("meta") or {}), "broken": "the swap before it left out"}
         yield k, out
 
 

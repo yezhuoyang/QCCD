@@ -140,26 +140,29 @@ def test_a_batch_runs_its_pairs_in_the_four_two_qubit_zones_at_once():
 
 
 def test_a_laser_step_split_by_chain_position_keeps_the_certificate_right():
-    """qccd.compile.laser_positions: a pulse on two ions at different positions of their traps becomes
-    two steps, and the certificate's witnesses and clock follow."""
+    """qccd.compile.chain_order: a pulse on two ions at different positions of their traps becomes
+    two steps, each stating its position, and the certificate's witnesses follow (its clock is the
+    compiler's and only orders the moves and gates, so it stays)."""
     from qccd.api import Machine
-    from qccd.compile.laser_positions import split_by_position
+    from qccd.compile.chain_order import explicit
     from qccd.ir.tsir import Instruction
     arch = Machine.chain(2, name="two_traps").arch
     s0, s1 = sorted(n for n, v in arch.device.nodes.items() if v.kind == "site")[:2]
     prog = TSIR(name="t", arch_spec="arch/two_traps.arch.json")
     prog.add(Instruction(type="init", id=prog.next_id(), placement={"a": s0, "b": s0, "c": s1},
                          quanta={"a": 0.0, "b": 0.0, "c": 0.0}))
+    # b stands at position 2 of a chain of two, c at position 1 of a chain of one
     prog.add(Instruction(type="gate", id=prog.next_id(), gate="R", mode="intra", arity=1,
-                         params=((1.0, 0.0), (2.0, 0.0)), ions=("a", "c"), meta={"op": [0, 1]}))
-    cert = {"moves": [], "gates": [{"dag": 0, "instr": 1, "t": 5, "ions": ["a"]}, {"dag": 1, "instr": 1, "t": 5, "ions": ["c"]}],
+                         params=((1.0, 0.0), (2.0, 0.0)), ions=("b", "c"), meta={"op": [0, 1]}))
+    cert = {"moves": [], "gates": [{"dag": 0, "instr": 1, "t": 5, "ions": ["b"]}, {"dag": 1, "instr": 1, "t": 5, "ions": ["c"]}],
             "claims": {"cycles": 2}}
-    out, c, added = split_by_position(prog, cert, arch)
+    out, c, rep = explicit(prog, cert, arch)
     gates = [i for i in out.instructions if i.type == "gate"]
-    if added == 0:            # both ions stand at position 1 of their chains: one step suffices
-        assert len(gates) == 1
-        return
-    assert added == 1 and [g.ions for g in gates] == [("a",), ("c",)]
+    assert rep["splits"] == 1 and [g.ions for g in gates] == [("b",), ("c",)]
+    assert [g.at for g in gates] == [(2,), (1,)]
     assert [g.params for g in gates] == [((1.0, 0.0),), ((2.0, 0.0),)]
     assert {g["dag"]: g["instr"] for g in c["gates"]} == {0: gates[0].id, 1: gates[1].id}
-    assert [g["t"] for g in c["gates"]] == [5, 6] and c["claims"]["cycles"] == 3
+    assert [g["t"] for g in c["gates"]] == [5, 5] and c["claims"]["cycles"] == 3
+    again, _, rep2 = explicit(out, c, arch)
+    assert rep2 == {"swaps": 0, "swapped": 0, "splits": 0, "unswappable": 0}
+    assert [i.to_json() for i in again.instructions] == [i.to_json() for i in out.instructions]

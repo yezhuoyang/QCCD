@@ -12,12 +12,13 @@ of sides' traps, so x is even.
 
 * the rail between two traps is the move, 10 us, and a corner is two rails, the move plus the
   degree-2 crossing, 10 us more (T1, T2);
-* a split is 80 us and carries the GateSwap that brings the ancilla to the trap's edge, 3 CX (S7,
-  T3).  A trap's ancillas leave in turn, so a rotation pays A x (s + t) where T5 prints s + A x t.
-  Every trap of a lockstep step waits for the slowest, so the step's time always carries it.  Its
-  error, 3 x the two-qubit gate's (the team's feedback F1), lands on the ancilla and the ion it
-  changes places with, where the chain order (`qccd.verify.chains`) says there is one: the noise
-  model's `gate_swap` channel;
+* a split is 80 us (T1).  An ancilla inside its trap's chain first reaches the end it leaves by
+  through physical swaps of neighbours (S7; rule R42), each a `swap` instruction priced by the
+  machine's `ion_swap` (200 us and 2 quanta in the paper's table, no gate error), one pair of
+  positions a step in every trap (`qccd.verify.chains`).  An ancilla that arrived at one end of a
+  chain of n ions and leaves by the other passes n - 1 ions.  Until 2026-12-03 the swap was a gate
+  swap (three CX, the deck's T3 and the team's feedback F1), priced inside every split and never
+  written: a swap now means a physical swap only (Ke Sun and the project lead);
 * a gate's time grows with the trap's capacity by the QCCDSim law the deck's T4 names.  The noise
   model's 70 us is its flat part: the law's 100 us at up to 12 ions is scaled to it.
 
@@ -25,7 +26,7 @@ of sides' traps, so x is even.
 Ke, 2026-11-23): one set of waveforms is broadcast to every trap, so each holds the same number of
 data qubits and the same number of ancillas.  Where a code's qubits do not divide among the traps,
 spare ions fill them (`spares`): a spare among the data stands still, and a spare in an ancilla's
-place rotates with the ancillas, paying the same gate swap to reach its trap's edge.  A sweep
+place rotates with the ancillas, swapped to its trap's end as an ancilla is.  A sweep
 therefore prefers rings whose trap count divides the ancillas, which need no rotating spare.
 
 **Heat and cooling are the other families'** (the team's feedback Q2: S10's free cooling is a paper
@@ -137,24 +138,12 @@ def primitives(base: Mapping, n: int) -> dict:
     out["ms_gate"]["us"] = g
     out["ms_gate"]["note"] = f"{out['ms_gate']['note']}. In a trap of {n}: deck T4's law, scaled to 70 us"
     noise = "Helios Nominal Noise Model Sec. 5"
-    if "ion_swap" in out and float(point("ion_swap").get("us", 0)) >= 100:
-        # the paper's table (qccd-physics@4): the ancilla reaches its trap's edge by a physical
-        # in-chain swap, 200 us and 2 quanta, with no gate error (qccd-noise@5 has no gate-swap
-        # channel).  Its heat rides on the split, i.e. on the ancilla: the partner's share would be
-        # wiped by the global cooling that every gate batch after a rotation starts with anyway
-        # (split + merge is already over the gate budget), so where it lands changes no gate.
-        sw = point("ion_swap")
-        split_us, split_heat = SPLIT_US + float(sw["us"]), split_q + float(sw["quanta"])
-        label = (f"split 80 us, carrying its ancilla's in-chain swap, {float(sw['us']):g} us and "
-                 f"{float(sw['quanta']):g} quanta (a physical swap, no gate); the split's own {split_q:g}")
-        src = f"{_DECK} T1; S7; {sw.get('source', '')}"
-    else:
-        # Ke's GateSwap (feedback F1): three CX, their time here, their error in qccd-noise@3
-        split_us, split_heat = SPLIT_US + 3 * g, split_q
-        label = "split 80 us, carrying its ancilla's GateSwap, 3 CX; the noise model's split heat"
-        src = f"{_DECK} T1, T3; S7; {noise}"
-    out["split"] = {"curve": [{"us": split_us, "quanta": split_heat, "table": table, "label": label,
-                               "source": src}]}
+    # the split alone: the in-chain swap that brings an ancilla to its trap's end is a `swap`
+    # instruction of its own, priced by `ion_swap` (R42), never folded in here
+    out["split"] = {"curve": [{"us": SPLIT_US, "quanta": split_q, "table": table,
+                               "label": f"split, 80 us, {split_q:g} quanta; an ancilla is swapped to its "
+                                        f"chain's end first, by swap instructions (ion_swap)",
+                               "source": f"{_DECK} T1; {noise}"}]}
     out["merge"] = {"curve": [{"us": MERGE_US, "quanta": merge_q, "table": table,
                                "label": f"merge, 80 us, {merge_q:g} quanta",
                                "source": f"{_DECK} T1; {noise}"}]}

@@ -204,7 +204,8 @@ var QCCD_TUTORIAL = {
       text: [
         'Each [[electrode|m:electrodes]] along a rail needs a voltage. A [[DAC|m:DACs]] (digital-to-analog converter) makes that voltage. One DAC for every electrode does not scale to big chips.',
         'This machine uses **broadcast** wiring: many electrodes share one **channel**, and one DAC drives the whole channel. So the machine counts DACs by channel, not by electrode.',
-        'The price: **every site on a shared channel must move the same way in the same step.** You will meet this again as rule R4d, in Part B, and in Part D.'
+        'The price: **every site on a shared channel must move the same way in the same step.** You will meet this again as rule R4d, in Part B, and in Part D.',
+        '**Lasers are broadcast too.** A beam reaches one position in a chain at a time, so in one step every pulse, readout and reset reaches the ions at the **same position** of every trap it plays in: rule R34, in every rule set, even where each trap\'s laser is switched by itself. Ions at another position wait for the next step, or are first moved there by a physical `swap` (lesson R8). Ke Sun found a Cyclone programme breaking this on the Debug page: in one step two traps pulsed their middle ion while a third pulsed its first.'
       ],
       setup: [['newFromGenerator', 'ring', { width: 4, height: 3, verticals: 0, corners: 'junction' }, { name: 'ring6' }], ['testDrive'], ['fit']],
       stages: [
@@ -263,6 +264,7 @@ var QCCD_TUTORIAL = {
         'A programme is a list of `p.` lines in the [[Write|tab:W]] tab. The lines run in order, one after another.',
         '[[init|p:init]] puts named ions on named sites: `init d0@S0;` puts ion `d0` on site `S0`.',
         '[[shuttle|p:shuttle]] moves one ion along a path of sites, one rail per step: `shuttle d0:S0->S1->S2;`.',
+        'Ions in one site stand in a line, in order: `init d0@S0, d1@S0;` lists `S0`\'s chain from position 1. Only **`swap`** changes that order in place, and it is a **physical swap**, two neighbouring ions trading places, with a price of its own (200 µs and 2 quanta each): lesson R8.',
         'Press **Evaluate**. The page runs the lines, prices them, checks the rules, and plays the result on the canvas. The [[Program|tab:P]] tab lists the instructions it made.',
         'Nothing is taken on trust. If a line cannot run, for example a path along a rail that does not exist, the **Write** tab says which line and why.'
       ],
@@ -809,12 +811,13 @@ var QCCD_TUTORIAL = {
         [['setAnswer', 'bound']]] } },
 
     // =============================================================== R8
-    { id: 'R8', part: 'R', title: 'Chains: splitting from the middle',
+    { id: 'R8', part: 'R', title: 'Chains and the physical swap',
       story: 'Three ions sit in a row, and the one you want is in the middle.',
       teaches: ['rule:R14', 'el:site'],
       text: [
-        'Ions in one site sit in a line: a chain. Only an ion at an end of the chain can be split off.',
-        '[[R14|rule:R14]]: an ion in the middle must first swap to the end, and a swap takes three CNOTs. A programme that splits from the middle without paying for that gets for free a move the machine cannot do for free.',
+        'Ions in one site sit in a line: a **chain**, and the programme keeps its order from the start. `init d0@S1, d1@S1, d2@S1` lists `S1`\'s chain from position 1: `d0`, then `d1`, then `d2`.',
+        '[[R14|rule:R14]]: an ion leaves its chain only from the end that faces the rail it leaves by (R42 says it of every move, in every rule set). An ion further in is first brought to that end by **physical swaps**.',
+        '**`swap a,b at k,k+1;`** is the physical swap, a statement of its own: two neighbouring ions of one chain trade places, at positions k and k+1, in every trap it plays in. Nothing else reorders a chain in place. It is **not** three CNOTs: the ions themselves move, and it costs the machine\'s `ion_swap`, **200 µs and 2 quanta on each ion** in the paper\'s table. A swap is expensive, so where an ion stands inside its site is part of what a programme costs.',
         'Here the `data` zone holds three, and three ions sit in `S1`. The loaded programme docks the middle one.'
       ],
       setup: [['newFromGenerator', 'ring', { width: 3, height: 2, verticals: 2 }, { name: 'ring6d' }], ['fit'],
@@ -822,26 +825,27 @@ var QCCD_TUTORIAL = {
         ['applyProgramSource', 'init d0@S1, d1@S1, d2@S1;\nshuttle d1:S1->S0->A0[dock];\n']],
       stages: [
         { breaks: [['ruleFails', 'R14']],
-          exercise: '`d1` splits from the middle of a chain of three, and **Report** shows **R14** in red. First move `d2` out to `S2`: then `d1` is at the end of a chain of two. Then dock it.',
-          check: ['all', ['rulesPass'], ['ionAt', 'd1', 'A0']] },
-        { exercise: 'R14 charges three CX for an ion to reach the end. Why three?',
-          check: ['answer', 'swap'] }
+          exercise: '`d1` leaves from the middle of its chain, and **Report** shows **R14** in red. Bring it to the end that faces `S0` with one `swap`, then dock it. **Program** shows each statement, the swap included.',
+          check: ['all', ['swapped'], ['rulesPass'], ['ionAt', 'd1', 'A0']] },
+        { exercise: 'What did your swap cost, and why is it not three CNOTs?',
+          check: ['answer', 'physical'] }
       ],
       choices: [
-        { id: 'three_rails', text: 'The ion crosses three rails on the way.' },
-        { id: 'swap', text: 'A swap of two qubits takes three CNOTs, and the ion must swap past its neighbour.' },
-        { id: 'cooling', text: 'A split needs three cooling pulses afterwards.' }
+        { id: 'cnot', text: 'Three CNOTs: a swap exchanges the two qubits\' states and leaves the ions where they are.' },
+        { id: 'physical', text: 'One physical swap, 200 µs and 2 quanta on each of the two ions: the ions themselves trade places in the chain.' },
+        { id: 'free', text: 'Nothing: ions in one trap can be put in any order for free.' }
       ],
       nudges: {
-        rulesPass: ['A rule still fails: {have}', 'Make the chain shorter before the split.'],
+        swapped: ['No `swap` yet. Write one: `swap a,b at k,k+1;` before the move.'],
+        rulesPass: ['A rule still fails: {have}', 'Which end of S1 faces S0? Position 1 is the end toward the previous node of the ring. Swap d1 with its neighbour at that end.'],
         ionAt: ['{have} is not where d1 should end: the dock A0.'],
-        answer: ['What is a SWAP gate made of?'],
+        answer: ['A swap statement moves ions, not states. Its row in Program says what it costs.'],
         'default': ['Not there yet. Press Hint to be shown the next step.']
       },
-      praise: 'End first, then split: cost {cost}, {steps} steps, and an honest price for reaching the end. R14 is why a compiler cares where an ion sits inside a site, not only which site.',
+      praise: 'Swapped to the end, then split: cost {cost}, {steps} steps. Every swap takes 200 µs and heats both ions by 2 quanta, which is why a compiler cares where an ion stands inside its site, not only which site, and why the Conveyor machines are built to need no swap at all.',
       solution: { stages: [
-        [['applyProgramSource', 'init d0@S1, d1@S1, d2@S1;\nshuttle d2:S1->S2;\nshuttle d1:S1->S0->A0[dock];\n']],
-        [['setAnswer', 'swap']]] } },
+        [['applyProgramSource', 'init d0@S1, d1@S1, d2@S1;\nswap d0,d1 at 1,2;\nshuttle d1:S1->S0->A0[dock];\n']],
+        [['setAnswer', 'physical']]] } },
 
     // =============================================================== R9
     { id: 'R9', part: 'R', title: 'Honesty: claims, certificates and the contract',

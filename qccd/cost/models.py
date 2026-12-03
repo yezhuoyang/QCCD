@@ -60,6 +60,10 @@ QUANTA_COMPONENTS = ("shuttle", "junction", "split_merge", "gate", "anomalous")
 #: on those five (and the browser's mirror of them) stays byte for byte as it was.  The
 #: replay's books accept any channel, so a C2LR replay simply carries a sixth.
 C2LR_COMPONENT = "c2lr"
+#: The heat a physical swap deposits (a `swap` instruction: two neighbouring ions of a chain
+#: exchange places, `ion_swap`).  Outside `QUANTA_COMPONENTS` for the same reason as C2LR's: a
+#: programme with no swap reports exactly the five it always did.
+SWAP_COMPONENT = "swap"
 
 
 def _chain_reference(spec: Mapping[str, object], key: str) -> int | None:
@@ -213,6 +217,14 @@ class CostModel:
 
     def reset(self, arch: Architecture) -> Charge:
         return Charge()
+
+    def swap(self, arch: Architecture, n_pairs: int) -> Charge:
+        """One `swap` instruction: `n_pairs` pairs of neighbouring ions, one pair a trap, each
+        exchanging places -- a physical swap, priced by the `ion_swap` primitive.  One waveform,
+        so the step lasts one swap however many traps play it; the charge's quanta land on each
+        ion of every pair.  A model that prices no time counts one operation a pair and one
+        step."""
+        return Charge(cost=float(n_pairs), depth=1)
 
     # -- C2LR (docs/c2lr.md section 3) ---------------------------------------
 
@@ -536,6 +548,14 @@ class CorrectedModel(CostModel):
 
     def reset(self, arch: Architecture) -> Charge:
         return Charge(cost=0.0, depth=1, us=float(arch.primitives.scalar("reset")["us"]))
+
+    def swap(self, arch: Architecture, n_pairs: int) -> Charge:
+        try:
+            p = self._point(arch, "ion_swap")
+        except KeyError:
+            raise KeyError(f"architecture {arch.name!r} prices no physical swap (`ion_swap`), "
+                           f"and a swap instruction needs one") from None
+        return Charge(cost=float(n_pairs), depth=1, us=p.us, quanta={SWAP_COMPONENT: p.quanta})
 
     def anomalous_per_us(self, arch: Architecture) -> float:
         if not self.include_anomalous:

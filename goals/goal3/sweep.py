@@ -195,10 +195,10 @@ def compile_point(point: dict, exp, arch_p: Path, work: Path) -> tuple[Path, Pat
     if point["generator"] == "conveyor":
         from qccd.compile import conveyor_router
         return conveyor_router.compile_with_router(exp.qasm, arch_p, work, n_data=exp.n_data, table=TABLE,
-                                                   positions=True, lazy_cooling=True, pack=True, **gs)
+                                                   lazy_cooling=True, pack=True, **gs)
     if point["generator"] == "grid":
         return c2lr_router.compile_with_router(exp.qasm, arch_p, work, table=TABLE, reads_together=True,
-                                               positions=True, lazy_cooling=True, pack=True, one_axis=True, **gs)
+                                               lazy_cooling=True, pack=True, one_axis=True, **gs)
     if point["generator"] == "wise":
         return wise_router.compile_with_router(exp.qasm, arch_p, work, table=TABLE, **gs)
     return cyclone_router.compile_with_router(exp.qasm, arch_p, work, n_data=exp.n_data, table=TABLE, **gs)
@@ -214,7 +214,6 @@ def conveyor_compile(exp, arch_p: Path, work: Path, gate_set: str | None = None)
     from qccd.ir.tsir import TSIR
     from qccd.compile.c2lr_router import Refused
     from qccd.qec import CompileFailed, compile_with_qccdc
-    from qccd.compile.laser_positions import split_by_position
     try:
         tsir, cert = compile_with_qccdc(exp.qasm, arch_p, work, cool=False, timeout=3600.0, table=TABLE,
                                         **({"gate_set": gate_set} if gate_set else {}))
@@ -226,16 +225,16 @@ def conveyor_compile(exp, arch_p: Path, work: Path, gate_set: str | None = None)
             raise Refused(f"qccdc: {exc}") from exc
         raise
     arch = load(str(arch_p))
-    # qccdc knows no chain order: a laser step it writes may reach two positions; R34 (F2) wants one
-    prog, cert_doc, added = split_by_position(TSIR.load(str(tsir)), json.loads(Path(cert).read_text(encoding="utf-8")),
-                                              arch)
+    # qccdc knows no chain order: `compile_with_qccdc` made it explicit (swaps before moves, one chain
+    # position a laser step: R42, R34; `qccd.compile.chain_order`), and `compile.json` says what it added
+    prog, cert_doc = TSIR.load(str(tsir)), json.loads(Path(cert).read_text(encoding="utf-8"))
     # then as few laser steps as the rules allow: same operation, same position, one step
     from qccd.compile.broadcast_pack import pack
     prog, cert_doc, packed = pack(prog, cert_doc, arch, model=corrected_model(TABLE))
     prog.save(str(tsir), indent=None)
     Path(cert).write_text(json.dumps(cert_doc), encoding="utf-8")
     info = json.loads((work / "compile.json").read_text(encoding="utf-8"))
-    (work / "compile.json").write_text(json.dumps({**info, "position_split": added, "packed": packed}, indent=1),
+    (work / "compile.json").write_text(json.dumps({**info, "packed": packed}, indent=1),
                                        encoding="utf-8")
     cooled = insert_cooling(prog, arch, corrected_model(TABLE), policy=CoolingPolicy(lazy=True)).program
     cooled.meta.update(prog.meta)

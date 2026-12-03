@@ -1,7 +1,9 @@
 """`python -m qccd.site.compile_examples` -- the basic gates, compiled and verified.
 
 The Compilation page shows every basic QASM gate going through the real pipeline: the
-OCaml compiler (`qccdc_cli.exe compile`), the cooling pass, the 22 replayed rules, the
+OCaml compiler (`qccdc_cli.exe compile`), the order inside every chain made explicit
+(`qccd.compile.chain_order.explicit`, as `compile_with_qccdc` does: qccdc keeps none), the cooling
+pass, the 22 replayed rules, the
 checker input, and R10 by the proved Lean checker and the stabilizer tableau (or the exact
 unitary outside the Clifford fragment).  Those tools live on the machine that builds the
 repository, not on the machine that builds the site, so this script runs them once and
@@ -11,8 +13,8 @@ files, unedited.
 
     qccd/site/compiled/<device>.arch.json     the machines the gates are compiled onto
     qccd/site/compiled/<id>/circuit.qasm      the input
-    qccd/site/compiled/<id>/prog.tsir.json    what the compiler emitted
-    qccd/site/compiled/<id>/prog.qcert.json   its certificate
+    qccd/site/compiled/<id>/prog.tsir.json    what the compiler emitted, its chain order explicit
+    qccd/site/compiled/<id>/prog.qcert.json   its certificate, to match
     qccd/site/compiled/<id>/prog.cooled.tsir.json   after the cooling pass
     qccd/site/compiled/<id>/prog.qcheck.json  the checker's input (certificate + machine facts)
     qccd/site/compiled/<id>/rules.json        check_tsir --json: the 22 rules
@@ -145,6 +147,18 @@ def compile_one(gid: str, body: str, title: str, note: str, arch: Path, exp: Pat
     if rc != 0 or not (d / "prog.tsir.json").exists():
         raise SystemExit(f"{gid}: the compiler refused:\n{log[-800:]}")
     summary = next((ln.strip() for ln in log.splitlines() if "instructions" in ln and "layers" in ln), "")
+    # qccdc keeps no order inside a chain: the physical swaps each leaving ion needs (R42), one chain
+    # position a laser step (R34) and every position stated, written in place as compile_with_qccdc does
+    from qccd.arch import Architecture
+    from qccd.compile.chain_order import explicit
+    from qccd.cost.models import corrected_model
+    from qccd.ir.tsir import TSIR
+    cert_p = d / "prog.qcert.json"
+    ordered, cert_doc, chain_report = explicit(
+        TSIR.load(str(d / "prog.tsir.json")), json.loads(cert_p.read_text(encoding="utf-8")),
+        Architecture.from_json(json.loads(arch.read_text(encoding="utf-8"))), model=corrected_model())
+    ordered.save(str(d / "prog.tsir.json"), indent=None)
+    cert_p.write_text(json.dumps(cert_doc), encoding="utf-8")
     # the compiler's own account of its decisions (the placement candidates and their
     # scores, the hill-climb, a tight device): shown on the page as it was printed
     notes = [ln.strip()[2:] for ln in log.splitlines() if ln.startswith("  - ")]
@@ -166,6 +180,7 @@ def compile_one(gid: str, body: str, title: str, note: str, arch: Path, exp: Pat
     (d / "verdict.json").write_text(json.dumps(verdict, indent=1) + "\n", encoding="utf-8", newline="\n")
     meta = {"id": gid, "title": title, "note": note, "compiler": summary, "device": dev, "device_about": DEVICES[dev][2],
             "notes": notes, "regime": regime.group(1) if regime else "", "n_qubits": n_qubits,
+            "chain_order": chain_report,
             "compile_seconds": round(secs, 2), "check_seconds": round(lsecs, 1)}
     (d / "meta.json").write_text(json.dumps(meta, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(f"  {gid:8s} {summary[:70]:70s} rules {len(rules.get('passed', []))} passed, "
