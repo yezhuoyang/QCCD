@@ -111,11 +111,12 @@ def test_the_families_are_the_deck_s_three_and_their_sizes_the_deck_s():
         meta = json.loads((GOAL / "codes" / f"{code}_z" / "meta.json").read_text(encoding="utf-8"))
         # Helios's floorplan is fixed: one point where the code's qubits fit its 98, none where not
         assert len(families.points_for("Helios", meta)) == (1 if meta["ions"] <= families.HELIOS_QUBITS else 0), code
-        # a conveyor's loops have a slot for every ancilla, and a trap room for its data and a visitor a loop
+        # a conveyor's loops have a slot for every ancilla, and a trap room for its data and one visitor:
+        # however many loops pass it, a gate runs only in a full dock (R43), so it is sized for one
         data = meta["ions"] - meta["n_ancilla"]
         for p in families.points_for("Conveyor", meta):
             traps, loops, cap = (p["params"][k] for k in ("traps", "loops", "capacity"))
-            assert traps % 2 == 0 and traps * loops >= meta["n_ancilla"] and traps * (cap - loops) >= data, p["name"]
+            assert traps % 2 == 0 and traps * loops >= meta["n_ancilla"] and traps * (cap - 1) >= data, p["name"]
         assert families.points_for("Conveyor", meta), code
         for p in families.points_for("Grid", meta):
             assert 2 * p["params"]["a"] * p["params"]["b"] - p["params"]["a"] - p["params"]["b"] >= 1.1 * meta["ions"], p["name"]
@@ -144,7 +145,7 @@ def _compile(family: str, tmp: Path):
              "WISE": {"family": "WISE", "name": "wise_h3_3x3", "generator": "wise", "params": {"h": 3, "cx": 3, "cy": 3}},
              "Cyclone": {"family": "Cyclone", "name": "cyclone8_n3", "generator": "cyclone", "params": {"x": 8, "n": 3}},
              "Conveyor": {"family": "Conveyor", "name": "conveyor10_2L", "generator": "conveyor",
-                          "params": {"traps": 10, "loops": 2, "capacity": 3}}}[family]
+                          "params": {"traps": 10, "loops": 2, "capacity": 2}}}[family]
     work = tmp / family
     work.mkdir()
     arch_p = work / "device.arch.json"
@@ -461,7 +462,7 @@ def _loop_turning_on_its_slots(doc: dict, lid: str = "L0") -> dict:
     return out
 
 
-@pytest.mark.parametrize("traps, loops, capacity", [(10, 1, 2), (10, 2, 3)])
+@pytest.mark.parametrize("traps, loops, capacity", [(10, 1, 2), (10, 2, 2)])
 def test_r40_a_conveyor_loop_turns_on_bends_not_on_trapping_sites(traps, loops, capacity, tmp_path):
     """R40 (Ke Sun, Debug page, 2026-12-02): no trapping site on a corner of a ring.  Goal 3's
     conveyor turns every loop on four bare bends, one step beyond its end slots, and still has a
@@ -486,7 +487,7 @@ def test_r40_a_conveyor_loop_turns_on_bends_not_on_trapping_sites(traps, loops, 
     assert _judge("conveyor-deck", prog, old, cert).get("R40") == 4
 
 
-@pytest.mark.parametrize("traps, loops, capacity", [(10, 1, 2), (10, 2, 3)])
+@pytest.mark.parametrize("traps, loops, capacity", [(10, 1, 2), (10, 2, 2)])
 def test_r41_gates_run_only_in_docks(traps, loops, capacity, tmp_path):
     """R41 (Ke Sun, Debug page, 2026-12-02): gates run only in docks, never in the ring.  A loop's
     slots declare no gate laser, so the docks are the machine's only gate sites; the router carries
@@ -519,6 +520,49 @@ def test_r41_gates_run_only_in_docks(traps, loops, capacity, tmp_path):
         p.instructions.insert(start + 1, replace(pulse, id=p.next_id(), ions=(anc,), params=(pulse.params[0],)))
     got = _judge("conveyor-deck", _forged(prog, on_a_slot), arch, cert)
     assert "R41" in got and "R6" in got, got
+
+
+@pytest.mark.parametrize("traps, loops, capacity", [(10, 1, 2), (10, 2, 2), (6, 2, 3)])
+def test_r43_a_gate_runs_only_in_a_full_dock(traps, loops, capacity, tmp_path):
+    """R43 (Ke Sun, Debug page, 2026-12-03): a dock's lasers are fixed, and its ions line up with
+    them only when it holds its capacity, so a gate runs in a dock only while it is full.  A data
+    trap is sized for its data and one visitor however many loops pass it, and spare ions fill the
+    traps a code's data leave short: surface d=3's nine data in six traps of two leave three traps
+    one short.  Every gate of the program then starts in a full trap.  The sizing before, room for
+    a visitor a loop, leaves every two-loop trap one short when its gate runs."""
+    arch, prog, cert = _conveyor(tmp_path, traps, loops, capacity)
+    dev = arch.device
+    assert _judge("conveyor-deck", prog, arch, cert) == {}
+    spares = prog.meta.get("spare_ions", [])
+    init = next(i for i in prog.instructions if i.type == "init")
+    held = {}
+    for ion, site in init.placement.items():
+        held[site] = held.get(site, 0) + 1
+    data_traps = {f"D{k}" for k in range(traps)}
+    # every data trap starts with its capacity less the one visitor, spares making up the difference
+    assert all(held.get(t, 0) == dev.nodes[t].capacity - 1 for t in data_traps), held
+    assert len(spares) == traps * (capacity - 1) - 9
+    assert set(spares) <= set(prog.meta["data_ions"]) and not set(spares) & set(prog.meta["qubit_map"].values())
+    pos = dict(init.placement)
+    gates = 0
+    for ins in prog.instructions:
+        for p in ins.participants:
+            pos[p.ion] = p.dst
+        if ins.type == "gate":
+            site = pos[(ins.pairs[0][0] if ins.pairs else ins.ions[0])]
+            assert sum(v == site for v in pos.values()) == dev.nodes[site].capacity, ins
+            gates += 1
+    assert gates > 0
+    if loops == 2:
+        # a visitor a loop, as the family sized its traps before: never full when a gate runs
+        big = copy.deepcopy(arch.to_json())
+        for node in big["geometry"]["nodes"]:
+            if node["id"] in data_traps:
+                node["capacity"] = node.get("capacity", capacity) + 1
+        for z in big.get("zone_types", {}).values():
+            if "capacity" in z and z["capacity"] == capacity:
+                z["capacity"] = capacity + 1
+        assert _judge("conveyor-deck", prog, Architecture.from_json(big), cert).get("R43", 0) > 0
 
 
 def test_the_rule_words_run_in_the_debug_page_s_python():
@@ -594,10 +638,12 @@ def test_cyclone_prices_are_the_deck_s(cyclone_prog):
     g = cyclone.chain_gate_us(3)
     assert g == pytest.approx(70.0)
     uniq = {round(u, 6) for u in _us(prog, arch, lambda i: i.type == "simd")}
-    # s + t on the slowest hop, which lockstep waits for: split 80 + the in-chain swap 200 (the paper's table,
-    # a physical swap, in place of the deck's GateSwap 3g) + merge 80 + move 10, and round the ring's short
-    # side two degree-2 crossings of 10 each (T1, T2)
-    assert uniq == {80 + 200 + 80 + 10 + 2 * 10}
+    # s + t on the slowest hop, which lockstep waits for: split 80 + merge 80 + move 10, and round the ring's
+    # short side two degree-2 crossings of 10 each (T1, T2)
+    assert uniq == {80 + 80 + 10 + 2 * 10}
+    # the in-chain swap is a physical swap, an instruction of its own before the hop (2026-12-03): 200 us on
+    # the paper's table, in place of the deck's GateSwap 3g
+    assert set(_us(prog, arch, lambda i: i.type == "swap")) == {200.0}
     assert set(_us(prog, arch, lambda i: i.gate == "MS")) == {g}
     # feedback Q2: Cyclone cools by the other families' rule and time, so its ions heat and a cool takes 3 ms
     assert set(_us(prog, arch, lambda i: i.type == "cool")) == {3000.0}
@@ -723,40 +769,80 @@ def test_a_ring_trap_counts_its_chain_from_the_end_toward_the_previous_trap(cycl
         assert fr[s][dev.segment_between(s, nxt).id] == 1
 
 
-def test_an_ion_leaving_from_inside_its_chain_swaps_with_the_end_it_leaves_by(cyclone_prog):
+def test_an_ion_leaving_from_inside_its_chain_is_walked_to_its_end_by_physical_swaps(cyclone_prog):
+    """Swap means a physical swap (Ke and John, 2026-12-03): two neighbours of one chain exchange places,
+    200 us and 2 quanta each on the paper's table.  An ancilla at position 1 of 3 that leaves by the
+    far end needs two of them, one neighbour at a time; the ions it passes keep their order."""
     from qccd.verify.chains import Chains
     from qccd.verify.replay import bend_vias
     _exp, arch, _prog, _cert, _work = cyclone_prog
     dev, lid, slots = _ring(arch)
     s0, s1 = slots[0], slots[1]
     first, last = Chains(dev).route_rails(s0, s1, bend_vias(dev, lid, 1).get(s0, ()))
+    mv = [("a", s0, s1, first, last)]
     plain = Chains(dev)
     plain.start({"a": s0, "d1": s0, "d2": s0})
     assert plain.pattern(["a"]) == (3, (1,)) and plain.pattern(["a", "d2"]) == (3, (1, 3))
-    assert plain.move([("a", s0, s1, first, last)]) == {"swaps": [], "from_inside": ["a"]}
+    assert plain.move(mv) == {"from_inside": ["a"], "at": {"a": (1, 1)}}
     paid = Chains(dev)
     paid.start({"a": s0, "d1": s0, "d2": s0})
-    assert paid.move([("a", s0, s1, first, last)], gate_swaps=True) == {"swaps": [("a", "d2")], "from_inside": []}
-    # the ion that took the ancilla's place stands where it stood; the ancilla enters its next trap at position 1
-    assert paid.chain(s0) == ["d2", "d1"] and paid.chain(s1) == ["a"]
+    need = paid.exits(mv)
+    assert need == {s0: [("a", "d1", 1), ("a", "d2", 2)]}
+    for x, y, k in need[s0]:
+        assert paid.swap([(x, y)], (k, k + 1)) == []
+    assert paid.chain(s0) == ["d1", "d2", "a"]
+    # the ancilla leaves from its end and enters its next trap at position 1
+    assert paid.move(mv) == {"from_inside": [], "at": {"a": (3, 1)}}
+    assert paid.chain(s0) == ["d1", "d2"] and paid.chain(s1) == ["a"]
     paid.start({"b": s1})
-    assert paid.chain(s1) == ["a", "b"] and paid.chain(s0) == ["d2", "d1"]
+    assert paid.chain(s1) == ["a", "b"] and paid.chain(s0) == ["d1", "d2"]
 
 
-def test_cyclone_deck_judges_the_in_chain_swap(cyclone_prog):
-    """Y7 joined cyclone-deck on 2026-12-01: a rotation that drops its in-chain swaps moves ancillas out
-    of the middle of their chains, and no other rule of the set saw it (R14 ranges over splits, and a
-    Cyclone rotation is none).  The time is the same either way: the swap is priced in the step."""
+def test_a_swap_exchanges_neighbours_at_the_positions_it_states(cyclone_prog):
+    from qccd.verify.chains import Chains
+    _exp, arch, _prog, _cert, _work = cyclone_prog
+    dev, _lid, slots = _ring(arch)
+    c = Chains(dev)
+    c.start({"a": slots[0], "b": slots[0], "c": slots[0], "x": slots[1], "y": slots[1]})
+    assert c.swap([("a", "b"), ("x", "y")], (1, 2)) == []
+    assert c.chain(slots[0]) == ["b", "a", "c"] and c.chain(slots[1]) == ["y", "x"]
+    # one waveform: every pair at the same two positions
+    assert c.swap([("a", "c"), ("x", "y")], (2, 3)) == [
+        f"swap x,y: they stand at positions 1,2 of {slots[1]}, not at 2,3"]
+    c2 = Chains(dev)
+    c2.start({"a": slots[0], "b": slots[0], "c": slots[0], "x": slots[1]})
+    assert "not next to each other" in c2.swap([("a", "c")])[0]
+    assert "not in one chain" in c2.swap([("a", "x")])[0]
+    assert "neighbouring positions" in c2.swap([("a", "b")], (1, 3))[0]
+    assert "a second pair" in c2.swap([("a", "b"), ("b", "c")])[0]
+
+
+def test_plan_rounds_packs_each_trap_s_swaps_into_broadcast_steps():
+    from qccd.verify.chains import plan_rounds
+    seqs = {"T1": [("a", "d1", 1), ("a", "d2", 2)],
+            "T2": [("b", "e2", 2)],
+            "T3": [("c", "f1", 1), ("c", "f2", 2)]}
+    steps = plan_rounds(seqs)
+    # one pair of positions a step; every trap keeps its own order; nothing is left out
+    assert all(len({k for _a, _b, k in st}) == 1 for st in steps)
+    assert [x for st in steps for x in st if x in seqs["T1"]] == seqs["T1"]
+    assert sorted(x for st in steps for x in st) == sorted(x for v in seqs.values() for x in v)
+    assert steps == [[("a", "d1", 1), ("c", "f1", 1)], [("a", "d2", 2), ("b", "e2", 2), ("c", "f2", 2)]]
+
+
+def test_every_rule_set_judges_the_in_chain_swap(cyclone_prog):
+    """R42, core since 2026-12-03 (Cyclone's Y7 from 2026-12-01): an ion leaves its chain from its end.
+    Cyclone's router writes the physical swaps that bring each ancilla there, as `swap` instructions;
+    a programme without them moves ancillas out of the middle of their chains, and R42 sees it."""
     _exp, arch, prog, cert, _work = cyclone_prog
-    paid = [i for i in prog.instructions if (i.meta or {}).get("gate_swaps")]
-    assert paid, "the router pays its swaps on every rotation"
-    assert "Y7" in load_rules("cyclone-deck").ids and "Y7" not in _judge("cyclone-deck", prog, arch, cert)
+    swaps = [i for i in prog.instructions if i.type == "swap"]
+    assert swaps, "the router writes its swaps before the rotations that need them"
+    assert all(i.at and i.at[1] == i.at[0] + 1 for i in swaps)
+    assert "R42" in load_rules("cyclone-deck").ids and "R42" not in _judge("cyclone-deck", prog, arch, cert)
     def unpay(p):
-        for i in p.instructions:
-            if (i.meta or {}).get("gate_swaps"):
-                del i.meta["gate_swaps"]
+        p.instructions = [i for i in p.instructions if i.type != "swap"]
     got = _judge("cyclone-deck", _forged(prog, unpay), arch, cert)
-    assert set(got) == {"Y7"} and got["Y7"] > 0, got
+    assert got.get("R42", 0) > 0, got
 
 
 
@@ -894,7 +980,7 @@ def test_the_lazy_cooling_pass_never_cools_more_and_keeps_r7(cyclone_prog):
     assert 0 < lazy.n_cools < every.n_cools
 
 
-def test_c2lr_packs_by_chain_position_only_when_asked(tmp_path):
+def test_c2lr_packs_by_chain_position(tmp_path):
     import boards
     import sweep
     exp = boards.experiment("surface3")
@@ -902,25 +988,25 @@ def test_c2lr_packs_by_chain_position_only_when_asked(tmp_path):
     arch = Architecture.from_json(sweep.device_doc(point, exp))
     rs = tmp_path / "r34.rules"
     rs.write_text('ruleset "r34"\ntitle "R34"\nabout "R34 alone"\nuse R34\n', encoding="utf-8")
-    got = {}
-    for positions in (False, True):
-        prog, cert = c2lr_router.compile_c2lr(exp.qasm, arch, reads_together=True, positions=positions)
-        got[positions] = _judge(str(rs), prog, arch, cert).get("R34", 0)
-    # the C2LR boards' packing (by kind) pulses a leg's two crystals together; Goal 3's does not
-    assert got[False] > 0 and got[True] == 0
-    assert set(load_rules("c2lr-deck").ids) - set(load_rules("c2lr-demonstrated").ids) == {"R34", "C11"}
+    # R34 is a core rule (2026-12-03): the boards' layout and Goal 3's both pulse one position a step
+    for reads_together in (False, True):
+        prog, cert = c2lr_router.compile_c2lr(exp.qasm, arch, reads_together=reads_together)
+        assert _judge(str(rs), prog, arch, cert).get("R34", 0) == 0
+    assert set(load_rules("c2lr-deck").ids) - set(load_rules("c2lr-demonstrated").ids) == {"C11"}
+    assert "R34" in load_rules("c2lr-demonstrated").ids
 
 
-def test_a_gate_swap_is_charged_on_the_ancilla_and_the_ion_it_changes_places_with(cyclone_prog, wise_prog):
+def test_a_physical_swap_is_an_op_on_the_two_ions_it_exchanges(cyclone_prog, wise_prog):
     from qccd.evalset.model import build_run
     _exp, arch, prog, _cert, _work = cyclone_prog
     run = build_run(prog, arch, TABLE)
-    swaps = [o for o in run.ops if o.kind == "gate_swap"]
-    data = set(prog.meta["data_ions"])
-    assert swaps and all(o.ions[0] not in data for o in swaps)
+    swaps = [o for o in run.ops if o.kind == "swap"]
+    pairs = [tuple(p) for i in prog.instructions if i.type == "swap" for p in i.pairs]
+    assert swaps and [tuple(o.ions) for o in swaps] == pairs
     assert all(o.step.pos0[o.ions[0]] == o.step.pos0[o.ions[1]] for o in swaps)
+    assert not [o for o in run.ops if o.kind == "gate_swap"], "a swap is never three gates"
     _exp, warch, wprog, _cert, _work = wise_prog
-    assert not [o for o in build_run(wprog, warch, TABLE).ops if o.kind == "gate_swap"]
+    assert not [o for o in build_run(wprog, warch, TABLE).ops if o.kind == "swap"]
 
 
 def test_the_cost_table_reads_what_the_sweep_runs_on():
@@ -1093,8 +1179,10 @@ def test_the_final_campaign_runs_on_the_paper_s_table():
     pr = at4["primitives"]
     assert {sg["length"] for sg in at4["geometry"]["segments"]} == {250.0}
     assert pr["shuttle_speed"]["um_per_length"] == 1.0 and pt("shuttle_segment")["quanta"] == 0.0
-    # Cyclone's ancilla reaches its trap's edge by the physical swap: 80 + 200 us, 1 + 2 quanta
-    assert (pr["split"]["curve"][0]["us"], pr["split"]["curve"][0]["quanta"]) == (280, 3)
+    # Cyclone's ancilla reaches its trap's edge by physical swaps, instructions of their own priced by
+    # `ion_swap` (200 us, 2 quanta), so its split is the table's 80 us and 1 quantum (2026-12-03)
+    assert (pr["split"]["curve"][0]["us"], pr["split"]["curve"][0]["quanta"]) == (80, 1)
+    assert (pr["ion_swap"]["curve"][0]["us"], pr["ion_swap"]["curve"][0]["quanta"]) == (200, 2)
     # every operation its table time, on every family: no WISE shim, no Cyclone chain-length law
     big = sweep.device_doc({**point, "name": "cyclone6_n24", "params": {"x": 6, "n": 24}, "speed_m_s": 4.0}, exp)
     assert big["primitives"]["ms_gate"]["us"] == 70

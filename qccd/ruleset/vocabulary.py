@@ -380,7 +380,10 @@ def _coolings(ctx: Ctx, k=None):
 
 
 @term("swaps", "a set of operations", "Every reordering of two ions inside one chain.",
-      "execution", domain=True)
+      "execution", domain=True,
+      programme="One operation per pair of a swap instruction: two neighbouring ions of one chain "
+                "exchange places (a physical swap).",
+      schedule="Each swap the paper records.")
 def _swaps(ctx: Ctx, k=None):
     return _ops(ctx, ("swap",), k)
 
@@ -779,17 +782,19 @@ def _heats_every(ctx: Ctx, k):
 
 
 @term("swap_paid(o)", "true or false", "Whether the reordering that brings split o's ion to the "
-      "end of its chain was paid for.", "execution",
-      programme="The step records the gate swaps it pays.",
+      "end of its chain was paid for inside the split.", "execution",
+      programme="Never: a programme reorders a chain only with swap instructions of its own, before "
+                "the split, which then finds its ion at the end.",
       schedule="The split carries a reorder the paper's model charges.")
 def _swap_paid(ctx: Ctx, o):
     return bool(_op(o, "swap_paid").facts.get("swap_paid"))
 
 
 @term("from_inside(o)", "true or false", "Whether transport operation o carries its ion out of its "
-      "chain from inside it: other ions stood between it and the end facing the rail it leaves by, "
-      "and no in-chain swap brought it to that end first.  Read from the order inside every chain, "
-      "tracked step by step (an ion arriving at a chain joins it at the end it came in by).",
+      "chain from inside it: a staying ion stood between it and the end facing the rail it leaves "
+      "by, and no swap brought it to that end first.  Read from the order inside every chain, kept "
+      "from the start (`qccd.verify.chains`: an init lists each chain from position 1, an ion "
+      "joins a chain at the end it comes in by, and only a swap reorders one).",
       "execution", kinds=("programme",))
 def _from_inside(ctx: Ctx, o):
     return bool(_op(o, "from_inside").facts.get("from_inside"))
@@ -797,8 +802,8 @@ def _from_inside(ctx: Ctx, o):
 
 @term("at_chain_end(o)", "true or false", "Whether split o takes the ion at the end of its chain "
       "that faces the rail it leaves by.", "execution",
-      programme="A programme does not record the order inside a chain, so only a chain of at "
-                "most two ions is known to have every ion at an end.",
+      programme="Read from the order inside every chain, kept from the start: the ion stood at that "
+                "end, or only ions leaving with it stood between them.",
       schedule="Read from the chain order, tracked event by event as the paper's model does.")
 def _at_chain_end(ctx: Ctx, o):
     o = _op(o, "at_chain_end")

@@ -166,7 +166,7 @@ def finish_compilation(prefix, *, qasm, arch_path, expanded_arch_path, toolchain
                               "max_cooling_iterations": max_cooling_iterations},
                    "stage_implementation": {name: _sha(Path(__file__).with_name(name))
                                             for name in ("driver.py", "physical_stages.py", "stages.py",
-                                                         "c2lr_stages.py")}}
+                                                         "c2lr_stages.py", "chain_order.py")}}
     except (OSError, ValueError, TypeError, RuntimeError) as exc:
         report = {"schema": "qccd.compilation.report.v1", "accepted": False,
                   "status": "rejected", "error": str(exc)}
@@ -238,6 +238,29 @@ def finish_compilation(prefix, *, qasm, arch_path, expanded_arch_path, toolchain
             raise CompilationRejected("native evidence omits mandatory stages: " + ", ".join(sorted(set(STAGE_IDS[:7]) - seen)))
 
         arch = Architecture.from_json(_load(arch_path))
+        # The order inside every chain, made explicit (qccd.compile.chain_order): qccdc keeps none,
+        # and every board judges R34 (one chain position a laser step) and R42 (an ion leaves its
+        # chain from its end).  The pass adds physical swaps -- the exchanges transport synthesis may
+        # write -- splits laser steps by position and states every position; its own check is
+        # recorded as a second instance of that stage, and what it writes is the certified programme
+        # from here on (`.native.tsir.json` keeps the compiler's bytes, which the native check bound).
+        from .chain_order import check as check_chain_order
+        from .chain_order import explicit
+        ordered, cert, chain_report = explicit(native, cert, arch, model=model)
+        chain_ok, chain_msgs = check_chain_order(native, ordered, arch, model=model)
+        recorder.record("transport_synthesis", native_doc, ordered.to_json(), chain_report,
+                        StageCheck("passed" if chain_ok else "failed", "qccd.compile.chain_order.check",
+                                   ("every other instruction, operand, angle and move kept, in order",
+                                    "physical swaps of neighbours only, one pair of positions a step",
+                                    "R34: one chain position a laser step",
+                                    "R42: every ion leaves its chain from its end",
+                                    "R0: every stated position agrees with the replayed order"),
+                                   tuple(chain_msgs)),
+                        iteration={"pass": "chain_order"})
+        if not chain_ok:
+            raise CompilationRejected("chain order: " + "; ".join(chain_msgs[:5]))
+        report["chain_order"] = chain_report
+        native = ordered
         physical = finish_program(native, arch, model, max_iterations=max_cooling_iterations,
                                   cancelled=cancel.is_set if cancel is not None else None)
         for stage in physical.stages:
@@ -310,6 +333,7 @@ def finish_compilation(prefix, *, qasm, arch_path, expanded_arch_path, toolchain
         verify_manifest(file(".evidence") / "manifest.json", expected_context=context,
                         expected_manifest_sha256=manifest["manifest_sha256"])
         baseline.save(file(".tsir.json"), indent=None)
+        _write(file(".qcert.json"), cert)          # the certificate, to match the ordered programme
         file(".cooled.tsir.json").write_bytes(final_path.read_bytes())
         report.update(accepted=True, status="passed", manifest_sha256=manifest["manifest_sha256"],
                       instructions=len(final), duration_us=thermal["makespan_us"],

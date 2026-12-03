@@ -490,9 +490,6 @@ class _Build:
     gates: list[dict] = field(default_factory=list)
     #: the native stages' records, when asked for (`compile_c2lr(stages=...)`)
     stages: list[dict] | None = None
-    #: pack a layer's pulses by the chain position they address (R34), keeping the order inside
-    #: every leg (`qccd.verify.chains`); off for the C2LR boards
-    positions: bool = False
     #: the native gate set the gates are lowered to (`qccd.ir.gate_sets`)
     gate_set: str = DEFAULT_GATE_SET
     #: a gate's crystal enters its partner's leg from a horizontal leg, always: every crystal an
@@ -504,7 +501,9 @@ class _Build:
         from ..verify.c2lr import C2LRTracker
         from ..verify.chains import Chains
         self.trk = C2LRTracker(self.arch)
-        self.chains = Chains(self.arch.device) if self.positions else None
+        # the order inside every leg (`qccd.verify.chains`): a layer's pulses are packed by the
+        # chain position they address, as every machine's lasers are (R34, a core rule)
+        self.chains = Chains(self.arch.device)
         self.at = {leg: ion for ion, leg in self.pos.items()}
         self.cycle: dict[int, int] = {}          # instruction id -> its cycle (its position)
         self._steps: list[dict] = []             # the steps since the last stage record
@@ -618,8 +617,7 @@ class _Build:
 
     def _by_position(self, by_gate: Mapping[str, list]):
         """Each gate kind's pulses in the order R, VZ, the entangling pulse, one instruction per
-        chain position they address when `positions` is on (R34), the first in the circuit
-        first.  A frame change addresses none.  A pulse of a kind unknown here is a fault of the
+        chain position they address (R34), the first in the circuit first.  A frame change addresses none.  A pulse of a kind unknown here is a fault of the
         lowering and is said, never left out of the programme."""
         order = ("R", "VZ") + ENTANGLERS
         unknown = sorted(set(by_gate) - set(order))
@@ -629,7 +627,7 @@ class _Build:
             group = by_gate.get(gate)
             if not group:
                 continue
-            if self.chains is None or gate == "VZ":
+            if gate == "VZ":
                 yield gate, group
                 continue
             parts: dict = {}
@@ -639,11 +637,10 @@ class _Build:
                 yield gate, part
 
     def readout(self, kind: str, group: Sequence[SourceOp], ion: Mapping[int, str]) -> None:
-        """A layer's readouts or resets, one instruction per chain position when `positions` is on."""
+        """A layer's readouts or resets, one instruction per chain position (R34)."""
         parts: dict = {}
         for o in group:
-            pat = self.chains.pattern([ion[o.qubits[0]]]) if self.chains is not None else None
-            parts.setdefault(pat, []).append(o)
+            parts.setdefault(self.chains.pattern([ion[o.qubits[0]]]), []).append(o)
         for part in sorted(parts.values(), key=lambda g: g[0].i):
             self.emit(type=kind, ions=tuple(ion[o.qubits[0]] for o in part),
                       meta={"kind": "readout" if kind == "measure" else "reset", "op": [o.i for o in part]})
@@ -747,15 +744,15 @@ class _Build:
 
 def compile_c2lr(qasm_text: str, arch: Architecture, *, name: str = "circuit",
                  seed: int = 0, stages: list[dict] | None = None,
-                 reads_together: bool = False, positions: bool = False,
+                 reads_together: bool = False,
                  gate_set: str = DEFAULT_GATE_SET, one_axis: bool = False) -> tuple[TSIR, dict]:
     """`(programme, certificate)` for `qasm_text` on the C2LR device `arch`, uncooled: the
     certified programme (`compile_with_router` inserts the cooling).  Raises `Refused` for a
     pair it cannot compile, `RouteError` if what it built does not replay cleanly.  A list
     passed as `stages` receives the native stages' evidence (`write_stages` saves it).
     `reads_together` lays the ops out by `layers_reading_together`, as Goal 3's compilers do;
-    the C2LR boards keep `layers`.  `positions` packs each layer's pulses, readouts and resets by
-    the chain position they address (R34), as Goal 3's do; the C2LR boards pack them by kind.
+    the C2LR boards keep `layers`.  Each layer's pulses, readouts and resets are packed by the chain
+    position they address (R34, a core rule since 2026-12-03: one laser step, one position).
     `gate_set` is the native set the gates are lowered to (`qccd.ir.gate_sets`: "ms", the default,
     or "rzz"); a programme in another set than the default says so in its `meta` and in its
     certificate's claims.  `one_axis` enters every gate's crystal from its horizontal leg, so an
@@ -774,8 +771,7 @@ def compile_c2lr(qasm_text: str, arch: Architecture, *, name: str = "circuit",
                 meta={"compiler": COMPILER_NAME, "qubit_map": {str(q): ion[q] for q in range(n)}})
     if gate_set != DEFAULT_GATE_SET:
         prog.meta["gate_set"] = gate_set
-    b = _Build(arch, lat, prog, dict(placement), stages=stages, positions=positions, gate_set=gate_set,
-               one_axis=one_axis)
+    b = _Build(arch, lat, prog, dict(placement), stages=stages, gate_set=gate_set, one_axis=one_axis)
     # the router's normalization is the parse: every op it accepts is one it lowers itself
     circuit = {"n_qubits": n, "n_clbits": n_clbits, "ops": [o.stage_json() for o in ops]}
     b.record("circuit_normalization", circuit, circuit,
@@ -847,14 +843,14 @@ def compile_with_stages(work, *, name: str = "circuit", gate_set: str = DEFAULT_
 
 
 def compile_with_router(qasm_text: str, arch_path, workdir, *, table: str = "qccdsim_jones",
-                        name: str = "circuit", reads_together: bool = False, positions: bool = False,
+                        name: str = "circuit", reads_together: bool = False,
                         lazy_cooling: bool = False, gate_set: str = DEFAULT_GATE_SET,
                         pack: bool = False, one_axis: bool = False) -> tuple[Path, Path]:
     """`compile_with_qccdc`'s outputs, from this router: `prog.tsir.json` (certified),
     `prog.qcert.json`, `prog.cooled.tsir.json` (the cooling pass at `table`, the final
     programme), `device.expanded.json`, `circuit.qasm` and `compile.json` in `workdir`.
     Returns (final programme, certificate).  The final programme is checked against every
-    rule before it is returned.  `positions` is `compile_c2lr`'s; `lazy_cooling` counts each gate's
+    rule before it is returned.  `lazy_cooling` counts each gate's
     heat from the last cool (`CoolingPolicy.lazy`), as Goal 3's compilers do.  `gate_set` is the
     native gate set the gates are lowered to ("ms", the default, or "rzz": `qccd.ir.gate_sets`);
     `compile.json` names it when it is not the default.  `pack` runs broadcast packing
@@ -879,7 +875,7 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, table: str = "qcc
     if ex.returncode:
         raise RouteError(f"export_arch failed: {(ex.stdout + ex.stderr)[-400:]}")
     gate_set = resolve_gate_set(gate_set)
-    prog, cert = compile_c2lr(qasm_text, arch, name=name, reads_together=reads_together, positions=positions,
+    prog, cert = compile_c2lr(qasm_text, arch, name=name, reads_together=reads_together,
                               gate_set=gate_set, one_axis=one_axis)
     if pack:
         # as few laser steps as the rules allow: same operation, same position, one step

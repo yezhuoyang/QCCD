@@ -44,8 +44,9 @@ red failure that means nothing.
 |---|---|---|
 | `init` | `placement`, `quanta` | must be the first instruction |
 | `simd` | `class`, `mode`, `template` or `participants`, `holds` | one transport cycle |
-| `gate` | `gate`, `pairs`, `sites` | many co-located pairs driven together |
-| `measure` / `reset` | `ions` | |
+| `gate` | `gate`, `pairs`, `sites`, `at` | many co-located pairs driven together |
+| `swap` | `pairs`, `at` | a physical swap: each pair, two neighbours of one chain, exchange places (below) |
+| `measure` / `reset` | `ions`, `at` | |
 | `cool` | `broadcast` or `ions` | global by default: one op cools every ion |
 | `barrier` | — | explicit synchronization, costs nothing |
 | `decode` | `ions` | call the decoder on those ions' outcomes; classical, costs no machine time |
@@ -62,6 +63,34 @@ red failure that means nothing.
 
 { "type": "gate", "id": 3, "gate": "CX", "mode": "intra",
   "pairs": [["d108", "a120"]], "sites": ["A120"] }
+```
+
+### The order inside a chain
+
+Where an ion stands in its trap is part of a programme's meaning (`qccd.verify.chains`, the one
+definition the compilers, the replay, the rules, the noise model and the page all keep): a
+broadcast laser reaches one chain position a step (R34), and an ion leaves its chain only from the
+end that faces the rail it leaves by (R42).  Position 1 is the end of a trap toward the previous
+node of the ring it is a slot of, or else the end with the smaller coordinate along its rails.  An
+`init` lists each site's ions from position 1; a move leaves by the end its first rail meets and
+arrives at the end its last rail meets, a train keeping its order; and only a **`swap`** changes the
+order in place.  A swap is a physical swap, never three two-ion gates: each of its `pairs` is two
+ions next to each other in one chain, and they exchange places, every pair at the same two
+positions `at: [k, k+1]` (one waveform, priced by the machine's `ion_swap`: 200 us and 2 quanta on
+each ion on the paper's table).
+
+A programme states the positions it reaches, and R0 holds it to them: a pulse, readout or reset
+says the position(s) each operand stands at (`at`, the same in every trap it plays in), and a
+transport participant where it stood in the chain it leaves and where it stands in the one it
+joins (`"at": [left, joined]`).  The compilers write them; `qccd.compile.chain_order.explicit`
+writes them, and the swaps every leaving ion needs, into a programme from a compiler that keeps no
+order (qccdc).
+
+```jsonc
+{ "type": "swap", "id": 7, "pairs": [["a3", "d4"], ["a9", "d10"]], "at": [2, 3] }
+{ "type": "simd", "id": 8, "class": "rotate_cw", "mode": "inter",
+  "participants": [ { "ion": "a3", "from": "T1", "to": "T2", "via": ["E1"], "at": [3, 1] } ] }
+{ "type": "gate", "id": 9, "gate": "MS", "pairs": [["a3", "d12"]], "sites": ["T2"], "at": [1, 2] }
 ```
 
 ### Native pulses and the two gate sets

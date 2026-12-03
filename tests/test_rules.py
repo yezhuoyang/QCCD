@@ -38,6 +38,7 @@ PRIMS = {
     "ms_gate": {"us": 25, "fidelity_at_n0": 0.998, "error_vs_quanta": "linear:2.0e-3",
                 "max_quanta": 1.0},
     "gate_swap": {"gates": 3},
+    "ion_swap": {"curve": [{"us": 200, "quanta": 2.0, "table": "qccdsim_jones"}]},
     "measure": {"us": 120},
     "reset": {"us": 50},
     "cool": {"us": 300, "removes_quanta": "all", "broadcastable": True},
@@ -463,6 +464,126 @@ def test_r14_fires_when_an_ion_splits_out_of_a_crowded_trap():
     )
     report = run(prog, arch)
     assert fired(report, "R14")
+
+
+def _chain_rules(prog, arch) -> dict[str, int]:
+    """The rule-set language's verdict on the chain-order rules (R0, R34, R42 are core, and judged
+    only there): rule id -> failures."""
+    from qccd.ruleset import FAILS, check, load
+    from qccd.ruleset.programme import programme_execution
+    return {r.id: r.count for r in check(load("standard"), programme_execution(prog, arch, deck_model())).results
+            if r.verdict == FAILS and r.id in ("R0", "R34", "R42")}
+
+
+def _dock_d0(id_: int) -> Instruction:
+    return Instruction(type="simd", id=id_, cls="dock", mode="inter",
+                       participants=(Participant("d0", "S0", "A0", via=("V0",)),))
+
+
+def test_physical_swaps_walk_an_ion_to_its_end_and_then_it_may_leave():
+    """Swap means a physical swap (2026-12-03): two neighbours of one chain exchange places.  d0
+    stands at position 1 of S0 and leaves by the far end, so two swaps bring it there first."""
+    from qccd.verify.chains import Chains
+    arch = tiny_ring(zone="big")
+    ch = Chains(arch.device)
+    ch.start({"d0": "S0", "d1": "S0", "d2": "S0"})
+    need = ch.exits([("d0", "S0", "A0", "V0", "V0")])["S0"]
+    assert need == [("d0", "d1", 1), ("d0", "d2", 2)]
+    swaps = [Instruction(type="swap", id=k + 1, pairs=((a, b),), at=(j, j + 1)) for k, (a, b, j) in enumerate(need)]
+    bare = prog_of(init(d0="S0", d1="S0", d2="S0"), _dock_d0(1))
+    assert fired(run(bare, arch), "R14") and _chain_rules(bare, arch) == {"R42": 1}
+    paid = prog_of(init(d0="S0", d1="S0", d2="S0"), *swaps, _dock_d0(3))
+    report = run(paid, arch)
+    assert not fired(report, "R14") and _chain_rules(paid, arch) == {}
+    # one waveform a step: each swap lasts the machine's ion_swap and heats both of its ions
+    res = replay(paid, arch, corrected_model(), check_rules=False, keep_cycles=True)
+    assert [round(c.t1 - c.t0, 6) for c in res.cycles if c.type == "swap"] == [200.0, 200.0]
+
+
+def test_r0_holds_a_swap_to_two_neighbours_at_the_positions_it_states():
+    arch = tiny_ring(zone="big")
+    start = init(d0="S0", d1="S0", d2="S0")
+    far = prog_of(start, Instruction(type="swap", id=1, pairs=(("d0", "d2"),), at=(1, 2)))
+    assert _chain_rules(far, arch) == {"R0": 1}
+    wrong = prog_of(start, Instruction(type="swap", id=1, pairs=(("d0", "d1"),), at=(2, 3)))
+    assert _chain_rules(wrong, arch) == {"R0": 1}
+    apart = prog_of(init(d0="S0", d1="S1"), Instruction(type="swap", id=1, pairs=(("d0", "d1"),), at=(1, 2)))
+    assert "R0" in _chain_rules(apart, arch), "two ions in two sites are no pair of neighbours"
+    ok = prog_of(start, Instruction(type="swap", id=1, pairs=(("d1", "d2"),), at=(2, 3)))
+    assert _chain_rules(ok, arch) == {}
+
+
+def test_r34_a_broadcast_pulse_reaches_one_chain_position():
+    """Every machine (Ke Sun, 2026-12-03): a laser step reaches the ions at one position of chains of
+    one length; at position 1 of S1 and position 2 of S2 it is two steps.  (`arity=1`: the ions are a
+    batch of one-ion pulses, not one gate on two.)"""
+    arch = tiny_ring(zone="big")
+    start = init(a="S1", b="S1", c="S2", d="S2")
+    one = prog_of(start, Instruction(type="gate", id=1, gate="R", mode="intra", ions=("a", "c"), arity=1, at=(1,)))
+    assert _chain_rules(one, arch) == {}
+    two = prog_of(start, Instruction(type="gate", id=1, gate="R", mode="intra", ions=("a", "d"), arity=1))
+    assert _chain_rules(two, arch) == {"R34": 1}
+    # a stated position the order does not have is R0's: both pulses miss it
+    said = prog_of(start, Instruction(type="gate", id=1, gate="R", mode="intra", ions=("a", "c"), arity=1, at=(2,)))
+    assert _chain_rules(said, arch) == {"R0": 2}
+
+
+def test_the_chain_order_pass_is_checked_as_the_verified_pipeline_records_it():
+    """`chain_order.explicit` writes the swaps and splits a programme from a compiler that keeps no
+    order needs; `chain_order.check` (recorded by `qccd.compile.driver` as a transport-synthesis
+    stage) passes it, and refuses a copy that changed an angle, lost a swap or dropped an op."""
+    import copy
+    from qccd.compile.chain_order import check, explicit
+    arch = tiny_ring(zone="big")
+    native = prog_of(init(d0="S0", d1="S0", d2="S0", c="S1", e="S1"),
+                     Instruction(type="gate", id=1, gate="R", mode="intra", ions=("d0", "e"), arity=1,
+                                 params=((0.5,), (0.25,))),
+                     _dock_d0(2))
+    assert _chain_rules(native, arch) == {"R34": 1, "R42": 1}
+    ordered, _cert, report = explicit(native, None, arch, model=deck_model())
+    assert report == {"swaps": 2, "swapped": 2, "splits": 1, "unswappable": 0}
+    assert check(native, ordered, arch, model=deck_model()) == (True, [])
+    assert _chain_rules(ordered, arch) == {}
+
+    def tampered(edit):
+        p = copy.deepcopy(ordered)
+        edit(p)
+        return check(native, p, arch, model=deck_model())
+    def angle(p):
+        g = next(i for i in p.instructions if i.type == "gate")
+        p.instructions[p.instructions.index(g)] = Instruction.from_json({**g.to_json(), "params": [[0.75]]})
+    ok, msgs = tampered(angle)
+    assert not ok and "operands or angles changed" in msgs[0]
+    # the last swap left out: d0 leaves from position 2 of 3 (R42); the first left out, the second
+    # names two ions that are no neighbours (R0)
+    ok, msgs = tampered(lambda p: p.instructions.remove([i for i in p.instructions if i.type == "swap"][-1]))
+    assert not ok and any(m.startswith("R42") for m in msgs)
+    ok, msgs = tampered(lambda p: p.instructions.remove([i for i in p.instructions if i.type == "swap"][0]))
+    assert not ok and any(m.startswith("R0") for m in msgs)
+    ok, msgs = tampered(lambda p: p.instructions.remove(next(i for i in p.instructions if i.type == "simd")))
+    assert not ok and "not all there" in msgs[0]
+
+
+def test_a_split_by_position_keeps_every_witness_on_a_part_stamped_with_its_op():
+    """A laser instruction split by position keeps its certificate's joins: the circuit ops it is
+    stamped with are no list per operand (here op 7 is e's and op 3 is d0's, stamped [7, 3]), so
+    each op goes with the ions of its qubits (the certificate's map), and every witness names a part
+    that claims its op -- R10's order check reads the stamps the same way -- the
+    cross-check every page's circuit pane makes (`qccd.ir.source_map`)."""
+    from qccd.compile.chain_order import explicit
+    from qccd.ir.source_map import _cross_check
+    arch = tiny_ring(zone="big")
+    native = prog_of(init(d0="S0", d1="S0", d2="S0", c="S1", e="S1"),
+                     Instruction(type="gate", id=1, gate="R", mode="intra", ions=("d0", "e"), arity=1,
+                                 params=((0.5,), (0.25,)), meta={"op": [7, 3]}))
+    cert = {"map": {"0": "d0", "1": "e"}, "circuit_ops": [{"i": 3, "qubits": [0]}, {"i": 7, "qubits": [1]}],
+            "gates": [{"dag": 3, "instr": 1, "ions": ["d0"]}, {"dag": 7, "instr": 1, "ions": ["e"]}]}
+    ordered, c, report = explicit(native, cert, arch, model=deck_model())
+    assert report["splits"] == 1
+    stamped = {i.id: i.meta["op"] for i in ordered.instructions if i.type == "gate"}
+    assert sorted(stamped.values()) == [[3], [7]]
+    _cross_check(c, {str(k): v for k, v in stamped.items()})
+    assert {g["dag"]: stamped[g["instr"]] for g in c["gates"]} == {3: [3], 7: [7]}
 
 
 def test_r14_is_silent_at_capacity_two_where_every_ion_is_at_an_edge():

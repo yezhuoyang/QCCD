@@ -105,14 +105,14 @@
         {"label": "Repeat", "detail": "the next contact pattern arrives"}
       ]
     },
-    "rule_ids": ["Y1", "Y2", "Y3", "Y4", "Y5", "Y6", "Y7"],
+    "rule_ids": ["Y1", "Y2", "Y3", "Y4", "Y5", "Y6"],
     "rule_label": "Cyclone-only rules",
     "changes": [
       {
         "kind": "Add",
-        "rules": ["Y1", "Y2", "Y3", "Y4", "Y5", "Y6", "Y7", "R27"],
+        "rules": ["Y1", "Y2", "Y3", "Y4", "Y5", "Y6", "R27"],
         "when": "for the Cyclone ring",
-        "reason": "Y1-Y4 are the deck's ring, still-data, lockstep-rotation and 30-ions-a-trap rules; Y5 keeps the same number of ions in every trap, since one set of waveforms is broadcast to all of them (spare ions fill a trap that would be short); Y6 gives the ring at least as many traps as the code has ancillas; Y7 has an ancilla inside its trap's chain swap to the chain's end before it leaves (the in-chain swap every rotation is priced with); R27 is its one operation at a time in a trap."
+        "reason": "Y1-Y4 are the deck's ring, still-data, lockstep-rotation and 30-ions-a-trap rules; Y5 keeps the same number of ions in every trap, since one set of waveforms is broadcast to all of them (spare ions fill a trap that would be short); Y6 gives the ring at least as many traps as the code has ancillas; R27 is its one operation at a time in a trap. An ancilla inside its trap's chain is swapped to the chain's end before it leaves by the core rule R42, which every machine keeps."
       },
       {
         "kind": "Replace",

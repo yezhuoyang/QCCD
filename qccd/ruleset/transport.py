@@ -400,15 +400,18 @@ def _data_stays(ctx: Ctx, k):
 @term("lockstep(k)", "true or false", "Whether Cyclone step k is part of a rotation in lockstep: "
       "the unbroken run of transport steps it belongs to moves every ancilla the same number of times, "
       "each time one trap on round the ring in the same direction.  A trap's ancillas leave in turn, "
-      "so a rotation may take several steps, and a run may hold several rotations.", "execution", kinds=("programme",))
+      "so a rotation may take several steps, and a run may hold several rotations.  The physical swaps "
+      "that bring each ancilla to its trap's end between those steps are part of the run.", "execution",
+      kinds=("programme",))
 def _lockstep(ctx: Ctx, k):
     _step(ctx, k, "lockstep")
     steps = ctx.exe.steps
+    run = ("simd", "swap")
     lo = k.id
-    while lo > 0 and steps[lo - 1]["type"] == "simd":
+    while lo > 0 and steps[lo - 1]["type"] in run:
         lo -= 1
     hi = k.id
-    while hi + 1 < len(steps) and steps[hi + 1]["type"] == "simd":
+    while hi + 1 < len(steps) and steps[hi + 1]["type"] in run:
         hi += 1
     arch = ctx.hw.arch
     lid = next(iter(arch.device.loops))
@@ -416,6 +419,8 @@ def _lockstep(ctx: Ctx, k):
     nxt = {s: slots[(i + 1) % len(slots)] for i, s in enumerate(slots)}
     moved: list[str] = []
     for j in range(lo, hi + 1):
+        if steps[j]["type"] != "simd":
+            continue
         for p in steps[j]["instruction"].participants:
             if nxt.get(p.src) != p.dst:
                 return False

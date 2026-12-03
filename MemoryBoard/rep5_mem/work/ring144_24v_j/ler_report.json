@@ -48,7 +48,7 @@
   },
   "evaluation": {
    "name": "qccd-noise@1",
-   "digest": "sha256:e46c03f0624231d046973baea76f1e69e93a85b16745d43b230ddca8223db818"
+   "digest": "sha256:6afc1f2dae4dda8e366d8683c77b47b26ce537fac16eeeb3041f76f8dbd82944"
   }
  },
  "check": {
@@ -72,10 +72,20 @@
   "per_round_hi": 3.841414550898037e-06,
   "rounds": 5,
   "decoder": "pymatching",
-  "seconds": 0.472,
+  "seconds": 0.047,
   "seed": 20260928,
   "stim_version": "1.15.0",
-  "stopped": "max_shots"
+  "stopped": "max_shots",
+  "decoder_config": {
+   "decoder": "pymatching",
+   "library": "pymatching",
+   "version": "2.3.1",
+   "method": "minimum-weight perfect matching",
+   "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+   "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+  },
+  "decode_seconds": 0.031,
+  "unsolved": 0
  },
  "budget": {
   "ms_base": 0.07359999999999811,
@@ -112,7 +122,7 @@
  },
  "tools": {
   "stim": "1.15.0",
-  "pymatching": "2.4.0",
+  "pymatching": "2.3.1",
   "ldpc": "2.4.1"
  }
 }

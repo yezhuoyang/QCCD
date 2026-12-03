@@ -231,6 +231,11 @@ a visible step at a time.
   <title>})` opens the Studio's Leaderboard panel on a board (its ranking, Test, Submit);
   `view.board` in the context is the board the person has open there ("Try your own design" on the
   website opens it).
+- **Goal 3 tasks** (claim a case's shard, download its kit, sample its LER here, submit the
+  result): `qccd_task_next` when the person asks. A task is credited to the person signed in here.
+  If nobody is, start it anyway: the job waits for them, and its card in their chat offers Sign in
+  (press it, then Allow on qccd.academy). Say so in one line. The task then starts by itself and
+  the card follows it to the server's record, so do not ask them to tell you to go ahead.
 - A stage that is `skipped`, `unsupported`, `partial`, `timeout` or `cancelled` is NOT passed.
   Only `eligibility.eligible == true` means the board's policy accepted the entry.
 - **Rules.** A design is graded by the board's own rule set unless it is entered under another:

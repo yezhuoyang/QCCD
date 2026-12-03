@@ -2108,6 +2108,14 @@ def _prog_scripts(arch):
         return out
     a, b = sites[0], sites[min(1, len(sites) - 1)]
 
+    # A PHYSICAL SWAP, positional and by keyword: two neighbours of one chain exchange places at
+    # the two positions they hold, and the frame carries both the pairs and the positions
+    out.append(("swap", [
+        _P("init", {"d0": a, "d1": a}),
+        _P("swap", [["d0", "d1"]], [1, 2]),
+        _P("swap", pairs=[["d1", "d0"]], at=[1, 2]),
+        _P("gate", "MS", [["d0", "d1"]], sites=[a]),
+    ]))
     out.append(("init-gate-cool", [
         _P("init", {"d0": a, "d1": b}),
         _P("gate", "MS", [["d0", "d1"]], sites=[a]),
@@ -2223,6 +2231,9 @@ def _prog_refusals(arch):
         ("decode-nothing-measured", [_P("init", {"d0": a}), _P("decode")]),
         ("decode-twice", [_P("init", {"d0": a}), _P("measure", ["d0"]), _P("decode"),
                           _P("decode")]),
+        # a physical swap exchanges two NEIGHBOURING positions, and pairs two ions
+        ("swap-not-neighbours", [_P("init", {"d0": a, "d1": a}), _P("swap", [["d0", "d1"]], [2, 4])]),
+        ("swap-one-ion", [_P("init", {"d0": a}), _P("swap", [["d0"]], [1, 2])]),
     ]
     if len(sites) > 3:
         out.append(("shuttle-no-segment",
@@ -2238,7 +2249,7 @@ def _prog_refusals(arch):
 #: come from Python's replay and a browser-authored programme has none of them -- that is
 #: what `frameChecked === 0` means and the page says so rather than reporting drift zero.
 PROG_FRAME_FIELDS = ["type", "cls", "mode", "place", "shift", "moves", "pairs", "sites",
-                     "ions", "gate", "entails", "broadcast", "kind", "hops", "id", "c2lr"]
+                     "ions", "gate", "entails", "broadcast", "kind", "hops", "id", "c2lr", "at"]
 
 
 def _prog_cases() -> list[dict]:

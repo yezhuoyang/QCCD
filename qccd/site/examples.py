@@ -184,8 +184,9 @@ GRID3_COLUMN = ["T1_0v.b", "T1_1v.a"]
 GRAMMAR = """programme  ::=  { statement ";" }                      QCCDCert target code, extended
 statement  ::=  "init" place { "," place } [ "|" quanta ]          QCCDCert
              |  "transport" move { "," move } [ "intra" ]        QCCDCert: one event, one class
-             |  "gate" name operands { "/" operands }           a named gate (CX = five pulses)
-             |  "readout" ions  |  "pump" ions                   QCCDCert (measure, reset)
+             |  "gate" name operands { "/" operands } [ at ]     a named gate (CX = five pulses)
+             |  "swap" pair { "/" pair } at                      extension: a physical swap, at k,k+1
+             |  "readout" ions [ at ]  |  "pump" ions [ at ]     QCCDCert (measure, reset)
              |  "barrier"                                        QCCDCert
              |  "cool" [ ions ]  |  "decode" [ ions ]            extension
              |  "shuttle" move  |  "rotate" [ loop ] delta       extension: shorthands
@@ -195,6 +196,8 @@ statement  ::=  "init" place { "," place } [ "|" quanta ]          QCCDCert
 place      ::=  ion "@" site
 move       ::=  ion ":" site "->" site { "->" site } [ "[" class "]" ] [ "along" rails ]
 operands   ::=  ion "," ion [ "@" site ]
+pair       ::=  ion "," ion                                      two neighbours of one chain
+at         ::=  "at" k { "," k }                                 chain positions from 1 (R34, R0)
 delta      ::=  ("+" | "-") number
 """
 
@@ -235,6 +238,22 @@ VERBS: list[dict] = [
      "cost": "cost sums over the participants; depth and duration take the maximum, because the cycle waits for its slowest ion.",
      "rules": ["R1", "R2", "R3", "R4", "R4d", "R5", "R8", "R11"], "ir": "simd",
      "device": RACE, "example": [rec("init", {"d0": "S1", "d1": "S4"}), rec("simd", "shuttle", [["d0", "S1", "S2"], ["d1", "S4", "S5"]])]},
+    {"verb": "swap", "sig": 'swap ion,ion / ... at k,k+1;',
+     "what": "A physical swap: in each pair, two neighbouring ions of one chain exchange places, every pair at the "
+             "same two chain positions k and k+1, as one waveform broadcast to every trap it plays in. The only "
+             "statement that changes the order inside a chain in place. An ion leaves its chain only from the end "
+             "that faces the rail it leaves by (R42), so an ion further in is swapped there first, one neighbour at "
+             "a time.",
+     "state": "positions unchanged; in each pair's chain the ions at positions k and k+1 exchange places. Position 1 "
+              "is the end toward the previous trap of a ring, or else the end with the smaller coordinate. Here d0 "
+              "is walked from position 1 to position 3, the end that faces C1, and then leaves; without the two "
+              "swaps the move would take it out from inside its chain, which R42 refuses.",
+     "cost": "the machine's ion_swap: one swap's time however many pairs (200 µs on the paper's table), and its heat "
+             "on both ions of every pair (2 quanta each there).",
+     "rules": ["R0", "R8", "R42"], "ir": "swap",
+     "device": CHAIN_BIG, "example": [rec("init", {"d0": "C0", "d1": "C0", "d2": "C0"}),
+                                      rec("swap", [["d0", "d1"]], [1, 2]), rec("swap", [["d0", "d2"]], [2, 3]),
+                                      rec("move", "d0", "C0", "C1")]},
     {"verb": "swap_or_stay", "sig": 'swap_or_stay diagonal toward ion,...;',
      "what": "One C2LR swap-or-stay step (arXiv:2403.00756): every junction plays the same shared waveform for one "
              "diagonal (W-S, W-N, E-S or E-N), and each crystal's only choice is its direction bit: shifted toward its "
@@ -489,13 +508,15 @@ RULES: list[dict] = [
               "why": "a chain of 17 in C0 when the gate fires."},
      "pass": {"program": [rec("init", {f"d{i}": "C0" for i in range(15)}), rec("cool"), rec("gate", "CX", [["d0", "d1"]])],
               "why": "fifteen."}},
-    {"id": "R14", "checks": "an ion splits out of a trap only from its edge; leaving a chain of more than two needs an accounted gate_swap.",
-     "note": "The verifier does not track the order of the ions inside a chain: <code>init</code> puts ions in a site as a set, with no first or last. So R14 is conservative. A split from a chain of more than two ions is refused unless the instruction carries an accounted <code>gate_swap</code> (the 3 CX that bring the ion to the edge), even when that ion may already have been at an edge; from a chain of one or two, every ion is at an edge and nothing is charged. The language has no statement that accounts a swap today (it is an IR annotation), so a hand-written programme satisfies R14 by splitting only from chains of at most two.",
+    {"id": "R14", "checks": "an ion splits out of a trap only from the end that faces the rail it leaves by; one inside its chain is brought there first by physical swaps.",
+     "note": "The verifier keeps the order of the ions inside every chain (<code>qccd.verify.chains</code>): <code>init</code> lists a site's ions from position 1, a <code>swap</code> exchanges two neighbours of one chain (a physical swap, 200 µs and 2 quanta in the paper's table), and an ion leaves and arrives by the ends its rails meet. A0's one rail meets its last position, so d0, listed first, has d1 and d2 between it and the way out. A chain of two is no exception: its far ion has the near one in the way. R42, a core rule of every rule set, says the same of every transport, split or not.",
      "device": RING_LOAD,
      "fail": {"program": [rec("init", {"d0": "A0", "d1": "A0", "d2": "A0"}), rec("move", "d0", "A0", "S0", cls="dock")],
-              "why": "d0 splits from a chain of three with no swap accounted."},
-     "pass": {"program": [rec("init", {"d0": "A0", "d1": "A0"}), rec("move", "d0", "A0", "S0", cls="dock")],
-              "why": "from a chain of two every ion is at an edge."}},
+              "why": "d0 stands first of three in A0, whose rail meets its last position: d1 and d2 are in the way."},
+     "pass": {"program": [rec("init", {"d0": "A0", "d1": "A0", "d2": "A0"}),
+                          rec("swap", [["d0", "d1"]], [1, 2]), rec("swap", [["d0", "d2"]], [2, 3]),
+                          rec("move", "d0", "A0", "S0", cls="dock")],
+              "why": "two physical swaps bring d0 to the end its rail meets, one neighbour at a time; then it splits."}},
     {"id": "R15", "checks": "motional quanta compose with an interference term; the replay adds them, which is an upper bound.",
      "device": DUAL, "model": "corrected",
      "note": "The corpus gives no secular phase model for these primitives, so every quanta figure is additive and the verifier reports R15 as partial, with that reason, on every programme that heats.",

@@ -655,6 +655,7 @@ def page(PAGE: str, STYLE: str, device_svg=None) -> str:
     ], lead='The <a href="../compilation/">Compilation</a> page ended with a programme that is legal and correct. '
             'Legal and correct is not yet <i>good</i>. This page is how a design is judged in numbers, and why '
             'each number is one you can recompute.'))
+    w(learn.swap_box(1, 'Every swap a programme writes takes its 200 µs and heats both its ions by 2 quanta, so a design that reorders its chains often pays for it twice: in time, and in the heat its gates then see.'))
     w(learn.ask('A design claims a logical error rate. What would it take for you to believe the number?',
                 'You would want to recompute it: from the machine, the programme, and a written-down noise model, '
                 'with no hidden step. That is the design of this page. Every number is a term of a small language '

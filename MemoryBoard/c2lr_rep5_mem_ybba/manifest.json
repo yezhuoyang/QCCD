@@ -70,7 +70,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1925076,
+  "bytes": 1954102,
   "over_budget": [],
   "sites": 13,
   "junctions": 6,
@@ -86,10 +86,20 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.03,
+   "seconds": 0.028,
    "seed": 20260928,
    "stim_version": "1.15.0",
-   "stopped": "max_shots"
+   "stopped": "max_shots",
+   "decoder_config": {
+    "decoder": "pymatching",
+    "library": "pymatching",
+    "version": "2.3.1",
+    "method": "minimum-weight perfect matching",
+    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+   },
+   "decode_seconds": 0.019,
+   "unsolved": 0
   },
   "budget": {
    "ms_base": 0.07359999999999811,
@@ -115,9 +125,9 @@
   "prefix": "MemoryBoard/c2lr_rep5_mem_ybba/work/c2lr4x4/prog",
   "qasm": "MemoryBoard/c2lr_rep5_mem_ybba/work/c2lr4x4/circuit.qasm",
   "numbers": {
-   "T_jones": 17.05,
+   "T_jones": 17.15,
    "p_eff_vs_threshold": 0.367,
-   "T_transport": 17.05,
+   "T_transport": 17.15,
    "ions_per_instruction": 2.67,
    "transport_instructions": 30,
    "us_per_ion": null,
@@ -159,7 +169,7 @@
   },
   "status": "ok",
   "page": "02_c2lr4x4.html",
-  "instructions": 105,
+  "instructions": 125,
   "rules_failed": [],
   "rules_passed": 35,
   "disqualified": false,
@@ -169,11 +179,11 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 18% of its round.",
+    "note": "the lattice cools too; 17% of its round.",
     "kind": "note"
    }
   ],
-  "bytes": 1941083,
+  "bytes": 1979232,
   "over_budget": [],
   "sites": 24,
   "junctions": 12,
@@ -189,10 +199,20 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.024,
+   "seconds": 0.035,
    "seed": 20260928,
    "stim_version": "1.15.0",
-   "stopped": "max_shots"
+   "stopped": "max_shots",
+   "decoder_config": {
+    "decoder": "pymatching",
+    "library": "pymatching",
+    "version": "2.3.1",
+    "method": "minimum-weight perfect matching",
+    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+   },
+   "decode_seconds": 0.021,
+   "unsolved": 0
   },
   "budget": {
    "ms_base": 0.07359999999999811,
@@ -201,8 +221,8 @@
    "gate_1q": 0.004000000000008441,
    "measure": 0.040000000000001146,
    "reset": 0.08,
-   "idle": 0.0001287749630949353,
-   "total": 0.20733077496310265
+   "idle": 0.00012952496309703854,
+   "total": 0.20733152496310475
   }
  },
  {
@@ -218,9 +238,9 @@
   "prefix": "MemoryBoard/c2lr_rep5_mem_ybba/work/c2lr5x5/prog",
   "qasm": "MemoryBoard/c2lr_rep5_mem_ybba/work/c2lr5x5/circuit.qasm",
   "numbers": {
-   "T_jones": 17.05,
+   "T_jones": 17.15,
    "p_eff_vs_threshold": 0.37,
-   "T_transport": 17.05,
+   "T_transport": 17.15,
    "ions_per_instruction": 2.67,
    "transport_instructions": 30,
    "us_per_ion": null,
@@ -262,7 +282,7 @@
   },
   "status": "ok",
   "page": "03_c2lr5x5.html",
-  "instructions": 105,
+  "instructions": 125,
   "rules_failed": [],
   "rules_passed": 35,
   "disqualified": false,
@@ -272,11 +292,11 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 18% of its round.",
+    "note": "the lattice cools too; 17% of its round.",
     "kind": "note"
    }
   ],
-  "bytes": 1955556,
+  "bytes": 1993474,
   "over_budget": [],
   "sites": 40,
   "junctions": 21,
@@ -292,20 +312,30 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.024,
+   "seconds": 0.026,
    "seed": 20260928,
    "stim_version": "1.15.0",
-   "stopped": "max_shots"
+   "stopped": "max_shots",
+   "decoder_config": {
+    "decoder": "pymatching",
+    "library": "pymatching",
+    "version": "2.3.1",
+    "method": "minimum-weight perfect matching",
+    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+   },
+   "decode_seconds": 0.017,
+   "unsolved": 0
   },
   "budget": {
    "ms_base": 0.07359999999999811,
-   "ms_heating": 0.011082000000000019,
+   "ms_heating": 0.011084000000000017,
    "ms_chain": 0.0,
    "gate_1q": 0.004000000000008441,
    "measure": 0.040000000000001146,
    "reset": 0.08,
-   "idle": 0.0001287749630949353,
-   "total": 0.20881077496310266
+   "idle": 0.00012952496309703854,
+   "total": 0.20881352496310476
   }
  },
  {
@@ -313,7 +343,7 @@
   "family": "C2LR lattice",
   "title": "Repetition code memory, distance 5, on C2LR (Yb-Ba) on c2lr3x3 \u2014 a 3 x 3 swap-or-stay lattice, 12 legs",
   "arch": "MemoryBoard/c2lr_rep5_mem_ybba/c2lr3x3.arch.json",
-  "claim": "12 legs on the wires of a 3 x 3 junction lattice, Yb-Ba crystals; compiled by the baseline C2LR router. LER per round 0.00e+00, 95% interval 0.0e+00 to 3.8e-06 (0 errors in 200,000 shots)",
+  "claim": "12 legs on the wires of a 3 x 3 junction lattice, Yb-Ba crystals; compiled by the baseline C2LR router. LER per round 1.00e-06, 95% interval 1.8e-07 to 5.7e-06 (1 errors in 200,000 shots)",
   "kicker": "REP-5 MEMORY ON C2LR (YB-BA) \u00b7 LOGICAL ERROR RATE",
   "short": "c2lr3x3",
   "answer": false,
@@ -321,9 +351,9 @@
   "prefix": "MemoryBoard/c2lr_rep5_mem_ybba/work/c2lr3x3/prog",
   "qasm": "MemoryBoard/c2lr_rep5_mem_ybba/work/c2lr3x3/circuit.qasm",
   "numbers": {
-   "T_jones": 21.05,
+   "T_jones": 21.25,
    "p_eff_vs_threshold": 0.37,
-   "T_transport": 21.05,
+   "T_transport": 21.25,
    "ions_per_instruction": 2.0,
    "transport_instructions": 40,
    "us_per_ion": null,
@@ -339,14 +369,14 @@
     "overlap": 0,
     "dc_pairs_per_site": 12
    },
-   "ler_round_1e4": 0.0,
-   "ler_round_lo_1e4": 0.0,
-   "ler_round_hi_1e4": 0.0384,
-   "ler_shot_1e4": 0.0,
-   "ler_per_round": 0.0,
-   "ler": 0.0,
+   "ler_round_1e4": 0.01,
+   "ler_round_lo_1e4": 0.0018,
+   "ler_round_hi_1e4": 0.0566,
+   "ler_shot_1e4": 0.05,
+   "ler_per_round": 1.0000019999845122e-06,
+   "ler": 5e-06,
    "shots": 200000,
-   "errors": 0,
+   "errors": 1,
    "noise_total": 0.20884,
    "noise_ms": 0.08468,
    "noise_heating": 0.01108,
@@ -365,7 +395,7 @@
   },
   "status": "ok",
   "page": "04_c2lr3x3.html",
-  "instructions": 115,
+  "instructions": 155,
   "rules_failed": [],
   "rules_passed": 35,
   "disqualified": false,
@@ -379,36 +409,46 @@
     "kind": "note"
    }
   ],
-  "bytes": 1935986,
+  "bytes": 1982810,
   "over_budget": [],
   "sites": 12,
   "junctions": 5,
   "loops": 0,
   "ler": {
-   "ler": 0.0,
-   "lo": 0.0,
-   "hi": 1.920692519040967e-05,
+   "ler": 5e-06,
+   "lo": 8.826233199317763e-07,
+   "hi": 2.8324109801225995e-05,
    "shots": 200000,
-   "errors": 0,
-   "per_round": 0.0,
-   "per_round_lo": 0.0,
-   "per_round_hi": 3.841414550898037e-06,
+   "errors": 1,
+   "per_round": 1.0000019999845122e-06,
+   "per_round_lo": 1.765247262808245e-07,
+   "per_round_hi": 5.664886141731884e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.473,
+   "seconds": 0.788,
    "seed": 20260928,
    "stim_version": "1.15.0",
-   "stopped": "max_shots"
+   "stopped": "max_shots",
+   "decoder_config": {
+    "decoder": "pymatching",
+    "library": "pymatching",
+    "version": "2.3.1",
+    "method": "minimum-weight perfect matching",
+    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+   },
+   "decode_seconds": 0.019,
+   "unsolved": 0
   },
   "budget": {
    "ms_base": 0.07359999999999811,
-   "ms_heating": 0.011082000000000019,
+   "ms_heating": 0.011084000000000017,
    "ms_chain": 0.0,
    "gate_1q": 0.004000000000008441,
    "measure": 0.040000000000001146,
    "reset": 0.08,
-   "idle": 0.0001587749530971294,
-   "total": 0.20884077495310485
+   "idle": 0.00016027495310133588,
+   "total": 0.20884427495310906
   }
  }
 ]

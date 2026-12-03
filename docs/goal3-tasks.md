@@ -24,8 +24,10 @@ Decisions (the project lead, 2026-11-30):
   WISE swap a merge, an in-chain swap, a split and its path, a Cyclone hop an in-chain swap, a
   split, its rails and a merge), and the grader prices a design the same way. The run also has
   Ke's Cyclone rule (**Y6: a Cyclone ring has at least as many traps as the code has ancilla
-  qubits**), Cyclone's in-chain swap judged (**Y7: an ancilla leaves its trap from the end of its chain**, the
-  deck's S7, added to `cyclone-deck` on 2026-12-01; every rotation was already priced with the swap) and the Goal 3 compilers' broadcast packing, WISE's odd-even reconfiguration and C2LR's
+  qubits**), Cyclone's in-chain swap judged (the deck's S7: added to `cyclone-deck` as Y7 on 2026-12-01, and since
+  2026-12-03 the core rule **R42, an ion leaves its chain from its end**, on every machine; a swap is a physical
+  swap, a `swap` instruction of its own, and a broadcast laser reaches one chain position a step, R34, on every
+  machine) and the Goal 3 compilers' broadcast packing, WISE's odd-even reconfiguration and C2LR's
   one-axis gates (rule C11).
 - **Compiling is central**: the operator compiles every case, checks its rules and fixes its noisy
   stim circuit. A case is published only when its program holds every rule of its family's set.
@@ -213,7 +215,7 @@ task**), press **Claim a shard**, download the kit, run the command the page sho
 (`python run.py --seed ... --shots ... --result result.json`), then **Submit result** with
 `result.json`. The page shows the record at once.
 
-With an agent or the command line (signed in with `qccd login`):
+With the command line (signed in with `qccd login`):
 
 ```
 qccd task list                       # the campaign's cases and their status
@@ -221,6 +223,13 @@ qccd task next [--repeat K]          # claim the case that most needs a shard, d
 qccd task run <code>/<point>         # one shard of that case
 qccd task submit result.json         # a result run by hand
 ```
+
+With an agent in the workspace (`qccd_task_next`), you need not sign in first. The task runs as
+a job. If this computer is not signed in, or qccd.academy no longer accepts its key, the job waits
+for you (up to 15 minutes). Its card in the Studio's chat has **Sign in to qccd.academy**: it opens
+the site, where you press **Allow**. The task then starts by itself, and the card follows it to the
+record. The Leaderboard panel's Sign in and `qccd login` work the same way. Only you can sign in;
+the agent cannot.
 
 ## The leaderboard
 

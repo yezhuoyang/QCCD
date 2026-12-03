@@ -45,6 +45,8 @@ MNEMONIC_BY_TYPE = {
     "barrier": "BARRIER",
     "decode": "DECODE",
     "simd": "MOVE",
+    # a physical swap (`qccd.verify.chains`): two neighbours of one chain exchange places
+    "swap": "SWAP",
 }
 
 #: SIMD class id -> mnemonic.  An unknown class falls back to its own id, upper-cased,
@@ -81,7 +83,8 @@ SHORT_PRIMITIVE = {
     "shuttle_segment": "shuttle",
     "junction_cross": "junc",
     "ms_gate": "MS",
-    "gate_swap": "swap",
+    "gate_swap": "SWAP",
+    "ion_swap": "swap",
     "1q_gate": "1q",
     "z_gate": "Z",
 }
@@ -475,6 +478,16 @@ def _detail(instr: Instruction, arch, mv: Movement, n_from_replay: int,
             shown += f"  [{'+'.join(mv.entails)}]"
         return shown, len(ops), ops, note
 
+    # the chain positions an instruction states it reaches (`Instruction.at`), shown after it
+    at = f"  at {','.join(str(x) for x in instr.at)}" if instr.at else ""
+
+    if instr.type == "swap":
+        ops = tuple(Operand(ion=a, partner=b) for a, b in instr.pairs)
+        shown = ", ".join(f"{o.ion}<>{o.partner}" for o in ops[:2])
+        if len(ops) > 2:
+            shown += f", +{len(ops) - 2}"
+        return shown + at, len(ops), ops, note
+
     if instr.type == "gate":
         pairs = list(iter_pairs(instr))
         ops = tuple(Operand(ion=a, partner=b,
@@ -483,7 +496,7 @@ def _detail(instr: Instruction, arch, mv: Movement, n_from_replay: int,
         shown = ", ".join(f"({o.ion},{o.partner})@{o.site or '?'}" for o in ops[:2])
         if len(ops) > 2:
             shown += f", +{len(ops) - 2}"
-        return shown, len(pairs), ops, note
+        return shown + at, len(pairs), ops, note
 
     if instr.type == "cool":
         who = "broadcast, all ions" if instr.broadcast else f"x{len(instr.ions)} " \
@@ -496,7 +509,7 @@ def _detail(instr: Instruction, arch, mv: Movement, n_from_replay: int,
                 width, tuple(Operand(ion=i) for i in instr.ions), note)
 
     if instr.type in ("measure", "reset"):
-        return (f"x{len(instr.ions)} {_run(list(instr.ions))}", len(instr.ions),
+        return (f"x{len(instr.ions)} {_run(list(instr.ions))}{at}", len(instr.ions),
                 tuple(Operand(ion=i) for i in instr.ions), note)
 
     if instr.type == "decode":
@@ -599,6 +612,10 @@ def _opoints(instr: Instruction, arch, model, mv: Movement, width: int):
             out.append(p)
     elif instr.type in ("cool", "measure", "reset"):
         p = from_scalar(instr.type, max(1, width))
+        if p:
+            out.append(p)
+    elif instr.type == "swap":
+        p = from_curve("ion_swap", max(1, width))
         if p:
             out.append(p)
     return tuple(out)

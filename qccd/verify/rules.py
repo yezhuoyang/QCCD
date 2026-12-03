@@ -110,7 +110,7 @@ RULE_STATEMENTS: Mapping[str, str] = {
     "R11": "shuttling is unidirectional; a trap connects to <= 2 shuttling paths",
     "R12": "intra-trap parallelism = 1; inter-trap parallelism unconstrained",
     "R13": "2Q gate time degrades sharply above ~15 ions per trap",
-    "R14": "an ion must be at a trap edge to split; getting there costs a 3-CX swap",
+    "R14": "an ion splits only from the end of its chain that faces its rail; one further in is first brought there by physical swaps (swap: 200 us and 2 quanta on each ion)",
     "R15": "quanta compose with an interference term, not additively",
     "R16": "2Q gate error is a function of accumulated n-bar at gate time",
     "R17": "anomalous heating accrues with elapsed time whether or not an ion moves",
@@ -171,6 +171,10 @@ class CycleView:
     #: pairs of its kind exchanging (`qccd.verify.replay.wise_swap_kind`); never read from the
     #: programme.  False on any other device.
     wise_swap: bool = False
+    #: What this cycle did to the order inside the chains and what it reached there
+    #: (`qccd.verify.chains.ChainStep`), kept by the replay from the programme's start; None
+    #: only for a view built by hand.
+    chain: object = None
 
     def gate_sites(self) -> tuple[str, ...]:
         """Where the gates of this instruction actually happen.
@@ -811,8 +815,12 @@ def r8_bijection(v: CycleView) -> list[Violation]:
             Violation("R8", v.instr.id, f"ion set changed outside load/unload (lost {lost}, new {made})")
         )
     once: Counter[str] = Counter(p.ion for p in v.instr.participants)
+    if v.instr.type == "swap":
+        once.update(i for pair in v.instr.pairs for i in pair)
     for ion, n in once.items():
-        if n > 1:
+        if n > 1 and v.instr.type == "swap":
+            out.append(Violation("R8", v.instr.id, f"ion {ion} is in {n} pairs of one swap"))
+        elif n > 1:
             out.append(
                 Violation(
                     "R8",
@@ -1671,25 +1679,27 @@ def r13_chain_length(v: CycleView, limit: int = 15) -> list[Violation]:
 
 
 def r14_split_at_edge(v: CycleView) -> list[Violation]:
-    """An ion must be at the end of its chain to split out of it.
+    """An ion splits out of its chain only from the end that faces the rail it leaves by.
 
-    With capacity <= 2 every ion is at an edge, so the hidden 3-CX swap is free; the
-    check exists so that raising capacity in a sweep does not silently stop paying it.
+    Read from the order inside the chains (`qccd.verify.chains`, kept by the replay): an ion
+    with a staying ion between it and that end needs physical swaps first, `swap`
+    instructions, and a programme that has none asks for something no trap can do.  A chain
+    of two is no exception: its far ion has the near one in the way.
     """
-    out = []
+    inside = set(v.chain.from_inside) if v.chain is not None else set()
+    out, seen = [], set()
     for m in v.moves:
-        if "split" not in m.entails:
+        if "split" not in m.entails or m.ion not in inside or m.ion in seen:
             continue
-        occ = v.occ_before.get(m.src, 0)
-        if occ > 2 and not v.instr.meta.get("gate_swaps"):
-            out.append(
-                Violation(
-                    "R14",
-                    v.instr.id,
-                    f"ion {m.ion} splits from a chain of {occ} at {m.src} with no "
-                    f"gate_swap accounted; R14 charges 3 CX to reach the edge",
-                )
+        seen.add(m.ion)
+        out.append(
+            Violation(
+                "R14",
+                v.instr.id,
+                f"ion {m.ion} splits from inside its chain at {m.src}: an ion stands between "
+                f"it and the end it leaves by, and no swap brought it there",
             )
+        )
     return out
 
 

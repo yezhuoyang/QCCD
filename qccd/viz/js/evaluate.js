@@ -89,136 +89,6 @@ function gateOps(f) {
   return out;
 }
 
-// ------------------------------------------------------------------ chain order
-//
-// `qccd.verify.chains`, rule for rule: where in its trap each ion stands, so a step that pays
-// for gate swaps (the Cyclone deck's S7) swaps each ion leaving from inside its chain with the
-// ion at the end it leaves by -- the `gate_swap` operations the noise model charges.  Read the
-// Python for the reasons; this is a transcription, held to it by tests/test_eval_parity.py.
-var CHAIN_EPS = 1e-9;
-function chainFrames(dev) {
-  var inc = {}, nid, sid;
-  for (nid in dev.nodes) if (own(dev.nodes, nid)) inc[nid] = [];
-  for (sid in dev.segments) if (own(dev.segments, sid)) {
-    var sg = dev.segments[sid];
-    if (own(inc, sg.a)) inc[sg.a].push(sid);
-    if (own(inc, sg.b)) inc[sg.b].push(sid);
-  }
-  function xy(n) { var p = dev.nodes[n].pos; return [Number(Q.unbox(p[0])), p.length > 1 ? Number(Q.unbox(p[1])) : 0.0]; }
-  function other(s, n) { var g = dev.segments[s]; return g.a === n ? g.b : g.a; }
-  var slotOf = {};
-  for (var lid in dev.loops) if (own(dev.loops, lid)) {
-    var lp = dev.loops[lid], ns = lp.nodes, k = ns.length;
-    for (var i = 0; i < k; i++) {
-      if ((lp.closed || (0 < i && i < k - 1)) && !own(slotOf, ns[i])) slotOf[ns[i]] = [ns[((i - 1) % k + k) % k], ns[(i + 1) % k]];
-    }
-  }
-  var out = {};
-  for (nid in dev.nodes) {
-    if (!own(dev.nodes, nid) || dev.nodes[nid].kind !== 'site') continue;
-    var here = xy(nid), vec = {}, keys = [];
-    inc[nid].forEach(function (s) {
-      var t = xy(other(s, nid));
-      if (!own(vec, s)) keys.push(s);
-      vec[s] = [t[0] - here[0], t[1] - here[1]];
-    });
-    var ends = {};
-    if (own(slotOf, nid)) {
-      var prev = slotOf[nid][0], nxt = slotOf[nid][1], a = xy(prev), b = xy(nxt);
-      var axis = [b[0] - a[0], b[1] - a[1]];
-      if (Math.abs(axis[0]) <= CHAIN_EPS && Math.abs(axis[1]) <= CHAIN_EPS) axis = [1.0, 0.0];
-      keys.forEach(function (s) {
-        var o = other(s, nid), d = vec[s];
-        ends[s] = o === prev ? 0 : o === nxt ? 1 : (d[0] * axis[0] + d[1] * axis[1] < 0 ? 0 : 1);
-      });
-      out[nid] = ends;
-      continue;
-    }
-    var sx = 0, sy = 0;
-    keys.forEach(function (s) { sx += Math.abs(vec[s][0]); sy += Math.abs(vec[s][1]); });
-    var alongX = sx >= sy;
-    keys.forEach(function (s) {
-      var d = vec[s], main = alongX ? d[0] : d[1], side = alongX ? d[1] : d[0];
-      ends[s] = Math.abs(main) > CHAIN_EPS ? (main < 0 ? 0 : 1) : (side < 0 ? 0 : 1);
-    });
-    out[nid] = ends;
-  }
-  return out;
-}
-function Chains(dev) { this.frame = chainFrames(dev); this.order = {}; this.at = {}; }
-Chains.prototype.start = function (placement) {
-  for (var ion in placement) if (own(placement, ion)) {
-    var site = placement[ion], old = own(this.at, ion) ? this.at[ion] : null;
-    if (old !== null) {
-      var ch = this.order[old]; ch.splice(ch.indexOf(ion), 1);
-      if (!ch.length) delete this.order[old];
-    }
-    (own(this.order, site) ? this.order[site] : (this.order[site] = [])).push(ion);
-    this.at[ion] = site;
-  }
-};
-Chains.prototype.end = function (site, rail) {
-  var ends = own(this.frame, site) ? this.frame[site] : {};
-  return rail !== null && rail !== undefined && own(ends, rail) ? ends[rail] : 1;
-};
-// one step's moves, each [ion, src, dst, first rail, last rail]: {swaps: [[ion, partner]], fromInside: [ion]}
-Chains.prototype.move = function (moves, gateSwaps) {
-  var self = this, swaps = [], inside = [], trains = {}, tkeys = [], listed = {};
-  moves.forEach(function (m) {
-    if (m[1] === m[2] || own(listed, m[0])) return;
-    listed[m[0]] = 1;
-    var key = m[1] + '\u0000' + m[3];
-    if (!own(trains, key)) { trains[key] = []; tkeys.push(key); }
-    trains[key].push(m);
-  });
-  var arriving = [];
-  tkeys.forEach(function (key) {
-    var group = trains[key], src = group[0][1], first = group[0][3];
-    var chain = own(self.order, src) ? self.order[src] : [];
-    var end = self.end(src, first), leaving = {};
-    group.forEach(function (m) { leaving[m[0]] = 1; });
-    function dist(i) { var k = chain.indexOf(i); return end === 0 ? k : chain.length - 1 - k; }
-    var order = group.filter(function (m) { return chain.indexOf(m[0]) >= 0; })
-                     .map(function (m, j) { return [dist(m[0]), j, m]; })
-                     .sort(function (x, y) { return x[0] - y[0] || x[1] - y[1]; })
-                     .map(function (x) { return x[2]; });
-    order.forEach(function (m, rank) {
-      var ion = m[0], k = chain.indexOf(ion), edge = end === 0 ? rank : chain.length - 1 - rank;
-      if (k === edge) return;
-      var blockers = chain.slice(Math.min(k, edge), Math.max(k, edge) + 1);
-      if (blockers.some(function (b) { return !own(leaving, b); })) {
-        if (gateSwaps) {
-          var partner = chain[edge];
-          chain[k] = partner; chain[edge] = ion;
-          swaps.push([ion, partner]);
-        } else inside.push(ion);
-      }
-    });
-    order.forEach(function (m, rank) { arriving.push([rank, arriving.length, m]); });
-    var r = order.length;
-    group.forEach(function (m) { if (chain.indexOf(m[0]) < 0) arriving.push([r++, arriving.length, m]); });
-    order.forEach(function (m) {
-      var k = chain.indexOf(m[0]);
-      if (k >= 0) chain.splice(k, 1);
-      delete self.at[m[0]];
-    });
-    if (!chain.length) delete self.order[src];
-  });
-  arriving.sort(function (x, y) { return x[0] - y[0] || x[1] - y[1]; }).forEach(function (a) {
-    var m = a[2], ion = m[0], dst = m[2], last = m[4];
-    var stale = own(self.at, ion) ? self.at[ion] : null;
-    delete self.at[ion];
-    if (stale !== null && own(self.order, stale) && self.order[stale].indexOf(ion) >= 0) {
-      self.order[stale].splice(self.order[stale].indexOf(ion), 1);
-      if (!self.order[stale].length) delete self.order[stale];
-    }
-    var chain = own(self.order, dst) ? self.order[dst] : (self.order[dst] = []);
-    if (self.end(dst, last) === 0) chain.unshift(ion); else chain.push(ion);
-    self.at[ion] = dst;
-  });
-  return { swaps: swaps, fromInside: inside };
-};
-
 // `build_run`: the run the texts are read over.  `model` is the engine's pricing model (the
 // page's clock), `dev` the engine's device, `state` the editor's {control, budget, primitives}.
 function buildRun(frames, loops, model, classes, dev, state, clock) {
@@ -308,32 +178,19 @@ function collector(frames, dev) {
   if (sameArr(finalP, lastP)) finalP = lastP;
   if (sameArr(finalQ, lastQ)) finalQ = lastQ;
   function nodeAt(P, ion) { var a = ionIdx.get(ion); if (a === undefined) return null; var v = P[a]; return v < 0 ? null : nodes[v]; }
-  var t = 0, ops = [], chains = new Chains(dev);
+  var t = 0, ops = [];
   for (var s = 0; s < steps.length; s++) {
     var st = steps[s], f = st.frame, pf = priced.perFrame[s];
     st.cost = pf[0]; st.dt = pf[2];
     st.t0 = t; t = t + pf[2]; st.t1 = t;
     // a transport step's depth is its cycles' (above); any other step is one deep per cycle
     if (f.type !== 'simd') st.depth = st.cycles;
-    if (f.type === 'init') chains.start(f.place || {});
     if (f.type === 'simd') {
       var byIon = {}, order = [];
       for (var mi = 0; mi < st.moves.length; mi++) {
         var mv = st.moves[mi];
         if (!own(byIon, mv.ion)) { byIon[mv.ion] = []; order.push(mv.ion); }
         byIon[mv.ion].push(mv);
-      }
-      // a step that pays for gate swaps swaps each ion leaving from inside its chain with the
-      // ion at the end it leaves by, before the moves (`qccd.evalset.model.build_run`)
-      var moved = chains.move(order.map(function (ion) {
-        var ms0 = byIon[ion];
-        return [ion, ms0[0].src, ms0[ms0.length - 1].dst, ms0[0].seg, ms0[ms0.length - 1].seg];
-      }), !!f.gate_swaps);
-      st.fromInside = moved.fromInside;
-      for (var si = 0; si < moved.swaps.length; si++) {
-        var sw = moved.swaps[si];
-        var gs = new Op(ops.length, st, 'gate_swap', [sw[0], sw[1]], nodeAt(st.pos0, sw[0]), 'SWAP');
-        ops.push(gs); st.ops.push(gs);
       }
       for (var oi = 0; oi < order.length; oi++) {
         var ms = byIon[order[oi]];
@@ -344,6 +201,15 @@ function collector(frames, dev) {
           if (ms[q].priced) op.entails = op.entails.concat(ms[q].priced);
         }
         ops.push(op); st.ops.push(op);
+      }
+    } else if (f.type === 'swap') {
+      // a physical swap (`qccd.verify.chains`): two neighbours of one chain exchange places --
+      // transport, not a qubit operation: its time the idle channels charge, its heat the next
+      // two-ion gate
+      var sp = f.pairs || [];
+      for (var si = 0; si < sp.length; si++) {
+        var so = new Op(ops.length, st, 'swap', [sp[si][0], sp[si][1]], nodeAt(st.pos0, sp[si][0]));
+        ops.push(so); st.ops.push(so);
       }
     } else if (f.type === 'gate') {
       var go = gateOps(f);
@@ -495,6 +361,8 @@ word('coolings', kinds(['cool']), true);
 word('moves', kinds(['move']), true);
 word('preparations', kinds(['prepare']), true);
 word('qubit_operations', kinds(['gate1', 'gate2', 'measure', 'reset']), true);
+word('swaps', kinds(['swap']), true);
+// read by qccd-noise@3 (frozen with its releases): none since swaps became instructions of their own
 word('gate_swaps', kinds(['gate_swap']), true);
 word('hops', function (c) {
   if (c.run._hops) return c.run._hops;
@@ -1260,7 +1128,7 @@ function formulaInputs(e, node, env, depth) {
 var API = { buildRun: buildRun, collector: collector, deviceRun: deviceRun, Evaluator: Evaluator, session: session,
             evaluatePage: evaluatePage, noiseBudget: noiseBudget, noiseBookings: noiseBookings,
             formulaText: formulaText, formulaSource: formulaSource, formulaInputs: formulaInputs, valueText: valueText, numText: numText,
-            Chains: Chains, WORDS: W };
+            WORDS: W };
 if (Q) Q.evaluation = API;
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

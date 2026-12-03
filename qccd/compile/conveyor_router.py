@@ -19,6 +19,13 @@ leads to no two-qubit gate (a Z-then-X memory's `h` between two resets) is carri
 itself, into the trap its ancilla faces, when its loop has nothing to turn for.  Readout and
 reset play where the ancilla rides.
 
+A FULL DOCK (R43, Ke Sun, 2026-12-03).  A trap's lasers are fixed, and ions line up with them only
+when it holds its capacity, so a gate runs in a data trap only while it holds exactly that: its
+data and the one ancilla visiting it.  Goal 3 sizes a data trap for its data and one visitor
+however many loops pass it, and compiles with `full_docks`: where a code's data leave a trap short,
+spare ions fill it (`spare_ions`), as Cyclone's spares level its traps (Y5), and with them a trap
+has room for one visitor, so two never visit it at once.  A spare carries no qubit and never moves.
+
 THE GATES ARE NEVER REORDERED.  An op runs only when it is the next op of every qubit it
 touches; an ancilla whose partner has an earlier gate to play waits.
 
@@ -246,7 +253,7 @@ class _Run:
 
     def __init__(self, arch: Architecture, ops: Sequence[SourceOp], n: int, n_data: int,
                  plan: Plan, em: Emitter, ion: Mapping[int, str], per_layer: bool,
-                 wait: float = 0.0):
+                 wait: float = 0.0, spares: Mapping[int, int] | None = None):
         self.arch, self.dev = arch, arch.device
         self.roles = sandwich_roles(arch)
         self.ops, self.n, self.n_data, self.plan = list(ops), n, n_data, plan
@@ -275,8 +282,9 @@ class _Run:
         # a loop's ancillas down only for one-qubit gates that lead to no meeting: (ancilla, trap)
         self.alone: list[list[tuple[int, int]]] = [[] for _ in range(g_n)]
         self.visitor: dict[int, set[int]] = {}                   # trap position -> the loops visiting it
-        # how many visitors a trap has room for: its capacity less the data that live in it
-        held: dict[int, int] = {}
+        # how many visitors a trap has room for: its capacity less the data and the spares that live
+        # in it (with full docks, R43, the spares leave room for exactly one)
+        held: dict[int, int] = dict(spares or {})
         for q in range(n_data):
             held[plan.data[q]] = held.get(plan.data[q], 0) + 1
         self.room = {k: self.dev.nodes[t].capacity - held.get(k, 0) for k, t in enumerate(self.roles["data"])}
@@ -634,13 +642,12 @@ def compile_conveyor(qasm_text: str, arch: Architecture, n_data: int, *, name: s
                      per_layer: bool | None = None, align: str = "best",
                      wait: float | None = None,
                      data_at: Mapping[int, int] | None = None,
-                     positions: bool = False,
-                     gate_set: str = DEFAULT_GATE_SET) -> tuple[TSIR, dict]:
+                     gate_set: str = DEFAULT_GATE_SET, full_docks: bool = False) -> tuple[TSIR, dict]:
     """`(programme, certificate)` for `qasm_text` on the sandwich `arch`, uncooled.
 
-    `positions`: pack every laser step by the chain position it addresses (R34, the team's
-    feedback F2): a pulse, readout or reset reaches the ions at one position of chains of one
-    length, and the others wait for the next step.  Off by default: the boards keep their packing.
+    Every laser step is packed by the chain position it addresses (R34, the team's feedback F2, a
+    core rule since 2026-12-03): a pulse, readout or reset reaches the ions at one position of chains
+    of one length, and the others wait for the next step.
 
     `gate_set`: the native gate set the gates are lowered to (`qccd.ir.gate_sets`: "ms", the
     default, or "rzz").
@@ -653,6 +660,10 @@ def compile_conveyor(qasm_text: str, arch: Architecture, n_data: int, *, name: s
 
     `wait`: how many steps of turning a loop that is ready to descend holds for another loop
     (`_Run._wait_for_another`): gates played after one descent share one cooling.
+
+    `full_docks` (R43, as Goal 3 compiles): spare ions fill every data trap to its capacity less
+    one, so the one ancilla visiting it fills it whenever a gate runs, and no two visit it at once.
+    Left off, a trap with room for two visitors takes two (the layered machines' studies).
 
     Left out, `align` and `wait` are tried each way -- two placements; not waiting, and
     waiting a cooling's worth of steps -- and the programme that is cheapest on the
@@ -687,20 +698,33 @@ def compile_conveyor(qasm_text: str, arch: Architecture, n_data: int, *, name: s
             if c + 1 > cap:
                 raise Refused(f"data trap {roles['data'][k]} holds {cap} ions: too few for its "
                               f"{c} data qubit(s) and a visiting ancilla")
+        # FULL DOCKS (R43): a gate runs in a data trap only when it holds its capacity, its data
+        # and the one ancilla visiting it.  Where a code's data leave a trap short, spare ions fill
+        # it, as Cyclone's spares level its traps (Y5); a spare carries no qubit and never moves.
+        spare_data: dict[str, int] = {}
+        if full_docks:
+            for k, trap in enumerate(roles["data"]):
+                for _ in range(dev.nodes[trap].capacity - 1 - per_trap.get(k, 0)):
+                    spare_data[f"s{len(spare_data)}"] = k
+        spares_in: dict[int, int] = {}
+        for k in spare_data.values():
+            spares_in[k] = spares_in.get(k, 0) + 1
         placement = {ion[q]: roles["data"][plan.data[q]] for q in range(n_data)}
+        placement.update({s: roles["data"][k] for s, k in spare_data.items()})
         for q in range(n_data, n):
             placement[ion[q]] = roles["loops"][plan.loop[q]]["slots"][plan.slot[q]]
         prog = TSIR(name=name, arch_spec=f"arch/{arch.name}.arch.json",
                     meta={"compiler": COMPILER_NAME, "placement": how,
                           "wait_steps": None if math.isinf(hold) else hold,
                           "qubit_map": {str(q): ion[q] for q in range(n)},
-                          "data_ions": [ion[q] for q in range(n_data)],
+                          "data_ions": [ion[q] for q in range(n_data)] + list(spare_data),
+                          **({"spare_ions": list(spare_data)} if spare_data else {}),
                           "waveforms": "one a layer" if per_layer else "one"})
-        em = Emitter(prog, dict(placement), chains=Chains(dev) if positions else None, gate_set=gate_set)
+        em = Emitter(prog, dict(placement), chains=Chains(dev), gate_set=gate_set)
         em.emit(type="init", placement=dict(placement), quanta={i: 0.0 for i in placement},
                 meta={"compiler": COMPILER_NAME, "circuit": name, "arch": arch.name})
         em.emit(type="cool", broadcast=True, meta={"kind": "state_prep"})
-        _Run(arch, ops, n, n_data, plan, em, ion, per_layer, hold).run()
+        _Run(arch, ops, n, n_data, plan, em, ion, per_layer, hold, spares_in).run()
         return prog, em, placement
 
     hows = ("index", "vote") if align == "best" else (align,)
@@ -721,12 +745,14 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, n_data: int,
                         per_layer: bool | None = None, align: str = "best",
                         wait: float | None = None,
                         data_at: Mapping[int, int] | None = None,
-                        positions: bool = False, lazy_cooling: bool = False,
-                        gate_set: str = DEFAULT_GATE_SET, pack: bool = False) -> tuple[Path, Path]:
+                        lazy_cooling: bool = False,
+                        gate_set: str = DEFAULT_GATE_SET, pack: bool = False,
+                        full_docks: bool = False) -> tuple[Path, Path]:
     """`compile_with_qccdc`'s outputs from this router; returns (final programme, certificate).
     `lazy_cooling` counts a gate's heat from the last cool the pass put in, as Goal 3's families do.
     `gate_set`: the native gate set ("ms", the default, or "rzz").  `pack` runs broadcast packing
-    (`qccd.compile.broadcast_pack`) on the certified programme, as Goal 3 does."""
+    (`qccd.compile.broadcast_pack`) on the certified programme, as Goal 3 does, and `full_docks`
+    fills every data trap with spares so a gate runs only in a full one (R43), as Goal 3 does."""
     from ..compile.cooling import CoolingPolicy, insert_cooling
     from ..cost.models import corrected_model
     t0 = time.time()
@@ -741,8 +767,8 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, n_data: int,
     if ex.returncode:
         raise RouteError(f"export_arch failed: {(ex.stdout + ex.stderr)[-400:]}")
     prog, cert = compile_conveyor(qasm_text, arch, n_data, name=name, per_layer=per_layer,
-                                  align=align, wait=wait, data_at=data_at, positions=positions,
-                                  gate_set=gate_set)
+                                  align=align, wait=wait, data_at=data_at,
+                                  gate_set=gate_set, full_docks=full_docks)
     if pack:
         # as few laser steps as the rules allow: same operation, same position, one step
         from .broadcast_pack import pack as pack_broadcasts

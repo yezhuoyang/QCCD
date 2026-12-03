@@ -49,6 +49,10 @@ INSTRUCTION_TYPES = (
     "init",  # place ions, set initial quanta
     "simd",  # a transport cycle: one class, variadic participants
     "gate",  # one or more co-located pairs, driven together
+    # a physical swap: each pair, two ions next to each other in one chain, exchange places.
+    # The only way the order inside a chain changes in place (`qccd.verify.chains`); several
+    # pairs, in different traps, are one broadcast at one pair of positions (`at`)
+    "swap",
     "measure",
     "reset",
     "cool",  # broadcast or per-ion sympathetic/Doppler cooling
@@ -69,20 +73,28 @@ class Participant:
     src: str
     dst: str
     via: tuple[str, ...] = ()  # segment ids, in traversal order
+    #: where the ion stands in its chains, 1-based from each site's position-1 end
+    #: (`qccd.verify.chains`): `(position in the chain it leaves, position in the chain it
+    #: joins)`.  A claim, checked against the chain order (R0); None states nothing.
+    at: tuple[int, int] | None = None
 
     def to_json(self) -> dict:
         d = {"ion": self.ion, "from": self.src, "to": self.dst}
         if self.via:
             d["via"] = list(self.via)
+        if self.at is not None:
+            d["at"] = list(self.at)
         return d
 
     @staticmethod
     def from_json(d: Mapping) -> "Participant":
+        at = d.get("at")
         return Participant(
             ion=str(d["ion"]),
             src=str(d["from"]),
             dst=str(d["to"]),
             via=tuple(str(v) for v in d.get("via", ())),
+            at=(int(at[0]), int(at[1])) if at is not None else None,
         )
 
 
@@ -206,6 +218,13 @@ class Instruction:
     pairs: tuple[tuple[str, str], ...] = ()
     ions: tuple[str, ...] = ()
     sites: tuple[str, ...] = ()
+    #: The chain positions this instruction reaches, 1-based from each site's position-1 end
+    #: (`qccd.verify.chains`), the same in every trap it plays in: one position for a pulse,
+    #: readout or reset on one ion, two for a pair (a two-ion gate, or the two neighbours a
+    #: `swap` exchanges, k and k+1).  A broadcast laser reaches one position a step (R34), and a
+    #: swap is one waveform, so one list says it for the whole instruction.  A claim, checked
+    #: against the chain order (R0).  Required on a `swap`; empty elsewhere states nothing.
+    at: tuple[int, ...] = ()
 
     # --- cooling -----------------------------------------------------------
     broadcast: bool = False
@@ -272,6 +291,8 @@ class Instruction:
             d["ions"] = list(self.ions)
         if self.sites:
             d["sites"] = list(self.sites)
+        if self.at:
+            d["at"] = list(self.at)
         if self.broadcast:
             d["broadcast"] = True
         if self.placement:
@@ -307,6 +328,7 @@ class Instruction:
             pairs=pairs,
             ions=tuple(str(i) for i in d.get("ions", ())),
             sites=tuple(str(s) for s in d.get("sites", ())),
+            at=tuple(int(x) for x in d.get("at", ())),
             broadcast=bool(d.get("broadcast", False)),
             placement=dict(d.get("placement", {})),
             quanta=dict(d.get("quanta", {})),
@@ -490,6 +512,17 @@ def validate_program(prog: TSIR) -> list[str]:
                     f"{where}: gate needs `pairs`, two `ions`, or one `ion`")
             if instr.gate is None:
                 errors.append(f"{where}: gate carries no gate name")
+        if instr.type == "swap":
+            if not instr.pairs or instr.ions:
+                errors.append(f"{where}: swap carries `pairs`, each two neighbouring ions of one chain")
+            if len(instr.at) != 2 or instr.at[1] != instr.at[0] + 1 or instr.at[0] < 1:
+                errors.append(f"{where}: swap needs `at`, the two neighbouring positions k, k+1 it "
+                              f"exchanges in every chain")
+        if instr.at and instr.type in ("gate", "measure", "reset"):
+            wide = 2 if instr.type == "gate" and (instr.pairs or (instr.arity != 1 and len(instr.ions) == 2)) else 1
+            if len(instr.at) != wide or any(x < 1 for x in instr.at) or list(instr.at) != sorted(set(instr.at)):
+                errors.append(f"{where}: `at` names the {wide} chain position(s) each operand reaches, "
+                              f"in order, from 1")
     if seen and prog.id_seq <= max(seen):
         # the allocator may never hand out an id that is already alive: `next_id()` is
         # what makes `Instruction.id` an identity, and an allocator that collides turns
@@ -509,7 +542,7 @@ def iter_pairs(instr: Instruction) -> Iterable[tuple[str, str]]:
     has no co-location to check, R7 has no pair whose hotter ion sets the error.  Use
     `iter_operands` for the checks that apply to a gate of any arity.
     """
-    if instr.arity == 1:
+    if instr.arity == 1 or instr.type == "swap":
         return
     if instr.pairs:
         yield from instr.pairs

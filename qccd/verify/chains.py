@@ -1,33 +1,76 @@
-"""Chain order: where in its trap each ion stands, step by step.
+"""Chain order: where in its trap each ion stands, step by step -- the one definition.
 
-The replay knows which site an ion is in, not where in the chain (#22).  Two things need the
-order: a broadcast laser addresses one chain position at a time (R34, the team's feedback F2), and
-a gate swap acts on two particular ions, the one leaving and the one at the end it leaves by.  This
-module keeps the order by four rules, the same for a compiler laying a programme out and for the
-rules judging it:
+A trap holds its ions as a chain, and where an ion stands in it matters to the hardware twice: a
+broadcast laser reaches one chain position at a time (R34, the team's feedback F2), and an ion can
+leave its chain only from the end that faces the rail it leaves by (R42).  So the order is part of
+the programme's semantics, not something a reader guesses: every compiler, the rules, the noise
+model and the page keep it by these rules, and a programme states it (`at`, below) so that what it
+claims can be checked against them.
 
 * **a site's frame.**  Position 1 is the end toward the previous node of the loop the site is a
   slot of, so every trap of a ring is the same trap; on any other site it is the end with the
   smaller coordinate along the axis its rails mostly run.
-* **the start.**  An `init` puts a site's ions in the order it lists them.
+* **the start.**  An `init` puts a site's ions in the order it lists them, from position 1.
+* **a swap.**  A `swap` instruction exchanges two ions that stand next to each other in one chain:
+  a physical swap (200 us and 2 quanta in the paper's table), the only way an order changes in
+  place.  There is no other reordering: a "gate swap" is three two-ion gates, which move qubits
+  between ions, not ions.
 * **leaving.**  An ion leaves by the end facing the rail it leaves on.  Ions leaving one site by
-  one rail in one step go as a train, the one nearest that end first.  In a step that pays for gate
-  swaps (`meta.gate_swaps`, the Cyclone deck's S7), an ion with others between it and that end
-  first swaps places with the ion at the end, three two-ion gates between them: `swaps` records
-  each (ion, partner).  Without one it leaves anyway, and `from_inside` records it.
+  one rail in one step go as a train, the one nearest that end first.  An ion with a staying ion
+  between it and that end cannot leave (R42): `move` records it in `from_inside`, and moves it
+  anyway so that the rest of the programme can still be judged.  `exits` plans the swaps that
+  bring every leaving ion to its end first.
 * **arriving.**  An ion arrives at the end facing the rail it arrives on.  A train keeps its
   order, so its leader ends up innermost.
 
-Nothing here changes what the replay does or what any older rule judges.
+What a programme states (`qccd.ir.tsir`): a laser instruction's `at` is the chain positions it
+addresses, the same in every trap it plays in; a swap's `at` is the two positions it exchanges; a
+participant's `at` is where it stood in the chain it leaves and where it stands in the chain it
+joins.  `move` and `pattern` return exactly those numbers.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import Iterable, Mapping, Sequence
 
-__all__ = ["Chains", "frames", "pattern_text"]
+__all__ = ["Chains", "ChainStep", "frames", "pattern_text", "plan_rounds", "laser_operands", "NO_PULSE"]
 
 _EPS = 1e-9
+#: gates that are no pulse: a frame change and an identity reach no chain position
+NO_PULSE = ("VZ", "I")
+
+
+def laser_operands(ins) -> list[tuple[str, ...]]:
+    """The operands a laser instruction reaches, one tuple each (a pair, or one ion); empty for an
+    instruction that plays no laser (a transport step, a cooling, a frame change)."""
+    if ins.type == "gate":
+        if ins.gate in NO_PULSE:
+            return []
+        if ins.pairs:
+            return [tuple(p) for p in ins.pairs]
+        if ins.arity == 1 or len(ins.ions) != 2:
+            return [(i,) for i in ins.ions]
+        return [tuple(ins.ions)]
+    if ins.type in ("measure", "reset"):
+        return [(i,) for i in ins.ions]
+    return []
+
+
+@dataclass
+class ChainStep:
+    """What one instruction did to the order, and what it reached: the facts every rule about
+    chain positions reads (R0's stated positions, R14, R34, R42)."""
+
+    #: ions that left their chain from inside it (R42), in the order they were met
+    from_inside: tuple[str, ...] = ()
+    #: each mover's (position it left, position it joined)
+    moved: Mapping[str, tuple[int, int]] = field(default_factory=dict)
+    #: each laser operand's pattern (`Chains.pattern`), in operand order
+    patterns: tuple = ()
+    #: positions the instruction states that the order does not have, and a swap that is not
+    #: two neighbours of one chain (R0)
+    problems: tuple[str, ...] = ()
 
 
 def frames(dev) -> dict[str, dict[str, int]]:
@@ -82,8 +125,29 @@ def pattern_text(pat: tuple[int, tuple[int, ...]] | None) -> str:
     return f"{','.join(str(p) for p in pos)} of {n}"
 
 
+def plan_rounds(seqs: Mapping[str, Sequence[tuple[str, str, int]]]) -> list[list[tuple[str, str, int]]]:
+    """Each site's swaps, in its order, packed into broadcast steps: one step exchanges ONE pair of
+    positions (k, k+1) in every site it plays in, so it takes the next swap of every site whose
+    next swap is at the positions most sites are ready for.  `seqs`: site -> its swaps, each
+    `(ion at k, ion at k+1, k)`.  Returns the steps in order."""
+    head = {s: 0 for s in seqs}
+    out: list[list[tuple[str, str, int]]] = []
+    order = list(seqs)
+    while True:
+        ready: dict[int, list[str]] = {}
+        for s in order:
+            if head[s] < len(seqs[s]):
+                ready.setdefault(seqs[s][head[s]][2], []).append(s)
+        if not ready:
+            return out
+        k = min(ready, key=lambda k: (-len(ready[k]), k))
+        out.append([seqs[s][head[s]] for s in ready[k]])
+        for s in ready[k]:
+            head[s] += 1
+
+
 class Chains:
-    """The order of every site's chain, kept through a programme's moves."""
+    """The order of every site's chain, kept through a programme's swaps and moves."""
 
     def __init__(self, dev, frame: Mapping[str, Mapping[str, int]] | None = None):
         self.dev = dev
@@ -126,20 +190,87 @@ class Chains:
         chain = self.order[site]
         return len(chain), tuple(sorted(chain.index(i) + 1 for i in ions))
 
-    # ------------------------------------------------------------------ moves
-
-    def _end(self, site: str, rail: str | None) -> int:
+    def end_of(self, site: str, rail: str | None) -> int:
+        """0 if `rail` meets `site` at its position-1 end, else 1."""
         ends = self.frame.get(site, {})
         if rail in ends:
             return ends[rail]
         return 1
 
-    def move(self, moves: Sequence[tuple[str, str, str, str | None, str | None]], *,
-             gate_swaps: bool = False) -> dict:
+    # ------------------------------------------------------------------ swaps
+
+    def swap(self, pairs: Sequence[tuple[str, str]], at: Sequence[int] = ()) -> list[str]:
+        """One `swap` instruction: each pair, two ions next to each other in one chain, exchange
+        places.  `at`, when stated, is the two positions every pair stands at.  Returns what is
+        wrong, empty if nothing; a pair of two ions in one chain is exchanged even when they are
+        not neighbours, so that the rest of the programme can still be judged."""
+        problems: list[str] = []
+        sites: set[str] = set()
+        want = tuple(int(x) for x in at)
+        if want and (len(want) != 2 or want[1] != want[0] + 1):
+            problems.append(f"swap at {list(want)}: a swap exchanges two neighbouring positions k, k+1")
+            want = ()
+        for a, b in pairs:
+            sa, sb = self.at.get(a), self.at.get(b)
+            if sa is None or sb is None or sa != sb:
+                problems.append(f"swap {a},{b}: the two ions are not in one chain")
+                continue
+            if sa in sites:
+                problems.append(f"swap {a},{b}: a second pair in {sa}'s chain in one swap")
+            sites.add(sa)
+            chain = self.order[sa]
+            i, j = chain.index(a), chain.index(b)
+            if abs(i - j) != 1:
+                problems.append(f"swap {a},{b}: they stand at positions {i + 1} and {j + 1} of {sa}, "
+                                f"not next to each other")
+            elif want and (min(i, j) + 1, max(i, j) + 1) != want:
+                problems.append(f"swap {a},{b}: they stand at positions {min(i, j) + 1},{max(i, j) + 1} "
+                                f"of {sa}, not at {want[0]},{want[1]}")
+            chain[i], chain[j] = chain[j], chain[i]
+        return problems
+
+    def exits(self, moves: Sequence[tuple[str, str, str, str | None, str | None]]
+              ) -> dict[str, list[tuple[str, str, int]]]:
+        """The swaps that bring every ion of one step's `moves` (as `move` takes them) to the end
+        it leaves by: site -> its swaps in order, each `(ion at k, ion at k+1, k)`.  Nothing is
+        changed here; `swap` them, then `move`.  Each leaving ion, nearest its end first, is
+        walked toward that end past every staying ion."""
+        out: dict[str, list[tuple[str, str, int]]] = {}
+        trains: dict[tuple[str, str | None], list[str]] = {}
+        listed: set[str] = set()
+        for ion, src, dst, first, _last in moves:
+            if src == dst or ion in listed or self.at.get(ion) != src:
+                continue
+            listed.add(ion)
+            trains.setdefault((src, first), []).append(ion)
+        work = {s: list(c) for s, c in self.order.items()}
+        for (src, first), group in trains.items():
+            chain = work[src]
+            end = self.end_of(src, first)
+            leaving = set(group)
+            # nearest the exit first; each then goes as far as the ions already brought there
+            rank_of = sorted(group, key=lambda i: chain.index(i) if end == 0 else len(chain) - 1 - chain.index(i))
+            for rank, ion in enumerate(rank_of):
+                target = rank if end == 0 else len(chain) - 1 - rank
+                k = chain.index(ion)
+                step = -1 if k > target else 1
+                while k != target:
+                    j = k + step
+                    if chain[j] in leaving:
+                        break                      # a train: the ions ahead leave with it
+                    lo = min(k, j)
+                    out.setdefault(src, []).append((chain[lo], chain[lo + 1], lo + 1))
+                    chain[k], chain[j] = chain[j], chain[k]
+                    k = j
+        return out
+
+    # ------------------------------------------------------------------ moves
+
+    def move(self, moves: Sequence[tuple[str, str, str, str | None, str | None]]) -> dict:
         """One step's moves, each `(ion, src, dst, first rail, last rail)`.  Returns
-        `{"swaps": [(ion, partner), ...], "from_inside": [ion, ...]}`."""
-        swaps: list[tuple[str, str]] = []
+        `{"from_inside": [ion, ...], "at": {ion: (position it left, position it joined)}}`."""
         inside: list[str] = []
+        at: dict[str, list] = {}
         trains: dict[tuple[str, str | None], list[tuple]] = {}
         listed: set[str] = set()
         for m in moves:
@@ -152,8 +283,9 @@ class Chains:
         arriving: list[tuple[int, tuple]] = []
         for (src, first), group in trains.items():
             chain = self.order.get(src, [])
-            end = self._end(src, first)
+            end = self.end_of(src, first)
             leaving = {m[0] for m in group}
+
             # nearest the exit first
             def dist(i: str) -> int:
                 k = chain.index(i)
@@ -162,16 +294,12 @@ class Chains:
             for rank, m in enumerate(order):
                 ion = m[0]
                 k = chain.index(ion)
+                at[ion] = [k + 1, None]
                 edge = rank if end == 0 else len(chain) - 1 - rank
                 if k != edge:
                     blockers = chain[min(k, edge):max(k, edge) + 1]
                     if any(b not in leaving for b in blockers):
-                        if gate_swaps:
-                            partner = chain[edge]
-                            chain[k], chain[edge] = chain[edge], chain[k]
-                            swaps.append((ion, partner))
-                        else:
-                            inside.append(ion)
+                        inside.append(ion)
             for rank, m in enumerate(order):
                 arriving.append((rank, m))
             # an ion the order does not hold here (a placement it missed) still arrives, after the train
@@ -192,12 +320,47 @@ class Chains:
                 if not self.order[stale]:
                     del self.order[stale]
             chain = self.order.setdefault(dst, [])
-            if self._end(dst, last) == 0:
+            if self.end_of(dst, last) == 0:
                 chain.insert(0, ion)
             else:
                 chain.append(ion)
             self.at[ion] = dst
-        return {"swaps": swaps, "from_inside": inside}
+        for ion, rec in at.items():
+            rec[1] = self.position(ion)
+        return {"from_inside": inside, "at": {i: (a, b) for i, (a, b) in at.items()}}
+
+    def step(self, ins, routes: Sequence[tuple[str | None, str | None]] | None = None) -> ChainStep:
+        """Apply instruction `ins` to the order and say what it did (`ChainStep`).  `routes`, for
+        a transport step, is each participant's (first rail, last rail) as the replay resolved
+        them; without it they are read off the participant (`route_rails`)."""
+        if ins.type == "init":
+            self.start(ins.placement)
+            return ChainStep()
+        if ins.type == "swap":
+            return ChainStep(problems=tuple(self.swap(ins.pairs, ins.at)))
+        if ins.type == "simd":
+            parts = ins.participants
+            if routes is None:
+                routes = [self.route_rails(p.src, p.dst, p.via) for p in parts]
+            out = self.move([(p.ion, p.src, p.dst, r[0], r[1]) for p, r in zip(parts, routes)])
+            problems = [f"{p.ion} {p.src}->{p.dst} states positions {list(p.at)}, the chains give "
+                        f"{list(out['at'][p.ion])}"
+                        for p in parts if p.at is not None and p.ion in out["at"]
+                        and tuple(p.at) != tuple(out["at"][p.ion])]
+            return ChainStep(from_inside=tuple(out["from_inside"]), moved=out["at"], problems=tuple(problems))
+        ops = laser_operands(ins)
+        if not ops:
+            return ChainStep()
+        pats = tuple(self.pattern(o) for o in ops)
+        problems: list[str] = []
+        if ins.at:
+            want = tuple(int(x) for x in ins.at)
+            for o, pat in zip(ops, pats):
+                if pat is None:
+                    problems.append(f"{','.join(o)}: not in one chain, so at no position {list(want)}")
+                elif pat[1] != want:
+                    problems.append(f"{','.join(o)} stand at {pattern_text(pat)}, not at {list(want)}")
+        return ChainStep(patterns=pats, problems=tuple(problems))
 
     def route_rails(self, src: str, dst: str, via: Sequence[str]) -> tuple[str | None, str | None]:
         """The rail a participant leaves `src` on and the one it reaches `dst` by."""

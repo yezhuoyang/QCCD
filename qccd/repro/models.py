@@ -60,7 +60,7 @@ QCCDSIM = Profile(
     circuit_order="strict",
 )
 
-#: The same rules with a physical gate swap: the end ion's state moves to where the
+#: The same rules with the paper's gate swap carried out: the end ion's state moves to where the
 #: departing ion stood.  QCCDSim leaves it at the end instead (`ejf_schedule._add_shuttle_ops`
 #: removes the moving ion in place), which can spare later splits a swap they would need.
 QCCDSIM_PHYSICAL = Profile(

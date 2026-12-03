@@ -239,7 +239,13 @@ def test_a_translation_of_the_bicycle_code_is_one_offset_or_two():
 def test_a_surface_code_round_is_four_gate_layers_whatever_its_distance(path, d):
     """Laid row by row with a spare trap a row, every check meets its corners at the bulk's
     four offsets, the boundary checks included: with the loops in step a round plays four
-    batches of two-qubit gates, so it needs four coolings."""
+    layers of two-qubit gates, so it needs four coolings.
+
+    Each layer is two MS steps since a laser step reaches one chain position (R34, a core rule
+    since 2026-12-03): the one-qubit pulses that dress one loop's gates reach the visiting
+    ancillas, the other loop's the data at the dock's other position, so they play in different
+    steps and the two loops' gates are ready one step apart.  Every MS step still reaches one
+    pattern: the ancilla beside its data qubit, in a dock of two."""
     qasm = path.read_text(encoding="utf-8")
     positions, data_at = lattice_rows(d, d)
     assert positions == d * (d + 1) + (d * (d + 1)) % 2
@@ -248,7 +254,8 @@ def test_a_surface_code_round_is_four_gate_layers_whatever_its_distance(path, d)
                                align="vote", wait=float("inf"))
     ms = [i for i in prog.instructions if i.type == "gate" and (i.meta or {}).get("kind") == "ms"]
     rounds = d                                   # the Z memory: d rounds
-    assert len(ms) == 4 * rounds, (len(ms), rounds)
+    assert len(ms) == 2 * 4 * rounds, (len(ms), rounds)
+    assert {tuple(i.at) for i in ms} == {(1, 2)}
 
 
 def test_a_boundary_check_has_a_window_and_a_bulk_check_has_none():

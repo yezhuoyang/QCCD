@@ -1,45 +1,45 @@
 [
  {
-  "key": "01_stationary_chain",
-  "family": "line",
-  "title": "Surface code, distance 3 (17 qubits) on stationary_chain \u2014 two traps, one rail",
-  "arch": "arch/stationary_chain.arch.json",
-  "claim": "two traps joined by one rail: the breakeven baseline",
+  "key": "01_cylinder6x4",
+  "family": "torus",
+  "title": "Surface code, distance 3 (17 qubits) on cylinder 6x4 \u2014 four concentric rings with spokes",
+  "arch": "SmallCode/surface17/cylinder6x4.arch.json",
+  "claim": "the torus drawn as a chip: 42 traps, no crossings",
   "kicker": "SURFACE-17 CODESIGN",
-  "short": "stationary_chain",
+  "short": "cylinder6x4",
   "answer": true,
-  "prefix": "SmallCode/surface17/stationary_chain_surface17",
+  "prefix": "SmallCode/surface17/cylinder6x4_surface17",
   "qasm": "Compiler/examples/surface17_esm.qasm",
   "numbers": {
-   "T_jones": 11.665,
-   "p_eff_vs_threshold": 0.299,
-   "T_transport": 8.689,
-   "ions_per_instruction": 1.0,
-   "transport_instructions": 32,
-   "us_per_ion": 165.0,
-   "dacs": 48,
-   "area_mm2": 0.114,
-   "pads_per_trap": 4.5,
-   "buildable": true,
-   "drc_clean": true,
+   "T_jones": 14.654,
+   "p_eff_vs_threshold": 0.256,
+   "T_transport": 12.126,
+   "ions_per_instruction": 1.11,
+   "transport_instructions": 46,
+   "us_per_ion": 199.88,
+   "dacs": 1680,
+   "area_mm2": 0.787,
+   "pads_per_trap": 0.86,
+   "buildable": false,
+   "drc_clean": false,
    "drc": {
     "min_width": 0,
     "min_gap": 0,
     "rf_dc_clearance": 0,
     "overlap": 0,
-    "dc_pairs_per_site": 0
+    "dc_pairs_per_site": 42
    },
    "r10": true,
    "T_source": "replay"
   },
   "r10": true,
   "reproduce": {
-   "href": "reproduce/01_stationary_chain.zip",
-   "name": "surface17-01_stationary_chain-reproduce.zip"
+   "href": "reproduce/01_cylinder6x4.zip",
+   "name": "surface17-01_cylinder6x4-reproduce.zip"
   },
   "status": "ok",
-  "page": "01_stationary_chain.html",
-  "instructions": 149,
+  "page": "01_cylinder6x4.html",
+  "instructions": 151,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -49,22 +49,32 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 41% of its round.",
+    "note": "the lattice cools too; 20% of its round.",
     "kind": "note"
    },
    {
-    "frame": 2,
-    "step": 3,
-    "id": 2,
-    "label": "the busiest shuttle (1 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 45% of this round that is transport is made of instructions like this one.",
+    "frame": 4,
+    "step": 5,
+    "id": 4,
+    "label": "a typical shuttle",
+    "note": "a handful of ions, each on its own route: the 69% of this round that is transport is made of instructions like this one.",
+    "kind": "note"
+   },
+   {
+    "frame": 23,
+    "step": 24,
+    "id": 15,
+    "label": "the busiest shuttle (2 ions)",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.1. Every hop is the `shuttle` class, whatever its direction.",
     "kind": "note"
    }
   ],
-  "bytes": 1872795,
-  "over_budget": [],
-  "sites": 2,
-  "junctions": 0,
+  "bytes": 1975849,
+  "over_budget": [
+   "dacs 1680 > max_dacs 128"
+  ],
+  "sites": 42,
+  "junctions": 24,
   "loops": 0
  },
  {
@@ -79,12 +89,12 @@
   "prefix": "SmallCode/surface17/grid5x5_surface17",
   "qasm": "Compiler/examples/surface17_esm.qasm",
   "numbers": {
-   "T_jones": 14.17,
+   "T_jones": 14.671,
    "p_eff_vs_threshold": 0.256,
-   "T_transport": 11.735,
+   "T_transport": 12.236,
    "ions_per_instruction": 1.2,
    "transport_instructions": 45,
-   "us_per_ion": 184.54,
+   "us_per_ion": 186.87,
    "dacs": 1600,
    "area_mm2": 1.894,
    "pads_per_trap": 0.0,
@@ -107,7 +117,7 @@
   },
   "status": "ok",
   "page": "02_grid5x5.html",
-  "instructions": 114,
+  "instructions": 150,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -117,7 +127,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 21% of its round.",
+    "note": "the lattice cools too; 20% of its round.",
     "kind": "note"
    },
    {
@@ -125,11 +135,11 @@
     "step": 5,
     "id": 4,
     "label": "the busiest shuttle (3 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.2. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 70% of this round that is transport is made of instructions like this one.",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.2. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 68% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    }
   ],
-  "bytes": 1934345,
+  "bytes": 1972353,
   "over_budget": [
    "dacs 1600 > max_dacs 128"
   ],
@@ -149,12 +159,12 @@
   "prefix": "SmallCode/surface17/grid9x9_surface17",
   "qasm": "Compiler/examples/surface17_esm.qasm",
   "numbers": {
-   "T_jones": 14.23,
+   "T_jones": 14.731,
    "p_eff_vs_threshold": 0.256,
-   "T_transport": 11.795,
+   "T_transport": 12.296,
    "ions_per_instruction": 1.2,
    "transport_instructions": 45,
-   "us_per_ion": 185.65,
+   "us_per_ion": 187.98,
    "dacs": 5760,
    "area_mm2": 6.286,
    "pads_per_trap": 0.0,
@@ -177,7 +187,7 @@
   },
   "status": "ok",
   "page": "03_grid9x9.html",
-  "instructions": 114,
+  "instructions": 150,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -187,7 +197,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 21% of its round.",
+    "note": "the lattice cools too; 20% of its round.",
     "kind": "note"
    },
    {
@@ -195,11 +205,11 @@
     "step": 5,
     "id": 4,
     "label": "the busiest shuttle (3 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.2. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 70% of this round that is transport is made of instructions like this one.",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.2. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 68% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    }
   ],
-  "bytes": 1998717,
+  "bytes": 2036724,
   "over_budget": [
    "dacs 5760 > max_dacs 128"
   ],
@@ -219,12 +229,12 @@
   "prefix": "SmallCode/surface17/deck_unit_cell_surface17",
   "qasm": "Compiler/examples/surface17_esm.qasm",
   "numbers": {
-   "T_jones": 14.23,
+   "T_jones": 14.731,
    "p_eff_vs_threshold": 0.256,
-   "T_transport": 11.795,
+   "T_transport": 12.296,
    "ions_per_instruction": 1.2,
    "transport_instructions": 45,
-   "us_per_ion": 185.65,
+   "us_per_ion": 187.98,
    "dacs": 44,
    "area_mm2": 6.286,
    "pads_per_trap": 0.0,
@@ -247,7 +257,7 @@
   },
   "status": "ok",
   "page": "04_deck_unit_cell.html",
-  "instructions": 114,
+  "instructions": 150,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -257,7 +267,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 21% of its round.",
+    "note": "the lattice cools too; 20% of its round.",
     "kind": "note"
    },
    {
@@ -265,96 +275,18 @@
     "step": 5,
     "id": 4,
     "label": "the busiest shuttle (3 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.2. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 70% of this round that is transport is made of instructions like this one.",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.2. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 68% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    }
   ],
-  "bytes": 2004240,
+  "bytes": 2042247,
   "over_budget": [],
   "sites": 144,
   "junctions": 77,
   "loops": 0
  },
  {
-  "key": "05_cylinder6x4",
-  "family": "torus",
-  "title": "Surface code, distance 3 (17 qubits) on cylinder 6x4 \u2014 four concentric rings with spokes",
-  "arch": "SmallCode/surface17/cylinder6x4.arch.json",
-  "claim": "the torus drawn as a chip: 42 traps, no crossings",
-  "kicker": "SURFACE-17 CODESIGN",
-  "short": "cylinder6x4",
-  "answer": false,
-  "prefix": "SmallCode/surface17/cylinder6x4_surface17",
-  "qasm": "Compiler/examples/surface17_esm.qasm",
-  "numbers": {
-   "T_jones": 14.255,
-   "p_eff_vs_threshold": 0.256,
-   "T_transport": 11.727,
-   "ions_per_instruction": 1.11,
-   "transport_instructions": 46,
-   "us_per_ion": 197.06,
-   "dacs": 1680,
-   "area_mm2": 0.787,
-   "pads_per_trap": 0.86,
-   "buildable": false,
-   "drc_clean": false,
-   "drc": {
-    "min_width": 0,
-    "min_gap": 0,
-    "rf_dc_clearance": 0,
-    "overlap": 0,
-    "dc_pairs_per_site": 42
-   },
-   "r10": true,
-   "T_source": "replay"
-  },
-  "r10": true,
-  "reproduce": {
-   "href": "reproduce/05_cylinder6x4.zip",
-   "name": "surface17-05_cylinder6x4-reproduce.zip"
-  },
-  "status": "ok",
-  "page": "05_cylinder6x4.html",
-  "instructions": 115,
-  "rules_failed": [],
-  "rules_passed": 25,
-  "disqualified": false,
-  "marks": [
-   {
-    "frame": 1,
-    "step": 2,
-    "id": 1,
-    "label": "cool",
-    "note": "the lattice cools too; 21% of its round.",
-    "kind": "note"
-   },
-   {
-    "frame": 4,
-    "step": 5,
-    "id": 4,
-    "label": "a typical shuttle",
-    "note": "a handful of ions, each on its own route: the 71% of this round that is transport is made of instructions like this one.",
-    "kind": "note"
-   },
-   {
-    "frame": 16,
-    "step": 17,
-    "id": 15,
-    "label": "the busiest shuttle (2 ions)",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.1. Every hop is the `shuttle` class, whatever its direction.",
-    "kind": "note"
-   }
-  ],
-  "bytes": 1937654,
-  "over_budget": [
-   "dacs 1680 > max_dacs 128"
-  ],
-  "sites": 42,
-  "junctions": 24,
-  "loops": 0
- },
- {
-  "key": "06_torus4x4",
+  "key": "05_torus4x4",
   "family": "torus",
   "title": "Surface code, distance 3 (17 qubits) on torus 4x4 \u2014 a periodic lattice",
   "arch": "SmallCode/surface17/torus4x4.arch.json",
@@ -365,12 +297,12 @@
   "prefix": "SmallCode/surface17/torus4x4_surface17",
   "qasm": "Compiler/examples/surface17_esm.qasm",
   "numbers": {
-   "T_jones": 15.245,
+   "T_jones": 15.698,
    "p_eff_vs_threshold": 0.256,
-   "T_transport": 12.431,
+   "T_transport": 12.884,
    "ions_per_instruction": 1.27,
    "transport_instructions": 48,
-   "us_per_ion": 180.98,
+   "us_per_ion": 184.23,
    "dacs": 1280,
    "area_mm2": 1.453,
    "pads_per_trap": 7.5,
@@ -388,12 +320,12 @@
   },
   "r10": true,
   "reproduce": {
-   "href": "reproduce/06_torus4x4.zip",
-   "name": "surface17-06_torus4x4-reproduce.zip"
+   "href": "reproduce/05_torus4x4.zip",
+   "name": "surface17-05_torus4x4-reproduce.zip"
   },
   "status": "ok",
-  "page": "06_torus4x4.html",
-  "instructions": 117,
+  "page": "05_torus4x4.html",
+  "instructions": 156,
   "rules_failed": [
    "R20",
    "R21"
@@ -414,7 +346,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 20% of its round.",
+    "note": "the lattice cools too; 19% of its round.",
     "kind": "note"
    },
    {
@@ -422,24 +354,92 @@
     "step": 5,
     "id": 4,
     "label": "a typical shuttle",
-    "note": "a handful of ions, each on its own route: the 72% of this round that is transport is made of instructions like this one.",
+    "note": "a handful of ions, each on its own route: the 70% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    },
    {
-    "frame": 17,
-    "step": 18,
+    "frame": 24,
+    "step": 25,
     "id": 16,
     "label": "the busiest shuttle (3 ions)",
     "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.3. Every hop is the `shuttle` class, whatever its direction.",
     "kind": "note"
    }
   ],
-  "bytes": 1922455,
+  "bytes": 1961311,
   "over_budget": [
    "dacs 1280 > max_dacs 128"
   ],
   "sites": 32,
   "junctions": 16,
+  "loops": 0
+ },
+ {
+  "key": "06_stationary_chain",
+  "family": "line",
+  "title": "Surface code, distance 3 (17 qubits) on stationary_chain \u2014 two traps, one rail",
+  "arch": "arch/stationary_chain.arch.json",
+  "claim": "two traps joined by one rail: the breakeven baseline",
+  "kicker": "SURFACE-17 CODESIGN",
+  "short": "stationary_chain",
+  "answer": false,
+  "prefix": "SmallCode/surface17/stationary_chain_surface17",
+  "qasm": "Compiler/examples/surface17_esm.qasm",
+  "numbers": {
+   "T_jones": 17.098,
+   "p_eff_vs_threshold": 0.3,
+   "T_transport": 14.122,
+   "ions_per_instruction": 1.0,
+   "transport_instructions": 32,
+   "us_per_ion": 241.5,
+   "dacs": 48,
+   "area_mm2": 0.114,
+   "pads_per_trap": 4.5,
+   "buildable": true,
+   "drc_clean": true,
+   "drc": {
+    "min_width": 0,
+    "min_gap": 0,
+    "rf_dc_clearance": 0,
+    "overlap": 0,
+    "dc_pairs_per_site": 0
+   },
+   "r10": true,
+   "T_source": "replay"
+  },
+  "r10": true,
+  "reproduce": {
+   "href": "reproduce/06_stationary_chain.zip",
+   "name": "surface17-06_stationary_chain-reproduce.zip"
+  },
+  "status": "ok",
+  "page": "06_stationary_chain.html",
+  "instructions": 336,
+  "rules_failed": [],
+  "rules_passed": 25,
+  "disqualified": false,
+  "marks": [
+   {
+    "frame": 1,
+    "step": 2,
+    "id": 1,
+    "label": "cool",
+    "note": "the lattice cools too; 42% of its round.",
+    "kind": "note"
+   },
+   {
+    "frame": 7,
+    "step": 8,
+    "id": 2,
+    "label": "the busiest shuttle (1 ions) / a typical shuttle",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 31% of this round that is transport is made of instructions like this one.",
+    "kind": "note"
+   }
+  ],
+  "bytes": 1942502,
+  "over_budget": [],
+  "sites": 2,
+  "junctions": 0,
   "loops": 0
  },
  {
@@ -454,12 +454,12 @@
   "prefix": "SmallCode/surface17/tanner_surface17",
   "qasm": "Compiler/examples/surface17_esm.qasm",
   "numbers": {
-   "T_jones": 16.73,
+   "T_jones": 17.295,
    "p_eff_vs_threshold": 0.256,
-   "T_transport": 13.679,
+   "T_transport": 14.244,
    "ions_per_instruction": 1.0,
    "transport_instructions": 57,
-   "us_per_ion": 219.74,
+   "us_per_ion": 224.47,
    "dacs": 1640,
    "area_mm2": 26.933,
    "pads_per_trap": 2.56,
@@ -482,7 +482,7 @@
   },
   "status": "ok",
   "page": "07_tanner.html",
-  "instructions": 126,
+  "instructions": 177,
   "rules_failed": [
    "R20",
    "R21"
@@ -503,7 +503,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 18% of its round.",
+    "note": "the lattice cools too; 17% of its round.",
     "kind": "note"
    },
    {
@@ -511,11 +511,11 @@
     "step": 5,
     "id": 4,
     "label": "the busiest shuttle (1 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 75% of this round that is transport is made of instructions like this one.",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 72% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    }
   ],
-  "bytes": 1980264,
+  "bytes": 2021664,
   "over_budget": [
    "dacs 1640 > max_dacs 128"
   ],
@@ -524,80 +524,74 @@
   "loops": 0
  },
  {
-  "key": "08_cyclone_base_j",
-  "family": "loop, no spurs",
-  "title": "Surface code, distance 3 (17 qubits) on cyclone_base_j \u2014 Cyclone's base loop with junction corners: ring(38, 2, 0), 72 slots, no docks",
-  "arch": "SmallCode/surface17/cyclone_base_j.arch.json",
-  "claim": "Cyclone's base, rotation on a loop without spurs; its only junctions are the four corners, which the rotation passes",
+  "key": "08_random16",
+  "family": "random graph",
+  "title": "Surface code, distance 3 (17 qubits) on random 4-regular graph, 16 junctions",
+  "arch": "SmallCode/surface17/random16.arch.json",
+  "claim": "32 traps on a random expander: short paths, no drawing",
   "kicker": "SURFACE-17 CODESIGN",
-  "short": "cyclone_base_j",
+  "short": "random16",
   "answer": false,
-  "prefix": "SmallCode/surface17/cyclone_base_j_surface17",
+  "prefix": "SmallCode/surface17/random16_surface17",
   "qasm": "Compiler/examples/surface17_esm.qasm",
   "numbers": {
-   "T_jones": 17.28,
-   "p_eff_vs_threshold": 0.256,
-   "T_transport": 10.475,
-   "ions_per_instruction": 1.26,
-   "transport_instructions": 117,
-   "us_per_ion": 88.95,
-   "dacs": 38,
-   "area_mm2": 6.039,
-   "pads_per_trap": 8.75,
-   "buildable": false,
-   "drc_clean": false,
-   "drc": {
-    "min_width": 0,
-    "min_gap": 0,
-    "rf_dc_clearance": 0,
-    "overlap": 0,
-    "dc_pairs_per_site": 4
-   },
+   "T_jones": 18.189,
+   "p_eff_vs_threshold": 0.257,
+   "T_transport": 14.738,
+   "ions_per_instruction": 1.0,
+   "transport_instructions": 57,
+   "us_per_ion": 238.75,
+   "build_error": "TypeError",
    "r10": true,
    "T_source": "replay"
   },
   "r10": true,
   "reproduce": {
-   "href": "reproduce/08_cyclone_base_j.zip",
-   "name": "surface17-08_cyclone_base_j-reproduce.zip"
+   "href": "reproduce/08_random16.zip",
+   "name": "surface17-08_random16-reproduce.zip"
   },
   "status": "ok",
-  "page": "08_cyclone_base_j.html",
-  "instructions": 186,
-  "rules_failed": [],
-  "rules_passed": 25,
-  "disqualified": false,
+  "page": "08_random16.html",
+  "instructions": 173,
+  "rules_failed": [
+   "R20",
+   "R21"
+  ],
+  "rules_passed": 23,
+  "disqualified": true,
   "marks": [
+   {
+    "frame": 0,
+    "step": 1,
+    "id": 0,
+    "label": "R20 fails on this device / R21 fails on this device",
+    "note": "rails T0.a and T2.a meet at J0 at 56.9 degrees, less than the 60 degrees the machine requires (budget.min_rail_angle_deg)  ALSO: rails T0.a (J0-T0) and T17.b (T17-J10) cross without a junction; rails may only cross at a node they share",
+    "kind": "fail"
+   },
    {
     "frame": 1,
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 17% of its round.",
+    "note": "the lattice cools too; 16% of its round.",
     "kind": "note"
    },
    {
     "frame": 4,
     "step": 5,
     "id": 4,
-    "label": "a typical shuttle",
-    "note": "a handful of ions, each on its own route: the 76% of this round that is transport is made of instructions like this one.",
-    "kind": "note"
-   },
-   {
-    "frame": 7,
-    "step": 8,
-    "id": 7,
-    "label": "the busiest shuttle (3 ions)",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.3. Every hop is the `shuttle` class, whatever its direction.",
+    "label": "the busiest shuttle (1 ions) / a typical shuttle",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 73% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    }
   ],
-  "bytes": 1935641,
-  "over_budget": [],
-  "sites": 72,
-  "junctions": 0,
-  "loops": 1
+  "bytes": 2004331,
+  "over_budget": [
+   "dacs 1280 > max_dacs 128"
+  ],
+  "sites": 32,
+  "junctions": 16,
+  "loops": 0
  },
  {
   "key": "09_ladder_2x72",
@@ -611,12 +605,12 @@
   "prefix": "SmallCode/surface17/ladder_2x72_surface17",
   "qasm": "Compiler/examples/surface17_esm.qasm",
   "numbers": {
-   "T_jones": 17.43,
-   "p_eff_vs_threshold": 0.256,
-   "T_transport": 14.219,
+   "T_jones": 18.255,
+   "p_eff_vs_threshold": 0.257,
+   "T_transport": 15.044,
    "ions_per_instruction": 1.27,
    "transport_instructions": 77,
-   "us_per_ion": 134.95,
+   "us_per_ion": 139.54,
    "dacs": 56,
    "area_mm2": 22.846,
    "pads_per_trap": 6.0,
@@ -639,7 +633,7 @@
   },
   "status": "ok",
   "page": "09_ladder_2x72.html",
-  "instructions": 146,
+  "instructions": 200,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -649,7 +643,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 17% of its round.",
+    "note": "the lattice cools too; 16% of its round.",
     "kind": "note"
    },
    {
@@ -657,93 +651,99 @@
     "step": 5,
     "id": 4,
     "label": "a typical shuttle",
-    "note": "a handful of ions, each on its own route: the 76% of this round that is transport is made of instructions like this one.",
+    "note": "a handful of ions, each on its own route: the 72% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    },
    {
-    "frame": 67,
-    "step": 68,
+    "frame": 92,
+    "step": 93,
     "id": 63,
     "label": "the busiest shuttle (3 ions)",
     "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.3. Every hop is the `shuttle` class, whatever its direction.",
     "kind": "note"
    }
   ],
-  "bytes": 2062139,
+  "bytes": 2103778,
   "over_budget": [],
   "sites": 288,
   "junctions": 46,
   "loops": 0
  },
  {
-  "key": "10_random16",
-  "family": "random graph",
-  "title": "Surface code, distance 3 (17 qubits) on random 4-regular graph, 16 junctions",
-  "arch": "SmallCode/surface17/random16.arch.json",
-  "claim": "32 traps on a random expander: short paths, no drawing",
+  "key": "10_cyclone_base_j",
+  "family": "loop, no spurs",
+  "title": "Surface code, distance 3 (17 qubits) on cyclone_base_j \u2014 Cyclone's base loop with junction corners: ring(38, 2, 0), 72 slots, no docks",
+  "arch": "SmallCode/surface17/cyclone_base_j.arch.json",
+  "claim": "Cyclone's base, rotation on a loop without spurs; its only junctions are the four corners, which the rotation passes",
   "kicker": "SURFACE-17 CODESIGN",
-  "short": "random16",
+  "short": "cyclone_base_j",
   "answer": false,
-  "prefix": "SmallCode/surface17/random16_surface17",
+  "prefix": "SmallCode/surface17/cyclone_base_j_surface17",
   "qasm": "Compiler/examples/surface17_esm.qasm",
   "numbers": {
-   "T_jones": 17.49,
-   "p_eff_vs_threshold": 0.256,
-   "T_transport": 14.039,
-   "ions_per_instruction": 1.0,
-   "transport_instructions": 57,
-   "us_per_ion": 233.07,
-   "build_error": "TypeError",
+   "T_jones": 20.923,
+   "p_eff_vs_threshold": 0.257,
+   "T_transport": 14.118,
+   "ions_per_instruction": 1.26,
+   "transport_instructions": 117,
+   "us_per_ion": 97.64,
+   "dacs": 38,
+   "area_mm2": 6.039,
+   "pads_per_trap": 8.75,
+   "buildable": false,
+   "drc_clean": false,
+   "drc": {
+    "min_width": 0,
+    "min_gap": 0,
+    "rf_dc_clearance": 0,
+    "overlap": 0,
+    "dc_pairs_per_site": 4
+   },
    "r10": true,
    "T_source": "replay"
   },
   "r10": true,
   "reproduce": {
-   "href": "reproduce/10_random16.zip",
-   "name": "surface17-10_random16-reproduce.zip"
+   "href": "reproduce/10_cyclone_base_j.zip",
+   "name": "surface17-10_cyclone_base_j-reproduce.zip"
   },
   "status": "ok",
-  "page": "10_random16.html",
-  "instructions": 126,
-  "rules_failed": [
-   "R20",
-   "R21"
-  ],
-  "rules_passed": 23,
-  "disqualified": true,
+  "page": "10_cyclone_base_j.html",
+  "instructions": 306,
+  "rules_failed": [],
+  "rules_passed": 25,
+  "disqualified": false,
   "marks": [
-   {
-    "frame": 0,
-    "step": 1,
-    "id": 0,
-    "label": "R20 fails on this device / R21 fails on this device",
-    "note": "rails T0.a and T2.a meet at J0 at 56.9 degrees, less than the 60 degrees the machine requires (budget.min_rail_angle_deg)  ALSO: rails T0.a (J0-T0) and T17.b (T17-J10) cross without a junction; rails may only cross at a node they share",
-    "kind": "fail"
-   },
    {
     "frame": 1,
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 17% of its round.",
+    "note": "the lattice cools too; 23% of its round.",
     "kind": "note"
    },
    {
     "frame": 4,
     "step": 5,
     "id": 4,
-    "label": "the busiest shuttle (1 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 76% of this round that is transport is made of instructions like this one.",
+    "label": "a typical shuttle",
+    "note": "a handful of ions, each on its own route: the 62% of this round that is transport is made of instructions like this one.",
+    "kind": "note"
+   },
+   {
+    "frame": 9,
+    "step": 10,
+    "id": 7,
+    "label": "the busiest shuttle (3 ions)",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.3. Every hop is the `shuttle` class, whatever its direction.",
     "kind": "note"
    }
   ],
-  "bytes": 1964155,
-  "over_budget": [
-   "dacs 1280 > max_dacs 128"
-  ],
-  "sites": 32,
-  "junctions": 16,
-  "loops": 0
+  "bytes": 1991100,
+  "over_budget": [],
+  "sites": 72,
+  "junctions": 0,
+  "loops": 1
  },
  {
   "key": "11_cyclone_dual_loop_j",
@@ -757,12 +757,12 @@
   "prefix": "SmallCode/surface17/cyclone_dual_loop_j_surface17",
   "qasm": "Compiler/examples/surface17_esm.qasm",
   "numbers": {
-   "T_jones": 23.015,
+   "T_jones": 25.17,
    "p_eff_vs_threshold": 0.257,
-   "T_transport": 14.519,
+   "T_transport": 16.674,
    "ions_per_instruction": 1.21,
    "transport_instructions": 286,
-   "us_per_ion": 54.36,
+   "us_per_ion": 59.57,
    "dacs": 44,
    "area_mm2": 12.275,
    "pads_per_trap": 9.08,
@@ -785,7 +785,7 @@
   },
   "status": "ok",
   "page": "11_cyclone_dual_loop_j.html",
-  "instructions": 355,
+  "instructions": 480,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -795,7 +795,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 13% of its round.",
+    "note": "the lattice cools too; 12% of its round.",
     "kind": "note"
    },
    {
@@ -803,94 +803,18 @@
     "step": 5,
     "id": 4,
     "label": "the busiest shuttle (3 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.2. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 82% of this round that is transport is made of instructions like this one.",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.2. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 75% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    }
   ],
-  "bytes": 2020442,
+  "bytes": 2076834,
   "over_budget": [],
   "sites": 144,
   "junctions": 0,
   "loops": 2
  },
  {
-  "key": "12_h2_racetrack",
-  "family": "junction-free loop",
-  "title": "Surface code, distance 3 (17 qubits) on h2_racetrack \u2014 Quantinuum's H2 loop",
-  "arch": "arch/h2_racetrack.arch.json",
-  "claim": "one continuous racetrack, no junctions",
-  "kicker": "SURFACE-17 CODESIGN",
-  "short": "h2_racetrack",
-  "answer": false,
-  "prefix": "SmallCode/surface17/h2_racetrack_surface17",
-  "qasm": "Compiler/examples/surface17_esm.qasm",
-  "numbers": {
-   "T_jones": 26.325,
-   "p_eff_vs_threshold": 0.258,
-   "T_transport": 15.145,
-   "ions_per_instruction": 1.12,
-   "transport_instructions": 260,
-   "us_per_ion": 76.21,
-   "dacs": 72,
-   "area_mm2": 3.183,
-   "pads_per_trap": 7.65,
-   "buildable": false,
-   "drc_clean": false,
-   "drc": {
-    "min_width": 0,
-    "min_gap": 0,
-    "rf_dc_clearance": 0,
-    "overlap": 0,
-    "dc_pairs_per_site": 8
-   },
-   "r10": true,
-   "T_source": "replay"
-  },
-  "r10": true,
-  "reproduce": {
-   "href": "reproduce/12_h2_racetrack.zip",
-   "name": "surface17-12_h2_racetrack-reproduce.zip"
-  },
-  "status": "ok",
-  "page": "12_h2_racetrack.html",
-  "instructions": 333,
-  "rules_failed": [],
-  "rules_passed": 25,
-  "disqualified": false,
-  "marks": [
-   {
-    "frame": 1,
-    "step": 2,
-    "id": 1,
-    "label": "cool",
-    "note": "the lattice cools too; 11% of its round.",
-    "kind": "note"
-   },
-   {
-    "frame": 4,
-    "step": 5,
-    "id": 4,
-    "label": "a typical shuttle",
-    "note": "a handful of ions, each on its own route: the 84% of this round that is transport is made of instructions like this one.",
-    "kind": "note"
-   },
-   {
-    "frame": 24,
-    "step": 25,
-    "id": 24,
-    "label": "the busiest shuttle (3 ions)",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.1. Every hop is the `shuttle` class, whatever its direction.",
-    "kind": "note"
-   }
-  ],
-  "bytes": 1936547,
-  "over_budget": [],
-  "sites": 40,
-  "junctions": 0,
-  "loops": 1
- },
- {
-  "key": "13_ring144_24v_j",
+  "key": "12_ring144_24v_j",
   "family": "ring + docks",
   "title": "Surface code, distance 3 (17 qubits) on ring144_24v_j \u2014 the shipped ring with junction corners: ring(74, 2, 24), 144 slots, 24 docks",
   "arch": "SmallCode/surface17/ring144_24v_j.arch.json",
@@ -901,12 +825,12 @@
   "prefix": "SmallCode/surface17/ring144_24v_j_surface17",
   "qasm": "Compiler/examples/surface17_esm.qasm",
   "numbers": {
-   "T_jones": 27.35,
+   "T_jones": 27.763,
    "p_eff_vs_threshold": 0.258,
-   "T_transport": 25.435,
+   "T_transport": 25.848,
    "ions_per_instruction": 1.25,
    "transport_instructions": 487,
-   "us_per_ion": 38.07,
+   "us_per_ion": 38.39,
    "dacs": 46,
    "area_mm2": 11.749,
    "pads_per_trap": 5.14,
@@ -924,12 +848,12 @@
   },
   "r10": true,
   "reproduce": {
-   "href": "reproduce/13_ring144_24v_j.zip",
-   "name": "surface17-13_ring144_24v_j-reproduce.zip"
+   "href": "reproduce/12_ring144_24v_j.zip",
+   "name": "surface17-12_ring144_24v_j-reproduce.zip"
   },
   "status": "ok",
-  "page": "13_ring144_24v_j.html",
-  "instructions": 556,
+  "page": "12_ring144_24v_j.html",
+  "instructions": 587,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -947,14 +871,90 @@
     "step": 5,
     "id": 4,
     "label": "the busiest shuttle (3 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.2. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 85% of this round that is transport is made of instructions like this one.",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.2. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 83% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    }
   ],
-  "bytes": 2082285,
+  "bytes": 2119368,
   "over_budget": [],
   "sites": 168,
   "junctions": 24,
+  "loops": 1
+ },
+ {
+  "key": "13_h2_racetrack",
+  "family": "junction-free loop",
+  "title": "Surface code, distance 3 (17 qubits) on h2_racetrack \u2014 Quantinuum's H2 loop",
+  "arch": "arch/h2_racetrack.arch.json",
+  "claim": "one continuous racetrack, no junctions",
+  "kicker": "SURFACE-17 CODESIGN",
+  "short": "h2_racetrack",
+  "answer": false,
+  "prefix": "SmallCode/surface17/h2_racetrack_surface17",
+  "qasm": "Compiler/examples/surface17_esm.qasm",
+  "numbers": {
+   "T_jones": 28.823,
+   "p_eff_vs_threshold": 0.258,
+   "T_transport": 17.643,
+   "ions_per_instruction": 1.12,
+   "transport_instructions": 260,
+   "us_per_ion": 83.72,
+   "dacs": 72,
+   "area_mm2": 3.183,
+   "pads_per_trap": 7.65,
+   "buildable": false,
+   "drc_clean": false,
+   "drc": {
+    "min_width": 0,
+    "min_gap": 0,
+    "rf_dc_clearance": 0,
+    "overlap": 0,
+    "dc_pairs_per_site": 8
+   },
+   "r10": true,
+   "T_source": "replay"
+  },
+  "r10": true,
+  "reproduce": {
+   "href": "reproduce/13_h2_racetrack.zip",
+   "name": "surface17-13_h2_racetrack-reproduce.zip"
+  },
+  "status": "ok",
+  "page": "13_h2_racetrack.html",
+  "instructions": 472,
+  "rules_failed": [],
+  "rules_passed": 25,
+  "disqualified": false,
+  "marks": [
+   {
+    "frame": 1,
+    "step": 2,
+    "id": 1,
+    "label": "cool",
+    "note": "the lattice cools too; 10% of its round.",
+    "kind": "note"
+   },
+   {
+    "frame": 4,
+    "step": 5,
+    "id": 4,
+    "label": "a typical shuttle",
+    "note": "a handful of ions, each on its own route: the 77% of this round that is transport is made of instructions like this one.",
+    "kind": "note"
+   },
+   {
+    "frame": 34,
+    "step": 35,
+    "id": 24,
+    "label": "the busiest shuttle (3 ions)",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.1. Every hop is the `shuttle` class, whatever its direction.",
+    "kind": "note"
+   }
+  ],
+  "bytes": 1994494,
+  "over_budget": [],
+  "sites": 40,
+  "junctions": 0,
   "loops": 1
  },
  {
@@ -969,12 +969,12 @@
   "prefix": "SmallCode/surface17/ring24_8_j_surface17",
   "qasm": "Compiler/examples/surface17_esm.qasm",
   "numbers": {
-   "T_jones": 27.545,
+   "T_jones": 28.856,
    "p_eff_vs_threshold": 0.258,
-   "T_transport": 19.699,
+   "T_transport": 21.01,
    "ions_per_instruction": 1.56,
    "transport_instructions": 128,
-   "us_per_ion": 116.7,
+   "us_per_ion": 121.83,
    "dacs": 35,
    "area_mm2": 2.232,
    "pads_per_trap": 2.25,
@@ -997,7 +997,7 @@
   },
   "status": "ok",
   "page": "14_ring24_8_j.html",
-  "instructions": 197,
+  "instructions": 288,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -1007,7 +1007,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 11% of its round.",
+    "note": "the lattice cools too; 10% of its round.",
     "kind": "note"
    },
    {
@@ -1015,19 +1015,19 @@
     "step": 3,
     "id": 2,
     "label": "a typical shuttle",
-    "note": "a handful of ions, each on its own route: the 85% of this round that is transport is made of instructions like this one.",
+    "note": "a handful of ions, each on its own route: the 81% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    },
    {
-    "frame": 30,
-    "step": 31,
+    "frame": 44,
+    "step": 45,
     "id": 29,
     "label": "the busiest shuttle (4 ions)",
     "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.6. Every hop is the `shuttle` class, whatever its direction.",
     "kind": "note"
    }
   ],
-  "bytes": 1926545,
+  "bytes": 1975853,
   "over_budget": [],
   "sites": 32,
   "junctions": 8,
@@ -1053,7 +1053,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1859314,
+  "bytes": 1888352,
   "r10": null,
   "over_budget": [
    "dacs 1728 > max_dacs 128"

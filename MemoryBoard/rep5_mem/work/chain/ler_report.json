@@ -12,7 +12,9 @@
   "detectors": 24,
   "observables": 1,
   "matchable": true,
-  "readout": "appended"
+  "readout": "appended",
+  "logical_qubits": 1,
+  "ions": 9
  },
  "noise": {
   "id": "qccd-noise@1",
@@ -43,6 +45,10 @@
     "error_vs_chain": "murali:2",
     "max_quanta": 1.0
    }
+  },
+  "evaluation": {
+   "name": "qccd-noise@1",
+   "digest": "sha256:6afc1f2dae4dda8e366d8683c77b47b26ce537fac16eeeb3041f76f8dbd82944"
   }
  },
  "check": {
@@ -56,20 +62,30 @@
   "random_observables": []
  },
  "ler": {
-  "ler": 5e-06,
-  "lo": 8.826233199317763e-07,
-  "hi": 2.8324109801225995e-05,
+  "ler": 0.0,
+  "lo": 0.0,
+  "hi": 1.920692519040967e-05,
   "shots": 200000,
-  "errors": 1,
-  "per_round": 1.0000019999845122e-06,
-  "per_round_lo": 1.765247262808245e-07,
-  "per_round_hi": 5.664886141731884e-06,
+  "errors": 0,
+  "per_round": 0.0,
+  "per_round_lo": 0.0,
+  "per_round_hi": 3.841414550898037e-06,
   "rounds": 5,
   "decoder": "pymatching",
-  "seconds": 0.028,
+  "seconds": 0.045,
   "seed": 20260928,
   "stim_version": "1.15.0",
-  "stopped": "max_shots"
+  "stopped": "max_shots",
+  "decoder_config": {
+   "decoder": "pymatching",
+   "library": "pymatching",
+   "version": "2.3.1",
+   "method": "minimum-weight perfect matching",
+   "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+   "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+  },
+  "decode_seconds": 0.03,
+  "unsolved": 0
  },
  "budget": {
   "ms_base": 0.07359999999999811,
@@ -106,7 +122,7 @@
  },
  "tools": {
   "stim": "1.15.0",
-  "pymatching": "2.4.0",
+  "pymatching": "2.3.1",
   "ldpc": "2.4.1"
  }
 }

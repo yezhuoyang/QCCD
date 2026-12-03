@@ -368,6 +368,24 @@ class Program:
                                    mode="inter", template=tpl, meta=self._meta(meta)))
         return self
 
+    @_traced
+    def swap(self, pairs: Sequence[Sequence[str]], at: Sequence[int], **meta) -> "Program":
+        """A physical swap: each pair, two ions next to each other in one chain, exchange places,
+        every pair at the same two chain positions `at` (k, k+1) -- one waveform, priced by the
+        machine's `ion_swap`.  The only way the order inside a chain changes in place
+        (`qccd.verify.chains`): a laser reaches one position a step, and an ion leaves its chain
+        only from the end facing its rail, so a programme swaps ions into place."""
+        pp = [list(p) for p in pairs]
+        if not pp or any(len(p) != 2 for p in pp):
+            raise ValueError("a swap names pairs of two ions, each two neighbours of one chain")
+        k = [int(x) for x in at]
+        if len(k) != 2 or k[1] != k[0] + 1 or k[0] < 1:
+            raise ValueError(f"a swap exchanges two neighbouring chain positions k, k+1, not {k!r}")
+        self._prog.add(Instruction(type="swap", id=self._prog.next_id(),
+                                   pairs=tuple((str(a), str(b)) for a, b in pp), at=tuple(k),
+                                   meta=self._meta(meta)))
+        return self
+
     # -- gates, SPAM, cooling ------------------------------------------------
 
     @_traced

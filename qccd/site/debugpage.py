@@ -203,9 +203,15 @@ GOAL3_CODES = {"surface3": "surface code d=3", "surface5": "surface code d=5", "
 
 
 def goal3_pages(manifest: Path | None = None) -> list[dict]:
-    """Every point page of Goal 3 (board/goal3/p/<code>/<point>.html), from the Goal 3 page manifest.
-    Those pages are written and deployed by goals/goal3/pages.py, not by the site build, so the build
-    never sees them: without this the Debug page could not open a single Goal 3 circuit."""
+    """The point pages of Goal 3's latest compile (board/goal3/p/<code>/<point>.html), from the Goal 3
+    page manifest.  Those pages are written and deployed by goals/goal3/pages.py, not by the site build,
+    so the build never sees them: without this the Debug page could not open a single Goal 3 circuit.
+
+    THE LATEST COMPILE ONLY (the user, 2026-12-03).  The manifest keeps every page ever drawn: the
+    archive's points ("ok") beside the final run's ("prepared").  The archive was compiled by older
+    compilers and judged by older rules, so its programs fail rules the site holds today (Ke Sun found
+    two Cyclone points that break Y6, and none of them knows the chain-order rules R34 and R42).  Once
+    the final run is in the manifest, the archive is not offered; a manifest without it lists what it has."""
     path = manifest or ROOT / "goals" / "goal3" / "pages.json"
     if not path.is_file():
         return []
@@ -217,21 +223,23 @@ def goal3_pages(manifest: Path | None = None) -> list[dict]:
             for fam, row in fams.items():
                 if isinstance(row, dict) and row.get("set"):
                     sets[(code, fam)] = row["set"]
+    rows = [(code, point, row) for code in sorted(doc) for point, row in sorted(doc[code].items())
+            if isinstance(row, dict) and row.get("page")]
+    # "prepared": compiled and judged, its rate left to the campaign (the final run's rows)
+    latest = {"prepared"} if any(row.get("status") == "prepared" for _, _, row in rows) else {None, "ok"}
     out = []
-    for code in sorted(doc):
-        for point, row in sorted(doc[code].items()):
-            page = row.get("page") if isinstance(row, dict) else None
-            # "prepared": compiled and judged, its rate left to the campaign (the final run's rows)
-            if not page or row.get("status") not in (None, "ok", "prepared"):
-                continue
-            fam = row.get("family") or ""
-            r = {"t": f"Goal 3 · {GOAL3_CODES.get(code, code)} · {fam} {point}".replace("  ", " "),
-                 "g": "Goal 3", "u": f"board/goal3/p/{page}", "c": code, "f": fam, "p": point}
-            if row.get("instructions"):
-                r["n"] = int(row["instructions"])
-            if sets.get((code, fam)):
-                r["s"] = sets[(code, fam)]
-            out.append(r)
+    for code, point, row in rows:
+        page = row["page"]
+        if row.get("status") not in latest:
+            continue
+        fam = row.get("family") or ""
+        r = {"t": f"Goal 3 · {GOAL3_CODES.get(code, code)} · {fam} {point}".replace("  ", " "),
+             "g": "Goal 3", "u": f"board/goal3/p/{page}", "c": code, "f": fam, "p": point}
+        if row.get("instructions"):
+            r["n"] = int(row["instructions"])
+        if sets.get((code, fam)):
+            r["s"] = sets[(code, fam)]
+        out.append(r)
     return out
 
 
@@ -563,16 +571,17 @@ LESSONS = (
      "steps": [
          {"say": "A **Cyclone** machine is one ring of traps: the data ions stay and the ancillas rotate round the "
                  "ring in lockstep (**Y2**, **Y3**). An ion can leave a chain only from its end, so an ancilla that "
-                 "stands *inside* its trap's chain first swaps with the ion at the end it leaves by: the **in-chain "
-                 "swap** (200 µs and 2 quanta in Goal 3's table).", "do": {"open": "good"},
-          "expect": {"open": "good"}},
+                 "stands *inside* its trap's chain is first brought to the end it leaves by, one neighbour at a "
+                 "time: the **in-chain swap**, a physical swap of two ions (200 µs and 2 quanta in Goal 3's table). "
+                 "The program says each one: a `swap` instruction, with the two chain positions it exchanges.",
+          "do": {"open": "good"}, "expect": {"open": "good"}},
          {"say": "An old rule of the website seems to say just this: **R14**, *a split takes the ion at the end of "
                  "its chain, or pays to reorder*. Write it and check it.",
           "rule": _a("ENDS", "A split takes the ion at the end of its chain, or pays to reorder",
                      "forall m:splits. at_chain_end(m) or swap_paid(m);"),
           "tag": "a rule to test", "do": {"write": "rule", "check": "mine"}, "expect": {"holds": ["ENDS"]}},
-         {"say": "It holds. Now break the program: drop the in-chain swaps of one rotation, so ancillas leave from "
-                 "the middle of their chains.", "do": {"open": "broken", "fault": "unpaid"},
+         {"say": "It holds. Now break the program: leave out one of its swaps, so an ancilla leaves from the middle "
+                 "of its chain.", "do": {"open": "broken", "fault": "unpaid"},
           "button": "Make the broken copy", "expect": {"open": "broken"}},
          {"say": "Check the rule on the broken copy.", "do": {"check": "mine"}, "expect": {"holds": ["ENDS"]}},
          {"say": "It **still holds**. It ranges over `splits`, and on Cyclone a rotation is never a split: the set is "
@@ -580,20 +589,20 @@ LESSONS = (
                  "it:", "rule": _a("NOSPLIT", "Cyclone has no splits", "count(splits) = 0;"), "tag": "a bad rule",
           "do": {"write": "rule", "check": "mine"}, "expect": {"holds": ["NOSPLIT"]}},
          {"say": "The word that sees the chain is `from_inside(o)`: whether a transport operation carries its ion out "
-                 "of the middle of its chain with no swap first. That is **Y7**.",
+                 "of its chain past an ion that stays.",
           "rule": _a("INSIDE", "An ancilla leaves from the end of its chain",
                      "forall o:transport. not from_inside(o);"),
           "tag": "a good rule", "do": {"write": "rule", "check": "mine"}, "expect": {"fails": ["INSIDE"]}},
-         {"say": "{n:INSIDE} ancilla moves leave from inside their chains, at step {at:INSIDE}: the rotation that "
-                 "lost its swaps. Jump there.",
+         {"say": "{n:INSIDE} ancilla moves leave from inside their chains, at step {at:INSIDE}: the rotation whose "
+                 "swap was left out. Jump there.",
           "do": {"go": "failure"}, "expect": {"at_failure": True}, "tag": "a bad program"},
-         {"say": "Until 2026-12-01 Cyclone's rule set, `cyclone-deck`, had this gap: a rule written this way is how "
-                 "it was found, and the set now carries it as Y7. Check the whole set on the broken copy: Y7 fails "
-                 "beside your rule. A rule set can have gaps; your own rules find them.",
-          "do": {"check": "all"}, "expect": {"fails": ["INSIDE", "Y7"]}},
-         {"say": "Last, the good program: your rule holds there, because every rotation the compiler wrote pays its "
-                 "swaps.", "do": {"open": "good", "check": "mine"}, "button": "Open the good program and check",
-          "expect": {"open": "good", "holds": ["INSIDE"]}},
+         {"say": "Every rule set carries your rule as **R42**, a core rule of every machine since 2026-12-03 (before "
+                 "that, only Cyclone's set had it, as Y7, and only for rotations). Check the whole set on the broken "
+                 "copy: R42 fails beside your rule. A rule set can have gaps; your own rules find them.",
+          "do": {"check": "all"}, "expect": {"fails": ["INSIDE", "R42"]}},
+         {"say": "Last, the good program: your rule holds there, because the compiler wrote every swap an ancilla "
+                 "needs before it leaves.", "do": {"open": "good", "check": "mine"},
+          "button": "Open the good program and check", "expect": {"open": "good", "holds": ["INSIDE"]}},
      ]},
     {"id": "T8", "title": "Conveyor and Helios: loops that turn as one", "family": "Conveyor", "code": "surface3",
      "point": "conveyor10_2L", "set": "conveyor-deck",
@@ -616,6 +625,13 @@ LESSONS = (
                  "steps carried ions between the loop and its docks: every rule covers its own part of the machine, "
                  "so check the whole set, never one rule alone.", "do": {"go": "failure"},
           "expect": {"at_failure": True}},
+         {"say": "One of this set's rules came from a reader of this page. **R43** (Ke Sun, 2026-12-03): a dock's "
+                 "lasers are fixed, and the ions line up with them only when the dock is full, so a gate plays only "
+                 "in a *full* dock. The compiler sizes each dock for what it holds when a gate runs, a data trap's "
+                 "data and the one ancilla visiting it, and fills a short dock with spare ions that take part in no "
+                 "gate. Open the good program and check the set: R43 holds.",
+          "do": {"open": "good", "check": "all"}, "button": "Open the good program and check",
+          "expect": {"open": "good", "holds": ["R43"]}},
          {"say": "**Helios** has a storage ring that rotates the same way under broadcast control (**HL4**). Its "
                  "Goal 3 programs are long, thousands of steps: open one from **Programs** (Goal 3, Helios) and check "
                  "`helios-deck`; the first check there takes a minute or two.",

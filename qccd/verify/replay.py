@@ -30,6 +30,7 @@ from ..arch import Architecture
 from ..cost.models import QUANTA_COMPONENTS, Charge, CostModel
 from ..ir.tsir import C2LR_TEMPLATES, TSIR, Instruction, Participant, iter_operands, iter_pairs
 from .c2lr import StepError as _C2LRError, tracker_for, why_not_c2lr as _not_c2lr
+from .chains import Chains, ChainStep
 from .rules import CycleView, ResolvedMove, RuleReport, check_cycle, conveyor_nodes, rails_to_loop
 
 __all__ = ["ReplayResult", "CycleRecord", "replay", "ReplayError", "bend_vias"]
@@ -96,6 +97,9 @@ class ReplayResult:
     #: per-ion n-bar as the program ends -- what a cool zeroed stays zeroed here,
     #: unlike `per_ion_quanta`, which is the lifetime deposit and never comes down
     final_quanta: dict[str, float] = field(default_factory=dict)
+    #: the order of every chain as the program ends, from each site's position 1
+    #: (`qccd.verify.chains`)
+    final_chains: dict[str, list[str]] = field(default_factory=dict)
     #: the steps whose physics the source did not demonstrate, in words -- on a C2LR device
     #: the two-pair checkerboard swap-or-stay steps (docs/c2lr.md); empty everywhere else
     assumed: list[str] = field(default_factory=list)
@@ -481,6 +485,10 @@ def replay(
     # swap class whose every move is one of them is one exchange, priced by its kind.  None on any
     # other device, where nothing below changes.
     wise_pairs = wise_pairs_of(arch)
+    # THE ORDER INSIDE EVERY CHAIN (`qccd.verify.chains`): part of the programme's semantics,
+    # kept here so that every rule, the noise model and the page read one order.  Each cycle's
+    # account of it rides on its view (`CycleView.chain`).
+    chain_order = Chains(arch.device)
 
     def _bump(ion: str, component: str, value: float) -> None:
         if value == 0.0:
@@ -530,6 +538,7 @@ def replay(
                 occ[node] += 1
                 current[ion] = float(instr.quanta.get(ion, 0.0))
                 lifetime.setdefault(ion, {c: 0.0 for c in QUANTA_COMPONENTS})
+            chain_order.start(instr.placement)
             if c2lr is not None:
                 c2lr.init(placed_before, pos)
             res.cycles.append(
@@ -607,6 +616,14 @@ def replay(
                             f"but is at {pos.get(p.ion)}"
                         )
                 routes = [_segments_for(arch, p) for p in sub]
+                moved = chain_order.move([(p.ion, p.src, p.dst, segs[0].id if segs else None,
+                                      segs[-1].id if segs else None) for p, segs in zip(sub, routes)])
+                claimed = [f"{p.ion} {p.src}->{p.dst} states positions {list(p.at)}, the chains give "
+                           f"{list(moved['at'][p.ion])}" for p in sub
+                           if getattr(p, "at", None) is not None and p.ion in moved["at"]
+                           and tuple(p.at) != tuple(moved["at"][p.ion])]
+                chain_step = ChainStep(from_inside=tuple(moved["from_inside"]), moved=moved["at"],
+                                       problems=tuple(claimed))
                 implied = (move_entails(declared, sub, occ, routes, conveyor, rails)
                            if c2lr_step is None else [((), ())] * len(sub))
                 for p, segs, (entails, judged) in zip(sub, routes, implied):
@@ -712,6 +729,7 @@ def replay(
                         transits=dict(transits),
                         c2lr=facts,
                         wise_swap=wise_c is not None,
+                        chain=chain_step,
                     )
                     if on_cycle is not None:
                         on_cycle(view)
@@ -733,6 +751,8 @@ def replay(
         charge = Charge()
         n_pairs = 0
         split_after: tuple | None = None
+        # what the instruction reaches in the chains, read before it runs (a swap changes them)
+        chain_step = chain_order.step(instr)
         if instr.type == "gate":
             pairs = list(iter_pairs(instr))
             n_pairs = len(pairs)
@@ -798,6 +818,21 @@ def replay(
                 res.chain_len_at_gate[n_chain] += 1
                 if nbar > res.max_gate_quanta_seen:
                     res.max_gate_quanta_seen = nbar
+        elif instr.type == "swap":
+            # A PHYSICAL SWAP: each pair, two neighbouring ions of one chain, exchange places.
+            # Nobody changes site, so the replay's positions stand; WHERE in the chain is the
+            # chain order's (`qccd.verify.chains`), which R0 holds the instruction to.  One
+            # waveform: the step lasts one swap, and each ion of every pair takes its heat.  A
+            # pair that is not two neighbours of one chain (two sites, say) is R0's to judge, as a
+            # gate on two sites is R6b's: the replay goes on.
+            for a, b in instr.pairs:
+                for i in (a, b):
+                    if i not in pos:
+                        raise ReplayError(f"instruction {instr.id}: swap names unplaced ion {i!r}")
+            try:
+                charge = model.swap(arch, len(instr.pairs))
+            except KeyError as exc:
+                raise ReplayError(f"instruction {instr.id}: {exc.args[0]}") from None
         elif instr.type in ("cool", "measure", "reset"):
             # named ions must exist, exactly as a transport participant must be where it
             # says it is -- otherwise a one-character typo surfaces as a bare KeyError
@@ -841,6 +876,8 @@ def replay(
             targets = list(instr.ions) or (
                 [i for pair in iter_pairs(instr) for i in pair]
                 if instr.type == "gate"
+                else [i for pair in instr.pairs for i in pair]
+                if instr.type == "swap"
                 else list(pos)
             )
             for component, val in charge.quanta.items():
@@ -884,6 +921,7 @@ def replay(
                 duration_us=cycle_us,
                 config=rule_config,
                 c2lr=facts,
+                chain=chain_step,
             )
             if on_cycle is not None:
                 on_cycle(view)
@@ -898,6 +936,7 @@ def replay(
         t = t1
 
     res.per_ion_quanta = lifetime
+    res.final_chains = {s: list(c) for s, c in chain_order.order.items()}
     res.final_positions = dict(pos)
     res.final_quanta = dict(current)
     return res

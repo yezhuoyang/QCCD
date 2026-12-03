@@ -11,8 +11,11 @@ step becomes a few instants and a list of operations:
     after the last    the final state
 
 A two-qubit gate is one operation per pair; a batch of single-ion pulses is one operation
-per ion; a transport step is one operation per moving ion, from where it stood to where it
-stops, with every rail it crosses as a hop.
+per ion; a swap is one operation per pair; a transport step is one operation per moving ion,
+from where it stood to where it stops, with every rail it crosses as a hop.  Where in its chain
+each ion stands is the replay's (`CycleView.chain`, `qccd.verify.chains`): what each laser
+operation reaches (`pattern`), who left a chain from inside it, and every position the
+programme states that the order does not have (R0's `found`).
 """
 
 from __future__ import annotations
@@ -114,6 +117,19 @@ def hardware_of(arch) -> Hardware:
     )
 
 
+def _stated(o: Op, ins) -> None:
+    """R0 for a laser operation: the chain positions its instruction states (`at`) are where its
+    ions stand.  An instruction that states none claims nothing."""
+    if not ins.at or not o.facts.get("laser"):
+        return
+    pat = o.facts.get("pattern")
+    if pat is None or tuple(pat[1]) != tuple(ins.at):
+        from ..verify.chains import pattern_text
+        o.facts["misplaced"] = True
+        o.facts["chain_problem"] = (f"{o.text or o.kind} states position(s) {list(ins.at)}; its ions "
+                                    f"stand at {pattern_text(pat)}")
+
+
 def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] | None = None,
                         computes_circuit: bool | None = None,
                         rule_config: Mapping[str, object] | None = None,
@@ -164,14 +180,7 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             pos.set(ion(i), 0, Site(s))
     cur_occ: dict[str, int] = dict(views[0].occ_before) if views else {}
     cur_pos: dict[str, str] = dict(views[0].pos_before) if views else {}
-    # the order inside each chain (`qccd.verify.chains`): what a laser addresses (R34) and whom a
-    # gate swap acts on.  Kept beside the replay; nothing the replay or an older rule reads
-    from ..verify.chains import Chains
-    chains = Chains(dev)
-    # the replay's views skip an `init`: its placement, in the order it lists the ions, starts
-    # the chains, read off the programme as each view's instruction is reached
-    instrs = list(prog.instructions)
-    upto = 0
+    from ..verify.chains import laser_operands
     t = 0.0
     budget_known = None
     # C2LR: C1's exception per leg (`entered`), and the instants during a swap-or-stay step
@@ -189,11 +198,7 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
 
     for k, v in enumerate(views):
         ins = v.instr
-        while upto < len(instrs) and instrs[upto].id != ins.id:
-            if instrs[upto].type == "init":
-                chains.start(instrs[upto].placement)
-            upto += 1
-        upto += 1
+        cs = v.chain
         before = len(instants) - 1
         c2 = v.c2lr
         if c2 is not None and c2.check_before:
@@ -285,19 +290,24 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
                 else:
                     routes.append((m.ion, [m]))
                     last[m.ion] = (len(routes) - 1, m.dst)
-            paid = bool((ins.meta or {}).get("gate_swaps"))
-            moved = chains.move([(i, ms[0].src, ms[-1].dst, ms[0].seg.id, ms[-1].seg.id) for i, ms in routes],
-                                gate_swaps=paid)
-            st["gate_swaps_done"] = moved["swaps"]
+            inside = set(cs.from_inside) if cs is not None else set()
+            stated = {p.ion: p.at for p in ins.participants if p.at is not None}
             for i, ms in routes:
                 path = [Site(ms[0].src)] + [Site(m.dst) for m in ms]
                 entails = ms[0].entails
-                src_occ = v.occ_before.get(ms[0].src, 0)
                 o = mk("move", [i], None, motion=motion_signature(v, i),
                        split="split" in entails, merge="merge" in entails,
-                       swap_paid=paid, at_chain_end=src_occ <= 2,
-                       from_inside=i in moved["from_inside"],
+                       # a reorder is a swap instruction of its own, never paid inside a move
+                       swap_paid=False, at_chain_end=i not in inside,
+                       from_inside=i in inside,
                        exchange=bool(c2 is not None and c2.exchange) or bool(v.wise_swap))
+                got = cs.moved.get(i) if cs is not None else None
+                if i in stated and got is not None and tuple(stated[i]) != tuple(got):
+                    o.facts["misplaced"] = True
+                    o.facts["chain_problem"] = (f"{i} states positions {list(stated[i])}, the chains "
+                                                f"give {list(got)}")
+                if got is not None:
+                    o.facts["at"] = tuple(got)
                 if ms[-1].dst in bends:
                     o.facts["malformed"] = True
                 o.path = tuple(path)
@@ -317,27 +327,40 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
                     hops.append(Hop(len(hops), o, ion(i), Site(m.src), Site(m.dst), Rail(m.seg.id),
                                     loop=loop, shift=shift,
                                     label_=hop_label(dev, on_loop, m.src, m.dst, m.seg)))
+        elif ins.type == "swap":
+            bad = list(cs.problems) if cs is not None else []
+            for a, b in ins.pairs:
+                o = mk("swap", [a, b], v.pos_before.get(a), at=tuple(ins.at))
+                o.text = f"swap {a},{b}"
+                mine = [x for x in bad if x.startswith(f"swap {a},{b}:") or x.startswith("swap at ")]
+                if mine:
+                    o.facts["misplaced"] = True
+                    o.facts["chain_problem"] = "; ".join(mine)
         elif ins.type == "gate":
             declared = tuple(ins.sites)
             # a frame change and an identity are no pulse: no laser reaches the ion
             pulse = ins.gate not in ("VZ", "I")
+            reach = dict(zip(laser_operands(ins), cs.patterns)) if cs is not None else {}
             for operands in iter_operands(ins):
                 site = v.pos_before.get(operands[0])
                 if len(operands) == 2:
                     o = mk("gate2", operands, site, gate=ins.gate, declared_sites=declared,
-                           laser=True, pattern=chains.pattern(operands))
+                           laser=True, pattern=reach.get(tuple(operands)))
                     o.text = f"{ins.gate or 'gate'} {operands[0]},{operands[1]}"
                     hk = before
                     for i in operands:
                         heat.setdefault(ion(i), {})[hk] = float(v.quanta.get(i, 0.0))
                 else:
                     o = mk("gate1", operands, site, gate=ins.gate, declared_sites=declared,
-                           laser=pulse, pattern=chains.pattern(operands))
+                           laser=pulse, pattern=reach.get(tuple(operands)))
                     o.text = f"{ins.gate or 'gate'} {operands[0]}"
+                _stated(o, ins)
         elif ins.type in ("measure", "reset"):
+            reach = dict(zip(laser_operands(ins), cs.patterns)) if cs is not None else {}
             for i in ins.ions:
-                o = mk(ins.type, [i], v.pos_before.get(i), laser=True, pattern=chains.pattern([i]))
+                o = mk(ins.type, [i], v.pos_before.get(i), laser=True, pattern=reach.get((i,)))
                 o.text = f"{ins.type} {i}"
+                _stated(o, ins)
         elif ins.type == "cool":
             cooled = ins.ions or (tuple(v.pos_before) if ins.broadcast else ())
             o = mk("cool", cooled, None)

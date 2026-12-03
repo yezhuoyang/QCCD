@@ -86,6 +86,33 @@ def ask(question: str, answer: str = "") -> str:
     return f'<div class="ask"><p class="q">{question}</p>{a}</div>'
 
 
+#: THE PHYSICAL SWAP, said once for every page (the project lead, 2026-12-03: "the swap is really
+#: important and must be emphasized").  Ions in a trap stand in an order; only a swap changes it in
+#: place, and it is a physical swap with a price of its own, never three CNOTs.
+SWAP_POINTS = (
+    "Ions in a trap stand in a line, a <b>chain</b>, and a programme keeps their order from the start: "
+    "<code>init</code> lists each chain from position 1.",
+    "<b><code>swap a,b at k,k+1;</code></b> trades two neighbouring ions of one chain, the only way a chain is "
+    "reordered in place. It is a <b>physical swap</b>, the ions themselves moving, never three CNOTs, and it costs "
+    "<b>200 µs and 2 quanta on each ion</b> (the paper's table: in-chain swap, Pino 2021).",
+    "<b>R42</b>, in every rule set: an ion leaves its chain only from the end that faces the rail it leaves by; "
+    "one further in is swapped there first, one neighbour at a time.",
+    "<b>R34</b>, in every rule set: a laser step reaches one chain position. In one step every pulse, readout and "
+    "reset reaches the ions at the same position of every trap it plays in (found on Cyclone by Ke Sun, 2026-12-03).",
+)
+
+
+def swap_box(depth: int = 1, lead: str = "") -> str:
+    """The physical swap and the two core rules about chain order, in the same words on every page."""
+    root = "../" * depth
+    lis = "".join(f"<li>{x}</li>" for x in SWAP_POINTS)
+    lead = f"<p>{lead}</p>" if lead else ""
+    return (f'<div class="swapbox" id="physical-swap"><p class="sumh">The physical swap</p>{lead}<ul>{lis}</ul>'
+            f'<p class="more"><a href="{root}language/#swap">the swap statement</a> &middot; '
+            f'<a href="{root}rules/#R42">R42</a> &middot; <a href="{root}rules/#R34">R34</a> &middot; '
+            f'<a href="{root}studio.html#learn=R8">the tutorial&rsquo;s lesson R8</a></p></div>')
+
+
 def bridge(text: str) -> str:
     """The sentence between two sections: what was just shown, and why the next follows."""
     return f'<p class="bridge">{text}</p>'
@@ -166,6 +193,8 @@ GLOSSARY: dict[str, dict] = {
              "d": "A gate-capable trap hanging off a loop by one short rail, the spur. An ion riding the loop is docked into it for a gate and undocked afterwards."},
     "hop": {"t": "Hop", "u": "compilation/#hardware", "a": ["hop"],
             "d": "One transport along a declared path: an ion carried from a trap to a neighbouring trap, through any junctions on the way without stopping. QCCDCert declares each as a path with its duration, and every hop heats the ion."},
+    "physical swap": {"t": "Swap (a physical swap)", "u": "language/#swap", "a": ["physical swap", "in-chain swap"],
+                      "d": "Two neighbouring ions of one chain trade places: the only way the order inside a chain changes in place. A statement of its own, swap a,b at k,k+1, costing 200 µs and 2 quanta on each ion in the paper's table. Never three CNOTs: the ions themselves move."},
     "shuttle": {"t": "Shuttle", "u": "physics/#transport-primitives-and-what-each-one-costs", "a": ["shuttle", "shuttling"],
                 "d": "The basic transport primitive: the well holding an ion slides along the rail to the next site. The cheapest move there is, about 5 microseconds and a tenth of a quantum of heat."},
     "split": {"t": "Split and merge", "u": "physics/#transport-primitives-and-what-each-one-costs", "a": ["split", "merge"],
@@ -259,6 +288,10 @@ GLOSSARY: dict[str, dict] = {
     "R11": {"t": "Rule R11: one direction per loop", "u": "rules/#R11", "a": ["R11"], "d": "A loop turns one way in a cycle."},
     "R12": {"t": "Rule R12: one gate per trap per cycle", "u": "rules/#R12", "a": ["R12"], "d": "A trap hosts at most one gate in a cycle."},
     "R13": {"t": "Rule R13: chain length", "u": "rules/#R13", "a": ["R13"], "d": "A gate chain stays short: two-qubit gates degrade sharply beyond about fifteen ions in a trap."},
+    "R34": {"t": "Rule R34: one chain position a laser step", "u": "rules/#R34", "a": ["R34"],
+            "d": "A core rule: lasers are broadcast, so in one step every pulse, readout and reset reaches the ions at the same position of every trap it plays in. Ions at another position wait for the next step, or are first moved there by a physical swap."},
+    "R42": {"t": "Rule R42: an ion leaves its chain from its end", "u": "rules/#R42", "a": ["R42"],
+            "d": "A core rule: an ion leaves a chain only from the end that faces the rail it leaves by. One further in is first brought there by physical swaps, one neighbour at a time."},
     "R15": {"t": "Rule R15: additive heating", "u": "rules/#R15", "a": ["R15"], "d": "Heat from consecutive moves is added, which is an upper bound: a phase-aware schedule could cancel some of it."},
     "R16": {"t": "Rule R16: gate error grows with heat", "u": "rules/#R16", "a": ["R16"], "d": "The two-qubit gate's error is linear in the quanta the ions bring to it."},
     "R17": {"t": "Rule R17: anomalous heating", "u": "rules/#R17", "a": ["R17"], "d": "Every ion warms with elapsed time, moving or not."},
@@ -514,6 +547,10 @@ CSS = r"""
  font-family:var(--sans);font-size:14.5px;line-height:1.55;color:#1f2b44}
 .sum .sumh,.recap .sumh{margin:0 0 6px;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:#2a78d6}
 .sum p{margin:0 0 6px;color:#1f2b44} .sum ul{margin:4px 0 2px;padding-left:20px} .sum li{margin:0 0 5px;color:#1f2b44}
+.swapbox{background:#fff8ec;border:1px solid #f1cf94;border-left:6px solid #d97706;border-radius:12px;padding:14px 20px 10px;margin:18px 0 22px;
+ font-family:var(--sans);font-size:14.5px;line-height:1.55;color:#3d2a08}
+.swapbox .sumh{margin:0 0 6px;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:#b45309}
+.swapbox ul{margin:4px 0 6px;padding-left:20px} .swapbox li{margin:0 0 5px} .swapbox .more{margin:4px 0 2px;font-size:13px}
 .sum.sec{padding:10px 16px;margin:10px 0 14px;font-size:14px;border-radius:10px} .sum.sec b{color:#2a78d6;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;margin-right:8px}
 .ask{display:grid;grid-template-columns:46px 1fr;gap:4px 14px;align-items:start;margin:20px 0 20px}
 .ask:before{content:"?";grid-column:1;grid-row:1 / span 2;width:46px;height:46px;border-radius:23px;background:#1c2a4a;color:#fff;font:700 26px/46px var(--serif);text-align:center}

@@ -1,34 +1,34 @@
 [
  {
-  "key": "01_h2_racetrack",
-  "family": "junction-free loop",
-  "title": "Repetition code memory, distance 5 on h2_racetrack \u2014 Quantinuum's H2 loop",
-  "arch": "arch/h2_racetrack.arch.json",
-  "claim": "one continuous racetrack, no junctions. LER per round 0.00e+00, 95% interval 0.0e+00 to 3.8e-06 (0 errors in 200,000 shots)",
+  "key": "01_chain",
+  "family": "line",
+  "title": "Repetition code memory, distance 5 on chain \u2014 a line of traps",
+  "arch": "arch/chain.arch.json",
+  "claim": "one linear trap. LER per round 0.00e+00, 95% interval 0.0e+00 to 3.8e-06 (0 errors in 200,000 shots)",
   "kicker": "REP-5 MEMORY \u00b7 LOGICAL ERROR RATE",
-  "short": "h2_racetrack",
+  "short": "chain",
   "answer": false,
   "table": "qccdsim_jones",
-  "prefix": "MemoryBoard/rep5_mem/work/h2_racetrack/prog",
-  "qasm": "MemoryBoard/rep5_mem/work/h2_racetrack/circuit.qasm",
+  "prefix": "MemoryBoard/rep5_mem/work/chain/prog",
+  "qasm": "MemoryBoard/rep5_mem/work/chain/circuit.qasm",
   "numbers": {
-   "T_jones": 6.65,
+   "T_jones": 6.91,
    "p_eff_vs_threshold": 0.349,
-   "T_transport": 5.54,
-   "ions_per_instruction": 4.0,
-   "transport_instructions": 20,
-   "us_per_ion": 26.25,
-   "dacs": 72,
-   "area_mm2": 3.183,
-   "pads_per_trap": 7.65,
-   "buildable": false,
-   "drc_clean": false,
+   "T_transport": 5.678,
+   "ions_per_instruction": 3.17,
+   "transport_instructions": 24,
+   "us_per_ion": 31.05,
+   "dacs": 1728,
+   "area_mm2": 5.626,
+   "pads_per_trap": 8.88,
+   "buildable": true,
+   "drc_clean": true,
    "drc": {
     "min_width": 0,
     "min_gap": 0,
     "rf_dc_clearance": 0,
     "overlap": 0,
-    "dc_pairs_per_site": 8
+    "dc_pairs_per_site": 0
    },
    "ler_round_1e4": 0.0,
    "ler_round_lo_1e4": 0.0,
@@ -51,12 +51,12 @@
   },
   "r10": true,
   "reproduce": {
-   "href": "reproduce/01_h2_racetrack.zip",
-   "name": "rep5_mem-01_h2_racetrack-reproduce.zip"
+   "href": "reproduce/01_chain.zip",
+   "name": "rep5_mem-01_chain-reproduce.zip"
   },
   "status": "ok",
-  "page": "01_h2_racetrack.html",
-  "instructions": 96,
+  "page": "01_chain.html",
+  "instructions": 100,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -66,7 +66,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 50% of its round.",
+    "note": "the lattice cools too; 48% of its round.",
     "kind": "note"
    },
    {
@@ -74,15 +74,17 @@
     "step": 3,
     "id": 2,
     "label": "the busiest shuttle (4 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 4.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 32% of this round that is transport is made of instructions like this one.",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 3.2. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 34% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    }
   ],
-  "bytes": 1939162,
-  "over_budget": [],
-  "sites": 40,
+  "bytes": 1984374,
+  "over_budget": [
+   "dacs 1728 > max_dacs 128"
+  ],
+  "sites": 72,
   "junctions": 0,
-  "loops": 1,
+  "loops": 0,
   "ler": {
    "ler": 0.0,
    "lo": 0.0,
@@ -94,10 +96,20 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.022,
+   "seconds": 0.045,
    "seed": 20260928,
    "stim_version": "1.15.0",
-   "stopped": "max_shots"
+   "stopped": "max_shots",
+   "decoder_config": {
+    "decoder": "pymatching",
+    "library": "pymatching",
+    "version": "2.3.1",
+    "method": "minimum-weight perfect matching",
+    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+   },
+   "decode_seconds": 0.03,
+   "unsolved": 0
   },
   "budget": {
    "ms_base": 0.07359999999999811,
@@ -106,8 +118,8 @@
    "gate_1q": 0.004000000000008441,
    "measure": 0.040000000000001146,
    "reset": 0.08,
-   "idle": 5.077499164368726e-05,
-   "total": 0.1976507749916514
+   "idle": 5.272499158820443e-05,
+   "total": 0.19765272499159592
   }
  },
  {
@@ -197,7 +209,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 2016733,
+  "bytes": 2046709,
   "over_budget": [],
   "sites": 144,
   "junctions": 0,
@@ -213,10 +225,20 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.509,
+   "seconds": 0.048,
    "seed": 20260928,
    "stim_version": "1.15.0",
-   "stopped": "max_shots"
+   "stopped": "max_shots",
+   "decoder_config": {
+    "decoder": "pymatching",
+    "library": "pymatching",
+    "version": "2.3.1",
+    "method": "minimum-weight perfect matching",
+    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+   },
+   "decode_seconds": 0.033,
+   "unsolved": 0
   },
   "budget": {
    "ms_base": 0.07359999999999811,
@@ -242,9 +264,9 @@
   "prefix": "MemoryBoard/rep5_mem/work/cyclone_base_j/prog",
   "qasm": "MemoryBoard/rep5_mem/work/cyclone_base_j/circuit.qasm",
   "numbers": {
-   "T_jones": 8.755,
+   "T_jones": 10.355,
    "p_eff_vs_threshold": 0.349,
-   "T_transport": 6.704,
+   "T_transport": 8.304,
    "ions_per_instruction": 2.08,
    "transport_instructions": 39,
    "us_per_ion": 51.91,
@@ -268,11 +290,11 @@
    "ler": 0.0,
    "shots": 200000,
    "errors": 0,
-   "noise_total": 0.19767,
+   "noise_total": 0.19768,
    "noise_ms": 0.0736,
    "noise_heating": 0.0,
    "noise_chain": 0.0,
-   "noise_idle": 7e-05,
+   "noise_idle": 8e-05,
    "nbar_max": 0.0,
    "chain_max": 2,
    "two_qubit_gates": 40,
@@ -286,7 +308,7 @@
   },
   "status": "ok",
   "page": "03_cyclone_base_j.html",
-  "instructions": 115,
+  "instructions": 133,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -296,7 +318,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 38% of its round.",
+    "note": "the lattice cools too; 32% of its round.",
     "kind": "note"
    },
    {
@@ -304,11 +326,11 @@
     "step": 3,
     "id": 2,
     "label": "the busiest shuttle (4 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 2.1. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 48% of this round that is transport is made of instructions like this one.",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 2.1. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 41% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    }
   ],
-  "bytes": 1974443,
+  "bytes": 2011352,
   "over_budget": [],
   "sites": 72,
   "junctions": 0,
@@ -324,10 +346,20 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.508,
+   "seconds": 0.048,
    "seed": 20260928,
    "stim_version": "1.15.0",
-   "stopped": "max_shots"
+   "stopped": "max_shots",
+   "decoder_config": {
+    "decoder": "pymatching",
+    "library": "pymatching",
+    "version": "2.3.1",
+    "method": "minimum-weight perfect matching",
+    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+   },
+   "decode_seconds": 0.033,
+   "unsolved": 0
   },
   "budget": {
    "ms_base": 0.07359999999999811,
@@ -336,8 +368,8 @@
    "gate_1q": 0.004000000000008441,
    "measure": 0.040000000000001146,
    "reset": 0.08,
-   "idle": 6.656248973802015e-05,
-   "total": 0.19766656248974573
+   "idle": 7.856248871551674e-05,
+   "total": 0.19767856248872323
   }
  },
  {
@@ -419,7 +451,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 2101281,
+  "bytes": 2131250,
   "over_budget": [],
   "sites": 288,
   "junctions": 46,
@@ -435,10 +467,20 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.026,
+   "seconds": 0.045,
    "seed": 20260928,
    "stim_version": "1.15.0",
-   "stopped": "max_shots"
+   "stopped": "max_shots",
+   "decoder_config": {
+    "decoder": "pymatching",
+    "library": "pymatching",
+    "version": "2.3.1",
+    "method": "minimum-weight perfect matching",
+    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+   },
+   "decode_seconds": 0.031,
+   "unsolved": 0
   },
   "budget": {
    "ms_base": 0.07359999999999811,
@@ -464,9 +506,9 @@
   "prefix": "MemoryBoard/rep5_mem/work/grid9x9/prog",
   "qasm": "MemoryBoard/rep5_mem/work/grid9x9/circuit.qasm",
   "numbers": {
-   "T_jones": 13.305,
+   "T_jones": 14.305,
    "p_eff_vs_threshold": 0.349,
-   "T_transport": 11.256,
+   "T_transport": 12.256,
    "ions_per_instruction": 1.88,
    "transport_instructions": 43,
    "us_per_ion": 108.09,
@@ -490,11 +532,11 @@
    "ler": 0.0,
    "shots": 200000,
    "errors": 0,
-   "noise_total": 0.1977,
+   "noise_total": 0.19771,
    "noise_ms": 0.0736,
    "noise_heating": 0.0,
    "noise_chain": 0.0,
-   "noise_idle": 0.0001,
+   "noise_idle": 0.00011,
    "nbar_max": 0.0,
    "chain_max": 2,
    "two_qubit_gates": 40,
@@ -508,7 +550,7 @@
   },
   "status": "ok",
   "page": "05_grid9x9.html",
-  "instructions": 119,
+  "instructions": 168,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -518,7 +560,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 25% of its round.",
+    "note": "the lattice cools too; 23% of its round.",
     "kind": "note"
    },
    {
@@ -526,19 +568,19 @@
     "step": 3,
     "id": 2,
     "label": "a typical shuttle",
-    "note": "a handful of ions, each on its own route: the 66% of this round that is transport is made of instructions like this one.",
+    "note": "a handful of ions, each on its own route: the 61% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    },
    {
-    "frame": 24,
-    "step": 25,
+    "frame": 34,
+    "step": 35,
     "id": 21,
     "label": "the busiest shuttle (4 ions)",
     "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.9. Every hop is the `shuttle` class, whatever its direction.",
     "kind": "note"
    }
   ],
-  "bytes": 2057061,
+  "bytes": 2109303,
   "over_budget": [
    "dacs 5760 > max_dacs 128"
   ],
@@ -556,10 +598,20 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.032,
+   "seconds": 0.046,
    "seed": 20260928,
    "stim_version": "1.15.0",
-   "stopped": "max_shots"
+   "stopped": "max_shots",
+   "decoder_config": {
+    "decoder": "pymatching",
+    "library": "pymatching",
+    "version": "2.3.1",
+    "method": "minimum-weight perfect matching",
+    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+   },
+   "decode_seconds": 0.031,
+   "unsolved": 0
   },
   "budget": {
    "ms_base": 0.07359999999999811,
@@ -568,8 +620,8 @@
    "gate_1q": 0.004000000000008441,
    "measure": 0.040000000000001146,
    "reset": 0.08,
-   "idle": 0.00010068748140895645,
-   "total": 0.19770068748141667
+   "idle": 0.00010818748090191121,
+   "total": 0.19770818748090963
   }
  },
  {
@@ -585,9 +637,9 @@
   "prefix": "MemoryBoard/rep5_mem/work/deck_unit_cell/prog",
   "qasm": "MemoryBoard/rep5_mem/work/deck_unit_cell/circuit.qasm",
   "numbers": {
-   "T_jones": 13.305,
+   "T_jones": 14.305,
    "p_eff_vs_threshold": 0.349,
-   "T_transport": 11.256,
+   "T_transport": 12.256,
    "ions_per_instruction": 1.88,
    "transport_instructions": 43,
    "us_per_ion": 108.09,
@@ -611,11 +663,11 @@
    "ler": 0.0,
    "shots": 200000,
    "errors": 0,
-   "noise_total": 0.1977,
+   "noise_total": 0.19771,
    "noise_ms": 0.0736,
    "noise_heating": 0.0,
    "noise_chain": 0.0,
-   "noise_idle": 0.0001,
+   "noise_idle": 0.00011,
    "nbar_max": 0.0,
    "chain_max": 2,
    "two_qubit_gates": 40,
@@ -629,7 +681,7 @@
   },
   "status": "ok",
   "page": "06_deck_unit_cell.html",
-  "instructions": 119,
+  "instructions": 168,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -639,7 +691,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 25% of its round.",
+    "note": "the lattice cools too; 23% of its round.",
     "kind": "note"
    },
    {
@@ -647,19 +699,19 @@
     "step": 3,
     "id": 2,
     "label": "a typical shuttle",
-    "note": "a handful of ions, each on its own route: the 66% of this round that is transport is made of instructions like this one.",
+    "note": "a handful of ions, each on its own route: the 61% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    },
    {
-    "frame": 24,
-    "step": 25,
+    "frame": 34,
+    "step": 35,
     "id": 21,
     "label": "the busiest shuttle (4 ions)",
     "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.9. Every hop is the `shuttle` class, whatever its direction.",
     "kind": "note"
    }
   ],
-  "bytes": 2062611,
+  "bytes": 2114847,
   "over_budget": [],
   "sites": 144,
   "junctions": 77,
@@ -675,10 +727,20 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.024,
+   "seconds": 0.047,
    "seed": 20260928,
    "stim_version": "1.15.0",
-   "stopped": "max_shots"
+   "stopped": "max_shots",
+   "decoder_config": {
+    "decoder": "pymatching",
+    "library": "pymatching",
+    "version": "2.3.1",
+    "method": "minimum-weight perfect matching",
+    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+   },
+   "decode_seconds": 0.032,
+   "unsolved": 0
   },
   "budget": {
    "ms_base": 0.07359999999999811,
@@ -687,236 +749,12 @@
    "gate_1q": 0.004000000000008441,
    "measure": 0.040000000000001146,
    "reset": 0.08,
-   "idle": 0.00010068748140895645,
-   "total": 0.19770068748141667
+   "idle": 0.00010818748090191121,
+   "total": 0.19770818748090963
   }
  },
  {
-  "key": "07_stationary_chain",
-  "family": "line",
-  "title": "Repetition code memory, distance 5 on stationary_chain \u2014 two traps, one rail",
-  "arch": "arch/stationary_chain.arch.json",
-  "claim": "two traps joined by one rail: little heating from transport, long chains. LER per round 0.00e+00, 95% interval 0.0e+00 to 3.8e-06 (0 errors in 200,000 shots)",
-  "kicker": "REP-5 MEMORY \u00b7 LOGICAL ERROR RATE",
-  "short": "stationary_chain",
-  "answer": false,
-  "table": "qccdsim_jones",
-  "prefix": "MemoryBoard/rep5_mem/work/stationary_chain/prog",
-  "qasm": "MemoryBoard/rep5_mem/work/stationary_chain/circuit.qasm",
-  "numbers": {
-   "T_jones": 14.85,
-   "p_eff_vs_threshold": 0.354,
-   "T_transport": 10.994,
-   "ions_per_instruction": 1.0,
-   "transport_instructions": 42,
-   "us_per_ion": 163.1,
-   "dacs": 48,
-   "area_mm2": 0.114,
-   "pads_per_trap": 4.5,
-   "buildable": true,
-   "drc_clean": true,
-   "drc": {
-    "min_width": 0,
-    "min_gap": 0,
-    "rf_dc_clearance": 0,
-    "overlap": 0,
-    "dc_pairs_per_site": 0
-   },
-   "ler_round_1e4": 0.0,
-   "ler_round_lo_1e4": 0.0,
-   "ler_round_hi_1e4": 0.0384,
-   "ler_shot_1e4": 0.0,
-   "ler_per_round": 0.0,
-   "ler": 0.0,
-   "shots": 200000,
-   "errors": 0,
-   "noise_total": 0.20017,
-   "noise_ms": 0.07606,
-   "noise_heating": 0.0,
-   "noise_chain": 0.00246,
-   "noise_idle": 0.00011,
-   "nbar_max": 0.0,
-   "chain_max": 7,
-   "two_qubit_gates": 40,
-   "r10": true,
-   "T_source": "replay"
-  },
-  "r10": true,
-  "reproduce": {
-   "href": "reproduce/07_stationary_chain.zip",
-   "name": "rep5_mem-07_stationary_chain-reproduce.zip"
-  },
-  "status": "ok",
-  "page": "07_stationary_chain.html",
-  "instructions": 178,
-  "rules_failed": [],
-  "rules_passed": 25,
-  "disqualified": false,
-  "marks": [
-   {
-    "frame": 1,
-    "step": 2,
-    "id": 1,
-    "label": "cool",
-    "note": "the lattice cools too; 42% of its round.",
-    "kind": "note"
-   },
-   {
-    "frame": 2,
-    "step": 3,
-    "id": 2,
-    "label": "the busiest shuttle (1 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 46% of this round that is transport is made of instructions like this one.",
-    "kind": "note"
-   }
-  ],
-  "bytes": 1949431,
-  "over_budget": [],
-  "sites": 2,
-  "junctions": 0,
-  "loops": 0,
-  "ler": {
-   "ler": 0.0,
-   "lo": 0.0,
-   "hi": 1.920692519040967e-05,
-   "shots": 200000,
-   "errors": 0,
-   "per_round": 0.0,
-   "per_round_lo": 0.0,
-   "per_round_hi": 3.841414550898037e-06,
-   "rounds": 5,
-   "decoder": "pymatching",
-   "seconds": 0.027,
-   "seed": 20260928,
-   "stim_version": "1.15.0",
-   "stopped": "max_shots"
-  },
-  "budget": {
-   "ms_base": 0.07359999999999811,
-   "ms_heating": 0.0,
-   "ms_chain": 0.0024586649020455304,
-   "gate_1q": 0.004000000000008441,
-   "measure": 0.040000000000001146,
-   "reset": 0.08,
-   "idle": 0.00011227498047922113,
-   "total": 0.20017093988253246
-  }
- },
- {
-  "key": "08_grid5x5",
-  "family": "lattice",
-  "title": "Repetition code memory, distance 5 on grid5x5 \u2014 a small planar lattice",
-  "arch": "MemoryBoard/rep5_mem/grid5x5.arch.json",
-  "claim": "40 traps on the wires of a 5x5 junction grid. LER per round 0.00e+00, 95% interval 0.0e+00 to 3.8e-06 (0 errors in 200,000 shots)",
-  "kicker": "REP-5 MEMORY \u00b7 LOGICAL ERROR RATE",
-  "short": "grid5x5",
-  "answer": false,
-  "table": "qccdsim_jones",
-  "prefix": "MemoryBoard/rep5_mem/work/grid5x5/prog",
-  "qasm": "MemoryBoard/rep5_mem/work/grid5x5/circuit.qasm",
-  "numbers": {
-   "T_jones": 17.68,
-   "p_eff_vs_threshold": 0.349,
-   "T_transport": 14.514,
-   "ions_per_instruction": 1.73,
-   "transport_instructions": 62,
-   "us_per_ion": 122.71,
-   "dacs": 1600,
-   "area_mm2": 1.894,
-   "pads_per_trap": 0.0,
-   "buildable": false,
-   "drc_clean": false,
-   "drc": {
-    "min_width": 0,
-    "min_gap": 0,
-    "rf_dc_clearance": 0,
-    "overlap": 0,
-    "dc_pairs_per_site": 40
-   },
-   "ler_round_1e4": 0.0,
-   "ler_round_lo_1e4": 0.0,
-   "ler_round_hi_1e4": 0.0384,
-   "ler_shot_1e4": 0.0,
-   "ler_per_round": 0.0,
-   "ler": 0.0,
-   "shots": 200000,
-   "errors": 0,
-   "noise_total": 0.19773,
-   "noise_ms": 0.0736,
-   "noise_heating": 0.0,
-   "noise_chain": 0.0,
-   "noise_idle": 0.00013,
-   "nbar_max": 0.0,
-   "chain_max": 2,
-   "two_qubit_gates": 40,
-   "r10": true,
-   "T_source": "replay"
-  },
-  "r10": true,
-  "reproduce": {
-   "href": "reproduce/08_grid5x5.zip",
-   "name": "rep5_mem-08_grid5x5-reproduce.zip"
-  },
-  "status": "ok",
-  "page": "08_grid5x5.html",
-  "instructions": 138,
-  "rules_failed": [],
-  "rules_passed": 25,
-  "disqualified": false,
-  "marks": [
-   {
-    "frame": 1,
-    "step": 2,
-    "id": 1,
-    "label": "cool",
-    "note": "the lattice cools too; 19% of its round.",
-    "kind": "note"
-   },
-   {
-    "frame": 2,
-    "step": 3,
-    "id": 2,
-    "label": "the busiest shuttle (3 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.7. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 74% of this round that is transport is made of instructions like this one.",
-    "kind": "note"
-   }
-  ],
-  "bytes": 2000505,
-  "over_budget": [
-   "dacs 1600 > max_dacs 128"
-  ],
-  "sites": 40,
-  "junctions": 21,
-  "loops": 0,
-  "ler": {
-   "ler": 0.0,
-   "lo": 0.0,
-   "hi": 1.920692519040967e-05,
-   "shots": 200000,
-   "errors": 0,
-   "per_round": 0.0,
-   "per_round_lo": 0.0,
-   "per_round_hi": 3.841414550898037e-06,
-   "rounds": 5,
-   "decoder": "pymatching",
-   "seconds": 0.023,
-   "seed": 20260928,
-   "stim_version": "1.15.0",
-   "stopped": "max_shots"
-  },
-  "budget": {
-   "ms_base": 0.07359999999999811,
-   "ms_heating": 0.0,
-   "ms_chain": 0.0,
-   "gate_1q": 0.004000000000008441,
-   "measure": 0.040000000000001146,
-   "reset": 0.08,
-   "idle": 0.00013349997505113231,
-   "total": 0.19773349997505885
-  }
- },
- {
-  "key": "09_cylinder6x4",
+  "key": "07_cylinder6x4",
   "family": "torus",
   "title": "Repetition code memory, distance 5 on cylinder 6x4 \u2014 four concentric rings with spokes",
   "arch": "MemoryBoard/rep5_mem/cylinder6x4.arch.json",
@@ -928,12 +766,12 @@
   "prefix": "MemoryBoard/rep5_mem/work/cylinder6x4/prog",
   "qasm": "MemoryBoard/rep5_mem/work/cylinder6x4/circuit.qasm",
   "numbers": {
-   "T_jones": 22.075,
-   "p_eff_vs_threshold": 0.349,
-   "T_transport": 18.698,
+   "T_jones": 22.545,
+   "p_eff_vs_threshold": 0.35,
+   "T_transport": 19.168,
    "ions_per_instruction": 1.0,
    "transport_instructions": 89,
-   "us_per_ion": 196.91,
+   "us_per_ion": 199.94,
    "dacs": 1680,
    "area_mm2": 0.787,
    "pads_per_trap": 0.86,
@@ -967,12 +805,12 @@
   },
   "r10": true,
   "reproduce": {
-   "href": "reproduce/09_cylinder6x4.zip",
-   "name": "rep5_mem-09_cylinder6x4-reproduce.zip"
+   "href": "reproduce/07_cylinder6x4.zip",
+   "name": "rep5_mem-07_cylinder6x4-reproduce.zip"
   },
   "status": "ok",
-  "page": "09_cylinder6x4.html",
-  "instructions": 165,
+  "page": "07_cylinder6x4.html",
+  "instructions": 220,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -990,11 +828,11 @@
     "step": 3,
     "id": 2,
     "label": "the busiest shuttle (1 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 79% of this round that is transport is made of instructions like this one.",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 78% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    }
   ],
-  "bytes": 2012432,
+  "bytes": 2067008,
   "over_budget": [
    "dacs 1680 > max_dacs 128"
   ],
@@ -1012,10 +850,20 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.024,
+   "seconds": 0.043,
    "seed": 20260928,
    "stim_version": "1.15.0",
-   "stopped": "max_shots"
+   "stopped": "max_shots",
+   "decoder_config": {
+    "decoder": "pymatching",
+    "library": "pymatching",
+    "version": "2.3.1",
+    "method": "minimum-weight perfect matching",
+    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+   },
+   "decode_seconds": 0.03,
+   "unsolved": 0
   },
   "budget": {
    "ms_base": 0.07359999999999811,
@@ -1024,12 +872,133 @@
    "gate_1q": 0.004000000000008441,
    "measure": 0.040000000000001146,
    "reset": 0.08,
-   "idle": 0.0001664624712951479,
-   "total": 0.19776646247130286
+   "idle": 0.0001699874712720595,
+   "total": 0.19776998747127977
   }
  },
  {
-  "key": "10_ring16",
+  "key": "08_stationary_chain",
+  "family": "line",
+  "title": "Repetition code memory, distance 5 on stationary_chain \u2014 two traps, one rail",
+  "arch": "arch/stationary_chain.arch.json",
+  "claim": "two traps joined by one rail: little heating from transport, long chains. LER per round 0.00e+00, 95% interval 0.0e+00 to 3.8e-06 (0 errors in 200,000 shots)",
+  "kicker": "REP-5 MEMORY \u00b7 LOGICAL ERROR RATE",
+  "short": "stationary_chain",
+  "answer": false,
+  "table": "qccdsim_jones",
+  "prefix": "MemoryBoard/rep5_mem/work/stationary_chain/prog",
+  "qasm": "MemoryBoard/rep5_mem/work/stationary_chain/circuit.qasm",
+  "numbers": {
+   "T_jones": 25.338,
+   "p_eff_vs_threshold": 0.354,
+   "T_transport": 21.482,
+   "ions_per_instruction": 1.0,
+   "transport_instructions": 42,
+   "us_per_ion": 191.38,
+   "dacs": 48,
+   "area_mm2": 0.114,
+   "pads_per_trap": 4.5,
+   "buildable": true,
+   "drc_clean": true,
+   "drc": {
+    "min_width": 0,
+    "min_gap": 0,
+    "rf_dc_clearance": 0,
+    "overlap": 0,
+    "dc_pairs_per_site": 0
+   },
+   "ler_round_1e4": 0.0,
+   "ler_round_lo_1e4": 0.0,
+   "ler_round_hi_1e4": 0.0384,
+   "ler_shot_1e4": 0.0,
+   "ler_per_round": 0.0,
+   "ler": 0.0,
+   "shots": 200000,
+   "errors": 0,
+   "noise_total": 0.20025,
+   "noise_ms": 0.07606,
+   "noise_heating": 0.0,
+   "noise_chain": 0.00246,
+   "noise_idle": 0.00019,
+   "nbar_max": 0.0,
+   "chain_max": 7,
+   "two_qubit_gates": 40,
+   "r10": true,
+   "T_source": "replay"
+  },
+  "r10": true,
+  "reproduce": {
+   "href": "reproduce/08_stationary_chain.zip",
+   "name": "rep5_mem-08_stationary_chain-reproduce.zip"
+  },
+  "status": "ok",
+  "page": "08_stationary_chain.html",
+  "instructions": 391,
+  "rules_failed": [],
+  "rules_passed": 25,
+  "disqualified": false,
+  "marks": [
+   {
+    "frame": 1,
+    "step": 2,
+    "id": 1,
+    "label": "cool",
+    "note": "the lattice cools too; 49% of its round.",
+    "kind": "note"
+   },
+   {
+    "frame": 9,
+    "step": 10,
+    "id": 2,
+    "label": "the busiest shuttle (1 ions) / a typical shuttle",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 27% of this round that is transport is made of instructions like this one.",
+    "kind": "note"
+   }
+  ],
+  "bytes": 2067149,
+  "over_budget": [],
+  "sites": 2,
+  "junctions": 0,
+  "loops": 0,
+  "ler": {
+   "ler": 0.0,
+   "lo": 0.0,
+   "hi": 1.920692519040967e-05,
+   "shots": 200000,
+   "errors": 0,
+   "per_round": 0.0,
+   "per_round_lo": 0.0,
+   "per_round_hi": 3.841414550898037e-06,
+   "rounds": 5,
+   "decoder": "pymatching",
+   "seconds": 0.047,
+   "seed": 20260928,
+   "stim_version": "1.15.0",
+   "stopped": "max_shots",
+   "decoder_config": {
+    "decoder": "pymatching",
+    "library": "pymatching",
+    "version": "2.3.1",
+    "method": "minimum-weight perfect matching",
+    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+   },
+   "decode_seconds": 0.032,
+   "unsolved": 0
+  },
+  "budget": {
+   "ms_base": 0.07359999999999811,
+   "ms_heating": 0.0,
+   "ms_chain": 0.0024586649020455304,
+   "gate_1q": 0.004000000000008441,
+   "measure": 0.040000000000001146,
+   "reset": 0.08,
+   "idle": 0.00019093496749966743,
+   "total": 0.2002495998695529
+  }
+ },
+ {
+  "key": "09_ring16",
   "family": "ring + docks",
   "title": "Repetition code memory, distance 5 on ring16 \u2014 the board's starter (ring: height 2, verticals 8, width 8)",
   "arch": "MemoryBoard/rep5_mem/ring16.arch.json",
@@ -1080,11 +1049,11 @@
   },
   "r10": true,
   "reproduce": {
-   "href": "reproduce/10_ring16.zip",
-   "name": "rep5_mem-10_ring16-reproduce.zip"
+   "href": "reproduce/09_ring16.zip",
+   "name": "rep5_mem-09_ring16-reproduce.zip"
   },
   "status": "ok",
-  "page": "10_ring16.html",
+  "page": "09_ring16.html",
   "instructions": 404,
   "rules_failed": [],
   "rules_passed": 25,
@@ -1131,7 +1100,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 2081363,
+  "bytes": 2114103,
   "over_budget": [],
   "sites": 24,
   "junctions": 8,
@@ -1147,10 +1116,20 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 1.014,
+   "seconds": 0.588,
    "seed": 20260928,
    "stim_version": "1.15.0",
-   "stopped": "max_shots"
+   "stopped": "max_shots",
+   "decoder_config": {
+    "decoder": "pymatching",
+    "library": "pymatching",
+    "version": "2.3.1",
+    "method": "minimum-weight perfect matching",
+    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+   },
+   "decode_seconds": 0.022,
+   "unsolved": 0
   },
   "budget": {
    "ms_base": 0.07359999999999811,
@@ -1164,7 +1143,7 @@
   }
  },
  {
-  "key": "11_ring24_8_j",
+  "key": "10_ring24_8_j",
   "family": "ring + docks",
   "title": "Repetition code memory, distance 5 on ring24_8_j \u2014 a small ring with junction corners: ring(14, 2, 8), 24 slots, 8 docks",
   "arch": "MemoryBoard/rep5_mem/ring24_8_j.arch.json",
@@ -1215,11 +1194,11 @@
   },
   "r10": true,
   "reproduce": {
-   "href": "reproduce/11_ring24_8_j.zip",
-   "name": "rep5_mem-11_ring24_8_j-reproduce.zip"
+   "href": "reproduce/10_ring24_8_j.zip",
+   "name": "rep5_mem-10_ring24_8_j-reproduce.zip"
   },
   "status": "ok",
-  "page": "11_ring24_8_j.html",
+  "page": "10_ring24_8_j.html",
   "instructions": 404,
   "rules_failed": [],
   "rules_passed": 25,
@@ -1266,7 +1245,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 2089470,
+  "bytes": 2122218,
   "over_budget": [],
   "sites": 32,
   "junctions": 8,
@@ -1282,10 +1261,20 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.497,
+   "seconds": 0.047,
    "seed": 20260928,
    "stim_version": "1.15.0",
-   "stopped": "max_shots"
+   "stopped": "max_shots",
+   "decoder_config": {
+    "decoder": "pymatching",
+    "library": "pymatching",
+    "version": "2.3.1",
+    "method": "minimum-weight perfect matching",
+    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+   },
+   "decode_seconds": 0.032,
+   "unsolved": 0
   },
   "budget": {
    "ms_base": 0.07359999999999811,
@@ -1299,7 +1288,7 @@
   }
  },
  {
-  "key": "12_ring144_24v_j",
+  "key": "11_ring144_24v_j",
   "family": "ring + docks",
   "title": "Repetition code memory, distance 5 on ring144_24v_j \u2014 the shipped ring with junction corners: ring(74, 2, 24), 144 slots, 24 docks",
   "arch": "MemoryBoard/rep5_mem/ring144_24v_j.arch.json",
@@ -1350,11 +1339,11 @@
   },
   "r10": true,
   "reproduce": {
-   "href": "reproduce/12_ring144_24v_j.zip",
-   "name": "rep5_mem-12_ring144_24v_j-reproduce.zip"
+   "href": "reproduce/11_ring144_24v_j.zip",
+   "name": "rep5_mem-11_ring144_24v_j-reproduce.zip"
   },
   "status": "ok",
-  "page": "12_ring144_24v_j.html",
+  "page": "11_ring144_24v_j.html",
   "instructions": 404,
   "rules_failed": [],
   "rules_passed": 25,
@@ -1401,7 +1390,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 2166582,
+  "bytes": 2199330,
   "over_budget": [],
   "sites": 168,
   "junctions": 24,
@@ -1417,10 +1406,20 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.472,
+   "seconds": 0.047,
    "seed": 20260928,
    "stim_version": "1.15.0",
-   "stopped": "max_shots"
+   "stopped": "max_shots",
+   "decoder_config": {
+    "decoder": "pymatching",
+    "library": "pymatching",
+    "version": "2.3.1",
+    "method": "minimum-weight perfect matching",
+    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+   },
+   "decode_seconds": 0.031,
+   "unsolved": 0
   },
   "budget": {
    "ms_base": 0.07359999999999811,
@@ -1434,35 +1433,35 @@
   }
  },
  {
-  "key": "13_chain",
-  "family": "line",
-  "title": "Repetition code memory, distance 5 on chain \u2014 a line of traps",
-  "arch": "arch/chain.arch.json",
-  "claim": "one linear trap. LER per round 1.00e-06, 95% interval 1.8e-07 to 5.7e-06 (1 errors in 200,000 shots)",
+  "key": "12_h2_racetrack",
+  "family": "junction-free loop",
+  "title": "Repetition code memory, distance 5 on h2_racetrack \u2014 Quantinuum's H2 loop",
+  "arch": "arch/h2_racetrack.arch.json",
+  "claim": "one continuous racetrack, no junctions. LER per round 1.00e-06, 95% interval 1.8e-07 to 5.7e-06 (1 errors in 200,000 shots)",
   "kicker": "REP-5 MEMORY \u00b7 LOGICAL ERROR RATE",
-  "short": "chain",
+  "short": "h2_racetrack",
   "answer": false,
   "table": "qccdsim_jones",
-  "prefix": "MemoryBoard/rep5_mem/work/chain/prog",
-  "qasm": "MemoryBoard/rep5_mem/work/chain/circuit.qasm",
+  "prefix": "MemoryBoard/rep5_mem/work/h2_racetrack/prog",
+  "qasm": "MemoryBoard/rep5_mem/work/h2_racetrack/circuit.qasm",
   "numbers": {
-   "T_jones": 6.91,
+   "T_jones": 6.65,
    "p_eff_vs_threshold": 0.349,
-   "T_transport": 5.678,
-   "ions_per_instruction": 3.17,
-   "transport_instructions": 24,
-   "us_per_ion": 31.05,
-   "dacs": 1728,
-   "area_mm2": 5.626,
-   "pads_per_trap": 8.88,
-   "buildable": true,
-   "drc_clean": true,
+   "T_transport": 5.54,
+   "ions_per_instruction": 4.0,
+   "transport_instructions": 20,
+   "us_per_ion": 26.25,
+   "dacs": 72,
+   "area_mm2": 3.183,
+   "pads_per_trap": 7.65,
+   "buildable": false,
+   "drc_clean": false,
    "drc": {
     "min_width": 0,
     "min_gap": 0,
     "rf_dc_clearance": 0,
     "overlap": 0,
-    "dc_pairs_per_site": 0
+    "dc_pairs_per_site": 8
    },
    "ler_round_1e4": 0.01,
    "ler_round_lo_1e4": 0.0018,
@@ -1485,12 +1484,12 @@
   },
   "r10": true,
   "reproduce": {
-   "href": "reproduce/13_chain.zip",
-   "name": "rep5_mem-13_chain-reproduce.zip"
+   "href": "reproduce/12_h2_racetrack.zip",
+   "name": "rep5_mem-12_h2_racetrack-reproduce.zip"
   },
   "status": "ok",
-  "page": "13_chain.html",
-  "instructions": 100,
+  "page": "12_h2_racetrack.html",
+  "instructions": 96,
   "rules_failed": [],
   "rules_passed": 25,
   "disqualified": false,
@@ -1500,7 +1499,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 48% of its round.",
+    "note": "the lattice cools too; 50% of its round.",
     "kind": "note"
    },
    {
@@ -1508,16 +1507,137 @@
     "step": 3,
     "id": 2,
     "label": "the busiest shuttle (4 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 3.2. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 34% of this round that is transport is made of instructions like this one.",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 4.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 32% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    }
   ],
-  "bytes": 1954405,
-  "over_budget": [
-   "dacs 1728 > max_dacs 128"
-  ],
-  "sites": 72,
+  "bytes": 1969135,
+  "over_budget": [],
+  "sites": 40,
   "junctions": 0,
+  "loops": 1,
+  "ler": {
+   "ler": 5e-06,
+   "lo": 8.826233199317763e-07,
+   "hi": 2.8324109801225995e-05,
+   "shots": 200000,
+   "errors": 1,
+   "per_round": 1.0000019999845122e-06,
+   "per_round_lo": 1.765247262808245e-07,
+   "per_round_hi": 5.664886141731884e-06,
+   "rounds": 5,
+   "decoder": "pymatching",
+   "seconds": 0.047,
+   "seed": 20260928,
+   "stim_version": "1.15.0",
+   "stopped": "max_shots",
+   "decoder_config": {
+    "decoder": "pymatching",
+    "library": "pymatching",
+    "version": "2.3.1",
+    "method": "minimum-weight perfect matching",
+    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+   },
+   "decode_seconds": 0.033,
+   "unsolved": 0
+  },
+  "budget": {
+   "ms_base": 0.07359999999999811,
+   "ms_heating": 0.0,
+   "ms_chain": 0.0,
+   "gate_1q": 0.004000000000008441,
+   "measure": 0.040000000000001146,
+   "reset": 0.08,
+   "idle": 5.077499164368726e-05,
+   "total": 0.1976507749916514
+  }
+ },
+ {
+  "key": "13_grid5x5",
+  "family": "lattice",
+  "title": "Repetition code memory, distance 5 on grid5x5 \u2014 a small planar lattice",
+  "arch": "MemoryBoard/rep5_mem/grid5x5.arch.json",
+  "claim": "40 traps on the wires of a 5x5 junction grid. LER per round 1.00e-06, 95% interval 1.8e-07 to 5.7e-06 (1 errors in 200,000 shots)",
+  "kicker": "REP-5 MEMORY \u00b7 LOGICAL ERROR RATE",
+  "short": "grid5x5",
+  "answer": false,
+  "table": "qccdsim_jones",
+  "prefix": "MemoryBoard/rep5_mem/work/grid5x5/prog",
+  "qasm": "MemoryBoard/rep5_mem/work/grid5x5/circuit.qasm",
+  "numbers": {
+   "T_jones": 18.77,
+   "p_eff_vs_threshold": 0.349,
+   "T_transport": 15.604,
+   "ions_per_instruction": 1.73,
+   "transport_instructions": 62,
+   "us_per_ion": 123.55,
+   "dacs": 1600,
+   "area_mm2": 1.894,
+   "pads_per_trap": 0.0,
+   "buildable": false,
+   "drc_clean": false,
+   "drc": {
+    "min_width": 0,
+    "min_gap": 0,
+    "rf_dc_clearance": 0,
+    "overlap": 0,
+    "dc_pairs_per_site": 40
+   },
+   "ler_round_1e4": 0.01,
+   "ler_round_lo_1e4": 0.0018,
+   "ler_round_hi_1e4": 0.0566,
+   "ler_shot_1e4": 0.05,
+   "ler_per_round": 1.0000019999845122e-06,
+   "ler": 5e-06,
+   "shots": 200000,
+   "errors": 1,
+   "noise_total": 0.19774,
+   "noise_ms": 0.0736,
+   "noise_heating": 0.0,
+   "noise_chain": 0.0,
+   "noise_idle": 0.00014,
+   "nbar_max": 0.0,
+   "chain_max": 2,
+   "two_qubit_gates": 40,
+   "r10": true,
+   "T_source": "replay"
+  },
+  "r10": true,
+  "reproduce": {
+   "href": "reproduce/13_grid5x5.zip",
+   "name": "rep5_mem-13_grid5x5-reproduce.zip"
+  },
+  "status": "ok",
+  "page": "13_grid5x5.html",
+  "instructions": 192,
+  "rules_failed": [],
+  "rules_passed": 25,
+  "disqualified": false,
+  "marks": [
+   {
+    "frame": 1,
+    "step": 2,
+    "id": 1,
+    "label": "cool",
+    "note": "the lattice cools too; 18% of its round.",
+    "kind": "note"
+   },
+   {
+    "frame": 2,
+    "step": 3,
+    "id": 2,
+    "label": "the busiest shuttle (3 ions) / a typical shuttle",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.7. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 70% of this round that is transport is made of instructions like this one.",
+    "kind": "note"
+   }
+  ],
+  "bytes": 2054822,
+  "over_budget": [
+   "dacs 1600 > max_dacs 128"
+  ],
+  "sites": 40,
+  "junctions": 21,
   "loops": 0,
   "ler": {
    "ler": 5e-06,
@@ -1530,10 +1650,20 @@
    "per_round_hi": 5.664886141731884e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.028,
+   "seconds": 0.043,
    "seed": 20260928,
    "stim_version": "1.15.0",
-   "stopped": "max_shots"
+   "stopped": "max_shots",
+   "decoder_config": {
+    "decoder": "pymatching",
+    "library": "pymatching",
+    "version": "2.3.1",
+    "method": "minimum-weight perfect matching",
+    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+   },
+   "decode_seconds": 0.03,
+   "unsolved": 0
   },
   "budget": {
    "ms_base": 0.07359999999999811,
@@ -1542,8 +1672,8 @@
    "gate_1q": 0.004000000000008441,
    "measure": 0.040000000000001146,
    "reset": 0.08,
-   "idle": 5.272499158820443e-05,
-   "total": 0.19765272499159592
+   "idle": 0.00014167497453498878,
+   "total": 0.1977416749745427
   }
  },
  {
@@ -1559,9 +1689,9 @@
   "prefix": "MemoryBoard/rep5_mem/work/torus4x4/prog",
   "qasm": "MemoryBoard/rep5_mem/work/torus4x4/circuit.qasm",
   "numbers": {
-   "T_jones": 16.36,
+   "T_jones": 18.16,
    "p_eff_vs_threshold": 0.349,
-   "T_transport": 13.916,
+   "T_transport": 15.716,
    "ions_per_instruction": 1.34,
    "transport_instructions": 58,
    "us_per_ion": 151.41,
@@ -1585,11 +1715,11 @@
    "ler": 0.0,
    "shots": 200000,
    "errors": 0,
-   "noise_total": 0.19772,
+   "noise_total": 0.19774,
    "noise_ms": 0.0736,
    "noise_heating": 0.0,
    "noise_chain": 0.0,
-   "noise_idle": 0.00012,
+   "noise_idle": 0.00014,
    "nbar_max": 0.0,
    "chain_max": 2,
    "two_qubit_gates": 40,
@@ -1603,7 +1733,7 @@
   },
   "status": "ok",
   "page": "14_torus4x4.html",
-  "instructions": 134,
+  "instructions": 192,
   "rules_failed": [
    "R20",
    "R21"
@@ -1624,7 +1754,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 20% of its round.",
+    "note": "the lattice cools too; 18% of its round.",
     "kind": "note"
    },
    {
@@ -1632,11 +1762,11 @@
     "step": 3,
     "id": 2,
     "label": "the busiest shuttle (2 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.3. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 72% of this round that is transport is made of instructions like this one.",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.3. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 65% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    }
   ],
-  "bytes": 1984275,
+  "bytes": 2039517,
   "over_budget": [
    "dacs 1280 > max_dacs 128"
   ],
@@ -1654,10 +1784,20 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.022,
+   "seconds": 0.046,
    "seed": 20260928,
    "stim_version": "1.15.0",
-   "stopped": "max_shots"
+   "stopped": "max_shots",
+   "decoder_config": {
+    "decoder": "pymatching",
+    "library": "pymatching",
+    "version": "2.3.1",
+    "method": "minimum-weight perfect matching",
+    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+   },
+   "decode_seconds": 0.031,
+   "unsolved": 0
   },
   "budget": {
    "ms_base": 0.07359999999999811,
@@ -1666,8 +1806,8 @@
    "gate_1q": 0.004000000000008441,
    "measure": 0.040000000000001146,
    "reset": 0.08,
-   "idle": 0.00012359997739047612,
-   "total": 0.1977235999773982
+   "idle": 0.0001370999763721792,
+   "total": 0.1977370999763799
   }
  },
  {
@@ -1683,12 +1823,12 @@
   "prefix": "MemoryBoard/rep5_mem/work/random16/prog",
   "qasm": "MemoryBoard/rep5_mem/work/random16/circuit.qasm",
   "numbers": {
-   "T_jones": 19.62,
+   "T_jones": 20.8,
    "p_eff_vs_threshold": 0.349,
-   "T_transport": 16.16,
+   "T_transport": 17.34,
    "ions_per_instruction": 1.0,
    "transport_instructions": 70,
-   "us_per_ion": 215.29,
+   "us_per_ion": 217.86,
    "build_error": "TypeError",
    "ler_round_1e4": 0.0,
    "ler_round_lo_1e4": 0.0,
@@ -1698,11 +1838,11 @@
    "ler": 0.0,
    "shots": 200000,
    "errors": 0,
-   "noise_total": 0.19775,
+   "noise_total": 0.19776,
    "noise_ms": 0.0736,
    "noise_heating": 0.0,
    "noise_chain": 0.0,
-   "noise_idle": 0.00015,
+   "noise_idle": 0.00016,
    "nbar_max": 0.0,
    "chain_max": 2,
    "two_qubit_gates": 40,
@@ -1716,7 +1856,7 @@
   },
   "status": "ok",
   "page": "15_random16.html",
-  "instructions": 146,
+  "instructions": 205,
   "rules_failed": [
    "R20",
    "R21"
@@ -1737,7 +1877,7 @@
     "step": 2,
     "id": 1,
     "label": "cool",
-    "note": "the lattice cools too; 17% of its round.",
+    "note": "the lattice cools too; 16% of its round.",
     "kind": "note"
    },
    {
@@ -1745,11 +1885,11 @@
     "step": 3,
     "id": 2,
     "label": "the busiest shuttle (1 ions) / a typical shuttle",
-    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 77% of this round that is transport is made of instructions like this one.",
+    "note": "the most ions this router ever moves at once, against a ring rotation's 144. The mean is 1.0. Every hop is the `shuttle` class, whatever its direction.  ALSO: a handful of ions, each on its own route: the 72% of this round that is transport is made of instructions like this one.",
     "kind": "note"
    }
   ],
-  "bytes": 2028735,
+  "bytes": 2084990,
   "over_budget": [
    "dacs 1280 > max_dacs 128"
   ],
@@ -1767,10 +1907,20 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.023,
+   "seconds": 0.045,
    "seed": 20260928,
    "stim_version": "1.15.0",
-   "stopped": "max_shots"
+   "stopped": "max_shots",
+   "decoder_config": {
+    "decoder": "pymatching",
+    "library": "pymatching",
+    "version": "2.3.1",
+    "method": "minimum-weight perfect matching",
+    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+   },
+   "decode_seconds": 0.031,
+   "unsolved": 0
   },
   "budget": {
    "ms_base": 0.07359999999999811,
@@ -1779,8 +1929,8 @@
    "gate_1q": 0.004000000000008441,
    "measure": 0.040000000000001146,
    "reset": 0.08,
-   "idle": 0.00014804997259393327,
-   "total": 0.19774804997260165
+   "idle": 0.00015689997206869144,
+   "total": 0.1977568999720764
   }
  }
 ]

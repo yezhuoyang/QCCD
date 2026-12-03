@@ -6410,24 +6410,12 @@
    "spam": false,
    "cool": true
   },
-  "ancilla": {
-   "capacity": 2,
-   "gate": true,
-   "spam": true,
-   "cool": true
-  },
   "trap": {
    "capacity": 2,
    "gate": true,
    "spam": true,
    "cool": true,
    "note": "general-purpose trap: gate, measure and cool all available"
-  },
-  "tfactory": {
-   "capacity": 4,
-   "gate": true,
-   "spam": true,
-   "cool": true
   },
   "load": {
    "capacity": 8,
@@ -9611,5 +9599,5 @@
   "T8_7v.a": 0,
   "T8_7v.b": 0
  },
- "sha256": "b1be5ce84ffa76059aebfd3134cc8303e8d01584dd24f6676be145f11d5ba1ee"
+ "sha256": "c9d16917da8282b70441ace22bb628416c7914f5efd7afcd4768fe305332905d"
 }

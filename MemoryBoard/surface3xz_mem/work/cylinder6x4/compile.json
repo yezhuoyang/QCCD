@@ -1,0 +1,13 @@
+{
+ "mode": "compile",
+ "cool": true,
+ "compile_s": 0.488,
+ "total_s": 0.924,
+ "log": "--- qccdc_cli compile (exit 0)\ncircuit: 34 qubits, 66 clbits, 281 ops (144 two-qubit), 391 edges, Clifford -> cylinder6x4 (free regime)\n  23 layers, 317 transport cycles, 633 beams, 144 MS, 57 virtual-Z, 460 instructions\n  - seeded q4 (weight 12) at T0_1v\n  - candidates: greedy 189, spectral 327 -> greedy\n  - hill-climb 189 -> 177 in 3 rounds\n  - weighted interaction distance 177 over 48 distinct pairs\n  - undock deferred: q4 cannot reach T0_1v from T0_2v within 20 cycles\n  - undock deferred: q3 cannot reach T5_2h from T5_3h within 20 cycles\n  certificate: 201 gate witnesses, self-check OK\n  -> MemoryBoard\\surface3xz_mem\\work.new\\cylinder6x4\\prog.tsir.json  MemoryBoard\\surface3xz_mem\\work.new\\cylinder6x4\\prog.qcert.json\n\n",
+ "chain_order": {
+  "swaps": 116,
+  "swapped": 124,
+  "splits": 99,
+  "unswappable": 0
+ }
+}

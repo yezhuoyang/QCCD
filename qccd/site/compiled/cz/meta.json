@@ -12,6 +12,12 @@
  ],
  "regime": "conveyor",
  "n_qubits": 2,
- "compile_seconds": 0.08,
- "check_seconds": 1.6
+ "chain_order": {
+  "swaps": 0,
+  "swapped": 0,
+  "splits": 0,
+  "unswappable": 0
+ },
+ "compile_seconds": 0.02,
+ "check_seconds": 1.1
 }

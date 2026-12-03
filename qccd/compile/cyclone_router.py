@@ -236,7 +236,8 @@ def compile_cyclone(qasm_text: str, arch: Architecture, n_data: int, *, name: st
         if t < last_step:
             # a trap does one thing at a time and a rail holds one ion (S5, HW3), so the ancillas
             # of one trap leave in turn: the j-th of every trap goes together, the one nearest the
-            # end it leaves by first, so the fewest pay a gate swap to reach it
+            # end it leaves by first, so the fewest swaps bring it there (R42: the emitter writes
+            # them, physical swaps of neighbours, one pair of positions a step in every trap)
             by_trap: dict[str, list[str]] = {}
             for a in ancillas:
                 by_trap.setdefault(em.pos[a], []).append(a)
@@ -250,7 +251,7 @@ def compile_cyclone(qasm_text: str, arch: Architecture, n_data: int, *, name: st
                         nxt = traps[(traps.index(here) + 1) % x]
                         parts.append(Participant(group[j], here, nxt, via=tuple(ahead.get(here, ()))))
                 em.emit(type="simd", cls=CLASS, mode="inter", participants=tuple(parts),
-                        meta={"kind": "rotate", "step": t, "gate_swaps": True})
+                        meta={"kind": "rotate", "step": t})
     return prog, certificate(prog, ops, name, arch.name, n, ion, placement, em, COMPILER_NAME)
 
 
