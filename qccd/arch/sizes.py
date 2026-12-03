@@ -260,10 +260,10 @@ def with_lengths(doc: Mapping, family: str, params: Mapping | None = None) -> tu
 def drawn(doc: Mapping, family: str, params: Mapping | None = None) -> tuple[dict, object]:
     """The machine as its page draws it, and the technology it is drawn in: every node where its
     real size puts it (`place`), every segment declaring its real length in drawing steps, and the
-    family's electrodes (`technology`).  Helios comes back as it was, with no technology: no
-    electrode layout is published for it."""
+    family's electrodes (`technology`).  Helios comes back as it was, since `qccd.arch.helios`
+    already draws it to scale, with its scale (`technology`)."""
     if family == "Helios":
-        return copy.deepcopy(dict(doc)), None
+        return copy.deepcopy(dict(doc)), technology(family, params)
     placed = place(doc, family, params)
     lengths, unit = with_lengths(doc, family, params)
     by_id = {sg["id"]: sg["length"] for sg in lengths["geometry"]["segments"]}
@@ -287,13 +287,23 @@ def technology(family: str, params: Mapping | None = None):
     """The technology a point's page is drawn in: the default surface process, at the family's
     scale, with the family's electrode pairs per site and per junction and its electrode pitch.
 
-    Returns None for Helios, whose page keeps the default technology: no electrode layout is
-    published for it."""
+    Helios publishes no electrode layout, so its page draws the default process's electrodes, but
+    at Helios's own scale: one drawing unit is `UNIT_UM`, as `qccd.arch.helios` draws it.  Without
+    that the page measured Helios's drawing at the default 464 um a unit, and its scale bar and
+    every length it printed were 9.28 times too long (a 26 mm ring; reported 2026-12-03)."""
     from ..phys.tech import Count, Dim, load_technology
     s = sizes(family, params)
-    if s.site_pairs is None:
-        return None
     base = load_technology("surface_default")
+    if s.site_pairs is None:
+        src = f"{RANSFORD}, drawn by qccd.arch.helios at {UNIT_UM:g} um a unit"
+        return replace(base,
+                       name="helios_scale",
+                       description=("The default surface process at Helios's scale: the published 2.8 mm "
+                                    "ring and 15.3 mm length. No electrode layout is published, so the "
+                                    "electrodes drawn are the default process's."),
+                       source=src,
+                       nm_per_unit_x=Dim(int(round(s.um_per_unit * 1000)), src),
+                       nm_per_unit_y=Dim(int(round(s.um_per_unit * 1000)), src))
     src = f"{SLIDE}: {s.note}"
     dims = dict(base.dims)
     pitch = int(round(s.pair_um * 1000))
