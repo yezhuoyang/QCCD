@@ -14,7 +14,9 @@ programme is written with its certificate (`qccd.compile.layered`) like any othe
 
 GATES ONLY IN THE TRAPS.  A slot has no gate laser (R41, Ke Sun, 2026-12-02): an ancilla's
 one-qubit gates wait while it rides, go down with it for the two-qubit gate they lead to and play
-in the trap first; the ones after its last gate of a visit play before it ascends.  Readout and
+in the trap first; the ones after its last gate of a visit play before it ascends.  One that
+leads to no two-qubit gate (a Z-then-X memory's `h` between two resets) is carried down by
+itself, into the trap its ancilla faces, when its loop has nothing to turn for.  Readout and
 reset play where the ancilla rides.
 
 THE GATES ARE NEVER REORDERED.  An op runs only when it is the next op of every qubit it
@@ -270,6 +272,8 @@ class _Run:
         self.phase = ["idle"] * g_n
         self.target = [0] * g_n
         self.visit: list[list[int]] = [[] for _ in range(g_n)]   # the ops a loop's ancillas are down for
+        # a loop's ancillas down only for one-qubit gates that lead to no meeting: (ancilla, trap)
+        self.alone: list[list[tuple[int, int]]] = [[] for _ in range(g_n)]
         self.visitor: dict[int, set[int]] = {}                   # trap position -> the loops visiting it
         # how many visitors a trap has room for: its capacity less the data that live in it
         held: dict[int, int] = {}
@@ -371,11 +375,10 @@ class _Run:
         for g in range(len(self.loops)):
             if self.phase[g] == "up":
                 moves = []
-                for k in self.visit[g]:
-                    anc, dat = self._pair(k)
-                    moves.append(Participant(self.ion[anc], self.traps[self.plan.data[dat]],
-                                             self._slot_node(anc)))
-                    freed[self.plan.data[dat]] = freed.get(self.plan.data[dat], 0) + 1
+                down = [(self._pair(k)[0], self.plan.data[self._pair(k)[1]]) for k in self.visit[g]]
+                for anc, pos in down + self.alone[g]:
+                    moves.append(Participant(self.ion[anc], self.traps[pos], self._slot_node(anc)))
+                    freed[pos] = freed.get(pos, 0) + 1
                 ups.append(("up", g, moves))
         claimed: dict[int, int] = {}
         for g in range(len(self.loops)):
@@ -417,6 +420,30 @@ class _Run:
                          self.plan.offset(*self._pair(k)) == self.rot[g]
                          for k in front if self.ops[k].name in GATES_2Q):
                 self.phase[g] = "idle"        # nothing left at this offset: choose again
+        for g in range(len(self.loops)):
+            # a loop with nothing to turn for carries its ancillas whose one-qubit gates lead to
+            # no meeting (an `h` before a `reset`) down into the traps they face, to play them
+            # there (R41), and back up
+            if self.phase[g] != "idle":
+                continue
+            alone, moves, mine = [], [], set()
+            for anc in self.riders[g]:
+                if self._down(anc):
+                    continue
+                leads, k = self._leads(anc)
+                if not leads or k is not None:
+                    continue
+                pos = (self.plan.slot[anc] + self.rot[g]) % self.P
+                here = len(self.visitor.get(pos, ())) - freed.get(pos, 0) + claimed.get(pos, 0)
+                if here >= self.room[pos] or pos in mine:
+                    continue
+                mine.add(pos)
+                alone.append((anc, pos))
+                moves.append(Participant(self.ion[anc], self._slot_node(anc), self.traps[pos]))
+            if alone:
+                for pos in mine:
+                    claimed[pos] = claimed.get(pos, 0) + 1
+                downs.append(("down", g, moves, [], alone))
         return ups + rots + downs
 
     def _wait_for_another(self, g: int) -> bool:
@@ -524,17 +551,20 @@ class _Run:
             if kind == "rot":
                 self.rot[g] = (self.rot[g] + unit[3]) % self.P
             elif kind == "up":
-                for k in self.visit[g]:
-                    pos = self.plan.data[self._pair(k)[1]]
+                for pos in [self.plan.data[self._pair(k)[1]] for k in self.visit[g]] \
+                        + [pos for _, pos in self.alone[g]]:
                     self.visitor.get(pos, set()).discard(g)
                     if not self.visitor.get(pos):
                         self.visitor.pop(pos, None)
                 self.visit[g] = []
+                self.alone[g] = []
                 self.phase[g] = "idle"
             else:
                 self.visit[g] = list(unit[3])
-                for k in unit[3]:
-                    self.visitor.setdefault(self.plan.data[self._pair(k)[1]], set()).add(g)
+                self.alone[g] = list(unit[4]) if len(unit) > 4 else []
+                for pos in [self.plan.data[self._pair(k)[1]] for k in unit[3]] \
+                        + [pos for _, pos in self.alone[g]]:
+                    self.visitor.setdefault(pos, set()).add(g)
                 gate_ops += unit[3]
                 self.phase[g] = "up"
         # the one-qubit gates the visitors carried down play first, now that they are in a trap
