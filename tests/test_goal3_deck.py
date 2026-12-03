@@ -1126,7 +1126,7 @@ def test_a_two_qubit_gate_in_a_one_qubit_zone_is_refused():
     arch = Architecture.from_json(_helios_doc())
     for zone in ("UO0", "UO2", "LO0", "LO2"):
         new, old = _failed("helios-deck", _helios_pair(zone), arch)
-        assert "HS6" in new and "R6" in old, (zone, new, old)
+        assert {"R6", "HS6"} <= new and "R6" in old, (zone, new, old)
         assert not new - {"R6", "HS6"}, (zone, new)
     for zone in ("UO1", "UO3", "LO1", "LO3"):
         new, old = _failed("helios-deck", _helios_pair(zone), arch)

@@ -362,9 +362,10 @@ assert HS13 "Measurement runs in all eight zones"
 # ---------------------------------------------------------------- gates and their places
 
 assert R6 "Each operation runs only where the site is equipped for it"
-  about "Gates only in sites with a gate laser, measurement and reset only where there is readout, cooling only where there is a cooling beam."
+  about "Gates only in sites with a gate laser, and a two-ion gate only where the zone runs two-ion gates (gate2: on Helios, zones 2 and 4 of each leg); measurement and reset only where there is readout, cooling only where there is a cooling beam."
   source "deck_v3; arXiv:2504.17886":
   (forall g:gates. can(site(g), "gate"))
+  and (forall g:two_qubit_gates. can(site(g), "gate2"))
   and (forall o:operations where kind(o) in {"measure", "reset"}. can(site(o), "spam"))
   and (forall c:coolings, i:ions(c). can(position(i, start(c)), "cool"));
 
