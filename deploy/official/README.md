@@ -138,6 +138,27 @@ kit and a bb72 rzz kit from a fresh venv (run.py, bposd, regenerate.py: REPRODUC
 download, run, submit, pooling of two people, an rzz variant, a forged result rejected and kept, and a
 variant zip, on a throwaway container of the same image (removed).
 
+**Deployed** 2026-12-03 06:18 UTC, `qccd-official:4f8ebdc`, and campaign **`goal3-paper@2`** loaded: Goal 3's
+final run on the paper's error model, 217 cases (Grid 27, C2LR 59, WISE 84, Cyclone 15, Helios 5, Conveyor 27),
+each in ms and rzz (434 kits, 443 MB), manifest built from `3f50c357` (the commit the kits name), seed base
+20261202. The image is `3f50c35` plus `qccd/official/service.py` from `4f8ebdc0` (the goal3 entry names
+qccd-noise@6). Kits at `/opt/qccd-official/kits/goal3-paper@2/` and on the site at `board/goal3/kits/` (the
+6 m/s kits moved to `/root/goal3-6ms-site-kits-20261202`; the service keeps its copy for the closed campaign).
+Checked before loading: every programme judged by its family's set at `3f50c357` (434, no change); all 434 kit
+hashes against the manifest; a color3 Cyclone kit from a fresh venv with QCCD from GitHub at `3f50c357`
+(run.py, and regenerate.py: REPRODUCED, 28 rules, stim identical); claim, kit download, run, submit, pooling of
+two people, an rzz variant, a forged result rejected and kept, and a variant zip, on a throwaway container of
+the image (removed). Live: `/v1/campaigns` lists it open, a kit downloads, an unsigned claim answers 401.
+Rollback: `*.bak-3f50c35`.
+
+**Deployed** 2026-12-03 04:18 UTC, `qccd-official:3f50c35`: Goal 3 on the paper@2 model -- releases
+`goal3_*_mem@3` (bb72 `@4`) on qccd-noise@6 + qccd-physics@6, and Ke's 12-02 rules (gate2 zones, W12 and the WISE
+router, R40/R41 Conveyor, Helios to scale with its HS rules, R6 reads gate2), from `3f50c357` (qccd-3e's merge).
+Derived from `cbaeb24`, COPY of `qccd/`, `arch/`, `Compiler/bridge`. Census in `/root/qccd-3f50c35`: the rules
+stage over every stored submission identical; full grades of a GHZ entry, the rzz rep9 smoke and a Goal 3
+surface3 entry identical; the goal3 board picks releases @3 / bb72 @4 on noise@6 (was @2 / @3 on noise@5).
+`worker redraw` drew all 86 entry pages (0 failed) at page stamp `59af13a2227ff036`. Rollback: `*.bak-cbaeb24`.
+
 **Deployed** 2026-12-01 23:24 UTC, `qccd-official:cbaeb24`: the Noise mode on every design page, and the
 evaluation's run joined to the programme by the instruction itself. `build_run` had keyed the replay's cycles
 and heat probe by `instr.id`, and Goal 3's Grid programmes reuse ids 0..41, so a later instruction's time
