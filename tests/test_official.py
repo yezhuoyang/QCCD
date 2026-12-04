@@ -175,6 +175,44 @@ def test_a_page_drawn_from_a_bundle_escapes_the_names_in_it(local, tmp_path):
 
 
 @needs_toolchain
+def test_an_entry_page_shows_the_rules_its_grade_judged(local, tmp_path):
+    """The page's Rules pane carries the graded rule set rule by rule, as the grade judged it,
+    with the rules only the rule language has (R0, R24, R25, R34, R42, R44): the legacy verifier
+    the page also replays reports none of them.  On 2026-12-03 a regrade made 85 entries
+    ineligible for R34 and R42 while their redrawn pages showed every rule holding."""
+    import re
+    from qccd.arch.device import Architecture
+    from qccd.cost.models import corrected_model
+    from qccd.ir.tsir import TSIR
+    from qccd.official.pages import render_entry_page
+    from qccd.verify import verify
+    from qccd.workspace.bundle import extract_archive
+    from qccd.workspace.evaluator import entry_rules
+    from qccd.workspace.tasks import TaskRelease
+    release = TaskRelease.load(RELEASES_DIR / "ghz4@1")
+    extract_archive(local["archive"], tmp_path / "b")
+    html = render_entry_page(tmp_path / "b", release, tmp_path / "p.html").read_text(encoding="utf-8")
+    view = json.loads(re.search(r'<script id="data"[^>]*>(.*?)</script>', html, re.S).group(1))["ruleset"]
+    graded = next(s for s in local["report"]["stages"] if s["id"] == "rules")["detail"]
+    assert view["ruleset"] == graded["ruleset"]
+    assert {r["id"] for r in view["results"]} >= {"R0", "R24", "R25", "R34", "R42", "R44"}
+    assert sorted(r["id"] for r in view["results"] if r["verdict"] == "fails") == sorted(graded["ruleset_fails"])
+
+    # a programme that leaves out one of the circuit's two-qubit gates: R24 fails on the page,
+    # where the legacy verifier, which has no R24, finds nothing to say about it
+    arch = Architecture.from_json(json.loads((tmp_path / "b" / "device.arch.json").read_text(encoding="utf-8")))
+    doc = json.loads((tmp_path / "b" / "program.tsir.json").read_text(encoding="utf-8"))
+    cut = next(i for i, x in enumerate(doc["instructions"]) if x["type"] == "gate" and x.get("gate") in ("MS", "RZZ"))
+    doc["instructions"].pop(cut)
+    prog = TSIR.from_json(doc)
+    model = corrected_model(release.manifest["physics"].get("rank_table", "qccdsim_jones"))
+    cert = json.loads((tmp_path / "b" / "certificate.qcert.json").read_text(encoding="utf-8"))
+    got = entry_rules(release, arch, prog, model, cert=cert)
+    assert "R24" in {r["id"] for r in got["view"]["results"] if r["verdict"] == "fails"}
+    assert "R24" not in (verify(prog, arch, model).rules.summary().get("failed") or [])
+
+
+@needs_toolchain
 def test_qccd_grade_reproduces_a_downloaded_entry(svc, local, tmp_path, capsys):
     """Reproduce: download an entry's bundle.zip and `qccd grade` it here; on the same machine
     the metrics are the server's (a logical error rate elsewhere is a sample of its own)."""
