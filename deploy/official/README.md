@@ -138,6 +138,22 @@ kit and a bb72 rzz kit from a fresh venv (run.py, bposd, regenerate.py: REPRODUC
 download, run, submit, pooling of two people, an rzz variant, a forged result rejected and kept, and a
 variant zip, on a throwaway container of the same image (removed).
 
+**Closed campaigns' kits pruned** 2026-12-04, on the maintainer's word (the droplet's disk was 96% full; 88%
+after): in `/opt/qccd-official/kits/`, `goal3-paper@2` and `@4` keep only their `manifest.json`, and
+`goal3-6ms@1` and `goal3-paper@3` keep their manifest and the 28 kits that accepted results are built from (a
+variant's reproduction zip is made from its kit on request, and `kit_path` is read before the cached zip):
+Ke Sun's 27 bb72 ms results on `@3` and one surface3 ms result on `goal3-6ms@1`. All 28 still download (200);
+a pruned kit answers 404 `no_kit`. Script `/root/qccd-705cdf9/kitprune.sh` (`kits_keep.txt`). Also removed:
+the closed campaigns' site kit copies (`/root/goal3-paper*-site-kits-*`), the upload tarballs
+`/root/goal3-paper2.tar` and `goal3-paper3.tar`, and the November site uploads `/root/site-up-11*`.
+
+**Site** 2026-12-04 12:02 UTC, from `36d6d27c`: the public Debug page (`debug/index.html`, `config.json`,
+`inpage.js`, `qccd-py.zip`) names no Goal 3 point and nothing under `layers/` (it listed 217 Goal 3 points
+and 18 layered pages); their rows are `board/goal3/debug-programs.json` (members) and
+`layers/debug-programs.json` (`layers`), which answer 401 to a visitor. `board/goal3/index.html` without the
+27 archive pages `pages.json` dropped (their page files stay on the server, linked from nowhere). Backup
+`/root/qccd-site-backups/site-before-debug-guarded-20261204.tgz`.
+
 **Campaign `goal3-paper@5`** loaded 2026-12-04 07:43 UTC, on the maintainer's word, and `goal3-paper@4` closed
 (no container restarted): `@4`'s 217 cases and bb72's four Grid points, which compile since qccdc
 `a4521c30406d` routes a layer that no single plan carries in pieces (`ce983b65`; the rows are
