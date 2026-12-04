@@ -26,8 +26,11 @@ of sides' traps, so x is even.
 Ke, 2026-11-23): one set of waveforms is broadcast to every trap, so each holds the same number of
 data qubits and the same number of ancillas.  Where a code's qubits do not divide among the traps,
 spare ions fill them (`spares`): a spare among the data stands still, and a spare in an ancilla's
-place rotates with the ancillas, swapped to its trap's end as an ancilla is.  A sweep
-therefore prefers rings whose trap count divides the ancillas, which need no rotating spare.
+place rotates with the ancillas, swapped to its trap's end as an ancilla is.  Until 2026-12-04 a
+sweep took only rings whose trap count divides the ancillas, which need no rotating spare: with Y6
+that left most codes one ring.  Since then it takes every even ring in range, level or not, as the
+other families sweep their sizes (the user's question, 2026-12-04: "Why didn't we try different
+size cyclone, as other architectures?"); a ring that is not level pays its rotating spares.
 
 **Heat and cooling are the other families'** (the team's feedback Q2: S10's free cooling is a paper
 assumption, not hardware): the noise model's 2 quanta a split, 0.1 a rail and 3 quanta a second in
@@ -73,11 +76,9 @@ def traps_for(data: int, ancillas: int) -> list[tuple[int, int]]:
     """The (x, n) a code is swept at: from the smallest ring with a trap for every ancilla (Y6)
     whose traps stay within 30 ions up to a trap for every data qubit if there are more of those,
     each at the least n that fits (a larger n only slows the gates, T4).  Six rings at most,
-    evenly spread on a logarithmic scale, the two ends always among them.  Every trap holds n
-    ions (Y5), so the rings are those whose trap count divides the ancillas, which need no
-    rotating spare: with Y6 that is the ring of exactly one trap an ancilla, where the ancillas
-    are even.  A code with no such ring in range (an odd number of ancillas) takes any even
-    count, and its spares rotate."""
+    evenly spread on a logarithmic scale, the two ends always among them, from every even trap
+    count in range.  Every trap holds n ions (Y5): a ring whose trap count does not divide the
+    qubits fills its traps with spare ions (`spares`), and those in an ancilla's place rotate."""
     total = data + ancillas
     if total <= 0:
         return []
@@ -87,8 +88,7 @@ def traps_for(data: int, ancillas: int) -> list[tuple[int, int]]:
     high = max(data, ancillas)
     high += high % 2
     high = max(high, low)
-    evens = list(range(low, high + 1, 2))
-    pool = [x for x in evens if ancillas and ancillas % x == 0] or evens
+    pool = list(range(low, high + 1, 2))
     lo, hi = pool[0], pool[-1]
     want = [lo * (hi / lo) ** (i / 5) for i in range(6)]
     xs = sorted({min(pool, key=lambda x: (abs(math.log(x / v)), x)) for v in want})

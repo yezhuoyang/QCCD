@@ -123,7 +123,10 @@ geometry by `qccd.arch.paper`, every operation its table time),
 with Cyclone's Y6 and, on every machine since 2026-12-03, R42 (an ion leaves its trap from the end of its chain:
 the in-chain swap, now a physical swap and an instruction of its own, `swap`) and R34 (a broadcast laser reaches one
 chain position a step), and the sampling
-is shared ([docs/goal3-tasks.md](../../docs/goal3-tasks.md)). The operator compiles, judges and fixes each
+is shared ([docs/goal3-tasks.md](../../docs/goal3-tasks.md)). Since 2026-12-04 Cyclone is swept over every even
+ring from a trap an ancilla up to a trap a data qubit, six sizes at most, level or not (`cyclone.traps_for`): with
+Y6, only rings whose traps divide the ancillas had left most codes one size; surface3, 5 and 7 now have two,
+color7 and hgp58 six (campaign `goal3-paper@6`). The operator compiles, judges and fixes each
 case's noisy stim circuit without sampling it (`results/final/<code>.jsonl`, folders in `work_final/`), then
 builds one kit per case and the campaign's manifest ([campaign.py](campaign.py)):
 

@@ -334,9 +334,12 @@ def test_y5_every_trap_holds_the_same_number_of_ions(cyclone_prog):
         assert "Y5" in _judge("cyclone-deck", _forged(prog, drop_a_spare_or_data), arch, cert)
     except ReplayError:
         pass
-    # the sizes swept need no rotating spare where the code's ancillas divide among some even ring
+    # every even ring in range is swept, level or not (since 2026-12-04): from a trap an ancilla
+    # (Y6) up to a trap a data qubit, six at most; a ring that is not level carries its spares
     from qccd.arch import cyclone
-    assert all(cyclone.spares(25, 24, x)[1] == 0 for x, _n in cyclone.traps_for(25, 24))
+    assert cyclone.traps_for(25, 24) == [(24, 3), (26, 2)]
+    assert cyclone.spares(25, 24, 24) == (23, 0) and cyclone.spares(25, 24, 26) == (1, 2)
+    assert cyclone.traps_for(58, 42) == [(42, 3), (44, 3), (48, 3), (50, 3), (54, 3), (58, 2)]
     assert [x for x, _n in cyclone.traps_for(72, 72)] == [72]
     assert cyclone.spares(7, 3, 2) == (1, 1)
 
