@@ -1238,6 +1238,13 @@ body[data-noise="1"] .ntime{display:block}
 .ntime .nzgate{fill:#dc2626} .ntime .nznote{fill:var(--muted);font-size:10px}
 .ntime .nzhit{fill:transparent;cursor:pointer}
 .ntime .nzhead{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;padding:4px 12px 0;font-size:11.5px;height:24px}
+/* the figures give way (an ellipsis) before the Follow menu and the scale do: those stay whole */
+.ntime .nzhead>b,.ntime .nzhead .nzlegend{flex:none}
+.ntime .nzhead [data-nz=info]{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ntime .nzhead .grow{flex:1 1 0;min-width:0}
+.ntime .nzfollow{flex:none;display:inline-flex;align-items:center;gap:4px;color:var(--muted)}
+.ntime .nzfollow select{font:inherit;font-size:11px;padding:0 2px;max-width:140px}
+.ntime .nzfollow b{color:#dc2626;font-weight:600;font-variant-numeric:tabular-nums}
 .ntime .nzkey{padding:1px 12px 0;font-size:11px;color:var(--muted);line-height:15px}
 .ntime .nzkey b{color:var(--ink);font-weight:600}
 .ntime .nzkey .ringk{display:inline-block;width:9px;height:9px;border-radius:50%;border:2px solid #ea580c;vertical-align:-1px;margin:0 2px}
@@ -4019,8 +4026,19 @@ function placeScaleBar(){
 const applyVB=()=>{
   svg.setAttribute('viewBox',`${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
   placeScaleBar();
-  hwlRefresh();
+  hwlRefresh();                  // the drawing's label size at this view box
+  if(!hwlRefresh.repainted) ionLabels();
 };
+// THE LABELS OVER THE IONS (the qubit labels, the Noise mode's n-bar and channels) are sized in
+// screen pixels and placed on their ion's head: a new view box rescales the drawing under them,
+// so every zoom and pan lays them out again.  They were laid out only when the label size
+// changed, which it does not while it sits at its 8 px floor, and a wheel zoom left every
+// n-bar label drifting off its ion at the old size (the user, 2026-12-04).
+function ionLabels(){
+  if(!HWL_LIVE) return;
+  paintQLabels();
+  if(globalThis.NOISE) NOISE.labels();
+}
 // HARDWARE LABELS, drawn or not: the reader's choice (`HWL`), and only while there is room
 // for them.  A label is the drawing's own size (`hwlFont`), so it grows and shrinks with the
 // zoom (the user, 2026-12-01), never under 8 css px -- a four-site register in a 360 px
@@ -4069,11 +4087,12 @@ function hwlRefresh(force){
   // a resize during start-up can arrive before the view box exists (`VB` is declared
   // below its first callers); nothing is drawn yet then, and the initial call settles it
   let on, s;
+  hwlRefresh.repainted = false;
   try { s = hwlScale(); on = !!HWL && hwlLegible(); } catch(e) { return HWL_SHOWN; }
   // the qubit and noisy-mode labels take the same size: redrawn when it changes
   if(Math.abs(s.px - HWL_PX) > 0.05){
     HWL_PX = s.px;
-    if(HWL_LIVE){ paintQLabels(); if(globalThis.NOISE) NOISE.labels(); }
+    ionLabels(); hwlRefresh.repainted = HWL_LIVE;
   }
   if(on){
     // the labels follow the zoom: the drawing's own size at every view box
@@ -4107,7 +4126,7 @@ function setLabelSize(m){
   try { localStorage.setItem('qccd.studio.textsize', String(TXT_MUL)); } catch(e) { /* no store */ }
   const b = document.getElementById('tTxtFit'); if(b) b.textContent = Math.round(100*TXT_MUL) + '%';
   hwlRefresh(true);
-  if(HWL_LIVE){ paintQLabels(); if(globalThis.NOISE) NOISE.labels(); }
+  if(!hwlRefresh.repainted) ionLabels();
   return {scale: TXT_MUL, px: Math.round(10*HWL_PX)/10};
 }
 {
@@ -4279,6 +4298,7 @@ function sizeStage(){
   // though the viewBox has not moved
   placeScaleBar();
   hwlRefresh();                  // the box changed size: a label may now fit, or not
+  if(!hwlRefresh.repainted) ionLabels();     // and the ions' labels are rescaled with it
   if(was!==showLabels) draw();
 }
 // THE ZOOM ITSELF, callable without an Event -- the same rule the editor's gestures
@@ -5956,7 +5976,10 @@ function paintQLabels(){
   if(!qLabelsOn()){ if(QLAB_G) QLAB_G.setAttribute('display', 'none'); return; }
   if(!QLAB_G){ QLAB_G = document.createElementNS('http://www.w3.org/2000/svg', 'g'); QLAB_G.setAttribute('id', 'qLabels'); svgEl.appendChild(QLAB_G); }
   QLAB_G.removeAttribute('display');
-  const scale = (svgEl.clientWidth || 1000) / ((VB && VB.w) || 1000);     // css px per user unit
+  // css px per user unit, as the browser draws the view box (a letterboxed stage is scaled by
+  // its height, not its width)
+  const m = svgEl.getScreenCTM ? svgEl.getScreenCTM() : null;
+  const scale = (m && Math.abs(m.a)) || (svgEl.clientWidth || 1000) / ((VB && VB.w) || 1000);
   for(const ion in IONP){
     const c = IONP[ion].c; if(!c) continue;
     let t = QLAB[ion];

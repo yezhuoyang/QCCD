@@ -1248,13 +1248,13 @@
   "noiseState": {
    "use": "agent",
    "kind": "read",
-   "does": "the Noise mode: on, the noise model, how many channels it books and their expected faults (in all, by budget line, and so far at the step on screen), the timeline's ions"
+   "does": "the Noise mode: on, the noise model, how many channels it books and their expected faults (in all, by budget line, and so far at the step on screen), the timeline's ions, the ion it follows (focus) and how (follow: an ion's name or 'hottest')"
   },
   "noiseFocus": {
    "use": "agent",
    "kind": "view",
-   "does": "put one ion first in the noise timeline (its lane and its n-bar curve)",
-   "args": "ion: string"
+   "does": "the ion the noise timeline follows (its lane on top and its n-bar curve): one ion by name, kept; or 'hottest' (or nothing), the default: the hottest ion at the step on screen, the highest n-bar; returns {follow, ion}",
+   "args": "ion?: string | 'hottest'"
   },
   "noiseLabels": {
    "use": "agent",

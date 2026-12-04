@@ -151,6 +151,11 @@ def test_the_noise_mode_on_a_page(page, tmp_path):
         " out.rows = [...document.querySelectorAll('#nWin .nln')].map(r => r.innerText).filter(t => /ERROR|DEPOLARIZE/.test(t)).length;"
         " out.why = document.getElementById('nWhy').innerText;"
         " out.lanes = [...document.querySelectorAll('#nTime .nzlane[data-ion]')].map(e => e.getAttribute('data-ion'));"
+        # by default the hottest ion's lane; one of the gate's ions, chosen, and its partner's below
+        " out.hot = Object.keys(IONP).reduce((a, k) => NOISE.nbar(k) !== null && (a === null || NOISE.nbar(k) > NOISE.nbar(a)) ? k : a, null);"
+        " out.hotv = [NOISE.nbar(out.lanes[0]), NOISE.nbar(out.hot)];"
+        " NOISE.focus(P.frames[g].pairs[0][0]); out.pinned = [P.frames[g].pairs[0], [...document.querySelectorAll('#nTime .nzlane[data-ion]')].map(e => e.getAttribute('data-ion'))];"
+        " NOISE.focus('hottest');"
         " out.marks = document.querySelectorAll('#nTime .nzerr').length;"
         " out.rings = [...document.querySelectorAll('svg circle')].filter(c => c.getAttribute('fill') === 'none' && c.getAttribute('stroke-width') && !c.hasAttribute('display') && (c.getAttribute('r') || 0) > 0).length;"
         " out.head = (document.querySelector('#nTime .nzhead') || {}).innerText || '';"
@@ -181,7 +186,9 @@ def test_the_noise_mode_on_a_page(page, tmp_path):
     assert "gate_nbar(g)" in ms[0]["formula"] and any(k == "gate_nbar(g)" for k, _ in ms[0]["inputs"]), ms[0]
     assert math.isclose(ms[0]["p"], ms[0]["expected_faults"], rel_tol=1e-12)
     assert got["rows"] > 0 and "p =" in got["why"] and "source:" in got["why"]
-    assert len(got["lanes"]) >= 2 and got["marks"] > 0 and got["rings"] >= 2
+    assert got["lanes"] and got["hotv"][0] == got["hotv"][1] and got["marks"] > 0 and got["rings"] >= 2, got
+    pair, lanes = got["pinned"]
+    assert lanes[:2] == pair, got["pinned"]
     assert "qccd-noise@3" in got["head"] and "expected faults" in got["head"]
     # and off again gives back what it took
     assert got["off"] == {"on": False, "view": got["before"]["view"], "mode": got["before"]["mode"], "time": "none"}
@@ -275,9 +282,11 @@ def test_every_label_follows_the_zoom_and_the_readers_size(tmp_path):
         pytest.skip("no Chrome")
     import test_source_pane as SP
     path, _source = SP._page(tmp_path, noise="qccd-noise@6")
+    # the noise labels: the tallest n-bar (one where its neighbours leave it the full size)
     m = ("(() => { const h = sel => { const e = [...document.querySelectorAll(sel)].find(x => x.getAttribute('display') !== 'none'"
          " && x.getBoundingClientRect().height > 0); return e ? e.getBoundingClientRect().height : null; };"
-         " return {px: HWL_PX, q: h('#qLabels text'), noise: h('#nzLabels tspan'), btn: document.getElementById('tTxtFit').textContent}; })()")
+         " const hm = sel => Math.max(0, ...[...document.querySelectorAll(sel)].filter(x => x.getAttribute('display') !== 'none').map(x => x.getBoundingClientRect().height)) || null;"
+         " return {px: HWL_PX, q: h('#qLabels text'), noise: hm('#nzLabels text.nb'), btn: document.getElementById('tTxtFit').textContent}; })()")
     probe = (
         "(async () => { const out = {}; const wait = t => new Promise(r => setTimeout(r, t));"
         " localStorage.setItem('qccd.studio.qlabels', '1'); EDITOR.labelSize('fit'); EDITOR.noiseMode(true);"
@@ -309,5 +318,148 @@ def test_every_label_follows_the_zoom_and_the_readers_size(tmp_path):
     assert got["verb"]["scale"] == 1 and got["verb2"]["scale"] == 0.8 and got["down"]["btn"] == "80%", got
     assert got["down"]["px"] < z["px"] and got["down"]["noise"] < z["noise"], got
     assert got["back"]["btn"] == "100%" and abs(got["back"]["px"] - z["px"]) < 0.1 and got["stored"] == "1", got
+    bad = [x for x in (res.get("logs") or {}).get("a", []) if x.startswith("EXC") or x.startswith("error")]
+    assert not bad, bad
+
+
+
+# ------------------------------------------------------------------ n-bar on every head, at every zoom
+
+# every n-bar label on screen, with the ion it names, in css px
+_NB = r"""(() => { const L = [], ions = {};
+  for (const k in IONP) { const c = IONP[k].c; if (!c || c.getAttribute('display') === 'none' || NOISE.nbar(k) === null) continue;
+    const b = c.getBoundingClientRect(); ions[k] = [b.left, b.top, b.right, b.bottom]; }
+  for (const t of document.querySelectorAll('#nzLabels text.nb[data-ion]')) {
+    if (t.getAttribute('display') === 'none') continue; const b = t.getBoundingClientRect();
+    L.push({ion: t.getAttribute('data-ion'), side: t.getAttribute('text-anchor') === 'end', text: t.textContent, box: [b.left, b.top, b.right, b.bottom]}); }
+  return JSON.stringify({ions, labels: L}); })()"""
+
+
+def _overlap(a, b):
+    # the glyphs, not the line box: a text's box is taller than its letters by a few pixels
+    ia, ib = 0.12 * (a[3] - a[1]), 0.12 * (b[3] - b[1])
+    return (a[0] < b[2] - 0.5 and b[0] < a[2] - 0.5 and a[1] + ia < b[3] - ib - 0.3 and b[1] + ib < a[3] - ia - 0.3)
+
+
+def test_each_ions_nbar_sits_on_its_head_at_every_zoom(page, tmp_path):
+    """The user (2026-12-04): "the n label must appear exactly on top of the head of each ion, no
+    matter how we scale the window (zoom in / zoom out)".  One label an ion, centred over it, its
+    foot above the head (beside it, on the left, where another ion stands right on its head), at
+    fit, after the zoom buttons, after a wheel zoom (which redraws nothing else), in a narrow window
+    and at a browser zoom; never two labels over each other.  On an ordinary stage every ion with
+    an n-bar has its label; a cramped one leaves out the coolest rather than overlap."""
+    if not _chrome():
+        pytest.skip("no Chrome")
+    path, _bud, _n = page
+    setup = ("(async () => { EDITOR.noiseMode(true); EDITOR.noiseLabels({nbar: true, events: true});"
+             " let g = -1, n = 0; for (let i = 0; i < P.frames.length; i++) if (P.frames[i].type === 'gate' && (P.frames[i].pairs || []).length) { g = i; if (++n > 6) break; }"
+             " seek(g); draw(); await new Promise(r => setTimeout(r, 400)); return g; })()")
+    zin = "(async () => { for (let i = 0; i < 2; i++) { document.getElementById('zIn').click(); await new Promise(r => setTimeout(r, 250)); } return 1; })()"
+    zout = "(async () => { for (let i = 0; i < 5; i++) { document.getElementById('zOut').click(); await new Promise(r => setTimeout(r, 250)); } return 1; })()"
+    wheel = ("(async () => { document.getElementById('fit').click(); await new Promise(r => setTimeout(r, 250));"
+             " const s = document.getElementById('svg').getBoundingClientRect();"
+             " for (let i = 0; i < 3; i++) { zoomAt(s.left + s.width * 0.3, s.top + s.height * 0.4, -240); await new Promise(r => setTimeout(r, 200)); } return 1; })()")
+    views = [("fit", None, True), ("zoomed in", {"eval": zin}, True), ("zoomed out", {"eval": zout}, False),
+             ("wheel", {"eval": wheel}, True), ("narrow", {"viewport": [900, 800], "settle": 900}, False),
+             ("browser zoom 67%", {"viewport": [1500, 950, 0.67], "settle": 900}, True)]
+    steps = [{"page": "a", "wait": "!!window.EDITOR && !!window.NOISE && EDITOR.ready && EDITOR.ready()", "timeout": 40000, "stopOnFail": True},
+             {"sleep": 400}, {"page": "a", "eval": setup}]
+    for _name, act, _all in views:
+        if act:
+            steps += [dict(page="a", **act), {"sleep": 500}]
+        steps.append({"page": "a", "eval": _NB})
+    spec = tmp_path / "spec.json"
+    spec.write_text(json.dumps({"chrome": _chrome(), "pages": {"a": path.resolve().as_uri()}, "steps": steps}), encoding="utf-8")
+    r = subprocess.run([node, str(TESTS / "workspace_browser.mjs"), str(spec)], capture_output=True, timeout=300, cwd=ROOT)
+    res = json.loads(r.stdout.decode("utf-8") or "{}")
+    got = [json.loads(s["value"]) for s in res.get("steps", []) if isinstance(s.get("value"), str) and s["value"].startswith('{"ions"')]
+    assert len(got) == len(views), json.dumps(res)[:3000]
+    for (name, _act, every), v in zip(views, got):
+        ions, labels = v["ions"], v["labels"]
+        assert labels, (name, v)
+        if every:
+            assert sorted(x["ion"] for x in labels) == sorted(ions), (name, sorted(ions), [x["ion"] for x in labels])
+        for x in labels:
+            b, c = x["box"], ions[x["ion"]]
+            h = b[3] - b[1]
+            if x["side"]:
+                # beside the head: on its left, at its height
+                assert b[2] <= c[0] + 1 and abs((b[1] + b[3]) / 2 - (c[1] + c[3]) / 2) <= (c[3] - c[1]), (name, x, c)
+            else:
+                # on the head: centred over the ion, its foot above it, under the names and ring
+                assert abs((b[0] + b[2]) / 2 - (c[0] + c[2]) / 2) <= 1, (name, x, c)
+                assert b[3] <= c[1] + 1 and c[1] - b[3] <= 5 * h + 2, (name, x, c)
+        over = [(p["ion"], q["ion"]) for i, p in enumerate(labels) for q in labels[i + 1:] if _overlap(p["box"], q["box"])]
+        assert not over, (name, over)
+    bad = [x for x in (res.get("logs") or {}).get("a", []) if x.startswith("EXC") or x.startswith("error")]
+    assert not bad, bad
+
+
+# ------------------------------------------------------------------ the timeline follows the hottest ion
+
+def test_the_timeline_follows_the_hottest_ion_or_the_one_chosen(page, tmp_path):
+    """The user (2026-12-04): "user should be able to choose which qubit they want to follow.  By
+    default, we shall always follow the hottest (noisiest) one".  At every step the timeline's
+    first lane and its n-bar curve are the ion with the highest n-bar there (a tie keeps the one
+    already followed), and the Follow menu says so; an ion chosen in the menu, by its lane's name or
+    on the stage stays followed whatever step plays; "the hottest ion" goes back."""
+    if not _chrome():
+        pytest.skip("no Chrome")
+    path, _bud, _n = page
+    hot = "(() => { let b = null, t = -Infinity; for (const k in IONP) { const v = NOISE.nbar(k); if (v !== null && v > t) { t = v; b = k; } } return [b, t]; })()"
+    walk = ("(() => { const bad = []; const N = P.frames.length; let n = 0;"
+            " for (let f = 0; f < N; f += Math.max(1, Math.floor(N / 150))) { seek(f); NOISE.cursor(); n++;"
+            "  const s = NOISE.state(), h = " + hot + ";"
+            "  if (s.follow !== WANT) bad.push([f, 'follow', s.follow]);"
+            "  if (WANT === 'hottest' ? NOISE.nbar(s.focus) < h[1] : s.focus !== WANT) bad.push([f, s.focus, NOISE.nbar(s.focus), h]);"
+            "  if (s.timeline.ions[0] !== s.focus) bad.push([f, 'lane', s.timeline.ions]); }"
+            " return JSON.stringify({n, bad: bad.slice(0, 5)}); })()")
+    menu = "(() => { const s = document.getElementById('nzFollow'); return JSON.stringify({value: s.value, options: [...s.options].map(o => o.value), who: document.querySelector('#nTime [data-nz=who]').textContent}); })()"
+    choose = "(v => { const s = document.getElementById('nzFollow'); s.value = v; s.dispatchEvent(new Event('change')); return NOISE.state().follow; })"
+    steps = [{"page": "a", "wait": "!!window.EDITOR && !!window.NOISE && EDITOR.ready && EDITOR.ready()", "timeout": 40000, "stopOnFail": True},
+             {"sleep": 400},
+             {"page": "a", "eval": "EDITOR.noiseMode(true); window.WANT = 'hottest'; NOISE.state().follow"},
+             {"page": "a", "eval": menu},
+             {"page": "a", "eval": walk},
+             # the menu: a cold ion, by name
+             {"page": "a", "eval": "(() => { const h = " + hot + "[0]; const o = [...document.getElementById('nzFollow').options].map(o => o.value).filter(v => v && v !== h);"
+                                   " window.WANT = o[o.length - 1]; return " + choose + "(WANT); })()"},
+             {"page": "a", "eval": menu},
+             {"page": "a", "eval": walk},
+             # back to the hottest
+             {"page": "a", "eval": "window.WANT = 'hottest'; " + choose + "('')"},
+             {"page": "a", "eval": walk},
+             # an ion clicked on the stage; a lane's name
+             {"page": "a", "eval": "(() => { const ion = Object.keys(IONP).find(k => k !== NOISE.state().focus); selectRef('ion', ion);"
+                                   " return JSON.stringify([ion, NOISE.state().follow, document.getElementById('nzFollow').value]); })()"},
+             {"page": "a", "eval": "(() => { for (let f = 0; f < P.frames.length; f++) { seek(f); NOISE.cursor();"
+                                   "  const e = [...document.querySelectorAll('#nTime .nzlane[data-ion]')].find(e => e.getAttribute('data-ion') !== NOISE.state().focus);"
+                                   "  if (e) { const ion = e.getAttribute('data-ion'); e.dispatchEvent(new MouseEvent('click', {bubbles: true}));"
+                                   "   return JSON.stringify([ion, NOISE.state().follow, document.getElementById('nzFollow').value]); } } return 'null'; })()"},
+             # the agent's verb
+             {"page": "a", "eval": "JSON.stringify([EDITOR.noiseFocus('q0'), EDITOR.noiseFocus('hottest'), EDITOR.noiseFocus(), NOISE.state().follow])"}]
+    spec = tmp_path / "spec.json"
+    spec.write_text(json.dumps({"chrome": _chrome(), "pages": {"a": path.resolve().as_uri()}, "steps": steps}), encoding="utf-8")
+    r = subprocess.run([node, str(TESTS / "workspace_browser.mjs"), str(spec)], capture_output=True, timeout=300, cwd=ROOT)
+    res = json.loads(r.stdout.decode("utf-8") or "{}")
+    st = res.get("steps", [])
+    assert len(st) == len(steps) and st[0]["ok"] and all("error" not in s for s in st), json.dumps(res)[:3000]
+    v = [s.get("value") for s in st]
+    assert v[2] == "hottest"
+    m0 = json.loads(v[3])
+    assert m0["value"] == "" and m0["options"][0] == "" and len(m0["options"]) > 2 and m0["who"].startswith(tuple(m0["options"][1:])), m0
+    for i in (4, 7, 9):
+        w = json.loads(v[i])
+        assert w["n"] > 10 and not w["bad"], (i, w)
+    picked = v[5]
+    assert picked and picked != "hottest"
+    m1 = json.loads(v[6])
+    assert m1["value"] == picked and m1["who"].startswith("n̄"), m1
+    stage = json.loads(v[10])
+    assert stage[1] == stage[0] and stage[2] == stage[0], stage
+    lane = json.loads(v[11])
+    assert lane and lane[1] == lane[0] and lane[2] == lane[0], lane
+    verb = json.loads(v[12])
+    assert verb[0] == {"follow": "q0", "ion": "q0"} and verb[1]["follow"] == "hottest" and verb[2]["follow"] == "hottest" and verb[3] == "hottest", verb
     bad = [x for x in (res.get("logs") or {}).get("a", []) if x.startswith("EXC") or x.startswith("error")]
     assert not bad, bad

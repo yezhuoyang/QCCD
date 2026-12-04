@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="qccd-page" content="8f4c49a3aa50b4a7">
+<meta name="qccd-page" content="8cd234497296e57d">
 <title>ring144_h4_d144 - ring144_h4_d144+cooling</title>
 <style>
 :root{
@@ -200,6 +200,13 @@ body[data-noise="1"] .ntime{display:block}
 .ntime .nzgate{fill:#dc2626} .ntime .nznote{fill:var(--muted);font-size:10px}
 .ntime .nzhit{fill:transparent;cursor:pointer}
 .ntime .nzhead{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;padding:4px 12px 0;font-size:11.5px;height:24px}
+/* the figures give way (an ellipsis) before the Follow menu and the scale do: those stay whole */
+.ntime .nzhead>b,.ntime .nzhead .nzlegend{flex:none}
+.ntime .nzhead [data-nz=info]{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ntime .nzhead .grow{flex:1 1 0;min-width:0}
+.ntime .nzfollow{flex:none;display:inline-flex;align-items:center;gap:4px;color:var(--muted)}
+.ntime .nzfollow select{font:inherit;font-size:11px;padding:0 2px;max-width:140px}
+.ntime .nzfollow b{color:#dc2626;font-weight:600;font-variant-numeric:tabular-nums}
 .ntime .nzkey{padding:1px 12px 0;font-size:11px;color:var(--muted);line-height:15px}
 .ntime .nzkey b{color:var(--ink);font-weight:600}
 .ntime .nzkey .ringk{display:inline-block;width:9px;height:9px;border-radius:50%;border:2px solid #ea580c;vertical-align:-1px;margin:0 2px}
@@ -14073,8 +14080,19 @@ function placeScaleBar(){
 const applyVB=()=>{
   svg.setAttribute('viewBox',`${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
   placeScaleBar();
-  hwlRefresh();
+  hwlRefresh();                  // the drawing's label size at this view box
+  if(!hwlRefresh.repainted) ionLabels();
 };
+// THE LABELS OVER THE IONS (the qubit labels, the Noise mode's n-bar and channels) are sized in
+// screen pixels and placed on their ion's head: a new view box rescales the drawing under them,
+// so every zoom and pan lays them out again.  They were laid out only when the label size
+// changed, which it does not while it sits at its 8 px floor, and a wheel zoom left every
+// n-bar label drifting off its ion at the old size (the user, 2026-12-04).
+function ionLabels(){
+  if(!HWL_LIVE) return;
+  paintQLabels();
+  if(globalThis.NOISE) NOISE.labels();
+}
 // HARDWARE LABELS, drawn or not: the reader's choice (`HWL`), and only while there is room
 // for them.  A label is the drawing's own size (`hwlFont`), so it grows and shrinks with the
 // zoom (the user, 2026-12-01), never under 8 css px -- a four-site register in a 360 px
@@ -14123,11 +14141,12 @@ function hwlRefresh(force){
   // a resize during start-up can arrive before the view box exists (`VB` is declared
   // below its first callers); nothing is drawn yet then, and the initial call settles it
   let on, s;
+  hwlRefresh.repainted = false;
   try { s = hwlScale(); on = !!HWL && hwlLegible(); } catch(e) { return HWL_SHOWN; }
   // the qubit and noisy-mode labels take the same size: redrawn when it changes
   if(Math.abs(s.px - HWL_PX) > 0.05){
     HWL_PX = s.px;
-    if(HWL_LIVE){ paintQLabels(); if(globalThis.NOISE) NOISE.labels(); }
+    ionLabels(); hwlRefresh.repainted = HWL_LIVE;
   }
   if(on){
     // the labels follow the zoom: the drawing's own size at every view box
@@ -14161,7 +14180,7 @@ function setLabelSize(m){
   try { localStorage.setItem('qccd.studio.textsize', String(TXT_MUL)); } catch(e) { /* no store */ }
   const b = document.getElementById('tTxtFit'); if(b) b.textContent = Math.round(100*TXT_MUL) + '%';
   hwlRefresh(true);
-  if(HWL_LIVE){ paintQLabels(); if(globalThis.NOISE) NOISE.labels(); }
+  if(!hwlRefresh.repainted) ionLabels();
   return {scale: TXT_MUL, px: Math.round(10*HWL_PX)/10};
 }
 {
@@ -14333,6 +14352,7 @@ function sizeStage(){
   // though the viewBox has not moved
   placeScaleBar();
   hwlRefresh();                  // the box changed size: a label may now fit, or not
+  if(!hwlRefresh.repainted) ionLabels();     // and the ions' labels are rescaled with it
   if(was!==showLabels) draw();
 }
 // THE ZOOM ITSELF, callable without an Event -- the same rule the editor's gestures
@@ -16010,7 +16030,10 @@ function paintQLabels(){
   if(!qLabelsOn()){ if(QLAB_G) QLAB_G.setAttribute('display', 'none'); return; }
   if(!QLAB_G){ QLAB_G = document.createElementNS('http://www.w3.org/2000/svg', 'g'); QLAB_G.setAttribute('id', 'qLabels'); svgEl.appendChild(QLAB_G); }
   QLAB_G.removeAttribute('display');
-  const scale = (svgEl.clientWidth || 1000) / ((VB && VB.w) || 1000);     // css px per user unit
+  // css px per user unit, as the browser draws the view box (a letterboxed stage is scaled by
+  // its height, not its width)
+  const m = svgEl.getScreenCTM ? svgEl.getScreenCTM() : null;
+  const scale = (m && Math.abs(m.a)) || (svgEl.clientWidth || 1000) / ((VB && VB.w) || 1000);
   for(const ion in IONP){
     const c = IONP[ion].c; if(!c) continue;
     let t = QLAB[ion];
@@ -20965,9 +20988,10 @@ var HINTS = {
   'noise:why': { t: 'Why this probability', d: 'The channel under the cursor: the Stim line it writes, the noise model’s formula for its probability, every value the formula read here (the parameters, the ion’s n̄, how long it waited), the result, and the paper the number comes from.' },
   'gatesites': { t: 'Highlight gate sites', d: 'Colour every site where a gate can run, read from the machine’s zone types: green where a two-qubit gate can run (and a single-qubit one), blue where only a single-qubit gate can. Sites left uncoloured run no gate (storage, a loop, a junction). On most machines a site that gates runs both kinds; on a Conveyor only the docks gate; on Helios two of each leg’s four operation zones run a two-qubit gate. Remembered.' },
   'textsize': { t: 'Label size', d: 'The size of every name on the machine: sites, junctions, ions, the q labels and the noisy mode’s n̄ and noise events. By default (100%) a label is the drawing’s own size, so it grows and shrinks as you zoom in and out; A− and A+ make every label smaller or larger from there, and the percentage puts them back. Remembered.' },
-  'noise:nbar': { t: 'n̄ over the ions', d: 'While the Noise mode is on, write each ion’s n̄ above it: the motional quanta it has gathered since it was last cooled, as the noise model reads it after the step on screen. The ion’s colour is the same number on the heat scale. Remembered.' },
+  'noise:nbar': { t: 'n̄ over the ions', d: 'While the Noise mode is on, write each ion’s n̄ on its head, at every zoom: the motional quanta it has gathered since it was last cooled, as the noise model reads it after the step on screen. Ions close together stack their labels a line or two up, each over its own ion; an ion with another right above it has its label on its left. Where the stage is too small for them all, the hottest ions’ come first and the rest come back as you zoom in. The ion’s colour is the same number on the heat scale. Remembered.' },
   'noise:events': { t: 'Noise events over the ions', d: 'While the Noise mode is on, write every noise channel charged at the step on screen above the ion it hits: the Stim error, its probability and the noise model’s name for it, e.g. DEPOLARIZE1(2.07e-5) gate_1q (the three likeliest per ion). These are the ✖ lines of the Program and Source circuit columns. Remembered.' },
-  'noise:timeline': { t: 'Noise timeline', d: 'A few ions’ lanes over the instructions around the one playing, one column each (not to scale): boxes are gates and readouts, orange bars transport, hatching an idle window, blue cooling, ✖ a Pauli channel (red X, violet Z, orange depolarizing) and ▲ a rise in n̄. Below, the first ion’s n̄ against the gate threshold, with a dot where a two-ion gate reads it. Click a column to go to it, an ion’s name to follow it; click an ion on the stage to put it first.' },
+  'noise:timeline': { t: 'Noise timeline', d: 'A few ions’ lanes over the instructions around the one playing, one column each (not to scale): boxes are gates and readouts, orange bars transport, hatching an idle window, blue cooling, ✖ a Pauli channel (red X, violet Z, orange depolarizing) and ▲ a rise in n̄. Below, the followed ion’s n̄ against the gate threshold, with a dot where a two-ion gate reads it. It follows the hottest ion at the step on screen unless you choose one: the Follow menu, an ion’s name here, or an ion on the stage. Click a column to go to it.' },
+  'noise:follow': { t: 'Follow', d: 'The ion the noise timeline follows: its lane on top and its n̄ curve below. By default the hottest ion at the step on screen (the highest n̄, the heat a two-ion gate is charged for), so the lane moves to whichever ion is hottest as the steps play; choose an ion to keep it, or “the hottest ion” to go back.' },
   'colour': { t: 'Colour by', d: '\u201crole\u201d colours an ion by what it is doing; \u201cheating\u201d colours it by how hot it has become \u2014 a hot ion gates badly.' },
   'snap':   { t: 'Snap', d: 'Off (the default): a part lands exactly where you drop it, at any coordinate. On: it lands on the lattice; hold alt to place it freely anyway, shift for quarter steps. Marks never overlap: a drag stops against the next mark and slides along it.' },
   'hwlabels': { t: 'Hardware labels', d: 'The names a hardware program is written in, on the picture: every trapping site and junction (S0, J0) and every ion (d0, a0) carries its name beside it, so p.shuttle("d0", ["S0", "J0", "A0"]) reads straight off the canvas. On by default; this button hides them, and the choice is remembered. On a big machine they step aside while too small to read, and come back as you zoom in.' },
@@ -28377,14 +28401,46 @@ function labLines(f) {
   NZ.labAt = f; NZ.lab = out;
   return out;
 }
-function nbarText(q) { return 'n̄ ' + (q ? String(Number(q.toPrecision(2))) : '0'); }
-// ONE BLOCK PER PLACE.  Ions that sit together (a trap's chain, a few pixels apart) would write
-// over each other, so they share a block: one line per ion, each starting with the ion's name.
-// A lone ion's block needs no name.  Blocks that would still overlap are pushed up past the
-// one in their way.  Sizes are screen pixels at any zoom.
-var LAB_EVENTS = 3, LAB_BLOCK = 6;
+function nbarShort(q) { return q ? String(Number(q.toPrecision(2))) : '0'; }
+function nbarText(q) { return 'n̄ ' + nbarShort(q); }
+// THE n-bar ON EVERY ION'S HEAD (the user, 2026-12-04: "the n label must appear exactly on top of
+// the head of each ion, no matter how we scale the window").  One label an ion, centred on its
+// mark, its foot just above the head: above the ring a channel draws round it, and above the name
+// written there if one is (the hardware or the qubit label).  It is the reader's label size
+// (`labPx`).  Ions in a row closer than their labels are wide (a chain lying down) stack their
+// labels up to NB_LINES lines, each still over its own ion; only where the lines are not enough do
+// they shrink (the number alone first), never under NB_MIN_PX.  An ion with another right on its
+// head (a chain upright) has its label beside it, on the left.  Where the stage is too cramped even
+// so, the hottest ions keep theirs and the rest wait for room: no two labels ever write over each
+// other.  The template lays the labels out again on every zoom, pan and resize (`ionLabels`), so
+// a label never drifts off its ion.
+//
+// THE CHANNELS charged at the step go above: one block per place, as before.  Ions that sit
+// together (a trap's chain, a few pixels apart) would write over each other, so they share a
+// block: one line per channel, each starting with the ion's name; a lone ion's block needs no
+// name.  Blocks that would still overlap are pushed up past the one in their way.  Sizes are
+// screen pixels at any zoom.
+var LAB_EVENTS = 3, LAB_BLOCK = 6, NB_MIN_PX = 5, NB_LINES = 3, NBT = {};
 // the labels' size on screen: the template's, for every name on the stage (`setLabelSize`)
 function labPx() { return (typeof HWL_PX === 'number' && HWL_PX > 0) ? HWL_PX : 11; }
+// css px per drawing unit, as the browser draws the stage's view box
+function userPx(svgEl) {
+  var m = svgEl.getScreenCTM ? svgEl.getScreenCTM() : null;
+  if (m && m.a) return Math.abs(m.a);
+  return (svgEl.clientWidth || 1000) / ((typeof VB !== 'undefined' && VB && VB.w) || 1000);
+}
+function shown(e) { return !!e && e.getAttribute('display') !== 'none'; }
+// the top of what is drawn on an ion's head, in drawing units: its mark, the ring round it, the
+// name above it
+function headTop(ion, p, cx, cy, r) {
+  var top = cy - 1.08 * r;
+  if (shown(p.n)) top = Math.min(top, cy - (parseFloat(p.n.getAttribute('r')) || 0) - 0.5 * (parseFloat(p.n.getAttribute('stroke-width')) || 0));
+  if (shown(p.h)) top = Math.min(top, (parseFloat(p.h.getAttribute('y')) || cy) - 0.62 * (parseFloat(p.h.getAttribute('font-size')) || 0));
+  var ql = typeof QLAB !== 'undefined' ? QLAB[ion] : null;
+  if (shown(ql) && !(typeof QLAB_G !== 'undefined' && QLAB_G && !shown(QLAB_G)))
+    top = Math.min(top, (parseFloat(ql.getAttribute('y')) || cy) - 0.82 * (parseFloat(ql.getAttribute('font-size')) || 0));
+  return top;
+}
 function paintLabels() {
   var svgEl = document.getElementById('svg');
   if (!svgEl || !document.createElementNS || typeof IONP === 'undefined') return;
@@ -28394,25 +28450,130 @@ function paintLabels() {
   if (!LABG) { LABG = document.createElementNS(SVGNS, 'g'); LABG.setAttribute('id', 'nzLabels'); svgEl.appendChild(LABG); }
   else if (LABG !== svgEl.lastChild) svgEl.appendChild(LABG);
   LABG.removeAttribute('display');
-  // screen pixels per drawing unit, measured on an ion's own mark (the stage's zoom and fit)
-  var scale = 0, ion;
-  for (ion in IONP) { var c0 = IONP[ion].c; if (c0 && c0.getScreenCTM && c0.getAttribute('display') !== 'none') { var m0 = c0.getScreenCTM(); if (m0 && m0.a) { scale = Math.abs(m0.a); break; } } }
-  if (!scale) scale = (svgEl.clientWidth || 1000) / ((typeof VB !== 'undefined' && VB && VB.w) || 1000);
-  var LAB_PX = labPx(), fs = LAB_PX / scale;
-  // every ion with something to say, and where its label starts (above what the template writes)
-  var items = [];
+  var scale = userPx(svgEl), LAB_PX = labPx(), fs = LAB_PX / scale, ion;
+  // every ion on the stage, and the top of its head
+  var marks = [];
   for (ion in IONP) {
-    var p = IONP[ion], c = p.c, ev = lines[ion] || [], q = nb ? nbar(ion) : null;
-    if (!c || c.getAttribute('display') === 'none' || (!ev.length && q === null)) continue;
+    var p = IONP[ion], c = p.c;
+    if (!shown(c)) continue;
     var cx = parseFloat(c.getAttribute('cx')), cy = parseFloat(c.getAttribute('cy')), r = parseFloat(c.getAttribute('r')) || 4;
-    var top = cy - 1.15 * r;
-    if (p.h && p.h.getAttribute('display') !== 'none') top -= 1.15 * (parseFloat(p.h.getAttribute('font-size')) || fs);
-    if (typeof QLAB !== 'undefined' && QLAB[ion] && QLAB[ion].getAttribute('display') !== 'none') top -= 1.15 * (parseFloat(QLAB[ion].getAttribute('font-size')) || fs);
-    var chars = q === null ? 0 : nbarText(q).length;
-    for (var e0 = 0; e0 < Math.min(ev.length, LAB_EVENTS); e0++) chars = Math.max(chars, ev[e0].t.length);
-    items.push({ ion: ion, x: cx, top: top, ev: ev, q: q, wpx: chars * 0.62 * LAB_PX });
+    marks.push({ ion: ion, x: cx, y: cy, r: r, head: headTop(ion, p, cx, cy, r) });
   }
-  // places: ions whose labels would overlap across, on the same line, are one place
+  // THE n-bar, one label an ion, on its head
+  var lab = [], used = {};
+  marks.forEach(function (m) { m.top = m.head; m.q = nb ? nbar(m.ion) : null; if (m.q !== null) lab.push(m); });
+  var EM = function (n) { return 0.62 * n + 0.35; };           // a label's width, in font sizes, for n characters
+  var MINF = NB_MIN_PX / scale;
+  // ROWS: ions on one line across (a chain lying down), left to right, cut into CLUSTERS where two
+  // neighbours stand further apart than their labels are wide (theirs cannot meet)
+  var rows = [], clusters = [];
+  lab.slice().sort(function (a, b) { return a.y - b.y || a.x - b.x; }).forEach(function (m) {
+    var row = rows.length ? rows[rows.length - 1] : null;
+    if (row && Math.abs(row[0].y - m.y) < 0.5 * m.r) row.push(m); else rows.push([m]);
+  });
+  rows.forEach(function (row) {
+    row.sort(function (a, b) { return a.x - b.x; });
+    var cl = null;
+    row.forEach(function (m, i) {
+      var reach = i ? (EM(nbarText(m.q).length) + EM(nbarText(row[i - 1].q).length)) / 2 * fs + 0.2 * fs : 0;
+      if (!cl || m.x - row[i - 1].x > reach) { cl = []; clusters.push(cl); }
+      cl.push(m);
+    });
+  });
+  // a cluster at size f (the full text, or the number alone): each label on the lowest of NB_LINES
+  // lines where it clears the labels already there, so it stays right over its own ion.  False if
+  // the lines are not enough.  `last`: the stage is too small for them all even so (a cramped
+  // window): the hottest ions are placed first and a label with no room left is not drawn (it
+  // comes back as the stage grows), so no two labels ever write over each other
+  function stack(cl, f, short, last) {
+    var lines = [], order = cl.slice();
+    if (last) order.sort(function (a, b) { return b.q - a.q || a.x - b.x; });
+    for (var i = 0; i < order.length; i++) {
+      var m = order[i], txt = short ? nbarShort(m.q) : nbarText(m.q), w = EM(txt.length) * f, lv = -1, l, k;
+      var lo = m.x - w / 2 - 0.08 * f, hi = m.x + w / 2 + 0.08 * f;
+      for (l = 0; l < NB_LINES && lv < 0; l++) {
+        var on = lines[l] || [];
+        for (k = 0; k < on.length; k++) if (lo < on[k][1] && on[k][0] < hi) break;
+        if (k === on.length) lv = l;
+      }
+      if (lv < 0) { if (!last) return false; m.lv = -1; continue; }
+      (lines[lv] || (lines[lv] = [])).push([lo, hi]); m.lv = lv; m.txt = txt; m.f = f;
+    }
+    return true;
+  }
+  // the reader's size if the lines hold it (the number alone before a smaller size: the colour
+  // says it is n-bar), else smaller, never under NB_MIN_PX.  One foot for the cluster's lines (its
+  // highest head), so a line never runs into the one above
+  clusters.forEach(function (cl) {
+    for (var f = fs; !(stack(cl, f, false) || stack(cl, f, true)); f *= 0.88)
+      if (f * 0.88 <= MINF) { stack(cl, MINF, true, true); break; }
+    var foot = Infinity;
+    cl.forEach(function (m) { foot = Math.min(foot, m.head); });
+    cl.forEach(function (m) { m.foot = foot; });
+  });
+  // where each label goes, in drawing units: its anchor, foot and size
+  var put = [];
+  lab.forEach(function (m) {
+    if (m.lv < 0) return;                        // no room on this stage, at this zoom
+    var f = m.f, txt = m.txt, x = m.x, y = m.foot - 0.22 * f - m.lv * 1.08 * f, side = false;
+    // AN ION STACKED RIGHT OVER IT (a chain upright): the label between the two if it fits there
+    // at the reader's size, more or less; else beside its head, on the left (the trap's own name
+    // is written on its right)
+    var up = null;
+    for (var k = 0; k < marks.length; k++) {
+      var o = marks[k];
+      if (o !== m && o.y < m.y && Math.abs(o.x - m.x) < m.r && (!up || o.y > up.y)) up = o;
+    }
+    if (up && !m.lv) {
+      var gap = m.foot - (up.y + up.r);
+      if (gap >= 1.1 * 0.8 * f) f = Math.min(f, gap / 1.1), y = m.foot - 0.22 * f;
+      else {
+        var ring = IONP[m.ion].n, rr = shown(ring) ? Math.max(m.r, parseFloat(ring.getAttribute('r')) || 0) : m.r;
+        f = m.f; txt = nbarText(m.q); side = true; x = m.x - rr - 0.3 * f; y = m.y + 0.33 * f;
+      }
+    }
+    var w = EM(txt.length) * f;
+    put.push({ m: m, f: f, txt: txt, x: x, y: y, side: side,
+               box: [side ? x - w : x - w / 2, y - 0.78 * f, side ? x : x + w / 2, y + 0.06 * f] });
+  });
+  // never two labels over each other, nor over an ion: the hottest first, and one that would
+  // land on a label already drawn waits for more room (a larger stage, a closer zoom)
+  put.sort(function (a, b) { return b.m.q - a.m.q || a.x - b.x; });
+  var kept = [];
+  put.forEach(function (P) {
+    var B = P.box;
+    for (var k = 0; k < kept.length; k++) {
+      var C = kept[k].box;
+      if (B[0] < C[2] && C[0] < B[2] && B[1] < C[3] && C[1] < B[3]) return;
+    }
+    for (k = 0; k < marks.length; k++) {
+      var o = marks[k];
+      if (o !== P.m && B[0] < o.x + o.r && o.x - o.r < B[2] && B[1] < o.y + o.r && o.y - o.r < B[3]) return;
+    }
+    kept.push(P);
+  });
+  kept.forEach(function (P) {
+    var m = P.m, t = NBT[m.ion];
+    if (!t) { t = document.createElementNS(SVGNS, 'text'); t.setAttribute('class', 'nb'); t.setAttribute('data-ion', m.ion); NBT[m.ion] = t; }
+    if (t.parentNode !== LABG) LABG.insertBefore(t, LABG.firstChild);
+    if (t.textContent !== P.txt) t.textContent = P.txt;
+    t.setAttribute('text-anchor', P.side ? 'end' : 'middle');
+    t.setAttribute('x', P.x); t.setAttribute('y', P.y); t.setAttribute('font-size', P.f);
+    t.removeAttribute('display');
+    used[m.ion] = 1;
+    if (!P.side) m.top = P.y - 0.84 * P.f;      // the channels go above it
+  });
+  for (ion in NBT) if (!used[ion]) NBT[ion].setAttribute('display', 'none');
+  // THE CHANNELS: every ion with one, and where its block starts (above the n-bar)
+  var items = [];
+  marks.forEach(function (m) {
+    var ev = lines[m.ion] || [];
+    if (!ev.length) return;
+    var chars = 0;
+    for (var e0 = 0; e0 < Math.min(ev.length, LAB_EVENTS); e0++) chars = Math.max(chars, ev[e0].t.length);
+    items.push({ ion: m.ion, x: m.x, top: m.top, ev: ev, wpx: chars * 0.62 * LAB_PX });
+  });
+  // places: ions whose blocks would overlap across, on the same line, are one place
   items.sort(function (a, b) { return a.x - b.x; });
   var groups = [], lineH = 1.3 * LAB_PX / scale;
   items.forEach(function (it) {
@@ -28423,34 +28584,31 @@ function paintLabels() {
     }
     if (g) g.items.push(it); else groups.push({ items: [it] });
   });
-  // each place's lines, top to bottom: the channels (likeliest first), then n-bar
+  // each place's lines, top to bottom, likeliest first
   var blocks = groups.map(function (g) {
-    var one = g.items.length === 1, out = [], evs = [], x = 0, top = Infinity;
+    var one = g.items.length === 1, evs = [], x = 0, top = Infinity;
     g.items.forEach(function (it) {
       x += it.x; top = Math.min(top, it.top);
       it.ev.forEach(function (e) { evs.push({ t: (one ? '' : it.ion + ': ') + e.t, c: e.c, p: e.p }); });
     });
     evs.sort(function (a, b) { return b.p - a.p; });
-    var cap = one ? LAB_EVENTS : LAB_BLOCK;
-    out = evs.slice(0, cap);
+    var cap = one ? LAB_EVENTS : LAB_BLOCK, out = evs.slice(0, cap);
     if (evs.length > cap) out.push({ t: '+' + (evs.length - cap) + ' more', c: 'more' });
-    if (nb) {
-      if (one) { if (g.items[0].q !== null) out.push({ t: nbarText(g.items[0].q), c: 'nb' }); }
-      else for (var k4 = 0; k4 < g.items.length; k4 += 4)      // four ions to a line
-        out.push({ t: g.items.slice(k4, k4 + 4).map(function (it) { return it.ion + ' ' + nbarText(it.q); }).join('  '), c: 'nb' });
-    }
     var w = 0; out.forEach(function (l) { w = Math.max(w, l.t.length); });
     return { x: x / g.items.length, bottom: top - 0.2 * fs, lines: out, w: w * 0.62 * fs, h: out.length * 1.12 * fs,
              one: one ? g.items[0].ion : null, at: top - 0.2 * fs };
   });
-  // pushed up past any block already placed in their way
+  // pushed up past anything already in their way: a block placed before, an n-bar label, an ion
+  // (a chain upright: the lower ion's block goes above the upper ion and its label)
   blocks.sort(function (a, b) { return b.bottom - a.bottom; });
-  var placed = [];
+  var placed = [], solid = [];
+  kept.forEach(function (P) { solid.push({ x: (P.box[0] + P.box[2]) / 2, w: P.box[2] - P.box[0], bottom: P.box[3], h: P.box[3] - P.box[1] }); });
+  marks.forEach(function (m) { solid.push({ x: m.x, w: 2 * m.r, bottom: m.y + m.r, h: 2 * m.r }); });
   blocks.forEach(function (b) {
     for (var guard = 0; guard < 40; guard++) {
-      var hit = null;
-      for (var k = 0; k < placed.length; k++) {
-        var o = placed[k];
+      var hit = null, all = placed.concat(solid);
+      for (var k = 0; k < all.length; k++) {
+        var o = all[k];
         if (Math.abs(o.x - b.x) < (o.w + b.w) / 2 + 2 / scale && b.bottom > o.bottom - o.h - 1 / scale && b.bottom - b.h < o.bottom) { hit = o; break; }
       }
       if (!hit) break;
@@ -28458,24 +28616,24 @@ function paintLabels() {
     }
     // A LONE ION'S BLOCK PUSHED AWAY FROM IT says whose it is
     if (b.one && b.at - b.bottom > 0.5 * fs) b.lines = b.lines.map(function (l) {
-      return l.c === 'more' ? l : { t: b.one + (l.c === 'nb' ? ' ' : ': ') + l.t, c: l.c };
+      return l.c === 'more' ? l : { t: b.one + ': ' + l.t, c: l.c };
     });
     placed.push(b);
   });
   // draw: one pooled <text> per block, its lines as tspans
   for (var bi = 0; bi < placed.length; bi++) {
-    var b = placed[bi], t = LABP[bi];
-    if (!t) { t = document.createElementNS(SVGNS, 'text'); t.setAttribute('text-anchor', 'middle'); LABG.appendChild(t); LABP[bi] = t; t._key = null; }
+    var b = placed[bi], t2 = LABP[bi];
+    if (!t2) { t2 = document.createElementNS(SVGNS, 'text'); t2.setAttribute('text-anchor', 'middle'); LABG.appendChild(t2); LABP[bi] = t2; t2._key = null; }
     var key = b.lines.map(function (l) { return l.c + '|' + l.t; }).join('\n');
-    if (t._key !== key) {
-      t._key = key;
-      while (t.firstChild) t.removeChild(t.firstChild);
-      b.lines.forEach(function (l) { var ts = document.createElementNS(SVGNS, 'tspan'); ts.setAttribute('class', l.c); ts.textContent = l.t; t.appendChild(ts); });
+    if (t2._key !== key) {
+      t2._key = key;
+      while (t2.firstChild) t2.removeChild(t2.firstChild);
+      b.lines.forEach(function (l) { var ts = document.createElementNS(SVGNS, 'tspan'); ts.setAttribute('class', l.c); ts.textContent = l.t; t2.appendChild(ts); });
     }
-    t.setAttribute('font-size', fs);
-    var kids = t.childNodes, nK = kids.length;
+    t2.setAttribute('font-size', fs);
+    var kids = t2.childNodes, nK = kids.length;
     for (var j = 0; j < nK; j++) { kids[j].setAttribute('x', b.x); kids[j].setAttribute('y', b.bottom - (nK - 1 - j) * 1.12 * fs); }
-    t.removeAttribute('display');
+    t2.removeAttribute('display');
   }
   for (var z = placed.length; z < LABP.length; z++) LABP[z].setAttribute('display', 'none');
 }
@@ -28507,18 +28665,37 @@ function heatLegend() {
 }
 // THE TIMELINE'S HEAD: the step on screen's channels, the running total, and the heat colours.
 // Not on the stage card: the card sits on the canvas, and a taller one covers the machine.
+// Built once an evaluation, so the Follow menu stays open while the steps play; each step
+// rewrites only its figures (`infoHTML`) and the ion followed.
 function headHTML() {
   var d = NZ.data;
   if (!d) return '<div class="nzhead mut">noise: ' + esc(NZ.err || 'not computed') + '</div>';
-  var here = at(frame), sum = 0;
+  return '<div class="nzhead" title="expected faults: the sum of every channel’s probability, the number of errors one run is expected to suffer"><b>' +
+    esc(noiseName()) + '</b> <span data-nz="info">' + infoHTML() + '</span><span class="grow"></span>' + followHTML() +
+    ' <span class="mut">n̄</span> ' + heatLegend() + '</div>' + keyHTML();
+}
+function infoHTML() {
+  var d = NZ.data, here = at(frame), sum = 0;
   here.forEach(function (b) { sum += amountOf(b); });
   var so = d.cum[Math.min(frame + 1, d.cum.length - 1)];
-  return '<div class="nzhead" title="expected faults: the sum of every channel’s probability, the number of errors one run is expected to suffer"><b>' +
-    esc(noiseName()) + '</b> <span class="mut">step ' + (frame + 1) + ':</span> ' + (here.length
+  return '<span class="mut">step ' + (frame + 1) + ':</span> ' + (here.length
     ? '<b>' + here.length + '</b> channel' + (here.length === 1 ? '' : 's') + ' <b>' + esc(nt(sum)) + '</b>'
     : 'no channel') + ' <span class="mut">&middot; so far</span> <b>' + esc(nt(so)) + '</b> <span class="mut">/ ' + esc(nt(d.total)) +
-    ' expected faults' + (d.truncated ? ' (first ' + d.list.length.toLocaleString() + ' channels)' : '') +
-    '</span><span class="grow"></span><span class="mut">n̄</span> ' + heatLegend() + '</div>' + keyHTML();
+    ' expected faults' + (d.truncated ? ' (first ' + d.list.length.toLocaleString() + ' channels)' : '') + '</span>';
+}
+// THE FOLLOW MENU: the hottest ion (the default), or any ion of the programme, by name
+function natural(a, b) { return a.localeCompare(b, undefined, { numeric: true }); }
+function followHTML() {
+  var ions = NZ.data.run.ions.slice().sort(natural);
+  return '<label class="nzfollow" data-hint="noise:follow" title="the ion the timeline follows: its lane on top and its n̄ curve; ' +
+    'by default the hottest ion at the step on screen (the highest n̄), or any ion you choose">follow <select id="nzFollow">' +
+    '<option value="">the hottest ion</option>' + ions.map(function (o) { return '<option value="' + esc(o) + '">' + esc(o) + '</option>'; }).join('') +
+    '</select> <b data-nz="who"></b></label>';
+}
+function followWho(ion) {
+  var d = NZ.data, ai = ion ? d.run.ionIdx.get(ion) : undefined, st = d.run.steps[Math.min(frame, d.run.steps.length - 1)];
+  var a = st && (st.nbar1 || st.nbar0), v = a && ai !== undefined ? a[ai] : null;
+  return ion ? (NZ.focus ? '' : ion + ' ') + (v === null ? '' : 'n̄ ' + nt(v)) : '';
 }
 // WHAT THE MARKS MEAN, in view while the mode is on: the reader is not left to guess
 function keyHTML() {
@@ -28531,17 +28708,36 @@ function keyHTML() {
 // ------------------------------------------------------------------ the timeline
 
 function stepOps(st, ion) { return st.ops.filter(function (o) { return o.ions.indexOf(ion) >= 0; }); }
-// the ions the lanes show: the focus (the reader's, else the first operated at the step on
-// screen), then whoever shares a two-ion gate or a physical swap with it in the window
-function laneIons(run, a, b) {
-  var focus = NZ.focus && run.ionIdx.has(NZ.focus) ? NZ.focus : null;
-  if (!focus) {
-    for (var s = frame; s < Math.min(run.steps.length, frame + 40) && !focus; s++) {
+// THE ION THE TIMELINE FOLLOWS (the user, 2026-12-04: "user should be able to choose which qubit
+// they want to follow; by default, always follow the hottest one").  The reader's choice
+// (`NZ.focus`, the Follow menu or a lane's name), else the hottest ion at the step on screen: the
+// highest n-bar after it, the heat the noise model charges a gate for.  On a tie (a gate's two
+// ions) the one followed so far keeps the lane; with every ion cold (just cooled) the first ion
+// operated from here on.
+function hottest(run) {
+  var st = run.steps[Math.min(frame, run.steps.length - 1)], nb = st && (st.nbar1 || st.nbar0), best = null, top = 0;
+  if (nb) run.ions.forEach(function (ion) {
+    var ai = run.ionIdx.get(ion), v = ai === undefined ? 0 : nb[ai];
+    if (v > top) { top = v; best = ion; }
+  });
+  var was = NZ.hot && run.ionIdx.has(NZ.hot) && nb ? nb[run.ionIdx.get(NZ.hot)] : -1;
+  if (best && was >= top) best = NZ.hot;                         // a tie: the one already followed
+  if (!best) {
+    if (NZ.hot && run.ionIdx.has(NZ.hot)) best = NZ.hot;
+    for (var s = frame; s < Math.min(run.steps.length, frame + 40) && !best; s++) {
       var os = run.steps[s].ops;
-      for (var k = 0; k < os.length && !focus; k++) if (os[k].kind !== 'move' && os[k].kind !== 'cool' && os[k].kind !== 'swap' && os[k].ions.length) focus = os[k].ions[0];
+      for (var k = 0; k < os.length && !best; k++) if (os[k].kind !== 'move' && os[k].kind !== 'cool' && os[k].kind !== 'swap' && os[k].ions.length) best = os[k].ions[0];
     }
-    if (!focus && run.ions.length) focus = run.ions[0];
+    if (!best && run.ions.length) best = run.ions[0];
   }
+  NZ.hot = best;
+  return best;
+}
+function followed(run) { return NZ.focus && run.ionIdx.has(NZ.focus) ? NZ.focus : hottest(run); }
+// the ions the lanes show: the one followed, then whoever shares a two-ion gate or a physical
+// swap with it in the window
+function laneIons(run, a, b) {
+  var focus = followed(run);
   var out = focus ? [focus] : [];
   for (var j = a; j < b && out.length < LANES; j++) {
     run.steps[j].ops.forEach(function (o) {
@@ -28676,12 +28872,23 @@ function tlSVG(W) {
 function paintTimeline(force) {
   var box = document.getElementById('nTime');
   if (!box) return null;
-  if (!NZ.on || !NZ.data) { box.innerHTML = NZ.on ? headHTML() : ''; return null; }
+  if (!NZ.on || !NZ.data) { box.innerHTML = NZ.on ? headHTML() : ''; NZ.tlHead = null; return null; }
+  if (NZ.tlHead !== NZ.data || !box.querySelector('[data-nz="tl"]')) {
+    box.innerHTML = headHTML() + '<div data-nz="tl"></div>';
+    NZ.tlHead = NZ.data; force = true;
+    var sel = document.getElementById('nzFollow');
+    if (sel) sel.onchange = function () { focus(sel.value || null); };
+  }
   var W = Math.max(360, box.clientWidth || 900), key = frame + '|' + W + '|' + NZ.focus;
   if (!force && NZ.tlKey === key) return NZ.tl;
   NZ.tlKey = key;
   NZ.tl = tlSVG(W);
-  box.innerHTML = headHTML() + NZ.tl.svg;
+  var info = box.querySelector('[data-nz="info"]');
+  info.innerHTML = infoHTML(); info.title = info.textContent;   // whole, where a narrow dock cuts it short
+  box.querySelector('[data-nz="tl"]').innerHTML = NZ.tl.svg;
+  var s2 = document.getElementById('nzFollow'), who = box.querySelector('[data-nz="who"]');
+  if (s2 && s2.value !== (NZ.focus || '')) s2.value = NZ.focus || '';
+  if (who) who.textContent = followWho(NZ.tl.ions[0]);
   return NZ.tl;
 }
 function tlClick(ev) {
@@ -28734,11 +28941,12 @@ function setOn(on) {
   draw();
   return state();
 }
+// the timeline's ion: one by name (pinned), or the hottest at every step (`'hottest'` or none)
 function focus(ion) {
-  NZ.focus = ion || null;
+  NZ.focus = ion && ion !== 'hottest' ? String(ion) : null;
   NZ.tlKey = '';
   paintTimeline(true);
-  return NZ.focus;
+  return { follow: NZ.focus || 'hottest', ion: NZ.tl && NZ.tl.ions.length ? NZ.tl.ions[0] : null };
 }
 // one channel by its index in the lists (what a list row holds)
 function booking(v) {
@@ -28759,6 +28967,7 @@ function state() {
   out.lines = {}; d.lines.forEach(function (k, i) { var t = 0; for (var j = 0; j < d.lineStep[i].length; j++) t += d.lineStep[i][j]; out.lines[k] = t; });
   out.timeline = NZ.tl ? { from: NZ.tl.a, to: NZ.tl.b, ions: NZ.tl.ions } : null;
   out.focus = NZ.tl && NZ.tl.ions.length ? NZ.tl.ions[0] : NZ.focus;
+  out.follow = NZ.focus || 'hottest';
   return out;
 }
 // every channel charged at a step (the one on screen by default), each with its formula and the

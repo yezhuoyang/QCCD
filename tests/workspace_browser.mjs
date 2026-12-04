@@ -10,6 +10,7 @@
 //   {"page": "a", "frame": "<url part>", "eval"|"wait": ...}     the same, inside that frame
 //   {"page": "a", "wait": "<js predicate>", "timeout": 15000}    poll until truthy
 //   {"page": "a", "shot": "<png path>", "full": true|<height>}       "full": below the window too
+//   {"page": "a", "viewport": [width, height, zoom?]}            resize the window, zoom the browser
 //   {"sleep": 500}
 //   {"http": {"method": "POST", "url": "...", "headers": {}, "body": {}}}   a raw request
 //   {"page": "a", "mouse": [["down", x, y], ["move", x, y], ["up", x, y]]}  a real pointer drag
@@ -109,6 +110,14 @@ try {
         }
         const r = await tab.send('Page.captureScreenshot', p);
         fs.writeFileSync(step.shot, Buffer.from(r.result.data, 'base64')); rec.ok = true;
+      }
+      else if (step.viewport) {
+        // the window's size in CSS pixels, and the browser's zoom (Ctrl +/-): at zoom z a
+        // W x H window lays the page out W/z x H/z CSS pixels wide, z device pixels each
+        const [w, h, z] = step.viewport, k = z || 1;
+        await tab.send('Emulation.setDeviceMetricsOverride', { width: Math.round(w / k), height: Math.round(h / k),
+                                                                deviceScaleFactor: k, mobile: false });
+        await sleep(step.settle || 400); rec.ok = true;
       }
       else if (step.mouse) {
         // a real pointer: [["down"|"move"|"up", x, y], ...] in the tab's CSS pixels, left button
