@@ -220,6 +220,46 @@
    "rules_failed": [],
    "status": "prepared"
   },
+  "grid10x9": {
+   "bytes": 10800180,
+   "code": "bb72",
+   "family": "Grid",
+   "instructions": 31312,
+   "page": "bb72/grid10x9.html",
+   "point": "grid10x9",
+   "rules_failed": [],
+   "status": "prepared"
+  },
+  "grid12x11": {
+   "bytes": 11021799,
+   "code": "bb72",
+   "family": "Grid",
+   "instructions": 28918,
+   "page": "bb72/grid12x11.html",
+   "point": "grid12x11",
+   "rules_failed": [],
+   "status": "prepared"
+  },
+  "grid13x13": {
+   "bytes": 11334013,
+   "code": "bb72",
+   "family": "Grid",
+   "instructions": 27209,
+   "page": "bb72/grid13x13.html",
+   "point": "grid13x13",
+   "rules_failed": [],
+   "status": "prepared"
+  },
+  "grid15x15": {
+   "bytes": 11549166,
+   "code": "bb72",
+   "family": "Grid",
+   "instructions": 25412,
+   "page": "bb72/grid15x15.html",
+   "point": "grid15x15",
+   "rules_failed": [],
+   "status": "prepared"
+  },
   "wise_h3_11x10": {
    "bytes": 12399115,
    "code": "bb72",
