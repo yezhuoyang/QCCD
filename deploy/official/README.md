@@ -138,6 +138,37 @@ kit and a bb72 rzz kit from a fresh venv (run.py, bposd, regenerate.py: REPRODUC
 download, run, submit, pooling of two people, an rzz variant, a forged result rejected and kept, and a
 variant zip, on a throwaway container of the same image (removed).
 
+**Campaign `goal3-paper@6`** loaded 2026-12-04 18:50 UTC, on the maintainer's word, and `goal3-paper@5` closed
+(no container restarted): 218 of `@5`'s 221 cases and the 13 Cyclone rings that `a3b9de9f` sweeps (every even
+ring from a trap an ancilla up to a trap a data qubit, not only those whose traps divide the ancillas): surface3
+`cyclone10_n2`, surface5 `cyclone26_n2`, surface7 `cyclone50_n2`, color7 `cyclone20/24/28/32_n3` and
+`cyclone38_n2`, hgp58 `cyclone44/48/50/54_n3` and `cyclone58_n2`. 231 cases, each in ms and rzz: 462 kits
+(438 MB), built from `a3b9de9f`, manifest file SHA-256 `1c69b249be2659ad` (the service records
+`89de68173b944ae7`). **Not in `@6`: Helios on color5, color7 and surface5.** Their rows are prepared, but their
+kits were not built: the build machine's memory was held by other long jobs (a color7 Helios kit takes ~38 min,
+and its page draw took 16.5 GB), and the maintainer chose to open `@6` without them; `@5` closed with that
+reason. Adding them back is a new campaign id. The image stays `705cdf9`. Checked before loading: all 462 kit
+hashes against the manifest, and every kit names `goal3-paper@6`; a color7/cyclone38_n2 rzz kit from a fresh venv
+with QCCD from GitHub at `a3b9de9f` (run.py with bposd, regenerate.py: REPRODUCED, stim identical, 4,270 `swap`
+lines); claim, kit download, run, submit, pooling of two people, an rzz variant, a forged result rejected and
+kept, and a variant zip, on a throwaway container (removed), with hgp58/cyclone58_n2. Live: `/v1/campaigns` lists
+`@6` open (231) and `@5`, `@4`, `@3`, `@2`, `goal3-6ms@1` closed; the cyclone58_n2 kit downloads; an unsigned
+claim answers 401. Site: `board/goal3/kits/` holds `@6`'s 462 zips, the service's own files (`@5`'s moved to
+`/root/goal3-paper5-site-kits-20261204`). Scripts and logs in `/root/qccd-705cdf9` (`load6.sh`, `smoke6.log`,
+`live6.log`, `kits_nz.log`); `VERSION.bak-paper5` is `VERSION` before this line was added.
+
+**Site** 2026-12-04 18:05 UTC, from `a3b9de9f`: the noise mode of `70984487` (each ion's n̄ on its head at
+every zoom, pan and window size; the timeline follows the hottest ion, or the one chosen) on every page the build
+draws. 431 changed files at stamp `8cd234497296e57d`: the board entries, the language, rules, machine, physics and
+compilation examples, `studio.html`, `micro_grid9x9.html`, the `layers/` copies, `debug/qccd-py.zip` and the
+boards' reproduce zips. Also `board/goal3/index.html` with the 13 new Cyclone rings' pages, and 232 of the 234
+Goal 3 point pages (`board/goal3/p/`, the 13 new ones included). Not redrawn: color7 and surface5 Helios, which
+keep the earlier template. Before uploading: the public Debug catalogue equal to live's (424 rows), no gadgets or
+Reproduce subpages, and the unpublished words counted the same as live in each of the 279 public text files and
+in `debug/qccd-py.zip`. After: all 663 files byte-identical live, and a public board page in headless Chrome
+put every label within 0.3 px of its ion's head at seven views, none overlapping. Backup
+`/root/qccd-site-backups/site-before-noise-cyclone-20261204.tgz`.
+
 **Closed campaigns' kits pruned** 2026-12-04, on the maintainer's word (the droplet's disk was 96% full; 88%
 after): in `/opt/qccd-official/kits/`, `goal3-paper@2` and `@4` keep only their `manifest.json`, and
 `goal3-6ms@1` and `goal3-paper@3` keep their manifest and the 28 kits that accepted results are built from (a

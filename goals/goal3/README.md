@@ -126,7 +126,8 @@ chain position a step), and the sampling
 is shared ([docs/goal3-tasks.md](../../docs/goal3-tasks.md)). Since 2026-12-04 Cyclone is swept over every even
 ring from a trap an ancilla up to a trap a data qubit, six sizes at most, level or not (`cyclone.traps_for`): with
 Y6, only rings whose traps divide the ancillas had left most codes one size; surface3, 5 and 7 now have two,
-color7 and hgp58 six (campaign `goal3-paper@6`). The operator compiles, judges and fixes each
+color7 and hgp58 six (campaign `goal3-paper@6`, which leaves out the Helios cases of color5, color7 and surface5:
+their rows are prepared, but their kits were not built). The operator compiles, judges and fixes each
 case's noisy stim circuit without sampling it (`results/final/<code>.jsonl`, folders in `work_final/`), then
 builds one kit per case and the campaign's manifest ([campaign.py](campaign.py)):
 

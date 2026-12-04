@@ -1,7 +1,7 @@
 {
  "bb72": {
   "c2lr10x10": {
-   "bytes": 38852547,
+   "bytes": 38865371,
    "code": "bb72",
    "family": "C2LR",
    "instructions": 22424,
@@ -11,7 +11,7 @@
    "status": "prepared"
   },
   "c2lr10x9": {
-   "bytes": 39038093,
+   "bytes": 39050917,
    "code": "bb72",
    "family": "C2LR",
    "instructions": 24025,
@@ -21,7 +21,7 @@
    "status": "prepared"
   },
   "c2lr11x10": {
-   "bytes": 39066198,
+   "bytes": 39079022,
    "code": "bb72",
    "family": "C2LR",
    "instructions": 22717,
@@ -31,7 +31,7 @@
    "status": "prepared"
   },
   "c2lr11x11": {
-   "bytes": 39245166,
+   "bytes": 39257990,
    "code": "bb72",
    "family": "C2LR",
    "instructions": 24787,
@@ -41,7 +41,7 @@
    "status": "prepared"
   },
   "c2lr12x11": {
-   "bytes": 39118201,
+   "bytes": 39131025,
    "code": "bb72",
    "family": "C2LR",
    "instructions": 22617,
@@ -51,7 +51,7 @@
    "status": "prepared"
   },
   "c2lr12x12": {
-   "bytes": 39448495,
+   "bytes": 39461319,
    "code": "bb72",
    "family": "C2LR",
    "instructions": 22262,
@@ -61,7 +61,7 @@
    "status": "prepared"
   },
   "c2lr13x12": {
-   "bytes": 39235165,
+   "bytes": 39247989,
    "code": "bb72",
    "family": "C2LR",
    "instructions": 22442,
@@ -71,7 +71,7 @@
    "status": "prepared"
   },
   "c2lr13x13": {
-   "bytes": 39711817,
+   "bytes": 39724641,
    "code": "bb72",
    "family": "C2LR",
    "instructions": 21433,
@@ -81,7 +81,7 @@
    "status": "prepared"
   },
   "c2lr14x13": {
-   "bytes": 39068544,
+   "bytes": 39081368,
    "code": "bb72",
    "family": "C2LR",
    "instructions": 23618,
@@ -91,7 +91,7 @@
    "status": "prepared"
   },
   "c2lr14x14": {
-   "bytes": 39691979,
+   "bytes": 39704803,
    "code": "bb72",
    "family": "C2LR",
    "instructions": 21591,
@@ -101,7 +101,7 @@
    "status": "prepared"
   },
   "c2lr15x14": {
-   "bytes": 40269174,
+   "bytes": 40281998,
    "code": "bb72",
    "family": "C2LR",
    "instructions": 20521,
@@ -111,7 +111,7 @@
    "status": "prepared"
   },
   "c2lr15x15": {
-   "bytes": 40468032,
+   "bytes": 40480856,
    "code": "bb72",
    "family": "C2LR",
    "instructions": 22485,
@@ -121,7 +121,7 @@
    "status": "prepared"
   },
   "conveyor36_2L": {
-   "bytes": 8783029,
+   "bytes": 8795853,
    "code": "bb72",
    "family": "Conveyor",
    "instructions": 7569,
@@ -131,7 +131,7 @@
    "status": "prepared"
   },
   "conveyor72_1L": {
-   "bytes": 29106141,
+   "bytes": 29118965,
    "code": "bb72",
    "family": "Conveyor",
    "instructions": 21048,
@@ -141,7 +141,7 @@
    "status": "prepared"
   },
   "conveyor72_2L": {
-   "bytes": 11335458,
+   "bytes": 11348282,
    "code": "bb72",
    "family": "Conveyor",
    "instructions": 7887,
@@ -151,7 +151,7 @@
    "status": "prepared"
   },
   "cyclone72_n2": {
-   "bytes": 15828169,
+   "bytes": 15840993,
    "code": "bb72",
    "family": "Cyclone",
    "instructions": 30787,
@@ -161,7 +161,7 @@
    "status": "prepared"
   },
   "grid10x9": {
-   "bytes": 10800180,
+   "bytes": 10813004,
    "code": "bb72",
    "family": "Grid",
    "instructions": 31312,
@@ -171,7 +171,7 @@
    "status": "prepared"
   },
   "grid12x11": {
-   "bytes": 11021799,
+   "bytes": 11034623,
    "code": "bb72",
    "family": "Grid",
    "instructions": 28918,
@@ -181,7 +181,7 @@
    "status": "prepared"
   },
   "grid13x13": {
-   "bytes": 11334013,
+   "bytes": 11346837,
    "code": "bb72",
    "family": "Grid",
    "instructions": 27209,
@@ -191,7 +191,7 @@
    "status": "prepared"
   },
   "grid15x15": {
-   "bytes": 11549166,
+   "bytes": 11561990,
    "code": "bb72",
    "family": "Grid",
    "instructions": 25412,
@@ -201,7 +201,7 @@
    "status": "prepared"
   },
   "wise_h3_11x10": {
-   "bytes": 12399115,
+   "bytes": 12411939,
    "code": "bb72",
    "family": "WISE",
    "instructions": 19554,
@@ -211,7 +211,7 @@
    "status": "prepared"
   },
   "wise_h3_12x12": {
-   "bytes": 12427749,
+   "bytes": 12440573,
    "code": "bb72",
    "family": "WISE",
    "instructions": 18880,
@@ -221,7 +221,7 @@
    "status": "prepared"
   },
   "wise_h3_8x7": {
-   "bytes": 11664803,
+   "bytes": 11677627,
    "code": "bb72",
    "family": "WISE",
    "instructions": 39896,
@@ -231,7 +231,7 @@
    "status": "prepared"
   },
   "wise_h3_9x9": {
-   "bytes": 12054099,
+   "bytes": 12066923,
    "code": "bb72",
    "family": "WISE",
    "instructions": 18968,
@@ -241,7 +241,7 @@
    "status": "prepared"
   },
   "wise_h5_6x6": {
-   "bytes": 11635800,
+   "bytes": 11648624,
    "code": "bb72",
    "family": "WISE",
    "instructions": 33299,
@@ -251,7 +251,7 @@
    "status": "prepared"
   },
   "wise_h5_7x7": {
-   "bytes": 11656510,
+   "bytes": 11669334,
    "code": "bb72",
    "family": "WISE",
    "instructions": 28293,
@@ -261,7 +261,7 @@
    "status": "prepared"
   },
   "wise_h5_8x8": {
-   "bytes": 11739443,
+   "bytes": 11752267,
    "code": "bb72",
    "family": "WISE",
    "instructions": 27594,
@@ -271,7 +271,7 @@
    "status": "prepared"
   },
   "wise_h5_9x9": {
-   "bytes": 11892693,
+   "bytes": 11905517,
    "code": "bb72",
    "family": "WISE",
    "instructions": 27658,
@@ -281,7 +281,7 @@
    "status": "prepared"
   },
   "wise_h7_5x5": {
-   "bytes": 11832948,
+   "bytes": 11845772,
    "code": "bb72",
    "family": "WISE",
    "instructions": 42081,
@@ -291,7 +291,7 @@
    "status": "prepared"
   },
   "wise_h7_6x6": {
-   "bytes": 11590983,
+   "bytes": 11603807,
    "code": "bb72",
    "family": "WISE",
    "instructions": 37735,
@@ -301,7 +301,7 @@
    "status": "prepared"
   },
   "wise_h7_7x6": {
-   "bytes": 11803042,
+   "bytes": 11815866,
    "code": "bb72",
    "family": "WISE",
    "instructions": 35437,
@@ -311,7 +311,7 @@
    "status": "prepared"
   },
   "wise_h7_8x7": {
-   "bytes": 11761979,
+   "bytes": 11774803,
    "code": "bb72",
    "family": "WISE",
    "instructions": 34127,
@@ -323,7 +323,7 @@
  },
  "color3": {
   "c2lr3x3": {
-   "bytes": 2305304,
+   "bytes": 2318128,
    "code": "color3",
    "family": "C2LR",
    "instructions": 1198,
@@ -333,7 +333,7 @@
    "status": "prepared"
   },
   "c2lr4x3": {
-   "bytes": 2265405,
+   "bytes": 2278229,
    "code": "color3",
    "family": "C2LR",
    "instructions": 1065,
@@ -343,7 +343,7 @@
    "status": "prepared"
   },
   "c2lr4x4": {
-   "bytes": 2299734,
+   "bytes": 2312558,
    "code": "color3",
    "family": "C2LR",
    "instructions": 1176,
@@ -353,7 +353,7 @@
    "status": "prepared"
   },
   "conveyor4_1L": {
-   "bytes": 2194565,
+   "bytes": 2207389,
    "code": "color3",
    "family": "Conveyor",
    "instructions": 1093,
@@ -363,7 +363,7 @@
    "status": "prepared"
   },
   "conveyor4_2L": {
-   "bytes": 2187283,
+   "bytes": 2200107,
    "code": "color3",
    "family": "Conveyor",
    "instructions": 1024,
@@ -373,7 +373,7 @@
    "status": "prepared"
   },
   "conveyor8_1L": {
-   "bytes": 2184783,
+   "bytes": 2197607,
    "code": "color3",
    "family": "Conveyor",
    "instructions": 995,
@@ -383,7 +383,7 @@
    "status": "prepared"
   },
   "conveyor8_2L": {
-   "bytes": 2188306,
+   "bytes": 2201130,
    "code": "color3",
    "family": "Conveyor",
    "instructions": 939,
@@ -393,7 +393,7 @@
    "status": "prepared"
   },
   "cyclone4_n3": {
-   "bytes": 2106238,
+   "bytes": 2119062,
    "code": "color3",
    "family": "Cyclone",
    "instructions": 710,
@@ -403,7 +403,7 @@
    "status": "prepared"
   },
   "cyclone6_n3": {
-   "bytes": 2254640,
+   "bytes": 2267464,
    "code": "color3",
    "family": "Cyclone",
    "instructions": 1248,
@@ -413,7 +413,7 @@
    "status": "prepared"
   },
   "cyclone8_n2": {
-   "bytes": 2274553,
+   "bytes": 2287377,
    "code": "color3",
    "family": "Cyclone",
    "instructions": 1277,
@@ -423,7 +423,7 @@
    "status": "prepared"
   },
   "grid3x3": {
-   "bytes": 2215005,
+   "bytes": 2227829,
    "code": "color3",
    "family": "Grid",
    "instructions": 986,
@@ -433,7 +433,7 @@
    "status": "prepared"
   },
   "grid4x3": {
-   "bytes": 2198237,
+   "bytes": 2211061,
    "code": "color3",
    "family": "Grid",
    "instructions": 894,
@@ -443,7 +443,7 @@
    "status": "prepared"
   },
   "grid4x4": {
-   "bytes": 2204767,
+   "bytes": 2217591,
    "code": "color3",
    "family": "Grid",
    "instructions": 894,
@@ -453,7 +453,7 @@
    "status": "prepared"
   },
   "helios98": {
-   "bytes": 4757565,
+   "bytes": 4770389,
    "code": "color3",
    "family": "Helios",
    "instructions": 9636,
@@ -463,7 +463,7 @@
    "status": "prepared"
   },
   "wise_h3_2x2": {
-   "bytes": 2315353,
+   "bytes": 2328177,
    "code": "color3",
    "family": "WISE",
    "instructions": 1450,
@@ -473,7 +473,7 @@
    "status": "prepared"
   },
   "wise_h3_3x2": {
-   "bytes": 2285540,
+   "bytes": 2298364,
    "code": "color3",
    "family": "WISE",
    "instructions": 1264,
@@ -483,7 +483,7 @@
    "status": "prepared"
   },
   "wise_h3_3x3": {
-   "bytes": 2273293,
+   "bytes": 2286117,
    "code": "color3",
    "family": "WISE",
    "instructions": 1124,
@@ -493,7 +493,7 @@
    "status": "prepared"
   },
   "wise_h5_2x2": {
-   "bytes": 2370110,
+   "bytes": 2382934,
    "code": "color3",
    "family": "WISE",
    "instructions": 1647,
@@ -503,7 +503,7 @@
    "status": "prepared"
   },
   "wise_h5_3x2": {
-   "bytes": 2265207,
+   "bytes": 2278031,
    "code": "color3",
    "family": "WISE",
    "instructions": 1119,
@@ -513,7 +513,7 @@
    "status": "prepared"
   },
   "wise_h7_2x2": {
-   "bytes": 2354998,
+   "bytes": 2367822,
    "code": "color3",
    "family": "WISE",
    "instructions": 1517,
@@ -525,7 +525,7 @@
  },
  "color5": {
   "c2lr5x4": {
-   "bytes": 4403728,
+   "bytes": 4416552,
    "code": "color5",
    "family": "C2LR",
    "instructions": 4561,
@@ -535,7 +535,7 @@
    "status": "prepared"
   },
   "c2lr5x5": {
-   "bytes": 4347349,
+   "bytes": 4360173,
    "code": "color5",
    "family": "C2LR",
    "instructions": 4420,
@@ -545,7 +545,7 @@
    "status": "prepared"
   },
   "c2lr6x5": {
-   "bytes": 4181837,
+   "bytes": 4194661,
    "code": "color5",
    "family": "C2LR",
    "instructions": 4083,
@@ -555,7 +555,7 @@
    "status": "prepared"
   },
   "c2lr6x6": {
-   "bytes": 4228757,
+   "bytes": 4241581,
    "code": "color5",
    "family": "C2LR",
    "instructions": 4145,
@@ -565,7 +565,7 @@
    "status": "prepared"
   },
   "c2lr7x6": {
-   "bytes": 4333483,
+   "bytes": 4346307,
    "code": "color5",
    "family": "C2LR",
    "instructions": 4311,
@@ -575,7 +575,7 @@
    "status": "prepared"
   },
   "c2lr7x7": {
-   "bytes": 3174268,
+   "bytes": 3187092,
    "code": "color5",
    "family": "C2LR",
    "instructions": 2013,
@@ -585,7 +585,7 @@
    "status": "prepared"
   },
   "conveyor10_1L": {
-   "bytes": 3814949,
+   "bytes": 3827773,
    "code": "color5",
    "family": "Conveyor",
    "instructions": 6000,
@@ -595,7 +595,7 @@
    "status": "prepared"
   },
   "conveyor10_2L": {
-   "bytes": 3954880,
+   "bytes": 3967704,
    "code": "color5",
    "family": "Conveyor",
    "instructions": 6872,
@@ -605,7 +605,7 @@
    "status": "prepared"
   },
   "conveyor20_1L": {
-   "bytes": 4333617,
+   "bytes": 4346441,
    "code": "color5",
    "family": "Conveyor",
    "instructions": 7543,
@@ -615,7 +615,7 @@
    "status": "prepared"
   },
   "conveyor20_2L": {
-   "bytes": 3812116,
+   "bytes": 3824940,
    "code": "color5",
    "family": "Conveyor",
    "instructions": 5896,
@@ -625,7 +625,7 @@
    "status": "prepared"
   },
   "cyclone10_n3": {
-   "bytes": 3916372,
+   "bytes": 3929196,
    "code": "color5",
    "family": "Cyclone",
    "instructions": 6410,
@@ -635,7 +635,7 @@
    "status": "prepared"
   },
   "cyclone12_n3": {
-   "bytes": 4035783,
+   "bytes": 4048607,
    "code": "color5",
    "family": "Cyclone",
    "instructions": 6387,
@@ -645,7 +645,7 @@
    "status": "prepared"
   },
   "cyclone14_n3": {
-   "bytes": 4673870,
+   "bytes": 4686694,
    "code": "color5",
    "family": "Cyclone",
    "instructions": 7745,
@@ -655,7 +655,7 @@
    "status": "prepared"
   },
   "cyclone16_n3": {
-   "bytes": 5162124,
+   "bytes": 5174948,
    "code": "color5",
    "family": "Cyclone",
    "instructions": 8799,
@@ -665,7 +665,7 @@
    "status": "prepared"
   },
   "cyclone18_n3": {
-   "bytes": 4941877,
+   "bytes": 4954701,
    "code": "color5",
    "family": "Cyclone",
    "instructions": 7998,
@@ -675,7 +675,7 @@
    "status": "prepared"
   },
   "cyclone20_n2": {
-   "bytes": 5133747,
+   "bytes": 5146571,
    "code": "color5",
    "family": "Cyclone",
    "instructions": 8208,
@@ -685,7 +685,7 @@
    "status": "prepared"
   },
   "grid5x4": {
-   "bytes": 3404479,
+   "bytes": 3417303,
    "code": "color5",
    "family": "Grid",
    "instructions": 4246,
@@ -695,7 +695,7 @@
    "status": "prepared"
   },
   "grid6x5": {
-   "bytes": 3290943,
+   "bytes": 3303767,
    "code": "color5",
    "family": "Grid",
    "instructions": 3714,
@@ -705,7 +705,7 @@
    "status": "prepared"
   },
   "grid6x6": {
-   "bytes": 3350003,
+   "bytes": 3362827,
    "code": "color5",
    "family": "Grid",
    "instructions": 3885,
@@ -715,7 +715,7 @@
    "status": "prepared"
   },
   "grid7x7": {
-   "bytes": 3338753,
+   "bytes": 3351577,
    "code": "color5",
    "family": "Grid",
    "instructions": 3794,
@@ -725,7 +725,7 @@
    "status": "prepared"
   },
   "helios98": {
-   "bytes": 15491557,
+   "bytes": 15504381,
    "code": "color5",
    "family": "Helios",
    "instructions": 78434,
@@ -735,7 +735,7 @@
    "status": "prepared"
   },
   "wise_h3_4x3": {
-   "bytes": 4000444,
+   "bytes": 4013268,
    "code": "color5",
    "family": "WISE",
    "instructions": 6846,
@@ -745,7 +745,7 @@
    "status": "prepared"
   },
   "wise_h3_4x4": {
-   "bytes": 3952635,
+   "bytes": 3965459,
    "code": "color5",
    "family": "WISE",
    "instructions": 6532,
@@ -755,7 +755,7 @@
    "status": "prepared"
   },
   "wise_h3_5x4": {
-   "bytes": 3791025,
+   "bytes": 3803849,
    "code": "color5",
    "family": "WISE",
    "instructions": 5761,
@@ -765,7 +765,7 @@
    "status": "prepared"
   },
   "wise_h3_5x5": {
-   "bytes": 3836846,
+   "bytes": 3849670,
    "code": "color5",
    "family": "WISE",
    "instructions": 5845,
@@ -775,7 +775,7 @@
    "status": "prepared"
   },
   "wise_h5_3x3": {
-   "bytes": 3955720,
+   "bytes": 3968544,
    "code": "color5",
    "family": "WISE",
    "instructions": 6628,
@@ -785,7 +785,7 @@
    "status": "prepared"
   },
   "wise_h5_4x3": {
-   "bytes": 3844831,
+   "bytes": 3857655,
    "code": "color5",
    "family": "WISE",
    "instructions": 5958,
@@ -795,7 +795,7 @@
    "status": "prepared"
   },
   "wise_h5_4x4": {
-   "bytes": 3906153,
+   "bytes": 3918977,
    "code": "color5",
    "family": "WISE",
    "instructions": 6136,
@@ -805,7 +805,7 @@
    "status": "prepared"
   },
   "wise_h7_3x2": {
-   "bytes": 4225952,
+   "bytes": 4238776,
    "code": "color5",
    "family": "WISE",
    "instructions": 7483,
@@ -815,7 +815,7 @@
    "status": "prepared"
   },
   "wise_h7_3x3": {
-   "bytes": 4066076,
+   "bytes": 4078900,
    "code": "color5",
    "family": "WISE",
    "instructions": 6921,
@@ -825,7 +825,7 @@
    "status": "prepared"
   },
   "wise_h7_4x3": {
-   "bytes": 4137685,
+   "bytes": 4150509,
    "code": "color5",
    "family": "WISE",
    "instructions": 7003,
@@ -837,7 +837,7 @@
  },
  "color7": {
   "c2lr10x9": {
-   "bytes": 9182771,
+   "bytes": 9195595,
    "code": "color7",
    "family": "C2LR",
    "instructions": 8342,
@@ -847,7 +847,7 @@
    "status": "prepared"
   },
   "c2lr7x6": {
-   "bytes": 9490119,
+   "bytes": 9502943,
    "code": "color7",
    "family": "C2LR",
    "instructions": 8891,
@@ -857,7 +857,7 @@
    "status": "prepared"
   },
   "c2lr7x7": {
-   "bytes": 8973365,
+   "bytes": 8986189,
    "code": "color7",
    "family": "C2LR",
    "instructions": 8238,
@@ -867,7 +867,7 @@
    "status": "prepared"
   },
   "c2lr8x7": {
-   "bytes": 9442917,
+   "bytes": 9455741,
    "code": "color7",
    "family": "C2LR",
    "instructions": 8796,
@@ -877,7 +877,7 @@
    "status": "prepared"
   },
   "c2lr8x8": {
-   "bytes": 8791411,
+   "bytes": 8804235,
    "code": "color7",
    "family": "C2LR",
    "instructions": 8015,
@@ -887,7 +887,7 @@
    "status": "prepared"
   },
   "c2lr9x8": {
-   "bytes": 9092604,
+   "bytes": 9105428,
    "code": "color7",
    "family": "C2LR",
    "instructions": 8326,
@@ -897,7 +897,7 @@
    "status": "prepared"
   },
   "c2lr9x9": {
-   "bytes": 8557158,
+   "bytes": 8569982,
    "code": "color7",
    "family": "C2LR",
    "instructions": 7621,
@@ -907,7 +907,7 @@
    "status": "prepared"
   },
   "conveyor20_1L": {
-   "bytes": 9553482,
+   "bytes": 9566306,
    "code": "color7",
    "family": "Conveyor",
    "instructions": 20031,
@@ -917,7 +917,7 @@
    "status": "prepared"
   },
   "conveyor20_2L": {
-   "bytes": 8861793,
+   "bytes": 8874617,
    "code": "color7",
    "family": "Conveyor",
    "instructions": 20371,
@@ -927,7 +927,7 @@
    "status": "prepared"
   },
   "conveyor38_1L": {
-   "bytes": 10030789,
+   "bytes": 10043613,
    "code": "color7",
    "family": "Conveyor",
    "instructions": 21746,
@@ -937,7 +937,7 @@
    "status": "prepared"
   },
   "conveyor38_2L": {
-   "bytes": 8422430,
+   "bytes": 8435254,
    "code": "color7",
    "family": "Conveyor",
    "instructions": 17584,
@@ -947,7 +947,7 @@
    "status": "prepared"
   },
   "cyclone18_n4": {
-   "bytes": 9526231,
+   "bytes": 9539055,
    "code": "color7",
    "family": "Cyclone",
    "instructions": 20920,
@@ -956,8 +956,58 @@
    "rules_failed": [],
    "status": "prepared"
   },
+  "cyclone20_n3": {
+   "bytes": 9459242,
+   "code": "color7",
+   "family": "Cyclone",
+   "instructions": 19710,
+   "page": "color7/cyclone20_n3.html",
+   "point": "cyclone20_n3",
+   "rules_failed": [],
+   "status": "prepared"
+  },
+  "cyclone24_n3": {
+   "bytes": 10252891,
+   "code": "color7",
+   "family": "Cyclone",
+   "instructions": 22080,
+   "page": "color7/cyclone24_n3.html",
+   "point": "cyclone24_n3",
+   "rules_failed": [],
+   "status": "prepared"
+  },
+  "cyclone28_n3": {
+   "bytes": 11134530,
+   "code": "color7",
+   "family": "Cyclone",
+   "instructions": 23809,
+   "page": "color7/cyclone28_n3.html",
+   "point": "cyclone28_n3",
+   "rules_failed": [],
+   "status": "prepared"
+  },
+  "cyclone32_n3": {
+   "bytes": 12101349,
+   "code": "color7",
+   "family": "Cyclone",
+   "instructions": 24762,
+   "page": "color7/cyclone32_n3.html",
+   "point": "cyclone32_n3",
+   "rules_failed": [],
+   "status": "prepared"
+  },
+  "cyclone38_n2": {
+   "bytes": 12435188,
+   "code": "color7",
+   "family": "Cyclone",
+   "instructions": 23046,
+   "page": "color7/cyclone38_n2.html",
+   "point": "cyclone38_n2",
+   "rules_failed": [],
+   "status": "prepared"
+  },
   "grid10x9": {
-   "bytes": 5529378,
+   "bytes": 5542202,
    "code": "color7",
    "family": "Grid",
    "instructions": 8621,
@@ -967,7 +1017,7 @@
    "status": "prepared"
   },
   "grid7x6": {
-   "bytes": 5291975,
+   "bytes": 5304799,
    "code": "color7",
    "family": "Grid",
    "instructions": 8030,
@@ -977,7 +1027,7 @@
    "status": "prepared"
   },
   "grid8x7": {
-   "bytes": 5748344,
+   "bytes": 5761168,
    "code": "color7",
    "family": "Grid",
    "instructions": 9710,
@@ -987,7 +1037,7 @@
    "status": "prepared"
   },
   "grid9x8": {
-   "bytes": 5058874,
+   "bytes": 5071698,
    "code": "color7",
    "family": "Grid",
    "instructions": 6887,
@@ -1007,7 +1057,7 @@
    "status": "prepared"
   },
   "wise_h3_5x5": {
-   "bytes": 7704357,
+   "bytes": 7717181,
    "code": "color7",
    "family": "WISE",
    "instructions": 17674,
@@ -1017,7 +1067,7 @@
    "status": "prepared"
   },
   "wise_h3_6x5": {
-   "bytes": 7383408,
+   "bytes": 7396232,
    "code": "color7",
    "family": "WISE",
    "instructions": 16266,
@@ -1027,7 +1077,7 @@
    "status": "prepared"
   },
   "wise_h3_7x6": {
-   "bytes": 7446489,
+   "bytes": 7459313,
    "code": "color7",
    "family": "WISE",
    "instructions": 16260,
@@ -1037,7 +1087,7 @@
    "status": "prepared"
   },
   "wise_h3_7x7": {
-   "bytes": 7263367,
+   "bytes": 7276191,
    "code": "color7",
    "family": "WISE",
    "instructions": 15426,
@@ -1047,7 +1097,7 @@
    "status": "prepared"
   },
   "wise_h5_4x4": {
-   "bytes": 7743265,
+   "bytes": 7756089,
    "code": "color7",
    "family": "WISE",
    "instructions": 17779,
@@ -1057,7 +1107,7 @@
    "status": "prepared"
   },
   "wise_h5_5x4": {
-   "bytes": 7964242,
+   "bytes": 7977066,
    "code": "color7",
    "family": "WISE",
    "instructions": 18560,
@@ -1067,7 +1117,7 @@
    "status": "prepared"
   },
   "wise_h5_5x5": {
-   "bytes": 8032370,
+   "bytes": 8045194,
    "code": "color7",
    "family": "WISE",
    "instructions": 18681,
@@ -1077,7 +1127,7 @@
    "status": "prepared"
   },
   "wise_h5_6x5": {
-   "bytes": 7693433,
+   "bytes": 7706257,
    "code": "color7",
    "family": "WISE",
    "instructions": 17296,
@@ -1087,7 +1137,7 @@
    "status": "prepared"
   },
   "wise_h7_3x3": {
-   "bytes": 8628767,
+   "bytes": 8641591,
    "code": "color7",
    "family": "WISE",
    "instructions": 27411,
@@ -1097,7 +1147,7 @@
    "status": "prepared"
   },
   "wise_h7_4x3": {
-   "bytes": 8526881,
+   "bytes": 8539705,
    "code": "color7",
    "family": "WISE",
    "instructions": 23997,
@@ -1107,7 +1157,7 @@
    "status": "prepared"
   },
   "wise_h7_4x4": {
-   "bytes": 8360234,
+   "bytes": 8373058,
    "code": "color7",
    "family": "WISE",
    "instructions": 20257,
@@ -1117,7 +1167,7 @@
    "status": "prepared"
   },
   "wise_h7_5x4": {
-   "bytes": 8292567,
+   "bytes": 8305391,
    "code": "color7",
    "family": "WISE",
    "instructions": 19519,
@@ -1129,7 +1179,7 @@
  },
  "hgp58": {
   "c2lr10x10": {
-   "bytes": 9561446,
+   "bytes": 9574270,
    "code": "hgp58",
    "family": "C2LR",
    "instructions": 5814,
@@ -1139,7 +1189,7 @@
    "status": "prepared"
   },
   "c2lr10x9": {
-   "bytes": 9982696,
+   "bytes": 9995520,
    "code": "hgp58",
    "family": "C2LR",
    "instructions": 6146,
@@ -1149,7 +1199,7 @@
    "status": "prepared"
   },
   "c2lr11x10": {
-   "bytes": 9706394,
+   "bytes": 9719218,
    "code": "hgp58",
    "family": "C2LR",
    "instructions": 5931,
@@ -1159,7 +1209,7 @@
    "status": "prepared"
   },
   "c2lr11x11": {
-   "bytes": 9893427,
+   "bytes": 9906251,
    "code": "hgp58",
    "family": "C2LR",
    "instructions": 6028,
@@ -1169,7 +1219,7 @@
    "status": "prepared"
   },
   "c2lr12x11": {
-   "bytes": 9697763,
+   "bytes": 9710587,
    "code": "hgp58",
    "family": "C2LR",
    "instructions": 5808,
@@ -1179,7 +1229,7 @@
    "status": "prepared"
   },
   "c2lr12x12": {
-   "bytes": 9864831,
+   "bytes": 9877655,
    "code": "hgp58",
    "family": "C2LR",
    "instructions": 5963,
@@ -1189,7 +1239,7 @@
    "status": "prepared"
   },
   "c2lr13x12": {
-   "bytes": 9403573,
+   "bytes": 9416397,
    "code": "hgp58",
    "family": "C2LR",
    "instructions": 5597,
@@ -1199,7 +1249,7 @@
    "status": "prepared"
   },
   "c2lr8x8": {
-   "bytes": 10022119,
+   "bytes": 10034943,
    "code": "hgp58",
    "family": "C2LR",
    "instructions": 6229,
@@ -1209,7 +1259,7 @@
    "status": "prepared"
   },
   "c2lr9x8": {
-   "bytes": 9400877,
+   "bytes": 9413701,
    "code": "hgp58",
    "family": "C2LR",
    "instructions": 5724,
@@ -1219,7 +1269,7 @@
    "status": "prepared"
   },
   "c2lr9x9": {
-   "bytes": 9897542,
+   "bytes": 9910366,
    "code": "hgp58",
    "family": "C2LR",
    "instructions": 6097,
@@ -1229,7 +1279,7 @@
    "status": "prepared"
   },
   "conveyor30_2L": {
-   "bytes": 8055192,
+   "bytes": 8068016,
    "code": "hgp58",
    "family": "Conveyor",
    "instructions": 14088,
@@ -1239,7 +1289,7 @@
    "status": "prepared"
   },
   "conveyor58_1L": {
-   "bytes": 11945622,
+   "bytes": 11958446,
    "code": "hgp58",
    "family": "Conveyor",
    "instructions": 16905,
@@ -1249,7 +1299,7 @@
    "status": "prepared"
   },
   "conveyor58_2L": {
-   "bytes": 10103893,
+   "bytes": 10116717,
    "code": "hgp58",
    "family": "Conveyor",
    "instructions": 16368,
@@ -1259,7 +1309,7 @@
    "status": "prepared"
   },
   "cyclone42_n3": {
-   "bytes": 10456349,
+   "bytes": 10469173,
    "code": "hgp58",
    "family": "Cyclone",
    "instructions": 16321,
@@ -1268,8 +1318,58 @@
    "rules_failed": [],
    "status": "prepared"
   },
+  "cyclone44_n3": {
+   "bytes": 11049656,
+   "code": "hgp58",
+   "family": "Cyclone",
+   "instructions": 17001,
+   "page": "hgp58/cyclone44_n3.html",
+   "point": "cyclone44_n3",
+   "rules_failed": [],
+   "status": "prepared"
+  },
+  "cyclone48_n3": {
+   "bytes": 12409670,
+   "code": "hgp58",
+   "family": "Cyclone",
+   "instructions": 18094,
+   "page": "hgp58/cyclone48_n3.html",
+   "point": "cyclone48_n3",
+   "rules_failed": [],
+   "status": "prepared"
+  },
+  "cyclone50_n3": {
+   "bytes": 11621921,
+   "code": "hgp58",
+   "family": "Cyclone",
+   "instructions": 16425,
+   "page": "hgp58/cyclone50_n3.html",
+   "point": "cyclone50_n3",
+   "rules_failed": [],
+   "status": "prepared"
+  },
+  "cyclone54_n3": {
+   "bytes": 13384131,
+   "code": "hgp58",
+   "family": "Cyclone",
+   "instructions": 18033,
+   "page": "hgp58/cyclone54_n3.html",
+   "point": "cyclone54_n3",
+   "rules_failed": [],
+   "status": "prepared"
+  },
+  "cyclone58_n2": {
+   "bytes": 11361796,
+   "code": "hgp58",
+   "family": "Cyclone",
+   "instructions": 15557,
+   "page": "hgp58/cyclone58_n2.html",
+   "point": "cyclone58_n2",
+   "rules_failed": [],
+   "status": "prepared"
+  },
   "grid10x9": {
-   "bytes": 4713660,
+   "bytes": 4726484,
    "code": "hgp58",
    "family": "Grid",
    "instructions": 6370,
@@ -1279,7 +1379,7 @@
    "status": "prepared"
   },
   "grid11x11": {
-   "bytes": 4901127,
+   "bytes": 4913951,
    "code": "hgp58",
    "family": "Grid",
    "instructions": 7068,
@@ -1289,7 +1389,7 @@
    "status": "prepared"
   },
   "grid13x12": {
-   "bytes": 4816803,
+   "bytes": 4829627,
    "code": "hgp58",
    "family": "Grid",
    "instructions": 6363,
@@ -1299,7 +1399,7 @@
    "status": "prepared"
   },
   "grid8x8": {
-   "bytes": 5038158,
+   "bytes": 5050982,
    "code": "hgp58",
    "family": "Grid",
    "instructions": 8042,
@@ -1309,7 +1409,7 @@
    "status": "prepared"
   },
   "wise_h3_10x10": {
-   "bytes": 7101112,
+   "bytes": 7113936,
    "code": "hgp58",
    "family": "WISE",
    "instructions": 14118,
@@ -1319,7 +1419,7 @@
    "status": "prepared"
   },
   "wise_h3_7x6": {
-   "bytes": 6738264,
+   "bytes": 6751088,
    "code": "hgp58",
    "family": "WISE",
    "instructions": 13793,
@@ -1329,7 +1429,7 @@
    "status": "prepared"
   },
   "wise_h3_8x7": {
-   "bytes": 6946537,
+   "bytes": 6959361,
    "code": "hgp58",
    "family": "WISE",
    "instructions": 14352,
@@ -1339,7 +1439,7 @@
    "status": "prepared"
   },
   "wise_h3_9x9": {
-   "bytes": 6977910,
+   "bytes": 6990734,
    "code": "hgp58",
    "family": "WISE",
    "instructions": 13934,
@@ -1349,7 +1449,7 @@
    "status": "prepared"
   },
   "wise_h5_5x5": {
-   "bytes": 7386788,
+   "bytes": 7399612,
    "code": "hgp58",
    "family": "WISE",
    "instructions": 16358,
@@ -1359,7 +1459,7 @@
    "status": "prepared"
   },
   "wise_h5_6x6": {
-   "bytes": 6720083,
+   "bytes": 6732907,
    "code": "hgp58",
    "family": "WISE",
    "instructions": 13571,
@@ -1369,7 +1469,7 @@
    "status": "prepared"
   },
   "wise_h5_7x6": {
-   "bytes": 6830198,
+   "bytes": 6843022,
    "code": "hgp58",
    "family": "WISE",
    "instructions": 13794,
@@ -1379,7 +1479,7 @@
    "status": "prepared"
   },
   "wise_h5_8x7": {
-   "bytes": 7192947,
+   "bytes": 7205771,
    "code": "hgp58",
    "family": "WISE",
    "instructions": 14763,
@@ -1389,7 +1489,7 @@
    "status": "prepared"
   },
   "wise_h7_4x4": {
-   "bytes": 8079668,
+   "bytes": 8092492,
    "code": "hgp58",
    "family": "WISE",
    "instructions": 18925,
@@ -1399,7 +1499,7 @@
    "status": "prepared"
   },
   "wise_h7_5x5": {
-   "bytes": 6959122,
+   "bytes": 6971946,
    "code": "hgp58",
    "family": "WISE",
    "instructions": 14350,
@@ -1409,7 +1509,7 @@
    "status": "prepared"
   },
   "wise_h7_6x5": {
-   "bytes": 7382045,
+   "bytes": 7394869,
    "code": "hgp58",
    "family": "WISE",
    "instructions": 15898,
@@ -1419,7 +1519,7 @@
    "status": "prepared"
   },
   "wise_h7_7x6": {
-   "bytes": 7429328,
+   "bytes": 7442152,
    "code": "hgp58",
    "family": "WISE",
    "instructions": 15620,
@@ -1431,7 +1531,7 @@
  },
  "surface3": {
   "c2lr4x4": {
-   "bytes": 2116874,
+   "bytes": 2129698,
    "code": "surface3",
    "family": "C2LR",
    "instructions": 456,
@@ -1441,7 +1541,7 @@
    "status": "prepared"
   },
   "c2lr5x4": {
-   "bytes": 2056536,
+   "bytes": 2069360,
    "code": "surface3",
    "family": "C2LR",
    "instructions": 297,
@@ -1451,7 +1551,7 @@
    "status": "prepared"
   },
   "c2lr5x5": {
-   "bytes": 2064636,
+   "bytes": 2077460,
    "code": "surface3",
    "family": "C2LR",
    "instructions": 297,
@@ -1461,7 +1561,7 @@
    "status": "prepared"
   },
   "c2lr6x5": {
-   "bytes": 2071964,
+   "bytes": 2084788,
    "code": "surface3",
    "family": "C2LR",
    "instructions": 297,
@@ -1471,7 +1571,7 @@
    "status": "prepared"
   },
   "conveyor10_1L": {
-   "bytes": 2119589,
+   "bytes": 2132413,
    "code": "surface3",
    "family": "Conveyor",
    "instructions": 590,
@@ -1481,7 +1581,7 @@
    "status": "prepared"
   },
   "conveyor10_2L": {
-   "bytes": 2121106,
+   "bytes": 2133930,
    "code": "surface3",
    "family": "Conveyor",
    "instructions": 516,
@@ -1491,7 +1591,7 @@
    "status": "prepared"
   },
   "conveyor6_2L": {
-   "bytes": 2217540,
+   "bytes": 2230364,
    "code": "surface3",
    "family": "Conveyor",
    "instructions": 1018,
@@ -1500,8 +1600,18 @@
    "rules_failed": [],
    "status": "prepared"
   },
+  "cyclone10_n2": {
+   "bytes": 2275058,
+   "code": "surface3",
+   "family": "Cyclone",
+   "instructions": 1175,
+   "page": "surface3/cyclone10_n2.html",
+   "point": "cyclone10_n2",
+   "rules_failed": [],
+   "status": "prepared"
+  },
   "cyclone8_n3": {
-   "bytes": 2262671,
+   "bytes": 2275495,
    "code": "surface3",
    "family": "Cyclone",
    "instructions": 1176,
@@ -1511,7 +1621,7 @@
    "status": "prepared"
   },
   "grid4x4": {
-   "bytes": 2193716,
+   "bytes": 2206540,
    "code": "surface3",
    "family": "Grid",
    "instructions": 816,
@@ -1521,7 +1631,7 @@
    "status": "prepared"
   },
   "grid5x4": {
-   "bytes": 2210071,
+   "bytes": 2222895,
    "code": "surface3",
    "family": "Grid",
    "instructions": 870,
@@ -1531,7 +1641,7 @@
    "status": "prepared"
   },
   "grid5x5": {
-   "bytes": 2217207,
+   "bytes": 2230031,
    "code": "surface3",
    "family": "Grid",
    "instructions": 850,
@@ -1541,7 +1651,7 @@
    "status": "prepared"
   },
   "grid6x5": {
-   "bytes": 2220283,
+   "bytes": 2233107,
    "code": "surface3",
    "family": "Grid",
    "instructions": 829,
@@ -1551,7 +1661,7 @@
    "status": "prepared"
   },
   "helios98": {
-   "bytes": 5722174,
+   "bytes": 5734998,
    "code": "surface3",
    "family": "Helios",
    "instructions": 11309,
@@ -1561,7 +1671,7 @@
    "status": "prepared"
   },
   "wise_h3_3x3": {
-   "bytes": 2253691,
+   "bytes": 2266515,
    "code": "surface3",
    "family": "WISE",
    "instructions": 920,
@@ -1571,7 +1681,7 @@
    "status": "prepared"
   },
   "wise_h3_4x3": {
-   "bytes": 2224266,
+   "bytes": 2237090,
    "code": "surface3",
    "family": "WISE",
    "instructions": 719,
@@ -1581,7 +1691,7 @@
    "status": "prepared"
   },
   "wise_h3_4x4": {
-   "bytes": 2285400,
+   "bytes": 2298224,
    "code": "surface3",
    "family": "WISE",
    "instructions": 902,
@@ -1591,7 +1701,7 @@
    "status": "prepared"
   },
   "wise_h5_2x2": {
-   "bytes": 2262545,
+   "bytes": 2275369,
    "code": "surface3",
    "family": "WISE",
    "instructions": 1042,
@@ -1601,7 +1711,7 @@
    "status": "prepared"
   },
   "wise_h5_3x2": {
-   "bytes": 2229459,
+   "bytes": 2242283,
    "code": "surface3",
    "family": "WISE",
    "instructions": 840,
@@ -1611,7 +1721,7 @@
    "status": "prepared"
   },
   "wise_h5_3x3": {
-   "bytes": 2273488,
+   "bytes": 2286312,
    "code": "surface3",
    "family": "WISE",
    "instructions": 929,
@@ -1621,7 +1731,7 @@
    "status": "prepared"
   },
   "wise_h7_2x2": {
-   "bytes": 2296786,
+   "bytes": 2309610,
    "code": "surface3",
    "family": "WISE",
    "instructions": 1152,
@@ -1631,7 +1741,7 @@
    "status": "prepared"
   },
   "wise_h7_3x2": {
-   "bytes": 2272000,
+   "bytes": 2284824,
    "code": "surface3",
    "family": "WISE",
    "instructions": 952,
@@ -1643,7 +1753,7 @@
  },
  "surface5": {
   "c2lr6x6": {
-   "bytes": 3792439,
+   "bytes": 3805263,
    "code": "surface5",
    "family": "C2LR",
    "instructions": 2221,
@@ -1653,7 +1763,7 @@
    "status": "prepared"
   },
   "c2lr7x6": {
-   "bytes": 3703607,
+   "bytes": 3716431,
    "code": "surface5",
    "family": "C2LR",
    "instructions": 2136,
@@ -1663,7 +1773,7 @@
    "status": "prepared"
   },
   "c2lr7x7": {
-   "bytes": 3405986,
+   "bytes": 3418810,
    "code": "surface5",
    "family": "C2LR",
    "instructions": 1718,
@@ -1673,7 +1783,7 @@
    "status": "prepared"
   },
   "c2lr8x7": {
-   "bytes": 3498693,
+   "bytes": 3511517,
    "code": "surface5",
    "family": "C2LR",
    "instructions": 1799,
@@ -1683,7 +1793,7 @@
    "status": "prepared"
   },
   "c2lr8x8": {
-   "bytes": 3484597,
+   "bytes": 3497421,
    "code": "surface5",
    "family": "C2LR",
    "instructions": 1759,
@@ -1693,7 +1803,7 @@
    "status": "prepared"
   },
   "c2lr9x8": {
-   "bytes": 3823716,
+   "bytes": 3836540,
    "code": "surface5",
    "family": "C2LR",
    "instructions": 2216,
@@ -1703,7 +1813,7 @@
    "status": "prepared"
   },
   "c2lr9x9": {
-   "bytes": 3679900,
+   "bytes": 3692724,
    "code": "surface5",
    "family": "C2LR",
    "instructions": 1981,
@@ -1713,7 +1823,7 @@
    "status": "prepared"
   },
   "conveyor14_2L": {
-   "bytes": 3658744,
+   "bytes": 3671568,
    "code": "surface5",
    "family": "Conveyor",
    "instructions": 4572,
@@ -1723,7 +1833,7 @@
    "status": "prepared"
   },
   "conveyor26_1L": {
-   "bytes": 3831824,
+   "bytes": 3844648,
    "code": "surface5",
    "family": "Conveyor",
    "instructions": 4055,
@@ -1733,7 +1843,7 @@
    "status": "prepared"
   },
   "conveyor26_2L": {
-   "bytes": 3562067,
+   "bytes": 3574891,
    "code": "surface5",
    "family": "Conveyor",
    "instructions": 3717,
@@ -1743,7 +1853,7 @@
    "status": "prepared"
   },
   "cyclone24_n3": {
-   "bytes": 4528412,
+   "bytes": 4541236,
    "code": "surface5",
    "family": "Cyclone",
    "instructions": 6426,
@@ -1752,8 +1862,18 @@
    "rules_failed": [],
    "status": "prepared"
   },
+  "cyclone26_n2": {
+   "bytes": 4307896,
+   "code": "surface5",
+   "family": "Cyclone",
+   "instructions": 5996,
+   "page": "surface5/cyclone26_n2.html",
+   "point": "cyclone26_n2",
+   "rules_failed": [],
+   "status": "prepared"
+  },
   "grid6x6": {
-   "bytes": 3047619,
+   "bytes": 3060443,
    "code": "surface5",
    "family": "Grid",
    "instructions": 2676,
@@ -1763,7 +1883,7 @@
    "status": "prepared"
   },
   "grid7x7": {
-   "bytes": 3107841,
+   "bytes": 3120665,
    "code": "surface5",
    "family": "Grid",
    "instructions": 2777,
@@ -1773,7 +1893,7 @@
    "status": "prepared"
   },
   "grid8x8": {
-   "bytes": 3123410,
+   "bytes": 3136234,
    "code": "surface5",
    "family": "Grid",
    "instructions": 2744,
@@ -1783,7 +1903,7 @@
    "status": "prepared"
   },
   "grid9x9": {
-   "bytes": 3144518,
+   "bytes": 3157342,
    "code": "surface5",
    "family": "Grid",
    "instructions": 2732,
@@ -1803,7 +1923,7 @@
    "status": "prepared"
   },
   "wise_h3_5x4": {
-   "bytes": 3754011,
+   "bytes": 3766835,
    "code": "surface5",
    "family": "WISE",
    "instructions": 5009,
@@ -1813,7 +1933,7 @@
    "status": "prepared"
   },
   "wise_h3_6x5": {
-   "bytes": 3324304,
+   "bytes": 3337128,
    "code": "surface5",
    "family": "WISE",
    "instructions": 3198,
@@ -1823,7 +1943,7 @@
    "status": "prepared"
   },
   "wise_h3_6x6": {
-   "bytes": 3401819,
+   "bytes": 3414643,
    "code": "surface5",
    "family": "WISE",
    "instructions": 3381,
@@ -1833,7 +1953,7 @@
    "status": "prepared"
   },
   "wise_h3_7x7": {
-   "bytes": 3600940,
+   "bytes": 3613764,
    "code": "surface5",
    "family": "WISE",
    "instructions": 3855,
@@ -1843,7 +1963,7 @@
    "status": "prepared"
   },
   "wise_h5_4x3": {
-   "bytes": 3852188,
+   "bytes": 3865012,
    "code": "surface5",
    "family": "WISE",
    "instructions": 5706,
@@ -1853,7 +1973,7 @@
    "status": "prepared"
   },
   "wise_h5_4x4": {
-   "bytes": 3507598,
+   "bytes": 3520422,
    "code": "surface5",
    "family": "WISE",
    "instructions": 4165,
@@ -1863,7 +1983,7 @@
    "status": "prepared"
   },
   "wise_h5_5x4": {
-   "bytes": 3501420,
+   "bytes": 3514244,
    "code": "surface5",
    "family": "WISE",
    "instructions": 3908,
@@ -1873,7 +1993,7 @@
    "status": "prepared"
   },
   "wise_h5_5x5": {
-   "bytes": 3453344,
+   "bytes": 3466168,
    "code": "surface5",
    "family": "WISE",
    "instructions": 3655,
@@ -1883,7 +2003,7 @@
    "status": "prepared"
   },
   "wise_h7_3x3": {
-   "bytes": 3995070,
+   "bytes": 4007894,
    "code": "surface5",
    "family": "WISE",
    "instructions": 6288,
@@ -1893,7 +2013,7 @@
    "status": "prepared"
   },
   "wise_h7_4x3": {
-   "bytes": 3761769,
+   "bytes": 3774593,
    "code": "surface5",
    "family": "WISE",
    "instructions": 5218,
@@ -1903,7 +2023,7 @@
    "status": "prepared"
   },
   "wise_h7_4x4": {
-   "bytes": 3517224,
+   "bytes": 3530048,
    "code": "surface5",
    "family": "WISE",
    "instructions": 3950,
@@ -1913,7 +2033,7 @@
    "status": "prepared"
   },
   "wise_h7_5x4": {
-   "bytes": 3649774,
+   "bytes": 3662598,
    "code": "surface5",
    "family": "WISE",
    "instructions": 4389,
@@ -1925,7 +2045,7 @@
  },
  "surface7": {
   "c2lr10x10": {
-   "bytes": 8595239,
+   "bytes": 8608063,
    "code": "surface7",
    "family": "C2LR",
    "instructions": 4780,
@@ -1935,7 +2055,7 @@
    "status": "prepared"
   },
   "c2lr10x9": {
-   "bytes": 7945684,
+   "bytes": 7958508,
    "code": "surface7",
    "family": "C2LR",
    "instructions": 4289,
@@ -1945,7 +2065,7 @@
    "status": "prepared"
   },
   "c2lr11x10": {
-   "bytes": 7623170,
+   "bytes": 7635994,
    "code": "surface7",
    "family": "C2LR",
    "instructions": 4007,
@@ -1955,7 +2075,7 @@
    "status": "prepared"
   },
   "c2lr11x11": {
-   "bytes": 7685585,
+   "bytes": 7698409,
    "code": "surface7",
    "family": "C2LR",
    "instructions": 4054,
@@ -1965,7 +2085,7 @@
    "status": "prepared"
   },
   "c2lr12x11": {
-   "bytes": 7737180,
+   "bytes": 7750004,
    "code": "surface7",
    "family": "C2LR",
    "instructions": 4059,
@@ -1975,7 +2095,7 @@
    "status": "prepared"
   },
   "c2lr12x12": {
-   "bytes": 7447562,
+   "bytes": 7460386,
    "code": "surface7",
    "family": "C2LR",
    "instructions": 3794,
@@ -1985,7 +2105,7 @@
    "status": "prepared"
   },
   "c2lr13x12": {
-   "bytes": 7893595,
+   "bytes": 7906419,
    "code": "surface7",
    "family": "C2LR",
    "instructions": 4093,
@@ -1995,7 +2115,7 @@
    "status": "prepared"
   },
   "c2lr8x8": {
-   "bytes": 8511032,
+   "bytes": 8523856,
    "code": "surface7",
    "family": "C2LR",
    "instructions": 4772,
@@ -2005,7 +2125,7 @@
    "status": "prepared"
   },
   "c2lr9x8": {
-   "bytes": 8025776,
+   "bytes": 8038600,
    "code": "surface7",
    "family": "C2LR",
    "instructions": 4415,
@@ -2015,7 +2135,7 @@
    "status": "prepared"
   },
   "c2lr9x9": {
-   "bytes": 7613864,
+   "bytes": 7626688,
    "code": "surface7",
    "family": "C2LR",
    "instructions": 4043,
@@ -2025,7 +2145,7 @@
    "status": "prepared"
   },
   "conveyor26_2L": {
-   "bytes": 9390300,
+   "bytes": 9403124,
    "code": "surface7",
    "family": "Conveyor",
    "instructions": 15155,
@@ -2035,7 +2155,7 @@
    "status": "prepared"
   },
   "conveyor50_1L": {
-   "bytes": 7583533,
+   "bytes": 7596357,
    "code": "surface7",
    "family": "Conveyor",
    "instructions": 7810,
@@ -2045,7 +2165,7 @@
    "status": "prepared"
   },
   "conveyor50_2L": {
-   "bytes": 6119553,
+   "bytes": 6132377,
    "code": "surface7",
    "family": "Conveyor",
    "instructions": 6424,
@@ -2055,7 +2175,7 @@
    "status": "prepared"
   },
   "cyclone48_n3": {
-   "bytes": 11799481,
+   "bytes": 11812305,
    "code": "surface7",
    "family": "Cyclone",
    "instructions": 18067,
@@ -2064,8 +2184,18 @@
    "rules_failed": [],
    "status": "prepared"
   },
+  "cyclone50_n2": {
+   "bytes": 10356545,
+   "code": "surface7",
+   "family": "Cyclone",
+   "instructions": 16267,
+   "page": "surface7/cyclone50_n2.html",
+   "point": "cyclone50_n2",
+   "rules_failed": [],
+   "status": "prepared"
+  },
   "grid10x9": {
-   "bytes": 4981207,
+   "bytes": 4994031,
    "code": "surface7",
    "family": "Grid",
    "instructions": 6414,
@@ -2075,7 +2205,7 @@
    "status": "prepared"
   },
   "grid11x11": {
-   "bytes": 6533079,
+   "bytes": 6545903,
    "code": "surface7",
    "family": "Grid",
    "instructions": 12475,
@@ -2085,7 +2215,7 @@
    "status": "prepared"
   },
   "grid13x12": {
-   "bytes": 4995659,
+   "bytes": 5008483,
    "code": "surface7",
    "family": "Grid",
    "instructions": 5977,
@@ -2095,7 +2225,7 @@
    "status": "prepared"
   },
   "grid8x8": {
-   "bytes": 5964901,
+   "bytes": 5977725,
    "code": "surface7",
    "family": "Grid",
    "instructions": 10513,
@@ -2105,7 +2235,7 @@
    "status": "prepared"
   },
   "wise_h3_10x9": {
-   "bytes": 5554421,
+   "bytes": 5567245,
    "code": "surface7",
    "family": "WISE",
    "instructions": 6677,
@@ -2115,7 +2245,7 @@
    "status": "prepared"
   },
   "wise_h3_6x6": {
-   "bytes": 8306559,
+   "bytes": 8319383,
    "code": "surface7",
    "family": "WISE",
    "instructions": 18125,
@@ -2125,7 +2255,7 @@
    "status": "prepared"
   },
   "wise_h3_7x7": {
-   "bytes": 6064892,
+   "bytes": 6077716,
    "code": "surface7",
    "family": "WISE",
    "instructions": 8960,
@@ -2135,7 +2265,7 @@
    "status": "prepared"
   },
   "wise_h3_9x8": {
-   "bytes": 6063515,
+   "bytes": 6076339,
    "code": "surface7",
    "family": "WISE",
    "instructions": 8494,
@@ -2145,7 +2275,7 @@
    "status": "prepared"
   },
   "wise_h5_5x5": {
-   "bytes": 6527663,
+   "bytes": 6540487,
    "code": "surface7",
    "family": "WISE",
    "instructions": 11668,
@@ -2155,7 +2285,7 @@
    "status": "prepared"
   },
   "wise_h5_6x6": {
-   "bytes": 5954475,
+   "bytes": 5967299,
    "code": "surface7",
    "family": "WISE",
    "instructions": 9161,
@@ -2165,7 +2295,7 @@
    "status": "prepared"
   },
   "wise_h5_7x6": {
-   "bytes": 5925888,
+   "bytes": 5938712,
    "code": "surface7",
    "family": "WISE",
    "instructions": 8835,
@@ -2175,7 +2305,7 @@
    "status": "prepared"
   },
   "wise_h5_8x7": {
-   "bytes": 6037570,
+   "bytes": 6050394,
    "code": "surface7",
    "family": "WISE",
    "instructions": 8860,
@@ -2185,7 +2315,7 @@
    "status": "prepared"
   },
   "wise_h7_4x4": {
-   "bytes": 7975118,
+   "bytes": 7987942,
    "code": "surface7",
    "family": "WISE",
    "instructions": 17485,
@@ -2195,7 +2325,7 @@
    "status": "prepared"
   },
   "wise_h7_5x4": {
-   "bytes": 6719417,
+   "bytes": 6732241,
    "code": "surface7",
    "family": "WISE",
    "instructions": 12415,
@@ -2205,7 +2335,7 @@
    "status": "prepared"
   },
   "wise_h7_6x5": {
-   "bytes": 6805575,
+   "bytes": 6818399,
    "code": "surface7",
    "family": "WISE",
    "instructions": 12274,
@@ -2215,7 +2345,7 @@
    "status": "prepared"
   },
   "wise_h7_6x6": {
-   "bytes": 6563866,
+   "bytes": 6576690,
    "code": "surface7",
    "family": "WISE",
    "instructions": 11234,
