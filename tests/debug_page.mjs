@@ -155,6 +155,12 @@ try {
   expect(await ev("document.body.getAttribute('data-qopen') === '0' && getComputedStyle(document.getElementById('dbgSide')).display === 'none' && getComputedStyle(document.getElementById('dTools')).display === 'none'"),
          'before a program is open there is no panel and no step bar');
   expect(await ev("document.querySelectorAll('#dStart [data-lesson]').length") >= 9, 'the start offers the tutorial\'s lessons');
+  // Goal 3 is in no list a visitor fetches: its points come from the members' file (debugpage.GUARDED),
+  // which this server lets out as nginx does for a member, and the start is drawn again with them
+  if (!BASE) {
+    expect(await until("document.querySelectorAll('#sG3 [data-src]').length > 0", 10000), 'a member\'s start offers Goal 3\'s programs');
+    expect(await ev("QCCD_DEBUG.sources({q: 'board/goal3/p/', limit: 5}).total") > 0, 'and its Open list has them');
+  }
   await shot('debug_start.png');
   const offered = await ev(`QCCD_DEBUG.sources({limit: 100000}).programs.map(function (p) { return p.src; })`);
   expect(offered.indexOf(page) >= 0, `the Open list offers ${page}`);

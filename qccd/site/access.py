@@ -17,7 +17,10 @@ reader it is not for: hiding a link is a courtesy, never the guard.
                          holds the pages, their numbers, and the boards that rank such entries
 
 A page that exists in two forms is written twice, `x.html` and `x.public.html`, and the web
-server chooses.  The documents drop what is marked unpublished (`without_unpublished`).
+server chooses.  The documents drop what is marked unpublished (`without_unpublished`).  Lists that
+every visitor fetches name no guarded page: the search index leaves them out (build.py), and the
+Debug page carries each guard's programs in a file under a path that guard covers
+(`debugpage.GUARDED`).
 
 This module holds the two pages the web server answers with instead, and that mark.
 """

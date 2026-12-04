@@ -2280,6 +2280,27 @@ function lessonsDone() { try { return JSON.parse(localStorage.getItem(TSTORE) ||
 function markDone(id) { var d = lessonsDone(); d[id] = 1; try { localStorage.setItem(TSTORE, JSON.stringify(d)); } catch (e) { /* kept for the visit */ } }
 function lessonById(id) { return LESSONS.filter(function (l) { return l.id === id; })[0] || null; }
 function curLesson() { var l = S.lesson && lessonById(S.lesson.id); return l ? { l: l, at: S.lesson.at, st: l.steps[S.lesson.at] } : null; }
+// THE GUARDED PROGRAMS (qccd/site/debugpage.py GUARDED).  This page's catalogue is every visitor's,
+// so it names no page a visitor may not open; Goal 3's points (members) and layers/ (its readers) are
+// in files under the paths that guard them.  Each is fetched once and its rows join the catalogue when
+// the server lets it out; refused (401, 403) or unreachable, the public list stands.
+var guardedReady = null;
+function guardedRows() {
+  if (guardedReady) return guardedReady;
+  var have = {};
+  CFG.catalogue.forEach(function (r) { have[r.u] = 1; });
+  guardedReady = Promise.all((CFG.guarded || []).map(function (u) {
+    if (typeof fetch !== 'function') return null;
+    return fetch(CFG.root + u, { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (rows) {
+        (Array.isArray(rows) ? rows : []).forEach(function (r) { if (r && r.u && !have[r.u]) { have[r.u] = 1; CFG.catalogue.push(r); } });
+      }, function () { /* refused or offline: the public list stands */ });
+  })).then(function () { return CFG.catalogue; });
+  return guardedReady;
+}
+function hasGoal3() { return CFG.catalogue.some(function (r) { return r.g === 'Goal 3'; }); }
+var MEMBERS_ONLY = 'Goal 3’s programs open for signed-in members: sign in from the bar above, then come back.';
 // the lesson's Goal 3 page: the point it names, else its family's first on its code
 function lessonProgram(l) {
   var g3 = CFG.catalogue.filter(function (r) { return r.g === 'Goal 3' && r.c === l.code && r.f === l.family; });
@@ -2366,10 +2387,12 @@ function lessonDo() {
   return chain;
 }
 function openLessonProgram(l) {
-  var prog = lessonProgram(l);
-  if (!prog) return Promise.reject(new Error('this site has no Goal 3 ' + l.family + ' program for ' + l.code));
-  var ready = S.B && !S.broken && S.src === prog.u ? Promise.resolve() : open(prog.u);
-  return ready.then(function () { S.rules.set = l.set; if (S.tab === 'rules') renderRules(); });
+  return guardedRows().then(function () {
+    var prog = lessonProgram(l);
+    if (!prog) throw new Error(hasGoal3() || !(CFG.guarded || []).length ? 'this site has no Goal 3 ' + l.family + ' program for ' + l.code
+                                                                          : 'This lesson opens a Goal 3 program. ' + MEMBERS_ONLY);
+    return S.B && !S.broken && S.src === prog.u ? null : open(prog.u);
+  }).then(function () { S.rules.set = l.set; if (S.tab === 'rules') renderRules(); });
 }
 // a copy of the open lesson program broken on purpose: Python finds the place and draws the page
 function openBroken(fault, l) {
@@ -2544,7 +2567,7 @@ var CODE_NAMES = { surface3: 'surface d=3', surface5: 'surface d=5', surface7: '
                    color7: 'colour d=7', hgp58: 'HGP [[58,4]]', bb72: 'BB [[72,12,6]]' };
 function goal3HTML() {
   var g3 = CFG.catalogue.filter(function (r) { return r.g === 'Goal 3' && r.c; });
-  if (!g3.length) return '<p class="q-mut">This site carries no Goal 3 program.</p>';
+  if (!g3.length) return '<p class="q-mut">' + ((CFG.guarded || []).length ? esc(MEMBERS_ONLY) : 'This site carries no Goal 3 program.') + '</p>';
   var codes = [];
   g3.forEach(function (r) { if (codes.indexOf(r.c) < 0) codes.push(r.c); });
   codes.sort(function (a, b) { var o = Object.keys(CODE_NAMES); return (o.indexOf(a) + 99) % 99 - (o.indexOf(b) + 99) % 99; });
@@ -3154,6 +3177,8 @@ function boot() {
   wireTools();
   wirePage();
   syncToggles();
+  // the guarded programs arrive after the page: the start, if it is showing, is drawn again with them
+  guardedRows().then(function () { if (!S.B && $('dStart').style.display !== 'none' && document.activeElement !== $('sQ')) renderStart(); });
   var q = new URLSearchParams(location.search);
   if (q.get('rules')) S.rules.set = q.get('rules');
   if (q.get('assert')) S.rules.assertions = q.get('assert');

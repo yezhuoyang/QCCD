@@ -380,6 +380,38 @@ def test_the_page_section(tmp_path):
     assert "window.QCCD_DEBUG_CONFIG=" in html and "__FOOTER__" not in html and "</script>" in html
 
 
+def test_the_public_page_names_no_guarded_program(tmp_path, monkeypatch):
+    """The Debug page and its config.json are every visitor's, so they name no page a visitor may
+    not open: no Goal 3 point, no Goal page, nothing under layers/ (the user, 2026-12-04).  Each
+    guard's rows are a file under a path that guard covers, and the page knows where to fetch it."""
+    from qccd.site import access
+    from qccd.site import debugpage as dp
+    for guard, rel in dp.GUARDED.items():
+        assert dp.guard_of(rel) == guard, f"{rel} is not behind {guard}"
+    assert set(dp.GUARDED) == {"member", *access.GRANTED}, "every guard has a file for its rows"
+    monkeypatch.setattr(dp, "pyodide_files", lambda: {})
+    monkeypatch.setattr(dp, "python_zip", lambda: b"")
+    written = {}
+    put = lambda rel, pg, depth, active, app=False, extra="": written.__setitem__(rel, pg)
+    app = [("studio.html", "x"), ("board/rep5_mem/01_ring.html", "ring"), ("board/goal1/one.html", "goal one"),
+           ("layers/bb144/sandwich72_L3.html", "a sandwich"), ("static/3d/x.html", "stage")]
+    page = "<html><head><style>{style}{extra_css}</style></head><body>{body}__FOOTER__</body></html>"
+    n = dp.write(tmp_path, put, page, "", app)
+    cfg = json.loads((tmp_path / "debug" / "config.json").read_text(encoding="utf-8"))
+    html = written["debug/index.html"]
+    guarded = access.MEMBERS + tuple(p for ps in access.GRANTED.values() for p in ps)
+    assert cfg["catalogue"] and not [r for r in cfg["catalogue"] if r["u"].startswith(guarded)]
+    for u in ("board/goal3/p/", "board/goal1/one.html", "layers/bb144/", "static/3d/x.html"):
+        assert u not in html and u not in json.dumps(cfg), u
+    assert cfg["guarded"] == sorted(dp.GUARDED.values())
+    members = json.loads((tmp_path / dp.GUARDED["member"]).read_text(encoding="utf-8"))
+    layers = json.loads((tmp_path / dp.GUARDED["layers"]).read_text(encoding="utf-8"))
+    assert len([r for r in members if r["g"] == "Goal 3"]) == len(dp.goal3_pages())
+    assert {r["u"] for r in members if r["g"] != "Goal 3"} == {"board/goal1/one.html", "static/3d/x.html"}
+    assert [r["u"] for r in layers] == ["layers/bb144/sandwich72_L3.html"]
+    assert n == len(cfg["catalogue"]) + len(members) + len(layers), "every program is offered to someone"
+
+
 def test_goal3_pages_offers_the_latest_compile_only(tmp_path):
     """The final run's points ("prepared") supersede the archive's ("ok"): the archive was judged by
     older rules.  A manifest with no final run lists what it has; a failed row is never listed."""

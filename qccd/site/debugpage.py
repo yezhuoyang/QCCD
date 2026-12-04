@@ -196,6 +196,36 @@ def catalogue(app_pages: list[tuple[str, str]], index: list[dict] | None = None)
     return out
 
 
+#: THE GUARDED PROGRAMS (the user, 2026-12-04).  The Debug page and its config.json are for every
+#: visitor, so, like the search index (build.py), they name no page a visitor may not open: no Goal 3
+#: point (members only) and nothing under layers/ (the readers granted `layers`).  Each guard's rows go
+#: to a file under a path the same guard covers (`qccd/site/access.py`); debug.js fetches the files and
+#: adds what the web server lets out to the reader, so a member's Debug page still opens Goal 3 and
+#: takes the tutorial, and a visitor's lists neither the names nor the addresses.
+GUARDED = {"member": "board/goal3/debug-programs.json", "layers": "layers/debug-programs.json"}
+
+
+def guard_of(u: str) -> str | None:
+    """Who may open a page of the site: "member", a granted permission's name, or None (anyone)."""
+    from . import access
+    if u.startswith(access.MEMBERS):
+        return "member"
+    return next((name for name, prefixes in access.GRANTED.items() if u.startswith(prefixes)), None)
+
+
+def split_guarded(cat: list[dict]) -> tuple[list[dict], dict[str, list[dict]]]:
+    """The catalogue as the public page carries it, and each guard's rows, by the file they go to."""
+    public: list[dict] = []
+    guarded: dict[str, list[dict]] = {}
+    for r in cat:
+        g = guard_of(r["u"])
+        if g is None:
+            public.append(r)
+        else:          # a guard with no file of its own would drop its rows: that is a build error
+            guarded.setdefault(GUARDED[g], []).append(r)
+    return public, guarded
+
+
 #: Goal 3's codes, as its page names them
 GOAL3_CODES = {"surface3": "surface code d=3", "surface5": "surface code d=5", "surface7": "surface code d=7",
                "color3": "colour code d=3", "color5": "colour code d=5", "color7": "colour code d=7",
@@ -939,11 +969,18 @@ def page(PAGE: str, STYLE: str, cfg: dict) -> str:
 def write(out: Path, put, PAGE: str, STYLE: str, app_pages: list[tuple[str, str]],
           index: list[dict] | None = None) -> int:
     """The section: the page (through the site's `put`), what a Studio page loads when its Debug
-    button is pressed (inpage.js, inpage.css, config.json), the worker, the Python and the runtime."""
+    button is pressed (inpage.js, inpage.css, config.json), the worker, the Python and the runtime,
+    and the guarded programs' lists (`GUARDED`), each under the path that guards it."""
     d = out / "debug"
     (d / "pyodide").mkdir(parents=True, exist_ok=True)
     cat = catalogue(app_pages, index)
-    cfg = config(cat)
+    public, guarded = split_guarded(cat)
+    cfg = config(public)
+    cfg["guarded"] = sorted(guarded)
+    for rel, rows in guarded.items():
+        (out / rel).parent.mkdir(parents=True, exist_ok=True)
+        (out / rel).write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")), encoding="utf-8",
+                               newline="\n")
     put("debug/index.html", page(PAGE, STYLE, cfg), 1, "debug", app=True)
     text = lambda name: (SRC / name).read_text(encoding="utf-8")
     (d / "inpage.js").write_text(text("debug.js"), encoding="utf-8", newline="\n")

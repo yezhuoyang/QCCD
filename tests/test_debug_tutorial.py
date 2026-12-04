@@ -82,10 +82,13 @@ def test_every_lesson_is_well_formed():
 
 
 def test_the_page_carries_the_lessons_and_the_faults():
-    cfg = dp.config(dp.catalogue([]))
+    public, guarded = dp.split_guarded(dp.catalogue([]))
+    cfg = dp.config(public)
     assert [l["id"] for l in cfg["lessons"]] == [l["id"] for l in dp.LESSONS]
     assert set(cfg["faults"]) == set(FAULTS)
-    g3 = [r for r in cfg["catalogue"] if r["g"] == "Goal 3"]
+    # the lessons' programs are for members: in their file, not in the page every visitor fetches
+    assert not [r for r in cfg["catalogue"] if r["g"] == "Goal 3"]
+    g3 = [r for r in guarded[dp.GUARDED["member"]] if r["g"] == "Goal 3"]
     assert g3 and all(r.get("c") and r.get("f") and r.get("p") for r in g3)
     assert all(r.get("s") in set(names()) for r in g3 if r.get("s"))
 
