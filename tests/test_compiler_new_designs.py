@@ -136,9 +136,10 @@ CASES = {
 }
 
 
-def _compile(doc, circuit, tmp_path, mode=None, qasm=None):
-    """Compile `circuit` (or the file `qasm`) on `doc` exactly as the workspace does; the cooled
-    program (as JSON), the architecture, and what the replay found."""
+def _compile(doc, circuit, tmp_path, mode=None, qasm=None, flags=()):
+    """Compile `circuit` (or the file `qasm`) on `doc` exactly as the workspace does (with
+    qccdc's `flags` after its own arguments); the cooled program (as JSON), the architecture,
+    and what the replay found."""
     (tmp_path / "device.arch.json").write_text(json.dumps(doc), encoding="utf-8")
     subprocess.run([sys.executable, str(BRIDGE / "export_arch.py"), str(tmp_path / "device.arch.json"), "-o",
                     str(tmp_path / "device.expanded.json")], check=True, capture_output=True)
@@ -146,7 +147,7 @@ def _compile(doc, circuit, tmp_path, mode=None, qasm=None):
     mode = mode or ("rotate" if closed_loops(arch) else "compile")
     qasm = qasm or REPO / "Compiler" / "examples" / f"{circuit}.qasm"
     cp = subprocess.run([str(QCCDC), mode, str(qasm), "--arch",
-                         str(tmp_path / "device.expanded.json"), "-o", str(tmp_path / "prog")],
+                         str(tmp_path / "device.expanded.json"), "-o", str(tmp_path / "prog"), *flags],
                         capture_output=True, text=True, timeout=600)
     assert cp.returncode == 0, cp.stdout[-800:] + cp.stderr[-800:]
     assert not json.loads((tmp_path / "prog.qcert.json").read_text(encoding="utf-8")).get("unrealised")
@@ -524,6 +525,33 @@ def test_a_crowded_layer_is_split_not_refused(tmp_path):
                          "--json"], capture_output=True, text=True, timeout=600)
     verdict = json.loads(cp.stdout)
     assert verdict["order"] == "ok" and verdict["o2_semantics"] == "ok" and verdict["o1_transport"] == "ok"
+
+
+# ------------------------------------------------------------------ a layer is routed in pieces
+#
+# BB72 on a junction lattice (144 ions, 112 to 144 of them moving in every layer) was refused by
+# every rung up to the split one, on every Goal 3 lattice (2026-12-03).  Compile's last rung
+# routes a layer no single plan carries in pieces, one after another: a mover that finds no path
+# waits for the next piece, and an ion that walls one in steps aside and comes back once every
+# mover has arrived.  `--pieces` goes straight to that rung, and the two surface-5 patches above,
+# whose crowded layers no single plan carries, reach it in seconds.
+
+def test_a_layer_no_single_plan_carries_is_routed_in_pieces(tmp_path):
+    from qccd.qec import binary_has_pieces
+    from qccd.qec.experiments import rotated_surface_xz
+
+    if not binary_has_pieces(QCCDC):
+        pytest.skip("this qccdc_cli was built before compile --pieces")
+    (tmp_path / "c.qasm").write_text(rotated_surface_xz(5).qasm, encoding="utf-8")
+    doc = json.loads((REPO / "arch" / "grid9x9.arch.json").read_text(encoding="utf-8"))
+    _, _, bad = _compile(doc, None, tmp_path, mode="compile", qasm=tmp_path / "c.qasm", flags=["--pieces"])
+    assert not bad, f"{dict(Counter(v.rule for v in bad))}; first: {bad[0]}"
+    assert json.loads((tmp_path / "prog.stages.json").read_text(encoding="utf-8"))["engine"] == "general-pieces"
+    cp = subprocess.run([sys.executable, str(BRIDGE / "check_cert.py"), str(tmp_path / "prog"),
+                         "--qasm", str(tmp_path / "c.qasm"), "--arch", str(tmp_path / "device.arch.json"),
+                         "--json"], capture_output=True, text=True, timeout=600)
+    verdict = json.loads(cp.stdout)
+    assert all(verdict[k] == "ok" for k in ("binding", "transport", "o1_transport", "order", "o2_semantics")), verdict
 
 
 def _dedicated(n: int) -> str:

@@ -207,17 +207,33 @@ def compile_point(point: dict, exp, arch_p: Path, work: Path) -> tuple[Path, Pat
 
 def conveyor_compile(exp, arch_p: Path, work: Path, gate_set: str | None = None) -> tuple[Path, Path]:
     """The conveyor loop, or the junction lattice, by the released qccdc (on a loop, rotation
-    first), cooled as the other families are (lazily: heat since the last inserted cool,
-    `CoolingPolicy(lazy=True)`)."""
+    first; out of time, compile's last rung alone, `mode="pieces"`), cooled as the other
+    families are (lazily: heat since the last inserted cool, `CoolingPolicy(lazy=True)`)."""
     from qccd.arch import load
     from qccd.compile.cooling import CoolingPolicy, insert_cooling
     from qccd.cost.models import corrected_model
     from qccd.ir.tsir import TSIR
     from qccd.compile.c2lr_router import Refused
     from qccd.qec import CompileFailed, compile_with_qccdc
+    gs = {"gate_set": gate_set} if gate_set else {}
+    before = None
     try:
-        tsir, cert = compile_with_qccdc(exp.qasm, arch_p, work, cool=False, timeout=3600.0, table=TABLE,
-                                        **({"gate_set": gate_set} if gate_set else {}))
+        try:
+            tsir, cert = compile_with_qccdc(exp.qasm, arch_p, work, cool=False, timeout=3600.0, table=TABLE, **gs)
+        except CompileFailed as exc:
+            # compile's last fallback routes a layer in pieces, after rungs that can spend the whole hour
+            # refusing first (BB72 on the lattice, 2026-12-03): out of time, that rung alone, with an hour of
+            # its own.  It is the call compile makes there, so the programme is the one compile would reach.
+            if exc.kind != "timeout":
+                raise
+            try:
+                tsir, cert = compile_with_qccdc(exp.qasm, arch_p, work, cool=False, timeout=3600.0, table=TABLE,
+                                                mode="pieces", **gs)
+            except CompileFailed as exc2:
+                if exc2.kind == "pieces_unsupported":
+                    raise exc from None       # a binary without the rung: the timeout stands
+                raise
+            before = f"qccdc compile: {exc}"
     except CompileFailed as exc:
         if exc.kind == "gate_set_unsupported":      # said without the binary's path: a row is published
             raise Refused(f"qccdc: the released compiler lowers to the Molmer-Sorensen set only; the {gate_set} "
@@ -235,8 +251,8 @@ def conveyor_compile(exp, arch_p: Path, work: Path, gate_set: str | None = None)
     prog.save(str(tsir), indent=None)
     Path(cert).write_text(json.dumps(cert_doc), encoding="utf-8")
     info = json.loads((work / "compile.json").read_text(encoding="utf-8"))
-    (work / "compile.json").write_text(json.dumps({**info, "packed": packed}, indent=1),
-                                       encoding="utf-8")
+    (work / "compile.json").write_text(json.dumps({**info, "packed": packed, **({"before": before} if before else {})},
+                                                  indent=1), encoding="utf-8")
     cooled = insert_cooling(prog, arch, corrected_model(TABLE), policy=CoolingPolicy(lazy=True)).program
     cooled.meta.update(prog.meta)
     final = work / "prog.cooled.tsir.json"
