@@ -138,6 +138,55 @@ kit and a bb72 rzz kit from a fresh venv (run.py, bposd, regenerate.py: REPRODUC
 download, run, submit, pooling of two people, an rzz variant, a forged result rejected and kept, and a
 variant zip, on a throwaway container of the same image (removed).
 
+**Campaign `goal3-paper@5`** loaded 2026-12-04 07:43 UTC, on the maintainer's word, and `goal3-paper@4` closed
+(no container restarted): `@4`'s 217 cases and bb72's four Grid points, which compile since qccdc
+`a4521c30406d` routes a layer that no single plan carries in pieces (`ce983b65`; the rows are
+`goals/goal3/results/final/bb72.jsonl`). 221 cases, each in ms and rzz: 442 kits (517 MB), built from
+`ce983b65`, manifest SHA-256 `cf124d16dec5a40f`; every case's rules hold. The image stays `705cdf9`. Checked
+before loading: all 442 kit hashes against the manifest; a bb72/grid10x9 ms kit from a fresh venv with QCCD
+from GitHub at `ce983b65` (run.py with bposd, regenerate.py: REPRODUCED, grid-deck's 31 rules hold, stim
+identical, 9,024 `swap` lines); claim, kit download, run, submit, pooling of two people, an rzz variant, a
+forged result rejected and kept, and a variant zip, on a throwaway container (removed). Live: `/v1/campaigns`
+lists `@5` open (221) and `@4`, `@3`, `@2`, `goal3-6ms@1` closed; the grid10x9 kit downloads; an unsigned claim
+answers 401. Site: `board/goal3/index.html` and the four bb72 Grid point pages from the `ce983b65` build (backup
+`/root/qccd-site-backups/site-before-bb72grid-20261204.tgz`), `board/goal3/kits/` holds `@5`'s 442 zips (`@4`'s
+moved to `/root/goal3-paper4-site-kits-20261204`). `debug/` was not uploaded: the public Debug page already
+lists Goal 3's points, which waits for the maintainer. Scripts and logs in `/root/qccd-705cdf9` (`load5.sh`,
+`smoke5.log`, `live5.log`, `site_grid.log`). `VERSION.bak-paper4` is `VERSION` before this line was added. No
+command reopens a closed campaign (`add-campaign` of the same manifest changes nothing): going back to `@4`'s
+cases would be a new campaign id, from `@4`'s kits, which stay in `/opt/qccd-official/kits/goal3-paper@4/`.
+
+**Regraded** 2026-12-04 03:08-08:26 UTC, on the maintainer's word, right after the switch to `705cdf9`:
+`regrade` of every task queued 86 jobs (14 tasks), all succeeded; still 85 ineligible and one eligible (the rzz
+rep9 smoke `os_3dc12022c95973c4`), as on 2026-12-03. `worker redraw` 08:26-09:07 UTC: 86 drawn, 0 failed, every
+page at stamp `8f4c49a3aa50b4a7`. **The gap of 2026-12-03 is closed**: each page's Rules pane now shows the set
+its grade judged (84 `standard`, 2 `two-layer` as declared), and on all 86 the failing rules equal the current
+report's rules stage (R34 and R42 on 56, R34 alone on 17, R34 and R7 on 10, R25 and R34 on 2); only the rep9
+smoke shows nothing failing. Scripts and logs in `/root/qccd-705cdf9` (`regrade.sh`, `redraw.sh`,
+`redraw.log`, `pagecheck2.sh`).
+
+**Deployed** 2026-12-04 03:08 UTC, `qccd-official:705cdf9`, campaign **`goal3-paper@4`** loaded and
+`goal3-paper@3` closed: a physical swap is an instruction of its own on WISE and C2LR (WISE: merge half,
+`swap at (1,2)`, split half; C2LR: a `swap` only where two crystals trade legs), and no transport carries one
+ion past another (R44, judged from the replay); an entry page judges with the rule set its grade judged
+(`f987e6ab`, `ruleset=`); the visitor's Leaderboard lists no Goal 3 board (`705cdf94`). Derived from
+`0385083`, COPY of `qccd/`, `arch/`, `Compiler/bridge` from git archive `705cdf94` (1247 files checked, 0
+differ); image `sha256:06160344668c`. Page stamp `8f4c49a3aa50b4a7`. Census in `/root/qccd-705cdf9`: a fresh
+GHZ entry from the new toolchain is eligible; three stored entries graded again keep their stored verdicts; the
+rules stage over the 86 stored submissions fails 85 (R34 all 85, R42 56, R7 10, R25 2, and R20/R21 on the two
+two-layer entries by the board's set, which their declared set drops), none trips R44, the rep9 smoke alone
+passes. `goal3-paper@4`: the final run compiled again with the swaps, 217 cases (the same as `@3`), each in ms
+and rzz (434 kits, 494 MB), built from `705cdf94`, manifest SHA-256 `ca4bad0af4ba66b5`, seed base 20261204;
+every case's rules hold. Checked before loading: all 434 kit hashes; a color3 C2LR rzz kit from a fresh venv
+with QCCD from GitHub at `705cdf94` (run.py with bposd, regenerate.py: REPRODUCED, c2lr-deck's 41 rules hold);
+claim, kit download, run, submit, pooling of two people, an rzz variant, a forged result rejected and kept, and
+a variant zip, on a throwaway container (removed). Live: `@4` open, `@3` closed with its reason, a kit
+downloads, an unsigned claim answers 401, the leaderboards of ghz4, rep9, suite and goal3_surface3_mem answer
+200. Static site from `705cdf94` the same hour: 724 files (every board page at the new stamp, the Goal 3 pages,
+the Leaderboard, the Reproduce document pages; backup `/root/qccd-site-backups/site-before-r44-20261204.tgz`),
+site kits `@4`'s 434 zips (`@3`'s moved to `/root/goal3-paper3-site-kits-20261204`). Rollback:
+`*.bak-0385083`.
+
 **Regraded** 2026-12-03 18:32-23:25 UTC, on the maintainer's word: `regrade` of every task queued 86 jobs, all
 succeeded; 85 submissions are now ineligible (the rules stage fails R34, as the `fa0f02f` census found) and one
 stays eligible (the rzz rep9 smoke `os_3dc12022c95973c4`). The ten Goal 1 boards went from 51 public rows to 0.
