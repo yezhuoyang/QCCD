@@ -83,6 +83,21 @@ def test_a_restricted_entry_is_on_the_full_board_only():
         assert key not in index and key in (BOARD / "index.html").read_text(encoding="utf-8")
 
 
+def test_the_visitors_leaderboard_lists_no_goal_3_board():
+    """The Leaderboard's official list is filled in the browser from the server's tasks, so the Goal
+    sections a visitor's index drops would come back there: a visitor's script leaves out every
+    board of a Goal of its own (Goal 3's), a member's keeps them (the user, 2026-12-03)."""
+    from qccd.site.cowork import board_script
+    from qccd.workspace.tasks import RELEASES_DIR
+
+    def hidden(script):
+        return json.loads(re.search(r"HIDE = (\[.*?\]);", script).group(1))
+    goal3 = sorted({p.name.split("@")[0] for p in RELEASES_DIR.iterdir() if p.name.startswith("goal3_")})
+    assert goal3 and hidden(board_script(goals=False)) == goal3
+    assert hidden(board_script()) == []
+    assert "HIDE.indexOf(String(x.id).split('@')[0]) < 0" in board_script(goals=False)
+
+
 def test_no_other_board_names_the_unpublished_family():
     for index in list((ROOT / "SmallCode").glob("*/index.html")) + list((ROOT / "MemoryBoard").glob("*/index.html")):
         assert not UNPUBLISHED.search(index.read_text(encoding="utf-8")), index

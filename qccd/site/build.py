@@ -837,7 +837,7 @@ def board_index(ts: list[dict], goals: bool = True) -> str:
             qec_cycle.board_section(cycles) +
             # the official leaderboard, read live from /official (qccd/site/cowork.py)
             cowork.board_section() + "</section>" +
-            boards.compiler_section() + cowork.board_script()
+            boards.compiler_section() + cowork.board_script(goals=goals)
             + leaderboard.script(t["id"] for t in ts if (t["seed_dir"] / "index.html").exists()))
     return PAGE.format(title="Leaderboard - QCCD studio", style=STYLE,
                        extra_css=qec_cycle.CSS + boards.CSS + boards.GOALS_CSS + leaderboard.CSS, body=body)

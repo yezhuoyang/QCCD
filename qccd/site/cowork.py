@@ -229,7 +229,7 @@ BOARD_JS = r"""
     var all0 = ((t && t.tasks) || []).slice();
     var suites = all0.filter(isCompiler);
     if (cbox) compilerBoards(suites);
-    var tasks = all0.filter(function(x){ return !isCompiler(x); });
+    var tasks = all0.filter(function(x){ return !isCompiler(x) && HIDE.indexOf(String(x.id).split('@')[0]) < 0; });
     var rank = function(task){ var i = ORDER.indexOf(task.id); return i < 0 ? ORDER.length : i; };
     tasks.sort(function(a, b){ return rank(a) - rank(b); });
     return Promise.all(tasks.map(function(task){
@@ -349,17 +349,23 @@ def board_section() -> str:
     return f"<style>{BOARD_CSS}</style>\n{BOARD_HTML}\n"
 
 
-def board_script() -> str:
+def board_script(goals: bool = True) -> str:
     """The script that reads the official server: the machine boards in the website's own order (the
-    releases carry it), and each compiler suite's ranking into the Compiler section (#qo-compiler)."""
+    releases carry it), and each compiler suite's ranking into the Compiler section (#qo-compiler).
+    Without `goals` (the Leaderboard as a visitor reads it, board/index.public.html) it leaves out
+    the boards of a Goal of their own -- Goal 3's, whose releases name it -- which are for members
+    (the user, 2026-12-03: the Goal 3 boards are not on the public Leaderboard)."""
     import json
     try:
         from ..workspace.tasks import list_boards
-        order = [b.id for b in list_boards()]
+        boards = list_boards()
     except Exception:                      # the workspace package is optional for a site build
-        order = []
+        boards = []
+    order = [b.id for b in boards]
+    hide = [] if goals else sorted({b.manifest["task"] for b in boards if b.manifest.get("goal")})
     js = BOARD_JS.replace("var API = '/official/v1';",
-                          "var API = '/official/v1', ORDER = " + json.dumps(order) + ";")
+                          "var API = '/official/v1', ORDER = " + json.dumps(order)
+                          + ", HIDE = " + json.dumps(hide) + ";")
     return f"<script>{js}</script>\n"
 
 
