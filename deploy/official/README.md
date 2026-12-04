@@ -138,6 +138,24 @@ kit and a bb72 rzz kit from a fresh venv (run.py, bposd, regenerate.py: REPRODUC
 download, run, submit, pooling of two people, an rzz variant, a forged result rejected and kept, and a
 variant zip, on a throwaway container of the same image (removed).
 
+**Regraded** 2026-12-03 18:32-23:25 UTC, on the maintainer's word: `regrade` of every task queued 86 jobs, all
+succeeded; 85 submissions are now ineligible (the rules stage fails R34, as the `fa0f02f` census found) and one
+stays eligible (the rzz rep9 smoke `os_3dc12022c95973c4`). The ten Goal 1 boards went from 51 public rows to 0.
+`worker redraw` 23:25-23:44 UTC: 86 drawn, 0 failed, at page stamp `a747ccd81e76da05`. Scripts and logs in
+`/root/qccd-0385083` (`regrade.sh`, `redraw.sh`). **Gap found after the redraw** (qccd-de): an entry page judges its
+programme with `verify` alone (`qccd/official/pages.py` `render_entry_page` passes no rule set), so a redrawn page
+shows R34/R42 holding while its entry's report fails them; the fix is to pass the declared set as `ruleset=`, then
+rebuild the image and redraw again.
+
+**Site** 2026-12-03, after the hotfix: the 11 Reproduce document pages (`/reproduce/method/` with its physical-swap
+section, and the paper pages) uploaded from the `fa0f02fb` build; backup
+`/root/qccd-site-backups/site-before-chain-order-repro-docs-20261203.tgz`.
+
+**Hotfix** 2026-12-03 18:19 UTC, `qccd-official:0385083`: `/v1/leaderboard/suite@1` answered 500 since `5cb88a61`
+(a compiler suite's release has no gate sets); a compiler board's leaderboard now answers `gate_sets: []`. Derived
+from `fa0f02f` with `qccd/official/service.py` from `0385083d` and nothing else (COPY on the droplet,
+`/root/qccd-0385083/hotfix.sh`). Every leaderboard answers 200 after it. Rollback: `*.bak-fa0f02f`.
+
 **Deployed** 2026-12-03 17:54 UTC, `qccd-official:fa0f02f`, campaign **`goal3-paper@3`** loaded and `goal3-paper@2`
 closed: chain order is hardware -- parallel lasers hit one chain position in every site (R34), ions leave a chain
 from its end (R42), `swap` is an instruction with its positions -- and qccd-de's R43 (a conveyor gate starts in a

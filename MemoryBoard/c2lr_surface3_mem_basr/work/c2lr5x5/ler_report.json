@@ -72,7 +72,7 @@
   "per_round_hi": 0.0006532526201995514,
   "rounds": 3,
   "decoder": "pymatching",
-  "seconds": 0.029,
+  "seconds": 0.039,
   "seed": 20260928,
   "stim_version": "1.15.0",
   "stopped": "max_errors",
@@ -84,7 +84,7 @@
    "error_model": "stim detector error model, errors decomposed into graph-like pieces",
    "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
   },
-  "decode_seconds": 0.02,
+  "decode_seconds": 0.027,
   "unsolved": 0
  },
  "budget": {

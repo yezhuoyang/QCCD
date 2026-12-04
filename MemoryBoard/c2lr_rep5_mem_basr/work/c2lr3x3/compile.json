@@ -2,7 +2,7 @@
  "mode": "c2lr-router",
  "cool": true,
  "table": "qccdsim_jones",
- "compile_s": 1.296,
+ "compile_s": 1.658,
  "instructions": 149,
  "steps": 40
 }

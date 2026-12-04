@@ -70,7 +70,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1954102,
+  "bytes": 1951270,
   "over_budget": [],
   "sites": 13,
   "junctions": 6,
@@ -86,7 +86,7 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.028,
+   "seconds": 0.048,
    "seed": 20260928,
    "stim_version": "1.15.0",
    "stopped": "max_shots",
@@ -98,7 +98,7 @@
     "error_model": "stim detector error model, errors decomposed into graph-like pieces",
     "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
    },
-   "decode_seconds": 0.019,
+   "decode_seconds": 0.033,
    "unsolved": 0
   },
   "budget": {
@@ -183,7 +183,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1979232,
+  "bytes": 1976400,
   "over_budget": [],
   "sites": 24,
   "junctions": 12,
@@ -199,7 +199,7 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.035,
+   "seconds": 0.045,
    "seed": 20260928,
    "stim_version": "1.15.0",
    "stopped": "max_shots",
@@ -211,7 +211,7 @@
     "error_model": "stim detector error model, errors decomposed into graph-like pieces",
     "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
    },
-   "decode_seconds": 0.021,
+   "decode_seconds": 0.031,
    "unsolved": 0
   },
   "budget": {
@@ -296,7 +296,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1993474,
+  "bytes": 1990642,
   "over_budget": [],
   "sites": 40,
   "junctions": 21,
@@ -312,7 +312,7 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.026,
+   "seconds": 0.046,
    "seed": 20260928,
    "stim_version": "1.15.0",
    "stopped": "max_shots",
@@ -324,7 +324,7 @@
     "error_model": "stim detector error model, errors decomposed into graph-like pieces",
     "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
    },
-   "decode_seconds": 0.017,
+   "decode_seconds": 0.032,
    "unsolved": 0
   },
   "budget": {
@@ -409,7 +409,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 1982810,
+  "bytes": 1979978,
   "over_budget": [],
   "sites": 12,
   "junctions": 5,
@@ -425,7 +425,7 @@
    "per_round_hi": 5.664886141731884e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.788,
+   "seconds": 0.575,
    "seed": 20260928,
    "stim_version": "1.15.0",
    "stopped": "max_shots",
@@ -437,7 +437,7 @@
     "error_model": "stim detector error model, errors decomposed into graph-like pieces",
     "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
    },
-   "decode_seconds": 0.019,
+   "decode_seconds": 0.03,
    "unsolved": 0
   },
   "budget": {

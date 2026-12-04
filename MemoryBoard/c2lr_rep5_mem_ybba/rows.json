@@ -6,7 +6,7 @@
   "title": "c2lr3x3 \u2014 a 3 x 3 swap-or-stay lattice, 12 legs",
   "claim": "12 legs on the wires of a 3 x 3 junction lattice, Yb-Ba crystals; compiled by the baseline C2LR router",
   "arch": "MemoryBoard/c2lr_rep5_mem_ybba/c2lr3x3.arch.json",
-  "compile_seconds": 1.4,
+  "compile_seconds": 1.7,
   "compiler_mode": "c2lr-router",
   "rules_failed_replay": [],
   "r10_verdict": "-> R10 passed: O1 by the proved Lean checker (QCCDC.Cert.check_sound); O2 by stabilizer tableau, composed from the emitted pulses, against the source QASM",
@@ -64,7 +64,7 @@
    "per_round_hi": 5.664886141731884e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.788,
+   "seconds": 0.575,
    "seed": 20260928,
    "stim_version": "1.15.0",
    "stopped": "max_shots",
@@ -76,7 +76,7 @@
     "error_model": "stim detector error model, errors decomposed into graph-like pieces",
     "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
    },
-   "decode_seconds": 0.019,
+   "decode_seconds": 0.03,
    "unsolved": 0
   },
   "budget": {
@@ -119,11 +119,11 @@
   "title": "c2lr5x2 \u2014 a 5 x 2 swap-or-stay lattice, 13 legs",
   "claim": "13 legs on the wires of a 5 x 2 junction lattice, Yb-Ba crystals; compiled by the baseline C2LR router",
   "arch": "MemoryBoard/c2lr_rep5_mem_ybba/c2lr5x2.arch.json",
-  "compile_seconds": 1.5,
+  "compile_seconds": 2.1,
   "compiler_mode": "c2lr-router",
   "rules_failed_replay": [],
   "r10_verdict": "-> R10 passed: O1 by the proved Lean checker (QCCDC.Cert.check_sound); O2 by stabilizer tableau, composed from the emitted pulses, against the source QASM",
-  "lean_seconds": 1.1,
+  "lean_seconds": 1.2,
   "status": "ok",
   "numbers": {
    "T_jones": 12.75,
@@ -177,7 +177,7 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.028,
+   "seconds": 0.048,
    "seed": 20260928,
    "stim_version": "1.15.0",
    "stopped": "max_shots",
@@ -189,7 +189,7 @@
     "error_model": "stim detector error model, errors decomposed into graph-like pieces",
     "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
    },
-   "decode_seconds": 0.019,
+   "decode_seconds": 0.033,
    "unsolved": 0
   },
   "budget": {
@@ -232,11 +232,11 @@
   "title": "c2lr4x4 \u2014 a 4 x 4 swap-or-stay lattice, 24 legs",
   "claim": "24 legs on the wires of a 4 x 4 junction lattice, Yb-Ba crystals; compiled by the baseline C2LR router",
   "arch": "MemoryBoard/c2lr_rep5_mem_ybba/c2lr4x4.arch.json",
-  "compile_seconds": 1.6,
+  "compile_seconds": 2.0,
   "compiler_mode": "c2lr-router",
   "rules_failed_replay": [],
   "r10_verdict": "-> R10 passed: O1 by the proved Lean checker (QCCDC.Cert.check_sound); O2 by stabilizer tableau, composed from the emitted pulses, against the source QASM",
-  "lean_seconds": 1.1,
+  "lean_seconds": 1.3,
   "status": "ok",
   "numbers": {
    "T_jones": 17.15,
@@ -290,7 +290,7 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.035,
+   "seconds": 0.045,
    "seed": 20260928,
    "stim_version": "1.15.0",
    "stopped": "max_shots",
@@ -302,7 +302,7 @@
     "error_model": "stim detector error model, errors decomposed into graph-like pieces",
     "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
    },
-   "decode_seconds": 0.021,
+   "decode_seconds": 0.031,
    "unsolved": 0
   },
   "budget": {
@@ -345,11 +345,11 @@
   "title": "c2lr5x5 \u2014 a 5 x 5 swap-or-stay lattice, 40 legs",
   "claim": "40 legs on the wires of a 5 x 5 junction lattice, Yb-Ba crystals; compiled by the baseline C2LR router",
   "arch": "MemoryBoard/c2lr_rep5_mem_ybba/c2lr5x5.arch.json",
-  "compile_seconds": 1.6,
+  "compile_seconds": 2.1,
   "compiler_mode": "c2lr-router",
   "rules_failed_replay": [],
   "r10_verdict": "-> R10 passed: O1 by the proved Lean checker (QCCDC.Cert.check_sound); O2 by stabilizer tableau, composed from the emitted pulses, against the source QASM",
-  "lean_seconds": 1.1,
+  "lean_seconds": 1.2,
   "status": "ok",
   "numbers": {
    "T_jones": 17.15,
@@ -403,7 +403,7 @@
    "per_round_hi": 3.841414550898037e-06,
    "rounds": 5,
    "decoder": "pymatching",
-   "seconds": 0.026,
+   "seconds": 0.046,
    "seed": 20260928,
    "stim_version": "1.15.0",
    "stopped": "max_shots",
@@ -415,7 +415,7 @@
     "error_model": "stim detector error model, errors decomposed into graph-like pieces",
     "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
    },
-   "decode_seconds": 0.017,
+   "decode_seconds": 0.032,
    "unsolved": 0
   },
   "budget": {
