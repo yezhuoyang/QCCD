@@ -9,7 +9,9 @@
 * the site's Leaderboard keeps the Goal 3 boards off its Goal 1 table and memory-board cards, and
   board/goal3/ carries every code;
 * board/goal3/'s table of rules judges each submission by its own rule set: every compiled point by
-  its family's (goals/goal3/rules.json), and each column exactly that set's rules.
+  its family's (goals/goal3/rules.json), and each column exactly that set's rules;
+* a lattice compile that runs out of time tries compile's last rung alone (`mode="pieces"`), and
+  nothing else does.
 """
 
 from __future__ import annotations
@@ -204,3 +206,34 @@ def test_board_goal3_judges_each_submission_by_its_own_rule_set():
     assert not [(code, fam, p) for code, c in judged["codes"].items() for fam, d in c.items()
                 for p, v in d["points"].items() if {"R25", "R26"} & set(v.get("fails", {}))]
 
+
+@pytest.mark.parametrize("first, then, ends", [
+    ("timeout", "refused", "Refused"),              # out of time: the pieces rung alone, which refuses here
+    ("timeout", "pieces_unsupported", "timeout"),   # a binary without the rung: the timeout stands
+    ("refused", None, "Refused"),                   # a refusal already came after that rung: no second call
+    ("crash", None, "crash"),
+])
+def test_a_lattice_compile_out_of_time_tries_the_pieces_rung_alone(first, then, ends, monkeypatch, tmp_path):
+    """BB72's lattice points spent the sweep's hour on the rungs before the pieces rung
+    (2026-12-03): out of time, the sweep runs that rung alone (`compile --pieces`), with an hour
+    of its own -- the call compile itself makes there."""
+    import types
+
+    import qccd.qec as qec
+    import sweep
+    from qccd.compile.c2lr_router import Refused
+
+    modes = []
+
+    def fake(qasm, arch, work, **kw):
+        modes.append(kw.get("mode", "auto"))
+        raise qec.CompileFailed(first if len(modes) == 1 else then, "said")
+
+    monkeypatch.setattr(qec, "compile_with_qccdc", fake)
+    with pytest.raises(Exception) as got:
+        sweep.conveyor_compile(types.SimpleNamespace(qasm="OPENQASM 2.0;"), tmp_path / "d.json", tmp_path)
+    assert modes == (["auto", "pieces"] if first == "timeout" else ["auto"])
+    if ends == "Refused":
+        assert isinstance(got.value, Refused)
+    else:
+        assert isinstance(got.value, qec.CompileFailed) and got.value.kind == ends

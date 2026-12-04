@@ -1590,3 +1590,32 @@ let run_split ?(policy = default_policy) ?(record : Yojson.Safe.t list ref optio
       | exception Route.Unroutable _ -> go rest)
   in
   go (a :: List.map snd (rotations a))
+
+(* {1 The pieces rung: when no plan carries a whole layer}
+
+   On a junction lattice a bivariate-bicycle round moves nearly every ion in every layer
+   (BB72: 112 to 144 of 144), and no single prioritised plan carries such a layer: every
+   placement and trap order was refused, and so was every split (2026-12-03).  This rung
+   routes each layer that rungs 1 and 2 of `Route.plan_layer` cannot as several plans, one
+   after another (`Route.plan_pieces`), and is otherwise `run` itself, canonical trap order
+   first and then its rotations.
+
+   `qccdc compile` calls it LAST, after the split rung too, and `Route.pieces` is set for it
+   alone, so it adds programs that compile and never changes one that already did; and
+   `qccdc compile --pieces` goes straight to it, for a circuit known to need it.  `None`
+   when it does not complete either. *)
+let run_pieces ?(policy = default_policy) ?(record : Yojson.Safe.t list ref option) ?init
+    (a : Arch.t) (c : Circuit.t) ~(arch_path : string) ~(qasm_path : string) : result option =
+  let note =
+    "no placement routed with whole layers, nor with split rounds; with each layer no single \
+     plan carries routed in pieces, one after another, one did"
+  in
+  let was = !Route.pieces in
+  Route.pieces := true;
+  Fun.protect
+    ~finally:(fun () -> Route.pieces := was)
+    (fun () ->
+      match run ~policy ?record ?init a c ~arch_path ~qasm_path with
+      | r when r.cert.unrealised = [] -> Some { r with notes = r.notes @ [ note ] }
+      | _ -> None
+      | exception Route.Unroutable _ -> None)

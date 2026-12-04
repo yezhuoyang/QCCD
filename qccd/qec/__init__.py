@@ -138,9 +138,10 @@ class CompileFailed(RuntimeError):
 
     `kind` is "refused" (the compiler declined: the device cannot hold or route the
     circuit), "timeout", "crash" (a non-zero exit that was not a refusal, or a missing
-    output), "toolchain_missing", or "gate_set_unsupported" (the binary found was built before
-    the gate-set option and lowers to MS only: the message names the way out).  `log` is the
-    tail of what the tools printed.
+    output), "toolchain_missing", "gate_set_unsupported" (the binary found was built before
+    the gate-set option and lowers to MS only: the message names the way out), or
+    "pieces_unsupported" (`mode="pieces"` asked of a binary built before `compile --pieces`).
+    `log` is the tail of what the tools printed.
     """
 
     def __init__(self, kind: str, message: str, log: str = ""):
@@ -162,6 +163,28 @@ def _toolchain() -> tuple[Path | None, Path, str]:
         cands = [Path(env)] if env else [ob / "qccdc_cli.exe", ob / "qccdc_cli"]
         qccdc = next((p for p in cands if p.is_file()), None)
         return qccdc, _REPO / "Compiler" / "bridge", sys.executable
+
+
+_BINARY_PIECES: dict = {}
+
+
+def binary_has_pieces(exe) -> bool:
+    """Whether the `qccdc_cli` binary `exe` knows `compile --pieces`: its usage (printed when it
+    is run with no arguments) names the flag.  Asked before `mode="pieces"`: a binary built
+    before the flag ignores it and runs its whole fallback chain again."""
+    p = Path(exe)
+    try:
+        st = p.stat()
+        key = (str(p), st.st_size, st.st_mtime)
+    except OSError:
+        return False
+    if key not in _BINARY_PIECES:
+        try:
+            cp = subprocess.run([str(p)], capture_output=True, text=True, timeout=60)
+            _BINARY_PIECES[key] = "--pieces" in (cp.stdout or "") + (cp.stderr or "")
+        except (OSError, subprocess.SubprocessError):
+            _BINARY_PIECES[key] = False
+    return _BINARY_PIECES[key]
 
 
 def _reason(log: str) -> str:
@@ -196,8 +219,12 @@ def compile_with_qccdc(qasm_text: str, arch, workdir, *, cool: bool = True,
     `mode` is qccdc's verb:
     "compile" (place, route; falls back to rigid rotation by itself), "rotate", or "auto",
     which is what the workspace's compile job does -- rotate first on a device with a
-    closed loop, else compile.  The program returned is the cooled one when `cool`, cooled
-    under the heating of the operating-point `table` (the board's rank table).
+    closed loop, else compile.  "pieces" is `compile --pieces`: straight to the last rung of
+    compile's own fallbacks, routing each layer no single plan carries in pieces, one after
+    another -- the programme compile reaches there too, without the hour the earlier rungs
+    can spend refusing first (a Goal 3 lattice carrying BB72, 2026-12-03).  The program
+    returned is the cooled one when `cool`, cooled under the heating of the operating-point
+    `table` (the board's rank table).
     A `compile.json` beside the outputs records the mode used, the timings and the log.
 
     qccdc keeps no order inside a chain, so its programme is then made to keep it and to say so
@@ -256,10 +283,14 @@ def compile_with_qccdc(qasm_text: str, arch, workdir, *, cool: bool = True,
         from ..compile.programs import closed_loops
 
         modes = ["rotate", "compile"] if closed_loops(load_arch(arch_doc)) else ["compile"]
-    elif mode in ("compile", "rotate"):
+    elif mode in ("compile", "rotate", "pieces"):
         modes = [mode]
     else:
-        raise ValueError(f"mode must be auto, compile or rotate, not {mode!r}")
+        raise ValueError(f"mode must be auto, compile, rotate or pieces, not {mode!r}")
+    if mode == "pieces" and not binary_has_pieces(qccdc):
+        raise CompileFailed("pieces_unsupported", f"the compiler at {qccdc} was built before `compile --pieces`: "
+                            "build Compiler/ocaml from this source, or install a toolchain release whose "
+                            "usage names --pieces")
 
     prefix = work / "prog"
     tsir, cert = Path(f"{prefix}.tsir.json"), Path(f"{prefix}.qcert.json")
@@ -267,7 +298,8 @@ def compile_with_qccdc(qasm_text: str, arch, workdir, *, cool: bool = True,
     for m in modes:
         for stale in (tsir, cert):
             stale.unlink(missing_ok=True)
-        cp = run([qccdc, m, qasm_path, "--arch", expanded, "-o", prefix, *set_args], f"qccdc {m}")
+        verb, flags = ("compile", ["--pieces"]) if m == "pieces" else (m, [])
+        cp = run([qccdc, verb, qasm_path, "--arch", expanded, "-o", prefix, *set_args, *flags], f"qccdc {m}")
         log += f"--- qccdc_cli {m} (exit {cp.returncode})\n" + (cp.stdout + "\n" + cp.stderr)[-4000:]
         if cp.returncode == 0 and tsir.exists() and cert.exists():
             unrealised = json.loads(cert.read_text(encoding="utf-8")).get("unrealised")

@@ -72,6 +72,8 @@ ENGINE_WORDS = {"rotate": "rigid rotation (qccdc rotate)",
                 "general": "the general router (qccdc compile)",
                 "general-split": "the general router with split rounds (qccdc compile's fallback: "
                                  "an unroutable round runs in halves, the rest deferred)",
+                "general-pieces": "the general router in pieces (qccdc compile's last fallback: a layer "
+                                  "no single plan carries runs as several, one after another)",
                 "racetrack": "the race track (qccdc compile's fallback)",
                 "conveyor": "the conveyor router (the data stand still; the ancillas of a loop "
                             "turn and hop together)"}

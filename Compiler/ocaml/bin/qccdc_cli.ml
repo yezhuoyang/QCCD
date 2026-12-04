@@ -61,6 +61,16 @@ let usage () =
       round, and a path cleared for an operand walled off by full traps.  Each qubit keeps
       its gate order; a circuit that compiled before compiles to the same program.
 
+  qccdc compile ... (in pieces)
+      after split rounds too: the general router with whole rounds, each layer no single
+      plan carries routed as several plans one after another, and the ions walling a stuck
+      one in stepping aside and back.  A circuit that compiled before compiles to the same
+      program.
+
+  qccdc compile ... --pieces
+      go straight to the pieces rung, for a circuit the earlier fallbacks are known to
+      refuse; the program is the one the full chain would reach.
+
   qccdc compile|rotate|racetrack ... --rules <ruleset.rules>
       plan with this rule set instead of the standard one: R13's max_chain bounds a gate
       chain (no bound without R13), and without R22 a cycle may carry unlike motions.
@@ -532,6 +542,46 @@ let try_split ?init inp arch_path out (k : unit -> 'a) : 'a =
     Printf.eprintf "  split rounds failed (%s); the answer above stands\n" (Printexc.to_string e);
     k ()
 
+(* The pieces rung (`Compile.run_pieces`): `compile`'s very last resort, after the split rung
+   too, and what `compile --pieces` runs alone.  As with the split rung, nothing is written
+   unless it completes with a certificate that passes its own self-check. *)
+let cmd_compile_pieces ?init inp arch_path out : int option =
+  let a = Qccdc.Arch.load arch_path in
+  let prog = Qccdc.Qasm.parse_file inp in
+  let name = Filename.remove_extension (Filename.basename inp) in
+  let c = Qccdc.Circuit.build ~name prog in
+  match
+    Qccdc.Compile.run_pieces ?init a c ~arch_path:("arch/" ^ a.name ^ ".arch.json")
+      ~qasm_path:inp
+  with
+  | None -> None
+  | Some r when Qccdc.Tsir.validate r.prog <> [] || Qccdc.Cert.check r.cert <> [] -> None
+  | Some r ->
+    Printf.printf "%s -> %s (%s regime, in pieces)\n" (Qccdc.Circuit.summary c) a.name
+      (Qccdc.Arch.regime_name (Qccdc.Arch.regime a));
+    Printf.printf
+      "  %d layers, %d transport cycles, %d beams, %d %s, %d virtual-Z, %d instructions\n"
+      r.stats.layers r.stats.transport_cycles r.stats.beams r.stats.ms_gates (Qccdc.Gateset.entangler ()) r.stats.frames
+      r.stats.instructions;
+    List.iter (fun n -> Printf.printf "  - %s\n" n) r.notes;
+    Printf.printf "  certificate: %d gate witnesses, self-check OK\n" (List.length r.cert.gates);
+    Qccdc.Tsir.save (out ^ ".tsir.json") r.prog;
+    Qccdc.Cert.save (out ^ ".qcert.json") r.cert;
+    save_stages ~engine:"general-pieces" ~inp ~arch_path ~out ~accepted:true r.stages;
+    Printf.printf "  -> %s.tsir.json  %s.qcert.json\n" out out;
+    Some 0
+
+let try_pieces ?init inp arch_path out (k : unit -> 'a) : 'a =
+  prerr_endline "  trying pieces: a layer no single plan carries runs as several, one after another";
+  match cmd_compile_pieces ?init inp arch_path out with
+  | Some code -> exit code
+  | None ->
+    prerr_endline "  pieces do not complete either";
+    k ()
+  | exception e ->
+    Printf.eprintf "  pieces failed (%s); the answer above stands\n" (Printexc.to_string e);
+    k ()
+
 let () =
   try
   let argv = Array.to_list Sys.argv |> List.tl in
@@ -606,6 +656,26 @@ let () =
         Printf.eprintf "%s: unroutable: %s
 " inp m; exit 4)
     | _ -> usage ())
+  | "compile" :: inp :: rest when List.mem "--pieces" rest -> (
+    match (arg_after "--arch" rest, arg_after "-o" rest) with
+    | Some arch_path, Some out -> (
+      (match Qccdc.Arch.check_structure (Qccdc.Arch.load arch_path) with
+       | [] -> ()
+       | errs ->
+         prerr_endline "STRUCTURE ERRORS in the architecture:";
+         List.iter (fun e -> prerr_endline ("  " ^ e)) errs;
+         exit 3);
+      try
+        match cmd_compile_pieces ?init:(init_placement_arg rest) inp arch_path out with
+        | Some code -> exit code
+        | None ->
+          Printf.eprintf "%s: pieces do not complete\n" inp;
+          exit 4
+      with
+      | Qccdc.Qasm.Error m -> Printf.eprintf "%s: parse error: %s\n" inp m; exit 2
+      | Qccdc.Circuit.Error m -> Printf.eprintf "%s: %s\n" inp m; exit 2
+      | Qccdc.Place.Too_many_qubits m -> Printf.eprintf "%s: %s\n" inp m; exit 4)
+    | _ -> usage ())
   | "compile" :: inp :: rest -> (
     match (arg_after "--arch" rest, arg_after "-o" rest) with
     | Some arch_path, Some out -> (
@@ -631,11 +701,12 @@ let () =
 " r;
             try_racetrack ?init:(init_placement_arg rest) inp arch_path out (fun () ->
                 try_split ?init:(init_placement_arg rest) inp arch_path out (fun () ->
-                    (* the partial program from the compile above is still on disk, and
-                       this is now the final answer, so publish the verdict the caller
-                       greps for *)
-                    report_unrealised unrealised;
-                    exit code))
+                    try_pieces ?init:(init_placement_arg rest) inp arch_path out (fun () ->
+                        (* the partial program from the compile above is still on disk,
+                           and this is now the final answer, so publish the verdict the
+                           caller greps for *)
+                        report_unrealised unrealised;
+                        exit code)))
         end;
         report_unrealised unrealised;
         exit code
@@ -663,7 +734,9 @@ let () =
           Printf.eprintf "  rotation does not apply either: %s
 " r;
           try_racetrack ?init:(init_placement_arg rest) inp arch_path out (fun () ->
-              try_split ?init:(init_placement_arg rest) inp arch_path out (fun () -> exit 4)))
+              try_split ?init:(init_placement_arg rest) inp arch_path out (fun () ->
+                  try_pieces ?init:(init_placement_arg rest) inp arch_path out (fun () ->
+                      exit 4))))
       | Qccdc.Place.Too_many_qubits m ->
         Printf.eprintf "%s: %s
 " inp m; exit 4)
