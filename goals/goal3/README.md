@@ -175,7 +175,7 @@ circuit), and every row of the circuit carries the pooled estimate with its shar
 surface5's uniform 1e-4 from 87 to 1107 failing shots (6e8 shots), surface7's program and +gate_leakage rows past 1000,
 and surface7's uniform 1e-4 from 4 to 124 (3e9 shots, the shard limit).
 
-The Goal 3 page draws both under "The gap a uniform noise model leaves" (`qccd/site/goal3_ladder.py`). These are not published
+The Goal 3 page draws both under "The gap a uniform noise model leaves" (`qccd/site/goal3_ladder.py`): first every code at once, whatever tab is open (a summary table of every gap, the gap against uniform 1e-4 and 1e-3, all of shuttling and 1 against 16 m/s as bars a family, every factor's leave-one-out weight as a heatmap, and each code's gap split into its factors on one scale), then the open code step by step. These are not published
 numbers: the published model is qccd-noise@6 and its campaign.
 
 ## The figure

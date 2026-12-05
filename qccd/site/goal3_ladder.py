@@ -117,23 +117,32 @@ CSS = """
 .g3 td.g3l-tr{background:#faf7ef}
 .g3 tr.g3l-sec td{font-weight:600;color:var(--head);background:var(--paper);border-bottom:1px solid var(--line)}
 .g3 .g3l-x{color:var(--ink2);font-size:12px}
+.g3 h3.g3l-sub{font:600 15px/1.3 var(--sans);color:var(--head);margin:22px 0 4px;padding-top:12px;border-top:1px solid var(--line)}
+.g3 .g3l-none{color:var(--ink2)}
+.g3 table.g3l-sum td.n{white-space:nowrap}
 """
 
 
 SECTION = (
-    '<details id="g3-ladbox" open hidden><summary>The gap a uniform noise model leaves: factor by factor</summary>'
-    '<p class="g3l-head" id="g3-lad-head"></p>'
+    '<details id="g3-ladbox" open hidden><summary>The gap a uniform noise model leaves: every code, factor by factor</summary>'
     "<p>Resource estimates usually simulate a code&rsquo;s circuit with one probability p, 10<sup>&minus;3</sup> or "
     "10<sup>&minus;4</sup>, on every gate, readout, reset and idle step. Here each family&rsquo;s fastest machine "
     "is taken from that uniform model to the paper&rsquo;s full error model, the one Goal 3 is graded by, one "
     "factor at a time. Every step after the first two runs the same compiled program. The shaded steps are what "
     "shuttling costs: its time, which every other ion spends idling, and its heat, which the next two-ion gate "
     "pays for.</p>"
+    '<div id="g3-lad-sum"></div>'
     '<div class="g3-panels" id="g3-lad-bars"></div>'
+    '<div class="g3-panels" id="g3-lad-heat"></div>'
+    '<div class="g3-panels" id="g3-lad-stacks"></div>'
+    '<h3 class="g3l-sub" id="g3-lad-codeh"></h3>'
+    '<p class="g3l-none" id="g3-lad-none" hidden></p>'
+    '<div id="g3-lad-code">'
+    '<p class="g3l-head" id="g3-lad-head"></p>'
     '<div class="g3-panels" id="g3-lad"></div><div class="g3-key" id="g3-lad-key"></div>'
     '<details><summary>Every step as a table</summary><div id="g3-lad-table"></div></details>'
     '<div id="g3-lad-speedbox" hidden><div class="g3-panels" id="g3-lad-speed"></div>'
-    '<div class="g3-key" id="g3-lad-speed-key"></div></div>'
+    '<div class="g3-key" id="g3-lad-speed-key"></div></div></div>'
     "<details><summary>How the ladder is built</summary>"
     "<p><b>The logical circuit (the first steps).</b> The code&rsquo;s own CNOT circuit, each operation scheduled "
     "as soon as its qubits are free. Under the uniform model every gate, readout, reset and idle qubit in a layer "
@@ -171,8 +180,12 @@ SECTION = (
     "the heat. Leakage is folded into depolarizing noise, as the graded model folds it (App. B). The "
     "table&rsquo;s leakage with repump, skipped gates and random readout would need a leakage simulator, and "
     "is not in this ladder.</p>"
-    "<p><b>Sampling.</b> Each step is sampled with the release&rsquo;s decoder and seed, until 200 shots fail "
-    "or the shot budget runs out. A step with no failing shot is drawn hollow, at its 95% upper bound.</p>"
+    "<p><b>Sampling.</b> Each step is sampled with the release&rsquo;s decoder and seed, until 1000 shots fail "
+    "or the shot budget runs out. A circuit still short of 1000 was sampled again in more batches with fresh seeds, "
+    "once per distinct circuit, and the batches pooled: by up to 3 &times; 10<sup>9</sup> shots, so the uniform "
+    "p = 10<sup>&minus;4</sup> estimate at d = 7 rests on 124 failing shots and every other step on at least 1000. "
+    "A step with no failing shot is drawn hollow, at its 95% upper bound; a uniform rate with under 20 failing "
+    "shots enters a gap by its upper bound, as a lower bound on the gap (&ge;).</p>"
     "</details></details>"
 )
 
@@ -271,80 +284,223 @@ JS = r"""
   function gapShort(v){ return v >= 1000 ? Number((v / 1000).toPrecision(2)) + 'k' : gapFmt(v).replace('×', ''); }
   function gapFirm(r){ return r && r[3] >= 20 ? r[0] : r ? r[2] : null; }   // under 20 failing shots: the 95% upper bound
   function gapLower(r){ return !!r && r[3] < 20; }
-  // 1. grouped bars: for every code with a ladder, each family's full-model rate over the uniform estimate
-  function gapBars(host){
-    var codes = D.codes.filter(function(c){ return c.ladder; });
-    if (!codes.length) return;
-    [['0.0001', 'Gap factor: the full model’s rate over the uniform p = 10⁻⁴ estimate'],
-     ['0.001', 'Gap factor: the full model’s rate over the uniform p = 10⁻³ estimate']].forEach(function(cmp){
-      var key = 'uniform_' + cmp[0], W = 760, Hh = 310, L = 62, R = 14, T = 30, B = 46;
-      var box = H('div', 'g3-panel'); box.appendChild(H('h3', null, cmp[1])); host.appendChild(box);
-      var svg = E('svg', {viewBox: '0 0 ' + W + ' ' + Hh, role: 'img', 'aria-label': cmp[1]}); box.appendChild(svg);
-      var cells = [];
-      codes.forEach(function(c, ci){
-        var Lr = c.ladder, fams = D.families.filter(function(f){ return Lr.fams[f]; }), fk = Lr.steps.filter(function(s){ return s.kind === 'ladder' && !s.ref; });
-        var full = fk[fk.length - 1].k;
-        fams.forEach(function(f){ var r = Lr.fams[f].r, a = ladRate(r[full]), b = gapFirm(r[key]);
-          if (a > 0 && b > 0) cells.push({ci: ci, c: c, f: f, v: a / b, atl: gapLower(r[key]), n: Lr.fams[f].n}); });
-      });
-      if (!cells.length) return;
-      var lv = cells.map(function(x){ return Math.log10(x.v); }).concat([0]);
-      var lo = Math.min.apply(null, lv), hi = Math.max.apply(null, lv), pad = Math.max(0.15, (hi - lo) * 0.1);
-      lo = Math.min(0, lo) - (lo < 0 ? pad : 0); hi += pad;
-      function y(l){ return T + (Hh - T - B) * (1 - (l - lo) / (hi - lo)); }
-      for (var d = Math.ceil(lo); d <= Math.floor(hi); d++) {
-        svg.appendChild(E('line', {x1: L, x2: W - R, y1: y(d), y2: y(d), 'class': d === 0 ? 'one' : 'gr'}));
-        svg.appendChild(E('text', {x: L - 6, y: y(d) + 3.5, 'text-anchor': 'end'}, d === 0 ? '×1' : d > 0 ? '×' + Math.pow(10, d).toLocaleString('en-US') : '÷' + Math.pow(10, -d)));
-      }
-      svg.appendChild(E('text', {x: 14, y: T + (Hh - T - B) / 2, transform: 'rotate(-90 14 ' + (T + (Hh - T - B) / 2) + ')', 'text-anchor': 'middle'}, 'full model ÷ uniform estimate'));
-      var gw = (W - L - R) / codes.length;
-      codes.forEach(function(c, ci){
-        var mine = cells.filter(function(x){ return x.ci === ci; }), n = Math.max(1, mine.length);
-        var bw = Math.min(28, (gw - 24) / n - 3);
-        svg.appendChild(E('text', {x: L + gw * (ci + 0.5), y: Hh - B + 18, 'text-anchor': 'middle', 'class': 'fam'}, c.short));
-        mine.forEach(function(x, k){
-          var cx = L + gw * ci + gw / 2 + (k - (n - 1) / 2) * (bw + 3), y0 = y(0), y1 = y(Math.log10(x.v));
-          var g = E('g', {'class': 'pt'});
-          g.appendChild(E('rect', {x: cx - bw / 2, y: Math.min(y0, y1), width: bw, height: Math.max(1, Math.abs(y1 - y0)), rx: 3,
-            fill: D.series[x.f], opacity: x.atl ? 0.55 : 1}));
-          g.appendChild(E('text', {x: cx, y: (y1 < y0 ? y1 - 4 : y1 + 11), 'text-anchor': 'middle', 'class': 'lab'},
-            (x.atl ? '≥' : '') + gapShort(x.v)));
-          g.appendChild(E('rect', {x: cx - bw / 2 - 2, y: T, width: bw + 4, height: Hh - T - B, 'class': 'hit'}));
-          g.addEventListener('pointermove', function(ev){ tip.textContent = '';
-            tip.appendChild(H('b', null, x.f + ', ' + x.n + ' (' + x.c.short + ')'));
-            tip.appendChild(H('div', null, 'full model ' + ladTxt(x.c.ladder.fams[x.f].r[x.c.ladder.steps.filter(function(s){ return s.kind === 'ladder' && !s.ref; }).pop().k])
-              + ' a round; uniform p = ' + cmp[0] + ' ' + ladTxt(x.c.ladder.fams[x.f].r[key])));
-            tip.appendChild(H('div', 'm', (x.atl ? 'at least ' : '') + gapFmt(x.v) + (x.atl ? ': the uniform rate has under 20 failing shots, so its 95% upper bound is used' : '')));
-            tip.style.display = 'block'; move(ev); });
-          g.addEventListener('pointerleave', hide);
-          svg.appendChild(g);
-        });
+  function ladCodes(){ return D.codes.filter(function(c){ return c.ladder; }); }
+  function ladFull(Lr){ var fk = Lr.steps.filter(function(s){ return s.kind === 'ladder' && !s.ref; }); return fk[fk.length - 1].k; }
+  function gapRange(xs){                     // [{v, atl}] -> "×a to ×b", a lower bound marked ≥
+    xs = xs.filter(function(x){ return x && x.v > 0 && isFinite(x.v); }); if (!xs.length) return '–';
+    xs.sort(function(p, q){ return p.v - q.v; });
+    var lo = xs[0], hi = xs[xs.length - 1], f = function(x){ return (x.atl ? '≥' : '') + gapFmt(x.v); };
+    return gapFmt(lo.v) === gapFmt(hi.v) ? f(hi) : f(lo) + ' to ' + f(hi); }
+  //: the gaps the overview draws for every code: [key, chart title, what each family's bar is]
+  function gapOf(c, f, kind){
+    var Lr = c.ladder, r = Lr.fams[f] && Lr.fams[f].r, full = ladFull(Lr); if (!r) return null;
+    var a = ladRate(r[full]);
+    if (kind === 'u4' || kind === 'u3') { var k = kind === 'u4' ? 'uniform_0.0001' : 'uniform_0.001', b = gapFirm(r[k]);
+      return a > 0 && b > 0 ? {v: a / b, atl: gapLower(r[k]), tip: ['full model ' + ladTxt(r[full]) + ' a round',
+        'uniform p = ' + k.slice(8) + ': ' + ladTxt(r[k]) + ' a round']} : null; }
+    if (kind === 'sh') { var d = ladRate(r['-transport']);
+      return a > 0 && d > 0 ? {v: a / d, tip: ['full model ' + ladTxt(r[full]) + ' a round',
+        'the same program, transport free and cold: ' + ladTxt(r['-transport'])]} : null; }
+    if (kind === 'v') { var S = Lr.speed, sf = S && S.fams[f]; if (!sf) return null;
+      var n = S.v.length - 1, s0 = ladRate(sf.full[0]), s1 = ladRate(sf.full[n]);
+      return s0 > 0 && s1 > 0 ? {v: s0 / s1, tip: ['at ' + S.v[0] + ' m/s: ' + ladTxt(sf.full[0]) + ' a round',
+        'at ' + S.v[n] + ' m/s: ' + ladTxt(sf.full[n]) + ' a round', 'each speed compiled again']} : null; }
+    var o = ladRate(r[kind]);                // a leave-one-out step
+    return a > 0 && o > 0 ? {v: a / o, tip: ['full model ' + ladTxt(r[full]) + ' a round', 'without it: ' + ladTxt(r[kind])]} : null;
+  }
+  // 1. grouped bars: for every code with a ladder, one bar a family: one of the gaps above
+  function gapBars(host, kind, title, ylab){
+    var codes = ladCodes().filter(function(c){ return kind !== 'v' || c.ladder.speed; });
+    var W = 760, Hh = 290, L = 62, R = 14, T = 26, B = 46, cells = [];
+    codes.forEach(function(c, ci){ D.families.forEach(function(f){ var g = gapOf(c, f, kind);
+      if (g && g.v > 0 && isFinite(g.v)) cells.push({ci: ci, c: c, f: f, g: g, v: g.v, n: c.ladder.fams[f].n}); }); });
+    if (!cells.length) return;
+    var box = H('div', 'g3-panel'); box.appendChild(H('h3', null, title)); host.appendChild(box);
+    var svg = E('svg', {viewBox: '0 0 ' + W + ' ' + Hh, role: 'img', 'aria-label': title}); box.appendChild(svg);
+    var lv = cells.map(function(x){ return Math.log10(x.v); }).concat([0]);
+    var lo = Math.min.apply(null, lv), hi = Math.max.apply(null, lv), pad = Math.max(0.15, (hi - lo) * 0.1);
+    lo = Math.min(0, lo) - (lo < 0 ? pad : 0); hi += pad;
+    function y(l){ return T + (Hh - T - B) * (1 - (l - lo) / (hi - lo)); }
+    // ticks at 1 a decade, or 1, 2 and 5 (and their reciprocals below ×1) on a short range
+    var mult = hi - lo > 3.5 ? [1] : [1, 2, 5], ticks = [];
+    for (var e = Math.floor(lo) - 1; e <= Math.ceil(hi) + 1; e++) mult.forEach(function(m){
+      [Math.log10(m) + e, -(Math.log10(m) + e)].forEach(function(l){ if (l >= lo && l <= hi && ticks.every(function(t){ return Math.abs(t - l) > 1e-9; })) ticks.push(l); }); });
+    ticks.forEach(function(d){
+      var v = Math.pow(10, d), lab = Math.abs(d) < 1e-9 ? '×1' : d > 0 ? '×' + Number(v.toPrecision(2)).toLocaleString('en-US') : '÷' + Number((1 / v).toPrecision(2));
+      svg.appendChild(E('line', {x1: L, x2: W - R, y1: y(d), y2: y(d), 'class': Math.abs(d) < 1e-9 ? 'one' : 'gr'}));
+      svg.appendChild(E('text', {x: L - 6, y: y(d) + 3.5, 'text-anchor': 'end'}, lab));
+    });
+    svg.appendChild(E('text', {x: 14, y: T + (Hh - T - B) / 2, transform: 'rotate(-90 14 ' + (T + (Hh - T - B) / 2) + ')', 'text-anchor': 'middle'}, ylab));
+    var gw = (W - L - R) / codes.length;
+    codes.forEach(function(c, ci){
+      var mine = cells.filter(function(x){ return x.ci === ci; }), n = Math.max(1, mine.length);
+      var bw = Math.min(28, (gw - 24) / n - 3);
+      svg.appendChild(E('text', {x: L + gw * (ci + 0.5), y: Hh - B + 18, 'text-anchor': 'middle', 'class': 'fam'}, c.short));
+      mine.forEach(function(x, k){
+        var cx = L + gw * ci + gw / 2 + (k - (n - 1) / 2) * (bw + 3), y0 = y(0), y1 = y(Math.log10(x.v));
+        var g = E('g', {'class': 'pt'});
+        g.appendChild(E('rect', {x: cx - bw / 2, y: Math.min(y0, y1), width: bw, height: Math.max(1, Math.abs(y1 - y0)), rx: 3,
+          fill: D.series[x.f], opacity: x.g.atl ? 0.55 : 1}));
+        g.appendChild(E('text', {x: cx, y: (y1 < y0 ? y1 - 4 : y1 + 11), 'text-anchor': 'middle', 'class': 'lab'},
+          (x.g.atl ? '≥' : '') + gapShort(x.v)));
+        g.appendChild(E('rect', {x: cx - bw / 2 - 2, y: T, width: bw + 4, height: Hh - T - B, 'class': 'hit'}));
+        g.addEventListener('pointermove', function(ev){ tip.textContent = '';
+          tip.appendChild(H('b', null, x.f + ', ' + x.n + ' (' + x.c.short + ')'));
+          tip.appendChild(H('div', 'm', (x.g.atl ? 'at least ' : '') + gapFmt(x.v)));
+          x.g.tip.forEach(function(t){ tip.appendChild(H('div', null, t)); });
+          if (x.g.atl) tip.appendChild(H('div', 'm', 'the uniform rate has under 20 failing shots, so its 95% upper bound is used'));
+          tip.style.display = 'block'; move(ev); });
+        g.addEventListener('pointerleave', hide);
+        svg.appendChild(g);
       });
     });
-    var key = H('div', 'g3-key');
+  }
+  function famKey(host, note){
+    var codes = ladCodes(), key = H('div', 'g3-key');
     D.families.filter(function(f){ return codes.some(function(c){ return c.ladder.fams[f]; }); }).forEach(function(f){
       var s = H('span'), sw = E('svg', {width: 12, height: 12}); sw.appendChild(E('rect', {x: 1, y: 1, width: 10, height: 10, rx: 2, fill: D.series[f]}));
       s.appendChild(sw); s.appendChild(document.createTextNode(f)); key.appendChild(s); });
-    key.appendChild(H('span', null, 'Each family’s fastest machine. A paler bar is a lower bound: its uniform rate has under 20 failing shots.'));
+    if (note) key.appendChild(H('span', null, note));
     host.appendChild(key);
   }
+  // 0. the summary: every gap of every code in one table, each a range over the families
+  function gapSummary(host){
+    var codes = ladCodes(); if (!codes.length) return;
+    var cols = [['u4', 'against uniform p = 10⁻⁴'], ['u3', 'against uniform p = 10⁻³'], ['sh', 'all of shuttling (time and heat)'],
+                ['v', 'shuttling at 1 m/s against 16 m/s'], ['-crosstalk', 'readout and reset crosstalk']];
+    var tw = H('div', 'tw'), t = H('table', 'g3l-sum'), hd = H('tr');
+    hd.appendChild(H('th', null, 'code'));
+    cols.forEach(function(k){ hd.appendChild(H('th', null, k[1])); }); hd.appendChild(H('th', null, 'the largest single factor'));
+    t.appendChild(hd);
+    codes.forEach(function(c){
+      var tr = H('tr'), fams = D.families.filter(function(f){ return c.ladder.fams[f]; });
+      tr.appendChild(H('td', null, c.short));
+      cols.forEach(function(k){
+        var gs = fams.map(function(f){ var g = gapOf(c, f, k[0]); return g && {v: g.v, atl: g.atl, f: f}; }).filter(Boolean);
+        var td = H('td', 'n', gs.length ? gapRange(gs) : 'not run');
+        if (gs.length > 1) { var top = gs.reduce(function(p, q){ return q.v > p.v ? q : p; });
+          td.appendChild(H('small', 'iv', 'largest: ' + top.f)); }
+        tr.appendChild(td); });
+      var best = null, fac = {}; c.ladder.factors.forEach(function(f){ fac[f.k] = f; });
+      c.ladder.steps.filter(function(s){ return s.kind === 'loo' && s.k !== '-transport'; }).forEach(function(s){
+        fams.forEach(function(f){ var g = gapOf(c, f, s.k); if (g && (!best || g.v > best.v)) best = {v: g.v, f: f, lab: fac[s.k.slice(1)].lab}; }); });
+      var td = H('td', 'n', best ? best.lab.toLowerCase() + ' ' + gapFmt(best.v) : '–');
+      if (best) td.appendChild(H('small', 'iv', best.f));
+      tr.appendChild(td); t.appendChild(tr);
+    });
+    tw.appendChild(t); host.appendChild(tw);
+    host.appendChild(H('p', 'g3r-why', 'Each cell is the range over the families’ fastest machines: the full model’s logical error rate per round '
+      + 'divided by the other one’s. The uniform columns divide by the uniform estimate; shuttling, by the same program with transport free and cold; '
+      + 'the speed, the full model at 1 m/s by the full model at 16 m/s, each compiled again; a factor, by the full model without that factor. '
+      + '≥: the uniform rate has under 20 failing shots, so its 95% upper bound is used.'));
+  }
+  // the heatmap's diverging scale on log10 of a multiplier: grey at ×1, red where a factor raises the rate, blue where it lowers it
+  var HEAT_UP = ['#efefef', '#f6b3b0', '#ec4647', '#9b1c1d'], HEAT_DN = ['#efefef', '#b6d5f8', '#338ced', '#0f4a96'], HEAT_MAX = 1.5;
+  function heatCol(v){
+    var l = Math.log10(v), t = Math.min(1, Math.abs(l) / HEAT_MAX) * 3, st = l >= 0 ? HEAT_UP : HEAT_DN, i = Math.min(2, Math.floor(t)), u = t - i;
+    var a = st[i], b = st[i + 1], ch = function(h, k){ return parseInt(h.slice(1 + 2 * k, 3 + 2 * k), 16); };
+    return {fill: 'rgb(' + [0, 1, 2].map(function(k){ return Math.round(ch(a, k) + (ch(b, k) - ch(a, k)) * u); }).join(',') + ')', dark: t > 1.6}; }
+  // 2. every factor's weight on every code: the full model over the full model without it, a cell a family
+  function gapHeat(host){
+    var codes = ladCodes(); if (!codes.length) return;
+    var Lr0 = codes[0].ladder, fac = {}; Lr0.factors.forEach(function(f){ fac[f.k] = f; });
+    var rows = Lr0.steps.filter(function(s){ return s.kind === 'loo'; });
+    var cols = []; codes.forEach(function(c, ci){ D.families.forEach(function(f){ if (c.ladder.fams[f]) cols.push({c: c, ci: ci, f: f}); }); });
+    var L = 200, T = 92, rh = 23, gap = 10, cw = Math.max(24, Math.min(40, (760 - L - 8 - gap * (codes.length - 1)) / cols.length));
+    var cx = function(j){ return L + j * cw + cols[j].ci * gap; };
+    var W = cx(cols.length - 1) + cw + 8, Hh = T + rows.length * rh + 8;
+    var title = 'What each factor multiplies the full model’s rate by, on every code (the full model, divided by it without the factor)';
+    var box = H('div', 'g3-panel'); box.appendChild(H('h3', null, title)); host.appendChild(box);
+    var svg = E('svg', {viewBox: '0 0 ' + W + ' ' + Hh, role: 'img', 'aria-label': title}); box.appendChild(svg);
+    codes.forEach(function(c, ci){ var js = cols.map(function(x, j){ return x.ci === ci ? j : -1; }).filter(function(j){ return j >= 0; });
+      var x0 = cx(js[0]), x1 = cx(js[js.length - 1]) + cw;
+      svg.appendChild(E('text', {x: (x0 + x1) / 2, y: 14, 'text-anchor': 'middle', 'class': 'fam'}, c.short));
+      svg.appendChild(E('line', {x1: x0 + 2, x2: x1 - 2, y1: 20, y2: 20, 'class': 'ax'})); });
+    cols.forEach(function(x, j){ var xx = cx(j) + cw / 2 + 4;
+      svg.appendChild(E('text', {x: xx, y: T - 6, 'text-anchor': 'start', transform: 'rotate(-55 ' + xx + ' ' + (T - 6) + ')'}, x.f)); });
+    rows.forEach(function(s, i){
+      var yy = T + i * rh, all = s.k === '-transport', f1 = fac[s.k.slice(1)];
+      if (all) svg.appendChild(E('line', {x1: 8, x2: W - 8, y1: yy + 0.5, y2: yy + 0.5, stroke: '#191919', 'stroke-width': 1}));
+      if (all || (f1 && f1.tr)) svg.appendChild(E('rect', {x: 6, y: yy + 1, width: L - 10, height: rh - 2, 'class': 'band'}));
+      svg.appendChild(E('text', {x: L - 8, y: yy + rh / 2 + 4, 'text-anchor': 'end', style: all ? 'font-weight:600' : ''},
+        all ? 'all of shuttling' : f1.lab));
+      cols.forEach(function(x, j){
+        var g = gapOf(x.c, x.f, s.k), gg = E('g', {'class': 'pt'});
+        if (!g) { gg.appendChild(E('text', {x: cx(j) + cw / 2, y: yy + rh / 2 + 4, 'text-anchor': 'middle', 'class': 'lab'}, '–')); svg.appendChild(gg); return; }
+        var col = heatCol(g.v), txt = g.v >= 10 ? g.v.toFixed(0) : g.v.toFixed(1);
+        gg.appendChild(E('rect', {x: cx(j) + 1, y: yy + 1, width: cw - 2, height: rh - 2, rx: 3, fill: col.fill}));
+        gg.appendChild(E('text', {x: cx(j) + cw / 2, y: yy + rh / 2 + 4, 'text-anchor': 'middle',
+          style: 'font-size:11px;fill:' + (col.dark ? '#fff' : '#191919') + (g.v >= 1.5 ? ';font-weight:600' : '')}, txt));
+        gg.addEventListener('pointermove', function(ev){ tip.textContent = '';
+          tip.appendChild(H('b', null, (all ? 'All of shuttling' : f1.lab) + ': ' + x.f + ', ' + x.c.ladder.fams[x.f].n + ' (' + x.c.short + ')'));
+          tip.appendChild(H('div', 'm', gapFmt(g.v) + (g.v < 1 ? ': without it the rate is higher' : '')));
+          g.tip.forEach(function(t){ tip.appendChild(H('div', null, t)); });
+          tip.style.display = 'block'; move(ev); });
+        gg.addEventListener('pointerleave', hide);
+        svg.appendChild(gg);
+      });
+    });
+    var key = H('div', 'g3-key');
+    [[0.6, '÷1.7'], [1, '×1'], [1.3, '×1.3'], [2, '×2'], [5, '×5'], [20, '×20 or more']].forEach(function(v){ var s = H('span'), sw = E('svg', {width: 14, height: 12});
+      sw.appendChild(E('rect', {x: 1, y: 1, width: 12, height: 10, rx: 2, fill: heatCol(v[0]).fill})); s.appendChild(sw);
+      s.appendChild(document.createTextNode(v[1])); key.appendChild(s); });
+    key.appendChild(H('span', null, 'Red: the factor raises the rate; grey: no effect; blue: the rate is lower with it on. '
+      + 'Each rate has about 1000 failing shots, so a ratio within about ×1.1 of 1 is sampling noise. '
+      + 'The shaded rows are shuttling. The factors are taken off one at a time, so they do not multiply to the whole gap.'));
+    host.appendChild(key);
+  }
+  // 3. the whole overview, drawn once whatever code is open
+  var ladAllDone = false;
+  function ladAll(){
+    if (ladAllDone) return; ladAllDone = true;
+    var codes = ladCodes(), sum = document.getElementById('g3-lad-sum'), bars = document.getElementById('g3-lad-bars'),
+        heat = document.getElementById('g3-lad-heat'), stacks = document.getElementById('g3-lad-stacks');
+    document.getElementById('g3-ladbox').hidden = !codes.length;
+    if (!codes.length) return;
+    var u4 = codes.map(function(c){ return c.short + ' ' + gapRange(D.families.map(function(f){ return gapOf(c, f, 'u4'); })); });
+    var hd = H('p', 'g3l-head');
+    hd.appendChild(H('b', null, 'Under the full model, the logical error rate per round on each family’s fastest machine is, against the uniform '
+      + 'p = 10⁻⁴ estimate of resource-estimation papers: ' + u4.join('; ') + '.'));
+    var mm = codes.map(function(c){ var v = D.families.map(function(f){ var g = gapOf(c, f, 'u4'); return g ? g.v : NaN; }).filter(isFinite);
+      return [Math.min.apply(null, v), Math.max.apply(null, v)]; });
+    if (mm.length > 1 && mm.every(function(m, i){ return !i || (m[0] > mm[i - 1][0] && m[1] > mm[i - 1][1]); }))
+      hd.appendChild(document.createTextNode(' The uniform estimate falls with the code distance far faster than the full model’s rate, so the gap '
+        + 'widens with every step in distance.'));
+    hd.appendChild(document.createTextNode(' Every gap below is a range over the families, then a bar a family, then factor by factor.'));
+    sum.appendChild(hd);
+    gapSummary(sum);
+    gapBars(bars, 'u4', 'Gap factor: the full model’s rate over the uniform p = 10⁻⁴ estimate', 'full model ÷ uniform estimate');
+    gapBars(bars, 'u3', 'Gap factor: the full model’s rate over the uniform p = 10⁻³ estimate', 'full model ÷ uniform estimate');
+    gapBars(bars, 'sh', 'What shuttling multiplies the rate by: the full model over the same program with free, cold transport', '× the logical error rate');
+    gapBars(bars, 'v', 'What slow shuttling costs: the full model at 1 m/s over the full model at 16 m/s, each compiled again', '× the logical error rate');
+    famKey(bars, 'Each family’s fastest machine, a bar a family. A paler bar is a lower bound: its uniform rate has under 20 failing shots.');
+    gapHeat(heat);
+    var all = [].concat.apply([], codes.map(gapRows)), span = gapSpan(all);
+    codes.forEach(function(c, i){ gapStack(stacks, c, i === codes.length - 1, span); });
+  }
   // 2. stacked bars for one code: the gap against uniform p = 1e-4, split into the factors that make it
-  function gapStack(host, c){
+  function gapRows(c){
     var Lr = c.ladder, fams = D.families.filter(function(f){ return Lr.fams[f]; });
-    var rows = fams.map(function(f){
+    return fams.map(function(f){
       var r = Lr.fams[f].r, prev = gapFirm(r['uniform_0.0001']), segs = [];
       GAP_GROUPS.forEach(function(g){ var v = ladRate(r[g[2]]); segs.push(prev > 0 && v > 0 ? v / prev : null); if (v > 0) prev = v; });
       return {f: f, n: Lr.fams[f].n, segs: segs, atl: gapLower(r['uniform_0.0001'])};
     }).filter(function(x){ return x.segs.every(function(v){ return v > 0; }); });
+  }
+  function gapSpan(rows){                    // [most negative, most positive] summed log10 of a row's factors
+    var neg = 0, pos = 0;
+    rows.forEach(function(x){ var p = 0, n = 0; x.segs.forEach(function(v){ var l = Math.log10(v); if (l > 0) p += l; else n += l; });
+      pos = Math.max(pos, p); neg = Math.min(neg, n); });
+    return [Math.floor(neg * 2) / 2, Math.ceil(pos)];
+  }
+  function gapStack(host, c, withKey, span){
+    var Lr = c.ladder, rows = gapRows(c);
     if (!rows.length) return;
     var title = 'Where the gap comes from: from uniform p = 10⁻⁴ to the full model, factor by factor (' + c.short + ')';
     var W = 760, L = 150, R = 70, T = 8, rh = 34, B = 30, Hh = T + rows.length * rh + B;
     var box = H('div', 'g3-panel'); box.appendChild(H('h3', null, title)); host.appendChild(box);
     var svg = E('svg', {viewBox: '0 0 ' + W + ' ' + Hh, role: 'img', 'aria-label': title}); box.appendChild(svg);
-    var neg = 0, pos = 0;
-    rows.forEach(function(x){ var p = 0, n = 0; x.segs.forEach(function(v){ var l = Math.log10(v); if (l > 0) p += l; else n += l; });
-      pos = Math.max(pos, p); neg = Math.min(neg, n); });
-    var lo = Math.floor(neg * 2) / 2, hi = Math.ceil(pos);
+    var sp = span || gapSpan(rows), lo = sp[0], hi = sp[1];
     function x(l){ return L + (W - L - R) * (l - lo) / (hi - lo); }
     for (var d = Math.ceil(lo); d <= hi; d++) {
       svg.appendChild(E('line', {x1: x(d), x2: x(d), y1: T, y2: Hh - B, 'class': d === 0 ? 'one' : 'gr'}));
@@ -374,12 +530,11 @@ JS = r"""
       svg.appendChild(E('text', {x: x(p) + 6, y: yy + h / 2 + 4, 'class': 'fam'}, (row.atl ? '≥' : '') + gapFmt(tot)));
     });
     var key = H('div', 'g3-key');
-    GAP_GROUPS.forEach(function(g){ var s = H('span'), sw = E('svg', {width: 12, height: 12});
+    if (withKey) GAP_GROUPS.forEach(function(g){ var s = H('span'), sw = E('svg', {width: 12, height: 12});
       sw.appendChild(E('rect', {x: 1, y: 1, width: 10, height: 10, rx: 2, fill: g[1]})); s.appendChild(sw);
       s.appendChild(document.createTextNode(g[0])); key.appendChild(s); });
-    key.appendChild(H('span', null, 'Bar length on a log scale: the factors multiply. The black tick and the figure at the end: the whole gap. '
-      + 'A factor that lowers the rate is drawn left of ×1.'));
-    host.appendChild(key);
+    if (withKey) { key.appendChild(H('span', null, 'Bar length on a log scale: the factors multiply. The black tick and the figure at the end: the whole gap. '
+      + 'A factor that lowers the rate is drawn left of ×1.')); host.appendChild(key); }
     // the same numbers as a table (the relief for the paler hues)
     var tw = H('div', 'tw'), t = H('table'), hd = H('tr');
     hd.appendChild(H('th', null, 'family'));
@@ -394,8 +549,14 @@ JS = r"""
   function ladRow(name, col, txt){ var row = H('div', 'row'), sw = H('i'); sw.style.background = col;
     row.appendChild(sw); row.appendChild(document.createTextNode(name)); row.appendChild(H('b', null, txt)); return row; }
   function ladder(c){
-    var boxEl = document.getElementById('g3-ladbox'), Lr = c.ladder;
-    boxEl.hidden = !Lr;
+    var Lr = c.ladder;
+    ladAll();
+    var codeEl = document.getElementById('g3-lad-code'), none = document.getElementById('g3-lad-none'),
+        codeH = document.getElementById('g3-lad-codeh');
+    codeEl.hidden = !Lr; none.hidden = !!Lr;
+    codeH.textContent = 'One code, step by step: ' + c.short;
+    none.textContent = Lr ? '' : 'The ladder has been run for ' + ladCodes().map(function(x){ return x.short; }).join(', ')
+      + '; choose one of them above to see its steps.';
     var host = document.getElementById('g3-lad'), key = document.getElementById('g3-lad-key'),
         tb = document.getElementById('g3-lad-table'), head = document.getElementById('g3-lad-head'),
         sbox = document.getElementById('g3-lad-speedbox'), shost = document.getElementById('g3-lad-speed'),
@@ -443,9 +604,6 @@ JS = r"""
       head.appendChild(document.createTextNode(' Transport heat almost never reaches a gate, because the compiler cools first; '
         + 'its cost is the coolings, 3 ms each, which every ion idles through.'));
     }
-    // 0. the gap as bars: every code side by side, then this code's gap split into its factors
-    var bars = document.getElementById('g3-lad-bars'); bars.textContent = '';
-    gapBars(bars); gapStack(bars, c);
     // 1. the ladder
     ladChart(host, {title: 'Logical error rate per round, one factor switched on at a time', ylab: 'logical error rate per round',
       xs: lad.map(function(_, j){ return j; }), xlab: lad.map(short), xrot: true, B: 150, refs: refLines, endLabels: true,
