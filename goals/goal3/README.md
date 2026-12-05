@@ -100,7 +100,7 @@ element's length, so a rail is 187.5 um from a C2LR or Grid trap to its junction
 Conveyor loop slots, 106 um a step round Helios's ring.  A rail takes its length over the speed and heats as the
 speed's square (`qccd.arch.speed`, with its sources); a C2LR swap is 750 um of travel and a WISE swap two halves of
 its path.  The rows priced at one 464 um pitch for every family are kept in `results/speed_one_pitch/`.  The Goal 3
-page draws both panels against the speed.  Which speed the main figure should take is with the team
+page no longer draws these rows (2026-12-04): its speed charts are the noise ladder's, on the paper's table (below).  Which speed the main figure should take is with the team
 ([DECK.md](DECK.md), reading 18).
 
 The point pages draw each machine at its real size with its real DC electrodes (`sizes.drawn`): 9 pairs on a C2LR
@@ -225,6 +225,10 @@ python goals/goal3/pages.py --out <dir> --work goals/goal3/work [<other trees' w
   number here; changing one means sampling again.
 - **Cooling decides much of the time comparison.** Every family pays 3 ms for each batch of gates that needs it,
   Cyclone after every rotation.
+- **Chip-wide crosstalk decides the larger codes' error** (the noise ladder, 2026-12-04). qccd-noise@6 charges every measured ion's
+  7.2e-5 on every ion outside the measured batch, with no spatial dependence (App. B), so it grows with the ion count: at surface7
+  (97 ions) leaving it out lowers each family's rate 10 to 20 times, more than any other factor. The paper's table labels it a
+  modelling assumption; the question is with the noise-model team before the paper leans on it.
 - **The gate swap decides Cyclone's error.** At 3 x the two-qubit gate's error on every hop where a data ion stands
   in the way, it is most of Cyclone's budget, and every ring larger than the most compressed is past threshold on
   the larger codes ([DECK.md](DECK.md), reading 4). The paper's logical error rates suggest it does not charge

@@ -60,35 +60,10 @@ def _size(r: dict) -> float:
     return 0
 
 
-#: one colour a family in the speed charts, in the families' fixed order: a categorical palette
-#: checked for colour-vision separation on this page's surface (the charts above use one accent
-#: and grey; here six lines must be told apart)
+#: one colour a family in the noise ladder's charts (goal3_ladder.py), in the families' fixed order: a
+#: categorical palette checked for colour-vision separation on this page's surface (the charts above use
+#: one accent and grey; there six families must be told apart)
 SERIES = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300")
-
-
-def _speed(code: str, fams: list[str]) -> dict | None:
-    """goals/goal3/results/speed/<code>.jsonl (goals/goal3/speed.py): each family's best point at
-    each shuttling speed, or None where no such run exists."""
-    f = GOAL / "results" / "speed" / f"{code}.jsonl"
-    if not f.exists():
-        return None
-    rows: dict = {}
-    for ln in f.read_text(encoding="utf-8").splitlines():
-        if ln.strip():
-            r = json.loads(ln)
-            if r.get("status") == "ok" and r.get("speed_m_s") is not None:
-                rows[(r["family"], float(r["speed_m_s"]))] = r
-    speeds = sorted({v for _, v in rows})
-    out = {}
-    for fam in fams:
-        mine = {v: r for (ff, v), r in rows.items() if ff == fam}
-        if mine:
-            col = lambda k: [mine[v]["ler"][k] if v in mine else None for v in speeds]      # noqa: E731
-            out[fam] = {"n": next(iter(mine.values()))["point"],
-                        "gs": next(iter(mine.values())).get("gate_set", "ms"),
-                        "t": [round(mine[v]["T_round_ms"], 4) if v in mine else None for v in speeds],
-                        "l": col("per_round"), "lo": col("per_round_lo"), "hi": col("per_round_hi")}
-    return {"v": [int(v) if float(v).is_integer() else v for v in speeds], "fams": out} if out else None
 
 
 def data() -> dict | None:
@@ -162,7 +137,6 @@ def data() -> dict | None:
                       "counts": counts, "points": pts, "failed": failed,
                       # the gate sets the reference points are compiled to (MS unless a row says another)
                       "gate_sets": sorted({r.get("gate_set", "ms") for r in rows.values()}) or ["ms"],
-                      **({"speed": sp} if (sp := _speed(code, fams)) else {}),
                       # the noise ladder: the uniform model to the full one, factor by factor (goal3_ladder.py)
                       **({"ladder": lad} if (lad := goal3_ladder.data(code, fams)) else {}),
                       **({"tried": {**tried["codes"][code], "gs": (rows.get((tried["codes"][code].get("family"),
@@ -725,93 +699,6 @@ SCRIPT = r"""
     });
   }
 
-  // each family's best point against the shuttling speed: one line a family, time and error apart
-  function speedChart(host, c, key, title){
-    var S = c.speed, fams = D.families.filter(function(f){ return S.fams[f]; });
-    var W = 560, Hh = 300, L = 58, R = 14, T = 12, B = 44, vals = [];
-    fams.forEach(function(f){ S.fams[f][key].forEach(function(v){ if (v > 0) vals.push(v); }); });
-    var box = H('div', 'g3-panel'); box.appendChild(H('h3', null, title)); host.appendChild(box);
-    var svg = E('svg', {viewBox: '0 0 ' + W + ' ' + Hh, role: 'img', 'aria-label': title + ', ' + c.title});
-    box.appendChild(svg);
-    if (!vals.length) { svg.appendChild(E('text', {x: W / 2, y: Hh / 2, 'text-anchor': 'middle'}, 'No run yet.')); return; }
-    var lo = Math.log10(Math.min.apply(null, vals)), hi = Math.log10(Math.max.apply(null, vals));
-    var pad = Math.max(0.08, (hi - lo) * 0.1); lo -= pad; hi += pad;
-    var xs = S.v, xlo = Math.log10(xs[0]), xhi = Math.log10(xs[xs.length - 1]);
-    function x(v){ return L + (W - L - R) * (xhi > xlo ? (Math.log10(v) - xlo) / (xhi - xlo) : 0.5); }
-    function y(v){ return T + (Hh - T - B) * (1 - (Math.log10(v) - lo) / (hi - lo)); }
-    var subs = (key === 't' || hi - lo < 2) ? [1, 2, 5] : [1];
-    for (var d = Math.floor(lo); d <= Math.ceil(hi); d++) {
-      subs.forEach(function(m){
-        var v = m * Math.pow(10, d), lv = Math.log10(v); if (lv < lo || lv > hi) return;
-        svg.appendChild(E('line', {x1: L, x2: W - R, y1: y(v), y2: y(v), 'class': 'gr'}));
-        svg.appendChild(E('text', {x: L - 6, y: y(v) + 3.5, 'text-anchor': 'end'},
-          key === 't' ? String(+v.toPrecision(3)) : (m === 1 ? '' : m + '\u00d7') + '10' + sup(d)));
-      });
-    }
-    svg.appendChild(E('line', {x1: L, x2: L, y1: T, y2: Hh - B, 'class': 'ax'}));
-    svg.appendChild(E('line', {x1: L, x2: W - R, y1: Hh - B, y2: Hh - B, 'class': 'ax'}));
-    svg.appendChild(E('text', {x: 14, y: T + (Hh - T - B) / 2, transform: 'rotate(-90 14 ' + (T + (Hh - T - B) / 2) + ')',
-      'text-anchor': 'middle'}, key === 't' ? 'ms per round' : 'logical error rate per round'));
-    xs.forEach(function(v){ svg.appendChild(E('text', {x: x(v), y: Hh - B + 15, 'text-anchor': 'middle'}, String(v))); });
-    svg.appendChild(E('text', {x: L + (W - L - R) / 2, y: Hh - B + 33, 'text-anchor': 'middle'}, 'shuttling speed along a rail, m/s'));
-    var hair = E('line', {x1: 0, x2: 0, y1: T, y2: Hh - B, 'class': 'xh'}); svg.appendChild(hair);
-    fams.forEach(function(f){
-      var col = D.series[f], ps = [];
-      xs.forEach(function(v, j){ var val = S.fams[f][key][j]; if (val > 0) ps.push([x(v), y(val)]); });
-      if (ps.length > 1) svg.appendChild(E('path', {d: 'M' + ps.map(function(p){ return p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join('L'),
-        'class': 'ln', stroke: col}));
-      ps.forEach(function(p){ svg.appendChild(E('circle', {cx: p[0], cy: p[1], r: 4.5, fill: col, 'class': 'mk'})); });
-    });
-    // one readout for every family at the speed under the pointer
-    var hit = E('rect', {x: L, y: T, width: W - L - R, height: Hh - T - B, fill: 'transparent'});
-    svg.appendChild(hit);
-    function at(ev){
-      var b = svg.getBoundingClientRect(), px = (ev.clientX - b.left) * W / b.width, j = 0;
-      xs.forEach(function(v, k){ if (Math.abs(x(v) - px) < Math.abs(x(xs[j]) - px)) j = k; });
-      hair.setAttribute('x1', x(xs[j])); hair.setAttribute('x2', x(xs[j])); hair.style.display = 'block';
-      tip.textContent = '';
-      tip.appendChild(H('b', null, xs[j] + ' m/s'));
-      fams.forEach(function(f){
-        var F = S.fams[f], row = H('div', 'row'), sw = H('i'); sw.style.background = D.series[f];
-        row.appendChild(sw); row.appendChild(document.createTextNode(f));
-        row.appendChild(H('b', null, F[key][j] > 0 ? (key === 't' ? ms(F.t[j]) + ' ms' : sci(F.l[j])) : 'no run'));
-        tip.appendChild(row);
-      });
-      var gss = {}; fams.forEach(function(f){ gss[S.fams[f].gs || 'ms'] = 1; });
-      tip.appendChild(H('div', 'm', (key === 't' ? 'time per round' : 'logical error rate per round') + '; gate set ' +
-        Object.keys(gss).map(gsLabel).join(' · ')));
-      tip.style.display = 'block'; move(ev);
-    }
-    hit.addEventListener('pointermove', at);
-    hit.addEventListener('pointerleave', function(){ hair.style.display = 'none'; hide(); });
-  }
-  function speed(c){
-    var boxEl = document.getElementById('g3-speedbox'), S = c.speed;
-    boxEl.hidden = !S;
-    var host = document.getElementById('g3-speed'), key = document.getElementById('g3-speed-key'),
-        tb = document.getElementById('g3-speed-table');
-    host.textContent = ''; key.textContent = ''; tb.textContent = '';
-    if (!S) return;
-    speedChart(host, c, 't', 'Time per syndrome round, against the shuttling speed');
-    speedChart(host, c, 'l', 'Logical error rate per round, against the shuttling speed');
-    var fams = D.families.filter(function(f){ return S.fams[f]; });
-    fams.forEach(function(f){
-      var s = H('span'), sw = E('svg', {width: 12, height: 12});
-      sw.appendChild(E('circle', {cx: 6, cy: 6, r: 5, fill: D.series[f]}));
-      s.appendChild(sw); s.appendChild(document.createTextNode(f + ': ' + S.fams[f].n)); key.appendChild(s);
-    });
-    var tw = H('div', 'tw'), t = H('table'), hd = H('tr');
-    hd.appendChild(H('th', null, 'family, size, gate set'));
-    S.v.forEach(function(v){ hd.appendChild(H('th', null, v + ' m/s')); });
-    t.appendChild(hd);
-    fams.forEach(function(f){
-      var F = S.fams[f], tr = H('tr'); tr.appendChild(H('td', null, f + ', ' + F.n + ', ' + gsLabel(F.gs)));
-      S.v.forEach(function(v, j){ tr.appendChild(H('td', 'n', F.l[j] > 0 ? ms(F.t[j]) + ' ms \u00b7 ' + sci(F.l[j]) : '\u2013')); });
-      t.appendChild(tr);
-    });
-    tw.appendChild(t); tb.appendChild(tw);
-  }
-
 __LADDER_JS__
   // the same shots of one point, decoded a second way: the ranking decoder's row first
   function secondDecoder(c){
@@ -878,7 +765,6 @@ __LADDER_JS__
     var pan = document.getElementById('g3-panels'); pan.textContent = '';
     panel(pan, c, 't', 'Time per syndrome round');
     panel(pan, c, 'l', 'Logical error rate per round (Z and X memories)');
-    speed(c);
     ladder(c);
     secondDecoder(c);
     var tb = document.getElementById('g3-table'); tb.textContent = ''; table(tb, c);
@@ -1055,45 +941,6 @@ def page(PAGE: str, STYLE: str) -> str | None:
         '<details id="g3-decbox" hidden><summary>A second decoder, tried on the same shots: beam search</summary>'
         '<div id="g3-dec"></div></details>'
         + goal3_ladder.SECTION +
-        '<details id="g3-speedbox" open hidden><summary>Against the shuttling speed</summary>'
-        "<p>Each family&rsquo;s lowest-error size, with every ion carried at one speed in metres per second over "
-        "its machine&rsquo;s real distances: slower costs idle time, faster costs heat.</p>"
-        '<div class="g3-panels" id="g3-speed"></div><div class="g3-key" id="g3-speed-key"></div>'
-        '<details><summary>The same numbers as a table</summary><div id="g3-speed-table"></div></details>'
-        "<details><summary>How the speed is counted</summary>"
-        "<p>In the charts at the top, a rail costs each family&rsquo;s own fixed time whatever its length: 5 "
-        "&micro;s in the Helios nominal noise model, 10 &micro;s for a Cyclone move, half of WISE&rsquo;s 100 "
-        "&micro;s, 400 &micro;s for a C2LR swap. Here every ion is carried at the same speed instead, over the "
-        "real size of its machine (the team&rsquo;s table of sizes): 187.5 &micro;m from a C2LR or Grid trap to "
-        "its junction (a 375 &micro;m cell); 150 &micro;m between two WISE gate zones and 200 &micro;m to a 250 "
-        "&micro;m junction zone; 250, 350 or 450 &micro;m between Cyclone traps of up to 5, 15 or 30 ions; 250 "
-        "&micro;m between Conveyor loop slots; 106 &micro;m a step round Helios&rsquo;s 2.8 mm ring and 750 "
-        "&micro;m between its operation zones. A rail takes its length divided by the speed; a C2LR swap is 750 "
-        "&micro;m of travel, and a WISE pair&rsquo;s merge half and split half each travel its path (150 "
-        "&micro;m to a neighbour, 400 &micro;m across a junction zone, 650 &micro;m between rows), with a "
-        "physical swap between them. Each shuttle leaves "
-        "0.36 &times; (speed / 35 m/s)&sup2; quanta of motion behind. That is the fastest shuttle measured with "
-        'less than a quantum of excitation (<a href="https://arxiv.org/abs/2201.07358">Sterk and colleagues</a>: '
-        "35 m/s, at most 0.36 quanta), scaled as the square of the speed; at 4 m/s it gives 0.005 quanta a rail, "
-        "which is what Quantinuum measures there for a barium&ndash;ytterbium crystal once the background heating "
-        'is taken off (<a href="https://arxiv.org/abs/2206.11888">Burton and colleagues</a>: at most 0.03 quanta '
-        "for a round trip of four 375 &micro;m legs). The time an ion waits inside a junction, splits and merges, "
-        "and a C2LR reorder keep their own sources&rsquo; times: they are not a carry along a rail. A C2LR swap "
-        "keeps its paper&rsquo;s heat, measured at 3.0 to 3.3 m/s.</p>"
-        "<p>No error is charged for a shuttle itself; the noise model has none. Speed reaches the logical error "
-        "rate two ways: a slower rail is more idle time on every ion that waits through it (dephasing, idle "
-        "leakage and background heating all grow with time), and a faster rail is more heat for the next two-ion "
-        "gate to meet, or one more cooling before it. It is a simulation assumption, not a measurement of one "
-        "machine.</p>"
-        "<p>The final run (the campaign of shared tasks) does not use this law: it takes the paper&rsquo;s "
-        "Helios-based table instead (qccd-physics@5, qccd-noise@5). Every family is carried at 4 m/s over its "
-        "rails&rsquo; real lengths, and every ion heats at the background&rsquo;s 29 quanta a second, at rest "
-        "or moving, so a shuttle&rsquo;s heat is &kappa;<sub>lin</sub>d = &Gamma;<sub>bg</sub>d/v, 7.25 quanta a "
-        "metre; a junction crossing adds 1 &micro;s and 4 &times; 10<sup>&minus;3</sup> quanta; a split and a "
-        "merge take 80 &micro;s and leave 1 quantum each; an in-chain swap is a physical swap, 200 &micro;s "
-        "and 2 quanta, with no gate error. Each architecture&rsquo;s own steps (C2LR&rsquo;s swap-or-stay, "
-        "WISE&rsquo;s swap, Cyclone&rsquo;s hop) are built from these rows, and the grader prices a submitted "
-        "design the same way, from its geometry.</p></details></details>"
         '<details id="g3-reproduce" open><summary>Every point: download and reproduce</summary>'
         "<p>One zip file per point: the code&rsquo;s circuit, the point&rsquo;s machine, its hardware program, the "
         "noisy stim circuit the rate was sampled from, and two Python scripts. The first samples and decodes the "
