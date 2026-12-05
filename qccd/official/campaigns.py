@@ -33,8 +33,18 @@ A decoder the project does not ship (pymatching, bposd, beam) is uploaded with i
 pip requirement or one Python file -- which the server keeps, deduplicated by SHA-256, and NEVER
 runs: it only packs it into the variant's reproduction zip for others to read and run.
 
+A result belongs to its CIRCUIT, not only to the campaign it was submitted to.  A new compile is a
+new campaign, and the operator closes the one it replaces, but a case whose circuit in a gate set
+is byte-identical in two campaigns (the same `stim_sha256`) is one experiment: each campaign's
+status of that case pools the accepted results of every campaign with that circuit, each result
+naming the campaign it was submitted to.  Closing or replacing a campaign hides no result that
+still holds; a case whose circuit changed starts again, its old results kept with their campaign.
+
 Seeds are `seed_base * 1000000 + n` for the case's n-th shard, one sequence per case across
-gate sets: no two shards of a case, in any variant, share a seed.
+gate sets: no two shards of a case, in any variant, share a seed.  Campaigns built on one day
+share a seed base, so a claim skips every seed already issued for the same circuit in another
+campaign, and a result whose seed an accepted result of the same circuit already sampled is
+refused: one circuit never pools the same draw twice.
 
 Who may write: an account key (`Authorization: Bearer`, from signing a workspace in), a browser
 grant of purpose "tasks" in the body, or an operator's upload token (credited to its own name).
@@ -426,21 +436,78 @@ class CampaignsMixin:
             raise OfficialError("unknown_case", f"the campaign {cid} has no case {case_id!r}", 404)
         return {**row, "spec": json.loads(row["spec"])}
 
-    def _accepted(self, cid: str, case_id: str | None = None) -> dict:
-        """case -> its accepted results, oldest first, each with its variant."""
-        where, args = "campaign=? AND status='accepted'", [cid]
-        if case_id is not None:
-            where += " AND case_id=?"
-            args.append(case_id)
+    def _circuits(self) -> dict:
+        """(campaign, case) -> {gate set: stim_sha256} for every loaded campaign.  A manifest never
+        changes once loaded (add_campaign writes a campaign and its cases in one transaction), so this
+        is read again only when the set of campaigns changes."""
+        ids = tuple(sorted(r["id"] for r in self.db.all("SELECT id FROM campaigns")))
+        cached = self.__dict__.get("_circuit_cache")
+        if cached is None or cached[0] != ids:
+            m = {}
+            for r in self.db.all("SELECT campaign, case_id, spec FROM campaign_cases"):
+                m[(r["campaign"], r["case_id"])] = {g: v["stim_sha256"]
+                                                    for g, v in case_gate_sets(json.loads(r["spec"])).items()}
+            cached = (ids, m)
+            self.__dict__["_circuit_cache"] = cached
+        return cached[1]
+
+    def _sharing(self, cid: str, case_id: str, gate_set: str) -> list:
+        """The campaigns whose case `case_id` has cid's circuit in `gate_set`: cid first, then the
+        others, newest first.  Empty when cid's case has no such circuit."""
+        circ = self._circuits()
+        want = circ.get((cid, case_id), {}).get(gate_set)
+        if want is None:
+            return []
+        order = [r["id"] for r in self.db.all("SELECT id FROM campaigns ORDER BY created_at DESC")]
+        return [cid] + [o for o in order if o != cid and circ.get((o, case_id), {}).get(gate_set) == want]
+
+    def _seeds_elsewhere(self, cid: str, case_id: str, gate_set: str, accepted_only: bool = False) -> dict:
+        """seed -> campaign, for the seeds other campaigns issued (or, with accepted_only, sampled in an
+        accepted result) on cid's circuit of `case_id` in `gate_set`."""
+        circ = self._circuits()
+        want = circ.get((cid, case_id), {}).get(gate_set)
+        if want is None:
+            return {}
+        sql = ("SELECT campaign, seed, gate_set FROM task_results WHERE case_id=? AND campaign<>? AND status='accepted'"
+               if accepted_only else "SELECT campaign, seed, gate_set FROM task_claims WHERE case_id=? AND campaign<>?")
         out: dict = {}
-        for r in self.db.all(f"SELECT id, case_id, person, person_name, shots, errors, seed, gate_set, variant, "
-                             f"decoder_name, decoder_version, decoder_config, source_sha256, result, created_at "
-                             f"FROM task_results WHERE {where} ORDER BY created_at, id", args):
+        for r in self.db.all(sql, (case_id, cid)):
+            if r["seed"] is not None and circ.get((r["campaign"], case_id), {}).get(
+                    r["gate_set"] or DEFAULT_GATE_SET) == want:
+                out.setdefault(int(r["seed"]), r["campaign"])
+        return out
+
+    def _accepted(self, cid: str, case_id: str | None = None) -> dict:
+        """case -> the accepted results of its circuits, oldest first, each with its variant and the
+        campaign it was submitted to: those submitted to cid, and those submitted to any other campaign
+        whose same case has the same circuit in the result's gate set.  Of two accepted results of one
+        circuit with one seed (campaigns sharing a seed base, before claims skipped such seeds) only the
+        first counts: it is one draw."""
+        circ = self._circuits()
+        if case_id is not None:
+            where, args = "status='accepted' AND case_id=?", [case_id]
+        else:
+            where, args = "status='accepted' AND case_id IN (SELECT case_id FROM campaign_cases WHERE campaign=?)", [cid]
+        out: dict = {}
+        drawn: set = set()
+        for r in self.db.all(f"SELECT id, campaign, case_id, person, person_name, shots, errors, seed, gate_set, "
+                             f"variant, decoder_name, decoder_version, decoder_config, source_sha256, result, "
+                             f"created_at FROM task_results WHERE {where} ORDER BY created_at, id", args):
+            gs = r["gate_set"] or DEFAULT_GATE_SET
+            if r["campaign"] != cid:
+                want = circ.get((cid, r["case_id"]), {}).get(gs)
+                if want is None or circ.get((r["campaign"], r["case_id"]), {}).get(gs) != want:
+                    continue
+            if r["seed"] is not None:
+                draw = (r["case_id"], gs, int(r["seed"]))
+                if draw in drawn:
+                    continue
+                drawn.add(draw)
             dec = (json.loads(r["result"]).get("decoder") or {})
             out.setdefault(r["case_id"], []).append({
-                "id": r["id"], "person": r["person"], "by": r["person_name"], "shots": int(r["shots"]),
-                "errors": int(r["errors"]), "seed": r["seed"], "gate_set": r["gate_set"], "vid": r["variant"],
-                "created_at": r["created_at"],
+                "id": r["id"], "campaign": r["campaign"], "person": r["person"], "by": r["person_name"],
+                "shots": int(r["shots"]), "errors": int(r["errors"]), "seed": r["seed"], "gate_set": r["gate_set"],
+                "vid": r["variant"], "created_at": r["created_at"],
                 "decoder": {"name": r["decoder_name"], "version": r["decoder_version"],
                             "config": json.loads(r["decoder_config"] or "{}"),
                             "description": dec.get("description"), "url": dec.get("url"),
@@ -474,12 +541,17 @@ class CampaignsMixin:
         return out
 
     def _case_status(self, cid: str, spec: dict, results: list, shards: int) -> dict:
-        """A case as GET shows it: the reference variant's status at the top, every variant below."""
+        """A case as GET shows it: the reference variant's status at the top, every variant below, and
+        the campaigns its accepted results were submitted to (in the order of their first result)."""
         variants = self._variants(cid, spec, results)
         ref = next((v for v in variants if v["reference"]), None)
         top = ({k: v for k, v in ref.items() if k not in ("vid", "gate_set", "decoder", "reference", "zip")}
                if ref else pool(spec, []))
-        return {"id": spec["id"], **top, "reference_vid": ref["vid"] if ref else None,
+        camps: list = []
+        for r in results:
+            if r.get("campaign", cid) not in camps:
+                camps.append(r.get("campaign", cid))
+        return {"id": spec["id"], **top, "campaigns": camps, "reference_vid": ref["vid"] if ref else None,
                 "reference": {"gate_set": DEFAULT_GATE_SET, "decoder": {"name": spec["decoder"]["name"],
                                                                        "config": spec["decoder"].get("config") or {},
                                                                        "version": "any"}},
@@ -528,13 +600,17 @@ class CampaignsMixin:
                 "errors": row["errors"], "result": res}
 
     def case_record(self, cid: str, case_id: str) -> dict:
-        """One case: its variants, and EVERY result uploaded for it, accepted or not, oldest first."""
+        """One case: its variants, EVERY result uploaded for it to this campaign, accepted or not, and
+        the accepted results of the same circuit submitted to other campaigns, which it pools (each
+        record names its campaign), oldest first."""
         c = self._case(self._campaign(cid)["id"], case_id)
         accepted = self._accepted(c["campaign"], c["case_id"]).get(c["case_id"], [])
         st = self._case_status(c["campaign"], c["spec"], accepted, int(c["shards"]))
         agreement = {rid: a for v in st["variants"] for rid, a in v["agreement"].items()}
-        rows = self.db.all("SELECT * FROM task_results WHERE campaign=? AND case_id=? ORDER BY created_at, id",
-                           (c["campaign"], c["case_id"]))
+        pooled = {r["id"] for r in accepted}
+        rows = [r for r in self.db.all("SELECT * FROM task_results WHERE case_id=? AND (campaign=? OR "
+                                       "status='accepted') ORDER BY created_at, id", (c["case_id"], c["campaign"]))
+                if r["campaign"] == c["campaign"] or r["id"] in pooled]
         results = []
         for r in rows:
             rec = self._record(r)
@@ -635,10 +711,11 @@ class CampaignsMixin:
         rs = [r for r in self._accepted(c["campaign"], c["case_id"]).get(c["case_id"], []) if r["vid"] == vid]
         if not rs:
             raise OfficialError("unknown_variant", f"{case_id} has no accepted result in a variant {vid!r}", 404)
-        gs = rs[0]["gate_set"]
-        kit = self.kit_path(c["campaign"], c["case_id"], gs)
+        gs = rs[0]["gate_set"] or DEFAULT_GATE_SET
+        kit_cid, kit = self._kit_of_circuit(c["campaign"], c["case_id"], gs)
         dec = rs[0]["decoder"]
-        tag = _sha([case_gate_sets(spec)[gs]["kit"]["sha256"], [r["id"] for r in rs]])[:16]
+        tag = _sha([case_gate_sets(self._case(kit_cid, c["case_id"])["spec"])[gs]["kit"]["sha256"],
+                    [r["id"] for r in rs]])[:16]
         out = self.artifacts / "variant_zips" / c["campaign"] / spec["code"] / spec["point"] / f"{vid}-{tag}.zip"
         if out.is_file():
             return out
@@ -665,14 +742,29 @@ class CampaignsMixin:
                 z.writestr(src["filename"], src["text"])
             if src is not None and src["kind"] == "pip":
                 z.writestr("decoder-requirements.txt", src["requirement"] + "\n")
-            z.writestr("REPRODUCE.md", self._reproduce_md(c["campaign"], spec, gs, vid, dec, src, rs))
+            z.writestr("REPRODUCE.md", self._reproduce_md(c["campaign"], spec, gs, vid, dec, src, rs, kit_cid))
         out.parent.mkdir(parents=True, exist_ok=True)
         tmp = out.with_suffix(".part")
         tmp.write_bytes(buf.getvalue())
         os.replace(tmp, out)
         return out
 
-    def _reproduce_md(self, cid, spec, gs, vid, dec, src, rs) -> str:
+    def _kit_of_circuit(self, cid: str, case_id: str, gate_set: str) -> tuple:
+        """(campaign, path) of the kit to reproduce cid's case from: cid's own, or -- when the operator
+        pruned a closed campaign's kits -- that of another campaign with the same circuit, newest first."""
+        try:
+            return cid, self.kit_path(cid, case_id, gate_set)
+        except OfficialError as e:
+            if e.code != "no_kit":
+                raise
+            for other in self._sharing(cid, case_id, gate_set)[1:]:
+                try:
+                    return other, self.kit_path(other, case_id, gate_set)
+                except OfficialError:
+                    continue
+            raise
+
+    def _reproduce_md(self, cid, spec, gs, vid, dec, src, rs, kit_cid=None) -> str:
         names = []
         for r in rs:
             if r["by"] not in names:
@@ -694,13 +786,19 @@ class CampaignsMixin:
                                         if dec.get(k) is not None}, indent=1), "```", ""]
         if src is not None and src["kind"] == "pip":
             lines += ["Install it after reading it: `pip install -r decoder-requirements.txt`.", ""]
+        if kit_cid and kit_cid != cid:
+            lines += [f"The kit in this zip is campaign `{kit_cid}`'s: this campaign's own kit is no longer kept, "
+                      "and both campaigns compiled this case to the same circuit (the SHA-256 above).", ""]
         lines += ["`pip install -r requirements.txt`, then each command below draws exactly that seed's shots and "
                   "writes the result it should reproduce (stim's samples are reproducible for one seed, one stim "
-                  "version and one machine architecture).", "",
-                  "| submitted by | when (UTC) | seed | shots | errors | command |", "|---|---|---|---|---|---|"]
+                  "version and one machine architecture). A result submitted to another campaign sampled the same "
+                  "circuit.", "",
+                  "| submitted by | campaign | when (UTC) | seed | shots | errors | command |",
+                  "|---|---|---|---|---|---|---|"]
         for r in rs:
             when = time.strftime("%Y-%m-%d %H:%M", time.gmtime(r["created_at"]))
-            lines.append(f"| {r['by']} | {when} | {r['seed']} | {r['shots']} | {r['errors']} | `{self._command(r)}` |")
+            lines.append(f"| {r['by']} | {r.get('campaign', cid)} | {when} | {r['seed']} | {r['shots']} | "
+                         f"{r['errors']} | `{self._command(r)}` |")
         return "\n".join(lines) + "\n"
 
     # ------------------------------------------------------------------ who writes
@@ -795,17 +893,22 @@ class CampaignsMixin:
         v = case_gate_sets(spec)[gs]
         shots = int(spec["target"]["shard_shots"])
         base = int(camp["manifest"]["seed_base"]) * SEED_STRIDE
+        # seeds another campaign issued on this very circuit (campaigns built on one day share a seed base)
+        taken = self._seeds_elsewhere(camp["id"], c["case_id"], gs)
         claim_id = "tc_" + secrets.token_hex(8)
         with self.db.tx() as db:
             # take the case's next n (one sequence across gate sets): the update locks the row until
             # this commits, so two claims never read the same n (SQLite: BEGIN IMMEDIATE; PostgreSQL:
-            # the row lock)
-            db.execute("UPDATE campaign_cases SET shards=shards+1 WHERE campaign=? AND case_id=?",
-                       (camp["id"], c["case_id"]))
-            n = int(db.one("SELECT shards FROM campaign_cases WHERE campaign=? AND case_id=?",
-                           (camp["id"], c["case_id"]))["shards"]) - 1
-            if n >= SEED_STRIDE:
-                raise OfficialError("seeds_exhausted", f"{c['case_id']} has issued all its seeds", 409)
+            # the row lock); an n whose seed the same circuit already drew elsewhere is passed over
+            while True:
+                db.execute("UPDATE campaign_cases SET shards=shards+1 WHERE campaign=? AND case_id=?",
+                           (camp["id"], c["case_id"]))
+                n = int(db.one("SELECT shards FROM campaign_cases WHERE campaign=? AND case_id=?",
+                               (camp["id"], c["case_id"]))["shards"]) - 1
+                if n >= SEED_STRIDE:
+                    raise OfficialError("seeds_exhausted", f"{c['case_id']} has issued all its seeds", 409)
+                if base + n not in taken:
+                    break
             db.execute("INSERT INTO task_claims(id, campaign, case_id, shard, seed, shots, person, person_name, "
                        "uploader, created_at, expires_at, gate_set) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                        (claim_id, camp["id"], c["case_id"], n, base + n, shots, person["id"], person["name"],
@@ -867,6 +970,13 @@ class CampaignsMixin:
             elif gs is not None and (claim["gate_set"] or DEFAULT_GATE_SET) != gs:
                 reasons.append(f"its seed was claimed for the {claim['gate_set']} circuit, not {gs}")
                 claim = None
+            elif gs is not None:
+                other = self._seeds_elsewhere(camp["id"], case_id, gs, accepted_only=True).get(int(seed))
+                if other is not None:
+                    reasons.append(f"its seed was already drawn on this circuit by an accepted result in {other}, "
+                                   "which this case pools: the same draw twice is not a second shard (claim again "
+                                   "for a fresh seed)")
+                    claim = None
         if not _is_int(shots):
             reasons.append("its shots is not an integer")
         elif claim is not None and shots != int(claim["shots"]):

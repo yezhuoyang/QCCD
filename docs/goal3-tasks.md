@@ -40,7 +40,8 @@ Decisions (the project lead, 2026-11-30):
 ## Words
 
 - **campaign**: one fixed set of cases, e.g. `goal3-paper@2`. Its manifest never changes once
-  published; a new compile is a new campaign.
+  published; a new compile is a new campaign. A case it compiled to the same circuit as an earlier
+  campaign keeps that circuit's results (below, "A result belongs to its circuit").
 - **case**: one point of the sweep, `<code>/<point>`, e.g. `surface3/grid4x4`.
 - **shard**: one piece of a case's sampling: `shots` shots drawn with one `seed`.
 - **result**: what one shard's run produced, uploaded by one person.
@@ -192,10 +193,24 @@ is open like the leaderboards.
 | `POST /v1/campaigns/<cid>/results` `{result}` | upload one result; the answer is the stored record, `accepted` or `rejected` with the reason |
 
 A **claim** reserves one seed for one person for 24 hours. Seeds are `seed_base * 1000000 + n`
-for the case's `n`-th shard, so no two shards share a seed. A result is **accepted** only when:
+for the case's `n`-th shard, so no two shards share a seed. Campaigns built on one day share a seed
+base, so a claim passes over any seed another campaign already issued on the same circuit. A result
+is **accepted** only when:
 its campaign and case exist; its `stim_sha256` is the case's; its seed was claimed by the
-uploader and is not already used; its `shots` equal the claim's; `0 <= errors <= shots`; its
-decoder name is the case's. Everything else is **rejected** and still listed, with why.
+uploader and is not already used, nor drawn on the same circuit by an accepted result of another
+campaign; its `shots` equal the claim's; `0 <= errors <= shots`; its decoder name is the case's.
+Everything else is **rejected** and still listed, with why.
+
+**A result belongs to its circuit** (2026-12-04, after Jack's 21 surface3 results on
+`goal3-paper@5` vanished from the board when `@6` replaced it, although `@6` compiled every surface3
+case to the same circuits). A case's status in a campaign pools the accepted results of every
+campaign whose same case has the same circuit in the result's gate set (the same `stim_sha256`);
+each result names the campaign it was submitted to, and the case lists those campaigns
+(`campaigns`). Closing or replacing a campaign therefore hides no result that still holds. A case
+whose circuit changed starts again; its old results stay with their own campaign, readable there.
+One circuit never pools one draw twice: a second accepted result with a seed already drawn on it
+is not counted. A variant's reproduction zip comes with the kit of another campaign of the same
+circuit when the operator has pruned the campaign's own kits.
 
 A case's **status** pools its accepted results: `shots`, `errors`, the rate per shot and per
 round (`qccd.qec.decode.per_round`) with Wilson's 95% interval, the contributors (account names)
@@ -233,7 +248,8 @@ the agent cannot.
 
 ## The leaderboard
 
-Goal 3's charts and tables read the campaign: every point's rate is the pooled rate, drawn solid
+Goal 3's charts and tables read the newest open campaign, which pools every result of its
+circuits, whichever campaign it was submitted to: every point's rate is the pooled rate, drawn solid
 when `finished` and hollow (with its progress) otherwise; every point's card names its
 contributors, its shots and errors, and links its record. The old single-computer numbers stay
 on the page only as an archive.
