@@ -138,6 +138,13 @@ kit and a bb72 rzz kit from a fresh venv (run.py, bposd, regenerate.py: REPRODUC
 download, run, submit, pooling of two people, an rzz variant, a forged result rejected and kept, and a
 variant zip, on a throwaway container of the same image (removed).
 
+**Site** 2026-12-05 03:52 UTC, on the maintainer's word: `board/goal3/index.html` from `9c66e808`, whose board reads the
+campaign again every minute while it is in view (and at once when it comes back into view), drawing again only when a
+number changed and not while a reader holds a point. Built as the site build's `put()` writes it, with the live page's
+own search index: from `da79d5c1` (before the change) that build was byte-identical to the live page, so the upload
+differs from it by the refresh alone. Installed `qccd:qccd 644`; the visitor still gets 401. Backup
+`/root/qccd-site-backups/site-before-goal3-refresh-20261205.tgz`.
+
 **Deployed** 2026-12-05 03:37 UTC, `qccd-official:f455573`, on the maintainer's word ("make sure all users can see the
 updated LER leaderboard as soon as a user submits"): **a Goal 3 result belongs to its circuit** (`f4555730`). Jack's 21
 accepted surface3 results were on `goal3-paper@5` and vanished from the board when `@6` replaced it, although `@6`
