@@ -486,6 +486,125 @@ def test_a_closed_campaign_takes_no_claims_and_keeps_its_record(svc, client, tmp
     assert d["closed"] and d["cases"] and client.get("/v1/campaigns/goal3-test@1/results").status_code == 200
 
 
+# ---------------------------------------------------------------------- a result belongs to its circuit
+
+#: the next compile, built the same day (the same seed base): surface3/grid4x4's ms circuit is the same,
+#: its rzz circuit and bb72/ring6's changed.  Its kits are its own files (a kit names its campaign).
+KITS2 = {"kits/surface3/grid4x4.zip": kit_bytes("a ms, @2"), "kits/surface3/grid4x4-rzz.zip": kit_bytes("a rzz, @2"),
+         "kits/bb72/ring6.zip": kit_bytes("b, @2")}
+
+
+def kit2(url):
+    return {"url": url, "sha256": hashlib.sha256(KITS2[url]).hexdigest(), "bytes": len(KITS2[url])}
+
+
+MANIFEST2 = {**copy.deepcopy(MANIFEST), "id": "goal3-test@2", "title": "Goal 3, the next compile",
+             "cases": [{**copy.deepcopy(A), "gate_sets": {
+                 "ms": {"stim_sha256": STIM_A, "kit": kit2("kits/surface3/grid4x4.zip")},
+                 "rzz": {"stim_sha256": "e" * 64, "kit": kit2("kits/surface3/grid4x4-rzz.zip")}}},
+                       {**copy.deepcopy(B), "stim_sha256": "f" * 64, "kit": kit2("kits/bb72/ring6.zip")}]}
+
+
+def claim_in(client, cid, hdr, case, **body):
+    r = client.post(f"/v1/campaigns/{cid}/claim", headers=hdr, json={"case": case, **body})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def submit_to(client, cid, hdr, res):
+    r = client.post(f"/v1/campaigns/{cid}/results", headers=hdr, json={"result": res})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_a_result_shows_in_every_campaign_that_compiled_its_circuit(svc, client, tmp_path):
+    """2026-12-04: Jack's 21 surface3 results were on goal3-paper@5. The board shows the newest open
+    campaign, so they vanished when @6 replaced @5, although @6 compiled every surface3 case to the
+    same circuit. A result belongs to its circuit: the next campaign pools it, naming where it was
+    submitted; a case whose circuit changed starts again, and nothing is deleted."""
+    ada, bob = key(svc), key(svc, sub="8", name="Bob Babbage")
+    a_ms = submit(client, ada, result(claim(client, ada, "surface3/grid4x4"), errors=60))
+    a_rzz = submit(client, ada, result(claim(client, ada, "surface3/grid4x4", gate_set="rzz"), errors=7))
+    a_b = submit(client, ada, result(claim(client, ada, "bb72/ring6"), errors=50))
+    assert {a_ms["status"], a_rzz["status"], a_b["status"]} == {"accepted"}
+    svc.add_campaign(copy.deepcopy(MANIFEST2))
+    svc.close_campaign("goal3-test@1", "replaced by the next compile")
+    url2 = "/v1/campaigns/goal3-test@2/cases/surface3/grid4x4"
+    one = client.get(url2).json()
+    assert (one["shots"], one["errors"], one["contributors"]) == (100, 60, ["Ada Lovelace"])
+    assert one["campaigns"] == ["goal3-test@1"]
+    assert [(r["id"], r["campaign"]) for r in one["results"]] == [(a_ms["id"], "goal3-test@1")]   # rzz changed
+    assert [v["gate_set"] for v in one["variants"]] == ["ms"]
+    ring = client.get("/v1/campaigns/goal3-test@2/cases/bb72/ring6").json()
+    assert (ring["shots"], ring["results"], ring["campaigns"]) == (0, [], [])                    # starts again
+    old = client.get("/v1/campaigns/goal3-test@1/cases/bb72/ring6").json()
+    assert [r["id"] for r in old["results"]] == [a_b["id"]] and old["shots"] == 1000            # kept with @1
+    # what the board reads: the newest campaign, its case pooled
+    camps = client.get("/v1/campaigns").json()["campaigns"]
+    assert [c["id"] for c in camps] == ["goal3-test@2", "goal3-test@1"] and not camps[0]["closed"]
+    case2 = {c["id"]: c for c in client.get("/v1/campaigns/goal3-test@2").json()["cases"]}
+    assert case2["surface3/grid4x4"]["shots"] == 100 and case2["bb72/ring6"]["shots"] == 0
+    # Bob's shard on @2 pools with Ada's from @1, and finishes the case
+    b = claim_in(client, "goal3-test@2", bob, "surface3/grid4x4")
+    rec = submit_to(client, "goal3-test@2", bob, result(b, errors=45))
+    assert rec["status"] == "accepted" and rec["case_status"]["status"] == "finished"
+    assert rec["case_status"]["contributors"] == ["Ada Lovelace", "Bob Babbage"]
+    one = client.get(url2).json()
+    assert one["campaigns"] == ["goal3-test@1", "goal3-test@2"] and one["errors"] == 105
+    assert client.get("/v1/campaigns/goal3-test@1/cases/surface3/grid4x4").json()["errors"] == 105   # one circuit
+    # its reproduction zip: @1's kits were pruned, so it is built from @2's kit of the same circuit
+    for u, data in KITS2.items():
+        p = tmp_path / "kits" / "goal3-test@2" / u[len("kits/"):]
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+    for cid in ("goal3-test@1", "goal3-test@2"):
+        z = client.get(f"/v1/campaigns/{cid}/cases/surface3/grid4x4/variants/{one['reference_vid']}.zip")
+        assert z.status_code == 200, z.text
+        with zipfile.ZipFile(io.BytesIO(z.content)) as zf:
+            md = zf.read("REPRODUCE.md").decode()
+            assert zf.read("circuit.stim") == b"# a ms, @2\n"
+        assert "| Ada Lovelace | goal3-test@1 |" in md and "| Bob Babbage | goal3-test@2 |" in md
+        assert ("campaign `goal3-test@2`'s" in md) == (cid == "goal3-test@1")
+
+
+def test_one_circuit_never_draws_one_seed_twice_across_campaigns(svc, client):
+    """Campaigns built on one day share a seed base (goal3-paper@4, @5 and @6 all have 20261204), and
+    each campaign's shard count starts at 0: the first @6 claim on a surface3 case would have handed
+    out a seed of Jack's, on the same circuit -- his draw again.  A claim skips such seeds; a result
+    from a claim issued before that is refused; and the pool counts one draw once."""
+    ada, bob = key(svc), key(svc, sub="8", name="Bob Babbage")
+    a = claim(client, ada, "surface3/grid4x4")                         # BASE, on STIM_A
+    z = claim(client, ada, "surface3/grid4x4", gate_set="rzz")         # BASE + 1, on @1's rzz circuit
+    assert (a["seed"], z["seed"]) == (BASE, BASE + 1)
+    svc.add_campaign(copy.deepcopy(MANIFEST2))
+    assert submit(client, ada, result(a, errors=30))["status"] == "accepted"
+    b = claim_in(client, "goal3-test@2", bob, "surface3/grid4x4")
+    assert b["seed"] == BASE + 1               # BASE was drawn on this circuit; BASE + 1 only on another one
+    c = claim_in(client, "goal3-test@2", bob, "surface3/grid4x4")
+    assert c["seed"] == BASE + 2
+    r = claim_in(client, "goal3-test@2", bob, "bb72/ring6")            # a changed circuit skips nothing
+    assert r["seed"] == BASE
+    # a claim issued before claims skipped such seeds: the server handed Bob BASE on @2 as well
+    bob_id = svc.db.one("SELECT person FROM task_claims WHERE id=?", (b["claim"],))["person"]
+    now = time.time()
+    svc.db.execute("INSERT INTO task_claims(id, campaign, case_id, shard, seed, shots, person, person_name, "
+                   "created_at, expires_at, gate_set) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                   ("tc_legacy", "goal3-test@2", "surface3/grid4x4", 99, BASE, 100, bob_id, "Bob Babbage",
+                    now, now + 3600, "ms"))
+    rec = submit_to(client, "goal3-test@2", bob, result({**b, "seed": BASE}, errors=31))
+    assert rec["status"] == "rejected" and "already drawn on this circuit" in rec["reason"]
+    assert "goal3-test@1" in rec["reason"]
+    # and were such a draw ever accepted, the pool counts it once: the record lists it, unpooled
+    row = svc.db.one("SELECT * FROM task_results WHERE campaign='goal3-test@1' AND seed=?", (BASE,))
+    dup = {**row, "id": "tr_duplicate", "campaign": "goal3-test@2", "created_at": row["created_at"] + 1}
+    svc.db.execute(f"INSERT INTO task_results({', '.join(dup)}) VALUES({', '.join('?' * len(dup))})",
+                   tuple(dup.values()))
+    one = client.get("/v1/campaigns/goal3-test@2/cases/surface3/grid4x4").json()
+    assert (one["shots"], one["errors"], one["accepted"]) == (100, 30, 1)
+    listed = {x["id"]: x for x in one["results"]}
+    assert listed[row["id"]]["agreement"] == "untested" and listed["tr_duplicate"].get("agreement") is None
+
+
 def test_refusals_keep_their_codes_when_the_service_runs_as_main(tmp_path, monkeypatch):
     """Production starts the api as `python -m qccd.official.service serve`: the handlers live in a
     SECOND copy of service.py.  A refusal raised by the campaign code must still be caught there and
