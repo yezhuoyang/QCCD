@@ -200,7 +200,7 @@ JS = r"""
     if (o.band) {                                        // the shuttling steps
       var x0 = x(o.band[0]) - (x(1) - x(0)) / 2, x1 = Math.min(W - R, x(o.band[1]) + (x(1) - x(0)) / 2);
       svg.appendChild(E('rect', {x: x0, y: T, width: x1 - x0, height: Hh - T - B, 'class': 'band'}));
-      svg.appendChild(E('text', {x: (x0 + x1) / 2, y: T + 12, 'text-anchor': 'middle', 'class': 'band-l'}, o.bandLabel));
+      svg.appendChild(E('text', {x: (x0 + x1) / 2, y: Hh - B - 6, 'text-anchor': 'middle', 'class': 'band-l'}, o.bandLabel));
     }
     var subs = hi - lo < 2.2 ? [1, 2, 5] : [1];
     for (var d = Math.floor(lo); d <= Math.ceil(hi); d++) subs.forEach(function(m){
@@ -221,7 +221,7 @@ JS = r"""
     if (o.xtitle) svg.appendChild(E('text', {x: L + (W - L - R) / 2, y: Hh - B + 33, 'text-anchor': 'middle'}, o.xtitle));
     (o.refs || []).forEach(function(r){
       svg.appendChild(E('line', {x1: L, x2: W - R, y1: y(r.v), y2: y(r.v), 'class': 'refl'}));
-      svg.appendChild(E('text', {x: W - R + 6, y: y(r.v) + 3.5, 'class': 'refl-l'}, r.label));
+      svg.appendChild(E('text', {x: L + 6, y: y(r.v) - 4, 'class': 'refl-l'}, r.label));
     });
     var hair = E('line', {x1: 0, x2: 0, y1: T, y2: Hh - B, 'class': 'xh'}); svg.appendChild(hair);
     var ends = [], named = o.series.filter(function(s){ return s.name; }).length;
@@ -280,17 +280,23 @@ JS = r"""
     var f0 = Lr.fams[fams[0]], refLines = refs.map(function(s){ var r = f0.r[s.k];
       return r && ladRate(r) > 0 ? {v: ladRate(r), label: s.lab.replace('Uniform ', 'uniform ')} : null; }).filter(Boolean);
     // the headline: how far the full model is from the uniform estimates, and how much of it is shuttling
-    var gaps = fams.map(function(f){ var r = Lr.fams[f].r; return [f, ladRate(r[full]), ladRate(r[free]), ladRate(r['uniform_0.001']), ladRate(r['uniform_0.0001'])]; })
+    function firm(r){ return r && r[3] >= 20 ? r[0] : r ? r[2] : null; }     // under 20 failing shots: the 95% upper bound
+    var few = ['uniform_0.001', 'uniform_0.0001'].filter(function(k){ var r = f0.r[k]; return r && r[3] < 20; });
+    var gaps = fams.map(function(f){ var r = Lr.fams[f].r; return [f, ladRate(r[full]), ladRate(r[free]), firm(r['uniform_0.001']), firm(r['uniform_0.0001'])]; })
                    .filter(function(g){ return g[1] > 0; });
     if (gaps.length) {
       var rng = function(a){ a = a.filter(function(v){ return v > 0 && isFinite(v); }); if (!a.length) return '';
-        var mn = Math.min.apply(null, a), mx = Math.max.apply(null, a), fx = function(v){ return v >= 10 ? v.toFixed(0) : v.toFixed(1); };
+        var mn = Math.min.apply(null, a), mx = Math.max.apply(null, a),
+            fx = function(v){ return v >= 100 ? Number(v.toPrecision(2)).toLocaleString('en-US') : v >= 10 ? v.toFixed(0) : v.toFixed(1); };
         if (mx < 1) { var t = mn; mn = 1 / mx; mx = 1 / t; return (mn.toFixed(1) === mx.toFixed(1) ? fx(mn) : fx(mn) + '–' + fx(mx)) + '× below'; }
         return (mn.toFixed(1) === mx.toFixed(1) ? fx(mn) : fx(mn) + '–' + fx(mx)) + '×'; };
       var u3 = gaps.map(function(g){ return g[1] / g[3]; }), u4 = gaps.map(function(g){ return g[1] / g[4]; }),
           sh = gaps.map(function(g){ return g[2] > 0 ? g[1] / g[2] : NaN; });
+      var atl = function(k){ return few.indexOf(k) >= 0 ? 'at least ' : ''; };
       head.appendChild(H('b', null, 'Under the full model, the logical error rate per round on each family’s fastest machine is '
-        + rng(u4) + ' the uniform p = 10⁻⁴ estimate, and ' + rng(u3) + ' the p = 10⁻³ one. '));
+        + atl('uniform_0.0001') + rng(u4) + ' the uniform p = 10⁻⁴ estimate, and ' + atl('uniform_0.001') + rng(u3) + ' the p = 10⁻³ one. '));
+      if (few.length) head.appendChild(document.createTextNode('(The uniform p = ' + few.map(function(k){ return k.slice(8); }).join(' and ')
+        + ' rate has fewer than 20 failing shots, so it enters by its 95% upper bound.) '));
       head.appendChild(document.createTextNode('Shuttling alone (the shaded steps) multiplies it by ' + rng(sh) +
         ' over the same program with free, cold transport.'));
       head.appendChild(document.createTextNode(' Transport heat almost never reaches a gate, because the compiler cools first; '
