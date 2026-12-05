@@ -138,6 +138,24 @@ kit and a bb72 rzz kit from a fresh venv (run.py, bposd, regenerate.py: REPRODUC
 download, run, submit, pooling of two people, an rzz variant, a forged result rejected and kept, and a
 variant zip, on a throwaway container of the same image (removed).
 
+**Deployed** 2026-12-05 03:37 UTC, `qccd-official:f455573`, on the maintainer's word ("make sure all users can see the
+updated LER leaderboard as soon as a user submits"): **a Goal 3 result belongs to its circuit** (`f4555730`). Jack's 21
+accepted surface3 results were on `goal3-paper@5` and vanished from the board when `@6` replaced it, although `@6`
+compiled every surface3 case to the same circuit. A case's status in a campaign now pools every campaign whose same
+case has the same `stim_sha256` in the result's gate set, each result naming its campaign (the case's `campaigns`);
+a claim skips seeds another campaign issued on the same circuit (`@4`, `@5` and `@6` share seed base 20261204, so the
+first `@6` claim on a surface3 case would have issued Jack's seed again), and a result repeating an accepted draw of
+its circuit is refused. **Give every new campaign a seed base of its own.** Derived from `705cdf9` with
+`qccd/official/campaigns.py` from `f4555730` and nothing else (COPY on the droplet; the file with LF endings, its git
+hash the commit's blob); image `sha256:113b418667e9`. No page changed (stamp `8f4c49a3aa50b4a7`, no redraw). Rehearsed
+in throwaway containers of both images on a copy of the production database (removed after): only cases with results
+of the same circuit in another campaign change -- on `@6` the 21 surface3 cases (Jack, from `@5`) and four bb72 cases
+(Ke Sun, from `@3`, whose circuits `@4` to `@6` kept); every other case of every campaign is identical; no draw pooled
+twice; fresh claims on `@6` skip the taken seeds; a variant zip builds; 49 leaderboards answer; `/v1/campaigns` takes
+0.37 s (was 0.27 s). Live: the queue was empty; the four containers on `f455573`; health and 49 leaderboards 200; `@6`
+open with 21 of its 22 surface3 cases showing Jack's results from `@5`; an unsigned claim answers 401. Scripts and logs
+in `/root/qccd-f455573` (`rehearse.sh`, `compare.log`, `newchecks.log`, `live.sh`, `live.log`). Rollback: `*.bak-705cdf9`.
+
 **Campaign `goal3-paper@6`** loaded 2026-12-04 18:50 UTC, on the maintainer's word, and `goal3-paper@5` closed
 (no container restarted): 218 of `@5`'s 221 cases and the 13 Cyclone rings that `a3b9de9f` sweeps (every even
 ring from a trap an ancilla up to a trap a data qubit, not only those whose traps divide the ancillas): surface3
