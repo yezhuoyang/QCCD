@@ -882,15 +882,30 @@ SCRIPT = r"""
   arch.onchange = function(){ ARCH = arch.checked; draw(cur); };
   var vsel = document.getElementById('g3-variant');
   vsel.onchange = function(){ VSEL = vsel.value; draw(cur); };
-  if (typeof fetch === 'function' && C) C.load(API, null).then(function(m){
+  // A result anyone submits shows on every open page: the campaign is read again every minute while the
+  // page is in view, and at once when it comes back into view.  The page is drawn again only when a
+  // number changed, and not while a reader holds a point (its card open, or keyboard focus on it).
+  var SIG = null, REFRESH_MS = 60000;
+  function take(m){
     // a closed campaign's numbers are not drawn: the page keeps the archive until one is open
     if (!m || !(m.cases || []).length || m.closed) return;
+    var sig = m.id + '|' + JSON.stringify(m.cases.map(function(k){ return [k.id, k.pool]; }));
+    if (sig === SIG) return;
+    var held = tip.style.display === 'block' || document.getElementById('g3-panels').contains(document.activeElement);
+    if (CAMP && held) return;                      // the next read draws it
+    SIG = sig;
     m.by = {};
     m.cases.forEach(function(k){ var code = k.code || String(k.id).split('/')[0]; (m.by[code] = m.by[code] || []).push(k); });
     CAMP = m;
     document.getElementById('g3-tasks').hidden = false;
     draw(cur);
-  }, function(){});
+  }
+  function reread(){ if (!document.hidden) C.load(API, null).then(take, function(){}); }
+  if (typeof fetch === 'function' && C) {
+    C.load(API, null).then(take, function(){});
+    setInterval(reread, REFRESH_MS);
+    document.addEventListener('visibilitychange', reread);
+  }
 })();
 """
 
