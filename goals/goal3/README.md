@@ -166,7 +166,14 @@ its length over the speed, its heat the background's over its time) and samples 
 ```
 python goals/goal3/ladder.py run   --code surface3 --max-errors 1000 --max-shots 50000000   # results/ladder/surface3.jsonl
 python goals/goal3/ladder.py speed --code surface3 --max-errors 1000 --max-shots 50000000   # results/ladder/speed/
+python goals/goal3/ladder.py topup --code surface7 --workers 10                             # the short circuits, pooled
 ```
+
+`topup` samples each circuit still short of 1000 failing shots again, once per distinct circuit (a uniform step is one
+circuit for every family), in shards of the first sample's size with the seeds base + 1, base + 2, ... (at most 30 shards a
+circuit), and every row of the circuit carries the pooled estimate with its shards (`ler.shards`). On 2026-12-04 it brought
+surface5's uniform 1e-4 from 87 to 1107 failing shots (6e8 shots), surface7's program and +gate_leakage rows past 1000,
+and surface7's uniform 1e-4 from 4 to 124 (3e9 shots, the shard limit).
 
 The Goal 3 page draws both under "The gap a uniform noise model leaves" (`qccd/site/goal3_ladder.py`). These are not published
 numbers: the published model is qccd-noise@6 and its campaign.

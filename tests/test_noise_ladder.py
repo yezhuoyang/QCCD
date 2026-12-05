@@ -229,3 +229,19 @@ def test_the_goal3_page_draws_the_ladder_of_a_code_that_has_one(tmp_path, monkey
     page = goal3.page(build.PAGE, build.STYLE)
     if page is not None:
         assert 'id="g3-ladbox"' in page and "function ladder(c)" in page and "__LADDER_JS__" not in page
+
+
+def test_topup_pools_shards_by_their_counts():
+    import ladder
+    from qccd.qec.decode import per_round, wilson
+    a = {"seed": 7, "shots": 1000, "errors": 3, "seconds": 1.0, "decode_seconds": 0.5, "unsolved": 0,
+         "stopped": "max_shots", "decoder": "pymatching", "rounds": 7}
+    b = {**a, "seed": 8, "errors": 5, "seconds": 2.0}
+    est = ladder.pooled([a, b], 7)
+    assert (est["shots"], est["errors"], est["seconds"]) == (2000, 8, 3.0)
+    assert (est["lo"], est["hi"]) == wilson(8, 2000)
+    assert est["per_round"] == per_round(8 / 2000, 7) and est["per_round_hi"] == per_round(wilson(8, 2000)[1], 7)
+    assert [s["seed"] for s in est["shards"]] == [7, 8] and est["decoder"] == "pymatching"
+    # pooled again with one more shard, from the kept shards alone
+    again = ladder.pooled([{**est, **s} for s in est["shards"]] + [{**a, "seed": 9}], 7)
+    assert (again["shots"], again["errors"], again["seconds"]) == (3000, 11, 4.0)

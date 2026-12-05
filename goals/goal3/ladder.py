@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import sys
 import time
 import traceback
@@ -329,9 +330,109 @@ def cmd_speed(a) -> int:
     return 0
 
 
+def _stim_of(work_root: Path, r: dict) -> Path | None:
+    """The step's circuit as `prepare_case` wrote it, found by its SHA-256 (None when it is gone)."""
+    name = r["step"].replace("+", "p").replace("-", "m") + ".stim"
+    for f in sorted(Path(work_root, r["code"]).glob(f"*/{r.get('gate_set') or 'ms'}/ladder/{name}")):
+        if _sha(f.read_text(encoding="utf-8")) == r["stim_sha256"]:
+            return f
+    return None
+
+
+def shard(stim_file: str, rounds: int, shots: int, seed: int, decoder: str) -> dict:
+    """One more sample of a circuit: `shots` shots with its own seed, no stop on the error count."""
+    import stim
+    from qccd.qec.decode import estimate_ler
+    c = stim.Circuit(Path(stim_file).read_text(encoding="utf-8"))
+    est = estimate_ler(c, decoder=decoder, max_shots=shots, max_errors=shots + 1, seed=seed, rounds=rounds)
+    return est.to_json()
+
+
+def pooled(shards: list[dict], rounds: int) -> dict:
+    """Shards of one circuit (distinct seeds) as one estimate: the counts add, the intervals are the pool's."""
+    from qccd.qec.decode import per_round, wilson
+    shots = sum(int(s["shots"]) for s in shards)
+    errors = sum(int(s["errors"]) for s in shards)
+    rate = errors / shots
+    lo, hi = wilson(errors, shots)
+    first = shards[0]
+    return {**first, "ler": rate, "lo": lo, "hi": hi, "shots": shots, "errors": errors,
+            "per_round": per_round(rate, rounds), "per_round_lo": per_round(lo, rounds),
+            "per_round_hi": per_round(hi, rounds), "seed": None,
+            "seconds": round(sum(float(s.get("seconds") or 0) for s in shards), 1),
+            "decode_seconds": round(sum(float(s.get("decode_seconds") or 0) for s in shards), 1),
+            "unsolved": sum(int(s.get("unsolved") or 0) for s in shards),
+            "stopped": "pooled", "shards": [{k: s.get(k) for k in _SHARD} for s in shards]}
+
+
+#: what a pooled estimate keeps of each shard
+_SHARD = ("seed", "shots", "errors", "seconds", "decode_seconds", "unsolved", "stopped")
+
+
+def cmd_topup(a) -> int:
+    """More shots for the circuits still short of `--max-errors` failing shots, each DISTINCT circuit
+    once (a uniform step is one circuit for every family), in shards of the first sample's size with
+    the seeds base + 1, base + 2, ..., up to `--max-shards` shards in all.  Every row of the circuit
+    then carries the pooled estimate and its shards."""
+    out = OUT / f"{a.code}.jsonl"
+    rows = [json.loads(ln) for ln in out.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    target = a.max_errors or 1000
+    by_sha: dict[str, list[dict]] = {}
+    for r in rows:
+        if r.get("status") == "ok" and r.get("ler"):
+            by_sha.setdefault(r["stim_sha256"], []).append(r)
+    jobs = []
+    for sha, rs in by_sha.items():
+        r = rs[0]
+        ler = r["ler"]
+        shards = ler.get("shards") or [{"seed": ler["seed"], "shots": ler["shots"], "errors": ler["errors"]}]
+        if ler["errors"] >= target:
+            continue
+        size = int(shards[0]["shots"])
+        need = math.ceil(max(0, target - ler["errors"]) * ler["shots"] / max(ler["errors"], 1) / size)
+        n = min(need, a.max_shards - len(shards))
+        f = _stim_of(a.work, r)
+        if n <= 0 or f is None:
+            print(f"  {r['family']} {r['step']}: {'no circuit file' if f is None else 'at the shard limit'}", flush=True)
+            continue
+        base, used = int(shards[0]["seed"]), {int(s["seed"]) for s in shards}
+        seeds = [base + k for k in range(1, 10 * a.max_shards) if base + k not in used][:n]
+        print(f"  {sha[:10]} {r['step']:16s} ({len(rs)} row(s)) {ler['errors']}/{ler['shots']}: {n} shard(s) "
+              f"of {size}", flush=True)
+        jobs += [(sha, str(f), int(r["rounds"]), size, s, (ler.get("decoder") or "auto")) for s in seeds]
+    print(f"{len(jobs)} shard(s) to sample", flush=True)
+    got: dict[str, list[dict]] = {}
+    with ProcessPoolExecutor(max_workers=a.workers) as ex:
+        futs = {ex.submit(shard, *j[1:]): j[0] for j in jobs}
+        for f in as_completed(futs):
+            s = f.result()
+            got.setdefault(futs[f], []).append(s)
+            print(f"  {futs[f][:10]} seed {s['seed']}: {s['errors']}/{s['shots']} ({s['seconds']:.0f} s)", flush=True)
+    for sha, new in got.items():
+        rs = by_sha[sha]
+        first = rs[0]["ler"]
+        earlier = [{**first, **s} for s in first["shards"]] if first.get("shards") else [first]
+        est = pooled(earlier + sorted(new, key=lambda s: s["seed"]), int(rs[0]["rounds"]))
+        for r in rs:
+            r["ler"] = est
+            r["status"] = "ok"
+    out.write_text("".join(json.dumps(r, default=str) + "\n" for r in rows), encoding="utf-8")
+    for sha in got:
+        r = by_sha[sha][0]
+        print(f"  {r['step']:16s} now {r['ler']['errors']}/{r['ler']['shots']} "
+              f"ler/round={r['ler']['per_round']:.3e}", flush=True)
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("topup", help="more shots for the circuits short of --max-errors failing shots")
+    p.add_argument("--code", required=True)
+    p.add_argument("--workers", type=int, default=2)
+    p.add_argument("--work", type=Path, default=WORK)
+    p.add_argument("--max-errors", type=int, default=1000)
+    p.add_argument("--max-shards", type=int, default=30, help="shards a circuit may have in all, the first included")
     for name in ("run", "speed", "list"):
         p = sub.add_parser(name)
         p.add_argument("--code", required=True)
@@ -350,6 +451,8 @@ def main(argv=None) -> int:
         for r in cases(a.code, a.gate_set, a.points, a.pick):
             print(f"{r['family']:9s} {r['point']:18s} T/round={r['T_round_ms']:.2f} ms")
         return 0
+    if a.cmd == "topup":
+        return cmd_topup(a)
     return cmd_run(a) if a.cmd == "run" else cmd_speed(a)
 
 
