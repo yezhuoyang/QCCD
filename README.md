@@ -7,7 +7,7 @@
 Design a machine · compile a circuit for it · watch it run · check every step · derive the metal
 
 [![python](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://www.python.org/downloads/)
-[![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![license](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![dependencies](https://img.shields.io/badge/dependencies-none-lightgrey.svg)](#install)
 [![rules](https://img.shields.io/badge/hardware%20rules-28-1e2761.svg)](docs/rules.md)
 [![verified](https://img.shields.io/badge/R10-Lean%20checker%20%2B%20unitary-e4572e.svg)](Compiler/)
@@ -167,4 +167,6 @@ Contributions welcome — see [qccd/README.md](qccd/README.md#tests).
 
 ## License
 
-[MIT](LICENSE)
+[Apache License 2.0](LICENSE); see [NOTICE](NOTICE). Earlier versions were released under the MIT
+License and remain available under it. Third-party code in this repository (the reproduced papers' artifacts under
+`Reproduce/`, the vendored three.js) keeps its own licence.
