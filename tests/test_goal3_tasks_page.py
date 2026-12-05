@@ -193,6 +193,12 @@ def _handler(world: World):
                 for k, v in body.items():
                     setattr(world, k, v)
                 return self._send(200, {"ok": True})
+            if path == "/__submit":
+                # someone else, elsewhere, claims a shard and submits its result to the real service
+                who, case = PEOPLE[body["who"]], body["case"]
+                c = world.svc.claim_task(CID, who, case)
+                rec = world.svc.submit_result(CID, who, _result(case, c["seed"], c["shots"], body["errors"]))
+                return self._send(200, {"status": rec["status"]})
             if path == "/api/leaderboard/grant":
                 # the site's own grant (comments_api.leaderboard_grant): the signed-in person, five minutes
                 if not world.signed:
@@ -521,6 +527,47 @@ def test_goal3_reads_the_campaign(world, tmp_path):
     # no campaign: today's page
     assert not n["tasks"] and not n["key"] and n["camp"] is None and n["hollow"] == 0 and "status, contributors" not in n["heads"], n
     assert n["solid"] == a["solid"]
+
+
+@needs_chrome
+def test_an_open_goal3_page_draws_a_result_submitted_elsewhere(world, tmp_path):
+    """The maintainer, 2026-12-04: "make sure all users can see the updated LER leaderboard as soon as a
+    user submits a result".  An open Goal 3 page reads the campaign again every minute while it is in view
+    and at once when it comes back into view; it draws again only when a number changed, and waits while
+    the reader holds a point (its card open)."""
+    rows = ("JSON.stringify([].map.call(document.querySelectorAll('#g3-zips tr'), function(t){"
+            " return t.innerText.replace(/\\s+/g, ' '); }).filter(function(r){ return /c2lr4x4/.test(r); }))")
+    point = ("[].filter.call(document.querySelectorAll('#g3-panels svg')[0].querySelectorAll('g.pt'), function(g){"
+             " return /grid4x4/.test(g.getAttribute('aria-label') || ''); })[0]")
+    seen = "document.querySelector('#g3-panels svg[data-seen]') !== null"
+    back = "document.dispatchEvent(new Event('visibilitychange')); 1"
+    steps = [
+        {"wait": "!document.getElementById('g3-tasks').hidden && document.querySelectorAll('#g3-panels svg').length === 2",
+         "timeout": 30000, "stopOnFail": True},                                                                   # 0
+        {"eval": rows},                                                                                           # 1
+        {"eval": "document.querySelectorAll('#g3-panels svg')[1].setAttribute('data-seen', '1'); " + back},       # 2
+        {"sleep": 1500},                                                                                          # 3
+        {"eval": seen},                                                                                           # 4 nothing changed
+        {"http": {"method": "POST", "url": world.base + "/__submit",
+                  "body": {"who": "grace", "case": "surface3/c2lr4x4", "errors": 40}}},                          # 5
+        {"eval": f"{point}.dispatchEvent(new MouseEvent('mouseenter', {{clientX: 300, clientY: 300}})); " + back},  # 6
+        {"sleep": 1500},                                                                                          # 7
+        {"eval": "JSON.stringify([" + seen + ", " + rows + "])"},                                                 # 8 held
+        {"eval": f"{point}.dispatchEvent(new MouseEvent('mouseleave')); " + back},                                # 9
+        {"wait": "!(" + seen + ")", "timeout": 10000},                                                            # 10
+        {"eval": rows},                                                                                           # 11
+    ]
+    out = _drive(tmp_path, {"a": world.base + "/board/goal3/#goal3_surface3_mem"}, steps)
+    before = _val(out, 1)
+    assert len(before) == 1 and "Ada Lovelace" in before[0] and "Grace Hopper" not in before[0], before
+    assert _val(out, 4) is True                                  # the same numbers: the page was not drawn again
+    held, rows_held = _val(out, 8)
+    assert held is True and "Grace Hopper" not in rows_held[0]   # a card open: the new result waits
+    after = _val(out, 11)
+    assert "Ada Lovelace" in after[0] and "Grace Hopper" in after[0], after
+    # and the page reads again by itself every minute
+    page = world.pages["/board/goal3/"]
+    assert "REFRESH_MS = 60000" in page and "setInterval(reread, REFRESH_MS)" in page
 
 
 def _set(sel, value, event="input"):
