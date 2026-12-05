@@ -229,6 +229,10 @@ def test_the_goal3_page_draws_the_ladder_of_a_code_that_has_one(tmp_path, monkey
     page = goal3.page(build.PAGE, build.STYLE)
     if page is not None:
         assert 'id="g3-ladbox"' in page and "function ladder(c)" in page and "__LADDER_JS__" not in page
+        # every code's gaps, drawn once whatever tab is open, then the open code step by step
+        for el in ("g3-lad-sum", "g3-lad-bars", "g3-lad-heat", "g3-lad-stacks", "g3-lad-code", "g3-lad-none"):
+            assert f'id="{el}"' in page
+        assert "function ladAll()" in page and "function gapHeat(host)" in page
 
 
 def test_topup_pools_shards_by_their_counts():
