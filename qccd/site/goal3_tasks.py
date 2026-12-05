@@ -15,15 +15,30 @@ take and submit tasks here as the person does; `qccd task ...` does the same fro
 
 SHARED_JS is the campaign reader both this page and Goal 3's (qccd/site/goal3.py) use: which
 campaign is the newest, and one case's status in one shape, whatever optional fields the server
-leaves out.
+leaves out.  It also knows PEOPLE: the contributors whose results both pages draw in a colour of
+their own.
+
+Many at once (2026-12-05: "there are 231 cases for each gate set; it would be easier to submit all
+results at once"): "Claim every case" claims one shard of every case in the chosen gate set in one
+request (`POST .../claims`); the batch is kept in this browser with two downloads, claims.json and
+run_all.py (qccd/site/goal3_run_all.py), which fetches every kit and runs every shard; "Submit
+results" then takes any number of result files, checks each here and sends them together
+(`POST .../results/batch`), and lists what the server said of each.
 """
 
 from __future__ import annotations
 
 import json
+from pathlib import Path
+
+#: contributors whose results Goal 3 and this page draw in a colour of their own, by the name the official
+#: server gives them (the account's).  The user, 2026-12-05: "Yuewen is using RZZ gate set with Leakage
+#: error, please use different color to show his results".  The colour is the name's dot and the
+#: points' fill; a name itself stays in the text's colour, and a key line says what the colour means.
+PEOPLE = {"Yuewen": {"colour": "#dc7000", "note": "RZZ gate set with leakage error"}}
 
 #: the campaign reader, shared with board/goal3/ (window.QCCD_G3C)
-SHARED_JS = r"""
+_SHARED_JS = r"""
 window.QCCD_G3C = (function(){
   function num(v){ v = Number(v); return (v === v && isFinite(v)) ? v : null; }
   // Wilson's 95% interval for k events in n trials
@@ -118,11 +133,38 @@ window.QCCD_G3C = (function(){
         return out; });
     });
   }
+  // people drawn in a colour of their own (PEOPLE in qccd/site/goal3_tasks.py): a name keeps the text's
+  // colour, with a dot of the person's colour beside it, and a key line says what the colour means
+  var PEOPLE = __PEOPLE__;
+  function person(name){ return Object.prototype.hasOwnProperty.call(PEOPLE, name) ? PEOPLE[name] : null; }
+  function dot(name){ var p = person(name), d = document.createElement('i'); d.className = 'g3-pdot';
+    d.style.background = p.colour; d.setAttribute('aria-hidden', 'true'); d.title = name + ': ' + p.note; return d; }
+  // names, comma-separated, each marked person's with its dot; `none` when there are none
+  function whoEl(names, none, tag){
+    var s = document.createElement(tag || 'span'); names = names || [];
+    if (!names.length) { s.textContent = none == null ? 'nobody yet' : none; return s; }
+    names.forEach(function(nm, i){ if (i) s.appendChild(document.createTextNode(', ')); s.appendChild(document.createTextNode(nm));
+      if (person(nm)) s.appendChild(dot(nm)); });
+    return s;
+  }
+  // how a point pooled from `names` is marked: null, or {colour, who, all: every contributor is marked}
+  function markOf(names){ var ps = (names || []).filter(person); if (!ps.length) return null;
+    return {colour: person(ps[0]).colour, who: ps[0], all: ps.length === names.length}; }
+  // the key: one line per marked person among `names` (hidden when there is none)
+  function legendEl(names){
+    var seen = {}, out = document.createElement('p'); out.className = 'g3-plegend';
+    (names || []).forEach(function(nm){ if (!person(nm) || seen[nm]) return; seen[nm] = 1;
+      var s = document.createElement('span'); s.appendChild(dot(nm)); s.appendChild(document.createTextNode(nm + ': ' + person(nm).note));
+      out.appendChild(s); });
+    out.hidden = !Object.keys(seen).length; return out;
+  }
   return {num: num, wilson: wilson, perRound: perRound, status: status, statusOf: statusOf, variants: variants,
           canon: canon, served: served, shipped: shipped, decName: decName, decLabel: decLabel,
-          newest: newest, getJSON: getJSON, errText: errText, load: load};
+          newest: newest, getJSON: getJSON, errText: errText, load: load,
+          person: person, whoEl: whoEl, markOf: markOf, legendEl: legendEl};
 })();
 """
+SHARED_JS = _SHARED_JS.replace("__PEOPLE__", json.dumps(PEOPLE))
 
 CSS = """
 .g3t .g3t-sum{font:15px/1.5 var(--sans);color:var(--ink);margin:6px 0 4px}
@@ -214,6 +256,12 @@ CSS = """
 .g3t .g3t-kinds{display:grid;grid-template-columns:190px auto auto 1fr;gap:12px;align-items:center;margin:6px 0}
 .g3t .g3t-radio{font-size:13px;white-space:nowrap}
 .g3t ul.g3t-probs{margin:6px 0;padding-left:18px;color:#9a3412;font-size:13px}
+.g3t .g3t-scroll{max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff;margin:8px 0}
+.g3t .g3t-scroll table{margin:0}
+.g3t .g3t-box details{margin:6px 0}
+.g3t .g3t-box details summary{cursor:pointer;color:var(--ink2)}
+.g3t .g3t-dls{margin:4px 0}
+.g3t .g3t-dls .g3t-btn{margin:0 6px 4px 0}
 @media (max-width:640px){.g3t label.g3t-f,.g3t div.g3t-f{grid-template-columns:1fr}.g3t .g3t-f small{grid-column:1}
  .g3t .g3t-kinds{grid-template-columns:1fr}}
 """
@@ -252,7 +300,7 @@ SCRIPT = r"""
 
   // ---------------------------------------------------------------- who is reading
   function signIn(){ var s = $('qc-signin'); if (s) s.click(); else location.href = '/'; }
-  function setMe(u){ var was = ME; ME = u || null; if (was === undefined || !!was !== !!ME || (was && ME && was.name !== ME.name)) { bar(); table(); } }
+  function setMe(u){ var was = ME; ME = u || null; if (was === undefined || !!was !== !!ME || (was && ME && was.name !== ME.name)) { bar(); table(); drawBatch(); } }
   // the site bar says who is signed in; its first word, before it has asked, is not an answer
   window.addEventListener('qccd:me', function(e){ if (e.detail || ME !== undefined) setMe(e.detail); });
   function askMe(){ if (typeof fetch !== 'function') return;
@@ -284,7 +332,8 @@ SCRIPT = r"""
   function forget(seed){ keep(claims().filter(function(x){ return String(x.seed) !== String(seed); })); }
   function untilOf(x){ return x == null ? null : x * 1000; }
   // where to submit, said wherever a person might wonder
-  var REMIND = 'Ran a task? Submit its result.json here: press Submit result above, or Submit on the case’s row.';
+  var REMIND = 'Ran a task? Submit its result.json here: press Submit results above (one file, or every file of a batch at once), ' +
+    'or Submit on the case’s row.';
 
   // ---------------------------------------------------------------- gate sets: chosen when claiming
   function gsLabel(g){ var x = D.gate_sets[g]; return x ? x.label : String(g); }
@@ -372,15 +421,22 @@ SCRIPT = r"""
     var nx = button('Take the next task', 'goal3tasks:next'); nx.id = 'g3t-next';
     nx.onclick = function(){ claim(null, nx); };
     host.appendChild(nx);
-    var lab = H('label', 'g3t-gsl', 'Gate set '); lab.appendChild(gsSelect(null, '', 'goal3tasks:gateset')); host.appendChild(lab);
-    host.appendChild(picker('g3t-file', 'goal3tasks:file', 'Submit result', 'g3t-btn alt', ''));
+    var lab = H('label', 'g3t-gsl', 'Gate set ');
+    lab.appendChild(gsSelect(null, '', 'goal3tasks:gateset', function(v){ if (ASK) { ASK = v; drawBatch(); } })); host.appendChild(lab);
+    var all = button('Claim every case', 'goal3tasks:claimall', 'alt'); all.id = 'g3t-all';
+    all.title = 'One shard of every case in the gate set chosen, claimed at once, to run together and submit together';
+    all.onclick = function(){ ASK = GSEL[''] || 'ms'; drawBatch(); var b = $('g3t-batch'); if (b && b.scrollIntoView) b.scrollIntoView({block: 'nearest'}); };
+    host.appendChild(all);
+    host.appendChild(picker('g3t-file', 'goal3tasks:file', 'Submit results', 'g3t-btn alt', '', true));
     host.appendChild(H('span', 'who', 'Signed in as ' + ME.name + '.'));
   }
-  // a file picker behind a button-like label; `want` is the case a row's form takes ('' for any)
-  function picker(id, key, text, cls, want){
+  // a file picker behind a button-like label; `want` is the case a row's form takes ('' for any); `many`
+  // takes any number of files: one opens its case's form, several are sent together (readMany)
+  function picker(id, key, text, cls, want, many){
     var f = document.createDocumentFragment(), inp = hint(H('input', 'g3t-vh'), key), lab = H('label', cls, text);
-    inp.type = 'file'; inp.id = id; inp.accept = '.json,application/json'; lab.htmlFor = id;
-    inp.onchange = function(){ var x = inp.files && inp.files[0]; inp.value = ''; if (x) readResult(x, want); };
+    inp.type = 'file'; inp.id = id; inp.accept = '.json,application/json'; lab.htmlFor = id; if (many) inp.multiple = true;
+    inp.onchange = function(){ var fs = [].slice.call(inp.files || []); inp.value = '';
+      if (fs.length > 1) readMany(fs); else if (fs[0]) readResult(fs[0], want); };
     f.appendChild(inp); f.appendChild(lab); return f;
   }
 
@@ -399,6 +455,267 @@ SCRIPT = r"""
       refresh(c.case);
     }, function(e){ note('No shard was claimed: ' + e.message + '.', true); })
       .then(function(){ BUSY = false; btn.disabled = false; btn.textContent = label; });
+  }
+
+  // ---------------------------------------------------------------- many at once: one shard of every case in a gate set
+  // (docs/goal3-tasks.md, Many at once).  A batch is kept in this browser with its two files: claims.json
+  // (every claim, its seed, shots and kit) and run_all.py, which downloads every kit and runs every shard.
+  var BKEY = 'qccd.goal3.batches', BMEM = null, ASK = null;
+  function allBatches(){ if (BMEM) return BMEM; try { return JSON.parse(localStorage.getItem(BKEY) || '[]') || []; } catch (e) { return []; } }
+  function batches(){ var now = Date.now();
+    return allBatches().filter(function(b){ return b && b.campaign === CID && (b.claims || []).length && (!b.until || b.until > now); }); }
+  function keepBatches(a){ try { localStorage.setItem(BKEY, JSON.stringify(a)); BMEM = null; } catch (e) { BMEM = a; } }
+  // the cases a batch passed over, counted by why
+  function passedOver(sk){
+    var by = {}, W = {already_claimed: 'already claimed by you', gate_set_unavailable: 'without a circuit in this gate set',
+                      rate_limited: 'over a limit'};
+    (sk || []).forEach(function(x){ var w = W[x.code] || x.code || 'refused'; by[w] = (by[w] || 0) + 1; });
+    return Object.keys(by).map(function(w){ return by[w] + ' ' + w; }).join(', ');
+  }
+  function drawBatch(){
+    var host = $('g3t-batch'); if (!host) return; host.textContent = '';
+    if (!CAMP) return;
+    if (ASK && ME && !CAMP.closed) host.appendChild(askBox(ASK));
+    batches().forEach(function(b){ host.appendChild(batchBox(b)); });
+  }
+  // Claim every case asks first: how many shards, for how long, and what comes after
+  function askBox(gs){
+    var ks = CAMP.cases.filter(function(k){ return gsOf(k, gs); }), box = H('div', 'g3t-box');
+    box.setAttribute('data-ask', gs);
+    box.appendChild(H('h3', null, 'Claim one shard of every case in ' + gsLabel(gs) + '?'));
+    box.appendChild(H('p', null, ks.length + ' of the campaign’s ' + CAMP.cases.length + ' cases have a ' + gsName(gs) + ' circuit: that is ' +
+      ks.length + ' seeds, each yours for 24 hours (a case you already hold a ' + gsName(gs) + ' claim on is passed over). ' +
+      'The page then gives you claims.json and run_all.py, which download every kit and run every shard on your computer; ' +
+      'you submit the results together.'));
+    var row = H('div', 'g3t-bar'), go = button('Claim ' + ks.length + ' shards', 'goal3tasks:claimall-go'), no = button('Cancel', 'goal3tasks:cancel', 'alt');
+    go.id = 'g3t-all-go'; go.disabled = !ks.length;
+    go.onclick = function(){ claimAll(gs, go); };
+    no.onclick = function(){ ASK = null; drawBatch(); };
+    row.appendChild(go); row.appendChild(no); box.appendChild(row);
+    return box;
+  }
+  function claimAll(gs, btn){
+    if (!ME) { signIn(); return; }
+    if (BUSY) return; BUSY = true;
+    btn.disabled = true; btn.textContent = 'Claiming…';
+    write('/claims', {gate_set: gs}).then(function(d){
+      // {campaign, gate_set, claims: [claim_task's own], skipped: [{case, code, reason}]}
+      var cs = (d.claims || []).map(function(c){ var k = c.kit || {};
+        return {'case': c['case'], seed: c.seed, shots: c.shots, gate_set: c.gate_set || gs, expires: c.expires,
+                kit: {sha256: k.sha256, bytes: k.bytes, url: k.url, download: k.download,
+                      download_url: k.download ? new URL(C.served(API, k.download), location.href).href : null}}; });
+      ASK = null;
+      if (cs.length) {
+        keepBatches([{campaign: CID, gate_set: d.gate_set || gs, at: Date.now(), claims: cs, skipped: d.skipped || [],
+                      until: Math.max.apply(null, cs.map(function(c){ return untilOf(c.expires) || 0; }))}].concat(batches()).slice(0, 6));
+        note('');
+      } else note('No shard was claimed: the cases were ' + passedOver(d.skipped) + '.', true);
+      drawBatch();
+      var box = document.querySelector('#g3t-batch .g3t-box'); if (box && box.scrollIntoView) box.scrollIntoView({block: 'nearest'});
+      refresh();
+    }, function(e){ note('No shard was claimed: ' + e.message + '.', true); drawBatch(); })
+      .then(function(){ BUSY = false; });
+  }
+  function batchName(b){ var d = new Date(b.at), p = function(v){ return ('0' + v).slice(-2); };
+    return 'claims-' + b.gate_set + '-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '.json'; }
+  // the batch as run_all.py reads it: each claim with its kit's full address
+  function claimsFile(b){
+    return JSON.stringify({schema: 'qccd.goal3_claims.v1', campaign: b.campaign, gate_set: b.gate_set,
+      server: new URL(API.replace(/\/v1$/, ''), location.href).href.replace(/\/$/, ''), claims: b.claims, skipped: b.skipped}, null, 1) + '\n';
+  }
+  function save(name, text, type){
+    var u = URL.createObjectURL(new Blob([text], {type: type})), a = H('a'); a.href = u; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); }, 5000);
+  }
+  function batchBox(b){
+    var box = H('div', 'g3t-box'), gs = b.gate_set, name = batchName(b);
+    box.setAttribute('data-batch', String(b.at));
+    box.appendChild(H('h3', null, 'Your batch: ' + b.claims.length + (b.claims.length === 1 ? ' shard' : ' shards') + ' in ' + gsLabel(gs)));
+    var p = H('p', null, 'Claimed ' + when(b.at / 1000) + '; every seed is yours until ' + when(b.until / 1000) + '. ' +
+      n(b.claims.reduce(function(t, c){ return t + (c.shots || 0); }, 0)) + ' shots in all.'); p.style.margin = '0';
+    box.appendChild(p);
+    if ((b.skipped || []).length) {
+      var det = H('details'); det.appendChild(H('summary', null, b.skipped.length + ' cases passed over: ' + passedOver(b.skipped)));
+      var ul = H('ul', 'g3t-decs'); b.skipped.forEach(function(x){ ul.appendChild(H('li', null, x['case'] + ': ' + x.reason)); });
+      det.appendChild(ul); box.appendChild(det);
+    }
+    var ol = H('ol'), li1 = H('li', null, 'Save both files in one folder:'), dl = H('div', 'g3t-dls');
+    var d1 = button('Download ' + name, 'goal3tasks:batch-claims', 'alt small'), d2 = button('Download run_all.py', 'goal3tasks:batch-script', 'alt small');
+    d1.onclick = function(){ save(name, claimsFile(b), 'application/json'); };
+    d2.onclick = function(){ save('run_all.py', D.run_all, 'text/x-python'); };
+    dl.appendChild(d1); dl.appendChild(d2); li1.appendChild(dl); ol.appendChild(li1);
+    var li2 = H('li', null, 'In that folder, run:'), row = H('div', 'g3t-cmd'), pre = H('pre'), cmd = 'python run_all.py ' + name;
+    pre.appendChild(H('code', null, cmd)); row.appendChild(pre); li2.appendChild(row);
+    li2.appendChild(H('div', 'g3t-model', 'It downloads each case’s kit (checking its SHA-256), runs every shard with its own seed and writes ' +
+      'each result into results/. Add --jobs 4 to run four at a time, and any of run.py’s decoder options after -- (as in -- --decoder bposd). ' +
+      'Stopped? Run it again: it skips the shards already done. Each kit needs Python with stim, numpy and its decoder.'));
+    ol.appendChild(li2);
+    ol.appendChild(H('li', 'g3t-step3', 'Then submit every result at once: press Submit results above and choose all the files in results/ ' +
+      '(or run qccd task submit results/).'));
+    box.appendChild(ol);
+    var row2 = H('div', 'g3t-bar'), fg = button('Forget this batch', 'goal3tasks:batch-forget', 'alt small');
+    fg.title = 'Remove it from this browser; its claims stay yours on the server until they expire';
+    fg.onclick = function(){ keepBatches(batches().filter(function(x){ return x.at !== b.at; })); drawBatch(); };
+    row2.appendChild(fg); box.appendChild(row2);
+    return box;
+  }
+  // results the server accepted: their claims are done, in the claim list and in every batch
+  function dropSeeds(rs){
+    if (!rs.length) return;
+    var gone = {}; rs.forEach(function(r){ gone[r['case'] + '#' + r.seed] = 1; });
+    keep(claims().filter(function(c){ return !gone[c['case'] + '#' + c.seed]; }));
+    keepBatches(batches().map(function(b){ var x = {}; for (var k in b) x[k] = b[k];
+      x.claims = b.claims.filter(function(c){ return !gone[c['case'] + '#' + c.seed]; }); return x; })
+      .filter(function(b){ return b.claims.length; }));
+  }
+
+  // ---------------------------------------------------------------- many result files, sent together
+  var MANY = null, PKG = {pymatching: 'pymatching', bposd: 'ldpc', beam: 'beam'};
+  function readText(f){ return new Promise(function(ok){ var rd = new FileReader();
+    rd.onload = function(){ ok(String(rd.result)); }; rd.onerror = function(){ ok(null); }; rd.readAsText(f); }); }
+  function readMany(fs){
+    Promise.all(fs.map(readText)).then(function(texts){
+      var seen = {};
+      MANY = {items: fs.map(function(f, i){
+        var t = texts[i], r; try { r = t == null ? undefined : JSON.parse(t); } catch (e) { r = undefined; }
+        var why = t == null ? ['it could not be read'] : r === undefined ? ['it is not JSON'] : check(r, '').bad.slice();
+        if (!why.length && r.campaign !== CID) why.push('it is a result of the campaign ' + r.campaign + ', and this page submits to ' + CID);
+        if (!why.length) { var key = r['case'] + '#' + r.seed;
+          if (seen[key]) why.push('it repeats ' + seen[key] + ': the same case and seed'); else seen[key] = f.name; }
+        return {name: f.name, raw: r, r: why.length ? null : completed(r), why: why};
+      }), desc: '', url: '', out: null, err: ''};
+      drawMany(); var h = $('g3t-many'); if (h && h.scrollIntoView) h.scrollIntoView({block: 'nearest'});
+    });
+  }
+  // what run.py may leave out, filled in as `qccd task submit` fills it: the gate set (the claim's for that seed,
+  // else the case's gate set whose circuit the file sampled), a shipped decoder's version, {} for no settings
+  function completed(r){
+    r = JSON.parse(JSON.stringify(r)); var k = CASES[r['case']], d = r.decoder;
+    if (!r.gate_set) { var c = claimFor(r['case'], r.seed);
+      if (c) r.gate_set = c.gate_set || 'ms';
+      else Object.keys(D.gate_sets).forEach(function(g){ var x = gsOf(k, g); if (!r.gate_set && x && x.stim_sha256 === r.stim_sha256) r.gate_set = g; }); }
+    if (d && typeof d === 'object') {
+      if (!d.version && PKG[d.name]) { var v = (r.versions || {})[PKG[d.name]]; if (v) d.version = v; }
+      if (d.config == null) d.config = {};
+    }
+    return r;
+  }
+  function claimFor(id, seed){ var hit = null;
+    batches().concat([{claims: claims()}]).forEach(function(b){ b.claims.forEach(function(c){
+      if (!hit && c['case'] === id && String(c.seed) === String(seed)) hit = c; }); });
+    return hit; }
+  // a decoder of the person's own that does not say what it is or where it lives: asked once for all
+  function lacks(r){ var d = r.decoder || {}; return !!d.name && !C.shipped(d.name) && (!d.description || !d.url); }
+  function drawMany(){
+    var host = $('g3t-many'); if (!host) return; host.textContent = ''; host.hidden = !MANY; if (!MANY) return;
+    var M = MANY; host.className = 'g3t-box';
+    if (M.out) { manyOut(host, M); return; }
+    var ok = M.items.filter(function(x){ return x.r; }), ask = ok.filter(function(x){ return lacks(x.r); }), off = M.items.length - ok.length;
+    host.appendChild(H('h3', null, 'Submit ' + M.items.length + ' results at once?'));
+    host.appendChild(H('p', null, ok.length + ' ready to send' + (off ? '; ' + off + ' refused here, and not sent (why is in the last column)' : '') +
+      '. Nothing is sent before you press Send. The server checks each result on its own, as it checks one, and keeps every one, accepted or not.'));
+    if (ask.length) {
+      var names = {}; ask.forEach(function(x){ names[x.r.decoder.name] = 1; });
+      var fs = H('div', 'g3t-form');
+      fs.appendChild(H('p', 'g3t-model', ask.length + ' of them ran a decoder of your own (' + Object.keys(names).join(', ') +
+        ') and do not say what it is or where to find it: say it once, for all of them.'));
+      var de = input('goal3tasks:m-desc', M.desc, {area: 1, rows: 2}); de.oninput = function(){ M.desc = de.value; update(); };
+      fs.appendChild(field('What it is (required)', de, 'one or two sentences'));
+      var ur = input('goal3tasks:m-url', M.url, {type: 'url', placeholder: 'https://'}); ur.oninput = function(){ M.url = ur.value; update(); };
+      fs.appendChild(field('Link to its code or paper (required)', ur));
+      host.appendChild(fs);
+    }
+    var tw = H('div', 'tw g3t-scroll'), t = H('table', 'g3t-subs'), hd = H('tr');
+    ['file', 'case', 'gate set', 'decoder', 'seed', 'shots', 'errors', 'checked here'].forEach(function(x){ hd.appendChild(H('th', null, x)); });
+    t.appendChild(hd);
+    M.items.forEach(function(x){
+      var tr = H('tr'), r = x.r || (x.raw && typeof x.raw === 'object' && !Array.isArray(x.raw) ? x.raw : {});
+      tr.setAttribute('data-file', x.name);
+      tr.appendChild(H('td', null, x.name));
+      tr.appendChild(H('td', null, typeof r['case'] === 'string' ? r['case'] : '–'));
+      tr.appendChild(H('td', null, typeof r.gate_set === 'string' ? gsName(r.gate_set) : '–'));
+      tr.appendChild(H('td', null, r.decoder && typeof r.decoder === 'object' ? C.decLabel(r.decoder, false) : '–'));
+      tr.appendChild(H('td', 'n', isInt(r.seed) ? String(r.seed) : '–'));
+      tr.appendChild(H('td', 'n', isInt(r.shots) ? n(r.shots) : '–')); tr.appendChild(H('td', 'n', isInt(r.errors) ? n(r.errors) : '–'));
+      tr.appendChild(H('td', 'why', x.r ? 'ready' : 'not sent: ' + x.why.join('; ')));
+      t.appendChild(tr);
+    });
+    tw.appendChild(t); host.appendChild(tw);
+    var probs = H('ul', 'g3t-probs'); host.appendChild(probs);
+    var row = H('div', 'g3t-bar'), go = button('Send ' + ok.length + (ok.length === 1 ? ' result' : ' results'), 'goal3tasks:send-many');
+    go.id = 'g3t-send-many'; go.onclick = function(){ sendMany(go); };
+    var no = button('Cancel', 'goal3tasks:cancel', 'alt'); no.onclick = function(){ MANY = null; drawMany(); };
+    row.appendChild(go); row.appendChild(no); host.appendChild(row);
+    function update(){ var ps = [];
+      if (!ok.length) ps.push('none of these files can be sent');
+      if (ask.length && !M.desc.trim()) ps.push('say what your decoder is, in a sentence or two');
+      if (ask.length && !/^https?:\/\/\S+$/.test(M.url.trim())) ps.push('give a link to its code or paper (http or https)');
+      probs.textContent = ''; ps.forEach(function(x){ probs.appendChild(H('li', null, x)); });
+      probs.hidden = !ps.length; go.disabled = !!ps.length; go.title = ps.length ? 'Not yet: ' + ps.join('; ') : ''; }
+    update();
+  }
+  // the decoder files the results carry, each sent once (sources, by SHA-256); a text two results disagree on stays with each
+  function lean(rs){
+    var texts = {}, clash = {}, sources = {}, any = false;
+    rs.forEach(function(r){ var s = (r.decoder || {}).source;
+      if (s && s.kind === 'file' && typeof s.text === 'string' && HEX.test(s.sha256 || '')) {
+        if (texts[s.sha256] != null && texts[s.sha256] !== s.text) clash[s.sha256] = 1;
+        texts[s.sha256] = s.text; } });
+    Object.keys(texts).forEach(function(h){ if (!clash[h]) { sources[h] = texts[h]; any = true; } });
+    rs = rs.map(function(r){ var s = (r.decoder || {}).source;
+      if (!(s && s.kind === 'file' && sources[s.sha256] != null)) return r;
+      var c = JSON.parse(JSON.stringify(r)); delete c.decoder.source.text; return c; });
+    return any ? {results: rs, sources: sources} : {results: rs};
+  }
+  function sendMany(btn){
+    var M = MANY, items = M.items.filter(function(x){ return x.r; });
+    if (!items.length || BUSY) return; BUSY = true;
+    var rs = items.map(function(x){ var r = JSON.parse(JSON.stringify(x.r)), d = r.decoder;
+      if (lacks(r)) { if (!d.description) d.description = M.desc.trim(); if (!d.url) d.url = M.url.trim(); }
+      return r; });
+    var recs = [], starts = [];
+    for (var i = 0; i < rs.length; i += D.batch) starts.push(i);
+    btn.disabled = true; btn.textContent = 'Sending…';
+    // at most D.batch results a request (the server's MAX_BATCH), one request after another
+    starts.reduce(function(prev, at){ return prev.then(function(){
+      btn.textContent = 'Sending ' + Math.min(at + D.batch, rs.length) + ' of ' + rs.length + '…';
+      return write('/results/batch', lean(rs.slice(at, at + D.batch))).then(function(d){
+        (d.records || []).forEach(function(rec){ recs[at + rec.index] = rec; }); }); }); }, Promise.resolve())
+      .then(function(){ finish(''); }, function(e){ finish(e.message); });
+    function finish(err){
+      BUSY = false; M.err = err;
+      M.out = items.map(function(x, j){ return {name: x.name, r: x.r,
+        rec: recs[j] || {status: 'not_submitted', reason: err ? 'the sending stopped: ' + err : 'not sent', 'case': x.r['case']}}; });
+      dropSeeds(M.out.filter(function(o){ return o.rec.status === 'accepted'; }).map(function(o){ return o.r; }));
+      drawMany(); showClaims(); drawBatch(); refresh();
+    }
+  }
+  // what the server said of each: the ones not accepted first
+  function manyOut(host, M){
+    var k = {accepted: 0, rejected: 0, error: 0, not_submitted: 0};
+    M.out.forEach(function(o){ k[o.rec.status] = (k[o.rec.status] || 0) + 1; });
+    host.className = 'g3t-box ' + (k.accepted === M.out.length ? 'ok' : 'bad');
+    host.appendChild(H('h3', null, 'Sent ' + (M.out.length - k.not_submitted) + ' of ' + M.out.length + ' results: ' + k.accepted + ' accepted, ' +
+      k.rejected + ' rejected' + (k.error ? ', ' + k.error + ' not taken' : '') + (k.not_submitted ? ', ' + k.not_submitted + ' not sent' : '')));
+    host.appendChild(H('p', null, 'Each one the server took is listed under its case’s Submit, accepted or not, with why; the accepted ones count ' +
+      'towards their cases now.' + (M.err ? ' The sending stopped: ' + M.err + '.' : '')));
+    var tw = H('div', 'tw g3t-scroll'), t = H('table', 'g3t-subs'), hd = H('tr');
+    ['file', 'case', 'gate set', 'seed', 'verdict, and why'].forEach(function(x){ hd.appendChild(H('th', null, x)); });
+    t.appendChild(hd);
+    M.out.slice().sort(function(a, b){ return (a.rec.status === 'accepted') - (b.rec.status === 'accepted'); }).forEach(function(o){
+      var tr = H('tr'), rec = o.rec, td = H('td', 'why');
+      tr.setAttribute('data-file', o.name);
+      tr.appendChild(H('td', null, o.name)); tr.appendChild(H('td', null, o.r['case']));
+      tr.appendChild(H('td', null, gsName(o.r.gate_set || 'ms'))); tr.appendChild(H('td', 'n', String(o.r.seed)));
+      if (rec.status === 'accepted' || rec.status === 'rejected') {
+        var st = verdict(rec), why = st === 'rejected' ? (rec.reasons || []).join('; ') : (AGREE[rec.agreement] || '');
+        td.appendChild(chip(st, why)); if (why) td.appendChild(H('small', null, why));
+      } else { td.appendChild(H('span', null, rec.status === 'error' ? 'not taken' : 'not sent')); td.appendChild(H('small', null, rec.reason || '')); }
+      tr.appendChild(td); t.appendChild(tr);
+    });
+    tw.appendChild(t); host.appendChild(tw);
+    var row = H('div', 'g3t-bar'), cl = button('Close', 'goal3tasks:cancel', 'alt');
+    cl.onclick = function(){ MANY = null; drawMany(); }; row.appendChild(cl); host.appendChild(row);
   }
 
   // ---------------------------------------------------------------- a result file, checked before it is sent
@@ -614,7 +931,9 @@ SCRIPT = r"""
     btn.disabled = true; btn.textContent = 'Sending…';
     write('/results', {result: r}).then(function(rec){
       // the stored submission: {id, status, reasons, agreement, by, seed, ..., result}
-      delete FORM[id]; STORED[id] = rec; drawSub(id); forget(r.seed); showClaims(); refresh(r['case'], true);
+      delete FORM[id]; STORED[id] = rec; drawSub(id); forget(r.seed);
+      if (rec.status === 'accepted') dropSeeds([r]);
+      showClaims(); drawBatch(); refresh(r['case'], true);
     }, function(e){ F.err = e.message; drawSub(id); });
   }
   function storedInto(host, rec){
@@ -655,7 +974,7 @@ SCRIPT = r"""
     var tr = H('tr'), st = verdict(x), k = CASES[x['case']] || {}, r = C.num(k.rounds) || 1, res = x.result || {};
     var sh = C.num(x.shots), e = C.num(x.errors), pr = null, lo = null, hi = null;
     if (sh > 0 && e != null && e >= 0 && e <= sh) { var w = C.wilson(e, sh); pr = C.perRound(e / sh, r); lo = C.perRound(w[0], r); hi = C.perRound(w[1], r); }
-    tr.appendChild(H('td', null, x.by || '–'));
+    var by = H('td'); by.appendChild(C.whoEl(x.by ? [x.by] : [], '–')); tr.appendChild(by);
     tr.appendChild(H('td', null, when(x.created_at)));
     tr.appendChild(H('td', null, gsName(x.gate_set || res.gate_set || 'ms')));
     tr.appendChild(decoderCell(x.decoder || res.decoder));
@@ -715,7 +1034,7 @@ SCRIPT = r"""
       r.appendChild(c1);
       r.appendChild(rateTd(s.pr, s.lo, s.hi, 'no result yet'));
       var c3 = H('td'); c3.appendChild(chip(s.state)); r.appendChild(c3);
-      r.appendChild(H('td', null, s.who.length ? s.who.join(', ') : 'nobody yet'));
+      var c4 = H('td'); c4.appendChild(C.whoEl(s.who)); r.appendChild(c4);
       var c5 = H('td', 'acts'), href = variantZip(k.id, v);
       if (href) { var a = H('a', 'g3-dl', 'Download and reproduce'); a.href = href; a.setAttribute('download', '');
         a.title = 'This variant’s kit: the ' + gsName(v.gate_set) + ' circuit, run.py, ' + (C.shipped(d.name) ? 'the decoder settings' : 'the decoder’s source') +
@@ -773,7 +1092,7 @@ SCRIPT = r"""
           pb = H('div', 'g3t-prog'), pi = H('i'); pi.style.width = (100 * f).toFixed(1) + '%'; pb.appendChild(pi);
       pb.setAttribute('role', 'img'); pb.setAttribute('aria-label', Math.round(100 * f) + '% of the target'); td.appendChild(pb);
       tr.appendChild(td);
-      td = H('td'); td.appendChild(H('div', null, s.who.length ? s.who.join(', ') : 'nobody yet'));
+      td = H('td'); td.appendChild(C.whoEl(s.who, null, 'div'));
       td.appendChild(H('small', null, s.who.length + (s.who.length === 1 ? ' person' : ' people') + '; a case needs ' + s.target.min_contributors)); tr.appendChild(td);
       tr.appendChild(rateTd(s.pr, s.lo, s.hi, 'no result yet'));
       td = H('td', 'acts');
@@ -821,12 +1140,14 @@ SCRIPT = r"""
     if (m.speed_m_s) bits.push(m.speed_m_s + ' m/s on every rail'); if (CAMP.created) bits.push('published ' + CAMP.created);
     if (CAMP.closed) bits.push('closed: ' + (CAMP.closed_reason || 'the operator closed it'));
     $('g3t-model').textContent = bits.join(' · ');
+    // the people drawn in a colour of their own, when they contribute here
+    var lg = C.legendEl(Object.keys(who)); lg.id = 'g3t-people'; $('g3t-people').replaceWith(lg);
   }
   function note(text, bad){ var p = $('g3t-note'); p.hidden = !text; p.textContent = text || ''; p.className = 'g3t-note' + (bad ? ' bad' : ''); }
   function render(){
     CASES = {}; (CAMP.cases || []).forEach(function(k){ CASES[k.id] = k; });
     var cs = codes(); if (cs.indexOf(CUR) < 0) CUR = cs[0];
-    $('g3t-main').hidden = false; summary(); tabs(); bar(); table(); showClaims();
+    $('g3t-main').hidden = false; summary(); tabs(); bar(); table(); showClaims(); drawBatch();
   }
   // after a claim or a result: the campaign again, and the case's row open
   function refresh(id, open){
@@ -879,8 +1200,32 @@ HINTS = {
                                                             "the form fills from it and asks what you ran (gate set, decoder). A "
                                                             "file for another case is refused with why, and nothing is sent "
                                                             "before you press Send result."},
-    "goal3tasks:file": {"t": "Submit result", "d": "Choose the result.json that run.py wrote; the page opens its case's submit "
-                                                   "form, filled from the file, and sends nothing before you press Send result."},
+    "goal3tasks:file": {"t": "Submit results", "d": "Choose one result.json, or many at once (every file in a batch's results/ "
+                                                    "folder). One file opens its case's submit form, filled from the file; "
+                                                    "several are checked here and listed, each ready or refused with why. "
+                                                    "Nothing is sent before you press Send."},
+    "goal3tasks:claimall": {"t": "Claim every case", "d": "Ask to claim one shard of every case in the gate set chosen beside "
+                                                          "it (a case you already hold a claim on in that gate set is passed "
+                                                          "over); nothing is claimed before you confirm."},
+    "goal3tasks:claimall-go": {"t": "Claim the shards", "d": "Claim them in one request: each case a seed of its own and the "
+                                                             "claim's shots, each yours for 24 hours. The page then keeps the "
+                                                             "batch, with its claims file and run_all.py to download."},
+    "goal3tasks:batch-claims": {"t": "Download the claims file", "d": "This batch's claims as one JSON file: every case's seed, "
+                                                                      "shots and kit (its address and SHA-256), which "
+                                                                      "run_all.py reads."},
+    "goal3tasks:batch-script": {"t": "Download run_all.py", "d": "A Python script (standard library only) that reads the claims "
+                                                                 "file, downloads and checks every kit, runs every shard with "
+                                                                 "its seed and writes each result into results/. Run again, it "
+                                                                 "skips the shards already done."},
+    "goal3tasks:batch-forget": {"t": "Forget this batch", "d": "Remove the batch from this browser; its claims stay yours on the "
+                                                               "server until they expire."},
+    "goal3tasks:send-many": {"t": "Send results", "d": "Upload every result checked here together (500 to a request); the "
+                                                       "server checks and keeps each on its own, and the page lists each "
+                                                       "one's verdict and why."},
+    "goal3tasks:m-desc": {"t": "What it is (many results)", "d": "One or two sentences on what your own decoder does, written "
+                                                                 "into every result that ran it and does not say (required)."},
+    "goal3tasks:m-url": {"t": "Link (many results)", "d": "A link to your own decoder's code or paper, written into every "
+                                                          "result that ran it and does not say (required)."},
     "goal3tasks:send": {"t": "Send result", "d": "Upload the checked result to the official server under your name; the answer "
                                                  "is the stored submission, accepted or rejected with the reason."},
     "goal3tasks:cancel": {"t": "Cancel", "d": "Put the chosen result away without sending it ."},
@@ -917,6 +1262,15 @@ HINTS = {
 }
 
 
+#: the most results one request carries (qccd/official/campaigns.py MAX_BATCH)
+BATCH = 500
+
+
+def run_all_script() -> str:
+    """run_all.py, as the page hands it out with a batch's claims file."""
+    return (Path(__file__).with_name("goal3_run_all.py")).read_text(encoding="utf-8")
+
+
 def _codes() -> list[dict]:
     """Each Goal 3 code's short name, in Goal 3's order (the tabs' labels)."""
     from . import goal3
@@ -933,7 +1287,8 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
     from . import goal3
     from ..ir import gate_sets
     data = {"api": "/official/v1", "goal": "../", "campaign": campaign,
-            "codes": _codes() if codes is None else codes, "gate_sets": gate_sets.labels()}
+            "codes": _codes() if codes is None else codes, "gate_sets": gate_sets.labels(),
+            "batch": BATCH, "run_all": run_all_script()}
     body = (
         "<h1>Goal 3: tasks</h1>"
         '<p class="sub">Every number on Goal 3 is sampled by people like you: each case is a fixed noisy circuit, '
@@ -944,11 +1299,15 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
         '<p class="g3t-note" id="g3t-note" role="status">Asking the official server for the campaign&hellip;</p>'
         '<div id="g3t-main" hidden>'
         '<p class="g3t-sum" id="g3t-sum"></p><p class="g3t-model" id="g3t-model"></p>'
+        '<p class="g3-plegend" id="g3t-people" hidden></p>'
         '<div class="g3t-bar" id="g3t-bar"></div>'
         # where a result goes, always in sight under the buttons that make one
         '<p class="g3t-remind" id="g3t-remind">Ran a task? Submit its <code>result.json</code> here: press '
-        "<b>Submit result</b> above, or <b>Submit</b> on the case&rsquo;s row.</p>"
+        "<b>Submit results</b> above (one file, or every file of a batch at once), or <b>Submit</b> on the "
+        "case&rsquo;s row.</p>"
+        '<div id="g3t-batch" aria-live="polite"></div>'
         '<div id="g3t-claims" aria-live="polite"></div>'
+        '<div class="g3t-box" id="g3t-many" hidden aria-live="polite"></div>'
         '<div class="g3t-box" id="g3t-sub" hidden aria-live="polite"></div>'
         '<div class="g3-tabs" id="g3t-tabs" role="tablist" aria-label="Code"></div>'
         '<div id="g3t-table"></div>'
@@ -962,10 +1321,16 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
         "the case&rsquo;s decoder (the kit&rsquo;s <code>requirements.txt</code>); no QCCD code. Any decoder will do: "
         "<code>--decoder pymatching</code>, <code>bposd</code> or <code>beam</code>, or your own with "
         "<code>--decoder-module</code>. The circuit and the noise model are the task&rsquo;s and never change.</li>"
-        "<li>Press <b>Submit result</b> and choose the <code>result.json</code> it wrote. The page shows its "
+        "<li>Press <b>Submit results</b> and choose the <code>result.json</code> it wrote. The page shows its "
         "campaign, case, seed, shots and errors before it sends anything, and the stored submission after. <b>Submit</b> on a case&rsquo;s row does the "
         "same for that case, with its submissions under it.</li></ol>"
-        "<p>You can hold several claims at once, on different computers, and run them in parallel.</p></details>"
+        "<p>You can hold several claims at once, on different computers, and run them in parallel.</p>"
+        "<p><b>Many at once.</b> Choose a gate set and press <b>Claim every case</b>: one shard of every case that has "
+        "a circuit in it, each yours for 24 hours. The page then gives you two files, the claims and "
+        "<code>run_all.py</code>; in a folder holding both, <code>python run_all.py claims-&hellip;.json</code> downloads "
+        "every kit, checks it, runs every shard and writes each result into <code>results/</code> (stopped, it picks "
+        "up where it was; <code>--jobs 4</code> runs four at a time). Then press <b>Submit results</b> and choose all "
+        "of them: the page checks each, sends them together and lists what the server said of each.</p></details>"
         '<details class="g3t-how"><summary>By agent or command line</summary>'
         "<p>Sign in once on your computer, then the <code>qccd</code> command, or your AI agent through it, takes, "
         "runs and submits tasks under your name:</p>"
@@ -974,7 +1339,12 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
         "<dt>qccd task next --repeat <i>K</i></dt><dd>claim the case that most needs a shard, download its kit, run it "
         "and submit the result, <i>K</i> times over; <i>K</i> is yours to choose (leave out <code>--repeat</code> for one)</dd>"
         "<dt>qccd task run <i>code</i>/<i>point</i></dt><dd>one shard of the case you name, as the table writes it</dd>"
-        "<dt>qccd task submit <i>result.json</i></dt><dd>a result you ran by hand</dd></dl>"
+        "<dt>qccd task run --all [--gate-set rzz]</dt><dd>one shard of every case in the gate set: claimed at once, "
+        "each kit run on this computer, every result submitted together</dd>"
+        "<dt>qccd task claim --all [--gate-set rzz]</dt><dd>the claims alone, to run by hand (their seeds are kept "
+        "under <code>~/.qccd/tasks/claims</code>; <code>run_all.py</code> from this page runs them too)</dd>"
+        "<dt>qccd task submit <i>result.json</i> &hellip;</dt><dd>results you ran by hand: one file, several, or a "
+        "folder of them, sent at once</dd></dl>"
         "<p><code>qccd task next</code> submits by itself; a <code>result.json</code> you ran by hand: "
         "<code>qccd task submit result.json</code>, or <b>Submit</b> on this page.</p></details>"
         '<details class="g3t-how"><summary>When a case is finished, and what is checked</summary>'

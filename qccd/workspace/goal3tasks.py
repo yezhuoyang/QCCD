@@ -14,6 +14,13 @@ failing that from the manifest's `kit.url` on the Goal 3 page, and is used only 
 is the manifest's.  Kits and results are kept under `~/.qccd/tasks` (`QCCD_TASKS_DIR` moves it),
 so a result that could not be uploaded can be sent later with `qccd task submit <file>`.
 
+Many at once (2026-12-05: "there are 231 cases for each gate set; it would be easier to submit all
+results at once"): `claim_all` claims one shard of every case in a gate set in one request (the
+claims are kept under `~/.qccd/tasks/claims`, for a run by hand), `do_all` samples each and submits
+them together, and `submit_files` sends any number of result files, or every result in a folder, in
+batches the server checks one by one (`qccd task claim --all`, `qccd task run --all`,
+`qccd task submit <files or folders>`).
+
 Each case has a circuit (and a kit) per gate set: a claim names one (`ms`, the default, or
 `rzz`).  The decoder is the person's choice, declared in the result: one run.py ships
 (`--decoder pymatching|bposd|beam`, settings with `--decoder-config JSON`), or their own
@@ -52,13 +59,17 @@ from .account import OfficialHTTPError, credential, official_call, server_url
 
 __all__ = ["TaskError", "tasks_dir", "campaigns", "resolve_campaign", "campaign_status", "claim", "fetch_kit",
            "run_shard", "submit", "submit_file", "do_one", "record_line", "status_lines", "TasksMixin",
-           "decoder_flags", "complete_result", "SHIPPED", "wait_for_signin", "SIGNIN_WAIT_S"]
+           "decoder_flags", "complete_result", "SHIPPED", "wait_for_signin", "SIGNIN_WAIT_S", "claim_all",
+           "submit_many", "submit_files", "result_files", "do_all", "BATCH", "RESULT_SCHEMA"]
 
 #: the decoders run.py ships (qccd/official/campaigns.py SHIPPED_DECODERS), and the package whose
 #: version a result names when run.py did not
 SHIPPED = {"pymatching": "pymatching", "bposd": "ldpc", "beam": "beam"}
 
 MAX_KIT = 512 * 1024 * 1024
+#: the most cases or results the server takes in one batch (qccd/official/campaigns.py MAX_BATCH)
+BATCH = 500
+RESULT_SCHEMA = "qccd.goal3_result.v1"
 MAX_UNPACKED = 2 * 1024 * 1024 * 1024
 
 #: how long the workspace's task job waits for the person to sign in before it gives up
@@ -232,6 +243,32 @@ def claim(cid: str | None = None, case: str | None = None, server: str | None = 
             raise TaskError("signed_out", "qccd.academy no longer accepts this computer's key (signed out, or "
                             "revoked on the site): sign in again (`qccd login`)") from None
         raise
+
+
+def claim_all(cid: str | None = None, server: str | None = None, gate_set: str | None = None,
+              cases: list | None = None) -> dict:
+    """One shard of every case in a gate set (or of the cases named), in one request.  The answer --
+    every claim (seed, shots, kit, command) and every case passed over with why -- is also written to
+    tasks_dir()/claims, so a person running the kits by hand keeps their seeds (`file`)."""
+    srv = _server(server)
+    tok = _token(srv)
+    cid = resolve_campaign(cid, srv)
+    body: dict = {}
+    if gate_set:
+        body["gate_set"] = gate_set
+    if cases:
+        body["cases"] = list(cases)
+    try:
+        out = _call("POST", f"/v1/campaigns/{_q(cid)}/claims", body, server=srv, token=tok)
+    except TaskError as e:
+        if e.code == "unauthorized":
+            raise TaskError("signed_out", "qccd.academy no longer accepts this computer's key (signed out, or "
+                            "revoked on the site): sign in again (`qccd login`)") from None
+        raise
+    f = tasks_dir() / "claims" / f"{cid.replace('@', '_')}__{out['gate_set']}__{time.strftime('%Y%m%d-%H%M%S')}.json"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
+    return {**out, "file": str(f)}
 
 
 def decoder_flags(decoder: str | None = None, config: str | None = None, module: str | None = None,
@@ -426,6 +463,141 @@ def submit_file(path: Path, server: str | None = None, *, description: str | Non
         complete_result(doc, description=description, url=url)
         Path(path).write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
     return submit(doc, server)
+
+
+def _lean(results: list) -> tuple[list, dict]:
+    """The results with each decoder file's text moved into one map by SHA-256, so a file every result
+    names travels once.  A text whose SHA-256 is not the one declared stays where it is (the server
+    then refuses that result, as it would alone)."""
+    sources: dict = {}
+    out = []
+    for r in results:
+        dec = r.get("decoder") if isinstance(r, dict) else None
+        src = dec.get("source") if isinstance(dec, dict) else None
+        if (isinstance(src, dict) and src.get("kind") == "file" and isinstance(src.get("text"), str)
+                and src.get("sha256") == hashlib.sha256(src["text"].encode("utf-8")).hexdigest()):
+            sources[src["sha256"]] = src["text"]
+            r = {**r, "decoder": {**dec, "source": {k: v for k, v in src.items() if k != "text"}}}
+        out.append(r)
+    return out, sources
+
+
+def submit_many(results: list, server: str | None = None, log: Callable[[str], None] = lambda m: None) -> dict:
+    """Many results at once: per campaign, in batches of at most BATCH, each result checked and kept on
+    its own by the server.  `records` follows the order of `results` (`index`); a result that names no
+    campaign is listed as an error here, without a request."""
+    srv = _server(server)
+    tok = _token(srv)
+    records: list = [None] * len(results)
+    groups: dict = {}
+    for i, r in enumerate(results):
+        if isinstance(r, dict) and isinstance(r.get("campaign"), str):
+            groups.setdefault(r["campaign"], []).append(i)
+        else:
+            records[i] = {"index": i, "status": "error", "code": "bad_result",
+                          "reason": "a result is a JSON object naming its campaign (qccd.goal3_result.v1)",
+                          "case": r.get("case") if isinstance(r, dict) else None}
+    for cid, idx in groups.items():
+        for k in range(0, len(idx), BATCH):
+            part = idx[k:k + BATCH]
+            lean, sources = _lean([results[i] for i in part])
+            log(f"submitting {len(part)} result(s) to {cid}")
+            out = _call("POST", f"/v1/campaigns/{_q(cid)}/results/batch",
+                        {"results": lean, **({"sources": sources} if sources else {})}, server=srv, token=tok)
+            for rec in out["records"]:
+                records[part[rec["index"]]] = {**rec, "index": part[rec["index"]]}
+    n = {k: sum(1 for r in records if r and r["status"] == k) for k in ("accepted", "rejected", "error", "not_submitted")}
+    return {"results": len(results), **n, "records": records}
+
+
+def result_files(paths: list) -> list[Path]:
+    """The files named, and in each folder named every JSON file (at any depth) that is a Goal 3
+    result -- not the claims, logs or kits beside them -- in name order."""
+    out: list = []
+    for p in map(Path, paths):
+        if p.is_dir():
+            for f in sorted(p.rglob("*.json")):
+                try:
+                    if json.loads(f.read_text(encoding="utf-8")).get("schema") == RESULT_SCHEMA:
+                        out.append(f)
+                except (OSError, ValueError, AttributeError):
+                    continue
+        else:
+            out.append(p)
+    return list(dict.fromkeys(out))
+
+
+def submit_files(paths: list, server: str | None = None, *, description: str | None = None,
+                 url: str | None = None, log: Callable[[str], None] = lambda m: None) -> dict:
+    """Results run by hand, any number at once (files, or folders holding them).  A decoder of your own's
+    description and URL are written into each file first, as submit_file does; each record names its
+    `file`."""
+    files = result_files(paths)
+    if not files:
+        raise TaskError("bad_result", "no result files there (a result is the JSON run.py wrote, "
+                        f"schema {RESULT_SCHEMA})")
+    docs, bad = [], {}
+    for i, f in enumerate(files):
+        try:
+            doc = json.loads(Path(f).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            bad[i] = f"{f} is not a readable JSON file ({e})"
+            doc = None
+        if isinstance(doc, dict) and (description or url) and isinstance(doc.get("decoder"), dict):
+            complete_result(doc, description=description, url=url)
+            Path(f).write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+        docs.append(doc)
+    out = submit_many(docs, server, log)
+    for i, rec in enumerate(out["records"]):
+        rec["file"] = str(files[i])
+        if i in bad:
+            rec["reason"] = bad[i]
+    return out
+
+
+def do_all(cid: str | None = None, server: str | None = None, *, gate_set: str | None = None,
+           cases: list | None = None, decoder_args: list | None = None, description: str | None = None,
+           url: str | None = None, log: Callable[[str], None] = print,
+           cancel: threading.Event | None = None) -> dict:
+    """One shard of every case in a gate set (or of the cases named): claim them in one request, fetch
+    and sample each, then submit every result in one batch.  A kit that fails is reported and the
+    rest go on.  Every result file stays under tasks_dir()/results/<campaign>, so `qccd task submit`
+    of that folder sends what a stopped run left."""
+    srv = _server(server)
+    batch = claim_all(cid, srv, gate_set, cases)
+    cs = batch["claims"]
+    log(f"claimed {len(cs)} shard(s) in {batch['gate_set']} of {batch['campaign']}"
+        + (f"; {len(batch['skipped'])} case(s) passed over" if batch["skipped"] else "") + f" (seeds in {batch['file']})")
+    results, files, failed = [], [], []
+    for i, c in enumerate(cs):
+        if cancel is not None and cancel.is_set():
+            break
+        step = (lambda m, i=i: log(f"[{i + 1}/{len(cs)}] {m}"))
+        code, point = c["case"].split("/", 1)
+        out = tasks_dir() / "results" / c["campaign"] / f"{code}__{point}__{c['seed']}.json"
+        try:
+            res = run_shard(fetch_kit(c, srv, step), c, out, cancel=cancel, log=step, decoder_args=decoder_args)
+        except TaskError as e:
+            if e.code == "cancelled":
+                raise
+            failed.append({"case": c["case"], "seed": c["seed"], "reason": str(e)})
+            step(f"failed: {str(e).splitlines()[0]}")
+            continue
+        complete_result(res, c.get("gate_set"), description, url)
+        out.write_text(json.dumps(res, indent=1) + "\n", encoding="utf-8")
+        results.append(res)
+        files.append(str(out))
+    if not results:
+        return {"claims": batch, "files": [], "failed": failed, "submitted": None}
+    try:
+        sub = submit_many(results, srv, log)
+    except TaskError as e:
+        folder = tasks_dir() / "results" / batch["campaign"]
+        raise TaskError(e.code, f"{e} -- the {len(results)} result(s) are kept: `qccd task submit {folder}` sends "
+                        "them later") from None
+    for rec, f in zip(sub["records"], files):
+        rec["file"] = f
+    return {"claims": batch, "files": files, "failed": failed, "submitted": sub}
 
 
 def record_line(rec: dict) -> str:

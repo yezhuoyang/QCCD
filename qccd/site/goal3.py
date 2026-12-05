@@ -331,6 +331,10 @@ CSS = """
 .g3 td small.g3-warn{display:block;color:#8a5300;font-size:11.5px;margin-top:4px;white-space:normal;max-width:180px}
 .g3-key>span[hidden]{display:none}
 .g3-key>span>span{margin-right:14px}
+.g3-pdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 0 1px 4px;vertical-align:middle}
+.g3-plegend{display:flex;flex-wrap:wrap;gap:4px 16px;margin:2px 0 8px;font:13px/1.5 var(--sans);color:var(--ink2)}
+.g3-plegend[hidden]{display:none}
+.g3-plegend .g3-pdot{margin:0 6px 1px 0}
 """
 
 SCRIPT = r"""
@@ -406,7 +410,7 @@ SCRIPT = r"""
     return s; }
   // one cell: the status, and under it the people whose results it pools
   function statusCell(p){ var td = H('td', 'st');
-    if (p && p.cs) { td.appendChild(statusChip(p)); td.appendChild(H('small', null, p.cs.who.length ? p.cs.who.join(', ') : 'nobody yet')); }
+    if (p && p.cs) { td.appendChild(statusChip(p)); td.appendChild(C.whoEl(p.cs.who, null, 'small')); }
     else if (p && p.by) td.appendChild(H('small', null, 'submitted by ' + p.by));
     return td; }
 
@@ -460,9 +464,13 @@ SCRIPT = r"""
       var best = mine.reduce(function(a, b){ return b[key] < a[key] ? b : a; });
       var n = mine.length, span = Math.min(colW * 0.62, 18 * n);
       mine.forEach(function(p, j){
-        var x = xc(i) + (n > 1 ? -span / 2 + span * j / (n - 1) : 0), yy = y(p[key]), on = p === best, col = on ? ACC : GREY;
+        // a point whose results are all a marked person's (PEOPLE) takes their colour; one pooled with others', a ring of it
+        var pm = p.cs ? C.markOf(p.cs.who) : null;
+        var x = xc(i) + (n > 1 ? -span / 2 + span * j / (n - 1) : 0), yy = y(p[key]), on = p === best,
+            col = pm && pm.all ? pm.colour : on ? ACC : GREY;
         var to = href(p), g = E('g', {'class': 'pt' + (to ? ' go' : ''), tabindex: to ? 0 : -1});
-        if (to) { g.setAttribute('role', 'link'); g.setAttribute('aria-label', p.n + ', ' + p.f + (p.cs ? ', ' + WORD[p.cs.state] + ': submit or see its submissions on the Tasks page' : ': open its page')); }
+        if (to) { g.setAttribute('role', 'link'); g.setAttribute('aria-label', p.n + ', ' + p.f + (pm ? (pm.all ? ', results by ' : ', with results by ') + pm.who : '') +
+          (p.cs ? ', ' + WORD[p.cs.state] + ': submit or see its submissions on the Tasks page' : ': open its page')); }
         if (key === 'l' && p.hi > 0) g.appendChild(E('line', {x1: x, x2: x, y1: y(p.lo > 0 ? p.lo : p.l), y2: y(p.hi),
           stroke: col, 'stroke-width': on ? 2 : 1.5, 'stroke-linecap': 'round', opacity: on ? 1 : .7}));
         var r = on ? 6 : 4.5, open_ = p.cs && p.cs.state !== 'finished';
@@ -471,7 +479,8 @@ SCRIPT = r"""
         g.appendChild(p.ref ? E('circle', {cx: x, cy: yy, r: r, fill: open_ ? '#fff' : col, stroke: open_ ? col : '#fff', 'stroke-width': open_ ? 2.25 : 2})
           : E('path', {d: 'M' + x + ' ' + (yy - r - 1.5) + 'l' + (r + 1.5) + ' ' + (r + 1.5) + 'l' + (-r - 1.5) + ' ' + (r + 1.5) + 'l' + (-r - 1.5) + ' ' + (-r - 1.5) + 'z',
                        fill: col, stroke: '#fff', 'stroke-width': 2}));
-        if (p.cs && p.cs.state === 'disputed') g.appendChild(E('circle', {cx: x, cy: yy, r: r + 4, fill: 'none', stroke: RED,
+        if (pm && !pm.all) g.appendChild(E('circle', {cx: x, cy: yy, r: r + 3, fill: 'none', stroke: pm.colour, 'stroke-width': 1.75, 'class': 'pm'}));
+        if (p.cs && p.cs.state === 'disputed') g.appendChild(E('circle', {cx: x, cy: yy, r: r + (pm && !pm.all ? 6 : 4), fill: 'none', stroke: RED,
           'stroke-width': 1.5, 'stroke-dasharray': '2.5 2', 'class': 'dsp'}));
         g.appendChild(E('circle', {cx: x, cy: yy, r: 11, 'class': 'hit'}));
         g.addEventListener('mouseenter', function(ev){ show(ev, p, c); });
@@ -510,7 +519,9 @@ SCRIPT = r"""
       var T = p.cs.target;
       tip.appendChild(H('div', 'm', 'Progress: ' + p.cs.errors + (T.errors ? ' of ' + T.errors : '') + ' errors, ' + Number(p.cs.shots).toLocaleString() +
         (T.max_shots ? ' of ' + Number(T.max_shots).toLocaleString() : '') + ' shots'));
-      tip.appendChild(H('div', 'm', 'Contributors: ' + (p.cs.who.length ? p.cs.who.join(', ') : 'nobody yet') + ' (' + p.cs.who.length + ' of ' + T.min_contributors + ' needed)'));
+      var cl = H('div', 'm', 'Contributors: '); cl.appendChild(C.whoEl(p.cs.who));
+      cl.appendChild(document.createTextNode(' (' + p.cs.who.length + ' of ' + T.min_contributors + ' needed)')); tip.appendChild(cl);
+      var pm = C.markOf(p.cs.who); if (pm) tip.appendChild(H('div', 'm', pm.who + ': ' + C.person(pm.who).note));
       if (p.cs.state === 'disputed') tip.appendChild(H('div', 'm', 'Disputed: a result disagrees with the rest; the operator looks, nothing is deleted.'));
     }
     if (p.e != null && c.decoder) tip.appendChild(H('div', 'm', 'Decoded by ' + c.decoder));
@@ -819,6 +830,12 @@ SCRIPT = r"""
     host.appendChild(H('p', 'g3r-why', X.family + ', ' + X.point + ', gate set ' + gsLabel(X.gs) + '. ' + D.tried_about));
   }
 
+  // the key's mark for a marked person: their colour filled, or a ring of it round a point of anyone's
+  function swatch(col, filled){ var s = E('svg', {width: 16, height: 16});
+    if (filled) s.appendChild(E('circle', {cx: 8, cy: 8, r: 4.5, fill: col}));
+    else { s.appendChild(E('circle', {cx: 8, cy: 8, r: 3.5, fill: GREY}));
+      s.appendChild(E('circle', {cx: 8, cy: 8, r: 6.5, fill: 'none', stroke: col, 'stroke-width': 1.75})); }
+    return s; }
   // what the charts show: the campaign's pooled rates, or the archive; and the key's campaign marks
   function campLine(c){
     var el = document.getElementById('g3-camp'), txt = document.getElementById('g3-camp-text');
@@ -832,6 +849,13 @@ SCRIPT = r"""
     var mine = campPts(c), k = {finished: 0, unfinished: 0, disputed: 0}, who = {};
     mine.forEach(function(x){ var s = x.cs; k[s.state]++; s.who.forEach(function(w){ who[w] = 1; }); });
     var np = Object.keys(who).length;
+    // the people drawn in a colour of their own, when they contribute to this code's points
+    var kp = document.getElementById('g3-key-people'), marked = Object.keys(who).filter(C.person);
+    kp.textContent = ''; kp.hidden = ARCH || !marked.length;
+    marked.forEach(function(nm){ var col = C.person(nm).colour, a = H('span'), b = H('span');
+      a.appendChild(swatch(col, true)); a.appendChild(document.createTextNode(nm + '’s results only (' + C.person(nm).note + ')'));
+      b.appendChild(swatch(col, false)); b.appendChild(document.createTextNode(nm + '’s pooled with others’'));
+      kp.appendChild(a); kp.appendChild(document.createTextNode(' ')); kp.appendChild(b); });
     txt.textContent = ARCH
       ? 'Showing the archive: the reference sweep, every point sampled once on one computer in 2026-11, before the campaign ' + CAMP.id + '.'
       : 'Every rate is pooled from everyone’s results in the campaign ' + (CAMP.title || CAMP.id) + ', ' +
@@ -1016,6 +1040,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
         '<span><svg width="16" height="16"><circle cx="8" cy="8" r="3.5" fill="#fff" stroke="#8f8e88" stroke-width="2"/>'
         '<circle cx="8" cy="8" r="7" fill="none" stroke="#b42318" stroke-width="1.5" stroke-dasharray="2.5 2"/></svg>'
         "disputed</span></span>"
+        '<span id="g3-key-people" hidden></span>'
         "<span>Bars: 95% interval</span><span>Click any point to open its page</span></div>"
         '<details id="g3-best" open><summary>Each family&rsquo;s best, with its files: download and reproduce</summary>'
         '<p class="g3-dlnote">Each <b>Download and reproduce</b> button downloads one zip: the circuit (QASM), the '

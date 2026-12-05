@@ -378,7 +378,8 @@ def test_the_tasks_page_lists_claims_and_submits(world, tmp_path):
     assert head["tabs"] == [["Surface d=3  1/3", "true"], ["Surface d=5  0/1", "false"]], head
     assert "Take the next task" in head["bar"] and "Submit result" in head["bar"] and "Ada Lovelace" in head["bar"]
     # where to submit: under the top buttons, and in the command-line fold-out
-    assert head["remind"] == "Ran a task? Submit its result.json here: press Submit result above, or Submit on the case’s row."
+    assert head["remind"] == ("Ran a task? Submit its result.json here: press Submit results above (one file, or every file of a "
+                              "batch at once), or Submit on the case’s row.")
     assert ("qccd task next submits by itself; a result.json you ran by hand: qccd task submit result.json, "
             "or Submit on this page.") in head["how"]
     # the page's word is Submit; "record" names nothing on it
@@ -413,8 +414,8 @@ def test_the_tasks_page_lists_claims_and_submits(world, tmp_path):
     assert f"python run.py --seed {BASE} --shots 100000 --result result.json" in claim["text"], claim
     assert "Claimed: surface5/grid6x6" in claim["text"] and "24 hours" in claim["text"]
     assert claim["kit"] == "../kits/surface5/grid6x6.zip"       # relative to Goal 3's page, from tasks/
-    assert claim["step3"].startswith("Ran a task? Submit its result.json here: press Submit result above, or Submit "
-                                     "on the case’s row.") and claim["button"], claim
+    assert claim["step3"].startswith("Ran a task? Submit its result.json here: press Submit results above (one file, "
+                                     "or every file of a batch at once), or Submit on the case’s row.") and claim["button"], claim
     bad = _val(out, 21)
     assert "not a Goal 3 result" in bad["text"] and not bad["send"], bad
     pre = _val(out, 26)
@@ -568,6 +569,192 @@ def test_an_open_goal3_page_draws_a_result_submitted_elsewhere(world, tmp_path):
     # and the page reads again by itself every minute
     page = world.pages["/board/goal3/"]
     assert "REFRESH_MS = 60000" in page and "setInterval(reread, REFRESH_MS)" in page
+
+
+# ------------------------------------------------------------------ many at once
+# 2026-12-05: "there are 231 cases for each gate set; it would be easier to submit all results at once"
+
+#: the package whose version a shipped decoder's result names (run.py's versions)
+PKG = {"pymatching": "pymatching", "bposd": "ldpc", "beam": "beam"}
+#: every file given to a multi-file picker at once: [[name, text], ...]
+GIVE_MANY = ("(function(id, files){ var inp = document.getElementById(id), dt = new DataTransfer();"
+             " files.forEach(function(f){ dt.items.add(new File([f[1]], f[0], {type: 'application/json'})); });"
+             " inp.files = dt.files; inp.dispatchEvent(new Event('change')); return 'given'; })")
+
+
+@needs_chrome
+def test_claim_every_case_then_submit_the_batch_at_once(world, tmp_path):
+    """Claim every case asks first, then claims one shard of each case in the gate set in one request; the
+    batch stays on the page with its claims file and run_all.py.  Submit results takes every result file at
+    once: each is checked here (a file that is not a result is refused before anything is sent, with why),
+    what run.py may leave out is filled in, a decoder of your own is described once for all, the batch goes in
+    one request with its decoder file carried once, and the page lists what the server said of each."""
+    from qccd.site import goal3_tasks
+    # Ada's next seed in each case (one sequence per case: _seed claimed 5, 2, 5 and no shards)
+    want = {"surface3/grid4x4": BASE + 5, "surface3/c2lr4x4": BASE + 2, "surface3/cyclone2_n9": BASE + 5,
+            "surface5/grid6x6": BASE}
+    shots = {c: SPEC[c]["target"]["shard_shots"] for c in want}
+    tn = {k: v for k, v in TN.items() if k not in ("description", "url")}      # run.py knows neither
+    own = SPEC["surface5/grid6x6"]["decoder"]["name"]
+    bare = _result("surface5/grid6x6", want["surface5/grid6x6"], shots["surface5/grid6x6"], 3, decoder={"name": own})
+    del bare["gate_set"]                                 # an older run.py: no gate set, no decoder version
+    bare["versions"][PKG[own]] = "9.9.9"
+    files = [["grid4x4.json", _result("surface3/grid4x4", want["surface3/grid4x4"], shots["surface3/grid4x4"], 40, decoder=tn)],
+             ["c2lr4x4.json", _result("surface3/c2lr4x4", want["surface3/c2lr4x4"], shots["surface3/c2lr4x4"], 41)],
+             ["cyclone.json", _result("surface3/cyclone2_n9", want["surface3/cyclone2_n9"], shots["surface3/cyclone2_n9"], 380,
+                                      stim_sha256="f" * 64)],
+             ["grid6x6.json", bare],
+             ["notes.json", {"todo": "not a result"}]]
+    files = [[n, json.dumps(r)] for n, r in files]
+    many = "document.getElementById('g3t-many')"
+    shot = _shots(tmp_path)
+    steps = [
+        {"wait": "!!document.getElementById('g3t-all')", "timeout": 30000, "stopOnFail": True},                 # 0
+        {"eval": "window.__blobs = []; var o = URL.createObjectURL.bind(URL);"
+                 " URL.createObjectURL = function(b){ window.__blobs.push(b); return o(b); }; 1"},               # 1
+        {"eval": "document.getElementById('g3t-all').click(); 1"},                                               # 2
+        {"wait": "!!document.querySelector('#g3t-batch [data-ask]')", "timeout": 5000, "stopOnFail": True},     # 3
+        {"eval": "document.querySelector('#g3t-batch [data-ask]').innerText"},                                   # 4
+        {"eval": "document.getElementById('g3t-all-go').click(); 1"},                                            # 5
+        {"wait": "!!document.querySelector('#g3t-batch [data-batch]')", "timeout": 10000, "stopOnFail": True},  # 6
+        {"eval": "JSON.stringify({text: document.querySelector('#g3t-batch [data-batch]').innerText,"
+                 " ask: !!document.querySelector('#g3t-batch [data-ask]')})"},                                   # 7
+        {"eval": "document.querySelector('[data-hint=\"goal3tasks:batch-claims\"]').click(); 1"},              # 8
+        {"eval": "window.__blobs[0].text()"},                                                                    # 9
+        {"eval": "document.querySelector('[data-hint=\"goal3tasks:batch-script\"]').click(); 1"},              # 10
+        {"eval": "window.__blobs[1].text()"},                                                                    # 11
+        {"eval": GIVE_MANY + "('g3t-file', " + json.dumps(files) + ")"},                                          # 12
+        {"wait": "!" + many + ".hidden", "timeout": 5000, "stopOnFail": True},                                   # 13
+        {"eval": "JSON.stringify({text: " + many + ".innerText, send: document.getElementById('g3t-send-many').disabled,"
+                 " rows: [].map.call(" + many + ".querySelectorAll('tr[data-file]'), function(tr){ return tr.innerText.replace(/\\s+/g, ' '); })})"},  # 14
+        {"eval": _set("#g3t-many [data-hint=\"goal3tasks:m-desc\"]", "A tensor-network maximum-likelihood decoder.")},  # 15
+        {"eval": _set("#g3t-many [data-hint=\"goal3tasks:m-url\"]", "https://example.org/tensornet")},           # 16
+        {"eval": "document.getElementById('g3t-send-many').disabled"},                                           # 17
+        {"eval": DECLARED},                                                                                       # 18
+        {"eval": "document.getElementById('g3t-send-many').click(); 1"},                                         # 19
+        {"wait": "/^Sent /.test(" + many + ".querySelector('h3').textContent)", "timeout": 15000, "stopOnFail": True},  # 20
+        {"eval": "JSON.stringify({head: " + many + ".querySelector('h3').textContent,"
+                 " rows: [].map.call(" + many + ".querySelectorAll('tr[data-file]'), function(tr){ return tr.innerText.replace(/\\s+/g, ' '); }),"
+                 " batch: [].map.call(document.querySelectorAll('#g3t-batch [data-batch] h3'), function(h){ return h.textContent; })})"},  # 21
+        {"eval": "document.getElementById('g3t-main').scrollIntoView(); 1"},                                     # 22
+        {"shot": str(shot / "tasks_batch.png"), "full": 2000},                                                   # 23
+    ]
+    out = _drive(tmp_path, {"a": world.base + "/board/goal3/tasks/#surface3"}, steps)
+    ask = _val(out, 4)
+    assert "Claim one shard of every case in MS" in ask and "4 seeds, each yours for 24 hours" in ask, ask
+    b = _val(out, 7)
+    assert not b["ask"] and "Your batch: 4 shards in MS" in b["text"], b
+    assert "Download claims-ms-" in b["text"] and "python run_all.py claims-ms-" in b["text"] and "results/" in b["text"], b
+    cf = _val(out, 9)
+    assert cf["schema"] == "qccd.goal3_claims.v1" and cf["campaign"] == CID and cf["gate_set"] == "ms", cf
+    assert cf["server"] == world.base + "/official", cf["server"]
+    assert {c["case"]: c["seed"] for c in cf["claims"]} == want and cf["skipped"] == [], cf
+    for c in cf["claims"]:
+        code, point = c["case"].split("/")
+        assert c["kit"]["download_url"] == f"{world.base}/official/v1/campaigns/{CID}/kits/{code}/{point}.zip?gate_set=ms", c
+        assert c["shots"] == shots[c["case"]] and len(c["kit"]["sha256"]) == 64
+    assert _val(out, 11) == goal3_tasks.run_all_script()
+    pre = _val(out, 14)
+    assert "Submit 5 results at once?" in pre["text"] and "4 ready to send; 1 refused here, and not sent" in pre["text"], pre
+    assert "1 of them ran a decoder of your own (tensornet)" in pre["text"] and pre["send"] is True, pre
+    rows = {r.split(" ")[0]: r for r in pre["rows"]}
+    assert rows["notes.json"].endswith("not sent: its schema is undefined, not \"qccd.goal3_result.v1\"; it names no campaign; "
+                                       "its case is not <code>/<point>; its stim_sha256 is not 64 hex digits; its seed is not a "
+                                       "whole number; its shots are not a positive whole number; its errors are not a whole number "
+                                       "from 0 to its shots"), rows["notes.json"]
+    assert "MS" in rows["grid6x6.json"] and "9.9.9" in rows["grid6x6.json"] and rows["grid6x6.json"].endswith("ready"), rows
+    assert _val(out, 17) is False                        # described: it can go
+    assert _val(out, 18) == [], "controls on the Tasks page that agents cannot recognise"
+    done = _val(out, 21)
+    assert done["head"] == "Sent 4 of 4 results: 3 accepted, 1 rejected", done
+    assert done["rows"][0].startswith("cyclone.json surface3/cyclone2_n9") and "Rejected" in done["rows"][0], done["rows"]
+    assert "its stim_sha256 is not the case's ms circuit" in done["rows"][0]
+    assert sum("Accepted" in r for r in done["rows"]) == 3, done["rows"]
+    assert done["batch"] == ["Your batch: 1 shard in MS (R, VZ, MS)"], done      # the rejected one's claim is still to run
+    # over the wire: a grant before each write; one claims request; one batch with the decoder file once
+    posts = [p for p in world.posts if p[0] != "/__mock"]
+    assert [p[0] for p in posts] == ["/api/leaderboard/grant", f"/official/v1/campaigns/{CID}/claims",
+                                     "/api/leaderboard/grant", f"/official/v1/campaigns/{CID}/results/batch"], posts
+    assert posts[1][1].keys() == {"grant", "gate_set"} and posts[1][1]["gate_set"] == "ms"
+    sent = posts[3][1]
+    assert sent.keys() == {"grant", "results", "sources"} and sent["sources"] == {TN["source"]["sha256"]: TN_SOURCE}
+    assert [r["case"] for r in sent["results"]] == list(want)
+    d0 = sent["results"][0]["decoder"]
+    assert "text" not in d0["source"] and d0["description"] == "A tensor-network maximum-likelihood decoder."
+    assert d0["url"] == "https://example.org/tensornet"
+    g6 = sent["results"][3]
+    assert g6["gate_set"] == "ms" and g6["decoder"] == {"name": own, "version": "9.9.9", "config": {}}, g6
+    rec = world.svc.case_record(CID, "surface5/grid6x6")
+    assert [(r["status"], r["by"], r["seed"]) for r in rec["results"]] == [("accepted", "Ada Lovelace", BASE)]
+
+
+@needs_chrome
+def test_one_persons_results_wear_their_colour(world, tmp_path):
+    """The user, 2026-12-05: "Yuewen is using RZZ gate set with Leakage error, please use different color to
+    show his results" -- by person, whatever was submitted.  On Goal 3 a point whose results are all the
+    person's is filled in their colour and one pooled with others' wears a ring of it; a dot of the colour
+    stands beside the name wherever contributors are listed (charts' cards, tables, the Tasks page), and a key
+    line says what it means.  The names stay in the text's colour."""
+    from qccd.site.goal3_tasks import PEOPLE as MARKED
+    colour = MARKED["Yuewen"]["colour"]
+    yw = {"id": "site:9", "name": "Yuewen", "uploader": None}
+    # MS on c2lr4x4, pooled with Ada's; RZZ on grid4x4, nobody else's
+    c = world.svc.claim_task(CID, yw, "surface3/c2lr4x4")
+    assert world.svc.submit_result(CID, yw, _result("surface3/c2lr4x4", c["seed"], c["shots"], 40))["status"] == "accepted"
+    c = world.svc.claim_task(CID, yw, "surface3/grid4x4", gate_set="rzz")
+    rzz = world.svc.submit_result(CID, yw, _result("surface3/grid4x4", c["seed"], c["shots"], 44, gate_set="rzz",
+                                                   stim_sha256=SPEC["surface3/grid4x4"]["gate_sets"]["rzz"]["stim_sha256"]))
+    assert rzz["status"] == "accepted", rzz
+    marks = ("JSON.stringify((function(){ var svg = document.querySelectorAll('#g3-panels svg')[1];"
+             " return {rings: [].map.call(svg.querySelectorAll('circle.pm'), function(e){ return e.getAttribute('stroke'); }),"
+             " filled: [].filter.call(svg.querySelectorAll('g.pt circle:not(.hit):not(.dsp):not(.pm)'), function(e){"
+             " return e.getAttribute('fill') === " + json.dumps(colour) + " || e.getAttribute('stroke') === " + json.dumps(colour) + "; }).length,"
+             " labels: [].map.call(svg.querySelectorAll('g.pt.go'), function(g){ return g.getAttribute('aria-label'); }),"
+             " key: document.getElementById('g3-key-people').hidden ? null : document.getElementById('g3-key-people').innerText,"
+             " dots: [].map.call(document.querySelectorAll('#g3-zips .g3-pdot'), function(d){ return getComputedStyle(d).backgroundColor; })};"
+             " })())")
+    tip = ("(function(){ var g = [].filter.call(document.querySelectorAll('#g3-panels svg')[1].querySelectorAll('g.pt'), function(g){"
+           " return /c2lr4x4/.test(g.getAttribute('aria-label') || ''); })[0]; g.dispatchEvent(new MouseEvent('mouseenter', {clientX: 300, clientY: 300}));"
+           " var t = document.querySelector('.g3-tip'); return JSON.stringify({text: t.innerText, dot: !!t.querySelector('.g3-pdot')}); })()")
+    rows = ("JSON.stringify({people: document.getElementById('g3t-people').hidden ? null : document.getElementById('g3t-people').innerText,"
+            " cells: [].map.call(document.querySelectorAll('#g3t-table .g3-pdot'), function(d){"
+            " return [d.closest('tr').getAttribute('data-case') || d.closest('tr').getAttribute('data-variant'), getComputedStyle(d).backgroundColor,"
+            " d.parentNode.textContent]; })})")
+    steps = [
+        {"wait": "!document.getElementById('g3-tasks').hidden && document.querySelectorAll('#g3-panels svg').length === 2",
+         "timeout": 30000, "stopOnFail": True},                                                                   # 0
+        {"eval": marks},                                                                                          # 1
+        {"eval": tip},                                                                                            # 2
+        {"eval": "document.querySelector('.g3-tip').style.display = 'none'; 1"},                                  # 3
+        {"eval": _set("#g3-variant", rzz["variant"], "change")},                                                  # 4
+        {"eval": marks},                                                                                          # 5
+        {"open": "b", "url": world.base + "/board/goal3/tasks/#surface3"},                                        # 6
+        {"page": "b", "wait": "document.querySelectorAll('#g3t-table tr[data-case]').length === 3", "timeout": 30000},  # 7
+        {"page": "b", "eval": rows},                                                                              # 8
+        {"page": "a", "eval": _set("#g3-variant", "ref", "change")},                                              # 9
+        {"page": "a", "shot": str(_shots(tmp_path) / "goal3_person_colour.png"), "full": 1700},                   # 10
+        {"page": "b", "shot": str(_shots(tmp_path) / "tasks_person_colour.png"), "full": 1600},                   # 11
+    ]
+    out = _drive(tmp_path, {"a": world.base + "/board/goal3/#goal3_surface3_mem"}, steps)
+    rgb = "rgb(%d, %d, %d)" % tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))
+    ref = _val(out, 1)
+    # the reference variant: c2lr4x4 pools Ada's and Yuewen's (a ring); no point is the person's alone
+    assert ref["rings"] == [colour] and ref["filled"] == 0, ref
+    assert any(x.startswith("c2lr4x4, C2LR, with results by Yuewen") for x in ref["labels"]), ref["labels"]
+    assert ref["key"] and "Yuewen’s results only (RZZ gate set with leakage error)" in ref["key"], ref
+    assert "Yuewen’s pooled with others’" in ref["key"] and ref["dots"] and set(ref["dots"]) == {rgb}, ref
+    t = _val(out, 2)
+    assert "Contributors: Ada Lovelace, Yuewen (2 of 2 needed)" in t["text"] and t["dot"], t
+    assert "Yuewen: RZZ gate set with leakage error" in t["text"], t
+    one = _val(out, 5)
+    # RZZ · PyMatching: grid4x4 is Yuewen's alone, filled in the colour
+    assert one["filled"] == 1 and one["rings"] == [], one
+    assert any(x.startswith("grid4x4, Grid, results by Yuewen") for x in one["labels"]), one["labels"]
+    tasks = _val(out, 8)
+    assert tasks["people"] == "Yuewen: RZZ gate set with leakage error", tasks
+    where = {c[0] for c in tasks["cells"]}
+    assert "surface3/c2lr4x4" in where and rzz["variant"] in where, tasks["cells"]
+    assert all(c[1] == rgb and "Yuewen" in c[2] for c in tasks["cells"]), tasks["cells"]
 
 
 def _set(sel, value, event="input"):

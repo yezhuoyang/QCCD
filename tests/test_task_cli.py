@@ -335,3 +335,107 @@ def test_a_key_the_server_refuses_waits_for_a_new_sign_in(world, tmp_path):
         assert j["status"] == "succeeded" and j["result"]["records"][0]["status"] == "accepted", j
     finally:
         ws.close()
+
+
+# ---------------------------------------------------------------------- many at once (2026-12-05)
+
+def test_task_run_all_claims_every_case_at_once_and_submits_together(world, capsys):
+    """"There are 231 cases for each gate set": one command claims a shard of each in one request,
+    samples each kit, and submits every result in one batch."""
+    assert qccd(["task", "run", "--all"]) == 0
+    out = capsys.readouterr().out
+    assert "claimed 2 shard(s) in ms of stub@1" in out and out.count("accepted ") == 2
+    assert "2 accepted, 0 rejected, 0 not taken, 0 not submitted, of 2" in out
+    assert world["svc"].case_record("stub@1", "rep5/chain")["contributors"] == ["Ada's box"]
+    # rzz: the case without that gate set is passed over, with why
+    assert qccd(["task", "run", "--all", "--gate-set", "rzz"]) == 0
+    out = capsys.readouterr().out
+    assert "claimed 1 shard(s) in rzz" in out and "1 case(s) passed over" in out and "1 accepted" in out
+    assert qccd(["task", "run", "--all", "surface3/grid4x4"]) == 2           # --all names no case
+    assert qccd(["task", "claim"]) == 2                                      # --all, or the cases
+
+
+def test_task_claim_all_then_a_folder_of_results_run_by_hand_goes_in_one_batch(world, capsys, tmp_path):
+    assert qccd(["task", "claim", "--all"]) == 0
+    out = capsys.readouterr().out
+    assert out.count("claimed  ") == 2 and "2 claimed in ms of stub@1, 0 skipped" in out
+    [f] = (world["tmp"] / "home" / "tasks" / "claims").iterdir()
+    cs = json.loads(f.read_text(encoding="utf-8"))["claims"]
+    # each kit run by hand with a decoder of the person's own: its file rides in every result
+    mod = tmp_path / "zero_dec.py"
+    mod.write_text("def make(dem):\n    return None\n", encoding="utf-8")
+    mine = tmp_path / "mine"
+    for c in cs:
+        out = mine / "nested" / f"{c['case'].replace('/', '_')}.json"
+        r = G.run_shard(G.fetch_kit(c), c, out, decoder_args=["--decoder-module", f"{mod}:make", "--decoder-name",
+                                                               "zero", "--decoder-version", "0.1"])
+        out.write_text(json.dumps({**r, "gate_set": c["gate_set"]}), encoding="utf-8")   # as the real run.py writes
+    (mine / "notes.json").write_text('{"not": "a result"}', encoding="utf-8")       # left out: not a result
+    res = json.loads((mine / "nested" / "rep5_chain.json").read_text(encoding="utf-8"))
+    assert res["decoder"]["source"]["text"].startswith("def make")
+    assert qccd(["task", "submit", str(mine), "--decoder-description", "Predicts nothing: a test.",
+                 "--decoder-url", "https://example.org/zero"]) == 0
+    out = capsys.readouterr().out
+    assert "2 accepted, 0 rejected" in out and "rep5_chain.json" in out and "zero 0.1" in out
+    assert world["svc"].db.one("SELECT COUNT(*) AS n FROM decoder_sources")["n"] == 1
+    # the same folder again: each result refused on its own (its seed is used), and said why
+    assert qccd(["task", "submit", str(mine)]) == 1
+    out = capsys.readouterr().out
+    assert out.count("rejected ") == 2 and "already used" in out and "0 accepted, 2 rejected" in out
+    # a file that is not JSON among those named: listed, the rest still sent
+    bad = tmp_path / "bad.json"
+    bad.write_text("{", encoding="utf-8")
+    assert qccd(["task", "submit", str(bad), str(mine / "nested" / "rep5_chain.json")]) == 1
+    out = capsys.readouterr().out
+    assert "error    ?" in out and "not a readable JSON file" in out and "1 rejected, 1 not taken" in out
+
+
+def test_run_all_py_from_the_tasks_page_runs_a_claims_file_and_picks_up_where_it_stopped(world, capsys, tmp_path):
+    """The Tasks page hands out run_all.py with a batch's claims file (qccd/site/goal3_run_all.py): standard
+    library only, it downloads each kit from the official server, checks its SHA-256, runs the kit's run.py
+    with the claim's seed and shots, and writes every result into one folder for one submit.  Run again, it
+    skips what is done; a kit whose bytes are not the claim's is refused and the rest go on."""
+    import subprocess
+    import sys
+    from qccd.site.goal3_tasks import run_all_script
+    batch = G.claim_all("stub@1", world["url"])
+    here = tmp_path / "batch"
+    here.mkdir()
+    (here / "run_all.py").write_text(run_all_script(), encoding="utf-8")
+    # as the page writes it: the server it came from, each claim as the server gave it
+    doc = {"schema": "qccd.goal3_claims.v1", "campaign": batch["campaign"], "gate_set": batch["gate_set"],
+           "server": world["url"], "claims": batch["claims"], "skipped": batch["skipped"]}
+    (here / "claims.json").write_text(json.dumps(doc), encoding="utf-8")
+
+    def run(*extra):
+        return subprocess.run([sys.executable, "run_all.py", "claims.json", "--jobs", "2", *extra], cwd=here,
+                              capture_output=True, text=True, timeout=180)
+    r = run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    names = sorted(f"{c['case'].replace('/', '__')}__{c['seed']}.json" for c in batch["claims"])
+    assert sorted(p.name for p in (here / "results").iterdir()) == names
+    assert "2 run now, 0 done before, 0 failed, of 2." in r.stdout and "qccd task submit results" in r.stdout
+    # stopped half way: one result lost; again, only that one runs, with run.py's options after --
+    (here / "results" / names[0]).unlink()
+    r = run("--", "--decoder", "bposd")
+    assert r.returncode == 0 and "1 run now, 1 done before, 0 failed, of 2." in r.stdout, r.stdout + r.stderr
+    assert json.loads((here / "results" / names[0]).read_text(encoding="utf-8"))["decoder"]["name"] == "bposd"
+    assert not list((here / "results").glob("*.part"))
+    # a kit whose SHA-256 is not the claim's: refused, said why, the rest kept
+    bad = json.loads(json.dumps(doc))
+    bad["claims"][0]["kit"]["sha256"] = "0" * 64
+    (here / "bad.json").write_text(json.dumps(bad), encoding="utf-8")
+    first = f"{doc['claims'][0]['case'].replace('/', '__')}__{doc['claims'][0]['seed']}.json"
+    (here / "results" / first).rename(here / "kept.json")
+    r = subprocess.run([sys.executable, "run_all.py", "bad.json"], cwd=here, capture_output=True, text=True, timeout=180)
+    assert r.returncode == 1 and "its SHA-256 is not the claim's" in r.stdout, r.stdout + r.stderr
+    assert "0 run now, 1 done before, 1 failed" in r.stdout and not (here / "results" / first).exists()
+    (here / "kept.json").rename(here / "results" / first)
+    # then the whole folder in one submit (the real run.py writes the gate set and the decoder's version)
+    for f in (here / "results").iterdir():
+        res = json.loads(f.read_text(encoding="utf-8"))
+        res["gate_set"], res["decoder"]["version"] = "ms", "2.4.1"
+        f.write_text(json.dumps(res), encoding="utf-8")
+    capsys.readouterr()
+    assert qccd(["task", "submit", str(here / "results")]) == 0
+    assert "2 accepted, 0 rejected" in capsys.readouterr().out

@@ -52,7 +52,7 @@ from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET
 from ..workspace.bundle import BundleError, extract_archive
 from ..workspace.jsonsafe import digest
 from ..workspace.tasks import TaskRelease
-from .campaigns import MAX_RESULT_BODY, CampaignsMixin
+from .campaigns import MAX_BATCH_BODY, MAX_CLAIMS_BODY, MAX_RESULT_BODY, CampaignsMixin
 from .db import Database
 from .errors import OfficialError  # noqa: F401  (one class however the service starts)
 
@@ -1115,11 +1115,32 @@ def create_app(svc: OfficialService):
         except OfficialError as e:
             return err(e)
 
+    @app.post("/v1/campaigns/{cid}/claims")
+    async def campaign_claims(cid: str, request: Request):
+        """One shard of every case in a gate set, or of the cases named: {gate_set?, cases?}."""
+        try:
+            b = await small_json(request, MAX_CLAIMS_BODY)
+            gs = b.get("gate_set")
+            if gs is not None and not isinstance(gs, str):
+                raise OfficialError("bad_request", "gate_set must be ms or rzz", 400)
+            return svc.claim_tasks(cid, task_person(request, b), gs or None, b.get("cases"))
+        except OfficialError as e:
+            return err(e)
+
     @app.post("/v1/campaigns/{cid}/results")
     async def campaign_result(cid: str, request: Request):
         try:
             b = await small_json(request, MAX_RESULT_BODY)    # a custom decoder's file rides along
             return svc.submit_result(cid, task_person(request, b), b.get("result"))
+        except OfficialError as e:
+            return err(e)
+
+    @app.post("/v1/campaigns/{cid}/results/batch")
+    async def campaign_results_batch(cid: str, request: Request):
+        """Many results at once: {results: [...], sources?: {sha256: a decoder file's text}}."""
+        try:
+            b = await small_json(request, MAX_BATCH_BODY)
+            return svc.submit_results(cid, task_person(request, b), b.get("results"), b.get("sources"))
         except OfficialError as e:
             return err(e)
 

@@ -191,6 +191,8 @@ is open like the leaderboards.
 | `GET /v1/campaigns/<cid>/cases/<code>/<point>` | one case: its status and EVERY result, accepted or not, as the record |
 | `POST /v1/campaigns/<cid>/claim` `{case?}` | a shard for the caller: `{case, seed, shots, kit, expires}`; without `case`, the unfinished case that most needs one (fewest contributors, then fewest shots), never one the caller already holds an open claim on |
 | `POST /v1/campaigns/<cid>/results` `{result}` | upload one result; the answer is the stored record, `accepted` or `rejected` with the reason |
+| `POST /v1/campaigns/<cid>/claims` `{gate_set?, cases?}` | one shard of every case in the gate set (default `ms`), or of the cases named: `{campaign, gate_set, claims: [...], skipped: [{case, code, reason}]}` |
+| `POST /v1/campaigns/<cid>/results/batch` `{results, sources?}` | many results at once: `{results, accepted, rejected, error, not_submitted, records: [...]}` |
 
 A **claim** reserves one seed for one person for 24 hours. Seeds are `seed_base * 1000000 + n`
 for the case's `n`-th shard, so no two shards share a seed. Campaigns built on one day share a seed
@@ -212,6 +214,19 @@ One circuit never pools one draw twice: a second accepted result with a seed alr
 is not counted. A variant's reproduction zip comes with the kit of another campaign of the same
 circuit when the operator has pruned the campaign's own kits.
 
+**Many at once** (2026-12-05: "there are 231 cases for each gate set; it would be easier to submit all
+results at once"). `claims` takes a campaign's every case in one request: without `cases`, each case
+that has the gate set and on which the caller holds no open claim in it (the others are listed under
+`skipped`, `gate_set_unavailable` or `already_claimed`); with `cases`, those named (at most 500). Each
+claim is `claim`'s own, with its checks and limits. `results/batch` takes at most 500 results; each is
+checked and kept as `results` checks and keeps one, and each record carries the result's `index`. A
+result the server cannot take at all is listed as `error` with why, and the rest go on. A decoder of
+the person's own travels once: `sources` maps a file's SHA-256 to its text, and a result whose
+decoder source names that SHA-256 without a text takes it from there. A daily limit reached stops
+either batch, and the items left are listed (`rate_limited`, or `not_submitted`). Per person: 500
+open claims at once, and 1,000 claims and 1,000 results a day, enough for one shard of every case in
+both gate sets.
+
 A case's **status** pools its accepted results: `shots`, `errors`, the rate per shot and per
 round (`qccd.qec.decode.per_round`) with Wilson's 95% interval, the contributors (account names)
 and each result's agreement with the rest. A result **disagrees** when its own 95% interval
@@ -227,8 +242,21 @@ least 50 errors or the case's `max_shots`/10 shots). The case is:
 
 By hand, on the website (Goal 3 → Tasks): pick a case marked Unfinished (or press **Take the next
 task**), press **Claim a shard**, download the kit, run the command the page shows
-(`python run.py --seed ... --shots ... --result result.json`), then **Submit result** with
+(`python run.py --seed ... --shots ... --result result.json`), then **Submit results** with
 `result.json`. The page shows the record at once.
+
+Many at once, on the website: choose a gate set and press **Claim every case**; the page asks first,
+then claims one shard of every case in that gate set in one request. The batch stays on the page
+(in this browser) with two downloads: its claims file and `run_all.py`
+(`qccd/site/goal3_run_all.py`, Python's standard library only). In a folder holding both,
+`python run_all.py claims-<gate set>-<time>.json [--jobs J] [-- run.py's options]` downloads each
+case's kit from the official server, checks its SHA-256, runs every shard with its own seed and
+writes each result into `results/`; run again, it skips the shards already done. **Submit results**
+then takes every file at once: the page checks each (a file that is not a result, or a result of
+another campaign, is refused there with why), fills in what run.py may leave out (the gate set of
+the claim, a shipped decoder's version), asks once what a decoder of your own is and where it lives
+when the results do not say, sends them together (`results/batch`, 500 to a request), and lists
+what the server said of each, the ones not accepted first.
 
 With the command line (signed in with `qccd login`):
 
@@ -237,6 +265,9 @@ qccd task list                       # the campaign's cases and their status
 qccd task next [--repeat K]          # claim the case that most needs a shard, download, run, submit
 qccd task run <code>/<point>         # one shard of that case
 qccd task submit result.json         # a result run by hand
+qccd task run --all [--gate-set rzz] # one shard of every case: claimed at once, each run, all submitted together
+qccd task claim --all [--gate-set rzz]   # the claims alone, kept under ~/.qccd/tasks/claims
+qccd task submit <files or folders>  # results run by hand, any number at once
 ```
 
 With an agent in the workspace (`qccd_task_next`), you need not sign in first. The task runs as
@@ -253,3 +284,11 @@ circuits, whichever campaign it was submitted to: every point's rate is the pool
 when `finished` and hollow (with its progress) otherwise; every point's card names its
 contributors, its shots and errors, and links its record. The old single-computer numbers stay
 on the page only as an archive.
+
+**One person's results in a colour of their own** (the user, 2026-12-05: "Yuewen is using RZZ gate set
+with Leakage error, please use different color to show his results"; by person, whatever is
+submitted). `PEOPLE` in `qccd/site/goal3_tasks.py` names them by account name, with a colour and a
+note. On Goal 3 a point whose pooled results are all that person's is drawn in the colour, and a point
+pooled with other people's wears a ring of it; wherever contributors are listed (a point's card, the
+tables, the Tasks page) a dot of the colour stands beside the name, which keeps the text's colour; a
+key line says what the colour means.

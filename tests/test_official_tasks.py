@@ -624,3 +624,97 @@ def test_refusals_keep_their_codes_when_the_service_runs_as_main(tmp_path, monke
     s.close_campaign("goal3-test@1", "replaced")
     r = c.post("/v1/campaigns/goal3-test@1/claim", headers=key(s), json={"case": "surface3/grid4x4"})
     assert r.status_code == 409 and r.json()["error"]["code"] == "campaign_closed"
+
+
+# ---------------------------------------------------------------------- batches (2026-12-05)
+
+def claims(client, hdr, **body):
+    r = client.post("/v1/campaigns/goal3-test@1/claims", headers=hdr, json=body)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_a_batch_claims_one_shard_of_every_case_in_a_gate_set(svc, client, monkeypatch):
+    """"There are 231 cases for each gate set": one request claims a shard of each, each claim
+    claim_task's own (one seed sequence per case), and says why a case was passed over."""
+    ada = key(svc)
+    r = client.post("/v1/campaigns/goal3-test@1/claims", json={"gate_set": "rzz"})
+    assert r.status_code == 401                                             # writing needs a person
+    rz = claims(client, ada, gate_set="rzz")
+    assert [(c["case"], c["gate_set"], c["seed"]) for c in rz["claims"]] == [("surface3/grid4x4", "rzz", BASE + 0)]
+    assert [(s["case"], s["code"]) for s in rz["skipped"]] == [("bb72/ring6", "gate_set_unavailable")]
+    assert "MS only" in rz["skipped"][0]["reason"]
+    # again: nothing new where Ada already holds a claim in that gate set
+    again = claims(client, ada, gate_set="rzz")
+    assert again["claims"] == [] and {s["code"] for s in again["skipped"]} == {"already_claimed", "gate_set_unavailable"}
+    # ms (the default): both cases, the first case's seed continuing its one sequence
+    m = claims(client, ada)
+    assert [(c["case"], c["gate_set"], c["seed"]) for c in m["claims"]] == [
+        ("surface3/grid4x4", "ms", BASE + 1), ("bb72/ring6", "ms", BASE + 0)]
+    assert all(c["command"].startswith("python run.py --seed ") and c["kit"]["download"] for c in m["claims"])
+    # named cases: each once, an unknown one listed with why
+    bob = key(svc, sub="8", name="Bob Babbage")
+    n = claims(client, bob, cases=["bb72/ring6", "bb72/ring6", "nope/x"])
+    assert [c["case"] for c in n["claims"]] == ["bb72/ring6"] and n["skipped"][0]["code"] == "unknown_case"
+    for bad, code in (({"cases": "bb72/ring6"}, 400), ({"cases": []}, 400), ({"gate_set": "cz"}, 400)):
+        assert client.post("/v1/campaigns/goal3-test@1/claims", headers=bob, json=bad).status_code == code
+    monkeypatch.setattr(C, "MAX_BATCH", 1)
+    assert client.post("/v1/campaigns/goal3-test@1/claims", headers=bob,
+                       json={"cases": ["bb72/ring6", "surface3/grid4x4"]}).status_code == 413
+    monkeypatch.setattr(C, "MAX_BATCH", 500)
+    # a limit reached stops the batch: the cases left are skipped with that reason
+    cat = key(svc, sub="9", name="Cat Hopper")
+    monkeypatch.setattr(C, "MAX_OPEN_CLAIMS", 1)
+    lim = claims(client, cat)
+    assert len(lim["claims"]) == 1 and [s["code"] for s in lim["skipped"]] == ["rate_limited"]
+    # a closed campaign takes no batch either
+    svc.close_campaign("goal3-test@1", "replaced")
+    r = client.post("/v1/campaigns/goal3-test@1/claims", headers=ada, json={})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "campaign_closed"
+
+
+def test_a_batch_of_results_is_each_checked_and_kept_and_a_decoder_file_rides_once(svc, client, monkeypatch):
+    """Many results in one request, each submit_result's own (accepted or rejected, and kept); one that
+    is not a result at all is listed with its error and the rest go on.  A decoder file named by
+    SHA-256 is carried once for every result that uses it, and still checked against that SHA-256."""
+    ada = key(svc)
+    ms = {c["case"]: c for c in claims(client, ada)["claims"]}
+    [rz] = claims(client, ada, gate_set="rzz")["claims"]
+    sha = hashlib.sha256(MY_DECODER.encode()).hexdigest()
+    lean = custom()
+    lean["source"] = {k: v for k, v in lean["source"].items() if k != "text"}           # its text rides in sources
+    batch = [result(ms["surface3/grid4x4"], errors=3),
+             result(ms["bb72/ring6"], errors=2),
+             "not a result",
+             result(ms["surface3/grid4x4"], stim_sha256=STIM_B),                       # the seed's already used, too
+             result(rz, errors=4, decoder=lean)]
+    r = client.post("/v1/campaigns/goal3-test@1/results/batch", headers=ada, json={"results": batch,
+                                                                                  "sources": {sha: MY_DECODER}})
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert (out["results"], out["accepted"], out["rejected"], out["error"], out["not_submitted"]) == (5, 3, 1, 1, 0)
+    recs = out["records"]
+    assert [x["index"] for x in recs] == [0, 1, 2, 3, 4]
+    assert [x["status"] for x in recs] == ["accepted", "accepted", "error", "rejected", "accepted"]
+    assert recs[2]["code"] == "bad_request" and recs[0]["case_status"]["contributors"] == ["Ada Lovelace"]
+    assert "another circuit" in recs[3]["reason"]
+    assert recs[4]["decoder"]["source"]["sha256"] == sha and recs[4]["variant_status"]["contributors"] == ["Ada Lovelace"]
+    assert svc.db.one("SELECT COUNT(*) AS n FROM task_results")["n"] == 4            # every result kept, the error not
+    assert client.get(f"/v1/decoder-sources/{sha}").json()["text"] == MY_DECODER
+    # a file whose text is not its SHA-256's is refused as ever
+    bob = key(svc, sub="8", name="Bob Babbage")
+    [b] = claims(client, bob, gate_set="rzz")["claims"]
+    out = client.post("/v1/campaigns/goal3-test@1/results/batch", headers=bob,
+                      json={"results": [result(b, decoder=lean)], "sources": {sha: MY_DECODER + "# changed\n"}}).json()
+    assert out["rejected"] == 1 and "sha256 is not the SHA-256" in out["records"][0]["reason"]
+    # the shape of a batch
+    for body, code in (({"results": []}, 400), ({"results": {}}, 400),
+                       ({"results": [result(b)], "sources": {"x": "y"}}, 400)):
+        assert client.post("/v1/campaigns/goal3-test@1/results/batch", headers=bob, json=body).status_code == code
+    # the daily limit stops the batch: the results left are listed as not submitted
+    cat = key(svc, sub="9", name="Cat Hopper")
+    cs = claims(client, cat)["claims"]
+    monkeypatch.setattr(C, "RESULTS_PER_DAY", 1)                                      # Cat has none yet
+    out = client.post("/v1/campaigns/goal3-test@1/results/batch", headers=cat,
+                      json={"results": [result(c) for c in cs]}).json()
+    assert [x["status"] for x in out["records"]] == ["accepted", "error"] and out["records"][1]["code"] == "rate_limited"

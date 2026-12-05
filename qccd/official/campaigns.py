@@ -46,6 +46,13 @@ share a seed base, so a claim skips every seed already issued for the same circu
 campaign, and a result whose seed an accepted result of the same circuit already sampled is
 refused: one circuit never pools the same draw twice.
 
+BATCHES (2026-12-05: "there are 231 cases for each gate set; it would be easier to submit all results at
+once"): `claim_tasks` claims one shard of every case in a gate set (or of the cases named) and
+`submit_results` uploads many results in one request.  Each item is claim_task's or submit_result's own,
+with every check and limit of one; a case or result that fails is listed with why and the rest go on,
+and a daily limit reached stops the batch, the items left listed as not done.  A batch of results may
+carry a decoder file once (`sources`, by SHA-256) for every result that names it.
+
 Who may write: an account key (`Authorization: Bearer`, from signing a workspace in), a browser
 grant of purpose "tasks" in the body, or an operator's upload token (credited to its own name).
 Reading is open.
@@ -69,7 +76,8 @@ from .errors import OfficialError
 
 __all__ = ["CampaignsMixin", "check_manifest", "ManifestError", "CAMPAIGN_SCHEMA", "RESULT_SCHEMA",
            "CLAIM_TTL_S", "MAX_OPEN_CLAIMS", "CLAIMS_PER_DAY", "RESULTS_PER_DAY", "SHIPPED_DECODERS",
-           "case_gate_sets", "variant_key", "variant_id", "MAX_RESULT_BODY"]
+           "case_gate_sets", "variant_key", "variant_id", "MAX_RESULT_BODY", "MAX_BATCH", "MAX_BATCH_BODY",
+           "MAX_CLAIMS_BODY"]
 
 CAMPAIGN_SCHEMA = "qccd.goal3_campaign.v1"
 RESULT_SCHEMA = "qccd.goal3_result.v1"
@@ -77,10 +85,13 @@ RESULT_SCHEMA = "qccd.goal3_result.v1"
 SHIPPED_DECODERS = ("pymatching", "bposd", "beam")
 #: a claim reserves its seed for its person for this long
 CLAIM_TTL_S = 24 * 3600
-#: per person: open (unexpired, unused) claims at once, claims and results in the last 24 hours
-MAX_OPEN_CLAIMS = int(os.environ.get("QCCD_TASK_MAX_OPEN_CLAIMS", "20"))
-CLAIMS_PER_DAY = int(os.environ.get("QCCD_TASK_CLAIMS_PER_DAY", "200"))
-RESULTS_PER_DAY = int(os.environ.get("QCCD_TASK_RESULTS_PER_DAY", "200"))
+#: per person: open (unexpired, unused) claims at once, claims and results in the last 24 hours -- room for
+#: one shard of every case in both gate sets at once (a campaign holds about 230 cases; 2026-12-05)
+MAX_OPEN_CLAIMS = int(os.environ.get("QCCD_TASK_MAX_OPEN_CLAIMS", "500"))
+CLAIMS_PER_DAY = int(os.environ.get("QCCD_TASK_CLAIMS_PER_DAY", "1000"))
+RESULTS_PER_DAY = int(os.environ.get("QCCD_TASK_RESULTS_PER_DAY", "1000"))
+#: at most this many cases or results in one batch request
+MAX_BATCH = 500
 #: when the rest of a variant's results are enough to judge one result against
 AGREE_MIN_ERRORS = 50
 AGREE_MIN_SHOTS_FRACTION = 10
@@ -88,6 +99,10 @@ SEED_STRIDE = 1_000_000
 #: a custom decoder's file, and the upload that carries it (JSON escaping can double a text)
 MAX_SOURCE = 1_000_000
 MAX_RESULT_BODY = 3 * MAX_SOURCE
+#: a batch of claims (case ids), and a batch of results (each at most 16 KB without its decoder file) with
+#: its decoder files, each carried once
+MAX_CLAIMS_BODY = 128 * 1024
+MAX_BATCH_BODY = MAX_BATCH * 16384 + 3 * MAX_SOURCE
 #: names a decoder file may not take: the kit's own scripts
 RESERVED_FILES = ("run.py", "regenerate.py")
 
@@ -919,6 +934,53 @@ class CampaignsMixin:
                 "decoder": spec["decoder"], "stim_sha256": v["stim_sha256"],
                 "command": f"python run.py --seed {base + n} --shots {shots} --result result.json"}
 
+    def claim_tasks(self, cid: str, person: dict, gate_set: str | None = None, cases=None) -> dict:
+        """One shard of each of many cases in one gate set (default ms): of every case named in `cases`, or
+        with none, of every case of the campaign that has the gate set and that the person holds no open
+        claim on in it.  Each claim is claim_task's own, with its checks and limits.  A case that cannot be
+        claimed is listed under `skipped` with why; a limit reached stops the batch, and the cases left are
+        skipped with that reason."""
+        gs = gate_set or DEFAULT_GATE_SET
+        if gs not in GATE_SETS:
+            raise OfficialError("bad_request", f"gate_set must be one of {', '.join(GATE_SETS)}", 400)
+        camp = self._campaign(cid)
+        if camp.get("closed_at") is not None:
+            raise OfficialError("campaign_closed", f"the campaign {camp['id']} is closed to new claims: "
+                                f"{camp.get('closed_reason') or 'the operator closed it'}", 409)
+        skipped: list = []
+        if cases is None:
+            held = {r["case_id"] for r in self.db.all(
+                "SELECT case_id FROM task_claims WHERE campaign=? AND person=? AND gate_set=? AND used_at IS NULL "
+                "AND expires_at>?", (camp["id"], person["id"], gs, _now()))}
+            todo = []
+            for r in self.db.all("SELECT case_id, spec FROM campaign_cases WHERE campaign=? ORDER BY position",
+                                 (camp["id"],)):
+                spec = json.loads(r["spec"])
+                if gs not in case_gate_sets(spec):
+                    skipped.append({"case": r["case_id"], "code": "gate_set_unavailable",
+                                    "reason": self._no_gate_set(spec, gs)})
+                elif r["case_id"] in held:
+                    skipped.append({"case": r["case_id"], "code": "already_claimed",
+                                    "reason": f"you hold an open claim on it in {gs} already"})
+                else:
+                    todo.append(r["case_id"])
+        else:
+            if not (isinstance(cases, list) and cases and all(isinstance(c, str) and 0 < len(c) <= 200 for c in cases)):
+                raise OfficialError("bad_request", "cases must be a list of case ids (<code>/<point>)", 400)
+            if len(cases) > MAX_BATCH:
+                raise OfficialError("too_large", f"at most {MAX_BATCH} cases in one batch", 413)
+            todo = list(dict.fromkeys(cases))
+        claims: list = []
+        for i, case in enumerate(todo):
+            try:
+                claims.append(self.claim_task(camp["id"], person, case, gs))
+            except OfficialError as e:
+                if e.code in ("rate_limited", "campaign_closed"):
+                    skipped += [{"case": c, "code": e.code, "reason": str(e)} for c in todo[i:]]
+                    break
+                skipped.append({"case": case, "code": e.code, "reason": str(e)})
+        return {"campaign": camp["id"], "gate_set": gs, "claims": claims, "skipped": skipped}
+
     # ------------------------------------------------------------------ results
 
     def submit_result(self, cid: str, person: dict, result) -> dict:
@@ -1041,3 +1103,49 @@ class CampaignsMixin:
             rec["case_status"] = {k: st[k] for k in ("status", "shots", "errors", "rate", "contributors", "progress",
                                                      "reference_vid")}
         return rec
+
+    def submit_results(self, cid: str, person: dict, results, sources=None) -> dict:
+        """Many results in one request (a gate set's every case, say), in order: each is submit_result's own,
+        checked and kept on its own.  `sources` ({sha256: text}) carries a decoder file once for every
+        result that names it: a result whose decoder source is a file with that SHA-256 and no text takes
+        its text from there (submit_result then checks the text against the SHA-256 as ever).  A result the
+        server cannot take at all (not an object, too large) is listed with its error and the rest go on; the
+        daily limit stops the batch, and the results left are listed as not submitted."""
+        camp = self._campaign(cid)
+        if not isinstance(results, list) or not results:
+            raise OfficialError("bad_request", 'the body must be {"results": [{...}, ...]}', 400)
+        if len(results) > MAX_BATCH:
+            raise OfficialError("too_large", f"at most {MAX_BATCH} results in one batch", 413)
+        if sources is None:
+            sources = {}
+        if not (isinstance(sources, dict) and all(isinstance(k, str) and _HEX64.fullmatch(k) and isinstance(v, str)
+                                                  for k, v in sources.items())):
+            raise OfficialError("bad_request", "sources must be {sha256: the decoder file's text}", 400)
+
+        def case_of(r):
+            return r.get("case") if isinstance(r, dict) and isinstance(r.get("case"), str) else None
+        out: list = []
+        for i, res in enumerate(results):
+            if isinstance(res, dict) and sources:
+                res = _with_source(res, sources)
+            try:
+                out.append({"index": i, **self.submit_result(camp["id"], person, res)})
+            except OfficialError as e:
+                out.append({"index": i, "status": "error", "code": e.code, "reason": str(e), "case": case_of(res)})
+                if e.code == "rate_limited":
+                    out += [{"index": j, "status": "not_submitted", "code": e.code, "reason": str(e),
+                             "case": case_of(results[j])} for j in range(i + 1, len(results))]
+                    break
+        n = {k: sum(1 for r in out if r["status"] == k) for k in ("accepted", "rejected", "error", "not_submitted")}
+        return {"campaign": camp["id"], "results": len(results), **n, "records": out}
+
+
+def _with_source(res: dict, sources: dict) -> dict:
+    """The result with its decoder file's text from the batch's `sources`, when it names a file by SHA-256
+    and carries no text of its own; otherwise the result as it is."""
+    dec = res.get("decoder")
+    src = dec.get("source") if isinstance(dec, dict) else None
+    if not (isinstance(src, dict) and src.get("kind") == "file" and not src.get("text")
+            and isinstance(src.get("sha256"), str) and src["sha256"] in sources):
+        return res
+    return {**res, "decoder": {**dec, "source": {**src, "text": sources[src["sha256"]]}}}
