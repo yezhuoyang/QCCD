@@ -249,3 +249,71 @@ def test_topup_pools_shards_by_their_counts():
     # pooled again with one more shard, from the kept shards alone
     again = ladder.pooled([{**est, **s} for s in est["shards"]] + [{**a, "seed": 9}], 7)
     assert (again["shots"], again["errors"], again["seconds"]) == (3000, 11, 4.0)
+
+
+def test_the_ladder_campaign_is_one_case_per_distinct_circuit(monkeypatch):
+    """ladder_campaign.plan: steps that come to the same circuits in both gate sets are one case; a step that
+    IS the base case's circuit is 'base' (the board's own campaign samples it); a step RZZ could not make
+    refuses RZZ; a step without its MS circuit is left out (a case needs its reference variant)."""
+    import ladder
+    import ladder_campaign as LC
+    monkeypatch.setattr(ladder, "_stim_of", lambda work, r: Path(r["stim_sha256"] + ".stim"))
+    prog = [s for s in L.steps() + L.leave_one_out() + L.recompiles() if s.track == "program"]
+    logical = [s for s in L.steps() if s.track != "program"]
+    shas = {s.key: (f"m{i}", f"r{i}") for i, s in enumerate(prog)}
+    shas["+swap_heat"] = shas["-swap_heat"] = ("A", "B")                     # the whole model: the case itself
+    shas["+background_heat"] = shas["-transport"] = ("X", "Y")               # one circuit, two steps
+    rows = {}
+    for s in prog:
+        m, z = shas[s.key]
+        if s.key != "-crosstalk":                                            # MS could not make it: no case
+            rows[("grid4x4", "ms", s.key)] = {"stim_sha256": m, "status": "ok"}
+        rows[("grid4x4", "rzz", s.key)] = ({"status": "compile_failed", "why": "rules_failed: R7"} if s.key == "no_heat"
+                                            else {"stim_sha256": z, "status": "ok"})
+    for s in logical:
+        rows[("grid4x4", "ms", s.key)] = {"stim_sha256": "u" + s.key, "status": "ok"}
+    base = [{"id": "surface3/grid4x4", "point": "grid4x4", "family": "Grid",
+             "gate_sets": {"ms": {"stim_sha256": "A"}, "rzz": {"stim_sha256": "B"}}}]
+    cases, index = LC.plan("surface3", base, rows)
+    by = {c["id"]: c for c in cases}
+    assert [c["id"] for c in cases[:len(logical)]] == [f"surface3/logical@{s.key}" for s in logical]
+    assert index["uniform"] == {s.key: f"surface3/logical@{s.key}" for s in logical}
+    x = by["surface3/grid4x4@+background_heat"]
+    assert x["ladder"]["steps"] == ["+background_heat", "-transport"] and set(x["_files"]) == {"ms", "rzz"}
+    assert "surface3/grid4x4@-transport" not in by
+    assert index["points"]["grid4x4"]["ms"]["-transport"] == "surface3/grid4x4@+background_heat"
+    assert index["points"]["grid4x4"]["ms"]["+swap_heat"] == index["points"]["grid4x4"]["rzz"]["-swap_heat"] == "base"
+    assert not any(c["id"].endswith(("@+swap_heat", "@-swap_heat", "@-crosstalk")) for c in cases)
+    assert "-crosstalk" not in index["points"]["grid4x4"]["ms"]
+    nh = by["surface3/grid4x4@no_heat"]
+    assert set(nh["_files"]) == {"ms"} and "R7" in nh["gate_sets_refused"]["rzz"]
+    assert "no_heat" not in index["points"]["grid4x4"]["rzz"]
+    # every program step but the two that are the case, the shared one and the one MS could not make
+    assert len(cases) == len(logical) + len(prog) - 2 - 1 - 1
+
+
+def test_the_noise_menu_and_the_case_files_the_page_fetches(tmp_path, monkeypatch):
+    from qccd.site import goal3_ladder
+    menu = goal3_ladder.menu()
+    keys = [k for _, g in menu for k, _ in g]
+    assert keys[0] == "full" and len(keys) == len(set(keys))
+    assert set(keys) - {"full"} == {s.key for s in L.steps() + L.leave_one_out() + L.recompiles()} - {"+swap_heat"}
+    rows = [{"code": "surface3", "point": "grid4x4", "family": "Grid", "gate_set": g, "step": s, "rounds": 3,
+             "status": "ok", "T_round_ms_final": 1.8,
+             "ler": {"per_round": 1e-4, "per_round_lo": 9e-5, "per_round_hi": 1.1e-4, "errors": 200, "shots": 10 ** 6}}
+            for g in ("ms", "rzz") for s in ("program", "+swap_heat")]
+    rows.append({**rows[0], "step": "no_heat", "status": "compile_failed", "why": "surface3/grid4x4: rules_failed: R7"})
+    (tmp_path / "surface3.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    monkeypatch.setattr(goal3_ladder, "RESULTS", tmp_path)
+    monkeypatch.setattr(goal3_ladder, "CAMPAIGN_INDEX", tmp_path / "campaign" / "index.json")
+    assert goal3_ladder.campaign_id() is None
+    out = tmp_path / "site"
+    assert goal3_ladder.write_files(out, ["surface3", "surface9"]) == ["ladder/surface3.json"]
+    cf = json.loads((out / "ladder" / "surface3.json").read_text(encoding="utf-8"))
+    assert set(cf["cases"]) == {"grid4x4|ms", "grid4x4|rzz"} and cf["rounds"] == 3
+    assert set(cf["cases"]["grid4x4|ms"]["r"]) == {"program", "+swap_heat"}
+    assert cf["cases"]["grid4x4|ms"]["x"] == {"no_heat": "rules_failed: R7"}
+    (tmp_path / "campaign").mkdir()
+    (tmp_path / "campaign" / "index.json").write_text(json.dumps({"campaign": "goal3-ladder@1", "codes": {}}), encoding="utf-8")
+    assert goal3_ladder.campaign_id() == "goal3-ladder@1"
+    assert goal3_ladder.write_files(out, ["surface3"])[-1] == "ladder/campaign.json"

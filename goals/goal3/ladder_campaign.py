@@ -1,0 +1,313 @@
+"""Goal 3's noise ladder as an open task: every case of a Goal 3 campaign taken apart by noise factor, as a
+campaign of kind `noise_ladder` (qccd/official/campaigns.py) that anyone signed in can claim, sample and submit.
+
+    python goals/goal3/ladder_campaign.py build --of goal3-paper@6 --of-manifest <@6 manifest.json>
+        --campaign goal3-ladder@1 --seed-base 20261205 --out out/goal3/ladder-campaign [--codes surface3 ...]
+
+It reads the ladder `ladder.py run` wrote for every case (`results/ladder/<code>.jsonl`, the circuits in
+`work_ladder/`) and writes:
+
+    manifest.json   the campaign: one case per DISTINCT circuit.  A program step's case is
+                    `<code>/<point>@<step>` in both gate sets; steps whose circuits coincide in both
+                    (the heat steps on a program the compiler cools first, say) are one case listing them
+                    all; a step whose circuit IS the base campaign's case (the full model) is left out --
+                    its rate is the base campaign's.  The uniform and per-operation steps are the logical
+                    circuit's, one case a code: `<code>/logical@<step>`, MS only.
+    index.json      for the Goal 3 page: (code, point, gate set, step) -> the case that samples it (or
+                    "base": the base campaign's own case), and the uniform steps' cases.
+    kits/ladder/<code>/<point>@<step>/<gate set>.zip
+                    a lean kit: the circuit, its detectors, experiment.json, run.py (the same sampler every
+                    campaign kit ships) and a README.  The program and the machine are the base case's (its
+                    kit in the base campaign); the README says how to make the circuit again.
+
+Never sample this for a published number: the published model is qccd-noise@6 and its campaign.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import sys
+import time
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(HERE))
+
+LADDER = HERE / "results" / "ladder"
+WORK = HERE / "work_ladder"
+GATE_SETS = ("ms", "rzz")
+#: the steps of the logical circuit: no program, the same circuit for every case of a code
+LOGICAL = "logical"
+
+
+def _sha(b: bytes) -> str:
+    return hashlib.sha256(b).hexdigest()
+
+
+def ladder_rows(code: str) -> dict:
+    """(point, gate set, step) -> the ladder's row for it (the last one written wins)."""
+    out = {}
+    f = LADDER / f"{code}.jsonl"
+    for ln in f.read_text(encoding="utf-8").splitlines() if f.exists() else []:
+        if ln.strip():
+            r = json.loads(ln)
+            out[(r["point"], r.get("gate_set") or "ms", r["step"])] = r
+    return out
+
+
+def plan(code: str, base_cases: list[dict], rows: dict) -> tuple[list[dict], dict]:
+    """The code's ladder cases (without kits) and its part of the index.  Each case carries `_files`:
+    gate set -> (the circuit's file, its row)."""
+    from qccd.qec import noise_ladder as L
+    from ladder import _stim_of
+    steps = L.steps() + L.leave_one_out() + L.recompiles()
+    logical = [s for s in steps if s.track == "uniform" or s.key == "circuit_helios"]
+    program = [s for s in steps if s not in logical]
+    cases, index = [], {"uniform": {}, "points": {}}
+    # the logical circuit's steps: one case a code (every row of a step has one circuit)
+    for s in logical:
+        rs = [r for (p, g, k), r in rows.items() if k == s.key and r.get("stim_sha256")]
+        shas = {r["stim_sha256"] for r in rs}
+        if len(shas) != 1:
+            raise SystemExit(f"{code} {s.key}: {len(shas)} circuits where the logical circuit has one")
+        r = rs[0]
+        f = _stim_of(WORK, r)
+        if f is None:
+            raise SystemExit(f"{code} {s.key}: the circuit file is gone (run ladder.py run again)")
+        cid = f"{code}/{LOGICAL}@{s.key}"
+        cases.append({"id": cid, "point": f"{LOGICAL}@{s.key}", "family": "Logical circuit",
+                      "ladder": {"steps": [s.key], "labels": [s.label], "kind": "logical", "p": dict(s.p or {})},
+                      "_files": {"ms": (f, r)}})
+        index["uniform"][s.key] = cid
+    # each base case's program steps, grouped by their circuits in both gate sets
+    for b in base_cases:
+        point, fam = b["point"], b["family"]
+        full = {g: v["stim_sha256"] for g, v in b["gate_sets"].items()}
+        groups: dict = {}
+        idx = index["points"].setdefault(point, {g: {} for g in full})
+        for s in program:
+            key, got = [], {}
+            for g in GATE_SETS:
+                r = rows.get((point, g, s.key))
+                if g not in full:
+                    key.append(None)
+                    continue
+                if r is None or r.get("status") == "compile_failed" or not r.get("stim_sha256"):
+                    key.append(("missing", (r or {}).get("why") or "not run"))
+                    continue
+                key.append(r["stim_sha256"])
+                got[g] = r
+            if all(k == full.get(g) for k, g in zip(key, GATE_SETS) if g in full):
+                for g in full:
+                    idx[g][s.key] = "base"
+                continue
+            if "ms" not in got:                    # a case needs its MS circuit (the reference variant)
+                continue
+            groups.setdefault(tuple(k if isinstance(k, str) or k is None else "missing" for k in key),
+                              []).append((s, got, key))
+        for _, members in groups.items():
+            s0, got, key = members[0]
+            cid = f"{code}/{point}@{s0.key}"
+            files, refused = {}, {}
+            for g, k in zip(GATE_SETS, key):
+                if g not in full:
+                    continue
+                if g in got:
+                    f = _stim_of(WORK, got[g])
+                    if f is None:
+                        raise SystemExit(f"{code}/{point} {g} {s0.key}: the circuit file is gone")
+                    files[g] = (f, got[g])
+                else:
+                    refused[g] = f"the ladder could not make this step in {g}: {k[1]}"[:2000]
+            for s, _, _ in members:
+                for g in files:
+                    idx[g][s.key] = cid
+            cases.append({"id": cid, "point": f"{point}@{s0.key}", "family": fam, "_base": b,
+                          "ladder": {"point": point, "base_case": b["id"], "steps": [s.key for s, _, _ in members],
+                                     "labels": [s.label for s, _, _ in members], "kind": s0.kind,
+                                     "on": list(s0.on), "off": list(s0.off)},
+                          "_files": files, **({"gate_sets_refused": refused} if refused else {})})
+    return cases, index
+
+
+def kit(code: str, case: dict, gs: str, f: Path, row: dict, *, campaign: str, of: str, target: dict,
+        decoder: dict, rel, budget: dict, commit: str | None) -> tuple[bytes, dict]:
+    """A lean kit and what it records."""
+    from qccd.ir import gate_sets as G
+    from qccd.qec import reproduce as R
+    from qccd.qec.experiments import MemoryExperiment
+    stim_text = f.read_text(encoding="utf-8").replace("\r\n", "\n")
+    sha = _sha(stim_text.encode("utf-8"))
+    if sha != row["stim_sha256"]:
+        raise SystemExit(f"{case['id']} {gs}: the circuit file is not the ladder's ({sha[:12]})")
+    exp = MemoryExperiment.from_spec(rel.detectors(), rel.circuit_text())
+    lad = case["ladder"]
+    logical = lad["kind"] == "logical"
+    noise = ({"id": "uniform" if lad["steps"][0].startswith("uniform") else "per-operation (qccd-noise@6's table)",
+              "p": lad.get("p") or None, "note": "the code's logical circuit, each operation scheduled as soon as "
+              "its qubits are free, with no program and no machine (qccd.qec.noise_ladder.uniform_circuit)"}
+             if logical else
+             {"id": "qccd-noise-ladder@1", "factors_on": lad["on"], "factors_off": lad["off"],
+              "note": "qccd-noise@6 with the factors off switched off: a noise channel in the noise text, a time or a "
+                      "heat on the priced machine (qccd.qec.noise_ladder.noise_model and machine_variant)"})
+    members = {"circuit.stim": stim_text, "detectors.json": json.dumps(rel.detectors(), indent=1, sort_keys=True) + "\n",
+               "run.py": R._text("reproduce_run.py")}
+    record = {
+        "kind": "qccd.reproduce", "version": 1, "reproduces": "ler",
+        "campaign": campaign, "case": case["id"], "target": dict(target),
+        "board": {"id": rel.id, "title": f"Goal 3's noise ladder: {code}", "url": "board/goal3/", "release": rel.id,
+                  "release_digest": rel.digest, "ranked_by": None},
+        "entry": {"key": case["point"], "title": (f"{code}, the logical circuit: {lad['labels'][0]}" if logical else
+                                                  f"{case['family']} {lad['point']} ({gs}): {lad['labels'][0]}"),
+                  "machine": None if logical else lad["point"], "family": case["family"], "compiler": None},
+        "gate_set": ({"name": "ms", "note": "the logical circuit has no native gate set; it is offered as ms"}
+                     if logical else {"name": gs, "pulses": list(G.NATIVE[gs]), "label": G.label(gs)}),
+        "experiment": {**exp.summary(), "rounds_run": R._rounds_run(exp)},
+        "noise": noise,
+        "decoder": decoder,
+        "sampling": R._sampling(budget),
+        "ladder": {"of": of, **({"base_case": lad["base_case"]} if not logical else {}), "steps": lad["steps"],
+                   "labels": lad["labels"], "gate_set": gs},
+        "circuit": {"stim_sha256": sha},
+        "published": {"ler": None},
+        "built": {"repository": R.REPO_URL, "commit": commit, "builder": "goals/goal3/ladder_campaign.py"},
+        "requirements": dict(R.TESTED),
+    }
+    members["requirements.txt"] = R._requirements(record)
+    record["files"] = {n: {"sha256": _sha(t.encode("utf-8")), "bytes": len(t.encode("utf-8"))}
+                       for n, t in sorted(members.items())}
+    members["experiment.json"] = json.dumps(record, indent=1) + "\n"
+    again = ("python goals/goal3/ladder.py run --code {code}{pts} --gate-set {gs}".format(
+        code=code, pts="" if logical else f" --points {lad['point']}", gs=gs))
+    members["README.md"] = "\n".join([
+        f"# {record['entry']['title']}", "",
+        f"One case of the campaign `{campaign}`: Goal 3's noise ladder, every case of `{of}` taken apart by the "
+        "paper's noise factors. This circuit stands for the ladder's step" + ("s " if len(lad["steps"]) > 1 else " ")
+        + ", ".join(f"`{k}` ({lab})" for k, lab in zip(lad["steps"], lad["labels"])) + ".", "",
+        "## Sample one shard", "",
+        "```", "pip install -r requirements.txt", "python run.py --seed <your claim's seed> --shots <its shots> "
+        "--result result.json", "```", "",
+        "Then submit `result.json` on the Goal 3 tasks page or with `qccd task submit result.json`. "
+        "`qccd task run --campaign " + campaign + "` claims, samples and submits for you.", "",
+        "## What the circuit is", "",
+        (f"The code's logical circuit (`{rel.id}`), with no compiled program: {noise['note']}."
+         if logical else
+         f"The hardware program of `{lad['base_case']}` in `{of}` (its kit there holds the program and the machine), "
+         f"with the factors {', '.join(lad['off']) or 'none'} switched off and {', '.join(lad['on'])} on."), "",
+        "To make the circuit again, check out the repository at the commit in experiment.json and run", "",
+        f"```\n{again}\n```", "",
+        f"which writes the step's circuit under `goals/goal3/work_ladder/`; its SHA-256 is `{sha}`.",
+        "These are not published numbers: the published model is qccd-noise@6.", ""])
+    for n, t in members.items():
+        leak = R._LEAK.search(t)
+        if leak:
+            raise SystemExit(f"{case['id']} {gs}: {n} would carry {leak.group(0)!r}")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for n in ("README.md", "detectors.json", "circuit.stim", "experiment.json", "run.py", "requirements.txt"):
+            info = zipfile.ZipInfo(n, date_time=R._ZIP_TIME)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3
+            info.external_attr = 0o644 << 16
+            z.writestr(info, members[n].encode("utf-8"), compresslevel=9)
+    return buf.getvalue(), record
+
+
+def build(a) -> int:
+    import sweep
+    from qccd.qec import reproduce as R
+    base = json.loads(Path(a.of_manifest).read_text(encoding="utf-8"))
+    base = base.get("manifest", base)
+    if base["id"] != a.of:
+        raise SystemExit(f"--of-manifest is {base['id']}, not {a.of}")
+    commit = R.source_commit()
+    out = Path(a.out)
+    codes = a.codes or list(dict.fromkeys(c["code"] for c in base["cases"]))
+    manifest_cases, index, total = [], {}, 0
+    t0 = time.time()
+    for code in codes:
+        bcs = [c for c in base["cases"] if c["code"] == code]
+        rows = ladder_rows(code)
+        missing = [(c["point"], g) for c in bcs for g in c["gate_sets"]
+                   if not any(k[0] == c["point"] and k[1] == g for k in rows)]
+        if missing:
+            raise SystemExit(f"{code}: no ladder yet for {len(missing)} case(s), e.g. {missing[:3]}: run ladder.py first")
+        rel = sweep.release(code)
+        budget = dict(rel.manifest["qec"].get("ler") or {})
+        from qccd.qec.decode import _installed
+        decoder = R.decoder_config({"tools": {d: _installed(d) for d in ("pymatching", "ldpc")}}, budget)
+        if (decoder["name"] != bcs[0]["decoder"]["name"]
+                or R.decoder_run_config(decoder) != (bcs[0]["decoder"].get("config") or {})):
+            raise SystemExit(f"{code}: the release's decoder ({decoder['name']} {decoder.get('config')}) is not "
+                             f"{a.of}'s ({bcs[0]['decoder']})")
+        from qccd.qec.experiments import MemoryExperiment
+        ions_logical = MemoryExperiment.from_spec(rel.detectors(), rel.circuit_text()).summary()["ions"]
+        cases, idx = plan(code, bcs, rows)
+        index[code] = idx
+        b0 = bcs[0]
+        for c in cases:
+            b = c.pop("_base", None) or b0
+            files = c.pop("_files")
+            gsets = {}
+            for gs, (f, row) in files.items():
+                data, rec = kit(code, c, gs, f, row, campaign=a.campaign, of=a.of, target=b["target"],
+                                decoder=decoder, rel=rel, budget=budget, commit=commit)
+                url = f"kits/ladder/{code}/{c['point']}/{gs}.zip"
+                dst = out / url
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_bytes(data)
+                total += len(data)
+                t_ms = row.get("T_round_ms")
+                gsets[gs] = {"stim_sha256": rec["circuit"]["stim_sha256"],
+                             "kit": {"url": url, "sha256": _sha(data), "bytes": len(data)},
+                             "T_round_ms": round(t_ms, 6) if isinstance(t_ms, (int, float)) else None}
+            logical = c["ladder"]["kind"] == "logical"
+            manifest_cases.append({
+                "id": c["id"], "code": code, "family": c["family"], "point": c["point"], "release": rel.id,
+                "rounds": b["rounds"], "ions": b["ions"] if not logical else int(ions_logical),
+                "T_round_ms": gsets["ms"]["T_round_ms"], "rule_set": "the logical circuit" if logical else b["rule_set"],
+                "rules_failed": [], "decoder": {k: b["decoder"][k] for k in ("name", "label", "config") if k in b["decoder"]},
+                "target": dict(b["target"]), "gate_sets": gsets,
+                **({"gate_sets_refused": c["gate_sets_refused"]} if c.get("gate_sets_refused") else {}),
+                "ladder": c["ladder"]})
+        print(f"{code}: {len(cases)} case(s), {sum(1 for c in manifest_cases if c['code'] == code)} in the manifest "
+              f"({time.time() - t0:.0f} s, {total / 1e6:.0f} MB of kits so far)", flush=True)
+    m = {"schema": "qccd.goal3_campaign.v1", "id": a.campaign, "kind": "noise_ladder", "of": a.of,
+         "title": f"Goal 3's noise ladder: every case of {a.of} taken apart by the paper's noise factors",
+         "created": a.created, "source": {"repository": R.REPO_URL, "commit": commit},
+         "model": {"noise": "qccd-noise-ladder@1", "physics": base["model"].get("physics"),
+                   "speed_m_s": base["model"].get("speed_m_s"), "gate_sets": list(GATE_SETS), "gate_set": "ms"},
+         "seed_base": a.seed_base, "cases": manifest_cases}
+    from qccd.official.campaigns import check_manifest
+    check_manifest(m)
+    (out / "manifest.json").write_text(json.dumps(m, indent=1) + "\n", encoding="utf-8")
+    (out / "index.json").write_text(json.dumps({"campaign": a.campaign, "of": a.of, "codes": index},
+                                               separators=(",", ":")) + "\n", encoding="utf-8")
+    print(f"{len(manifest_cases)} cases, {total / 1e6:.0f} MB of kits: {out / 'manifest.json'}", flush=True)
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("build")
+    b.add_argument("--of", required=True, help="the campaign whose cases the ladder takes apart")
+    b.add_argument("--of-manifest", required=True, help="its manifest (GET /official/v1/campaigns/<of>, saved)")
+    b.add_argument("--campaign", required=True)
+    b.add_argument("--seed-base", type=int, required=True, help="a seed base no other campaign has used")
+    b.add_argument("--created", default=time.strftime("%Y-%m-%d"))
+    b.add_argument("--out", type=Path, required=True)
+    b.add_argument("--codes", nargs="*", default=[])
+    a = ap.parse_args(argv)
+    return build(a)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

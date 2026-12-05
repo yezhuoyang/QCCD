@@ -167,6 +167,9 @@ window.QCCD_G3C = (function(){
 SHARED_JS = _SHARED_JS.replace("__PEOPLE__", json.dumps(PEOPLE))
 
 CSS = """
+.g3t .g3t-camp{font:14px/1.5 var(--sans);color:var(--ink2);margin:0 0 8px}
+.g3t .g3t-camp select{font:inherit;max-width:100%}
+.g3t table.g3t-cases td.case small.g3t-lad{color:var(--ink)}
 .g3t .g3t-sum{font:15px/1.5 var(--sans);color:var(--ink);margin:6px 0 4px}
 .g3t .g3t-model{font:13px/1.5 var(--sans);color:var(--ink2);margin:0 0 12px}
 .g3t .g3t-note{font:14px/1.5 var(--sans);color:var(--ink2);background:var(--card);border:1px solid var(--line);
@@ -1082,6 +1085,8 @@ SCRIPT = r"""
       td = H('td', 'case'); td.appendChild(H('b', null, k.point));
       td.appendChild(H('small', null, k.family + ', ' + k.ions + ' ions' + (k.T_round_ms ? ', ' + (+k.T_round_ms).toFixed(1) + ' ms a round' : '')));
       td.appendChild(H('small', null, 'reference: MS · ' + C.decName(k.decoder)));
+      // a noise-ladder case: the noise it samples, every step of the ladder that comes to this one circuit
+      if (k.ladder) td.appendChild(H('small', 'g3t-lad', 'noise: ' + (k.ladder.labels || k.ladder.steps || []).join(' = ')));
       tr.appendChild(td);
       td = H('td'); td.appendChild(chip(s.state, s.state === 'disputed' ? 'a result disagrees with the rest; the operator looks, nothing is deleted'
         : s.state === 'finished' ? 'enough errors or shots, from enough people, all agreeing' : 'needs more shots or more people')); tr.appendChild(td);
@@ -1143,6 +1148,20 @@ SCRIPT = r"""
     // the people drawn in a colour of their own, when they contribute here
     var lg = C.legendEl(Object.keys(who)); lg.id = 'g3t-people'; $('g3t-people').replaceWith(lg);
   }
+  // every campaign the server keeps (the leaderboard's and its noise ladders), to switch between: one page each
+  function KIND(c){ return c.kind === 'noise_ladder' ? 'the noise ladder of ' + (c.of || 'a campaign') : 'the leaderboard'; }
+  function campSwitch(){
+    C.getJSON(API + '/campaigns?kind=all').then(function(d){
+      var cs = (d && d.campaigns) || [], host = $('g3t-camp'), sel = $('g3t-camp-sel');
+      if (cs.length < 2 || !host || !sel) return;
+      sel.textContent = ''; sel.setAttribute('data-hint', 'goal3tasks:campaign');
+      cs.forEach(function(c){
+        var o = H('option', null, c.id + ': ' + KIND(c) + (c.closed ? ' (closed)' : '')); o.value = c.id;
+        if (c.id === CID) o.selected = true; sel.appendChild(o); });
+      sel.onchange = function(){ location.href = location.pathname + '?campaign=' + encodeURIComponent(sel.value); };
+      host.hidden = false;
+    }, function(){});
+  }
   function note(text, bad){ var p = $('g3t-note'); p.hidden = !text; p.textContent = text || ''; p.className = 'g3t-note' + (bad ? ' bad' : ''); }
   function render(){
     CASES = {}; (CAMP.cases || []).forEach(function(k){ CASES[k.id] = k; });
@@ -1173,7 +1192,7 @@ SCRIPT = r"""
     var m = /[?&]campaign=([^&#]+)/.exec(location.search), want = m ? decodeURIComponent(m[1]) : D.campaign;
     C.load(API, want).then(function(c){
       if (!c) { note('No Goal 3 campaign is open yet. When the operator publishes one, its cases are listed here.'); return; }
-      CAMP = c; CID = c.id; note(''); render(); fromHash();
+      CAMP = c; CID = c.id; note(''); render(); fromHash(); campSwitch();
     }, function(e){
       note('The official server did not answer (' + e.message + '). The cases and their submissions are kept there; this page lists them when it answers.', true);
       var again = button('Ask again', 'goal3tasks:retry', 'alt small'); again.style.marginLeft = '10px';
@@ -1186,6 +1205,10 @@ SCRIPT = r"""
 
 #: what each control on the page does, for the hover card and the agent (data-hint)
 HINTS = {
+    "goal3tasks:campaign": {"t": "Campaign", "d": "Switch campaign: the leaderboard's own (each case at the graded noise "
+                                                 "model) or its noise ladder (each case again under each step from the "
+                                                 "uniform model to the full one). Every campaign is open to the same "
+                                                 "download, claim and submit."},
     "goal3tasks:code": {"t": "Code", "d": "List the cases of this code: each architecture point of the campaign, its status, "
                                           "progress, contributors and pooled rate."},
     "goal3tasks:next": {"t": "Take the next task", "d": "Claim one shard (a seed and a number of shots) of the unfinished case "
@@ -1298,6 +1321,8 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
         '<div class="g3 g3t" id="g3t">'
         '<p class="g3t-note" id="g3t-note" role="status">Asking the official server for the campaign&hellip;</p>'
         '<div id="g3t-main" hidden>'
+        '<p class="g3t-camp" id="g3t-camp" hidden><label>Campaign: <select id="g3t-camp-sel" data-hint="goal3tasks:campaign">'
+        '</select></label></p>'
         '<p class="g3t-sum" id="g3t-sum"></p><p class="g3t-model" id="g3t-model"></p>'
         '<p class="g3-plegend" id="g3t-people" hidden></p>'
         '<div class="g3t-bar" id="g3t-bar"></div>'

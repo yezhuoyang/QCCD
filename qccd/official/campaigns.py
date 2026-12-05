@@ -53,6 +53,14 @@ with every check and limit of one; a case or result that fails is listed with wh
 and a daily limit reached stops the batch, the items left listed as not done.  A batch of results may
 carry a decoder file once (`sources`, by SHA-256) for every result that names it.
 
+KINDS (2026-12-05: the noise ladder on every case, "an open task just as the leaderboard"): a manifest's
+`kind` is `goal3` (the default: the board's campaign, a compile of every case) or `noise_ladder` (each case
+of the campaign named in `of` taken apart by the paper's noise factors, one case a circuit:
+qccd/qec/noise_ladder.py).  `GET /v1/campaigns` lists the goal3 campaigns only, as every client before kinds
+expects (the newest open one is the board's); `?kind=noise_ladder` or `?kind=all` lists the others.  Claims,
+results and pooling are the same for every kind.  `rates` is every case's pooled rate per gate set in a few
+numbers, for a page drawing thousands of cases.
+
 Who may write: an account key (`Authorization: Bearer`, from signing a workspace in), a browser
 grant of purpose "tasks" in the body, or an operator's upload token (credited to its own name).
 Reading is open.
@@ -74,12 +82,14 @@ from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET
 from ..ir.gate_sets import GATE_SETS
 from .errors import OfficialError
 
-__all__ = ["CampaignsMixin", "check_manifest", "ManifestError", "CAMPAIGN_SCHEMA", "RESULT_SCHEMA",
+__all__ = ["CampaignsMixin", "check_manifest", "ManifestError", "CAMPAIGN_SCHEMA", "RESULT_SCHEMA", "KINDS",
            "CLAIM_TTL_S", "MAX_OPEN_CLAIMS", "CLAIMS_PER_DAY", "RESULTS_PER_DAY", "SHIPPED_DECODERS",
            "case_gate_sets", "variant_key", "variant_id", "MAX_RESULT_BODY", "MAX_BATCH", "MAX_BATCH_BODY",
            "MAX_CLAIMS_BODY"]
 
 CAMPAIGN_SCHEMA = "qccd.goal3_campaign.v1"
+#: a campaign's kinds: the board's compile of every case, and that compile taken apart by noise factor
+KINDS = ("goal3", "noise_ladder")
 RESULT_SCHEMA = "qccd.goal3_result.v1"
 #: the decoders run.py ships: a result naming one needs no source
 SHIPPED_DECODERS = ("pymatching", "bposd", "beam")
@@ -191,6 +201,11 @@ def check_manifest(m) -> dict:
         need(isinstance(m.get(k), str) and m[k].strip(), f"{k} must be a non-empty string")
     for k in ("source", "model"):
         need(isinstance(m.get(k), dict), f"{k} must be an object")
+    kind = m.get("kind", "goal3")
+    need(kind in KINDS, f"kind must be one of {list(KINDS)}")
+    if kind == "noise_ladder":
+        need(isinstance(m.get("of"), str) and _NAME.fullmatch(m["of"]),
+             "a noise_ladder campaign names in `of` the campaign whose cases it takes apart")
     sb = m.get("seed_base")
     need(_is_int(sb) and sb > 0 and sb * SEED_STRIDE + SEED_STRIDE - 1 < 2 ** 63,
          "seed_base must be a positive integer small enough that seed_base * 1000000 + n fits 63 bits")
@@ -246,6 +261,10 @@ def check_manifest(m) -> dict:
             u = v["kit"]["url"]
             need(u not in kit_urls, f"{where}, gate set {gs}: kit.url {u} is also {kit_urls.get(u)}'s")
             kit_urls[u] = f"{c['id']} {gs}"
+        lad = c.get("ladder")
+        need(lad is None or (isinstance(lad, dict) and isinstance(lad.get("steps"), list) and lad["steps"]
+                             and all(isinstance(x, str) and 0 < len(x) <= 64 for x in lad["steps"])),
+             f"{where}: ladder must be {{steps: [step, ...], ...}}: the noise ladder's steps this circuit stands for")
         t = c.get("target")
         need(isinstance(t, dict), f"{where}: target must be {{errors, max_shots, shard_shots, min_contributors}}")
         for k in ("errors", "max_shots", "shard_shots"):
@@ -582,18 +601,58 @@ class CampaignsMixin:
             out.append((spec, self._case_status(cid, spec, acc.get(c["case_id"], []), int(c["shards"]))))
         return out
 
-    def campaigns(self) -> dict:
+    def _kind(self, cid: str) -> tuple:
+        """(kind, of) of a campaign, read once (a manifest never changes once loaded)."""
+        cache = self.__dict__.setdefault("_kind_cache", {})
+        if cid not in cache:
+            m = self._campaign(cid)["manifest"]
+            cache[cid] = (m.get("kind", "goal3"), m.get("of"))
+        return cache[cid]
+
+    def campaigns(self, kind: str = "goal3") -> dict:
+        """The campaigns of a kind (`all`: every one), newest first.  The default is the board's kind, the
+        only one every client written before kinds knows."""
+        if kind != "all" and kind not in KINDS:
+            raise OfficialError("bad_request", f"kind must be all or one of {', '.join(KINDS)}", 400)
         out = []
         for row in self.db.all("SELECT id, title, manifest_sha256, created_at, closed_at, closed_reason FROM campaigns "
                                "ORDER BY created_at DESC"):
+            k, of = self._kind(row["id"])
+            if kind != "all" and k != kind:
+                continue
             counts = {"finished": 0, "unfinished": 0, "disputed": 0}
             st = self._statuses(row["id"])
             for _, s in st:
                 counts[s["status"]] += 1
             out.append({"id": row["id"], "title": row["title"], "created_at": row["created_at"],
                         "manifest_sha256": row["manifest_sha256"], "cases": len(st), "counts": counts,
-                        **self._closed(row)})
+                        "kind": k, **({"of": of} if of else {}), **self._closed(row)})
         return {"campaigns": out}
+
+    def rates(self, cid: str) -> dict:
+        """Every case's pooled rate in each of its gate sets, judged by the case's own decoder (any version;
+        the variant with the most shots, as a claim judges it), in a few numbers:
+        `{case: {gate set: [shots, errors, per round, its 95% low, its 95% high, [contributors], status]}}`."""
+        c = self._campaign(cid)
+        acc = self._accepted(c["id"])
+        out: dict = {}
+        for r in self.db.all("SELECT spec FROM campaign_cases WHERE campaign=? ORDER BY position", (c["id"],)):
+            spec = json.loads(r["spec"])
+            mine = {}
+            for gs in case_gate_sets(spec):
+                own = [x for x in acc.get(spec["id"], []) if (x["gate_set"] or DEFAULT_GATE_SET) == gs
+                       and x["decoder"]["name"] == spec["decoder"]["name"]
+                       and _canon(x["decoder"]["config"]) == _canon(spec["decoder"].get("config") or {})]
+                by: dict = {}
+                for x in own:
+                    by.setdefault(x["vid"], []).append(x)
+                lead = max(by.values(), key=lambda rs: sum(x["shots"] for x in rs), default=[])
+                st = pool(spec, lead)
+                rt = st["rate"]
+                mine[gs] = [st["shots"], st["errors"], rt["per_round"], rt["per_round_lo"], rt["per_round_hi"],
+                            list(st["contributors"]), st["status"]]
+            out[spec["id"]] = mine
+        return {"campaign": c["id"], "kind": self._kind(c["id"])[0], **self._closed(c), "rates": out}
 
     def campaign(self, cid: str) -> dict:
         c = self._campaign(cid)

@@ -1053,8 +1053,18 @@ def create_app(svc: OfficialService):
         return svc.task_person(token, request.client.host if request.client else None, body.get("grant"))
 
     @app.get("/v1/campaigns")
-    async def campaigns():
-        return svc.campaigns()
+    async def campaigns(request: Request):
+        try:
+            return svc.campaigns(request.query_params.get("kind") or "goal3")
+        except OfficialError as e:
+            return err(e)
+
+    @app.get("/v1/campaigns/{cid}/rates")
+    async def campaign_rates(cid: str):
+        try:
+            return svc.rates(cid)
+        except OfficialError as e:
+            return err(e)
 
     @app.get("/v1/campaigns/{cid}")
     async def campaign(cid: str):

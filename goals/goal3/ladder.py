@@ -85,12 +85,31 @@ def _sha(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def _compiled(code: str, point: dict, work_root: Path, want_sha: str | None) -> tuple[Path, dict]:
+#: the files of a compile folder the ladder reads (`campaign.work_folder` finds one by its circuit)
+COMPILE_FILES = ("circuit.qasm", "circuit.stim", "compile.json", "device.arch.json", "device.expanded.json",
+                 "prog.cooled.tsir.json", "prog.qcert.json", "prog.tsir.json")
+
+
+def _compiled(code: str, point: dict, work_root: Path, want_sha: str | None,
+              roots: tuple = ()) -> tuple[Path, dict]:
     """The case's compile folder, compiled by the sweep if it is not there yet, and its grade row.  With
-    `want_sha`, the circuit must be the campaign's: the ladder takes apart the program that was sampled."""
+    `want_sha`, the circuit must be the campaign's: the ladder takes apart the program that was sampled.
+    With `roots` (other work trees, e.g. the final run's `work_final/`), a folder there whose circuit is
+    `want_sha` is copied in instead of compiling the case again."""
+    import shutil
     import sweep
     work = work_root / code / point["name"] / point["gate_set"]
     meta = work / "grade.json"
+    if want_sha and roots and not ((work / "circuit.stim").exists() and meta.exists()):
+        from campaign import work_folder
+        src = work_folder({"code": code, "point": point["name"], "gate_set": point["gate_set"],
+                           "stim": {"sha256": want_sha}}, [Path(r) for r in roots])
+        if src is not None:
+            work.mkdir(parents=True, exist_ok=True)
+            for name in COMPILE_FILES:
+                if (src / name).is_file():
+                    shutil.copy2(src / name, work / name)
+            meta.write_text(json.dumps({"status": "prepared", "copied_from": str(src)}, indent=1), encoding="utf-8")
     if not (work / "circuit.stim").exists() or not meta.exists():
         row = sweep.grade(code, point, str(work_root), prepare=True)
         meta.parent.mkdir(parents=True, exist_ok=True)
@@ -120,7 +139,7 @@ def _emit(work: Path, exp, on) -> tuple[str, dict]:
     return "\n".join(ex.lines) + "\n", info
 
 
-def prepare_case(code: str, row: dict, work_root: str) -> list[dict]:
+def prepare_case(code: str, row: dict, work_root: str, roots: tuple = (), recompile: bool = True) -> list[dict]:
     """Phase 1, one process a case: compile (or find) the case and write every step's circuit to
     `ladder/<step>.stim`.  Returns one stub row a step, to be sampled."""
     import stim
@@ -129,7 +148,7 @@ def prepare_case(code: str, row: dict, work_root: str) -> list[dict]:
     from qccd.qec import noiseless_check
     from qccd.qec.experiments import MemoryExperiment
     point = point_of(row)
-    work, grade = _compiled(code, point, Path(work_root), (row.get("stim") or {}).get("sha256"))
+    work, grade = _compiled(code, point, Path(work_root), (row.get("stim") or {}).get("sha256"), roots)
     rel = sweep.release(code)
     qasm, det = rel.circuit_text(), rel.detectors()
     exp = MemoryExperiment.from_spec(det, qasm)
@@ -144,6 +163,8 @@ def prepare_case(code: str, row: dict, work_root: str) -> list[dict]:
     for s in L.steps() + L.leave_one_out() + L.recompiles():
         if s.track == "uniform":
             text, info = L.uniform_circuit(qasm, det, s.p), {"p": dict(s.p)}
+        elif s.kind == "recompile" and not recompile:
+            continue
         elif s.kind == "recompile":
             # compiled again on the machine with `off` switched off: the cooling pass sees it too
             p2 = {**point, "pricing": "paper", "ladder_off": list(s.off)}
@@ -220,43 +241,101 @@ def _budget(code: str, a) -> dict:
     return b
 
 
+def ordered_cases(code: str, gate_set: str, points: list[str], pick: str) -> list[dict]:
+    """The cases to take, each family's fastest first (so the leaderboard's top fills first), then by time."""
+    rows = cases(code, gate_set, points, pick)
+    best = {r["point"] for r in cases(code, gate_set, [], "fastest")}
+    return sorted(rows, key=lambda r: (r["point"] not in best, r["T_round_ms"], r["point"]))
+
+
 def cmd_run(a) -> int:
-    rows = cases(a.code, a.gate_set, a.points, a.pick)
+    """Prepare each case (its circuits) and sample as they come: one process pool prepares, another
+    samples.  A circuit already sampled -- in this file, or earlier in the run (the uniform steps are one
+    circuit for every case; some steps coincide on a program) -- is sampled once, and every row of it
+    carries that estimate."""
     out = OUT / f"{a.code}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     key = lambda r: (r["point"], r["gate_set"], r["step"])            # noqa: E731
-    done = _done(out, key)
+    have: dict[str, dict] = {}                                          # stim_sha256 -> a sampled row
+    done = set()
+    if out.exists():
+        for ln in out.read_text(encoding="utf-8").splitlines():
+            if ln.strip():
+                r = json.loads(ln)
+                if r.get("status") == "ok":
+                    done.add(key(r))
+                    have.setdefault(r["stim_sha256"], r)
+                elif r.get("status") == "compile_failed":
+                    done.add(key(r))
     budget = _budget(a.code, a)
-    print(f"{a.code}: {len(rows)} case(s): {', '.join(r['point'] for r in rows)}", flush=True)
+    rows = [r for gs in a.gate_set for r in ordered_cases(a.code, gs, a.points, a.pick)]
+    print(f"{a.code}: {len(rows)} case(s) in {', '.join(a.gate_set)}; {len(done)} row(s) already done", flush=True)
     one_each = {"max_tasks_per_child": 1} if sys.version_info >= (3, 11) else {}
-    stubs: list[dict] = []
-    with ProcessPoolExecutor(max_workers=a.workers, **one_each) as ex:
-        futs = {ex.submit(prepare_case, a.code, r, str(a.work)): r["point"] for r in rows}
-        for f in as_completed(futs):
-            try:
-                got = f.result()
-            except Exception as exc:  # noqa: BLE001
-                print(f"  {futs[f]}: {type(exc).__name__}: {exc}", flush=True)
+    waiting: dict[str, list[dict]] = {}                                 # sha -> stubs waiting for its sample
+
+    def write(r):
+        with out.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(r, default=str) + "\n")
+
+    def copy_of(stub, got):
+        r = {**stub, "status": got["status"], "ler": got.get("ler"), "ladder_budget": got.get("ladder_budget"),
+             "seconds": 0.0, "sampled_as": [got["point"], got["gate_set"], got["step"]]}
+        r.pop("stim_file", None)
+        return r
+
+    with ProcessPoolExecutor(max_workers=a.prepare_workers, **one_each) as prep, \
+            ProcessPoolExecutor(max_workers=a.workers) as samp:
+        pf = {prep.submit(prepare_case, a.code, r, str(a.work), tuple(a.roots), not a.no_recompile):
+              (r["point"], r.get("gate_set") or "ms") for r in rows}
+        sf = {}
+        pending = set(pf)
+        while pending or sf:
+            ready = [f for f in list(pf) if f.done()] + [f for f in list(sf) if f.done()]
+            if not ready:
+                time.sleep(0.5)
                 continue
-            print(f"  {futs[f]}: {len(got)} circuits written", flush=True)
-            for s in got:
-                if s.get("status") == "compile_failed":
-                    with out.open("a", encoding="utf-8") as fh:
-                        fh.write(json.dumps(s) + "\n")
-                    print(f"  {s['point']} {s['step']}: {s['why'][:160]}", flush=True)
+            for f in ready:
+                if f in pf:
+                    who = pf.pop(f)
+                    pending.discard(f)
+                    try:
+                        got = f.result()
+                    except Exception as exc:  # noqa: BLE001
+                        print(f"  {who}: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
+                        continue
+                    n_new = 0
+                    for s in got:
+                        if key(s) in done:
+                            continue
+                        if s.get("status") == "compile_failed":
+                            write(s)
+                            done.add(key(s))
+                            continue
+                        sha = s["stim_sha256"]
+                        if sha in have:
+                            write(copy_of(s, have[sha]))
+                            done.add(key(s))
+                        elif sha in waiting:
+                            waiting[sha].append(s)
+                        else:
+                            waiting[sha] = []
+                            sf[samp.submit(sample, s, budget)] = sha
+                            n_new += 1
+                    print(f"  {who[0]} {who[1]}: {len(got)} steps, {n_new} new circuit(s) to sample", flush=True)
                 else:
-                    stubs.append(s)
-    todo = [s for s in stubs if key(s) not in done]
-    print(f"{len(todo)} step(s) to sample ({len(stubs) - len(todo)} already done)", flush=True)
-    with ProcessPoolExecutor(max_workers=a.workers) as ex:
-        futs = [ex.submit(sample, s, budget) for s in todo]
-        for f in as_completed(futs):
-            r = f.result()
-            with out.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(r, default=str) + "\n")
-            ler = r.get("ler") or {}
-            print(f"  {r['point']:16s} {r['step']:20s} {r['status']:5s} ler/round={ler.get('per_round', 0):.3e} "
-                  f"({ler.get('errors')}/{ler.get('shots')}) {r.get('why', '')[:100]} ({r['seconds']} s)", flush=True)
+                    sha = sf.pop(f)
+                    r = f.result()
+                    write(r)
+                    done.add(key(r))
+                    if r.get("status") == "ok":
+                        have[sha] = r
+                    for s in waiting.pop(sha, []):
+                        write(copy_of(s, r))
+                        done.add(key(s))
+                    ler = r.get("ler") or {}
+                    print(f"  {r['point']:16s} {r['gate_set']:3s} {r['step']:18s} {r['status']:5s} "
+                          f"ler/round={ler.get('per_round') or 0:.3e} ({ler.get('errors')}/{ler.get('shots')}) "
+                          f"{r.get('why', '')[:100]} ({r['seconds']} s)", flush=True)
     return 0
 
 
@@ -294,7 +373,7 @@ def speed_case(code: str, row: dict, v: float, work_root: str) -> list[dict]:
 
 
 def cmd_speed(a) -> int:
-    rows = cases(a.code, a.gate_set, a.points, a.pick)
+    rows = [r for gs in a.gate_set for r in cases(a.code, gs, a.points, a.pick)]
     out = OUT / "speed" / f"{a.code}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     key = lambda r: (r["point"], r["gate_set"], float(r["speed_m_s"]), r["step"])   # noqa: E731
@@ -438,7 +517,11 @@ def main(argv=None) -> int:
         p.add_argument("--code", required=True)
         p.add_argument("--points", nargs="*", default=[])
         p.add_argument("--pick", choices=("fastest", "all"), default="fastest")
-        p.add_argument("--gate-set", choices=("ms", "rzz"), default="ms")
+        p.add_argument("--gate-set", choices=("ms", "rzz"), nargs="+", default=["ms"])
+        p.add_argument("--roots", type=Path, nargs="*", default=[],
+                       help="work trees holding the final run's compiles (<code>/<point>/<gate set>/), copied in by circuit")
+        p.add_argument("--prepare-workers", type=int, default=2)
+        p.add_argument("--no-recompile", action="store_true", help="leave out the steps compiled again")
         p.add_argument("--workers", type=int, default=2)
         p.add_argument("--work", type=Path, default=WORK)
         p.add_argument("--max-shots", type=int, default=None)
@@ -448,7 +531,7 @@ def main(argv=None) -> int:
             p.add_argument("--speeds", type=float, nargs="+", default=list(SPEEDS))
     a = ap.parse_args(argv)
     if a.cmd == "list":
-        for r in cases(a.code, a.gate_set, a.points, a.pick):
+        for r in [r for gs in a.gate_set for r in cases(a.code, gs, a.points, a.pick)]:
             print(f"{r['family']:9s} {r['point']:18s} T/round={r['T_round_ms']:.2f} ms")
         return 0
     if a.cmd == "topup":

@@ -142,6 +142,25 @@ Written by the operator after the final compile (`goals/goal3/campaign.py build`
 `kit.url` is relative to the Goal 3 page (`/board/goal3/`); `target` comes from the release's LER
 budget (`max_errors`, `max_shots`), and `shard_shots` is chosen so one shard takes minutes, not hours.
 
+### Kinds: the leaderboard's campaign and its noise ladder (2026-12-05)
+
+A manifest's `kind` is `goal3` (the default: the leaderboard's own, each case at the graded noise model)
+or `noise_ladder`, which names the campaign it takes apart in `of` and gives each case a `ladder`:
+`{point, base_case, steps, labels, kind, on, off}`. A ladder case is a circuit of one of `of`'s cases
+under a step of Goal 3's noise ladder (`qccd.qec.noise_ladder`: the uniform model, the native gates,
+one factor added at a time, the full model without one factor, compiled again). Steps that come to the
+same circuit in both gate sets are one case (`steps` lists them, the case's id is
+`<code>/<point>@<first step>`); a step that IS the base case's circuit is no case at all, since `of`
+samples it. The logical circuit's steps (uniform p, `circuit_helios`) are one case a code,
+`<code>/logical@<step>`, MS only. `goals/goal3/ladder_campaign.py build` writes it from the ladder's
+compiles, with lean kits (`kits/ladder/<code>/<point>@<step>/<gs>.zip`) and an index (code, point,
+gate set, step -> case) that the Goal 3 page reads.
+
+The default `GET /v1/campaigns` lists only `goal3`, so the board, the Tasks page and `qccd task` keep
+taking the leaderboard's campaign: a ladder is taken only when named (`?campaign=goal3-ladder@1` on
+the Tasks page, which lists every kind in its Campaign menu; `qccd task next --campaign goal3-ladder@1`).
+Its cases are claimed, sampled, submitted and judged as any campaign's.
+
 ## The kit (a zip per case)
 
 It is the case's **Download and reproduce** zip (`qccd/qec/reproduce.py`), built from the final
@@ -186,7 +205,8 @@ is open like the leaderboards.
 
 | endpoint | what |
 |---|---|
-| `GET /v1/campaigns` | the campaigns, with counts of finished / unfinished / disputed cases |
+| `GET /v1/campaigns` | the leaderboard's campaigns (`kind` `goal3`), with counts of finished / unfinished / disputed cases; `?kind=noise_ladder` lists the noise ladders instead, `?kind=all` every campaign |
+| `GET /v1/campaigns/<cid>/rates` | every case's pooled rate per gate set, the variant with the case's own decoder: `{case: {gs: [shots, errors, per_round, lo, hi, [contributors], status]}}` |
 | `GET /v1/campaigns/<cid>` | the manifest, and every case's status (below) |
 | `GET /v1/campaigns/<cid>/cases/<code>/<point>` | one case: its status and EVERY result, accepted or not, as the record |
 | `POST /v1/campaigns/<cid>/claim` `{case?}` | a shard for the caller: `{case, seed, shots, kit, expires}`; without `case`, the unfinished case that most needs one (fewest contributors, then fewest shots), never one the caller already holds an open claim on |
@@ -284,6 +304,16 @@ circuits, whichever campaign it was submitted to: every point's rate is the pool
 when `finished` and hollow (with its progress) otherwise; every point's card names its
 contributors, its shots and errors, and links its record. The old single-computer numbers stay
 on the page only as an archive.
+
+**The noise model is the reader's choice** (the user, 2026-12-05: "The user can choose what are the
+realism of noise model in Leaderboard"). The page's Noise model menu is Full (qccd-noise@6, graded)
+by default; any other entry is a step of the noise ladder, and every rate, ranking, chart and table is
+redrawn under it. Beside a campaign the rates are the noise ladder campaign's (`/rates`), pooled from
+everyone's results, with its status, contributors, kit and Submit link per point; a step that is a
+case's own circuit shows the leaderboard campaign's number. In the archive they are each case's
+ladder as one computer sampled it (`board/goal3/ladder/<code>.json`). Times per round stay the real
+ones: the menu changes the noise, not the machine. Each code's step-by-step ladder has a case
+picker, so the analysis drawn for the fastest of each family can be drawn for any case.
 
 **One person's results in a colour of their own** (the user, 2026-12-05: "Yuewen is using RZZ gate set
 with Leakage error, please use different color to show his results"; by person, whatever is

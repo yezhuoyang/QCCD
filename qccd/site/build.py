@@ -2118,6 +2118,10 @@ def build(out: Path) -> int:
     if g3:
         put("board/goal3/index.html", g3, 2, "board")
         print("  goal3        the reference sweep and the official entries, code by code")
+        # every case's noise ladder, fetched by the page when a reader asks for it (goal3_ladder.py)
+        from . import goal3_ladder
+        lf = goal3_ladder.write_files(out / "board" / "goal3", goal3.codes())
+        print(f"  goal3 ladder {len(lf)} file(s): every case's noise ladder, and the ladder campaign's index")
         # Goal 3 as tasks: the newest campaign's cases, read live from the official server
         # (qccd/site/goal3_tasks.py, docs/goal3-tasks.md)
         from . import goal3_tasks
