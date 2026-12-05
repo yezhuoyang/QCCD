@@ -89,7 +89,7 @@ BP-OSD row whose budget has no `bp_max_iter`.)
 
 The beam decoder is IonQ's `BeamSearchDecoder`, a C++ library with a Cython wrapper. It is **not
 shipped with this project and not a dependency**: its licence is Creative Commons
-Attribution-NonCommercial-ShareAlike 4.0 (CC BY-NC-SA 4.0), this project's is MIT, so the source is
+Attribution-NonCommercial-ShareAlike 4.0 (CC BY-NC-SA 4.0), this project's is Apache-2.0, so the source is
 not copied here, and the licence's non-commercial condition is the user's to meet. Without it
 everything else works, `auto` never picks it, and `decoder: "beam"` raises
 `qccd.qec.decode.DecoderNotInstalled` with these instructions.
