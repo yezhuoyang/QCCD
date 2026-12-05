@@ -1,0 +1,231 @@
+"""Goal 3's noise ladder (`qccd.qec.noise_ladder`, `goals/goal3/ladder.py`).
+
+* every switch on is qccd-noise@6 exactly: the campaign's circuit, byte for byte;
+* the ladder covers the whole model: every channel of qccd-noise@6 sits behind a factor's switch, and
+  with every machine factor off no primitive of any family's priced machine takes transport time or
+  leaves heat;
+* each factor switches what it says and nothing else;
+* the uniform circuits of track A are the experiment, with the noise they declare.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+GOAL = ROOT / "goals" / "goal3"
+for p in (ROOT, GOAL):
+    if str(p) not in sys.path:
+        sys.path.insert(0, str(p))
+stim = pytest.importorskip("stim")
+
+from qccd.qec import noise_ladder as L  # noqa: E402
+from qccd.qec import noiseless_check  # noqa: E402
+
+#: the primitives a program's own operations are priced by: the ladder never zeroes these
+OPERATIONS = {"1q_gate", "ms_gate", "measure", "reset", "z_gate"}
+
+
+def _final_row(code: str, point: str, gate_set: str = "ms") -> dict:
+    rows = [json.loads(ln) for ln in (GOAL / "results" / "final" / f"{code}.jsonl").read_text(encoding="utf-8").splitlines()
+            if ln.strip()]
+    return next(r for r in rows if r["point"] == point and (r.get("gate_set") or "ms") == gate_set)
+
+
+@pytest.fixture(scope="module")
+def c2lr_case(tmp_path_factory):
+    import ladder
+    row = _final_row("surface3", "c2lr5x5")
+    work, _ = ladder._compiled("surface3", ladder.point_of(row), tmp_path_factory.mktemp("ladder"), row["stim"]["sha256"])
+    return row, work
+
+
+def test_every_switch_on_is_the_campaign_s_circuit(c2lr_case):
+    import ladder
+    import sweep
+    from qccd.qec.experiments import MemoryExperiment
+    row, work = c2lr_case
+    rel = sweep.release("surface3")
+    exp = MemoryExperiment.from_spec(rel.detectors(), rel.circuit_text())
+    text, _ = ladder._emit(work, exp, [f.key for f in L.FACTORS])
+    assert ladder._sha(text) == row["stim"]["sha256"]
+
+
+def test_the_last_step_is_the_whole_model_and_steps_add_one_factor_each():
+    prog = [s for s in L.steps() if s.track == "program"]
+    assert set(prog[-1].on) == {f.key for f in L.FACTORS}
+    assert prog[0].on == ("gates", "spam")
+    for a, b in zip(prog, prog[1:]):
+        assert len(set(b.on) - set(a.on)) == 1 and set(a.on) <= set(b.on)
+    # transport comes last: every step before it is the machine with free, cold transport
+    first_transport = min(i for i, f in enumerate(L.FACTORS) if f.transport)
+    assert all(f.transport for f in L.FACTORS[first_transport:])
+
+
+def test_every_channel_of_noise6_is_behind_a_factor_s_switch():
+    from qccd.evalset import load
+    six, lad = load("qccd-noise@6"), load(L.LADDER_NOISE)
+    assert [c.name for c in six.channels] == [c.name for c in lad.channels]
+    switches = {p for f in L.FACTORS for p in f.params}
+    assert switches == {k for k in lad.params if k.startswith("on_")}
+    for c in lad.channels:
+        named = set(re.findall(r"\bon_\w+", c.text))
+        assert named and named <= switches, c.name
+
+
+def test_a_noise_factor_off_sets_only_its_own_switches():
+    m = L.noise_model([f.key for f in L.FACTORS if f.key != "crosstalk"])
+    assert dict(m.switches) == {"on_crosstalk": False, "on_reset_crosstalk": False}
+    assert L.noise_model([f.key for f in L.FACTORS]).switches == ()
+
+
+def _priced_machines():
+    """Every family's priced machine at surface3 (no compile: the sweep's device documents)."""
+    import sweep
+    from families import FAMILIES, points_for
+    meta = json.loads((GOAL / "codes" / "surface3_z" / "meta.json").read_text(encoding="utf-8"))
+    exp = sweep.load_exp(sweep.release("surface3"))
+    out = {}
+    for fam in FAMILIES:
+        p = points_for(fam, meta)[0]
+        out[fam] = sweep.device_doc({**p, "speed_m_s": 4.0}, exp)
+    return out
+
+
+@pytest.fixture(scope="module")
+def machines():
+    return _priced_machines()
+
+
+def _costs(doc: dict) -> dict:
+    """(primitive, field) -> value, for every time and heat a priced machine declares."""
+    out = {}
+    for k, v in doc["primitives"].items():
+        if not isinstance(v, dict):
+            continue
+        pts = v.get("curve") or [pt for pts in (v.get("curve_by_degree") or {}).values() for pt in pts] or [v]
+        for i, pt in enumerate(pts):
+            for f, x in pt.items():
+                if (f == "us" or f.startswith("quanta")) and isinstance(x, (int, float)):
+                    out[(k, i, f)] = float(x)
+    return out
+
+
+def test_with_every_machine_factor_off_transport_is_free_and_cold_on_every_family(machines):
+    on = [f.key for f in L.FACTORS if f.kind == "noise"]
+    assert set(machines) == {"Grid", "C2LR", "WISE", "Cyclone", "Helios", "Conveyor"}
+    for fam, doc in machines.items():
+        off = L.machine_variant(doc, on)
+        left = {k: v for k, v in _costs(off).items() if v and k[0] not in OPERATIONS}
+        assert not left, (fam, left)
+        assert off["heating"]["anomalous_rate_quanta_per_ms"] == 0
+        assert off["primitives"]["shuttle_speed"]["speed_m_s"] >= 1e9
+        # and the operations keep the table's times
+        assert {k: v for k, v in _costs(off).items() if k[0] in OPERATIONS} == \
+               {k: v for k, v in _costs(doc).items() if k[0] in OPERATIONS}
+
+
+def test_every_machine_factor_on_leaves_the_machine_as_priced(machines):
+    every = [f.key for f in L.FACTORS]
+    for fam, doc in machines.items():
+        assert L.machine_variant(doc, every) == doc, fam
+
+
+@pytest.mark.parametrize("factor,changed", [
+    ("shuttle_time", {"shuttle_segment", "junction_cross", "swap_or_stay"}),
+    ("split_merge_time", {"split", "merge"}),
+    ("swap_time", {"ion_swap", "reorder_or_not"}),
+    ("cool_time", {"cool"}),
+    ("junction_heat", {"junction_cross", "swap_or_stay"}),
+    ("split_merge_heat", {"split", "merge"}),
+    ("swap_heat", {"ion_swap", "reorder_or_not"}),
+])
+def test_each_machine_factor_switches_only_its_own_rows(machines, factor, changed):
+    every = [f.key for f in L.FACTORS]
+    doc = machines["C2LR"]
+    off = L.machine_variant(doc, [k for k in every if k != factor])
+    diff = {k[0] for k, v in _costs(doc).items() if _costs(off)[k] != v}
+    assert diff and diff <= changed
+    assert off["heating"] == doc["heating"]
+
+
+@pytest.mark.parametrize("step", [s for s in L.steps() if s.track == "uniform"], ids=lambda s: s.key)
+def test_the_uniform_circuits_are_the_experiment(step):
+    import sweep
+    rel = sweep.release("surface3")
+    c = stim.Circuit(L.uniform_circuit(rel.circuit_text(), rel.detectors(), step.p))
+    assert noiseless_check(c).ok
+    assert c.num_detectors == len(rel.detectors()["detectors"]) and c.num_observables == 2
+    probs = {round(i.gate_args_copy()[0], 12) for i in c.flattened()
+             if i.name in ("DEPOLARIZE1", "DEPOLARIZE2", "X_ERROR", "Z_ERROR")}
+    assert probs == {round(v, 12) for v in step.p.values() if v}
+    if step.p.get("pidle"):
+        # idle noise in every layer: a qubit untouched by a layer is depolarized in it
+        assert any(i.name == "DEPOLARIZE1" and len(i.targets_copy()) > 2 for i in c.flattened())
+
+
+def test_the_table_probabilities_are_noise6_s():
+    tp = L.table_probabilities()
+    assert tp["p1"] == pytest.approx(2.07e-5) and tp["p2"] == pytest.approx(6.7375e-4)
+    assert tp["pm"] == 4.3e-4 and tp["pr"] == 5e-5
+
+
+def _c2lr_point():
+    from families import points_for
+    meta = json.loads((GOAL / "codes" / "surface3_z" / "meta.json").read_text(encoding="utf-8"))
+    return next(p for p in points_for("C2LR", meta) if p["name"] == "c2lr5x5")
+
+
+def test_the_paper_s_table_at_another_speed_prices_every_rail_by_it():
+    import sweep
+    exp = sweep.load_exp(sweep.release("surface3"))
+    p = _c2lr_point()
+    at4 = sweep.device_doc({**p, "speed_m_s": 4.0}, exp)
+    at8 = sweep.device_doc({**p, "speed_m_s": 8.0, "pricing": "paper"}, exp)
+    assert sweep.device_doc({**p, "speed_m_s": 4.0, "pricing": "paper"}, exp) == at4
+    assert at8["primitives"]["shuttle_speed"]["speed_m_s"] == 8.0
+    assert at8["primitives"]["swap_or_stay"]["us"] == pytest.approx(at4["primitives"]["swap_or_stay"]["us"] / 2)
+    # everything else is the table's: split, merge, swap, cooling, heat
+    for k in ("split", "merge", "ion_swap", "cool", "junction_cross"):
+        assert at8["primitives"][k] == at4["primitives"][k], k
+    assert at8["heating"] == at4["heating"]
+
+
+def test_a_recompiled_counterfactual_prices_its_machine_with_the_factors_off():
+    import sweep
+    exp = sweep.load_exp(sweep.release("surface3"))
+    p = {**_c2lr_point(), "speed_m_s": 4.0}
+    cold = sweep.device_doc({**p, "pricing": "paper", "ladder_off": ["split_merge_heat", "junction_heat", "swap_heat"]}, exp)
+    assert cold == L.machine_variant(sweep.device_doc(p, exp),
+                                     [f.key for f in L.FACTORS if f.key not in ("split_merge_heat", "junction_heat", "swap_heat")])
+    assert cold["primitives"]["split"]["curve"][0]["quanta"] == 0 and cold["heating"]["anomalous_rate_quanta_per_ms"] > 0
+    assert {s.key: set(s.off) for s in L.recompiles()} == {
+        "cold_transport": {"junction_heat", "split_merge_heat", "swap_heat"},
+        "no_heat": {"junction_heat", "split_merge_heat", "swap_heat", "background_heat"}}
+
+
+def test_the_goal3_page_draws_the_ladder_of_a_code_that_has_one(tmp_path, monkeypatch):
+    from qccd.site import goal3, goal3_ladder
+    rows = []
+    for s in L.steps() + L.leave_one_out() + L.recompiles():
+        rows.append({"code": "surface3", "point": "c2lr5x5", "family": "C2LR", "gate_set": "ms", "step": s.key,
+                     "rounds": 6, "status": "ok", "T_round_ms": 16.0 if s.track == "program" else None,
+                     "ler": {"per_round": 1e-4, "per_round_lo": 9e-5, "per_round_hi": 1.1e-4, "errors": 1000, "shots": 10 ** 6}})
+    rows[-1] = {**rows[-1], "status": "compile_failed", "why": "surface3/c2lr5x5: rules_failed: R7: 3 times"}
+    (tmp_path / "surface3.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    monkeypatch.setattr(goal3_ladder, "RESULTS", tmp_path)
+    d = goal3_ladder.data("surface3", ["Grid", "C2LR"])
+    assert list(d["fams"]) == ["C2LR"] and d["fams"]["C2LR"]["n"] == "c2lr5x5"
+    assert set(d["fams"]["C2LR"]["r"]) == {s.key for s in L.steps() + L.leave_one_out() + L.recompiles()} - {"no_heat"}
+    assert d["fams"]["C2LR"]["x"] == {"no_heat": "rules_failed: R7: 3 times"}
+    assert [s["k"] for s in d["steps"]] == [s.key for s in L.steps() + L.leave_one_out() + L.recompiles()]
+    assert goal3_ladder.data("surface9", ["C2LR"]) is None
+    from qccd.site import build
+    page = goal3.page(build.PAGE, build.STYLE)
+    if page is not None:
+        assert 'id="g3-ladbox"' in page and "function ladder(c)" in page and "__LADDER_JS__" not in page

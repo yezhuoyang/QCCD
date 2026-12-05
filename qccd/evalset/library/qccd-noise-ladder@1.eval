@@ -1,0 +1,97 @@
+# qccd-noise-ladder@1 (2026-12-04): qccd-noise@6 with a switch on every channel, for Goal 3's noise
+# ladder (qccd/qec/noise_ladder.py, goals/goal3/ladder.py): turn the paper's error model on one factor
+# at a time and see what each one costs in logical error rate.  With every switch on it IS
+# qccd-noise@6: every channel below is @6's own clause, in @6's order, behind one more condition, and
+# `tests/test_noise_ladder.py` holds the two circuits equal byte for byte.
+#
+# What the channels cannot switch -- the time a step takes and the heat it leaves -- is the machine's,
+# not the noise text's: the ladder switches those on the priced machine (`noise_ladder.machine_variant`):
+# shuttle time, split / merge time, in-chain swap time, cooling time, background heating and each
+# transport row's heat.  Never sample this text for a published number: the published model is @6.
+evaluation "qccd-noise-ladder@1";
+title "The paper's Helios-based noise model, one switch a channel";
+about "qccd-noise@6 with every channel behind a switch, so the logical error rate can be taken apart factor by factor. Every switch on is qccd-noise@6 exactly.";
+include "qccd-noise@6";
+
+# The switches.  Every one on is qccd-noise@6.
+param on_gates = true;               # the one-ion pulse and the cooled two-ion gate (Table II, 1Q and 2Q)
+param on_spam = true;                # the first preparation, every reset and every readout (Table II, SPAM)
+param on_gate_leakage = true;        # leakage from one- and two-ion gates, folded (Table II, 1Q / 2Q leakage)
+param on_crosstalk = true;           # measurement crosstalk, chip-wide (Table II)
+param on_reset_crosstalk = true;     # standalone-reset crosstalk (App. B)
+param on_idle_dephasing = true;      # Eq. 1 over each idle window
+param on_idle_leakage = true;        # idle leakage, folded, over each idle window
+
+channel prepare "The first preparation"
+  about "Every ion starts in |0>, prepared as a reset is, with a reset's error."
+  source "Table II, preparation / reset (X_ERROR after reset, p = 5.0e-5; SPAM allocation from Helios Table II)"
+  after p:preparations where on_spam.
+    X_ERROR(min(1 / 2, scale * p_reset)) on ions(p) counted as reset;
+
+channel idle_dephasing "Mixed dephasing over an idle window"
+  about "When a physical operation reaches an ion, the ion has been idle since its last one: through transport, cooling, virtual frame changes and everything done to other ions. The whole window dephases once: the Gaussian term goes as the square of the total time, so taking the window apart would drop its cross terms."
+  source "Table II, idle dephasing; Eq. 1, p_Z(t) = 1/2 [1 - exp(-t/T_lin - (t/T_g)^2)], T_lin = 183.29 s, T_g = 3.7949 s (App. B)"
+  before o:qubit_operations, i:ions(o) where on_idle_dephasing and gate(o) != "VZ".
+    Z_ERROR(min(1 / 2, scale * 0.5 * (1 - exp(0 - idle_s(i, o) / t_lin - pow(idle_s(i, o) / t_g, 2))))) on i;
+
+channel idle_leakage "Leakage over an idle window"
+  about "Leakage in proportion to the idle window's length, folded into a depolarizing channel."
+  source "Table II, idle leakage (folded): DEPOLARIZE1, p = 3.0e-4 (t / 55 ms) (App. B)"
+  before o:qubit_operations, i:ions(o) where on_idle_leakage and gate(o) != "VZ".
+    DEPOLARIZE1(min(3 / 4, scale * leak_fold * leak_transport_per_s * idle_s(i, o))) on i;
+
+channel readout_z "A wrong readout"
+  about "Symmetric readout: the outcome is wrong with this probability."
+  source "Table II, measurement (symmetric outcome flip, p = 4.3e-4)"
+  before m:measurements where on_spam and basis(m) = "Z".
+    X_ERROR(min(1 / 2, scale * p_readout)) on ions(m) counted as measure;
+
+channel readout_x "A wrong readout, in the X basis"
+  about "The same flip, for the experiment's own readout of an X memory."
+  source "Table II, measurement (symmetric outcome flip, p = 4.3e-4)"
+  before m:measurements where on_spam and basis(m) = "X".
+    Z_ERROR(min(1 / 2, scale * p_readout)) on ions(m) counted as measure;
+
+channel ms "The two-ion gate"
+  about "The cooled gate's error, plus the excess above the cooled state: every quantum of heat the pair has gathered since its last cooling, background and transport alike, the hotter ion's. The excess goes inside the same depolarizing channel."
+  source "Table II, two-qubit gate (DEPOLARIZE2, p_2Q,0 = 6.74e-4); Eq. 2, p_2Q = p_2Q,0 + alpha_2Q max(0, n_gate - n_cal), alpha_2Q = 9.5e-4, n_cal = 0.05 (cooling resets the tracked occupation to n_cal, so the ledger counts the excess from 0)"
+  after g:two_qubit_gates where on_gates.
+    DEPOLARIZE2(min(15 / 16, scale * (5 / 4 * r_2q + (if heating then slope * gate_nbar(g) else 0)))) on ions(g)
+      counted as ms_base = 5 / 4 * r_2q,
+                 ms_heating = if heating then slope * gate_nbar(g) else 0;
+
+channel ms_leakage "Leakage from the two-ion gate"
+  about "Applied apart from the gate's own depolarizing channel: the pair's leakage, halved, then folded, on each ion."
+  source "Table II, 2Q leakage (folded): DEPOLARIZE1, p = 9.0e-5 per target"
+  after g:two_qubit_gates where on_gate_leakage.
+    DEPOLARIZE1(min(3 / 4, scale * leak_fold * leak_2q / 2)) on ions(g);
+
+channel gate_1q "A one-ion pulse"
+  about "Every physical pulse. A frame change is virtual, so it fails no more than it takes time, and an identity is no pulse at all."
+  source "Table II, single-qubit gate (DEPOLARIZE1, p = 2.07e-5)"
+  after g:single_qubit_gates where on_gates and gate(g) != "I" and gate(g) != "VZ".
+    DEPOLARIZE1(min(3 / 4, scale * 3 / 2 * r_1q)) on ions(g);
+
+channel gate_1q_leakage "Leakage from a one-ion pulse"
+  about "Folded, and applied apart from the pulse's own channel."
+  source "Table II, 1Q leakage (folded): DEPOLARIZE1, p = 8.4e-6 on the target"
+  after g:single_qubit_gates where on_gate_leakage and gate(g) != "I" and gate(g) != "VZ".
+    DEPOLARIZE1(min(3 / 4, scale * leak_fold * leak_1q)) on ions(g);
+
+channel reset "A wrong reset"
+  about "A reset leaves its ion in |1> instead of |0> with this probability."
+  source "Table II, preparation / reset (X_ERROR after reset, p = 5.0e-5)"
+  after r:resets where on_spam.
+    X_ERROR(min(1 / 2, scale * p_reset)) on ions(r);
+
+channel crosstalk "Measurement crosstalk"
+  about "Chip-wide, with no spatial dependence: every measured ion disturbs every ion outside the measured batch, data and idle ancillas alike, and contributions from ions measured together add. The input covers a combined measurement and reset, so it is charged once, at the measurement."
+  source "Table II, measurement and reset crosstalk (DEPOLARIZE1, p = 7.2e-5 per modeled target-spectator pair); App. B, chip-wide crosstalk"
+  after k:steps where on_crosstalk and kind(k) = "measure".
+    DEPOLARIZE1(min(3 / 4, scale * p_crosstalk * count(j:operated(k)))) on {i for i:ions where i not in operated(k)};
+
+channel reset_crosstalk "Standalone-reset crosstalk"
+  about "A reset that does not follow its ion's measurement is a standalone reset: each such ion disturbs every ion outside the reset batch, and contributions add. A reset after its ion's measurement adds none, its crosstalk charged with the measurement's."
+  source "App. B, preparation, readout and crosstalk (standalone reset: DEPOLARIZE1, p = 3.5e-6 per reset ion to every ion outside the reset batch)"
+  after k:steps where on_reset_crosstalk and kind(k) = "reset".
+    DEPOLARIZE1(min(3 / 4, scale * p_reset_crosstalk * sum(if after_measure(j, k) then 0 else 1 for j:operated(k)))) on {i for i:ions where i not in operated(k)};

@@ -138,13 +138,26 @@ def device_doc(point: dict, exp) -> dict:
         raise KeyError(point["generator"])
     if point.get("cool_us") is not None:
         prims = {**prims, "cool": {**prims["cool"], "us": point["cool_us"]}}
-    if point.get("speed_m_s") is not None and abs(float(point["speed_m_s"]) - FINAL_SPEED) < 1e-9             and point.get("cool_us") is None:
+    paper_speed = point.get("pricing") == "paper" and point.get("speed_m_s") is not None
+    if point.get("speed_m_s") is not None and point.get("cool_us") is None and (
+            abs(float(point["speed_m_s"]) - FINAL_SPEED) < 1e-9 or paper_speed):
         # the final run: the paper's table on the machine's real geometry, each family's steps
-        # composed from its rows (qccd.arch.paper), as the grader prices a design
+        # composed from its rows (qccd.arch.paper), as the grader prices a design.  `pricing: paper`
+        # (the noise ladder's speed study, ladder.py) keeps the table at another speed: every rail its
+        # length over that speed, its heat still the background's over its time (kappa_lin = Gamma_bg / v)
         from qccd.arch import paper
+        if paper_speed:
+            phys = {**phys, "primitives": {**phys["primitives"], "shuttle_speed": {
+                **phys["primitives"]["shuttle_speed"], "speed_m_s": float(point["speed_m_s"])}}}
         if point["generator"] == "grid":
             doc["species"] = {"pair": point["species"]}
         doc = paper.machine(doc, point["family"], p, physics_doc=phys)
+        if point.get("ladder_off"):
+            # the noise ladder's recompiled counterfactuals (ladder.py): the machine with some of its time or
+            # heat switched off before the compile, so the cooling pass sees it too
+            from qccd.qec import noise_ladder
+            doc = noise_ladder.machine_variant(
+                doc, [f.key for f in noise_ladder.FACTORS if f.key not in set(point["ladder_off"])])
         doc["description"] = point.get("about", "")
         return doc
     # the table's `shuttle_speed` (1 um a unit) holds only for rails in um, which `paper.machine` writes;
