@@ -517,6 +517,22 @@ MODELS["qccd-noise@5"] = NoiseModel3(id="qccd-noise@5")
 MODELS["qccd-noise@6"] = NoiseModel3(id="qccd-noise@6")
 
 
+@dataclass(frozen=True)
+class NoiseLadder(NoiseModel3):
+    """qccd-noise@6 with a switch on every channel (qccd/evalset/library/qccd-noise-ladder@1.eval), for
+    Goal 3's noise ladder (`qccd.qec.noise_ladder`).  `switches` is ((parameter, value), ...): what
+    differs from every switch on, which is qccd-noise@6 exactly.  Never a published model."""
+
+    id: str = "qccd-noise-ladder@1"
+    switches: tuple = ()
+
+    def eval_parameters(self) -> dict:
+        return dict(self.switches)
+
+
+MODELS["qccd-noise-ladder@1"] = NoiseLadder()
+
+
 #: Which text a model's knobs set, knob by knob: (NoiseModel field, the text's parameter).
 _KNOBS = (("scale", "scale"), ("heating", "heating"), ("chain", "chain"), ("idle", "idle"),
           ("t2_s", "t2"), ("memory_rate_per_s", "memory_rate"),

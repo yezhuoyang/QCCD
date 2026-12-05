@@ -138,6 +138,39 @@ python goals/goal3/campaign.py build --campaign goal3-paper@2 --work goals/goal3
 
 A kit is the case's reproduce zip; `python run.py --seed S --shots N --result result.json` in it samples one shard.
 
+## The noise ladder: the gap a uniform model leaves
+
+Resource estimates simulate a code's circuit under one probability p (1e-3 or 1e-4) on every location. [ladder.py](ladder.py)
+takes each family's fastest case of the final run from that uniform model to the paper's full error model, one factor at a time
+(`qccd.qec.noise_ladder`; the project lead, 2026-12-04: surface codes first, leakage folded as qccd-noise@6 folds it):
+
+1. **the logical circuit**: uniform p = 1e-3 and 1e-4 (reference lines), uniform at the Helios 2Q gate's p everywhere, then each
+   operation at its own table probability;
+2. **the compiled program, fixed**: native gates and SPAM with free, cold transport, then + gate leakage, + crosstalk, + idle
+   dephasing, + idle leakage, + background heating, and the shuttling factors last: shuttle time (rails at 4 m/s, junctions), split
+   / merge time, swap time, cooling time, junction heat, split / merge heat, swap heat. The last step is qccd-noise@6 exactly, and
+   `ladder.py` checks its SHA-256 against the campaign's. Noise channels are switched on `qccd-noise-ladder@1` (qccd-noise@6 with a
+   switch a channel); time and heat on the priced machine (`noise_ladder.machine_variant`);
+3. **leave one out**: the full model less each factor, the order-free view;
+4. **compiled again** (`ladder_off` in `sweep.device_doc`): transport that leaves no heat, and no heat at all, so the cooling
+   pass drops the coolings it no longer needs.
+
+On the fixed program the heat steps change nothing: the compiler cools before any gate whose ions exceed n-bar 1, and a split
+and a merge leave 2, so the heat a gate meets is about 1e-3 quanta and heat costs only the coolings (3 ms each). Compiled again
+with cold transport, the program cools far less often but its gates meet the background's heat, up to 0.95 quanta at 9.5e-4 a
+quantum, and on surface3 its rate rises. Helios's own HS7 (a pair cooled since it last moved) makes those recompiles break its rules.
+
+`ladder.py speed` compiles each case again at each speed on the paper's table (`pricing: paper` in `sweep.device_doc`: every rail
+its length over the speed, its heat the background's over its time) and samples the full model and free, cold transport.
+
+```
+python goals/goal3/ladder.py run   --code surface3 --max-errors 1000 --max-shots 50000000   # results/ladder/surface3.jsonl
+python goals/goal3/ladder.py speed --code surface3 --max-errors 1000 --max-shots 50000000   # results/ladder/speed/
+```
+
+The Goal 3 page draws both under "The gap a uniform noise model leaves" (`qccd/site/goal3_ladder.py`). These are not published
+numbers: the published model is qccd-noise@6 and its campaign.
+
 ## The figure
 
 For each code there are two panels: (a) time per round, (b) LER per round. The x axis is the

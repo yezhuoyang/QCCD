@@ -109,6 +109,7 @@ def data() -> dict | None:
     zf = GOAL / "bundles.json"
     zips = json.loads(zf.read_text(encoding="utf-8")) if zf.exists() else {}
     from ..qec.reproduce import decoder_label
+    from . import goal3_ladder
     judged = _judged()
     # the same shots decoded a second way (goals/goal3/results/decoders.json), where it was tried
     tf = GOAL / "results" / "decoders.json"
@@ -162,6 +163,8 @@ def data() -> dict | None:
                       # the gate sets the reference points are compiled to (MS unless a row says another)
                       "gate_sets": sorted({r.get("gate_set", "ms") for r in rows.values()}) or ["ms"],
                       **({"speed": sp} if (sp := _speed(code, fams)) else {}),
+                      # the noise ladder: the uniform model to the full one, factor by factor (goal3_ladder.py)
+                      **({"ladder": lad} if (lad := goal3_ladder.data(code, fams)) else {}),
                       **({"tried": {**tried["codes"][code], "gs": (rows.get((tried["codes"][code].get("family"),
                                                                          tried["codes"][code].get("point"))) or {})
                                     .get("gate_set", "ms")}} if code in tried.get("codes", {}) else {}),
@@ -809,6 +812,7 @@ SCRIPT = r"""
     tw.appendChild(t); tb.appendChild(tw);
   }
 
+__LADDER_JS__
   // the same shots of one point, decoded a second way: the ranking decoder's row first
   function secondDecoder(c){
     var boxEl = document.getElementById('g3-decbox'), host = document.getElementById('g3-dec'), X = c.tried;
@@ -875,6 +879,7 @@ SCRIPT = r"""
     panel(pan, c, 't', 'Time per syndrome round');
     panel(pan, c, 'l', 'Logical error rate per round (Z and X memories)');
     speed(c);
+    ladder(c);
     secondDecoder(c);
     var tb = document.getElementById('g3-table'); tb.textContent = ''; table(tb, c);
     var zl = document.getElementById('g3-zips'); zl.textContent = ''; zips(zl, c);
@@ -954,7 +959,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
     d = data()
     if d is None:
         return None
-    from . import goal3_costs, leaderboard
+    from . import goal3_costs, goal3_ladder, leaderboard
     cav = "".join(f"<li><b>{_e(f)}*</b> {_e(t)}.</li>" for f, t in d["caveats"].items())
     # each family's own set, as the table's heads name them (a family keeps one set on every code)
     sets_of: dict = {}
@@ -1049,6 +1054,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
         '<div id="g3-table"></div></details>'
         '<details id="g3-decbox" hidden><summary>A second decoder, tried on the same shots: beam search</summary>'
         '<div id="g3-dec"></div></details>'
+        + goal3_ladder.SECTION +
         '<details id="g3-speedbox" open hidden><summary>Against the shuttling speed</summary>'
         "<p>Each family&rsquo;s lowest-error size, with every ion carried at one speed in metres per second over "
         "its machine&rsquo;s real distances: slower costs idle time, faster costs heat.</p>"
@@ -1117,10 +1123,10 @@ def page(PAGE: str, STYLE: str) -> str | None:
     )
     from ..ir import gate_sets
     from .goal3_tasks import SHARED_JS
-    js = SHARED_JS + SCRIPT.replace("__GATE_SETS__", json.dumps(gate_sets.labels())).replace("__DATA__", json.dumps(d, separators=(",", ":")).replace("</", "<\\/"))
+    js = SHARED_JS + SCRIPT.replace("__LADDER_JS__", goal3_ladder.JS).replace("__GATE_SETS__", json.dumps(gate_sets.labels())).replace("__DATA__", json.dumps(d, separators=(",", ":")).replace("</", "<\\/"))
     hints = "<script>window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, " + json.dumps(HINTS) + ");</script>"
     out = PAGE.format(title="Goal 3: one code at a time, every architecture - QCCD studio", style=STYLE,
-                      extra_css=CSS + leaderboard.CSS, body=body)
+                      extra_css=CSS + goal3_ladder.CSS + leaderboard.CSS, body=body)
     return out.replace("</body>", hints + f"<script>{js}</script>" + leaderboard.script() + "</body>", 1)
 
 
