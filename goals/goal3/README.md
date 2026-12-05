@@ -169,6 +169,20 @@ python goals/goal3/ladder.py speed --code surface3 --max-errors 1000 --max-shots
 python goals/goal3/ladder.py topup --code surface7 --workers 10                             # the short circuits, pooled
 ```
 
+**Every case, both gate sets, and as a campaign** (the user, 2026-12-05: every case of the leaderboard gets
+the ladder, as an open task). `ladder.py run --pick all --gate-set ms rzz` takes every case of the final
+run, at the release's budget (200 failing shots or 2e6 shots), on @6's own compiles where `--roots`
+holds them (it checks their SHA-256), each distinct circuit sampled once and its rows written as copies:
+
+```
+python goals/goal3/ladder.py run --code surface5 --pick all --gate-set ms rzz --roots ../QCCD-chain/goals/goal3/work_final --workers 8
+python goals/goal3/ladder_campaign.py build --of goal3-paper@6 --of-manifest goal3-paper@6.json     --campaign goal3-ladder@1 --seed-base 20261205 --out <dir>       # manifest.json, kits/ladder/..., index.json
+```
+
+`ladder_campaign.py` makes the noise ladder campaign (`kind: noise_ladder`, docs/goal3-tasks.md): a case
+for each distinct circuit of each case's steps, the logical circuit's steps once a code. Its
+`index.json` is kept in `results/ladder/campaign/`, and the Goal 3 page's Noise model menu reads it.
+
 `topup` samples each circuit still short of 1000 failing shots again, once per distinct circuit (a uniform step is one
 circuit for every family), in shards of the first sample's size with the seeds base + 1, base + 2, ... (at most 30 shards a
 circuit), and every row of the circuit carries the pooled estimate with its shards (`ler.shards`). On 2026-12-04 it brought

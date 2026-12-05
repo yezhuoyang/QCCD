@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-__all__ = ["data", "SECTION", "JS", "CSS"]
+__all__ = ["data", "case_file", "write_files", "SECTION", "JS", "CSS"]
 
 GOAL = Path(__file__).resolve().parents[2] / "goals" / "goal3"
 RESULTS = GOAL / "results" / "ladder"
@@ -58,16 +58,18 @@ def data(code: str, fams: list[str]) -> dict | None:
     failed = {(r["family"], r["point"], r["gate_set"], r["step"]): r.get("why", "") for r in every
               if r.get("status") == "compile_failed"}
     steps = L.steps() + L.leave_one_out() + L.recompiles()
+    full = [s.key for s in steps if s.kind == "ladder"][-1]
     by: dict = {}
     for r in rows:                                     # the last row of a (case, step) wins
         by.setdefault(r["family"], {}).setdefault((r["point"], r["gate_set"]), {})[r["step"]] = r
     out_f: dict = {}
     for fam in fams:
-        cases = by.get(fam)
+        # one case a family: its fastest MS case whose whole ladder is sampled (every case is in case_file)
+        cases = {k: v for k, v in (by.get(fam) or {}).items() if k[1] == "ms" and full in v}
         if not cases:
             continue
-        # one case a family: the one with the most steps sampled (a family run at several sizes shows its first)
-        (point, gs), mine = max(cases.items(), key=lambda kv: len(kv[1]))
+        (point, gs), mine = min(cases.items(), key=lambda kv: (next(iter(kv[1].values())).get("T_round_ms_final")
+                                                               or float("inf"), kv[0][0]))
         any_row = next(iter(mine.values()))
         out_f[fam] = {"n": point, "gs": gs, "T": any_row.get("T_round_ms_final"),
                       "r": {k: _rate(r) for k, r in mine.items()},
@@ -83,6 +85,76 @@ def data(code: str, fams: list[str]) -> dict | None:
     if sp:
         out["speed"] = sp
     return out
+
+
+def case_file(code: str) -> dict | None:
+    """Every case of the code's ladder, both gate sets, for the page to fetch when a reader asks
+    (board/goal3/ladder/<code>.json): `cases["<point>|<gate set>"] = {f, T, r: {step: rate}, x}`, and
+    `sp["<point>|<gate set>"]`, the shuttling speed's rows where that case was compiled at every speed."""
+    every = _rows(RESULTS / f"{code}.jsonl")
+    if not any(r.get("status") == "ok" for r in every):
+        return None
+    cases: dict = {}
+    for r in every:
+        k = f"{r['point']}|{r.get('gate_set') or 'ms'}"
+        c = cases.setdefault(k, {"f": r["family"], "T": r.get("T_round_ms_final"), "r": {}, "x": {}})
+        if r.get("status") == "ok":
+            c["r"][r["step"]] = _rate(r)
+            c["x"].pop(r["step"], None)
+        elif r.get("status") == "compile_failed":
+            c["x"][r["step"]] = (r.get("why") or "").split(": ", 1)[-1][:200]
+    sp: dict = {}
+    srows = [r for r in _rows(RESULTS / "speed" / f"{code}.jsonl") if r.get("status") == "ok"]
+    vs = sorted({float(r["speed_m_s"]) for r in srows})
+    for r in srows:
+        k = f"{r['point']}|{r.get('gate_set') or 'ms'}"
+        e = sp.setdefault(k, {"full": [None] * len(vs), "free": [None] * len(vs)})
+        e["full" if r["step"] == "full" else "free"][vs.index(float(r["speed_m_s"]))] = _rate(r)
+    rounds = next((r["rounds"] for r in every if r.get("rounds")), None)
+    return {"code": code, "rounds": rounds, "cases": cases,
+            **({"speed": {"v": [int(v) if v.is_integer() else v for v in vs], "cases": sp}} if sp else {})}
+
+
+#: the ladder campaign's index (ladder_campaign.py build): (code, point, gate set, step) -> its case
+CAMPAIGN_INDEX = RESULTS / "campaign" / "index.json"
+
+
+def write_files(dst: Path, codes: list[str]) -> list[str]:
+    """board/goal3/ladder/: every code's case file, and the ladder campaign's index when there is one.
+    Returns the paths written, relative to `dst`."""
+    out = []
+    d = Path(dst) / "ladder"
+    for code in codes:
+        cf = case_file(code)
+        if cf is None:
+            continue
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f"{code}.json").write_text(json.dumps(cf, separators=(",", ":")), encoding="utf-8")
+        out.append(f"ladder/{code}.json")
+    if CAMPAIGN_INDEX.exists():
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "campaign.json").write_text(CAMPAIGN_INDEX.read_text(encoding="utf-8"), encoding="utf-8")
+        out.append("ladder/campaign.json")
+    return out
+
+
+def menu() -> list:
+    """The noise menu's groups: [title, [[step, label], ...]], the full model first."""
+    from ..qec import noise_ladder as L
+    lad = [s for s in L.steps() if s.kind == "ladder" and s.track == "program"]
+    return [["The graded model", [["full", "Full: qccd-noise@6 with every factor (the campaign's)"]]],
+            ["Built up from the native gates, one factor at a time", [[s.key, s.label] for s in lad[:-1]]],
+            ["The full model without one factor", [[s.key, s.label] for s in L.leave_one_out()]],
+            ["Compiled again", [[s.key, s.label] for s in L.recompiles()]],
+            ["The logical circuit (every architecture gets the same rate)",
+             [[s.key, s.label] for s in L.steps() if s.track != "program"]]]
+
+
+def campaign_id() -> str | None:
+    """The ladder campaign the page reads, when one was built (its index names it)."""
+    if not CAMPAIGN_INDEX.exists():
+        return None
+    return json.loads(CAMPAIGN_INDEX.read_text(encoding="utf-8")).get("campaign")
 
 
 def _speed(code: str, fams: list[str]) -> dict | None:
@@ -119,6 +191,9 @@ CSS = """
 .g3 .g3l-x{color:var(--ink2);font-size:12px}
 .g3 h3.g3l-sub{font:600 15px/1.3 var(--sans);color:var(--head);margin:22px 0 4px;padding-top:12px;border-top:1px solid var(--line)}
 .g3 .g3l-none{color:var(--ink2)}
+.g3 .g3l-pick{margin:4px 0 8px;font:13.5px/1.5 var(--sans)}
+.g3 .g3l-pick select{font:inherit;max-width:100%}
+.g3 #g3-lad-case-note{color:var(--ink2);margin-left:6px}
 .g3 table.g3l-sum td.n{white-space:nowrap}
 """
 
@@ -138,6 +213,8 @@ SECTION = (
     '<h3 class="g3l-sub" id="g3-lad-codeh"></h3>'
     '<p class="g3l-none" id="g3-lad-none" hidden></p>'
     '<div id="g3-lad-code">'
+    '<p class="g3l-pick"><label>Case: <select id="g3-lad-case" data-hint="goal3:ladcase"></select></label> '
+    '<span id="g3-lad-case-note"></span></p>'
     '<p class="g3l-head" id="g3-lad-head"></p>'
     '<div class="g3-panels" id="g3-lad"></div><div class="g3-key" id="g3-lad-key"></div>'
     '<details><summary>Every step as a table</summary><div id="g3-lad-table"></div></details>'
@@ -199,7 +276,7 @@ JS = r"""
     var v = x / y; return v >= 1 ? '×' + (v >= 10 ? v.toFixed(0) : v.toFixed(2)) : '÷' + (1 / v >= 10 ? (1 / v).toFixed(0) : (1 / v).toFixed(2)); }
   // a log-y chart over categories or a log x; series: {name, col, vals: [rate rows or numbers], dash, raw}
   function ladChart(host, o){
-    var W = o.W || 760, Hh = o.H || 330, L = 62, R = o.R || 120, T = 14, B = o.B || 44;
+    var W = o.W || 760, Hh = o.H || 330, L = o.xrot ? 104 : 62, R = o.R || 120, T = 14, B = o.B || 44;
     var box = H('div', 'g3-panel'); box.appendChild(H('h3', null, o.title)); host.appendChild(box);
     var svg = E('svg', {viewBox: '0 0 ' + W + ' ' + Hh, role: 'img', 'aria-label': o.title}); box.appendChild(svg);
     var val = function(v){ return o.raw ? v : ladRate(v); };
@@ -216,7 +293,7 @@ JS = r"""
       svg.appendChild(E('rect', {x: x0, y: T, width: x1 - x0, height: Hh - T - B, 'class': 'band'}));
       svg.appendChild(E('text', {x: (x0 + x1) / 2, y: Hh - B - 6, 'text-anchor': 'middle', 'class': 'band-l'}, o.bandLabel));
     }
-    var subs = hi - lo < 2.2 ? [1, 2, 5] : [1];
+    var subs = hi - lo < 0.6 ? [1, 1.2, 1.5, 2, 3, 5, 7] : hi - lo < 2.2 ? [1, 2, 5] : [1];
     for (var d = Math.floor(lo); d <= Math.ceil(hi); d++) subs.forEach(function(m){
       var v = m * Math.pow(10, d), lv = Math.log10(v); if (lv < lo || lv > hi) return;
       svg.appendChild(E('line', {x1: L, x2: W - R, y1: y(v), y2: y(v), 'class': 'gr'}));
@@ -548,9 +625,43 @@ JS = r"""
   }
   function ladRow(name, col, txt){ var row = H('div', 'row'), sw = H('i'); sw.style.background = col;
     row.appendChild(sw); row.appendChild(document.createTextNode(name)); row.appendChild(H('b', null, txt)); return row; }
+  // the case the step-by-step charts take apart: '' (each family's fastest, MS) or "<point>|<gate set>" from
+  // the code's case file (every case of the campaign, both gate sets)
+  var LCASE = {};
+  function ladCase(c){
+    var key = LCASE[c.code], F = LADF[c.code];
+    if (!key || !F || !F.cases[key] || !c.ladder) return null;
+    var x = F.cases[key], k = key.split('|'), fam = {};
+    fam[x.f] = {n: k[0] + (k[1] !== 'ms' ? ' (' + k[1].toUpperCase() + ')' : ''), gs: k[1], T: x.T, r: x.r, x: x.x};
+    var sp = F.speed && F.speed.cases[key], spd = null;
+    if (sp) { spd = {v: F.speed.v, fams: {}}; spd.fams[x.f] = {n: fam[x.f].n, full: sp.full, free: sp.free}; }
+    return {steps: c.ladder.steps, factors: c.ladder.factors, fams: fam, rounds: F.rounds || c.ladder.rounds,
+            decoder: c.ladder.decoder, speed: spd, one: true};
+  }
+  function ladPicker(c){
+    var sel = document.getElementById('g3-lad-case'), note = document.getElementById('g3-lad-case-note'), F = LADF[c.code];
+    sel.textContent = ''; note.textContent = '';
+    var o0 = H('option', null, 'Each family’s fastest case (MS)'); o0.value = ''; sel.appendChild(o0);
+    if (!F) { note.textContent = c.ladfile ? (F === false ? 'Every case’s ladder could not be read.' : 'Loading every case’s ladder…') : ''; sel.disabled = true; return; }
+    sel.disabled = false;
+    D.families.forEach(function(f){
+      var ks = Object.keys(F.cases).filter(function(k){ return F.cases[k].f === f; });
+      if (!ks.length) return;
+      ks.sort(function(a, b){ return (F.cases[a].T || 0) - (F.cases[b].T || 0) || (a < b ? -1 : 1); });
+      var og = document.createElement('optgroup'); og.label = f;
+      ks.forEach(function(k){ var p = k.split('|'), x = F.cases[k];
+        var o = H('option', null, f + ' · ' + p[0] + ' · ' + p[1].toUpperCase() + (x.T ? ' · ' + ms(x.T) + ' ms a round' : '')
+          + (x.r['+swap_heat'] ? '' : ' (not sampled yet)'));
+        o.value = k; og.appendChild(o); });
+      sel.appendChild(og);
+    });
+    sel.value = LCASE[c.code] && F.cases[LCASE[c.code]] ? LCASE[c.code] : '';
+    sel.onchange = function(){ LCASE[c.code] = sel.value; ladder(c); };
+  }
   function ladder(c){
-    var Lr = c.ladder;
     ladAll();
+    ladPicker(c);
+    var Lr = ladCase(c) || c.ladder;
     var codeEl = document.getElementById('g3-lad-code'), none = document.getElementById('g3-lad-none'),
         codeH = document.getElementById('g3-lad-codeh');
     codeEl.hidden = !Lr; none.hidden = !!Lr;
@@ -595,7 +706,7 @@ JS = r"""
       var u3 = gaps.map(function(g){ return g[1] / g[3]; }), u4 = gaps.map(function(g){ return g[1] / g[4]; }),
           sh = gaps.map(function(g){ return g[2] > 0 ? g[1] / g[2] : NaN; });
       var atl = function(k){ return few.indexOf(k) >= 0 ? 'at least ' : ''; };
-      head.appendChild(H('b', null, 'Under the full model, the logical error rate per round on each family’s fastest machine is '
+      head.appendChild(H('b', null, 'Under the full model, the logical error rate per round ' + (Lr.one ? 'of this case' : 'on each family’s fastest machine') + ' is '
         + atl('uniform_0.0001') + rng(u4) + ' the uniform p = 10⁻⁴ estimate, and ' + atl('uniform_0.001') + rng(u3) + ' the p = 10⁻³ one. '));
       if (few.length) head.appendChild(document.createTextNode('(The uniform p = ' + few.map(function(k){ return k.slice(8); }).join(' and ')
         + ' rate has fewer than 20 failing shots, so it enters by its 95% upper bound.) '));

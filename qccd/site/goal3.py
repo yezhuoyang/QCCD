@@ -66,6 +66,16 @@ def _size(r: dict) -> float:
 SERIES = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300")
 
 
+def codes() -> list[str]:
+    """The codes of Goal 3's releases, in the page's order."""
+    try:
+        from ..workspace.tasks import list_boards
+    except Exception:                       # the workspace package is optional for a site build
+        return []
+    rels = sorted((b for b in list_boards() if b.manifest.get("goal") == "goal3"), key=lambda b: b.manifest.get("order", 0))
+    return [b.manifest["task"].removeprefix("goal3_").removesuffix("_mem") for b in rels]
+
+
 def data() -> dict | None:
     """Every Goal 3 release with its reference points, or None when this build has none."""
     try:
@@ -139,13 +149,17 @@ def data() -> dict | None:
                       "gate_sets": sorted({r.get("gate_set", "ms") for r in rows.values()}) or ["ms"],
                       # the noise ladder: the uniform model to the full one, factor by factor (goal3_ladder.py)
                       **({"ladder": lad} if (lad := goal3_ladder.data(code, fams)) else {}),
+                      # every case's ladder is in board/goal3/ladder/<code>.json (the noise menu fetches it)
+                      "ladfile": (goal3_ladder.RESULTS / f"{code}.jsonl").exists(),
                       **({"tried": {**tried["codes"][code], "gs": (rows.get((tried["codes"][code].get("family"),
                                                                          tried["codes"][code].get("point"))) or {})
                                     .get("gate_set", "ms")}} if code in tried.get("codes", {}) else {}),
                       **({"rules": _code_rules(code, b.manifest.get("rules") or "standard", judged)}
                          if judged and code in judged["codes"] else {})})
     out = {"families": fams, "caveats": caveats, "codes": codes, "tried_about": tried.get("about", ""),
-           "series": {f: SERIES[i % len(SERIES)] for i, f in enumerate(fams)}}
+           "series": {f: SERIES[i % len(SERIES)] for i, f in enumerate(fams)},
+           # the noise menu: the ladder's steps, and the campaign that samples them for everyone
+           "noise": goal3_ladder.menu(), "ladder_campaign": goal3_ladder.campaign_id()}
     if judged:
         out["rules"] = _rules_key(judged, {c["rules"]["board"] for c in codes if c.get("rules")})
     return out
@@ -295,6 +309,9 @@ CSS = """
 .g3-tasks{font:15px/1.5 var(--sans);color:var(--ink2);margin:0 0 14px}
 .g3-tasks a{font-weight:600}
 .g3 .g3-camp{margin:0 0 8px;font:13.5px/1.5 var(--sans);color:var(--ink)}
+.g3 .g3-noise{margin:0 0 10px;font:13.5px/1.5 var(--sans);color:var(--ink)}
+.g3 .g3-noise select{font:inherit;max-width:100%}
+.g3 #g3-noise-note{color:var(--ink2);margin-left:6px}
 .g3 .g3-camp label{white-space:nowrap;color:var(--ink2);cursor:pointer;margin-left:6px}
 .g3 .g3-camp label[hidden]{display:none}
 .g3 .g3-camp select{font:13px var(--sans);padding:3px 6px;border:1px solid var(--line);border-radius:8px;max-width:300px}
@@ -329,6 +346,56 @@ SCRIPT = r"""
   // which variant the charts draw (docs/goal3-tasks.md, Variants): 'ref', each case's reference
   // (MS with the case's own decoder), or one variant's vid (the same on every case)
   var VSEL = 'ref';
+  // the noise menu (goal3_ladder.py): the realism every rate and ranking is under.  'full' is the graded model;
+  // any other is a step of the noise ladder, from every case's file (board/goal3/ladder/<code>.json, sampled on
+  // one computer) or, beside a campaign, from the ladder campaign everyone samples (its index maps a case's step
+  // to the case that samples it; 'base' where the step IS the case's own circuit, whose rate is the campaign's)
+  var NSEL = 'full', LADF = {}, LADX = null, LADR = null, LADC = D.ladder_campaign;
+  function nLabel(k){ var out = k; (D.noise || []).forEach(function(g){ g[1].forEach(function(x){ if (x[0] === k) out = x[1]; }); }); return out; }
+  function nLogical(k){ return /^uniform_|^circuit_helios$/.test(k); }
+  function ladJSON(u){ return fetch(u, {headers: {'Accept': 'application/json'}}).then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
+  // what the menu needs for this code, each fetched once; the page is drawn again when it comes
+  function ladLoad(c){
+    var need = [];
+    if (c.ladfile && LADF[c.code] === undefined) { LADF[c.code] = null;
+      need.push(ladJSON('ladder/' + c.code + '.json').then(function(j){ LADF[c.code] = j; }, function(){ LADF[c.code] = false; })); }
+    if (NSEL !== 'full' && LADC && CAMP && LADX === null) { LADX = false;
+      need.push(ladJSON('ladder/campaign.json').then(function(j){ LADX = j; }, function(){}));
+      need.push(C.getJSON(API + '/campaigns/' + encodeURIComponent(LADC) + '/rates').then(function(j){ LADR = j; }, function(){})); }
+    if (need.length) Promise.all(need).then(function(){ draw(cur); });
+  }
+  // the points under a ladder step: the campaign's cases with the ladder campaign's pooled rates, or (the
+  // archive) every case's ladder as one computer sampled it, MS as the reference sweep is
+  function noisePts(c){
+    var F = LADF[c.code];
+    if (camp()) {
+      var X = LADX && LADX.codes && LADX.codes[c.code], R = LADR && LADR.rates;
+      return campPts(c).map(function(p){
+        var gs = p.gs || 'ms', id = !X ? null : nLogical(NSEL) ? X.uniform[NSEL] : (((X.points || {})[p.n] || {})[gs] || {})[NSEL];
+        if (id === 'base') return p;
+        var q = {}; for (var k in p) q[k] = p[k];
+        var r = id && R && R[id] && R[id][nLogical(NSEL) ? 'ms' : gs];
+        q.l = r && r[0] ? r[2] : null; q.lo = r ? r[3] : null; q.hi = r ? r[4] : null;
+        q.e = r && r[0] ? r[1] : null; q.sh = r ? r[0] : null;
+        q.cs = {state: r ? r[6] : 'unfinished', who: r ? r[5] : [], shots: r ? r[0] : 0, errors: r ? r[1] : 0, target: p.cs.target};
+        q.cid = LADC; q.tk = 'tasks/?campaign=' + encodeURIComponent(LADC) + '#' + (id || '');
+        q.z = id ? 'kits/ladder/' + id + '/' + (nLogical(NSEL) ? 'ms' : gs) + '.zip' : null;
+        q.dec = p.dec; q.vref = p.vref;
+        return q;
+      });
+    }
+    if (!F) return [];
+    var out = [];
+    Object.keys(F.cases).forEach(function(key){
+      var k = key.split('|'), x = F.cases[key], r = x.r[NSEL];
+      if (k[1] !== 'ms') return;
+      var sz = (c.sizes || {})[k[0]];
+      out.push({f: x.f, n: k[0], s: sz != null ? sz : 0, t: x.T, l: r && r[3] > 0 ? r[0] : null, lo: r ? r[1] : null,
+                hi: r ? r[2] : null, e: r ? r[3] : null, sh: r ? r[4] : null, u: (c.pages || {})[k[0]] || null, ref: true, gs: 'ms',
+                lad: true, why: x.x[NSEL]});
+    });
+    return out;
+  }
   function gsOf(k, g){ if (k.gate_sets) return k.gate_sets[g] || null; return g === 'ms' ? {stim_sha256: k.stim_sha256, kit: k.kit} : null; }
   function variantOf(k){ var vs = C.variants(k);
     return VSEL === 'ref' ? vs[0] : vs.filter(function(v){ return v.key === VSEL; })[0] || null; }
@@ -374,7 +441,8 @@ SCRIPT = r"""
     return m.toFixed(2) + '×10' + sup(e); }
   function sup(n){ var s = '⁰¹²³⁴⁵⁶⁷⁸⁹'; return String(n).replace('-', '⁻').replace(/\d/g, function(d){ return s[+d]; }); }
   function ms(v){ return v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2); }
-  function pts(c){ return (camp() ? campPts(c) : c.points.map(function(p){ return {f: p.f, n: p.n, s: p.s, t: p.t, l: p.l, lo: p.lo, hi: p.hi,
+  function pts(c){ if (NSEL !== 'full') return noisePts(c);
+    return (camp() ? campPts(c) : c.points.map(function(p){ return {f: p.f, n: p.n, s: p.s, t: p.t, l: p.l, lo: p.lo, hi: p.hi,
       e: p.e, sh: p.sh, u: p.u, z: p.z, zn: p.zn, ref: true}; })).concat(live[c.id] || []); }
   // a point's own page: a reference size's studio page here, an entry's on the official server
   function href(p){ return p.sid ? API + '/submissions/' + encodeURIComponent(p.sid) + '/page' : (p.u || null); }
@@ -487,7 +555,8 @@ SCRIPT = r"""
   function show(ev, p, c){
     tip.textContent = '';
     tip.appendChild(H('b', null, p.n));
-    tip.appendChild(H('div', 'm', p.f + (p.cs ? ' · ' + WORD[p.cs.state] + ', campaign ' + CAMP.id
+    if (NSEL !== 'full') tip.appendChild(H('div', 'm', 'Noise: ' + nLabel(NSEL)));
+    tip.appendChild(H('div', 'm', p.f + (p.cs ? ' · ' + WORD[p.cs.state] + ', campaign ' + (p.cid || CAMP.id)
       : p.ref ? ' · reference compile' : ' · submitted' + (p.by ? ' by ' + p.by : ''))));
     tip.appendChild(H('div', null, ms(p.t) + ' ms per round'));
     tip.appendChild(H('div', null, p.l > 0 ? sci(p.l) + ' per round' + (p.hi ? '  (' + sci(p.lo) + ' to ' + sci(p.hi) + ')' : '') : 'No result yet'));
@@ -753,8 +822,24 @@ __LADDER_JS__
         (VSEL === 'ref' ? 'each case’s reference variant' : 'the variant ' + sel.options[sel.selectedIndex].text) + ': ' + mine.length + ' cases of this code, ' +
         k.finished + ' finished, ' + k.unfinished + ' unfinished, ' + k.disputed + ' disputed; ' + np + (np === 1 ? ' person' : ' people') + ' contributing.';
   }
+  // the noise menu's line: what the rates are under, and what is not there yet
+  function noiseLine(c){
+    var box = document.getElementById('g3-noise-l'), note = document.getElementById('g3-noise-note');
+    box.hidden = !(D.noise && D.codes.some(function(x){ return x.ladfile; }));
+    var sel = document.getElementById('g3-noise'); sel.value = NSEL; note.textContent = '';
+    if (NSEL === 'full') return;
+    var F = LADF[c.code];
+    if (!c.ladfile) { note.textContent = 'The noise ladder has not been run for this code yet.'; return; }
+    if (F === null || F === undefined || (camp() && LADC && LADX === null)) { note.textContent = 'Loading every case’s ladder…'; return; }
+    note.textContent = (camp() && LADC
+      ? 'Each rate is pooled from everyone’s results in the ladder campaign ' + LADC + ' (where a step is the case’s own circuit, the campaign ' + CAMP.id + '’s). '
+      : 'Each rate is the noise ladder of the campaign’s compile, sampled on one computer (the archive): MS only. ')
+      + (nLogical(NSEL) ? 'This model sees only the logical circuit, so every architecture gets the same rate: it cannot rank them. ' : '')
+      + 'Times per round stay the real ones: the menu changes the noise, not the machine.';
+  }
   function draw(i){
     cur = i; var c = D.codes[i];
+    ladLoad(c); noiseLine(c);
     [].forEach.call(tabs.querySelectorAll('button'), function(b, j){ b.setAttribute('aria-selected', j === i ? 'true' : 'false'); });
     [].forEach.call(document.querySelectorAll('.g3-try'), function(el){ el.hidden = el.getAttribute('data-task') !== c.task; });
     document.getElementById('g3-code').textContent = c.ions + ' ions: ' + c.rounds + ' rounds of a Z memory, then ' +
@@ -797,6 +882,10 @@ __LADDER_JS__
   arch.onchange = function(){ ARCH = arch.checked; draw(cur); };
   var vsel = document.getElementById('g3-variant');
   vsel.onchange = function(){ VSEL = vsel.value; draw(cur); };
+  var nsel = document.getElementById('g3-noise');
+  (D.noise || []).forEach(function(g){ var og = document.createElement('optgroup'); og.label = g[0];
+    g[1].forEach(function(x){ var o = H('option', null, x[1]); o.value = x[0]; og.appendChild(o); }); nsel.appendChild(og); });
+  nsel.onchange = function(){ NSEL = nsel.value; draw(cur); };
   // A result anyone submits shows on every open page: the campaign is read again every minute while the
   // page is in view, and at once when it comes back into view.  The page is drawn again only when a
   // number changed, and not while a reader holds a point (its card open, or keyboard focus on it).
@@ -918,6 +1007,8 @@ def page(PAGE: str, STYLE: str) -> str | None:
         '<label><input type="checkbox" id="g3-archive" data-hint="goal3:archive"> '
         "Show the archive (one computer, 2026-11)</label></p>"
         '<details><summary>About this code</summary><p id="g3-about"></p></details>'
+        '<p class="g3-noise" id="g3-noise-l" hidden><label>Noise model: <select id="g3-noise" data-hint="goal3:noise"></select></label> '
+        '<span id="g3-noise-note"></span></p>'
         '<div class="g3-panels" id="g3-panels"></div>'
         '<div class="g3-key">'
         '<span><svg width="12" height="12"><circle cx="6" cy="6" r="5" fill="#1f5bb5"/></svg>best in its family</span>'
@@ -983,6 +1074,15 @@ HINTS = {"goal3:code": {"t": "Code", "d": "Show the two charts of this fixed QEC
          "goal3:variant": {"t": "Show", "d": "Draw one variant of the campaign's cases: each case's reference (the MS gate "
                                             "set with its own decoder), or one gate set and decoder that people ran; a case "
                                             "nobody ran in it is left out."},
+         "goal3:noise": {"t": "Noise model", "d": "Rank and draw every case under a part of the paper's noise model: the full "
+                                                "model (graded), one of the noise ladder's steps built up from the native gates, "
+                                                "the full model without one factor, a case compiled again without heat, or the "
+                                                "uniform model of resource estimates (the same rate for every architecture). "
+                                                "Beside a campaign the rates are the ladder campaign's, pooled from everyone."},
+         "goal3:ladcase": {"t": "Case", "d": "Take apart one case of this code, in either gate set, step by step: the ladder, "
+                                             "what each factor multiplies its rate by, every step as a table and, where it "
+                                             "was compiled at every speed, the shuttling speed. The default draws each "
+                                             "family's fastest MS case together."},
          "goal3:archive": {"t": "Show the archive (one computer, 2026-11)",
                            "d": "Draw the reference sweep's rates, each point sampled once on one computer, instead of "
                                 "the campaign's rates pooled from everyone's results."}}

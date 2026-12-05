@@ -958,3 +958,13 @@ def test_a_closed_campaign_reads_but_takes_no_claims(world, tmp_path):
     g = _val(out, 6)
     assert not g["tasks"] and g["camp"], g
     assert not [p for p in world.posts if p[0].endswith("/claim")]
+
+
+def test_the_tasks_page_switches_between_the_leaderboard_and_its_noise_ladder():
+    # every kind the server keeps is listed (the default listing is the leaderboard's alone), and a choice
+    # reloads the page on that campaign; a ladder case's row says the noise it samples
+    from qccd.site import build, goal3_tasks
+    page = goal3_tasks.page(build.PAGE, build.STYLE)
+    assert 'id="g3t-camp-sel" data-hint="goal3tasks:campaign"' in page
+    assert "'/campaigns?kind=all'" in goal3_tasks.SCRIPT and "'?campaign=' + encodeURIComponent(sel.value)" in goal3_tasks.SCRIPT
+    assert "k.ladder.labels" in goal3_tasks.SCRIPT

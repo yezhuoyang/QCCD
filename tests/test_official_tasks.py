@@ -718,3 +718,53 @@ def test_a_batch_of_results_is_each_checked_and_kept_and_a_decoder_file_rides_on
     out = client.post("/v1/campaigns/goal3-test@1/results/batch", headers=cat,
                       json={"results": [result(c) for c in cs]}).json()
     assert [x["status"] for x in out["records"]] == ["accepted", "error"] and out["records"][1]["code"] == "rate_limited"
+
+
+# ---------------------------------------------------------------------- kinds: the noise ladder beside the board's campaign
+
+LADDER = {**copy.deepcopy(MANIFEST), "id": "goal3-ladder-test@1", "title": "Goal 3's noise ladder, a test",
+          "kind": "noise_ladder", "of": "goal3-test@1", "seed_base": 20261205,
+          "cases": [{**case("surface3", "grid4x4@+crosstalk"), "ladder": {"point": "grid4x4", "steps": ["+crosstalk"]},
+                     "gate_sets": {"ms": {"stim_sha256": "1" * 64, "kit": kit("kits/surface3/grid4x4.zip")},
+                                   "rzz": {"stim_sha256": "2" * 64, "kit": kit("kits/surface3/grid4x4-rzz.zip")}}},
+                    {**case("surface3", "logical@uniform_0.001"), "ladder": {"steps": ["uniform_0.001"]},
+                     "gate_sets": {"ms": {"stim_sha256": "3" * 64, "kit": kit("kits/bb72/ring6.zip")}}}]}
+
+
+def test_a_ladder_campaign_is_listed_only_when_asked_so_the_board_keeps_its_own(svc, client):
+    # opened after the board's campaign, so it is the newest: a client before kinds must still not see it
+    time.sleep(0.01)
+    svc.add_campaign(copy.deepcopy(LADDER))
+    ids = lambda q="": [c["id"] for c in client.get("/v1/campaigns" + q).json()["campaigns"]]   # noqa: E731
+    assert ids() == ["goal3-test@1"]
+    assert ids("?kind=noise_ladder") == ["goal3-ladder-test@1"]
+    assert ids("?kind=all") == ["goal3-ladder-test@1", "goal3-test@1"]
+    lad = client.get("/v1/campaigns?kind=noise_ladder").json()["campaigns"][0]
+    assert (lad["kind"], lad["of"], lad["cases"]) == ("noise_ladder", "goal3-test@1", 2)
+    assert client.get("/v1/campaigns?kind=nope").status_code == 400
+    # its cases are claimed and pooled as any campaign's
+    hdr = key(svc)
+    c = claim_in(client, "goal3-ladder-test@1", hdr, "surface3/grid4x4@+crosstalk", gate_set="rzz")
+    assert c["seed"] == 20261205 * 1_000_000
+    assert submit_to(client, "goal3-ladder-test@1", hdr, result(c, errors=7))["status"] == "accepted"
+    r = client.get("/v1/campaigns/goal3-ladder-test@1/rates").json()
+    assert r["kind"] == "noise_ladder"
+    shots, errors, pr, lo, hi, people, status = r["rates"]["surface3/grid4x4@+crosstalk"]["rzz"]
+    assert (shots, errors, people, status) == (100, 7, ["Ada Lovelace"], "unfinished")
+    assert pr == per_round(7 / 100, 3) and (lo, hi) == (per_round(wilson(7, 100)[0], 3), per_round(wilson(7, 100)[1], 3))
+    assert r["rates"]["surface3/grid4x4@+crosstalk"]["ms"][:2] == [0, 0]
+    assert list(r["rates"]["surface3/logical@uniform_0.001"]) == ["ms"]
+
+
+def test_a_ladder_manifest_names_what_it_takes_apart_and_each_case_its_steps():
+    bad = {**copy.deepcopy(LADDER)}
+    bad.pop("of")
+    with pytest.raises(C.ManifestError, match="of"):
+        C.check_manifest(bad)
+    with pytest.raises(C.ManifestError, match="kind"):
+        C.check_manifest({**copy.deepcopy(MANIFEST), "kind": "other"})
+    bad = copy.deepcopy(LADDER)
+    bad["cases"][0]["ladder"] = {"steps": []}
+    with pytest.raises(C.ManifestError, match="ladder"):
+        C.check_manifest(bad)
+    assert C.check_manifest(copy.deepcopy(MANIFEST)).get("kind", "goal3") == "goal3"

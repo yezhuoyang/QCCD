@@ -1238,7 +1238,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="run: the case, <code>/<point>; claim: cases; submit: result files, or folders of them")
     p.add_argument("--all", action="store_true",
                    help="run/claim: one shard of every case of the campaign in the gate set, claimed at once")
-    p.add_argument("--campaign", default=None, help="the campaign's id (default the newest with unfinished cases)")
+    p.add_argument("--campaign", default=None, help="the campaign's id (default the leaderboard's newest with unfinished cases; a noise ladder, such as goal3-ladder@1, only when named)")
     p.add_argument("--repeat", type=int, default=1, help="next/run: how many shards, one after another")
     p.add_argument("--json", action="store_true", help="list: the whole status as JSON")
     p.add_argument("--gate-set", default=None, choices=["ms", "rzz"],
