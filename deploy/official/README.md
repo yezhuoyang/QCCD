@@ -138,6 +138,34 @@ kit and a bb72 rzz kit from a fresh venv (run.py, bposd, regenerate.py: REPRODUC
 download, run, submit, pooling of two people, an rzz variant, a forged result rejected and kept, and a
 variant zip, on a throwaway container of the same image (removed).
 
+**Site** 2026-12-05 04:46 UTC: `board/goal3/index.html` and `board/goal3/tasks/index.html` from `fef2a8c6`, for the
+maintainer's request ("their are 231 cases for each gatesets. would be easier to provide a way to submit all result at
+once"; "Yuewen is using RZZ gate set with Leakage error, please use different color to show his results"). The Tasks
+page gets Claim every case, a batch box with its claims file and `run_all.py`, and Submit results for many files; both
+pages draw Yuewen's results in orange (`PEOPLE` in `qccd/site/goal3_tasks.py`). Built as `put()` writes them with the
+live pages' own search index; from `405358a8` that build was byte-identical to both live pages, so the upload differs
+by this change alone. Installed `qccd:qccd 644`; the visitor still gets 401. Backup
+`/root/qccd-site-backups/site-before-g3batch-20261205.tgz`.
+
+**Deployed** 2026-12-05 04:38 UTC, `qccd-official:fef2a8c`, for the same request: **Goal 3 many at once**
+(`fef2a8c6`). `POST /v1/campaigns/<cid>/claims` claims one shard of every case in a gate set, `POST
+/v1/campaigns/<cid>/results/batch` takes up to 500 results, each item `claim_task`'s or `submit_result`'s own; the
+per-person limits rise to 500 open claims and 1,000 claims and 1,000 results a day. Derived from `f455573` with
+`qccd/official/campaigns.py` and `service.py` from `fef2a8c6` and nothing else (COPY on the droplet, LF files whose git
+hashes are the commit's blobs; `service.py` differs from the image's by the two routes alone, the image's older files
+being CRLF); image `sha256:cafb49b99e42`. No page the service draws changed (no redraw). Rehearsed in throwaway
+containers of both images on a copy of the production database (removed after): every case of every campaign
+identical; a batch claims all 231 cases of `@6` in ms and in rzz, none on a seed another campaign issued, and a second
+batch passes over the held ones; a batch of three is checked one by one (accepted, rejected for another circuit, an
+error for a non-object); a surface3/grid4x4 result sent in a batch pools with Jack's `@5` result exactly as one sent
+alone does; 49 leaderboards answer. Live: the queue was empty; the four containers on `fef2a8c`; health and 49
+leaderboards 200; unsigned `claim`, `claims` and `results/batch` answer 401; a kit downloads without signing in (what
+`run_all.py` needs). Scripts and logs in `/root/qccd-fef2a8c`. Rollback: `*.bak-f455573`.
+
+**Site** 2026-12-05 04:05 UTC, on the maintainer's word ("yes push"): the landing page `index.html` alone, its footer
+naming Apache-2.0 instead of MIT (`b9aa82af`); the one line that changed. Backup
+`/root/qccd-site-backups/site-before-apache-landing-20261205.tgz`.
+
 **Site** 2026-12-05 03:52 UTC, on the maintainer's word: `board/goal3/index.html` from `9c66e808`, whose board reads the
 campaign again every minute while it is in view (and at once when it comes back into view), drawing again only when a
 number changed and not while a reader holds a point. Built as the site build's `put()` writes it, with the live page's
