@@ -179,6 +179,12 @@ python goals/goal3/ladder.py run --code surface5 --pick all --gate-set ms rzz --
 python goals/goal3/ladder_campaign.py build --of goal3-paper@6 --of-manifest goal3-paper@6.json     --campaign goal3-ladder@1 --seed-base 20261205 --out <dir>       # manifest.json, kits/ladder/..., index.json
 ```
 
+surface3/5/7 and color3/5 are sampled here: every case, MS and RZZ, 32 steps each, the steps that do not
+compile kept as `compile_failed`. color7, bb72 and hgp58 decode with BP-OSD, about 20 minutes a sample on
+color7, so they run with `--prepare-only`: every step is compiled and recorded as a `prepared` row (its
+circuit's SHA-256 and time per round, no rate), and the shared campaign samples them. Their archive view
+stays sparse until the campaign's rates come in.
+
 `ladder_campaign.py` makes the noise ladder campaign (`kind: noise_ladder`, docs/goal3-tasks.md): a case
 for each distinct circuit of each case's steps, the logical circuit's steps once a code. Its
 `index.json` is kept in `results/ladder/campaign/`, and the Goal 3 page's Noise model menu reads it.
