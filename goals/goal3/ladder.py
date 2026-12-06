@@ -252,7 +252,9 @@ def cmd_run(a) -> int:
     """Prepare each case (its circuits) and sample as they come: one process pool prepares, another
     samples.  A circuit already sampled -- in this file, or earlier in the run (the uniform steps are one
     circuit for every case; some steps coincide on a program) -- is sampled once, and every row of it
-    carries that estimate."""
+    carries that estimate.  With --prepare-only nothing is sampled: each step's circuit is written as a
+    `prepared` row (its SHA-256 and timing, no rate), enough for ladder_campaign.py to make its kits; a
+    later run without it samples those rows."""
     out = OUT / f"{a.code}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     key = lambda r: (r["point"], r["gate_set"], r["step"])            # noqa: E731
@@ -265,7 +267,7 @@ def cmd_run(a) -> int:
                 if r.get("status") == "ok":
                     done.add(key(r))
                     have.setdefault(r["stim_sha256"], r)
-                elif r.get("status") == "compile_failed":
+                elif r.get("status") == "compile_failed" or (r.get("status") == "prepared" and a.prepare_only):
                     done.add(key(r))
     budget = _budget(a.code, a)
     rows = [r for gs in a.gate_set for r in ordered_cases(a.code, gs, a.points, a.pick)]
@@ -315,13 +317,19 @@ def cmd_run(a) -> int:
                         if sha in have:
                             write(copy_of(s, have[sha]))
                             done.add(key(s))
+                        elif a.prepare_only:
+                            r = {**s, "status": "prepared"}
+                            r.pop("stim_file", None)
+                            write(r)
+                            done.add(key(s))
                         elif sha in waiting:
                             waiting[sha].append(s)
                         else:
                             waiting[sha] = []
                             sf[samp.submit(sample, s, budget)] = sha
                             n_new += 1
-                    print(f"  {who[0]} {who[1]}: {len(got)} steps, {n_new} new circuit(s) to sample", flush=True)
+                    print(f"  {who[0]} {who[1]}: {len(got)} steps" + (" prepared" if a.prepare_only else
+                          f", {n_new} new circuit(s) to sample"), flush=True)
                 else:
                     sha = sf.pop(f)
                     r = f.result()
@@ -521,6 +529,8 @@ def main(argv=None) -> int:
         p.add_argument("--roots", type=Path, nargs="*", default=[],
                        help="work trees holding the final run's compiles (<code>/<point>/<gate set>/), copied in by circuit")
         p.add_argument("--prepare-workers", type=int, default=2)
+        p.add_argument("--prepare-only", action="store_true",
+                       help="run: compile every step and record its circuit, sample nothing (the campaign samples)")
         p.add_argument("--no-recompile", action="store_true", help="leave out the steps compiled again")
         p.add_argument("--workers", type=int, default=2)
         p.add_argument("--work", type=Path, default=WORK)
