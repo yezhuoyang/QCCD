@@ -317,3 +317,8 @@ def test_the_noise_menu_and_the_case_files_the_page_fetches(tmp_path, monkeypatc
     (tmp_path / "campaign" / "index.json").write_text(json.dumps({"campaign": "goal3-ladder@1", "codes": {}}), encoding="utf-8")
     assert goal3_ladder.campaign_id() == "goal3-ladder@1"
     assert goal3_ladder.write_files(out, ["surface3"])[-1] == "ladder/campaign.json"
+    # a code compiled only (prepared rows, for the campaign to sample): its ladder has been run, but no case file
+    prep = [{**rows[0], "code": "bb72", "status": "prepared", "stim_sha256": "ab" * 32, "ler": None}]
+    (tmp_path / "bb72.jsonl").write_text(json.dumps(prep[0]), encoding="utf-8")
+    assert goal3_ladder.sampled("surface3") and not goal3_ladder.sampled("bb72") and not goal3_ladder.sampled("surface9")
+    assert goal3_ladder.case_file("bb72") is None and "ladder/bb72.json" not in goal3_ladder.write_files(out, ["bb72"])

@@ -87,6 +87,11 @@ def data(code: str, fams: list[str]) -> dict | None:
     return out
 
 
+def sampled(code: str) -> bool:
+    """Whether any step of the code's ladder was sampled here (a code compiled only, for the campaign to sample, has none)."""
+    return any(r.get("status") == "ok" for r in _rows(RESULTS / f"{code}.jsonl"))
+
+
 def case_file(code: str) -> dict | None:
     """Every case of the code's ladder, both gate sets, for the page to fetch when a reader asks
     (board/goal3/ladder/<code>.json): `cases["<point>|<gate set>"] = {f, T, r: {step: rate}, x}`, and
@@ -666,7 +671,9 @@ JS = r"""
         codeH = document.getElementById('g3-lad-codeh');
     codeEl.hidden = !Lr; none.hidden = !!Lr;
     codeH.textContent = 'One code, step by step: ' + c.short;
-    none.textContent = Lr ? '' : 'The ladder has been run for ' + ladCodes().map(function(x){ return x.short; }).join(', ')
+    none.textContent = Lr ? '' : (c.ladrun ? 'This code’s ladder is compiled for every case but was not sampled on one computer (its decoder is too slow there)'
+      + (D.ladder_campaign ? '; the ladder campaign ' + D.ladder_campaign + ' samples it: choose a step in the Noise model menu above to see its rates. ' : '. ') : '')
+      + 'The ladder has been sampled step by step for ' + ladCodes().map(function(x){ return x.short; }).join(', ')
       + '; choose one of them above to see its steps.';
     var host = document.getElementById('g3-lad'), key = document.getElementById('g3-lad-key'),
         tb = document.getElementById('g3-lad-table'), head = document.getElementById('g3-lad-head'),
