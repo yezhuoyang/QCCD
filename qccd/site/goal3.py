@@ -149,8 +149,10 @@ def data() -> dict | None:
                       "gate_sets": sorted({r.get("gate_set", "ms") for r in rows.values()}) or ["ms"],
                       # the noise ladder: the uniform model to the full one, factor by factor (goal3_ladder.py)
                       **({"ladder": lad} if (lad := goal3_ladder.data(code, fams)) else {}),
-                      # every case's ladder is in board/goal3/ladder/<code>.json (the noise menu fetches it)
-                      "ladfile": (goal3_ladder.RESULTS / f"{code}.jsonl").exists(),
+                      # the ladder has been run (compiled at least); every case's ladder sampled here is in
+                      # board/goal3/ladder/<code>.json (the noise menu fetches it): none for a code compiled only
+                      "ladrun": (goal3_ladder.RESULTS / f"{code}.jsonl").exists(),
+                      "ladfile": goal3_ladder.sampled(code),
                       **({"tried": {**tried["codes"][code], "gs": (rows.get((tried["codes"][code].get("family"),
                                                                          tried["codes"][code].get("point"))) or {})
                                     .get("gate_set", "ms")}} if code in tried.get("codes", {}) else {}),
@@ -825,12 +827,15 @@ __LADDER_JS__
   // the noise menu's line: what the rates are under, and what is not there yet
   function noiseLine(c){
     var box = document.getElementById('g3-noise-l'), note = document.getElementById('g3-noise-note');
-    box.hidden = !(D.noise && D.codes.some(function(x){ return x.ladfile; }));
+    box.hidden = !(D.noise && D.codes.some(function(x){ return x.ladrun; }));
     var sel = document.getElementById('g3-noise'); sel.value = NSEL; note.textContent = '';
     if (NSEL === 'full') return;
     var F = LADF[c.code];
-    if (!c.ladfile) { note.textContent = 'The noise ladder has not been run for this code yet.'; return; }
-    if (F === null || F === undefined || (camp() && LADC && LADX === null)) { note.textContent = 'Loading every case’s ladder…'; return; }
+    if (!c.ladrun) { note.textContent = 'The noise ladder has not been run for this code yet.'; return; }
+    var cm = camp() && LADC;
+    if (!cm && !c.ladfile) { note.textContent = 'This code’s ladder is compiled but was not sampled on one computer (its decoder is too slow there)' +
+      (LADC ? ': the ladder campaign ' + LADC + ' samples it, and its rates show here with “Show the archive” unticked.' : '.'); return; }
+    if (cm ? LADX === null : (F === null || F === undefined)) { note.textContent = 'Loading every case’s ladder…'; return; }
     note.textContent = (camp() && LADC
       ? 'Each rate is pooled from everyone’s results in the ladder campaign ' + LADC + ' (where a step is the case’s own circuit, the campaign ' + CAMP.id + '’s). '
       : 'Each rate is the noise ladder of the campaign’s compile, sampled on one computer (the archive): MS only. ')
