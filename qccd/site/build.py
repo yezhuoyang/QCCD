@@ -613,8 +613,15 @@ def reproduce_enabled() -> bool:
             and (HERE.parent.parent / "Reproduce" / "README.md").exists())
 
 
-def nav_html(depth: int, active: str | None, index_json: str) -> str:
-    root = "../" * depth
+def site_root(depth: int | None) -> str:
+    """How a page at `depth` folders below the site root names the root.  `None` is a page
+    the web server answers with at ANY address (the sign-in page is nginx's 401 answer at
+    `/hamsim/m/...` as at `/layers/`), so its links cannot be relative: they start at `/`."""
+    return "/" if depth is None else "../" * depth
+
+
+def nav_html(depth: int | None, active: str | None, index_json: str) -> str:
+    root = site_root(depth)
     nav = (HERE / "nav.html").read_text(encoding="utf-8")
     if not reproduce_enabled():
         # exactly the bar as it was before the section: no link, the old link padding
@@ -635,7 +642,7 @@ def comments_html() -> str:
     return (HERE / "comments.html").read_text(encoding="utf-8")
 
 
-def with_nav(page: str, depth: int, active: str | None, index_json: str,
+def with_nav(page: str, depth: int | None, active: str | None, index_json: str,
              app: bool = False, extra: str = "") -> str:
     """The bar goes right after `<body>`, the comment layer right after the bar; an app
     page (the studio frame, one viewport high) also gets the 40 px taken off its `main`."""
@@ -1914,7 +1921,7 @@ def build(out: Path) -> int:
     for name, text in stage3d_files().items():
         (out / stage3d_dir / name).write_text(text, encoding="utf-8", newline="\n")
 
-    def put(rel: str, page: str, depth: int, active: str | None, app: bool = False, extra: str = "") -> None:
+    def put(rel: str, page: str, depth: int | None, active: str | None, app: bool = False, extra: str = "") -> None:
         p = out / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         if app and debugpage.STUDIO_MARK in page:
@@ -1924,7 +1931,7 @@ def build(out: Path) -> int:
             page = link_stage3d(page, "__SITEROOT__" + stage3d_dir)
         if app:
             page = debugpage.with_loader(page)  # its Debug button opens the debugger beside the program
-        page = page.replace("__FOOTER__", FOOTER).replace("__SITEROOT__", "../" * depth)
+        page = page.replace("__FOOTER__", FOOTER).replace("__SITEROOT__", site_root(depth))
         p.write_text(page, encoding="utf-8", newline="")
 
     # the studio, once: the one page Learn and Design both are
@@ -1989,8 +1996,9 @@ def build(out: Path) -> int:
     put("layers/index.html", layers.page(PAGE, STYLE, shown), 1, "layers")
     # what the web server answers instead of a page that is not for this reader
     from . import access
-    put("restricted/index.html", access.sign_in_page(PAGE, STYLE), 1, None)
-    put("restricted/no/index.html", access.not_shared_page(PAGE, STYLE), 2, None)
+    # (served at the guarded address itself, any depth deep: its links start at `/`)
+    put("restricted/index.html", access.sign_in_page(PAGE, STYLE), None, None)
+    put("restricted/no/index.html", access.not_shared_page(PAGE, STYLE), None, None)
     print(f"  layers       {len(shown)} machines built in layers, each with a programme played on it")
     from . import agentic
     put("agentic/index.html", agentic.page(PAGE, STYLE), 1, "agentic")

@@ -132,3 +132,17 @@ def test_the_planar_reading_is_the_rule_on_a_machine_drawn_in_a_plane():
     assert {t.name for t in TERMS.values()} >= access.UNPUBLISHED_WORDS
     m = Machine.grid(3, 3)
     assert len(m.arch.device.layers) == 1 and not m.arch.device.risers
+
+
+@pytest.mark.parametrize("make", ["sign_in_page", "not_shared_page"])
+def test_the_sign_in_pages_work_at_any_depth(make):
+    """nginx answers a guarded address with these pages at that address (`/hamsim/m/x.html`,
+    `/board/goal3/p/...`), not at `/restricted/`, so no link on them may be relative: the
+    bar, the footer's logos and the scripts all name the site root as `/`."""
+    from qccd.site import build
+    src = (SITE / "build.py").read_text(encoding="utf-8")
+    assert re.search(r'put\("restricted/(no/)?index\.html", access\.' + make + r'\(PAGE, STYLE\), None,', src)
+    page = build.with_nav(getattr(access, make)(build.PAGE, build.STYLE), None, None, "[]")
+    page = page.replace("__FOOTER__", build.FOOTER).replace("__SITEROOT__", build.site_root(None))
+    assert "../" not in page and "__ROOT__" not in page
+    assert 'src="/static/ucla.svg"' in page and 'href="/hamsim/"' in page
