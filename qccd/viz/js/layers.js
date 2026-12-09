@@ -53,7 +53,10 @@
                      d: 'Write the logical circuit again from the Hamiltonian, for the same code blocks and spin placement, then check it. ' +
                         'A layer the code cannot perform is refused at its Hamiltonian line, with the reason.'},
     'layers-reset': {t: 'Reset', d: 'Put back the three texts as published.'},
-    'layers-width': {t: 'The columns\' width', d: 'Drag sideways to make every column wider or narrower, in proportion; a double click puts them back.'},
+    'layers-width': {t: 'The width of the layers',
+                     d: 'The left edge of the panel that shows the layers. Drag sideways to make every column wider or ' +
+                        'narrower, in proportion; a double click puts them back. A row with no room for its columns ' +
+                        'scrolls sideways. The width you gave this panel for a single listing comes back with that listing.'},
   });
 
   // a page's way to check edited texts: the checker in a worker at `url`, started at the first
@@ -377,6 +380,9 @@
     const homes = extra.map((x) => ({x, mark: document.createComment('')}));
     const shown = () => COLS.filter((k) => chosen.has(k) && colEl(k) && colEl(k).parentNode === colsBox && !colEl(k).hidden);
     const BASE = opts.width || 250;
+    // a column is never narrower than this (layers.css: `.ly-col{min-width}`): a row with no room
+    // for its columns scrolls sideways
+    const MIN = 180;
     let standing = opts.standing === undefined ? true : !!opts.standing;      // extra columns stand only while the view shows
     function applyCols() {
       for (const k of LAY) colEl(k).hidden = !chosen.has(k);
@@ -417,6 +423,17 @@
       });
     }
     const keepWidths = () => store.set('colws', JSON.stringify(WID));
+    // The columns as they stand, in pixels, and what one pixel is in the kept widths.  A kept
+    // width is a column's share of the row; the sum of them is what the row asks for (on a design
+    // page: how wide the panel is), so a boundary that moves leaves the sum as it was.
+    function measure() {
+      const sh = shown(), px = {};
+      let sum = 0, tot = 0;
+      for (const x of sh) { px[x] = colEl(x).getBoundingClientRect().width; tot += px[x]; sum += WID[x] || BASE; }
+      const unit = tot ? sum / tot : 1;
+      for (const x of sh) { WID[x] = px[x] * unit; colEl(x).style.flex = WID[x] + ' 1 0px'; }
+      return {px, unit};
+    }
     function edgeFor(k) {
       const e = document.createElement('div');
       e.className = 'ly-edge';
@@ -426,21 +443,20 @@
       dragX(e, () => {
         const a = before();
         if (!a) return null;
-        for (const x of shown()) { WID[x] = colEl(x).getBoundingClientRect().width; colEl(x).style.flex = WID[x] + ' 1 0px'; }
-        return {a, pa: WID[a], pb: WID[k]};
+        const m = measure();
+        return {a, pa: m.px[a], pb: m.px[k], unit: m.unit};
       }, (d, c) => {
         if (!c) return;
-        const na = Math.max(120, Math.min(c.pa + c.pb - 120, c.pa + d));
-        WID[c.a] = na; WID[k] = c.pa + c.pb - na;
+        const na = Math.max(Math.min(MIN, c.pa), Math.min(c.pa + c.pb - Math.min(MIN, c.pb), c.pa + d));
+        WID[c.a] = na * c.unit; WID[k] = (c.pa + c.pb - na) * c.unit;
         colEl(c.a).style.flex = WID[c.a] + ' 1 0px';
         colEl(k).style.flex = WID[k] + ' 1 0px';
       }, (c) => { if (c) keepWidths(); });
       e.addEventListener('dblclick', () => {
         const a = before();
         if (!a) return;
-        for (const x of shown()) WID[x] = Math.round(colEl(x).getBoundingClientRect().width);
-        const both = WID[a] + WID[k];
-        WID[a] = Math.floor(both / 2); WID[k] = both - WID[a];
+        measure();
+        WID[a] = WID[k] = (WID[a] + WID[k]) / 2;
         keepWidths(); applyCols();
       });
       return e;
@@ -529,7 +545,7 @@
       data: S, edit: ED ? {state: ST, run, reset, setEditing, areas: AREA} : null,
       root, colsBox, select, setCursor, setCol, applyCols, linked, shown,
       cols: () => COLS.filter((k) => chosen.has(k)),
-      sel: () => SEL, cur: () => CUR, rows: ROWS, widths: WID, tip, pinned: () => PIN,
+      sel: () => SEL, cur: () => CUR, rows: ROWS, widths: WID, min: MIN, tip, pinned: () => PIN,
       stand(on) { standing = !!on; applyCols(); },
       resetWidths() { for (const k of COLS) delete WID[k]; store.set('colws', ''); applyCols(); },
       store,
@@ -581,11 +597,11 @@
     const KEEP = 'qccd.studio.ly.';
     const kept = (k) => { try { return localStorage.getItem(KEEP + k); } catch (e) { return null; } };
     const keep = (k, v) => { try { localStorage.setItem(KEEP + k, v); } catch (e) { /* no store */ } };
-    // the pane's own left edge: every column grows or shrinks in proportion
+    // the left edge of the panel that holds the view: every column grows or shrinks in proportion
     const paneEdge = document.createElement('div');
     paneEdge.className = 'ly-edge ly-pane-edge';
     paneEdge.setAttribute('data-hint', 'layers-width');
-    paneEdge.title = 'drag to make the columns wider or narrower (double-click: as they were)';
+    paneEdge.title = 'drag to make the layers wider or narrower (double-click: as they were)';
     const opts = {
       store: KEEP,
       extra: [{id: 'gates', title: 'Gates', el: pQ}, {id: 'hw', title: 'Hardware', el: pHw}],
@@ -605,7 +621,6 @@
       onMount(h) {
         W = h; S = h.data;
         index();
-        h.colsBox.before(paneEdge);
         refresh(false);
       },
     };
@@ -618,24 +633,52 @@
                                            circuit: SRC.ops.map((o) => [o.name, o.q]), op_ids: SRC.ops.map((o) => o.i)})};
     }
     mount(block, S, opts);
+    // THE PANEL THAT HOLDS THE VIEW -- the column beside the animation, or the panels while they
+    // show the Program pane -- is as wide as the view's columns while the view shows: the width the
+    // reader dragged that panel to for a single listing is put aside, and given back when the view
+    // goes.  The panel's edge is then this view's grip, in the place of the panel's own.
+    const rowEl = document.getElementById('row');
+    const panels = () => [document.getElementById('progcol'), document.getElementById('dock')];
+    let held = null;
+    function holderNow() {
+      if (PROG_VIEW !== 'layers' || rowEl.getAttribute('data-layout') === 'narrow') return null;
+      const [pc, dk] = panels();
+      return PROG_COL ? pc : PANE === 'P' ? dk : null;
+    }
+    function hold() {
+      const el = holderNow();
+      if (held && held.el !== el) {
+        if (held.w) held.el.style.setProperty('width', held.w, held.p);
+        paneEdge.remove();
+        rowEl.removeAttribute('data-ly-hold');
+        held = null;
+      }
+      if (el && !held) {
+        held = {el, w: el.style.getPropertyValue('width'), p: el.style.getPropertyPriority('width')};
+        el.style.removeProperty('width');
+        el.appendChild(paneEdge);
+        rowEl.setAttribute('data-ly-hold', el.id === 'progcol' ? 'prog' : 'dock');
+      }
+      if (el) el.setAttribute('data-view', 'layers');
+    }
     paneEdge.addEventListener('pointerdown', (ev) => {
-      if (ev.button !== 0) return;
+      if (ev.button !== 0 || !held) return;
       ev.preventDefault();
       paneEdge.setPointerCapture(ev.pointerId);
+      paneEdge.classList.add('on');
       document.body.classList.add('ly-dragx');
       const sh = W.shown(), x0 = ev.clientX;
       const els = sh.map((k) => W.colsBox.querySelector(':scope > [data-layer="' + k + '"]'));
       const px = els.map((el) => el.getBoundingClientRect().width), total = W.colsBox.getBoundingClientRect().width;
-      const holder = ['progcol', 'dock'].map((id) => document.getElementById(id)).find((el) => el && el.getAttribute('data-view') === 'layers');
-      const fs0 = holder ? holder.getBoundingClientRect().width : total;
+      const fs0 = held.el.getBoundingClientRect().width;
       const mv = (e) => {
-        const T = Math.max(120 * sh.length, Math.min(window.innerWidth * 0.8 - (fs0 - total), total - (e.clientX - x0)));
+        const T = Math.max(Math.min(total, 2 * W.min), Math.min(window.innerWidth * 0.85 - (fs0 - total), total - (e.clientX - x0)));
         sh.forEach((k, i) => { W.widths[k] = Math.round(px[i] * T / total); els[i].style.flex = W.widths[k] + ' 1 0px'; });
-        for (const id of ['progcol', 'dock']) { const el = document.getElementById(id); if (el) el.style.setProperty('--ly-w', Math.round(fs0 + T - total) + 'px'); }
+        for (const el of panels()) if (el) el.style.setProperty('--ly-w', Math.round(fs0 + T - total) + 'px');
         sizeStage();
       };
       const up = () => {
-        paneEdge.removeEventListener('pointermove', mv); document.body.classList.remove('ly-dragx');
+        paneEdge.removeEventListener('pointermove', mv); paneEdge.classList.remove('on'); document.body.classList.remove('ly-dragx');
         W.store.set('lyx', String(Math.round(fs0 - total))); W.store.set('colws', JSON.stringify(W.widths)); syncCursor(true);
       };
       paneEdge.addEventListener('pointermove', mv);
@@ -649,18 +692,14 @@
       const q = lineOfOps(opsOf(P.frames[frame]));
       W.setCursor({qec: q ? [q] : [], lq: q ? (S.here || []) : []}, follow);
     }
-    function markHolder(on) {
-      const pc = document.getElementById('progcol'), dk = document.getElementById('dock');
-      let changed = false;
-      const mk = (el, v) => { if (el && el.getAttribute('data-view') !== v) { el.setAttribute('data-view', v); changed = true; } };
-      if (on) { if (PROG_COL) mk(pc, 'layers'); else if (PANE === 'P') mk(dk, 'layers'); }
-      return changed;
-    }
     const baseSyncWidth = syncProgWidth;
     // eslint-disable-next-line no-global-assign
     syncProgWidth = function () {
-      const changed = baseSyncWidth();
-      return markHolder(PROG_VIEW === 'layers') || changed;
+      const marks = () => panels().map((el) => el && el.getAttribute('data-view')).join();
+      const before = marks();
+      baseSyncWidth();
+      hold();
+      return marks() !== before;
     };
     const baseView = setProgView;
     // eslint-disable-next-line no-global-assign

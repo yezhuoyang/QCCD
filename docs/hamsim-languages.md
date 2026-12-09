@@ -214,6 +214,12 @@ Pointing at a highlighted word opens its card (what it is, what it means, how it
 a click keeps the card open. A test fails when a highlighted word has no card. The Hamiltonian is
 shown as math (`stack.math_line`); **Edit** shows its text.
 
+A column is never squeezed: it has a least width, and a row with no room for its columns scrolls
+sideways. Every boundary drags. While the Layers view shows, the panel that holds it (the column
+beside the animation, or the panels) is as wide as the view asks, and the panel's left edge is
+the view's grip. The width the reader gave that panel for a single listing is put aside and comes
+back with the listing.
+
 The page's checker is the same Python, run in the browser. The layers carry its address
 (`check`), and the page sends it the edited texts with the page's own circuit, so an edited
 protocol is set against the circuit the machine runs. `web.bundle()` is every source file it

@@ -337,6 +337,27 @@ def test_every_control_of_the_layers_widget_is_declared():
     assert used and used <= declared, sorted(used - declared)
 
 
+def test_a_column_of_the_layers_is_never_squeezed():
+    """A column has a least width, and a row with no room for its columns scrolls sideways.  On
+    a design page the panel that holds the view is as wide as the view asks while it shows: the
+    width the reader dragged that panel to for a single listing is put aside and given back,
+    never obeyed (it left four columns a hundred pixels each, and an edge that did not drag)."""
+    js = (ROOT / "qccd" / "viz" / "js" / "layers.js").read_text(encoding="utf-8")
+    css = (ROOT / "qccd" / "viz" / "js" / "layers.css").read_text(encoding="utf-8")
+    least = re.search(r"\.ly-col\{flex:1 1 0;min-width:(\d+)px", css)
+    assert least and int(least.group(1)) >= 160
+    assert f"const MIN = {least.group(1)};" in js                       # the drags stop where the styles do
+    assert re.search(r"\.ly-cols\{[^}]*overflow-x:auto", css)
+    assert re.search(r"\.ly-col>header\{[^}]*overflow:hidden", css)      # a title never runs into the next column
+    # the panel's remembered width is put aside while the view holds the panel, and given back
+    assert "el.style.removeProperty('width')" in js
+    assert "held.el.style.setProperty('width', held.w, held.p)" in js
+    # one grip on the panel's edge: the view's, in the place of the panel's own
+    assert "el.appendChild(paneEdge)" in js
+    assert '.row[data-ly-hold="prog"]>.edgegrip[data-grip="prog"]' in css
+    assert '.row[data-ly-hold="dock"]>.edgegrip[data-grip="dock"]' in css
+
+
 # --------------------------------------------------------------------------- the section's pages
 
 @pytest.fixture(scope="module")
