@@ -66,6 +66,8 @@ def test_the_visitor_index_links_only_published_pages(public):
     assert links and all(not l.startswith(site.MEMBER_DIR + "/") for l in links)
     assert 'class="hs-tag">members<' not in body
     assert f"<h1>{site.TITLE}</h1>" in body
+    # no repository path on a page (tests/site.mjs refuses one)
+    assert not re.search(r"\b(docs|qccd|tests)/[\w/.-]+\.(md|py|mjs)\b", body)
 
 
 def test_the_unpublished_pages_are_guarded():

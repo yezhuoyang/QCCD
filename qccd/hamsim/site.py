@@ -191,9 +191,8 @@ def index_body(cat: dict) -> str:
                  f'<p class="sub">{html.escape(f.about)}</p>')
         for inst in (i for i in insts if i.form == f.id):
             b.append(_board(inst, [j for j in cat["entries"] if j.instance.id == inst.id]))
-    b.append('<p class="sub">How a design is held and checked, layer by layer, and how a new code, '
-             'operation, Hamiltonian or machine joins: <code>docs/hamsim.md</code> in the repository. '
-             'Submissions will open here.</p>')
+    b.append('<p class="sub">A new code, logical operation, Hamiltonian or machine joins as data and is '
+             'judged by the same checks. Submissions will open here.</p>')
     return '<div class="hs">' + "\n".join(b) + "</div>"
 
 
