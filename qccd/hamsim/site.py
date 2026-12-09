@@ -363,9 +363,13 @@ def _board(inst: cg.Instance, entries: list[cg.Judged], formula: str = "") -> st
         code = j.number("code")
         d = MEMBER_DIR if j.entry.restricted else PUBLIC_DIR
         t = j.number("t_round")
+        # an entry that has written its programs opens on them; one that has not, on its checks
+        first = (f'<a class="hs-play" href="{_href(j)}#layers">Layers</a>'
+                 if cg.stack_of(j.entry, j.instance) is not None
+                 else f'<a class="hs-play" href="{_href(j)}">Checks</a>')
         rows.append(f'<tr {data} data-shown="{shown}"><td>·</td><td class="hs-name"><a href="{_href(j)}">'
                     f'{html.escape(j.entry.title)}</a>{tag}<div class="hs-by">{html.escape(code.value if code else "")} · '
-                    f'{html.escape(j.entry.by)}</div><div class="hs-open"><a class="hs-play" href="{_href(j)}#layers">Layers</a>'
+                    f'{html.escape(j.entry.by)}</div><div class="hs-open">{first}'
                     f'<a class="hs-play" href="{d}/{_studio(j)}" title="one syndrome round of the code on {_machine_name(j)}'
                     f'{", " + fmt(t.value) + " ms" if t else ""}">▶ On the machine</a></div></td>'
                     + "".join(_num_cell(j.number(c.id), c.id) for c in cols) + "<td class=\"hs-rankv\"></td></tr>")

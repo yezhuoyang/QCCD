@@ -297,6 +297,20 @@ def test_an_entry_page_shows_its_layers_and_can_check_them(public):
         assert f'href="{j.entry.id}.studio.html"' in body
 
 
+def test_an_entry_without_programs_is_offered_its_checks_not_layers(monkeypatch):
+    """A row's first button opens what the entry's page really has."""
+    import dataclasses
+    old = dataclasses.replace(cg.ENTRIES[0], id="no-texts", lq=None, qec=None)
+    monkeypatch.setattr(cg, "ENTRIES", [*cg.ENTRIES, old])
+    cat = cg.catalogue(private=False)
+    j = next(j for j in cat["entries"] if j.entry.id == "no-texts")
+    body = site.index_body(cat)
+    assert f'href="{site.PUBLIC_DIR}/no-texts.html">Checks</a>' in body
+    assert f'href="{site.PUBLIC_DIR}/no-texts.html#layers"' not in body
+    assert f'href="{site.PUBLIC_DIR}/{cg.ENTRIES[0].id}.html#layers">Layers</a>' in body
+    assert 'id="hs-layers"' not in site.entry_body(j)
+
+
 def test_the_section_writes_the_page_checker(tmp_path, monkeypatch, public):
     """build_section puts the worker and the languages' sources beside the pages."""
     monkeypatch.setattr(site, "studio_page", lambda j, out: "<html><body></body></html>")
