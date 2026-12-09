@@ -6344,8 +6344,10 @@ def render_html(
     Hamiltonian, its logical circuit, the QEC protocols: `qccd.hamsim.lang.stack.payload`):
     {layers: [{id, title, file, lines, notes, checks}], links, protocols, op_qec, here}.  The
     page then has a Layers view in the Program pane -- every layer a full-height column
-    beside the gates and the hardware programme, linked line to line -- and opens on it.  It
-    needs `source`: the circuit is the layer that joins them to the machine."""
+    beside the gates and the hardware programme, linked line to line -- and opens on it.  With
+    `check` (the address of the texts' checker, a worker) the view also edits the texts and
+    checks them again in the page.  It needs `source`: the circuit is the layer that joins
+    them to the machine."""
     if layers and not source:
         raise ValueError("render_html(layers=...) needs source=: the circuit joins the layers to the machine")
     view = build_view_model(arch, prog, res, model, max_frames=max_frames,

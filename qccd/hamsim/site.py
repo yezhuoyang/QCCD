@@ -1,17 +1,19 @@
-"""The website's Fault-tolerant Hamiltonian Simulation section (docs/hamsim.md, L7).
+"""The website's Fault-tolerant Hamiltonian Simulation section (docs/hamsim.md, L7).  Two kinds of
+page and no other:
 
-    hamsim/index.html          the goal, the five layers, and a leaderboard for each Hamiltonian
-    hamsim/index.public.html   the same without unpublished entries: what a visitor is served
-    hamsim/e/<entry>.html      a published entry: its programs, layer beside layer, and its checks
-    hamsim/m/<entry>.html      an unpublished entry's, under a path only members are served
-    hamsim/e/<entry>.studio.html   its Studio page: the machine programme under the same layers
+    hamsim/index.html              the goal, and a leaderboard for each Hamiltonian
+    hamsim/index.public.html       the same without unpublished entries: what a visitor is served
+    hamsim/e/<entry>.studio.html   a published co-design's design page: its machine programme,
+                                   animated, under its programs, layer beside layer
+    hamsim/m/<entry>.studio.html   an unpublished one's, under a path only members are served
 
 A co-design is four programs: a Hamiltonian (.ham), a logical circuit (.lq), the code's protocols
-(.qec) and the circuit a machine was compiled from (docs/hamsim-languages.md).  The pages show
-the texts themselves; a layer's checks stand on the lines they are about.  Each leaderboard ranks
-by the metric its reader picks.  Every number says whether it is concrete, composed or quoted, and
-how it was made.  The web server picks the index form (qccd/site/deploy/nginx-access.conf);
-`qccd/site/access.py` lists the guarded path.
+(.qec) and the circuit a machine was compiled from (docs/hamsim-languages.md).  Every link of a
+leaderboard opens the co-design's design page, where the texts are read, edited and checked (the
+Layers view, `render_html(layers=...)`).  Each leaderboard ranks by the metric its reader picks.
+Every number says whether it is concrete, composed or quoted, and how it was made.  The web server
+picks the index form (qccd/site/deploy/nginx-access.conf); `qccd/site/access.py` lists the guarded
+path.
 """
 from __future__ import annotations
 
@@ -21,7 +23,6 @@ import math
 
 from . import catalogue as cg
 from .lang import ham as hamlang
-from .lang import stack as lstack
 
 TITLE = "Fault-tolerant Hamiltonian Simulation"
 PUBLIC_DIR, MEMBER_DIR = "e", "m"
@@ -44,21 +45,6 @@ CSS = """
 .hs .k-composed{font-style:italic}
 .hs .k-quoted::after{content:"q";font-size:9px;vertical-align:super;color:#a8611a;margin-left:1px}
 .hs h2{margin-top:34px}
-/* the five layers, each a card with its own text */
-.hs .hs-pipe{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:18px 0 6px}
-.hs .hs-card{border:1px solid #e6e5e1;border-radius:8px;background:#fff;display:flex;flex-direction:column;min-width:0;
-  position:relative;text-decoration:none;color:inherit}
-.hs a.hs-card:hover{border-color:#9db9e3;box-shadow:0 1px 6px rgba(42,120,214,.15)}
-.hs .hs-card:not(:last-child)::after{content:"\\2192";position:absolute;right:-11px;top:9px;color:#8a8985;font-size:13px;z-index:1}
-.hs .hs-card h4{margin:0;padding:8px 10px 0;font:600 11px/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.07em;
-  text-transform:uppercase;color:#1d2b4a}
-.hs .hs-card .hs-lang{padding:2px 10px 6px;font:12px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;color:#8a8985}
-.hs .hs-card pre{margin:0;padding:7px 10px;border-top:1px solid #eeede9;border-bottom:1px solid #eeede9;background:#fbfaf8;
-  font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre;overflow:hidden;flex:1;color:#1b1b19}
-.hs .hs-card .hs-foot{padding:5px 10px 7px;font:12px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1f7a3a}
-.hs .hs-eg{font:12.5px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:#8a8985;margin:2px 0 0}
-@media (max-width:1000px){.hs .hs-pipe{grid-template-columns:repeat(2,minmax(0,1fr))}.hs .hs-card::after{display:none}}
-@media (max-width:560px){.hs .hs-pipe{grid-template-columns:minmax(0,1fr)}}
 /* a Hamiltonian and its leaderboard */
 .hs .hs-formula{font-family:ui-serif,Georgia,serif;font-size:17px;margin:2px 0 8px}
 .hs .hs-inst{border:1px solid #e6e5e1;border-radius:8px;padding:12px 16px 14px;margin:14px 0 22px;background:#fff}
@@ -74,26 +60,8 @@ CSS = """
 .hs table.hs-lb td.hs-rankv{color:#0b0b0b;font-weight:600}
 .hs .hs-tag{font-size:11px;color:#a8611a;border:1px solid #e9c9a6;border-radius:4px;padding:0 4px;margin-left:6px}
 .hs .hs-by{color:#8a8985;font-size:12px}
-.hs .hs-open{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}
-.hs a.hs-play{display:inline-block;font:12px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1f5bb5;text-decoration:none;
-  border:1px solid #d5e2f5;border-radius:6px;padding:2px 8px;background:#f6f9fe}
-.hs a.hs-play:hover{border-color:#9db9e3}
-.hs a.hs-play.big{font-size:14px;font-weight:600;padding:6px 12px;border-color:#bcd4f2;background:#eef3fb}
 .hs .hs-legend{font:12.5px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#8a8985;margin-top:18px}
 .hs .hs-legend b{color:#52514e;font-weight:600}
-/* an entry: its numbers as tiles, its layers side by side, the rest folded */
-.hs .hs-tiles{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 14px}
-.hs .hs-tile{border:1px solid #e6e5e1;border-radius:8px;background:#fff;padding:6px 12px 7px;min-width:96px}
-.hs .hs-tile small{display:block;font:11px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;color:#8a8985}
-.hs .hs-tile span{font:600 17px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;color:#0b0b0b}
-.hs .hs-layers{height:min(80vh,860px);min-height:420px;display:flex;margin:8px 0 14px;
-  width:min(1560px,calc(100vw - 40px));position:relative;left:50%;transform:translateX(-50%)}
-.hs .hs-how{color:#8a8985;font-size:12px}
-.hs details.hs-fold{border-top:1px solid #eeede9;padding:8px 0}
-.hs details.hs-fold>summary{cursor:pointer;font:600 14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1d2b4a}
-.hs table.hs-stack{border-collapse:collapse;font-size:13.5px;width:100%;margin:8px 0 12px}
-.hs table.hs-stack td,.hs table.hs-stack th{padding:6px 9px;border-bottom:1px solid #eeede9;text-align:left;vertical-align:top}
-.hs .hs-ok{color:#1f7a3a;font-weight:600}.hs .hs-no{color:#b3261e;font-weight:600}
 """
 
 RANK_JS = r"""
@@ -127,55 +95,6 @@ RANK_JS = r"""
 })();
 """
 
-#: an entry page mounts the layers widget (qccd/viz/js/layers.js, the one a design page inlines)
-#: and gives it a way to check edited texts: the section's own checker, run in a worker
-#: (web/worker.js, with the languages' sources beside it)
-MOUNT_JS = r"""
-(function(){
-  var el = document.getElementById('hs-layers'), data = document.getElementById('hs-layers-data');
-  if (!el || !data || !window.QCCDLayers) return;
-  var S = JSON.parse(data.textContent), w = window.innerWidth;
-  var files = {};
-  S.layers.forEach(function(l){ files[l.id] = l.file; });
-  function text(k){
-    var L = S.layers.filter(function(l){ return l.id === k; })[0];
-    return L ? L.lines.map(function(sp){ return sp.map(function(x){ return x[1]; }).join(''); }).join('\n') : null;
-  }
-  var base = {files: files, gates: text('gates'), gates_file: files.gates, machine: S.machine};
-  var worker = null, seq = 0, waiting = {}, say = null;
-  function fail(why){
-    for (var id in waiting) waiting[id].no(new Error(why));
-    waiting = {}; worker = null;
-  }
-  function run(req, tell){
-    say = tell;
-    if (!worker) {
-      try { worker = new Worker(new URL('../check/worker.js', location.href), {type: 'module'}); }
-      catch (e) { return Promise.reject(new Error('this browser cannot start the checker here')); }
-      worker.onmessage = function(e){
-        var m = e.data || {};
-        if (m.progress) { if (say) say(m.progress); return; }
-        if (m.fatal) { fail(m.fatal); return; }
-        var p = waiting[m.id];
-        if (!p) return;
-        delete waiting[m.id];
-        if (m.ok) p.yes(JSON.parse(m.out)); else p.no(new Error(m.error));
-      };
-      worker.onerror = function(){ fail('the checker did not load'); };
-    }
-    return new Promise(function(yes, no){
-      var id = ++seq;
-      waiting[id] = {yes: yes, no: no};
-      worker.postMessage({id: id, fn: 'check', arg: JSON.stringify(Object.assign({}, base, req))});
-    });
-  }
-  QCCDLayers.mount(el, S, {store: 'qccd.hamsim.ly.', width: 300,
-    cols: w < 760 ? ['lq'] : w < 1100 ? ['lq', 'qec'] : w < 1400 ? ['ham', 'lq', 'qec'] : null,
-    edit: {layers: ['ham', 'lq', 'qec'], run: run}});
-})();
-"""
-
-
 # --------------------------------------------------------------------------- formatting
 
 def fmt(v) -> str:
@@ -205,28 +124,14 @@ def _num_cell(n: cg.Number | None, key: str = "") -> str:
     return f'<td{k} class="k-{n.kind}" title="{_tip(n)}">{fmt(n.value)}{(" " + n.unit) if n.unit and n.value is not None else ""}</td>'
 
 
-def _href(j: cg.Judged, depth_from_hamsim: int = 0) -> str:
-    d = MEMBER_DIR if j.entry.restricted else PUBLIC_DIR
-    return f"{'../' * depth_from_hamsim}{d}/{j.entry.id}.html"
-
-
 def _studio(j: cg.Judged) -> str:
-    """The entry's Studio page (its machine programme, animated), beside its own page."""
-    return f"{j.entry.id}.studio.html"
+    """The co-design's design page, from the section's index: the one page every link opens."""
+    return f"{MEMBER_DIR if j.entry.restricted else PUBLIC_DIR}/{j.entry.id}.studio.html"
 
 
 def _machine_name(j: cg.Judged) -> str:
     fam, name = j.entry.machine
     return f"{html.escape(fam)} {html.escape(name)}"
-
-
-def _painted(lang: str, lines: list[str], ins=()) -> str:
-    """Lines of a program, coloured as the layers widget colours them (its stylesheet is on the page)."""
-    out = []
-    for ln in lines:
-        out.append("".join(f'<span class="ly-t-{cls}">{html.escape(t)}</span>' if cls else html.escape(t)
-                           for cls, t in lstack.paint(lang, ln, ins)))
-    return "\n".join(out)
 
 
 def _statement(prog, key: str) -> str:
@@ -237,75 +142,10 @@ def _statement(prog, key: str) -> str:
     return " ".join(lines[start - 1:(ends[0] - 1 if ends else len(lines))])
 
 
-# --------------------------------------------------------------------------- the five layers
-
-def _first(lines: list[str], starts: str) -> str | None:
-    return next((ln for ln in lines if ln.strip().startswith(starts)), None)
-
-
-def _samples(j: cg.Judged, st) -> list[dict]:
-    """The five layers of one co-design, a few of its own lines each."""
-    e = j.entry
-    ins = tuple(st.qec.instructions())
-    ham_lines = [ln for ln in st.texts["ham"].split("\n") if ln.strip() and not ln.strip().startswith("%")]
-    lq_all = st.texts["lq"].split("\n")
-    lq_lines = [x for x in (_first(lq_all, "block"), _first(lq_all, "repeat")) if x]
-    seen = set()
-    for ln in lq_all[lq_all.index(lq_lines[-1]):] if lq_lines else lq_all:
-        word = ln.strip().split("(")[0].split(" ")[0]
-        if word in ins and word not in seen and word not in ("h", "s", "sdg"):
-            seen.add(word)
-            lq_lines.append(ln)
-    lq_lines.append("    …")
-    qec_all = st.texts["qec"].split("\n")
-    qec_lines = []
-    for name, whole in (("cx", True), ("rz", False)):
-        p = st.qec.protocols.get(name)
-        if p:
-            qec_lines += qec_all[p.line - 1:p.end] if whole else qec_all[p.line - 1:p.impl_line] + ["{ … }"]
-    from . import syndrome
-    qasm = syndrome.memory_experiment(e.code, rounds=1, basis="Z").qasm.split("\n")
-    gate_lines = [x for x in (_first(qasm, "qreg"), _first(qasm, "h "), _first(qasm, "cx "),
-                              next((ln for ln in qasm[::-1] if ln.startswith("cx ")), None), _first(qasm, "measure")) if x] + ["…"]
-
-    def passed(*layers: str) -> str:
-        cs = [c for c in j.checks if c.layer in layers]
-        return f"✓ {len(cs)} check{'s' if len(cs) != 1 else ''}" if cs and all(c.ok for c in cs) else ""
-
-    t, n_instr, ions = j.number("t_round"), j.number("instructions"), j.number("block_ions")
-    machine = [_machine_name(j)] + [f"{fmt(n.value)} {what}" for n, what in
-                                    ((ions, "ions a block"), (n_instr, "instructions"), (t, "ms a syndrome round")) if n]
-    return [
-        {"title": "Hamiltonian", "lang": "LaTeX-style", "code": _painted("ham", ham_lines), "foot": passed("L0 Hamiltonian", "L1 algorithm")},
-        {"title": "Logical circuit", "lang": "QASM-style, whole blocks only", "code": _painted("lq", lq_lines, ins),
-         "foot": passed("L2 logical program")},
-        {"title": "QEC protocols", "lang": "how each instruction is lowered", "code": _painted("qec", qec_lines, ins),
-         "foot": passed("L3 code")},
-        {"title": "Gates", "lang": "OpenQASM", "code": _painted("qasm", gate_lines), "foot": passed("L4 syndrome circuit")},
-        {"title": "Hardware", "lang": "machine instructions", "code": "\n".join(machine), "foot": passed("L5 machine"),
-         "href": f"{MEMBER_DIR if e.restricted else PUBLIC_DIR}/{_studio(j)}"},
-    ]
-
-
-def _pipeline(cat: dict) -> str:
-    """The five layers as cards, with the texts of the first co-design that has written its programs."""
-    for j in cat["entries"]:
-        st = cg.stack_of(j.entry, j.instance)
-        if st is None or not st.ok or j.entry.restricted:
-            continue
-        cards = "".join(
-            f'<a class="hs-card" href="{c.get("href") or _href(j) + "#layers"}"><h4>{c["title"]}</h4>'
-            f'<div class="hs-lang">{c["lang"]}</div><pre>{c["code"]}</pre><div class="hs-foot">{c["foot"] or "&nbsp;"}</div></a>'
-            for c in _samples(j, st))
-        return (f'<div class="hs-pipe">{cards}</div><p class="hs-eg">The texts of <a href="{_href(j)}">'
-                f'{html.escape(j.entry.title)}</a>. Open a layer to read, edit and check all five side by side.</p>')
-    return ""
-
-
 # --------------------------------------------------------------------------- the index
 
-#: the columns every board shows, when some entry has them; every other number is on the entry's
-#: page, and any of them can be the board's last column, the one it is ranked by
+#: the columns every board shows, when some entry has them; any number an entry states can be
+#: the board's last column, the one it is ranked by
 SHOWN = ("ions", "data_ions", "layers_step", "trotter_err", "eps_run")
 
 
@@ -361,17 +201,12 @@ def _board(inst: cg.Instance, entries: list[cg.Judged], formula: str = "") -> st
         shown = html.escape(json.dumps({c.id: _shown(j.number(c.id)) for c in rankable}), quote=True)
         tag = '<span class="hs-tag">members</span>' if j.entry.restricted else ""
         code = j.number("code")
-        d = MEMBER_DIR if j.entry.restricted else PUBLIC_DIR
         t = j.number("t_round")
-        # an entry that has written its programs opens on them; one that has not, on its checks
-        first = (f'<a class="hs-play" href="{_href(j)}#layers">Layers</a>'
-                 if cg.stack_of(j.entry, j.instance) is not None
-                 else f'<a class="hs-play" href="{_href(j)}">Checks</a>')
-        rows.append(f'<tr {data} data-shown="{shown}"><td>·</td><td class="hs-name"><a href="{_href(j)}">'
+        what = (f"open the design: its programs layer by layer, and one syndrome round of the code on {_machine_name(j)}"
+                + (f", {fmt(t.value)} ms" if t else ""))
+        rows.append(f'<tr {data} data-shown="{shown}"><td>·</td><td class="hs-name"><a href="{_studio(j)}" title="{what}">'
                     f'{html.escape(j.entry.title)}</a>{tag}<div class="hs-by">{html.escape(code.value if code else "")} · '
-                    f'{html.escape(j.entry.by)}</div><div class="hs-open">{first}'
-                    f'<a class="hs-play" href="{d}/{_studio(j)}" title="one syndrome round of the code on {_machine_name(j)}'
-                    f'{", " + fmt(t.value) + " ms" if t else ""}">▶ On the machine</a></div></td>'
+                    f'{_machine_name(j)} · {html.escape(j.entry.by)}</div></td>'
                     + "".join(_num_cell(j.number(c.id), c.id) for c in cols) + "<td class=\"hs-rankv\"></td></tr>")
     return (f'<div class="hs-inst" id="{inst.id}"><div class="hs-top">{_instance_head(inst, formula)}'
             f'<div class="hs-rankby">Rank by <select data-hint="hamsim:rank" aria-label="rank by">{opts}</select></div></div>'
@@ -390,8 +225,7 @@ def index_body(cat: dict) -> str:
          '<div class="hs-chips" title="what is listed today; a co-design is listed only when every check of every layer passes">'
          f'<span>{plural(len(insts), "Hamiltonian")}</span><span>{plural(len(entries), "co-design")}</span>'
          f'<span>{plural(len(codes), "code")}</span><span>{plural(len(machines), "machine")}</span>'
-         f'<span><b>{checks}</b> checks, all pass</span></div>',
-         _pipeline(cat)]
+         f'<span><b>{checks}</b> checks, all pass</span></div>']
     for f in cat["forms"]:
         b.append(f'<h2 id="{f.id}" title="{html.escape(f.about, quote=True)}">{html.escape(f.title)}</h2>')
         for inst in (i for i in insts if i.form == f.id):
@@ -403,84 +237,13 @@ def index_body(cat: dict) -> str:
     return '<div class="hs">' + "\n".join(x for x in b if x) + "</div>"
 
 
-# --------------------------------------------------------------------------- an entry
-
-LAYERS = ["L0 Hamiltonian", "L1 algorithm", "L2 logical program", "L3 code", "L4 syndrome circuit",
-          "L5 machine"]
-#: the numbers an entry's page leads with; every number is in the table under them
-TILES = ("code", "blocks", "ions", "instr_step", "cx_step", "trotter_err", "eps_run", "t_round")
-
-
-def layers_payload(j: cg.Judged) -> dict | None:
-    """What the entry's page shows side by side: its three programs and the circuit its machine
-    was compiled from, linked line to line.  None for an entry that has not written its programs."""
-    st = cg.stack_of(j.entry, j.instance)
-    if st is None:
-        return None
-    from . import machine as mc
-    from . import syndrome
-    rec = mc.record(j.entry.machine[1], bool(j.entry.restricted)) if j.entry.machine else None
-    qasm = syndrome.memory_experiment(j.entry.code, rounds=rec["rounds"] if rec else 1, basis=rec["basis"] if rec else "Z").qasm
-    return lstack.payload(st, gates=qasm, machine=" ".join(j.entry.machine) if j.entry.machine else "",
-                          gates_file="syndrome.qasm")
-
-
-def entry_body(j: cg.Judged) -> str:
-    e, inst = j.entry, j.instance
-    tiles = "".join(f'<div class="hs-tile" title="{_tip(n)}"><small>{html.escape(n.title)}</small>'
-                    f'<span class="k-{n.kind}">{_shown(n)}</span></div>'
-                    for n in (j.number(k) for k in TILES) if n is not None and n.value is not None)
-    b = [f'<p class="hs-by"><a href="../">{TITLE}</a> · <a href="../#{inst.id}">{html.escape(inst.title)}</a></p>',
-         f"<h1>{html.escape(e.title)}</h1>",
-         f'<p class="hs-by">{html.escape(e.by)} · {e.source}'
-         + (' · <b>Unpublished: for members only.</b>' if e.restricted else "") + "</p>",
-         f'<div class="hs-tiles">{tiles}</div>',
-         f'<p><a class="hs-play big" href="{_studio(j)}">▶ Watch it run: one syndrome round of the code on '
-         f'{_machine_name(j)}</a></p>']
-    S = layers_payload(j)
-    if S is not None:
-        blob = json.dumps(S, separators=(",", ":")).replace("</", "<\\/")
-        b += ['<h2 id="layers">The layers</h2>',
-              '<p class="hs-by">Click a line: what it comes from and what it becomes light up in the other layers. '
-              'A ✓ is a check on that line; hover a coloured word for what it means. <b>Edit</b> turns the texts into '
-              'text boxes and checks what you write, here in the page.</p>',
-              f'<div class="hs-layers" id="hs-layers"></div><script type="application/json" id="hs-layers-data">{blob}</script>']
-    passed = sum(c.ok for c in j.checks)
-    b.append(f'<details class="hs-fold"{"" if S is not None else " open"}><summary>The checks, layer by layer '
-             f'({passed} of {len(j.checks)} pass)</summary>'
-             '<table class="hs-stack"><thead><tr><th>layer</th><th>this design</th><th>checks</th></tr></thead><tbody>')
-    for layer in LAYERS:
-        cs = [c for c in j.checks if c.layer == layer]
-        what = e.layers.get(layer, "")
-        if layer == "L5 machine" and not e.machine and not cs:
-            what = what or "not compiled yet"
-        if not cs and not what:
-            continue
-        checks = "<br>".join(f'<span class="{"hs-ok" if c.ok else "hs-no"}">{"✓" if c.ok else "✗"}</span> '
-                             f'{html.escape(c.claim)} <span class="hs-how">{html.escape(c.how)}</span>' for c in cs)
-        b.append(f"<tr><td>{layer}</td><td>{what}</td><td>{checks or '—'}</td></tr>")
-    b.append(f'</tbody></table></details><details class="hs-fold"><summary>The numbers and how each was made ({len(j.numbers)})</summary>'
-             '<table class="hs-stack"><thead><tr><th>number</th><th>value</th><th>kind</th><th>how</th></tr></thead><tbody>')
-    for n in j.numbers:
-        val = fmt(n.value) + (f" {n.unit}" if n.unit and n.value is not None else "")
-        b.append(f'<tr><td>{html.escape(n.title)}</td><td class="k-{n.kind}">{val}</td><td>{n.kind}</td>'
-                 f'<td class="hs-how">{html.escape(n.how)}</td></tr>')
-    b.append("</tbody></table></details>")
-    return '<div class="hs">' + "\n".join(b) + "</div>"
-
-
 # --------------------------------------------------------------------------- the build
 
 def _page(PAGE: str, STYLE: str, title: str, body: str) -> str:
-    from ..viz.render import layers_assets
-    widget = layers_assets()
     hints = ("<script>window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, "
              + json.dumps(HINTS) + ");</script>")
-    scripts = "<script>" + RANK_JS + "</script>"
-    if 'id="hs-layers"' in body:
-        scripts += "<script>" + widget["js"] + "</script><script>" + MOUNT_JS + "</script>"
     return PAGE.replace("<main>", '<main class="wide">', 1).format(
-        title=f"{title} - QCCD studio", style=STYLE, extra_css=CSS + widget["css"], body=body + hints + scripts)
+        title=f"{title} - QCCD studio", style=STYLE, extra_css=CSS, body=body + hints + "<script>" + RANK_JS + "</script>")
 
 
 def build_section(out, put) -> dict:
@@ -488,7 +251,7 @@ def build_section(out, put) -> dict:
     from ..site.build import PAGE, STYLE
     full = cg.catalogue(private=True)
     public = cg.catalogue(private=False)
-    # what an entry's page checks edited texts with: the worker and the languages' own sources
+    # what a design page checks edited texts with: the worker and the languages' own sources
     from pathlib import Path
     from .lang import web
     check = Path(out) / "hamsim" / "check"
@@ -500,18 +263,20 @@ def build_section(out, put) -> dict:
     put("hamsim/index.html", _page(PAGE, STYLE, TITLE, index_body(full)), 1, "hamsim")
     put("hamsim/index.public.html", _page(PAGE, STYLE, TITLE, index_body(public)), 1, "hamsim")
     for j in full["entries"]:
-        d = MEMBER_DIR if j.entry.restricted else PUBLIC_DIR
-        put(f"hamsim/{d}/{j.entry.id}.html", _page(PAGE, STYLE, j.entry.title, entry_body(j)), 2, "hamsim")
-        put(f"hamsim/{d}/{_studio(j)}", studio_page(j, out), 2, "hamsim", app=True)
+        put(f"hamsim/{_studio(j)}", studio_page(j, out), 2, "hamsim", app=True)
     return {"entries": len(full["entries"]), "public": len(public["entries"]),
             "refused": [j.entry.id for j in full["refused"]]}
 
 
+#: the page checker's worker, from a design page (`build_section` writes it under hamsim/check/)
+CHECKER = "../check/worker.js"
+
+
 def studio_page(j: cg.Judged, out) -> str:
-    """The entry's Studio page: its code's syndrome round on its machine, by `render_html`, from
-    the point's compile, under the entry's own programs as the layers above the circuit.  A point
-    whose work is gone is compiled again (seconds), and must agree with its committed record, as
-    a Goal 3 page must replay to its row."""
+    """The co-design's design page: its code's syndrome round on its machine, by `render_html`,
+    from the point's compile, under its own programs as the layers above the circuit -- read,
+    edited and checked there.  A point whose work is gone is compiled again (seconds), and must
+    agree with its committed record, as a Goal 3 page must replay to its row."""
     from pathlib import Path
     from . import machine as mc
     fam, name = j.entry.machine
@@ -525,7 +290,9 @@ def studio_page(j: cg.Judged, out) -> str:
     if abs(got["T_ms"] - rec["T_ms"]) > 1e-6 * max(1.0, rec["T_ms"]) or got["rules_failed"] != rec["rules_failed"]:
         raise ValueError(f"{name}: the compile in {work} disagrees with its record")
     tmp = Path(out) / ".hamsim-render" / f"{j.entry.id}.html"
-    mc.render(work, tmp, title=j.entry.title, entry_href=f"{j.entry.id}.html", stack=cg.stack_of(j.entry, j.instance))
+    stack = cg.stack_of(j.entry, j.instance)
+    mc.render(work, tmp, title=j.entry.title, index_href=f"../#{j.instance.id}", stack=stack,
+              check=CHECKER if stack is not None else None)
     text = tmp.read_text(encoding="utf-8")
     tmp.unlink()
     try:
@@ -542,6 +309,5 @@ def index_entries() -> list[dict]:
             "u": "hamsim/", "k": "page"}]
     out += [{"t": i.title, "d": f"{TITLE} · leaderboard", "u": f"hamsim/#{i.id}", "k": "task"}
             for i in cat["instances"]]
-    out += [{"t": j.entry.title, "d": f"{TITLE} · {j.instance.title}", "u": f"hamsim/{PUBLIC_DIR}/{j.entry.id}.html",
-             "k": "entry"} for j in cat["entries"]]
+    out += [{"t": j.entry.title, "d": f"{TITLE} · {j.instance.title}", "u": f"hamsim/{_studio(j)}", "k": "entry"} for j in cat["entries"]]
     return out

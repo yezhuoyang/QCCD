@@ -100,9 +100,10 @@ the metric they choose (the chart's own metric picker, `CHART_SCRIPT`):
 
 **L7.** The section is a catalogue: forms, then concrete Hamiltonians, then entries. A form
 is shown only when it has at least one checked entry. An entry's numbers are recomputed when
-the site is built (`tests/test_hamsim_site.py` recomputes them too). Each entry's design page,
-once it has a compiled programme, is written by `render_html` with `source=`, as every design
-page is.
+the site is built (`tests/test_hamsim_site.py` recomputes them too). The section has two kinds
+of page and no other: the leaderboard, and each entry's design page, written by `render_html`
+with `source=`, as every design page is. Every link of the leaderboard opens the design page;
+the entry's programs are read, edited and checked there (its Layers view).
 
 **Unpublished work.** Readers who are not signed in get `hamsim/index.public.html`, which
 lists only published co-designs. An unpublished design is built from a private folder that is

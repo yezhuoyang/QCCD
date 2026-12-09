@@ -1,14 +1,16 @@
 """The checker as a page calls it: JSON text in, JSON text out.
 
-An entry's page lets its reader edit the three programs and check them again where they are
-read.  The page runs this module in the browser (Pyodide, the runtime the Debug page serves):
+A co-design's design page lets its reader edit the three programs and check them again where
+they are read (the Layers view, qccd/viz/js/layers.js).  The page runs this module in the browser
+(Pyodide, the runtime the Debug page serves):
 `bundle()` is every source file it needs -- the languages, the code family and the GF(2)
 arithmetic under them, nothing else of the repository -- and `check` is the one call.
 
     request   {"texts": {"ham", "lq", "qec"}, "files": {"ham", "lq", "qec"},
                "lower": bool,            write the logical circuit again from the Hamiltonian first
-               "gates": str | null,      the circuit the entry's machine was compiled from
-               "gates_file", "machine"}
+               "circuit": [[name, [qubit, ...]], ...] | null,   the circuit the page's machine
+               "op_ids": [int, ...] | null,                     programme was compiled from
+               "compiled", "machine", "note"}                   (`stack.payload`'s own words)
     answer    the page's layers (`stack.payload`), with "texts" (as checked), "ok" and, when the
               programs pass, "counts": the physical operations of one step
 
@@ -59,8 +61,10 @@ def check(request: str) -> str:
         except LangError:
             pass                                   # a text that does not parse: `load` says where
     st = stack.load(files["ham"], files["lq"], files["qec"], texts=texts)
-    out = stack.payload(st, gates=req.get("gates") or None, gates_file=req.get("gates_file") or "syndrome.qasm",
-                        machine=req.get("machine") or "")
+    circuit = req.get("circuit")
+    out = stack.payload(st, [(str(n), tuple(int(x) for x in q)) for n, q in circuit] if circuit else None,
+                        op_ids=req.get("op_ids") or None, compiled=req.get("compiled") or "syndrome",
+                        machine=req.get("machine") or "", note=req.get("note") or "")
     if refused:
         out["layers"][0]["checks"].append(refused)
     out["texts"] = texts

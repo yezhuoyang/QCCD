@@ -109,17 +109,14 @@ def load(ham_file: str, lq_file: str, qec_file: str, folder: Path | None = None,
 _QASM_OP = re.compile(r"^\s*(\w+)(?:\([^)]*\))?\s+(.*?);")
 
 
-def circuit_ops(qasm: str, lines: list[int] | None = None) -> list[tuple[str, tuple[int, ...]]]:
-    """(name, qubits) of every operation of a flat OpenQASM 2 circuit on one register, in order.
-    `lines`, when given, receives each operation's line number (from 1)."""
+def circuit_ops(qasm: str) -> list[tuple[str, tuple[int, ...]]]:
+    """(name, qubits) of every operation of a flat OpenQASM 2 circuit on one register, in order."""
     out = []
-    for no, line in enumerate(qasm.splitlines(), 1):
+    for line in qasm.splitlines():
         m = _QASM_OP.match(line)
         if not m or m.group(1) in ("OPENQASM", "include", "qreg", "creg", "barrier"):
             continue
         out.append((m.group(1), tuple(int(x) for x in re.findall(r"q\[(\d+)\]", m.group(2).split("->")[0]))))
-        if lines is not None:
-            lines.append(no)
     return out
 
 
@@ -226,14 +223,6 @@ _KW_LQ = {"LOGICAL", "use", "block", "spin", "place", "at", "for", "in", "repeat
 _KW_QEC = {"QEC", "code", "as", "basis", "protocol", "implements", "for", "in", "let", "ancilla", "block", "postselect",
            "retry", "on", "odd", "rows", "of", "data", "sites", "cells", "permute", "checks"}
 _GATES = {"cx", "h", "s", "sdg", "x", "z", "zrot", "reset", "reset_x", "measure", "measure_x", "move"}
-_NOTES_QASM = {
-    "OPENQASM": "The circuit language's version.", "include": "The standard gate library.",
-    "qreg": "The qubits: the block's data qubits first, then one ancilla per check.",
-    "creg": "The classical bits the measurements write.",
-    "cx": "CNOT: control, target.", "h": "Hadamard.", "reset": "Prepare |0>.", "measure": "Measure in Z, into a classical bit.",
-    "barrier": "A layer boundary: no operation.",
-}
-_KW_QASM = {"OPENQASM", "include", "qreg", "creg", "barrier"}
 
 
 def paint(lang: str, line: str, instructions=()) -> list[list[str]]:
@@ -261,7 +250,7 @@ def paint(lang: str, line: str, instructions=()) -> list[list[str]]:
             else:
                 add("", word or sp or other)
         return out
-    kw = {"lq": _KW_LQ, "qasm": _KW_QASM}.get(lang, _KW_QEC)
+    kw = _KW_LQ if lang == "lq" else _KW_QEC
     prev = ""
     for m in _WORD.finditer(line):
         com, s, num, word, sp, other = m.groups()
@@ -276,7 +265,7 @@ def paint(lang: str, line: str, instructions=()) -> list[list[str]]:
                 add("kind", word)
             elif word in instructions and (lang == "lq" or line[m.end():m.end() + 1] == "(" or prev in ("protocol", "retry", "implements")):
                 add("op", word)             # in a protocol file: a protocol's name, where it is defined, named or called
-            elif lang in ("qec", "qasm") and word in _GATES:
+            elif lang == "qec" and word in _GATES:
                 add("gate", word)
             elif word in kw:
                 add("kw", word)
@@ -294,8 +283,6 @@ def notes(lang: str, st: Stack | None = None) -> dict[str, str]:
         return dict(_NOTES_HAM)
     if lang == "qec":
         return dict(_NOTES_QEC)
-    if lang == "qasm":
-        return dict(_NOTES_QASM)
     out = dict(_NOTES_LQ)
     if st is not None and st.qec is not None:
         said = {"transversal": "the logical gate {g} on every logical qubit of the block(s): one physical {g} on every data qubit",
@@ -313,17 +300,14 @@ def notes(lang: str, st: Stack | None = None) -> dict[str, str]:
 # --------------------------------------------------------------------------- what a page shows
 
 def payload(st: Stack, circuit: list[tuple[str, tuple[int, ...]]] | None = None, *, compiled: str = "syndrome",
-            machine: str = "", op_ids: list[int] | None = None, note: str = "", gates: str | None = None,
-            gates_file: str = "syndrome.qasm") -> dict:
-    """The layers of a design page (`render_html(layers=...)`) or of an entry's own page.
+            machine: str = "", op_ids: list[int] | None = None, note: str = "") -> dict:
+    """The layers of a design page (`render_html(layers=...)`).
 
     `circuit` is the circuit the page's machine programme was compiled from, as (name, qubits)
     per operation: with it, each circuit operation is linked to its protocol line, and the
     instruction it lowers (`compiled`) is marked in the logical circuit.  `op_ids` are the
     operations' own numbers where they are not 0, 1, 2, ... (a certificate's `circuit_ops`);
-    `note` is one line of HTML above the columns.  `gates` is a circuit's own text (OpenQASM):
-    it then stands as a fourth layer, each operation linked to its protocol line -- for a page
-    that has no circuit listing of its own."""
+    `note` is one line of HTML above the columns."""
     ins = tuple(st.qec.instructions()) if st.qec is not None else ()
     texts = st.texts
     layers = []
@@ -373,13 +357,6 @@ def payload(st: Stack, circuit: list[tuple[str, tuple[int, ...]]] | None = None,
                        "notes": notes(key, st), "checks": checks[key]})
     links = {"lq:ham": {str(k): v for k, v in lq_ham.items()},
              "lq:qec": {str(k): v for k, v in lq_qec.items()}}
-    if gates is not None and st.qec is not None and compiled in st.qec.protocols:
-        at_line: list[int] = []
-        at, found = align(st.qec, circuit_ops(gates, at_line), compiled)
-        links["gates:qec"] = {str(no): [ln] for no, ln in zip(at_line, at) if ln}
-        layers.append({"id": "gates", "title": "Gates", "file": gates_file,
-                       "lines": [paint("qasm", ln) for ln in gates.split("\n")], "notes": notes("qasm"),
-                       "checks": [{"ok": f.ok, "claim": f.claim, "how": f.how, "line": 0} for f in found]})
     # a protocol's lines, so a logical line can light its whole protocol
     spans = {p.name: [p.line, p.end] for p in st.qec.protocols.values()} if st.qec is not None else {}
     return {"v": 1, "layers": layers, "links": links,

@@ -160,10 +160,11 @@ def test_a_compiled_circuit_that_is_not_the_protocol_is_refused(ring):
 
 def test_the_payload_links_the_layers_line_to_line(ring):
     qasm = syndrome.memory_experiment(cg.ENTRIES[0].code, rounds=1, basis="Z").qasm
-    P = stack.payload(ring, gates=qasm, machine="Cyclone x")
-    assert [L["id"] for L in P["layers"]] == ["ham", "lq", "qec", "gates"]
+    ops = stack.circuit_ops(qasm)
+    P = stack.payload(ring, ops, machine="Cyclone x")
+    assert [L["id"] for L in P["layers"]] == ["ham", "lq", "qec"]
     for L in P["layers"]:
-        text = stack.read({"ham": PUBLISHED[0][0], "lq": PUBLISHED[0][1], "qec": PUBLISHED[0][2]}[L["id"]]) if L["id"] != "gates" else qasm
+        text = stack.read({"ham": PUBLISHED[0][0], "lq": PUBLISHED[0][1], "qec": PUBLISHED[0][2]}[L["id"]])
         assert "\n".join("".join(t for _, t in spans) for spans in L["lines"]) == text      # the text itself, nothing lost
         assert L["checks"] and all(c["ok"] for c in L["checks"])
     # an rz line -> the Hamiltonian line of the term it performs; a logical line -> its protocol
@@ -171,12 +172,29 @@ def test_the_payload_links_the_layers_line_to_line(ring):
     rz = ring.qec.protocols["rz"]
     assert P["links"]["lq:qec"]["15"] == [rz.line] and P["protocols"]["rz"] == [rz.line, rz.end]
     syn = P["protocols"]["syndrome"]
-    assert len(P["links"]["gates:qec"]) == 483 and all(syn[0] < ln[0] <= syn[1] for ln in P["links"]["gates:qec"].values())
+    # every operation of the compiled circuit -> the line of the syndrome protocol it comes from
+    assert len(P["op_qec"]) == 483 and all(syn[0] < ln <= syn[1] for ln in P["op_qec"].values())
     assert P["here"] and all("syndrome" in stack.read(PUBLISHED[0][1]).split("\n")[ln - 1] for ln in P["here"])
     # a design page links by the circuit operation's own number
-    ops = stack.circuit_ops(qasm)
     S = stack.payload(ring, ops, op_ids=[100 + i for i in range(len(ops))])
-    assert len(S["op_qec"]) == 483 and min(map(int, S["op_qec"])) >= 100 and "gates:qec" not in S["links"]
+    assert len(S["op_qec"]) == 483 and min(map(int, S["op_qec"])) >= 100
+
+
+def test_the_page_checker_links_an_edited_text_to_the_pages_circuit(ring):
+    """What a design page sends: its own circuit, by operation number.  The answer links them."""
+    ops = stack.circuit_ops(syndrome.memory_experiment(cg.ENTRIES[0].code, rounds=1, basis="Z").qasm)
+    req = {"texts": ring.texts, "circuit": [[n, list(q)] for n, q in ops], "op_ids": [7 + i for i in range(len(ops))],
+           "compiled": "syndrome", "machine": "Cyclone x", "note": "a note"}
+    r = json.loads(web.check(json.dumps(req)))
+    assert r["ok"] and len(r["op_qec"]) == 483 and min(map(int, r["op_qec"])) >= 7
+    assert r["machine"] == "Cyclone x" and r["note"] == "a note" and r["here"]
+    # a protocol edited away from the circuit the machine runs: refused, on the protocol
+    lines = ring.texts["qec"].split("\n")
+    syn = ring.qec.protocols["syndrome"]
+    cut = next(i for i in range(syn.line, syn.end) if "cx " in lines[i])
+    broken = "\n".join(lines[:cut] + lines[cut + 1:])
+    r = json.loads(web.check(json.dumps({**req, "texts": {**ring.texts, "qec": broken}})))
+    assert not r["ok"] and any(not c["ok"] for c in r["layers"][2]["checks"])
 
 
 def test_the_page_checker_answers_in_json_and_never_raises(ring):
@@ -229,7 +247,10 @@ def test_a_design_page_carries_its_layers_and_every_other_page_is_unchanged(tmp_
     plain = _small_page(tmp_path, source=source)
     page = _small_page(tmp_path, source=source, layers=stack.payload(ring, []))
     assert 'name="qccd-page-layers"' not in plain and "QCCDLayers" not in plain
-    assert f'<meta name="qccd-page-layers" content="{R.layers_stamp()}">' in page and "window.QCCDLayers = {mount}" in page
+    assert f'<meta name="qccd-page-layers" content="{R.layers_stamp()}">' in page and "window.QCCDLayers = {mount, checker}" in page
+    # the address of the texts' checker rides in the layers: the view then edits and checks them
+    checked = _small_page(tmp_path, source=source, layers={**stack.payload(ring, []), "check": site.CHECKER})
+    assert '"check":"../check/worker.js"' in checked.replace('": "', '":"')
     assert f'<meta name="qccd-page" content="{R.page_stamp()}">' in page and f'content="{R.page_stamp()}"' in plain
     data = json.loads(re.search(r'<script id="data" type="application/json">(.*?)</script>', page, re.S).group(1))
     assert [L["id"] for L in data["layers"]["layers"]] == ["ham", "lq", "qec"]
@@ -266,49 +287,30 @@ def public():
     return cg.catalogue(private=False)
 
 
-def test_the_index_states_the_goal_and_shows_the_five_layers(public):
+def test_the_index_is_the_goal_and_the_leaderboards(public):
     body = site.index_body(public)
-    assert site.GOAL in body and body.index(site.GOAL) < body.index('class="hs-pipe"') < body.index('class="hs-inst"')
-    titles = re.findall(r'<a class="hs-card" href="[^"]+"><h4>([^<]+)</h4>', body)
-    assert titles == ["Hamiltonian", "Logical circuit", "QEC protocols", "Gates", "Hardware"]
-    # the cards hold the co-design's own text, not a description of it
-    assert "\\lattice" in body and "syndrome" in body and "protocol" in body and "qreg" in body
-    # less to read: the prose outside tables, code and menus
+    assert site.GOAL in body and body.index(site.GOAL) < body.index('class="hs-inst"')
+    # no program text on the index: the programs are read on the design page
+    assert "<pre" not in body and "hs-card" not in body and "qreg" not in body
+    # less to read: the prose outside tables and menus
     prose = re.sub(r"<(pre|table|select|script)\b.*?</\1>", " ", body, flags=re.S)
     words = len(re.sub(r"<[^>]+>", " ", prose).split())
-    assert words < 240, words               # 287 by this count before the layers were shown as their own text
+    assert words < 180, words               # 168 today; 287 by this count on the first page
+
+
+def test_every_link_of_the_index_opens_a_design_page(public):
+    """Two kinds of page and no other: the leaderboard, and a co-design's design page."""
+    body = site.index_body(public)
+    links = re.findall(r'href="([^"#][^"]*)"', body)
+    assert links and all(re.fullmatch(site.PUBLIC_DIR + r"/[\w-]+\.studio\.html", l) for l in links), links
+    assert {l for l in links} == {f"{site.PUBLIC_DIR}/{j.entry.id}.studio.html" for j in public["entries"]}
+    assert not hasattr(site, "entry_body")
 
 
 def test_a_hamiltonian_is_shown_as_its_program_writes_it(public):
     body = site.index_body(public)
     assert "&Sigma;<sub>&#10216; <i>i</i>,<i>j</i> &#10217;</sub>" in body and "&Delta;" in body
     assert "t = 1, δt = 0.01, order 1" in body
-
-
-def test_an_entry_page_shows_its_layers_and_can_check_them(public):
-    for j in public["entries"]:
-        body = site.entry_body(j)
-        blob = re.search(r'<script type="application/json" id="hs-layers-data">(.*?)</script>', body, re.S).group(1)
-        S = json.loads(blob.replace("<\\/", "</"))
-        assert [L["id"] for L in S["layers"]] == ["ham", "lq", "qec", "gates"]
-        assert all(c["ok"] for L in S["layers"] for c in L["checks"])
-        page = site._page("<main>{body}</main>{style}{extra_css}", "", j.entry.title, body)
-        assert "window.QCCDLayers = {mount}" in page and "../check/worker.js" in page
-        assert f'href="{j.entry.id}.studio.html"' in body
-
-
-def test_an_entry_without_programs_is_offered_its_checks_not_layers(monkeypatch):
-    """A row's first button opens what the entry's page really has."""
-    import dataclasses
-    old = dataclasses.replace(cg.ENTRIES[0], id="no-texts", lq=None, qec=None)
-    monkeypatch.setattr(cg, "ENTRIES", [*cg.ENTRIES, old])
-    cat = cg.catalogue(private=False)
-    j = next(j for j in cat["entries"] if j.entry.id == "no-texts")
-    body = site.index_body(cat)
-    assert f'href="{site.PUBLIC_DIR}/no-texts.html">Checks</a>' in body
-    assert f'href="{site.PUBLIC_DIR}/no-texts.html#layers"' not in body
-    assert f'href="{site.PUBLIC_DIR}/{cg.ENTRIES[0].id}.html#layers">Layers</a>' in body
-    assert 'id="hs-layers"' not in site.entry_body(j)
 
 
 def test_the_section_writes_the_page_checker(tmp_path, monkeypatch, public):
@@ -321,7 +323,8 @@ def test_the_section_writes_the_page_checker(tmp_path, monkeypatch, public):
     assert set(files) == set(web.FILES) and "def check" in files["qccd/hamsim/lang/web.py"]
     worker = (tmp_path / "hamsim" / "check" / "worker.js").read_text(encoding="utf-8")
     assert "../../debug/pyodide/pyodide.esm.js" in worker and "lang.json" in worker
-    assert {"hamsim/index.html", "hamsim/index.public.html"} <= set(written)
+    assert set(written) == {"hamsim/index.html", "hamsim/index.public.html"} | {
+        f"hamsim/{site.PUBLIC_DIR}/{j.entry.id}.studio.html" for j in public["entries"]}
 
 
 def test_the_catalogue_judges_an_entry_from_its_texts(public):

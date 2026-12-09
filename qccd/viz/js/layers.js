@@ -11,8 +11,10 @@
 //
 // A click on a line lights what it is linked to in every other layer; on a design page a
 // protocol line that the machine executes also takes the animation there, and the executing
-// instruction lights its chain upward.  `QCCDLayers.mount` is the widget; a site page that
-// shows a co-design's programs mounts it too, so the two never differ.
+// instruction lights its chain upward.  Edit turns the three texts into text boxes and checks
+// what is written, in the page: the languages' own checker, run in a worker
+// (qccd/hamsim/lang/web.py; `layers.check` is the worker's address).  `QCCDLayers.mount` is
+// the widget.
 (function () {
   'use strict';
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
@@ -46,6 +48,39 @@
     'layers-reset': {t: 'Reset', d: 'Put back the three texts as published.'},
     'layers-width': {t: 'The columns\' width', d: 'Drag sideways to make every column wider or narrower, in proportion; a double click puts them back.'},
   });
+
+  // a page's way to check edited texts: the checker in a worker at `url`, started at the first
+  // check.  `base` is what every request carries (the files' names, the page's own circuit).
+  function checker(url, base) {
+    let worker = null, seq = 0, waiting = {}, say = null;
+    function fail(why) {
+      for (const id in waiting) waiting[id].no(new Error(why));
+      waiting = {}; worker = null;
+    }
+    return function run(req, tell) {
+      say = tell;
+      if (!worker) {
+        try { worker = new Worker(new URL(url, location.href), {type: 'module'}); } catch (e) {
+          return Promise.reject(new Error('this browser cannot start the checker here'));
+        }
+        worker.onmessage = (e) => {
+          const m = e.data || {};
+          if (m.progress) { if (say) say(m.progress); return; }
+          if (m.fatal) { fail(m.fatal); return; }
+          const w = waiting[m.id];
+          if (!w) return;
+          delete waiting[m.id];
+          if (m.ok) w.yes(JSON.parse(m.out)); else w.no(new Error(m.error));
+        };
+        worker.onerror = () => fail('the checker did not load');
+      }
+      return new Promise((yes, no) => {
+        const id = ++seq;
+        waiting[id] = {yes, no};
+        worker.postMessage({id, fn: 'check', arg: JSON.stringify(Object.assign({}, base, req))});
+      });
+    };
+  }
 
   let TIP = null;
   function mount(root, S, opts) {
@@ -232,6 +267,7 @@
     function again(S2) {            // draw the page again from a payload, as it stands
       ST.scroll = {};
       for (const k in AREA) ST.scroll[k] = AREA[k].scrollTop;
+      if (opts.before) opts.before();       // the page takes back the columns it lent
       return mount(root, S2, opts);
     }
     let busy = false;
@@ -455,7 +491,7 @@
 
     applyCols();
     // the page's handle on the widget, whichever mount is the live one
-    return root.QCCD_LAYERS = {
+    const handle = root.QCCD_LAYERS = {
       data: S, edit: ED ? {state: ST, run, reset, setEditing, areas: AREA} : null,
       root, colsBox, select, setCursor, setCol, applyCols, linked, shown,
       cols: () => COLS.filter((k) => chosen.has(k)),
@@ -464,10 +500,13 @@
       resetWidths() { for (const k of COLS) delete WID[k]; store.set('colws', ''); applyCols(); },
       store,
     };
+    if (opts.onMount) opts.onMount(handle);
+    return handle;
   }
 
   // ---- on a design page: the Layers view of the Program pane -----------------------------
-  function studio(S) {
+  function studio(S0) {
+    let S = S0, W = null;
     const seg = document.getElementById('pView');
     const pane = document.getElementById('paneP');
     const pHw = document.getElementById('pHw'), pQ = document.getElementById('paneQ');
@@ -485,17 +524,21 @@
     pane.appendChild(block);
 
     // the circuit operations each protocol line is for, and the first frame that executes it
-    const opLine = S.op_qec || {};
+    // (of the texts as they stand: an edited text that was checked brings its own)
+    let opLine = {}, FIRST = {};
     const lineOfOps = (ops) => { for (const o of ops) if (opLine[o]) return opLine[o]; return 0; };
     function opsOf(f) {
       if (!f || f.id === undefined) return [];
       return SRC.realises[f.id] || (SRC.toward || {})[f.id] || (SRC.after || {})[f.id] || [];
     }
-    const FIRST = {};
-    for (let i = 0; i < P.frames.length; i++) {
-      for (const o of SRC.realises[P.frames[i].id] || []) {
-        const ln = opLine[o];
-        if (ln && FIRST[ln] === undefined) FIRST[ln] = i;
+    function index() {
+      opLine = S.op_qec || {};
+      FIRST = {};
+      for (let i = 0; i < P.frames.length; i++) {
+        for (const o of SRC.realises[P.frames[i].id] || []) {
+          const ln = opLine[o];
+          if (ln && FIRST[ln] === undefined) FIRST[ln] = i;
+        }
       }
     }
     function seek(i) { stop(); frame = i; phase = 1; slider.value = String(frame); draw(); }
@@ -504,7 +547,12 @@
     const KEEP = 'qccd.studio.ly.';
     const kept = (k) => { try { return localStorage.getItem(KEEP + k); } catch (e) { return null; } };
     const keep = (k, v) => { try { localStorage.setItem(KEEP + k, v); } catch (e) { /* no store */ } };
-    const W = mount(block, S, {
+    // the pane's own left edge: every column grows or shrinks in proportion
+    const paneEdge = document.createElement('div');
+    paneEdge.className = 'ly-edge ly-pane-edge';
+    paneEdge.setAttribute('data-hint', 'layers-width');
+    paneEdge.title = 'drag to make the columns wider or narrower (double-click: as they were)';
+    const opts = {
       store: KEEP,
       extra: [{id: 'gates', title: 'Gates', el: pQ}, {id: 'hw', title: 'Hardware', el: pHw}],
       // as many columns as leave the machine room to be watched; the bar above shows the rest
@@ -517,13 +565,25 @@
         for (const id of ['progcol', 'dock']) { const el = document.getElementById(id); if (el) el.style.setProperty('--ly-w', w); }
         if (PROG_VIEW === 'layers') { sizeStage(); }
       },
-    });
-    // the pane's own left edge: every column grows or shrinks in proportion
-    const paneEdge = document.createElement('div');
-    paneEdge.className = 'ly-edge ly-pane-edge';
-    paneEdge.setAttribute('data-hint', 'layers-width');
-    paneEdge.title = 'drag to make the columns wider or narrower (double-click: as they were)';
-    W.colsBox.before(paneEdge);
+      // the widget draws itself again when an edited text is checked: the Studio's own listings
+      // go home first, and what the page keeps of the widget is taken from the new one
+      before() { W.stand(false); opts.standing = PROG_VIEW === 'layers'; },
+      onMount(h) {
+        W = h; S = h.data;
+        index();
+        h.colsBox.before(paneEdge);
+        refresh(false);
+      },
+    };
+    if (S0.check) {
+      // the reader may edit the three texts; they are checked against this page's own circuit
+      const files = {};
+      for (const l of S0.layers) files[l.id] = l.file;
+      opts.edit = {layers: ['ham', 'lq', 'qec'],
+                   run: checker(S0.check, {files, machine: S0.machine, compiled: S0.compiled, note: S0.note || '',
+                                           circuit: SRC.ops.map((o) => [o.name, o.q]), op_ids: SRC.ops.map((o) => o.i)})};
+    }
+    mount(block, S, opts);
     paneEdge.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0) return;
       ev.preventDefault();
@@ -605,10 +665,10 @@
     // a page that carries layers opens on them, unless the reader left them last time
     let LIVE = false;
     setTimeout(() => { if (kept('view') !== 'off') { setProgView('layers'); syncCursor(true); } LIVE = true; }, 0);
-    window.LAYERS = {widget: W, FIRST, seek, data: S, lineOfOps, opsOf};
+    window.LAYERS = {get widget() { return W; }, get FIRST() { return FIRST; }, get data() { return S; }, seek, lineOfOps, opsOf};
   }
 
-  window.QCCDLayers = {mount};
+  window.QCCDLayers = {mount, checker};
   try {
     if (typeof D !== 'undefined' && D && D.layers && document.getElementById('paneP')) studio(D.layers);
   } catch (e) { if (window.console) console.error('layers', e); }

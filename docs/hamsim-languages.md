@@ -34,10 +34,11 @@ states (its blocks and where each spin starts). `gates` writes one step as OpenQ
 instruction expanded through its protocol. A file name with no folder is looked for in
 `qccd/hamsim/programs/` when it is not in the current folder.
 
-On the website, an entry's page shows the four texts side by side. A click on a line lights what
-it comes from and what it becomes. **Edit** turns the three written layers into text boxes,
-**Check** runs the same checks in the page, and **Compile** runs `lower`. The entry's Studio
-page shows the same columns beside the gates and the hardware programme, with the animation.
+On the website the section has two kinds of page: the leaderboard, and a co-design's design
+page. Every link of the leaderboard opens the design page. Its Layers view shows the texts side
+by side, beside the gates and the hardware programme, with the animation. A click on a line
+lights what it comes from and what it becomes. **Edit** turns the three written layers into text
+boxes, **Check** runs the same checks in the page, and **Compile** runs `lower`.
 
 ## The Hamiltonian (`.ham`)
 
@@ -188,13 +189,13 @@ gate.
 
 `align` (protocol to compiled circuit). The syndrome protocol's expansion is set against the
 circuit the machine was compiled from. Its CNOTs must be the protocol's, in order, on the same
-qubits. This is the L4 check on an entry's page, and it gives each circuit operation the
-protocol line it comes from.
+qubits. This is the L4 check, and it gives each circuit operation the protocol line it comes
+from.
 
 ## What is compiled to a machine today
 
-One `syndrome` round of one code block is compiled to the machine and animated on the entry's
-Studio page. Every other instruction is lowered to gates and checked, and counted, but its
+One `syndrome` round of one code block is compiled to the machine and animated on the
+co-design's design page. Every other instruction is lowered to gates and checked, and counted, but its
 machine programme is not compiled yet. Compiling a two-block transversal layer onto a machine is
 an open co-design question, not a missing feature of the languages.
 
@@ -202,12 +203,13 @@ an open co-design question, not a missing feature of the languages.
 
 `stack.payload` is what a page shows: each layer's lines coloured word by word, a note for every
 word of its language, every check with the line it is about, and the links between layers. A
-design page takes it as `render_html(layers=...)` and gets a Layers view in its Program pane.
-An entry's page mounts the same widget (`qccd/viz/js/layers.js`). Nothing on a page is linked
-by a comment or by hand.
+design page takes it as `render_html(layers=...)` and gets a Layers view in its Program pane
+(`qccd/viz/js/layers.js`). Nothing on a page is linked by a comment or by hand.
 
-The page's checker is the same Python, run in the browser. `web.bundle()` is every source file
-it needs, and `tests/test_hamsim_lang.py` fails when a language module imports something outside
+The page's checker is the same Python, run in the browser. The layers carry its address
+(`check`), and the page sends it the edited texts with the page's own circuit, so an edited
+protocol is set against the circuit the machine runs. `web.bundle()` is every source file it
+needs, and `tests/test_hamsim_lang.py` fails when a language module imports something outside
 that list.
 
 ## Toward LogicQ
@@ -236,5 +238,5 @@ Not yet LogicQ:
 | `qccd/hamsim/lang/stack.py` | the three texts together, `align`, `payload` |
 | `qccd/hamsim/lang/web.py` | the checker as a page calls it |
 | `qccd/hamsim/__main__.py` | the command line |
-| `qccd/viz/js/layers.js`, `layers.css` | the Layers widget, on design pages and entry pages |
+| `qccd/viz/js/layers.js`, `layers.css` | the Layers view of a design page |
 | `tests/test_hamsim_lang.py` | the published programs pass; the wrong program is refused at its line |

@@ -109,8 +109,8 @@ def test_the_board_ranks_by_every_rankable_number(public):
 
 
 def test_every_listed_entry_runs_on_a_machine_with_its_page(public):
-    """Every result opens its animation: a compiled record that passes its family's rules, and a
-    link to its Studio page from the board and from its own page."""
+    """Every result opens its animation: a compiled record that passes its family's rules, and
+    the board's link to its design page."""
     from qccd.hamsim import machine as mc
     body = site.index_body(public)
     for j in public["entries"]:
@@ -120,7 +120,6 @@ def test_every_listed_entry_runs_on_a_machine_with_its_page(public):
         assert any(c.layer == "L5 machine" and c.ok for c in j.checks)
         assert j.number("t_round").value == rec["T_ms"] / rec["rounds"]
         assert f'href="{site.PUBLIC_DIR}/{j.entry.id}.studio.html"' in body
-        assert f'href="{j.entry.id}.studio.html"' in site.entry_body(j)
 
 
 def test_an_entry_without_a_compiled_machine_is_not_listed(monkeypatch):
