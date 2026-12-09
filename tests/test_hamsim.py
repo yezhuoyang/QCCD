@@ -161,3 +161,25 @@ def test_trotter_error_converges():
     assert e[1] / e[2] == pytest.approx(2, rel=0.15)         # first order: error ~ 1 / steps
     e2 = [hm.trotter_error(h, 1.0, r, order=2) for r in (8, 16)]
     assert e2[0] / e2[1] == pytest.approx(4, rel=0.15)       # second order: ~ 1 / steps^2
+
+
+# -- the syndrome round every entry's machine runs (qccd/hamsim/syndrome.py) --------------------
+def test_the_published_schedule_is_a_syndrome_round(code):
+    from qccd.hamsim import syndrome as sy
+    assert all(sy.check_schedule(code, sy.SCHEDULE_B2).values())
+    # every monomial is a term of [A | A^T]
+    terms = {(0, r, s) for r, s in code.a} | {(1, (-r) % code.l, (-s) % code.m) for r, s in code.a}
+    assert {m for layer in sy.SCHEDULE_B2 for m in layer} <= terms
+
+
+@pytest.mark.parametrize("basis", ["Z", "X"])
+def test_the_memory_circuit_is_deterministic_and_imports_unchanged(code, basis):
+    from qccd.hamsim import syndrome as sy
+    from qccd.qec.stim_import import check_equivalent
+    circ = sy.memory_circuit(code, rounds=2, basis=basis)
+    dets, obs = circ.compile_detector_sampler().sample(32, separate_observables=True)
+    assert not dets.any() and not obs.any()
+    assert circ.num_observables == code.k
+    exp = sy.memory_experiment(code, rounds=2, basis=basis)
+    assert (exp.n_data, exp.n_ancilla) == (42, 42)
+    assert not check_equivalent(circ, exp)

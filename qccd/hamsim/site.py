@@ -51,6 +51,10 @@ CSS = """
 .hs table.hs-stack td,.hs table.hs-stack th{padding:7px 9px;border-bottom:1px solid #eeede9;text-align:left;vertical-align:top}
 .hs .hs-ok{color:#1f7a3a;font-weight:600}.hs .hs-no{color:#b3261e;font-weight:600}
 .hs .hs-how{color:#8a8985;font-size:12px}
+.hs a.hs-play{display:inline-block;font-size:12px;margin-top:4px;color:#1f5bb5;text-decoration:none}
+.hs a.hs-play:hover{text-decoration:underline}
+.hs a.hs-play.big{font-size:14px;font-weight:600;padding:6px 12px;border:1px solid #bcd4f2;border-radius:6px;
+ background:#eef3fb}
 """
 
 RANK_JS = r"""
@@ -116,6 +120,17 @@ def _href(j: cg.Judged, depth_from_hamsim: int = 0) -> str:
     return f"{'../' * depth_from_hamsim}{d}/{j.entry.id}.html"
 
 
+def _studio(j: cg.Judged) -> str:
+    """The entry's Studio page (its machine programme, animated), beside its own page."""
+    return f"{j.entry.id}.studio.html"
+
+
+def _machine_line(j: cg.Judged) -> str:
+    fam, name = j.entry.machine
+    t = j.number("t_round")
+    return (f"{html.escape(fam)} {html.escape(name)}" + (f", {fmt(t.value)} ms a syndrome round" if t else ""))
+
+
 # --------------------------------------------------------------------------- the index
 
 #: the columns every board shows, when some entry has them; every other number is on the entry's
@@ -159,9 +174,11 @@ def _board(inst: cg.Instance, entries: list[cg.Judged]) -> str:
         shown = html.escape(json.dumps({c.id: _shown(j.number(c.id)) for c in rankable}), quote=True)
         tag = '<span class="hs-tag">members</span>' if j.entry.restricted else ""
         code = j.number("code")
+        d = MEMBER_DIR if j.entry.restricted else PUBLIC_DIR
         rows.append(f'<tr {data} data-shown="{shown}"><td>·</td><td class="hs-name"><a href="{_href(j)}">'
                     f'{html.escape(j.entry.title)}</a>{tag}<div class="hs-by">{html.escape(code.value if code else "")} · '
-                    f'{html.escape(j.entry.by)}</div></td>'
+                    f'{html.escape(j.entry.by)}</div><a class="hs-play" href="{d}/{_studio(j)}">▶ Watch it run on '
+                    f'{_machine_line(j)}</a></td>'
                     + "".join(_num_cell(j.number(c.id), c.id) for c in cols) + "<td class=\"hs-rankv\"></td></tr>")
     h = inst.h
     facts = (f"{h.n} spins · {len(h.bonds)} bonds · {len(h.groups)} Trotter groups of "
@@ -208,6 +225,8 @@ def entry_body(j: cg.Judged) -> str:
          f"<h1>{html.escape(e.title)}</h1>",
          f'<p class="sub">{html.escape(e.by)}. Source: {e.source}.'
          + (' <b>Unpublished: for members only.</b>' if e.restricted else "") + "</p>",
+         f'<p><a class="hs-play big" href="{_studio(j)}">▶ Watch it run: one syndrome round of the code on '
+         f'{_machine_line(j)}</a></p>',
          f'<p class="sub">Algorithm: order-{e.order} product formula, dt = {e.dt:g}/J to t = {e.t:g}/J. '
          f'{e.copies} copies of the Hamiltonian share {e.blocks} code blocks.</p>',
          "<h2>The stack</h2>",
@@ -251,8 +270,36 @@ def build_section(out, put) -> dict:
     for j in full["entries"]:
         d = MEMBER_DIR if j.entry.restricted else PUBLIC_DIR
         put(f"hamsim/{d}/{j.entry.id}.html", _page(PAGE, STYLE, j.entry.title, entry_body(j)), 2, "hamsim")
+        put(f"hamsim/{d}/{_studio(j)}", studio_page(j, out), 2, "hamsim", app=True)
     return {"entries": len(full["entries"]), "public": len(public["entries"]),
             "refused": [j.entry.id for j in full["refused"]]}
+
+
+def studio_page(j: cg.Judged, out) -> str:
+    """The entry's Studio page: its code's syndrome round on its machine, by `render_html`, from
+    the point's compile.  A point whose work is gone is compiled again (seconds), and must agree
+    with its committed record, as a Goal 3 page must replay to its row."""
+    from pathlib import Path
+    from . import machine as mc
+    fam, name = j.entry.machine
+    private = bool(j.entry.restricted)
+    work = mc.work_dir(name, private)
+    rec = mc.record(name, private)
+    if not (work / "result.json").exists():
+        mc.compile_point(j.entry.code, fam, name, work, private=private, rounds=rec["rounds"], basis=rec["basis"])
+        rec = mc.record(name, private)
+    got = __import__("json").loads((work / "result.json").read_text(encoding="utf-8"))
+    if abs(got["T_ms"] - rec["T_ms"]) > 1e-6 * max(1.0, rec["T_ms"]) or got["rules_failed"] != rec["rules_failed"]:
+        raise ValueError(f"{name}: the compile in {work} disagrees with its record")
+    tmp = Path(out) / ".hamsim-render" / f"{j.entry.id}.html"
+    mc.render(work, tmp, title=j.entry.title, entry_href=f"{j.entry.id}.html")
+    text = tmp.read_text(encoding="utf-8")
+    tmp.unlink()
+    try:
+        tmp.parent.rmdir()
+    except OSError:
+        pass
+    return text
 
 
 def index_entries() -> list[dict]:

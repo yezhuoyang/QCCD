@@ -1,0 +1,16 @@
+{
+ "T_ms": 662.695,
+ "about": "Cyclone: a ring of 42 traps of up to 2 ions, its corners L-shaped junctions",
+ "basis": "Z",
+ "compile_seconds": 4.5,
+ "family": "Cyclone",
+ "instructions": 1867,
+ "ions": 84,
+ "point": "cyclone42_n2",
+ "rounds": 1,
+ "rule_set": "cyclone-deck",
+ "rules": 29,
+ "rules_failed": [],
+ "schedule": "SCHEDULE_B2",
+ "table": "helios"
+}
