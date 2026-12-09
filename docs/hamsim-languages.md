@@ -214,6 +214,22 @@ Pointing at a highlighted word opens its card (what it is, what it means, how it
 a click keeps the card open. A test fails when a highlighted word has no card. The Hamiltonian is
 shown as math (`stack.math_line`); **Edit** shows its text.
 
+Under the Hamiltonian's text stand two views read from the same programs, each of which folds:
+
+- **Written out** (`stack.concrete`): the Hamiltonian on its lattice, every Pauli product with its
+  number. A row is one layer of the product formula, and is linked to the logical rotation that
+  performs it.
+- **Evolution circuit** (`stack.flow`): the logical circuit as a flow of blocks, time running
+  down, a wire for each code block, the `repeat` as a frame. A block is a run of instructions of
+  one purpose, found by the kind each instruction has in the protocol file: rotations with the
+  Cliffords and shifts around them (titled by the Hamiltonian terms `logical.verify` found they
+  perform), a round of error correction, a movement. The block the animation is executing is
+  amber; a click goes to the block's lines.
+
+`flow` reads the logical circuit and nothing else. It is not written for one compilation scheme:
+compile the same Hamiltonian with `order = 2` and the same reader draws the symmetric formula. A
+new scheme gets its diagram by writing its `.lq`.
+
 A column is never squeezed: it has a least width, and a row with no room for its columns scrolls
 sideways. Every boundary drags. While the Layers view shows, the panel that holds it (the column
 beside the animation, or the panels) is as wide as the view asks, and the panel's left edge is

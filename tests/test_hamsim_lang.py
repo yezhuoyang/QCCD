@@ -337,6 +337,82 @@ def test_every_control_of_the_layers_widget_is_declared():
     assert used and used <= declared, sorted(used - declared)
 
 
+def _plain(html: str) -> str:
+    return re.sub(r"<[^>]+>", "", html).replace("&#8239;", " ").replace("&minus;", "-")
+
+
+def test_the_hamiltonian_is_written_out_on_its_lattice(ring):
+    """Under the Hamiltonian's text: every Pauli product with its number, a row for each layer of
+    the product formula, and the line of the logical rotation that performs the row."""
+    C = stack.payload(ring)["layers"][0]["concrete"]
+    assert (C["spins"], C["terms"], len(C["rows"])) == (6, 18, 6) and sum(r["terms"] for r in C["rows"]) == 18
+    assert [_plain(r["math"]) for r in C["rows"][:2]] == ["X0X1 + X2X3 + X4X5", "Y0Y1 + Y2Y3 + Y4Y5"]
+    assert _plain(C["rows"][3]["math"]) == "X1X2 + X3X4 + X0X5"                    # the second group of bonds
+    rz = {i.line for i in ring.lq.body if i.name == "rz"}
+    assert [r["lq"] for r in C["rows"]] == sorted(rz)                              # one rotation a row, in order
+    # a number that is not 1 is written, once for the row
+    half = ring.texts["ham"].replace("\\Delta = 1", "\\Delta = 0.5")
+    again = comp.lower(ham.parse(half), ring.qec, comp.head_of(ring.texts["lq"]))
+    C2 = stack.payload(_edited(ring, ham=half, lq=again))["layers"][0]["concrete"]
+    assert _plain(C2["rows"][2]["math"]) == "0.5 (Z0Z1 + Z2Z3 + Z4Z5)" and C2["rows"][2]["sign"] == "+"
+    # a text whose circuit was not compiled again still writes its Hamiltonian out
+    assert len(stack.payload(_edited(ring, ham=half))["layers"][0]["concrete"]["rows"]) == 6
+
+
+def _blocks(flow):
+    out = []
+    for n in flow["nodes"]:
+        out += n["body"] if n["tag"] == "repeat" else [n]
+    return out
+
+
+def test_the_evolution_circuit_is_read_from_the_logical_circuit(ring):
+    """The flow under the Hamiltonian is the logical circuit in blocks, by the kind each
+    instruction has in the protocol file: nothing in it is written for one compilation scheme."""
+    P = stack.payload(ring)
+    F = P["flow"]
+    assert F["under"] == "ham" and [w["name"] for w in F["wires"]] == ["A", "B"]
+    rep = [n for n in F["nodes"] if n["tag"] == "repeat"]
+    assert len(rep) == 1 and rep[0]["count"] == 100 and rep[0]["line"] == ring.lq.lines["repeat"]
+    body = rep[0]["body"]
+    assert [b["tag"] for b in body] == ["rot", "ec"] * 6 + ["move"] and F["blocks"] == 13
+    assert set(b["tag"] for b in _blocks(F)) <= set(stack.TAGS)
+    # every instruction of the circuit is in exactly one block, in order
+    lines = [ln for b in body for ln in b["lines"]]
+    assert lines == sorted({i.line for i in ring.lq.body})
+    # a rotation block is titled by what `logical.verify` found it performs, and linked by its rotation
+    first = body[0]
+    assert _plain(first["title"]) == "XX rotations" and _plain(first["math"]) == "X0X1 + X2X3 + X4X5"
+    assert first["key"] == [first["line"]] == [15] and first["angle"] == "0.02"
+    assert [s[1] for s in first["steps"]] == ["h", "cx", "rz", "cx", "h"]
+    # the blocks the page's machine executes are the ones of the compiled instruction
+    assert [b["lines"] for b in body if b.get("here")] == [[ln] for ln in P["here"]] and len(P["here"]) == 6
+    assert body[-1]["wires"] == ["B"] and _plain(body[-1]["title"]) == "shift(2, 0) B"
+    # every instruction tag of a block has its card in the logical circuit's notes
+    notes = P["layers"][1]["notes"]
+    assert not [s for b in _blocks(F) for s in b["steps"] if s[1] not in notes or s[0] not in stack.TAGS]
+
+
+def test_the_evolution_circuit_follows_the_compilation_scheme(ring):
+    """Compile the same Hamiltonian with the second-order formula: the same reader draws its flow."""
+    second = ring.texts["ham"].replace("order = 1", "order = 2")
+    text = comp.lower(ham.parse(second), ring.qec, comp.head_of(ring.texts["lq"]))
+    st = _edited(ring, ham=second, lq=text)
+    assert st.ok
+    body = next(n for n in stack.payload(st)["flow"]["nodes"] if n["tag"] == "repeat")["body"]
+    rots = [b for b in body if b["tag"] == "rot"]
+    assert len(rots) == 12 and {b["angle"] for b in rots} == {"0.01"}              # each layer twice, at half the angle
+    assert [_plain(b["math"]) for b in rots] == [_plain(b["math"]) for b in reversed(rots)]      # forth and back
+    # an array of code blocks is one wire
+    torus = stack.payload(stack.load(*PUBLISHED[1]))
+    assert [w["label"] for w in torus["flow"]["wires"]] == ["A[0..5]", "B[0..5]"]
+    big = next(n for n in torus["flow"]["nodes"] if n["tag"] == "repeat")["body"][0]
+    assert big["terms"] == 18 and big["more"] == 18 - stack.FLOW_TERMS
+    # a circuit that cannot be read has no flow, and the page still has its layers
+    broken = stack.payload(_edited(ring, lq=ring.texts["lq"].replace("repeat 100 {", "repeat 100")))
+    assert "flow" not in broken and len(broken["layers"]) == 3
+
+
 def test_a_column_of_the_layers_is_never_squeezed():
     """A column has a least width, and a row with no room for its columns scrolls sideways.  On
     a design page the panel that holds the view is as wide as the view asks while it shows: the

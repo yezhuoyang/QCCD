@@ -39,6 +39,19 @@
                        'design page a protocol line the machine executes also takes the animation to it. Click again to clear. ' +
                        'Every highlighted word has a card: point at it for what it is, what it means and how it is written; ' +
                        'a click on the word keeps its card open until the next click or Escape.'},
+    'layers-term': {t: 'A row of the Hamiltonian, written out',
+                    d: 'The Hamiltonian on its lattice, every Pauli product with its number. A row is one layer of the ' +
+                       'product formula: products on disjoint spins with one Pauli pattern. Click to light the logical ' +
+                       'rotation that performs it, and its block in the evolution circuit below. Click again to clear.'},
+    'layers-sec': {t: 'A section under the Hamiltonian',
+                   d: 'Click to fold or unfold it: the Hamiltonian written out term by term, or the evolution circuit. ' +
+                      'It stays as you left it.'},
+    'layers-flow': {t: 'A block of the evolution circuit',
+                    d: 'The logical circuit in blocks, time running down, a wire for each code block: a block of rotations ' +
+                       '(titled by the Hamiltonian terms it performs), a round of error correction, a movement, inside the ' +
+                       'frame of the repeat. It is read from the logical circuit, so it changes when the circuit is compiled ' +
+                       'again. The block the animation is executing is amber. Click to go to its lines in the logical ' +
+                       'circuit and light what they are linked to; the small tags are its instructions, each with its card.'},
     'layers-checks': {t: 'The checks of this layer', d: 'Open or close the list of this layer\'s checks: what was checked, how, and on which line.'},
     'layers-check': {t: 'One check', d: 'Click to go to the line this check is about.'},
     'layers-edge': {t: 'Boundary between two columns',
@@ -198,6 +211,61 @@
       (S.note ? '<p class="ly-note">' + S.note + '</p>' : '') +
       '<div class="ly-cols">' + cols + '</div>';
     const colsBox = root.querySelector('.ly-cols');
+    // ---- under a layer's text.  The Hamiltonian written out on its lattice, a row for each
+    // layer of the product formula; and the evolution circuit as a flow of blocks, time running
+    // down, a wire for each code block.  The flow is read from the logical circuit (`S.flow`),
+    // so it is the diagram of whatever scheme compiled that circuit.  A row and a block stand
+    // for logical lines: they light with them (the executing ones amber), and a click goes there.
+    const SHUT = new Set((store.get('shut') || '').split(',').filter(Boolean));
+    function secHead(id, title, sub) {
+      return '<div class="ly-sec' + (SHUT.has(id) ? ' ly-shut' : '') + '" data-sec="' + id + '"><h5 role="button" tabindex="0" aria-expanded="' + !SHUT.has(id) +
+             '" data-hint="' + HINT + '-sec" title="fold or unfold"><span class="ly-sec-t">' + title + '</span><small>' + sub + '</small></h5>';
+    }
+    function termsHTML(C) {
+      let h = secHead('terms', 'Written out', C.terms + ' Pauli products on ' + C.spins + ' spins') + '<div class="ly-terms">';
+      C.rows.forEach((r, i) => {
+        h += '<div class="ly-term' + (r.lq ? '' : ' ly-plain') + '"' + (r.lq ? ' data-goto="lq:' + r.lq + '" data-lines="' + r.lq + '"' : '') +
+             ' data-hint="' + HINT + '-term" title="' + esc(r.terms + ' products on disjoint spins, all ' + r.letters + ': group ' + r.group +
+             ' of the lattice’s bonds, one layer of the product formula') + '"><span class="ly-term-op">' +
+             (i ? r.sign : 'H&#8239;=' + (r.sign === '+' ? '' : '&#8239;' + r.sign)) + '</span><span class="ly-term-tx">' + r.math + '</span></div>';
+      });
+      if (C.offset) h += '<div class="ly-term ly-plain"><span class="ly-term-op">+</span><span class="ly-term-tx">' + esc(C.offset) + '</span></div>';
+      return h + '</div></div>';
+    }
+    function flowHTML(F) {
+      const wired = F.wires.length <= 6, n = wired ? F.wires.length : 1, GAP = 8;
+      const at = {};
+      F.wires.forEach((w, i) => { at[w.name] = i; });
+      const span = (nd) => {
+        const ix = wired ? (nd.wires || []).map((w) => at[w]).filter((x) => x !== undefined) : [];
+        return ix.length ? (Math.min.apply(null, ix) + 1) + ' / ' + (Math.max.apply(null, ix) + 2) : '1 / -1';
+      };
+      const onMachine = '<span class="ly-tag" title="the machine programme of this page executes this block: ' + esc(S.machine || '') + '">on the machine</span>';
+      function node(nd) {
+        if (nd.tag === 'repeat') {
+          return '<div class="ly-fr"><div class="ly-fr-h" data-goto="lq:' + nd.line + '" data-lines="' + nd.line + '" data-hint="' + HINT + '-flow"><b>repeat &times;' +
+                 Number(nd.count).toLocaleString('en-US') + '</b>' + (nd.note ? '<small>' + nd.note + '</small>' : '') + '</div>' + nd.body.map(node).join('') + '</div>';
+        }
+        return '<div class="ly-fn ly-fk-' + esc(nd.tag) + '" style="grid-column:' + span(nd) + '" data-goto="lq:' + nd.line + '" data-lines="' + nd.lines.join(',') +
+               '"' + (nd.key ? ' data-key="' + nd.key.join(',') + '"' : '') + ' data-hint="' + HINT + '-flow"><div class="ly-fn-h"><b>' + nd.title + '</b>' + (nd.angle ? '<span class="ly-fn-a">&theta;&#8239;=&#8239;' + esc(nd.angle) + '</span>' : '') +
+               (nd.here && S.machine ? onMachine : '') + '</div>' +
+               (nd.math ? '<div class="ly-fn-m">' + nd.math + (nd.more ? ' <small>+ ' + nd.more + ' more</small>' : '') + '</div>' : '') +
+               (nd.note ? '<div class="ly-fn-n">' + nd.note + '</div>' : '') +
+               (nd.steps && nd.steps.length ? '<div class="ly-fn-steps">' + nd.steps.map((s) => '<span class="ly-tg ly-k-' + esc(s[0] || 'gate') + '" data-w="' + esc(s[1]) + '">' +
+                                              esc(s[1]) + '</span>').join('') + '</div>' : '') + '</div>';
+      }
+      let h = secHead('flow', 'Evolution circuit', F.blocks + ' blocks a step &middot; time runs down' + (S.machine ? ' &middot; amber: executing now' : '')) +
+              '<div class="ly-fg" data-notes="lq" style="--ly-wires:' + n + '">';
+      if (wired) {
+        F.wires.forEach((w, i) => { h += '<i class="ly-fw" style="left:calc((100% - ' + (n - 1) * GAP + 'px) / ' + n + ' * ' + (i + 0.5) + ' + ' + i * GAP + 'px)"></i>'; });
+        F.wires.forEach((w, i) => { h += '<div class="ly-fh" style="grid-column:' + (i + 1) + '" title="code block ' + esc(w.label) + '">' + esc(w.label) + '</div>'; });
+      }
+      return h + F.nodes.map(node).join('') + '</div></div>';
+    }
+    function underHTML(k) {
+      const h = (BY[k].concrete ? termsHTML(BY[k].concrete) : '') + (S.flow && S.flow.under === k ? flowHTML(S.flow) : '');
+      return h ? '<div class="ly-under">' + h + '</div>' : '';
+    }
     const ROWS = {};
     for (const k of LAY) {
       const L = BY[k];
@@ -223,7 +291,7 @@
                    esc(S.machine) + '">on the machine</span>' : '') + '</span></div>');
       });
       const box = root.querySelector('.ly-lines[data-layer="' + k + '"]');
-      box.innerHTML = parts.join('');
+      box.innerHTML = parts.join('') + underHTML(k);
       box.classList.toggle('ly-math', !!L.math);
       ROWS[k] = {};
       for (const r of box.querySelectorAll('.ly-ln')) ROWS[k][r.getAttribute('data-line')] = r;
@@ -347,10 +415,25 @@
     let SEL = null;
     function clear(cls) { for (const el of root.querySelectorAll('.' + cls)) el.classList.remove(cls); }
     function mark(k, line, cls) { const el = ROWS[k] && ROWS[k][line]; if (el) el.classList.add(cls); return el; }
+    // what stands under a text (a written-out row, a block of the flow) lights with its lines
+    const UNDER = [];
+    for (const el of root.querySelectorAll('.ly-under [data-lines]')) {
+      const all = el.getAttribute('data-lines').split(',');
+      UNDER.push([el, el.getAttribute('data-goto').split(':')[0], all, el.hasAttribute('data-key') ? el.getAttribute('data-key').split(',') : all]);
+    }
+    function underMarks() {
+      for (const u of UNDER) {
+        const rows = ROWS[u[1]] || {};
+        // executing or clicked: any of its lines; linked: the lines it is linked by
+        for (const cls of ['ly-cur', 'ly-sel', 'ly-link']) {
+          u[0].classList.toggle(cls, u[cls === 'ly-link' ? 3 : 2].some((l) => rows[l] && rows[l].classList.contains(cls)));
+        }
+      }
+    }
     function select(layer, line, quiet) {
       clear('ly-sel'); clear('ly-link'); clear('ly-span');
       SEL = layer ? {layer, line} : null;
-      if (!layer) return null;
+      if (!layer) { underMarks(); return null; }
       mark(layer, line, 'ly-sel');
       const x = linked(layer, line);
       for (const sp of x.span) for (let l = sp[0]; l <= sp[1]; l++) if (!(layer === 'qec' && l === line)) mark('qec', l, 'ly-span');
@@ -359,6 +442,7 @@
         for (const l of ls) if (!(k === layer && l === line)) mark(k, l, 'ly-link');
         if (ls.length && k !== layer && chosen.has(k)) inView(k, ls[0]);
       }
+      underMarks();
       if (!quiet && opts.onSelect) opts.onSelect(layer, line, x);
       return x;
     }
@@ -371,6 +455,7 @@
         for (const l of ls) mark(k, l, 'ly-cur');
         if (follow && ls.length && chosen.has(k) && !SEL) inView(k, ls[0]);
       }
+      underMarks();
     }
 
     // ---- which columns stand, and how wide; every boundary drags
@@ -494,6 +579,22 @@
       if (chk) { const list = chk.closest('.ly-col').querySelector('.ly-checks'); list.hidden = !list.hidden; return; }
       const c = t.closest('.ly-check');
       if (c) { const k = c.getAttribute('data-layer'), ln = +c.getAttribute('data-line'); if (ln && !toLine(k, ln)) { select(k, ln); inView(k, ln); } return; }
+      const sec = t.closest('.ly-sec > h5');
+      if (sec) {            // a section under a text folds, and stays as the reader left it
+        const box = sec.parentNode, id = box.getAttribute('data-sec'), shut = !box.classList.contains('ly-shut');
+        box.classList.toggle('ly-shut', shut);
+        sec.setAttribute('aria-expanded', String(!shut));
+        if (shut) SHUT.add(id); else SHUT.delete(id);
+        store.set('shut', Array.from(SHUT).join(','));
+        return;
+      }
+      const g = t.closest('[data-goto]');
+      if (g) {              // a written-out row, a block of the flow: to the line it stands for
+        const to = g.getAttribute('data-goto').split(':'), gl = +to[1], gw = t.closest('[data-w]');
+        if (gw) pin(gw, ev.clientX, ev.clientY);
+        if (SEL && SEL.layer === to[0] && SEL.line === gl) { if (!gw) select(null); } else { select(to[0], gl); if (chosen.has(to[0])) inView(to[0], gl); }
+        return;
+      }
       const r = t.closest('.ly-ln');
       if (!r) return;
       const k = r.getAttribute('data-layer'), ln = +r.getAttribute('data-line');
@@ -503,14 +604,20 @@
       if (SEL && SEL.layer === k && SEL.line === ln) { if (!word) select(null); } else select(k, ln);
     }, LIVE);
 
+    root.addEventListener('keydown', (ev) => {       // a section's head is a button for the keyboard too
+      if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('.ly-sec > h5')) { ev.preventDefault(); ev.target.click(); }
+    }, LIVE);
+
     // a word's card, at the pointer: its tag, what it is, what it means, how it is written --
     // the card a hardware instruction has.  A click on the word keeps it open.
     if (!TIP) { TIP = document.createElement('div'); TIP.className = 'ly-tip'; document.body.appendChild(TIP); }
     const tip = TIP;
     let PIN = null;
     function noteOf(w) {
-      const ln = w.closest('.ly-ln');
-      return ln && BY[ln.getAttribute('data-layer')] ? BY[ln.getAttribute('data-layer')].notes[w.getAttribute('data-w')] : null;
+      // a word's language is its line's layer; a block of the flow speaks the logical circuit's
+      const host = w.closest('[data-notes], .ly-ln');
+      const k = host && (host.getAttribute('data-notes') || host.getAttribute('data-layer'));
+      return k && BY[k] ? BY[k].notes[w.getAttribute('data-w')] : null;
     }
     function cardHTML(w, n) {
       const shown = w.textContent.trim();

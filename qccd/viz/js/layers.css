@@ -102,6 +102,61 @@
 .ly-lines.ly-math .ly-t-num{color:var(--ly-ink)}
 .ly-lines.ly-math .ly-t-com{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:11.5px}
 .ly-lines.ly-math .ly-t-pauli{font-style:normal}
+/* UNDER A LAYER'S TEXT: the Hamiltonian written out on its lattice, and the evolution circuit as
+   a flow of blocks.  A row and a block light as the lines they stand for do: blue for a click and
+   what it is linked to, the Studio's amber for what the animation is executing. */
+.ly-under{display:flex;flex-direction:column;gap:14px;padding:12px 9px 6px;
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:11.5px;line-height:1.45;color:var(--ly-ink)}
+.ly.ly-nowrap .ly-under{position:sticky;left:0}
+.ly-sec>h5{margin:0 0 6px;padding-top:9px;border-top:1px solid var(--ly-line);font:700 10.5px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;
+  letter-spacing:.07em;text-transform:uppercase;color:var(--ly-head)}
+.ly-sec>h5{cursor:pointer;user-select:none}
+.ly-sec>h5 .ly-sec-t::before{content:"\25BE";display:inline-block;width:1.1em;color:var(--ly-muted)}
+.ly-sec.ly-shut>h5 .ly-sec-t::before{content:"\25B8"}
+.ly-sec.ly-shut>:not(h5),.ly-sec.ly-shut>h5 small{display:none}
+.ly-sec>h5:hover .ly-sec-t{text-decoration:underline dotted;text-underline-offset:2px}
+.ly-sec>h5 small{display:block;padding-left:1.25em;margin-top:2px;font-weight:400;font-size:11px;letter-spacing:0;text-transform:none;color:var(--ly-muted)}
+/* a long Hamiltonian scrolls in its own box, so the circuit under it stays in reach */
+.ly-terms{font-family:ui-serif,Georgia,"Times New Roman",serif;font-size:14px;line-height:1.7;font-variant-numeric:lining-nums;
+  max-height:15.5em;overflow:auto}
+.ly-term{display:flex;gap:.35em;padding:0 5px;border-radius:5px;cursor:pointer}
+.ly-term.ly-plain{cursor:default}
+.ly-term-op{flex:none;width:2.5em;text-align:right;color:var(--ly-muted);white-space:nowrap}
+.ly-term-tx{flex:1 1 0;min-width:0}
+.ly-under sub{font-size:.72em;line-height:0}
+.ly-under .ly-t-pauli{font-style:normal}
+.ly-term:not(.ly-plain):hover{background:var(--ly-soft)}
+.ly-term.ly-link{background:rgba(42,120,214,.13)}
+.ly-term.ly-sel{background:rgba(42,120,214,.22);box-shadow:inset 3px 0 #2a78d6}
+/* the flow: a grid with a column for each wire; a block spans the wires it acts on */
+.ly-fg{position:relative;display:grid;grid-template-columns:repeat(var(--ly-wires,1),minmax(0,1fr));gap:7px 8px;padding:0 6px 4px}
+.ly-fw{position:absolute;top:8px;bottom:0;width:2px;margin-left:5px;background:#cfcdc6;z-index:0}
+.ly-fw::after{content:"";position:absolute;left:-3px;bottom:-1px;border:4px solid transparent;border-top:6px solid #cfcdc6;border-bottom:0}
+.ly-fh{position:relative;z-index:1;justify-self:center;padding:0 8px;border:1px solid #cfcdc6;border-radius:9px;background:var(--ly-panel);
+  font:600 11px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ly-head);white-space:nowrap}
+.ly-fr{position:relative;z-index:1;grid-column:1/-1;display:grid;grid-template-columns:subgrid;gap:7px 8px;margin:5px 0 7px;
+  outline:1.5px dashed #b9b7b0;outline-offset:5px;border-radius:5px}
+.ly-fr-h{grid-column:1/-1;justify-self:start;padding:0 7px;border-radius:9px;background:var(--ly-soft);cursor:pointer;white-space:normal}
+.ly-fr-h b{color:var(--ly-head)}
+.ly-fr-h small{margin-left:6px;color:var(--ly-muted);font-size:11px}
+.ly-fr-h.ly-sel,.ly-fr-h.ly-link{background:rgba(42,120,214,.2)}
+.ly-fn{position:relative;z-index:1;min-width:0;padding:4px 7px 5px;border:1px solid var(--ly-line);border-left:4px solid var(--ly-k,#98a2b3);
+  border-radius:6px;background:var(--ly-panel);cursor:pointer}
+.ly-fk-gate{--ly-k:var(--x,#0f766e)}.ly-fk-rot{--ly-k:#b45309}.ly-fk-move{--ly-k:var(--anc,#4338ca)}
+.ly-fk-prep{--ly-k:var(--neutral,#98a2b3)}.ly-fk-meas{--ly-k:var(--data,#475467)}.ly-fk-ec{--ly-k:#7c5bfa}
+.ly-fn:hover{background:var(--ly-soft)}
+.ly-fn.ly-link{background:#e4eefb;border-color:#7fb0ea;border-left-color:var(--ly-k,#98a2b3)}
+.ly-fn.ly-sel{background:#cfe1f8;border-color:#2a78d6;border-left-color:var(--ly-k,#98a2b3)}
+.ly-fn.ly-cur{background:#fdf0c8;border-color:#e0a100;border-left-color:#e0a100;box-shadow:0 0 0 2px rgba(224,161,0,.3)}
+.ly-fn.ly-cur.ly-sel,.ly-fn.ly-cur.ly-link{box-shadow:0 0 0 2px rgba(224,161,0,.3),inset 0 -3px #2a78d6}
+.ly-fn-h{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}
+.ly-fn-h b{font-weight:600}
+.ly-fn-h .ly-tag{margin-left:0}
+.ly-fn-a{color:var(--ly-muted);font-family:ui-serif,Georgia,"Times New Roman",serif;font-size:12.5px;font-variant-numeric:lining-nums}
+.ly-fn-m{font-family:ui-serif,Georgia,"Times New Roman",serif;font-size:13px;line-height:1.55;font-variant-numeric:lining-nums}
+.ly-fn-m small{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:10.5px;color:var(--ly-muted)}
+.ly-fn-n{color:var(--ly-muted);font-size:11px}
+.ly-fn-steps{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}
 /* a word's card: the hardware instruction's card */
 .ly-tip{position:fixed;z-index:95;display:none;max-width:460px;background:var(--panel,#fff);border:1px solid var(--line,#e2e1dc);
   border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.16);padding:8px 11px;

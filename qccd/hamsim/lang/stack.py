@@ -12,7 +12,10 @@ language, each check with the line it is about, and the links between neighbouri
     protocol line     <->  circuit operation the protocol's expansion set against the circuit that was
                                              compiled, operation by operation (`align`)
 
-so nothing on a page is linked by a comment or by hand.
+so nothing on a page is linked by a comment or by hand.  Two more views are read from the same
+programs: `concrete`, the Hamiltonian written out on its lattice, product by product, and `flow`,
+the evolution circuit block by block.  `flow` reads the logical circuit and nothing else, so it
+is the diagram of whatever compilation scheme wrote that circuit.
 """
 from __future__ import annotations
 
@@ -21,9 +24,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import compile as comp, ham as hamlang, logical, qec as qeclang
-from .lex import LangError
+from .lex import LangError, show
 
-__all__ = ["Stack", "load", "align", "payload", "paint", "LAYERS", "PROGRAMS"]
+__all__ = ["Stack", "load", "align", "payload", "paint", "concrete", "flow", "LAYERS", "PROGRAMS"]
 
 PROGRAMS = Path(__file__).resolve().parents[1] / "programs"
 #: the layers a design page shows above the circuit and the machine programme, top first
@@ -537,6 +540,187 @@ def math_line(line: str, known=()) -> str:
     return ("&nbsp;" * lead) + html_
 
 
+# --------------------------------------------------------------------------- written out, and as a flow
+
+def _product(t) -> str:
+    """A Pauli product as math: X<sub>0</sub>X<sub>1</sub>."""
+    return "".join(f'<span class="ly-t-pauli">{p}</span><sub>{q}</sub>' for q, p in t.paulis)
+
+
+def _sum(terms) -> tuple[str, str]:
+    """(sign, math) of a sum of Pauli products with their numbers: a number all of them share
+    stands once, in front; a number 1 is not written."""
+    def num(c: float) -> str:
+        return "" if abs(abs(c) - 1) < 1e-12 else show(abs(c)) + "&#8239;"
+    first = terms[0].coef
+    if all(abs(x.coef - first) < 1e-12 for x in terms):
+        body = " + ".join(_product(x) for x in terms)
+        n = num(first)
+        return ("&minus;" if first < 0 else "+"), (f"{n}({body})" if n and len(terms) > 1 else n + body)
+    out = num(first) + _product(terms[0])
+    for x in terms[1:]:
+        out += (" &minus; " if x.coef < 0 else " + ") + num(x.coef) + _product(x)
+    return ("&minus;" if first < 0 else "+"), out
+
+
+def _performed(st: Stack) -> dict[int, list[int]]:
+    """{line of a logical rotation: the Hamiltonian terms it performs}, as `logical.verify` found
+    them: a rotation only, not the Cliffords and shifts around it."""
+    if st.lq is None or st.qec is None:
+        return {}
+    ins = st.qec.instructions()
+    out: dict[int, list[int]] = {}
+    for i in st.lq.body:
+        if ins.get(i.name, {}).get("kind") == "star" and i.line in st.report.links:
+            out[i.line] = list(st.report.links[i.line])
+    return out
+
+
+def concrete(st: Stack) -> dict | None:
+    """The Hamiltonian written out on its lattice: every Pauli product with its number.  A row
+    is one layer of the product formula (products on disjoint spins with one Pauli pattern); `lq`
+    is the line of the logical rotation that performs the row, where the circuit has one."""
+    h = st.ham
+    if h is None or not h.terms:
+        return None
+    performed = _performed(st)
+    rows = []
+    for L in h.layers():
+        terms = [h.terms[k] for k in L.terms]
+        sign, math = _sum(terms)
+        line = next((ln for ln, ts in sorted(performed.items()) if set(ts) & set(L.terms)), None)
+        rows.append({"sign": sign, "math": math, "terms": len(terms), "letters": L.letters, "group": L.group + 1,
+                     "line": terms[0].line, **({"lq": line} if line else {})})
+    return {"spins": h.n, "terms": len(h.terms), "rows": rows,
+            **({"offset": show(h.offset)} if abs(h.offset) > 1e-12 else {})}
+
+
+def _blocks_text(instances, declared: dict) -> str:
+    """Block instances as a circuit writes them, an array's run folded: A[0], A[1], A[2] -> A[0..2]."""
+    out = []
+    for name, n in declared.items():
+        if n is None:
+            if name in instances:
+                out.append(name)
+            continue
+        got = sorted(k for k in range(n) if f"{name}[{k}]" in instances)
+        a = 0
+        while a < len(got):
+            b = a
+            while b + 1 < len(got) and got[b + 1] == got[b] + 1:
+                b += 1
+            out.append(f"{name}[{got[a]}]" if a == b else f"{name}[{got[a]}..{got[b]}]")
+            a = b + 1
+    return ", ".join(out)
+
+
+#: how many products of a block the diagram writes out; the row of the written-out Hamiltonian
+#: that the block lights has all of them
+FLOW_TERMS = 6
+
+
+def flow(st: Stack, here=()) -> dict | None:
+    """The evolution circuit, block by block: what the logical circuit does, in order.
+
+    Read from the logical circuit alone, by the kind each instruction has in the protocol file:
+    a run of error-correction instructions is one block; the instructions between two such runs
+    are one block -- a rotation block when it holds a rotation (titled by the Hamiltonian terms
+    `logical.verify` found it performs), else a block of gates or of movement.  A `repeat` is a
+    frame around its blocks.  So the diagram follows the circuit, whatever scheme compiled it.
+
+    A block is {tag, title, lines, line, wires, steps} and for a rotation {math, more, angle, key};
+    `tag` is one of `TAGS`, `lines` the logical lines it stands for, `line` the one a click goes
+    to, `wires` the code blocks it acts on, `steps` its instructions in order as [tag, name].
+    A wire is a declared block; an array of blocks is one wire.  `key` are the lines of the
+    rotations themselves: what a block is linked by (the Cliffords and shifts around a rotation
+    are linked to every rotation they enclose, in this block or in a later one).
+    `here` are the logical lines the page's machine programme executes."""
+    lq, h = st.lq, st.ham
+    if lq is None or st.qec is None or not lq.body:
+        return None
+    ins = st.qec.instructions()
+    wires = list(lq.blocks)
+    wire_of = lambda inst: inst.split("[")[0]
+    performed = _performed(st)
+    here = set(here)
+    blocks: list[dict] = []
+    run: list = []
+
+    def text(i) -> str:
+        return i.name + (f"({', '.join(show(x) for x in i.numbers)})" if i.numbers else "") + " " + _blocks_text(set(i.blocks), lq.blocks)
+
+    def block(items: list, tag: str, title: str, **more) -> dict:
+        steps: list[list[str]] = []
+        for i in items:
+            step = [_KIND_TAG.get(ins.get(i.name, {}).get("kind"), ""), i.name]
+            if not steps or steps[-1] != step:
+                steps.append(step)
+        lines = sorted({i.line for i in items})
+        on = [w for w in wires if any(wire_of(b) == w for i in items for b in i.blocks)]
+        return {"tag": tag, "title": title, "lines": lines, "line": more.pop("line", lines[0]), "wires": on,
+                "steps": steps, **({"here": True} if here & set(lines) else {}), **more}
+
+    def close():
+        if not run:
+            return
+        rots = [i for i in run if ins.get(i.name, {}).get("kind") == "star"]
+        if rots:
+            idx: list[int] = []
+            for i in rots:
+                idx += [k for k in performed.get(i.line, []) if k not in idx]
+            terms = [h.terms[k] for k in idx] if h is not None else []
+            letters = list(dict.fromkeys(x.letters for x in terms))
+            more = {"line": rots[0].line, "key": sorted({i.line for i in rots}), "angle": ", ".join(dict.fromkeys(show(i.numbers[0]) for i in rots if i.numbers))}
+            if terms:
+                sign, math = _sum(terms[:FLOW_TERMS])
+                more.update(math=("&minus;" if sign != "+" else "") + math, more=max(0, len(terms) - FLOW_TERMS), terms=len(terms))
+            title = (" ".join(f'<span class="ly-t-pauli">{x}</span>' for x in letters) + " rotations") if letters else "rotations"
+            blocks.append(block(run, "rot", title, **more))
+        else:
+            kinds = {ins.get(i.name, {}).get("kind") for i in run}
+            tag = "move" if kinds == {"automorphism"} else "gate"
+            title = "; ".join(text(i) for i in run[:2]) + (" &hellip;" if len(run) > 2 else "")
+            blocks.append(block(run, tag, title))
+        run.clear()
+
+    ec: list = []
+
+    def close_ec():
+        if ec:
+            names = list(dict.fromkeys(i.name for i in ec))
+            on = _blocks_text({b for i in ec for b in i.blocks}, lq.blocks)
+            blocks.append(block(ec, "ec", f"{', '.join(names)} {on}"))
+            ec.clear()
+
+    for i in lq.body:
+        if ins.get(i.name, {}).get("kind") == "extraction":
+            close()
+            ec.append(i)
+        else:
+            close_ec()
+            run.append(i)
+    close()
+    close_ec()
+
+    nodes: list[dict] = []
+    if lq.spins is not None and lq.places:
+        name, copies, sites = lq.spins
+        lines = sorted({pl[4] for pl in lq.places})
+        nodes.append({"tag": "prep", "title": f"place {copies} &times; {sites} spins" if copies > 1 else f"place {sites} spins",
+                      "note": "each spin on a logical qubit of its own", "lines": lines, "line": lines[0], "wires": wires, "steps": []})
+    if lq.repeat:
+        note = ""
+        if h is not None and h.evolve:
+            note = f"one step: &delta;t = {show(h.evolve['dt'])}, to t = {show(h.evolve['t'])}"
+        nodes.append({"tag": "repeat", "count": lq.repeat, "line": lq.lines.get("repeat", blocks[0]["line"]),
+                      "note": note, "body": blocks})
+    else:
+        nodes += blocks
+    heads = [{"name": w, "label": w if lq.blocks[w] is None else f"{w}[0..{lq.blocks[w] - 1}]"} for w in wires]
+    return {"under": "ham", "wires": heads, "nodes": nodes, "blocks": len(blocks),
+            **({"order": h.evolve.get("order", 1)} if h is not None and h.evolve else {})}
+
+
 # --------------------------------------------------------------------------- what a page shows
 
 def payload(st: Stack, circuit: list[tuple[str, tuple[int, ...]]] | None = None, *, compiled: str = "syndrome",
@@ -598,10 +782,15 @@ def payload(st: Stack, circuit: list[tuple[str, tuple[int, ...]]] | None = None,
                        "notes": words, "checks": checks[key],
                        # the Hamiltonian is read as math; its text is what Edit shows
                        **({"math": [math_line(ln, words) for ln in text.split("\n")]} if key == "ham" else {})})
+        if key == "ham":
+            written = concrete(st)
+            if written:
+                layers[-1]["concrete"] = written
     links = {"lq:ham": {str(k): v for k, v in lq_ham.items()},
              "lq:qec": {str(k): v for k, v in lq_qec.items()}}
     # a protocol's lines, so a logical line can light its whole protocol
     spans = {p.name: [p.line, p.end] for p in st.qec.protocols.values()} if st.qec is not None else {}
-    return {"v": 1, "layers": layers, "links": links,
+    diagram = flow(st, here)
+    return {"v": 1, "layers": layers, "links": links, **({"flow": diagram} if diagram else {}),
             "protocols": spans, "op_qec": op_qec, "compiled": compiled, "here": here, "machine": machine,
             **({"note": note} if note else {})}
