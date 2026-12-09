@@ -127,9 +127,11 @@ def measure(work: Path, family: str) -> dict:
             "rules": len(judged.results), "rules_failed": failed, "table": TABLE}
 
 
-def render(work: Path, page: Path, *, title: str, entry_href: str, max_frames: int = 20000) -> dict:
+def render(work: Path, page: Path, *, title: str, entry_href: str, max_frames: int = 20000, stack=None) -> dict:
     """The point's Studio page: the programme on its machine against the circuit, with the family's
-    rules and the replayed time; `entry_href` is the co-design's own page, relative to `page`."""
+    rules and the replayed time; `entry_href` is the co-design's own page, relative to `page`.
+    `stack` is the co-design's program texts (`lang.stack.load`): the page then shows them as the
+    layers above the circuit, each circuit operation linked to the protocol line it comes from."""
     from qccd.viz.render import render_html
     _goal3()                     # puts Codesign/scripts on the path
     import bb_studio as B
@@ -148,10 +150,21 @@ def render(work: Path, page: Path, *, title: str, entry_href: str, max_frames: i
     numbers = {"compiled": "compiled as a Goal 3 point is, by the family's baseline router; the Lean step is "
                            "skipped, so R10 is not claimed here",
                "schedule": "the eight-layer syndrome extraction of Ismail et al. 2026 (App. B.2)"}
+    layers = None
+    if stack is not None:
+        from .lang import stack as lstack
+        ops = source["ops"]
+        layers = lstack.payload(
+            stack, [(o["name"], tuple(o["q"])) for o in ops], op_ids=[o["i"] for o in ops], compiled="syndrome",
+            machine=f"{res['family']} {res['point']}",
+            note=("The animation is one <b>syndrome</b> round of one code block, the instruction tagged "
+                  "<i>on the machine</i> in the logical circuit. Every other instruction is lowered to gates by "
+                  "its protocol and checked; its machine programme is not compiled yet."))
     render_html(B._publishable(arch), prog, report.result, model, page,
                 kicker="FAULT-TOLERANT HAMILTONIAN SIMULATION", headline=f"{title} on {res['point']}",
                 lede=lede, source=source, template_stems="*", max_frames=max_frames,
                 ruleset={"ruleset": rs.name, "title": rs.title, "results": judged.to_json()["rules"],
                          "note": "The machine's family is judged by its own rule set, as on Goal 3."},
-                notes=B.study_notes({"key": res["point"], "claim": claim}, [], numbers, entry_href))
+                notes=B.study_notes({"key": res["point"], "claim": claim}, [], numbers, entry_href),
+                layers=layers)
     return {"page": str(page), "bytes": page.stat().st_size, "instructions": len(prog), "rules_failed": failed}

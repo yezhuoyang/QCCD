@@ -1,0 +1,615 @@
+// THE LAYERS OF A CO-DESIGN: the Hamiltonian, the logical circuit and the QEC protocols, each
+// its whole program in a full-height column, beside the circuit and the machine programme.
+//
+// The data is `render_html(layers=...)`'s (qccd/hamsim/lang/stack.py `payload`): each layer's
+// lines already coloured word by word, a note for every word of its language, every check with
+// the line it is about, and the links between neighbouring layers --
+//
+//     Hamiltonian line <-> logical lines   the terms each rz performs (computed by the checker)
+//     logical line     <-> protocol        the instruction's name
+//     protocol line    <-> circuit op      the protocol's expansion against the compiled circuit
+//
+// A click on a line lights what it is linked to in every other layer; on a design page a
+// protocol line that the machine executes also takes the animation there, and the executing
+// instruction lights its chain upward.  `QCCDLayers.mount` is the widget; a site page that
+// shows a co-design's programs mounts it too, so the two never differ.
+(function () {
+  'use strict';
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+
+  // what every control of the widget does, declared where the control is made (the agent
+  // interface: a control without its sentence does not ship)
+  window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, {
+    'layers-view': {t: 'Layers view',
+                    d: 'Show every layer of the co-design side by side, a full-height column each: the Hamiltonian, ' +
+                       'the logical circuit, the QEC protocols, the gates and the hardware instructions.'},
+    'layers-col': {t: 'Show or hide a layer\'s column', d: 'Each layer stands in a column of its own; this button shows or hides one.'},
+    'layers-close': {t: 'Hide this column', d: 'Hides this layer\'s column; its button above the columns brings it back.'},
+    'layers-wrap': {t: 'Wrap long lines', d: 'Long lines wrap inside their column (on), or run on and scroll sideways (off).'},
+    'layers-line': {t: 'A line of one layer',
+                    d: 'Click to light what this line is linked to in every other layer: the Hamiltonian terms a rotation ' +
+                       'performs, the protocol an instruction is lowered by, the instructions that use a protocol. On a ' +
+                       'design page a protocol line the machine executes also takes the animation to it. Click again to clear.'},
+    'layers-checks': {t: 'The checks of this layer', d: 'Open or close the list of this layer\'s checks: what was checked, how, and on which line.'},
+    'layers-check': {t: 'One check', d: 'Click to go to the line this check is about.'},
+    'layers-edge': {t: 'Boundary between two columns',
+                    d: 'Drag sideways: the column on the left and the one on the right share their room differently. ' +
+                       'A double click shares it evenly.'},
+    'layers-edit': {t: 'Edit the texts',
+                    d: 'Turn the Hamiltonian, the logical circuit and the QEC protocols into text boxes. Check runs every check ' +
+                       'again on what you wrote, here in the page; Done goes back to the checked view.'},
+    'layers-text': {t: 'A layer\'s text', d: 'The program of this layer, to edit. Ctrl+Enter checks all three texts.'},
+    'layers-run': {t: 'Check', d: 'Check the three texts as they stand: every layer\'s own checks and the ones between layers. A failed check names its line.'},
+    'layers-lower': {t: 'Compile',
+                     d: 'Write the logical circuit again from the Hamiltonian, for the same code blocks and spin placement, then check it. ' +
+                        'A layer the code cannot perform is refused at its Hamiltonian line, with the reason.'},
+    'layers-reset': {t: 'Reset', d: 'Put back the three texts as published.'},
+    'layers-width': {t: 'The columns\' width', d: 'Drag sideways to make every column wider or narrower, in proportion; a double click puts them back.'},
+  });
+
+  let TIP = null;
+  function mount(root, S, opts) {
+    opts = opts || {};
+    // mounted again (an edited text was checked): the last mount's listeners go
+    if (root._lyStop) root._lyStop.abort();
+    const STOP = new AbortController();
+    root._lyStop = STOP;
+    const LIVE = {signal: STOP.signal};
+    const prefix = opts.store || 'qccd.layers.';
+    const store = {
+      get(k) { try { return localStorage.getItem(prefix + k); } catch (e) { return null; } },
+      set(k, v) { try { localStorage.setItem(prefix + k, v); } catch (e) { /* no store */ } },
+    };
+    const LAY = S.layers.map((l) => l.id);
+    const BY = {};
+    for (const l of S.layers) BY[l.id] = l;
+    const extra = opts.extra || [];
+    const COLS = LAY.concat(extra.map((x) => x.id));
+    const TITLE = (k) => (BY[k] ? BY[k].title : extra.find((x) => x.id === k).title);
+    const dflt = (opts.cols || COLS).join(',');
+    const chosen = new Set((store.get('cols') || dflt).split(',').filter((k) => COLS.includes(k)));
+    if (!chosen.size) for (const k of dflt.split(',')) chosen.add(k);
+
+    // ---- the links: tables 'a:b' of {line of a: [lines of b]} between two layers, read as a
+    // graph.  A selection lights what it comes from (walking up the layers only) and what it
+    // becomes (walking down only) -- never up and then down, which would light its siblings.
+    const ORDER = {};
+    LAY.forEach((k, i) => { ORDER[k] = i; });
+    const EDGE = {};
+    const edge = (a, la, b, lb) => { (EDGE[a + ':' + la] = EDGE[a + ':' + la] || []).push([b, lb]); };
+    for (const key in S.links) {
+      const ab = key.split(':');
+      if (ORDER[ab[0]] === undefined || ORDER[ab[1]] === undefined) continue;
+      for (const l in S.links[key]) for (const m of S.links[key][l]) { edge(ab[0], +l, ab[1], m); edge(ab[1], m, ab[0], +l); }
+    }
+    function protoAt(line) {
+      for (const name in S.protocols) { const sp = S.protocols[name]; if (line >= sp[0] && line <= sp[1]) return sp; }
+      return null;
+    }
+    // what a line is linked to: {<layer>: [lines], span: [[a, b], ...]} (span: whole protocols)
+    function linked(layer, line) {
+      const out = {span: []};
+      for (const k of LAY) out[k] = [];
+      const span = (l) => { const sp = protoAt(l); if (sp && out.span.indexOf(sp) < 0) out.span.push(sp); return sp; };
+      for (const dir of [-1, 1]) {
+        const todo = [[layer, line]], seen = {};
+        // a line inside a protocol stands for the protocol when asked what uses it
+        if (layer === 'qec') { const sp = span(line); if (sp && sp[0] !== line && dir < 0) todo.push(['qec', sp[0]]); }
+        while (todo.length) {
+          const at = todo.pop();
+          for (const to of EDGE[at[0] + ':' + at[1]] || []) {
+            if ((ORDER[to[0]] - ORDER[at[0]]) * dir <= 0 || seen[to[0] + ':' + to[1]]) continue;
+            seen[to[0] + ':' + to[1]] = 1;
+            out[to[0]].push(to[1]);
+            todo.push(to);
+            if (to[0] === 'qec') { const sp = span(to[1]); if (sp && sp[0] !== to[1] && dir < 0) todo.push(['qec', sp[0]]); }
+          }
+        }
+      }
+      return out;
+    }
+    const hasLink = (layer, line) => {
+      const x = linked(layer, line);
+      return x.span.length > 0 || LAY.some((k) => x[k].length > 0);
+    };
+
+    // ---- the page
+    const HINT = opts.hint || 'layers';
+    let cols = '';
+    for (const k of LAY) {
+      const L = BY[k], bad = L.checks.filter((c) => !c.ok).length;
+      cols += '<section class="ly-col" data-layer="' + k + '"><header><h4>' + esc(L.title) + '</h4><span class="ly-file">' +
+              esc(L.file) + '</span><button class="ly-chk' + (bad ? ' bad' : '') + '" data-hint="' + HINT + '-checks" title="the checks of this layer">' +
+              (bad ? bad + ' of ' + L.checks.length + ' fail' : L.checks.length + ' checks ✓') + '</button>' +
+              '<button class="ly-x" data-hint="' + HINT + '-close" title="hide this column">×</button></header>' +
+              '<div class="ly-checks" hidden></div><div class="ly-lines" data-layer="' + k + '"></div></section>';
+    }
+    const here = new Set(S.here || []);
+    // ---- editing (a page that can check a text again: opts.edit = {layers, run(request, say)})
+    const ED = opts.edit || null;
+    const ST = opts.state || (opts.state = {});
+    const textOf = (k) => BY[k].lines.map((sp) => sp.map((x) => x[1]).join('')).join('\n');
+    const EDITS = ED ? ED.layers.filter((k) => BY[k]) : [];
+    if (ED) {
+      ST.texts = ST.texts || {};
+      for (const k of EDITS) if (ST.texts[k] === undefined) ST.texts[k] = textOf(k);
+      if (!ST.first) ST.first = {S, texts: Object.assign({}, ST.texts)};
+    }
+    const editing = !!(ED && ST.editing);
+    const tools = !ED ? '' :
+      '<span class="ly-status' + (ST.bad ? ' bad' : '') + '" role="status">' + esc(ST.msg || '') + '</span>' +
+      (editing ? '<button class="ly-run" data-hint="' + HINT + '-run" title="check the three texts as they stand (Ctrl+Enter)">Check</button>' +
+                 '<button class="ly-lower" data-hint="' + HINT + '-lower" title="write the logical circuit again from the Hamiltonian, for the same blocks and spin placement, then check">Compile</button>' +
+                 '<button class="ly-reset" data-hint="' + HINT + '-reset" title="back to the texts as published">Reset</button>' : '') +
+      '<button class="ly-edit' + (editing ? ' on' : '') + '" data-hint="' + HINT + '-edit" aria-pressed="' + editing + '" title="edit the texts and check them again, here in the page">' +
+      (editing ? 'Done' : 'Edit') + '</button>';
+    root.classList.add('ly');
+    root.classList.toggle('ly-editing', editing);
+    root.innerHTML =
+      '<div class="ly-bar">' +
+      COLS.map((k, i) => (i ? '<span class="ly-to">→</span>' : '') + '<button data-col="' + k + '" data-hint="' + HINT + '-col" title="show or hide the ' +
+                         esc(TITLE(k)) + ' column">' + esc(TITLE(k)) + '</button>').join('') +
+      '<span class="ly-grow"></span>' + tools + '<button class="ly-wrap" data-hint="' + HINT + '-wrap" title="wrap long lines inside their column">Wrap</button></div>' +
+      (S.note ? '<p class="ly-note">' + S.note + '</p>' : '') +
+      '<div class="ly-cols">' + cols + '</div>';
+    const colsBox = root.querySelector('.ly-cols');
+    const ROWS = {};
+    for (const k of LAY) {
+      const L = BY[k];
+      const byLine = {};
+      for (const c of L.checks) (byLine[c.line] = byLine[c.line] || []).push(c);
+      const parts = [];
+      L.lines.forEach((spans, i) => {
+        const ln = i + 1, cs = byLine[ln] || [], bad = cs.some((c) => !c.ok);
+        let tx = '';
+        for (const sp of spans) {
+          const w = sp[1].trim();
+          const note = sp[0] && L.notes[w] ? ' data-w="' + esc(w) + '"' : '';
+          tx += sp[0] ? '<span class="ly-t-' + sp[0] + '"' + note + '>' + esc(sp[1]) + '</span>' : esc(sp[1]);
+        }
+        const mark = cs.length ? '<span class="ly-mk" title="' + esc(cs.map((c) => (c.ok ? '✓ ' : '✗ ') + c.claim + (c.how ? ' — ' + c.how : '')).join('\n')) +
+                                 '">' + (bad ? '✗' : '✓') + '</span>' : '<span class="ly-mk"></span>';
+        parts.push('<div class="ly-ln' + (bad ? ' ly-bad' : '') + (hasLink(k, ln) ? '' : ' ly-plain') + (k === 'lq' && here.has(ln) ? ' ly-here' : '') +
+                   '" data-layer="' + k + '" data-line="' + ln + '" data-hint="' + HINT + '-line"><span class="ly-no">' + ln + '</span>' + mark +
+                   '<span class="ly-tx">' + (tx || ' ') + (k === 'lq' && here.has(ln) && S.machine ? '<span class="ly-tag" title="the machine programme of this page executes this instruction: ' +
+                   esc(S.machine) + '">on the machine</span>' : '') + '</span></div>');
+      });
+      const box = root.querySelector('.ly-lines[data-layer="' + k + '"]');
+      box.innerHTML = parts.join('');
+      ROWS[k] = {};
+      for (const r of box.querySelectorAll('.ly-ln')) ROWS[k][r.getAttribute('data-line')] = r;
+      const list = root.querySelector('.ly-col[data-layer="' + k + '"] .ly-checks');
+      list.innerHTML = L.checks.map((c, i) => '<div class="ly-check" data-layer="' + k + '" data-line="' + c.line + '" data-hint="' + HINT + '-check">' +
+        '<span class="' + (c.ok ? 'ok' : 'no') + '">' + (c.ok ? '✓' : '✗') + '</span><span>' + esc(c.claim) +
+        (c.how ? '<small>' + esc(c.how) + (c.line ? ' · line ' + c.line : '') + '</small>' : '') + '</span></div>').join('');
+      if (L.checks.some((c) => !c.ok)) list.hidden = false;
+    }
+    const AREA = {};
+    function gutter(k) {
+      const ta = AREA[k], g = ta.previousSibling, n = ta.value.split('\n').length;
+      const bad = {};
+      if (!ST.dirty) for (const c of BY[k].checks) if (!c.ok && c.line) bad[c.line] = 1;
+      let h = '';
+      for (let i = 1; i <= n; i++) h += '<div' + (bad[i] ? ' class="bad"' : '') + '>' + i + '</div>';
+      g.innerHTML = h;
+      g.scrollTop = ta.scrollTop;
+    }
+    if (editing) {
+      for (const k of EDITS) {
+        const box = root.querySelector('.ly-lines[data-layer="' + k + '"]');
+        const ed = document.createElement('div');
+        ed.className = 'ly-ed';
+        ed.innerHTML = '<div class="ly-gut"></div><textarea class="ly-text" data-layer="' + k + '" data-hint="' + HINT +
+                       '-text" spellcheck="false" wrap="off" aria-label="' + esc(BY[k].title) + '"></textarea>';
+        box.hidden = true;
+        box.after(ed);
+        const ta = AREA[k] = ed.lastChild;
+        ta.value = ST.texts[k];
+        gutter(k);
+        const at = (ST.scroll || {})[k];
+        if (at) { ta.scrollTop = at; ed.firstChild.scrollTop = at; }
+        ta.addEventListener('scroll', () => { ed.firstChild.scrollTop = ta.scrollTop; }, LIVE);
+        ta.addEventListener('input', () => {
+          ST.texts[k] = ta.value;
+          if (!ST.dirty) { ST.dirty = true; status('edited: Check to see what holds'); for (const x of EDITS) gutter(x); } else gutter(k);
+        }, LIVE);
+        ta.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); run(false); }
+          if (ev.key === 'Tab' && !ev.shiftKey && !ev.ctrlKey && !ev.altKey) {      // a tab is four spaces, not a way out
+            ev.preventDefault();
+            const a = ta.selectionStart;
+            ta.setRangeText('    ', a, ta.selectionEnd, 'end');
+            ta.dispatchEvent(new Event('input'));
+          }
+        }, LIVE);
+      }
+    }
+    function status(text, bad) {
+      ST.msg = text; ST.bad = !!bad;
+      const el = root.querySelector('.ly-status');
+      if (el) { el.textContent = text; el.className = 'ly-status' + (bad ? ' bad' : ''); }
+    }
+    function again(S2) {            // draw the page again from a payload, as it stands
+      ST.scroll = {};
+      for (const k in AREA) ST.scroll[k] = AREA[k].scrollTop;
+      return mount(root, S2, opts);
+    }
+    let busy = false;
+    async function run(lower) {
+      if (!ED || busy) return null;
+      busy = true;
+      for (const b of root.querySelectorAll('.ly-run,.ly-lower,.ly-reset,.ly-edit')) b.disabled = true;
+      status('checking…');
+      try {
+        const S2 = await ED.run({texts: Object.assign({}, ST.texts), lower: !!lower}, (text) => status(text));
+        if (S2.texts) for (const k of EDITS) if (typeof S2.texts[k] === 'string') ST.texts[k] = S2.texts[k];
+        const fails = [];
+        let all = 0;
+        for (const L of S2.layers) for (const c of L.checks) { all++; if (!c.ok) fails.push(L.title + (c.line ? ' line ' + c.line : '')); }
+        ST.dirty = false;
+        ST.msg = fails.length ? fails.length + ' of ' + all + ' checks fail: ' + fails.slice(0, 3).join(', ') + (fails.length > 3 ? ', …' : '')
+                              : 'all ' + all + ' checks pass' + (S2.counts && S2.counts.cx ? ' · ' + S2.counts.cx.toLocaleString('en-US') + ' physical CNOTs a step' : '');
+        ST.bad = fails.length > 0;
+        ST.S = S2;
+        return again(S2);
+      } catch (e) {
+        busy = false;
+        for (const b of root.querySelectorAll('.ly-run,.ly-lower,.ly-reset,.ly-edit')) b.disabled = false;
+        status(String((e && e.message) || e), true);
+        return null;
+      }
+    }
+    function setEditing(on) {
+      if (!ED) return null;
+      on = on === undefined ? !ST.editing : !!on;
+      if (!on && ST.dirty) { ST.editing = false; return run(false); }       // leaving: what is shown is what was checked
+      ST.editing = on;
+      return again(S);
+    }
+    function reset() {
+      if (!ED) return null;
+      ST.texts = Object.assign({}, ST.first.texts);
+      ST.dirty = false; ST.msg = 'the texts as published'; ST.bad = false; ST.S = null;
+      return again(ST.first.S);
+    }
+    function toLine(k, line) {       // in a text box: select the line a check is about
+      const ta = AREA[k];
+      if (!ta) return false;
+      const ls = ta.value.split('\n');
+      let a = 0;
+      for (let i = 0; i < line - 1 && i < ls.length; i++) a += ls[i].length + 1;
+      ta.focus();
+      ta.setSelectionRange(a, a + (ls[line - 1] || '').length);
+      const lh = parseFloat(getComputedStyle(ta).lineHeight) || 18;
+      ta.scrollTop = Math.max(0, (line - 1) * lh - ta.clientHeight / 3);
+      return true;
+    }
+    const colEl = (k) => (BY[k] ? root.querySelector('.ly-col[data-layer="' + k + '"]') : extra.find((x) => x.id === k).el);
+    const linesOf = (k) => root.querySelector('.ly-lines[data-layer="' + k + '"]');
+    function inView(k, line) {
+      const box = linesOf(k), el = ROWS[k][line];
+      if (!box || !el || !box.clientHeight) return;
+      const top = el.offsetTop, h = box.clientHeight;
+      if (top < box.scrollTop + 4 || top + el.offsetHeight > box.scrollTop + h - 20) box.scrollTop = Math.max(0, top - h / 3);
+    }
+
+    // ---- selection (a click) and cursor (the executing instruction)
+    let SEL = null;
+    function clear(cls) { for (const el of root.querySelectorAll('.' + cls)) el.classList.remove(cls); }
+    function mark(k, line, cls) { const el = ROWS[k] && ROWS[k][line]; if (el) el.classList.add(cls); return el; }
+    function select(layer, line, quiet) {
+      clear('ly-sel'); clear('ly-link'); clear('ly-span');
+      SEL = layer ? {layer, line} : null;
+      if (!layer) return null;
+      mark(layer, line, 'ly-sel');
+      const x = linked(layer, line);
+      for (const sp of x.span) for (let l = sp[0]; l <= sp[1]; l++) if (!(layer === 'qec' && l === line)) mark('qec', l, 'ly-span');
+      for (const k of LAY) {
+        const ls = x[k].slice().sort((a, b) => a - b);
+        for (const l of ls) if (!(k === layer && l === line)) mark(k, l, 'ly-link');
+        if (ls.length && k !== layer && chosen.has(k)) inView(k, ls[0]);
+      }
+      if (!quiet && opts.onSelect) opts.onSelect(layer, line, x);
+      return x;
+    }
+    let CUR = {};
+    function setCursor(cur, follow) {
+      clear('ly-cur');
+      CUR = cur || {};
+      for (const k of LAY) {
+        const ls = [].concat(CUR[k] || []);
+        for (const l of ls) mark(k, l, 'ly-cur');
+        if (follow && ls.length && chosen.has(k) && !SEL) inView(k, ls[0]);
+      }
+    }
+
+    // ---- which columns stand, and how wide; every boundary drags
+    const WID = (() => { try { return JSON.parse(store.get('colws') || '{}') || {}; } catch (e) { return {}; } })();
+    // a column the page owns (its circuit, its hardware listing) stands in the row while the
+    // view shows, and goes back to the place a marker keeps for it
+    const homes = extra.map((x) => ({x, mark: document.createComment('')}));
+    const shown = () => COLS.filter((k) => chosen.has(k) && colEl(k) && colEl(k).parentNode === colsBox && !colEl(k).hidden);
+    const BASE = opts.width || 250;
+    let standing = opts.standing === undefined ? true : !!opts.standing;      // extra columns stand only while the view shows
+    function applyCols() {
+      for (const k of LAY) colEl(k).hidden = !chosen.has(k);
+      for (const b of root.querySelectorAll('.ly-bar button[data-col]')) b.className = chosen.has(b.getAttribute('data-col')) ? 'on' : '';
+      for (const h of homes) {
+        const el = h.x.el, want = standing && chosen.has(h.x.id);
+        if (want && el.parentNode !== colsBox) {
+          el.before(h.mark);
+          const after = COLS.slice(COLS.indexOf(h.x.id) + 1).map(colEl).find((c) => c && c.parentNode === colsBox);
+          colsBox.insertBefore(el, after || null);
+          el.classList.add('ly-col'); el.setAttribute('data-layer', h.x.id); el.prepend(h.edge);
+        }
+        if (!want && el.parentNode === colsBox) {
+          h.mark.replaceWith(el);
+          el.classList.remove('ly-col'); el.removeAttribute('data-layer'); el.style.flex = ''; h.edge.remove();
+        }
+      }
+      const sh = shown();
+      sh.forEach((k, i) => {
+        colEl(k).style.flex = (WID[k] || BASE) + ' 1 0px';
+        const e = colEl(k).querySelector(':scope > .ly-edge'); if (e) e.hidden = i === 0;
+      });
+      if (opts.onCols) opts.onCols(sh.reduce((a, k) => a + (WID[k] || BASE), 0) || BASE, sh);
+    }
+    function dragX(el, start, move, end) {
+      el.addEventListener('pointerdown', (ev) => {
+        if (ev.button !== 0) return;
+        ev.preventDefault();
+        el.setPointerCapture(ev.pointerId);
+        el.classList.add('on');
+        document.body.classList.add('ly-dragx');
+        const x0 = ev.clientX, ctx = start();
+        const mv = (e) => move(e.clientX - x0, ctx);
+        const up = () => { el.removeEventListener('pointermove', mv); el.classList.remove('on'); document.body.classList.remove('ly-dragx'); end(ctx); };
+        el.addEventListener('pointermove', mv);
+        el.addEventListener('pointerup', up, {once: true});
+        el.addEventListener('pointercancel', up, {once: true});
+      });
+    }
+    const keepWidths = () => store.set('colws', JSON.stringify(WID));
+    function edgeFor(k) {
+      const e = document.createElement('div');
+      e.className = 'ly-edge';
+      e.setAttribute('data-hint', HINT + '-edge');
+      e.title = 'drag to share the room between these two columns differently (double-click: evenly)';
+      const before = () => { const sh = shown(), i = sh.indexOf(k); return i > 0 ? sh[i - 1] : null; };
+      dragX(e, () => {
+        const a = before();
+        if (!a) return null;
+        for (const x of shown()) { WID[x] = colEl(x).getBoundingClientRect().width; colEl(x).style.flex = WID[x] + ' 1 0px'; }
+        return {a, pa: WID[a], pb: WID[k]};
+      }, (d, c) => {
+        if (!c) return;
+        const na = Math.max(120, Math.min(c.pa + c.pb - 120, c.pa + d));
+        WID[c.a] = na; WID[k] = c.pa + c.pb - na;
+        colEl(c.a).style.flex = WID[c.a] + ' 1 0px';
+        colEl(k).style.flex = WID[k] + ' 1 0px';
+      }, (c) => { if (c) keepWidths(); });
+      e.addEventListener('dblclick', () => {
+        const a = before();
+        if (!a) return;
+        for (const x of shown()) WID[x] = Math.round(colEl(x).getBoundingClientRect().width);
+        const both = WID[a] + WID[k];
+        WID[a] = Math.floor(both / 2); WID[k] = both - WID[a];
+        keepWidths(); applyCols();
+      });
+      return e;
+    }
+    for (const k of LAY) colEl(k).prepend(edgeFor(k));
+    for (const h of homes) h.edge = edgeFor(h.x.id);
+    function setCol(k, on) {
+      if (on === undefined) on = !chosen.has(k);
+      if (on) chosen.add(k); else chosen.delete(k);
+      store.set('cols', COLS.filter((x) => chosen.has(x)).join(','));
+      applyCols();
+      if (SEL) select(SEL.layer, SEL.line, true);
+      setCursor(CUR, true);
+    }
+    const wrapBtn = root.querySelector('.ly-wrap');
+    function setWrap(on) {
+      root.classList.toggle('ly-nowrap', !on);
+      wrapBtn.className = 'ly-wrap' + (on ? ' on' : '');
+      wrapBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    setWrap(store.get('wrap') !== '0');
+    wrapBtn.addEventListener('click', () => { const on = root.classList.contains('ly-nowrap'); setWrap(on); store.set('wrap', on ? '1' : '0'); }, LIVE);
+
+    root.addEventListener('click', (ev) => {
+      const t = ev.target;
+      if (t.closest('.ly-edit')) { setEditing(); return; }
+      if (t.closest('.ly-run')) { run(false); return; }
+      if (t.closest('.ly-lower')) { run(true); return; }
+      if (t.closest('.ly-reset')) { reset(); return; }
+      const x = t.closest('.ly-x');
+      if (x) { setCol(x.closest('.ly-col').getAttribute('data-layer'), false); return; }
+      const b = t.closest('.ly-bar button[data-col]');
+      if (b) { setCol(b.getAttribute('data-col')); return; }
+      const chk = t.closest('.ly-chk');
+      if (chk) { const list = chk.closest('.ly-col').querySelector('.ly-checks'); list.hidden = !list.hidden; return; }
+      const c = t.closest('.ly-check');
+      if (c) { const k = c.getAttribute('data-layer'), ln = +c.getAttribute('data-line'); if (ln && !toLine(k, ln)) { select(k, ln); inView(k, ln); } return; }
+      const r = t.closest('.ly-ln');
+      if (!r) return;
+      const k = r.getAttribute('data-layer'), ln = +r.getAttribute('data-line');
+      if (SEL && SEL.layer === k && SEL.line === ln) select(null); else select(k, ln);
+    }, LIVE);
+
+    // a word's note, under it
+    if (!TIP) { TIP = document.createElement('div'); TIP.className = 'ly-tip'; document.body.appendChild(TIP); }
+    const tip = TIP;
+    root.addEventListener('mouseover', (ev) => {
+      const w = ev.target.closest && ev.target.closest('[data-w]');
+      const ln = w && w.closest('.ly-ln');
+      const n = ln ? BY[ln.getAttribute('data-layer')].notes[w.getAttribute('data-w')] : null;
+      if (!n) { tip.style.display = 'none'; return; }
+      tip.innerHTML = '<b>' + esc(w.getAttribute('data-w')) + '</b>' + esc(n);
+      tip.style.display = 'block';
+      const r = w.getBoundingClientRect();
+      tip.style.left = Math.max(4, Math.min(window.innerWidth - 370, r.left)) + 'px';
+      tip.style.top = (r.bottom + 6 + 120 > window.innerHeight ? r.top - 8 - tip.offsetHeight : r.bottom + 6) + 'px';
+    }, LIVE);
+    root.addEventListener('mouseleave', () => { tip.style.display = 'none'; }, LIVE);
+
+    applyCols();
+    // the page's handle on the widget, whichever mount is the live one
+    return root.QCCD_LAYERS = {
+      data: S, edit: ED ? {state: ST, run, reset, setEditing, areas: AREA} : null,
+      root, colsBox, select, setCursor, setCol, applyCols, linked, shown,
+      cols: () => COLS.filter((k) => chosen.has(k)),
+      sel: () => SEL, cur: () => CUR, rows: ROWS, widths: WID,
+      stand(on) { standing = !!on; applyCols(); },
+      resetWidths() { for (const k of COLS) delete WID[k]; store.set('colws', ''); applyCols(); },
+      store,
+    };
+  }
+
+  // ---- on a design page: the Layers view of the Program pane -----------------------------
+  function studio(S) {
+    const seg = document.getElementById('pView');
+    const pane = document.getElementById('paneP');
+    const pHw = document.getElementById('pHw'), pQ = document.getElementById('paneQ');
+    if (!seg || !pane || !SRC) return;
+    const btn = document.createElement('button');
+    btn.id = 'pvlayers';
+    btn.setAttribute('data-view', 'layers');
+    btn.setAttribute('data-hint', 'layers-view');
+    btn.title = 'every layer of the co-design, a column each: Hamiltonian, logical circuit, QEC protocols, gates, hardware';
+    btn.textContent = 'Layers';
+    seg.appendChild(btn);
+    const block = document.createElement('div');
+    block.className = 'pblock';
+    block.id = 'pLayers';
+    pane.appendChild(block);
+
+    // the circuit operations each protocol line is for, and the first frame that executes it
+    const opLine = S.op_qec || {};
+    const lineOfOps = (ops) => { for (const o of ops) if (opLine[o]) return opLine[o]; return 0; };
+    function opsOf(f) {
+      if (!f || f.id === undefined) return [];
+      return SRC.realises[f.id] || (SRC.toward || {})[f.id] || (SRC.after || {})[f.id] || [];
+    }
+    const FIRST = {};
+    for (let i = 0; i < P.frames.length; i++) {
+      for (const o of SRC.realises[P.frames[i].id] || []) {
+        const ln = opLine[o];
+        if (ln && FIRST[ln] === undefined) FIRST[ln] = i;
+      }
+    }
+    function seek(i) { stop(); frame = i; phase = 1; slider.value = String(frame); draw(); }
+
+    const wide = window.innerWidth >= 1700;
+    const KEEP = 'qccd.studio.ly.';
+    const kept = (k) => { try { return localStorage.getItem(KEEP + k); } catch (e) { return null; } };
+    const keep = (k, v) => { try { localStorage.setItem(KEEP + k, v); } catch (e) { /* no store */ } };
+    const W = mount(block, S, {
+      store: KEEP,
+      extra: [{id: 'gates', title: 'Gates', el: pQ}, {id: 'hw', title: 'Hardware', el: pHw}],
+      // as many columns as leave the machine room to be watched; the bar above shows the rest
+      cols: wide ? ['ham', 'lq', 'qec', 'hw'] : window.innerWidth >= 1400 ? ['lq', 'qec', 'hw'] : ['lq', 'qec'],
+      standing: false,
+      onSelect(layer, line) { if (layer === 'qec' && FIRST[line] !== undefined) seek(FIRST[line]); },
+      onCols(sum) {
+        // the pane is its columns and its own margins: what the last drag measured, else 40 px
+        const w = Math.min(sum + (+kept('lyx') || 40), Math.round(window.innerWidth * (kept('lyx') ? 0.8 : window.innerWidth < 1400 ? 0.5 : 0.66))) + 'px';
+        for (const id of ['progcol', 'dock']) { const el = document.getElementById(id); if (el) el.style.setProperty('--ly-w', w); }
+        if (PROG_VIEW === 'layers') { sizeStage(); }
+      },
+    });
+    // the pane's own left edge: every column grows or shrinks in proportion
+    const paneEdge = document.createElement('div');
+    paneEdge.className = 'ly-edge ly-pane-edge';
+    paneEdge.setAttribute('data-hint', 'layers-width');
+    paneEdge.title = 'drag to make the columns wider or narrower (double-click: as they were)';
+    W.colsBox.before(paneEdge);
+    paneEdge.addEventListener('pointerdown', (ev) => {
+      if (ev.button !== 0) return;
+      ev.preventDefault();
+      paneEdge.setPointerCapture(ev.pointerId);
+      document.body.classList.add('ly-dragx');
+      const sh = W.shown(), x0 = ev.clientX;
+      const els = sh.map((k) => W.colsBox.querySelector(':scope > [data-layer="' + k + '"]'));
+      const px = els.map((el) => el.getBoundingClientRect().width), total = W.colsBox.getBoundingClientRect().width;
+      const holder = ['progcol', 'dock'].map((id) => document.getElementById(id)).find((el) => el && el.getAttribute('data-view') === 'layers');
+      const fs0 = holder ? holder.getBoundingClientRect().width : total;
+      const mv = (e) => {
+        const T = Math.max(120 * sh.length, Math.min(window.innerWidth * 0.8 - (fs0 - total), total - (e.clientX - x0)));
+        sh.forEach((k, i) => { W.widths[k] = Math.round(px[i] * T / total); els[i].style.flex = W.widths[k] + ' 1 0px'; });
+        for (const id of ['progcol', 'dock']) { const el = document.getElementById(id); if (el) el.style.setProperty('--ly-w', Math.round(fs0 + T - total) + 'px'); }
+        sizeStage();
+      };
+      const up = () => {
+        paneEdge.removeEventListener('pointermove', mv); document.body.classList.remove('ly-dragx');
+        W.store.set('lyx', String(Math.round(fs0 - total))); W.store.set('colws', JSON.stringify(W.widths)); syncCursor(true);
+      };
+      paneEdge.addEventListener('pointermove', mv);
+      paneEdge.addEventListener('pointerup', up, {once: true});
+      paneEdge.addEventListener('pointercancel', up, {once: true});
+    });
+    paneEdge.addEventListener('dblclick', () => { W.store.set('lyx', ''); W.resetWidths(); sizeStage(); syncCursor(true); });
+
+    function refresh(follow) {
+      if (pane.getAttribute('data-view') !== 'layers') return;
+      const q = lineOfOps(opsOf(P.frames[frame]));
+      W.setCursor({qec: q ? [q] : [], lq: q ? (S.here || []) : []}, follow);
+    }
+    function markHolder(on) {
+      const pc = document.getElementById('progcol'), dk = document.getElementById('dock');
+      let changed = false;
+      const mk = (el, v) => { if (el && el.getAttribute('data-view') !== v) { el.setAttribute('data-view', v); changed = true; } };
+      if (on) { if (PROG_COL) mk(pc, 'layers'); else if (PANE === 'P') mk(dk, 'layers'); }
+      return changed;
+    }
+    const baseSyncWidth = syncProgWidth;
+    // eslint-disable-next-line no-global-assign
+    syncProgWidth = function () {
+      const changed = baseSyncWidth();
+      return markHolder(PROG_VIEW === 'layers') || changed;
+    };
+    const baseView = setProgView;
+    // eslint-disable-next-line no-global-assign
+    setProgView = function (v) {
+      if (v !== 'layers') {
+        btn.className = '';
+        W.stand(false);                 // the Studio's own listings go home
+        if (LIVE) keep('view', 'off');  // the reader left the layers: this page opens as they left it
+        return baseView(v);
+      }
+      // the view is this page's: what the reader chose for every other page stays theirs
+      let theirs = null;
+      try { theirs = localStorage.getItem('qccd.studio.progview'); } catch (e) { theirs = null; }
+      baseView('hw');
+      try { if (theirs === null) localStorage.removeItem('qccd.studio.progview'); else localStorage.setItem('qccd.studio.progview', theirs); } catch (e) { /* no store */ }
+      keep('view', 'on');
+      PROG_VIEW = 'layers';
+      pane.setAttribute('data-view', 'layers');
+      for (const k of ['hw', 'gates', 'both', 'noise']) { const b = document.getElementById('pv' + k); if (b) b.className = ''; }
+      btn.className = 'on';
+      W.stand(true);
+      syncProgWidth();
+      sizeStage();
+      refresh(true);
+      return 'layers';
+    };
+    btn.addEventListener('click', () => setProgView('layers'));
+    window.addEventListener('resize', () => { if (PROG_VIEW === 'layers') { W.applyCols(); sizeStage(); } });
+    const baseSync = syncCursor;
+    // eslint-disable-next-line no-global-assign
+    syncCursor = function (force) {
+      const before = lastCur;
+      baseSync(force);
+      if (force || frame !== before) refresh(!!force);
+    };
+    // a page that carries layers opens on them, unless the reader left them last time
+    let LIVE = false;
+    setTimeout(() => { if (kept('view') !== 'off') { setProgView('layers'); syncCursor(true); } LIVE = true; }, 0);
+    window.LAYERS = {widget: W, FIRST, seek, data: S, lineOfOps, opsOf};
+  }
+
+  window.QCCDLayers = {mount};
+  try {
+    if (typeof D !== 'undefined' && D && D.layers && document.getElementById('paneP')) studio(D.layers);
+  } catch (e) { if (window.console) console.error('layers', e); }
+})();

@@ -827,6 +827,38 @@ def link_stage3d(page: str, prefix: str) -> str:
     return page[:i] + block + page[i:]
 
 
+#: THE LAYERS OF A CO-DESIGN, inlined only into a page that was given some
+#: (`render_html(layers=...)`): the Layers view of the Program pane -- the Hamiltonian, the
+#: logical circuit and the QEC protocols, a column each beside the gates and the hardware
+#: programme.  Like the 3-D stage it has a stamp of its own, `layers_stamp()`: changing these
+#: two files rebuilds the pages that carry layers and no others.
+LAYERS_JS = ("js/layers.js",)
+LAYERS_CSS = "js/layers.css"
+
+
+def layers_stamp() -> str:
+    """`page_stamp`, for the Layers view's two files.  A page that carries layers writes it
+    into `<meta name="qccd-page-layers">`; a page that does not has no such tag."""
+    h = hashlib.sha256()
+    for name in (LAYERS_CSS,) + LAYERS_JS:
+        h.update((_JS_DIR / name).read_bytes().replace(b"\r\n", b"\n"))
+    return h.hexdigest()[:16]
+
+
+def layers_assets() -> dict[str, str]:
+    """The Layers widget for a page that is not a design page (a co-design's own page shows
+    the same columns): {"css", "js"}, the texts `render_html(layers=...)` inlines.  The page
+    mounts it with `QCCDLayers.mount(element, layers)`."""
+    return {"css": (_JS_DIR / LAYERS_CSS).read_text(encoding="utf-8"),
+            "js": "".join((_JS_DIR / name).read_text(encoding="utf-8") for name in LAYERS_JS)}
+
+
+def _layers_block() -> str:
+    css = (_JS_DIR / LAYERS_CSS).read_text(encoding="utf-8")
+    return (f'<meta name="qccd-page-layers" content="{layers_stamp()}">\n<style>\n{css}</style>\n'
+            + _js_block(LAYERS_JS))
+
+
 def _js_block(names) -> str:
     out = []
     for name in names:
@@ -6285,6 +6317,7 @@ def render_html(
     stage3d: "str | bool" = "auto",
     reproduce: dict | None = None,
     noise: str | None = None,
+    layers: dict | None = None,
 ) -> Path:
     """Write the self-contained page.  Returns the path written.
 
@@ -6306,7 +6339,15 @@ def render_html(
     `"auto"` gives it to a machine built in layers and to no other, `"always"` and
     `"never"` say so outright.  `noise` names the noise model the programme is judged by
     (`qccd/evalset/library/<noise>.eval`), which the evaluation and the Noise mode read; the
-    default is the one of the model's clock (`qccd.evalset.noise_for_clock`)."""
+    default is the one of the model's clock (`qccd.evalset.noise_for_clock`).  `layers` are
+    the layers ABOVE the circuit, for a programme that was lowered through them (a
+    Hamiltonian, its logical circuit, the QEC protocols: `qccd.hamsim.lang.stack.payload`):
+    {layers: [{id, title, file, lines, notes, checks}], links, protocols, op_qec, here}.  The
+    page then has a Layers view in the Program pane -- every layer a full-height column
+    beside the gates and the hardware programme, linked line to line -- and opens on it.  It
+    needs `source`: the circuit is the layer that joins them to the machine."""
+    if layers and not source:
+        raise ValueError("render_html(layers=...) needs source=: the circuit joins the layers to the machine")
     view = build_view_model(arch, prog, res, model, max_frames=max_frames,
                             kicker=kicker, headline=headline, lede=lede,
                             control=control, provenance=provenance,
@@ -6321,6 +6362,8 @@ def render_html(
         view["notes"] = notes
     if reproduce and reproduce.get("href"):
         view["reproduce"] = {"href": str(reproduce["href"]), "name": str(reproduce.get("name") or "")}
+    if layers:
+        view["layers"] = layers
     # names come from the device and programme files, which can be anyone's (a leaderboard entry)
     html = _TEMPLATE.replace("__TITLE__", _escape_text(f"{arch.name} - {prog.name}"))
     html = html.replace("__STAMP__", page_stamp())
@@ -6330,7 +6373,11 @@ def render_html(
     html = html.replace("__DATA__", _escape_blob(blob))
     html = html.replace("__ENGINE__", _js_block(ENGINE_JS))
     html = html.replace("__EDITOR__", _js_block(EDITOR_JS))
-    html = html.replace("__STAGE3D__", _stage3d_block() if wants_stage3d(arch, stage3d) else "")
+    # the two optional parts, after everything every page has: a page without them is
+    # byte-identical to before they existed
+    html = html.replace("__STAGE3D__", "\n".join(
+        part for part in (_stage3d_block() if wants_stage3d(arch, stage3d) else "",
+                          _layers_block() if layers else "") if part))
     for bad in FORBIDDEN:
         if bad in html:
             at = html.index(bad)

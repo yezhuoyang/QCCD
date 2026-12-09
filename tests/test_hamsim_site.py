@@ -36,7 +36,8 @@ def test_every_form_shown_has_a_checked_entry(public):
 
 def test_an_entry_that_fails_a_check_is_refused_and_its_board_hidden(monkeypatch):
     """Put both spins of every bond in one block: no layer is transversal any more."""
-    broken = dataclasses.replace(cg.ENTRIES[0], id="broken", instance="xxx-ring-6",
+    # (an entry without program texts is judged from its Python encoding, as before they existed)
+    broken = dataclasses.replace(cg.ENTRIES[0], id="broken", instance="xxx-ring-6", lq=None, qec=None,
                                  encoding=lambda c, s: (0, 3 * c + s // 2))
     lonely = cg.Instance("lonely", "heisenberg", "only a broken entry", lambda: cg.hm.heisenberg_ring(4))
     lonely_entry = dataclasses.replace(broken, id="broken-lonely", instance="lonely")

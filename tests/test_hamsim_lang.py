@@ -1,0 +1,335 @@
+"""The four layers of a Hamiltonian simulation as programs (qccd/hamsim/lang, docs/hamsim-languages.md).
+
+A Hamiltonian (.ham), a logical circuit (.lq) and a code's protocols (.qec) are texts; each is
+read, checked against the layer above, and lowered to the layer below.  These tests hold the
+published programs to every check, and hold the checks to refusing the wrong program AT ITS
+LINE: a checker that passes everything is the failure this file exists to catch.  Then the two
+places the layers are shown: `render_html(layers=...)` and the section's pages.  Seconds.
+"""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from qccd.hamsim import catalogue as cg, site, syndrome
+from qccd.hamsim.lang import compile as comp
+from qccd.hamsim.lang import ham, logical, qec, stack, web
+from qccd.hamsim.lang.lex import LangError
+
+ROOT = Path(__file__).resolve().parents[1]
+PUBLISHED = [("xxx-ring-6.ham", "ring6-bc42-star.lq", "bc42.qec"),
+             ("xxx-torus-6x6.ham", "torus6x6-bc42-star.lq", "bc42.qec")]
+
+
+@pytest.fixture(scope="module")
+def ring():
+    return stack.load(*PUBLISHED[0])
+
+
+def _fails(st):
+    P = stack.payload(st)
+    return [(L["id"], c["line"], c["how"]) for L in P["layers"] for c in L["checks"] if not c["ok"]]
+
+
+def _edited(ring, **texts):
+    return stack.load(*PUBLISHED[0], texts={**ring.texts, **texts})
+
+
+# --------------------------------------------------------------------------- the published programs
+
+@pytest.mark.parametrize("files", PUBLISHED)
+def test_the_published_programs_pass_every_check(files):
+    st = stack.load(*files)
+    assert st.ok and not st.errors
+    assert len(st.qec_findings) >= 20 and all(f.ok for f in st.qec_findings)
+    assert st.report.findings and all(f.ok for f in st.report.findings)
+
+
+@pytest.mark.parametrize("files", PUBLISHED)
+def test_the_logical_circuit_is_what_the_compiler_writes(files):
+    """The committed .lq is `lower`'s output for its own design: nobody edits it by hand."""
+    h, q = ham.parse(stack.read(files[0])), qec.parse(stack.read(files[2]))
+    text = stack.read(files[1])
+    assert comp.lower(h, q, comp.head_of(text)) == text
+
+
+def test_the_hamiltonian_is_read_as_written():
+    h = ham.parse(stack.read("xxx-ring-6.ham"))
+    assert h.n == 6 and len(h.terms) == 18 and h.steps == 100
+    assert sorted({t.letters for t in h.terms}) == ["XX", "YY", "ZZ"]
+    assert all(t.coef == 1 for t in h.terms)
+    # each summand is on its own line, so a term knows which line wrote it
+    assert {t.letters: t.line for t in h.terms} == {"XX": 5, "YY": 6, "ZZ": 7}
+    assert [(L.letters, len(L.terms)) for L in h.layers()] == [("XX", 3), ("YY", 3), ("ZZ", 3)] * 2
+
+
+def test_the_hamiltonian_language_reads_other_forms():
+    h = ham.parse("\\lattice{chain}{4}\nh = 0.5\nH = \\sum_{\\langle i,j \\rangle} Z_i Z_j + h \\sum_i X_i\n")
+    assert h.n == 4 and len(h.terms) == 3 + 4
+    assert sorted(t.coef for t in h.terms) == [0.5] * 4 + [1.0] * 3
+    with pytest.raises(LangError) as e:
+        ham.parse("\\lattice{ring}{6}\nH = \\sum_{\\langle i,j \\rangle} X_i X_k\n")
+    assert e.value.line == 2
+
+
+def test_the_syndrome_protocol_is_the_published_schedule(ring):
+    """The protocol's text, expanded, is the eight-layer schedule the catalogue compiles."""
+    exp = ring.qec.expand("syndrome", ["A"])
+    assert sum(o.kind == "cx" for o in exp) == 336
+    ops = stack.circuit_ops(syndrome.memory_experiment(cg.ENTRIES[0].code, rounds=1, basis="Z").qasm)
+    at, found = stack.align(ring.qec, ops)
+    assert all(f.ok for f in found), found[0].how
+    assert sum(1 for ln in at if ln) >= 336 + 84      # every cx, and every ancilla's reset and readout
+
+
+# --------------------------------------------------------------------------- the wrong program is refused, at its line
+
+def test_a_wrong_angle_is_refused_at_its_line(ring):
+    st = _edited(ring, lq=ring.texts["lq"].replace("rz(0.02) B;", "rz(0.03) B;", 1))
+    fails = _fails(st)
+    assert not st.ok and fails == [("lq", 15, fails[0][2])] and "0.03" in fails[0][2] and "0.02" in fails[0][2]
+
+
+def test_a_forgotten_cnot_is_refused(ring):
+    lines = ring.texts["lq"].split("\n")
+    assert lines[15].strip() == "cx A, B;"                  # line 16: the cx after the first rz
+    st = _edited(ring, lq="\n".join(lines[:15] + lines[16:]))
+    assert not st.ok and any(layer == "lq" for layer, _, _ in _fails(st))
+
+
+def test_only_the_codes_instructions_exist(ring):
+    """No Clifford+T here: an instruction is one the protocol file defines, on whole blocks."""
+    st = _edited(ring, lq=ring.texts["lq"].replace("cx A, B;", "t A;", 1))
+    (layer, line, how), = _fails(st)
+    assert (layer, line) == ("lq", 14) and "`t` is not an instruction of this code" in how and "rz" in how
+    st = _edited(ring, lq=ring.texts["lq"].replace("rz(0.02) B;", "rz(0.02) B[0];", 1))
+    (layer, line, how), = _fails(st)
+    assert (layer, line) == ("lq", 15) and "cannot be addressed" in how
+
+
+def test_a_layer_the_code_cannot_address_is_refused_at_the_hamiltonian(ring):
+    """A field on one spin would turn one logical qubit of a block: `rz` turns them all."""
+    h = ham.parse(ring.texts["ham"].replace("+ Y_i Y_j", "+ Y_i Y_j + 0.3 Z_0"))
+    with pytest.raises(comp.CompileError) as e:
+        comp.lower(h, ring.qec, comp.head_of(ring.texts["lq"]))
+    assert e.value.line == 6 and "not the same on every spin of block" in e.value.reason
+    # the same field on every spin is a layer the code can do
+    h = ham.parse(ring.texts["ham"].replace("\\bigr)", "\\bigr) + 0.3 \\sum_i Z_i"))
+    text = comp.lower(h, ring.qec, comp.head_of(ring.texts["lq"]))
+    assert "rz(0.006) A;" in text and stack.load(*PUBLISHED[0], texts={**ring.texts, "ham": h.text, "lq": text}).ok
+
+
+def test_a_changed_coupling_needs_the_circuit_compiled_again(ring):
+    half = ring.texts["ham"].replace("\\Delta = 1", "\\Delta = 0.5")
+    st = _edited(ring, ham=half)
+    assert [(layer, line) for layer, line, _ in _fails(st)] == [("lq", 30)]      # the first ZZ rotation
+    again = comp.lower(ham.parse(half), ring.qec, comp.head_of(ring.texts["lq"]))
+    assert "rz(0.01) B;" in again and _edited(ring, ham=half, lq=again).ok
+
+
+def test_a_protocol_that_does_not_do_what_it_says_is_refused(ring):
+    """`implements` is checked, not trusted."""
+    q = ring.texts["qec"]
+    for old, new, where in (
+            ("for q in data { cx A.q, B.q; }", "for q in data { cx B.q, A.q; }", "cx"),           # reversed CNOT
+            ("for q in data { sdg A.q; }", "for q in data { s A.q; }", "s"),                       # S for S-dagger
+            ("move A.(b, i, j) -> A.(b, i + dr, j + ds)", "move A.(b, i, j) -> A.(b, i + dr, j)", None)):
+        assert q.count(old) == 1, old
+        st = _edited(ring, qec=q.replace(old, new))
+        bad = [f for f in st.qec_findings if not f.ok]
+        if where is None:
+            continue                # shifting rows only is still an automorphism: it is the claim that is checked
+        assert bad and bad[0].protocol == where, (old, [f.claim for f in bad])
+        assert bad[0].line == st.qec.protocols[where].impl_line
+
+
+def test_a_compiled_circuit_that_is_not_the_protocol_is_refused(ring):
+    ops = stack.circuit_ops(syndrome.memory_experiment(cg.ENTRIES[0].code, rounds=1, basis="Z").qasm)
+    i = next(k for k, (name, _) in enumerate(ops) if name == "cx")
+    ops[i], ops[i + 1] = ops[i + 1], ops[i]
+    _, found = stack.align(ring.qec, ops)
+    assert not found[0].ok and "not the protocol's next" in found[0].how
+
+
+# --------------------------------------------------------------------------- what a page shows
+
+def test_the_payload_links_the_layers_line_to_line(ring):
+    qasm = syndrome.memory_experiment(cg.ENTRIES[0].code, rounds=1, basis="Z").qasm
+    P = stack.payload(ring, gates=qasm, machine="Cyclone x")
+    assert [L["id"] for L in P["layers"]] == ["ham", "lq", "qec", "gates"]
+    for L in P["layers"]:
+        text = stack.read({"ham": PUBLISHED[0][0], "lq": PUBLISHED[0][1], "qec": PUBLISHED[0][2]}[L["id"]]) if L["id"] != "gates" else qasm
+        assert "\n".join("".join(t for _, t in spans) for spans in L["lines"]) == text      # the text itself, nothing lost
+        assert L["checks"] and all(c["ok"] for c in L["checks"])
+    # an rz line -> the Hamiltonian line of the term it performs; a logical line -> its protocol
+    assert P["links"]["lq:ham"]["15"] == [5] and P["links"]["lq:ham"]["23"] == [6] and P["links"]["lq:ham"]["30"] == [7]
+    rz = ring.qec.protocols["rz"]
+    assert P["links"]["lq:qec"]["15"] == [rz.line] and P["protocols"]["rz"] == [rz.line, rz.end]
+    syn = P["protocols"]["syndrome"]
+    assert len(P["links"]["gates:qec"]) == 483 and all(syn[0] < ln[0] <= syn[1] for ln in P["links"]["gates:qec"].values())
+    assert P["here"] and all("syndrome" in stack.read(PUBLISHED[0][1]).split("\n")[ln - 1] for ln in P["here"])
+    # a design page links by the circuit operation's own number
+    ops = stack.circuit_ops(qasm)
+    S = stack.payload(ring, ops, op_ids=[100 + i for i in range(len(ops))])
+    assert len(S["op_qec"]) == 483 and min(map(int, S["op_qec"])) >= 100 and "gates:qec" not in S["links"]
+
+
+def test_the_page_checker_answers_in_json_and_never_raises(ring):
+    r = json.loads(web.check(json.dumps({"texts": ring.texts})))
+    assert r["ok"] and r["counts"]["cx"] == 8820
+    r = json.loads(web.check(json.dumps({"texts": {**ring.texts, "ham": "\\lattice{ring}{"}})))
+    assert not r["ok"] and [(c["line"], c["ok"]) for c in r["layers"][0]["checks"]] == [(1, False)]
+    r = json.loads(web.check(json.dumps({"texts": {**ring.texts, "ham": ring.texts["ham"].replace("+ Y_i Y_j", "+ Y_i Y_j + 0.3 Z_0")},
+                                         "lower": True})))
+    assert not r["ok"] and any(c["line"] == 6 and "block" in c["how"] for c in r["layers"][0]["checks"] if not c["ok"])
+
+
+def test_the_page_checker_runs_from_its_bundle_alone(tmp_path):
+    """The page's Python is `web.bundle()` and nothing else of the repository (it runs in the
+    browser): a new import in a language module must be added to `web.FILES`."""
+    for rel, text in web.bundle().items():
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text(text, encoding="utf-8", newline="\n")
+    req = tmp_path / "request.json"
+    req.write_text(json.dumps({"texts": stack.load(*PUBLISHED[0]).texts}), encoding="utf-8")
+    code = ("import sys, json; sys.path[:] = [p for p in sys.path if 'site-packages' not in p and p not in ('', '.')]; "
+            f"sys.path.insert(0, {str(tmp_path)!r}); import qccd.hamsim.lang.web as w; "
+            f"r = json.loads(w.check(open({str(req)!r}, encoding='utf-8').read())); "
+            "print(r['ok'], w.__file__, sorted(m for m in sys.modules if m.startswith('qccd')))")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=tmp_path, env={"SYSTEMROOT": "C:\\Windows"})
+    assert out.returncode == 0, out.stderr[-800:]
+    assert out.stdout.startswith("True") and str(tmp_path) in out.stdout
+    loaded = set(re.findall(r"'(qccd[\w.]*)'", out.stdout))
+    assert loaded <= {rel[:-3].replace("/", ".").removesuffix(".__init__") for rel in web.FILES}, loaded
+
+
+# --------------------------------------------------------------------------- the one template, with layers
+
+def _small_page(tmp_path, **kw):
+    from qccd.arch import load
+    from qccd.compile import build
+    from qccd.cost import corrected_model
+    from qccd.verify import replay
+    from qccd.viz.render import render_html
+    arch = load(ROOT / "arch" / "chain.arch.json")
+    prog = build(arch, "walk", 2)
+    model = corrected_model()
+    res = replay(prog, arch, model, check_rules=False)
+    return render_html(arch, prog, res, model, tmp_path / f"{len(kw)}.html", **kw).read_text(encoding="utf-8")
+
+
+def test_a_design_page_carries_its_layers_and_every_other_page_is_unchanged(tmp_path, ring):
+    from qccd.viz import render as R
+    source = {"name": "c.qasm", "lines": ["OPENQASM 2.0;"], "ops": [], "realises": {}, "toward": {}, "after": {}}
+    plain = _small_page(tmp_path, source=source)
+    page = _small_page(tmp_path, source=source, layers=stack.payload(ring, []))
+    assert 'name="qccd-page-layers"' not in plain and "QCCDLayers" not in plain
+    assert f'<meta name="qccd-page-layers" content="{R.layers_stamp()}">' in page and "window.QCCDLayers = {mount}" in page
+    assert f'<meta name="qccd-page" content="{R.page_stamp()}">' in page and f'content="{R.page_stamp()}"' in plain
+    data = json.loads(re.search(r'<script id="data" type="application/json">(.*?)</script>', page, re.S).group(1))
+    assert [L["id"] for L in data["layers"]["layers"]] == ["ham", "lq", "qec"]
+    # the layers are an addition after everything else: without them the page is the page it was
+    blob = re.compile(r'<script id="data" type="application/json">.*?</script>', re.S)
+    stripped = page[:page.index('<meta name="qccd-page-layers"')] + page[page.rindex("\n</body>"):]
+    assert blob.sub("", stripped) == blob.sub("", plain)
+    was = json.loads(blob.search(plain).group(0).split(">", 1)[1].rsplit("<", 1)[0])
+    assert {k: v for k, v in data.items() if k != "layers"} == was
+    with pytest.raises(ValueError, match="needs source="):
+        _small_page(tmp_path, source=None, layers=stack.payload(ring, []))
+
+
+def test_the_layers_files_are_not_in_the_page_stamp():
+    """Editing js/layers.js rebuilds the pages that carry layers, and no other page."""
+    from qccd.viz import render as R
+    assert not set(R.LAYERS_JS) & set(R.ENGINE_JS + R.EDITOR_JS)
+    assert R._TEMPLATE.count("__STAGE3D__") == 1 and "layers" not in R._TEMPLATE.lower().split("__editor__")[-1]
+    assert not [bad for bad in R.FORBIDDEN if bad in R._layers_block()]
+
+
+def test_every_control_of_the_layers_widget_is_declared():
+    """The agent-interface rule: a control ships with its sentence (docs/agent-interface.md)."""
+    js = (ROOT / "qccd" / "viz" / "js" / "layers.js").read_text(encoding="utf-8")
+    declared = set(re.findall(r"'(layers-[a-z]+)': \{t:", js))
+    used = {"layers" + s for s in re.findall(r"HINT \+\s*'(-[a-z]+)", js)} | set(re.findall(r"data-hint', '(layers-[a-z]+)'", js))
+    assert used and used <= declared, sorted(used - declared)
+
+
+# --------------------------------------------------------------------------- the section's pages
+
+@pytest.fixture(scope="module")
+def public():
+    return cg.catalogue(private=False)
+
+
+def test_the_index_states_the_goal_and_shows_the_five_layers(public):
+    body = site.index_body(public)
+    assert site.GOAL in body and body.index(site.GOAL) < body.index('class="hs-pipe"') < body.index('class="hs-inst"')
+    titles = re.findall(r'<a class="hs-card" href="[^"]+"><h4>([^<]+)</h4>', body)
+    assert titles == ["Hamiltonian", "Logical circuit", "QEC protocols", "Gates", "Hardware"]
+    # the cards hold the co-design's own text, not a description of it
+    assert "\\lattice" in body and "syndrome" in body and "protocol" in body and "qreg" in body
+    # less to read: the prose outside tables, code and menus
+    prose = re.sub(r"<(pre|table|select|script)\b.*?</\1>", " ", body, flags=re.S)
+    words = len(re.sub(r"<[^>]+>", " ", prose).split())
+    assert words < 240, words               # 287 by this count before the layers were shown as their own text
+
+
+def test_a_hamiltonian_is_shown_as_its_program_writes_it(public):
+    body = site.index_body(public)
+    assert "&Sigma;<sub>&#10216; <i>i</i>,<i>j</i> &#10217;</sub>" in body and "&Delta;" in body
+    assert "t = 1, δt = 0.01, order 1" in body
+
+
+def test_an_entry_page_shows_its_layers_and_can_check_them(public):
+    for j in public["entries"]:
+        body = site.entry_body(j)
+        blob = re.search(r'<script type="application/json" id="hs-layers-data">(.*?)</script>', body, re.S).group(1)
+        S = json.loads(blob.replace("<\\/", "</"))
+        assert [L["id"] for L in S["layers"]] == ["ham", "lq", "qec", "gates"]
+        assert all(c["ok"] for L in S["layers"] for c in L["checks"])
+        page = site._page("<main>{body}</main>{style}{extra_css}", "", j.entry.title, body)
+        assert "window.QCCDLayers = {mount}" in page and "../check/worker.js" in page
+        assert f'href="{j.entry.id}.studio.html"' in body
+
+
+def test_the_section_writes_the_page_checker(tmp_path, monkeypatch, public):
+    """build_section puts the worker and the languages' sources beside the pages."""
+    monkeypatch.setattr(site, "studio_page", lambda j, out: "<html><body></body></html>")
+    monkeypatch.setattr(cg, "catalogue", lambda private=True: public)
+    written = {}
+    site.build_section(tmp_path, lambda rel, page, depth, active, app=False: written.__setitem__(rel, page))
+    files = json.loads((tmp_path / "hamsim" / "check" / "lang.json").read_text(encoding="utf-8"))
+    assert set(files) == set(web.FILES) and "def check" in files["qccd/hamsim/lang/web.py"]
+    worker = (tmp_path / "hamsim" / "check" / "worker.js").read_text(encoding="utf-8")
+    assert "../../debug/pyodide/pyodide.esm.js" in worker and "lang.json" in worker
+    assert {"hamsim/index.html", "hamsim/index.public.html"} <= set(written)
+
+
+def test_the_catalogue_judges_an_entry_from_its_texts(public):
+    j = public["entries"][0]
+    by = {}
+    for c in j.checks:
+        by.setdefault(c.layer, []).append(c)
+    assert len(by["L3 code"]) >= 26 and len(by["L2 logical program"]) >= 6
+    assert any("operation by operation" in c.claim for c in by["L4 syndrome circuit"])
+    assert j.number("instr_step").value == 56 and j.number("cx_step").value == 8820
+
+
+def test_the_command_line_checks_and_refuses(tmp_path, capsys):
+    from qccd.hamsim.__main__ import main
+    assert main(["check", *PUBLISHED[0]]) == 0
+    assert "8,820 physical CNOTs" in capsys.readouterr().out
+    bad = tmp_path / "bad.lq"
+    bad.write_text(stack.read(PUBLISHED[0][1]).replace("rz(0.02) B;", "rz(0.05) B;", 1), encoding="utf-8")
+    assert main(["check", PUBLISHED[0][0], str(bad), PUBLISHED[0][2]]) == 1
+    assert "FAIL line 15" in capsys.readouterr().out
+    out = tmp_path / "again.lq"
+    assert main(["lower", *PUBLISHED[0], "-o", str(out)]) == 0
+    assert out.read_text(encoding="utf-8") == stack.read(PUBLISHED[0][1])
+    assert main(["gates", *PUBLISHED[0], "-o", str(tmp_path / "step.qasm")]) == 0
+    assert (tmp_path / "step.qasm").read_text(encoding="utf-8").count("cx ") >= 8820 - 1000

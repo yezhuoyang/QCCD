@@ -1,0 +1,99 @@
+/* THE LAYERS OF A CO-DESIGN (js/layers.js): the Hamiltonian, the logical circuit and the QEC
+   protocols, each in a full-height column of its own beside the circuit and the machine
+   programme.  One widget, on a design page (the Layers view of the Program pane) and on a
+   site page that shows a co-design's programs. */
+.ly{display:flex;flex-direction:column;gap:6px;min-height:0;min-width:0;flex:1 1 0;position:relative;
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+  --ly-line:var(--line,#e2e1dc);--ly-soft:var(--soft,#f5f4f0);--ly-muted:var(--muted,#6f6e69);
+  --ly-ink:var(--ink,#1b1b19);--ly-head:var(--navy,#1d2b4a);
+  --ly-panel:var(--panel,#fff)}
+.ly-bar{display:flex;gap:4px;align-items:center;flex-wrap:wrap;font-size:11px}
+.ly-bar button{font:inherit;font-size:11px;padding:1px 8px;border:1px solid var(--ly-line);border-radius:6px;
+  background:var(--ly-panel);color:var(--ly-muted);cursor:pointer}
+.ly-bar button.on{color:var(--ly-head);border-color:var(--ly-head);background:var(--ly-soft);font-weight:600}
+.ly-bar .ly-to{color:var(--ly-muted);user-select:none}
+.ly-bar .ly-grow{flex:1}
+.ly-note{color:var(--ly-muted);font-size:11.5px;line-height:1.45;margin:0}
+.ly-note b{color:var(--ly-ink);font-weight:600}
+.ly-cols{display:flex;flex:1 1 0;min-height:0;overflow-x:auto;border:1px solid var(--ly-line);border-radius:7px;
+  background:var(--ly-panel)}
+.ly-col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;border-right:1px solid var(--ly-line);position:relative}
+.ly-col:last-child{border-right:0}
+.ly-col[hidden]{display:none}
+.ly-col>header{display:flex;gap:8px;align-items:baseline;padding:5px 6px 5px 9px;border-bottom:1px solid var(--ly-line);
+  white-space:nowrap;min-width:0}
+.ly-col>header h4{font-family:inherit;margin:0;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--ly-head)}
+.ly-file{color:var(--ly-muted);font-size:10.5px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.ly-chk{font:inherit;font-size:10.5px;border:1px solid var(--ly-line);border-radius:9px;padding:0 7px;cursor:pointer;
+  background:var(--ly-panel);color:#1f7a3a}
+.ly-chk.bad{color:#b3261e;border-color:#e3b4b0;background:#fdf3f2}
+.ly-x{border:0;background:none;padding:0 3px;color:var(--ly-muted);cursor:pointer;font-size:13px;line-height:1}
+.ly-x:hover{color:var(--ly-head)}
+.ly-checks{border-bottom:1px solid var(--ly-line);background:var(--ly-soft);font-size:11.5px;line-height:1.4;
+  max-height:38%;overflow:auto;padding:4px 0}
+.ly-checks[hidden]{display:none}
+.ly-check{display:grid;grid-template-columns:1.4em minmax(0,1fr);padding:2px 9px;cursor:pointer}
+.ly-check:hover{background:var(--ly-panel)}
+.ly-check .ok{color:#1f7a3a;font-weight:700}.ly-check .no{color:#b3261e;font-weight:700}
+.ly-check small{display:block;color:var(--ly-muted);font-size:10.5px}
+.ly-lines{flex:1 1 0;min-height:0;overflow:auto;position:relative;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.55;padding:2px 0 10px}
+.ly-ln{display:grid;grid-template-columns:2.9em 1em minmax(0,1fr);padding:0 8px 0 0;cursor:pointer}
+.ly-ln>.ly-no{color:var(--ly-muted);text-align:right;padding-right:6px;user-select:none;font-size:10.5px}
+.ly-ln>.ly-mk{font-size:9px;color:#1f7a3a;user-select:none;text-align:center}
+.ly-ln.ly-bad>.ly-mk{color:#b3261e;font-weight:700;font-size:11px}
+.ly-ln .ly-tx{white-space:pre-wrap;overflow-wrap:anywhere}
+.ly.ly-nowrap .ly-ln .ly-tx{white-space:pre;overflow-wrap:normal}
+.ly.ly-nowrap .ly-lines>.ly-ln{width:max-content;min-width:100%}
+.ly-ln:hover{background:var(--ly-soft)}
+.ly-ln.ly-plain{cursor:default}
+.ly-ln.ly-bad{background:#fdf3f2}
+/* a click and what it is linked to are blue; the executing instruction is the Studio's amber */
+.ly-tag{font:600 9.5px/1 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.03em;color:#0f7b6c;
+  border:1px solid #9fd3ca;border-radius:8px;padding:1px 6px;margin-left:8px;white-space:nowrap;vertical-align:1px}
+.ly-ln.ly-span{background:rgba(42,120,214,.06)}
+.ly-ln.ly-link{background:rgba(42,120,214,.13);box-shadow:inset 3px 0 #7fb0ea}
+.ly-ln.ly-sel{background:rgba(42,120,214,.22);box-shadow:inset 3px 0 #2a78d6}
+.ly-ln.ly-cur{background:#fdf0c8;box-shadow:inset 3px 0 #e0a100}
+.ly-ln.ly-cur.ly-sel,.ly-ln.ly-cur.ly-link{box-shadow:inset 3px 0 #e0a100,inset 6px 0 #2a78d6}
+/* editing: a layer's text in a box, its line numbers beside it */
+.ly-bar .ly-status{color:var(--ly-muted);font-size:11.5px;margin-right:4px}
+.ly-bar .ly-status.bad{color:#b3261e}
+.ly-bar .ly-run,.ly-bar .ly-edit.on{color:#fff;background:var(--ly-head);border-color:var(--ly-head);font-weight:600}
+.ly-bar button:disabled{opacity:.5;cursor:default}
+.ly-lines[hidden]{display:none}
+.ly-ed{flex:1 1 0;min-height:0;display:flex;background:#fffdf7}
+.ly-gut{width:2.9em;padding:4px 6px 0 0;overflow:hidden;text-align:right;color:var(--ly-muted);user-select:none;
+  font:10.5px/17.825px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.ly-gut .bad{color:#fff;background:#b3261e;border-radius:3px;padding:0 3px;margin-left:4px}
+.ly-text{flex:1 1 0;min-width:0;border:0;outline:0;resize:none;margin:0;padding:4px 8px 12px 6px;background:transparent;color:var(--ly-ink);
+  font:11.5px/17.825px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre;overflow:auto;tab-size:4}
+.ly-text:focus{box-shadow:inset 2px 0 #2a78d6}
+/* the words: the same kind has the same colour in every layer */
+.ly-t-com{color:#8a8985;font-style:italic}
+.ly-t-kw{color:#7a3e9d;font-weight:600}
+.ly-t-op{color:#0b5cad;font-weight:700}
+.ly-t-gate{color:#0f7b6c;font-weight:600}
+.ly-t-kind{color:#b0540c;font-weight:600}
+.ly-t-num{color:#a8611a}
+.ly-t-str{color:#1f7a3a}
+.ly-t-tex{color:#7a3e9d;font-weight:600}
+.ly-t-sym{color:#8a8985}
+.ly-t-pauli{color:#0b5cad;font-weight:700}
+.ly [data-w]{cursor:help}
+.ly-tip{position:fixed;z-index:90;display:none;max-width:360px;background:#1b1b19;color:#fff;border-radius:6px;
+  padding:6px 9px;font:12px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;white-space:pre-wrap;pointer-events:none}
+.ly-tip b{display:block;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:600;margin-bottom:2px}
+/* every boundary drags: between two columns, and (on a design page) the pane's own left edge */
+.ly-edge{position:absolute;left:-4px;top:0;bottom:0;width:7px;cursor:col-resize;z-index:6}
+.ly-edge:hover,.ly-edge.on{background:rgba(152,162,179,.45)}
+.ly-pane-edge{left:-6px}
+body.ly-dragx,body.ly-dragx *{cursor:col-resize!important;user-select:none}
+/* on a design page: the Layers view of the Program pane */
+#pLayers{display:none}
+#paneP[data-view="layers"]>#paneQ,#paneP[data-view="layers"]>#pHw,#paneP[data-view="layers"]>#pNoise{display:none}
+#paneP[data-view="layers"] #pLayers{display:flex}
+.row:not([data-layout="narrow"]) .progcol[data-view="layers"],
+.row:not([data-layout="narrow"]) .dock[data-view="layers"]{width:var(--ly-w,min(1040px,64vw))}
+.ly-cols>#pHw,.ly-cols>#paneQ{padding:5px 6px 4px 9px;gap:6px;display:flex}

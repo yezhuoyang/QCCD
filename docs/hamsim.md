@@ -15,6 +15,11 @@ parts by a stated formula) or *quoted* (a published figure, with its source) —
 
 ## The layers
 
+Since 2026-12-09 an entry writes its Hamiltonian, its logical circuit and its code's protocols as
+program texts, and is judged from them: [the four programs](hamsim-languages.md) is the reference
+for the languages, their checks and the command line. An entry that has not written them is
+judged from its Python encoding, as the table below describes.
+
 | layer | what it holds | held by | checked by | gives |
 |---|---|---|---|---|
 | L0 Hamiltonian | terms, lattice, symmetry | `qccd/hamsim/hamiltonian.py` `Hamiltonian` | exact matrix for small n (`matrix`) | n, bonds, groups |

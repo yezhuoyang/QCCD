@@ -1,0 +1,84 @@
+QEC 1.0;
+// The [[42,6,6]] bicycle chain code (Xu et al., arXiv:2510.06159) and how each logical
+// instruction is performed on it (Ismail et al. 2026).  Every protocol is checked against
+// what it says it implements.
+
+code bc42 as BicycleChain { l = 3; m = 7; a = 1 + y^3 + x*y^2 + x*y^4; params = (42, 6, 6); }
+basis bc42 : rows;      // logical qubit r is row r: X on its 7 qubits, Z on the same 7
+
+// --- Clifford layers: one gate on every data qubit --------------------------------------
+
+protocol cx(A, B) : transversal
+    implements cx A[r], B[r]
+{
+    for q in data { cx A.q, B.q; }
+}
+
+protocol h(A) : transversal
+    implements h A[r]
+{
+    for q in data { h A.q; }
+}
+
+protocol s(A) : transversal
+    implements s A[r]
+{
+    for q in data { sdg A.q; }      // a row has 7 qubits: S-dagger on each is the logical S
+}
+
+protocol sdg(A) : transversal
+    implements sdg A[r]
+{
+    for q in data { s A.q; }
+}
+
+// --- cyclic movement: the code's own symmetry, by transport and no gate ------------------
+
+protocol shift(A; dr, ds) : automorphism
+    implements permute A
+{
+    for (b, i, j) in sites { move A.(b, i, j) -> A.(b, i + dr, j + ds); }
+}
+
+// --- error correction: one syndrome round, eight CNOT steps ------------------------------
+
+protocol syndrome(A) : extraction
+    implements measure checks A
+{
+    ancilla X[l, m], Z[l, m];
+    for (i, j) in cells { reset_x X[i, j]; }
+    for (i, j) in cells { reset Z[i, j]; }
+    for (i, j) in cells { cx X[i, j], A.(0, i + 1, j + 4);  cx A.(1, i, j), Z[i, j]; }
+    for (i, j) in cells { cx X[i, j], A.(1, i + 2, j + 3);  cx A.(0, i, j), Z[i, j]; }
+    for (i, j) in cells { cx X[i, j], A.(0, i + 1, j + 2);  cx A.(1, i, j + 4), Z[i, j]; }
+    for (i, j) in cells { cx X[i, j], A.(1, i + 2, j + 5);  cx A.(0, i + 1, j + 2), Z[i, j]; }
+    for (i, j) in cells { cx X[i, j], A.(1, i, j + 4);  cx A.(0, i, j + 3), Z[i, j]; }
+    for (i, j) in cells { cx X[i, j], A.(0, i, j + 3);  cx A.(1, i + 2, j + 5), Z[i, j]; }
+    for (i, j) in cells { cx X[i, j], A.(1, i, j);  cx A.(0, i + 1, j + 4), Z[i, j]; }
+    for (i, j) in cells { cx X[i, j], A.(0, i, j);  cx A.(1, i + 2, j + 3), Z[i, j]; }
+    for (i, j) in cells { measure_x X[i, j] -> sx[i, j]; }
+    for (i, j) in cells { measure Z[i, j] -> sz[i, j]; }
+}
+
+// --- a small rotation without a magic-state factory: STAR --------------------------------
+// Rotate small groups of a resource block's qubits, keep the runs whose syndrome stays
+// trivial, and teleport what is left onto the data.  Six rows are rotated at once.
+
+protocol rz(A; theta) : star
+    implements rz(theta) A[r]
+{
+    block R;
+    for q in data { reset_x R.q; }
+    syndrome(R);
+    let phi = -2 * atan(root(tan(theta / 2), 3));
+    for (b, i) in rows {
+        zrot(phi) R.(b, i, 0), R.(b, i, 1), R.(b, i, 2);
+        zrot(phi) R.(b, i, 3), R.(b, i, 4);
+        zrot(phi) R.(b, i, 5), R.(b, i, 6);
+    }
+    syndrome(R);
+    postselect sx, sz;
+    cx(A, R);
+    for q in data { measure R.q -> m[q]; }
+    retry rz(A; 2 * theta) on odd rows of m;
+}

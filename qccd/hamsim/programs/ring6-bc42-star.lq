@@ -1,0 +1,56 @@
+LOGICAL 1.0;
+use "bc42.qec";
+
+// Two blocks.  Even spins sit in A, odd spins in B, so every bond joins A with B.
+// A block has six logical qubits and the ring needs three of each: two copies run at once.
+block A, B;
+spin s[2][6];
+place s[c][2*i]   at A[3*c + i]  for c in 0..2, i in 0..3;
+place s[c][2*i+1] at B[3*c + i]  for c in 0..2, i in 0..3;
+
+repeat 100 {
+    // group 1, XX on bonds 0-1, 2-3, 4-5
+    h A;  h B;
+    cx A, B;
+    rz(0.02) B;
+    cx A, B;
+    h A;  h B;
+    syndrome A;  syndrome B;
+    // group 1, YY on bonds 0-1, 2-3, 4-5
+    sdg A;  sdg B;
+    h A;  h B;
+    cx A, B;
+    rz(0.02) B;
+    cx A, B;
+    h A;  h B;
+    s A;  s B;
+    syndrome A;  syndrome B;
+    // group 1, ZZ on bonds 0-1, 2-3, 4-5
+    cx A, B;
+    rz(0.02) B;
+    cx A, B;
+    syndrome A;  syndrome B;
+    // group 2, XX on bonds 1-2, 3-4, 0-5
+    shift(1, 0) B;
+    h B;  h A;
+    cx B, A;
+    rz(0.02) A;
+    cx B, A;
+    h B;  h A;
+    syndrome A;  syndrome B;
+    // group 2, YY on bonds 1-2, 3-4, 0-5
+    sdg B;  sdg A;
+    h B;  h A;
+    cx B, A;
+    rz(0.02) A;
+    cx B, A;
+    h B;  h A;
+    s B;  s A;
+    syndrome A;  syndrome B;
+    // group 2, ZZ on bonds 1-2, 3-4, 0-5
+    cx B, A;
+    rz(0.02) A;
+    cx B, A;
+    syndrome A;  syndrome B;
+    shift(2, 0) B;
+}
