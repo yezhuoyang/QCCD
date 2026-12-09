@@ -18,12 +18,13 @@ Bivariate-bicycle matrices follow `ChainQ/BBCode/Basic.lean::Internal.bb`:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 
 from . import gf2
 
-__all__ = ["CSSCode", "bivariate_bicycle", "bare", "parse_poly", "PolyError",
+__all__ = ["CSSCode", "bivariate_bicycle", "bicycle_chain", "bb_translation",
+           "row_logical_basis", "permute_bits", "bare", "parse_poly", "PolyError",
            "TUTORIAL_BB", "code_name"]
 
 
@@ -101,6 +102,57 @@ class CSSCode:
         if gate == "S":
             return all(gf2.in_span(self.hz, x) for x in self.hx)
         raise ValueError(f"no transversal rule for {gate!r}")
+
+    # -- logical bases other than LogicQ's ------------------------------------------------
+
+    def is_logical_basis(self, lx, lz) -> bool:
+        """Is `(lx, lz)` a symplectic basis of the logical operators?
+
+        Every `lx[i]` commutes with the Z checks, every `lz[j]` with the X checks, and
+        `dot(lx[i], lz[j]) = [i = j]` for `k` pairs.  The pairing makes the rows independent
+        modulo the checks, so nothing else is needed.  `logical_basis` (LogicQ's) is one such
+        basis; a code family may name a more readable one (`row_logical_basis`)."""
+        lx, lz = tuple(lx), tuple(lz)
+        if not (len(lx) == len(lz) == self.k):
+            return False
+        if any(gf2.dot(x, z) for x in lx for z in self.hz):
+            return False
+        if any(gf2.dot(z, x) for z in lz for x in self.hx):
+            return False
+        return all(gf2.dot(lx[i], lz[j]) == (i == j)
+                   for i in range(self.k) for j in range(self.k))
+
+    # -- automorphisms: qubit permutations that keep the code -----------------------------
+
+    def permutation_preserves(self, perm) -> bool:
+        """Does moving data qubit `q` to `perm[q]` map the stabilizer group onto itself?
+
+        A permutation keeps weights and ranks, so it is enough that every moved X check lies
+        in `rowSpan hx` and every moved Z check in `rowSpan hz` -- the same shape of test as
+        `transversal_preserves`, with the gate's symplectic map replaced by a relabelling."""
+        perm = _check_perm(perm, self.n)
+        return (all(gf2.in_span(self.hx, permute_bits(x, perm)) for x in self.hx)
+                and all(gf2.in_span(self.hz, permute_bits(z, perm)) for z in self.hz))
+
+    def logical_action(self, perm, basis=None) -> tuple[tuple[int, ...], tuple[int, ...]]:
+        """What a code-preserving permutation does to the logical qubits: `(MX, MZ)`.
+
+        Row `i` of `MX` (a bitset over `j`) says `perm(lx[i]) = Σ_j MX[i]_j lx[j]` modulo the
+        X checks; bit `j` is `dot(perm(lx[i]), lz[j])`, because `lz[j]` commutes with every X
+        check and pairs with `lx` as the identity.  `MZ` likewise.  `basis` defaults to
+        `logical_basis`; any basis `is_logical_basis` accepts may be given instead.  A
+        permutation of the logical qubits shows up as permutation matrices."""
+        perm = _check_perm(perm, self.n)
+        if not self.permutation_preserves(perm):
+            raise ValueError(f"{self.name}: the permutation does not preserve the code")
+        lx, lz = basis if basis is not None else self.logical_basis
+        if not self.is_logical_basis(lx, lz):
+            raise ValueError(f"{self.name}: not a symplectic logical basis")
+        mx = tuple(sum(gf2.dot(permute_bits(x, perm), z) << j for j, z in enumerate(lz))
+                   for x in lx)
+        mz = tuple(sum(gf2.dot(permute_bits(z, perm), x) << j for j, x in enumerate(lx))
+                   for z in lz)
+        return mx, mz
 
     def summary(self) -> dict:
         return {"name": self.name, "family": self.family, "n": self.n, "k": self.k,
@@ -276,6 +328,67 @@ def bivariate_bicycle(name: str | None, l: int, m: int, a_terms, b_terms,
         params["declared"] = list(declared)
     return CSSCode(name=name, n=2 * half, hx=hx, hz=hz, family="bivariate_bicycle",
                    params=params)
+
+
+def bicycle_chain(name: str | None, l: int, m: int, a_terms,
+                  declared: tuple[int, int, int] | None = None) -> CSSCode:
+    """A self-dual bivariate-bicycle code: `B = Aᵀ`, so `hx = hz = [A | Aᵀ]`.
+
+    Xu et al., arXiv:2510.06159 (2025), the "bicycle chain" family.  It is
+    `bivariate_bicycle` with `b(x, y) = a(x⁻¹, y⁻¹)`: the transpose of the circulant of `a`
+    is the circulant of the negated exponents.  `[[42,6,6]]` is `l = 3, m = 7`,
+    `a = 1 + y^3 + x*y^2 + x*y^4`."""
+    a = tuple(a_terms)
+    b = tuple(((-i) % l, (-j) % m) for i, j in a)
+    code = bivariate_bicycle(name, l, m, a, b, declared)
+    if code.hx != code.hz:                       # the definition, checked, not assumed
+        raise AssertionError("bicycle_chain: hx and hz differ")
+    return replace(code, family="bicycle_chain", params={**code.params, "self_dual": True})
+
+
+def bb_translation(code: CSSCode, dr: int, ds: int, blocks=(0, 1)) -> list[int]:
+    """The permutation translating the named blocks of a bivariate-bicycle code by `dr` rows
+    (powers of x) and `ds` columns (powers of y): qubit `q` goes to `perm[q]`.
+
+    Translating both blocks together is always an automorphism (the circulants commute with
+    the shift); one block alone usually is not.  Check with `permutation_preserves`."""
+    l, m = code.params["l"], code.params["m"]
+    half = l * m
+    perm = list(range(code.n))
+    for b in blocks:
+        for i in range(l):
+            for j in range(m):
+                perm[b * half + i * m + j] = b * half + ((i + dr) % l) * m + (j + ds) % m
+    return perm
+
+
+def row_logical_basis(code: CSSCode) -> tuple[tuple[int, ...], tuple[int, ...]]:
+    """The readable basis of a bicycle chain: logical `(b, i)` is X (and Z) on row `i` of
+    block `b`, H-block rows first.  Valid when `k = 2l` and `m` is odd (two rows overlap in
+    `m` qubits or none); checked with `is_logical_basis`."""
+    if code.family != "bicycle_chain":
+        raise ValueError(f"{code.name}: row logicals are defined for bicycle chains only")
+    l, m = code.params["l"], code.params["m"]
+    rows = tuple(sum(1 << (b * l * m + i * m + j) for j in range(m))
+                 for b in (0, 1) for i in range(l))
+    if not code.is_logical_basis(rows, rows):
+        raise ValueError(f"{code.name}: the rows are not a logical basis (k = {code.k})")
+    return rows, rows
+
+
+def permute_bits(v: int, perm) -> int:
+    """Move bit `q` of `v` to bit `perm[q]`."""
+    out = 0
+    for q in gf2.support(v):
+        out |= 1 << perm[q]
+    return out
+
+
+def _check_perm(perm, n: int) -> list[int]:
+    perm = list(perm)
+    if len(perm) != n or sorted(perm) != list(range(n)):
+        raise ValueError(f"not a permutation of {n} qubits")
+    return perm
 
 
 def bare(name: str) -> CSSCode:
