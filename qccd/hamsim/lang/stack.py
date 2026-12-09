@@ -633,7 +633,9 @@ def flow(st: Stack, here=()) -> dict | None:
     `logical.verify` found it performs), else a block of gates or of movement.  A `repeat` is a
     frame around its blocks.  So the diagram follows the circuit, whatever scheme compiled it.
 
-    A block is {tag, title, lines, line, wires, steps} and for a rotation {math, more, angle, key};
+    A block is {tag, title, short, sub, lines, line, wires, steps} and for a rotation {math, more,
+    angle, key}; `short` and `sub` are what its box in the circuit says (the Pauli pattern and the
+    angle, an instruction's name and numbers), `title` the same in full;
     `tag` is one of `TAGS`, `lines` the logical lines it stands for, `line` the one a click goes
     to, `wires` the code blocks it acts on, `steps` its instructions in order as [tag, name].
     A wire is a declared block; an array of blocks is one wire.  `key` are the lines of the
@@ -679,13 +681,15 @@ def flow(st: Stack, here=()) -> dict | None:
             if terms:
                 sign, math = _sum(terms[:FLOW_TERMS])
                 more.update(math=("&minus;" if sign != "+" else "") + math, more=max(0, len(terms) - FLOW_TERMS), terms=len(terms))
-            title = (" ".join("".join(_letter(p) for p in x) for x in letters) + " rotations") if letters else "rotations"
-            blocks.append(block(run, "rot", title, **more))
+            pattern = " ".join("".join(_letter(p) for p in x) for x in letters)
+            blocks.append(block(run, "rot", (pattern + " rotations") if letters else "rotations",
+                                short=pattern or rots[0].name, sub=more["angle"], **more))
         else:
             kinds = {ins.get(i.name, {}).get("kind") for i in run}
             tag = "move" if kinds == {"automorphism"} else "gate"
             title = "; ".join(text(i) for i in run[:2]) + (" &hellip;" if len(run) > 2 else "")
-            blocks.append(block(run, tag, title))
+            blocks.append(block(run, tag, title, short=run[0].name + (" &hellip;" if len(run) > 1 else ""),
+                                sub=f"({', '.join(show(x) for x in run[0].numbers)})" if run[0].numbers else ""))
         run.clear()
 
     ec: list = []
@@ -694,7 +698,7 @@ def flow(st: Stack, here=()) -> dict | None:
         if ec:
             names = list(dict.fromkeys(i.name for i in ec))
             on = _blocks_text({b for i in ec for b in i.blocks}, lq.blocks)
-            blocks.append(block(ec, "ec", f"{', '.join(names)} {on}"))
+            blocks.append(block(ec, "ec", f"{', '.join(names)} {on}", short=", ".join(names), sub=""))
             ec.clear()
 
     for i in lq.body:
@@ -712,6 +716,7 @@ def flow(st: Stack, here=()) -> dict | None:
         name, copies, sites = lq.spins
         lines = sorted({pl[4] for pl in lq.places})
         nodes.append({"tag": "prep", "title": f"place {copies} &times; {sites} spins" if copies > 1 else f"place {sites} spins",
+                      "short": "place", "sub": f"{copies}&times;{sites}" if copies > 1 else str(sites),
                       "note": "each spin on a logical qubit of its own", "lines": lines, "line": lines[0], "wires": wires, "steps": []})
     if lq.repeat:
         note = ""

@@ -385,6 +385,9 @@ def test_the_evolution_circuit_is_read_from_the_logical_circuit(ring):
     assert _plain(first["title"]) == "XX rotations" and _plain(first["math"]) == "X0X1 + X2X3 + X4X5"
     assert first["key"] == [first["line"]] == [15] and first["angle"] == "0.02"
     assert [s[1] for s in first["steps"]] == ["h", "cx", "rz", "cx", "h"]
+    # what a box of the circuit says: the Pauli pattern and the angle, an instruction's name and numbers
+    assert [(_plain(b["short"]), b["sub"]) for b in (first, body[1], body[-1])] == [("XX", "0.02"), ("syndrome", ""), ("shift", "(2, 0)")]
+    assert (F["nodes"][0]["tag"], F["nodes"][0]["short"]) == ("prep", "place")
     # the blocks the page's machine executes are the ones of the compiled instruction
     assert [b["lines"] for b in body if b.get("here")] == [[ln] for ln in P["here"]] and len(P["here"]) == 6
     assert body[-1]["wires"] == ["B"] and _plain(body[-1]["title"]) == "shift(2, 0) B"
@@ -415,6 +418,25 @@ def test_the_evolution_circuit_follows_the_compilation_scheme(ring):
     # a circuit that cannot be read has no flow, and the page still has its layers
     broken = stack.payload(_edited(ring, lq=ring.texts["lq"].replace("repeat 100 {", "repeat 100")))
     assert "flow" not in broken and len(broken["layers"]) == 3
+
+
+def test_the_evolution_circuit_is_drawn_left_to_right():
+    """A circuit is drawn with its wires horizontal and time running to the right (the project
+    lead, 2026-12-09: a first drawing ran downward).  The boxes stand in ONE line, whatever the
+    column's width: it scrolls sideways and never folds into rows, which in a narrow column read as
+    a column of blocks again."""
+    js = (ROOT / "qccd" / "viz" / "js" / "layers.js").read_text(encoding="utf-8")
+    css = (ROOT / "qccd" / "viz" / "js" / "layers.css").read_text(encoding="utf-8")
+    row = re.search(r"\.ly-fx\{([^}]*)\}", css).group(1)
+    assert "display:flex" in row and "flex-wrap:nowrap" in row and "overflow-x:auto" in row
+    assert "flex-direction" not in row and "flex-wrap:wrap" not in css.split(".ly-fx{")[1].split(".ly-fb{")[0]
+    assert re.search(r"\.ly-fl\{[^}]*position:sticky;left:0", css)       # the wire names stay in view
+    assert "function flowFollow()" in js                                 # and the line follows the execution
+    # a wire is a horizontal line through every cell, at its own height
+    assert re.search(r"\.ly-hw\{[^}]*left:0;right:0;height:2px", css) and "class=\"ly-hw\" style=\"top:" in js
+    assert "time runs left to right" in js and "time runs down" not in js
+    # the drawing that ran downward is gone
+    assert not re.search(r"ly-fg|ly-fw\b|ly-fr\b|ly-fn\b[^-]", js + css)
 
 
 def test_a_column_of_the_layers_is_never_squeezed():

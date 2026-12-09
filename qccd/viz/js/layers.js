@@ -32,7 +32,8 @@
                        'the logical circuit, the QEC protocols, the gates and the hardware instructions.'},
     'layers-col': {t: 'Show or hide a layer\'s column', d: 'Each layer stands in a column of its own; this button shows or hides one.'},
     'layers-close': {t: 'Hide this column', d: 'Hides this layer\'s column; its button above the columns brings it back.'},
-    'layers-wrap': {t: 'Wrap long lines', d: 'Long lines wrap inside their column (on), or run on and scroll sideways (off).'},
+    'layers-wrap': {t: 'Wrap long lines',
+                    d: 'Long lines wrap inside their column (on), or run on and scroll sideways (off).'},
     'layers-line': {t: 'A line of one layer',
                     d: 'Click to light what this line is linked to in every other layer: the Hamiltonian terms a rotation ' +
                        'performs, the protocol an instruction is lowered by, the instructions that use a protocol. On a ' +
@@ -47,11 +48,17 @@
                    d: 'Click to fold or unfold it: the Hamiltonian written out term by term, or the evolution circuit. ' +
                       'It stays as you left it.'},
     'layers-flow': {t: 'A block of the evolution circuit',
-                    d: 'The logical circuit in blocks, time running down, a wire for each code block: a block of rotations ' +
-                       '(titled by the Hamiltonian terms it performs), a round of error correction, a movement, inside the ' +
-                       'frame of the repeat. It is read from the logical circuit, so it changes when the circuit is compiled ' +
-                       'again. The block the animation is executing is amber. Click to go to its lines in the logical ' +
-                       'circuit and light what they are linked to; the small tags are its instructions, each with its card.'},
+                    d: 'The logical circuit as a circuit diagram, time running left to right, a wire for each code block: ' +
+                       'a box of rotations (named by the Pauli pattern it turns, with its angle), a round of error ' +
+                       'correction, a movement, between the brackets of the repeat. It is one line: a circuit longer than ' +
+                       'the column scrolls sideways, and follows the box being executed (drag the column\'s edge for more ' +
+                       'room). It is read from the logical circuit, so it changes when the circuit is ' +
+                       'compiled again. The box the animation is executing is amber; a dot marks the boxes this page\'s ' +
+                       'machine executes. Point at a box to read what it does under the circuit; click it to go to its ' +
+                       'lines in the logical circuit and light what they are linked to.'},
+    'layers-flowd': {t: 'What a block of the circuit does',
+                     d: 'The block pointed at, or clicked: the Hamiltonian terms it performs with their angle, and its ' +
+                        'instructions in order. Each instruction tag and each Pauli letter has its card.'},
     'layers-checks': {t: 'The checks of this layer', d: 'Open or close the list of this layer\'s checks: what was checked, how, and on which line.'},
     'layers-check': {t: 'One check', d: 'Click to go to the line this check is about.'},
     'layers-edge': {t: 'Boundary between two columns',
@@ -232,35 +239,48 @@
       if (C.offset) h += '<div class="ly-term ly-plain"><span class="ly-term-op">+</span><span class="ly-term-tx">' + esc(C.offset) + '</span></div>';
       return h + '</div></div>';
     }
+    // THE EVOLUTION CIRCUIT RUNS LEFT TO RIGHT, as a circuit is drawn: a horizontal wire for each
+    // code block, a box for each block on the wires it acts on, a repeat as a pair of brackets
+    // with its count.  It is ONE line, whatever the column's width: a circuit longer than its
+    // column scrolls sideways, its wire names staying in view.  A box is small; what it stands for (its
+    // terms, its instructions) is written under the circuit for the block pointed at or clicked.
+    const FLOW = [];                 // the detail of each block, by its number
+    const FLOW_0 = '<span class="ly-fd-0">Point at a block of the circuit for what it does; click it to go to its lines.</span>';
     function flowHTML(F, k) {
-      const wired = F.wires.length <= 6, n = wired ? F.wires.length : 1, GAP = 8;
+      const wired = F.wires.length <= 6, n = wired ? F.wires.length : 1, P = 30;
       const at = {};
       F.wires.forEach((w, i) => { at[w.name] = i; });
-      const span = (nd) => {
-        const ix = wired ? (nd.wires || []).map((w) => at[w]).filter((x) => x !== undefined) : [];
-        return ix.length ? (Math.min.apply(null, ix) + 1) + ' / ' + (Math.max.apply(null, ix) + 2) : '1 / -1';
-      };
+      let wires = '';
+      for (let i = 0; i < n; i++) wires += '<i class="ly-hw" style="top:' + (i * P + P / 2) + 'px"></i>';
+      const cell = (cls, inner, attrs) => '<div class="ly-fc' + (cls ? ' ' + cls : '') + '" style="height:' + n * P + 'px"' + (attrs || '') + '>' + wires + inner + '</div>';
       const onMachine = '<span class="ly-tag" title="the machine programme of this page executes this block: ' + esc(S.machine || '') + '">on the machine</span>';
+      const detail = (tag, html) => { FLOW.push({tag, html}); return FLOW.length - 1; };
       function node(nd) {
         if (nd.tag === 'repeat') {
-          return '<div class="ly-fr"><div class="ly-fr-h" data-goto="lq:' + nd.line + '" data-lines="' + nd.line + '" data-hint="' + HINT + '-flow"><b>repeat &times;' +
-                 Number(nd.count).toLocaleString('en-US') + '</b>' + (nd.note ? '<small>' + nd.note + '</small>' : '') + '</div>' + nd.body.map(node).join('') + '</div>';
+          const count = Number(nd.count).toLocaleString('en-US');
+          const id = detail('', '<div class="ly-fn-h"><b>repeat &times;' + count + '</b></div>' + (nd.note ? '<div class="ly-fn-n">' + nd.note + '</div>' : ''));
+          const to = ' data-fi="' + id + '" data-goto="lq:' + nd.line + '" data-lines="' + nd.line + '" data-hint="' + HINT + '-flow"';
+          return cell('ly-fo', '<span class="ly-fbr"></span>', to) + nd.body.map(node).join('') +
+                 cell('ly-fe', '<span class="ly-fbr"></span><b class="ly-fx-n">&times;' + count + '</b>', to);
         }
-        return '<div class="ly-fn ly-fk-' + esc(nd.tag) + '" style="grid-column:' + span(nd) + '" data-goto="lq:' + nd.line + '" data-lines="' + nd.lines.join(',') +
-               '"' + (nd.key ? ' data-key="' + nd.key.join(',') + '"' : '') + ' data-hint="' + HINT + '-flow"><div class="ly-fn-h"><b data-notes="' + esc(k) + '">' + nd.title + '</b>' + (nd.angle ? '<span class="ly-fn-a">&theta;&#8239;=&#8239;' + esc(nd.angle) + '</span>' : '') +
-               (nd.here && S.machine ? onMachine : '') + '</div>' +
-               (nd.math ? '<div class="ly-fn-m" data-notes="' + esc(k) + '">' + nd.math + (nd.more ? ' <small>+ ' + nd.more + ' more</small>' : '') + '</div>' : '') +
-               (nd.note ? '<div class="ly-fn-n">' + nd.note + '</div>' : '') +
-               (nd.steps && nd.steps.length ? '<div class="ly-fn-steps">' + nd.steps.map((s) => '<span class="ly-tg ly-k-' + esc(s[0] || 'gate') + '" data-w="' + esc(s[1]) + '">' +
-                                              esc(s[1]) + '</span>').join('') + '</div>' : '') + '</div>';
+        const ix = wired ? (nd.wires || []).map((w) => at[w]).filter((x) => x !== undefined) : [];
+        const a = ix.length ? Math.min.apply(null, ix) : 0, b = ix.length ? Math.max.apply(null, ix) : n - 1;
+        const id = detail(nd.tag,
+          '<div class="ly-fn-h"><b data-notes="' + esc(k) + '">' + nd.title + '</b>' + (nd.angle ? '<span class="ly-fn-a">&theta;&#8239;=&#8239;' + esc(nd.angle) + '</span>' : '') +
+          (nd.here && S.machine ? onMachine : '') + '</div>' +
+          (nd.math ? '<div class="ly-fn-m" data-notes="' + esc(k) + '">' + nd.math + (nd.more ? ' <small>+ ' + nd.more + ' more</small>' : '') + '</div>' : '') +
+          (nd.note ? '<div class="ly-fn-n">' + nd.note + '</div>' : '') +
+          (nd.steps && nd.steps.length ? '<div class="ly-fn-steps">' + nd.steps.map((s) => '<span class="ly-tg ly-k-' + esc(s[0] || 'gate') + '" data-w="' + esc(s[1]) + '">' +
+                                         esc(s[1]) + '</span>').join('') + '</div>' : ''));
+        return cell('', '<div class="ly-fb ly-fk-' + esc(nd.tag) + (b > a ? ' ly-tall' : '') + (nd.here && S.machine ? ' ly-here' : '') + '" style="margin-top:' + (a * P + 3) +
+                    'px;height:' + ((b - a + 1) * P - 6) + 'px" data-fi="' + id + '" data-goto="lq:' + nd.line + '" data-lines="' + nd.lines.join(',') + '"' +
+                    (nd.key ? ' data-key="' + nd.key.join(',') + '"' : '') + ' data-hint="' + HINT + '-flow"><span class="ly-fb-s" data-notes="' + esc(k) + '">' + (nd.short || nd.title) +
+                    '</span>' + (nd.sub ? '<span class="ly-fb-u">' + nd.sub + '</span>' : '') + '</div>');
       }
-      let h = secHead('flow', 'Evolution circuit', F.blocks + ' blocks a step &middot; time runs down' + (S.machine ? ' &middot; amber: executing now' : '')) +
-              '<div class="ly-fg" data-notes="lq" style="--ly-wires:' + n + '">';
-      if (wired) {
-        F.wires.forEach((w, i) => { h += '<i class="ly-fw" style="left:calc((100% - ' + (n - 1) * GAP + 'px) / ' + n + ' * ' + (i + 0.5) + ' + ' + i * GAP + 'px)"></i>'; });
-        F.wires.forEach((w, i) => { h += '<div class="ly-fh" style="grid-column:' + (i + 1) + '" title="code block ' + esc(w.label) + '">' + esc(w.label) + '</div>'; });
-      }
-      return h + F.nodes.map(node).join('') + '</div></div>';
+      const heads = !wired ? '' : cell('ly-fl', F.wires.map((w) => '<span class="ly-fh" title="code block ' + esc(w.label) + '"><span>' + esc(w.label) + '</span></span>').join(''));
+      return secHead('flow', 'Evolution circuit', F.blocks + ' blocks a step &middot; time runs left to right' + (S.machine ? ' &middot; amber: executing now' : '')) +
+             '<div class="ly-fx">' + heads + F.nodes.map(node).join('') + cell('ly-fz', '') + '</div>' +
+             '<div class="ly-fd" data-notes="lq" data-hint="' + HINT + '-flowd">' + FLOW_0 + '</div></div>';
     }
     function underHTML(k) {
       const h = (BY[k].concrete ? termsHTML(BY[k].concrete, k) : '') + (S.flow && S.flow.under === k ? flowHTML(S.flow, k) : '');
@@ -421,6 +441,42 @@
       const all = el.getAttribute('data-lines').split(',');
       UNDER.push([el, el.getAttribute('data-goto').split(':')[0], all, el.hasAttribute('data-key') ? el.getAttribute('data-key').split(',') : all]);
     }
+    // under the circuit: the block pointed at, else the one clicked
+    const flowBox = root.querySelector('.ly-fx'), flowDet = root.querySelector('.ly-fd');
+    let flowAt = null;
+    function flowDetail() {
+      if (!flowDet) return;
+      const el = flowAt || flowBox.querySelector('.ly-sel[data-fi]');
+      const d = el ? FLOW[+el.getAttribute('data-fi')] : null;
+      if (flowDet._of === d) return;
+      flowDet._of = d;
+      flowDet.className = 'ly-fd' + (d && d.tag ? ' ly-fk-' + d.tag : '');
+      flowDet.innerHTML = d ? d.html : FLOW_0;
+    }
+    if (flowBox) {
+      flowBox.addEventListener('mouseover', (ev) => { const b = ev.target.closest('[data-fi]'); if (b !== flowAt) { flowAt = b; flowDetail(); } }, LIVE);
+      flowBox.addEventListener('mouseleave', () => { flowAt = null; flowDetail(); }, LIVE);
+    }
+    // The line follows: when the boxes clicked or linked change, or the boxes being executed, it
+    // scrolls so the first of them is in view, clear of the wire names.  Never while the reader
+    // points at the circuit: a box must not move from under the pointer.
+    const flowSeen = {};
+    function flowFollow() {
+      if (!flowBox) return;
+      let to = null;
+      for (const kind of [['sel', '.ly-sel[data-goto], .ly-link[data-goto]'], ['cur', '.ly-cur[data-goto]']]) {
+        const on = Array.from(flowBox.querySelectorAll(kind[1]));
+        const key = on.map((e) => e.getAttribute('data-goto')).join(' ');
+        if (key !== flowSeen[kind[0]] && on.length && !to) to = on[0];
+        flowSeen[kind[0]] = key;
+      }
+      if (!to || flowAt || flowBox.matches(':hover') || flowBox.scrollWidth <= flowBox.clientWidth) return;
+      const box = flowBox.getBoundingClientRect(), b = to.getBoundingClientRect();
+      const head = flowBox.querySelector('.ly-fl'), lead = head ? head.getBoundingClientRect().width : 0;
+      // room after it for the box that comes next, so the reader sees where the circuit goes
+      if (b.left >= box.left + lead && b.right + Math.min(44, box.width / 4) <= box.right) return;
+      flowBox.scrollLeft += b.left - box.left - lead - 12;
+    }
     function underMarks() {
       for (const u of UNDER) {
         const rows = ROWS[u[1]] || {};
@@ -429,6 +485,8 @@
           u[0].classList.toggle(cls, u[cls === 'ly-link' ? 3 : 2].some((l) => rows[l] && rows[l].classList.contains(cls)));
         }
       }
+      flowDetail();
+      flowFollow();
     }
     function select(layer, line, quiet) {
       clear('ly-sel'); clear('ly-link'); clear('ly-span');
@@ -465,6 +523,9 @@
     const homes = extra.map((x) => ({x, mark: document.createComment('')}));
     const shown = () => COLS.filter((k) => chosen.has(k) && colEl(k) && colEl(k).parentNode === colsBox && !colEl(k).hidden);
     const BASE = opts.width || 250;
+    // what a column asks for until the reader drags it: the one that carries the circuit, half
+    // as much again, so the circuit runs in fewer rows
+    const want = (k) => WID[k] || (S.flow && S.flow.under === k ? Math.round(BASE * 1.5) : BASE);
     // a column is never narrower than this (layers.css: `.ly-col{min-width}`): a row with no room
     // for its columns scrolls sideways
     const MIN = 180;
@@ -487,10 +548,10 @@
       }
       const sh = shown();
       sh.forEach((k, i) => {
-        colEl(k).style.flex = (WID[k] || BASE) + ' 1 0px';
+        colEl(k).style.flex = want(k) + ' 1 0px';
         const e = colEl(k).querySelector(':scope > .ly-edge'); if (e) e.hidden = i === 0;
       });
-      if (opts.onCols) opts.onCols(sh.reduce((a, k) => a + (WID[k] || BASE), 0) || BASE, sh);
+      if (opts.onCols) opts.onCols(sh.reduce((a, k) => a + want(k), 0) || BASE, sh);
     }
     function dragX(el, start, move, end) {
       el.addEventListener('pointerdown', (ev) => {
@@ -514,7 +575,7 @@
     function measure() {
       const sh = shown(), px = {};
       let sum = 0, tot = 0;
-      for (const x of sh) { px[x] = colEl(x).getBoundingClientRect().width; tot += px[x]; sum += WID[x] || BASE; }
+      for (const x of sh) { px[x] = colEl(x).getBoundingClientRect().width; tot += px[x]; sum += want(x); }
       const unit = tot ? sum / tot : 1;
       for (const x of sh) { WID[x] = px[x] * unit; colEl(x).style.flex = WID[x] + ' 1 0px'; }
       return {px, unit};
@@ -557,6 +618,7 @@
       setCursor(CUR, true);
     }
     const wrapBtn = root.querySelector('.ly-wrap');
+    wrapBtn.title = 'wrap long lines inside their column';
     function setWrap(on) {
       root.classList.toggle('ly-nowrap', !on);
       wrapBtn.className = 'ly-wrap' + (on ? ' on' : '');
@@ -588,6 +650,8 @@
         store.set('shut', Array.from(SHUT).join(','));
         return;
       }
+      const dw = t.closest('.ly-fd [data-w]');
+      if (dw) { pin(dw, ev.clientX, ev.clientY); return; }       // a word of the block's detail: its card
       const g = t.closest('[data-goto]');
       if (g) {              // a written-out row, a block of the flow: to the line it stands for
         const to = g.getAttribute('data-goto').split(':'), gl = +to[1], gw = t.closest('[data-w]');

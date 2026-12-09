@@ -219,12 +219,15 @@ Under the Hamiltonian's text stand two views read from the same programs, each o
 - **Written out** (`stack.concrete`): the Hamiltonian on its lattice, every Pauli product with its
   number. A row is one layer of the product formula, and is linked to the logical rotation that
   performs it.
-- **Evolution circuit** (`stack.flow`): the logical circuit as a flow of blocks, time running
-  down, a wire for each code block, the `repeat` as a frame. A block is a run of instructions of
+- **Evolution circuit** (`stack.flow`): the logical circuit as a circuit diagram, time running
+  left to right, a horizontal wire for each code block, the `repeat` as a pair of brackets with
+  its count. It is one line: a circuit longer than the column scrolls sideways (the wire names
+  stay in view) and follows the block being executed. A block is a run of instructions of
   one purpose, found by the kind each instruction has in the protocol file: rotations with the
   Cliffords and shifts around them (titled by the Hamiltonian terms `logical.verify` found they
-  perform), a round of error correction, a movement. The block the animation is executing is
-  amber; a click goes to the block's lines.
+  perform), a round of error correction, a movement. A box says the Pauli pattern and the angle;
+  what the block pointed at or clicked does is written under the circuit. The block the animation
+  is executing is amber; a click goes to the block's lines.
 
 `flow` reads the logical circuit and nothing else. It is not written for one compilation scheme:
 compile the same Hamiltonian with `order = 2` and the same reader draws the symmetric formula. A

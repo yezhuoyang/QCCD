@@ -128,27 +128,50 @@
 .ly-term:not(.ly-plain):hover{background:var(--ly-soft)}
 .ly-term.ly-link{background:rgba(42,120,214,.13)}
 .ly-term.ly-sel{background:rgba(42,120,214,.22);box-shadow:inset 3px 0 #2a78d6}
-/* the flow: a grid with a column for each wire; a block spans the wires it acts on */
-.ly-fg{position:relative;display:grid;grid-template-columns:repeat(var(--ly-wires,1),minmax(0,1fr));gap:7px 8px;padding:0 6px 4px}
-.ly-fw{position:absolute;top:8px;bottom:0;width:2px;margin-left:5px;background:#cfcdc6;z-index:0}
-.ly-fw::after{content:"";position:absolute;left:-3px;bottom:-1px;border:4px solid transparent;border-top:6px solid #cfcdc6;border-bottom:0}
-.ly-fh{position:relative;z-index:1;justify-self:center;padding:0 8px;border:1px solid #cfcdc6;border-radius:9px;background:var(--ly-panel);
-  font:600 11px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ly-head);white-space:nowrap}
-.ly-fr{position:relative;z-index:1;grid-column:1/-1;display:grid;grid-template-columns:subgrid;gap:7px 8px;margin:5px 0 7px;
-  outline:1.5px dashed #b9b7b0;outline-offset:5px;border-radius:5px}
-.ly-fr-h{grid-column:1/-1;justify-self:start;padding:0 7px;border-radius:9px;background:var(--ly-soft);cursor:pointer;white-space:normal}
-.ly-fr-h b{color:var(--ly-head)}
-.ly-fr-h small{margin-left:6px;color:var(--ly-muted);font-size:11px}
-.ly-fr-h.ly-sel,.ly-fr-h.ly-link{background:rgba(42,120,214,.2)}
-.ly-fn{position:relative;z-index:1;min-width:0;padding:4px 7px 5px;border:1px solid var(--ly-line);border-left:4px solid var(--ly-k,#98a2b3);
-  border-radius:6px;background:var(--ly-panel);cursor:pointer}
+/* THE EVOLUTION CIRCUIT, LEFT TO RIGHT, ONE LINE: a cell for each block, the wires drawn through
+   every cell.  A circuit longer than its column scrolls sideways, its wire names staying in view;
+   it never folds into rows.  A box stands on the wires it acts on. */
+.ly-fx{display:flex;flex-wrap:nowrap;overflow-x:auto;align-items:flex-start;padding:13px 0 9px;scrollbar-width:thin}
+.ly-fc{position:relative;flex:none;display:flex;align-items:flex-start;padding:0 4px;min-width:6px}
+.ly-hw{position:absolute;left:0;right:0;height:2px;margin-top:-1px;background:#cfcdc6;z-index:0}
+.ly-fl{flex-direction:column;padding:0 5px 0 0;position:sticky;left:0;z-index:3;background:var(--ly-panel)}
+.ly-fh{position:relative;z-index:1;display:flex;align-items:center;height:30px}
+.ly-fh>span{padding:0 6px;border:1px solid #cfcdc6;border-radius:9px;background:var(--ly-panel);white-space:nowrap;
+  font:600 10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ly-head)}
+.ly-fz{width:12px;padding:0}
+.ly-fz .ly-hw::after{content:"";position:absolute;right:-1px;top:-3px;border:4px solid transparent;border-left:6px solid #cfcdc6;border-right:0}
+.ly-fb{position:relative;z-index:1;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  min-width:20px;padding:0 5px;border:1px solid #c9c7c0;border-top:3px solid var(--ly-k,#98a2b3);border-radius:5px;
+  background:var(--ly-panel);cursor:pointer;line-height:1.15;white-space:nowrap}
 .ly-fk-gate{--ly-k:var(--x,#0f766e)}.ly-fk-rot{--ly-k:#b45309}.ly-fk-move{--ly-k:var(--anc,#4338ca)}
 .ly-fk-prep{--ly-k:var(--neutral,#98a2b3)}.ly-fk-meas{--ly-k:var(--data,#475467)}.ly-fk-ec{--ly-k:#7c5bfa}
-.ly-fn:hover{background:var(--ly-soft)}
-.ly-fn.ly-link{background:#e4eefb;border-color:#7fb0ea;border-left-color:var(--ly-k,#98a2b3)}
-.ly-fn.ly-sel{background:#cfe1f8;border-color:#2a78d6;border-left-color:var(--ly-k,#98a2b3)}
-.ly-fn.ly-cur{background:#fdf0c8;border-color:#e0a100;border-left-color:#e0a100;box-shadow:0 0 0 2px rgba(224,161,0,.3)}
-.ly-fn.ly-cur.ly-sel,.ly-fn.ly-cur.ly-link{box-shadow:0 0 0 2px rgba(224,161,0,.3),inset 0 -3px #2a78d6}
+.ly-fb-s{font:700 13px/1.15 ui-serif,Georgia,"Times New Roman",serif}
+.ly-fb:not(.ly-fk-rot) .ly-fb-s{font:700 10px/1.15 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ly-k,#475467)}
+.ly-fb.ly-fk-prep .ly-fb-s{color:var(--ly-muted)}
+.ly-fb-u{font-size:9.5px;color:var(--ly-muted);font-variant-numeric:lining-nums}
+.ly-fb:not(.ly-tall){flex-direction:row;align-items:baseline;gap:3px;padding-top:3px}
+/* a round of error correction on several wires is a slim box, its name read upward */
+.ly-fb.ly-tall.ly-fk-ec{padding:0 3px}
+.ly-fb.ly-tall.ly-fk-ec .ly-fb-s{writing-mode:vertical-rl;transform:rotate(180deg);font-size:9px;letter-spacing:.02em}
+.ly-fb.ly-here::after{content:"";position:absolute;right:-4px;top:-7px;width:6px;height:6px;border-radius:50%;background:#0f7b6c;
+  border:1.5px solid var(--ly-panel)}
+.ly-fb:hover{background:var(--ly-soft)}
+.ly-fb.ly-link{background:#e4eefb;border-color:#7fb0ea;border-top-color:var(--ly-k,#98a2b3)}
+.ly-fb.ly-sel{background:#cfe1f8;border-color:#2a78d6;border-top-color:var(--ly-k,#98a2b3)}
+.ly-fb.ly-cur{background:#fdf0c8;border-color:#e0a100;border-top-color:#e0a100;box-shadow:0 0 0 2px rgba(224,161,0,.3)}
+.ly-fb.ly-cur.ly-sel,.ly-fb.ly-cur.ly-link{box-shadow:0 0 0 2px rgba(224,161,0,.3),inset 0 -3px #2a78d6}
+/* a repeat: brackets around its blocks, the count after the closing one */
+.ly-fo,.ly-fe{align-items:stretch;padding:0 2px;cursor:pointer}
+.ly-fbr{position:relative;z-index:1;width:5px;margin:-4px 0;border:2px solid var(--ly-head);border-right:0;border-radius:3px 0 0 3px}
+.ly-fe .ly-fbr{border:2px solid var(--ly-head);border-left:0;border-radius:0 3px 3px 0}
+.ly-fx-n{position:relative;z-index:1;align-self:flex-start;margin:-9px 0 0 2px;padding:0 2px;background:var(--ly-panel);
+  font:700 11px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ly-head);white-space:nowrap}
+.ly-fo.ly-sel .ly-fbr,.ly-fe.ly-sel .ly-fbr,.ly-fo:hover .ly-fbr,.ly-fe:hover .ly-fbr{border-color:#2a78d6}
+.ly-fe.ly-sel .ly-fx-n,.ly-fe:hover .ly-fx-n{color:#2a78d6}
+/* under the circuit: the block pointed at, or clicked */
+.ly-fd{margin-top:10px;min-height:66px;padding:5px 8px 6px;border:1px solid var(--ly-line);border-left:4px solid var(--ly-k,var(--ly-line));
+  border-radius:6px;background:var(--ly-panel)}
+.ly-fd-0{color:var(--ly-muted)}
 .ly-fn-h{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}
 .ly-fn-h b{font-weight:600}
 .ly-fn-h .ly-tag{margin-left:0}
