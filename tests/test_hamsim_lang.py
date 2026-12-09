@@ -264,6 +264,63 @@ def test_a_design_page_carries_its_layers_and_every_other_page_is_unchanged(tmp_
         _small_page(tmp_path, source=None, layers=stack.payload(ring, []))
 
 
+def _published_stacks():
+    for e in cg.ENTRIES:
+        st = cg.stack_of(e, next(i for i in cg.INSTANCES if i.id == e.instance))
+        if st is not None:
+            yield e.id, st
+
+
+def test_every_highlighted_word_of_every_layer_has_its_card():
+    """One way to draw a program, in every layer: a step's word is a tag, a word of the grammar
+    is coloured, and each of them is explained -- what it is, what it means, how it is written."""
+    seen = set()
+    for name, st in _published_stacks():
+        P = stack.payload(st, [])
+        for L in P["layers"]:
+            for ln in L["lines"]:
+                for cls, text in ln:
+                    if cls in ("kw", "kind", "pauli", "tex") or cls.startswith("tg-"):
+                        note = L["notes"].get(text.strip())
+                        assert note, f"{name} {L['id']}: {text.strip()!r} is highlighted and has no card"
+                        assert note["t"] and note["d"] and note.get("f"), (L["id"], text)
+                        if cls.startswith("tg-"):
+                            assert cls[3:] in stack.TAGS and note["k"] == cls[3:], (L["id"], text, cls, note)
+                            seen.add((L["id"], cls[3:]))
+    # the logical circuit and the protocols use the same kinds of step, in the same colours
+    assert {k for layer, k in seen if layer == "lq"} == {"gate", "rot", "move", "ec"}
+    assert {k for layer, k in seen if layer == "qec"} == set(stack.TAGS)
+
+
+def test_a_tag_is_a_step_not_a_name_that_spells_one(ring):
+    ins = ring.qec.instructions()
+    tags = lambda lang, line: [t for c, t in stack.paint(lang, line, ins) if c.startswith("tg-")]
+    assert tags("lq", "spin s[2][6];") == [] and tags("lq", "place s[c][2*i]   at A[3*c + i]  for c in 0..2;") == []
+    assert tags("lq", "    h A;  h B;") == ["h", "h"] and tags("lq", "    s A;  s B;") == ["s", "s"]
+    assert tags("qec", "code bc42 as BicycleChain { l = 3; m = 7; a = 1 + y^3 + x*y^2 + x*y^4; }") == []
+    assert tags("qec", "    for (i, j) in cells { cx X[i, j], A.(0, i + 1, j + 4);  cx A.(1, i, j), Z[i, j]; }") == ["cx", "cx"]
+    assert tags("qec", "protocol s(A) : transversal") == ["s"] and tags("qec", "    retry rz(A; 2 * theta) on odd rows of m;") == ["rz"]
+
+
+def test_the_hamiltonian_is_shown_as_math_not_as_latex():
+    for name, st in _published_stacks():
+        L = stack.payload(st, [])["layers"][0]
+        text = st.texts["ham"].split("\n")
+        assert L["id"] == "ham" and len(L["math"]) == len(text) == len(L["lines"])
+        shown = re.sub(r"<[^>]+>", "", "\n".join(L["math"]))
+        assert "\\" not in shown and "_" not in shown and "{" not in shown, name      # no LaTeX left to read
+        math = "\n".join(L["math"])
+        assert "&Sigma;" in math and "<sub>" in math and "&Delta;" in math
+        # the words of the math carry their cards, as a painted word does
+        for w in ("\\lattice", "\\sum", "\\evolve", "X", "Y", "Z", "H", "t", "\\delta t", "order", "J", "\\Delta"):
+            assert f'data-w="{w}"' in math and w in L["notes"], (name, w)
+        # every data-w names a note
+        assert set(re.findall(r'data-w="([^"]+)"', math)) <= set(L["notes"])
+    line = stack.math_line("    + \\frac{1}{2} h \\sum_i Z_i  % a field", {"\\sum", "Z"})
+    assert "(<span class=\"ly-t-num\">1</span>)/(<span class=\"ly-t-num\">2</span>)" in line and "a field" in line
+    assert 'data-w="h"' not in line and "<sub>" in line
+
+
 def test_the_layers_files_are_not_in_the_page_stamp():
     """Editing js/layers.js rebuilds the pages that carry layers, and no other page."""
     from qccd.viz import render as R

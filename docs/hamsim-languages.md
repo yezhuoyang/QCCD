@@ -206,6 +206,14 @@ word of its language, every check with the line it is about, and the links betwe
 design page takes it as `render_html(layers=...)` and gets a Layers view in its Program pane
 (`qccd/viz/js/layers.js`). Nothing on a page is linked by a comment or by hand.
 
+Every layer is drawn one way, the way a design page draws a hardware instruction. The word that
+names a step is a coloured tag, and a kind of step has one colour in every layer: a gate, a
+rotation, a move, a preparation, a measurement, a round of error correction (`stack.TAGS`). A
+logical instruction takes the kind of its protocol. A word of the grammar is coloured text.
+Pointing at a highlighted word opens its card (what it is, what it means, how it is written), and
+a click keeps the card open. A test fails when a highlighted word has no card. The Hamiltonian is
+shown as math (`stack.math_line`); **Edit** shows its text.
+
 The page's checker is the same Python, run in the browser. The layers carry its address
 (`check`), and the page sends it the edited texts with the page's own circuit, so an edited
 protocol is set against the circuit the machine runs. `web.bundle()` is every source file it

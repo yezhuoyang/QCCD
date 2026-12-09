@@ -175,59 +175,136 @@ def align(q: qeclang.QecProgram, ops: list[tuple[str, tuple[int, ...]]], protoco
 
 
 # --------------------------------------------------------------------------- colour and notes
+#
+# Every layer is drawn one way (qccd/viz/js/layers.js), the way a design page draws a hardware
+# instruction: the word that names a step is a coloured tag, a word of the language's grammar is
+# coloured text, and each of them has a note -- (title, what it means, how it is written) -- on
+# a card when the reader points at it.  A step of one kind has one colour in every layer, the
+# hardware listing's where it has one: a gate, a rotation, a move, a preparation, a measurement,
+# a round of error correction.
+
+#: the kinds of step a tag can be; the stylesheet has a colour for each
+TAGS = ("gate", "rot", "move", "prep", "meas", "ec")
+_KIND_TAG = {"transversal": "gate", "automorphism": "move", "extraction": "ec", "star": "rot"}
+_GATE_TAG = {"cx": "gate", "h": "gate", "s": "gate", "sdg": "gate", "x": "gate", "z": "gate", "zrot": "rot",
+             "reset": "prep", "reset_x": "prep", "measure": "meas", "measure_x": "meas", "move": "move"}
 
 _NOTES_HAM = {
-    "\\lattice": "The sites and their bonds: ring{N}, chain{N}, torus{Lx}{Ly}, grid{Lx}{Ly} or graph{n}{edges}.",
-    "\\qubits": "Sites with no lattice: every term is written out.",
-    "\\sum": "A sum. \\sum_{\\langle i,j \\rangle} runs over the lattice's bonds, \\sum_i over its sites, \\sum_{i<j} over every pair. "
-             "It takes the product that follows it.",
-    "\\langle": "⟨i,j⟩: a bond of the lattice, each counted once.",
-    "\\rangle": "⟨i,j⟩: a bond of the lattice, each counted once.",
-    "\\evolve": "What to simulate: e^(-iHt), by a product formula of the given order with time step δt.",
-    "\\frac": "A fraction of two numbers.",
-    "X": "The Pauli X on the site in the subscript.", "Y": "The Pauli Y on the site in the subscript.",
-    "Z": "The Pauli Z on the site in the subscript.", "H": "The Hamiltonian: a real sum of Pauli products.",
+    "\\lattice": ("lattice: the sites and their bonds",
+                  "Names the sites the Hamiltonian acts on and which pairs of them are bonds: ring{N}, chain{N}, "
+                  "torus{Lx}{Ly}, grid{Lx}{Ly} or graph{n}{edges}. A sum over ⟨i,j⟩ runs over these bonds.",
+                  "\\lattice{ring}{6}"),
+    "\\qubits": ("qubits: sites with no lattice", "Declares how many sites there are; every term is then written out.",
+                 "\\qubits{4}"),
+    "\\sum": ("Σ: a sum",
+              "A sum over ⟨i,j⟩ runs over the lattice's bonds, over i its sites, over i<j every pair. It takes the "
+              "product that follows it.", "\\sum_{\\langle i,j \\rangle} ( ... )"),
+    "\\langle": ("⟨i,j⟩: a bond", "A bond of the lattice, each counted once.", "\\langle i,j \\rangle"),
+    "\\rangle": ("⟨i,j⟩: a bond", "A bond of the lattice, each counted once.", "\\langle i,j \\rangle"),
+    "\\evolve": ("evolve: what to simulate",
+                 "The evolution exp(−iHt), by a product formula of the given order with time step δt. The logical "
+                 "circuit repeats one step t/δt times.", "\\evolve{t = 1, \\delta t = 0.01, order = 1}"),
+    "\\frac": ("a fraction", "A fraction of two numbers.", "\\frac{1}{2}"),
+    "X": ("X: the Pauli X on a site", "Acts on the site in the subscript. Paulis side by side act together: X_i X_j is one "
+          "two-body term on the bond (i, j).", "X_i X_j"),
+    "Y": ("Y: the Pauli Y on a site", "Acts on the site in the subscript. Paulis side by side act together: Y_i Y_j is one "
+          "two-body term on the bond (i, j).", "Y_i Y_j"),
+    "Z": ("Z: the Pauli Z on a site", "Acts on the site in the subscript. Paulis side by side act together: Z_i Z_j is one "
+          "two-body term on the bond (i, j).", "Z_i Z_j"),
+    "H": ("H: the Hamiltonian", "A real sum of Pauli products. Each term is a line; click one to see the rotations of the "
+          "logical circuit that perform it.", "H = J \\sum_{\\langle i,j \\rangle} ( X_i X_j + ... )"),
+    "t": ("t: the evolution time", "How long the system is evolved.", "t = 1"),
+    "\\delta t": ("δt: the time step", "The length of one step of the product formula; the circuit has t/δt steps.",
+                  "\\delta t = 0.01"),
+    "order": ("order: the product formula's order", "1 is the first-order (Lie–Trotter) formula: each layer once a step.",
+              "order = 1"),
 }
 _NOTES_LQ = {
-    "LOGICAL": "The language's version.", "use": "The protocol file: it defines which instructions exist and how each is performed.",
-    "block": "Code blocks. An instruction acts on a whole block: one logical qubit cannot be addressed.",
-    "spin": "The simulated spins: copies of the Hamiltonian x sites.",
-    "place": "Where a spin starts: which logical qubit of which block holds it.",
-    "at": "place SPIN at LOGICAL QUBIT.", "for": "Repeat the statement for every value of the index (a..b is a, ..., b-1).",
-    "in": "for INDEX in a..b", "repeat": "The Trotter steps: the body, this many times.",
+    "LOGICAL": ("LOGICAL: the language's version", "The first line of a logical circuit.", "LOGICAL 1.0;"),
+    "use": ("use: the protocol file",
+            "Names the QEC protocol file. It defines which instructions exist in this circuit and how each is performed; "
+            "nothing else can be written.", 'use "bc42.qec";'),
+    "block": ("block: the code blocks", "Declares the code blocks. An instruction acts on a whole block: one logical qubit "
+              "cannot be addressed alone.", "block A, B;"),
+    "spin": ("spin: the simulated spins", "The Hamiltonian's spins as a register: copies of the Hamiltonian × sites.",
+             "spin s[2][6];"),
+    "place": ("place: where a spin starts", "Puts a spin on a logical qubit of a block. The checker follows every spin "
+              "from here through the shifts.", "place s[c][2*i] at A[3*c + i] for c in 0..2, i in 0..3;"),
+    "at": ("at: the logical qubit", "place SPIN at LOGICAL QUBIT.", "place s[0][0] at A[0];"),
+    "for": ("for: every value of an index", "Repeats the statement for every value of the index; a..b is a, ..., b−1.",
+            "... for c in 0..2, i in 0..3;"),
+    "in": ("in: the range of an index", "for INDEX in a..b", "for c in 0..2"),
+    "repeat": ("repeat: the Trotter steps", "The body, this many times: one pass is one step of the product formula.",
+               "repeat 100 { ... }"),
 }
 _NOTES_QEC = {
-    "QEC": "The language's version.", "code": "The code, in LogicQ's `code NAME as FAMILY { ... }` form.",
-    "as": "code NAME as FAMILY", "basis": "The logical basis the instructions are stated in. rows: logical qubit r is row r.",
-    "protocol": "How one logical instruction is performed: its blocks, then after ; its numbers.",
-    "implements": "What the protocol does to the logical qubits (r is every logical qubit of a block). It is checked, not trusted.",
-    "transversal": "One physical gate on every data qubit. Checked: every check goes to a product of checks, and the logical operators move as the gate says.",
-    "automorphism": "A symmetry of the code performed by moving qubits: transport, no gate. Checked: the moves keep the code; the logical permutation is computed.",
-    "extraction": "A syndrome round. Checked: every measurement reads one check, all are read, nothing else is disturbed.",
-    "star": "A small rotation with no magic-state factory: rotate groups of a resource block, post-select, teleport, repeat until success.",
-    "for": "Repeat for every value: data (q), sites (b, i, j), cells (i, j), rows (b, i), or a range a..b.",
-    "in": "for INDEX in SET", "data": "Every data qubit of a block.", "sites": "Every data qubit as (half, row, column).",
-    "cells": "Every cell (row, column): one X check and one Z check each.", "rows": "Every logical row (half, row).",
-    "cx": "CNOT: control, target.", "h": "Hadamard.", "s": "The phase gate S.", "sdg": "S-dagger.",
-    "zrot": "exp(-i phi/2 Z...Z) on a few qubits: a small physical rotation.",
-    "reset": "Prepare |0>.", "reset_x": "Prepare |+>.", "measure": "Measure in Z.", "measure_x": "Measure in X.",
-    "move": "Transport: what stood at the first place stands at the second. No gate.",
-    "ancilla": "This protocol's ancilla qubits, as a register.", "let": "A number, by arithmetic.",
-    "postselect": "Keep the run only when these outcomes are all 0.",
-    "retry": "Repeat until success: run the protocol again on the rows whose outcome was odd.",
-    "permute": "implements permute A: the moves permute the logical qubits of A.", "checks": "implements measure checks A.",
+    "QEC": ("QEC: the language's version", "The first line of a protocol file.", "QEC 1.0;"),
+    "code": ("code: the error-correcting code", "Declares the code every block is encoded in, in LogicQ's form: its name, "
+             "its family and the family's parameters.", "code bc42 as BicycleChain { l = 3; m = 7; ... }"),
+    "as": ("as: the code's family", "code NAME as FAMILY", "code bc42 as BicycleChain { ... }"),
+    "basis": ("basis: the logical basis", "The logical basis the instructions are stated in. rows: logical qubit r is row r.",
+              "basis bc42 : rows;"),
+    "protocol": ("protocol: how one logical instruction is performed",
+                 "Defines an instruction of the logical circuit: its blocks, then after ; its numbers, then its kind. "
+                 "The body is the physical steps.", "protocol cx(A, B) : transversal implements cx A[r], B[r] { ... }"),
+    "implements": ("implements: what the protocol claims", "What the body does to the logical qubits (r is every logical "
+                   "qubit of a block). It is checked, not trusted.", "implements cx A[r], B[r]"),
+    "transversal": ("transversal: one gate on every data qubit", "Checked: every check goes to a product of checks, and "
+                    "the logical operators move as the gate says.", "protocol h(A) : transversal"),
+    "automorphism": ("automorphism: a symmetry of the code, by movement", "Performed by transport and no gate. Checked: "
+                     "the moves keep the code; the logical permutation is computed.", "protocol shift(A; dr, ds) : automorphism"),
+    "extraction": ("extraction: a syndrome round", "Checked: every measurement reads one check, all checks are read, "
+                   "nothing else is disturbed.", "protocol syndrome(A) : extraction"),
+    "star": ("star: a small rotation with no magic-state factory", "Rotate groups of a resource block, post-select, "
+             "teleport, repeat until success.", "protocol rz(A; theta) : star"),
+    "for": ("for: every element of a set", "Repeats the body for every value: data (q), sites (b, i, j), cells (i, j), "
+            "rows (b, i), or a range a..b.", "for q in data { h A.q; }"),
+    "in": ("in: the set an index runs over", "for INDEX in SET", "for (i, j) in cells { ... }"),
+    "data": ("data: every data qubit of a block", "One index, q.", "for q in data { ... }"),
+    "sites": ("sites: every data qubit, by position", "Three indices: (half, row, column).", "for (b, i, j) in sites { ... }"),
+    "cells": ("cells: every cell of the code", "Two indices (row, column); a cell has one X check and one Z check.",
+              "for (i, j) in cells { ... }"),
+    "rows": ("rows: every logical row", "Two indices (half, row); a logical qubit is a row.", "for (b, i) in rows { ... }"),
+    "cx": ("cx: CNOT", "A physical CNOT: control, then target.", "cx A.q, B.q;"),
+    "h": ("h: Hadamard", "A physical Hadamard.", "h A.q;"),
+    "s": ("s: the phase gate S", "A physical S.", "s A.q;"),
+    "sdg": ("sdg: S-dagger", "A physical S-dagger.", "sdg A.q;"),
+    "x": ("x: Pauli X", "A physical X.", "x A.q;"),
+    "z": ("z: Pauli Z", "A physical Z.", "z A.q;"),
+    "zrot": ("zrot: a small physical rotation", "exp(−i φ/2 Z...Z) on the listed qubits.",
+             "zrot(phi) R.(b, i, 0), R.(b, i, 1), R.(b, i, 2);"),
+    "reset": ("reset: prepare |0⟩", "Prepares the qubit in |0⟩.", "reset Z[i, j];"),
+    "reset_x": ("reset_x: prepare |+⟩", "Prepares the qubit in |+⟩.", "reset_x X[i, j];"),
+    "measure": ("measure: read out in Z", "Measures the qubit in Z, into the named bit.", "measure Z[i, j] -> sz[i, j];"),
+    "measure_x": ("measure_x: read out in X", "Measures the qubit in X, into the named bit.", "measure_x X[i, j] -> sx[i, j];"),
+    "move": ("move: transport", "What stood at the first place stands at the second. No gate.",
+             "move A.(b, i, j) -> A.(b, i + dr, j + ds);"),
+    "ancilla": ("ancilla: this protocol's ancilla qubits", "Declares them as registers.", "ancilla X[l, m], Z[l, m];"),
+    "block": ("block: a resource block", "A code block the protocol uses for itself and gives back.", "block R;"),
+    "let": ("let: a number", "A number, by arithmetic.", "let phi = -2 * atan(root(tan(theta / 2), 3));"),
+    "postselect": ("postselect: keep the good runs", "Keeps the run only when these outcomes are all 0.", "postselect sx, sz;"),
+    "retry": ("retry: repeat until success", "Runs the protocol again on the rows whose outcome was odd.",
+              "retry rz(A; 2 * theta) on odd rows of m;"),
+    "on": ("on: which rows are retried", "retry PROTOCOL on odd rows of BITS", "retry rz(A; 2 * theta) on odd rows of m;"),
+    "odd": ("odd: an outcome of parity 1", "The rows whose measured bits have odd parity.", "on odd rows of m"),
+    "of": ("of: the bits that are read", "on odd rows of BITS", "on odd rows of m"),
+    "permute": ("permute: a logical permutation", "implements permute A: the moves permute the logical qubits of A.",
+                "implements permute A"),
+    "checks": ("checks: the code's checks", "implements measure checks A: every check of A is measured.",
+               "implements measure checks A"),
 }
 _WORD = re.compile(r"(//.*$)|(\"[^\"]*\")|(\d+\.?\d*(?:[eE][-+]?\d+)?)|([A-Za-z_]\w*)|(\s+)|(.)")
 _TEX = re.compile(r"(%.*$)|(\\[A-Za-z]+|\\[,;!{}\\])|(\d+\.?\d*)|([XYZ])(?=_)|([A-Za-z]+)|(\s+)|(.)")
 _KW_LQ = {"LOGICAL", "use", "block", "spin", "place", "at", "for", "in", "repeat"}
 _KW_QEC = {"QEC", "code", "as", "basis", "protocol", "implements", "for", "in", "let", "ancilla", "block", "postselect",
            "retry", "on", "odd", "rows", "of", "data", "sites", "cells", "permute", "checks"}
-_GATES = {"cx", "h", "s", "sdg", "x", "z", "zrot", "reset", "reset_x", "measure", "measure_x", "move"}
 
 
 def paint(lang: str, line: str, instructions=()) -> list[list[str]]:
-    """One line as [[class, text], ...]; class "" is plain.  The classes: com, kw, op (a logical
-    instruction), gate (a physical step), kind, num, str, tex, pauli."""
+    """One line as [[class, text], ...]; class "" is plain.  A step's word is a tag, `tg-<kind>`
+    (`TAGS`): a logical instruction by its protocol's kind, a physical step by what it does.
+    The other classes: com, kw, kind, num, str, tex, sym, pauli.  `instructions` is the logical
+    instruction set, {name: protocol kind} (`QecProgram.instructions()` will do)."""
     out: list[list[str]] = []
 
     def add(cls: str, text: str):
@@ -251,50 +328,213 @@ def paint(lang: str, line: str, instructions=()) -> list[list[str]]:
                 add("", word or sp or other)
         return out
     kw = _KW_LQ if lang == "lq" else _KW_QEC
-    prev = ""
+    tag_of = {}
+    for name in instructions:
+        spec = instructions[name] if isinstance(instructions, dict) else None
+        kind = spec.get("kind") if isinstance(spec, dict) else spec
+        tag_of[name] = _KIND_TAG.get(kind, "gate")
+    # a step's word stands where a statement begins (or is named: `protocol cx`, `implements cx`,
+    # `retry rz`); the same letters as a register (`spin s[2][6]`) or in arithmetic (`x*y^2`)
+    # are a name, not a step
+    prev, start = "", True
     for m in _WORD.finditer(line):
         com, s, num, word, sp, other = m.groups()
         if com:
             add("com", com)
         elif s:
             add("str", s)
+            start = False
         elif num:
             add("num", num)
+            start = False
         elif word:
+            after = line[m.end():].lstrip()[:1]
+            named = prev in ("protocol", "retry", "implements")
+            step = (start or named) and after not in ("=", "[", "*", "^")
             if lang == "qec" and word in qeclang.KINDS:
                 add("kind", word)
-            elif word in instructions and (lang == "lq" or line[m.end():m.end() + 1] == "(" or prev in ("protocol", "retry", "implements")):
-                add("op", word)             # in a protocol file: a protocol's name, where it is defined, named or called
-            elif lang == "qec" and word in _GATES:
-                add("gate", word)
+            elif word in tag_of and step and (lang == "lq" or after == "(" or named):
+                add("tg-" + tag_of[word], word)     # in a protocol file: a protocol's name, where it is defined, named or called
+            elif lang == "qec" and word in _GATE_TAG and step:
+                add("tg-" + _GATE_TAG[word], word)
             elif word in kw:
                 add("kw", word)
             else:
                 add("", word)
-            prev = word
+            prev, start = word, False
         else:
             add("", sp or other)
+            if other:
+                start = other in "{};"
     return out
 
 
-def notes(lang: str, st: Stack | None = None) -> dict[str, str]:
-    """{word: note} for a layer's language; a logical instruction's note comes from its protocol."""
+def _note(title: str, what: str, written: str = "", tag: str = "") -> dict:
+    # a title is "word: what it is", shown as the hardware card shows one: "word — what it is"
+    return {"t": title.replace(": ", " — ", 1), "d": what, **({"f": written} if written else {}), **({"k": tag} if tag else {})}
+
+
+def notes(lang: str, st: Stack | None = None) -> dict[str, dict]:
+    """{word: {t: title, d: what it means, f: how it is written, k: its tag's kind}} for a layer's
+    language.  A logical instruction's note comes from its protocol, a Hamiltonian's parameter's
+    from the program."""
     if lang == "ham":
-        return dict(_NOTES_HAM)
+        out = {w: _note(*n) for w, n in _NOTES_HAM.items()}
+        if st is not None and st.ham is not None:
+            for name, value in st.ham.params.items():
+                out.setdefault(name, _note(f"{name.lstrip(chr(92))}: a parameter", "A number the Hamiltonian is written in; "
+                                           "this program gives it a value.", f"{name} = {value:g}"))
+        return out
     if lang == "qec":
-        return dict(_NOTES_QEC)
-    out = dict(_NOTES_LQ)
+        out = {w: _note(*n, tag=_GATE_TAG.get(w, "")) for w, n in _NOTES_QEC.items()}
+        if st is not None and st.qec is not None:
+            for name, spec in st.qec.instructions().items():
+                # a protocol's own name, where it is defined or called (a physical gate of the same name keeps its note)
+                out.setdefault(name, _instruction_note(name, spec, st))
+        return out
+    out = {w: _note(*n) for w, n in _NOTES_LQ.items()}
     if st is not None and st.qec is not None:
-        said = {"transversal": "the logical gate {g} on every logical qubit of the block(s): one physical {g} on every data qubit",
-                "automorphism": "cyclic movement: the code's own symmetry, by transport and no gate; the logical qubits are permuted",
-                "extraction": "one round of error correction: every check of the block is measured once",
-                "star": "a small rotation of every logical qubit of the block, with no magic-state factory: rotate groups of "
-                        "a resource block, post-select, teleport; repeated until it succeeds"}
         for name, spec in st.qec.instructions().items():
-            shape = name + (f"({', '.join(spec['params'])})" if spec["params"] else "") + " " + ", ".join("ABCD"[:spec["blocks"]])
-            out[name] = f"{shape} · {spec['kind']}: " + said[spec["kind"]].format(g=spec["gate"] or "") + \
-                        f". Protocol at line {spec['line']} of {st.qec_file}."
+            out[name] = _instruction_note(name, spec, st)
     return out
+
+
+_SAID = {"transversal": ("a transversal gate", "The logical gate {g} on every logical qubit of the block(s): one physical "
+                         "{g} on every data qubit."),
+         "automorphism": ("cyclic movement", "The code's own symmetry, by transport and no gate: the logical qubits are "
+                          "permuted."),
+         "extraction": ("error correction", "One round of error correction: every check of the block is measured once."),
+         "star": ("a small rotation, no magic-state factory", "Turns every logical qubit of the block: rotate groups of a "
+                  "resource block, post-select, teleport; repeated until it succeeds.")}
+
+
+def _instruction_note(name: str, spec: dict, st: Stack) -> dict:
+    """A logical instruction's note, from the protocol that defines it."""
+    blocks = ", ".join("ABCD"[:spec["blocks"]])
+    title, what = _SAID[spec["kind"]]
+    return _note(f"{name}: {title}", what.format(g=spec["gate"] or "") + f" Its protocol is at line {spec['line']} of "
+                 f"{st.qec_file}: click the line to see it.",
+                 name + (f"({', '.join(spec['params'])})" if spec["params"] else "") + f" {blocks};",
+                 _KIND_TAG[spec["kind"]])
+
+
+# --------------------------------------------------------------------------- the Hamiltonian as math
+
+_MATH_DROP = {"\\left", "\\right", "\\bigl", "\\bigr", "\\Bigl", "\\Bigr", "\\big", "\\Big", "\\displaystyle", "\\limits",
+              "\\!"}
+_MATH_SYM = {"\\langle": "&#10216;", "\\rangle": "&#10217;", "\\cdot": "&middot;", "\\times": "&times;",
+             "\\quad": "&emsp;", "\\qquad": "&emsp;&emsp;", "\\,": "&thinsp;", "\\;": "&thinsp;", "\\:": "&thinsp;",
+             "\\{": "{", "\\}": "}", "\\\\": " "}
+_MATH_TOK = re.compile(r"(\\[A-Za-z]+|\\.)|(\d+\.?\d*)|([A-Za-z]+)|(\s+)|(.)", re.S)
+
+
+def math_line(line: str, known=()) -> str:
+    """One line of a Hamiltonian program as math, in HTML: subscripts set low, Greek letters and
+    the sum sign as themselves, a directive (\\lattice, \\evolve) as its name.  A word the page has
+    a note for (`known`) carries it as `data-w`, as a painted word does.  The line's own text is
+    kept: this is how the program is shown, never what is checked."""
+    import html as _h
+    from .ham import GREEK
+    body, com = line, ""
+    cut = re.search(r"(?<!\\)%", line)
+    if cut:
+        body, com = line[:cut.start()], line[cut.start() + 1:].strip()
+    lead = len(body) - len(body.lstrip(" "))
+    toks = [m for m in _MATH_TOK.finditer(body.strip())]
+    evolve = "\\evolve" in body
+
+    def word(key: str, shown: str, cls: str) -> str:
+        w = f' data-w="{_h.escape(key, quote=True)}"' if key in known else ""
+        return f'<span class="{cls}"{w}>{shown}</span>'
+
+    def group(i: int) -> tuple[list, int]:
+        """The tokens of the brace group that opens at token i, and the index after it."""
+        depth, j = 0, i
+        while j < len(toks):
+            c = toks[j].group(5)
+            depth += (c == "{") - (c == "}")
+            j += 1
+            if depth == 0:
+                break
+        return list(range(i + 1, j - 1)), j
+
+    def atom(i: int) -> tuple[str, int]:
+        """One token (or one brace group) as HTML, and the index after it."""
+        m = toks[i]
+        cmd, num, name, sp, other = m.groups()
+        if sp:
+            return " ", i + 1
+        if num:
+            return f'<span class="ly-t-num">{num}</span>', i + 1
+        if other == "{":
+            inner, j = group(i)
+            return run(inner), j
+        if other in ("_", "^") and i + 1 < len(toks):
+            k = i + 1
+            while k < len(toks) and toks[k].group(4):
+                k += 1
+            if k >= len(toks):
+                return "", k
+            h, j = atom(k)
+            return ("<sub>" if other == "_" else "<sup>") + h + ("</sub>" if other == "_" else "</sup>"), j
+        if other:
+            return {"-": "&minus;", "}": ""}.get(other, _h.escape(other)), i + 1
+        if cmd:
+            if cmd in _MATH_DROP:
+                return "", i + 1
+            if cmd in ("\\lattice", "\\qubits", "\\evolve"):
+                # a directive: its name, then its arguments without their braces
+                parts, j = [], i + 1
+                while j < len(toks) and (toks[j].group(5) == "{" or toks[j].group(4)):
+                    if toks[j].group(4):
+                        j += 1
+                        continue
+                    inner, j = group(j)
+                    parts.append(run(inner).strip())
+                nums = all(re.fullmatch(r'<span class="ly-t-num">[\d.]+</span>', p) for p in parts[1:]) and len(parts) > 2
+                args = (parts[0] + " " + " &times; ".join(parts[1:])) if nums else " ".join(parts)
+                return word(cmd, cmd[1:], "ly-t-kw") + " " + args, j
+            if cmd == "\\sum":
+                return word(cmd, "&Sigma;", "ly-m-sum"), i + 1
+            if cmd == "\\frac":
+                a, j = group(i + 1) if i + 1 < len(toks) and toks[i + 1].group(5) == "{" else ([], i + 1)
+                b, j = group(j) if j < len(toks) and toks[j].group(5) == "{" else ([], j)
+                return f"({run(a)})/({run(b)})", j
+            if cmd in _MATH_SYM:
+                return word(cmd, _MATH_SYM[cmd], "ly-m-sym") if cmd in known else _MATH_SYM[cmd], i + 1
+            if cmd[1:] in GREEK:
+                # \delta t, in an \evolve: one name
+                if evolve and cmd == "\\delta":
+                    k = i + 1
+                    while k < len(toks) and toks[k].group(4):
+                        k += 1
+                    if k < len(toks) and toks[k].group(3) == "t":
+                        return word("\\delta t", "&delta;<i>t</i>", "ly-m-var"), k + 1
+                return word(cmd, f"&{cmd[1:]};", "ly-m-var"), i + 1
+            return _h.escape(cmd), i + 1
+        # a name: a Pauli, the Hamiltonian, a word of \evolve, a parameter or an index
+        if name in ("X", "Y", "Z") and i + 1 < len(toks) and toks[i + 1].group(5) == "_":
+            return word(name, name, "ly-t-pauli"), i + 1
+        key = name if evolve or name not in ("t", "order") else ""      # t and order are \\evolve's words
+        if len(name) > 1:
+            return word(key, _h.escape(name), "ly-m-word"), i + 1
+        return word(key, f"<i>{name}</i>", "ly-m-var"), i + 1
+
+    def run(idx: list) -> str:
+        out, k = [], 0
+        idx = list(idx)
+        while k < len(idx):
+            h, j = atom(idx[k])
+            out.append(h)
+            k += 1
+            while k < len(idx) and idx[k] < j:
+                k += 1
+        return re.sub(r" +", " ", "".join(out))
+
+    html_ = run(range(len(toks))).strip()
+    if com:
+        html_ += ("&emsp;" if html_ else "") + f'<span class="ly-t-com">{_h.escape(com)}</span>'
+    return ("&nbsp;" * lead) + html_
 
 
 # --------------------------------------------------------------------------- what a page shows
@@ -308,7 +548,7 @@ def payload(st: Stack, circuit: list[tuple[str, tuple[int, ...]]] | None = None,
     instruction it lowers (`compiled`) is marked in the logical circuit.  `op_ids` are the
     operations' own numbers where they are not 0, 1, 2, ... (a certificate's `circuit_ops`);
     `note` is one line of HTML above the columns."""
-    ins = tuple(st.qec.instructions()) if st.qec is not None else ()
+    ins = st.qec.instructions() if st.qec is not None else {}
     texts = st.texts
     layers = []
     checks: dict[str, list] = {"ham": [], "lq": [], "qec": []}
@@ -352,9 +592,12 @@ def payload(st: Stack, circuit: list[tuple[str, tuple[int, ...]]] | None = None,
     for key, title in LAYERS:
         text = texts[key]
         file = {"ham": st.ham_file, "lq": st.lq_file, "qec": st.qec_file}[key]
+        words = notes(key, st)
         layers.append({"id": key, "title": title, "file": file,
                        "lines": [paint(key, ln, ins) for ln in text.split("\n")],
-                       "notes": notes(key, st), "checks": checks[key]})
+                       "notes": words, "checks": checks[key],
+                       # the Hamiltonian is read as math; its text is what Edit shows
+                       **({"math": [math_line(ln, words) for ln in text.split("\n")]} if key == "ham" else {})})
     links = {"lq:ham": {str(k): v for k, v in lq_ham.items()},
              "lq:qec": {str(k): v for k, v in lq_qec.items()}}
     # a protocol's lines, so a logical line can light its whole protocol

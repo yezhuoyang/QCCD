@@ -1,7 +1,6 @@
 /* THE LAYERS OF A CO-DESIGN (js/layers.js): the Hamiltonian, the logical circuit and the QEC
    protocols, each in a full-height column of its own beside the circuit and the machine
-   programme.  One widget, on a design page (the Layers view of the Program pane) and on a
-   site page that shows a co-design's programs. */
+   programme: the Layers view of a design page's Program pane. */
 .ly{display:flex;flex-direction:column;gap:6px;min-height:0;min-width:0;flex:1 1 0;position:relative;
   font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
   --ly-line:var(--line,#e2e1dc);--ly-soft:var(--soft,#f5f4f0);--ly-muted:var(--muted,#6f6e69);
@@ -70,21 +69,50 @@
 .ly-text{flex:1 1 0;min-width:0;border:0;outline:0;resize:none;margin:0;padding:4px 8px 12px 6px;background:transparent;color:var(--ly-ink);
   font:11.5px/17.825px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre;overflow:auto;tab-size:4}
 .ly-text:focus{box-shadow:inset 2px 0 #2a78d6}
-/* the words: the same kind has the same colour in every layer */
+/* THE WORDS, in every layer as in the hardware listing.  The word that names a step is a tag in
+   its kind's colour -- a gate, a rotation, a move, a preparation, a measurement, a round of
+   error correction: the hardware listing's own colours where it has the kind -- and a word of
+   the grammar is coloured text.  Each highlighted word has a card. */
+.ly-tg{display:inline-block;text-indent:0;padding:0 5px;border-radius:4px;color:#fff;font-weight:700;font-size:9.5px;
+  line-height:15px;letter-spacing:.02em;white-space:nowrap;vertical-align:1px}
+.ly-k-gate{background:var(--x,#0f766e)}
+.ly-k-rot{background:#b45309}
+.ly-k-move{background:var(--anc,#4338ca)}
+.ly-k-prep{background:var(--neutral,#98a2b3)}
+.ly-k-meas{background:var(--data,#475467)}
+.ly-k-ec{background:#7c5bfa}
 .ly-t-com{color:#8a8985;font-style:italic}
-.ly-t-kw{color:#7a3e9d;font-weight:600}
-.ly-t-op{color:#0b5cad;font-weight:700}
-.ly-t-gate{color:#0f7b6c;font-weight:600}
-.ly-t-kind{color:#b0540c;font-weight:600}
+.ly-t-kw{color:#6d28d9;font-weight:700}
+.ly-t-kind{color:#b0540c;font-weight:700}
 .ly-t-num{color:#a8611a}
 .ly-t-str{color:#1f7a3a}
-.ly-t-tex{color:#7a3e9d;font-weight:600}
+.ly-t-tex{color:#6d28d9;font-weight:700}
 .ly-t-sym{color:#8a8985}
 .ly-t-pauli{color:#0b5cad;font-weight:700}
-.ly [data-w]{cursor:help}
-.ly-tip{position:fixed;z-index:90;display:none;max-width:360px;background:#1b1b19;color:#fff;border-radius:6px;
-  padding:6px 9px;font:12px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;white-space:pre-wrap;pointer-events:none}
-.ly-tip b{display:block;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:600;margin-bottom:2px}
+.ly [data-w]{cursor:pointer}
+.ly [data-w]:hover{text-decoration:underline dotted;text-underline-offset:2px}
+.ly .ly-tg[data-w]:hover{text-decoration:none;box-shadow:0 0 0 2px rgba(24,34,48,.28)}
+/* the Hamiltonian is read as math (Edit shows its text) */
+.ly-lines.ly-math .ly-tx{font-family:ui-serif,Georgia,"Times New Roman",serif;font-size:14.5px;line-height:1.75;color:var(--ly-ink);font-variant-numeric:lining-nums}
+.ly-lines.ly-math .ly-no,.ly-lines.ly-math .ly-mk{line-height:25px}
+.ly-lines.ly-math sub,.ly-lines.ly-math sup{font-size:.72em;line-height:0}
+.ly-lines.ly-math .ly-m-sum{font-size:1.4em;line-height:1;vertical-align:-.08em;color:#6d28d9}
+.ly-lines.ly-math .ly-t-kw{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}
+.ly-lines.ly-math .ly-t-num{color:var(--ly-ink)}
+.ly-lines.ly-math .ly-t-com{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:11.5px}
+.ly-lines.ly-math .ly-t-pauli{font-style:normal}
+/* a word's card: the hardware instruction's card */
+.ly-tip{position:fixed;z-index:95;display:none;max-width:460px;background:var(--panel,#fff);border:1px solid var(--line,#e2e1dc);
+  border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.16);padding:8px 11px;
+  font:12.5px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink,#1b1b19);pointer-events:none}
+.ly-tip.pin{box-shadow:0 8px 28px rgba(0,0,0,.16),0 0 0 2px #2a78d6}
+.ly-tip .ly-tg,.ly-tip .ly-tipw{display:inline-block;font:700 11px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  border-radius:4px;padding:1px 6px;margin-right:6px;vertical-align:1px;letter-spacing:0}
+.ly-tip .ly-tipw{background:#ede9fe;color:#6d28d9}
+.ly-tip b.n{font-size:13px}
+.ly-tip .what{margin:4px 0 2px}
+.ly-tip code{display:block;background:var(--soft,#f5f4f0);border-radius:5px;padding:4px 7px;margin:4px 0;
+  font:11.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap}
 /* every boundary drags: between two columns, and (on a design page) the pane's own left edge */
 .ly-edge{position:absolute;left:-4px;top:0;bottom:0;width:7px;cursor:col-resize;z-index:6}
 .ly-edge:hover,.ly-edge.on{background:rgba(152,162,179,.45)}

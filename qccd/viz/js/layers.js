@@ -3,7 +3,12 @@
 //
 // The data is `render_html(layers=...)`'s (qccd/hamsim/lang/stack.py `payload`): each layer's
 // lines already coloured word by word, a note for every word of its language, every check with
-// the line it is about, and the links between neighbouring layers --
+// the line it is about, and the links between neighbouring layers.  Every layer is drawn the way
+// the page draws a hardware instruction: the word that names a step is a coloured tag (a gate,
+// a rotation, a move, a preparation, a measurement, a round of error correction: one colour
+// each, in every layer), a word of the grammar is coloured text, and pointing at either opens
+// its card -- what it is, what it means, how it is written.  A click keeps the card open.  The
+// Hamiltonian is read as math; Edit shows its text.  The links --
 //
 //     Hamiltonian line <-> logical lines   the terms each rz performs (computed by the checker)
 //     logical line     <-> protocol        the instruction's name
@@ -31,7 +36,9 @@
     'layers-line': {t: 'A line of one layer',
                     d: 'Click to light what this line is linked to in every other layer: the Hamiltonian terms a rotation ' +
                        'performs, the protocol an instruction is lowered by, the instructions that use a protocol. On a ' +
-                       'design page a protocol line the machine executes also takes the animation to it. Click again to clear.'},
+                       'design page a protocol line the machine executes also takes the animation to it. Click again to clear. ' +
+                       'Every highlighted word has a card: point at it for what it is, what it means and how it is written; ' +
+                       'a click on the word keeps its card open until the next click or Escape.'},
     'layers-checks': {t: 'The checks of this layer', d: 'Open or close the list of this layer\'s checks: what was checked, how, and on which line.'},
     'layers-check': {t: 'One check', d: 'Click to go to the line this check is about.'},
     'layers-edge': {t: 'Boundary between two columns',
@@ -197,10 +204,13 @@
       L.lines.forEach((spans, i) => {
         const ln = i + 1, cs = byLine[ln] || [], bad = cs.some((c) => !c.ok);
         let tx = '';
-        for (const sp of spans) {
+        if (L.math && typeof L.math[i] === 'string') tx = L.math[i];          // the Hamiltonian, as math
+        else for (const sp of spans) {
           const w = sp[1].trim();
           const note = sp[0] && L.notes[w] ? ' data-w="' + esc(w) + '"' : '';
-          tx += sp[0] ? '<span class="ly-t-' + sp[0] + '"' + note + '>' + esc(sp[1]) + '</span>' : esc(sp[1]);
+          // a step's word is a tag in its kind's colour; a word of the grammar is coloured text
+          const cls = sp[0].indexOf('tg-') === 0 ? 'ly-tg ly-k-' + sp[0].slice(3) : 'ly-t-' + sp[0];
+          tx += sp[0] ? '<span class="' + cls + '"' + note + '>' + esc(sp[1]) + '</span>' : esc(sp[1]);
         }
         const mark = cs.length ? '<span class="ly-mk" title="' + esc(cs.map((c) => (c.ok ? '✓ ' : '✗ ') + c.claim + (c.how ? ' — ' + c.how : '')).join('\n')) +
                                  '">' + (bad ? '✗' : '✓') + '</span>' : '<span class="ly-mk"></span>';
@@ -211,6 +221,7 @@
       });
       const box = root.querySelector('.ly-lines[data-layer="' + k + '"]');
       box.innerHTML = parts.join('');
+      box.classList.toggle('ly-math', !!L.math);
       ROWS[k] = {};
       for (const r of box.querySelectorAll('.ly-ln')) ROWS[k][r.getAttribute('data-line')] = r;
       const list = root.querySelector('.ly-col[data-layer="' + k + '"] .ly-checks');
@@ -470,24 +481,47 @@
       const r = t.closest('.ly-ln');
       if (!r) return;
       const k = r.getAttribute('data-layer'), ln = +r.getAttribute('data-line');
-      if (SEL && SEL.layer === k && SEL.line === ln) select(null); else select(k, ln);
+      const word = t.closest('[data-w]');
+      if (word) pin(word, ev.clientX, ev.clientY);
+      // a click on a word explains it and selects its line; it never clears the selection
+      if (SEL && SEL.layer === k && SEL.line === ln) { if (!word) select(null); } else select(k, ln);
     }, LIVE);
 
-    // a word's note, under it
+    // a word's card, at the pointer: its tag, what it is, what it means, how it is written --
+    // the card a hardware instruction has.  A click on the word keeps it open.
     if (!TIP) { TIP = document.createElement('div'); TIP.className = 'ly-tip'; document.body.appendChild(TIP); }
     const tip = TIP;
-    root.addEventListener('mouseover', (ev) => {
-      const w = ev.target.closest && ev.target.closest('[data-w]');
-      const ln = w && w.closest('.ly-ln');
-      const n = ln ? BY[ln.getAttribute('data-layer')].notes[w.getAttribute('data-w')] : null;
-      if (!n) { tip.style.display = 'none'; return; }
-      tip.innerHTML = '<b>' + esc(w.getAttribute('data-w')) + '</b>' + esc(n);
+    let PIN = null;
+    function noteOf(w) {
+      const ln = w.closest('.ly-ln');
+      return ln && BY[ln.getAttribute('data-layer')] ? BY[ln.getAttribute('data-layer')].notes[w.getAttribute('data-w')] : null;
+    }
+    function cardHTML(w, n) {
+      const shown = w.textContent.trim();
+      return '<span class="' + (n.k ? 'ly-tg ly-k-' + n.k : 'ly-tipw') + '">' + esc(shown) + '</span><b class="n">' + esc(n.t) + '</b>' +
+             '<div class="what">' + esc(n.d) + '</div>' + (n.f ? '<code>' + esc(n.f) + '</code>' : '');
+    }
+    function showTip(w, x, y) {
+      const n = noteOf(w);
+      if (!n) { hideTip(); return false; }
+      tip.innerHTML = cardHTML(w, n);
       tip.style.display = 'block';
-      const r = w.getBoundingClientRect();
-      tip.style.left = Math.max(4, Math.min(window.innerWidth - 370, r.left)) + 'px';
-      tip.style.top = (r.bottom + 6 + 120 > window.innerHeight ? r.top - 8 - tip.offsetHeight : r.bottom + 6) + 'px';
+      const W = window.innerWidth || 1600, H = window.innerHeight || 900, wd = Math.min(460, W - 24);
+      tip.style.left = Math.round(Math.max(8, Math.min(x + 14, W - wd - 8))) + 'px';
+      tip.style.top = Math.round(y + 16 > H - 200 ? Math.max(8, y - 16 - tip.offsetHeight) : y + 16) + 'px';
+      return true;
+    }
+    function hideTip() { tip.style.display = 'none'; tip.classList.remove('pin'); PIN = null; }
+    function pin(w, x, y) { if (showTip(w, x, y)) { PIN = w; tip.classList.add('pin'); } }
+    root.addEventListener('mousemove', (ev) => {
+      const w = ev.target.closest && ev.target.closest('[data-w]');
+      if (PIN) return;                          // a kept card stays where it is
+      if (w) showTip(w, ev.clientX, ev.clientY); else tip.style.display = 'none';
     }, LIVE);
-    root.addEventListener('mouseleave', () => { tip.style.display = 'none'; }, LIVE);
+    root.addEventListener('mouseleave', () => { if (!PIN) tip.style.display = 'none'; }, LIVE);
+    document.addEventListener('click', (ev) => { if (PIN && !(ev.target.closest && ev.target.closest('[data-w]'))) hideTip(); }, LIVE);
+    document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && PIN) hideTip(); }, LIVE);
+    STOP.signal.addEventListener('abort', () => { tip.style.display = 'none'; tip.classList.remove('pin'); });
 
     applyCols();
     // the page's handle on the widget, whichever mount is the live one
@@ -495,7 +529,7 @@
       data: S, edit: ED ? {state: ST, run, reset, setEditing, areas: AREA} : null,
       root, colsBox, select, setCursor, setCol, applyCols, linked, shown,
       cols: () => COLS.filter((k) => chosen.has(k)),
-      sel: () => SEL, cur: () => CUR, rows: ROWS, widths: WID,
+      sel: () => SEL, cur: () => CUR, rows: ROWS, widths: WID, tip, pinned: () => PIN,
       stand(on) { standing = !!on; applyCols(); },
       resetWidths() { for (const k of COLS) delete WID[k]; store.set('colws', ''); applyCols(); },
       store,
