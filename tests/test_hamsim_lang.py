@@ -388,9 +388,13 @@ def test_the_evolution_circuit_is_read_from_the_logical_circuit(ring):
     # the blocks the page's machine executes are the ones of the compiled instruction
     assert [b["lines"] for b in body if b.get("here")] == [[ln] for ln in P["here"]] and len(P["here"]) == 6
     assert body[-1]["wires"] == ["B"] and _plain(body[-1]["title"]) == "shift(2, 0) B"
-    # every instruction tag of a block has its card in the logical circuit's notes
+    # every instruction tag of a block has its card in the logical circuit's notes, and every
+    # Pauli letter under the Hamiltonian the card the Hamiltonian's text gives it
     notes = P["layers"][1]["notes"]
     assert not [s for b in _blocks(F) for s in b["steps"] if s[1] not in notes or s[0] not in stack.TAGS]
+    under = " ".join([b.get("math", "") + b["title"] for b in _blocks(F)] + [r["math"] for r in P["layers"][0]["concrete"]["rows"]])
+    letters = re.findall(r'<span class="ly-t-pauli"( data-w="([XYZ])")?>', under)
+    assert len(letters) > 60 and all(w in P["layers"][0]["notes"] for _, w in letters)
 
 
 def test_the_evolution_circuit_follows_the_compilation_scheme(ring):

@@ -542,9 +542,14 @@ def math_line(line: str, known=()) -> str:
 
 # --------------------------------------------------------------------------- written out, and as a flow
 
+def _letter(p: str) -> str:
+    """A Pauli letter, with the card the Hamiltonian's text gives it (`data-w`)."""
+    return f'<span class="ly-t-pauli" data-w="{p}">{p}</span>'
+
+
 def _product(t) -> str:
     """A Pauli product as math: X<sub>0</sub>X<sub>1</sub>."""
-    return "".join(f'<span class="ly-t-pauli">{p}</span><sub>{q}</sub>' for q, p in t.paulis)
+    return "".join(f"{_letter(p)}<sub>{q}</sub>" for q, p in t.paulis)
 
 
 def _sum(terms) -> tuple[str, str]:
@@ -674,7 +679,7 @@ def flow(st: Stack, here=()) -> dict | None:
             if terms:
                 sign, math = _sum(terms[:FLOW_TERMS])
                 more.update(math=("&minus;" if sign != "+" else "") + math, more=max(0, len(terms) - FLOW_TERMS), terms=len(terms))
-            title = (" ".join(f'<span class="ly-t-pauli">{x}</span>' for x in letters) + " rotations") if letters else "rotations"
+            title = (" ".join("".join(_letter(p) for p in x) for x in letters) + " rotations") if letters else "rotations"
             blocks.append(block(run, "rot", title, **more))
         else:
             kinds = {ins.get(i.name, {}).get("kind") for i in run}

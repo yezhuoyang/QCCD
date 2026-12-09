@@ -221,8 +221,8 @@
       return '<div class="ly-sec' + (SHUT.has(id) ? ' ly-shut' : '') + '" data-sec="' + id + '"><h5 role="button" tabindex="0" aria-expanded="' + !SHUT.has(id) +
              '" data-hint="' + HINT + '-sec" title="fold or unfold"><span class="ly-sec-t">' + title + '</span><small>' + sub + '</small></h5>';
     }
-    function termsHTML(C) {
-      let h = secHead('terms', 'Written out', C.terms + ' Pauli products on ' + C.spins + ' spins') + '<div class="ly-terms">';
+    function termsHTML(C, k) {
+      let h = secHead('terms', 'Written out', C.terms + ' Pauli products on ' + C.spins + ' spins') + '<div class="ly-terms" data-notes="' + esc(k) + '">';
       C.rows.forEach((r, i) => {
         h += '<div class="ly-term' + (r.lq ? '' : ' ly-plain') + '"' + (r.lq ? ' data-goto="lq:' + r.lq + '" data-lines="' + r.lq + '"' : '') +
              ' data-hint="' + HINT + '-term" title="' + esc(r.terms + ' products on disjoint spins, all ' + r.letters + ': group ' + r.group +
@@ -232,7 +232,7 @@
       if (C.offset) h += '<div class="ly-term ly-plain"><span class="ly-term-op">+</span><span class="ly-term-tx">' + esc(C.offset) + '</span></div>';
       return h + '</div></div>';
     }
-    function flowHTML(F) {
+    function flowHTML(F, k) {
       const wired = F.wires.length <= 6, n = wired ? F.wires.length : 1, GAP = 8;
       const at = {};
       F.wires.forEach((w, i) => { at[w.name] = i; });
@@ -247,9 +247,9 @@
                  Number(nd.count).toLocaleString('en-US') + '</b>' + (nd.note ? '<small>' + nd.note + '</small>' : '') + '</div>' + nd.body.map(node).join('') + '</div>';
         }
         return '<div class="ly-fn ly-fk-' + esc(nd.tag) + '" style="grid-column:' + span(nd) + '" data-goto="lq:' + nd.line + '" data-lines="' + nd.lines.join(',') +
-               '"' + (nd.key ? ' data-key="' + nd.key.join(',') + '"' : '') + ' data-hint="' + HINT + '-flow"><div class="ly-fn-h"><b>' + nd.title + '</b>' + (nd.angle ? '<span class="ly-fn-a">&theta;&#8239;=&#8239;' + esc(nd.angle) + '</span>' : '') +
+               '"' + (nd.key ? ' data-key="' + nd.key.join(',') + '"' : '') + ' data-hint="' + HINT + '-flow"><div class="ly-fn-h"><b data-notes="' + esc(k) + '">' + nd.title + '</b>' + (nd.angle ? '<span class="ly-fn-a">&theta;&#8239;=&#8239;' + esc(nd.angle) + '</span>' : '') +
                (nd.here && S.machine ? onMachine : '') + '</div>' +
-               (nd.math ? '<div class="ly-fn-m">' + nd.math + (nd.more ? ' <small>+ ' + nd.more + ' more</small>' : '') + '</div>' : '') +
+               (nd.math ? '<div class="ly-fn-m" data-notes="' + esc(k) + '">' + nd.math + (nd.more ? ' <small>+ ' + nd.more + ' more</small>' : '') + '</div>' : '') +
                (nd.note ? '<div class="ly-fn-n">' + nd.note + '</div>' : '') +
                (nd.steps && nd.steps.length ? '<div class="ly-fn-steps">' + nd.steps.map((s) => '<span class="ly-tg ly-k-' + esc(s[0] || 'gate') + '" data-w="' + esc(s[1]) + '">' +
                                               esc(s[1]) + '</span>').join('') + '</div>' : '') + '</div>';
@@ -263,7 +263,7 @@
       return h + F.nodes.map(node).join('') + '</div></div>';
     }
     function underHTML(k) {
-      const h = (BY[k].concrete ? termsHTML(BY[k].concrete) : '') + (S.flow && S.flow.under === k ? flowHTML(S.flow) : '');
+      const h = (BY[k].concrete ? termsHTML(BY[k].concrete, k) : '') + (S.flow && S.flow.under === k ? flowHTML(S.flow, k) : '');
       return h ? '<div class="ly-under">' + h + '</div>' : '';
     }
     const ROWS = {};
@@ -614,7 +614,8 @@
     const tip = TIP;
     let PIN = null;
     function noteOf(w) {
-      // a word's language is its line's layer; a block of the flow speaks the logical circuit's
+      // a word's language is its line's layer; under a text, the nearest `data-notes` says whose
+    // (a block's instruction tags speak the logical circuit's, its math the Hamiltonian's)
       const host = w.closest('[data-notes], .ly-ln');
       const k = host && (host.getAttribute('data-notes') || host.getAttribute('data-layer'));
       return k && BY[k] ? BY[k].notes[w.getAttribute('data-w')] : null;
