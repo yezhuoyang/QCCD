@@ -105,3 +105,25 @@ def test_the_board_ranks_by_every_rankable_number(public):
                 assert f'<option value="{n.id}"' in body
                 if isinstance(n.value, (int, float)):
                     assert f'data-{n.id}="{n.value!r}"' in body
+
+
+def test_every_listed_entry_runs_on_a_machine_with_its_page(public):
+    """Every result opens its animation: a compiled record that passes its family's rules, and a
+    link to its Studio page from the board and from its own page."""
+    from qccd.hamsim import machine as mc
+    body = site.index_body(public)
+    for j in public["entries"]:
+        fam, name = j.entry.machine
+        rec = mc.record(name, private=False)
+        assert rec and rec["family"] == fam and not rec["rules_failed"]
+        assert any(c.layer == "L5 machine" and c.ok for c in j.checks)
+        assert j.number("t_round").value == rec["T_ms"] / rec["rounds"]
+        assert f'href="{site.PUBLIC_DIR}/{j.entry.id}.studio.html"' in body
+        assert f'href="{j.entry.id}.studio.html"' in site.entry_body(j)
+
+
+def test_an_entry_without_a_compiled_machine_is_not_listed(monkeypatch):
+    unbuilt = dataclasses.replace(cg.ENTRIES[0], id="unbuilt", machine=("Cyclone", "no_such_point"))
+    monkeypatch.setattr(cg, "ENTRIES", [*cg.ENTRIES, unbuilt])
+    cat = cg.catalogue(private=False)
+    assert "unbuilt" in {j.entry.id for j in cat["refused"]}

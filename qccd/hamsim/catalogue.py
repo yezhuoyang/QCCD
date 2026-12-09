@@ -101,7 +101,7 @@ class Entry:
     t: float = 1.0                               # evolution time
     order: int = 1
     star_sizes: tuple[int, ...] = (3, 2, 2)
-    machine: dict | None = None                  # once compiled: ions, time per round, ...
+    machine: tuple[str, str] | None = None       # (Goal 3 family, point): where its code's round runs
     restricted: str | None = None                # "member": unpublished, for members only
     layers: dict = field(default_factory=dict)   # layer -> HTML: what this entry puts there
     extra_checks: Callable[["Entry"], list[Check]] | None = None
@@ -248,10 +248,24 @@ def judge(entry: Entry, inst: Instance) -> tuple[list[Check], list[Number]]:
     N("eps_run", "Expected logical faults to time t", eps * rot * entry.copies * steps, "", "composed", "low",
       "Trotter steps × faults per step; over 1, the run is expected to fail")
 
-    # L5 -- the machine
-    if entry.machine:
-        for k, (title, v, unit, kind, better, how) in entry.machine.items():
-            N(k, title, v, unit, kind, better, how)
+    # L5 -- the machine: the code's syndrome round, compiled on the entry's machine point
+    from . import machine as mc
+    rec = mc.record(entry.machine[1], bool(entry.restricted)) if entry.machine else None
+    if rec is None:
+        C("L5 machine", "the code's syndrome round is compiled on a machine, with a page to watch it", False,
+          "no compiled record: python -m qccd.hamsim compile")
+    else:
+        C("L5 machine", f"one syndrome round compiled on {rec['family']} {rec['point']}: every rule of "
+          f"{rec['rule_set']} holds ({rec['rules']} rules)", not rec["rules_failed"],
+          "replayed with qccd.verify, judged with qccd.ruleset; the Lean step (R10) is not run")
+        N("t_round", "Time per syndrome round", rec["T_ms"] / rec["rounds"], "ms", "concrete", "low",
+          f"replayed on the {rec['table']} table, {rec['family']} {rec['point']}")
+        N("instructions", "Instructions per syndrome round", rec["instructions"] / rec["rounds"], "", "concrete",
+          "low", "the compiled programme, one machine step each")
+        N("block_ions", "Ions per block", rec["ions"], "", "concrete", None,
+          f"{code.n} data + {rec['ions'] - code.n} ancillas")
+        N("ions", "Ions (data + ancilla)", rec["ions"] * entry.blocks, "", "composed", "low",
+          "blocks × ions per block")
     if entry.extra_checks:
         checks += entry.extra_checks(entry)
     if entry.extra_numbers:
@@ -298,17 +312,20 @@ def _torus_encoding(c: int, spin: int) -> tuple[int, int]:
 ISMAIL = ('Ismail et al. 2026, Sec. II.1 and App. C (bicycle chain codes, parallel STAR); '
           'the code is Xu et al., <a href="https://arxiv.org/abs/2510.06159">arXiv:2510.06159</a>')
 
+#: the published entries' machine: Goal 3's Cyclone family at this code's size, a ring of 42 traps
+CYCLONE = ("Cyclone", "cyclone42_n2")
+
 ENTRIES = [
     Entry("ring6-bc42-star", "xxx-ring-6", "Two-block encoding on [[42,6,6]], parallel STAR",
           "the published construction, recomputed", ISMAIL, code_42_6_6(), blocks=2, copies=2,
-          encoding=_ring_encoding,
+          encoding=_ring_encoding, machine=CYCLONE,
           layers={"L2 logical program": "even bonds pair A<sub>i</sub> with B<sub>i</sub>; odd bonds pair "
                   "B<sub>i</sub> with A<sub>i+1</sub>, the same transversal layer after shifting block A by x",
                   "L3 code": "each bond term is a transversal CNOT, a STAR R<sub>Z</sub> on every row, "
                   "and a CNOT back; XX and YY conjugate it by H and SH"}),
     Entry("torus6x6-bc42-star", "xxx-torus-6x6", "Column blocks on [[42,6,6]], parallel STAR",
           "the published construction, recomputed", ISMAIL, code_42_6_6(), blocks=12, copies=2,
-          encoding=_torus_encoding,
+          encoding=_torus_encoding, machine=CYCLONE,
           layers={"L2 logical program": "each column's even and odd spins live in blocks A<sub>x</sub>, "
                   "B<sub>x</sub>; vertical bonds are A–B layers (odd ones after a shift), horizontal "
                   "bonds pair whole blocks of neighbouring columns",
