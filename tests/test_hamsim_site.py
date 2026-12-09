@@ -1,0 +1,105 @@
+"""The Fault-tolerant Hamiltonian Simulation section (qccd/hamsim/site.py, docs/hamsim.md L7).
+
+What a visitor reads holds only published co-designs; a form is shown only with a checked entry;
+an entry whose check fails is refused, not listed; every number says its kind and how it was
+made; every control the section adds is declared for agents.  A second or two."""
+from __future__ import annotations
+
+import dataclasses
+import re
+
+import pytest
+
+from qccd.hamsim import catalogue as cg, site
+from qccd.site import access
+
+ROOT = cg.ROOT
+
+
+@pytest.fixture(scope="module")
+def public():
+    return cg.catalogue(private=False)
+
+
+def test_the_published_catalogue_has_no_unpublished_entry(public):
+    assert public["entries"] and not public["refused"]
+    assert all(j.entry.restricted is None for j in public["entries"])
+    assert all(j.ok for j in public["entries"])
+
+
+def test_every_form_shown_has_a_checked_entry(public):
+    for f in public["forms"]:
+        assert any(j.instance.form == f.id and j.ok for j in public["entries"]), f.id
+    for i in public["instances"]:
+        assert any(j.instance.id == i.id for j in public["entries"]), i.id
+
+
+def test_an_entry_that_fails_a_check_is_refused_and_its_board_hidden(monkeypatch):
+    """Put both spins of every bond in one block: no layer is transversal any more."""
+    broken = dataclasses.replace(cg.ENTRIES[0], id="broken", instance="xxx-ring-6",
+                                 encoding=lambda c, s: (0, 3 * c + s // 2))
+    lonely = cg.Instance("lonely", "heisenberg", "only a broken entry", lambda: cg.hm.heisenberg_ring(4))
+    lonely_entry = dataclasses.replace(broken, id="broken-lonely", instance="lonely")
+    monkeypatch.setattr(cg, "ENTRIES", [*cg.ENTRIES, broken, lonely_entry])
+    monkeypatch.setattr(cg, "INSTANCES", [*cg.INSTANCES, lonely])
+    cat = cg.catalogue(private=False)
+    refused = {j.entry.id: j for j in cat["refused"]}
+    assert set(refused) == {"broken", "broken-lonely"}
+    assert any(c.layer == "L2 logical program" and not c.ok for c in refused["broken"].checks)
+    assert "lonely" not in {i.id for i in cat["instances"]}
+    body = site.index_body(cat)
+    assert "broken" not in body and "only a broken entry" not in body
+
+
+def test_every_number_says_its_kind_and_how(public):
+    for j in public["entries"]:
+        for n in j.numbers:
+            assert n.kind in cg.KINDS
+            if n.better:
+                assert n.how, f"{j.entry.id}: {n.id} ranks a board but does not say how it was made"
+        assert any(n.kind == "quoted" for n in j.numbers)   # the STAR fit is the paper's, and says so
+
+
+def test_the_visitor_index_links_only_published_pages(public):
+    body = site.index_body(public)
+    links = re.findall(r'href="([^"]+)"', body)
+    assert links and all(not l.startswith(site.MEMBER_DIR + "/") for l in links)
+    assert 'class="hs-tag">members<' not in body
+    assert f"<h1>{site.TITLE}</h1>" in body
+
+
+def test_the_unpublished_pages_are_guarded():
+    assert f"hamsim/{site.MEMBER_DIR}/" in access.MEMBERS
+    conf = (ROOT / "qccd" / "site" / "deploy" / "nginx-access.conf").read_text(encoding="utf-8")
+    for loc in ("location = /hamsim/ {", "location = /hamsim/index.html {"):
+        block = conf[conf.index(loc):conf.index("}", conf.index(loc))]
+        assert "auth_request /_authz_member;" in block
+        assert "error_page 401 = /hamsim/index.public.html;" in block
+
+
+def test_the_search_index_names_only_published_pages():
+    for e in site.index_entries():
+        assert not e["u"].startswith(f"hamsim/{site.MEMBER_DIR}/")
+
+
+def test_the_top_menu_names_the_section_as_asked():
+    nav = (ROOT / "qccd" / "site" / "nav.html").read_text(encoding="utf-8")
+    assert '<a href="__ROOT__hamsim/" data-part="hamsim">Fault-tolerant Hamiltonian Simulation</a>' in nav
+
+
+def test_every_control_is_declared(public):
+    page = site._page("{body}", "", site.TITLE, site.index_body(public))
+    used = set(re.findall(r'data-hint="([\w:-]+)"', page))
+    assert used and used <= set(site.HINTS)
+
+
+def test_the_board_ranks_by_every_rankable_number(public):
+    """The reader picks the ranking: every number with a direction is offered, and every row
+    carries it."""
+    body = site.index_body(public)
+    for j in public["entries"]:
+        for n in j.numbers:
+            if n.better:
+                assert f'<option value="{n.id}"' in body
+                if isinstance(n.value, (int, float)):
+                    assert f'data-{n.id}="{n.value!r}"' in body

@@ -13,6 +13,8 @@ reader it is not for: hiding a link is a courtesy, never the guard.
     for members          the 3-D stage (its two files, `static/3d/`), so no visitor's page shows
                          the 3D switch; the Goal pages (`board/goal1/`, `board/goal3/`) and the
                          two Goal sections of the Leaderboard's index
+                         and the unpublished co-designs of Fault-tolerant Hamiltonian
+                         Simulation (`hamsim/m/`, and the member form of `hamsim/`'s index)
     for `layers`         everything compiled onto a machine built in layers: `layers/`, which
                          holds the pages, their numbers, and the boards that rank such entries
 
@@ -30,7 +32,7 @@ from __future__ import annotations
 import re
 
 #: guarded prefixes, by what guards them: the web server's snippet says the same
-MEMBERS = ("static/3d/", "board/goal1/", "board/goal3/")
+MEMBERS = ("static/3d/", "board/goal1/", "board/goal3/", "hamsim/m/")
 GRANTED = {"layers": ("layers/",)}
 
 _UNPUBLISHED = re.compile(r"<!--\s*unpublished:start\s*-->.*?<!--\s*unpublished:end\s*-->\n?", re.S)
