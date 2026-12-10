@@ -290,10 +290,23 @@ Under the Hamiltonian's text stand two views read from the same programs, each o
     every frame of the animation has them. The amber block is the one the machine is executing,
     with its lines in the logical circuit and in the protocols; nothing is walked. Play runs the
     step. A click on a block, or on a line of the logical circuit, takes the animation to its
-    first instruction. A page animates the first instructions of the step
-    (`machine.STEP_FRAMES`); a block past them is faded, and says it is compiled and judged with
-    the step but not animated here. Texts edited in the page are checked there; when they are no
-    longer the circuit that was compiled, the links go and a note says so.
+    first instruction. Texts edited in the page are checked there; when they are no longer the
+    circuit that was compiled, the links go and a note says so.
+  - **A step in parts.** A design page keeps where every ion is at every instruction it
+    animates, so a step of some hundred and forty thousand instructions does not fit one page.
+    It is shown whole, in parts of at most `machine.STEP_PART` instructions that follow one
+    another, a page each (`machine.step_parts`, `part_programmes`, `render_step`): the first is
+    the page the leaderboard opens, the others stand beside it (`NAME.p02.studio.html`, ...).
+    A part is cut where every ion is cooled, and is a programme of its own: an `init` that puts
+    every ion in the trap, and at the place in its chain, where the step has it there, then the
+    step's instructions. So each part replays as the step does from there on, the parts' times
+    add up to the step's (a build that finds otherwise stops), and no instruction is left out
+    or shown twice. The numbered strip above the columns opens a part; Play runs on from the
+    end of a part into the next one; a block of the circuit that is executed in another part is
+    faded, and a click opens that part at the block's first instruction; a block with a dashed
+    edge runs in more than one part. The counts and the time at the top of a part's page are
+    that part's; the rules are the verdicts on the whole step, judged once and kept beside the
+    compile (`machine.whole_judged`).
   - On a page whose machine runs one round of error correction, the round stands for no single
     place of the circuit. The page keeps the circuit's position: Play passes every block in turn
     and plays the round for each block whose instructions end with it; a block that has none

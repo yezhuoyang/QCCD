@@ -506,44 +506,45 @@ def test_on_a_whole_step_the_amber_block_is_what_the_machine_executes():
                   "a.add(STEP.lq[k]);", "if (FIRSTLQ[STEP.lq[k]] === undefined) FIRSTLQ[STEP.lq[k]] = i;",
                   "if (got[k] === need[k]) share[STEP.lq[k]][0]++;", "STEP.share = share;",
                   "W.setCursor({qec: FQ[frame] || [], lq: FL[frame] && FL[frame].length ? FL[frame] : start}, follow);",
-                  "else if (layer === 'lq' && STEP) { if (FIRSTLQ[line] !== undefined) seek(FIRSTLQ[line]); }",
-                  "onBlock(lines) {", "prepare(D) { index(D); }",
+                  "else if (layer === 'lq' && STEP) toLines([line]);",
+                  "onBlock(lines) {", "if (STEP) toLines(lines);", "prepare(D) { index(D); }",
                   "S0.step ? {step: {registers: S0.step.registers}} : {}"):
         assert piece in ad, piece
     assert "if (opts.prepare) opts.prepare(S);" in js and "opts.onBlock(g.getAttribute('data-lines').split(',').map(Number))" in js
     assert "amber: what the machine is executing" in js
-    for said in ("On the machine: the animation executes this block", "On the machine: this page animates the first ",
-                 "Compiled and judged with the whole step, but past the instructions this page animates.",
+    for said in ("On the machine: the animation executes this block", "On the machine: this page executes ",
+                 "Click the block to open that part at the block",
                  "Where the step starts: every ion in its trap, before the first instruction."):
         assert said in js, said
     css = (ROOT / "qccd" / "viz" / "js" / "layers.css").read_text(encoding="utf-8")
     assert ".ly-fb.ly-far{" in css and ".ly-fb.ly-part{" in css and "' ly-far'" in js and "' ly-part'" in js
 
 
-def test_a_steps_page_ends_with_its_first_rotation_block():
-    """A whole step is some hundred and forty thousand instructions; a page holds its first ones,
-    through the last instruction of the first rotation block -- by position in the programme, not
-    by an instruction's id -- and never more than the most a page may hold."""
+def test_a_step_too_long_for_a_page_is_shown_in_parts_that_follow_one_another():
+    """A whole step is some hundred and forty thousand instructions and a page keeps where every ion
+    is at each one it animates, so the step is shown whole in parts, a page each.  The widget
+    draws the parts, opens another part at a block's first instruction, and runs Play on from the
+    end of a part into the next; edited texts that still are the step keep its parts."""
+    js = (ROOT / "qccd" / "viz" / "js" / "layers.js").read_text(encoding="utf-8")
+    css = (ROOT / "qccd" / "viz" / "js" / "layers.css").read_text(encoding="utf-8")
+    for piece in ("function partOf(S) {", "function partsHTML(S) {", "+ partsHTML(S) +", 'data-hint="layers-parts"',
+                  "'layers-parts': {t: 'The parts of the step',",
+                  "const to = T.pages[k] + (id === undefined ? '' : '#id=' + encodeURIComponent(id));",
+                  "if (play) location.replace(to); else location.href = to;",
+                  "if (here.length) { seek(Math.min.apply(null, here)); return; }",
+                  "if (far.length) openPart(far[0][0], far[0][1], false);",
+                  "openPart(T.k + 1, undefined, true);",
+                  "if (raf && !ending && frame >= lastFrame() && PT() && PT().k + 1 < PT().n) { ending = true; setTimeout(partEnd, 0); }",
+                  "try { go = sessionStorage.getItem(GO); sessionStorage.removeItem(GO); } catch (e) { go = null; }",
+                  "function carryPart(D) {", "carryPart(D);",
+                  "On the machine in ' + partWords(partsOf(nd.lines)) + ' of the step."):
+        assert piece in js, piece
+    assert ".ly-parts{" in css and ".ly-pt.on{" in css
     from qccd.hamsim import machine as mc
-
-    class Prog(list):
-        instructions = property(lambda self: self)
-
-    class Ins:
-        def __init__(self, i):
-            self.id = i
-
-    prog = Prog(Ins(i) for i in (0, 5, 6, 9, 7, 8, 4))
-    source = {"ops": [{"i": 0}, {"i": 1}, {"i": 2}, {"i": 3}],
-              "realises": {"5": [0], "6": [1], "9": [1, 2], "7": [3], "8": [2]}}
-    layers = {"flow": {"nodes": [{"tag": "prep", "lines": [1]},
-                                 {"tag": "repeat", "lines": [2], "body": [{"tag": "rot", "lines": [10, 11]}, {"tag": "rot", "lines": [12]}]}]},
-              "step": {"lq": [10, 11, 12, 12]}}
-    assert mc.step_frames(prog, source, layers, 100) == 4        # instruction 9, the fourth, is the block's last
-    assert mc.step_frames(prog, source, layers, 3) == 3
-    none = {**layers, "flow": {"nodes": [{"tag": "prep", "lines": [1]}]}}
-    assert mc.step_frames(prog, source, none, 100) == 7 and mc.step_frames(prog, source, none, 5) == 5
-    assert 20000 <= mc.STEP_FRAMES <= 40000
+    assert 5000 <= mc.STEP_PART <= 15000
+    assert mc.part_page(Path("e/x.studio.html"), 0).name == "x.studio.html"
+    assert mc.part_page(Path("e/x.studio.html"), 2).name == "x.p03.studio.html"
+    assert not hasattr(mc, "step_frames") and not hasattr(mc, "STEP_FRAMES")
 
 
 def test_error_correction_is_in_every_logical_operation_and_not_in_the_circuit(ring):
@@ -633,7 +634,7 @@ def test_a_hamiltonian_is_shown_as_its_program_writes_it(public):
 
 def test_the_section_writes_the_page_checker(tmp_path, monkeypatch, public):
     """build_section puts the worker and the languages' sources beside the pages."""
-    monkeypatch.setattr(site, "studio_page", lambda j, out: "<html><body></body></html>")
+    monkeypatch.setattr(site, "studio_pages", lambda j, out: [(site._studio(j), "<html><body></body></html>")])
     monkeypatch.setattr(cg, "catalogue", lambda private=True: public)
     written = {}
     site.build_section(tmp_path, lambda rel, page, depth, active, app=False: written.__setitem__(rel, page))
@@ -820,17 +821,16 @@ def test_the_steps_registers_take_their_roles_on_the_ring(ring, step_of_ring):
         assert sorted(t for r, _ in sc.registers if role[r] == kind for t in better.place[r]) == list(range(126))
 
 
-def test_the_ring_compiler_takes_a_placement_and_a_small_rotation(tmp_path):
-    """What a step's compile asks of the Cyclone router, on a ring of eight traps: the caller's
-    placement is the one compiled, `rz(angle)` is one frame change by that angle, every rule of
-    the family holds, and the programme keeps the circuit's order."""
+@pytest.fixture(scope="module")
+def ring8(tmp_path_factory):
+    """A small circuit with a rotation compiled on a ring of eight traps, from a placement of the
+    caller's: (work folder, circuit, placement)."""
     from qccd.compile import cyclone_router
-    from qccd.compile.c2lr_router import Refused
     from qccd.hamsim import machine as mc
-    from qccd.ir.tsir import TSIR
+    work = tmp_path_factory.mktemp("ring8")
     sweep, _ = mc._goal3()
     pt = mc.step_point(8, 2)
-    arch_p = tmp_path / "device.arch.json"
+    arch_p = work / "device.arch.json"
     arch_p.write_text(json.dumps(sweep.device_doc(pt, None)), encoding="utf-8")
     lines = ["OPENQASM 2.0;", 'include "qelib1.inc";', "qreg s[8];", "qreg t[8];", "creg c[8];"]
     lines += [f"h t[{i}];" for i in range(8)] + [f"cx t[{i}], s[{i}];" for i in range(8)]
@@ -838,16 +838,66 @@ def test_the_ring_compiler_takes_a_placement_and_a_small_rotation(tmp_path):
     lines += [f"measure s[{i}] -> c[{i}];" for i in range(8)]
     qasm = "\n".join(lines) + "\n"
     plan = cyclone_router.Plan(8, {i: (5 * i) % 8 for i in range(8)}, {8 + i: (5 * i) % 8 for i in range(8)})
-    cyclone_router.compile_with_router(qasm, arch_p, tmp_path, n_data=8, table=mc.TABLE, plan=plan)
-    res = mc.measure(tmp_path, "Cyclone")
+    cyclone_router.compile_with_router(qasm, arch_p, work, n_data=8, table=mc.TABLE, plan=plan)
+    return work, qasm, plan
+
+
+def test_the_parts_of_a_step_replay_as_the_step_does(ring8):
+    """A step is cut where every ion is cooled; each part is a programme of its own that starts
+    with every ion in the trap, and at the place in its chain, where the part before ends -- so
+    the parts' times add up to the step's, and no instruction is left out or shown twice."""
+    from qccd.hamsim import machine as mc
+    from qccd.ruleset import legacy_config
+    from qccd.verify import verify
+    work = ring8[0]
+    arch, prog, _, model, rs = mc._loaded(work, "Cyclone")
+    replayed = lambda p: verify(p, arch, model, check_metrics=False, rule_config=legacy_config(rs) or None).result
+    ins = prog.instructions
+    cools = [n for n, i in enumerate(ins) if i.type == "cool" and i.broadcast and not i.ions]
+    size = max(b - a for a, b in zip([0] + cools, cools + [len(ins)]))        # the longest stretch between two coolings
+    parts = mc.step_parts(prog, size)
+    assert len(parts) >= 2 and parts[0][0] == 0 and parts[-1][1] == len(ins)
+    assert all(a[1] == b[0] for a, b in zip(parts, parts[1:])) and all(b - a <= size for a, b in parts)
+    assert all(ins[a].type == "cool" and ins[a].broadcast and not ins[a].ions for a, _ in parts[1:])
+    total, ended = 0.0, None
+    for (a, b), sub in zip(parts, mc.part_programmes(prog, arch, parts)):
+        assert [i.id for i in sub.instructions[1 if a else 0:]] == [i.id for i in ins[a:b]]
+        assert sub.instructions[0].type == "init"
+        starts = {}
+        for ion, site in sub.instructions[0].placement.items():
+            starts.setdefault(site, []).append(ion)
+        assert ended is None or starts == ended
+        r = replayed(sub)
+        ended = {s: list(c) for s, c in r.final_chains.items() if c}
+        total += r.total_us
+    whole = replayed(prog)
+    assert abs(total - whole.total_us) <= 1e-9 * whole.total_us
+    assert sub.instructions[0].placement != ins[0].placement          # the ring had turned by the last cut
+    assert ended == {s: list(c) for s, c in whole.final_chains.items() if c}
+    assert mc.step_parts(prog, len(ins)) == [(0, len(ins))]
+    with pytest.raises(ValueError):
+        mc.step_parts(prog, 1)
+
+
+def test_the_ring_compiler_takes_a_placement_and_a_small_rotation(ring8, tmp_path):
+    """What a step's compile asks of the Cyclone router, on a ring of eight traps: the caller's
+    placement is the one compiled, `rz(angle)` is one frame change by that angle, every rule of
+    the family holds, and the programme keeps the circuit's order."""
+    from qccd.compile import cyclone_router
+    from qccd.compile.c2lr_router import Refused
+    from qccd.hamsim import machine as mc
+    from qccd.ir.tsir import TSIR
+    work, qasm, plan = ring8
+    arch_p = work / "device.arch.json"
+    res = mc.measure(work, "Cyclone")
     assert res["rules"] == 29 and res["rules_failed"] == []
-    assert mc.against_circuit(tmp_path) == {"witness_problems": 0, "order_violations": 0}
-    prog = TSIR.load(str(tmp_path / "prog.cooled.tsir.json"))
+    assert mc.against_circuit(work) == {"witness_problems": 0, "order_violations": 0}
+    prog = TSIR.load(str(work / "prog.cooled.tsir.json"))
     turns = [p for i in prog.instructions if i.gate == "VZ" for p in i.params if len(p) == 1 and abs(p[0] - 0.125) < 1e-12]
     assert len(turns) == 8
     # the placement is the caller's: the first cx layer needs no turn, the second seven steps of the ring
     # (qubit i stands, or starts, in trap 5 i: its second partner is 15 = 7 traps ahead)
-    cert = json.loads((tmp_path / "prog.qcert.json").read_text(encoding="utf-8"))
+    cert = json.loads((work / "prog.qcert.json").read_text(encoding="utf-8"))
     from qccd.compile.c2lr_router import parse_qasm
     times = cyclone_router.plan_times(parse_qasm(qasm, rz=True)[1], plan)
     assert max(times) == 7 and times[8] == 0 and len(cert["circuit_ops"]) == len(times)
@@ -899,3 +949,20 @@ def test_the_command_line_checks_and_refuses(tmp_path, capsys):
     assert main(["gates", *PUBLISHED[0], "-o", str(tmp_path / "step.qasm")]) == 0
     gates = (tmp_path / "step.qasm").read_text(encoding="utf-8").splitlines()
     assert sum(g.startswith("cx ") for g in gates) == 23604
+
+
+def test_a_page_of_a_programme_that_swaps_checks_its_swap_heat(ring8):
+    """The page replays its frames and compares each ion's heat with the checker's.  A ring that
+    turns a chain's end outward heats by swapping, and the page counts that heat: the comparison
+    covers it, or every such page says its self-check failed over a replay that agrees."""
+    from qccd.hamsim import machine as mc
+    from qccd.ruleset import legacy_config
+    from qccd.verify import verify
+    from qccd.viz.render import build_view_model
+    arch, prog, _, model, rs = mc._loaded(ring8[0], "Cyclone")
+    assert any(i.type == "swap" for i in prog.instructions)
+    res = verify(prog, arch, model, check_metrics=False, rule_config=legacy_config(rs) or None).result
+    view = build_view_model(arch, prog, res, model)
+    assert view["checksum_components"] == ["shuttle", "junction", "split_merge", "swap"]
+    swapped = {ion for i in prog.instructions if i.type == "swap" for pair in i.pairs for ion in pair}
+    assert swapped and all(view["checksum"][ion] >= res.per_ion_quanta[ion]["swap"] > 0 for ion in swapped)

@@ -57,11 +57,18 @@
                        'correction is not drawn: a logical circuit does not write it, the protocol of every instruction ' +
                        'ends with a round. The amber block is where the circuit is. On a page whose machine runs a ' +
                        'whole step, that is the block the machine is executing: Play runs the step, and a click on a ' +
-                       'block takes the animation to its first instruction (a faded block is compiled with the step ' +
-                       'but past the instructions this page animates; a block with a dashed edge is animated in part). On a page whose machine runs one round of error ' +
+                       'block takes the animation to its first instruction. A step too long for one page is shown ' +
+                       'whole in parts that follow one another: a faded block is executed in another part, and a ' +
+                       'click opens that part at the block\'s first instruction; a block with a dashed edge runs ' +
+                       'in more than one part. On a page whose machine runs one round of error ' +
                        'correction, Play passes every block in turn and plays that round for each block whose ' +
                        'instructions end with it (marked with a dot); any other block is shown for a moment. Click a ' +
                        'block to go to its lines in the logical circuit; point at it to read what it does under the circuit.'},
+    'layers-parts': {t: 'The parts of the step',
+                     d: 'The machine programme of this page is one whole step, too long for one page to animate, so ' +
+                        'it is shown whole in parts that follow one another: each part starts with every ion ' +
+                        'where the part before left it. The amber number is the part on this page; click a ' +
+                        'number to open that part. Play runs on from the end of a part into the next one.'},
     'layers-flowd': {t: 'What a block of the circuit does',
                      d: 'The block pointed at, else clicked, else where the circuit is: the Hamiltonian terms it performs with their angle, and its ' +
                         'instructions in order. Each instruction tag and each Pauli letter has its card.'},
@@ -221,7 +228,7 @@
       COLS.map((k, i) => (i ? '<span class="ly-to">→</span>' : '') + '<button data-col="' + k + '" data-hint="' + HINT + '-col" title="show or hide the ' +
                          esc(TITLE(k)) + ' column">' + esc(TITLE(k)) + '</button>').join('') +
       '<span class="ly-grow"></span>' + tools + '<button class="ly-wrap" data-hint="' + HINT + '-wrap" title="wrap long lines inside their column">Wrap</button></div>' +
-      (S.note ? '<p class="ly-note">' + S.note + '</p>' : '') +
+      (S.note ? '<p class="ly-note">' + S.note + '</p>' : '') + partsHTML(S) +
       '<div class="ly-cols">' + cols + '</div>';
     const colsBox = root.querySelector('.ly-cols');
     // ---- under a layer's text.  The Hamiltonian written out on its lattice, a row for each
@@ -267,6 +274,9 @@
       const tagOf = (s) => '<span class="ly-tg ly-k-' + esc(s[0] || 'gate') + '" data-w="' + esc(s[1]) + '">' + esc(s[1]) + '</span>';
       // a page whose machine runs one whole step: every block is executed there, as far as the page animates
       const WHOLE = !!(S.step && S.step.on), SHARE = WHOLE && S.step.share ? S.step.share : null;
+      const PT = partOf(S);
+      const partsOf = (lines) => Array.from(new Set([].concat.apply([], lines.map((l) => (PT && PT.in[l]) || [])))).sort((x, y) => x - y);
+      const partWords = (ps) => !ps.length ? '' : ps.length === 1 ? 'part ' + (ps[0] + 1) : 'parts ' + (ps[0] + 1) + ' to ' + (ps[ps.length - 1] + 1);
       const onMachine = '<span class="ly-tag" title="' + (WHOLE ? 'the machine of this page (' + esc(S.machine || '') + ') executes this block: every instruction\'s own gates and the round of error correction that ends it'
         : 'the machine programme of this page (' + esc(S.machine || '') + ') is the round of error correction that ends each instruction of this block') + '">on the machine</span>';
       const detail = (tag, html) => { FLOW.push({tag, html}); return FLOW.length - 1; };
@@ -317,9 +327,12 @@
           (nd.note ? '<div class="ly-fn-n">' + nd.note + '</div>' : '') +
           (nd.steps && nd.steps.length ? '<div class="ly-fn-steps">' + nd.steps.map(tagOf).join('') + '</div>' : '') +
           (!S.machine ? '' : WHOLE
-            ? (part ? '<div class="ly-fn-n">On the machine: this page animates the first ' + Math.max(1, Math.round(100 * sh[0] / sh[1])) + '% of this block\'s operations and stops there: blocks overlap on the machine, and the page is the step\'s first instructions. The rest is compiled and judged with the whole step. Click the block to go to its first instruction.</div>'
+            ? (part ? '<div class="ly-fn-n">On the machine: this page executes ' + Math.max(1, Math.round(100 * sh[0] / sh[1])) + '% of this block\'s operations' +
+                      (PT ? '. The block runs in ' + partWords(partsOf(nd.lines)) + ' of the step (blocks overlap on the machine). Click the block to go to its first instruction on this page.</div>'
+                          : '; the rest is compiled and judged with the whole step. Click the block to go to its first instruction.</div>')
                : here ? '<div class="ly-fn-n">On the machine: the animation executes this block, each instruction\'s own gates and the round of error correction that ends it. Click the block to go to its first instruction.</div>'
-               : far ? '<div class="ly-fn-n">Compiled and judged with the whole step, but past the instructions this page animates.</div>'
+               : far && PT && partsOf(nd.lines).length ? '<div class="ly-fn-n">On the machine in ' + partWords(partsOf(nd.lines)) + ' of the step. Click the block to open that part at the block\'s first instruction.</div>'
+               : far ? '<div class="ly-fn-n">Compiled and judged with the whole step, but not among the instructions this page animates.</div>'
                : '<div class="ly-fn-n">Where the step starts: every ion in its trap, before the first instruction.</div>')
             : here
             ? '<div class="ly-fn-n">Animated: the round of error correction (' + esc(S.compiled || '') + ') that ends each of its instructions. Their own gates are checked; no machine programme holds them yet.</div>'
@@ -822,6 +835,23 @@
   }
 
   // ---- on a design page: the Layers view of the Program pane -----------------------------
+  // A WHOLE STEP IN PARTS.  A page keeps where every ion is at every instruction it animates, so a
+  // step too long for one page is cut into parts that follow one another, a page each
+  // (`step.part`: this page's number, the pages, each part's first instruction, and for each
+  // line of the logical circuit the part and the instruction it starts at and the parts it runs in).
+  function partOf(S) { const T = S && S.step && S.step.on ? S.step.part : null; return T && T.n > 1 ? T : null; }
+  function partsHTML(S) {
+    const T = partOf(S);
+    if (!T) return '';
+    const n = (x) => x.toLocaleString('en-US');
+    let h = '<nav class="ly-parts" data-hint="layers-parts" aria-label="the parts of the step"><span class="ly-parts-t">Part ' + (T.k + 1) + ' of ' + T.n + '</span>';
+    for (let i = 0; i < T.n; i++) {
+      h += '<a class="ly-pt' + (i === T.k ? ' on' : '') + '" href="' + esc(T.pages[i]) + '"' + (i === T.k ? ' aria-current="page"' : '') +
+           ' title="part ' + (i + 1) + ': instructions ' + n(T.first[i] + 1) + ' to ' + n(i + 1 < T.n ? T.first[i + 1] : T.total) + '">' + (i + 1) + '</a>';
+    }
+    return h + '</nav>';
+  }
+
   function studio(S0) {
     let S = S0, W = null;
     const seg = document.getElementById('pView');
@@ -854,7 +884,18 @@
       if (!f || f.id === undefined) return [];
       return SRC.realises[f.id] || (SRC.toward || {})[f.id] || (SRC.after || {})[f.id] || [];
     }
+    // an edited text that still is the compiled step keeps the step's parts: its lines may have
+    // moved, so they are found again through the circuit operations (the same before and after)
+    function carryPart(D) {
+      const T0 = S0.step && S0.step.part;
+      if (!T0 || !D.step || !D.step.on || D.step.part) return;
+      const to = {};
+      S0.step.lq.forEach((l, k) => { if (to[l] === undefined) to[l] = D.step.lq[k]; });
+      const moved = (m) => { const o = {}; for (const l in m) if (to[l] !== undefined) o[to[l]] = m[l]; return o; };
+      D.step.part = Object.assign({}, T0, {lq: moved(T0.lq), in: moved(T0.in)});
+    }
     function index(D) {
+      carryPart(D);
       opLine = D.op_qec || {};
       FIRST = {}; FIRSTLQ = {}; FL = []; FQ = [];
       STEP = D.step && D.step.on ? D.step : null;
@@ -887,6 +928,11 @@
             for (const l of STEP.sets[STEP.set[k]] || []) if (FIRST[l] === undefined) FIRST[l] = i;
           }
         }
+        // a later part opens between two operations: until its first one, the lines of that one
+        if (STEP.part && STEP.part.k > 0) {
+          const f0 = FL.findIndex((x) => x.length);
+          for (let i = 0; i < f0; i++) { FL[i] = FL[f0]; FQ[i] = FQ[f0]; }
+        }
         STEP.share = share;       // logical line -> [operations this page's frames execute, operations in the step]
         return;
       }
@@ -898,6 +944,35 @@
       }
     }
     function seek(i) { stop(); frame = i; phase = 1; slider.value = String(frame); draw(); }
+    // THE PARTS OF A STEP.  Another part is another page: it is opened at an instruction, and
+    // when Play ran into it, it goes on playing at the speed the reader had (kept for the one hop).
+    const GO = 'qccd.studio.ly.go';
+    const PT = () => (STEP ? partOf({step: STEP}) : null);
+    function openPart(k, id, play) {
+      const T = PT();
+      if (!T || !T.pages[k]) return;
+      try { if (play) sessionStorage.setItem(GO, speedSel.value || '1'); } catch (e) { /* no store: the part opens paused */ }
+      const to = T.pages[k] + (id === undefined ? '' : '#id=' + encodeURIComponent(id));
+      // Play running on is one visit: Back leaves the step, it does not go back through its parts
+      if (play) location.replace(to); else location.href = to;
+    }
+    // to lines of the logical circuit: their first instruction on this page, else the part they start in
+    function toLines(lines) {
+      const here = lines.map((l) => FIRSTLQ[l]).filter((f) => f !== undefined);
+      if (here.length) { seek(Math.min.apply(null, here)); return; }
+      const T = PT();
+      const far = T ? lines.map((l) => T.lq[l]).filter(Boolean).sort((a, b) => a[2] - b[2]) : [];
+      if (far.length) openPart(far[0][0], far[0][1], false);
+    }
+    // the animation ran to the last instruction of this part: the next part, playing
+    function partEnd() {
+      const T = PT();
+      if (!T || T.k + 1 >= T.n || frame < lastFrame()) { ending = false; return; }
+      if (raf) { setTimeout(partEnd, 60); return; }                         // the last instruction is still playing
+      ending = false;
+      if (phase < 1) return;                                               // paused on it
+      openPart(T.k + 1, undefined, true);
+    }
 
     // WHERE THE CIRCUIT IS.  The machine programme of a page animates some blocks of the
     // evolution circuit (today: a round of error correction) and the circuit has more, so the
@@ -969,6 +1044,11 @@
     }
     const basePlay = playBtn.onclick;
     playBtn.onclick = function () {
+      const T = PT();
+      if (T && !raf && !PROGRAM_STALE && P.frames.length && atEnd() && T.k + 1 < T.n) {        // at the end of a part: Play is the next part
+        if (playBtn.blur) playBtn.blur();
+        return openPart(T.k + 1, undefined, true);
+      }
       if (!showing() || PROGRAM_STALE || !P.frames.length) return basePlay();
       if (playBtn.blur) playBtn.blur();
       if (walk) { const on = playBtn.textContent === 'Pause'; halt(); if (on) return; }     // pause on a block that is not animated
@@ -994,13 +1074,11 @@
       standing: false,
       onSelect(layer, line) {
         if (layer === 'qec' && FIRST[line] !== undefined) seek(FIRST[line]);
-        else if (layer === 'lq' && STEP) { if (FIRSTLQ[line] !== undefined) seek(FIRSTLQ[line]); } else if (layer === 'lq') jump(line);
+        else if (layer === 'lq' && STEP) toLines([line]); else if (layer === 'lq') jump(line);
       },
       // a block of the circuit was clicked: on a whole step, the animation goes to its first instruction
       onBlock(lines) {
-        if (!STEP) return;
-        const at = lines.map((l) => FIRSTLQ[l]).filter((f) => f !== undefined);
-        if (at.length) seek(Math.min.apply(null, at));
+        if (STEP) toLines(lines);
       },
       prepare(D) { index(D); },
       onCols(sum) {
@@ -1138,6 +1216,7 @@
     syncCursor = function (force) {
       const before = lastCur;
       baseSync(force);
+      if (raf && !ending && frame >= lastFrame() && PT() && PT().k + 1 < PT().n) { ending = true; setTimeout(partEnd, 0); }
       if (frame !== before && showing()) {
         if (!animated()) { halt(); POS = nextAnimated(); }          // moved by hand: the stage shows an animated block
         else if (raf && frame >= lastFrame() && !ending) { ending = true; setTimeout(roundEnd, 0); }
@@ -1146,8 +1225,18 @@
     };
     // a page that carries layers opens on them, unless the reader left them last time
     let LIVE = false;
-    setTimeout(() => { if (kept('view') !== 'off') { setProgView('layers'); syncCursor(true); } LIVE = true; }, 0);
-    window.LAYERS = {get widget() { return W; }, get FIRST() { return FIRST; }, get FIRSTLQ() { return FIRSTLQ; }, get data() { return S; }, seek, lineOfOps, opsOf,
+    setTimeout(() => {
+      if (kept('view') !== 'off') { setProgView('layers'); syncCursor(true); }
+      LIVE = true;
+      // Play ran into this part from the one before: it goes on
+      let go = null;
+      try { go = sessionStorage.getItem(GO); sessionStorage.removeItem(GO); } catch (e) { go = null; }
+      if (go && PT() && !PROGRAM_STALE && !raf) {
+        if ([].some.call(speedSel.options || [], (o) => o.value === go)) speedSel.value = go;
+        playBtn.onclick();
+      }
+    }, 0);
+    window.LAYERS = {get widget() { return W; }, get FIRST() { return FIRST; }, get FIRSTLQ() { return FIRSTLQ; }, get data() { return S; }, seek, lineOfOps, opsOf, get part() { return PT(); },
                      get order() { return ORDER; }, get pos() { return POS; }};
   }
 

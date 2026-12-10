@@ -436,6 +436,13 @@ def build_view_model(
     # every other device the channel never exists and nothing here changes
     if is_c2lr(arch):
         checked_components += (C2LR_COMPONENT,)
+    # a physical swap heats each ion of its pairs on a channel of its own (`SWAP_COMPONENT`), and
+    # the page's `applyFrame` accrues it: a programme that swaps is checked with it.  Without it
+    # every page of a machine that swaps (a Cyclone ring that turns a chain's end outward before
+    # it leaves) printed "self-check FAILED" over a replay that agrees
+    if any(i.type == "swap" for i in prog.instructions):
+        from ..cost.models import SWAP_COMPONENT
+        checked_components += (SWAP_COMPONENT,)
     # A page past `max_frames` animates, and so replays, only its first frames, so it is checked
     # against the verifier's replay of those same frames.  Against the whole programme's heat it
     # would print "self-check FAILED" over a replay that agrees.

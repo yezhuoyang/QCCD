@@ -264,7 +264,8 @@ def build_section(out, put) -> dict:
     put("hamsim/index.html", _page(PAGE, STYLE, TITLE, index_body(full)), 1, "hamsim")
     put("hamsim/index.public.html", _page(PAGE, STYLE, TITLE, index_body(public)), 1, "hamsim")
     for j in full["entries"]:
-        put(f"hamsim/{_studio(j)}", studio_page(j, out), 2, "hamsim", app=True)
+        for rel, page in studio_pages(j, out):
+            put(f"hamsim/{rel}", page, 2, "hamsim", app=True)
     return {"entries": len(full["entries"]), "public": len(public["entries"]),
             "refused": [j.entry.id for j in full["refused"]]}
 
@@ -273,12 +274,14 @@ def build_section(out, put) -> dict:
 CHECKER = "../check/worker.js"
 
 
-def studio_page(j: cg.Judged, out) -> str:
-    """The co-design's design page: what its machine runs (one whole Trotter step, or its code's
-    syndrome round), by `render_html`, from the point's compile, under its own programs as the
-    layers above the circuit -- read, edited and checked there.  A point whose work is gone is
-    compiled again (a round: seconds; a step: from its record's own plan, about ten minutes), and
-    must agree with its committed record, as a Goal 3 page must replay to its row."""
+def studio_pages(j: cg.Judged, out):
+    """The co-design's design pages, each as (address under hamsim/, text): what its machine runs
+    (one whole Trotter step, or its code's syndrome round), by `render_html`, from the point's
+    compile, under its own programs as the layers above the circuit -- read, edited and checked
+    there.  The first is the page the leaderboard opens (`_studio`); a whole step is shown whole
+    in parts that follow one another, a page each, beside it.  A point whose work is gone is
+    compiled again (a round: seconds; a step: from its record's own plan, about twenty minutes),
+    and must agree with its committed record, as a Goal 3 page must replay to its row."""
     from pathlib import Path
     from . import machine as mc
     fam, name = j.entry.machine
@@ -295,16 +298,19 @@ def studio_page(j: cg.Judged, out) -> str:
     got = json.loads((work / "result.json").read_text(encoding="utf-8"))
     if abs(got["T_ms"] - rec["T_ms"]) > 1e-6 * max(1.0, rec["T_ms"]) or got["rules_failed"] != rec["rules_failed"]:
         raise ValueError(f"{name}: the compile in {work} disagrees with its record")
-    tmp = Path(out) / ".hamsim-render" / f"{j.entry.id}.html"
-    mc.render(work, tmp, title=j.entry.title, index_href=f"../#{j.instance.id}", stack=stack,
-              check=CHECKER if stack is not None else None)
-    text = tmp.read_text(encoding="utf-8")
-    tmp.unlink()
+    rel = _studio(j)
+    folder, _, first = rel.rpartition("/")
+    tmp = Path(out) / ".hamsim-render" / first
+    made = mc.render(work, tmp, title=j.entry.title, index_href=f"../#{j.instance.id}", stack=stack,
+                     check=CHECKER if stack is not None else None)
+    for f in map(Path, made["pages"]):
+        text = f.read_text(encoding="utf-8")
+        f.unlink()
+        yield f"{folder}/{f.name}", text
     try:
         tmp.parent.rmdir()
     except OSError:
         pass
-    return text
 
 
 def index_entries() -> list[dict]:
