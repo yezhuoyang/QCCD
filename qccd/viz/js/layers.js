@@ -53,11 +53,13 @@
                        'by gate (its instructions on the wires, its name and angle above, the Hamiltonian terms it ' +
                        'performs below), else as a small box; in rows when the column is wide enough to read them as a ' +
                        'circuit, else on one line that scrolls sideways. Drag the column\'s edge for more room. It is ' +
-                       'read from the logical circuit, so it changes when the circuit is compiled again. The amber ' +
-                       'block is where the circuit is: Play passes every block in turn, shows for a moment a block the ' +
-                       'machine programme of this page does not animate, and plays the animation for a block it does ' +
-                       '(marked with a dot). Click a block to move the circuit there and go to its lines in the logical ' +
-                       'circuit; point at it to read what it does under the circuit.'},
+                       'read from the logical circuit, so it changes when the circuit is compiled again. Error ' +
+                       'correction is not drawn: a logical circuit does not write it, the protocol of every instruction ' +
+                       'ends with a round. The amber block is where the circuit is: Play passes every block in turn and ' +
+                       'plays the animation of this page, that round of error correction, for each block whose ' +
+                       'instructions end with it (marked with a dot); any other block is shown for a moment. Click a ' +
+                       'block to move the circuit there and go to its lines in the logical circuit; point at it to read ' +
+                       'what it does under the circuit.'},
     'layers-flowd': {t: 'What a block of the circuit does',
                      d: 'The block pointed at, else clicked, else where the circuit is: the Hamiltonian terms it performs with their angle, and its ' +
                         'instructions in order. Each instruction tag and each Pauli letter has its card.'},
@@ -191,7 +193,6 @@
               '<button class="ly-x" data-hint="' + HINT + '-close" title="hide this column">×</button></header>' +
               '<div class="ly-checks" hidden></div><div class="ly-lines" data-layer="' + k + '"></div></section>';
     }
-    const here = new Set(S.here || []);
     // ---- editing (a page that can check a text again: opts.edit = {layers, run(request, say)})
     const ED = opts.edit || null;
     const ST = opts.state || (opts.state = {});
@@ -261,7 +262,7 @@
         '</span><div class="ly-fw" style="height:' + n * P + 'px">' + wires + inner + '</div>' +
         (below ? '<span class="ly-fcap" data-notes="' + esc(k) + '">' + below + '</span>' : '') + '</div>';
       const tagOf = (s) => '<span class="ly-tg ly-k-' + esc(s[0] || 'gate') + '" data-w="' + esc(s[1]) + '">' + esc(s[1]) + '</span>';
-      const onMachine = '<span class="ly-tag" title="the machine programme of this page executes this block: ' + esc(S.machine || '') + '">on the machine</span>';
+      const onMachine = '<span class="ly-tag" title="the machine programme of this page (' + esc(S.machine || '') + ') is the round of error correction that ends each instruction of this block">on the machine</span>';
       const detail = (tag, html) => { FLOW.push({tag, html}); return FLOW.length - 1; };
       // where a row may break: between two blocks (CUT), never between a bracket of the repeat and
       // the block beside it, nor before the arrowheads that end the wires (GLUE marks a repeat's ends)
@@ -306,7 +307,9 @@
           (nd.math ? '<div class="ly-fn-m" data-notes="' + esc(k) + '">' + nd.math + (nd.more ? ' <small>+ ' + nd.more + ' more</small>' : '') + '</div>' : '') +
           (nd.note ? '<div class="ly-fn-n">' + nd.note + '</div>' : '') +
           (nd.steps && nd.steps.length ? '<div class="ly-fn-steps">' + nd.steps.map(tagOf).join('') + '</div>' : '') +
-          (S.machine && !here ? '<div class="ly-fn-n">Not animated: the machine programme of this page does not hold this block yet. Play passes over it.</div>' : ''));
+          (!S.machine ? '' : here
+            ? '<div class="ly-fn-n">Animated: the round of error correction (' + esc(S.compiled || '') + ') that ends each of its instructions. Their own gates are checked; no machine programme holds them yet.</div>'
+            : '<div class="ly-fn-n">Not animated: the machine programme of this page does not hold this block yet. Play passes over it.</div>'));
         const g = gates(nd, a, b);
         return cell('', '<div class="ly-fb ly-fk-' + esc(nd.tag) + (b > a ? ' ly-tall' : '') + (g ? '' : ' ly-nog') + (here ? ' ly-here' : '') + '" style="margin-top:' + (a * P + 3) +
                     'px;height:' + ((b - a + 1) * P - 6) + 'px" data-fi="' + id + '" data-goto="lq:' + nd.line + '" data-lines="' + nd.lines.join(',') + '"' +
@@ -316,7 +319,8 @@
                     nd.math ? nd.math + (nd.more ? ' <small>+&#8239;' + nd.more + ' more</small>' : '') : '');
       }
       const heads = !wired ? '' : cell('ly-fl', F.wires.map((w) => '<span class="ly-fh" title="code block ' + esc(w.label) + '"><span>' + esc(w.label) + '</span></span>').join(''));
-      return secHead('flow', 'Evolution circuit', F.blocks + ' blocks a step &middot; time runs left to right' + (S.machine ? ' &middot; amber: where the circuit is' : '')) +
+      return secHead('flow', 'Evolution circuit', F.blocks + ' blocks a step &middot; time runs left to right' +
+                     (F.correct ? ' &middot; every instruction ends with a round of error correction (' + esc(F.correct) + ')' : '') + (S.machine ? ' &middot; amber: where the circuit is' : '')) +
              '<div class="ly-fx">' + heads + rowsOf(F.nodes.map(node).join(CUT) + cell('ly-fz', '')) + '</div>' +
              '<div class="ly-fd" data-notes="lq" data-hint="' + HINT + '-flowd">' + FLOW_0 + '</div></div>';
     }
@@ -343,9 +347,11 @@
         }
         const mark = cs.length ? '<span class="ly-mk" title="' + esc(cs.map((c) => (c.ok ? '✓ ' : '✗ ') + c.claim + (c.how ? ' — ' + c.how : '')).join('\n')) +
                                  '">' + (bad ? '✗' : '✓') + '</span>' : '<span class="ly-mk"></span>';
-        parts.push('<div class="ly-ln' + (bad ? ' ly-bad' : '') + (hasLink(k, ln) ? '' : ' ly-plain') + (k === 'lq' && here.has(ln) ? ' ly-here' : '') +
+        // the protocol the page's machine programme was compiled from
+        const onM = k === 'qec' && !!S.machine && !!S.protocols && !!S.protocols[S.compiled] && S.protocols[S.compiled][0] === ln;
+        parts.push('<div class="ly-ln' + (bad ? ' ly-bad' : '') + (hasLink(k, ln) ? '' : ' ly-plain') + (onM ? ' ly-here' : '') +
                    '" data-layer="' + k + '" data-line="' + ln + '" data-hint="' + HINT + '-line"><span class="ly-no">' + ln + '</span>' + mark +
-                   '<span class="ly-tx">' + (tx || ' ') + (k === 'lq' && here.has(ln) && S.machine ? '<span class="ly-tag" title="the machine programme of this page executes this instruction: ' +
+                   '<span class="ly-tx">' + (tx || ' ') + (onM ? '<span class="ly-tag" title="the machine programme of this page is one round of this protocol: ' +
                    esc(S.machine) + '">on the machine</span>' : '') + '</span></div>');
       });
       const box = root.querySelector('.ly-lines[data-layer="' + k + '"]');

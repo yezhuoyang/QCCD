@@ -2,7 +2,7 @@
 
 Every entry of the Fault-tolerant Hamiltonian Simulation section names a machine point of one of
 Goal 3's architecture families (goals/goal3/families.py).  What runs on it is the error-correction
-round every code block of the design repeats between logical layers: the code's syndrome
+round that ends every logical instruction of the design, on one code block: the code's syndrome
 extraction (`qccd.hamsim.syndrome`), as a memory experiment.  It is compiled exactly as a Goal 3
 point is (goals/goal3/sweep.py: the family's device on the Helios-class physics, the family's
 router, cooling), judged by the family's own rule set, replayed for its time, and drawn by
@@ -160,9 +160,10 @@ def render(work: Path, page: Path, *, title: str, index_href: str, max_frames: i
         layers = lstack.payload(
             stack, [(o["name"], tuple(o["q"])) for o in ops], op_ids=[o["i"] for o in ops], compiled="syndrome",
             machine=f"{res['family']} {res['point']}",
-            note=("The animation is one <b>syndrome</b> round of one code block, the instruction tagged "
-                  "<i>on the machine</i> in the logical circuit. Every other instruction is lowered to gates by "
-                  "its protocol and checked; its machine programme is not compiled yet."))
+            note=("The animation is one round of error correction of one code block: the protocol "
+                  "<b>syndrome</b>, tagged <i>on the machine</i>, which ends every instruction of the logical "
+                  "circuit. An instruction's own gates are lowered by its protocol and checked; their machine "
+                  "programme is not compiled yet."))
         if check:
             layers["check"] = check
     render_html(B._publishable(arch), prog, report.result, model, page,

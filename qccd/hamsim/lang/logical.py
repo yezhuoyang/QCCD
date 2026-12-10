@@ -9,18 +9,20 @@
 
     repeat 100 {
         cx A, B;  rz(0.02) B;  cx A, B;      // ZZ on the bonds A[r]-B[r]
-        syndrome A;  syndrome B;
         shift(1, 0) A;                       // cyclic movement: A[r] moves to A[r+1]
         ...
     }
 
-It reads like OpenQASM, with two differences that are the point of the layer:
+It reads like OpenQASM, with three differences that are the point of the layer:
 
 * **An instruction acts on a whole code block.**  `cx A, B` is a CNOT from every logical qubit
   of A to the same one of B; `rz(θ) B` turns every logical qubit of B.  There is no way to
   name one logical qubit in an instruction, because the code has no way to address one.
 * **The instruction set is the code's.**  A word is an instruction only if the `use`d protocol
   file defines a protocol of that name; there is no T gate unless a protocol gives one.
+* **Error correction is not written.**  Every instruction's protocol ends with a round of it
+  (`qec.check` requires that), so a logical circuit has no syndrome instruction and one that
+  writes it is refused.
 
 Declarations: `block A, B;` or `block A[6];` (an array of blocks; an instruction on two arrays
 pairs them up, as a QASM register does).  `spin s[C][N];` and `place s[c][e] at A[e'] for ...;`
@@ -169,7 +171,10 @@ def parse(text: str, instructions: dict | None = None) -> LogicalProgram:
         name = tok.text
         if instructions is not None and name not in instructions:
             c.fail(tok, f"`{name}` is not an instruction of this code: its protocol file defines "
-                        f"{', '.join(instructions)}")
+                        f"{', '.join(n for n, s in instructions.items() if s['kind'] != 'extraction')}")
+        if instructions is not None and instructions[name]["kind"] == "extraction":
+            c.fail(tok, f"`{name}` is error correction, which a logical circuit does not write: the protocol of "
+                        "every instruction ends with it")
         num_exprs = []
         if c.at("("):
             c.take()
@@ -331,6 +336,8 @@ class Report:
     rotations: int = 0                                             # logical rotations on spins, per step
     spare: int = 0                                                 # rotations on logical qubits that hold no spin
     layers: int = 0                                                # product-formula layers completed
+    spans: list[tuple[int, int]] = field(default_factory=list)     # (opener, closer): a Clifford or a shift and the
+                                                                   # instruction that undoes it, as places in the body
 
     @property
     def ok(self) -> bool:
@@ -414,8 +421,12 @@ def verify(prog: LogicalProgram, qecp: QecProgram, h: hamlang.HamProgram) -> Rep
         if len(i.blocks) != spec["blocks"] or len(i.numbers) != len(spec["params"]):
             bad = bad or (f"{i.name} takes {spec['blocks']} block(s) and {len(spec['params'])} number(s)", i.line)
             continue
-        rep.counts[i.name] = rep.counts.get(i.name, 0) + 1
         kind = spec["kind"]
+        if kind == "extraction":
+            bad = bad or (f"`{i.name}` is error correction, which a logical circuit does not write: the protocol of "
+                          "every instruction ends with it", i.line)
+            continue
+        rep.counts[i.name] = rep.counts.get(i.name, 0) + 1
         if kind == "transversal":
             offs = qubits(i, spec["order"])
             for r in range(k):
@@ -507,6 +518,7 @@ def verify(prog: LogicalProgram, qecp: QecProgram, h: hamlang.HamProgram) -> Rep
         for bi in (a, b):
             rep.links.setdefault(prog.body[bi].line, set()).update(inside)
     rep.links = {ln: sorted(ts) for ln, ts in rep.links.items()}
+    rep.spans = list(spans)
     return rep
 
 

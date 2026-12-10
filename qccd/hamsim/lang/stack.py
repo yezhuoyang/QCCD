@@ -627,11 +627,14 @@ FLOW_TERMS = 6
 def flow(st: Stack, here=()) -> dict | None:
     """The evolution circuit, block by block: what the logical circuit does, in order.
 
-    Read from the logical circuit alone, by the kind each instruction has in the protocol file:
-    a run of error-correction instructions is one block; the instructions between two such runs
-    are one block -- a rotation block when it holds a rotation (titled by the Hamiltonian terms
-    `logical.verify` found it performs), else a block of gates or of movement.  A `repeat` is a
+    Read from the logical circuit alone, by the kind each instruction has in the protocol file.
+    A block is a run of rotations with what stands around it: the Cliffords and shifts before
+    it, and after it those that undo them (`logical.verify` pairs an instruction with the one
+    that undoes it).  It is titled by the Hamiltonian terms `logical.verify` found it performs.
+    What is left after the last rotation is a block of gates or of movement.  A `repeat` is a
     frame around its blocks.  So the diagram follows the circuit, whatever scheme compiled it.
+    Error correction is not a block: it is not written in a logical circuit, every instruction
+    ends with it (`correct` names the protocol when every instruction of the circuit does).
 
     A block is {tag, title, short, sub, lines, line, wires, steps} and for a rotation {math, more,
     angle, key}; `short` and `sub` are what its box in the circuit says (the Pauli pattern and the
@@ -642,7 +645,7 @@ def flow(st: Stack, here=()) -> dict | None:
     A wire is a declared block; an array of blocks is one wire.  `key` are the lines of the
     rotations themselves: what a block is linked by (the Cliffords and shifts around a rotation
     are linked to every rotation they enclose, in this block or in a later one).
-    `here` are the logical lines the page's machine programme executes."""
+    `here` are the logical lines whose instructions hold what the page's machine programme executes."""
     lq, h = st.lq, st.ham
     if lq is None or st.qec is None or not lq.body:
         return None
@@ -704,24 +707,22 @@ def flow(st: Stack, here=()) -> dict | None:
                                 sub=f"({', '.join(show(x) for x in run[0].numbers)})" if run[0].numbers else ""))
         run.clear()
 
-    ec: list = []
-
-    def close_ec():
-        if ec:
-            names = list(dict.fromkeys(i.name for i in ec))
-            on = _blocks_text({b for i in ec for b in i.blocks}, lq.blocks)
-            blocks.append(block(ec, "ec", f"{', '.join(names)} {on}", short=", ".join(names), sub=""))
-            ec.clear()
-
-    for i in lq.body:
-        if ins.get(i.name, {}).get("kind") == "extraction":
-            close()
-            ec.append(i)
-        else:
-            close_ec()
-            run.append(i)
-    close()
-    close_ec()
+    body = lq.body
+    star = [ins.get(i.name, {}).get("kind") == "star" for i in body]
+    undoes = {b: a for a, b in getattr(st.report, "spans", [])}      # a closer -> the instruction it undoes
+    start = 0
+    while start < len(body):
+        j = start
+        while j < len(body) and not star[j]:
+            j += 1
+        if j < len(body):
+            while j < len(body) and star[j]:
+                j += 1
+            while j < len(body) and not star[j] and undoes.get(j, -1) >= start:
+                j += 1
+        run.extend(body[start:j])
+        close()
+        start = j
 
     nodes: list[dict] = []
     if lq.spins is not None and lq.places:
@@ -739,7 +740,9 @@ def flow(st: Stack, here=()) -> dict | None:
     else:
         nodes += blocks
     heads = [{"name": w, "label": w if lq.blocks[w] is None else f"{w}[0..{lq.blocks[w] - 1}]"} for w in wires]
+    ends = [ins.get(i.name, {}).get("correct") or [] for i in lq.body]
     return {"under": "ham", "wires": heads, "nodes": nodes, "blocks": len(blocks),
+            **({"correct": ", ".join(sorted({n for e in ends for n in e}))} if all(ends) else {}),
             **({"order": h.evolve.get("order", 1)} if h is not None and h.evolve else {})}
 
 
@@ -751,7 +754,8 @@ def payload(st: Stack, circuit: list[tuple[str, tuple[int, ...]]] | None = None,
 
     `circuit` is the circuit the page's machine programme was compiled from, as (name, qubits)
     per operation: with it, each circuit operation is linked to its protocol line, and the
-    instruction it lowers (`compiled`) is marked in the logical circuit.  `op_ids` are the
+    instructions that hold the protocol it was compiled from (`compiled`: the round of error
+    correction that ends them) are `here`.  `op_ids` are the
     operations' own numbers where they are not 0, 1, 2, ... (a certificate's `circuit_ops`);
     `note` is one line of HTML above the columns."""
     ins = st.qec.instructions() if st.qec is not None else {}
@@ -786,7 +790,7 @@ def payload(st: Stack, circuit: list[tuple[str, tuple[int, ...]]] | None = None,
                 lq_qec.setdefault(i.line, [])
                 if p.line not in lq_qec[i.line]:
                     lq_qec[i.line].append(p.line)
-                if i.name == compiled and i.line not in here:
+                if compiled in ins.get(i.name, {}).get("correct", ()) and i.line not in here:
                     here.append(i.line)
     op_qec: dict[str, int] = {}
     if circuit is not None and st.qec is not None and compiled in st.qec.protocols:

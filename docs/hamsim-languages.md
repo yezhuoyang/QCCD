@@ -91,7 +91,6 @@ repeat 100 {
     rz(0.02) B;
     cx A, B;
     h A;  h B;
-    syndrome A;  syndrome B;
     ...
     shift(1, 0) B;
 }
@@ -107,6 +106,10 @@ file defines, and it acts on a whole code block.**
 - `spin s[copies][sites];` and `place ... at ... for ...;` say which logical qubit of which
   block holds each simulated spin at the start. This is the design.
 - A single logical qubit cannot be addressed. `rz(0.02) B[0];` on a block is refused.
+- **Error correction is not written.** Every instruction ends with a round of it, by its protocol
+  (below), so a logical circuit has no syndrome instruction. `syndrome A;` is refused: "error
+  correction, which a logical circuit does not write: the protocol of every instruction ends with
+  it".
 - There is no T gate and no magic-state factory. A small rotation is the `rz` instruction, which
   the protocol file performs by STAR injection. Moving logical qubits inside a block is `shift`,
   cyclic movement by the code's own symmetry.
@@ -128,6 +131,7 @@ protocol cx(A, B) : transversal
     implements cx A[r], B[r]
 {
     for q in data { cx A.q, B.q; }
+    syndrome(A);  syndrome(B);
 }
 
 protocol shift(A; dr, ds) : automorphism
@@ -149,11 +153,20 @@ protocol rz(A; theta) : star
     cx(A, R);
     for q in data { measure R.q -> m[q]; }
     retry rz(A; 2 * theta) on odd rows of m;
+    syndrome(A);
 }
 ```
 
 A protocol says how one logical instruction is lowered to physical steps and what it claims to
 implement. The claim is checked, not trusted. There are four kinds.
+
+**A logical instruction ends with error correction.** The last steps of every protocol that is
+not itself an `extraction` perform one on every block the protocol acts on (`syndrome(A);`). The
+steps before them are the operation, which is what the kind's checks are about; one more check
+on each protocol is that the round is there, on every block: "no round on B: end the protocol
+with syndrome(B);". A protocol performed inside another (`cx(A, R)` in `rz`) gives its operation
+alone, and the round is the caller's to end with. This is why the logical circuit never writes a
+syndrome round, and why adding or removing error correction is an edit of the protocol file.
 
 | kind | what it is | what is checked |
 |---|---|---|
@@ -175,7 +188,8 @@ its declaration and to give the sets its protocols range over (`data`, `sites`, 
 
 `lower` (Hamiltonian to logical circuit). For each layer of the product formula it finds, for
 every pair of blocks, the one cyclic shift that brings the two ends of every bond face to face.
-It changes basis on whole blocks, writes `cx; rz; cx`, and adds a syndrome round on every block.
+It changes basis on whole blocks and writes `cx; rz; cx`. It writes no error correction: each of
+these instructions ends with its own round.
 What it writes is then verified against the Hamiltonian, so a wrong lowering is an error and
 never an output.
 
@@ -183,7 +197,8 @@ It refuses what the code cannot do, at the Hamiltonian's line. A field on one sp
 one logical qubit of a block, and `rz` turns them all: "the Z field is not the same on every
 spin of block A". The same field on every spin compiles.
 
-`gates` (logical circuit to OpenQASM). Each instruction is expanded through its protocol. Wires
+`gates` (logical circuit to OpenQASM). Each instruction is expanded through its protocol, its
+round of error correction included. Wires
 are ions. A `shift` is a relabelling of which ion stands where, since it is transport and no
 gate.
 
@@ -195,8 +210,8 @@ from.
 ## What is compiled to a machine today
 
 One `syndrome` round of one code block is compiled to the machine and animated on the
-co-design's design page. Every other instruction is lowered to gates and checked, and counted, but its
-machine programme is not compiled yet. Compiling a two-block transversal layer onto a machine is
+co-design's design page: the round that ends every logical instruction. An instruction's own gates
+are lowered and checked, and counted, but their machine programme is not compiled yet. Compiling a two-block transversal layer onto a machine is
 an open co-design question, not a missing feature of the languages.
 
 ## On a page
@@ -221,9 +236,12 @@ Under the Hamiltonian's text stand two views read from the same programs, each o
   performs it.
 - **Evolution circuit** (`stack.flow`): the logical circuit as a circuit diagram, time running
   left to right, a horizontal wire for each code block, the `repeat` as a pair of brackets with
-  its count. A block is a run of instructions of one purpose, found by the kind each instruction
-  has in the protocol file: rotations with the Cliffords and shifts around them (titled by the
-  Hamiltonian terms `logical.verify` found they perform), a round of error correction, a movement.
+  its count. A block is a run of rotations with what stands around it: the Cliffords and shifts
+  before it, and after it the instructions that undo them (`logical.verify` pairs an instruction
+  with the one that undoes it). It is titled by the Hamiltonian terms `logical.verify` found it
+  performs. What is left after the last rotation is a block of gates or of movement. Error
+  correction is not drawn: the logical circuit does not write it, and the circuit's heading says
+  that every instruction ends with a round.
   - **As much as there is room for.** A block is drawn gate by gate when the column has room: a
     frame on its wires with its instructions in columns (a two-block gate as a dot, a line and
     its tag; gates in a row on one wire as one tag with a count), its Pauli pattern and angle
@@ -231,11 +249,12 @@ Under the Hamiltonian's text stand two views read from the same programs, each o
     goes on in rows only in a column wide enough for a row to read as a circuit; in a narrow
     column it is one line that scrolls sideways, the wire names staying in view. The circuit's
     column asks for twice the room of the others; drag its edge for more.
-  - **Where the circuit is.** The machine programme of a page animates some blocks (today the
-    round of error correction) and the circuit has more. The page keeps the circuit's position:
-    one block is amber, with its lines in the logical circuit. Play passes every block in turn:
-    a block the machine does not animate is shown for a moment, a block it does has its
-    animation played, then the next, to the end of one pass of the repeat. A click on a block
+  - **Where the circuit is.** The machine programme of a page is one round of error correction,
+    the round that ends every instruction, so it stands for no single place of the circuit. The
+    page keeps the circuit's position: one block is amber, with its lines in the logical
+    circuit. Play passes every block in turn and plays the animation for each block whose
+    instructions end with that round; a block that has none (the placement of the spins) is
+    shown for a moment. It stops at the end of one pass of the repeat. A click on a block
     moves the circuit there. What the block pointed at, clicked or current does is written under
     the circuit, and says so when the machine programme does not hold it.
 

@@ -127,7 +127,7 @@ def test_a_layer_the_code_cannot_address_is_refused_at_the_hamiltonian(ring):
 def test_a_changed_coupling_needs_the_circuit_compiled_again(ring):
     half = ring.texts["ham"].replace("\\Delta = 1", "\\Delta = 0.5")
     st = _edited(ring, ham=half)
-    assert [(layer, line) for layer, line, _ in _fails(st)] == [("lq", 30)]      # the first ZZ rotation
+    assert [(layer, line) for layer, line, _ in _fails(st)] == [("lq", 28)]      # the first ZZ rotation
     again = comp.lower(ham.parse(half), ring.qec, comp.head_of(ring.texts["lq"]))
     assert "rz(0.01) B;" in again and _edited(ring, ham=half, lq=again).ok
 
@@ -168,13 +168,14 @@ def test_the_payload_links_the_layers_line_to_line(ring):
         assert "\n".join("".join(t for _, t in spans) for spans in L["lines"]) == text      # the text itself, nothing lost
         assert L["checks"] and all(c["ok"] for c in L["checks"])
     # an rz line -> the Hamiltonian line of the term it performs; a logical line -> its protocol
-    assert P["links"]["lq:ham"]["15"] == [5] and P["links"]["lq:ham"]["23"] == [6] and P["links"]["lq:ham"]["30"] == [7]
+    assert P["links"]["lq:ham"]["15"] == [5] and P["links"]["lq:ham"]["22"] == [6] and P["links"]["lq:ham"]["28"] == [7]
     rz = ring.qec.protocols["rz"]
     assert P["links"]["lq:qec"]["15"] == [rz.line] and P["protocols"]["rz"] == [rz.line, rz.end]
     syn = P["protocols"]["syndrome"]
     # every operation of the compiled circuit -> the line of the syndrome protocol it comes from
     assert len(P["op_qec"]) == 483 and all(syn[0] < ln <= syn[1] for ln in P["op_qec"].values())
-    assert P["here"] and all("syndrome" in stack.read(PUBLISHED[0][1]).split("\n")[ln - 1] for ln in P["here"])
+    # the machine programme is the round of error correction that ends every instruction: every line of the body holds it
+    assert P["here"] == sorted({i.line for i in ring.lq.body}) and "syndrome" not in stack.read(PUBLISHED[0][1])
     # a design page links by the circuit operation's own number
     S = stack.payload(ring, ops, op_ids=[100 + i for i in range(len(ops))])
     assert len(S["op_qec"]) == 483 and min(map(int, S["op_qec"])) >= 100
@@ -199,7 +200,7 @@ def test_the_page_checker_links_an_edited_text_to_the_pages_circuit(ring):
 
 def test_the_page_checker_answers_in_json_and_never_raises(ring):
     r = json.loads(web.check(json.dumps({"texts": ring.texts})))
-    assert r["ok"] and r["counts"]["cx"] == 8820
+    assert r["ok"] and r["counts"]["cx"] == 23604
     r = json.loads(web.check(json.dumps({"texts": {**ring.texts, "ham": "\\lattice{ring}{"}})))
     assert not r["ok"] and [(c["line"], c["ok"]) for c in r["layers"][0]["checks"]] == [(1, False)]
     r = json.loads(web.check(json.dumps({"texts": {**ring.texts, "ham": ring.texts["ham"].replace("+ Y_i Y_j", "+ Y_i Y_j + 0.3 Z_0")},
@@ -288,7 +289,8 @@ def test_every_highlighted_word_of_every_layer_has_its_card():
                             assert cls[3:] in stack.TAGS and note["k"] == cls[3:], (L["id"], text, cls, note)
                             seen.add((L["id"], cls[3:]))
     # the logical circuit and the protocols use the same kinds of step, in the same colours
-    assert {k for layer, k in seen if layer == "lq"} == {"gate", "rot", "move", "ec"}
+    # (no error correction in the logical circuit: its tag is the protocols')
+    assert {k for layer, k in seen if layer == "lq"} == {"gate", "rot", "move"}
     assert {k for layer, k in seen if layer == "qec"} == set(stack.TAGS)
 
 
@@ -368,14 +370,17 @@ def _blocks(flow):
 
 def test_the_evolution_circuit_is_read_from_the_logical_circuit(ring):
     """The flow under the Hamiltonian is the logical circuit in blocks, by the kind each
-    instruction has in the protocol file: nothing in it is written for one compilation scheme."""
+    instruction has in the protocol file: nothing in it is written for one compilation scheme.
+    A block is a run of rotations with the Cliffords and shifts around it; error correction is
+    not a block, since the logical circuit does not write it."""
     P = stack.payload(ring)
     F = P["flow"]
     assert F["under"] == "ham" and [w["name"] for w in F["wires"]] == ["A", "B"]
     rep = [n for n in F["nodes"] if n["tag"] == "repeat"]
     assert len(rep) == 1 and rep[0]["count"] == 100 and rep[0]["line"] == ring.lq.lines["repeat"]
     body = rep[0]["body"]
-    assert [b["tag"] for b in body] == ["rot", "ec"] * 6 + ["move"] and F["blocks"] == 13
+    assert [b["tag"] for b in body] == ["rot"] * 6 + ["move"] and F["blocks"] == 7 and F["correct"] == "syndrome"
+    assert [_plain(b["short"]) for b in body] == ["XX", "YY", "ZZ", "XX", "YY", "ZZ", "shift"]
     assert set(b["tag"] for b in _blocks(F)) <= set(stack.TAGS)
     # every instruction of the circuit is in exactly one block, in order
     lines = [ln for b in body for ln in b["lines"]]
@@ -386,10 +391,13 @@ def test_the_evolution_circuit_is_read_from_the_logical_circuit(ring):
     assert first["key"] == [first["line"]] == [15] and first["angle"] == "0.02"
     assert [s[1] for s in first["steps"]] == ["h", "cx", "rz", "cx", "h"]
     # what a box of the circuit says: the Pauli pattern and the angle, an instruction's name and numbers
-    assert [(_plain(b["short"]), b["sub"]) for b in (first, body[1], body[-1])] == [("XX", "0.02"), ("syndrome", ""), ("shift", "(2, 0)")]
+    assert [(_plain(b["short"]), b["sub"]) for b in (first, body[1], body[-1])] == [("XX", "0.02"), ("YY", "0.02"), ("shift", "(2, 0)")]
+    # a block ends with the instructions that undo its own: YY is sdg h cx | rz | cx h s, and the
+    # shift that opens the second group stays open until the block of its own at the end
+    assert [s[1] for s in body[1]["steps"]] == ["sdg", "h", "cx", "rz", "cx", "h", "s"] and [s[1] for s in body[3]["steps"]][0] == "shift"
     assert (F["nodes"][0]["tag"], F["nodes"][0]["short"]) == ("prep", "place")
-    # the blocks the page's machine executes are the ones of the compiled instruction
-    assert [b["lines"] for b in body if b.get("here")] == [[ln] for ln in P["here"]] and len(P["here"]) == 6
+    # every block holds what the page's machine executes: the round that ends each of its instructions
+    assert all(b.get("here") for b in body) and not F["nodes"][0].get("here")
     assert body[-1]["wires"] == ["B"] and _plain(body[-1]["title"]) == "shift(2, 0) B"
     # every instruction tag of a block has its card in the logical circuit's notes, and every
     # Pauli letter under the Hamiltonian the card the Hamiltonian's text gives it
@@ -447,11 +455,10 @@ def test_the_evolution_circuit_shows_as_much_as_there_is_room_for(ring):
     possible".  A block carries its instructions one by one with the wires each acts on, so the
     page can draw it gate by gate; the fit tries that face first and the small boxes second."""
     body = next(n for n in stack.payload(ring)["flow"]["nodes"] if n["tag"] == "repeat")["body"]
-    xx, ec, zz = body[0], body[1], body[4]
+    xx, zz = body[0], body[2]
     # the ring: Cliffords on each block, a two-block gate control first, the rotation on B
     assert [o[1:] for o in xx["ops"]] == [["h", ["A"], 1], ["h", ["B"], 1], ["cx", ["A", "B"], 1], ["rz", ["B"], 1],
                                           ["cx", ["A", "B"], 1], ["h", ["A"], 1], ["h", ["B"], 1]]
-    assert [o[:3] for o in ec["ops"]] == [["ec", "syndrome", ["A"]], ["ec", "syndrome", ["B"]]]
     assert [o[1] for o in zz["ops"]] == ["cx", "rz", "cx"] and {o[0] for o in xx["ops"]} == {"gate", "rot"}
     # the torus: an array of blocks is one wire, and gates in a row on it are one, counted
     T = stack.payload(stack.load(*PUBLISHED[1]))["flow"]
@@ -468,7 +475,7 @@ def test_the_evolution_circuit_shows_as_much_as_there_is_room_for(ring):
 
 def test_the_circuit_has_a_position_and_play_passes_every_block(ring):
     """The project lead, 2026-12-09: "XX/YY/ZZ were never highlighted".  The machine programme of
-    a page animates the syndrome round only, and every syndrome block was amber at once while the
+    a page animates the syndrome round only, and every syndrome line was amber at once while the
     rotations never were.  The page keeps where the circuit is: one block is amber, and Play
     passes every block in turn -- a block the machine does not animate is shown for a moment."""
     js = (ROOT / "qccd" / "viz" / "js" / "layers.js").read_text(encoding="utf-8")
@@ -481,9 +488,41 @@ def test_the_circuit_has_a_position_and_play_passes_every_block(ring):
     assert "if (ORDER.some((b) => b.here)) POS = 0; else ORDER = [];" in ad
     assert "Not animated: the machine programme of this page does not hold this block yet" in js
     assert "amber: where the circuit is" in js and "amber: executing now" not in js
-    # the blocks of a step are passed in the order of the circuit, the rotations between the rounds
-    body = next(n for n in stack.payload(ring)["flow"]["nodes"] if n["tag"] == "repeat")["body"]
-    assert [b["tag"] for b in body[:4]] == ["rot", "ec", "rot", "ec"] and [bool(b.get("here")) for b in body[:4]] == [False, True, False, True]
+    # the rotation blocks are animated by the round that ends their instructions; the preparation is not
+    F = stack.payload(ring)["flow"]
+    assert [(n["tag"], bool(n.get("here"))) for n in _blocks(F)[:3]] == [("prep", False), ("rot", True), ("rot", True)]
+    assert "Animated: the round of error correction" in js
+
+
+def test_error_correction_is_in_every_logical_operation_and_not_in_the_circuit(ring):
+    """The project lead, 2026-12-10: "At the logical circuit level you don't need to specify/add
+    syndrome measurement, and the syndrome measurement should exist in every logical operation"."""
+    q = ring.qec
+    # every instruction's protocol ends with a round on each block it acts on, and is checked for it
+    ins = q.instructions()
+    assert {n: s["correct"] for n, s in ins.items()} == {"cx": ["syndrome"], "h": ["syndrome"], "s": ["syndrome"], "sdg": ["syndrome"],
+                                                         "shift": ["syndrome"], "syndrome": [], "rz": ["syndrome"]}
+    assert [(n, b) for n, b, _ in q.correction("cx")] == [("syndrome", "A"), ("syndrome", "B")]
+    ends = [f for f in ring.qec_findings if f.claim == "it ends with a round of error correction on every block it acts on"]
+    assert sorted(f.protocol for f in ends) == ["cx", "h", "rz", "s", "sdg", "shift"] and all(f.ok for f in ends)
+    # the operation alone, and with its round: h is 42 gates, then one syndrome round of the block
+    alone, whole, one = q.expand("h", ["A"], correct=False), q.expand("h", ["A"]), q.expand("syndrome", ["A"])
+    assert len(alone) == 42 and [o.kind for o in whole] == ["h"] * 42 + [o.kind for o in one]
+    # a protocol performed inside another gives its operation: the teleport's cx brings no round of its own
+    rz = q.expand("rz", ["A"], [0.02])
+    assert sum(1 for o in rz if o.kind == "measure_x") == 3 * sum(1 for o in one if o.kind == "measure_x")      # R twice, A once
+    # a protocol that does not end with it is refused, on the protocol
+    cut = ring.texts["qec"].replace("    for q in data { h A.q; }\n    syndrome(A);\n", "    for q in data { h A.q; }\n")
+    bad = [(layer, how) for layer, _, how in _fails(_edited(ring, qec=cut))]
+    assert bad == [("qec", "no round on A: end the protocol with syndrome(A);")]
+    half = ring.texts["qec"].replace("    syndrome(A);  syndrome(B);\n", "    syndrome(A);\n")
+    assert [how for _, _, how in _fails(_edited(ring, qec=half))] == ["no round on B: end the protocol with syndrome(B);"]
+    # the logical circuit does not write it: refused where it is written, and never lowered
+    assert "syndrome" not in ring.texts["lq"] and "syndrome" not in stack.read(PUBLISHED[1][1])
+    wrote = ring.texts["lq"].replace("    h A;  h B;\n    cx A, B;", "    h A;  h B;\n    syndrome A;\n    cx A, B;", 1)
+    st = _edited(ring, lq=wrote)
+    assert not st.ok and st.errors[0][0] == "lq" and "error correction, which a logical circuit does not write" in st.errors[0][3]
+    assert "syndrome" not in comp.lower(ring.ham, q, comp.head_of(ring.texts["lq"]))
 
 
 def test_a_column_of_the_layers_is_never_squeezed():
@@ -561,13 +600,13 @@ def test_the_catalogue_judges_an_entry_from_its_texts(public):
         by.setdefault(c.layer, []).append(c)
     assert len(by["L3 code"]) >= 26 and len(by["L2 logical program"]) >= 6
     assert any("operation by operation" in c.claim for c in by["L4 syndrome circuit"])
-    assert j.number("instr_step").value == 56 and j.number("cx_step").value == 8820
+    assert j.number("instr_step").value == 44 and j.number("cx_step").value == 23604
 
 
 def test_the_command_line_checks_and_refuses(tmp_path, capsys):
     from qccd.hamsim.__main__ import main
     assert main(["check", *PUBLISHED[0]]) == 0
-    assert "8,820 physical CNOTs" in capsys.readouterr().out
+    assert "23,604 physical CNOTs" in capsys.readouterr().out
     bad = tmp_path / "bad.lq"
     bad.write_text(stack.read(PUBLISHED[0][1]).replace("rz(0.02) B;", "rz(0.05) B;", 1), encoding="utf-8")
     assert main(["check", PUBLISHED[0][0], str(bad), PUBLISHED[0][2]]) == 1
@@ -576,4 +615,5 @@ def test_the_command_line_checks_and_refuses(tmp_path, capsys):
     assert main(["lower", *PUBLISHED[0], "-o", str(out)]) == 0
     assert out.read_text(encoding="utf-8") == stack.read(PUBLISHED[0][1])
     assert main(["gates", *PUBLISHED[0], "-o", str(tmp_path / "step.qasm")]) == 0
-    assert (tmp_path / "step.qasm").read_text(encoding="utf-8").count("cx ") >= 8820 - 1000
+    gates = (tmp_path / "step.qasm").read_text(encoding="utf-8").splitlines()
+    assert sum(g.startswith("cx ") for g in gates) == 23604

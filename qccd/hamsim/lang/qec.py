@@ -25,12 +25,27 @@ physical steps:
     move a -> b;                     transport: what stood at a stands at b (no gate)
     ancilla X[l, m];  block R;       this protocol's own ancillas; a resource block of the code
     let phi = ...;                   arithmetic (sin cos tan atan sqrt root, pi)
-    syndrome(R);  cx(A, R);          another protocol, performed here
+    syndrome(R);  cx(A, R);          another protocol, performed here (its operation: the
+                                     round that ends it is the caller's to end with)
     postselect sx, sz;               keep the run only when these outcomes are all 0
     retry rz(A; 2 * theta) on odd rows of m;      repeat until success, on the rows that failed
 
 A physical qubit is `A.q` (data qubit q of block A), `A.(b, i, j)` (a bicycle code's half b,
 row i, column j, taken cyclically) or `X[i, j]` (an ancilla).
+
+**A logical instruction ends with error correction.**  The last steps of a protocol that is not
+itself an `extraction` perform an extraction protocol on every block it acts on:
+
+    protocol cx(A, B) : transversal
+        implements cx A[r], B[r]
+    {
+        for q in data { cx A.q, B.q; }      // the operation
+        syndrome(A);  syndrome(B);          // its error correction
+    }
+
+So a logical circuit never writes a syndrome round: every instruction it writes carries one
+(`correction` reads those last steps; the steps before them are the operation, which is what
+the checks below are about).
 
 `check` decides, for every protocol, that its steps do what it says (nothing is taken on trust):
 
@@ -465,8 +480,26 @@ class QecProgram:
     _cache: dict = field(default_factory=dict, repr=False)
 
     # -- expansion ------------------------------------------------------------------------
-    def expand(self, name: str, blocks: list[str], numbers: list[float] = (), *, _stack=(), _depth=0) -> list[Op]:
-        """The physical operations of `name` on the named block instances."""
+    def correction(self, name: str) -> list[tuple[str, str, int]]:
+        """The error correction that ends a logical instruction's protocol: its last steps, as
+        far back as they perform an extraction protocol on one block -- [(extraction protocol,
+        block, line)].  The steps before them are the operation itself."""
+        p = self.protocols[name]
+        out: list[tuple[str, str, int]] = []
+        if p.kind == "extraction":
+            return out
+        for s in reversed(p.body):
+            callee = self.protocols.get(s[1]) if s[0] == "call" else None
+            if callee is None or callee.kind != "extraction" or len(s[2]) != 1:
+                break
+            out.append((s[1], s[2][0], s[4].line))
+        return out[::-1]
+
+    def expand(self, name: str, blocks: list[str], numbers: list[float] = (), *, correct: bool = True,
+               _stack=(), _depth=0) -> list[Op]:
+        """The physical operations of `name` on the named block instances.  `correct=False`
+        gives the operation alone, without the error correction that ends it; a protocol
+        performed inside another gives its operation alone too (the round is the caller's)."""
         if name not in self.protocols:
             raise KeyError(name)
         p = self.protocols[name]
@@ -562,7 +595,7 @@ class QecProgram:
                         if b not in bl:
                             raise LangError(tok.line, tok.col, f"{b} is not a block here ({', '.join(bl)})")
                     try:
-                        sub = self.expand(nm, [bl[b] for b in bs], [evaluate(e, env) for e in nums],
+                        sub = self.expand(nm, [bl[b] for b in bs], [evaluate(e, env) for e in nums], correct=False,
                                           _stack=_stack + ((name, tok.line),), _depth=_depth + 1)
                     except ValueError as e:
                         if isinstance(e, LangError):
@@ -570,7 +603,7 @@ class QecProgram:
                         raise LangError(tok.line, tok.col, str(e)) from None
                     ops.extend(Op(o.kind, o.qubits, o.arg, o.line, o.stack, t) for o in sub)
 
-        run(p.body, env, None)
+        run(p.body if correct else p.body[:len(p.body) - len(self.correction(name))], env, None)
         return ops
 
     # -- the code, as Paulis ----------------------------------------------------------------
@@ -623,6 +656,8 @@ class QecProgram:
         for p in self.protocols.values():
             try:
                 out += getattr(self, f"_check_{p.kind}")(p)
+                if p.kind != "extraction":
+                    out.append(self._check_corrected(p))
             except LangError as e:
                 out.append(Finding(p.name, f"protocol {p.name} can be performed", False, e.reason, e.line))
         self._cache["check"] = out
@@ -630,6 +665,19 @@ class QecProgram:
 
     def _sample(self, p: Protocol) -> list[float]:
         return [0.02] * len(p.params)
+
+    def _check_corrected(self, p: Protocol) -> Finding:
+        """A logical instruction ends with a round of error correction on every block it acts on."""
+        ec = self.correction(p.name)
+        missing = [b for b in p.blocks if b not in [b_ for _, b_, _ in ec]]
+        rounds = [q.name for q in self.protocols.values() if q.kind == "extraction"]
+        how = ", ".join(f"{n}({b})" for n, b, _ in ec) + ": the last steps of the protocol"
+        if missing:
+            how = (f"no round on {', '.join(missing)}: end the protocol with "
+                   + "  ".join(f"{rounds[0]}({b});" for b in missing) if rounds
+                   else "this file has no `extraction` protocol to end it with")
+        return Finding(p.name, "it ends with a round of error correction on every block it acts on", not missing, how,
+                       ec[0][2] if ec else p.end)
 
     def _only(self, p: Protocol, ops: list[Op], allowed) -> Finding | None:
         bad = next((o for o in ops if o.kind not in allowed), None)
@@ -640,7 +688,7 @@ class QecProgram:
 
     def _check_transversal(self, p: Protocol) -> list[Finding]:
         blocks = list(p.blocks)
-        ops = self.expand(p.name, blocks, self._sample(p))
+        ops = self.expand(p.name, blocks, self._sample(p), correct=False)
         bad = self._only(p, ops, CLIFFORD)
         if bad:
             return [bad]
@@ -694,7 +742,7 @@ class QecProgram:
         if key in self._cache:
             return self._cache[key]
         p = self.protocols[name]
-        ops = self.expand(name, [p.blocks[0]], list(numbers))
+        ops = self.expand(name, [p.blocks[0]], list(numbers), correct=False)
         bad = self._only(p, ops, ("move",))
         if bad:
             raise LangError(bad.line, 1, bad.how)
@@ -826,7 +874,7 @@ class QecProgram:
             return [Finding(p.name, "a star protocol takes one number, the logical angle", False, "", p.line)]
         out = []
         theta0 = 0.02
-        ops = self.expand(p.name, [A], [theta0])
+        ops = self.expand(p.name, [A], [theta0], correct=False)
         rot = [o for o in ops if o.kind == "zrot"]
         res = sorted({q[1] for o in rot for q in o.qubits})
         if not rot or len(res) != 1 or res[0] == A or any(q[0] != "d" for o in rot for q in o.qubits):
@@ -866,7 +914,7 @@ class QecProgram:
                                       else "every group must turn by the same angle")
         if ok_angle:
             for th in (0.02, 0.3, -0.1):
-                o2 = [o for o in self.expand(p.name, [A], [th]) if o.kind == "zrot"]
+                o2 = [o for o in self.expand(p.name, [A], [th], correct=False) if o.kind == "zrot"]
                 phi = o2[0].arg
                 c, s = math.cos(phi / 2), math.sin(phi / 2)
                 # prod (c - i s P_g) -> c^M + (-i s)^M Zbar = cos(t/2) - i sin(t/2) Zbar, up to a norm
@@ -914,11 +962,14 @@ class QecProgram:
 
     # -- what the logical circuit may say ---------------------------------------------------
     def instructions(self) -> dict[str, dict]:
-        """{name: {blocks, params, kind, gate}}: the logical instruction set this file gives."""
+        """{name: {blocks, params, kind, gate, correct}}: the protocols of this file.  The logical
+        instruction set is those that are not an `extraction`; `correct` names the extraction
+        protocols that end an instruction."""
         out = {}
         for p in self.protocols.values():
             gate = p.implements[1] if p.implements[0] == "gate" else None
             order = p.implements[2] if p.implements[0] == "gate" else list(p.blocks)
             out[p.name] = {"blocks": len(p.blocks), "params": list(p.params), "kind": p.kind, "gate": gate,
-                           "order": [p.blocks.index(b) for b in order], "line": p.line}
+                           "order": [p.blocks.index(b) for b in order], "line": p.line,
+                           "correct": sorted({n for n, _, _ in self.correction(p.name)})}
         return out

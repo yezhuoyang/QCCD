@@ -6,7 +6,8 @@
 the code's protocol file and where each spin starts (the head of a logical circuit: its `use`,
 `block`, `spin` and `place` lines).  For every layer of the formula it finds, for each pair of
 blocks, the one cyclic shift that brings the two ends of every bond face to face, changes basis
-on whole blocks, and writes  cx; rz; cx.  When the code cannot do a layer it says which
+on whole blocks, and writes  cx; rz; cx  (no error correction: each of these instructions ends
+with its own round, by its protocol).  When the code cannot do a layer it says which
 instruction is missing and why, at the Hamiltonian's line: a block's instructions act on every
 logical qubit, so a layer that needs to turn only some of them is refused (addressability).
 What it writes is then verified against the Hamiltonian by `logical.verify`, so a wrong
@@ -33,7 +34,7 @@ class CompileError(LangError):
 
 
 def _roles(qecp: QecProgram) -> dict[str, str]:
-    """Which protocol plays each part: cx, h, s, sdg, rz, shift, syndrome."""
+    """Which protocol plays each part: cx, h, s, sdg, rz, shift."""
     out = {}
     for name, spec in qecp.instructions().items():
         if spec["kind"] == "transversal" and spec["gate"] in ("cx", "h", "s", "sdg"):
@@ -42,8 +43,6 @@ def _roles(qecp: QecProgram) -> dict[str, str]:
             out.setdefault("rz", name)
         elif spec["kind"] == "automorphism" and len(spec["params"]) == 2:
             out.setdefault("shift", name)
-        elif spec["kind"] == "extraction":
-            out.setdefault("syndrome", name)
     return out
 
 
@@ -58,7 +57,7 @@ def head_of(text: str) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
-def lower(h: hamlang.HamProgram, qecp: QecProgram, head: str, *, correct: bool = True) -> str:
+def lower(h: hamlang.HamProgram, qecp: QecProgram, head: str) -> str:
     """The logical circuit of `h`'s product formula on the design `head`; verified."""
     pre = logical.parse(head, qecp.instructions())
     if pre.spins is None or not pre.places:
@@ -221,8 +220,6 @@ def lower(h: hamlang.HamProgram, qecp: QecProgram, head: str, *, correct: bool =
                 out.append("    " + stmt(roles["rz"], (th,), rs))
             for g in POST[p]:
                 out.append("    " + stmt(need(g, line, f"a {p} term needs to change basis"), (), rows))
-        if correct and "syndrome" in roles:
-            out.append("    " + stmt(roles["syndrome"], (), [(b,) for b in insts]))
     realign({}, hl[0].terms and h.terms[hl[0].terms[0]].line or 1)
     steps = h.steps or 1
     text = head.rstrip() + "\n\n" + f"repeat {steps} {{\n" + "\n".join(out) + "\n}\n"

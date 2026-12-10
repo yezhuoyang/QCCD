@@ -1,7 +1,8 @@
 QEC 1.0;
 // The [[42,6,6]] bicycle chain code (Xu et al., arXiv:2510.06159) and how each logical
 // instruction is performed on it (Ismail et al. 2026).  Every protocol is checked against
-// what it says it implements.
+// what it says it implements.  A logical instruction ends with a round of error correction on
+// every block it acts on: a logical circuit never writes one.
 
 code bc42 as BicycleChain { l = 3; m = 7; a = 1 + y^3 + x*y^2 + x*y^4; params = (42, 6, 6); }
 basis bc42 : rows;      // logical qubit r is row r: X on its 7 qubits, Z on the same 7
@@ -12,24 +13,28 @@ protocol cx(A, B) : transversal
     implements cx A[r], B[r]
 {
     for q in data { cx A.q, B.q; }
+    syndrome(A);  syndrome(B);
 }
 
 protocol h(A) : transversal
     implements h A[r]
 {
     for q in data { h A.q; }
+    syndrome(A);
 }
 
 protocol s(A) : transversal
     implements s A[r]
 {
     for q in data { sdg A.q; }      // a row has 7 qubits: S-dagger on each is the logical S
+    syndrome(A);
 }
 
 protocol sdg(A) : transversal
     implements sdg A[r]
 {
     for q in data { s A.q; }
+    syndrome(A);
 }
 
 // --- cyclic movement: the code's own symmetry, by transport and no gate ------------------
@@ -38,9 +43,11 @@ protocol shift(A; dr, ds) : automorphism
     implements permute A
 {
     for (b, i, j) in sites { move A.(b, i, j) -> A.(b, i + dr, j + ds); }
+    syndrome(A);
 }
 
-// --- error correction: one syndrome round, eight CNOT steps ------------------------------
+// --- error correction: one syndrome round, eight CNOT steps.  It ends every protocol above
+// and below; it is not an instruction of a logical circuit ----------------------------------
 
 protocol syndrome(A) : extraction
     implements measure checks A
@@ -81,4 +88,5 @@ protocol rz(A; theta) : star
     cx(A, R);
     for q in data { measure R.q -> m[q]; }
     retry rz(A; 2 * theta) on odd rows of m;
+    syndrome(A);
 }

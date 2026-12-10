@@ -15,7 +15,6 @@ repeat 100 {
     rz(0.02) B;
     cx A, B;
     h A;  h B;
-    syndrome A;  syndrome B;
     // group 1, YY on bonds 0-1, 2-3, 4-5, ...
     sdg A;  sdg B;
     h A;  h B;
@@ -24,12 +23,10 @@ repeat 100 {
     cx A, B;
     h A;  h B;
     s A;  s B;
-    syndrome A;  syndrome B;
     // group 1, ZZ on bonds 0-1, 2-3, 4-5, ...
     cx A, B;
     rz(0.02) B;
     cx A, B;
-    syndrome A;  syndrome B;
     // group 2, XX on bonds 1-2, 3-4, 0-5, ...
     shift(1, 0) B;
     h B;  h A;
@@ -37,7 +34,6 @@ repeat 100 {
     rz(0.02) A;
     cx B, A;
     h B;  h A;
-    syndrome A;  syndrome B;
     // group 2, YY on bonds 1-2, 3-4, 0-5, ...
     sdg B;  sdg A;
     h B;  h A;
@@ -46,12 +42,10 @@ repeat 100 {
     cx B, A;
     h B;  h A;
     s B;  s A;
-    syndrome A;  syndrome B;
     // group 2, ZZ on bonds 1-2, 3-4, 0-5, ...
     cx B, A;
     rz(0.02) A;
     cx B, A;
-    syndrome A;  syndrome B;
     // group 3, XX on bonds 0-6, 1-7, 2-8, ...
     shift(2, 0) B;
     h A;  h B;
@@ -59,7 +53,6 @@ repeat 100 {
     rz(0.02) A[1];  rz(0.02) A[3];  rz(0.02) A[5];  rz(0.02) B[1];  rz(0.02) B[3];  rz(0.02) B[5];
     cx A[0], A[1];  cx A[2], A[3];  cx A[4], A[5];  cx B[0], B[1];  cx B[2], B[3];  cx B[4], B[5];
     h A;  h B;
-    syndrome A;  syndrome B;
     // group 3, YY on bonds 0-6, 1-7, 2-8, ...
     sdg A;  sdg B;
     h A;  h B;
@@ -68,19 +61,16 @@ repeat 100 {
     cx A[0], A[1];  cx A[2], A[3];  cx A[4], A[5];  cx B[0], B[1];  cx B[2], B[3];  cx B[4], B[5];
     h A;  h B;
     s A;  s B;
-    syndrome A;  syndrome B;
     // group 3, ZZ on bonds 0-6, 1-7, 2-8, ...
     cx A[0], A[1];  cx A[2], A[3];  cx A[4], A[5];  cx B[0], B[1];  cx B[2], B[3];  cx B[4], B[5];
     rz(0.02) A[1];  rz(0.02) A[3];  rz(0.02) A[5];  rz(0.02) B[1];  rz(0.02) B[3];  rz(0.02) B[5];
     cx A[0], A[1];  cx A[2], A[3];  cx A[4], A[5];  cx B[0], B[1];  cx B[2], B[3];  cx B[4], B[5];
-    syndrome A;  syndrome B;
     // group 4, XX on bonds 6-12, 7-13, 8-14, ...
     h A;  h B;
     cx A[1], A[2];  cx A[3], A[4];  cx A[0], A[5];  cx B[1], B[2];  cx B[3], B[4];  cx B[0], B[5];
     rz(0.02) A[2];  rz(0.02) A[4];  rz(0.02) A[5];  rz(0.02) B[2];  rz(0.02) B[4];  rz(0.02) B[5];
     cx A[1], A[2];  cx A[3], A[4];  cx A[0], A[5];  cx B[1], B[2];  cx B[3], B[4];  cx B[0], B[5];
     h A;  h B;
-    syndrome A;  syndrome B;
     // group 4, YY on bonds 6-12, 7-13, 8-14, ...
     sdg A;  sdg B;
     h A;  h B;
@@ -89,10 +79,8 @@ repeat 100 {
     cx A[1], A[2];  cx A[3], A[4];  cx A[0], A[5];  cx B[1], B[2];  cx B[3], B[4];  cx B[0], B[5];
     h A;  h B;
     s A;  s B;
-    syndrome A;  syndrome B;
     // group 4, ZZ on bonds 6-12, 7-13, 8-14, ...
     cx A[1], A[2];  cx A[3], A[4];  cx A[0], A[5];  cx B[1], B[2];  cx B[3], B[4];  cx B[0], B[5];
     rz(0.02) A[2];  rz(0.02) A[4];  rz(0.02) A[5];  rz(0.02) B[2];  rz(0.02) B[4];  rz(0.02) B[5];
     cx A[1], A[2];  cx A[3], A[4];  cx A[0], A[5];  cx B[1], B[2];  cx B[3], B[4];  cx B[0], B[5];
-    syndrome A;  syndrome B;
 }

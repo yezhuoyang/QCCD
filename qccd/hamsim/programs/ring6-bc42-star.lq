@@ -15,7 +15,6 @@ repeat 100 {
     rz(0.02) B;
     cx A, B;
     h A;  h B;
-    syndrome A;  syndrome B;
     // group 1, YY on bonds 0-1, 2-3, 4-5
     sdg A;  sdg B;
     h A;  h B;
@@ -24,12 +23,10 @@ repeat 100 {
     cx A, B;
     h A;  h B;
     s A;  s B;
-    syndrome A;  syndrome B;
     // group 1, ZZ on bonds 0-1, 2-3, 4-5
     cx A, B;
     rz(0.02) B;
     cx A, B;
-    syndrome A;  syndrome B;
     // group 2, XX on bonds 1-2, 3-4, 0-5
     shift(1, 0) B;
     h B;  h A;
@@ -37,7 +34,6 @@ repeat 100 {
     rz(0.02) A;
     cx B, A;
     h B;  h A;
-    syndrome A;  syndrome B;
     // group 2, YY on bonds 1-2, 3-4, 0-5
     sdg B;  sdg A;
     h B;  h A;
@@ -46,11 +42,9 @@ repeat 100 {
     cx B, A;
     h B;  h A;
     s B;  s A;
-    syndrome A;  syndrome B;
     // group 2, ZZ on bonds 1-2, 3-4, 0-5
     cx B, A;
     rz(0.02) A;
     cx B, A;
-    syndrome A;  syndrome B;
     shift(2, 0) B;
 }
