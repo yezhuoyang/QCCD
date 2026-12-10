@@ -118,7 +118,10 @@ def test_every_listed_entry_runs_on_a_machine_with_its_page(public):
         rec = mc.record(name, private=False)
         assert rec and rec["family"] == fam and not rec["rules_failed"]
         assert any(c.layer == "L5 machine" and c.ok for c in j.checks)
-        assert j.number("t_round").value == rec["T_ms"] / rec["rounds"]
+        if j.entry.runs == "step":
+            assert rec["what"] == "step" and j.number("t_step").value == rec["T_ms"] / 1000.0 and j.number("t_round") is None
+        else:
+            assert j.number("t_round").value == rec["T_ms"] / rec["rounds"]
         assert f'href="{site.PUBLIC_DIR}/{j.entry.id}.studio.html"' in body
 
 

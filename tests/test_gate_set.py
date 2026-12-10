@@ -119,6 +119,54 @@ def test_every_gate_s_pulses_are_the_gate(U, gate_set, name):
         assert U.same_up_to_phase(_product(U, other, ion), flipped)[0]
 
 
+@pytest.mark.parametrize("gate_set", SETS)
+def test_a_z_rotation_by_any_angle_is_one_frame_change(U, gate_set):
+    """`rz(angle)` (a Trotter step's small rotation) is read with its angle, by a router that asks
+    for it, and costs no pulse.  A router that does not ask refuses it, as it always did."""
+    qasm = 'OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[2];\nrz(0.02) q[1];\nrz(-1.5e-1) q;\n'
+    _, ops = c2lr_router.parse_qasm(qasm, rz=True)
+    assert [(o.name, o.qubits, o.params) for o in ops] == [("rz", (1,), (0.02,)), ("rz", (0,), (-0.15,)), ("rz", (1,), (-0.15,))]
+    assert ops[0].to_json()["params"] == [0.02]
+    for op in ops:
+        ion = {op.qubits[0]: "a"}
+        seq = pulses(op, ion, gate_set)
+        assert [(g, x) for g, x, _ in seq] == [("VZ", ("a",))]
+        assert U.same_up_to_phase(_product(U, seq, {0: "a"}), U.gate_matrix("rz", list(op.params))[0])[0]
+    with pytest.raises(c2lr_router.Refused, match="parameterised gate"):
+        c2lr_router.parse_qasm(qasm.replace("rz(0.02)", "rz(pi/4)"), rz=True)
+    with pytest.raises(c2lr_router.Refused, match="parameterised gate"):
+        c2lr_router.parse_qasm(qasm)
+    for refuses, arch in ((c2lr_router.compile_c2lr, Machine.c2lr_grid(3, 3).arch),
+                          (wise_router.compile_wise, Architecture.from_json(_device("wise", "2")))):
+        with pytest.raises(c2lr_router.Refused, match="parameterised gate"):
+            refuses(qasm, arch)
+
+
+def test_the_ring_compiles_a_z_rotation_to_the_circuits_unitary(cc, U, tmp_path):
+    """End to end on the Cyclone router, the one that reads `rz(angle)`: the certificate keeps the
+    angle, the programme holds one VZ by it, and the EMITTED pulses multiply out to the source
+    circuit's unitary -- and not to the circuit with another angle."""
+    qasm = ('OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[2];\nh q[1];\ncx q[1],q[0];\nrz(0.3) q[0];\n'
+            'cx q[1],q[0];\nrz(-0.07) q[1];\nh q[0];\n')
+    arch = Architecture.from_json(cyclone.device_doc(4, 2))
+    prog, cert = cyclone_router.compile_cyclone(qasm, arch, 1)
+    assert [o["params"] for o in cert["circuit_ops"] if o["name"] == "rz"] == [[0.3], [-0.07]]
+    turns = sorted(p[0] for i in prog.instructions if i.gate == "VZ" for p in i.params if abs(p[0]) in (0.3, 0.07))
+    assert turns == [-0.07, 0.3]
+    src_p = tmp_path / "c.qasm"
+    src_p.write_text(qasm, encoding="utf-8")
+    qc = cc.load_source(src_p)
+    src = cc.source_ops(qc)
+    assert cc.check_binding(cert, qc, src) == []
+    assert cc.check_witnesses(cert, prog) == []
+    assert cc.check_program_order(cert, prog) == []
+    ok, _, worst = U.same_up_to_phase(cc.program_unitary(prog, cert, 2), cc.source_unitary(src, 2))
+    assert ok, worst
+    (tmp_path / "d.qasm").write_text(qasm.replace("rz(0.3)", "rz(0.4)"), encoding="utf-8")
+    other = cc.source_ops(cc.load_source(tmp_path / "d.qasm"))
+    assert not U.same_up_to_phase(cc.program_unitary(prog, cert, 2), cc.source_unitary(other, 2))[0]
+
+
 def test_the_entangling_pulses_are_the_rotations_they_name(U):
     for theta in (PI / 2, -PI / 2, PI, 0.37):
         assert np.allclose(U.rzz(theta), U.gate_matrix("rzz", [theta])[0])

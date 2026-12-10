@@ -138,7 +138,9 @@ class Entry:
     t: float = 1.0                               # evolution time
     order: int = 1
     star_sizes: tuple[int, ...] = (3, 2, 2)
-    machine: tuple[str, str] | None = None       # (Goal 3 family, point): where its code's round runs
+    machine: tuple[str, str] | None = None       # (Goal 3 family, point): the machine it runs on
+    runs: str = "round"                          # what is compiled there: "step", one whole Trotter step, or
+                                                 # "round", the code's round of error correction on one block
     restricted: str | None = None                # "member": unpublished, for members only
     layers: dict = field(default_factory=dict)   # layer -> HTML: what this entry puts there
     extra_checks: Callable[["Entry"], list[Check]] | None = None
@@ -302,8 +304,9 @@ def judge(entry: Entry, inst: Instance) -> tuple[list[Check], list[Number]]:
         if gc:
             N("instr_step", "Logical instructions per Trotter step", len(st.lq.body), "", "concrete", "low",
               f"the statements of {st.lq_file}, one block instruction each")
-            N("cx_step", "Physical CNOTs per Trotter step", gc.get("cx", 0), "", "concrete", "low",
-              "every instruction expanded through its protocol; one attempt of each rotation")
+            if entry.runs != "step":            # a step on a machine counts the circuit it compiled (`_judge_step`)
+                N("cx_step", "Physical CNOTs per Trotter step", gc.get("cx", 0), "", "concrete", "low",
+                  "every instruction expanded through its protocol; one attempt of each rotation")
     css = code.css
     d = code.distance(6)
     C("L3 code", f"{css.name}: the X and Z checks commute", css.valid(), "CSSCode.valid")
@@ -333,9 +336,17 @@ def judge(entry: Entry, inst: Instance) -> tuple[list[Check], list[Number]]:
     N("eps_run", "Expected logical faults to time t", eps * rot * entry.copies * steps, "", "composed", "low",
       "Trotter steps × faults per step; over 1, the run is expected to fail")
 
-    # L5 -- the machine: the code's syndrome round, compiled on the entry's machine point
+    # L5 -- the machine: one whole Trotter step, or the code's syndrome round, compiled on the
+    # entry's machine point
     from . import machine as mc
     rec = mc.record(entry.machine[1], bool(entry.restricted)) if entry.machine else None
+    if entry.runs == "step":
+        _judge_step(entry, st, rec, steps, C, N)
+        if entry.extra_checks:
+            checks += entry.extra_checks(entry)
+        if entry.extra_numbers:
+            nums += entry.extra_numbers(entry)
+        return checks, nums
     if st is not None and st.qec is not None and rec is not None and "syndrome" in st.qec.protocols:
         # L4 -- the circuit that was compiled is the protocol's expansion, operation by operation
         from . import syndrome
@@ -362,6 +373,48 @@ def judge(entry: Entry, inst: Instance) -> tuple[list[Check], list[Number]]:
     if entry.extra_numbers:
         nums += entry.extra_numbers(entry)
     return checks, nums
+
+
+def _judge_step(entry: Entry, st, rec: dict | None, steps: int, C, N) -> None:
+    """L4 and L5 of an entry whose machine runs one whole Trotter step: the circuit that was
+    compiled is one step of the entry's texts (its SHA-256 is the record's), and the record's
+    numbers.  Nothing here is composed from a block's round: the time, the instructions and the
+    ions are the step's own, on the one machine."""
+    from . import machine as mc
+    if st is None or not st.ok or rec is None or rec.get("what") != "step":
+        C("L5 machine", "one whole Trotter step is compiled on a machine, with a page to watch it", False,
+          "no compiled record of a step: python -m qccd.hamsim step " + entry.id)
+        return
+    try:
+        sc = mc.step_circuit(st, [r for r, _ in rec["registers"]])
+        same = mc.circuit_digest(sc.qasm) == rec["circuit_sha256"] and len(sc.ops) == rec["circuit_ops"]
+        N("cx_step", "Physical CNOTs per Trotter step", sum(g == "cx" for g, _, _ in sc.ops), "", "concrete", "low",
+          "the circuit the machine was compiled from: every instruction through its protocol, a small rotation "
+          "as a CNOT from each of its qubits onto a helper; one attempt of each rotation")
+        how = (f"{len(sc.ops):,} operations on {rec['ions']} ions, written again from the texts: "
+               f"SHA-256 {rec['circuit_sha256'][:12]}")
+    except Exception as e:  # noqa: BLE001 -- a step that cannot be written is a failed check, with why
+        same, how = False, f"{type(e).__name__}: {e}"
+    C("L4 step circuit", "the circuit the machine was compiled from is one step of the logical circuit, every "
+      "instruction through its protocol, operation by operation", same, how, st.lq.lines.get("repeat", 0))
+    C("L5 machine", f"one whole Trotter step compiled on {rec['family']} {rec['point']}: every rule of "
+      f"{rec['rule_set']} holds ({rec['rules']} rules)", not rec["rules_failed"],
+      "replayed with qccd.verify, judged with qccd.ruleset; the Lean step (R10) is not run")
+    bad = rec.get("witness_problems", -1), rec.get("order_violations", -1)
+    C("L5 machine", "every operation of the circuit has its instruction in the programme, on its own ions, and "
+      "every qubit's operations run in the circuit's order", bad == (0, 0),
+      "the certificate's witnesses and the programme's order, read off the compiled files (check_cert)"
+      if bad == (0, 0) else rec.get("against_circuit_first") or "the record holds no such check: compile the step again")
+    N("t_step", "Time per Trotter step", rec["T_ms"] / 1000.0, "s", "concrete", "low",
+      f"the whole step replayed on the {rec['table']} table, {rec['family']} {rec['point']}; one attempt of each rotation")
+    N("t_run", "Machine time to t", rec["T_ms"] / 1000.0 * steps / 3600.0, "h", "composed", "low",
+      "Trotter steps × time per step; one attempt of each rotation")
+    N("instructions", "Machine instructions per Trotter step", rec["instructions"], "", "concrete", "low",
+      "the compiled programme, one machine step each")
+    N("rounds_step", "Rounds of error correction per Trotter step", rec["rounds"], "", "concrete", "low",
+      "one for every block in every call of the extraction protocol in the step")
+    N("ions", "Ions", rec["ions"], "", "concrete", "low",
+      "every ion of the machine: the code blocks, the resource block and their ancillas")
 
 
 # --------------------------------------------------------------------------- the catalogue
@@ -403,15 +456,22 @@ def _torus_encoding(c: int, spin: int) -> tuple[int, int]:
 ISMAIL = ('Ismail et al. 2026, Sec. II.1 and App. C (bicycle chain codes, parallel STAR); '
           'the code is Xu et al., <a href="https://arxiv.org/abs/2510.06159">arXiv:2510.06159</a>')
 
-#: the published entries' machine: Goal 3's Cyclone family at this code's size, a ring of 42 traps
+#: the published entries' machines, of Goal 3's Cyclone family: a ring of 42 traps of two ions for
+#: one block's round, and of 126 traps of two ions for a whole step of two blocks and the resource
+#: block (a trap for every ion that turns, rule Y6)
 CYCLONE = ("Cyclone", "cyclone42_n2")
+CYCLONE_STEP = ("Cyclone", "cyclone126_n2")
 
 ENTRIES = [
     Entry("ring6-bc42-star", "xxx-ring-6", "Two-block encoding on [[42,6,6]], parallel STAR",
           "the published construction, recomputed", ISMAIL, code_42_6_6(), blocks=2, copies=2,
-          encoding=_ring_encoding, machine=CYCLONE, lq="ring6-bc42-star.lq", qec="bc42.qec",
+          encoding=_ring_encoding, machine=CYCLONE_STEP, runs="step", lq="ring6-bc42-star.lq", qec="bc42.qec",
           layers={"L2 logical program": "even bonds pair A<sub>i</sub> with B<sub>i</sub>; odd bonds pair "
                   "B<sub>i</sub> with A<sub>i+1</sub>, the same transversal layer after shifting block A by x",
+                  "L5 machine": "one ring of 126 traps holds everything, a still ion and a turning ion in "
+                  "every trap: block B stands still, block A turns with the ring so that its shift is a third "
+                  "of a turn and no operation, the resource block turns too, and each block's ancillas are "
+                  "the other kind than the block; a small rotation of STAR goes through one of those ancillas",
                   "L3 code": "each bond term is a transversal CNOT, a STAR R<sub>Z</sub> on every row, "
                   "and a CNOT back; XX and YY conjugate it by H and SH"}),
     Entry("torus6x6-bc42-star", "xxx-torus-6x6", "Column blocks on [[42,6,6]], parallel STAR",

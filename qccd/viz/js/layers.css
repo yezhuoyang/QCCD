@@ -242,3 +242,6 @@ body.ly-dragx,body.ly-dragx *{cursor:col-resize!important;user-select:none}
 .row:not([data-layout="narrow"]) .progcol[data-view="layers"],
 .row:not([data-layout="narrow"]) .dock[data-view="layers"]{width:var(--ly-w,min(1040px,64vw))}
 .ly-cols>#pHw,.ly-cols>#paneQ{padding:5px 6px 4px 9px;gap:6px;display:flex}
+/* a block the step holds but this page does not animate: compiled, past the frames drawn */
+.ly-fb.ly-far{opacity:.5;border-style:dashed}
+.ly-fb.ly-part{border-style:dashed}

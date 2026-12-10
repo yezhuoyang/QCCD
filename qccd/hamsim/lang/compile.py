@@ -76,6 +76,7 @@ def lower(h: hamlang.HamProgram, qecp: QecProgram, head: str) -> str:
         raise CompileError(1, 1, f"spin [{missing[0][0]}][{missing[0][1]}] is not placed on any logical qubit")
     arrays = pre.blocks
     insts = pre.instances()
+    rank = {b: k for k, b in enumerate(insts)}
     dt = h.evolve["dt"] if h.evolve else 1.0
     order = h.evolve["order"] if h.evolve else 1
     hl = h.layers()
@@ -147,8 +148,10 @@ def lower(h: hamlang.HamProgram, qecp: QecProgram, head: str) -> str:
                     if bu == bv:
                         raise CompileError(t.line, 1, f"spins {u} and {v} are both in block {bu}: a transversal cx joins "
                                                       "two blocks, so the two ends of a bond must be placed in different blocks")
+                    # a pair of blocks is always written in the order the design declares them: the
+                    # first is the one that is shifted, the second the one that is rotated
                     key, ent = (bu, bv), (ru, rv, t.coef, pu, pv)
-                    if (bv, bu) in pairs:
+                    if rank[bv] < rank[bu]:
                         key, ent = (bv, bu), (rv, ru, t.coef, pv, pu)
                     pairs.setdefault(key, []).append(ent)
             used: dict[str, tuple] = {}
@@ -257,6 +260,143 @@ def gates(prog: logical.LogicalProgram, qecp: QecProgram) -> list[Lowered]:
             cache[key] = qecp.expand(i.name, list(i.blocks), list(i.numbers))
         out.append(Lowered(i, cache[key]))
     return out
+
+
+@dataclass
+class StepCircuit:
+    """One step of a logical circuit as the circuit a machine's compiler is given: one statement
+    a line, in the gates it reads (cx, the one-qubit Cliffords, rz(angle), reset, measure)."""
+    qasm: str
+    registers: list[tuple[str, int]]        # in the order declared: a machine numbers its qubits this way
+    ops: list[tuple[str, tuple[int, ...], float | None]]    # (gate, qubits, angle), a statement each
+    owner: list[tuple[int, tuple[int, ...]]]                # per op: (instruction of the body, its protocol lines)
+    wires: dict[str, dict]                                  # register -> {size, data, moved, of}
+    helpers: dict[int, tuple[int, ...]]     # an ancilla a small rotation goes through -> the qubits it rotates, in order
+
+
+def step_wires(lowered: list[Lowered], qecp: QecProgram) -> dict[str, dict]:
+    """The registers one step needs, in the order the step first uses them: a block's data
+    (`data`), whether a shift moves it (`moved`), and the register it belongs to (`of`: a block's
+    ancillas belong to the block, a protocol's own block to the block the protocol acts on)."""
+    n = qecp.code.n
+    out: dict[str, dict] = {}
+    name = lambda b: b.replace("[", "_").replace("]", "")
+    for L in lowered:
+        tops = {name(b) for b in L.instr.blocks}
+        for o in L.ops:
+            for q in o.qubits:
+                r, i = _wire(q)
+                w = out.setdefault(r, {"size": n if q[0] == "d" else 0, "data": q[0] == "d", "moved": False, "of": None})
+                w["size"] = max(w["size"], i + 1)
+                if q[0] == "a":
+                    w["of"] = name(q[1])
+                elif r not in tops and w["of"] is None:
+                    w["of"] = next((t for t in sorted(tops, key=len, reverse=True) if r.startswith(t + "_")), None)
+            if o.kind == "move":
+                out[_wire(o.qubits[0])[0]]["moved"] = True
+    return out
+
+
+def step_circuit(lowered: list[Lowered], qecp: QecProgram, order: list[str] | None = None,
+                 title: str = "") -> StepCircuit:
+    """One step, for a machine.  It is `qasm`'s circuit with two changes a compiler needs.  An
+    X-basis preparation or readout is the Z-basis one and a Hadamard.  And a small Z-product
+    rotation is written through a helper, one of the block's own ancillas, so that no two qubits
+    of one block ever gate each other (on a machine whose blocks move as a whole they never
+    meet): the helper is reset, each qubit of the product is a cx onto it, it is turned by the
+    angle (rz) and read in the X basis.  Reading 1 is a Z on every qubit of the product, which is
+    kept in the Pauli frame and is no gate.  A product's helper is the same ancilla every time
+    (`helpers`).
+
+    `order` is the order the registers are declared in (a machine may tell its qubits' roles by
+    their numbers); every statement is one line, under a comment that names the logical
+    instruction it belongs to."""
+    wires = step_wires(lowered, qecp)
+    n = qecp.code.n
+    order = list(order) if order is not None else list(wires)
+    if sorted(order) != sorted(wires):
+        raise ValueError(f"the order names {sorted(order)}, the step uses {sorted(wires)}")
+    base, tot = {}, 0
+    for r in order:
+        base[r] = tot
+        tot += wires[r]["size"]
+    # the helper of each small rotation: the block's ancillas in the order declared, one a product
+    spare: dict[str, list[tuple[str, int]]] = {}
+    help_of: dict[tuple, tuple[str, int]] = {}
+    for L in lowered:
+        for o in L.ops:
+            if o.kind != "zrot" or tuple(o.qubits) in help_of:
+                continue
+            reg = _wire(o.qubits[0])[0]
+            if reg not in spare:
+                spare[reg] = [(r, i) for r in order if wires[r]["of"] == reg and not wires[r]["data"]
+                              for i in range(wires[r]["size"])]
+            if not spare[reg]:
+                raise ValueError(f"the small rotations of {reg} need more helpers than the block has ancillas in this step")
+            help_of[tuple(o.qubits)] = spare[reg].pop(0)
+    measured = [r for r in order if any(o.kind in ("measure", "measure_x") and _wire(o.qubits[0])[0] == r
+                                        for L in lowered for o in L.ops) or any(h[0] == r for h in help_of.values())]
+    lines = ([f"// {title}"] if title else []) + ["OPENQASM 2.0;", 'include "qelib1.inc";']
+    lines += [f"qreg {r}[{wires[r]['size']}];" for r in order] + [f"creg c_{r}[{wires[r]['size']}];" for r in measured]
+    ops: list = []
+    owner: list = []
+    helpers: dict[int, tuple[int, ...]] = {}
+    at: dict[str, list[int]] = {}                 # block register -> which ion stands at each place
+
+    def w(q) -> tuple[str, int]:
+        r, i = _wire(q)
+        if q[0] == "d" and r in at:
+            i = at[r][i]
+        return f"{r}[{i}]", base[r] + i
+
+    for k, L in enumerate(lowered):
+        i = L.instr
+        lines.append(f"// {k}: {i.name}" + (f"({', '.join(show(v) for v in i.numbers)})" if i.numbers else "")
+                     + " " + ", ".join(i.blocks))
+        moves = [o for o in L.ops if o.kind == "move"]
+        if moves:
+            reg = _wire(moves[0].qubits[0])[0]
+            old = at.get(reg, list(range(n)))
+            new = list(old)
+            for o in moves:
+                new[o.qubits[1][2]] = old[o.qubits[0][2]]
+            at[reg] = new
+            lines.append(f"// transport: the {len(moves)} ions of {reg} move, no gate")
+
+        def put(gate: str, qs: list, o: Op, angle: float | None = None, tail: str = ""):
+            head = gate if angle is None else f"{gate}({angle!r})"
+            lines.append(f"{head} {', '.join(t for t, _ in qs)}{tail};")
+            ops.append((gate, tuple(x for _, x in qs), angle))
+            owner.append((k, tuple(ln for _, ln in o.stack) + (o.line,)))
+
+        for o in L.ops:
+            if o.kind in ("move", "postselect", "retry"):
+                continue                          # transport, and two classical decisions: no gate
+            qs = [w(q) for q in o.qubits]
+            if o.kind in ("cx", "h", "s", "sdg", "x", "z"):
+                put(o.kind, qs, o)
+            elif o.kind == "zrot":
+                hr, hi = help_of[tuple(o.qubits)]
+                hq = [(f"{hr}[{hi}]", base[hr] + hi)]
+                helpers[hq[0][1]] = tuple(x for _, x in qs)
+                put("reset", hq, o)
+                for a in qs:
+                    put("cx", [a, hq[0]], o)
+                put("rz", hq, o, float(o.arg))
+                put("h", hq, o)
+                put("measure", hq, o, tail=f" -> c_{hr}[{hi}]")
+            elif o.kind in ("reset", "reset_x"):
+                put("reset", qs, o)
+                if o.kind == "reset_x":
+                    put("h", qs, o)
+            elif o.kind in ("measure", "measure_x"):
+                if o.kind == "measure_x":
+                    put("h", qs, o)
+                r, idx = _wire(o.qubits[0])
+                put("measure", qs, o, tail=f" -> c_{r}[{idx}]")
+            else:
+                raise ValueError(o.kind)
+    return StepCircuit("\n".join(lines) + "\n", [(r, wires[r]["size"]) for r in order], ops, owner, wires, helpers)
 
 
 def _wire(q: tuple) -> tuple[str, int]:

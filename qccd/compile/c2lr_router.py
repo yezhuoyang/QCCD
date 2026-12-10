@@ -105,32 +105,40 @@ class SourceOp:
     line: int
     #: the classical bits a measurement writes, numbered across the `creg`s in declaration order
     clbits: tuple[int, ...] = ()
+    #: a parameterised gate's numbers: the angle of an `rz`
+    params: tuple[float, ...] = ()
 
     def to_json(self) -> dict:
-        return {"i": self.i, "name": self.name, "qubits": list(self.qubits), "params": [],
+        return {"i": self.i, "name": self.name, "qubits": list(self.qubits), "params": list(self.params),
                 "line": self.line}
 
     def stage_json(self) -> dict:
         """The op as the native stages' evidence names it (`qccd.compile.c2lr_stages`)."""
         return {"i": self.i, "name": self.name, "qubits": list(self.qubits),
-                "clbits": list(self.clbits), "params": []}
+                "clbits": list(self.clbits), "params": list(self.params)}
 
 
 _DECL = re.compile(r"^(qreg|creg)\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]$")
 _MEASURE = re.compile(r"^measure\s+(.+?)\s*->\s*(.+)$")
 _ARG = re.compile(r"^([A-Za-z_]\w*)\s*(?:\[\s*(\d+)\s*\])?$")
+_RZ = re.compile(r"^rz\s*\(\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*\)\s+(.+)$")
 
 
-def parse_qasm(text: str) -> tuple[int, list[SourceOp]]:
+def parse_qasm(text: str, *, rz: bool = False) -> tuple[int, list[SourceOp]]:
     """`(qubits, ops)` of an OpenQASM 2.0 circuit in the supported set: `qreg`/`creg`, the
     gates of `U3` and `GATES_2Q`, `measure`, `reset`, `barrier`.  Qubits are numbered in
     declaration order, which is how the certificate's map is written; classical bits too.
-    Raises `Refused`, naming the statement, for anything else."""
-    return _parse(text)[:2]
+    Raises `Refused`, naming the statement, for anything else.
+
+    `rz=True` also reads `rz(angle)`, the angle a number in radians (a Trotter step's small
+    rotation).  Only a router that lowers every one-qubit gate through `pulses` asks for it (the
+    Cyclone router does): the others pick their one-qubit gates by name, and refuse it."""
+    return _parse(text, rz=rz)[:2]
 
 
-def _parse(text: str) -> tuple[int, list[SourceOp], int]:
+def _parse(text: str, *, rz: bool = False) -> tuple[int, list[SourceOp], int]:
     """`parse_qasm`, and how many classical bits the circuit declares."""
+    also = ", rz(angle) with a number" if rz else ""
     regs: dict[str, dict[str, tuple[int, int]]] = {"qreg": {}, "creg": {}}
     count = {"qreg": 0, "creg": 0}
     ops: list[SourceOp] = []
@@ -173,10 +181,16 @@ def _parse(text: str) -> tuple[int, list[SourceOp], int]:
                 for q, c in zip(qs, cs):
                     ops.append(SourceOp(len(ops), "measure", (q,), lineno, (c,)))
                 continue
+            m = _RZ.match(stmt) if rz else None
+            if m:
+                # a rotation about Z by any angle: on the machine a frame change, no pulse
+                for q in qubits(m.group(2), lineno):
+                    ops.append(SourceOp(len(ops), "rz", (q,), lineno, (), (float(m.group(1)),)))
+                continue
             head, _, rest = stmt.partition(" ")
             if "(" in head:
                 raise Refused(f"line {lineno}: the parameterised gate {head!r} is not in the "
-                              f"router's set ({', '.join(list(U3) + list(GATES_2Q))})")
+                              f"router's set ({', '.join(list(U3) + list(GATES_2Q))}{also})")
             qs = qubits(rest, lineno) if rest.strip() else []
             if head == "barrier":
                 ops.append(SourceOp(len(ops), "barrier", tuple(qs), lineno))
@@ -189,7 +203,7 @@ def _parse(text: str) -> tuple[int, list[SourceOp], int]:
                 ops.append(SourceOp(len(ops), head, tuple(qs), lineno))
             else:
                 raise Refused(f"line {lineno}: {stmt!r} is not in the router's set (gates "
-                              f"{', '.join(list(U3) + list(GATES_2Q))}, measure, reset, barrier)")
+                              f"{', '.join(list(U3) + list(GATES_2Q))}{also}, measure, reset, barrier)")
     return count["qreg"], ops, count["creg"]
 
 
@@ -197,8 +211,8 @@ def pulses(op: SourceOp, ion: Mapping[int, str],
            gate_set: str = DEFAULT_GATE_SET) -> list[tuple[str, tuple[str, ...], tuple]]:
     """The native pulses of one gate in `gate_set`, in time order: `(gate, operands, params)`.
 
-    A one-qubit gate is the same in both sets: one beam and one frame change.  A two-qubit gate
-    is one entangling pulse, dressed for the set:
+    A one-qubit gate is the same in both sets: one beam and one frame change; `rz(angle)` is the
+    frame change alone, by its angle.  A two-qubit gate is one entangling pulse, dressed for the set:
 
         ms    cx(c, t) = R c, MS c t, R c, R t, R c                  (qccdc's `cx_decomp`)
               cz(c, t) = H t, cx(c, t), H t
@@ -212,6 +226,8 @@ def pulses(op: SourceOp, ion: Mapping[int, str],
     to its gate's unitary, up to a global phase, by `tests/test_gate_set.py`.  A frame change is
     priced by the machine (`qccd.ir.gate_sets`): free on one that declares it so, three pulses on
     one that does not."""
+    if op.name == "rz":
+        return [("VZ", (ion[op.qubits[0]],), (float(op.params[0]),))]
     if op.name in U3:
         theta, phi, lam = U3[op.name]
         q = ion[op.qubits[0]]

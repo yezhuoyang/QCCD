@@ -177,6 +177,40 @@ def align(q: qeclang.QecProgram, ops: list[tuple[str, tuple[int, ...]]], protoco
                                    ok, how, p.line)]
 
 
+def step_links(st: Stack, circuit: list, registers: list) -> dict:
+    """Set a compiled circuit against one whole step of the logical circuit.
+
+    `circuit` is the circuit a machine programme was compiled from, as (name, qubits) or (name,
+    qubits, [angle]) per operation, and `registers` its registers in the order it declares them
+    ([name, size]).  One step of these texts, written for that order (`compile.step_circuit`),
+    must be that circuit, operation by operation.  When it is: `on` is True, `lq` gives each
+    operation's logical line, and `set` its protocol lines as an index into `sets` (the call
+    lines from the instruction's protocol down, then the line that wrote it).  When it is not --
+    the texts were edited since the machine programme was compiled -- `on` is False and `why`
+    says where the two part."""
+    def off(why: str) -> dict:
+        return {"on": False, "why": why}
+    if not st.ok or st.lq is None or st.qec is None:
+        return off("the texts do not pass their checks")
+    try:
+        sc = comp.step_circuit(st.lowered(), st.qec, [r for r, _ in registers])
+    except (ValueError, KeyError, LangError) as e:
+        return off(str(getattr(e, "reason", e)))
+    if [(r, int(s)) for r, s in registers] != list(sc.registers):
+        return off("the step needs other registers than the compiled circuit has")
+    if len(sc.ops) != len(circuit):
+        return off(f"one step of these texts is {len(sc.ops):,} operations, the compiled circuit {len(circuit):,}")
+    for k, ((g, q, a), c) in enumerate(zip(sc.ops, circuit)):
+        angle = c[2][0] if len(c) > 2 and c[2] else None
+        if g != c[0] or q != tuple(c[1]) or (a is not None and angle is not None and abs(a - angle) > 1e-6):
+            return off(f"operation {k + 1} of the step is {g} on {list(q)}, of the compiled circuit {c[0]} on {list(c[1])}")
+    where: dict[tuple, int] = {}
+    body = st.lq.body
+    which = [where.setdefault(ls, len(where)) for _, ls in sc.owner]
+    return {"on": True, "ops": len(sc.ops), "lq": [body[k].line for k, _ in sc.owner],
+            "set": which, "sets": [list(ls) for ls in where]}
+
+
 # --------------------------------------------------------------------------- colour and notes
 #
 # Every layer is drawn one way (qccd/viz/js/layers.js), the way a design page draws a hardware
@@ -748,8 +782,8 @@ def flow(st: Stack, here=()) -> dict | None:
 
 # --------------------------------------------------------------------------- what a page shows
 
-def payload(st: Stack, circuit: list[tuple[str, tuple[int, ...]]] | None = None, *, compiled: str = "syndrome",
-            machine: str = "", op_ids: list[int] | None = None, note: str = "") -> dict:
+def payload(st: Stack, circuit: list | None = None, *, compiled: str = "syndrome",
+            machine: str = "", op_ids: list[int] | None = None, note: str = "", step: dict | None = None) -> dict:
     """The layers of a design page (`render_html(layers=...)`).
 
     `circuit` is the circuit the page's machine programme was compiled from, as (name, qubits)
@@ -757,7 +791,14 @@ def payload(st: Stack, circuit: list[tuple[str, tuple[int, ...]]] | None = None,
     instructions that hold the protocol it was compiled from (`compiled`: the round of error
     correction that ends them) are `here`.  `op_ids` are the
     operations' own numbers where they are not 0, 1, 2, ... (a certificate's `circuit_ops`);
-    `note` is one line of HTML above the columns."""
+    `note` is one line of HTML above the columns.
+
+    `step` says the machine programme is one whole step of the logical circuit, not a round:
+    {"registers": [[name, size], ...]}, the compiled circuit's registers in its order.  Then every
+    circuit operation is linked to its logical line and its protocol lines (`step_links`), every
+    instruction of the step is `here`, and the answer's `step` holds the links.  Texts that are no
+    longer what was compiled (edited since) keep their checks and lose the links: `step.on` is
+    False and the page says the animation is not theirs."""
     ins = st.qec.instructions() if st.qec is not None else {}
     texts = st.texts
     layers = []
@@ -793,8 +834,20 @@ def payload(st: Stack, circuit: list[tuple[str, tuple[int, ...]]] | None = None,
                 if compiled in ins.get(i.name, {}).get("correct", ()) and i.line not in here:
                     here.append(i.line)
     op_qec: dict[str, int] = {}
-    if circuit is not None and st.qec is not None and compiled in st.qec.protocols:
-        at, found = align(st.qec, circuit, compiled)
+    linked = None
+    if step is not None:
+        linked = step_links(st, circuit or [], step.get("registers") or [])
+        linked["registers"] = [list(r) for r in step.get("registers") or []]
+        if not linked["on"]:
+            note = ("These texts are not the ones the machine's programme was compiled from (" + linked["why"]
+                    + "): they are checked here, and the animation stays the published step's.")
+        here = sorted({i.line for i in st.lq.body}) if linked["on"] else []
+        if linked["on"]:
+            checks["lq"].append({"ok": True, "claim": "the machine's programme was compiled from one step of this circuit",
+                                 "how": f"{linked['ops']:,} operations, in the same order on the same ions",
+                                 "line": st.lq.lines.get("repeat", st.lq.body[0].line)})
+    elif circuit is not None and st.qec is not None and compiled in st.qec.protocols:
+        at, found = align(st.qec, [(c[0], tuple(c[1])) for c in circuit], compiled)
         ids = op_ids if op_ids is not None else range(len(at))
         op_qec = {str(i): ln for i, ln in zip(ids, at) if ln}
         for f in found:
@@ -819,4 +872,4 @@ def payload(st: Stack, circuit: list[tuple[str, tuple[int, ...]]] | None = None,
     diagram = flow(st, here)
     return {"v": 1, "layers": layers, "links": links, **({"flow": diagram} if diagram else {}),
             "protocols": spans, "op_qec": op_qec, "compiled": compiled, "here": here, "machine": machine,
-            **({"note": note} if note else {})}
+            **({"step": linked} if linked is not None else {}), **({"note": note} if note else {})}

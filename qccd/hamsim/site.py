@@ -201,9 +201,10 @@ def _board(inst: cg.Instance, entries: list[cg.Judged], formula: str = "") -> st
         shown = html.escape(json.dumps({c.id: _shown(j.number(c.id)) for c in rankable}), quote=True)
         tag = '<span class="hs-tag">members</span>' if j.entry.restricted else ""
         code = j.number("code")
-        t = j.number("t_round")
-        what = (f"open the design: its programs layer by layer, and one syndrome round of the code on {_machine_name(j)}"
-                + (f", {fmt(t.value)} ms" if t else ""))
+        t, ts = j.number("t_round"), j.number("t_step")
+        what = ("open the design: its programs layer by layer, and "
+                + (f"one whole Trotter step on {_machine_name(j)}, {fmt(ts.value)} s" if ts else
+                   f"one syndrome round of the code on {_machine_name(j)}" + (f", {fmt(t.value)} ms" if t else "")))
         rows.append(f'<tr {data} data-shown="{shown}"><td>·</td><td class="hs-name"><a href="{_studio(j)}" title="{what}">'
                     f'{html.escape(j.entry.title)}</a>{tag}<div class="hs-by">{html.escape(code.value if code else "")} · '
                     f'{_machine_name(j)} · {html.escape(j.entry.by)}</div></td>'
@@ -273,24 +274,28 @@ CHECKER = "../check/worker.js"
 
 
 def studio_page(j: cg.Judged, out) -> str:
-    """The co-design's design page: its code's syndrome round on its machine, by `render_html`,
-    from the point's compile, under its own programs as the layers above the circuit -- read,
-    edited and checked there.  A point whose work is gone is compiled again (seconds), and must
-    agree with its committed record, as a Goal 3 page must replay to its row."""
+    """The co-design's design page: what its machine runs (one whole Trotter step, or its code's
+    syndrome round), by `render_html`, from the point's compile, under its own programs as the
+    layers above the circuit -- read, edited and checked there.  A point whose work is gone is
+    compiled again (a round: seconds; a step: from its record's own plan, about ten minutes), and
+    must agree with its committed record, as a Goal 3 page must replay to its row."""
     from pathlib import Path
     from . import machine as mc
     fam, name = j.entry.machine
     private = bool(j.entry.restricted)
     work = mc.work_dir(name, private)
     rec = mc.record(name, private)
+    stack = cg.stack_of(j.entry, j.instance)
     if not (work / "result.json").exists():
-        mc.compile_point(j.entry.code, fam, name, work, private=private, rounds=rec["rounds"], basis=rec["basis"])
+        if j.entry.runs == "step":
+            mc.compile_step(stack, rec["plan"]["x"], work, private=private, plan=rec["plan"])
+        else:
+            mc.compile_point(j.entry.code, fam, name, work, private=private, rounds=rec["rounds"], basis=rec["basis"])
         rec = mc.record(name, private)
     got = json.loads((work / "result.json").read_text(encoding="utf-8"))
     if abs(got["T_ms"] - rec["T_ms"]) > 1e-6 * max(1.0, rec["T_ms"]) or got["rules_failed"] != rec["rules_failed"]:
         raise ValueError(f"{name}: the compile in {work} disagrees with its record")
     tmp = Path(out) / ".hamsim-render" / f"{j.entry.id}.html"
-    stack = cg.stack_of(j.entry, j.instance)
     mc.render(work, tmp, title=j.entry.title, index_href=f"../#{j.instance.id}", stack=stack,
               check=CHECKER if stack is not None else None)
     text = tmp.read_text(encoding="utf-8")

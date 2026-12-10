@@ -191,9 +191,11 @@ def level(pl: Plan, capacity: int) -> Plan:
 
 
 def compile_cyclone(qasm_text: str, arch: Architecture, n_data: int, *, name: str = "circuit",
-                    seed: int = 0, gate_set: str = DEFAULT_GATE_SET) -> tuple[TSIR, dict]:
+                    seed: int = 0, gate_set: str = DEFAULT_GATE_SET, plan: Plan | None = None) -> tuple[TSIR, dict]:
     """`(programme, certificate)` for `qasm_text` on the ring `arch`, uncooled.  `gate_set` is the
-    native gate set the gates are lowered to (`qccd.ir.gate_sets`: "ms", the default, or "rzz")."""
+    native gate set the gates are lowered to (`qccd.ir.gate_sets`: "ms", the default, or "rzz").
+    `plan` is a placement the caller designed (where every still qubit stands and every rotating
+    one starts); without one, `place` anneals one over the first round."""
     gate_set = resolve_gate_set(gate_set)
     dev = arch.device
     if not dev.loops:
@@ -202,10 +204,16 @@ def compile_cyclone(qasm_text: str, arch: Architecture, n_data: int, *, name: st
     traps = list(dev.loop_slots(loop))
     x = len(traps)
     capacity = min(dev.nodes[t].capacity for t in traps)
-    n, ops, _ = _parse(qasm_text)
+    n, ops, _ = _parse(qasm_text, rz=True)
     if not 0 < n_data <= n:
         raise Refused(f"{n_data} data qubits of {n}")
-    pl = place(ops, n, n_data, x, capacity, seed=seed)
+    if plan is None:
+        pl = place(ops, n, n_data, x, capacity, seed=seed)
+    else:
+        if plan.x != x or set(plan.data) != set(range(n_data)) or set(plan.start) != set(range(n_data, n)):
+            raise Refused(f"the placement given is not one of {n_data} still and {n - n_data} rotating qubits "
+                          f"on {x} traps")
+        pl = level(Plan(x, dict(plan.data), dict(plan.start)), capacity)
     times = plan_times(ops, pl)
     ion = {q: f"q{q}" for q in range(n)}
     # a trap's chain starts in the order listed: its data, the spares among them, then the ions
@@ -266,9 +274,10 @@ def _run_step(em: Emitter, ops: Sequence[SourceOp], pl: Plan, t: int, ion: Mappi
 
 def compile_with_router(qasm_text: str, arch_path, workdir, *, n_data: int, table: str = "helios",
                         name: str = "circuit", gate_set: str = DEFAULT_GATE_SET,
-                        pack: bool = True) -> tuple[Path, Path]:
+                        pack: bool = True, plan: Plan | None = None) -> tuple[Path, Path]:
     """`compile_with_qccdc`'s outputs from this router; returns (final programme, certificate).
-    `gate_set`: the native gate set ("ms", the default, or "rzz").  `pack` runs broadcast packing
+    `gate_set`: the native gate set ("ms", the default, or "rzz").  `plan`: a placement the caller
+    designed, in place of the annealed one (`compile_cyclone`).  `pack` runs broadcast packing
     (`qccd.compile.broadcast_pack`) on the certified programme.
     The cooling pass runs as for any machine: a rotation's splits heat the ancillas past the
     budget, so a step's gates follow a cooling (the team's feedback Q2)."""
@@ -285,7 +294,7 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, n_data: int, tabl
                          str(work / "device.expanded.json")], capture_output=True, text=True)
     if ex.returncode:
         raise RouteError(f"export_arch failed: {(ex.stdout + ex.stderr)[-400:]}")
-    prog, cert = compile_cyclone(qasm_text, arch, n_data, name=name, gate_set=gate_set)
+    prog, cert = compile_cyclone(qasm_text, arch, n_data, name=name, gate_set=gate_set, plan=plan)
     if pack:
         # as few laser steps as the rules allow: same operation, same position, one step
         from .broadcast_pack import pack as pack_broadcasts

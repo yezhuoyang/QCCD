@@ -5,6 +5,8 @@
                                                            (C.lq's design is kept: its blocks, where each spin starts)
     python -m qccd.hamsim gates  H.ham C.lq P.qec [-o F]   one step as OpenQASM, every instruction through its protocol
     python -m qccd.hamsim show   H.ham                     the Hamiltonian as read: terms, product-formula layers
+    python -m qccd.hamsim step   ENTRY [--traps N]         design a ring for one whole Trotter step of a catalogue
+                                                           entry, compile and judge it, write its record (minutes)
 
 A file name without a folder is looked for in qccd/hamsim/programs/ when it is not in the
 current folder.  The exit status is 0 when everything passes.
@@ -12,6 +14,7 @@ current folder.  The exit status is 0 when everything passes.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -66,8 +69,33 @@ def main(argv=None) -> int:
             p.add_argument("-o", "--out")
     p = sub.add_parser("show")
     p.add_argument("ham")
+    p = sub.add_parser("step")
+    p.add_argument("entry")
+    p.add_argument("--traps", type=int, help="the ring's traps (default: the entry's machine's)")
+    p.add_argument("--iters", type=int, default=4000, help="moves of the placement search")
+    p.add_argument("--polish", type=int, default=300, help="moves judged on the whole step")
+    p.add_argument("--again", action="store_true", help="compile the record's own plan again, without a search")
     a = ap.parse_args(argv)
     try:
+        if a.cmd == "step":
+            from . import catalogue as cg, machine as mc
+            cat = cg._private()[2] + cg.ENTRIES
+            e = next((x for x in cat if x.id == a.entry), None)
+            if e is None:
+                print(f"no entry {a.entry} ({', '.join(x.id for x in cat)})", file=sys.stderr)
+                return 2
+            inst = next(i for i in cg.INSTANCES + cg._private()[1] if i.id == e.instance)
+            rec = mc.record(e.machine[1], bool(e.restricted)) if a.again and e.machine else None
+            named = re.fullmatch(r"cyclone(\d+)_n\d+", e.machine[1] if e.machine else "")
+            traps = a.traps or (int(named.group(1)) if named else 0)
+            if not traps:
+                print(f"{a.entry} names no ring: say --traps", file=sys.stderr)
+                return 2
+            res = mc.compile_step(cg.stack_of(e, inst), traps, private=bool(e.restricted),
+                                  plan=rec["plan"] if rec else None, iters=a.iters, polish=a.polish, log=print)
+            print(f"{res['point']}: {res['T_ms'] / 1000.0:.2f} s a step, {res['instructions']:,} instructions, "
+                  f"{res['ions']} ions, {res['rules']} rules, failed: {res['rules_failed'] or 'none'}")
+            return 1 if res["rules_failed"] else 0
         if a.cmd == "show":
             h = hamlang.parse(stack.read(_where(a.ham)))
             print(f"{h.n} spins on a {h.lattice.kind}; {len(h.terms)} terms; {h.steps or 1} steps")

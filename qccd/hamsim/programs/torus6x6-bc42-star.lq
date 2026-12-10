@@ -28,26 +28,26 @@ repeat 100 {
     rz(0.02) B;
     cx A, B;
     // group 2, XX on bonds 1-2, 3-4, 0-5, ...
-    shift(1, 0) B;
-    h B;  h A;
-    cx B, A;
-    rz(0.02) A;
-    cx B, A;
-    h B;  h A;
+    shift(2, 0) A;
+    h A;  h B;
+    cx A, B;
+    rz(0.02) B;
+    cx A, B;
+    h A;  h B;
     // group 2, YY on bonds 1-2, 3-4, 0-5, ...
-    sdg B;  sdg A;
-    h B;  h A;
-    cx B, A;
-    rz(0.02) A;
-    cx B, A;
-    h B;  h A;
-    s B;  s A;
+    sdg A;  sdg B;
+    h A;  h B;
+    cx A, B;
+    rz(0.02) B;
+    cx A, B;
+    h A;  h B;
+    s A;  s B;
     // group 2, ZZ on bonds 1-2, 3-4, 0-5, ...
-    cx B, A;
-    rz(0.02) A;
-    cx B, A;
+    cx A, B;
+    rz(0.02) B;
+    cx A, B;
     // group 3, XX on bonds 0-6, 1-7, 2-8, ...
-    shift(2, 0) B;
+    shift(1, 0) A;
     h A;  h B;
     cx A[0], A[1];  cx A[2], A[3];  cx A[4], A[5];  cx B[0], B[1];  cx B[2], B[3];  cx B[4], B[5];
     rz(0.02) A[1];  rz(0.02) A[3];  rz(0.02) A[5];  rz(0.02) B[1];  rz(0.02) B[3];  rz(0.02) B[5];

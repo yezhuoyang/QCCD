@@ -10,7 +10,7 @@ arithmetic under them, nothing else of the repository -- and `check` is the one 
                "lower": bool,            write the logical circuit again from the Hamiltonian first
                "circuit": [[name, [qubit, ...]], ...] | null,   the circuit the page's machine
                "op_ids": [int, ...] | null,                     programme was compiled from
-               "compiled", "machine", "note"}                   (`stack.payload`'s own words)
+               "compiled", "machine", "note", "step"}           (`stack.payload`'s own words)
     answer    the page's layers (`stack.payload`), with "texts" (as checked), "ok" and, when the
               programs pass, "counts": the physical operations of one step
 
@@ -62,9 +62,9 @@ def check(request: str) -> str:
             pass                                   # a text that does not parse: `load` says where
     st = stack.load(files["ham"], files["lq"], files["qec"], texts=texts)
     circuit = req.get("circuit")
-    out = stack.payload(st, [(str(n), tuple(int(x) for x in q)) for n, q in circuit] if circuit else None,
+    out = stack.payload(st, [(str(c[0]), tuple(int(x) for x in c[1]), *c[2:3]) for c in circuit] if circuit else None,
                         op_ids=req.get("op_ids") or None, compiled=req.get("compiled") or "syndrome",
-                        machine=req.get("machine") or "", note=req.get("note") or "")
+                        machine=req.get("machine") or "", note=req.get("note") or "", step=req.get("step") or None)
     if refused:
         out["layers"][0]["checks"].append(refused)
     out["texts"] = texts

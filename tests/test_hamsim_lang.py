@@ -391,14 +391,14 @@ def test_the_evolution_circuit_is_read_from_the_logical_circuit(ring):
     assert first["key"] == [first["line"]] == [15] and first["angle"] == "0.02"
     assert [s[1] for s in first["steps"]] == ["h", "cx", "rz", "cx", "h"]
     # what a box of the circuit says: the Pauli pattern and the angle, an instruction's name and numbers
-    assert [(_plain(b["short"]), b["sub"]) for b in (first, body[1], body[-1])] == [("XX", "0.02"), ("YY", "0.02"), ("shift", "(2, 0)")]
+    assert [(_plain(b["short"]), b["sub"]) for b in (first, body[1], body[-1])] == [("XX", "0.02"), ("YY", "0.02"), ("shift", "(1, 0)")]
     # a block ends with the instructions that undo its own: YY is sdg h cx | rz | cx h s, and the
     # shift that opens the second group stays open until the block of its own at the end
     assert [s[1] for s in body[1]["steps"]] == ["sdg", "h", "cx", "rz", "cx", "h", "s"] and [s[1] for s in body[3]["steps"]][0] == "shift"
     assert (F["nodes"][0]["tag"], F["nodes"][0]["short"]) == ("prep", "place")
     # every block holds what the page's machine executes: the round that ends each of its instructions
     assert all(b.get("here") for b in body) and not F["nodes"][0].get("here")
-    assert body[-1]["wires"] == ["B"] and _plain(body[-1]["title"]) == "shift(2, 0) B"
+    assert body[-1]["wires"] == ["A"] and _plain(body[-1]["title"]) == "shift(1, 0) A"
     # every instruction tag of a block has its card in the logical circuit's notes, and every
     # Pauli letter under the Hamiltonian the card the Hamiltonian's text gives it
     notes = P["layers"][1]["notes"]
@@ -492,6 +492,58 @@ def test_the_circuit_has_a_position_and_play_passes_every_block(ring):
     F = stack.payload(ring)["flow"]
     assert [(n["tag"], bool(n.get("here"))) for n in _blocks(F)[:3]] == [("prep", False), ("rot", True), ("rot", True)]
     assert "Animated: the round of error correction" in js
+
+
+def test_on_a_whole_step_the_amber_block_is_what_the_machine_executes():
+    """The project lead, 2026-12-09: "the animation is still one syndrome round of one code block.
+    Play walks the blocks, but the rotations' own gates have no machine programme yet."  On a page
+    whose machine runs a whole step nothing is walked: every frame has the logical lines and the
+    protocol lines of the operations it executes, a click on a block seeks to its first
+    instruction, and a block says how much of it the page animates."""
+    js = (ROOT / "qccd" / "viz" / "js" / "layers.js").read_text(encoding="utf-8")
+    ad = js.split("function studio(S0) {")[1]
+    for piece in ("STEP = D.step && D.step.on ? D.step : null;", "if (!S.flow || !S.machine || STEP) return;",
+                  "a.add(STEP.lq[k]);", "if (FIRSTLQ[STEP.lq[k]] === undefined) FIRSTLQ[STEP.lq[k]] = i;",
+                  "if (got[k] === need[k]) share[STEP.lq[k]][0]++;", "STEP.share = share;",
+                  "W.setCursor({qec: FQ[frame] || [], lq: FL[frame] && FL[frame].length ? FL[frame] : start}, follow);",
+                  "else if (layer === 'lq' && STEP) { if (FIRSTLQ[line] !== undefined) seek(FIRSTLQ[line]); }",
+                  "onBlock(lines) {", "prepare(D) { index(D); }",
+                  "S0.step ? {step: {registers: S0.step.registers}} : {}"):
+        assert piece in ad, piece
+    assert "if (opts.prepare) opts.prepare(S);" in js and "opts.onBlock(g.getAttribute('data-lines').split(',').map(Number))" in js
+    assert "amber: what the machine is executing" in js
+    for said in ("On the machine: the animation executes this block", "On the machine: this page animates the first ",
+                 "Compiled and judged with the whole step, but past the instructions this page animates.",
+                 "Where the step starts: every ion in its trap, before the first instruction."):
+        assert said in js, said
+    css = (ROOT / "qccd" / "viz" / "js" / "layers.css").read_text(encoding="utf-8")
+    assert ".ly-fb.ly-far{" in css and ".ly-fb.ly-part{" in css and "' ly-far'" in js and "' ly-part'" in js
+
+
+def test_a_steps_page_ends_with_its_first_rotation_block():
+    """A whole step is some hundred and forty thousand instructions; a page holds its first ones,
+    through the last instruction of the first rotation block -- by position in the programme, not
+    by an instruction's id -- and never more than the most a page may hold."""
+    from qccd.hamsim import machine as mc
+
+    class Prog(list):
+        instructions = property(lambda self: self)
+
+    class Ins:
+        def __init__(self, i):
+            self.id = i
+
+    prog = Prog(Ins(i) for i in (0, 5, 6, 9, 7, 8, 4))
+    source = {"ops": [{"i": 0}, {"i": 1}, {"i": 2}, {"i": 3}],
+              "realises": {"5": [0], "6": [1], "9": [1, 2], "7": [3], "8": [2]}}
+    layers = {"flow": {"nodes": [{"tag": "prep", "lines": [1]},
+                                 {"tag": "repeat", "lines": [2], "body": [{"tag": "rot", "lines": [10, 11]}, {"tag": "rot", "lines": [12]}]}]},
+              "step": {"lq": [10, 11, 12, 12]}}
+    assert mc.step_frames(prog, source, layers, 100) == 4        # instruction 9, the fourth, is the block's last
+    assert mc.step_frames(prog, source, layers, 3) == 3
+    none = {**layers, "flow": {"nodes": [{"tag": "prep", "lines": [1]}]}}
+    assert mc.step_frames(prog, source, none, 100) == 7 and mc.step_frames(prog, source, none, 5) == 5
+    assert 20000 <= mc.STEP_FRAMES <= 40000
 
 
 def test_error_correction_is_in_every_logical_operation_and_not_in_the_circuit(ring):
@@ -599,8 +651,238 @@ def test_the_catalogue_judges_an_entry_from_its_texts(public):
     for c in j.checks:
         by.setdefault(c.layer, []).append(c)
     assert len(by["L3 code"]) >= 26 and len(by["L2 logical program"]) >= 6
-    assert any("operation by operation" in c.claim for c in by["L4 syndrome circuit"])
-    assert j.number("instr_step").value == 44 and j.number("cx_step").value == 23604
+    assert j.number("instr_step").value == 44
+    # the ring entry's machine runs one whole step: the circuit it compiled is the step of these texts
+    assert j.entry.runs == "step" and "L4 syndrome circuit" not in by
+    assert any("operation by operation" in c.claim and c.ok for c in by["L4 step circuit"])
+    assert j.number("cx_step").value == 23856 and "helper" in j.number("cx_step").how
+    # the torus entry's is a round of one block: the protocol's circuit, and the count through the protocols
+    t = public["entries"][1]
+    assert t.entry.runs == "round" and any("operation by operation" in c.claim for c in t.checks if c.layer == "L4 syndrome circuit")
+    assert t.number("cx_step").value > 23856
+
+
+def test_a_whole_step_on_a_machine_is_judged_from_its_record(public, monkeypatch):
+    """The ring entry: its record is one whole Trotter step on one ring, every rule of the ring's
+    family holds, every operation is in the programme in the circuit's order, and the numbers are
+    the step's own -- none composed from a block's round."""
+    from qccd.hamsim import machine as mc
+    j = public["entries"][0]
+    rec = mc.record(j.entry.machine[1], private=False)
+    assert rec["what"] == "step" and rec["point"] == "cyclone126_n2" and rec["ions"] == 252 and rec["ions_still"] == 126
+    assert rec["rules"] == 29 and rec["rules_failed"] == [] and rec["witness_problems"] == 0 and rec["order_violations"] == 0
+    assert rec["circuit_ops"] == 34620 and rec["rounds"] == 68
+    # a trap for every ion that turns, one still and one turning ion in every trap
+    plan = rec["plan"]
+    assert plan["x"] == 126 and plan["capacity"] == 2 and sum(len(v) for v in plan["place"].values()) == 252
+    l5 = [c for c in j.checks if c.layer == "L5 machine"]
+    assert len(l5) == 2 and all(c.ok for c in l5) and "circuit's order" in l5[1].claim
+    assert j.number("t_step").value == rec["T_ms"] / 1000.0 and j.number("t_step").kind == "concrete"
+    assert j.number("t_run").kind == "composed" and j.number("t_run").value == rec["T_ms"] / 1000.0 * 100 / 3600.0
+    assert j.number("ions").value == 252 and j.number("ions").kind == "concrete"
+    assert j.number("instructions").value == rec["instructions"] and j.number("rounds_step").value == 68
+    assert j.number("t_round") is None
+    # the texts changed since the compile: the entry is refused, not shown with the old machine's numbers
+    inst = j.instance
+    other = cg.stack_of(j.entry, inst)
+    edited = stack.load(other.ham_file, other.lq_file, other.qec_file,
+                        texts={**other.texts, "qec": other.texts["qec"].replace("zrot(phi) R.(b, i, 5), R.(b, i, 6);", "zrot(phi) R.(b, i, 6), R.(b, i, 5);")})
+    monkeypatch.setattr(cg, "stack_of", lambda e, i: edited if e.id == j.entry.id else other)
+    checks, _ = cg.judge(j.entry, inst)
+    assert [c.layer for c in checks if not c.ok] == ["L4 step circuit"]
+    # a record without the order check is not taken on trust
+    monkeypatch.undo()
+    monkeypatch.setattr(mc, "record", lambda name, private: {k: v for k, v in rec.items() if k != "order_violations"})
+    checks, _ = cg.judge(j.entry, inst)
+    assert [c.layer for c in checks if not c.ok] == ["L5 machine"]
+
+
+# --------------------------------------------------------------------------- one whole step on a machine
+
+@pytest.fixture(scope="module")
+def step_of_ring(ring):
+    from qccd.hamsim import step
+    low = ring.lowered()
+    wires = comp.step_wires(low, ring.qec)
+    return wires, comp.step_circuit(low, ring.qec, step.order(wires))
+
+
+def test_a_step_is_written_as_the_circuit_a_machine_compiles(ring, step_of_ring):
+    """Every instruction of the step with the round that ends it, one statement a line, in the
+    gates a router reads: the rotations' own gates are in it, not only a round of one block."""
+    from qccd.compile import c2lr_router
+    wires, sc = step_of_ring
+    count = {}
+    for g, _, _ in sc.ops:
+        count[g] = count.get(g, 0) + 1
+    assert count == {"cx": 23856, "h": 3888, "reset": 3216, "measure": 3216, "s": 168, "sdg": 168, "rz": 108}
+    assert sum(s for _, s in sc.registers) == 252 and len(sc.registers) == 9
+    # the router reads the text to the same operations, angles included
+    n, ops = c2lr_router.parse_qasm(sc.qasm, rz=True)
+    assert n == 252 and [(o.name, o.qubits) for o in ops] == [(g, q) for g, q, _ in sc.ops]
+    assert all(o.params == ((a,) if a is not None else ()) for o, (_, _, a) in zip(ops, sc.ops))
+    # STAR turns the logical angle 0.02 into one small physical angle, the same on every group
+    angles = {a for g, _, a in sc.ops if g == "rz"}
+    assert len(angles) == 1 and all(a is not None and a != 0 for a in angles)
+    # an operation belongs to one instruction of the body, in order, and to lines of the protocols
+    body = ring.lq.body
+    assert [k for k, _ in sc.owner] == sorted(k for k, _ in sc.owner) and {k for k, _ in sc.owner} == set(range(len(body)))
+    assert all(ls for _, ls in sc.owner)
+    # the gates between the two blocks, and between a block and STAR's resource block, are there
+    reg = [r for r, s in sc.registers for _ in range(s)]
+    pairs = {(reg[q[0]], reg[q[1]]) for g, q, _ in sc.ops if g == "cx"}
+    assert ("A", "B") in pairs and any({"B", "B_R"} == set(p) for p in pairs)
+    # no two qubits of one register gate each other: on a ring a block moves, or stands, as a whole
+    assert not any(a == b for a, b in pairs)
+    # a shift is transport: no statement, and the gates after it name the ions that moved
+    assert "transport" in sc.qasm and not any(g == "shift" for g, _, _ in sc.ops)
+
+
+def test_a_small_rotation_goes_through_one_of_the_blocks_ancillas(step_of_ring):
+    """STAR's Z-product rotations: the helper is reset, takes a cx from each qubit of the product,
+    is turned by the angle and read in the X basis.  That is the rotation, up to a Z on every
+    qubit of the product when it reads 1 (kept in the Pauli frame)."""
+    import numpy as np
+    _, sc = step_of_ring
+    reg = [r for r, s in sc.registers for _ in range(s)]
+    assert len(sc.helpers) == 18 and sorted(len(v) for v in sc.helpers.values()) == [2] * 12 + [3] * 6
+    assert {reg[h] for h in sc.helpers} == {"B_R_X"} and {reg[q] for v in sc.helpers.values() for q in v} == {"B_R"}
+    assert sorted(q for v in sc.helpers.values() for q in v) == [i for i, r in enumerate(reg) if r == "B_R"]
+    # in the circuit: reset h; cx q, h for each q in order; rz(angle) h; h h; measure h -- six times a helper
+    h, members = next((h, v) for h, v in sorted(sc.helpers.items()) if len(v) == 3)
+    seen = [(g, q) for g, q, _ in sc.ops if h in q]
+    at = [i for i, (g, q) in enumerate(seen) if g == "rz"]
+    assert len(at) == 6
+    for i in at:
+        assert seen[i - 4:i + 3] == [("reset", (h,))] + [("cx", (q, h)) for q in members] + [("rz", (h,)), ("h", (h,)), ("measure", (h,))]
+    # and by the numbers, on three qubits and a helper (the helper is the last qubit)
+    theta = next(a for g, _, a in sc.ops if g == "rz")
+    rng = np.random.default_rng(7)
+    psi = rng.normal(size=8) + 1j * rng.normal(size=8)
+    psi /= np.linalg.norm(psi)
+    parity = np.array([bin(k).count("1") % 2 for k in range(8)])
+    want = np.exp(-1j * theta / 2 * (1 - 2 * parity)) * psi            # exp(-i theta/2 ZZZ)
+    state = np.zeros((8, 2), dtype=complex)
+    state[np.arange(8), parity] = psi                                   # helper reset, then the three cx
+    state = state * np.exp(-1j * theta / 2 * np.array([1, -1]))        # rz(theta) on the helper
+    for m in (0, 1):                                                    # read in the X basis
+        got = (state[:, 0] + (1 - 2 * m) * state[:, 1]) / np.sqrt(2)
+        got = got / np.linalg.norm(got) * ((1 - 2 * parity) ** m)       # reading 1: a Z on each of the three
+        assert abs(abs(np.vdot(want, got)) - 1) < 1e-12, m
+
+
+def test_the_steps_registers_take_their_roles_on_the_ring(ring, step_of_ring):
+    """The shifted block turns with the ring, the other stands still; ancillas and STAR's block
+    are the other kind than their block; every trap holds one still and one turning ion: a trap
+    for every ion that turns (Y6), the same number of ions in every trap (Y5)."""
+    from qccd.compile.cyclone_router import plan_times
+    from qccd.compile.c2lr_router import SourceOp
+    from qccd.hamsim import step
+    wires, sc = step_of_ring
+    role = step.roles(wires)
+    assert role == {"A": "turns", "B": "still", "A_X": "still", "A_Z": "still", "B_X": "turns", "B_Z": "turns",
+                    "B_R": "turns", "B_R_X": "still", "B_R_Z": "still"}
+    assert [r for r, _ in sc.registers] == step.order(wires)
+    assert [role[r] for r, _ in sc.registers] == ["still"] * 5 + ["turns"] * 4
+    plan = step.initial(ring.qec.code, sc, 126)
+    assert plan.x == 126 and plan.capacity == 2
+    for kind in ("still", "turns"):
+        load = [0] * 126
+        for r, _ in sc.registers:
+            if role[r] == kind:
+                for t in plan.place[r]:
+                    load[t] += 1
+        assert load == [1] * 126, (kind, load)
+    # the two blocks start in the same traps, a third of the ring between a block's rows
+    assert plan.place["A"] == plan.place["B"]
+    code = ring.qec.code
+    assert all((plan.place["A"][code.index(b, i + 1, j)] - plan.place["A"][code.index(b, i, j)]) % 126 == 42
+               for b in (0, 1) for i in range(3) for j in range(7))
+    pl, n_still = plan.router_plan(sc)
+    assert n_still == 126 and sorted(pl.data) == list(range(126)) and sorted(pl.start) == list(range(126, 252))
+    # a rotation's qubits start just behind their helper and pass it one after another, in order
+    for h, members in sc.helpers.items():
+        behind = [(pl.data[h] - pl.start[q]) % 126 for q in members]
+        assert behind == sorted(behind) and 0 < behind[0] and behind[-1] <= 5, behind
+    # the ring's compiler takes the plan: every gate is between a still ion and a turning one that meet
+    times = plan_times([SourceOp(i, g, q, 0) for i, (g, q, _) in enumerate(sc.ops)], pl)
+    assert len(times) == len(sc.ops) and max(times) == step.steps(sc, plan)
+    # with a shift a third of a turn: the transversal layer after it is one step when the ring is aligned
+    assert step.RingPlan.from_json(json.loads(json.dumps(plan.to_json()))).place == plan.place
+    with pytest.raises(step.CannotPlace, match="Y6"):
+        step.initial(code, sc, 42)                  # three turning ions a trap: not this machine
+    with pytest.raises(step.CannotPlace):
+        step.initial(code, sc, 128)
+    # the search keeps every trap's count and never takes more steps
+    better = step.anneal(code, sc, plan, iters=40, upto=4000, seed=1)
+    assert step.steps(sc, better, 4000) <= step.steps(sc, plan, 4000)
+    for kind in ("still", "turns"):
+        assert sorted(t for r, _ in sc.registers if role[r] == kind for t in better.place[r]) == list(range(126))
+
+
+def test_the_ring_compiler_takes_a_placement_and_a_small_rotation(tmp_path):
+    """What a step's compile asks of the Cyclone router, on a ring of eight traps: the caller's
+    placement is the one compiled, `rz(angle)` is one frame change by that angle, every rule of
+    the family holds, and the programme keeps the circuit's order."""
+    from qccd.compile import cyclone_router
+    from qccd.compile.c2lr_router import Refused
+    from qccd.hamsim import machine as mc
+    from qccd.ir.tsir import TSIR
+    sweep, _ = mc._goal3()
+    pt = mc.step_point(8, 2)
+    arch_p = tmp_path / "device.arch.json"
+    arch_p.write_text(json.dumps(sweep.device_doc(pt, None)), encoding="utf-8")
+    lines = ["OPENQASM 2.0;", 'include "qelib1.inc";', "qreg s[8];", "qreg t[8];", "creg c[8];"]
+    lines += [f"h t[{i}];" for i in range(8)] + [f"cx t[{i}], s[{i}];" for i in range(8)]
+    lines += [f"rz(0.125) s[{i}];" for i in range(8)] + [f"cx t[{i}], s[{(i + 3) % 8}];" for i in range(8)]
+    lines += [f"measure s[{i}] -> c[{i}];" for i in range(8)]
+    qasm = "\n".join(lines) + "\n"
+    plan = cyclone_router.Plan(8, {i: (5 * i) % 8 for i in range(8)}, {8 + i: (5 * i) % 8 for i in range(8)})
+    cyclone_router.compile_with_router(qasm, arch_p, tmp_path, n_data=8, table=mc.TABLE, plan=plan)
+    res = mc.measure(tmp_path, "Cyclone")
+    assert res["rules"] == 29 and res["rules_failed"] == []
+    assert mc.against_circuit(tmp_path) == {"witness_problems": 0, "order_violations": 0}
+    prog = TSIR.load(str(tmp_path / "prog.cooled.tsir.json"))
+    turns = [p for i in prog.instructions if i.gate == "VZ" for p in i.params if len(p) == 1 and abs(p[0] - 0.125) < 1e-12]
+    assert len(turns) == 8
+    # the placement is the caller's: the first cx layer needs no turn, the second seven steps of the ring
+    # (qubit i stands, or starts, in trap 5 i: its second partner is 15 = 7 traps ahead)
+    cert = json.loads((tmp_path / "prog.qcert.json").read_text(encoding="utf-8"))
+    from qccd.compile.c2lr_router import parse_qasm
+    times = cyclone_router.plan_times(parse_qasm(qasm, rz=True)[1], plan)
+    assert max(times) == 7 and times[8] == 0 and len(cert["circuit_ops"]) == len(times)
+    with pytest.raises(Refused):
+        cyclone_router.compile_with_router(qasm, arch_p, tmp_path / "bad", n_data=8, table=mc.TABLE,
+                                           plan=cyclone_router.Plan(8, {i: i for i in range(7)}, {8 + i: i for i in range(8)}))
+
+
+def test_a_page_links_its_step_to_the_logical_circuit_and_the_protocols(ring, step_of_ring):
+    """A design page that animates a whole step: every operation of the compiled circuit knows its
+    line of the logical circuit and its lines of the protocols, and edited texts lose the link."""
+    _, sc = step_of_ring
+    circuit = [(g, q, [a] if a is not None else []) for g, q, a in sc.ops]
+    registers = [[r, s] for r, s in sc.registers]
+    L = stack.step_links(ring, circuit, registers)
+    assert L["on"] and L["ops"] == len(sc.ops) == len(L["lq"]) == len(L["set"])
+    lines = sorted({i.line for i in ring.lq.body})
+    assert sorted(set(L["lq"])) == lines and L["lq"] == sorted(L["lq"])
+    assert all(0 <= k < len(L["sets"]) for k in L["set"]) and all(L["sets"])
+    P = stack.payload(ring, circuit, op_ids=list(range(len(circuit))), compiled="step", step={"registers": registers})
+    assert P["step"]["on"] and P["step"]["registers"] == registers
+    lq = next(x for x in P["layers"] if x["id"] == "lq")
+    assert any("compiled from one step" in c["claim"] and c["ok"] for c in lq["checks"])
+    # another angle is another circuit: the texts are still checked, the animation is not theirs
+    other = stack.load(PUBLISHED[0][0], PUBLISHED[0][1], PUBLISHED[0][2],
+                       texts={**ring.texts, "ham": ring.texts["ham"].replace("0.01", "0.02")})
+    if other.ok:
+        off = stack.step_links(other, circuit, registers)
+        assert not off["on"] and off["why"]
+    assert not stack.step_links(ring, circuit[:-1], registers)["on"]
+    assert not stack.step_links(ring, circuit, registers[::-1])["on"]
+    # the page checker takes the same request
+    ans = json.loads(web.check(json.dumps({"texts": ring.texts, "circuit": [[g, list(q), p] for g, q, p in circuit],
+                     "op_ids": list(range(len(circuit))), "compiled": "step", "step": {"registers": registers}})))
+    assert ans["step"]["on"] and ans["ok"]
 
 
 def test_the_command_line_checks_and_refuses(tmp_path, capsys):

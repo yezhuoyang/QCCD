@@ -1,15 +1,26 @@
 """L5: a co-design's code on a QCCD machine, compiled, judged, and drawn as a Studio page.
 
 Every entry of the Fault-tolerant Hamiltonian Simulation section names a machine point of one of
-Goal 3's architecture families (goals/goal3/families.py).  What runs on it is the error-correction
-round that ends every logical instruction of the design, on one code block: the code's syndrome
-extraction (`qccd.hamsim.syndrome`), as a memory experiment.  It is compiled exactly as a Goal 3
-point is (goals/goal3/sweep.py: the family's device on the Helios-class physics, the family's
-router, cooling), judged by the family's own rule set, replayed for its time, and drawn by
-`render_html` with the circuit's source map, so the page shows the programme against the circuit.
+Goal 3's architecture families (goals/goal3/families.py).  What runs on it is one of two things
+(the entry's `runs`):
 
-    python -m qccd.hamsim compile [--entry ID ...]     # minutes a point; writes <work>/<point>/
-    python -m qccd.hamsim pages --out DIR               # the Studio pages, from what compile left
+* `step`: ONE WHOLE TROTTER STEP of the design -- every instruction of its logical circuit, its
+  own gates and the round of error correction that ends it, one attempt of each rotation -- on
+  one Cyclone ring that holds every code block, the resource block and their ancillas
+  (`qccd.hamsim.step` says which ions stand still and which turn, and where; `compile_step`);
+* `round`: the round of error correction alone, on one code block: the code's syndrome
+  extraction (`qccd.hamsim.syndrome`) as a memory experiment (`compile_point`), for a design
+  whose step no machine holds yet.
+
+Either is compiled as a Goal 3 point is (goals/goal3/sweep.py: the family's device on the
+Helios-class physics, the family's router, cooling), judged by the family's own rule set,
+replayed for its time, and drawn by `render_html` with the circuit's source map, so the page
+shows the programme against the circuit.
+
+    python -m qccd.hamsim step ENTRY          # a step: design the ring, compile, judge, write the record
+
+A round is compiled when its page is first built (`site.studio_page`, seconds); a step's page is
+built from the work folder the command left, or compiles the record's own plan again.
 
 A work folder holds device.arch.json, circuit.qasm, prog.cooled.tsir.json, prog.qcert.json,
 compile.json and result.json (the numbers the catalogue reads).  Like Goal 3's, the compile skips
@@ -95,6 +106,70 @@ def compile_point(code, family: str, name: str, work: Path | None = None, *, pri
     return res
 
 
+def step_point(x: int, capacity: int) -> dict:
+    """The Cyclone ring of `x` traps of `capacity` ions, as a Goal 3 point."""
+    return {"family": "Cyclone", "name": f"cyclone{x}_n{capacity}", "generator": "cyclone",
+            "params": {"x": x, "n": capacity}, "deck": {"x": x, "n": capacity},
+            "about": f"Cyclone: a ring of {x} traps of up to {capacity} ions, its corners L-shaped junctions"}
+
+
+def step_circuit(st, registers: list[str] | None = None):
+    """One step of the stack `st` as the circuit a ring is given (`lang.compile.step_circuit`),
+    its registers in the order `registers` (default: `step.order`, the still ones first)."""
+    from . import step as stp
+    from .lang import compile as comp
+    low = st.lowered()
+    return comp.step_circuit(low, st.qec, registers or stp.order(comp.step_wires(low, st.qec)),
+                             title=f"one Trotter step of {st.lq_file}")
+
+
+def step_rounds(st, sc) -> int:
+    """The rounds of error correction in a step's circuit: one for every block in every call of an
+    extraction protocol (a two-block instruction ends with a round of each)."""
+    ext = [(p.line, p.end) for p in st.qec.protocols.values() if p.kind == "extraction"]
+    reg = [r for r, size in sc.registers for _ in range(size)]
+    return len({(k, ls[:-1], sc.wires[reg[q]]["of"]) for (k, ls), (_, qs, _) in zip(sc.owner, sc.ops)
+                if any(a <= ls[-1] <= b for a, b in ext) for q in qs if not sc.wires[reg[q]]["data"]})
+
+
+def circuit_digest(text: str) -> str:
+    import hashlib
+    return hashlib.sha256(text.replace("\r\n", "\n").encode("utf-8")).hexdigest()
+
+
+def compile_step(st, x: int, work: Path | None = None, *, private: bool = False, plan: dict | None = None,
+                 iters: int = 4000, polish: int = 300, log=None) -> dict:
+    """Compile one whole Trotter step of the stack `st` on a Cyclone ring of `x` traps, judge it,
+    write result.json and the point's record; returns it.  `plan` is a design to compile again
+    (a record's `plan`): without one the ring is designed here (`step.design`, minutes)."""
+    from . import step as stp
+    from ..compile import cyclone_router
+    sweep, _ = _goal3()
+    if plan is None:
+        sc, ring = stp.design(st, x, iters=iters, polish=polish, log=log)
+    else:
+        ring = stp.RingPlan.from_json(plan)
+        sc = step_circuit(st)
+    pt = step_point(ring.x, ring.capacity)
+    work = work or work_dir(pt["name"], private)
+    work.mkdir(parents=True, exist_ok=True)
+    arch_p = work / "device.arch.json"
+    arch_p.write_text(json.dumps(sweep.device_doc(pt, None), indent=1), encoding="utf-8")
+    router_plan, n_still = ring.router_plan(sc)
+    t0 = time.time()
+    cyclone_router.compile_with_router(sc.qasm, arch_p, work, n_data=n_still, table=TABLE, plan=router_plan)
+    seconds = round(time.time() - t0, 1)
+    rounds = step_rounds(st, sc)
+    res = {**measure(work, "Cyclone"), **against_circuit(work), "family": "Cyclone", "point": pt["name"], "about": pt["about"],
+           "what": "step", "ions": sum(size for _, size in sc.registers), "ions_still": n_still,
+           "registers": [list(r) for r in sc.registers], "circuit_ops": len(sc.ops),
+           "circuit_sha256": circuit_digest(sc.qasm), "ring_steps": stp.steps(sc, ring), "rounds": rounds,
+           "plan": ring.to_json(), "compile_seconds": seconds}
+    (work / "result.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
+    save_record(res, private)
+    return res
+
+
 def _judged(work: Path, family: str):
     from qccd.arch import load
     from qccd.compile.decode import insert_decodes
@@ -127,7 +202,51 @@ def measure(work: Path, family: str) -> dict:
             "rules": len(judged.results), "rules_failed": failed, "table": TABLE}
 
 
-def render(work: Path, page: Path, *, title: str, index_href: str, max_frames: int = 20000, stack=None,
+def against_circuit(work: Path) -> dict:
+    """The compiled programme against the circuit its certificate holds, by the certificate
+    checks that need no Clifford circuit (Compiler/bridge/check_cert.py): every circuit operation
+    has its instruction in the programme, of its kind and on its own ions (`check_witnesses`), and
+    every qubit's operations run in the circuit's order, even where two commute
+    (`check_program_order`).  The numbers of problems, and the first when there is one."""
+    import importlib.util
+    import re
+    from qccd.ir.tsir import TSIR
+    spec = importlib.util.spec_from_file_location("hamsim_check_cert", ROOT / "Compiler" / "bridge" / "check_cert.py")
+    cc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cc)
+    cert = json.loads((work / "prog.qcert.json").read_text(encoding="utf-8"))
+    prog = TSIR.load(str(work / "prog.cooled.tsir.json"))
+    out: dict = {}
+    for key, probs in (("witness_problems", cc.check_witnesses(cert, prog)),
+                       ("order_violations", cc.check_program_order(cert, prog))):
+        out[key] = next((int(m.group(1)) for p in probs for m in [re.match(r"\.\.\. (\d+) ops in all", p)] if m), len(probs))
+        if probs:
+            out.setdefault("against_circuit_first", probs[0][:240])
+    return out
+
+
+def step_frames(prog, source: dict, layers: dict, most: int) -> int:
+    """How many instructions a step's page animates: through the last instruction of the first
+    block of the circuit that holds a rotation (its Cliffords, the rotation, their rounds of
+    error correction), and at most `most`.  The blocks after it are compiled and judged with the
+    step; a page that held them all would be some two hundred megabytes."""
+    blocks = [b for nd in layers["flow"]["nodes"] for b in (nd.get("body") or [nd])]
+    first = next((b for b in blocks if b["tag"] == "rot"), None)
+    if first is None:
+        return min(len(prog), most)
+    lines, lq = set(first["lines"]), layers["step"]["lq"]
+    mine = {o["i"] for k, o in enumerate(source["ops"]) if lq[k] in lines}
+    last = max((n for n, ins in enumerate(prog.instructions)
+                if mine.intersection(source["realises"].get(str(ins.id), ()))), default=len(prog) - 1)
+    return min(last + 1, most, len(prog))
+
+
+#: the most frames a step's page animates (`step_frames` ends it with the first rotation block).  A
+#: step is some hundred and forty thousand instructions and a frame is about 1.5 kB of the page
+STEP_FRAMES = 30000
+
+
+def render(work: Path, page: Path, *, title: str, index_href: str, max_frames: int | None = None, stack=None,
            check: str | None = None) -> dict:
     """The point's Studio page: the programme on its machine against the circuit, with the family's
     rules and the replayed time; `index_href` is the leaderboard the co-design is listed on,
@@ -141,20 +260,63 @@ def render(work: Path, page: Path, *, title: str, index_href: str, max_frames: i
     res = json.loads((work / "result.json").read_text(encoding="utf-8"))
     arch, prog, cert, model, rs, judged, report = _judged(work, res["family"])
     source = B.build_source(prog, cert, work / "circuit.qasm")
+    whole = res.get("what") == "step"
+    if max_frames is None:
+        max_frames = None if whole else 20000         # a step: `step_frames`, once its links are known
     t_ms = report.result.total_us / 1000.0
     if abs(t_ms - res["T_ms"]) > 1e-6 * max(1.0, res["T_ms"]):
         raise ValueError(f"{work}: replays to {t_ms} ms, result.json says {res['T_ms']} ms")
     failed = res["rules_failed"]
-    claim = (f"{res['family']} {res['point']}: one syndrome round of the code ({res['ions']} ions) in "
-             f"{t_ms:.2f} ms on the {TABLE} table")
+    if whole:
+        claim = (f"{res['family']} {res['point']}: one whole Trotter step ({res['ions']} ions, every instruction "
+                 f"with the round that ends it) in {t_ms / 1000.0:.2f} s on the {TABLE} table")
+    else:
+        claim = (f"{res['family']} {res['point']}: one syndrome round of the code ({res['ions']} ions) in "
+                 f"{t_ms:.2f} ms on the {TABLE} table")
     lede = (f"{claim}  |  {len(prog)} instructions against {len(source['ops'])} circuit statements; rules "
             f"{'all pass' if not failed else 'FAILED ' + ' '.join(failed)}")
     page.parent.mkdir(parents=True, exist_ok=True)
     numbers = {"compiled": "compiled as a Goal 3 point is, by the family's baseline router; the Lean step is "
                            "skipped, so R10 is not claimed here",
                "schedule": "the eight-layer syndrome extraction of Ismail et al. 2026 (App. B.2)"}
+    if whole:
+        numbers["compiled"] = (
+            "compiled by the Cyclone family's router, the Lean step skipped (R10 is not claimed here). One ring "
+            "holds both code blocks, the resource block and their ancillas, a still ion and a turning ion in every "
+            "trap: the shifted block and the resource block turn with the ring, the other block stands still, and "
+            "each block's ancillas are the other kind. A small rotation of STAR goes through a helper, one of the "
+            "resource block's ancillas: a CNOT from each qubit of the product, the rotation on the helper, and the "
+            "helper read in the X basis (reading 1 is a Z on each of those qubits, kept in the Pauli frame). STAR's "
+            "post-selection and retry are classical decisions: the programme is one attempt of each rotation")
+        if "order_violations" in res:
+            numbers["order_violations"] = res["order_violations"] + res.get("witness_problems", 0)
     layers = None
-    if stack is not None:
+    if stack is not None and whole:
+        from .lang import stack as lstack
+        ops = source["ops"]
+        layers = lstack.payload(
+            stack, [(o["name"], tuple(o["q"]), o.get("p") or []) for o in ops], op_ids=[o["i"] for o in ops],
+            compiled="step", machine=f"{res['family']} {res['point']}", step={"registers": res["registers"]})
+        if not layers["step"]["on"]:
+            raise ValueError(f"{work}: its circuit is not one step of the texts ({layers['step']['why']})")
+        ends = step_frames(prog, source, layers, len(prog))         # where the first rotation block ends
+        if max_frames is None:
+            max_frames = min(ends, STEP_FRAMES)
+        drawn = min(len(prog), max_frames)
+        layers["note"] = (
+            "The machine's programme is one whole Trotter step on one ring: every instruction of the logical "
+            "circuit, its own gates and the round of error correction that ends it, one attempt of each rotation. "
+            + ("The animation is all of it." if drawn >= len(prog) else
+               f"It is {len(prog):,} machine instructions. This page animates the first {drawn:,}"
+               + (": the first rotation block of the circuit below, whole. The blocks after it" if drawn == ends
+                  else ". The blocks they do not reach")
+               + " are compiled and judged with the step and are faded in the circuit; the times and the rules "
+                 "are the whole step's."))
+        if check:
+            layers["check"] = check
+    elif whole:
+        max_frames = max_frames or STEP_FRAMES
+    elif stack is not None:
         from .lang import stack as lstack
         ops = source["ops"]
         layers = lstack.payload(

@@ -95,7 +95,8 @@ the metric they choose (the chart's own metric picker, `CHART_SCRIPT`):
 | Trotter error at time t | concrete (exact, small n) or composed (bound) |
 | STAR acceptance, expected repeat-until-success rounds | concrete (exact formulas) |
 | logical error per rotation | quoted (published fit) until a noise simulation replaces it |
-| time per syndrome round, per Trotter step | concrete once compiled (L5), composed per step |
+| time per Trotter step | concrete where the entry's machine runs the whole step (L5, `runs="step"`) |
+| time per syndrome round | concrete where the entry's machine runs one block's round |
 | logical error per step | composed |
 
 **L7.** The section is a catalogue: forms, then concrete Hamiltonians, then entries. A form

@@ -55,11 +55,13 @@
                        'circuit, else on one line that scrolls sideways. Drag the column\'s edge for more room. It is ' +
                        'read from the logical circuit, so it changes when the circuit is compiled again. Error ' +
                        'correction is not drawn: a logical circuit does not write it, the protocol of every instruction ' +
-                       'ends with a round. The amber block is where the circuit is: Play passes every block in turn and ' +
-                       'plays the animation of this page, that round of error correction, for each block whose ' +
+                       'ends with a round. The amber block is where the circuit is. On a page whose machine runs a ' +
+                       'whole step, that is the block the machine is executing: Play runs the step, and a click on a ' +
+                       'block takes the animation to its first instruction (a faded block is compiled with the step ' +
+                       'but past the instructions this page animates; a block with a dashed edge is animated in part). On a page whose machine runs one round of error ' +
+                       'correction, Play passes every block in turn and plays that round for each block whose ' +
                        'instructions end with it (marked with a dot); any other block is shown for a moment. Click a ' +
-                       'block to move the circuit there and go to its lines in the logical circuit; point at it to read ' +
-                       'what it does under the circuit.'},
+                       'block to go to its lines in the logical circuit; point at it to read what it does under the circuit.'},
     'layers-flowd': {t: 'What a block of the circuit does',
                      d: 'The block pointed at, else clicked, else where the circuit is: the Hamiltonian terms it performs with their angle, and its ' +
                         'instructions in order. Each instruction tag and each Pauli letter has its card.'},
@@ -129,6 +131,7 @@
       get(k) { try { return localStorage.getItem(prefix + k); } catch (e) { return null; } },
       set(k, v) { try { localStorage.setItem(prefix + k, v); } catch (e) { /* no store */ } },
     };
+    if (opts.prepare) opts.prepare(S);     // what the page knows about this payload, before it is drawn
     const LAY = S.layers.map((l) => l.id);
     const BY = {};
     for (const l of S.layers) BY[l.id] = l;
@@ -262,7 +265,10 @@
         '</span><div class="ly-fw" style="height:' + n * P + 'px">' + wires + inner + '</div>' +
         (below ? '<span class="ly-fcap" data-notes="' + esc(k) + '">' + below + '</span>' : '') + '</div>';
       const tagOf = (s) => '<span class="ly-tg ly-k-' + esc(s[0] || 'gate') + '" data-w="' + esc(s[1]) + '">' + esc(s[1]) + '</span>';
-      const onMachine = '<span class="ly-tag" title="the machine programme of this page (' + esc(S.machine || '') + ') is the round of error correction that ends each instruction of this block">on the machine</span>';
+      // a page whose machine runs one whole step: every block is executed there, as far as the page animates
+      const WHOLE = !!(S.step && S.step.on), SHARE = WHOLE && S.step.share ? S.step.share : null;
+      const onMachine = '<span class="ly-tag" title="' + (WHOLE ? 'the machine of this page (' + esc(S.machine || '') + ') executes this block: every instruction\'s own gates and the round of error correction that ends it'
+        : 'the machine programme of this page (' + esc(S.machine || '') + ') is the round of error correction that ends each instruction of this block') + '">on the machine</span>';
       const detail = (tag, html) => { FLOW.push({tag, html}); return FLOW.length - 1; };
       // where a row may break: between two blocks (CUT), never between a bracket of the repeat and
       // the block beside it, nor before the arrowheads that end the wires (GLUE marks a repeat's ends)
@@ -300,18 +306,26 @@
         }
         const ix = wired ? (nd.wires || []).map((w) => at[w]).filter((x) => x !== undefined) : [];
         const a = ix.length ? Math.min.apply(null, ix) : 0, b = ix.length ? Math.max.apply(null, ix) : n - 1;
-        const here = !!(nd.here && S.machine);
+        // of this block's operations, how many the page's frames execute (a whole step may be longer than the page)
+        const sh = nd.here && S.machine && SHARE ? nd.lines.reduce((t, l) => { const s = SHARE[l] || [0, 0]; return [t[0] + s[0], t[1] + s[1]]; }, [0, 0]) : null;
+        const far = !!(sh && sh[0] === 0), part = !!(sh && sh[0] > 0 && sh[0] < sh[1]);
+        const here = !!(nd.here && S.machine) && !far;
         const id = detail(nd.tag,
           '<div class="ly-fn-h"><b data-notes="' + esc(k) + '">' + nd.title + '</b>' + (nd.angle ? '<span class="ly-fn-a">&theta;&#8239;=&#8239;' + esc(nd.angle) + '</span>' : '') +
           (here ? onMachine : '') + '</div>' +
           (nd.math ? '<div class="ly-fn-m" data-notes="' + esc(k) + '">' + nd.math + (nd.more ? ' <small>+ ' + nd.more + ' more</small>' : '') + '</div>' : '') +
           (nd.note ? '<div class="ly-fn-n">' + nd.note + '</div>' : '') +
           (nd.steps && nd.steps.length ? '<div class="ly-fn-steps">' + nd.steps.map(tagOf).join('') + '</div>' : '') +
-          (!S.machine ? '' : here
+          (!S.machine ? '' : WHOLE
+            ? (part ? '<div class="ly-fn-n">On the machine: this page animates the first ' + Math.max(1, Math.round(100 * sh[0] / sh[1])) + '% of this block\'s operations and stops there: blocks overlap on the machine, and the page is the step\'s first instructions. The rest is compiled and judged with the whole step. Click the block to go to its first instruction.</div>'
+               : here ? '<div class="ly-fn-n">On the machine: the animation executes this block, each instruction\'s own gates and the round of error correction that ends it. Click the block to go to its first instruction.</div>'
+               : far ? '<div class="ly-fn-n">Compiled and judged with the whole step, but past the instructions this page animates.</div>'
+               : '<div class="ly-fn-n">Where the step starts: every ion in its trap, before the first instruction.</div>')
+            : here
             ? '<div class="ly-fn-n">Animated: the round of error correction (' + esc(S.compiled || '') + ') that ends each of its instructions. Their own gates are checked; no machine programme holds them yet.</div>'
             : '<div class="ly-fn-n">Not animated: the machine programme of this page does not hold this block yet. Play passes over it.</div>'));
         const g = gates(nd, a, b);
-        return cell('', '<div class="ly-fb ly-fk-' + esc(nd.tag) + (b > a ? ' ly-tall' : '') + (g ? '' : ' ly-nog') + (here ? ' ly-here' : '') + '" style="margin-top:' + (a * P + 3) +
+        return cell('', '<div class="ly-fb ly-fk-' + esc(nd.tag) + (b > a ? ' ly-tall' : '') + (g ? '' : ' ly-nog') + (here ? ' ly-here' : '') + (far ? ' ly-far' : '') + (part ? ' ly-part' : '') + '" style="margin-top:' + (a * P + 3) +
                     'px;height:' + ((b - a + 1) * P - 6) + 'px" data-fi="' + id + '" data-goto="lq:' + nd.line + '" data-lines="' + nd.lines.join(',') + '"' +
                     (nd.key ? ' data-key="' + nd.key.join(',') + '"' : '') + ' data-hint="' + HINT + '-flow"><span class="ly-fb-c"><span class="ly-fb-s" data-notes="' + esc(k) + '">' +
                     (nd.short || nd.title) + '</span>' + (nd.sub ? '<span class="ly-fb-u">' + nd.sub + '</span>' : '') + '</span>' + g + '</div>', '',
@@ -320,7 +334,7 @@
       }
       const heads = !wired ? '' : cell('ly-fl', F.wires.map((w) => '<span class="ly-fh" title="code block ' + esc(w.label) + '"><span>' + esc(w.label) + '</span></span>').join(''));
       return secHead('flow', 'Evolution circuit', F.blocks + ' blocks a step &middot; time runs left to right' +
-                     (F.correct ? ' &middot; every instruction ends with a round of error correction (' + esc(F.correct) + ')' : '') + (S.machine ? ' &middot; amber: where the circuit is' : '')) +
+                     (F.correct ? ' &middot; every instruction ends with a round of error correction (' + esc(F.correct) + ')' : '') + (!S.machine ? '' : !S.step ? ' &middot; amber: where the circuit is' : S.step.on ? ' &middot; amber: what the machine is executing' : '')) +
              '<div class="ly-fx">' + heads + rowsOf(F.nodes.map(node).join(CUT) + cell('ly-fz', '')) + '</div>' +
              '<div class="ly-fd" data-notes="lq" data-hint="' + HINT + '-flowd">' + FLOW_0 + '</div></div>';
     }
@@ -737,6 +751,7 @@
         const to = g.getAttribute('data-goto').split(':'), gl = +to[1], gw = t.closest('[data-w]');
         if (gw) pin(gw, ev.clientX, ev.clientY);
         if (SEL && SEL.layer === to[0] && SEL.line === gl) { if (!gw) select(null); } else { select(to[0], gl); if (chosen.has(to[0])) inView(to[0], gl); }
+        if (opts.onBlock && g.hasAttribute('data-fi') && g.hasAttribute('data-lines')) opts.onBlock(g.getAttribute('data-lines').split(',').map(Number));
         return;
       }
       const r = t.closest('.ly-ln');
@@ -828,14 +843,53 @@
     // the circuit operations each protocol line is for, and the first frame that executes it
     // (of the texts as they stand: an edited text that was checked brings its own)
     let opLine = {}, FIRST = {};
+    // A WHOLE STEP ON THE MACHINE.  When the machine programme is one whole step of the logical
+    // circuit (`step.on`), every circuit operation has its logical line and its protocol lines, so
+    // every frame has them too: the lines of the operations it executes, or carries ions for, and
+    // between two of those the lines of the last.  The circuit's position is then the animation's:
+    // nothing is walked.  FIRSTLQ is the first frame of each logical line that this page animates.
+    let STEP = null, FL = [], FQ = [], FIRSTLQ = {};
     const lineOfOps = (ops) => { for (const o of ops) if (opLine[o]) return opLine[o]; return 0; };
     function opsOf(f) {
       if (!f || f.id === undefined) return [];
       return SRC.realises[f.id] || (SRC.toward || {})[f.id] || (SRC.after || {})[f.id] || [];
     }
-    function index() {
-      opLine = S.op_qec || {};
-      FIRST = {};
+    function index(D) {
+      opLine = D.op_qec || {};
+      FIRST = {}; FIRSTLQ = {}; FL = []; FQ = [];
+      STEP = D.step && D.step.on ? D.step : null;
+      if (STEP) {
+        const at = {}, num = (a, b) => a - b, share = {};
+        SRC.ops.forEach((o, k) => { at[o.i] = k; });
+        STEP.lq.forEach((l) => { (share[l] = share[l] || [0, 0])[1]++; });
+        // an operation is executed in this page when every instruction that performs it is among the page's frames
+        const need = {}, got = {};
+        for (const id in SRC.realises) for (const o of SRC.realises[id]) { const k = at[o]; if (k !== undefined) need[k] = (need[k] || 0) + 1; }
+        let lq = [], qec = [];
+        for (let i = 0; i < P.frames.length; i++) {
+          const real = SRC.realises[P.frames[i].id] || [];
+          const ops = real.length ? real : opsOf(P.frames[i]);
+          const a = new Set(), b = new Set();
+          for (const o of ops) {
+            const k = at[o];
+            if (k === undefined) continue;
+            a.add(STEP.lq[k]);
+            for (const l of STEP.sets[STEP.set[k]] || []) b.add(l);
+          }
+          if (a.size) { lq = Array.from(a).sort(num); qec = Array.from(b).sort(num); }
+          FL.push(lq); FQ.push(qec);
+          for (const o of real) {
+            const k = at[o];
+            if (k === undefined) continue;
+            if (FIRSTLQ[STEP.lq[k]] === undefined) FIRSTLQ[STEP.lq[k]] = i;
+            got[k] = (got[k] || 0) + 1;
+            if (got[k] === need[k]) share[STEP.lq[k]][0]++;
+            for (const l of STEP.sets[STEP.set[k]] || []) if (FIRST[l] === undefined) FIRST[l] = i;
+          }
+        }
+        STEP.share = share;       // logical line -> [operations this page's frames execute, operations in the step]
+        return;
+      }
       for (let i = 0; i < P.frames.length; i++) {
         for (const o of SRC.realises[P.frames[i].id] || []) {
           const ln = opLine[o];
@@ -857,7 +911,7 @@
     const DWELL = 1100;
     function order() {
       ORDER = []; BODY = 0; POS = -1;
-      if (!S.flow || !S.machine) return;
+      if (!S.flow || !S.machine || STEP) return;        // a whole step: the animation is the circuit's position
       for (const nd of S.flow.nodes) {
         if (nd.tag === 'repeat') { BODY = ORDER.length; for (const b of nd.body) ORDER.push(b); } else ORDER.push(nd);
       }
@@ -938,7 +992,17 @@
       // as many columns as leave the machine room to be watched; the bar above shows the rest
       cols: wide ? ['ham', 'lq', 'qec', 'hw'] : window.innerWidth >= 1400 ? ['lq', 'qec', 'hw'] : ['lq', 'qec'],
       standing: false,
-      onSelect(layer, line) { if (layer === 'qec' && FIRST[line] !== undefined) seek(FIRST[line]); else if (layer === 'lq') jump(line); },
+      onSelect(layer, line) {
+        if (layer === 'qec' && FIRST[line] !== undefined) seek(FIRST[line]);
+        else if (layer === 'lq' && STEP) { if (FIRSTLQ[line] !== undefined) seek(FIRSTLQ[line]); } else if (layer === 'lq') jump(line);
+      },
+      // a block of the circuit was clicked: on a whole step, the animation goes to its first instruction
+      onBlock(lines) {
+        if (!STEP) return;
+        const at = lines.map((l) => FIRSTLQ[l]).filter((f) => f !== undefined);
+        if (at.length) seek(Math.min.apply(null, at));
+      },
+      prepare(D) { index(D); },
       onCols(sum) {
         // the pane is its columns and its own margins: what the last drag measured, else 40 px
         const w = Math.min(sum + (+kept('lyx') || 40), Math.round(window.innerWidth * (kept('lyx') ? 0.8 : window.innerWidth < 1400 ? 0.5 : 0.66))) + 'px';
@@ -950,7 +1014,7 @@
       before() { W.stand(false); opts.standing = PROG_VIEW === 'layers'; },
       onMount(h) {
         W = h; S = h.data;
-        index();
+        index(S);
         halt();
         order();
         refresh(false);
@@ -961,8 +1025,9 @@
       const files = {};
       for (const l of S0.layers) files[l.id] = l.file;
       opts.edit = {layers: ['ham', 'lq', 'qec'],
-                   run: checker(S0.check, {files, machine: S0.machine, compiled: S0.compiled, note: S0.note || '',
-                                           circuit: SRC.ops.map((o) => [o.name, o.q]), op_ids: SRC.ops.map((o) => o.i)})};
+                   run: checker(S0.check, Object.assign({files, machine: S0.machine, compiled: S0.compiled, note: S0.note || '',
+                                           circuit: SRC.ops.map((o) => [o.name, o.q, o.p || []]), op_ids: SRC.ops.map((o) => o.i)},
+                                           S0.step ? {step: {registers: S0.step.registers}} : {}))};
     }
     mount(block, S, opts);
     // THE PANEL THAT HOLDS THE VIEW -- the column beside the animation, or the panels while they
@@ -1021,6 +1086,12 @@
 
     function refresh(follow) {
       if (pane.getAttribute('data-view') !== 'layers') return;
+      if (STEP) {
+        // before the step's first operation: where it starts, the lines that place the spins
+        const start = S.flow && S.flow.nodes[0] && S.flow.nodes[0].tag === 'prep' ? S.flow.nodes[0].lines : [];
+        W.setCursor({qec: FQ[frame] || [], lq: FL[frame] && FL[frame].length ? FL[frame] : start}, follow);
+        return;
+      }
       const q = lineOfOps(opsOf(P.frames[frame]));
       if (POS < 0) { W.setCursor({qec: q ? [q] : [], lq: q ? (S.here || []) : []}, follow); return; }
       // the block the circuit is at; the protocol's line only while the machine animates that block
@@ -1076,7 +1147,7 @@
     // a page that carries layers opens on them, unless the reader left them last time
     let LIVE = false;
     setTimeout(() => { if (kept('view') !== 'off') { setProgView('layers'); syncCursor(true); } LIVE = true; }, 0);
-    window.LAYERS = {get widget() { return W; }, get FIRST() { return FIRST; }, get data() { return S; }, seek, lineOfOps, opsOf,
+    window.LAYERS = {get widget() { return W; }, get FIRST() { return FIRST; }, get FIRSTLQ() { return FIRSTLQ; }, get data() { return S; }, seek, lineOfOps, opsOf,
                      get order() { return ORDER; }, get pos() { return POS; }};
   }
 

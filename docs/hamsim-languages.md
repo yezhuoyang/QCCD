@@ -26,13 +26,15 @@ python -m qccd.hamsim check xxx-ring-6.ham ring6-bc42-star.lq bc42.qec
 python -m qccd.hamsim lower xxx-ring-6.ham ring6-bc42-star.lq bc42.qec -o again.lq
 python -m qccd.hamsim gates xxx-ring-6.ham ring6-bc42-star.lq bc42.qec -o step.qasm
 python -m qccd.hamsim show  xxx-torus-6x6.ham
+python -m qccd.hamsim step  ring6-bc42-star
 ```
 
 `check` runs every check of every layer and exits 1 when one fails; a failure names its line.
 `lower` writes the logical circuit again from the Hamiltonian, keeping the design the `.lq`
 states (its blocks and where each spin starts). `gates` writes one step as OpenQASM, every
-instruction expanded through its protocol. A file name with no folder is looked for in
-`qccd/hamsim/programs/` when it is not in the current folder.
+instruction expanded through its protocol. `step` takes a catalogue entry: it designs a ring for
+one whole Trotter step, compiles and judges it, and writes its record (about half an hour). A file
+name with no folder is looked for in `qccd/hamsim/programs/` when it is not in the current folder.
 
 On the website the section has two kinds of page: the leaderboard, and a co-design's design
 page. Every link of the leaderboard opens the design page. Its Layers view shows the texts side
@@ -207,12 +209,46 @@ circuit the machine was compiled from. Its CNOTs must be the protocol's, in orde
 qubits. This is the L4 check, and it gives each circuit operation the protocol line it comes
 from.
 
+`step_circuit` (logical circuit to the circuit a machine compiles). One step again, in the gates
+a router reads: one statement a line, each under a comment naming its logical instruction, and
+each knowing its logical line and its protocol lines. Two things differ from `gates`. An X-basis
+preparation or readout is the Z-basis one and a Hadamard. And a small Z-product rotation (`zrot`)
+goes through a helper, one of the block's own ancillas: the helper is reset, takes a CNOT from
+each qubit of the product, is turned by the angle (`rz`) and read in the X basis. Reading 1 is a Z
+on every qubit of the product, kept in the Pauli frame. So no two qubits of one block ever gate
+each other, which a machine that moves a block as a whole could not do. `postselect` and `retry`
+are classical decisions and write no gate: the circuit is one attempt of each rotation.
+
 ## What is compiled to a machine today
 
-One `syndrome` round of one code block is compiled to the machine and animated on the
-co-design's design page: the round that ends every logical instruction. An instruction's own gates
-are lowered and checked, and counted, but their machine programme is not compiled yet. Compiling a two-block transversal layer onto a machine is
-an open co-design question, not a missing feature of the languages.
+An entry's machine runs one of two things (`Entry.runs`).
+
+**One whole Trotter step** (the ring entry). `python -m qccd.hamsim step ring6-bc42-star` writes
+the step with `step_circuit`, designs one Cyclone ring for it, compiles it with the Cyclone
+router, judges it, and writes the record `qccd/hamsim/points/cyclone126_n2.json`. The ring
+(`qccd/hamsim/step.py`) has 126 traps, a still ion and a turning ion in each, 252 ions and no
+spare:
+
+- block A, which the circuit shifts, turns with the ring. Its rows start a third of the ring
+  apart, so the shift is a third of a turn and no operation;
+- block B stands still in the traps A starts in: the transversal CNOT is one ring step when the
+  ring is aligned;
+- STAR's resource block turns, and each block's ancillas are the other kind than the block;
+- a small rotation's qubits start just behind their helper and pass it one after another.
+
+Where each column of the code, each ancilla and each rotation stands is searched for the fewest
+ring steps (`step.anneal`); the record keeps the plan, so the page is built again without the
+search. The Cyclone router takes the plan (`compile_with_router(plan=)`) and reads `rz(angle)`,
+which is one frame change. The record holds, for the whole step: the replayed time, every rule of
+the family's set (29, all pass), and two checks of the programme against its circuit
+(`machine.against_circuit`): every operation has its instruction on its own ions, and every
+qubit's operations run in the circuit's order. The Lean step is not run, so R10 is not claimed.
+The catalogue refuses the entry when the circuit written again from the texts is not the one the
+record was compiled from (its SHA-256).
+
+**One round of error correction of one block** (the torus entry, whose twelve blocks no single
+ring holds). The `syndrome` protocol is compiled and animated; the instructions' own gates are
+lowered, checked and counted, and their machine programme is not compiled.
 
 ## On a page
 
@@ -249,14 +285,21 @@ Under the Hamiltonian's text stand two views read from the same programs, each o
     goes on in rows only in a column wide enough for a row to read as a circuit; in a narrow
     column it is one line that scrolls sideways, the wire names staying in view. The circuit's
     column asks for twice the room of the others; drag its edge for more.
-  - **Where the circuit is.** The machine programme of a page is one round of error correction,
-    the round that ends every instruction, so it stands for no single place of the circuit. The
-    page keeps the circuit's position: one block is amber, with its lines in the logical
-    circuit. Play passes every block in turn and plays the animation for each block whose
-    instructions end with that round; a block that has none (the placement of the spins) is
-    shown for a moment. It stops at the end of one pass of the repeat. A click on a block
-    moves the circuit there. What the block pointed at, clicked or current does is written under
-    the circuit, and says so when the machine programme does not hold it.
+  - **Where the circuit is.** On a page whose machine runs a whole step (`payload(step=)`,
+    `stack.step_links`), every circuit operation has its logical line and its protocol lines, so
+    every frame of the animation has them. The amber block is the one the machine is executing,
+    with its lines in the logical circuit and in the protocols; nothing is walked. Play runs the
+    step. A click on a block, or on a line of the logical circuit, takes the animation to its
+    first instruction. A page animates the first instructions of the step
+    (`machine.STEP_FRAMES`); a block past them is faded, and says it is compiled and judged with
+    the step but not animated here. Texts edited in the page are checked there; when they are no
+    longer the circuit that was compiled, the links go and a note says so.
+  - On a page whose machine runs one round of error correction, the round stands for no single
+    place of the circuit. The page keeps the circuit's position: Play passes every block in turn
+    and plays the round for each block whose instructions end with it; a block that has none
+    (the placement of the spins) is shown for a moment. It stops at the end of one pass of the
+    repeat. A click on a block moves the circuit there.
+  - What the block pointed at, clicked or current does is written under the circuit.
 
 `flow` reads the logical circuit and nothing else. It is not written for one compilation scheme:
 compile the same Hamiltonian with `order = 2` and the same reader draws the symmetric formula. A
