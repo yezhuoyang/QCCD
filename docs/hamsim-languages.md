@@ -221,13 +221,23 @@ Under the Hamiltonian's text stand two views read from the same programs, each o
   performs it.
 - **Evolution circuit** (`stack.flow`): the logical circuit as a circuit diagram, time running
   left to right, a horizontal wire for each code block, the `repeat` as a pair of brackets with
-  its count. It is one line: a circuit longer than the column scrolls sideways (the wire names
-  stay in view) and follows the block being executed. A block is a run of instructions of
-  one purpose, found by the kind each instruction has in the protocol file: rotations with the
-  Cliffords and shifts around them (titled by the Hamiltonian terms `logical.verify` found they
-  perform), a round of error correction, a movement. A box says the Pauli pattern and the angle;
-  what the block pointed at or clicked does is written under the circuit. The block the animation
-  is executing is amber; a click goes to the block's lines.
+  its count. A block is a run of instructions of one purpose, found by the kind each instruction
+  has in the protocol file: rotations with the Cliffords and shifts around them (titled by the
+  Hamiltonian terms `logical.verify` found they perform), a round of error correction, a movement.
+  - **As much as there is room for.** A block is drawn gate by gate when the column has room: a
+    frame on its wires with its instructions in columns (a two-block gate as a dot, a line and
+    its tag; gates in a row on one wire as one tag with a count), its Pauli pattern and angle
+    above, the terms it performs below. Otherwise it is a small box with its name. The circuit
+    goes on in rows only in a column wide enough for a row to read as a circuit; in a narrow
+    column it is one line that scrolls sideways, the wire names staying in view. The circuit's
+    column asks for twice the room of the others; drag its edge for more.
+  - **Where the circuit is.** The machine programme of a page animates some blocks (today the
+    round of error correction) and the circuit has more. The page keeps the circuit's position:
+    one block is amber, with its lines in the logical circuit. Play passes every block in turn:
+    a block the machine does not animate is shown for a moment, a block it does has its
+    animation played, then the next, to the end of one pass of the repeat. A click on a block
+    moves the circuit there. What the block pointed at, clicked or current does is written under
+    the circuit, and says so when the machine programme does not hold it.
 
 `flow` reads the logical circuit and nothing else. It is not written for one compilation scheme:
 compile the same Hamiltonian with `order = 2` and the same reader draws the symmetric formula. A

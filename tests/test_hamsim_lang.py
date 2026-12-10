@@ -422,21 +422,68 @@ def test_the_evolution_circuit_follows_the_compilation_scheme(ring):
 
 def test_the_evolution_circuit_is_drawn_left_to_right():
     """A circuit is drawn with its wires horizontal and time running to the right (the project
-    lead, 2026-12-09: a first drawing ran downward).  The boxes stand in ONE line, whatever the
-    column's width: it scrolls sideways and never folds into rows, which in a narrow column read as
-    a column of blocks again."""
+    lead, 2026-12-09: a first drawing ran downward).  As written it is one line that scrolls
+    sideways; it goes on in rows only where the fit finds the column wide enough for a row to read
+    as a circuit -- in a narrow column rows are a column of blocks again."""
     js = (ROOT / "qccd" / "viz" / "js" / "layers.js").read_text(encoding="utf-8")
     css = (ROOT / "qccd" / "viz" / "js" / "layers.css").read_text(encoding="utf-8")
     row = re.search(r"\.ly-fx\{([^}]*)\}", css).group(1)
-    assert "display:flex" in row and "flex-wrap:nowrap" in row and "overflow-x:auto" in row
-    assert "flex-direction" not in row and "flex-wrap:wrap" not in css.split(".ly-fx{")[1].split(".ly-fb{")[0]
+    assert "display:flex" in row and "flex-wrap:nowrap" in row and "overflow-x:auto" in row and "flex-direction" not in row
+    assert re.search(r"\.ly-fx\.ly-rows\{[^}]*flex-wrap:wrap", css)
     assert re.search(r"\.ly-fl\{[^}]*position:sticky;left:0", css)       # the wire names stay in view
-    assert "function flowFollow()" in js                                 # and the line follows the execution
+    assert "function flowFollow()" in js                                 # and the circuit follows its position
     # a wire is a horizontal line through every cell, at its own height
     assert re.search(r"\.ly-hw\{[^}]*left:0;right:0;height:2px", css) and "class=\"ly-hw\" style=\"top:" in js
     assert "time runs left to right" in js and "time runs down" not in js
-    # the drawing that ran downward is gone
-    assert not re.search(r"ly-fg|ly-fw\b|ly-fr\b|ly-fn\b[^-]", js + css)
+    # rows are the fit's to give, and it gives them to a wide column only
+    fit = js.split("function flowFit(force) {")[1].split("\n    }\n")[0]
+    limits = re.search(r"const FIT = \{gates: \{rows: (\d+), width: (\d+)\}, boxes: \{rows: (\d+), width: (\d+)\}\};", js)
+    assert limits and all(int(x) <= 4 for x in limits.group(1, 3)) and all(int(x) >= 300 for x in limits.group(2, 4))
+    assert "r === 1 || (r <= FIT[name].rows && w >= FIT[name].width)" in fit and fit.rstrip().endswith("face('boxes', false);")
+
+
+def test_the_evolution_circuit_shows_as_much_as_there_is_room_for(ring):
+    """The project lead, 2026-12-09: "make it smarter: when possible, show as much detail as
+    possible".  A block carries its instructions one by one with the wires each acts on, so the
+    page can draw it gate by gate; the fit tries that face first and the small boxes second."""
+    body = next(n for n in stack.payload(ring)["flow"]["nodes"] if n["tag"] == "repeat")["body"]
+    xx, ec, zz = body[0], body[1], body[4]
+    # the ring: Cliffords on each block, a two-block gate control first, the rotation on B
+    assert [o[1:] for o in xx["ops"]] == [["h", ["A"], 1], ["h", ["B"], 1], ["cx", ["A", "B"], 1], ["rz", ["B"], 1],
+                                          ["cx", ["A", "B"], 1], ["h", ["A"], 1], ["h", ["B"], 1]]
+    assert [o[:3] for o in ec["ops"]] == [["ec", "syndrome", ["A"]], ["ec", "syndrome", ["B"]]]
+    assert [o[1] for o in zz["ops"]] == ["cx", "rz", "cx"] and {o[0] for o in xx["ops"]} == {"gate", "rot"}
+    # the torus: an array of blocks is one wire, and gates in a row on it are one, counted
+    T = stack.payload(stack.load(*PUBLISHED[1]))["flow"]
+    first = next(n for n in T["nodes"] if n["tag"] == "repeat")["body"][0]
+    assert all(set(o[2]) <= {"A", "B"} for o in first["ops"]) and max(o[3] for o in first["ops"]) > 1
+    assert sum(o[3] for o in first["ops"] if o[1] == "rz") == 6
+    js = (ROOT / "qccd" / "viz" / "js" / "layers.js").read_text(encoding="utf-8")
+    css = (ROOT / "qccd" / "viz" / "js" / "layers.css").read_text(encoding="utf-8")
+    assert "for (const name of ['gates', 'boxes'])" in js and "new ResizeObserver(() => flowFit(false))" in js
+    # the frame of a block drawn gate by gate lets the wires show through, whatever it is marked with
+    assert re.search(r":where\(\.ly-fx\.ly-g\) \.ly-fb:not\(\.ly-nog\)\{[^}]*background:color-mix\(in srgb,var\([^)]*\) \d+%,transparent\)", css)
+    assert re.search(r"\.ly-fx\.ly-g \.ly-fb\.ly-cur:not\(\.ly-nog\)\{background:rgba\(", css)
+
+
+def test_the_circuit_has_a_position_and_play_passes_every_block(ring):
+    """The project lead, 2026-12-09: "XX/YY/ZZ were never highlighted".  The machine programme of
+    a page animates the syndrome round only, and every syndrome block was amber at once while the
+    rotations never were.  The page keeps where the circuit is: one block is amber, and Play
+    passes every block in turn -- a block the machine does not animate is shown for a moment."""
+    js = (ROOT / "qccd" / "viz" / "js" / "layers.js").read_text(encoding="utf-8")
+    ad = js.split("function studio(S0) {")[1]
+    for piece in ("let ORDER = [], POS = -1", "function advance()", "function dwell()", "function arrive()", "function roundEnd()", "function jump(line)",
+                  "const basePlay = playBtn.onclick;", "W.setCursor({qec: q && animated() ? [q] : [], lq: ORDER[POS].lines}, follow);",
+                  "else if (layer === 'lq') jump(line);", "POS = nextAnimated();"):
+        assert piece in ad, piece
+    # a page with no animated block keeps the old behaviour, and the reader is told what is not animated
+    assert "if (ORDER.some((b) => b.here)) POS = 0; else ORDER = [];" in ad
+    assert "Not animated: the machine programme of this page does not hold this block yet" in js
+    assert "amber: where the circuit is" in js and "amber: executing now" not in js
+    # the blocks of a step are passed in the order of the circuit, the rotations between the rounds
+    body = next(n for n in stack.payload(ring)["flow"]["nodes"] if n["tag"] == "repeat")["body"]
+    assert [b["tag"] for b in body[:4]] == ["rot", "ec", "rot", "ec"] and [bool(b.get("here")) for b in body[:4]] == [False, True, False, True]
 
 
 def test_a_column_of_the_layers_is_never_squeezed():

@@ -637,7 +637,8 @@ def flow(st: Stack, here=()) -> dict | None:
     angle, key}; `short` and `sub` are what its box in the circuit says (the Pauli pattern and the
     angle, an instruction's name and numbers), `title` the same in full;
     `tag` is one of `TAGS`, `lines` the logical lines it stands for, `line` the one a click goes
-    to, `wires` the code blocks it acts on, `steps` its instructions in order as [tag, name].
+    to, `wires` the code blocks it acts on, `steps` its instructions in order as [tag, name], `ops`
+    the same one by one as [tag, name, wires, how many in a row] for a block drawn gate by gate.
     A wire is a declared block; an array of blocks is one wire.  `key` are the lines of the
     rotations themselves: what a block is linked by (the Cliffords and shifts around a rotation
     are linked to every rotation they enclose, in this block or in a later one).
@@ -662,10 +663,21 @@ def flow(st: Stack, here=()) -> dict | None:
             step = [_KIND_TAG.get(ins.get(i.name, {}).get("kind"), ""), i.name]
             if not steps or steps[-1] != step:
                 steps.append(step)
+        # the same, instruction by instruction, for a block drawn gate by gate: the wires each
+        # acts on in the order it names them (a two-block gate: control, then target), and how
+        # many in a row act on the same wires (cx A[1], A[2]; cx A[3], A[4]; ... is one, x3)
+        ops: list[list] = []
+        for i in items:
+            op = [_KIND_TAG.get(ins.get(i.name, {}).get("kind"), ""), i.name,
+                  list(dict.fromkeys(wire_of(b) for b in i.blocks if wire_of(b) in lq.blocks)), 1]
+            if ops and ops[-1][:3] == op[:3]:
+                ops[-1][3] += 1
+            else:
+                ops.append(op)
         lines = sorted({i.line for i in items})
         on = [w for w in wires if any(wire_of(b) == w for i in items for b in i.blocks)]
         return {"tag": tag, "title": title, "lines": lines, "line": more.pop("line", lines[0]), "wires": on,
-                "steps": steps, **({"here": True} if here & set(lines) else {}), **more}
+                "steps": steps, "ops": ops, **({"here": True} if here & set(lines) else {}), **more}
 
     def close():
         if not run:

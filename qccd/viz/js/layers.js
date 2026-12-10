@@ -48,16 +48,18 @@
                    d: 'Click to fold or unfold it: the Hamiltonian written out term by term, or the evolution circuit. ' +
                       'It stays as you left it.'},
     'layers-flow': {t: 'A block of the evolution circuit',
-                    d: 'The logical circuit as a circuit diagram, time running left to right, a wire for each code block: ' +
-                       'a box of rotations (named by the Pauli pattern it turns, with its angle), a round of error ' +
-                       'correction, a movement, between the brackets of the repeat. It is one line: a circuit longer than ' +
-                       'the column scrolls sideways, and follows the box being executed (drag the column\'s edge for more ' +
-                       'room). It is read from the logical circuit, so it changes when the circuit is ' +
-                       'compiled again. The box the animation is executing is amber; a dot marks the boxes this page\'s ' +
-                       'machine executes. Point at a box to read what it does under the circuit; click it to go to its ' +
-                       'lines in the logical circuit and light what they are linked to.'},
+                    d: 'The logical circuit as a circuit diagram, time running left to right, a wire for each code block, ' +
+                       'between the brackets of the repeat. It shows as much as the column has room for: each block gate ' +
+                       'by gate (its instructions on the wires, its name and angle above, the Hamiltonian terms it ' +
+                       'performs below), else as a small box; in rows when the column is wide enough to read them as a ' +
+                       'circuit, else on one line that scrolls sideways. Drag the column\'s edge for more room. It is ' +
+                       'read from the logical circuit, so it changes when the circuit is compiled again. The amber ' +
+                       'block is where the circuit is: Play passes every block in turn, shows for a moment a block the ' +
+                       'machine programme of this page does not animate, and plays the animation for a block it does ' +
+                       '(marked with a dot). Click a block to move the circuit there and go to its lines in the logical ' +
+                       'circuit; point at it to read what it does under the circuit.'},
     'layers-flowd': {t: 'What a block of the circuit does',
-                     d: 'The block pointed at, or clicked: the Hamiltonian terms it performs with their angle, and its ' +
+                     d: 'The block pointed at, else clicked, else where the circuit is: the Hamiltonian terms it performs with their angle, and its ' +
                         'instructions in order. Each instruction tag and each Pauli letter has its card.'},
     'layers-checks': {t: 'The checks of this layer', d: 'Open or close the list of this layer\'s checks: what was checked, how, and on which line.'},
     'layers-check': {t: 'One check', d: 'Click to go to the line this check is about.'},
@@ -240,10 +242,12 @@
       return h + '</div></div>';
     }
     // THE EVOLUTION CIRCUIT RUNS LEFT TO RIGHT, as a circuit is drawn: a horizontal wire for each
-    // code block, a box for each block on the wires it acts on, a repeat as a pair of brackets
-    // with its count.  It is ONE line, whatever the column's width: a circuit longer than its
-    // column scrolls sideways, its wire names staying in view.  A box is small; what it stands for (its
-    // terms, its instructions) is written under the circuit for the block pointed at or clicked.
+    // code block, a repeat as a pair of brackets with its count.  A block has two faces.  Drawn
+    // gate by gate it is a frame on the wires it acts on with its instructions in their columns
+    // (a two-block gate: a dot on the first block, a line, its tag on the second), its name
+    // above the wires and the Hamiltonian terms it performs below them.  Drawn small it is a box
+    // with its name.  `flowFit` shows the fullest face the column has room for.  What a block
+    // stands for is also written under the circuit: the block pointed at, clicked, or current.
     const FLOW = [];                 // the detail of each block, by its number
     const FLOW_0 = '<span class="ly-fd-0">Point at a block of the circuit for what it does; click it to go to its lines.</span>';
     function flowHTML(F, k) {
@@ -252,34 +256,68 @@
       F.wires.forEach((w, i) => { at[w.name] = i; });
       let wires = '';
       for (let i = 0; i < n; i++) wires += '<i class="ly-hw" style="top:' + (i * P + P / 2) + 'px"></i>';
-      const cell = (cls, inner, attrs) => '<div class="ly-fc' + (cls ? ' ' + cls : '') + '" style="height:' + n * P + 'px"' + (attrs || '') + '>' + wires + inner + '</div>';
+      // a cell: a line above the wires, the wires with what stands on them, a line below
+      const cell = (cls, inner, attrs, above, below) => '<div class="ly-fc' + (cls ? ' ' + cls : '') + '"' + (attrs || '') + '><span class="ly-fhd">' + (above || '') +
+        '</span><div class="ly-fw" style="height:' + n * P + 'px">' + wires + inner + '</div>' +
+        (below ? '<span class="ly-fcap" data-notes="' + esc(k) + '">' + below + '</span>' : '') + '</div>';
+      const tagOf = (s) => '<span class="ly-tg ly-k-' + esc(s[0] || 'gate') + '" data-w="' + esc(s[1]) + '">' + esc(s[1]) + '</span>';
       const onMachine = '<span class="ly-tag" title="the machine programme of this page executes this block: ' + esc(S.machine || '') + '">on the machine</span>';
       const detail = (tag, html) => { FLOW.push({tag, html}); return FLOW.length - 1; };
+      // where a row may break: between two blocks (CUT), never between a bracket of the repeat and
+      // the block beside it, nor before the arrowheads that end the wires (GLUE marks a repeat's ends)
+      const CUT = '\u0001', GLUE = '\u0002';
+      const rowsOf = (html) => html.split(CUT).map((part) => {
+        const run = part.split(GLUE).join('');
+        return run.indexOf('<div class="ly-fc', 1) < 0 ? run : '<div class="ly-fj">' + run + '</div>';
+      }).join('');
+      // a block gate by gate: an instruction stands in the last column when its wires are free there
+      function gates(nd, a, b) {
+        const cols = [];
+        for (const o of nd.ops || []) {
+          const ix = wired ? o[2].map((w) => at[w]).filter((x) => x !== undefined) : [0];
+          if (!ix.length) continue;
+          const lo = Math.min.apply(null, ix), hi = Math.max.apply(null, ix);
+          let c = cols[cols.length - 1];
+          if (!c || c.busy.some((r) => r[0] <= hi && lo <= r[1])) { c = {busy: [], html: ''}; cols.push(c); }
+          c.busy.push([lo, hi]);
+          const chip = tagOf(o) + (o[3] > 1 ? '<small class="ly-fg-n">&times;' + o[3] + '</small>' : '');
+          c.html += lo === hi
+            ? '<span class="ly-fg1" style="grid-row:' + (lo - a + 1) + '">' + chip + '</span>'
+            : '<span class="ly-fg2' + (ix[ix.length - 1] < ix[0] ? ' ly-up' : '') + '" style="grid-row:' + (lo - a + 1) + '/' + (hi - a + 2) +
+              '"><span><i class="ly-fg-dot"></i></span><span>' + chip + '</span></span>';
+        }
+        return !cols.length ? '' : '<span class="ly-fb-g" data-notes="lq">' + cols.map((c) => '<span class="ly-fg-c" style="grid-template-rows:repeat(' + (b - a + 1) + ',' + P +
+               'px)">' + c.html + '</span>').join('') + '</span>';
+      }
       function node(nd) {
         if (nd.tag === 'repeat') {
           const count = Number(nd.count).toLocaleString('en-US');
           const id = detail('', '<div class="ly-fn-h"><b>repeat &times;' + count + '</b></div>' + (nd.note ? '<div class="ly-fn-n">' + nd.note + '</div>' : ''));
           const to = ' data-fi="' + id + '" data-goto="lq:' + nd.line + '" data-lines="' + nd.line + '" data-hint="' + HINT + '-flow"';
-          return cell('ly-fo', '<span class="ly-fbr"></span>', to) + nd.body.map(node).join('') +
-                 cell('ly-fe', '<span class="ly-fbr"></span><b class="ly-fx-n">&times;' + count + '</b>', to);
+          return GLUE + cell('ly-fo', '<span class="ly-fbr"></span>', to) + nd.body.map(node).join(CUT) +
+                 cell('ly-fe', '<span class="ly-fbr"></span><b class="ly-fx-n">&times;' + count + '</b>', to) + GLUE;
         }
         const ix = wired ? (nd.wires || []).map((w) => at[w]).filter((x) => x !== undefined) : [];
         const a = ix.length ? Math.min.apply(null, ix) : 0, b = ix.length ? Math.max.apply(null, ix) : n - 1;
+        const here = !!(nd.here && S.machine);
         const id = detail(nd.tag,
           '<div class="ly-fn-h"><b data-notes="' + esc(k) + '">' + nd.title + '</b>' + (nd.angle ? '<span class="ly-fn-a">&theta;&#8239;=&#8239;' + esc(nd.angle) + '</span>' : '') +
-          (nd.here && S.machine ? onMachine : '') + '</div>' +
+          (here ? onMachine : '') + '</div>' +
           (nd.math ? '<div class="ly-fn-m" data-notes="' + esc(k) + '">' + nd.math + (nd.more ? ' <small>+ ' + nd.more + ' more</small>' : '') + '</div>' : '') +
           (nd.note ? '<div class="ly-fn-n">' + nd.note + '</div>' : '') +
-          (nd.steps && nd.steps.length ? '<div class="ly-fn-steps">' + nd.steps.map((s) => '<span class="ly-tg ly-k-' + esc(s[0] || 'gate') + '" data-w="' + esc(s[1]) + '">' +
-                                         esc(s[1]) + '</span>').join('') + '</div>' : ''));
-        return cell('', '<div class="ly-fb ly-fk-' + esc(nd.tag) + (b > a ? ' ly-tall' : '') + (nd.here && S.machine ? ' ly-here' : '') + '" style="margin-top:' + (a * P + 3) +
+          (nd.steps && nd.steps.length ? '<div class="ly-fn-steps">' + nd.steps.map(tagOf).join('') + '</div>' : '') +
+          (S.machine && !here ? '<div class="ly-fn-n">Not animated: the machine programme of this page does not hold this block yet. Play passes over it.</div>' : ''));
+        const g = gates(nd, a, b);
+        return cell('', '<div class="ly-fb ly-fk-' + esc(nd.tag) + (b > a ? ' ly-tall' : '') + (g ? '' : ' ly-nog') + (here ? ' ly-here' : '') + '" style="margin-top:' + (a * P + 3) +
                     'px;height:' + ((b - a + 1) * P - 6) + 'px" data-fi="' + id + '" data-goto="lq:' + nd.line + '" data-lines="' + nd.lines.join(',') + '"' +
-                    (nd.key ? ' data-key="' + nd.key.join(',') + '"' : '') + ' data-hint="' + HINT + '-flow"><span class="ly-fb-s" data-notes="' + esc(k) + '">' + (nd.short || nd.title) +
-                    '</span>' + (nd.sub ? '<span class="ly-fb-u">' + nd.sub + '</span>' : '') + '</div>');
+                    (nd.key ? ' data-key="' + nd.key.join(',') + '"' : '') + ' data-hint="' + HINT + '-flow"><span class="ly-fb-c"><span class="ly-fb-s" data-notes="' + esc(k) + '">' +
+                    (nd.short || nd.title) + '</span>' + (nd.sub ? '<span class="ly-fb-u">' + nd.sub + '</span>' : '') + '</span>' + g + '</div>', '',
+                    nd.tag !== 'rot' ? '' : '<span data-notes="' + esc(k) + '">' + (nd.short || '') + '</span>' + (nd.angle ? '<i>&theta;&#8239;=&#8239;' + esc(nd.angle) + '</i>' : ''),
+                    nd.math ? nd.math + (nd.more ? ' <small>+&#8239;' + nd.more + ' more</small>' : '') : '');
       }
       const heads = !wired ? '' : cell('ly-fl', F.wires.map((w) => '<span class="ly-fh" title="code block ' + esc(w.label) + '"><span>' + esc(w.label) + '</span></span>').join(''));
-      return secHead('flow', 'Evolution circuit', F.blocks + ' blocks a step &middot; time runs left to right' + (S.machine ? ' &middot; amber: executing now' : '')) +
-             '<div class="ly-fx">' + heads + F.nodes.map(node).join('') + cell('ly-fz', '') + '</div>' +
+      return secHead('flow', 'Evolution circuit', F.blocks + ' blocks a step &middot; time runs left to right' + (S.machine ? ' &middot; amber: where the circuit is' : '')) +
+             '<div class="ly-fx">' + heads + rowsOf(F.nodes.map(node).join(CUT) + cell('ly-fz', '')) + '</div>' +
              '<div class="ly-fd" data-notes="lq" data-hint="' + HINT + '-flowd">' + FLOW_0 + '</div></div>';
     }
     function underHTML(k) {
@@ -446,7 +484,7 @@
     let flowAt = null;
     function flowDetail() {
       if (!flowDet) return;
-      const el = flowAt || flowBox.querySelector('.ly-sel[data-fi]');
+      const el = flowAt || flowBox.querySelector('.ly-fb.ly-sel[data-fi], .ly-fo.ly-sel[data-fi]') || flowBox.querySelector('.ly-fb.ly-cur[data-fi]');
       const d = el ? FLOW[+el.getAttribute('data-fi')] : null;
       if (flowDet._of === d) return;
       flowDet._of = d;
@@ -457,6 +495,34 @@
       flowBox.addEventListener('mouseover', (ev) => { const b = ev.target.closest('[data-fi]'); if (b !== flowAt) { flowAt = b; flowDetail(); } }, LIVE);
       flowBox.addEventListener('mouseleave', () => { flowAt = null; flowDetail(); }, LIVE);
     }
+    // AS MUCH AS THE COLUMN HAS ROOM FOR.  Fullest first: every block gate by gate, then every
+    // block as a small box.  A face is taken when the circuit then stands on one line, or in a
+    // few rows of a column wide enough for each row to read as a circuit (a narrow column would
+    // stack the blocks, and a circuit is never a column of blocks).  When not even the boxes
+    // fit, they stand on one line that scrolls sideways.  Fitted again when the column's width
+    // changes; a few pixels (a scrollbar coming or going) never change the face.
+    const FIT = {gates: {rows: 4, width: 320}, boxes: {rows: 3, width: 300}};
+    let fitW = -1;
+    function flowFit(force) {
+      if (!flowBox) return;
+      const w = flowBox.clientWidth;
+      if (!w || (!force && Math.abs(w - fitW) <= 20)) return;
+      fitW = w;
+      const cells = Array.from(flowBox.children);
+      const rows = () => { const tops = new Set(); for (const c of cells) tops.add(c.offsetTop); return tops.size; };
+      const face = (name, inRows) => { flowBox.className = 'ly-fx' + (name === 'gates' ? ' ly-g' : '') + (inRows ? ' ly-rows' : ''); flowBox.setAttribute('data-face', name); };
+      for (const name of ['gates', 'boxes']) {
+        face(name, true);
+        const r = rows();
+        if (r === 1 || (r <= FIT[name].rows && w >= FIT[name].width)) return;
+      }
+      face('boxes', false);
+    }
+    if (flowBox && typeof ResizeObserver !== 'undefined') {
+      if (root._flowRO) root._flowRO.disconnect();
+      root._flowRO = new ResizeObserver(() => flowFit(false));
+      root._flowRO.observe(flowBox.parentNode);
+    }
     // The line follows: when the boxes clicked or linked change, or the boxes being executed, it
     // scrolls so the first of them is in view, clear of the wire names.  Never while the reader
     // points at the circuit: a box must not move from under the pointer.
@@ -464,13 +530,21 @@
     function flowFollow() {
       if (!flowBox) return;
       let to = null;
-      for (const kind of [['sel', '.ly-sel[data-goto], .ly-link[data-goto]'], ['cur', '.ly-cur[data-goto]']]) {
+      for (const kind of [['sel', '.ly-fb.ly-sel, .ly-fb.ly-link'], ['cur', '.ly-fb.ly-cur']]) {
         const on = Array.from(flowBox.querySelectorAll(kind[1]));
         const key = on.map((e) => e.getAttribute('data-goto')).join(' ');
         if (key !== flowSeen[kind[0]] && on.length && !to) to = on[0];
         flowSeen[kind[0]] = key;
       }
-      if (!to || flowAt || flowBox.matches(':hover') || flowBox.scrollWidth <= flowBox.clientWidth) return;
+      if (!to || flowAt || flowBox.matches(':hover')) return;
+      // in rows: the column scrolls down or up to the row of that box
+      const col = flowBox.closest('.ly-lines');
+      if (col && col.scrollHeight > col.clientHeight) {
+        const c = col.getBoundingClientRect(), r = to.closest('.ly-fc').getBoundingClientRect();
+        if (r.bottom > c.bottom - 6) col.scrollTop += Math.min(r.bottom - c.bottom + 6, r.top - c.top - 30);
+        else if (r.top < c.top + 30) col.scrollTop += r.top - c.top - 30;
+      }
+      if (flowBox.scrollWidth <= flowBox.clientWidth) return;
       const box = flowBox.getBoundingClientRect(), b = to.getBoundingClientRect();
       const head = flowBox.querySelector('.ly-fl'), lead = head ? head.getBoundingClientRect().width : 0;
       // room after it for the box that comes next, so the reader sees where the circuit goes
@@ -523,9 +597,9 @@
     const homes = extra.map((x) => ({x, mark: document.createComment('')}));
     const shown = () => COLS.filter((k) => chosen.has(k) && colEl(k) && colEl(k).parentNode === colsBox && !colEl(k).hidden);
     const BASE = opts.width || 250;
-    // what a column asks for until the reader drags it: the one that carries the circuit, half
-    // as much again, so the circuit runs in fewer rows
-    const want = (k) => WID[k] || (S.flow && S.flow.under === k ? Math.round(BASE * 1.5) : BASE);
+    // what a column asks for until the reader drags it: the one that carries the circuit, twice
+    // the others, so the circuit has room to be drawn gate by gate
+    const want = (k) => WID[k] || (S.flow && S.flow.under === k ? BASE * 2 : BASE);
     // a column is never narrower than this (layers.css: `.ly-col{min-width}`): a row with no room
     // for its columns scrolls sideways
     const MIN = 180;
@@ -765,6 +839,84 @@
     }
     function seek(i) { stop(); frame = i; phase = 1; slider.value = String(frame); draw(); }
 
+    // WHERE THE CIRCUIT IS.  The machine programme of a page animates some blocks of the
+    // evolution circuit (today: a round of error correction) and the circuit has more, so the
+    // page keeps the circuit's position, block by block.  Play passes every block in turn: a
+    // block the machine does not animate is shown for a moment, a block it does has its
+    // animation played from the start, then the next -- to the end of one pass of the repeat.
+    // That block alone is amber in the circuit, its lines in the logical circuit.  A click on a
+    // block moves the circuit there; moving the animation by hand puts the circuit on the next
+    // block that is animated, since that is what the stage then shows.
+    let ORDER = [], POS = -1, BODY = 0, walk = null, ending = false;
+    const DWELL = 1100;
+    function order() {
+      ORDER = []; BODY = 0; POS = -1;
+      if (!S.flow || !S.machine) return;
+      for (const nd of S.flow.nodes) {
+        if (nd.tag === 'repeat') { BODY = ORDER.length; for (const b of nd.body) ORDER.push(b); } else ORDER.push(nd);
+      }
+      if (ORDER.some((b) => b.here)) POS = 0; else ORDER = [];
+    }
+    const animated = () => POS >= 0 && !!ORDER[POS].here;
+    const showing = () => POS >= 0 && pane.getAttribute('data-view') === 'layers';
+    const atEnd = () => frame >= lastFrame() && phase >= 1;
+    function nextAnimated() {
+      let i = POS;
+      for (let k = 0; k < ORDER.length && !ORDER[i].here; k++) i = i + 1 < ORDER.length ? i + 1 : BODY;
+      return i;
+    }
+    // to the next block; false when that ends a pass of the repeat (the circuit is at its start again)
+    function advance() {
+      if (POS + 1 < ORDER.length) { POS++; return true; }
+      POS = BODY;
+      return false;
+    }
+    function halt() { if (walk) { clearTimeout(walk); walk = null; playBtn.textContent = 'Play'; } }
+    function dwell() {
+      stop();
+      playBtn.textContent = 'Pause';
+      refresh(true);
+      walk = setTimeout(() => {
+        walk = null;
+        if (playBtn.textContent !== 'Pause' || !showing()) return;        // the reader stopped it meanwhile
+        if (!advance()) { playBtn.textContent = 'Play'; refresh(true); return; }
+        arrive();
+      }, DWELL);
+    }
+    function arrive() {
+      if (!animated()) { dwell(); return; }
+      seek(0);
+      refresh(true);
+      basePlay();
+    }
+    // the animation ran to its last frame: the round of this block is over
+    function roundEnd() {
+      if (!showing() || !animated() || frame < lastFrame()) { ending = false; return; }
+      if (raf) { setTimeout(roundEnd, 60); return; }                       // the last frame is still playing
+      ending = false;
+      if (phase < 1) return;                                               // paused on it
+      if (!advance()) { refresh(true); return; }
+      arrive();
+    }
+    function jump(line) {
+      if (POS < 0) return;
+      const i = ORDER.findIndex((b) => b.lines.indexOf(line) >= 0);
+      if (i < 0 || i === POS) return;
+      halt();
+      if (!ORDER[i].here) stop();
+      POS = i;
+      refresh(false);
+    }
+    const basePlay = playBtn.onclick;
+    playBtn.onclick = function () {
+      if (!showing() || PROGRAM_STALE || !P.frames.length) return basePlay();
+      if (playBtn.blur) playBtn.blur();
+      if (walk) { const on = playBtn.textContent === 'Pause'; halt(); if (on) return; }     // pause on a block that is not animated
+      if (raf || (animated() && !atEnd())) return basePlay();                              // pause, or go on with this round
+      if (animated()) advance();                                                           // its round is over: the next block
+      arrive();
+    };
+
     const wide = window.innerWidth >= 1700;
     const KEEP = 'qccd.studio.ly.';
     const kept = (k) => { try { return localStorage.getItem(KEEP + k); } catch (e) { return null; } };
@@ -780,7 +932,7 @@
       // as many columns as leave the machine room to be watched; the bar above shows the rest
       cols: wide ? ['ham', 'lq', 'qec', 'hw'] : window.innerWidth >= 1400 ? ['lq', 'qec', 'hw'] : ['lq', 'qec'],
       standing: false,
-      onSelect(layer, line) { if (layer === 'qec' && FIRST[line] !== undefined) seek(FIRST[line]); },
+      onSelect(layer, line) { if (layer === 'qec' && FIRST[line] !== undefined) seek(FIRST[line]); else if (layer === 'lq') jump(line); },
       onCols(sum) {
         // the pane is its columns and its own margins: what the last drag measured, else 40 px
         const w = Math.min(sum + (+kept('lyx') || 40), Math.round(window.innerWidth * (kept('lyx') ? 0.8 : window.innerWidth < 1400 ? 0.5 : 0.66))) + 'px';
@@ -793,6 +945,8 @@
       onMount(h) {
         W = h; S = h.data;
         index();
+        halt();
+        order();
         refresh(false);
       },
     };
@@ -862,7 +1016,9 @@
     function refresh(follow) {
       if (pane.getAttribute('data-view') !== 'layers') return;
       const q = lineOfOps(opsOf(P.frames[frame]));
-      W.setCursor({qec: q ? [q] : [], lq: q ? (S.here || []) : []}, follow);
+      if (POS < 0) { W.setCursor({qec: q ? [q] : [], lq: q ? (S.here || []) : []}, follow); return; }
+      // the block the circuit is at; the protocol's line only while the machine animates that block
+      W.setCursor({qec: q && animated() ? [q] : [], lq: ORDER[POS].lines}, follow);
     }
     const baseSyncWidth = syncProgWidth;
     // eslint-disable-next-line no-global-assign
@@ -905,12 +1061,17 @@
     syncCursor = function (force) {
       const before = lastCur;
       baseSync(force);
+      if (frame !== before && showing()) {
+        if (!animated()) { halt(); POS = nextAnimated(); }          // moved by hand: the stage shows an animated block
+        else if (raf && frame >= lastFrame() && !ending) { ending = true; setTimeout(roundEnd, 0); }
+      }
       if (force || frame !== before) refresh(!!force);
     };
     // a page that carries layers opens on them, unless the reader left them last time
     let LIVE = false;
     setTimeout(() => { if (kept('view') !== 'off') { setProgView('layers'); syncCursor(true); } LIVE = true; }, 0);
-    window.LAYERS = {get widget() { return W; }, get FIRST() { return FIRST; }, get data() { return S; }, seek, lineOfOps, opsOf};
+    window.LAYERS = {get widget() { return W; }, get FIRST() { return FIRST; }, get data() { return S; }, seek, lineOfOps, opsOf,
+                     get order() { return ORDER; }, get pos() { return POS; }};
   }
 
   window.QCCDLayers = {mount, checker};
