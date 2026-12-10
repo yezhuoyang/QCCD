@@ -83,6 +83,13 @@ export function installShim() {
 export function loadPage(file, hook = '') {
   const html = fs.readFileSync(file, 'utf8');
   const byId = installShim();
+  // The native player writes the gate-set tooltip on the enclosing metric card.
+  if (html.includes('id="cGateSet"')) {
+    const card = mk('div'), value = mk('b'), label = mk('i');
+    card.append(value); value.parentNode = card;
+    value.append(label); label.parentNode = value;
+    byId.cGateSet = label;
+  }
   const dataM = html.match(/<script id="data"[^>]*>([\s\S]*?)<\/script>/);
   if (!dataM) throw new Error('no data block in ' + file);
   const dataEl = mk('script');

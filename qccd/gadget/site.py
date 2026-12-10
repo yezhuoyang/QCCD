@@ -720,6 +720,7 @@ def _landing(runs: dict, machines: dict, town_lib, algs: dict, beta: dict) -> st
         '<p class="sub">A fault-tolerant program on trapped ions, from the language it is written '
         "in to the ions that run it. Every layer is a program, every line of a layer is linked to "
         "the line it comes from, and every layer is checked.</p>",
+        '<p><a href="bell-factory/">Bell distillation factory</a> · Play the reservoir, optical link, and QCCD handoff.</p>',
     ]
     if runs:
         body.append(

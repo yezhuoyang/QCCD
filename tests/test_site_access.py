@@ -66,6 +66,7 @@ def test_the_bar_names_no_guarded_page():
     assert not UNPUBLISHED.search(nav)
     for prefix in access.MEMBERS + tuple(p for ps in access.GRANTED.values() for p in ps):
         assert prefix not in nav, prefix
+    assert nav.count('data-part="distributed"') == 1                # Distributed Computation: one entry of the bar, on every page
     # a granted reader's links come from the accounts service, with who they are
     bar = (SITE / "comments.html").read_text(encoding="utf-8")
     assert "ME.links" in bar and not UNPUBLISHED.search(bar)

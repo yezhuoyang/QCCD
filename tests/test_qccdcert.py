@@ -161,6 +161,24 @@ def test_studio_junction_rules_are_in_the_hardware_program():
     assert any(set(p["via"]) & set(tr.rest) for p in ordinary)
 
 
+def test_rotations_reserve_every_bend_between_neighboring_traps():
+    from qccd.arch.device import Architecture
+    from qccd.arch.generators import dual_loop
+    from qccd.cert.machine import translate
+    from qccd.cost import corrected_model
+
+    arch = _arch("chain4").to_json()
+    arch["geometry"] = dual_loop(7, [2, 4], corners="junction", data_zone="trap").to_json()
+    tr = translate(Architecture.from_json(arch), corrected_model(), [])
+    geo = tr.hardware["device"]["base"]["geometry"]
+    for walk in (["AT5", "AJ1", "AJ2", "AB5"], ["AB5", "AJ2", "AJ1", "AT5"]):
+        i, = [i for i in tr.rotations if tr.path_nodes[i] == walk]
+        via = geo["paths"][i]["via"]
+        assert [tr.site_ids[k] for k in via] == walk[1:-1]
+        assert set(via) <= set(tr.rest)
+        assert len(tr.path_segments[i]) == 3
+
+
 @needs_cert
 def test_a_full_gate_zone_is_routed_by_a_proposal_qccdcert_checks(tmp_path):
     """ring6d has two gate zones of two ions: QCCDCert's search cannot make room, so this

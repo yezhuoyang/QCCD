@@ -64,7 +64,9 @@ class QasmProgram:
         return [op.bit for op in self.ops if op.name == "M"]  # type: ignore[misc]
 
 
-def parse_qasm(text: str) -> QasmProgram:
+def parse_qasm(text: str, *, extra_single: dict[str, str] | None = None,
+               strict_circuit: bool = False) -> QasmProgram:
+    singles = GATES_1Q if extra_single is None else GATES_1Q | extra_single
     qregs: dict[str, tuple[int, int]] = {}
     cregs: dict[str, tuple[int, int]] = {}
     nq = nc = 0
@@ -86,11 +88,15 @@ def parse_qasm(text: str) -> QasmProgram:
             stmt = stmt.strip()
             if not stmt:
                 continue
-            if stmt.startswith("OPENQASM") or stmt.startswith("include"):
+            if stmt.startswith(("OPENQASM", "include")):
+                if strict_circuit and not re.fullmatch(r'OPENQASM\s+2\.0|include\s+"qelib1\.inc"', stmt):
+                    raise QasmError(f"line {lineno}: unsupported circuit directive {stmt!r}")
                 continue
             m = _DECL.match(stmt)
             if m:
                 kind, name, size = m.group(1), m.group(2), int(m.group(3))
+                if strict_circuit and (size == 0 or name in qregs or name in cregs):
+                    raise QasmError(f"line {lineno}: empty or redeclared register {name!r}")
                 if kind == "qreg":
                     qregs[name] = (nq, size)
                     nq += size
@@ -104,9 +110,11 @@ def parse_qasm(text: str) -> QasmProgram:
                 b = index(cregs, m.group(3), int(m.group(4)), lineno, "classical")
                 ops.append(QasmOp("M", (q,), b, lineno))
                 continue
-            head, _, rest = stmt.partition(" ")
-            head = head.strip()
+            head, *operands = stmt.split(maxsplit=1)
+            rest = operands[0] if operands else ""
             if head == "barrier":
+                if strict_circuit:
+                    raise QasmError(f"line {lineno}: barriers require an explicit scheduling fence")
                 continue
             if "(" in head:
                 raise QasmError(f"line {lineno}: parameterised gate {head!r} is outside the "
@@ -122,10 +130,10 @@ def parse_qasm(text: str) -> QasmProgram:
                 if len(qs) != 1:
                     raise QasmError(f"line {lineno}: reset takes one qubit")
                 ops.append(QasmOp("R", tuple(qs), None, lineno))
-            elif head in GATES_1Q:
+            elif head in singles:
                 if len(qs) != 1:
                     raise QasmError(f"line {lineno}: {head} takes one qubit")
-                ops.append(QasmOp(GATES_1Q[head], tuple(qs), None, lineno))
+                ops.append(QasmOp(singles[head], tuple(qs), None, lineno))
             elif head in GATES_2Q:
                 if len(qs) != 2 or qs[0] == qs[1]:
                     raise QasmError(f"line {lineno}: {head} takes two distinct qubits")

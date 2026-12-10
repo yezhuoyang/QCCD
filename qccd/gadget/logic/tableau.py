@@ -137,6 +137,10 @@ class Tableau:
             self.hidden |= 1 << v
         return v
 
+    def input_bit(self) -> tuple[int, int]:
+        """An independent classical input in the same affine basis as measurement results."""
+        return 0, 1 << self._new_var(hidden=False)
+
     def _anti(self, px: int, pz: int) -> int:
         a = 0
         for q in bits(px):
@@ -287,7 +291,11 @@ class Tableau:
 
     def reset(self, q: int) -> None:
         const, var, _ = self.measure_pauli(0, 1 << q, hidden=True, record=False)
-        rows = self.Z[q]                  # rows anticommuting with X_q
+        self.conditional_pauli(1 << q, 0, const, var)
+
+    def conditional_pauli(self, px: int, pz: int, const: int, var: int) -> None:
+        """Apply a Pauli when the affine measurement expression (const, var) is one."""
+        rows = self._anti(px, pz)
         if const:
             self.R ^= rows
         if var:

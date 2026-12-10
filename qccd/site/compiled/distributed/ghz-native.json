@@ -1,0 +1,2888 @@
+{
+ "targets": {
+  "0": {
+   "source": "OPENQASM 2.0;\ninclude \"qelib1.inc\";\nqreg q[2];\ncreg c[1];\nh q[0];\ncx q[0],q[1];\nmeasure q[1] -> c[0];\nreset q[1];\nz q[0];\n",
+   "target": {
+    "name": "endpoint",
+    "arch_spec": "grid2x3",
+    "instructions": [
+     {
+      "type": "init",
+      "id": 0,
+      "placement": {
+       "q0": "T0_0h",
+       "q1": "T0_2h"
+      },
+      "quanta": {
+       "q0": 0.0,
+       "q1": 0.0
+      },
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "init"
+      }
+     },
+     {
+      "type": "gate",
+      "id": 1,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        1.5707963267948966,
+        -1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q0"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 0,
+       "op": [
+        0
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 2,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        0.0
+       ]
+      ],
+      "ions": [
+       "q0"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 1,
+       "op": [
+        0
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 3,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q0"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 2,
+       "op": [
+        0
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 4,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        1.5707963267948966,
+        1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q0"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 3,
+       "op": [
+        1
+       ]
+      }
+     },
+     {
+      "type": "simd",
+      "id": 5,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T0_2h",
+        "to": "T1_1v",
+        "via": [
+         "T0_2h.b",
+         "T1_1v.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 4,
+       "op": [
+        1
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 6,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T1_1v",
+        "to": "T0_1h",
+        "via": [
+         "T1_1v.a",
+         "T0_1h.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 5,
+       "op": [
+        1
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 7,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T0_1h",
+        "to": "T1_0v",
+        "via": [
+         "T0_1h.b",
+         "T1_0v.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 6,
+       "op": [
+        1
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 8,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T1_0v",
+        "to": "T0_0h",
+        "via": [
+         "T1_0v.a",
+         "T0_0h.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 7,
+       "op": [
+        1
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "gate",
+      "id": 9,
+      "mode": "intra",
+      "gate": "MS",
+      "params": [
+       [
+        1.5707963267948966
+       ]
+      ],
+      "pairs": [
+       [
+        "q0",
+        "q1"
+       ]
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 8,
+       "op": [
+        1
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 10,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        -1.5707963267948966,
+        0.0
+       ]
+      ],
+      "ions": [
+       "q0"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 9,
+       "op": [
+        1
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 11,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        -1.5707963267948966,
+        0.0
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 10,
+       "op": [
+        1
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 12,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        -1.5707963267948966,
+        1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q0"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 11,
+       "op": [
+        1
+       ]
+      }
+     },
+     {
+      "type": "measure",
+      "id": 13,
+      "ions": [
+       "q1"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "readout",
+       "target_index": 12,
+       "op": [
+        2
+       ]
+      }
+     },
+     {
+      "type": "simd",
+      "id": 14,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T0_0h",
+        "to": "T1_0v",
+        "via": [
+         "T0_0h.b",
+         "T1_0v.a"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 13,
+       "op": [
+        3
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 15,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T1_0v",
+        "to": "T0_1h",
+        "via": [
+         "T1_0v.b",
+         "T0_1h.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 14,
+       "op": [
+        3
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 16,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T0_1h",
+        "to": "T1_1v",
+        "via": [
+         "T0_1h.b",
+         "T1_1v.a"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 15,
+       "op": [
+        3
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 17,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T1_1v",
+        "to": "T0_2h",
+        "via": [
+         "T1_1v.b",
+         "T0_2h.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 16,
+       "op": [
+        3
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "reset",
+      "id": 18,
+      "ions": [
+       "q1"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pump",
+       "target_index": 17,
+       "op": [
+        3
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 19,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        0.0,
+        -1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q0"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 18,
+       "op": [
+        4
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 20,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        0.0
+       ]
+      ],
+      "ions": [
+       "q0"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 19,
+       "op": [
+        4
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 21,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q0"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 20,
+       "op": [
+        4
+       ]
+      }
+     }
+    ],
+    "metrics": {},
+    "meta": {
+     "compiler": "QCCDCert"
+    }
+   },
+   "certificate": {
+    "compiler": "QCCDCert",
+    "circuit_ops": [
+     {
+      "i": 0,
+      "name": "h",
+      "qubits": [
+       0
+      ],
+      "params": [],
+      "line": 5
+     },
+     {
+      "i": 1,
+      "name": "cx",
+      "qubits": [
+       0,
+       1
+      ],
+      "params": [],
+      "line": 6
+     },
+     {
+      "i": 2,
+      "name": "measure",
+      "qubits": [
+       1,
+       0
+      ],
+      "params": [],
+      "line": 7
+     },
+     {
+      "i": 3,
+      "name": "reset",
+      "qubits": [
+       1
+      ],
+      "params": [],
+      "line": 8
+     },
+     {
+      "i": 4,
+      "name": "z",
+      "qubits": [
+       0
+      ],
+      "params": [],
+      "line": 9
+     }
+    ],
+    "gates": [],
+    "note": "QCCDCert target code: Meaning is a clause of the compiler's theorem, no per-gate witness"
+   },
+   "compiler": {
+    "compiler": "QCCDCert",
+    "sources_sha256": "f21f2ef780e580f8",
+    "files": 224,
+    "lean": "leanprover/lean4:v4.29.0-rc2"
+   }
+  },
+  "1": {
+   "source": "OPENQASM 2.0;\ninclude \"qelib1.inc\";\nqreg q[3];\ncreg c[2];\nx q[1];\ncx q[1],q[0];\nh q[1];\nmeasure q[1] -> c[0];\nreset q[1];\nz q[2];\ncx q[0],q[2];\nmeasure q[2] -> c[1];\nreset q[2];\nz q[0];\n",
+   "target": {
+    "name": "endpoint",
+    "arch_spec": "grid2x3",
+    "instructions": [
+     {
+      "type": "init",
+      "id": 0,
+      "placement": {
+       "q0": "T0_0h",
+       "q1": "T0_2h",
+       "q2": "T0_1v"
+      },
+      "quanta": {
+       "q0": 0.0,
+       "q1": 0.0,
+       "q2": 0.0
+      },
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "init"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 1,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T0_2h",
+        "to": "T1_1v",
+        "via": [
+         "T0_2h.b",
+         "T1_1v.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 0,
+       "op": [
+        0
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 2,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T1_1v",
+        "to": "T0_1h",
+        "via": [
+         "T1_1v.a",
+         "T0_1h.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 1,
+       "op": [
+        0
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 3,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T0_1h",
+        "to": "T1_0v",
+        "via": [
+         "T0_1h.b",
+         "T1_0v.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 2,
+       "op": [
+        0
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 4,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T1_0v",
+        "to": "T0_0h",
+        "via": [
+         "T1_0v.a",
+         "T0_0h.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 3,
+       "op": [
+        0
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "gate",
+      "id": 5,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        -1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 4,
+       "op": [
+        0
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 6,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        0.0
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 5,
+       "op": [
+        0
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 7,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 6,
+       "op": [
+        0
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 8,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        1.5707963267948966,
+        1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 7,
+       "op": [
+        1
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 9,
+      "mode": "intra",
+      "gate": "MS",
+      "params": [
+       [
+        1.5707963267948966
+       ]
+      ],
+      "pairs": [
+       [
+        "q1",
+        "q0"
+       ]
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 8,
+       "op": [
+        1
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 10,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        -1.5707963267948966,
+        0.0
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 9,
+       "op": [
+        1
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 11,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        -1.5707963267948966,
+        0.0
+       ]
+      ],
+      "ions": [
+       "q0"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 10,
+       "op": [
+        1
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 12,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        -1.5707963267948966,
+        1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 11,
+       "op": [
+        1
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 13,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        1.5707963267948966,
+        -1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 12,
+       "op": [
+        2
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 14,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        0.0
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 13,
+       "op": [
+        2
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 15,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 14,
+       "op": [
+        2
+       ]
+      }
+     },
+     {
+      "type": "measure",
+      "id": 16,
+      "ions": [
+       "q1"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "readout",
+       "target_index": 15,
+       "op": [
+        3
+       ]
+      }
+     },
+     {
+      "type": "simd",
+      "id": 17,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T0_0h",
+        "to": "T1_0v",
+        "via": [
+         "T0_0h.b",
+         "T1_0v.a"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 16,
+       "op": [
+        4
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 18,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T1_0v",
+        "to": "T0_1h",
+        "via": [
+         "T1_0v.b",
+         "T0_1h.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 17,
+       "op": [
+        4
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 19,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T0_1h",
+        "to": "T1_1v",
+        "via": [
+         "T0_1h.b",
+         "T1_1v.a"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 18,
+       "op": [
+        4
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 20,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T1_1v",
+        "to": "T0_2h",
+        "via": [
+         "T1_1v.b",
+         "T0_2h.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 19,
+       "op": [
+        4
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "reset",
+      "id": 21,
+      "ions": [
+       "q1"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pump",
+       "target_index": 20,
+       "op": [
+        4
+       ]
+      }
+     },
+     {
+      "type": "simd",
+      "id": 22,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q2",
+        "from": "T0_1v",
+        "to": "T0_1h",
+        "via": [
+         "T0_1v.a",
+         "T0_1h.a"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 21,
+       "op": [
+        5
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 23,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q2",
+        "from": "T0_1h",
+        "to": "T1_0v",
+        "via": [
+         "T0_1h.b",
+         "T1_0v.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 22,
+       "op": [
+        5
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 24,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q2",
+        "from": "T1_0v",
+        "to": "T0_0h",
+        "via": [
+         "T1_0v.a",
+         "T0_0h.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 23,
+       "op": [
+        5
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "gate",
+      "id": 25,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        0.0,
+        -1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q2"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 24,
+       "op": [
+        5
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 26,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        0.0
+       ]
+      ],
+      "ions": [
+       "q2"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 25,
+       "op": [
+        5
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 27,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q2"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 26,
+       "op": [
+        5
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 28,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        1.5707963267948966,
+        1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q0"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 27,
+       "op": [
+        6
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 29,
+      "mode": "intra",
+      "gate": "MS",
+      "params": [
+       [
+        1.5707963267948966
+       ]
+      ],
+      "pairs": [
+       [
+        "q0",
+        "q2"
+       ]
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 28,
+       "op": [
+        6
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 30,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        -1.5707963267948966,
+        0.0
+       ]
+      ],
+      "ions": [
+       "q0"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 29,
+       "op": [
+        6
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 31,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        -1.5707963267948966,
+        0.0
+       ]
+      ],
+      "ions": [
+       "q2"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 30,
+       "op": [
+        6
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 32,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        -1.5707963267948966,
+        1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q0"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 31,
+       "op": [
+        6
+       ]
+      }
+     },
+     {
+      "type": "measure",
+      "id": 33,
+      "ions": [
+       "q2"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "readout",
+       "target_index": 32,
+       "op": [
+        7
+       ]
+      }
+     },
+     {
+      "type": "simd",
+      "id": 34,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q2",
+        "from": "T0_0h",
+        "to": "T1_0v",
+        "via": [
+         "T0_0h.b",
+         "T1_0v.a"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 33,
+       "op": [
+        8
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 35,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q2",
+        "from": "T1_0v",
+        "to": "T0_1h",
+        "via": [
+         "T1_0v.b",
+         "T0_1h.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 34,
+       "op": [
+        8
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 36,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q2",
+        "from": "T0_1h",
+        "to": "T0_1v",
+        "via": [
+         "T0_1h.a",
+         "T0_1v.a"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 35,
+       "op": [
+        8
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "reset",
+      "id": 37,
+      "ions": [
+       "q2"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pump",
+       "target_index": 36,
+       "op": [
+        8
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 38,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        0.0,
+        -1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q0"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 37,
+       "op": [
+        9
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 39,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        0.0
+       ]
+      ],
+      "ions": [
+       "q0"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 38,
+       "op": [
+        9
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 40,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q0"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 39,
+       "op": [
+        9
+       ]
+      }
+     }
+    ],
+    "metrics": {},
+    "meta": {
+     "compiler": "QCCDCert"
+    }
+   },
+   "certificate": {
+    "compiler": "QCCDCert",
+    "circuit_ops": [
+     {
+      "i": 0,
+      "name": "x",
+      "qubits": [
+       1
+      ],
+      "params": [],
+      "line": 5
+     },
+     {
+      "i": 1,
+      "name": "cx",
+      "qubits": [
+       1,
+       0
+      ],
+      "params": [],
+      "line": 6
+     },
+     {
+      "i": 2,
+      "name": "h",
+      "qubits": [
+       1
+      ],
+      "params": [],
+      "line": 7
+     },
+     {
+      "i": 3,
+      "name": "measure",
+      "qubits": [
+       1,
+       0
+      ],
+      "params": [],
+      "line": 8
+     },
+     {
+      "i": 4,
+      "name": "reset",
+      "qubits": [
+       1
+      ],
+      "params": [],
+      "line": 9
+     },
+     {
+      "i": 5,
+      "name": "z",
+      "qubits": [
+       2
+      ],
+      "params": [],
+      "line": 10
+     },
+     {
+      "i": 6,
+      "name": "cx",
+      "qubits": [
+       0,
+       2
+      ],
+      "params": [],
+      "line": 11
+     },
+     {
+      "i": 7,
+      "name": "measure",
+      "qubits": [
+       2,
+       1
+      ],
+      "params": [],
+      "line": 12
+     },
+     {
+      "i": 8,
+      "name": "reset",
+      "qubits": [
+       2
+      ],
+      "params": [],
+      "line": 13
+     },
+     {
+      "i": 9,
+      "name": "z",
+      "qubits": [
+       0
+      ],
+      "params": [],
+      "line": 14
+     }
+    ],
+    "gates": [],
+    "note": "QCCDCert target code: Meaning is a clause of the compiler's theorem, no per-gate witness"
+   },
+   "compiler": {
+    "compiler": "QCCDCert",
+    "sources_sha256": "f21f2ef780e580f8",
+    "files": 224,
+    "lean": "leanprover/lean4:v4.29.0-rc2"
+   }
+  },
+  "2": {
+   "source": "OPENQASM 2.0;\ninclude \"qelib1.inc\";\nqreg q[2];\ncreg c[1];\nx q[1];\nx q[1];\ncx q[1],q[0];\nh q[1];\nmeasure q[1] -> c[0];\nreset q[1];\n",
+   "target": {
+    "name": "endpoint",
+    "arch_spec": "grid2x3",
+    "instructions": [
+     {
+      "type": "init",
+      "id": 0,
+      "placement": {
+       "q0": "T0_0h",
+       "q1": "T0_2h"
+      },
+      "quanta": {
+       "q0": 0.0,
+       "q1": 0.0
+      },
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "init"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 1,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T0_2h",
+        "to": "T1_1v",
+        "via": [
+         "T0_2h.b",
+         "T1_1v.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 0,
+       "op": [
+        0
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 2,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T1_1v",
+        "to": "T0_1h",
+        "via": [
+         "T1_1v.a",
+         "T0_1h.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 1,
+       "op": [
+        0
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 3,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T0_1h",
+        "to": "T1_0v",
+        "via": [
+         "T0_1h.b",
+         "T1_0v.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 2,
+       "op": [
+        0
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 4,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T1_0v",
+        "to": "T0_0h",
+        "via": [
+         "T1_0v.a",
+         "T0_0h.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 3,
+       "op": [
+        0
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "gate",
+      "id": 5,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        -1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 4,
+       "op": [
+        0
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 6,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        0.0
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 5,
+       "op": [
+        0
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 7,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 6,
+       "op": [
+        0
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 8,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        -1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 7,
+       "op": [
+        1
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 9,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        0.0
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 8,
+       "op": [
+        1
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 10,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 9,
+       "op": [
+        1
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 11,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        1.5707963267948966,
+        1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 10,
+       "op": [
+        2
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 12,
+      "mode": "intra",
+      "gate": "MS",
+      "params": [
+       [
+        1.5707963267948966
+       ]
+      ],
+      "pairs": [
+       [
+        "q1",
+        "q0"
+       ]
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 11,
+       "op": [
+        2
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 13,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        -1.5707963267948966,
+        0.0
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 12,
+       "op": [
+        2
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 14,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        -1.5707963267948966,
+        0.0
+       ]
+      ],
+      "ions": [
+       "q0"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 13,
+       "op": [
+        2
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 15,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        -1.5707963267948966,
+        1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 14,
+       "op": [
+        2
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 16,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        1.5707963267948966,
+        -1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 15,
+       "op": [
+        3
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 17,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        0.0
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 16,
+       "op": [
+        3
+       ]
+      }
+     },
+     {
+      "type": "gate",
+      "id": 18,
+      "mode": "intra",
+      "gate": "R",
+      "arity": 1,
+      "params": [
+       [
+        3.141592653589793,
+        1.5707963267948966
+       ]
+      ],
+      "ions": [
+       "q1"
+      ],
+      "sites": [
+       "T0_0h"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pulse",
+       "target_index": 17,
+       "op": [
+        3
+       ]
+      }
+     },
+     {
+      "type": "measure",
+      "id": 19,
+      "ions": [
+       "q1"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "readout",
+       "target_index": 18,
+       "op": [
+        4
+       ]
+      }
+     },
+     {
+      "type": "simd",
+      "id": 20,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T0_0h",
+        "to": "T1_0v",
+        "via": [
+         "T0_0h.b",
+         "T1_0v.a"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 19,
+       "op": [
+        5
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 21,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T1_0v",
+        "to": "T0_1h",
+        "via": [
+         "T1_0v.b",
+         "T0_1h.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 20,
+       "op": [
+        5
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 22,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T0_1h",
+        "to": "T1_1v",
+        "via": [
+         "T0_1h.b",
+         "T1_1v.a"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 21,
+       "op": [
+        5
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "simd",
+      "id": 23,
+      "class": "shuttle",
+      "mode": "inter",
+      "participants": [
+       {
+        "ion": "q1",
+        "from": "T1_1v",
+        "to": "T0_2h",
+        "via": [
+         "T1_1v.b",
+         "T0_2h.b"
+        ]
+       }
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "transport",
+       "target_index": 22,
+       "op": [
+        5
+       ],
+       "op_from": "next use"
+      }
+     },
+     {
+      "type": "reset",
+      "id": 24,
+      "ions": [
+       "q1"
+      ],
+      "meta": {
+       "compiler": "QCCDCert",
+       "kind": "pump",
+       "target_index": 23,
+       "op": [
+        5
+       ]
+      }
+     }
+    ],
+    "metrics": {},
+    "meta": {
+     "compiler": "QCCDCert"
+    }
+   },
+   "certificate": {
+    "compiler": "QCCDCert",
+    "circuit_ops": [
+     {
+      "i": 0,
+      "name": "x",
+      "qubits": [
+       1
+      ],
+      "params": [],
+      "line": 5
+     },
+     {
+      "i": 1,
+      "name": "x",
+      "qubits": [
+       1
+      ],
+      "params": [],
+      "line": 6
+     },
+     {
+      "i": 2,
+      "name": "cx",
+      "qubits": [
+       1,
+       0
+      ],
+      "params": [],
+      "line": 7
+     },
+     {
+      "i": 3,
+      "name": "h",
+      "qubits": [
+       1
+      ],
+      "params": [],
+      "line": 8
+     },
+     {
+      "i": 4,
+      "name": "measure",
+      "qubits": [
+       1,
+       0
+      ],
+      "params": [],
+      "line": 9
+     },
+     {
+      "i": 5,
+      "name": "reset",
+      "qubits": [
+       1
+      ],
+      "params": [],
+      "line": 10
+     }
+    ],
+    "gates": [],
+    "note": "QCCDCert target code: Meaning is a clause of the compiler's theorem, no per-gate witness"
+   },
+   "compiler": {
+    "compiler": "QCCDCert",
+    "sources_sha256": "f21f2ef780e580f8",
+    "files": 224,
+    "lean": "leanprover/lean4:v4.29.0-rc2"
+   }
+  }
+ },
+ "receipts": {
+  "on-demand": {
+   "starts": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    300000,
+    305000,
+    310000,
+    315000,
+    315000,
+    6419461,
+    6419461,
+    6424461,
+    6429461,
+    6434461,
+    6534461,
+    6539461,
+    6639461,
+    6644461,
+    6729461,
+    6734461,
+    6734461,
+    6739461,
+    7034461,
+    7059461,
+    7064461,
+    7069461,
+    7074461,
+    7194461,
+    7194461,
+    7195461,
+    7200461,
+    7284461,
+    7389461,
+    7494461,
+    7500461,
+    7504461,
+    7525461,
+    7530461,
+    7535461,
+    7540461,
+    7545461,
+    7550461,
+    7554461,
+    7555461,
+    7675461,
+    7675461,
+    7676461,
+    7681461,
+    7686461,
+    7691461,
+    7691461,
+    7765461,
+    7870461,
+    7975461,
+    7985461,
+    8035461,
+    8701301,
+    8701301,
+    8711301,
+    8806301,
+    8816301,
+    8911301,
+    8921301,
+    9001301,
+    9006301,
+    9011301,
+    9011301,
+    9016301,
+    9016301,
+    9021301,
+    9021301,
+    9321301,
+    9346301,
+    9351301,
+    9356301,
+    9361301,
+    9481301,
+    9481301,
+    9482301,
+    9487301,
+    9492301,
+    9497301,
+    9502301,
+    9571301,
+    9676301,
+    9781301,
+    9802301,
+    9827301,
+    9831301,
+    9832301,
+    9837301,
+    9842301,
+    9847301,
+    9852301,
+    9857301,
+    9977301,
+    9977301,
+    9978301,
+    9983301,
+    9988301,
+    9993301,
+    10067301,
+    10172301,
+    10277301,
+    10287301,
+    10337301
+   ],
+   "theorem": "QCCD.Distributed.NativeClock.clock_sound",
+   "run_sha256": "e93b262082db42655bebda5dc2c620f9eba128b0ff5d29503095e7e388aca413",
+   "checker_sha256": "3f5e7d04d8e68b6525aca6cfb19a4a5ec1aa7c7cde4c540ffd6e3ce6f56c00e0",
+   "qccdcert": {
+    "compiler": "QCCDCert",
+    "sources_sha256": "f21f2ef780e580f8",
+    "files": 224,
+    "lean": "leanprover/lean4:v4.29.0-rc2"
+   }
+  },
+  "prefetch": {
+   "starts": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    300000,
+    300000,
+    305000,
+    310000,
+    315000,
+    6404461,
+    6404461,
+    6404461,
+    6409461,
+    6414461,
+    6419461,
+    6519461,
+    6524461,
+    6624461,
+    6629461,
+    6714461,
+    6719461,
+    6719461,
+    6724461,
+    7019461,
+    7044461,
+    7049461,
+    7054461,
+    7059461,
+    7179461,
+    7179461,
+    7180461,
+    7269461,
+    7374461,
+    7414301,
+    7414301,
+    7424301,
+    7479461,
+    7489461,
+    7529301,
+    7539461,
+    7634301,
+    7714301,
+    7739301,
+    7744301,
+    7749301,
+    7754301,
+    7759301,
+    7764301,
+    7769301,
+    7889301,
+    7889301,
+    7890301,
+    7895301,
+    7900301,
+    7905301,
+    7905301,
+    7910301,
+    7915301,
+    7979301,
+    8084301,
+    8189301,
+    8199301,
+    8249301,
+    8249301,
+    8354301,
+    8459301,
+    8549301,
+    8554301,
+    8559301,
+    8564301,
+    8569301,
+    8869301,
+    8894301,
+    8899301,
+    8904301,
+    8909301,
+    9029301,
+    9029301,
+    9030301,
+    9035301,
+    9040301,
+    9045301,
+    9050301,
+    9119301,
+    9224301,
+    9329301,
+    9350301,
+    9375301,
+    9379301,
+    9380301,
+    9385301,
+    9390301,
+    9395301,
+    9400301,
+    9405301,
+    9525301,
+    9525301,
+    9526301,
+    9531301,
+    9536301,
+    9541301,
+    9615301,
+    9720301,
+    9825301,
+    9835301,
+    9885301
+   ],
+   "theorem": "QCCD.Distributed.NativeClock.clock_sound",
+   "run_sha256": "ea596ceae143230467e5c0111e6923f81782b6432a0d9bd5f98bcdf5f9639337",
+   "checker_sha256": "3f5e7d04d8e68b6525aca6cfb19a4a5ec1aa7c7cde4c540ffd6e3ce6f56c00e0",
+   "qccdcert": {
+    "compiler": "QCCDCert",
+    "sources_sha256": "f21f2ef780e580f8",
+    "files": 224,
+    "lean": "leanprover/lean4:v4.29.0-rc2"
+   }
+  },
+  "route-aware": {
+   "starts": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    300000,
+    300000,
+    305000,
+    310000,
+    315000,
+    6404461,
+    6404461,
+    6404461,
+    6409461,
+    6414461,
+    6419461,
+    6519461,
+    6524461,
+    6624461,
+    6629461,
+    6714461,
+    6719461,
+    6719461,
+    6724461,
+    7019461,
+    7044461,
+    7049461,
+    7054461,
+    7059461,
+    7179461,
+    7179461,
+    7180461,
+    7269461,
+    7374461,
+    7479461,
+    7489461,
+    7539461,
+    7414301,
+    7414301,
+    7424301,
+    7529301,
+    7634301,
+    7714301,
+    7724301,
+    7729301,
+    7734301,
+    7739301,
+    7744301,
+    7749301,
+    7754301,
+    7759301,
+    7764301,
+    7769301,
+    7889301,
+    7889301,
+    7890301,
+    7895301,
+    7900301,
+    7905301,
+    7979301,
+    8084301,
+    8189301,
+    8199301,
+    8249301,
+    8249301,
+    8354301,
+    8459301,
+    8549301,
+    8554301,
+    8559301,
+    8564301,
+    8569301,
+    8869301,
+    8894301,
+    8899301,
+    8904301,
+    8909301,
+    9029301,
+    9029301,
+    9030301,
+    9035301,
+    9040301,
+    9045301,
+    9050301,
+    9119301,
+    9224301,
+    9329301,
+    9350301,
+    9375301,
+    9379301,
+    9380301,
+    9385301,
+    9390301,
+    9395301,
+    9400301,
+    9405301,
+    9525301,
+    9525301,
+    9526301,
+    9531301,
+    9536301,
+    9541301,
+    9615301,
+    9720301,
+    9825301,
+    9835301,
+    9885301
+   ],
+   "theorem": "QCCD.Distributed.NativeClock.clock_sound",
+   "run_sha256": "abb07c5f04894177e32cf0bb46a5a6aab4a5f1a9ec6e655cbc2698d0b1613d69",
+   "checker_sha256": "3f5e7d04d8e68b6525aca6cfb19a4a5ec1aa7c7cde4c540ffd6e3ce6f56c00e0",
+   "qccdcert": {
+    "compiler": "QCCDCert",
+    "sources_sha256": "f21f2ef780e580f8",
+    "files": 224,
+    "lean": "leanprover/lean4:v4.29.0-rc2"
+   }
+  }
+ },
+ "exact": {
+  "inputColumns": 8,
+  "nativePivot": [
+   1024,
+   0
+  ],
+  "outputRows": 128,
+  "sourcePivot": [
+   1,
+   0
+  ],
+  "theorem": "QCCD.Distributed.NativeBranch.check_sound",
+  "run_sha256": "a114089c553109c3170c68b5abf80f46bae49eaef4c092d6bfe18802686dcc32",
+  "checker_sha256": "934cc0eb78e268c6afddf8adc15edcbe9107b21a0013bc051b3b591d4bad6569",
+  "qccdcert": {
+   "compiler": "QCCDCert",
+   "sources_sha256": "f21f2ef780e580f8",
+   "files": 224,
+   "lean": "leanprover/lean4:v4.29.0-rc2"
+  }
+ }
+}

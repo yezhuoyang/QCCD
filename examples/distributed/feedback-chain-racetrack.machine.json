@@ -1,0 +1,52 @@
+{
+  "capacity": [
+    1,
+    1
+  ],
+  "endpoints": [
+    {
+      "architecture": "chain4",
+      "gate": "C0",
+      "storage": "C1",
+      "ports": [
+        "C3",
+        "C2"
+      ]
+    },
+    {
+      "architecture": "race8",
+      "gate": "S4",
+      "storage": "S3",
+      "ports": [
+        "S2"
+      ]
+    }
+  ],
+  "factoryLanes": [
+    [
+      0,
+      0
+    ],
+    [
+      0
+    ]
+  ],
+  "homes": [
+    0,
+    1
+  ],
+  "links": [
+    {
+      "a": 0,
+      "b": 1,
+      "channel": 0
+    }
+  ],
+  "localCxNs": 550000,
+  "remoteCxNs": 1602000,
+  "singleNs": 10000,
+  "slots": [
+    2,
+    1
+  ]
+}

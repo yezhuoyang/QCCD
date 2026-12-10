@@ -36,7 +36,7 @@ LAYOUT_IDS = ("paneP pHw paneQ progcol stageNow snHw snQ pWin qWin pScroll qScro
               "pvhw pvgates pvboth pPin stagebar palBody palInspect notesPill").split()
 #: names of the old layout and of the board overlay, which must not come back
 GONE = ("pNow qNow bbtools bbrow bbnow bbnotes bbpill bbreopen bblab bbtip bbqlabels bbgrip bbhead "
-        "BB_MARKS OVERLAY_CSS OVERLAY_JS HASH_JS").split()
+        "BB_MARKS OVERLAY_CSS OVERLAY_JS HASH_JS joint_machine joint_stage joint_stage_runtime _STAGE_PARTS").split()
 
 #: ADD-ONS that still reach into the template's layout from outside, each with its reason.  The
 #: test fails when a file not listed here does it, and when a listed file no longer does (delete

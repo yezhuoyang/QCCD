@@ -1,0 +1,117 @@
+{
+  "homes": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "capacity": [
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  "slots": [
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  "factoryLanes": [
+    [
+      0
+    ],
+    [
+      0
+    ],
+    [
+      0
+    ],
+    [
+      0
+    ],
+    [
+      0
+    ]
+  ],
+  "links": [
+    {
+      "a": 0,
+      "b": 2,
+      "channel": 0
+    },
+    {
+      "a": 0,
+      "b": 3,
+      "channel": 1
+    },
+    {
+      "a": 0,
+      "b": 4,
+      "channel": 2
+    },
+    {
+      "a": 1,
+      "b": 2,
+      "channel": 3
+    },
+    {
+      "a": 1,
+      "b": 3,
+      "channel": 4
+    },
+    {
+      "a": 1,
+      "b": 4,
+      "channel": 5
+    }
+  ],
+  "singleNs": 10000,
+  "localCxNs": 550000,
+  "remoteCxNs": 1602000,
+  "endpoints": [
+    {
+      "architecture": "chain4",
+      "gate": "C0",
+      "storage": "C1",
+      "ports": [
+        "C3"
+      ]
+    },
+    {
+      "architecture": "race8",
+      "gate": "S0",
+      "storage": "S1",
+      "ports": [
+        "S2"
+      ]
+    },
+    {
+      "architecture": "ring6d",
+      "gate": "A0",
+      "storage": "S2",
+      "ports": [
+        "A3"
+      ]
+    },
+    {
+      "architecture": "chain4",
+      "gate": "C0",
+      "storage": "C1",
+      "ports": [
+        "C3"
+      ]
+    },
+    {
+      "architecture": "race8",
+      "gate": "S0",
+      "storage": "S1",
+      "ports": [
+        "S2"
+      ]
+    }
+  ]
+}

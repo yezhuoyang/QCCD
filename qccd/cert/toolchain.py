@@ -56,11 +56,15 @@ class Toolchain:
             raise ToolFailed(cmd, done.stdout + done.stderr)
         return done.stdout
 
+    def source_files(self) -> list[Path]:
+        """Ordered files covered by this checkout's compiler fingerprint."""
+        return sorted([*self.root.glob("QCCD/**/*.lean"), *self.root.glob("*Main.lean"),
+                       self.root / "lakefile.toml", self.root / "lean-toolchain"])
+
     def fingerprint(self) -> dict:
         """sha256 over the compiler's Lean sources (sorted paths + bytes, CRLF-normalised)."""
         h = hashlib.sha256()
-        files = sorted([*self.root.glob("QCCD/**/*.lean"), *self.root.glob("*Main.lean"),
-                        self.root / "lakefile.toml", self.root / "lean-toolchain"])
+        files = self.source_files()
         for f in files:
             if f.exists():
                 h.update(f.relative_to(self.root).as_posix().encode() + b"\0")

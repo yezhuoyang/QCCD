@@ -1,0 +1,18 @@
+{
+  "capacity": [1, 1, 1, 1],
+  "homes": [0, 1, 2, 3],
+  "slots": [3, 1, 1, 1],
+  "factoryLanes": [[0, 1, 2], [0], [0], [0]],
+  "links": [
+    {"a": 0, "b": 1, "channel": 0},
+    {"a": 0, "b": 2, "channel": 1},
+    {"a": 0, "b": 3, "channel": 2}
+  ],
+  "singleNs": 10000, "localCxNs": 550000, "remoteCxNs": 1602000,
+  "endpoints": [
+    {"architecture": "race8", "gate": "S0", "storage": "S1", "ports": ["S2", "S4", "S6"]},
+    {"architecture": "chain4", "gate": "C0", "storage": "C1", "ports": ["C2"]},
+    {"architecture": "ring6d", "gate": "A0", "storage": "S2", "ports": ["A3"]},
+    {"architecture": "grid2x3", "gate": "T0_0h", "storage": "T0_1h", "ports": ["T0_2h"]}
+  ]
+}
