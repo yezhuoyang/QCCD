@@ -331,9 +331,9 @@ def main(argv=None) -> int:
                     "live site's index.html), so search from these pages finds the whole site")
     st.add_argument("--fullstack", choices=("all", "small", "none"), default="all",
                     help="the full-stack runs to build: all, all but the big ones, or none")
-    st.add_argument("--rsa", help="the packed data of gadgets/rsa2048/ (qccd.gadget.rsa.pack); "
+    st.add_argument("--rsa", help="the packed data of crypto/rsa2048/ (qccd.gadget.rsa.pack); "
                                   "without it there is no such page")
-    st.add_argument("--rsa-gidney", help="the data of gadgets/rsa2048/gidney/ (tools/gidney_surgery.py page); "
+    st.add_argument("--rsa-gidney", help="the data of crypto/rsa2048/gidney/ (tools/gidney_surgery.py page); "
                                          "without it there is no such page")
     common(st)
     a = ap.parse_args(argv)

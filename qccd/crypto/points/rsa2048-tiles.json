@@ -1,7 +1,7 @@
 {
  "id": "rsa2048-tiles",
- "page": "gadgets/rsa2048/",
- "source": "the data of gadgets/rsa2048/: meta.json, programs.json",
+ "page": "crypto/rsa2048/",
+ "source": "the data of crypto/rsa2048/: meta.json, programs.json",
  "machine": "stationary-tile QCCD machine, 65,913 tiles",
  "d": 11,
  "prime_s": 31433.618325,

@@ -717,7 +717,7 @@ def firsts(out: Path) -> None:
 
 
 def _page_one(args) -> str:
-    """One program's design page, made as gadgets/rsa2048/'s are (`tools/lattice_programs.py page`): on the studio's stage (`render_html`, the
+    """One program's design page, made as crypto/rsa2048/'s are (`tools/lattice_programs.py page`): on the studio's stage (`render_html`, the
     one template), every rule replayed for its panels, the hardware program beside the circuit it was compiled from (Hardware / Gates / Both);
     its notes say where the prime first uses it in FormalRV's listing.  page/data/pages/KEY.html.gz."""
     import gzip

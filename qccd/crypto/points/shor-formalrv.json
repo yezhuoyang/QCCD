@@ -1,6 +1,6 @@
 {
  "id": "shor-formalrv",
- "page": "gadgets/fullstack/shor/",
+ "page": "crypto/fullstack/shor/",
  "source": "the full-stack run shor of the gadgets section's build",
  "title": "FormalRV's Shor example",
  "about": "FormalRV's own Shor, unmodified, at its witness N = 3, a = 2, on a machine with 32 memories; every gate is scheduled once per context and called",

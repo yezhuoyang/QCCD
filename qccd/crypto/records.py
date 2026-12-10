@@ -5,11 +5,11 @@ data of the two RSA-2048 pages (the files their players fetch) and rewrites thei
 `agree` holds a full-stack run built with the site against its record, so a leaderboard cannot say
 what the page it opens does not.
 
-    rsa2048-tiles      gadgets/rsa2048/           meta.json, programs.json
-    rsa2048-gidney     gadgets/rsa2048/gidney/    meta.json, programs.json, layout.json
-    shor15             gadgets/fullstack/shor15/  the run the section's build returns
-    shor-formalrv      gadgets/fullstack/shor/    the same
-    shor15-town        gadgets/algorithms/shor15/ the algorithm the section's build returns
+    rsa2048-tiles      crypto/rsa2048/            meta.json, programs.json
+    rsa2048-gidney     crypto/rsa2048/gidney/     meta.json, programs.json, layout.json
+    shor15             crypto/fullstack/shor15/   the run the section's build returns
+    shor-formalrv      crypto/fullstack/shor/     the same
+    shor15-town        crypto/algorithms/shor15/  the algorithm the section's build returns
 """
 from __future__ import annotations
 
@@ -49,13 +49,13 @@ def _t_states(programs: list[dict]) -> int:
 
 
 def from_tiles(data) -> dict:
-    """gadgets/rsa2048/: our own compilation, 15-to-1 distillation and 8T-to-CCZ in 116 factories."""
+    """crypto/rsa2048/: our own compilation, 15-to-1 distillation and 8T-to-CCZ in 116 factories."""
     meta, progs = _load(data, "meta.json"), _load(data, "programs.json")
     use = meta["use"]
     compiled = [p for p in progs if p["d11"] in ("pass", "fail")]
     return {
-        "id": "rsa2048-tiles", "page": "gadgets/rsa2048/",
-        "source": "the data of gadgets/rsa2048/: meta.json, programs.json",
+        "id": "rsa2048-tiles", "page": "crypto/rsa2048/",
+        "source": "the data of crypto/rsa2048/: meta.json, programs.json",
         "machine": f"stationary-tile QCCD machine, {use['tiles']:,} tiles", "d": 11,
         "prime_s": meta["prime_s"], "primes": meta["primes"], "rest_s": (meta.get("rest") or {}).get("s", 0.0),
         "ions": use["ions"],
@@ -71,7 +71,7 @@ def from_tiles(data) -> dict:
 
 
 def from_gidney(data) -> dict:
-    """gadgets/rsa2048/gidney/: FormalRV's listing as written; 8 cultivated T states to a CCZ."""
+    """crypto/rsa2048/gidney/: FormalRV's listing as written; 8 cultivated T states to a CCZ."""
     meta, progs, layout = _load(data, "meta.json"), _load(data, "programs.json"), _load(data, "layout.json")
     hot, cold = meta["hot"], meta["cold_ions"]
     compiled = [p for p in progs if p["d11"] in ("pass", "fail")]
@@ -79,8 +79,8 @@ def from_gidney(data) -> dict:
     # the exponent's logical qubits are stated on the page, not in its data: kept from the record
     cold_lq = _old("rsa2048-gidney").get("cold_logical_qubits", 1280)
     return {
-        "id": "rsa2048-gidney", "page": "gadgets/rsa2048/gidney/",
-        "source": "the data of gadgets/rsa2048/gidney/: meta.json, programs.json, layout.json",
+        "id": "rsa2048-gidney", "page": "crypto/rsa2048/gidney/",
+        "source": "the data of crypto/rsa2048/gidney/: meta.json, programs.json, layout.json",
         "machine": f"stationary-tile QCCD machine, {hot['tiles']:,} hot tiles and yoked cold storage", "d": 11,
         "prime_s": meta["prime_s"], "program_s": meta["program_s"], "primes": meta["primes"],
         "ions": hot["ions"] + cold,
@@ -112,7 +112,7 @@ def from_run(rid: str, run: dict) -> dict:
               f"{ck['places']['passed']} place checks in each of {ck.get('views') or 0:,} views, and their composition")
     old = _old(rid)
     return {
-        "id": rid, "page": f"gadgets/fullstack/{run['key']}/",
+        "id": rid, "page": f"crypto/fullstack/{run['key']}/",
         "source": f"the full-stack run {run['key']} of the gadgets section's build",
         "title": run["title"], "about": run["about"], "machine": old.get("machine", ""), "d": 3,
         "makespan_s": round(c["makespan_ms"] / 1000, 3), "time": _run_time(c["makespan_ms"]),
@@ -129,7 +129,7 @@ def from_algorithm(rid: str, key: str, res: dict) -> dict:
            "signed off end to end against its ideal circuit" if res["signoff"].get("passed") else "not signed off")
     old = _old(rid)
     return {
-        "id": rid, "page": f"gadgets/algorithms/{key}/",
+        "id": rid, "page": f"crypto/algorithms/{key}/",
         "source": f"the algorithm {key} of the gadgets section's build",
         "title": old.get("title") or alg.title, "machine": old.get("machine", ""), "d": 3,
         "makespan_s": round(st["makespan_ms"] / 1000, 2), "time": _run_time(st["makespan_ms"]),

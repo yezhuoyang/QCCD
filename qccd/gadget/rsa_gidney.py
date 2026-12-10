@@ -1,12 +1,12 @@
-"""RSA-2048 at d = 11 in Gidney's own compilation, as a page of the website: gadgets/rsa2048/gidney/ (docs/FULLSTACK_PLAN.md S10).
+"""RSA-2048 at d = 11 in Gidney's own compilation, as a page of the website: crypto/rsa2048/gidney/ (docs/FULLSTACK_PLAN.md S10).
 
 FormalRV's listing of Gidney 2025's program, run as written: every product one lattice-surgery merge under FormalRV's own `merge`
 (`qccd.fullstack.scale.gidney_surgery`), the magic states cultivated and turned into |AutoCCZ> in factory slots, the exponent in yoked cold
-storage.  The page gives the answer, what it rests on, and one prime played on the floorplan by the player of gadgets/rsa2048/
+storage.  The page gives the answer, what it rests on, and one prime played on the floorplan by the player of crypto/rsa2048/
 (`web/rsa.js`): the prime's flat schedule cut into windows, each fetched as the clock nears it, at any level from the machine to every ion.
 
     page(dst)                          the page's body, from `tools/gidney_surgery.py page`'s data
-    build(base, put, data)             gadgets/rsa2048/gidney/ into a site (the data copied beside it)
+    build(base, put, data)             crypto/rsa2048/gidney/ into a site (the data copied beside it)
     standalone(out, data, index_json)  only that page and its data, wrapped as the site wraps its pages
     summary(dst)                       the numbers another page quotes: years, ions
 """
@@ -22,7 +22,7 @@ from .rsa import CSS, HINTS as RSA_HINTS, KEY as RSA_KEY, WEB, _years, ion_key, 
 __all__ = ["KEY", "page", "build", "standalone", "summary"]
 
 KEY = f"{RSA_KEY}/gidney"
-#: the player's agent declaration, the same controls as gadgets/rsa2048/; the prime here is cut into windows, not steps
+#: the player's agent declaration, the same controls as crypto/rsa2048/; the prime here is cut into windows, not steps
 HINTS = {**RSA_HINTS,
          "rsa-play": ("Play", "plays the prime on the machine, window after window on one clock"),
          "rsa-strip": ("The prime's windows", "the parts of the prime along its time; a click moves the clock there"),
@@ -30,7 +30,7 @@ HINTS = {**RSA_HINTS,
          "rsa-programs": ("Every program", "each distinct compiled program the prime places, its ions, its exact time, how often a "
                           "prime runs it and its check at d = 11")}
 #: the most ions a program's design page is made for: a page of the one template (`render_html`) grows with its ions, about 15 kB raw and 2 kB
-#: gzipped each, and a bigger program is played by the player only (the user, 2026-11-09: as gadgets/rsa2048/'s largest)
+#: gzipped each, and a bigger program is played by the player only (the user, 2026-11-09: as crypto/rsa2048/'s largest)
 PAGE_IONS = 5600
 #: what each kind of gadget is drawn in, as the player draws it
 KINDS = (("merge", "#2e6fd8"), ("preparation", "#12a150"), ("readout", "#e08a00"), ("cultivated |T>", "#c2185b"),
@@ -45,7 +45,7 @@ def summary(dst) -> dict:
 
 
 def page(dst, ours: dict | None = None) -> str:
-    """The page's body from the data in `dst`; `ours`, if given, gadgets/rsa2048/'s {years, ions} to compare with."""
+    """The page's body from the data in `dst`; `ours`, if given, crypto/rsa2048/'s {years, ions} to compare with."""
     meta = json.loads((Path(dst) / "meta.json").read_text(encoding="utf-8"))
     progs = json.loads((Path(dst) / "programs.json").read_text(encoding="utf-8"))
     e = html.escape
@@ -82,7 +82,7 @@ def page(dst, ours: dict | None = None) -> str:
                   f'{ours["years"]:.2f} years on {ours["ions"] / 1e6:.1f} million ions: this one takes {years / ours["years"]:.2f} times as '
                   f'long on {ours["ions"] / (hot["ions"] + cold):.0f} times fewer ions.</p>')
     return f"""
-<p class="sub"><a href="../../../crypto/#rsa-2048">Break Crypto</a> &rsaquo; <a href="../">RSA-2048 at d = 11</a> &rsaquo; Gidney's compilation</p>
+<p class="sub"><a href="../../#rsa-2048">Break Crypto</a> &rsaquo; <a href="../">RSA-2048 at d = 11</a> &rsaquo; Gidney's compilation</p>
 <h1>Factoring RSA-2048 at d = 11, as Gidney compiles it</h1>
 <p class="rsa-answer">{years:.2f} years</p>
 <p>of machine time for Gidney's 2025 algorithm in his own compilation, as FormalRV's listing writes it, on the stationary-tile QCCD
@@ -188,9 +188,9 @@ run the patches go on and only the corridor is read.</li>
 
 
 def build(base, put, data, ours: dict | None = None) -> None:
-    """gadgets/rsa2048/gidney/ under the site section `base`, its data copied from `data`."""
+    """crypto/rsa2048/gidney/ under Break Crypto's folder `base`, its data copied from `data`."""
     from ..site.build import PAGE, STYLE
-    from .site import CRYPTO, EXTRA_CSS, SECTION
+    from .site import CRYPTO, EXTRA_CSS
     where = Path(base) / KEY
     if (where / "data").exists():
         shutil.rmtree(where / "data")
@@ -200,15 +200,15 @@ def build(base, put, data, ours: dict | None = None) -> None:
         p["page"] = bool(p.get("key")) and (where / "data" / "pages" / f"{p['key']}.html.gz").exists()
     (where / "data" / "programs.json").write_text(json.dumps(progs, ensure_ascii=False), encoding="utf-8")
     data = where / "data"
-    put(f"{SECTION}/{KEY}/index.html",
+    put(f"{CRYPTO}/{KEY}/index.html",
         PAGE.format(title="Factoring RSA-2048 at d = 11, as Gidney compiles it - QCCD studio", style=STYLE,
-                    extra_css=EXTRA_CSS + CSS + "#rsa-map{height:84px}", body=page(data, ours)), 3, CRYPTO)   # Break Crypto's page, in the bar
+                    extra_css=EXTRA_CSS + CSS + "#rsa-map{height:84px}", body=page(data, ours)), 3, CRYPTO)
 
 
 def standalone(out, data, index_json: str, ours: dict | None = None) -> Path:
-    """Only gadgets/rsa2048/gidney/ (and its data) into the site directory `out`, wrapped as the site wraps its pages."""
+    """Only crypto/rsa2048/gidney/ (and its data) into the site directory `out`, wrapped as the site wraps its pages."""
     from ..site.build import FOOTER, with_nav
-    from .site import SECTION
+    from .site import CRYPTO
     idx = index_json.replace("</", "<\\/")
 
     def put(rel, page_, depth, active, app=False, extra=""):
@@ -216,6 +216,6 @@ def standalone(out, data, index_json: str, ours: dict | None = None) -> Path:
         p.parent.mkdir(parents=True, exist_ok=True)
         page_ = with_nav(page_, depth, active, idx, app=app, extra=extra)
         p.write_text(page_.replace("__FOOTER__", FOOTER).replace("__SITEROOT__", "../" * depth), encoding="utf-8", newline="")
-    build(Path(out) / SECTION, put, data, ours)
-    return Path(out) / SECTION / KEY / "index.html"
+    build(Path(out) / CRYPTO, put, data, ours)
+    return Path(out) / CRYPTO / KEY / "index.html"
 

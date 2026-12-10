@@ -120,7 +120,7 @@ def test_the_run_records_are_the_runs_the_gadgets_section_builds():
     for rid, key in records.RUNS.items():
         rec = cg.record(rid)
         assert rec["title"] == specs[key]["title"] and rec["about"] == specs[key]["about"]
-        assert rec["page"] == f"gadgets/fullstack/{key}/"
+        assert rec["page"] == f"crypto/fullstack/{key}/"
 
 
 def _run(key, **over):
@@ -157,15 +157,18 @@ def test_the_headline_is_the_one_asked_for(body):
 
 def test_every_row_opens_a_page(cat, body):
     from qccd.gadget import rsa, rsa_gidney
-    from qccd.gadget.site import FULLSTACK, SECTION, _algorithm_titles
-    made = ({f"{SECTION}/{rsa.KEY}/", f"{SECTION}/{rsa_gidney.KEY}/"} | {f"{SECTION}/fullstack/{s['key']}/" for s in FULLSTACK}
-            | {f"{SECTION}/algorithms/{stem}/" for stem, _ in _algorithm_titles()})
+    from qccd.gadget.site import CRYPTO, FULLSTACK, _algorithm_titles, section_of
+    made = ({f"{CRYPTO}/{rsa.KEY}/", f"{CRYPTO}/{rsa_gidney.KEY}/"}
+            | {f"{section_of('fullstack', s['key'])}/fullstack/{s['key']}/" for s in FULLSTACK}
+            | {f"{section_of('algorithms', stem)}/algorithms/{stem}/" for stem, _ in _algorithm_titles()})
     for r in cat["rows"]:
         if r.kind == "published":
             assert f'<tr id="row-{r.id}"' in body and f'href="{r.page}"' in body
         else:
             assert r.page in made, r.page
             assert f'href="../{r.page}"' in body
+            if r.kind == "compiled":                                    # an attack that is played: a page of this section
+                assert r.page.startswith("crypto/"), r.page
 
 
 def test_the_board_ranks_by_every_rankable_number(cat, body):
@@ -294,20 +297,24 @@ def test_shor_is_only_on_break_crypto():
     assert not [g for g in boards.GOALS if word.search(" ".join(g))]
     for doc in ("GADGETS.md", "tsir.md"):                               # the docs that are pages of the site
         assert not word.search((ROOT / "docs" / doc).read_text(encoding="utf-8")), doc
-    # the attack pages are Break Crypto's in the bar, and its rows and search rows open them
-    assert 'CRYPTO if spec["key"] in CRYPTO_RUNS else SECTION' in src and "CRYPTO if f.stem in CRYPTO_ALGS else SECTION" in src
+    # the attack pages are Break Crypto's: written under crypto/, marked so in the bar, opened by its rows and search rows
+    assert [gs.section_of("fullstack", k) for k in ("shor15", "shor", "cnot")] == ["crypto", "crypto", "gadgets"]
+    assert [gs.section_of("algorithms", k) for k in ("shor15", "ghz3")] == ["crypto", "gadgets"]
+    assert 'put(f"{sect}/fullstack/{spec[\'key\']}/index.html", page, 3, sect, app=True)' in src
+    assert 'put(f"{sect}/algorithms/{f.stem}/index.html", page, 3, sect, app=True)' in src
     for mod in ("rsa", "rsa_gidney"):
         text = (ROOT / "qccd" / "gadget" / f"{mod}.py").read_text(encoding="utf-8")
-        assert "CRYPTO)   # Break Crypto's page, in the bar" in text and "def index_entry" not in text
+        assert 'put(f"{CRYPTO}/{KEY}/index.html"' in text and "SECTION" not in text and "def index_entry" not in text
     found = {e["u"] for e in site.index_entries()}
-    assert {"gadgets/fullstack/shor15/", "gadgets/fullstack/shor/", "gadgets/algorithms/shor15/",
-            "gadgets/rsa2048/", "gadgets/rsa2048/gidney/"} <= found
+    assert {"crypto/fullstack/shor15/", "crypto/fullstack/shor/", "crypto/algorithms/shor15/",
+            "crypto/rsa2048/", "crypto/rsa2048/gidney/"} <= found
+    assert not [u for u in found if u.startswith("gadgets/")]
 
 
 def test_the_town_program_has_its_record_and_a_build_that_disagrees_stops():
     rec = cg.record("shor15-town")
     row = next(r for r in cg.catalogue()["rows"] if r.id == "shor15-town")
-    assert row.key == "factor-15" and row.page == rec["page"] == "gadgets/algorithms/shor15/"
+    assert row.key == "factor-15" and row.page == rec["page"] == "crypto/algorithms/shor15/"
     assert row.number("t_break").shown == rec["time"] and row.number("ops").value == rec["ops"]
     assert records.ALGS == {"shor15-town": "shor15"}
 
@@ -330,6 +337,8 @@ def test_the_town_program_has_its_record_and_a_build_that_disagrees_stops():
 def test_the_attack_pages_say_they_are_break_cryptos():
     from qccd.gadget import site as gs
     assert '<a href="../crypto/">Break Crypto</a>' in gs._landing({}, {}, None, {}, {})
-    for mod, up in (("rsa", "../../"), ("rsa_gidney", "../../../")):
+    for mod, up in (("rsa", "../"), ("rsa_gidney", "../../")):       # crypto/rsa2048/ and crypto/rsa2048/gidney/
         text = (ROOT / "qccd" / "gadget" / f"{mod}.py").read_text(encoding="utf-8")
-        assert f'<a href="{up}crypto/#rsa-2048">Break Crypto</a>' in text
+        assert f'<a href="{up}#rsa-2048">Break Crypto</a>' in text
+    # a place that an attack uses is watched at work on the attack's own page
+    assert 'home = "../" if stem not in CRYPTO_ALGS else f"../../{CRYPTO}/"' in (ROOT / "qccd" / "gadget" / "site.py").read_text(encoding="utf-8")

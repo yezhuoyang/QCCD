@@ -1,6 +1,6 @@
 {
  "id": "shor15",
- "page": "gadgets/fullstack/shor15/",
+ "page": "crypto/fullstack/shor15/",
  "source": "the full-stack run shor15 of the gadgets section's build",
  "title": "Shor's algorithm for 15",
  "about": "the order of 7 mod 15, written in FormalRV's language: two Toffolis and a semiclassical inverse QFT, with 15 T states",

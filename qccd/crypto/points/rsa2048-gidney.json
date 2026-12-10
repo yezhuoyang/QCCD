@@ -1,7 +1,7 @@
 {
  "id": "rsa2048-gidney",
- "page": "gadgets/rsa2048/gidney/",
- "source": "the data of gadgets/rsa2048/gidney/: meta.json, programs.json, layout.json",
+ "page": "crypto/rsa2048/gidney/",
+ "source": "the data of crypto/rsa2048/gidney/: meta.json, programs.json, layout.json",
  "machine": "stationary-tile QCCD machine, 2,126 hot tiles and yoked cold storage",
  "d": 11,
  "prime_s": 42982.175265,

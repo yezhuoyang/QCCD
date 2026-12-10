@@ -11,6 +11,7 @@ users, sessions and threads in SQLite.  This directory holds what the server nee
 | `qccd-comments.service` | `/etc/systemd/system/` | runs it as user `qccd`, database `/var/lib/qccd/comments.db` |
 | `nginx-api.conf` | `/etc/nginx/snippets/qccd-api.conf` | `include snippets/qccd-api.conf;` inside the HTTPS server block of `sites-available/qccd.academy` |
 | `mail.env.example` | `/etc/qccd/mail.env` | the SMTP relay the invitation mail goes out through (optional) |
+| `nginx-rsa-pages.conf` | `/etc/nginx/snippets/qccd-rsa-pages.conf` | serves the RSA-2048 pages' program pages (`crypto/rsa2048/data/pages/`, stored gzipped) and sends the attack pages' old `gadgets/` addresses to `crypto/` |
 
 First install, as root on the droplet:
 

@@ -10,8 +10,10 @@ machine of places and roads, down to the hardware program and the ions.
     gadgets/algorithms/        Logical Algorithm: the town, and algorithms verified end to end
     gadgets/algorithms/<name>/ the design tool running one algorithm on the town
     gadgets/studio/            the full studio page for every op a build uses
-    gadgets/rsa2048/           RSA-2048 at d = 11: one prime on the patch lattice, played step by step
-    gadgets/rsa2048/gidney/    the same program as Gidney compiles it (FormalRV's listing by lattice surgery), played window by window
+    crypto/rsa2048/            RSA-2048 at d = 11: one prime on the patch lattice, played step by step
+    crypto/rsa2048/gidney/     the same program as Gidney compiles it (FormalRV's listing by lattice surgery), played window by window
+    crypto/fullstack/<key>/    a run that is an attack (CRYPTO_RUNS), and crypto/algorithms/<name>/ (CRYPTO_ALGS):
+                               made here, published in Break Crypto (`section_of`)
     gadgets/showcase/          beta at scale: 96 BB [[72,12,6]] blocks, 9,720 ions (hardware only)
     gadgets/demo/              beta: every realised LogicQ instruction, one refusal
     gadgets/plan/              docs/GADGETS.md, rendered like the site's other reference docs
@@ -79,6 +81,12 @@ FULLSTACK = (
 CRYPTO_RUNS = ("shor15", "shor")
 CRYPTO_ALGS = ("shor15",)
 CRYPTO = "crypto"
+
+
+def section_of(kind: str, key: str) -> str:
+    """The site section the run (`kind` "fullstack") or the algorithm ("algorithms") `key` is
+    published in: Break Crypto's for an attack, this one for every other."""
+    return CRYPTO if key in (CRYPTO_RUNS if kind == "fullstack" else CRYPTO_ALGS) else SECTION
 
 
 def _render_plan():
@@ -161,10 +169,10 @@ def index_entries() -> list[dict]:
 
 def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print,
                   fullstack: str = "all", rsa=None, rsa_gidney=None) -> dict:
-    """Write `gadgets/` under the site directory `out` through the site's `put`.  `fullstack`:
-    "all" runs every program of FULLSTACK, "small" leaves out the big ones, "none" none.  `rsa`:
-    the packed data of gadgets/rsa2048/ (`rsa.pack`), or None for no such page; `rsa_gidney`, of
-    gadgets/rsa2048/gidney/ (`tools/gidney_surgery.py page`)."""
+    """Write `gadgets/` under the site directory `out` through the site's `put`, and the attacks
+    it makes under `crypto/`.  `fullstack`: "all" runs every program of FULLSTACK, "small" leaves
+    out the big ones, "none" none.  `rsa`: the packed data of crypto/rsa2048/ (`rsa.pack`), or
+    None for no such page; `rsa_gidney`, of crypto/rsa2048/gidney/ (`tools/gidney_surgery.py page`)."""
     from ..site.build import PAGE, STYLE
     from .floorplan import FLOORPLANS_DIR, load_file
     from .library import LeafLibrary
@@ -183,25 +191,25 @@ def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print,
         gidney = G.summary(rsa_gidney)
     if rsa:
         from . import rsa as R
-        R.build(base, put, rsa, gidney)
+        R.build(Path(out) / CRYPTO, put, rsa, gidney)
         rsa_meta = json.loads((Path(rsa) / "meta.json").read_text(encoding="utf-8"))
     if rsa_gidney:
         ours = None
         if rsa_meta:
             ours = {"years": (rsa_meta["primes"] * rsa_meta["prime_s"] + (rsa_meta.get("rest") or {}).get("s", 0)) / (365.25 * 86400),
                     "ions": rsa_meta["use"]["ions"]}
-        G.build(base, put, rsa_gidney, ours)
+        G.build(Path(out) / CRYPTO, put, rsa_gidney, ours)
     machines = {name: load_file(FLOORPLANS_DIR / f"{name}.floor", leaves)[0]
                 for name in ("fullstack", "fullstack_wide")}
 
     # -- Logical Algorithm: every example, on the town, signed off ---------------------------
     algs = {}
     for f in sorted(ALGORITHMS.glob("*.alg")):
-        where = base / "algorithms" / f.stem
+        sect = section_of("algorithms", f.stem)
+        where = Path(out) / sect / "algorithms" / f.stem
         res = build_algorithm(f, out_dir=where, leaves=leaves, studio_dir=studio, log=log)
         page = (where / "index.html").read_text(encoding="utf-8")
-        put(f"{SECTION}/algorithms/{f.stem}/index.html", page, 3,
-            CRYPTO if f.stem in CRYPTO_ALGS else SECTION, app=True)
+        put(f"{sect}/algorithms/{f.stem}/index.html", page, 3, sect, app=True)
         algs[f.stem] = res
 
     # -- the beta builds, at the addresses they have always had ------------------------------
@@ -256,7 +264,8 @@ def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print,
 
 
 def _build_fullstack(base: Path, put, *, leaves, studio: Path, cache_dir, log, which: str) -> dict:
-    """Every run of FULLSTACK into `gadgets/fullstack/<key>/`: FormalRV's stages at its pinned
+    """Every run of FULLSTACK into `fullstack/<key>/` of its section (`section_of`; `base` is
+    this section's folder, Break Crypto's is beside it): FormalRV's stages at its pinned
     commit, QCCD's lowering and links, the schedule on the machine and every check, and the
     page with its Stack.  The stages' own files are made in a scratch folder, not published."""
     import shutil
@@ -276,7 +285,8 @@ def _build_fullstack(base: Path, put, *, leaves, studio: Path, cache_dir, log, w
             continue
         prog = (formalrv.root() / spec["prog"] if spec["prog"].startswith("FormalRV/")
                 else ROOT / spec["prog"])
-        where = base / "fullstack" / spec["key"]
+        sect = section_of("fullstack", spec["key"])
+        where = base.parent / sect / "fullstack" / spec["key"]
         work = Path(tempfile.mkdtemp(prefix=f"qccd-fullstack-{spec['key']}-"))
         try:
             res = town.run(prog, out=work, specialize=spec.get("specialize"),
@@ -288,8 +298,7 @@ def _build_fullstack(base: Path, put, *, leaves, studio: Path, cache_dir, log, w
         finally:
             shutil.rmtree(work, ignore_errors=True)
         page = (where / "index.html").read_text(encoding="utf-8")
-        put(f"{SECTION}/fullstack/{spec['key']}/index.html", page, 3,
-            CRYPTO if spec["key"] in CRYPTO_RUNS else SECTION, app=True)
+        put(f"{sect}/fullstack/{spec['key']}/index.html", page, 3, sect, app=True)
         runs[spec["key"]] = {**spec, "result": res}
         c = res["concrete"]
         log(f"  full stack   {spec['key']}: {c['instructions']:,} instructions, "
@@ -512,7 +521,8 @@ def _places_page(lib, algs: dict, beta: dict, studio: Path, more=(), watch: dict
                 links = []
                 if use:
                     stem, path, t = use
-                    links.append(f'<a href="../algorithms/{stem}/#p={path}&amp;t={int(t)}">watch</a>')
+                    home = "../" if stem not in CRYPTO_ALGS else f"../../{CRYPTO}/"   # an attack plays in Break Crypto
+                    links.append(f'<a href="{home}algorithms/{stem}/#p={path}&amp;t={int(t)}">watch</a>')
                 if (studio / f"{m.name}.{op.name}.html").exists():
                     links.append(f'<a href="../studio/{m.name}.{op.name}.html">studio</a>')
                 rules = len(op.rules.get("passed", []))

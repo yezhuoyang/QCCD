@@ -5,9 +5,9 @@
 
 A row of a leaderboard opens the page that plays it on the machine (a compiled row), the machine it
 borrows (a projected one) or its paper (a published one).  The attack pages (Shor's algorithm on
-the town and through the full stack, the two RSA-2048 pages) are built by the gadget section at the
-addresses they have always had, under `gadgets/`; they are this section's pages: only its
-leaderboards and its search rows open them, and the bar marks them as its own.  The gadget section
+the town and through the full stack, the two RSA-2048 pages) are built by the gadget section and
+written under `crypto/` (`qccd.gadget.site.section_of`): they are this section's pages, and only
+its leaderboards and its search rows open them.  The gadget section
 itself (the full stack, the places) is listed under this section in the bar.
 
 The leaderboards are drawn and ranked as the Hamiltonian Simulation page's are (its table, its
