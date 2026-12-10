@@ -57,7 +57,7 @@ MARKER = ".qccd-site"
 
 PARTS = (("learn", "Tutorial", "learn/", "the course, the reference docs, and worked examples"),
          ("design", "Design", "studio.html#design", "build a machine and program it, in the browser"),
-         ("board", "Leaderboard", "board/", "machines and compilers, ranked: speed and logical error rate"),
+         ("crypto", "Break Crypto", "crypto/", "how long a QCCD machine takes to break RSA, elliptic curves and Bitcoin, layer by layer"),
          ("discuss", "Discuss", "discuss/", "rules, bugs and features, on GitHub Discussions"))
 
 #: The running example on the landing: one seed entry, embedded as the page it is, in
@@ -832,7 +832,8 @@ def board_index(ts: list[dict], goals: bool = True) -> str:
               "".join(f'<span><i style="background:{c}"></i>{f}</span>' for f, c in FAMHEX.items()) +
               f'<span><i style="background:{GREY}"></i>a loop without docks, a line, rails, or two loops</span>'
               '<span><i style="background:#0b7a4b"></i>fastest verified</span></div>')
-    body = ("<h1>Leaderboard</h1>" + (boards.goals_section() + leaderboard.goal_table() if goals else "")
+    body = ('<p class="sub"><a href="../crypto/">Break Crypto</a> &rsaquo; the leaderboards of the layers under every attack</p>'
+            "<h1>Leaderboard</h1>" + (boards.goals_section() + leaderboard.goal_table() if goals else "")
             + boards.architecture_intro() +
             '<section class="lb-sec" id="architecture"><h2>Architecture</h2>'
             "<p class=\"sub\">Machines, compiled by the reference compiler and judged by every "
@@ -1901,6 +1902,9 @@ def build(out: Path) -> int:
     index += gadget_index_entries()
     from ..hamsim.site import index_entries as hamsim_index_entries
     index += hamsim_index_entries()
+    # Break Crypto (qccd/crypto/site.py): the section the full stack and the leaderboards are under
+    from ..crypto.site import index_entries as crypto_index_entries
+    index += crypto_index_entries()
     # the Debug page: any Studio page above, step by step, checked by rules (qccd/site/debugpage.py)
     from . import debugpage
     index += debugpage.index_entries()
@@ -2037,13 +2041,19 @@ def build(out: Path) -> int:
         (out / rel).write_bytes(blob)
     print("  evaluation   the metrics, the noise model and two Goal 1 entries, recomputed")
     from ..gadget.site import build_section as build_gadget_section
-    build_gadget_section(out, put)
+    gadgets = build_gadget_section(out, put)
     # Fault-tolerant Hamiltonian Simulation (qccd/hamsim/site.py, docs/hamsim.md): two index forms,
     # the member one with unpublished co-designs, chosen by the web server like the Leaderboard's
     from ..hamsim.site import build_section as build_hamsim_section
     hs = build_hamsim_section(out, put)
     print(f"  hamsim       {hs['entries']} co-designs ({hs['public']} published)"
           + (f", refused: {', '.join(hs['refused'])}" if hs["refused"] else ""))
+    # Break Crypto (qccd/crypto/site.py): a leaderboard for each key; a row whose record disagrees
+    # with the full-stack run just built stops the build
+    from ..crypto.site import build_section as build_crypto_section
+    bc = build_crypto_section(out, put, runs=gadgets.get("fullstack"), boards=ts)
+    print(f"  crypto       {bc['keys']} keys: {bc['compiled']} attacks compiled, {bc['projected']} projected, "
+          f"{bc['published']} published estimates")
     print(f"  language     {len(lang)} statements, rules {len(rules)} with {sum(len([w for w in ('pass', 'fail') if w in e]) for e in rules.values())} example pages")
 
     # THE GOAL PAGES ARE FOR SIGNED-IN READERS (the user, 2026-11-10: unpublished).  The web

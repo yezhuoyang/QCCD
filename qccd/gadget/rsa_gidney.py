@@ -82,7 +82,7 @@ def page(dst, ours: dict | None = None) -> str:
                   f'{ours["years"]:.2f} years on {ours["ions"] / 1e6:.1f} million ions: this one takes {years / ours["years"]:.2f} times as '
                   f'long on {ours["ions"] / (hot["ions"] + cold):.0f} times fewer ions.</p>')
     return f"""
-<p class="sub"><a href="../../">Gadgets</a> &rsaquo; <a href="../">RSA-2048 at d = 11</a> &rsaquo; Gidney's compilation</p>
+<p class="sub"><a href="../../../crypto/#rsa-2048">Break Crypto</a> &rsaquo; <a href="../">RSA-2048 at d = 11</a> &rsaquo; Gidney's compilation</p>
 <h1>Factoring RSA-2048 at d = 11, as Gidney compiles it</h1>
 <p class="rsa-answer">{years:.2f} years</p>
 <p>of machine time for Gidney's 2025 algorithm in his own compilation, as FormalRV's listing writes it, on the stationary-tile QCCD

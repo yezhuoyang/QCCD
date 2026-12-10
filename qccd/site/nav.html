@@ -63,9 +63,13 @@
   </span></span>
   <a href="__ROOT__studio.html#design" data-part="design">Design</a>
   <a href="__ROOT__debug/" data-part="debug" id="sn-debug" data-hint="site:debug">Debug</a>
-  <a href="__ROOT__gadgets/" data-part="gadgets">Gadgets</a>
+  <span class="sn-menu" data-open="0"><a class="sn-mbtn" href="__ROOT__crypto/" data-part="crypto" aria-haspopup="true"
+    aria-expanded="false" data-hint="site:crypto">Break Crypto<i></i></a><span class="sn-drop" role="menu">
+    <a href="__ROOT__crypto/" data-part="crypto" role="menuitem">Break Crypto<small>how long a QCCD machine takes to break RSA, elliptic curves and Bitcoin</small></a>
+    <a href="__ROOT__gadgets/" data-part="gadgets" role="menuitem">The full stack<small>a program from its language to the ions, every layer checked; the logical gadgets</small></a>
+    <a href="__ROOT__board/" data-part="board" role="menuitem">Leaderboards<small>QEC rounds, logical memories and compilers, ranked</small></a>
+  </span></span>
   <a href="__ROOT__hamsim/" data-part="hamsim">Fault-tolerant Hamiltonian Simulation</a>
-  <a href="__ROOT__board/" data-part="board">Leaderboard</a>
   <a href="__ROOT__reproduce/" data-part="reproduce">Reproduce</a>
   <a href="__ROOT__discuss/" data-part="discuss">Discuss</a>
   <a href="__ROOT__people/" data-part="people">People</a>
@@ -82,14 +86,17 @@
   if(!nav || !q || !hits) return;
   var links = nav.querySelectorAll('a[data-part]');
   for(var i = 0; i < links.length; i++) if(links[i].getAttribute('data-part') === ACTIVE) links[i].setAttribute('aria-current', 'page');
-  // the Learn menu: opens on hover and on a press, closes on Escape, on a press elsewhere, and
-  // when the pointer has been away from it for a moment
-  var menu = nav.querySelector('.sn-menu'), mbtn = menu && menu.querySelector('.sn-mbtn'), shut = 0;
-  if(menu && mbtn){
+  // a menu (Learn, Break Crypto): opens on hover and on a press, closes on Escape, on a press
+  // elsewhere, and when the pointer has been away from it for a moment.  A menu whose head is a
+  // link (Break Crypto) goes to its page on a press, and lists its other pages on hover or Arrow Down.
+  var menus = nav.querySelectorAll('.sn-menu');
+  for(var mi = 0; mi < menus.length; mi++) (function(menu){
+    var mbtn = menu.querySelector('.sn-mbtn'), shut = 0;
+    if(!mbtn) return;
     if(menu.querySelector('a[aria-current="page"]')) menu.setAttribute('data-current', '1');
     var setOpen = function(on){ clearTimeout(shut); menu.setAttribute('data-open', on ? '1' : '0'); mbtn.setAttribute('aria-expanded', on ? 'true' : 'false'); };
     var items = function(){ return menu.querySelectorAll('.sn-drop a'); };
-    mbtn.addEventListener('click', function(ev){ ev.stopPropagation(); setOpen(menu.getAttribute('data-open') !== '1'); });
+    if(mbtn.tagName === 'BUTTON') mbtn.addEventListener('click', function(ev){ ev.stopPropagation(); setOpen(menu.getAttribute('data-open') !== '1'); });
     mbtn.addEventListener('keydown', function(ev){
       if(ev.key === 'ArrowDown'){ ev.preventDefault(); setOpen(true); var a = items(); if(a.length) a[0].focus(); } });
     menu.addEventListener('keydown', function(ev){
@@ -101,7 +108,7 @@
     menu.addEventListener('mouseleave', function(){ clearTimeout(shut); shut = setTimeout(function(){ setOpen(false); }, 250); });
     menu.addEventListener('focusout', function(ev){ if(!menu.contains(ev.relatedTarget)) setOpen(false); });
     document.addEventListener('click', function(ev){ if(!menu.contains(ev.target)) setOpen(false); });
-  }
+  })(menus[mi]);
   var HITS = [], SEL = 0;
   function score(it, words){
     var hay = (it.t + ' ' + (it.d || '') + ' ' + (it.k || '')).toLowerCase(), s = 0;
@@ -152,6 +159,7 @@
   window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, { 'site:search': { t: 'Search the site',
     d: 'type words; the matching pages are listed under the box, and Enter opens the first' },
     'site:learn': { t: 'Learn', d: 'the reference pages: Physics, Machine, Language, Rules, Compilation and Evaluation; press to list them' },
+    'site:crypto': { t: 'Break Crypto', d: 'how long a QCCD machine takes to break RSA, elliptic curves and Bitcoin; press to open it, point at it to list the pages under it: the full stack and the leaderboards' },
     'site:debug': { t: 'Debug', d: 'step through a program, watch ions and places, and check it against rules; from a Studio page it opens that program' } });
   // Debug, from a Studio page: the debugger opens THIS program at this step (qccd/site/debugpage.py).  The Design
   // page's own work travels through the Studio's autosave, written here first so it is the latest.

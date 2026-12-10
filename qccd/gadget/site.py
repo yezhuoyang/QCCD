@@ -237,7 +237,7 @@ def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print,
         toc = "".join(f'<li><a href="#{sid}">{text}</a></li>' for lvl, sid, text in heads if lvl == 2)
         put(f"{SECTION}/plan/index.html",
             PAGE.format(title="Logical gadgets: the design - QCCD studio", style=STYLE, extra_css="",
-                        body=f'<p class="sub"><a href="../">Logical gadgets</a> &rsaquo; the design'
+                        body=f'<p class="sub"><a href="../../crypto/">Break Crypto</a> &rsaquo; <a href="../">The full stack</a> &rsaquo; the design'
                              f'</p><ul class="toc">{toc}</ul>{body}'),
             2, SECTION)
     n_studio = len(list(studio.glob("*.html"))) if studio.exists() else 0
@@ -449,7 +449,7 @@ def _places_page(lib, algs: dict, beta: dict, studio: Path, more=()) -> str:
     pool = _all_masters([lib, *more])
 
     body = [
-        '<p class="sub"><a href="../">Gadgets</a> &rsaquo; the places</p>',
+        '<p class="sub"><a href="../../crypto/">Break Crypto</a> &rsaquo; <a href="../">The full stack</a> &rsaquo; the places</p>',
         "<h1>The places</h1>",
         '<p class="sub">A fault-tolerant quantum computer on trapped ions is a town. Its places are '
         "where many ions go to get one job done: a logical block is born at a "
@@ -712,6 +712,7 @@ def _landing(runs: dict, machines: dict, town_lib, algs: dict, beta: dict, rsa=N
     from .svg import design_svg
 
     body = [
+        '<p class="sub"><a href="../crypto/">Break Crypto</a> &rsaquo; the full stack under every attack</p>',
         "<h1>The full stack</h1>",
         '<p class="sub">A fault-tolerant program on trapped ions, from the language it is written '
         "in to the ions that run it. Every layer is a program, every line of a layer is linked to "
@@ -887,7 +888,7 @@ def _algorithms_page(lib, algs: dict) -> str:
     from .svg import design_svg
 
     body = [
-        '<p class="sub"><a href="../">Gadgets</a> &rsaquo; Logical Algorithm</p>',
+        '<p class="sub"><a href="../../crypto/">Break Crypto</a> &rsaquo; <a href="../">The full stack</a> &rsaquo; Logical Algorithm</p>',
         "<h1>Logical Algorithm</h1>",
         '<p class="sub">A logical algorithm is a program over blocks. Each instruction names the '
         "kind of place it needs; the scheduler takes the blocks there along the roads of a "

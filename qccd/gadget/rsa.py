@@ -428,7 +428,7 @@ def page(dst, gidney: dict | None = None) -> str:
                       ("0.01", "10 ms a second"), ("0.1", "0.1 s a second"), ("1", "1 s a second"),
                       ("10", "10 s a second"), ("100", "100 s a second")))
     return f"""
-<p class="sub"><a href="../">Gadgets</a> &rsaquo; RSA-2048 at d = 11</p>
+<p class="sub"><a href="../../crypto/#rsa-2048">Break Crypto</a> &rsaquo; RSA-2048 at d = 11</p>
 <h1>Factoring RSA-2048 at d = 11</h1>
 <p class="rsa-answer">{_years(total):.2f} years</p>
 <p>of machine time for Gidney's 2025 algorithm, as FormalRV writes it, on the stationary-tile QCCD

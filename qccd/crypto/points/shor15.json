@@ -1,0 +1,15 @@
+{
+ "id": "shor15",
+ "page": "gadgets/fullstack/shor15/",
+ "source": "the full-stack run shor15 of the gadgets section's build",
+ "title": "Shor's algorithm for 15",
+ "about": "the order of 7 mod 15, written in FormalRV's language: two Toffolis and a semiclassical inverse QFT, with 15 T states",
+ "machine": "a town of 21 places, 63 junctions and 121 roads",
+ "d": 3,
+ "makespan_s": 12.26,
+ "time": "12.26 s",
+ "instructions": 851,
+ "linked": 1551,
+ "qec_statements": 1551,
+ "checks": "13 place checks, 25/25 machine rules; what it computes checked against the algorithm's text"
+}

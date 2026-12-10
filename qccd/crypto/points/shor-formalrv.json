@@ -1,0 +1,15 @@
+{
+ "id": "shor-formalrv",
+ "page": "gadgets/fullstack/shor/",
+ "source": "the full-stack run shor of the gadgets section's build",
+ "title": "FormalRV's Shor example",
+ "about": "FormalRV's own Shor, unmodified, at its witness N = 3, a = 2, on a machine with 32 memories; every gate is scheduled once per context and called",
+ "machine": "a town of 53 places (32 memories, 4 benches, 4 factories)",
+ "d": 3,
+ "makespan_s": 13356.0,
+ "time": "3.71 h",
+ "instructions": 758495,
+ "linked": 9858,
+ "qec_statements": 9858,
+ "checks": "13 place checks in each of 792 views, and their composition; what it computes checked against the algorithm's text"
+}
