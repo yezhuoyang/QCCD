@@ -174,7 +174,7 @@ ion-loss limit (510 quanta) anywhere on its way. A two-qubit gate that meets an 
 carrying its trip would fail G9; none does, because every op cools before its gates.
 
 Before the heat was followed, a used bundle bound for a far depot reached n̄ ≈ 630 on the
-Shor floorplan, after 27 stacked junction passes. Every op had seen it as cold. Four
+wide floorplan, after 27 stacked junction passes. Every op had seen it as cold. Four
 changes keep every run under the limit:
 - **junctions pass one ion at a time** (above);
 - the readout **recools** what it measured before sending it on, so it no longer adds
@@ -303,9 +303,9 @@ stub, the road and the far stub, by the same program.
 | town, `teleport` | `bus dacs roads` | 1,550 | 571.3 ms |
 | town, `teleport` | `mems dacs zone1 zone2 zone3` | 3,374 | 536.3 ms |
 | town, `teleport` | `beam lasers post bridge clinic` | 3,438 (101 beams, not 103) | 572.9 ms |
-| full stack, Shor-15 (folded) | none | 6,826 | 9.28 s |
-| full stack, Shor-15 (folded) | `bus dacs roads` | 2,986 | 11.00 s |
-| full stack, Shor-15 (folded) | `mems dacs memory` | 6,602 | 10.08 s |
+| full stack, a folded program | none | 6,826 | 9.28 s |
+| full stack, a folded program | `bus dacs roads` | 2,986 | 11.00 s |
+| full stack, a folded program | `mems dacs memory` | 6,602 | 10.08 s |
 
 Every row holds every check. On the town, a bus of every road saves 55% of the DACs at
 7-20% more time. That is the co-design trade-off in numbers.

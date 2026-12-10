@@ -144,9 +144,6 @@ GOALS = (
     ("Goal 1", "The best QEC design under 200 ions",
      "Lowest logical error rate per round per logical qubit, any curated code.",
      "goal1/", "The Goal 1 leaderboard"),
-    ("Goal 2", "A verified resource estimate for Shor's algorithm",
-     "Ions, time and machine, with every step compiled and checked.",
-     "../gadgets/algorithms/shor15/", "Shor's algorithm for 15"),
     # 2026-10-29: fix the code, sweep the architecture (goals/goal3/README.md)
     ("Goal 3", "One code at a time, every architecture",
      "For each fixed code, the fastest and the most reliable machine in each architecture family.",

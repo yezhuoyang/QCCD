@@ -45,7 +45,9 @@ def _run(**over) -> dict:
 
 def test_the_landing_is_the_full_stack(leaves, machines):
     page = site._landing({"cnot": _run()}, machines, town(leaves), {}, {})
-    assert page.startswith("<h1>The full stack</h1>")
+    # under Break Crypto: the page says where it is, then its own title
+    assert page.startswith('<p class="sub"><a href="../crypto/">Break Crypto</a> &rsaquo; ')
+    assert page.count("<h1>The full stack</h1>") == 1
     assert 'href="fullstack/cnot/"' in page and "exactly CX in all 64 branches" in page
     assert "268.5 ms on its abstract machine" in page
     for anchor in ("layers", "machine", "checked", "below"):
@@ -68,7 +70,8 @@ def test_a_run_holds_only_when_it_computes_the_prog_and_every_check_holds():
 
 def test_the_places_page_has_every_place_the_full_stack_uses(leaves, machines, tmp_path):
     page = site._places_page(town(leaves), {}, {}, tmp_path, more=machines.values())
-    assert '<a href="../">Gadgets</a>' in page
+    # the section is under Break Crypto: its pages say where they are
+    assert '<a href="../../crypto/">Break Crypto</a> &rsaquo; <a href="../">The full stack</a>' in page
     for name in ("ppm_d3", "rot1", "mem_d3", "msf15", "se_d3"):
         assert f"<code>{name}</code>" in page, name
     # the rotation source distils nothing: the factory's T-error counts are the factory's alone
@@ -82,7 +85,9 @@ def test_search_finds_the_runs_and_the_places_where_they_now_are():
     rows = site.index_entries()
     urls = {r["u"] for r in rows}
     assert "gadgets/" in urls and "gadgets/places/" in urls
-    assert {f"gadgets/fullstack/{r['key']}/" for r in site.FULLSTACK} <= urls
+    # the section's own runs; the attacks are found under Break Crypto (tests/test_crypto.py)
+    assert {f"gadgets/fullstack/{r['key']}/" for r in site.FULLSTACK if r['key'] not in site.CRYPTO_RUNS} <= urls
+    assert not {f"gadgets/fullstack/{k}/" for k in site.CRYPTO_RUNS} & urls
     assert not [u for u in urls if u.startswith("gadgets/#")], "an anchor the landing no longer has"
 
 

@@ -1901,6 +1901,9 @@ def build(out: Path) -> int:
     index += gadget_index_entries()
     from ..hamsim.site import index_entries as hamsim_index_entries
     index += hamsim_index_entries()
+    # Break Crypto (qccd/crypto/site.py): the section, its schemes and keys, and the attacks compiled for it
+    from ..crypto.site import index_entries as crypto_index_entries
+    index += crypto_index_entries()
     # the Debug page: any Studio page above, step by step, checked by rules (qccd/site/debugpage.py)
     from . import debugpage
     index += debugpage.index_entries()
@@ -2037,13 +2040,19 @@ def build(out: Path) -> int:
         (out / rel).write_bytes(blob)
     print("  evaluation   the metrics, the noise model and two Goal 1 entries, recomputed")
     from ..gadget.site import build_section as build_gadget_section
-    build_gadget_section(out, put)
+    gadgets = build_gadget_section(out, put)
     # Fault-tolerant Hamiltonian Simulation (qccd/hamsim/site.py, docs/hamsim.md): two index forms,
     # the member one with unpublished co-designs, chosen by the web server like the Leaderboard's
     from ..hamsim.site import build_section as build_hamsim_section
     hs = build_hamsim_section(out, put)
     print(f"  hamsim       {hs['entries']} co-designs ({hs['public']} published)"
           + (f", refused: {', '.join(hs['refused'])}" if hs["refused"] else ""))
+    # Break Crypto (qccd/crypto/site.py): a leaderboard for each key; a row whose record disagrees
+    # with the full-stack run just built stops the build
+    from ..crypto.site import build_section as build_crypto_section
+    bc = build_crypto_section(out, put, runs=gadgets.get("fullstack"), algs=gadgets.get("algorithms"))
+    print(f"  crypto       {bc['keys']} keys: {bc['compiled']} attacks compiled, {bc['projected']} projected, "
+          f"{bc['published']} published estimates")
     print(f"  language     {len(lang)} statements, rules {len(rules)} with {sum(len([w for w in ('pass', 'fail') if w in e]) for e in rules.values())} example pages")
 
     # THE GOAL PAGES ARE FOR SIGNED-IN READERS (the user, 2026-11-10: unpublished).  The web

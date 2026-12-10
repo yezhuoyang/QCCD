@@ -10,8 +10,10 @@ machine of places and roads, down to the hardware program and the ions.
     gadgets/algorithms/        Logical Algorithm: the town, and algorithms verified end to end
     gadgets/algorithms/<name>/ the design tool running one algorithm on the town
     gadgets/studio/            the full studio page for every op a build uses
-    gadgets/rsa2048/           RSA-2048 at d = 11: one prime on the patch lattice, played step by step
-    gadgets/rsa2048/gidney/    the same program as Gidney compiles it (FormalRV's listing by lattice surgery), played window by window
+    crypto/rsa2048/            RSA-2048 at d = 11: one prime on the patch lattice, played step by step
+    crypto/rsa2048/gidney/     the same program as Gidney compiles it (FormalRV's listing by lattice surgery), played window by window
+    crypto/fullstack/<key>/    a run that is an attack (CRYPTO_RUNS), and crypto/algorithms/<name>/ (CRYPTO_ALGS):
+                               made here, published in Break Crypto (`section_of`)
     gadgets/showcase/          beta at scale: 96 BB [[72,12,6]] blocks, 9,720 ions (hardware only)
     gadgets/demo/              beta: every realised LogicQ instruction, one refusal
     gadgets/plan/              docs/GADGETS.md, rendered like the site's other reference docs
@@ -73,6 +75,19 @@ FULLSTACK = (
               "memories; every gate is scheduled once per context and called"},
 )
 
+#: The runs and the algorithm that are attacks on a public key.  They are built here, at the
+#: addresses they have always had, and they are Break Crypto's (qccd/crypto): its leaderboards
+#: open them, the bar marks them as its pages, and no page of this section lists or names them.
+CRYPTO_RUNS = ("shor15", "shor")
+CRYPTO_ALGS = ("shor15",)
+CRYPTO = "crypto"
+
+
+def section_of(kind: str, key: str) -> str:
+    """The site section the run (`kind` "fullstack") or the algorithm ("algorithms") `key` is
+    published in: Break Crypto's for an attack, this one for every other."""
+    return CRYPTO if key in (CRYPTO_RUNS if kind == "fullstack" else CRYPTO_ALGS) else SECTION
+
 
 def _render_plan():
     from ..site.md import Renderer, hints
@@ -106,21 +121,16 @@ def _algorithm_titles() -> list[tuple[str, str]]:
     return out
 
 
-def index_entries(rsa: bool = False, gidney: bool = False) -> list[dict]:
-    """What the site's search finds in this section (`rsa`: with gadgets/rsa2048/; `gidney`: with gadgets/rsa2048/gidney/)."""
+def index_entries() -> list[dict]:
+    """What the site's search finds in this section.  The attacks (CRYPTO_RUNS, CRYPTO_ALGS, the
+    RSA-2048 pages) are found under Break Crypto, by its own rows."""
     rows = [
         {"t": "The full stack: a program down to ions", "d": "FormalRV programs through "
          "Pauli-product measurements, QEC, gadgets and the hardware program to ions, every layer "
          "linked and checked", "u": f"{SECTION}/", "k": "page"},
     ]
     rows += [{"t": f"{r['title']} (full stack)", "d": r["about"], "u": f"{SECTION}/fullstack/{r['key']}/",
-              "k": "gadgets"} for r in FULLSTACK]
-    if rsa:
-        from .rsa import index_entry
-        rows.append(index_entry())
-    if gidney:
-        from .rsa_gidney import index_entry as gidney_entry
-        rows.append(gidney_entry())
+              "k": "gadgets"} for r in FULLSTACK if r["key"] not in CRYPTO_RUNS]
     rows += [
         {"t": "Logical gadgets: verified places", "d": "syndrome extraction, preparation, "
          "readout, transversal CNOT, lattice surgery, magic-state factory and injection, each "
@@ -146,6 +156,8 @@ def index_entries(rsa: bool = False, gidney: bool = False) -> list[dict]:
                  "decision wire, worst-case reservation, and a sign-off per branch",
                  "u": f"{SECTION}/places/#classical", "k": "gadgets"})
     for stem, title in _algorithm_titles():
+        if stem in CRYPTO_ALGS:
+            continue
         rows.append({"t": title, "d": "a logical algorithm on verified gadgets, signed off end "
                      "to end", "u": f"{SECTION}/algorithms/{stem}/", "k": "gadgets"})
     if PLAN.exists():
@@ -157,10 +169,10 @@ def index_entries(rsa: bool = False, gidney: bool = False) -> list[dict]:
 
 def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print,
                   fullstack: str = "all", rsa=None, rsa_gidney=None) -> dict:
-    """Write `gadgets/` under the site directory `out` through the site's `put`.  `fullstack`:
-    "all" runs every program of FULLSTACK, "small" leaves out the big ones, "none" none.  `rsa`:
-    the packed data of gadgets/rsa2048/ (`rsa.pack`), or None for no such page; `rsa_gidney`, of
-    gadgets/rsa2048/gidney/ (`tools/gidney_surgery.py page`)."""
+    """Write `gadgets/` under the site directory `out` through the site's `put`, and the attacks
+    it makes under `crypto/`.  `fullstack`: "all" runs every program of FULLSTACK, "small" leaves
+    out the big ones, "none" none.  `rsa`: the packed data of crypto/rsa2048/ (`rsa.pack`), or
+    None for no such page; `rsa_gidney`, of crypto/rsa2048/gidney/ (`tools/gidney_surgery.py page`)."""
     from ..site.build import PAGE, STYLE
     from .floorplan import FLOORPLANS_DIR, load_file
     from .library import LeafLibrary
@@ -179,24 +191,25 @@ def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print,
         gidney = G.summary(rsa_gidney)
     if rsa:
         from . import rsa as R
-        R.build(base, put, rsa, gidney)
+        R.build(Path(out) / CRYPTO, put, rsa, gidney)
         rsa_meta = json.loads((Path(rsa) / "meta.json").read_text(encoding="utf-8"))
     if rsa_gidney:
         ours = None
         if rsa_meta:
             ours = {"years": (rsa_meta["primes"] * rsa_meta["prime_s"] + (rsa_meta.get("rest") or {}).get("s", 0)) / (365.25 * 86400),
                     "ions": rsa_meta["use"]["ions"]}
-        G.build(base, put, rsa_gidney, ours)
+        G.build(Path(out) / CRYPTO, put, rsa_gidney, ours)
     machines = {name: load_file(FLOORPLANS_DIR / f"{name}.floor", leaves)[0]
                 for name in ("fullstack", "fullstack_wide")}
 
     # -- Logical Algorithm: every example, on the town, signed off ---------------------------
     algs = {}
     for f in sorted(ALGORITHMS.glob("*.alg")):
-        where = base / "algorithms" / f.stem
+        sect = section_of("algorithms", f.stem)
+        where = Path(out) / sect / "algorithms" / f.stem
         res = build_algorithm(f, out_dir=where, leaves=leaves, studio_dir=studio, log=log)
         page = (where / "index.html").read_text(encoding="utf-8")
-        put(f"{SECTION}/algorithms/{f.stem}/index.html", page, 3, SECTION, app=True)
+        put(f"{sect}/algorithms/{f.stem}/index.html", page, 3, sect, app=True)
         algs[f.stem] = res
 
     # -- the beta builds, at the addresses they have always had ------------------------------
@@ -222,22 +235,26 @@ def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print,
             put(f"{SECTION}/studio/{page_path.name}", page, 2, SECTION, app=True)
 
     town_lib = next(iter(algs.values()))["library"] if algs else None
+    # what this section's own pages list: every run and algorithm but the attacks
+    own_stack = {k: v for k, v in stack.items() if k not in CRYPTO_RUNS}
+    own_algs = {k: v for k, v in algs.items() if k not in CRYPTO_ALGS}
     put(f"{SECTION}/index.html",
         PAGE.format(title="Gadgets: the full stack - QCCD studio", style=STYLE, extra_css=EXTRA_CSS,
-                    body=_landing(stack, machines, town_lib, algs, beta, rsa_meta, gidney)), 1, SECTION)
+                    body=_landing(own_stack, machines, town_lib, own_algs, beta)), 1, SECTION)
     put(f"{SECTION}/places/index.html",
         PAGE.format(title="Logical gadgets: the places - QCCD studio", style=STYLE, extra_css=EXTRA_CSS,
-                    body=_places_page(town_lib, algs, beta, studio, more=machines.values())), 2, SECTION)
-    if algs:
+                    body=_places_page(town_lib, own_algs, beta, studio, more=machines.values(), watch=algs)),
+        2, SECTION)
+    if own_algs:
         put(f"{SECTION}/algorithms/index.html",
             PAGE.format(title="Logical Algorithm - QCCD studio", style=STYLE, extra_css=EXTRA_CSS,
-                        body=_algorithms_page(town_lib, algs)), 2, SECTION)
+                        body=_algorithms_page(town_lib, own_algs)), 2, SECTION)
     if PLAN.exists():
         body, heads = _render_plan()
         toc = "".join(f'<li><a href="#{sid}">{text}</a></li>' for lvl, sid, text in heads if lvl == 2)
         put(f"{SECTION}/plan/index.html",
             PAGE.format(title="Logical gadgets: the design - QCCD studio", style=STYLE, extra_css="",
-                        body=f'<p class="sub"><a href="../">Logical gadgets</a> &rsaquo; the design'
+                        body=f'<p class="sub"><a href="../../crypto/">Break Crypto</a> &rsaquo; <a href="../">The full stack</a> &rsaquo; the design'
                              f'</p><ul class="toc">{toc}</ul>{body}'),
             2, SECTION)
     n_studio = len(list(studio.glob("*.html"))) if studio.exists() else 0
@@ -247,7 +264,8 @@ def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print,
 
 
 def _build_fullstack(base: Path, put, *, leaves, studio: Path, cache_dir, log, which: str) -> dict:
-    """Every run of FULLSTACK into `gadgets/fullstack/<key>/`: FormalRV's stages at its pinned
+    """Every run of FULLSTACK into `fullstack/<key>/` of its section (`section_of`; `base` is
+    this section's folder, Break Crypto's is beside it): FormalRV's stages at its pinned
     commit, QCCD's lowering and links, the schedule on the machine and every check, and the
     page with its Stack.  The stages' own files are made in a scratch folder, not published."""
     import shutil
@@ -267,7 +285,8 @@ def _build_fullstack(base: Path, put, *, leaves, studio: Path, cache_dir, log, w
             continue
         prog = (formalrv.root() / spec["prog"] if spec["prog"].startswith("FormalRV/")
                 else ROOT / spec["prog"])
-        where = base / "fullstack" / spec["key"]
+        sect = section_of("fullstack", spec["key"])
+        where = base.parent / sect / "fullstack" / spec["key"]
         work = Path(tempfile.mkdtemp(prefix=f"qccd-fullstack-{spec['key']}-"))
         try:
             res = town.run(prog, out=work, specialize=spec.get("specialize"),
@@ -279,7 +298,7 @@ def _build_fullstack(base: Path, put, *, leaves, studio: Path, cache_dir, log, w
         finally:
             shutil.rmtree(work, ignore_errors=True)
         page = (where / "index.html").read_text(encoding="utf-8")
-        put(f"{SECTION}/fullstack/{spec['key']}/index.html", page, 3, SECTION, app=True)
+        put(f"{sect}/fullstack/{spec['key']}/index.html", page, 3, sect, app=True)
         runs[spec["key"]] = {**spec, "result": res}
         c = res["concrete"]
         log(f"  full stack   {spec['key']}: {c['instructions']:,} instructions, "
@@ -440,7 +459,7 @@ def _all_masters(libs) -> list:
     return list(seen.values())
 
 
-def _places_page(lib, algs: dict, beta: dict, studio: Path, more=()) -> str:
+def _places_page(lib, algs: dict, beta: dict, studio: Path, more=(), watch: dict | None = None) -> str:
     """The places every machine is built from (the town and the full stack's machines, `more`),
     category by category, and how each is checked (this was the section's landing before the
     full stack became its theme)."""
@@ -449,7 +468,7 @@ def _places_page(lib, algs: dict, beta: dict, studio: Path, more=()) -> str:
     pool = _all_masters([lib, *more])
 
     body = [
-        '<p class="sub"><a href="../">Gadgets</a> &rsaquo; the places</p>',
+        '<p class="sub"><a href="../../crypto/">Break Crypto</a> &rsaquo; <a href="../">The full stack</a> &rsaquo; the places</p>',
         "<h1>The places</h1>",
         '<p class="sub">A fault-tolerant quantum computer on trapped ions is a town. Its places are '
         "where many ions go to get one job done: a logical block is born at a "
@@ -485,7 +504,7 @@ def _places_page(lib, algs: dict, beta: dict, studio: Path, more=()) -> str:
                 'design.</p><div class="cats">' + "".join(
                     f'<a href="#cat-{k}">{icon(k, 13)}{html.escape(CATEGORIES[k]["title"])}</a>'
                     for k in ORDER) + "</div>")
-    uses = _uses(algs)
+    uses = _uses(watch if watch is not None else algs)   # where a place can be watched at work
     for key in ORDER:
         c = CATEGORIES[key]
         masters = sorted((m for m in pool if m.family == key), key=lambda m: m.name)
@@ -502,7 +521,8 @@ def _places_page(lib, algs: dict, beta: dict, studio: Path, more=()) -> str:
                 links = []
                 if use:
                     stem, path, t = use
-                    links.append(f'<a href="../algorithms/{stem}/#p={path}&amp;t={int(t)}">watch</a>')
+                    home = "../" if stem not in CRYPTO_ALGS else f"../../{CRYPTO}/"   # an attack plays in Break Crypto
+                    links.append(f'<a href="{home}algorithms/{stem}/#p={path}&amp;t={int(t)}">watch</a>')
                 if (studio / f"{m.name}.{op.name}.html").exists():
                     links.append(f'<a href="../studio/{m.name}.{op.name}.html">studio</a>')
                 rules = len(op.rules.get("passed", []))
@@ -690,28 +710,12 @@ def _counts(lib) -> dict:
             "junctions": fam.get("road", 0), "roads": roads, "fam": fam}
 
 
-def landing_ions(meta) -> str:
-    """How much machine the RSA-2048 run uses, as the landing says it: the ions on the tiles it touches."""
-    use = meta.get("use")
-    if not use:
-        return f"{meta['tiles']:,} tiles"
-    return f"{use['ions'] / 1e6:.1f} million ions ({use['tiles']:,} tiles)"
-
-
-def landing_gidney(g: dict) -> str:
-    """The landing's line to gadgets/rsa2048/gidney/, from `rsa_gidney.summary`."""
-    return (f'<p><b><a href="rsa2048/gidney/">The same program as Gidney compiles it</a></b> &mdash; '
-            f'{g["years"]:.2f} years on {g["ions"]:,} ions ({g["hot"]:,} hot, {g["cold"]:,} in yoked cold storage): FormalRV\'s '
-            f'listing as written, every product a lattice-surgery merge, magic states by cultivation; one prime scheduled whole '
-            f'({g["prime_s"] / 3600:.2f} h), played from the whole machine down to every ion.</p>')
-
-
-def _landing(runs: dict, machines: dict, town_lib, algs: dict, beta: dict, rsa=None, gidney=None) -> str:
-    """The section's front page: the full stack, its runs, its layers and its machine (and, with
-    `rsa` the meta of gadgets/rsa2048/, a line to it)."""
+def _landing(runs: dict, machines: dict, town_lib, algs: dict, beta: dict) -> str:
+    """The section's front page: the full stack, its runs, its layers and its machine."""
     from .svg import design_svg
 
     body = [
+        '<p class="sub"><a href="../crypto/">Break Crypto</a> &rsaquo; the full stack under every attack</p>',
         "<h1>The full stack</h1>",
         '<p class="sub">A fault-tolerant program on trapped ions, from the language it is written '
         "in to the ions that run it. Every layer is a program, every line of a layer is linked to "
@@ -735,15 +739,6 @@ def _landing(runs: dict, machines: dict, town_lib, algs: dict, beta: dict, rsa=N
     else:
         body.append('<p class="muted">No run was built with this page: the FormalRV toolchain was '
                     "not available.</p>")
-    if rsa:
-        years = (rsa["primes"] * rsa["prime_s"] + (rsa.get("rest") or {}).get("s", 0)) / (365.25 * 86400)
-        body.append(
-            f'<p><b><a href="rsa2048/">At full size: factoring RSA-2048 at d = 11</a></b> &mdash; '
-            f'{years:.2f} years on {landing_ions(rsa)} in our own compilation; one prime scheduled and checked whole '
-            f'({len(rsa["steps"])} steps, {rsa["prime_s"] / 3600:.2f} h), played step by step from the '
-            f'whole machine down to every ion.</p>')
-    if gidney:
-        body.append(landing_gidney(gidney))
     body.append(
         "<p>Open a run. Its page is the design tool, playing the program on the machine, ion by "
         "ion. Pause anywhere and the <b>Stack</b> above the program names what is happening at "
@@ -786,12 +781,12 @@ def _landing(runs: dict, machines: dict, town_lib, algs: dict, beta: dict, rsa=N
         a = _counts(std)
         b = _counts(wide) if wide is not None else None
         body.append(
-            '<h2 id="machine">The machine</h2><p class="sub">The first three programs run on this '
+            '<h2 id="machine">The machine</h2><p class="sub">These programs run on this '
             f'machine: {a["places"]} places for ions, {a["junctions"]} junctions and '
             f'{a["roads"]} roads, with a decoder and an archive on a control floor wired to every '
             "place that measures.</p>" + design_svg(std)
             + '<p class="muted" style="font-size:12.5px;margin:0">'
-            + (f'FormalRV\'s Shor runs on a wider one: {b["places"]} places '
+            + (f'A larger program runs on a wider one: {b["places"]} places '
                f'({b["fam"].get("memory", 0)} memories, {b["fam"].get("ppm", 0)} benches, '
                f'{b["fam"].get("factory", 0)} factories), {b["junctions"]} junctions and '
                f'{b["roads"]} roads. ' if b else "")
@@ -887,7 +882,7 @@ def _algorithms_page(lib, algs: dict) -> str:
     from .svg import design_svg
 
     body = [
-        '<p class="sub"><a href="../">Gadgets</a> &rsaquo; Logical Algorithm</p>',
+        '<p class="sub"><a href="../../crypto/">Break Crypto</a> &rsaquo; <a href="../">The full stack</a> &rsaquo; Logical Algorithm</p>',
         "<h1>Logical Algorithm</h1>",
         '<p class="sub">A logical algorithm is a program over blocks. Each instruction names the '
         "kind of place it needs; the scheduler takes the blocks there along the roads of a "
@@ -897,7 +892,7 @@ def _algorithms_page(lib, algs: dict) -> str:
         "and places allow, so a factory produces while a lattice surgery runs elsewhere. Every "
         "schedule is judged by the machine's rules, and then signed off: flattened to one circuit "
         "over every ion, simulated once symbolically, and compared with the algorithm's ideal "
-        "circuit; or, for a program too large to flatten (Shor's algorithm), in parts -- every "
+        "circuit; or, for a program too large to flatten, in parts -- every "
         "place op verified, every gate it calls proved to be its contract in every branch, every "
         "machine rule holding, and the program's outcomes computed with each call as its "
         "contract.</p>",
@@ -936,7 +931,7 @@ def _algorithms_page(lib, algs: dict) -> str:
         "<p><code>include \"standard\"</code> brings the standard ones -- <code>sdg</code>, "
         "<code>h</code>, <code>t</code>, <code>tdg</code>, <code>cz</code>, <code>ccx</code>, "
         "<code>cswap</code> -- each proved to be the gate it says it implements, and "
-        "<code>floorplan \"shor\"</code> names the machine a program runs on. In the design "
+        "<code>floorplan \"name\"</code> names the machine a program runs on. In the design "
         "page, <b>Edit</b> composes places into a new design and <b>Export floorplan</b> writes "
         "it as a floorplan of your own.</p>")
     return "".join(body)
@@ -952,7 +947,7 @@ def standalone(out: Path, index_json: str | None = None, *, cache_dir="out/gadge
     from ..site.build import FOOTER, with_nav
 
     out = Path(out)
-    idx = index_json if index_json is not None else json.dumps(index_entries(rsa=bool(rsa), gidney=bool(rsa_gidney)))
+    idx = index_json if index_json is not None else json.dumps(index_entries())
     idx = idx.replace("</", "<\\/")
 
     def put(rel: str, page: str, depth: int, active, app: bool = False, extra: str = "") -> None:

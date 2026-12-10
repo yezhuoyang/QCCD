@@ -752,16 +752,6 @@ def _diagrams() -> dict[str, str]:
                + "".join(f'<rect x="48" y="{8 + i * 9.4}" width="{30 - (i * 7) % 12}" height="5.2" rx="2" fill="#e4e7ec"/>' for i in range(7))
                + text(86, 44, "=", 11, GOOD, weight=800)
                + place("operation", 94, 30, 22, 20, "T") + good(105, 62, 5) + text(105, 76, "agree", 5.8, GOOD, weight=700))
-    row1 = (("memory", 4), ("factory", 22), ("surgery", 40), ("readout", 58))
-    row2 = (("injection", 4), ("memory", 22), ("operation", 40), ("memory", 58))
-    d["J6"] = ("".join(place(c, x, 4, 15, 12, sw=1) for c, x in row1) + rail(4, 21, 73, 21)
-               + "".join(place(c, x, 26, 15, 12, sw=1) for c, x in row2) + rail(4, 43, 73, 43)
-               + "".join(rail(x + 7.5, 16, x + 7.5, 26) for _, x in row1)
-               + f'<path d="M38 43V56" stroke="{BUS}" stroke-width="1.3" stroke-dasharray="3 2"/>'
-               + place("decoder", 22, 56, 32, 16, "DEC")
-               + '<path d="M80 6V74" stroke="#e4e7ec" stroke-width="1.2"/>'
-               + text(99, 22, "order of", 6.2, "#667085") + text(99, 33, "7 mod 15", 7, "#182230", weight=700, mono=True)
-               + text(99, 45, "= 4", 9, GOOD, weight=800) + text(99, 66, "15 = 3 × 5", 7, "#182230", weight=800))
     return d
 
 

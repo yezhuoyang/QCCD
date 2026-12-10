@@ -52,26 +52,34 @@ def exclusive (acts : List Act) : Bool :=
   acts.all fun a => acts.all fun b => a == b || !overlap a b || a.res != b.res
 
 /-!
-Here is a slice of the schedule Shor's algorithm runs on its floorplan `shor`, as the build of
-2026-10-20 wrote it (the schedule the design page replays; times in microseconds, to the
-microsecond; instruction numbers are
-positions in the program after its gates expand and its refresh rounds are added). The factory
-produces the magic state for one T gate (instruction 21) while a bridge runs another
-instruction's lattice surgery (19) and a memory refreshes a resting block (84); then the magic
-ion leaves the factory down the road in front of its door, and the pharmacy injects it.
+The example program `magic_teleport` teleports a magic state. It begins
 
-The same moment on the design page, 1.065 s into the run: `factory1`, `bridge2` and `mem5` are
-all at work. Press play to watch the magic state leave the factory.
+```
+inject t           # 0
+prep a X           # 1
+prep b X           # 2
+zz a b -> m1       # 3
+```
 
-{{gadget algorithms/shor15 focus=factory1 at=1065000}}
+Here is a slice of the schedule it runs on the town (the schedule the design page below
+replays; times in microseconds; instruction numbers count the program's instructions from 0, as
+above). The factory produces the magic state for `inject t` (instruction 0) while the
+preparation place prepares block `b` (instruction 2), and then while the bridge runs the
+lattice surgery `zz a b` (instruction 3); then the magic ion leaves the factory down the road
+in front of its door, and the pharmacy injects it, the surgery still running.
+
+The same schedule on the design page, 0.19 s into the run: `factory` and `bridge` are both at
+work. Press play to watch the magic state leave the factory.
+
+{{gadget algorithms/magic_teleport focus=factory at=190000}}
 -/
 
 def slice : List Act :=
-  [ ⟨"produce", 21, "factory1", 954640, 1149300⟩,
-    ⟨"zz", 19, "bridge2", 960050, 1166075⟩,
-    ⟨"refresh", 84, "mem5", 1061400, 1074630⟩,
-    ⟨"carry", 21, "door_factory1_out", 1148600, 1148650⟩,
-    ⟨"inject", 21, "pharmacy2", 1150890, 1180710⟩ ]
+  [ ⟨"produce", 0, "factory", 1740, 196400⟩,
+    ⟨"prep.X", 2, "prep", 32300, 62350⟩,
+    ⟨"zz", 3, "bridge", 66390, 273015⟩,
+    ⟨"carry", 0, "door_factory_out", 195700, 195750⟩,
+    ⟨"inject", 0, "pharmacy", 196895, 227615⟩ ]
 
 #eval exclusive slice
 
@@ -88,14 +96,14 @@ theorem slice_exclusive : exclusive slice = true := by
 And that it really is parallel: the factory's `produce` overlaps the bridge's `zz`.
 -/
 
-theorem factory_runs_beside_surgery : overlap ⟨"produce", 21, "factory1", 954640, 1149300⟩
-    ⟨"zz", 19, "bridge2", 960050, 1166075⟩ = true := by
+theorem factory_runs_beside_surgery : overlap ⟨"produce", 0, "factory", 1740, 196400⟩
+    ⟨"zz", 3, "bridge", 66390, 273015⟩ = true := by
   decide
 
 /-!
 A schedule that sent two bundles down one road at once would break G13 -- they could not
 even pass each other on a conveyor. The real one never does; this one is made up, on a real
-road of the floorplan `shor`.
+road of the town.
 -/
 
 def collision : List Act :=
@@ -132,33 +140,33 @@ def fits (ls : List Load) (r : String) (n : Nat) : Bool :=
   ls.all fun l => inside ls r l.t0 ≤ n
 
 /-!
-A memory has capacity 17: eight resident ancillas and one resting block of nine. In the same
-build, `mem4` stores a block from 113,190 µs until it releases it at 215,055 µs, and the next
-one from 247,645 µs to 1,144,260 µs.
+The preparation place has capacity 17: eight resident ancillas and one block of nine. In the
+same schedule, `prep` holds block `a` from 2,250 µs, when its first ion arrives, until its last
+ion leaves at 32,300 µs, and block `b` from 32,300 µs to 62,350 µs. The run ends at 507,975 µs.
 -/
 
-def memLoads : List Load :=
-  [ ⟨"mem4", 8, 0, 2000000⟩,           -- the resident ancillas, all along
-    ⟨"mem4", 9, 113190, 215055⟩,       -- one block: store ... release
-    ⟨"mem4", 9, 247645, 1144260⟩ ]     -- the next
+def prepLoads : List Load :=
+  [ ⟨"prep", 8, 0, 507975⟩,            -- the resident ancillas, all along
+    ⟨"prep", 9, 2250, 32300⟩,          -- block a: first ion in ... last ion out
+    ⟨"prep", 9, 32300, 62350⟩ ]        -- block b
 
 /-!
-#### Exercise 4 (★) `memory_fits`
-Prove that `mem4` never holds more than 17 ions in `memLoads`.
+#### Exercise 4 (★) `prep_fits`
+Prove that `prep` never holds more than 17 ions in `prepLoads`.
 -/
 
-theorem memory_fits : fits memLoads "mem4" 17 = true := by
+theorem prep_fits : fits prepLoads "prep" 17 = true := by
   decide
 
 /-!
 #### Exercise 5 (★★) `two_blocks_do_not_fit`
-If the second stay began before the first ended -- two blocks in one memory -- it would not
-fit. Prove it for `memLoads` with the second stay starting at 200,000 µs.
+If the second stay began before the first ended -- two blocks in one place -- it would not
+fit. Prove it for `prepLoads` with the second stay starting at 30,000 µs.
 -/
 
 theorem two_blocks_do_not_fit :
-    fits [⟨"mem4", 8, 0, 2000000⟩, ⟨"mem4", 9, 113190, 215055⟩, ⟨"mem4", 9, 200000, 1144260⟩]
-      "mem4" 17 = false := by
+    fits [⟨"prep", 8, 0, 507975⟩, ⟨"prep", 9, 2250, 32300⟩, ⟨"prep", 9, 30000, 62350⟩]
+      "prep" 17 = false := by
   decide
 
 /-!
@@ -216,7 +224,7 @@ theorem exclusive_overlaps_commute (acts : List Act) (hx : exclusive acts = true
 The rules on the site are this lesson's propositions over the real schedule: `exclusive` is G5
 for places and junctions and G13 for roads, `fits` is G3 and G4, and every one is evaluated on
 every schedule the design page shows (its Checks panel lists all of them, each opening to its
-own assertion). Shor's run on the floorplan `shor` has 4,435 events and 3,668 carries; G5 and G13 hold
-on all of them. Exercise 7 is the reason that is enough: whatever runs at the same time holds
-different things, so it could have run in either order.
+own assertion). The run of `magic_teleport` on the town has 1,278 events and 169 carries; G5 and
+G13 hold on all of them. Exercise 7 is the reason that is enough: whatever runs at the same time
+holds different things, so it could have run in either order.
 -/

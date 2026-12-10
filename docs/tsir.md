@@ -323,7 +323,7 @@ architecture fullstack_d3                    the floor, instanced
   road /door_bench1_in_a j0_6.s -> bench1.in_a chan9
   wire /wire_bench1_syn bench1.syn -> decoder.syn 5.0
 
-program shor15                               the program's own body
+program NAME                                 the program's own body
   block q0 126..134 ; born=1265.0 born_at=prep code=surface_d3 n=9 k=1
   ins 3 17 "zzy q0 q1" ; kind=call op=call blocks=["q0","q1"] gate=zzy
     call c0 89875.0 m0 zzy q0 q1 ; gid=153 ...      a composite gadget, called
@@ -349,9 +349,9 @@ leaf ppm_d3.ppm.ZZZ                          a leaf gadget: one op of one master
   that is exactly one block's ions is written as the block's name.
 - **Modular:** a leaf gadget is written once per master op, a composite once per context
   (the folded schedule's macro), and a call is one line. **Scalable:** FormalRV's
-  three-hour Shor is 827 files.
+  largest example, three hours on the machine, is 827 files.
 - **The same program:** `read_modules(write_modules(g)) == g`, exactly (`tests/test_modules.py`;
-  FormalRV's Shor too: 687,690 rows). `python -m qccd.gadget modules DIR` reads modules and
+  FormalRV's largest example too: 687,690 rows). `python -m qccd.gadget modules DIR` reads modules and
   checks what they say: every leaf module must be the library's characterized op, and the
   place checks must hold per view (and on the expansion when it is small).
 - A folded page writes its run to `hw/` beside it. The Stack's **Module** row cites the

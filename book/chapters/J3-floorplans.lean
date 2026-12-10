@@ -7,18 +7,18 @@ import QCCDC.Cert.Sound
 design a machine: where its places stand, and the roads between them.*
 
 A **floorplan** says where every place of a machine stands and how roads and wires join them.
-On the site it is a text file you write yourself -- the town every example runs on is one,
-and Shor's algorithm names its own (`floorplan "shor"`):
+On the site it is a text file you write yourself -- the town the examples of this part run on
+is one:
 
 ```
-floorplan shor_d3 "A machine for Shor's algorithm (surface code, d = 3)"
+floorplan town_d3 "A town of verified places (surface code, d = 3)"
 region memory
-place mem1      mem_d3  at 31 10
+place zone1     zone_d3 at 73 10
 ...
-junction j0_4 at 31 0
-road j0_4.s -- mem1.in as door_mem1_in
-road j0_3.e -- j0_4.w as street0_j0_3_j0_4
-wires auto bus 88
+junction j0_10 at 73 0
+road j0_10.s -- zone1.in as door_zone1_in
+road j0_9.e -- j0_10.w as street0_j0_9_j0_10
+wires auto bus 62
 ```
 
 Nine rules (F1-F9) judge a floorplan before any program runs on it. Lesson J1 did F1. This
@@ -330,18 +330,19 @@ theorem longer_road (rs : List Road) (id : Nat) :
 /-!
 ## What the site does with this
 
-Shor's algorithm on the floorplan `shor`, on the design page: its **Floorplan** button shows the
-text the machine was built from, and its **Traffic** panel the number this lesson is about.
+The example program `magic_teleport` on the town, on the design page: its **Traffic** panel
+shows the number this lesson is about, as *ion-sites shuttled*.
 
-{{gadget algorithms/shor15}}
+{{gadget algorithms/magic_teleport}}
 
 The floorplan rules F1-F9 are evaluated on every floorplan the design page loads, by the rule
 language of Part E, with words for footprints, crossings and reachability: there `reachable`
 is decided by a search over the roads, and the routes and closed regions of this lesson are
-what that search finds. Traffic is measured on the real schedule: Shor's algorithm on `shor`
-moves 313,727 ion-sites. The optimiser searched 150 rearrangements of that floorplan's places,
-scheduling each, and found one (`shor_traffic`) that moves 199,580 -- 36% less -- while
-every rule still holds and the compiled program signs off the same. Its makespan hardly
-changed (11.16 s to 11.04 s): Shor's critical path is lattice surgery, not travel, so a faster
-Shor needs more bridges, which is the next design decision, not the layout.
+what that search finds. Traffic is measured on the real schedule: `magic_teleport` on the town
+moves 13,957 ion-sites. The floorplan optimiser searched 150 rearrangements of the town's
+places, scheduling the program on each, and found one that moves 7,589 -- 46% less -- while
+every rule still holds and the program signs off the same. (The search is a hill climb from a
+random seed: a design aid, not a proof that no floorplan does better.) The makespan hardly
+changed (0.508 s to 0.501 s): the program's two lattice surgeries take 0.407 s between them on
+either floorplan, and a layout does not shorten a surgery. It decides how far the ions travel.
 -/

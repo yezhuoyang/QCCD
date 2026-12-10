@@ -1,0 +1,26 @@
+{
+ "id": "rsa2048-gidney",
+ "page": "crypto/rsa2048/gidney/",
+ "source": "the data of crypto/rsa2048/gidney/: meta.json, programs.json, layout.json",
+ "machine": "stationary-tile QCCD machine, 2,126 hot tiles and yoked cold storage",
+ "d": 11,
+ "prime_s": 42982.175265,
+ "program_s": 930305960.9529287,
+ "primes": 21640,
+ "ions": 679898,
+ "ions_how": "586,458 ions on 2,126 hot tiles (290,562 data, 295,896 measure) and 93,440 in yoked cold storage",
+ "cold_logical_qubits": 1280,
+ "logical_qubits": 1695,
+ "logical_how": "415 hot wires, and the exponent's 1,280 logical qubits in yoked cold storage",
+ "t_per_prime": 298312,
+ "t_per_ccz": 8,
+ "factories": 20,
+ "factories_how": "factory slots: 8 cultivated T states turned into a CCZ state",
+ "gadgets": 5143041,
+ "programs": {
+  "compiled": 961,
+  "pass": 961,
+  "note": "a cold access is composed and a transversal H is one pulse: neither is a program"
+ },
+ "checks": "961 of 961 programs pass every rule at d = 11; one prime scheduled whole on one clock, 359 windows, no clash"
+}
