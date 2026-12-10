@@ -1,5 +1,8 @@
-// THE LAYERS OF A CO-DESIGN: the Hamiltonian, the logical circuit and the QEC protocols, each
-// its whole program in a full-height column, beside the circuit and the machine programme.
+// THE LAYERS OF A CO-DESIGN: the Hamiltonian, the logical circuit and the QEC layer, each its
+// whole program in a full-height column, beside the circuit and the machine programme.  The QEC
+// column holds two texts: the logical circuit lowered to the code (every instruction as its
+// transversal gate, automorphism or rotation steps, and the round of error correction that ends
+// it, written out), over the protocols that define those words.
 //
 // The data is `render_html(layers=...)`'s (qccd/hamsim/lang/stack.py `payload`): each layer's
 // lines already coloured word by word, a note for every word of its language, every check with
@@ -11,7 +14,8 @@
 // Hamiltonian is read as math; Edit shows its text.  The links --
 //
 //     Hamiltonian line <-> logical lines   the terms each rz performs (computed by the checker)
-//     logical line     <-> protocol        the instruction's name
+//     logical line     <-> QEC program     the operations on the code the instruction is lowered to
+//     QEC program line <-> protocol        where its protocol writes it, and the protocol it performs
 //     protocol line    <-> circuit op      the protocol's expansion against the compiled circuit
 //
 // A click on a line lights what it is linked to in every other layer; on a design page a
@@ -36,17 +40,18 @@
                     d: 'Long lines wrap inside their column (on), or run on and scroll sideways (off).'},
     'layers-line': {t: 'A line of one layer',
                     d: 'Click to light what this line is linked to in every other layer: the Hamiltonian terms a rotation ' +
-                       'performs, the protocol an instruction is lowered by, the instructions that use a protocol. On a ' +
-                       'design page a protocol line the machine executes also takes the animation to it. Click again to clear. ' +
+                       'performs, the operations on the code an instruction is lowered to, the protocol that defines each, ' +
+                       'the instructions that use a protocol. On a design page a line the machine executes also takes the ' +
+                       'animation to it: a line of the logical circuit, of the QEC program or of a protocol. Click again to clear. ' +
                        'Every highlighted word has a card: point at it for what it is, what it means and how it is written; ' +
                        'a click on the word keeps its card open until the next click or Escape.'},
     'layers-term': {t: 'A row of the Hamiltonian, written out',
                     d: 'The Hamiltonian on its lattice, every Pauli product with its number. A row is one layer of the ' +
                        'product formula: products on disjoint spins with one Pauli pattern. Click to light the logical ' +
                        'rotation that performs it, and its block in the evolution circuit below. Click again to clear.'},
-    'layers-sec': {t: 'A section under the Hamiltonian',
-                   d: 'Click to fold or unfold it: the Hamiltonian written out term by term, or the evolution circuit. ' +
-                      'It stays as you left it.'},
+    'layers-sec': {t: 'A section of a column',
+                   d: 'Click to fold or unfold it: the Hamiltonian written out term by term, the evolution circuit, or ' +
+                      'the protocols under the QEC program. It stays as you left it.'},
     'layers-flow': {t: 'A block of the evolution circuit',
                     d: 'The logical circuit as a circuit diagram, time running left to right, a wire for each code block, ' +
                        'between the brackets of the repeat. It shows as much as the column has room for: each block gate ' +
@@ -57,18 +62,20 @@
                        'correction is not drawn: a logical circuit does not write it, the protocol of every instruction ' +
                        'ends with a round. The amber block is where the circuit is. On a page whose machine runs a ' +
                        'whole step, that is the block the machine is executing: Play runs the step, and a click on a ' +
-                       'block takes the animation to its first instruction. A step too long for one page is shown ' +
-                       'whole in parts that follow one another: a faded block is executed in another part, and a ' +
-                       'click opens that part at the block\'s first instruction; a block with a dashed edge runs ' +
-                       'in more than one part. On a page whose machine runs one round of error ' +
+                       'block takes the animation to its first instruction. The page holds a stretch of a long step ' +
+                       'at a time and loads the next by itself: a faded block is executed in a stretch that is not ' +
+                       'loaded, and a click on it goes there; a block with a dashed edge runs across the edge of ' +
+                       'the stretch that is loaded. On a page whose machine runs one round of error ' +
                        'correction, Play passes every block in turn and plays that round for each block whose ' +
                        'instructions end with it (marked with a dot); any other block is shown for a moment. Click a ' +
                        'block to go to its lines in the logical circuit; point at it to read what it does under the circuit.'},
-    'layers-parts': {t: 'The parts of the step',
-                     d: 'The machine programme of this page is one whole step, too long for one page to animate, so ' +
-                        'it is shown whole in parts that follow one another: each part starts with every ion ' +
-                        'where the part before left it. The amber number is the part on this page; click a ' +
-                        'number to open that part. Play runs on from the end of a part into the next one.'},
+    'layers-step': {t: 'The whole step',
+                    d: 'The machine programme is one whole Trotter step, and this bar is all of it, first instruction ' +
+                       'on the left, last on the right. The amber mark is where the animation is. Click or drag ' +
+                       'anywhere on the bar to go there. The page holds a stretch of the step at a time (the darker ' +
+                       'stretch of the bar) and loads the next by itself: Play, Step, Glide and Phase run on through ' +
+                       'the whole step, Reset goes back to its first instruction, and a click on a line or a block ' +
+                       'that is executed elsewhere in the step goes there.'},
     'layers-flowd': {t: 'What a block of the circuit does',
                      d: 'The block pointed at, else clicked, else where the circuit is: the Hamiltonian terms it performs with their angle, and its ' +
                         'instructions in order. Each instruction tag and each Pauli letter has its card.'},
@@ -142,9 +149,18 @@
     const LAY = S.layers.map((l) => l.id);
     const BY = {};
     for (const l of S.layers) BY[l.id] = l;
+    // A LAYER MAY STAND OVER ANOTHER, in that one's column (`over`): the logical circuit lowered
+    // to the code, over the protocols that define its words.  It is a layer in every other way:
+    // its lines are linked, clicked and followed by the animation as any layer's are.
+    const HOST = {};
+    for (const l of S.layers) if (l.over && BY[l.over] && !BY[l.over].over) HOST[l.id] = l.over;
+    const OWN = LAY.filter((k) => !HOST[k]);
+    const colOf = (k) => HOST[k] || k;
+    const overOf = (k) => LAY.filter((h) => HOST[h] === k);
     const extra = opts.extra || [];
-    const COLS = LAY.concat(extra.map((x) => x.id));
-    const TITLE = (k) => (BY[k] ? BY[k].title : extra.find((x) => x.id === k).title);
+    const COLS = OWN.concat(extra.map((x) => x.id));
+    // a column is named after the text that stands first in it
+    const TITLE = (k) => (BY[k] ? BY[overOf(k)[0] || k].title : extra.find((x) => x.id === k).title);
     const dflt = (opts.cols || COLS).join(',');
     const chosen = new Set((store.get('cols') || dflt).split(',').filter((k) => COLS.includes(k)));
     if (!chosen.size) for (const k of dflt.split(',')) chosen.add(k);
@@ -153,7 +169,7 @@
     // graph.  A selection lights what it comes from (walking up the layers only) and what it
     // becomes (walking down only) -- never up and then down, which would light its siblings.
     const ORDER = {};
-    LAY.forEach((k, i) => { ORDER[k] = i; });
+    [].concat.apply([], OWN.map((k) => overOf(k).concat([k]))).forEach((k, i) => { ORDER[k] = i; });
     const EDGE = {};
     const edge = (a, la, b, lb) => { (EDGE[a + ':' + la] = EDGE[a + ':' + la] || []).push([b, lb]); };
     for (const key in S.links) {
@@ -194,14 +210,19 @@
 
     // ---- the page
     const HINT = opts.hint || 'layers';
+    const SHUT = new Set((store.get('shut') || '').split(',').filter(Boolean));
     let cols = '';
-    for (const k of LAY) {
-      const L = BY[k], bad = L.checks.filter((c) => !c.ok).length;
-      cols += '<section class="ly-col" data-layer="' + k + '"><header><h4>' + esc(L.title) + '</h4><span class="ly-file">' +
-              esc(L.file) + '</span><button class="ly-chk' + (bad ? ' bad' : '') + '" data-hint="' + HINT + '-checks" title="the checks of this layer">' +
+    for (const k of OWN) {
+      const L = BY[k], bad = L.checks.filter((c) => !c.ok).length, over = overOf(k), T = BY[over[0] || k];
+      // the text that stands over this one has the room it needs; this one folds under its own head
+      const texts = !over.length ? '<div class="ly-lines" data-layer="' + k + '"></div>' :
+        over.map((h) => '<div class="ly-pane ly-pane-over"><div class="ly-lines" data-layer="' + h + '"></div></div>').join('') +
+        secHead('under-' + k, esc(T.under || L.title), esc(T.under_sub || L.file), 'ly-pane') + '<div class="ly-lines" data-layer="' + k + '"></div></div>';
+      cols += '<section class="ly-col" data-layer="' + k + '"><header><h4' + (T.sub ? ' title="' + esc(T.sub) + '"' : '') + '>' + esc(T.title) + '</h4><span class="ly-file">' +
+              esc(T.file) + '</span><button class="ly-chk' + (bad ? ' bad' : '') + '" data-hint="' + HINT + '-checks" title="the checks of this layer">' +
               (bad ? bad + ' of ' + L.checks.length + ' fail' : L.checks.length + ' checks ✓') + '</button>' +
               '<button class="ly-x" data-hint="' + HINT + '-close" title="hide this column">×</button></header>' +
-              '<div class="ly-checks" hidden></div><div class="ly-lines" data-layer="' + k + '"></div></section>';
+              '<div class="ly-checks" hidden></div>' + texts + '</section>';
     }
     // ---- editing (a page that can check a text again: opts.edit = {layers, run(request, say)})
     const ED = opts.edit || null;
@@ -228,17 +249,18 @@
       COLS.map((k, i) => (i ? '<span class="ly-to">→</span>' : '') + '<button data-col="' + k + '" data-hint="' + HINT + '-col" title="show or hide the ' +
                          esc(TITLE(k)) + ' column">' + esc(TITLE(k)) + '</button>').join('') +
       '<span class="ly-grow"></span>' + tools + '<button class="ly-wrap" data-hint="' + HINT + '-wrap" title="wrap long lines inside their column">Wrap</button></div>' +
-      (S.note ? '<p class="ly-note">' + S.note + '</p>' : '') + partsHTML(S) +
+      (S.note ? '<p class="ly-note">' + S.note + '</p>' : '') + stepHTML(S) +
       '<div class="ly-cols">' + cols + '</div>';
     const colsBox = root.querySelector('.ly-cols');
+    // a text being edited is never folded away
+    if (editing) for (const p of root.querySelectorAll('.ly-pane.ly-shut')) p.classList.remove('ly-shut');
     // ---- under a layer's text.  The Hamiltonian written out on its lattice, a row for each
     // layer of the product formula; and the evolution circuit as a flow of blocks, time running
     // down, a wire for each code block.  The flow is read from the logical circuit (`S.flow`),
     // so it is the diagram of whatever scheme compiled that circuit.  A row and a block stand
     // for logical lines: they light with them (the executing ones amber), and a click goes there.
-    const SHUT = new Set((store.get('shut') || '').split(',').filter(Boolean));
-    function secHead(id, title, sub) {
-      return '<div class="ly-sec' + (SHUT.has(id) ? ' ly-shut' : '') + '" data-sec="' + id + '"><h5 role="button" tabindex="0" aria-expanded="' + !SHUT.has(id) +
+    function secHead(id, title, sub, cls) {
+      return '<div class="ly-sec' + (cls ? ' ' + cls : '') + (SHUT.has(id) ? ' ly-shut' : '') + '" data-sec="' + id + '"><h5 role="button" tabindex="0" aria-expanded="' + !SHUT.has(id) +
              '" data-hint="' + HINT + '-sec" title="fold or unfold"><span class="ly-sec-t">' + title + '</span><small>' + sub + '</small></h5>';
     }
     function termsHTML(C, k) {
@@ -275,8 +297,7 @@
       // a page whose machine runs one whole step: every block is executed there, as far as the page animates
       const WHOLE = !!(S.step && S.step.on), SHARE = WHOLE && S.step.share ? S.step.share : null;
       const PT = partOf(S);
-      const partsOf = (lines) => Array.from(new Set([].concat.apply([], lines.map((l) => (PT && PT.in[l]) || [])))).sort((x, y) => x - y);
-      const partWords = (ps) => !ps.length ? '' : ps.length === 1 ? 'part ' + (ps[0] + 1) : 'parts ' + (ps[0] + 1) + ' to ' + (ps[ps.length - 1] + 1);
+      const elsewhere = (lines) => !!PT && lines.some((l) => PT.lq[l]);
       const onMachine = '<span class="ly-tag" title="' + (WHOLE ? 'the machine of this page (' + esc(S.machine || '') + ') executes this block: every instruction\'s own gates and the round of error correction that ends it'
         : 'the machine programme of this page (' + esc(S.machine || '') + ') is the round of error correction that ends each instruction of this block') + '">on the machine</span>';
       const detail = (tag, html) => { FLOW.push({tag, html}); return FLOW.length - 1; };
@@ -328,10 +349,10 @@
           (nd.steps && nd.steps.length ? '<div class="ly-fn-steps">' + nd.steps.map(tagOf).join('') + '</div>' : '') +
           (!S.machine ? '' : WHOLE
             ? (part ? '<div class="ly-fn-n">On the machine: this page executes ' + Math.max(1, Math.round(100 * sh[0] / sh[1])) + '% of this block\'s operations' +
-                      (PT ? '. The block runs in ' + partWords(partsOf(nd.lines)) + ' of the step (blocks overlap on the machine). Click the block to go to its first instruction on this page.</div>'
+                      (PT ? ' in the stretch of the step that is loaded; the rest follows as the animation runs on (blocks overlap on the machine). Click the block to go to its first instruction.</div>'
                           : '; the rest is compiled and judged with the whole step. Click the block to go to its first instruction.</div>')
                : here ? '<div class="ly-fn-n">On the machine: the animation executes this block, each instruction\'s own gates and the round of error correction that ends it. Click the block to go to its first instruction.</div>'
-               : far && PT && partsOf(nd.lines).length ? '<div class="ly-fn-n">On the machine in ' + partWords(partsOf(nd.lines)) + ' of the step. Click the block to open that part at the block\'s first instruction.</div>'
+               : far && elsewhere(nd.lines) ? '<div class="ly-fn-n">On the machine elsewhere in the step: the animation gets there by itself, and a click on the block goes to its first instruction now.</div>'
                : far ? '<div class="ly-fn-n">Compiled and judged with the whole step, but not among the instructions this page animates.</div>'
                : '<div class="ly-fn-n">Where the step starts: every ion in its trap, before the first instruction.</div>')
             : here
@@ -360,6 +381,7 @@
       const L = BY[k];
       const byLine = {};
       for (const c of L.checks) (byLine[c.line] = byLine[c.line] || []).push(c);
+      const g0 = new Set(L.starts || []);       // the lines where an instruction of the layer above starts
       const parts = [];
       L.lines.forEach((spans, i) => {
         const ln = i + 1, cs = byLine[ln] || [], bad = cs.some((c) => !c.ok);
@@ -376,7 +398,7 @@
                                  '">' + (bad ? '✗' : '✓') + '</span>' : '<span class="ly-mk"></span>';
         // the protocol the page's machine programme was compiled from
         const onM = k === 'qec' && !!S.machine && !!S.protocols && !!S.protocols[S.compiled] && S.protocols[S.compiled][0] === ln;
-        parts.push('<div class="ly-ln' + (bad ? ' ly-bad' : '') + (hasLink(k, ln) ? '' : ' ly-plain') + (onM ? ' ly-here' : '') +
+        parts.push('<div class="ly-ln' + (bad ? ' ly-bad' : '') + (hasLink(k, ln) ? '' : ' ly-plain') + (onM ? ' ly-here' : '') + (g0.has(ln) ? ' ly-g0' : '') +
                    '" data-layer="' + k + '" data-line="' + ln + '" data-hint="' + HINT + '-line"><span class="ly-no">' + ln + '</span>' + mark +
                    '<span class="ly-tx">' + (tx || ' ') + (onM ? '<span class="ly-tag" title="the machine programme of this page is one round of this protocol: ' +
                    esc(S.machine) + '">on the machine</span>' : '') + '</span></div>');
@@ -387,6 +409,7 @@
       ROWS[k] = {};
       for (const r of box.querySelectorAll('.ly-ln')) ROWS[k][r.getAttribute('data-line')] = r;
       const list = root.querySelector('.ly-col[data-layer="' + k + '"] .ly-checks');
+      if (!list) continue;                       // a text over another: the column's checks are that one's
       list.innerHTML = L.checks.map((c, i) => '<div class="ly-check" data-layer="' + k + '" data-line="' + c.line + '" data-hint="' + HINT + '-check">' +
         '<span class="' + (c.ok ? 'ok' : 'no') + '">' + (c.ok ? '✓' : '✗') + '</span><span>' + esc(c.claim) +
         (c.how ? '<small>' + esc(c.how) + (c.line ? ' · line ' + c.line : '') + '</small>' : '') + '</span></div>').join('');
@@ -493,7 +516,7 @@
       ta.scrollTop = Math.max(0, (line - 1) * lh - ta.clientHeight / 3);
       return true;
     }
-    const colEl = (k) => (BY[k] ? root.querySelector('.ly-col[data-layer="' + k + '"]') : extra.find((x) => x.id === k).el);
+    const colEl = (k) => (BY[k] ? root.querySelector('.ly-col[data-layer="' + colOf(k) + '"]') : extra.find((x) => x.id === k).el);
     const linesOf = (k) => root.querySelector('.ly-lines[data-layer="' + k + '"]');
     function inView(k, line) {
       const box = linesOf(k), el = ROWS[k][line];
@@ -605,20 +628,25 @@
       for (const k of LAY) {
         const ls = x[k].slice().sort((a, b) => a - b);
         for (const l of ls) if (!(k === layer && l === line)) mark(k, l, 'ly-link');
-        if (ls.length && k !== layer && chosen.has(k)) inView(k, ls[0]);
+        if (ls.length && k !== layer && chosen.has(colOf(k))) inView(k, ls[0]);
       }
       underMarks();
       if (!quiet && opts.onSelect) opts.onSelect(layer, line, x);
       return x;
     }
+    // `follow`: true brings every layer's executing lines into view; 'moved' only those of a
+    // layer whose executing lines changed, so a text follows the animation from one operation to
+    // the next and stays where its reader scrolled it in between
     let CUR = {};
+    const AT = {};
     function setCursor(cur, follow) {
       clear('ly-cur');
       CUR = cur || {};
       for (const k of LAY) {
-        const ls = [].concat(CUR[k] || []);
+        const ls = [].concat(CUR[k] || []), key = ls.join(',');
         for (const l of ls) mark(k, l, 'ly-cur');
-        if (follow && ls.length && chosen.has(k) && !SEL) inView(k, ls[0]);
+        if (ls.length && chosen.has(colOf(k)) && !SEL && (follow === true || (follow && key !== AT[k]))) inView(k, ls[0]);
+        AT[k] = key;
       }
       underMarks();
     }
@@ -638,7 +666,7 @@
     const MIN = 180;
     let standing = opts.standing === undefined ? true : !!opts.standing;      // extra columns stand only while the view shows
     function applyCols() {
-      for (const k of LAY) colEl(k).hidden = !chosen.has(k);
+      for (const k of OWN) colEl(k).hidden = !chosen.has(k);
       for (const b of root.querySelectorAll('.ly-bar button[data-col]')) b.className = chosen.has(b.getAttribute('data-col')) ? 'on' : '';
       for (const h of homes) {
         const el = h.x.el, want = standing && chosen.has(h.x.id);
@@ -714,7 +742,7 @@
       });
       return e;
     }
-    for (const k of LAY) colEl(k).prepend(edgeFor(k));
+    for (const k of OWN) colEl(k).prepend(edgeFor(k));
     for (const h of homes) h.edge = edgeFor(h.x.id);
     function setCol(k, on) {
       if (on === undefined) on = !chosen.has(k);
@@ -763,7 +791,7 @@
       if (g) {              // a written-out row, a block of the flow: to the line it stands for
         const to = g.getAttribute('data-goto').split(':'), gl = +to[1], gw = t.closest('[data-w]');
         if (gw) pin(gw, ev.clientX, ev.clientY);
-        if (SEL && SEL.layer === to[0] && SEL.line === gl) { if (!gw) select(null); } else { select(to[0], gl); if (chosen.has(to[0])) inView(to[0], gl); }
+        if (SEL && SEL.layer === to[0] && SEL.line === gl) { if (!gw) select(null); } else { select(to[0], gl); if (chosen.has(colOf(to[0]))) inView(to[0], gl); }
         if (opts.onBlock && g.hasAttribute('data-fi') && g.hasAttribute('data-lines')) opts.onBlock(g.getAttribute('data-lines').split(',').map(Number));
         return;
       }
@@ -835,21 +863,24 @@
   }
 
   // ---- on a design page: the Layers view of the Program pane -----------------------------
-  // A WHOLE STEP IN PARTS.  A page keeps where every ion is at every instruction it animates, so a
-  // step too long for one page is cut into parts that follow one another, a page each
-  // (`step.part`: this page's number, the pages, each part's first instruction, and for each
-  // line of the logical circuit the part and the instruction it starts at and the parts it runs in).
+  // A WHOLE STEP, A STRETCH AT A TIME.  A page keeps where every ion is at every instruction it
+  // animates, so a step too long for one page is held a stretch at a time: each stretch is a page
+  // that starts with every ion where the stretch before left it (`step.part`: this page's number,
+  // the pages, each stretch's first instruction, and for each line of the logical circuit and of
+  // the QEC program the instruction of the step it starts at).  The reader is never asked to
+  // change page: the step is one bar, and every way of moving through it -- Play, Step, a click
+  // on the bar, on a line, on a block -- loads the stretch it needs by itself (`studio`).
   function partOf(S) { const T = S && S.step && S.step.on ? S.step.part : null; return T && T.n > 1 ? T : null; }
-  function partsHTML(S) {
+  function stepHTML(S) {
     const T = partOf(S);
     if (!T) return '';
-    const n = (x) => x.toLocaleString('en-US');
-    let h = '<nav class="ly-parts" data-hint="layers-parts" aria-label="the parts of the step"><span class="ly-parts-t">Part ' + (T.k + 1) + ' of ' + T.n + '</span>';
-    for (let i = 0; i < T.n; i++) {
-      h += '<a class="ly-pt' + (i === T.k ? ' on' : '') + '" href="' + esc(T.pages[i]) + '"' + (i === T.k ? ' aria-current="page"' : '') +
-           ' title="part ' + (i + 1) + ': instructions ' + n(T.first[i] + 1) + ' to ' + n(i + 1 < T.n ? T.first[i + 1] : T.total) + '">' + (i + 1) + '</a>';
-    }
-    return h + '</nav>';
+    const pc = (x) => (100 * x / Math.max(1, T.total - 1)).toFixed(3) + '%';
+    const a = T.first[T.k], b = (T.k + 1 < T.n ? T.first[T.k + 1] : T.total) - 1;
+    return '<div class="ly-step" data-hint="layers-step"><span class="ly-step-t">The whole step' + (T.T_ms ? ', ' + (T.T_ms / 1000).toFixed(2) + ' s' : '') + '</span>' +
+           '<div class="ly-step-bar" role="slider" tabindex="0" aria-label="where the animation is in the step" aria-valuemin="1" aria-valuemax="' + T.total +
+           '" aria-valuenow="' + (a + 1) + '" title="the whole step, first instruction to last: click or drag to go anywhere in it">' +
+           '<i class="ly-step-in" style="left:' + pc(a) + ';width:' + pc(b - a) + '"></i><i class="ly-step-at" style="left:' + pc(a) + '"></i></div>' +
+           '<span class="ly-step-n" role="status"></span></div>';
   }
 
   function studio(S0) {
@@ -878,7 +909,7 @@
     // every frame has them too: the lines of the operations it executes, or carries ions for, and
     // between two of those the lines of the last.  The circuit's position is then the animation's:
     // nothing is walked.  FIRSTLQ is the first frame of each logical line that this page animates.
-    let STEP = null, FL = [], FQ = [], FIRSTLQ = {};
+    let STEP = null, FL = [], FQ = [], FW = [], FIRSTLQ = {}, FIRSTLOW = {};
     const lineOfOps = (ops) => { for (const o of ops) if (opLine[o]) return opLine[o]; return 0; };
     function opsOf(f) {
       if (!f || f.id === undefined) return [];
@@ -892,12 +923,14 @@
       const to = {};
       S0.step.lq.forEach((l, k) => { if (to[l] === undefined) to[l] = D.step.lq[k]; });
       const moved = (m) => { const o = {}; for (const l in m) if (to[l] !== undefined) o[to[l]] = m[l]; return o; };
-      D.step.part = Object.assign({}, T0, {lq: moved(T0.lq), in: moved(T0.in)});
+      const low = {};
+      if (S0.step.low && D.step.low) S0.step.low.forEach((l, k) => { if (T0.low && T0.low[l] && low[D.step.low[k]] === undefined) low[D.step.low[k]] = T0.low[l]; });
+      D.step.part = Object.assign({}, T0, {lq: moved(T0.lq), low});
     }
     function index(D) {
       carryPart(D);
       opLine = D.op_qec || {};
-      FIRST = {}; FIRSTLQ = {}; FL = []; FQ = [];
+      FIRST = {}; FIRSTLQ = {}; FIRSTLOW = {}; FL = []; FQ = []; FW = [];
       STEP = D.step && D.step.on ? D.step : null;
       if (STEP) {
         const at = {}, num = (a, b) => a - b, share = {};
@@ -906,32 +939,34 @@
         // an operation is executed in this page when every instruction that performs it is among the page's frames
         const need = {}, got = {};
         for (const id in SRC.realises) for (const o of SRC.realises[id]) { const k = at[o]; if (k !== undefined) need[k] = (need[k] || 0) + 1; }
-        let lq = [], qec = [];
+        let lq = [], qec = [], low = [];
         for (let i = 0; i < P.frames.length; i++) {
           const real = SRC.realises[P.frames[i].id] || [];
           const ops = real.length ? real : opsOf(P.frames[i]);
-          const a = new Set(), b = new Set();
+          const a = new Set(), b = new Set(), c = new Set();
           for (const o of ops) {
             const k = at[o];
             if (k === undefined) continue;
             a.add(STEP.lq[k]);
             for (const l of STEP.sets[STEP.set[k]] || []) b.add(l);
+            if (STEP.low) c.add(STEP.low[k]);
           }
-          if (a.size) { lq = Array.from(a).sort(num); qec = Array.from(b).sort(num); }
-          FL.push(lq); FQ.push(qec);
+          if (a.size) { lq = Array.from(a).sort(num); qec = Array.from(b).sort(num); low = Array.from(c).sort(num); }
+          FL.push(lq); FQ.push(qec); FW.push(low);
           for (const o of real) {
             const k = at[o];
             if (k === undefined) continue;
             if (FIRSTLQ[STEP.lq[k]] === undefined) FIRSTLQ[STEP.lq[k]] = i;
+            if (STEP.low && FIRSTLOW[STEP.low[k]] === undefined) FIRSTLOW[STEP.low[k]] = i;
             got[k] = (got[k] || 0) + 1;
             if (got[k] === need[k]) share[STEP.lq[k]][0]++;
             for (const l of STEP.sets[STEP.set[k]] || []) if (FIRST[l] === undefined) FIRST[l] = i;
           }
         }
-        // a later part opens between two operations: until its first one, the lines of that one
+        // a later stretch opens between two operations: until its first one, the lines of that one
         if (STEP.part && STEP.part.k > 0) {
           const f0 = FL.findIndex((x) => x.length);
-          for (let i = 0; i < f0; i++) { FL[i] = FL[f0]; FQ[i] = FQ[f0]; }
+          for (let i = 0; i < f0; i++) { FL[i] = FL[f0]; FQ[i] = FQ[f0]; FW[i] = FW[f0]; }
         }
         STEP.share = share;       // logical line -> [operations this page's frames execute, operations in the step]
         return;
@@ -944,35 +979,108 @@
       }
     }
     function seek(i) { stop(); frame = i; phase = 1; slider.value = String(frame); draw(); }
-    // THE PARTS OF A STEP.  Another part is another page: it is opened at an instruction, and
-    // when Play ran into it, it goes on playing at the speed the reader had (kept for the one hop).
+    // MOVING THROUGH A WHOLE STEP.  The step is one run of instructions, numbered from 0; this
+    // page holds a stretch of it, and another stretch is another page.  Nothing here is the
+    // reader's to manage: wherever they go in the step, the stretch that holds it is loaded, with
+    // the speed and the colouring they had; when Play ran into it, it goes on playing.
     const GO = 'qccd.studio.ly.go';
     const PT = () => (STEP ? partOf({step: STEP}) : null);
-    function openPart(k, id, play) {
-      const T = PT();
-      if (!T || !T.pages[k]) return;
-      try { if (play) sessionStorage.setItem(GO, speedSel.value || '1'); } catch (e) { /* no store: the part opens paused */ }
-      const to = T.pages[k] + (id === undefined ? '' : '#id=' + encodeURIComponent(id));
-      // Play running on is one visit: Back leaves the step, it does not go back through its parts
-      if (play) location.replace(to); else location.href = to;
+    // a frame of this page as an instruction of the step: a later stretch opens on the state
+    // after the instruction before its first
+    const whole = (f) => { const T = PT(); return T ? T.first[T.k] + f - (T.k ? 1 : 0) : f; };
+    let leaving = false, goal = null;
+    function leave(to, play) {
+      if (leaving) return;
+      leaving = true;
+      stop();
+      try { sessionStorage.setItem(GO, JSON.stringify({play: !!play, speed: speedSel.value, mode: MODE.value})); } catch (e) { /* no store: it opens paused */ }
+      syncBar();
+      // The step is one visit, whatever the page holds of it: the stretch that is left is
+      // replaced, never stacked behind Back.  A page that stayed in the browser's history would
+      // stay in its memory too (some 300 MB each), and Back would walk the reader's own moves
+      // through the step instead of leaving it.
+      location.replace(to);
     }
-    // to lines of the logical circuit: their first instruction on this page, else the part they start in
-    function toLines(lines) {
-      const here = lines.map((l) => FIRSTLQ[l]).filter((f) => f !== undefined);
-      if (here.length) { seek(Math.min.apply(null, here)); return; }
+    // to instruction `n` of the step, shown as executed
+    function goWhole(n, play) {
       const T = PT();
-      const far = T ? lines.map((l) => T.lq[l]).filter(Boolean).sort((a, b) => a[2] - b[2]) : [];
-      if (far.length) openPart(far[0][0], far[0][1], false);
+      if (!T) return;
+      n = Math.max(0, Math.min(T.total - 1, Math.round(n)));
+      let k = 0;
+      while (k + 1 < T.n && T.first[k + 1] <= n) k++;
+      const f = n - T.first[k] + (k ? 1 : 0);
+      if (k === T.k) { seek(f); if (play) playBtn.onclick(); return; }
+      goal = n;
+      leave(T.pages[k] + '#step=' + (f + 1), play);
     }
-    // the animation ran to the last instruction of this part: the next part, playing
+    // on into the next stretch, playing: it opens on the state this one ends with
+    function playOn() { const T = PT(); if (T && T.k + 1 < T.n) leave(T.pages[T.k + 1], true); }
+    // to lines of a layer: their first instruction on this page, else where they start in the step
+    function toFirst(lines, first, table) {
+      const here = lines.map((l) => first[l]).filter((f) => f !== undefined);
+      if (here.length) { seek(Math.min.apply(null, here)); return true; }
+      const T = PT();
+      const far = T && T[table] ? lines.map((l) => T[table][l]).filter(Boolean).sort((a, b) => a[2] - b[2]) : [];
+      if (far.length) goWhole(far[0][2], false);
+      return far.length > 0;
+    }
+    const toLines = (lines) => toFirst(lines, FIRSTLQ, 'lq');
+    // the animation ran to the last instruction of this stretch: the next one, playing
     function partEnd() {
       const T = PT();
       if (!T || T.k + 1 >= T.n || frame < lastFrame()) { ending = false; return; }
       if (raf) { setTimeout(partEnd, 60); return; }                         // the last instruction is still playing
       ending = false;
       if (phase < 1) return;                                               // paused on it
-      openPart(T.k + 1, undefined, true);
+      playOn();
     }
+    // THE STEP'S OWN BAR: where the animation is in the whole step, and a way to anywhere in it
+    let fetched = false;
+    function syncBar(at) {
+      const T = PT(), el = W && W.root.querySelector('.ly-step');
+      if (!T || !el) return;
+      // on the way to another stretch the mark stands where the reader is going
+      const n = at !== undefined ? at : leaving && goal !== null ? goal : Math.max(0, whole(frame)), count = (x) => x.toLocaleString('en-US');
+      el.querySelector('.ly-step-at').style.left = (100 * n / Math.max(1, T.total - 1)).toFixed(3) + '%';
+      el.querySelector('.ly-step-bar').setAttribute('aria-valuenow', String(n + 1));
+      el.classList.toggle('ly-loading', leaving);
+      el.querySelector('.ly-step-n').textContent = leaving ? 'loading that stretch of the step…' : 'instruction ' + count(n + 1) + ' of ' + count(T.total);
+      // playing towards the end of this stretch: the next one is fetched ahead, so the hop is short
+      if (!fetched && raf && T.k + 1 < T.n && frame > 0.8 * lastFrame()) {
+        fetched = true;
+        const l = document.createElement('link');
+        l.rel = 'prefetch'; l.href = T.pages[T.k + 1];
+        document.head.appendChild(l);
+      }
+    }
+    function wireBar() {
+      const T = PT(), bar = W && W.root.querySelector('.ly-step-bar');
+      if (!T || !bar) return;
+      bar.addEventListener('pointerdown', (ev) => {
+        if (ev.button !== 0 || leaving) return;
+        ev.preventDefault();
+        bar.setPointerCapture(ev.pointerId);
+        const r = bar.getBoundingClientRect();
+        const nAt = (e) => Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))) * (T.total - 1));
+        let n = nAt(ev);
+        syncBar(n);
+        const mv = (e) => { n = nAt(e); syncBar(n); };
+        const up = () => { bar.removeEventListener('pointermove', mv); goWhole(n, false); syncBar(); };
+        bar.addEventListener('pointermove', mv);
+        bar.addEventListener('pointerup', up, {once: true});
+        bar.addEventListener('pointercancel', () => { bar.removeEventListener('pointermove', mv); syncBar(); }, {once: true});
+      });
+      bar.addEventListener('keydown', (ev) => {
+        const by = {PageUp: -0.05, PageDown: 0.05}[ev.key];
+        const to = ev.key === 'Home' ? 0 : ev.key === 'End' ? T.total - 1 : by ? whole(frame) + by * T.total : null;
+        if (to === null || leaving) return;
+        ev.preventDefault();
+        goWhole(to, false);
+      });
+      syncBar();
+    }
+    // back from another stretch by the browser's Back: this page is as it was left
+    window.addEventListener('pageshow', (ev) => { if (ev.persisted && leaving) { leaving = false; goal = null; syncBar(); } });
 
     // WHERE THE CIRCUIT IS.  The machine programme of a page animates some blocks of the
     // evolution circuit (today: a round of error correction) and the circuit has more, so the
@@ -1043,11 +1151,20 @@
       refresh(false);
     }
     const basePlay = playBtn.onclick;
+    // at the end of a stretch that is not the step's last, every button that goes forward goes on
+    // into the next: the step is one run of instructions, whatever the page holds of it
+    const more = () => { const T = PT(); return !!T && !raf && !PROGRAM_STALE && P.frames.length > 0 && atEnd() && T.k + 1 < T.n; };
+    for (const id of ['step', 'glide', 'phase']) {
+      const el = document.getElementById(id), base = el && el.onclick;
+      if (base) el.onclick = function () { if (!more()) return base.apply(this, arguments); if (el.blur) el.blur(); return goWhole(whole(lastFrame()) + 1, false); };
+    }
+    // Reset is the start of the step
+    const resetEl = document.getElementById('reset'), baseReset = resetEl && resetEl.onclick;
+    if (baseReset) resetEl.onclick = function () { const T = PT(); if (!T || !T.k || PROGRAM_STALE) return baseReset.apply(this, arguments); if (resetEl.blur) resetEl.blur(); return goWhole(0, false); };
     playBtn.onclick = function () {
-      const T = PT();
-      if (T && !raf && !PROGRAM_STALE && P.frames.length && atEnd() && T.k + 1 < T.n) {        // at the end of a part: Play is the next part
+      if (more()) {                                 // at the end of a stretch: Play is the next one
         if (playBtn.blur) playBtn.blur();
-        return openPart(T.k + 1, undefined, true);
+        return playOn();
       }
       if (!showing() || PROGRAM_STALE || !P.frames.length) return basePlay();
       if (playBtn.blur) playBtn.blur();
@@ -1072,9 +1189,13 @@
       // as many columns as leave the machine room to be watched; the bar above shows the rest
       cols: wide ? ['ham', 'lq', 'qec', 'hw'] : window.innerWidth >= 1400 ? ['lq', 'qec', 'hw'] : ['lq', 'qec'],
       standing: false,
-      onSelect(layer, line) {
+      onSelect(layer, line, x) {
         if (layer === 'qec' && FIRST[line] !== undefined) seek(FIRST[line]);
         else if (layer === 'lq' && STEP) toLines([line]); else if (layer === 'lq') jump(line);
+        // a line of the QEC program: the first instruction that performs it; a line no instruction
+        // performs (a classical decision, a brace) goes where its logical instruction starts
+        else if (layer === 'low' && STEP) { if (!toFirst([line], FIRSTLOW, 'low')) toLines(x.lq || []); }
+        else if (layer === 'low' && x.lq && x.lq.length) jump(x.lq[0]);
       },
       // a block of the circuit was clicked: on a whole step, the animation goes to its first instruction
       onBlock(lines) {
@@ -1095,6 +1216,7 @@
         index(S);
         halt();
         order();
+        wireBar();
         refresh(false);
       },
     };
@@ -1162,18 +1284,29 @@
     });
     paneEdge.addEventListener('dblclick', () => { W.store.set('lyx', ''); W.resetWidths(); sizeStage(); syncCursor(true); });
 
+    // the lines of the QEC program that logical lines are lowered to; `only`: the rounds of
+    // error correction that end their instructions, by that protocol
+    function lowOf(lines, only) {
+      const to = S.links && S.links['lq:low'], L = S.layers.find((l) => l.id === 'low'), out = [];
+      if (!to || !L) return out;
+      for (const l of lines) for (const m of to[l] || []) if (!only || (L.end || {})[m] === only) out.push(m);
+      return out;
+    }
     function refresh(follow) {
+      syncBar();
       if (pane.getAttribute('data-view') !== 'layers') return;
       if (STEP) {
         // before the step's first operation: where it starts, the lines that place the spins
         const start = S.flow && S.flow.nodes[0] && S.flow.nodes[0].tag === 'prep' ? S.flow.nodes[0].lines : [];
-        W.setCursor({qec: FQ[frame] || [], lq: FL[frame] && FL[frame].length ? FL[frame] : start}, follow);
+        W.setCursor({qec: FQ[frame] || [], low: FW[frame] || [], lq: FL[frame] && FL[frame].length ? FL[frame] : start}, follow);
         return;
       }
       const q = lineOfOps(opsOf(P.frames[frame]));
-      if (POS < 0) { W.setCursor({qec: q ? [q] : [], lq: q ? (S.here || []) : []}, follow); return; }
-      // the block the circuit is at; the protocol's line only while the machine animates that block
-      W.setCursor({qec: q && animated() ? [q] : [], lq: ORDER[POS].lines}, follow);
+      if (POS < 0) { W.setCursor({qec: q ? [q] : [], low: q ? lowOf(S.here || [], S.compiled) : [], lq: q ? (S.here || []) : []}, follow); return; }
+      // the block the circuit is at; the protocol's line, and the rounds that end the block's
+      // instructions, only while the machine animates that block
+      const on = animated();
+      W.setCursor({qec: q && on ? [q] : [], low: lowOf(ORDER[POS].lines, on ? S.compiled : ''), lq: ORDER[POS].lines}, follow);
     }
     const baseSyncWidth = syncProgWidth;
     // eslint-disable-next-line no-global-assign
@@ -1221,22 +1354,25 @@
         if (!animated()) { halt(); POS = nextAnimated(); }          // moved by hand: the stage shows an animated block
         else if (raf && frame >= lastFrame() && !ending) { ending = true; setTimeout(roundEnd, 0); }
       }
-      if (force || frame !== before) refresh(!!force);
+      if (force || frame !== before) refresh(force ? true : 'moved');
     };
     // a page that carries layers opens on them, unless the reader left them last time
     let LIVE = false;
     setTimeout(() => {
       if (kept('view') !== 'off') { setProgView('layers'); syncCursor(true); }
       LIVE = true;
-      // Play ran into this part from the one before: it goes on
+      // the reader came here from another stretch of the step: as they had it, and playing if Play ran on
       let go = null;
-      try { go = sessionStorage.getItem(GO); sessionStorage.removeItem(GO); } catch (e) { go = null; }
+      try { go = JSON.parse(sessionStorage.getItem(GO) || 'null'); sessionStorage.removeItem(GO); } catch (e) { go = null; }
       if (go && PT() && !PROGRAM_STALE && !raf) {
-        if ([].some.call(speedSel.options || [], (o) => o.value === go)) speedSel.value = go;
-        playBtn.onclick();
+        const pick = (sel, v) => { if (sel && [].some.call(sel.options || [], (o) => o.value === v) && sel.value !== v) { sel.value = v; return true; } return false; };
+        pick(speedSel, go.speed);
+        if (pick(MODE, go.mode)) draw();
+        if (go.play) playBtn.onclick();
       }
     }, 0);
-    window.LAYERS = {get widget() { return W; }, get FIRST() { return FIRST; }, get FIRSTLQ() { return FIRSTLQ; }, get data() { return S; }, seek, lineOfOps, opsOf, get part() { return PT(); },
+    window.LAYERS = {get widget() { return W; }, get FIRST() { return FIRST; }, get FIRSTLQ() { return FIRSTLQ; }, get FIRSTLOW() { return FIRSTLOW; }, get data() { return S; }, seek, lineOfOps, opsOf, get part() { return PT(); },
+                     whole, goWhole,
                      get order() { return ORDER; }, get pos() { return POS; }};
   }
 

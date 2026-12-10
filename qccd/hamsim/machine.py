@@ -386,9 +386,10 @@ def render_step(work: Path, page: Path, res: dict, *, title: str, index_href: st
                 size: int = STEP_PART) -> dict:
     """A whole Trotter step as its design pages: the step cut into parts (`step_parts`), each part
     a programme of its own (`part_programmes`) replayed and drawn by `render_html`, under the
-    step's texts.  Every page knows the others: which part holds the first instruction of each
-    line of the logical circuit, so a block of the evolution circuit opens where it is executed,
-    and Play runs on from one part into the next.  The rules are the whole step's verdicts
+    step's texts.  A reader is never asked to change page: every page knows where each line of
+    the logical circuit and of the QEC program starts in the step, and the pages of the other
+    parts, so the Layers view shows the step as one bar and loads the part a move needs by itself
+    (Play runs on from one into the next).  The rules are the whole step's verdicts
     (`whole_judged`); the parts' replayed times must add up to the step's."""
     from bisect import bisect_right
     from qccd.ruleset import legacy_config
@@ -412,17 +413,20 @@ def render_step(work: Path, page: Path, res: dict, *, title: str, index_href: st
         layers["check"] = check
     parts = step_parts(prog, size)
     firsts = [a for a, _ in parts]
-    # the part and the instruction each line of the logical circuit starts at, and the parts it runs in
+    # where each line of the logical circuit, and of the QEC program, starts in the step: the
+    # part, the instruction and its place in the step
     at = {o["i"]: k for k, o in enumerate(ops)}
     lq = layers["step"]["lq"]
+    low = layers["step"].get("low")
     starts_at: dict[int, list] = {}
-    runs_in: dict[int, set] = {}
+    low_at: dict[int, list] = {}
     for n, ins in enumerate(prog.instructions):
         for o in source["realises"].get(str(ins.id), ()):
             if o in at:
                 k = bisect_right(firsts, n) - 1
                 starts_at.setdefault(lq[at[o]], [k, ins.id, n])
-                runs_in.setdefault(lq[at[o]], set()).add(k)
+                if low:
+                    low_at.setdefault(low[at[o]], [k, ins.id, n])
     failed = res["rules_failed"]
     t_s = res["T_ms"] / 1000.0
     claim = (f"{res['family']} {res['point']}: one whole Trotter step ({res['ions']} ions, every instruction "
@@ -440,22 +444,22 @@ def render_step(work: Path, page: Path, res: dict, *, title: str, index_href: st
         here = dict(layers)
         here["step"] = dict(layers["step"], part={
             "k": k, "n": len(parts), "pages": [p.name for p in pages], "first": firsts, "total": len(prog),
+            "T_ms": res["T_ms"],
             "lq": {str(line): v for line, v in starts_at.items()},
-            "in": {str(line): sorted(v) for line, v in runs_in.items()}})
+            "low": {str(line): v for line, v in low_at.items()}})
         if len(parts) == 1:
             span = "The animation is all of it."
         else:
-            span = (f"Its {len(prog):,} machine instructions are shown whole in {len(parts)} parts that follow one "
-                    f"another; this is part {k + 1} (instructions {a + 1:,} to {b:,}, "
-                    f"{report.result.total_us / 1e6:.2f} s of the step's {t_s:.2f} s)"
-                    + (", and Play runs on into the next. " if k + 1 < len(parts) else ", which ends the step. ")
-                    + "The counts and the time at the top of the page are this part's; the rules are judged on "
-                      "the whole step.")
+            span = (f"Play runs all {len(prog):,} machine instructions; the bar below is the whole step, and a "
+                    f"click on it goes anywhere in it. The page loads the step a stretch at a time, and the next "
+                    f"by itself: the counts at the top of the page are those of the stretch that is loaded "
+                    f"(instructions {a + 1:,} to {b:,}, {report.result.total_us / 1e6:.2f} s of the step's "
+                    f"{t_s:.2f} s); the rules are judged on the whole step.")
         here["note"] = (
             "The machine's programme is one whole Trotter step on one ring: every instruction of the logical "
             "circuit, its own gates and the round of error correction that ends it, one attempt of each rotation. "
             + span)
-        lede = (f"{claim}  |  " + (f"part {k + 1} of {len(parts)}: instructions {a + 1:,} to {b:,} of " if len(parts) > 1 else "")
+        lede = (f"{claim}  |  " + (f"loaded: instructions {a + 1:,} to {b:,} of " if len(parts) > 1 else "")
                 + f"{len(prog):,} instructions against {len(ops):,} circuit statements; rules "
                 f"{'all pass' if not failed else 'FAILED ' + ' '.join(failed)}")
         render_html(B._publishable(arch), sub, report.result, model, pages[k],

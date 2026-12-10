@@ -23,7 +23,7 @@ from dataclasses import dataclass
 
 from . import ham as hamlang, logical
 from .lex import LangError, show
-from .qec import Op, QecProgram
+from .qec import Op, QecProgram, Step
 
 __all__ = ["CompileError", "lower", "head_of", "gates", "qasm", "Lowered"]
 
@@ -272,6 +272,52 @@ class StepCircuit:
     owner: list[tuple[int, tuple[int, ...]]]                # per op: (instruction of the body, its protocol lines)
     wires: dict[str, dict]                                  # register -> {size, data, moved, of}
     helpers: dict[int, tuple[int, ...]]     # an ancilla a small rotation goes through -> the qubits it rotates, in order
+    tops: list[int]                         # per op: the top-level statement of its instruction's protocol (`Op.top`)
+
+
+@dataclass
+class QecLevel:
+    """One step of a logical circuit as operations on the code, a line each (`qec_level`)."""
+    rows: list[tuple[int, int, object]]     # (instruction of the body, depth, Step | "{" | "}"); -1: the repeat's own lines
+    at: dict[tuple[int, int], int]          # (instruction of the body, top-level statement of its protocol) -> line, from 1
+
+    def of(self, k: int) -> list[int]:
+        """The lines of instruction `k` of the body."""
+        return [n + 1 for n, r in enumerate(self.rows) if r[0] == k]
+
+
+def qec_level(prog: logical.LogicalProgram, qecp: QecProgram) -> QecLevel:
+    """THE LOGICAL CIRCUIT, LOWERED TO THE CODE.  A logical circuit names instructions; this is
+    what each of them is on the code, in order and in full: the transversal gate, the movement
+    that is an automorphism, the steps of a small rotation, and the round of error correction
+    that ends every one of them, which a logical circuit never writes.  Each line is one
+    operation on whole blocks (`QecProgram.outline`); a protocol that is not one piece holds its
+    steps between braces.  Every physical operation of the step belongs to exactly one line
+    (`at`), so a machine that runs the step is always on one line of this program."""
+    cache: dict = {}
+    rows: list = []
+    at: dict = {}
+    d = 0
+    if prog.repeat is not None:
+        rows.append((-1, 0, "{"))
+        d = 1
+    for k, i in enumerate(prog.body):
+        key = (i.name, i.numbers, i.blocks)
+        if key not in cache:
+            cache[key] = qecp.outline(i.name, list(i.blocks), list(i.numbers))
+        for s in cache[key]:
+            rows.append((k, d, s))
+            for t in s.tops:
+                at[(k, t)] = len(rows)
+            for b in s.body:
+                rows.append((k, d + 1, b))
+                for t in b.tops:
+                    at[(k, t)] = len(rows)
+            if s.body:
+                rows.append((k, d, "}"))
+    if prog.repeat is not None:
+        rows.append((-1, 0, "}"))
+    return QecLevel(rows, at)
 
 
 def step_wires(lowered: list[Lowered], qecp: QecProgram) -> dict[str, dict]:
@@ -340,6 +386,7 @@ def step_circuit(lowered: list[Lowered], qecp: QecProgram, order: list[str] | No
     lines += [f"qreg {r}[{wires[r]['size']}];" for r in order] + [f"creg c_{r}[{wires[r]['size']}];" for r in measured]
     ops: list = []
     owner: list = []
+    tops: list = []
     helpers: dict[int, tuple[int, ...]] = {}
     at: dict[str, list[int]] = {}                 # block register -> which ion stands at each place
 
@@ -368,6 +415,7 @@ def step_circuit(lowered: list[Lowered], qecp: QecProgram, order: list[str] | No
             lines.append(f"{head} {', '.join(t for t, _ in qs)}{tail};")
             ops.append((gate, tuple(x for _, x in qs), angle))
             owner.append((k, tuple(ln for _, ln in o.stack) + (o.line,)))
+            tops.append(o.top)
 
         for o in L.ops:
             if o.kind in ("move", "postselect", "retry"):
@@ -396,7 +444,7 @@ def step_circuit(lowered: list[Lowered], qecp: QecProgram, order: list[str] | No
                 put("measure", qs, o, tail=f" -> c_{r}[{idx}]")
             else:
                 raise ValueError(o.kind)
-    return StepCircuit("\n".join(lines) + "\n", [(r, wires[r]["size"]) for r in order], ops, owner, wires, helpers)
+    return StepCircuit("\n".join(lines) + "\n", [(r, wires[r]["size"]) for r in order], ops, owner, wires, helpers, tops)
 
 
 def _wire(q: tuple) -> tuple[str, int]:

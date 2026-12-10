@@ -74,7 +74,7 @@ from .. import bicycle
 from . import pauli as pl
 from .lex import Cursor, LangError, Tok, evaluate, expr, lex
 
-__all__ = ["QecProgram", "Protocol", "Op", "Finding", "parse", "KINDS"]
+__all__ = ["QecProgram", "Protocol", "Op", "Step", "Finding", "parse", "KINDS", "WRITTEN"]
 
 KINDS = ("transversal", "automorphism", "extraction", "star")
 CLIFFORD = ("cx", "h", "s", "sdg", "x", "z")
@@ -103,6 +103,25 @@ class Op:
     line: int                    # the line that wrote it
     stack: tuple                 # ((protocol, line of the call), ...) outermost first; () at the top
     top: int                     # which top-level statement of its own protocol it belongs to
+
+
+#: what a step of a protocol's outline can be, besides a protocol's kind (`KINDS`): a step the
+#: protocol writes out itself
+WRITTEN = ("prepare", "rotate", "measure", "physical", "postselect", "retry")
+
+
+@dataclass(frozen=True)
+class Step:
+    """One operation on the code (`QecProgram.outline`)."""
+    kind: str                    # a protocol's kind (`KINDS`), or one of `WRITTEN`
+    name: str                    # the protocol performed; of a written step, the physical operation
+    numbers: tuple
+    blocks: tuple                # the block instances it acts on
+    tops: tuple                  # the top-level statements of its protocol it stands for (`Op.top`)
+    lines: tuple                 # where the protocol writes it; of a protocol performed inside, then that protocol's line
+    arg: object = None           # prepare: "+" | "0"; rotate: how many; measure: (basis, bits); postselect: bits;
+    #                              retry: the bits read; physical: ((operation, how many), ...)
+    body: tuple = ()             # the steps of a protocol that is not one piece
 
 
 @dataclass
@@ -605,6 +624,66 @@ class QecProgram:
 
         run(p.body if correct else p.body[:len(p.body) - len(self.correction(name))], env, None)
         return ops
+
+    def outline(self, name: str, blocks: list[str], numbers: list[float] = ()) -> list[Step]:
+        """`name` on the named blocks as operations on the code, in order: the operation itself,
+        then each round of error correction that ends it.  A protocol of one piece (a transversal
+        gate, an automorphism, an extraction) is one step.  Any other protocol is a step that
+        holds its own (`body`), one for each top-level statement that does something: a protocol
+        it performs, a preparation, the small rotations, a readout, a post-selection, a retry.
+        Every physical operation of `expand` belongs to exactly one step, by its `top`."""
+        p = self.protocols[name]
+        ops = self.expand(name, list(blocks), list(numbers))
+        fix = self.correction(name)
+        mine = len(p.body) - len(fix)
+        code = self.code
+        env = {"l": code.l, "m": code.m, "n": code.n, "k": code.k, **dict(zip(p.params, numbers))}
+        bl = dict(zip(p.blocks, blocks))
+        written: dict[int, list[Op]] = {}
+        for o in ops:
+            written.setdefault(o.top, []).append(o)
+        inner: list[Step] = []
+        for t, s in enumerate(p.body[:mine]):
+            tag = s[0]
+            if tag == "block":
+                bl[s[1]] = f"{blocks[0]}_{s[1]}"
+            elif tag == "let":
+                env[s[1]] = evaluate(s[2], env)
+            elif tag == "call":
+                c = self.protocols[s[1]]
+                inner.append(Step(c.kind, s[1], tuple(evaluate(e, env) for e in s[3]), tuple(bl[b] for b in s[2]),
+                                  (t,), (s[4].line, c.line)))
+            elif tag == "postselect":
+                inner.append(Step("postselect", "", (), (), (t,), (s[2],), tuple(s[1])))
+            elif tag == "retry":
+                inner.append(Step("retry", s[1], tuple(evaluate(e, env) for e in s[3]), tuple(bl.get(b, b) for b in s[2]),
+                                  (t,), (s[5],), s[4]))
+            elif written.get(t):
+                own = written[t]
+                kinds = {o.kind for o in own}
+                on = tuple(dict.fromkeys(q[1] for o in own for q in o.qubits))
+                lines = tuple(sorted({o.line for o in own} | ({s[4]} if tag == "for" else set())))
+                if kinds <= {"reset", "reset_x"} and len(kinds) == 1:
+                    inner.append(Step("prepare", own[0].kind, (), on, (t,), lines, "+" if "reset_x" in kinds else "0"))
+                elif kinds == {"zrot"}:
+                    angles = {round(float(o.arg), 12) for o in own}
+                    inner.append(Step("rotate", "zrot", tuple(angles) if len(angles) == 1 else (), on, (t,), lines, len(own)))
+                elif kinds <= {"measure", "measure_x"} and len(kinds) == 1:
+                    inner.append(Step("measure", own[0].kind, (), on, (t,), lines,
+                                      ("X" if "measure_x" in kinds else "Z", own[0].arg[0])))
+                else:
+                    count: dict[str, int] = {}
+                    for o in own:
+                        count[o.kind] = count.get(o.kind, 0) + 1
+                    inner.append(Step("physical", "", (), on, (t,), lines, tuple(count.items())))
+        whole = tuple(range(mine))
+        if p.kind in ("transversal", "automorphism", "extraction"):
+            out = [Step(p.kind, name, tuple(numbers), tuple(blocks), whole, (p.line,))]
+        else:
+            out = [Step(p.kind, name, tuple(numbers), tuple(blocks), whole, (p.line,), None, tuple(inner))]
+        for k, (c, b, line) in enumerate(fix):
+            out.append(Step("extraction", c, (), (bl[b],), (mine + k,), (line, self.protocols[c].line)))
+        return out
 
     # -- the code, as Paulis ----------------------------------------------------------------
     @cached_property

@@ -204,6 +204,43 @@ round of error correction included. Wires
 are ions. A `shift` is a relabelling of which ion stands where, since it is transport and no
 gate.
 
+`qec_level` (logical circuit to operations on the code). The logical circuit says `cx A, B;`
+and leaves the rest to the protocol. This pass writes out what that instruction is on the code,
+in order and in full, one operation on whole blocks a line, each line led by the kind of
+operation it is, as LogicQ's lowered form does:
+
+```
+repeat 100 {
+  transversal cx A, B;
+  extraction syndrome A;
+  extraction syndrome B;
+  star rz(0.02) B {
+    prepare |+⟩ B_R;
+    extraction syndrome B_R;
+    rotate zrot(-0.424405) B_R;  // 18 rotations
+    extraction syndrome B_R;
+    postselect sx, sz;
+    transversal cx B, B_R;
+    measure Z B_R -> m;
+    retry rz(0.04) B on odd rows of m;
+  }
+  extraction syndrome B;
+  automorphism shift(2, 0) A;
+  extraction syndrome A;
+  ...
+}
+```
+
+A protocol of one piece (a transversal gate, an automorphism, an extraction) is one line. A
+protocol that is not (the small rotation) holds its steps between braces, one for each
+top-level statement of its protocol that does something. The round of error correction that
+ends every instruction, which a logical circuit never writes, is a line here. Nobody writes
+this program: it is computed from the two texts (`QecProgram.outline` gives one instruction's
+steps), and every physical operation of the step belongs to exactly one of its lines (by the
+top-level statement that wrote it, `Op.top`). So a machine that runs the step is always on one
+line of it. The code has no lattice surgery today; a protocol that used it would be a line
+here in the same way.
+
 `align` (protocol to compiled circuit). The syndrome protocol's expansion is set against the
 circuit the machine was compiled from. Its CNOTs must be the protocol's, in order, on the same
 qubits. This is the L4 check, and it gives each circuit operation the protocol line it comes
@@ -265,6 +302,16 @@ Pointing at a highlighted word opens its card (what it is, what it means, how it
 a click keeps the card open. A test fails when a highlighted word has no card. The Hamiltonian is
 shown as math (`stack.math_line`); **Edit** shows its text.
 
+The QEC column holds two texts. The **QEC program** stands first: the logical circuit lowered
+to the code (`qec_level`, drawn by `stack.level`), every line led by its kind as a tag in that
+kind's colour. Under it, under a head that folds, are the **protocols** that define its words.
+A line of the program is linked up to the logical line it comes from and down to the protocol
+lines that write it and that it performs; a click lights both. On a page whose machine runs a
+whole step, the amber lines are the operations on the code that the machine is executing, and
+the text follows them; a click on a line takes the animation to the first machine instruction
+that performs it. On a page whose machine runs one round, the amber lines are the rounds that
+end the instructions of the block the circuit is at.
+
 Under the Hamiltonian's text stand two views read from the same programs, each of which folds:
 
 - **Written out** (`stack.concrete`): the Hamiltonian on its lattice, every Pauli product with its
@@ -292,21 +339,26 @@ Under the Hamiltonian's text stand two views read from the same programs, each o
     step. A click on a block, or on a line of the logical circuit, takes the animation to its
     first instruction. Texts edited in the page are checked there; when they are no longer the
     circuit that was compiled, the links go and a note says so.
-  - **A step in parts.** A design page keeps where every ion is at every instruction it
-    animates, so a step of some hundred and forty thousand instructions does not fit one page.
-    It is shown whole, in parts of at most `machine.STEP_PART` instructions that follow one
-    another, a page each (`machine.step_parts`, `part_programmes`, `render_step`): the first is
-    the page the leaderboard opens, the others stand beside it (`NAME.p02.studio.html`, ...).
-    A part is cut where every ion is cooled, and is a programme of its own: an `init` that puts
-    every ion in the trap, and at the place in its chain, where the step has it there, then the
-    step's instructions. So each part replays as the step does from there on, the parts' times
-    add up to the step's (a build that finds otherwise stops), and no instruction is left out
-    or shown twice. The numbered strip above the columns opens a part; Play runs on from the
-    end of a part into the next one; a block of the circuit that is executed in another part is
-    faded, and a click opens that part at the block's first instruction; a block with a dashed
-    edge runs in more than one part. The counts and the time at the top of a part's page are
-    that part's; the rules are the verdicts on the whole step, judged once and kept beside the
-    compile (`machine.whole_judged`).
+  - **A long step, a stretch at a time.** A design page keeps where every ion is at every
+    instruction it animates, so a step of some hundred and forty thousand instructions does not
+    fit one page. It is held a stretch at a time, at most `machine.STEP_PART` instructions
+    (`machine.step_parts`, `part_programmes`, `render_step`): each stretch is a page, the first
+    the one the leaderboard opens, the others beside it (`NAME.p02.studio.html`, ...). A stretch
+    is cut where every ion is cooled, and is a programme of its own: an `init` that puts every
+    ion in the trap, and at the place in its chain, where the step has it there, then the step's
+    instructions. So each replays as the step does from there on, their times add up to the
+    step's (a build that finds otherwise stops), and no instruction is left out or shown twice.
+    **None of this is the reader's to manage**, and no control names a stretch. Above the
+    columns the step is one bar, first instruction to last, with the stretch that is loaded and
+    where the animation is; a click or a drag on it goes anywhere in the step. Play runs on from
+    the end of a stretch into the next, and so do Step, Glide and Phase; Reset goes back to the
+    step's first instruction; a click on a line or a block that is executed elsewhere goes
+    there. Each of these loads the page it needs by itself and carries the speed and the
+    colouring over; the page that is left is replaced (`location.replace`), so it does not stay
+    behind Back nor in the browser's memory, and Back leaves the step. A block of the circuit that is executed in a stretch that is not loaded is
+    faded; one with a dashed edge runs across the edge of the loaded stretch. The counts and the
+    time at the top of a page are those of the stretch it holds; the rules are the verdicts on
+    the whole step, judged once and kept beside the compile (`machine.whole_judged`).
   - On a page whose machine runs one round of error correction, the round stands for no single
     place of the circuit. The page keeps the circuit's position: Play passes every block in turn
     and plays the round for each block whose instructions end with it; a block that has none
@@ -333,8 +385,9 @@ that list.
 ## Toward LogicQ
 
 Taken from LogicQ already: the code declaration `code NAME as Family { ...; params = (n, k, d); }`,
-logical qubits as `A[r]`, and the vocabulary of its mixed IR for what a protocol is
-(`transversal`, `automorphism`, a magic-free rotation).
+logical qubits as `A[r]`, the vocabulary of its mixed IR for what a protocol is
+(`transversal`, `automorphism`, a magic-free rotation), and the form of its lowered program:
+the logical circuit as a list of operations on the code, each led by its kind (`qec_level`).
 
 Not yet LogicQ:
 

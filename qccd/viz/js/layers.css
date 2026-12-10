@@ -14,12 +14,19 @@
 .ly-bar .ly-grow{flex:1}
 .ly-note{color:var(--ly-muted);font-size:11.5px;line-height:1.45;margin:0}
 .ly-note b{color:var(--ly-ink);font-weight:600}
-.ly-parts{display:flex;flex-wrap:wrap;align-items:center;gap:3px;font-size:11px}
-.ly-parts-t{color:var(--ly-muted);margin-right:4px}
-.ly-pt{min-width:20px;padding:0 4px;border:1px solid var(--ly-line);border-radius:5px;text-align:center;
-  color:var(--ly-muted);text-decoration:none;font-variant-numeric:tabular-nums;background:var(--ly-panel)}
-.ly-pt:hover{color:var(--ly-ink);border-color:var(--ly-muted)}
-.ly-pt.on{background:#fdf0c8;border-color:#e0a100;color:var(--ly-ink);font-weight:600}
+/* the whole step as one bar: the stretch the page holds, and where the animation is */
+.ly-step{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--ly-muted)}
+.ly-step-t{flex:0 0 auto;color:var(--ly-ink);font-weight:600}
+.ly-step-n{flex:0 0 auto;min-width:15em;font-variant-numeric:tabular-nums}
+.ly-step-bar{flex:1 1 0;min-width:80px;height:14px;position:relative;cursor:pointer;touch-action:none;
+  background:linear-gradient(var(--ly-line),var(--ly-line)) 0 50%/100% 4px no-repeat}
+.ly-step-bar:focus-visible{outline:2px solid #2a78d6;outline-offset:2px;border-radius:3px}
+.ly-step-in{position:absolute;top:5px;height:4px;min-width:2px;background:#98a2b3;border-radius:2px;pointer-events:none}
+.ly-step-at{position:absolute;top:1px;width:4px;height:12px;margin-left:-2px;background:#e0a100;border-radius:2px;
+  box-shadow:0 0 0 2px rgba(224,161,0,.3);pointer-events:none}
+.ly-step.ly-loading .ly-step-at{animation:ly-wait .7s ease-in-out infinite alternate}
+.ly-step.ly-loading .ly-step-n{color:var(--ly-ink)}
+@keyframes ly-wait{to{opacity:.25}}
 .ly-cols{display:flex;flex:1 1 0;min-height:0;overflow-x:auto;border:1px solid var(--ly-line);border-radius:7px;
   background:var(--ly-panel)}
 /* a column is never squeezed: with no room for its columns the row scrolls sideways (MIN in layers.js) */
@@ -69,6 +76,15 @@
 .ly-bar .ly-run,.ly-bar .ly-edit.on{color:#fff;background:var(--ly-head);border-color:var(--ly-head);font-weight:600}
 .ly-bar button:disabled{opacity:.5;cursor:default}
 .ly-lines[hidden]{display:none}
+/* two texts in one column: the one that stands over (the QEC program) has the larger share,
+   the other folds under its own head */
+.ly-pane{display:flex;flex-direction:column;min-height:0;flex:2 1 0}
+.ly-pane.ly-pane-over{flex:3 1 0}
+.ly-pane.ly-shut{flex:0 0 auto}
+.ly-pane>h5{margin:0;padding:5px 6px 5px 9px;background:var(--ly-soft);border-bottom:1px solid var(--ly-line)}
+.ly-pane.ly-shut>h5{border-bottom:0}
+/* where an instruction of the layer above starts */
+.ly-ln.ly-g0{border-top:1px solid var(--ly-line)}
 .ly-ed{flex:1 1 0;min-height:0;display:flex;background:#fffdf7}
 .ly-gut{width:2.9em;padding:4px 6px 0 0;overflow:hidden;text-align:right;color:var(--ly-muted);user-select:none;
   font:10.5px/17.825px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
@@ -96,6 +112,7 @@
 .ly-t-tex{color:#6d28d9;font-weight:700}
 .ly-t-sym{color:#8a8985}
 .ly-t-pauli{color:#0b5cad;font-weight:700}
+.ly-t-name{color:var(--ly-ink);font-weight:700}
 .ly [data-w]{cursor:pointer}
 .ly [data-w]:hover{text-decoration:underline dotted;text-underline-offset:2px}
 .ly .ly-tg[data-w]:hover{text-decoration:none;box-shadow:0 0 0 2px rgba(24,34,48,.28)}

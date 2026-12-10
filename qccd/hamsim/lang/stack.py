@@ -26,7 +26,7 @@ from pathlib import Path
 from . import compile as comp, ham as hamlang, logical, qec as qeclang
 from .lex import LangError, show
 
-__all__ = ["Stack", "load", "align", "payload", "paint", "concrete", "flow", "LAYERS", "PROGRAMS"]
+__all__ = ["Stack", "load", "align", "payload", "paint", "concrete", "flow", "level", "LAYERS", "PROGRAMS"]
 
 PROGRAMS = Path(__file__).resolve().parents[1] / "programs"
 #: the layers a design page shows above the circuit and the machine programme, top first
@@ -53,6 +53,18 @@ class Stack:
         if not hasattr(self, "_lowered"):
             self._lowered = comp.gates(self.lq, self.qec)
         return self._lowered
+
+    def level(self):
+        """The logical circuit lowered to the code (`compile.qec_level`); None while a text does
+        not let it be written."""
+        if not hasattr(self, "_level"):
+            self._level = None
+            if self.lq is not None and self.qec is not None and not self.errors:
+                try:
+                    self._level = comp.qec_level(self.lq, self.qec)
+                except (ValueError, KeyError, LangError):
+                    self._level = None
+        return self._level
 
     def gate_counts(self) -> dict[str, int]:
         """Physical operations of one step, by kind (one attempt of each rotation)."""
@@ -207,8 +219,11 @@ def step_links(st: Stack, circuit: list, registers: list) -> dict:
     where: dict[tuple, int] = {}
     body = st.lq.body
     which = [where.setdefault(ls, len(where)) for _, ls in sc.owner]
+    lvl = st.level()
     return {"on": True, "ops": len(sc.ops), "lq": [body[k].line for k, _ in sc.owner],
-            "set": which, "sets": [list(ls) for ls in where]}
+            "set": which, "sets": [list(ls) for ls in where],
+            # the line of the QEC-level program each operation belongs to
+            **({"low": [lvl.at[(k, t)] for (k, _), t in zip(sc.owner, sc.tops)]} if lvl is not None else {})}
 
 
 # --------------------------------------------------------------------------- colour and notes
@@ -404,6 +419,121 @@ def paint(lang: str, line: str, instructions=()) -> list[list[str]]:
             if other:
                 start = other in "{};"
     return out
+
+
+# --------------------------------------------------------------------------- the QEC-level program
+#
+# Between the logical circuit and the protocols stands what the circuit IS on the code: every
+# instruction as the operations its protocol performs on whole blocks, the round of error
+# correction that ends it written out (`compile.qec_level`).  It is written by the compiler, not
+# by hand, in the manner of LogicQ's lowered form: every line leads with the kind of operation it
+# is.  A design page shows it above the protocols that define its words, and the machine that
+# runs the step is always on one of its lines.
+
+#: the word a line of the QEC-level program leads with -> the tag it is drawn as (none: a word of the grammar)
+_LOW_TAG = {**_KIND_TAG, "prepare": "prep", "rotate": "rot", "measure": "meas"}
+_NOTES_LOW = {
+    "repeat": ("repeat: the Trotter steps", "The lines between the braces are one step of the product formula; the "
+               "program is that step, this many times.", "repeat 100 { ... }"),
+    "transversal": ("transversal: a logical gate, one physical gate on every data qubit",
+                    "The gate named after it, on every logical qubit of the block(s): one physical gate on each data "
+                    "qubit, so an error stays where it is. The protocol of that name defines it.", "transversal cx A, B;"),
+    "automorphism": ("automorphism: a symmetry of the code, by movement",
+                     "The ions of the block move and no gate is applied: the code goes to itself and its logical "
+                     "qubits are permuted. The protocol of that name defines the moves.", "automorphism shift(2, 0) A;"),
+    "extraction": ("extraction: a round of error correction",
+                   "Every check of the block is measured once, by the protocol named after it. A logical circuit never "
+                   "writes this line: the protocol of every instruction ends with it, so here it stands after each one.",
+                   "extraction syndrome A;"),
+    "star": ("star: a small rotation with no magic-state factory",
+             "Turns every logical qubit of the block by the angle. The braces hold its steps on the code: a resource "
+             "block is prepared and corrected, groups of its qubits are rotated by a small angle, it is corrected "
+             "again and post-selected, then teleported onto the block by a transversal cx and a readout; the rows "
+             "that read 1 are tried again at twice the angle.", "star rz(0.02) B { ... }"),
+    "prepare": ("prepare: a fresh block", "Every data qubit of the block is prepared in the state written: |+⟩ or |0⟩.",
+                "prepare |+⟩ B_R;"),
+    "rotate": ("rotate: the small physical rotations", "The physical rotation named after it, on groups of the block's "
+               "data qubits: this is the one step that is not a Clifford gate. Its angle is computed by the protocol "
+               "from the logical angle, and written here to six digits.", "rotate zrot(-0.424405) B_R;"),
+    "measure": ("measure: read a whole block", "Every data qubit of the block is read in the basis written, into the "
+                "named bits.", "measure Z B_R -> m;"),
+    "physical": ("physical: operations the protocol writes out", "Physical operations written in the protocol itself, "
+                 "counted by kind.", "physical cx x42 A, B;"),
+    "postselect": ("postselect: keep the good runs", "A classical decision, no operation on the ions: the run is kept "
+                   "only when these outcomes are all 0.", "postselect sx, sz;"),
+    "retry": ("retry: repeat until success", "A classical decision: the protocol named after it runs again, at the "
+              "angle written, on the rows whose outcome was odd. A machine programme holds one attempt.",
+              "retry rz(0.04) B on odd rows of m;"),
+}
+
+
+def level(st: Stack) -> dict | None:
+    """The QEC-level program as a layer of the page: its lines coloured, a note for each of its
+    words, the lines where an instruction starts (`starts`), the rounds of error correction that
+    end an instruction (`end`: line -> protocol), and its links -- `lq` (logical line -> lines)
+    and `qec` (line -> protocol lines: where its protocol writes it, and what it performs)."""
+    lvl = st.level()
+    if lvl is None:
+        return None
+    lines, starts, end = [], [], {}
+    lq: dict[int, list[int]] = {}
+    qec: dict[int, list[int]] = {}
+    body = st.lq.body
+    last = None
+    steps = 0
+    for n, (k, depth, s) in enumerate(lvl.rows, 1):
+        pad = [["", "  " * depth]] if depth else []
+        if k < 0:
+            rep = st.lq.lines.get("repeat")
+            if rep:
+                lq.setdefault(rep, []).append(n)
+            lines.append([["kw", "repeat"], ["", " "], ["num", str(st.lq.repeat)], ["", " {"]] if s == "{" else [["", "}"]])
+            continue
+        lq.setdefault(body[k].line, []).append(n)
+        if k != last:
+            starts.append(n)
+            last = k
+        if isinstance(s, str):
+            lines.append(pad + [["", s]])
+            continue
+        steps += 1
+        qec[n] = list(s.lines)
+        # a number as the circuit writes it; a computed angle to six digits
+        said = lambda v: show(v) if len(show(v)) <= 8 else f"{v:.6g}"
+        numbers = [x for v in s.numbers for x in (["num", said(v)], ["", ", "])][:-1]
+        call = [["name", s.name]] + ([["", "("]] + numbers + [["", ")"]] if numbers else [])
+        blocks = ", ".join(s.blocks)
+        lead = [["tg-" + _LOW_TAG[s.kind] if s.kind in _LOW_TAG else "kw", s.kind], ["", " "]]
+        if s.kind in qeclang.KINDS:
+            row = lead + call + [["", f" {blocks}" + (" {" if s.body else ";")]]
+            if depth == (1 if st.lq.repeat is not None else 0) and s.kind == "extraction" and len(s.lines) > 1:
+                end[n] = s.name
+        elif s.kind == "prepare":
+            row = lead + [["", ("|+⟩" if s.arg == "+" else "|0⟩") + f" {blocks};"]]
+        elif s.kind == "rotate":
+            row = lead + call + [["", f" {blocks};"], ["com", f"  // {s.arg} rotations"]]
+        elif s.kind == "measure":
+            row = lead + [["", f"{s.arg[0]} {blocks} -> {s.arg[1]};"]]
+        elif s.kind == "postselect":
+            row = lead + [["", ", ".join(s.arg) + ";"]]
+        elif s.kind == "retry":
+            row = lead + call + [["", f" {blocks} on odd rows of {s.arg};"]]
+        else:
+            row = lead + [["", ", ".join(f"{g} x{c}" for g, c in s.arg) + f" {blocks};"]]
+        lines.append(pad + row)
+    words = {w: _note(*n, tag=_LOW_TAG.get(w, "")) for w, n in _NOTES_LOW.items()}
+    for name, spec in st.qec.instructions().items():
+        words.setdefault(name, _instruction_note(name, spec, st))
+    for w in ("zrot",):
+        words.setdefault(w, _note(*_NOTES_QEC[w], tag=_GATE_TAG.get(w, "")))
+    return {"layer": {"id": "low", "over": "qec", "title": "QEC program", "file": f"{st.lq_file} on {st.qec.code_name}",
+                      "sub": f"{steps} operations on the code a step: every instruction as its protocol performs it, "
+                             "the round of error correction that ends it written out",
+                      "under": "Protocols", "under_sub": f"{st.qec_file}: what each word of the program is, in "
+                                                         "physical operations",
+                      "lines": lines, "notes": words, "checks": [], "starts": starts,
+                      "end": {str(n): name for n, name in end.items()}},
+            "lq": lq, "qec": qec}
 
 
 def _note(title: str, what: str, written: str = "", tag: str = "") -> dict:
@@ -867,6 +997,13 @@ def payload(st: Stack, circuit: list | None = None, *, compiled: str = "syndrome
                 layers[-1]["concrete"] = written
     links = {"lq:ham": {str(k): v for k, v in lq_ham.items()},
              "lq:qec": {str(k): v for k, v in lq_qec.items()}}
+    # the logical circuit on the code: drawn over the protocols, linked to the circuit above it
+    # and to the protocol lines below it
+    low = level(st)
+    if low is not None:
+        layers.append(low["layer"])
+        links["lq:low"] = {str(k): v for k, v in low["lq"].items()}
+        links["low:qec"] = {str(k): v for k, v in low["qec"].items()}
     # a protocol's lines, so a logical line can light its whole protocol
     spans = {p.name: [p.line, p.end] for p in st.qec.protocols.values()} if st.qec is not None else {}
     diagram = flow(st, here)
