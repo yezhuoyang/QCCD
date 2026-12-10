@@ -85,7 +85,9 @@ def test_search_finds_the_runs_and_the_places_where_they_now_are():
     rows = site.index_entries()
     urls = {r["u"] for r in rows}
     assert "gadgets/" in urls and "gadgets/places/" in urls
-    assert {f"gadgets/fullstack/{r['key']}/" for r in site.FULLSTACK} <= urls
+    # the section's own runs; the attacks are found under Break Crypto (tests/test_crypto.py)
+    assert {f"gadgets/fullstack/{r['key']}/" for r in site.FULLSTACK if r['key'] not in site.CRYPTO_RUNS} <= urls
+    assert not {f"gadgets/fullstack/{k}/" for k in site.CRYPTO_RUNS} & urls
     assert not [u for u in urls if u.startswith("gadgets/#")], "an anchor the landing no longer has"
 
 

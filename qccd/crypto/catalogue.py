@@ -247,6 +247,20 @@ def _run_numbers(rec: dict) -> list[Number]:
     ]
 
 
+def _town_numbers(rec: dict) -> list[Number]:
+    """A program written directly as gadget instructions, scheduled on the town and signed off."""
+    return [
+        Number("t_break", "One run of the program", rec["makespan_s"], "concrete", "low",
+               "the whole program's schedule on the town, every ion moved; the runs a key takes are "
+               "not counted at this size", rec["time"]),
+        Number("d", "Code distance", rec["d"], "concrete", None, "the distance-3 surface code of the places that correct errors"),
+        Number("written", "Instructions as written", rec["written"], "concrete", None,
+               f"the program's own lines, before its gates expand; {rec['magic']} of them take a magic state"),
+        Number("ops", "Gadget operations", rec["ops"], "concrete", "low",
+               f"operations of the town's places in the schedule, on {rec['blocks']} blocks", f"{rec['ops']:,}"),
+    ]
+
+
 def _projected(rid: str, key: str, title: str, src: dict, machine: dict, machine_row: Row) -> Row:
     """A published gate count at a compiled machine's magic-state rate.  Refuses a count whose
     logical qubits the machine has no home for."""
@@ -310,7 +324,7 @@ COUNTS = {
 
 def rows() -> list[Row]:
     tiles, gid = record("rsa2048-tiles"), record("rsa2048-gidney")
-    s15, sfr = record("shor15"), record("shor-formalrv")
+    s15, sfr, town = record("shor15"), record("shor-formalrv"), record("shor15-town")
     out = [
         Row("rsa2048-gidney", "rsa-2048", "compiled", "Gidney's compilation: lattice surgery, cultivation, cold storage",
             f"surface code, d = {gid['d']} · {gid['machine']} · FormalRV's listing as written",
@@ -329,6 +343,9 @@ def rows() -> list[Row]:
         Row("shor15", "factor-15", "compiled", s15["title"],
             f"surface code, d = {s15['d']} · {s15['machine']} · written in FormalRV's language",
             s15["page"], _run_numbers(s15), s15["checks"]),
+        Row("shor15-town", "factor-15", "compiled", town["title"],
+            f"surface code, d = {town['d']} · {town['machine']} · written directly as gadget instructions",
+            town["page"], _town_numbers(town), town["checks"]),
         Row("shor-formalrv", "shor-witness", "compiled", sfr["title"],
             f"surface code, d = {sfr['d']} · {sfr['machine']} · FormalRV's own program",
             sfr["page"], _run_numbers(sfr), sfr["checks"]),

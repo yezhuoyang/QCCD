@@ -157,8 +157,9 @@ def test_the_headline_is_the_one_asked_for(body):
 
 def test_every_row_opens_a_page(cat, body):
     from qccd.gadget import rsa, rsa_gidney
-    from qccd.gadget.site import FULLSTACK, SECTION
-    made = {f"{SECTION}/{rsa.KEY}/", f"{SECTION}/{rsa_gidney.KEY}/"} | {f"{SECTION}/fullstack/{s['key']}/" for s in FULLSTACK}
+    from qccd.gadget.site import FULLSTACK, SECTION, _algorithm_titles
+    made = ({f"{SECTION}/{rsa.KEY}/", f"{SECTION}/{rsa_gidney.KEY}/"} | {f"{SECTION}/fullstack/{s['key']}/" for s in FULLSTACK}
+            | {f"{SECTION}/algorithms/{stem}/" for stem, _ in _algorithm_titles()})
     for r in cat["rows"]:
         if r.kind == "published":
             assert f'<tr id="row-{r.id}"' in body and f'href="{r.page}"' in body
@@ -230,28 +231,105 @@ def test_the_search_index_names_the_section_its_schemes_and_its_keys(cat):
 
 # --------------------------------------------------------------------------- the bar and the pages under the section
 
-def test_the_bar_names_the_section_and_the_pages_under_it():
-    nav = (ROOT / "qccd" / "site" / "nav.html").read_text(encoding="utf-8")
+def _bar():
+    return (ROOT / "qccd" / "site" / "nav.html").read_text(encoding="utf-8")
+
+
+def _menu(nav: str, hint: str) -> str:
+    menu = nav[nav.index(f'data-hint="{hint}"'):]
+    return menu[:menu.index("</span></span>")]
+
+
+def test_the_bar_names_the_section_and_the_full_stack_under_it():
+    nav = _bar()
     assert 'href="__ROOT__crypto/" data-part="crypto"' in nav and ">Break Crypto<i></i></a>" in nav
-    menu = nav[nav.index('data-hint="site:crypto"'):]
-    menu = menu[:menu.index("</span></span>")]
-    # what was Gadgets and Leaderboard is under it, and nowhere else in the bar
-    for part in ("gadgets", "board"):
-        assert f'data-part="{part}"' in menu and nav.count(f'data-part="{part}"') == 1
-    assert ">Gadgets</a>" not in nav and ">Leaderboard</a>" not in nav
+    menu = _menu(nav, "site:crypto")
+    # what was Gadgets is under it, and nowhere else in the bar
+    assert 'data-part="gadgets"' in menu and nav.count('data-part="gadgets"') == 1 and ">Gadgets</a>" not in nav
     assert "'site:crypto'" in nav                              # the menu is declared for agents
     # every menu of the bar is wired, not only the first
     assert "nav.querySelectorAll('.sn-menu')" in nav
 
 
-def test_the_moved_pages_say_they_are_under_the_section():
-    from qccd.gadget import site as gs
+def test_the_leaderboard_is_its_own_entry_of_the_bar():
+    """The user, 2026-12-10: "Please don't put Leaderboard in Break Crypto"."""
     from qccd.site import build
-    assert '<a href="../crypto/">Break Crypto</a>' in gs._landing({}, {}, None, {}, {})
+    nav = _bar()
+    assert '  <a href="__ROOT__board/" data-part="board">Leaderboard</a>\n' in nav and nav.count('data-part="board"') == 1
+    assert 'data-part="board"' not in _menu(nav, "site:crypto")
+    assert any(key == "board" for key, *_ in build.PARTS)               # and its tile on the landing
     src = (ROOT / "qccd" / "site" / "build.py").read_text(encoding="utf-8")
-    assert '<a href="../crypto/">Break Crypto</a> &rsaquo; the leaderboards' in src
-    assert any(key == "crypto" and u == "crypto/" for key, _, u, _ in build.PARTS)
-    assert not any(key in ("board", "gadgets") for key, *_ in build.PARTS)
+    assert "Break Crypto</a> &rsaquo; the leaderboards" not in src       # no breadcrumb puts it under the section
+    body = site.index_body(cg.catalogue())
+    assert "board/" not in body, "Break Crypto lists or links the leaderboards"
+
+
+def test_agentic_design_is_under_learn_and_distributed_computation_is_in_the_bar():
+    """The user, 2026-12-10: Agentic Design moves into Learn; Distributed Computation is permanent."""
+    nav = _bar()
+    assert 'data-part="agentic" role="menuitem">Agentic Design<small>' in _menu(nav, "site:learn")
+    assert nav.count('data-part="agentic"') == 1
+    assert '  <a href="__ROOT__distributed/" data-part="distributed">Distributed Computation</a>\n' in nav
+
+
+def test_shor_is_only_on_break_crypto():
+    """The user, 2026-12-10: "delete anything relevant with Shor in any other page: we only keep
+    that in the Break Crypto page".  The attack pages are built by the gadget section, but none of
+    its own pages lists or names them, its search rows do not find them, the leaderboard index has
+    no card for them, and the bar marks them as Break Crypto's."""
+    import re
+    from qccd.gadget import site as gs
+    from qccd.gadget.categories import CATEGORIES
+    from qccd.site import boards
+    word = re.compile(r"\bShor\b|shor15|RSA|rsa2048")
+    assert {"shor15", "shor"} == set(gs.CRYPTO_RUNS) <= {r["key"] for r in gs.FULLSTACK}
+    rows = gs.index_entries()
+    assert not [r for r in rows if word.search(r["t"] + r["d"] + r["u"])]
+    src = (ROOT / "qccd" / "gadget" / "site.py").read_text(encoding="utf-8")
+    for fn in ("_landing", "_algorithms_page", "_places_page"):
+        text = src[src.index(f"def {fn}("):]
+        text = text[:text.index("\ndef ", 10)]
+        assert not word.search(text), f"{fn} names an attack"
+    assert not [c for c in CATEGORIES.values() if word.search(c["job"])]
+    assert not [g for g in boards.GOALS if word.search(" ".join(g))]
+    for doc in ("GADGETS.md", "tsir.md"):                               # the docs that are pages of the site
+        assert not word.search((ROOT / "docs" / doc).read_text(encoding="utf-8")), doc
+    # the attack pages are Break Crypto's in the bar, and its rows and search rows open them
+    assert 'CRYPTO if spec["key"] in CRYPTO_RUNS else SECTION' in src and "CRYPTO if f.stem in CRYPTO_ALGS else SECTION" in src
+    for mod in ("rsa", "rsa_gidney"):
+        text = (ROOT / "qccd" / "gadget" / f"{mod}.py").read_text(encoding="utf-8")
+        assert "CRYPTO)   # Break Crypto's page, in the bar" in text and "def index_entry" not in text
+    found = {e["u"] for e in site.index_entries()}
+    assert {"gadgets/fullstack/shor15/", "gadgets/fullstack/shor/", "gadgets/algorithms/shor15/",
+            "gadgets/rsa2048/", "gadgets/rsa2048/gidney/"} <= found
+
+
+def test_the_town_program_has_its_record_and_a_build_that_disagrees_stops():
+    rec = cg.record("shor15-town")
+    row = next(r for r in cg.catalogue()["rows"] if r.id == "shor15-town")
+    assert row.key == "factor-15" and row.page == rec["page"] == "gadgets/algorithms/shor15/"
+    assert row.number("t_break").shown == rec["time"] and row.number("ops").value == rec["ops"]
+    assert records.ALGS == {"shor15-town": "shor15"}
+
+    class Ins:
+        def __init__(self, kind):
+            self.kind = kind
+
+    class Alg:
+        title = "x"
+        instructions = [Ins("inject")] * rec["magic"] + [Ins("cx")] * (rec["written"] - rec["magic"])
+
+    res = {"algorithm": Alg, "stats": {"makespan_ms": rec["makespan_s"] * 1000, "events": rec["ops"], "blocks": rec["blocks"]},
+           "rules": {"passed": list(range(25)), "rules": list(range(25))},
+           "signoff": {"passed": None}, "compositional": {"passed": True}}
+    assert records.agree({}, {"shor15": res}) == []
+    res["stats"]["events"] += 1
+    assert any("shor15-town.ops" in b for b in records.agree({}, {"shor15": res}))
+
+
+def test_the_attack_pages_say_they_are_break_cryptos():
+    from qccd.gadget import site as gs
+    assert '<a href="../crypto/">Break Crypto</a>' in gs._landing({}, {}, None, {}, {})
     for mod, up in (("rsa", "../../"), ("rsa_gidney", "../../../")):
         text = (ROOT / "qccd" / "gadget" / f"{mod}.py").read_text(encoding="utf-8")
         assert f'<a href="{up}crypto/#rsa-2048">Break Crypto</a>' in text

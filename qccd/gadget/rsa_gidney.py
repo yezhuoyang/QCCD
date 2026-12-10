@@ -19,7 +19,7 @@ from pathlib import Path
 
 from .rsa import CSS, HINTS as RSA_HINTS, KEY as RSA_KEY, WEB, _years, ion_key, ion_scripts
 
-__all__ = ["KEY", "page", "build", "standalone", "summary", "index_entry"]
+__all__ = ["KEY", "page", "build", "standalone", "summary"]
 
 KEY = f"{RSA_KEY}/gidney"
 #: the player's agent declaration, the same controls as gadgets/rsa2048/; the prime here is cut into windows, not steps
@@ -190,7 +190,7 @@ run the patches go on and only the corridor is read.</li>
 def build(base, put, data, ours: dict | None = None) -> None:
     """gadgets/rsa2048/gidney/ under the site section `base`, its data copied from `data`."""
     from ..site.build import PAGE, STYLE
-    from .site import EXTRA_CSS, SECTION
+    from .site import CRYPTO, EXTRA_CSS, SECTION
     where = Path(base) / KEY
     if (where / "data").exists():
         shutil.rmtree(where / "data")
@@ -202,7 +202,7 @@ def build(base, put, data, ours: dict | None = None) -> None:
     data = where / "data"
     put(f"{SECTION}/{KEY}/index.html",
         PAGE.format(title="Factoring RSA-2048 at d = 11, as Gidney compiles it - QCCD studio", style=STYLE,
-                    extra_css=EXTRA_CSS + CSS + "#rsa-map{height:84px}", body=page(data, ours)), 3, SECTION)
+                    extra_css=EXTRA_CSS + CSS + "#rsa-map{height:84px}", body=page(data, ours)), 3, CRYPTO)   # Break Crypto's page, in the bar
 
 
 def standalone(out, data, index_json: str, ours: dict | None = None) -> Path:
@@ -219,9 +219,3 @@ def standalone(out, data, index_json: str, ours: dict | None = None) -> Path:
     build(Path(out) / SECTION, put, data, ours)
     return Path(out) / SECTION / KEY / "index.html"
 
-
-def index_entry() -> dict:
-    return {"t": "Factoring RSA-2048 at d = 11, as Gidney compiles it", "d": "how long Gidney 2025's program takes on the "
-            "stationary-tile QCCD machine at d = 11 in his own compilation, as FormalRV's listing writes it: every product a "
-            "lattice-surgery merge, magic states by cultivation, one prime played from the whole machine down to every ion",
-            "u": f"gadgets/{KEY}/", "k": "gadgets"}

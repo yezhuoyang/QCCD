@@ -22,7 +22,7 @@ import re
 import shutil
 from pathlib import Path
 
-__all__ = ["KEY", "ion_bytes", "title", "pack", "page", "build", "index_entry"]
+__all__ = ["KEY", "ion_bytes", "title", "pack", "page", "build"]
 
 KEY = "rsa2048"
 WEB = Path(__file__).resolve().parent / "web"
@@ -533,14 +533,14 @@ They run once, for seconds.</li>
 def build(base, put, data, gidney: dict | None = None) -> None:
     """gadgets/rsa2048/ under the site section `base`, its data copied from `data` (`pack`)."""
     from ..site.build import PAGE, STYLE
-    from .site import EXTRA_CSS, SECTION
+    from .site import CRYPTO, EXTRA_CSS, SECTION
     where = Path(base) / KEY
     if (where / "data").exists():
         shutil.rmtree(where / "data")
     shutil.copytree(data, where / "data")
     put(f"{SECTION}/{KEY}/index.html",
         PAGE.format(title="Factoring RSA-2048 at d = 11 - QCCD studio", style=STYLE,
-                    extra_css=EXTRA_CSS + CSS, body=page(data, gidney)), 2, SECTION)
+                    extra_css=EXTRA_CSS + CSS, body=page(data, gidney)), 2, CRYPTO)   # Break Crypto's page, in the bar
 
 
 def standalone(out, data, index_json: str, gidney: dict | None = None) -> Path:
@@ -559,9 +559,3 @@ def standalone(out, data, index_json: str, gidney: dict | None = None) -> Path:
     build(Path(out) / SECTION, put, data, gidney)
     return Path(out) / SECTION / KEY / "index.html"
 
-
-def index_entry() -> dict:
-    return {"t": "Factoring RSA-2048 at d = 11", "d": "how long Gidney 2025's program takes on the "
-            "stationary-tile QCCD machine at d = 11 in our own compilation, and on how many ions: one prime "
-            "scheduled and checked whole, played step by step from the whole machine down to every ion",
-            "u": f"gadgets/{KEY}/", "k": "gadgets"}

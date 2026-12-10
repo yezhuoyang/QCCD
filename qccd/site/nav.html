@@ -60,6 +60,7 @@
     <a href="__ROOT__rules/" data-part="rules" role="menuitem">Rules<small>every rule, as the assertion that decides it</small></a>
     <a href="__ROOT__compilation/" data-part="compilation" role="menuitem">Compilation<small>from a circuit to a verified programme</small></a>
     <a href="__ROOT__evaluation/" data-part="evaluation" role="menuitem">Evaluation<small>every metric, and the noisy circuit a run becomes</small></a>
+    <a href="__ROOT__agentic/" data-part="agentic" role="menuitem">Agentic Design<small>how the site is built for AI agents: every control declared, every run a program</small></a>
   </span></span>
   <a href="__ROOT__studio.html#design" data-part="design">Design</a>
   <a href="__ROOT__debug/" data-part="debug" id="sn-debug" data-hint="site:debug">Debug</a>
@@ -67,13 +68,13 @@
     aria-expanded="false" data-hint="site:crypto">Break Crypto<i></i></a><span class="sn-drop" role="menu">
     <a href="__ROOT__crypto/" data-part="crypto" role="menuitem">Break Crypto<small>how long a QCCD machine takes to break RSA, elliptic curves and Bitcoin</small></a>
     <a href="__ROOT__gadgets/" data-part="gadgets" role="menuitem">The full stack<small>a program from its language to the ions, every layer checked; the logical gadgets</small></a>
-    <a href="__ROOT__board/" data-part="board" role="menuitem">Leaderboards<small>QEC rounds, logical memories and compilers, ranked</small></a>
   </span></span>
   <a href="__ROOT__hamsim/" data-part="hamsim">Fault-tolerant Hamiltonian Simulation</a>
+  <a href="__ROOT__distributed/" data-part="distributed">Distributed Computation</a>
+  <a href="__ROOT__board/" data-part="board">Leaderboard</a>
   <a href="__ROOT__reproduce/" data-part="reproduce">Reproduce</a>
   <a href="__ROOT__discuss/" data-part="discuss">Discuss</a>
   <a href="__ROOT__people/" data-part="people">People</a>
-  <a href="__ROOT__agentic/" data-part="agentic">Agentic Design</a>
   <a href="__ROOT__publications/" data-part="publications">Publications</a>
   <span class="sn-sp"></span>
   <span class="sn-sq"><input id="siteq" type="search" placeholder="search the site" autocomplete="off"
@@ -158,8 +159,8 @@
   // what an agent may operate in this bar, in the page's hint table (docs/agent-interface.md)
   window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, { 'site:search': { t: 'Search the site',
     d: 'type words; the matching pages are listed under the box, and Enter opens the first' },
-    'site:learn': { t: 'Learn', d: 'the reference pages: Physics, Machine, Language, Rules, Compilation and Evaluation; press to list them' },
-    'site:crypto': { t: 'Break Crypto', d: 'how long a QCCD machine takes to break RSA, elliptic curves and Bitcoin; press to open it, point at it to list the pages under it: the full stack and the leaderboards' },
+    'site:learn': { t: 'Learn', d: 'the reference pages: Physics, Machine, Language, Rules, Compilation, Evaluation and Agentic Design; press to list them' },
+    'site:crypto': { t: 'Break Crypto', d: 'how long a QCCD machine takes to break RSA, elliptic curves and Bitcoin; press to open it, point at it to list the pages under it' },
     'site:debug': { t: 'Debug', d: 'step through a program, watch ions and places, and check it against rules; from a Studio page it opens that program' } });
   // Debug, from a Studio page: the debugger opens THIS program at this step (qccd/site/debugpage.py).  The Design
   // page's own work travels through the Studio's autosave, written here first so it is the latest.

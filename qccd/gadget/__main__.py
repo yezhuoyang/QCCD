@@ -232,7 +232,7 @@ def _cmd_site(a) -> int:
         # gadgets/ (an earlier deploy's titles and anchors) and carry the rest unchanged
         from .site import SECTION
         live = [row for row in live if not row["u"].startswith(f"{SECTION}/")]
-        idx = json.dumps(live + index_entries(rsa=bool(a.rsa), gidney=bool(a.rsa_gidney)), separators=(",", ":"), ensure_ascii=False)
+        idx = json.dumps(live + index_entries(), separators=(",", ":"), ensure_ascii=False)
     res = standalone(Path(a.out), idx, cache_dir=a.cache, fullstack=a.fullstack, rsa=a.rsa, rsa_gidney=a.rsa_gidney)
     # signed off flat, or compositionally where the flat check does not apply (shor15)
     ok_algs = all(r["stats"]["signed_off"] and not r["checks"]["failed"] and not r["rules"]["failed"]

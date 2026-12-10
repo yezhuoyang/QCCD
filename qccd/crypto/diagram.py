@@ -116,7 +116,7 @@ def steps(cat: dict) -> str:
         ("#rsa-2048", "key", "RSA-2048", "2,048-bit modulus", pic_key(), "attack it"),
         ("__ROOT__" + r.page, "algorithm", "Gidney 2025", f"{toff.shown} Toffoli gates a run", pic_algorithm(), "write it"),
         ("__ROOT__gadgets/", "program", f"{rec['primes']:,} primes", f"{cg.fmt_count(rec['gadgets'])} gadgets each", pic_program(), "protect it"),
-        ("__ROOT__board/", "code", f"surface code, d = {rec['d']}", f"{rec['logical_qubits']:,} logical qubits", pic_code(), "lay it out"),
+        ("__ROOT__" + r.page, "code", f"surface code, d = {rec['d']}", f"{rec['logical_qubits']:,} logical qubits", pic_code(), "lay it out"),
         ("__ROOT__gadgets/places/", "machine", f"{rec['factories']} factory slots", rec["machine"].split(", ")[-1], pic_machine(), "run it"),
         ("__ROOT__" + r.page, "ions", f"{ions.value:,} ions", f"{t.shown} a run", pic_ions(), ""),
     ]

@@ -9,6 +9,7 @@ what the page it opens does not.
     rsa2048-gidney     gadgets/rsa2048/gidney/    meta.json, programs.json, layout.json
     shor15             gadgets/fullstack/shor15/  the run the section's build returns
     shor-formalrv      gadgets/fullstack/shor/    the same
+    shor15-town        gadgets/algorithms/shor15/ the algorithm the section's build returns
 """
 from __future__ import annotations
 
@@ -20,6 +21,8 @@ from .catalogue import POINTS
 
 #: record id -> the key of the full-stack run it is the record of
 RUNS = {"shor15": "shor15", "shor-formalrv": "shor"}
+#: record id -> the algorithm (a program written as gadget instructions) it is the record of
+ALGS = {"shor15-town": "shor15"}
 
 
 def _load(d, name):
@@ -118,9 +121,35 @@ def from_run(rid: str, run: dict) -> dict:
     }
 
 
-def agree(runs: dict) -> list[str]:
-    """What the records say that these freshly built runs do not: an empty list, or the build stops."""
+def from_algorithm(rid: str, key: str, res: dict) -> dict:
+    """An algorithm of the gadgets section (`qccd.gadget.site.build_section`'s `algorithms`)."""
+    alg, st, rules = res["algorithm"], res["stats"], res.get("rules") or {}
+    parts = res["signoff"].get("passed") is None and bool((res.get("compositional") or {}).get("passed"))
+    how = ("signed off in parts: every gate it calls is its contract in every branch" if parts else
+           "signed off end to end against its ideal circuit" if res["signoff"].get("passed") else "not signed off")
+    old = _old(rid)
+    return {
+        "id": rid, "page": f"gadgets/algorithms/{key}/",
+        "source": f"the algorithm {key} of the gadgets section's build",
+        "title": old.get("title") or alg.title, "machine": old.get("machine", ""), "d": 3,
+        "makespan_s": round(st["makespan_ms"] / 1000, 2), "time": _run_time(st["makespan_ms"]),
+        "written": len(alg.instructions), "magic": sum(1 for i in alg.instructions if i.kind == "inject"),
+        "ops": st["events"], "blocks": st["blocks"],
+        "checks": f"{how}; {len(rules.get('passed', []))}/{len(rules.get('rules', []))} machine rules",
+    }
+
+
+def agree(runs: dict, algs: dict | None = None) -> list[str]:
+    """What the records say that these freshly built runs and algorithms do not: an empty list, or
+    the build stops."""
     bad = []
+    for rid, key in ALGS.items():
+        if key not in (algs or {}):
+            continue
+        rec, new = _old(rid), from_algorithm(rid, key, algs[key])
+        for f in ("time", "written", "magic", "ops", "blocks", "checks"):
+            if rec.get(f) != new[f]:
+                bad.append(f"{rid}.{f}: the record says {rec.get(f)!r}, the build {new[f]!r}")
     for rid, key in RUNS.items():
         if key not in (runs or {}):
             continue

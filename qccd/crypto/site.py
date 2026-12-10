@@ -4,10 +4,11 @@
                          leaderboard for each key of each scheme, and the layers under every attack
 
 A row of a leaderboard opens the page that plays it on the machine (a compiled row), the machine it
-borrows (a projected one) or its paper (a published one).  Those pages, and the leaderboards of the
-layers below (the full stack, the logical gadgets, the QEC rounds and memories, the compiler), are
-the sections that were the site's Gadgets and Leaderboard: they keep their addresses, under
-`gadgets/` and `board/`, and belong to this section in the bar.
+borrows (a projected one) or its paper (a published one).  The attack pages (Shor's algorithm on
+the town and through the full stack, the two RSA-2048 pages) are built by the gadget section at the
+addresses they have always had, under `gadgets/`; they are this section's pages: only its
+leaderboards and its search rows open them, and the bar marks them as its own.  The gadget section
+itself (the full stack, the places) is listed under this section in the bar.
 
 The leaderboards are drawn and ranked as the Hamiltonian Simulation page's are (its table, its
 ranking script, its number kinds): `qccd.hamsim.site` is the one place those are written.
@@ -212,20 +213,13 @@ def scale_point() -> dict | None:
             "href": ROOT_MARK + "hamsim/"}
 
 
-def _layers(boards: list[dict] | None) -> str:
-    n = f"{len(boards)} boards, among them " if boards else ""
-    names = ", ".join(html.escape(t["title"]) for t in (boards or [])[:3])
+def _layers() -> str:
     rows = [
         ("gadgets/", "The full stack", "a program from the language it is written in to the ions that run it: every layer a "
          "program, every line linked to the line it comes from, every layer checked"),
         ("gadgets/places/", "The places", "every logical gadget the machines are built from, each verified as hardware and as logic"),
         ("gadgets/algorithms/", "Logical Algorithm", "programs written directly as gadget instructions, each signed off end to end"),
         ("gadgets/plan/", "The design", "how a machine of places, roads and junctions is built and judged: heat, the machine's rules, shared planes"),
-        ("board/#architecture", "QEC rounds on a machine",
-         f"{n}{names}{'; ' if names else ''}machines ranked by the time of one verified syndrome round"),
-        ("board/#memory", "Logical memories", "machines ranked by the logical error rate of a memory experiment, shuttle machines and swap-or-stay lattices"),
-        ("board/#compiler", "The compiler", "compilers ranked on a suite of circuit and machine pairs, against the reference"),
-        ("board/noise/", "The noise model", "how a run on a machine becomes a noisy circuit, and that a logical error rate"),
         ("gadgets/showcase/", "Beta at scale", "bivariate-bicycle blocks on thousands of ions: hardware only, logic not verified"),
     ]
     return ('<div class="tw"><table class="bc-layers"><tbody>' + "".join(
@@ -266,7 +260,7 @@ def _verdicts(cat: dict) -> str:
     return '<div class="bc-verdicts">' + "".join(out) + "</div>"
 
 
-def index_body(cat: dict, boards: list[dict] | None = None) -> str:
+def index_body(cat: dict) -> str:
     rows, keys = cat["rows"], cat["keys"]
     s = cg.summary(cat)
     programs = sum(cg.record(r.id)["programs"]["pass"] for r in rows if r.kind == "compiled" and r.key == "rsa-2048")
@@ -307,9 +301,9 @@ def index_body(cat: dict, boards: list[dict] | None = None) -> str:
                      "compile. Until then nothing is ranked here, and nothing is estimated.</p></div>")
         for k in mine:
             b.append(_board(k, [r for r in rows if r.key == k.id]))
-    b.append('<h2 id="layers">Every layer has its own leaderboard</h2>'
-             '<p class="bc-cap" style="margin-top:-6px">An attack is as good as the layers under it. Each is designed, checked '
-             "and ranked on its own page.</p>" + _layers(boards))
+    b.append('<h2 id="layers">The layers under every attack</h2>'
+             '<p class="bc-cap" style="margin-top:-6px">An attack is as good as the layers under it. Each is designed and '
+             "checked on its own page.</p>" + _layers())
     b.append('<p class="hs-legend"><b>Numbers.</b> <span title="read from a compiled, checked build">Upright: concrete.</span> '
              '<span class="k-composed" title="computed from concrete and quoted numbers by a stated formula">Italic: composed.</span> '
              '<span title="a published figure, with its source"><span class="k-quoted">Marked</span>: quoted.</span> '
@@ -326,21 +320,21 @@ def _page(PAGE: str, STYLE: str, body: str) -> str:
         body=body + hints + "<script>" + hs.RANK_JS + TIP_JS + "</script>")
 
 
-def build_section(out, put, runs: dict | None = None, boards: list[dict] | None = None) -> dict:
-    """Write the section with the site's `put`.  `runs`: the full-stack runs the gadgets section
-    built in this build, if it did; a record that disagrees with one stops the build.  `boards`:
-    the site's tasks, for the layers table."""
+def build_section(out, put, runs: dict | None = None, algs: dict | None = None) -> dict:
+    """Write the section with the site's `put`.  `runs`, `algs`: the full-stack runs and the
+    algorithms the gadgets section built in this build, if it did; a record that disagrees with
+    one stops the build."""
     from ..site.build import PAGE, STYLE
-    bad = records.agree(runs or {})
+    bad = records.agree(runs or {}, algs or {})
     if bad:
         raise ValueError("Break Crypto: a leaderboard row no longer says what its page does:\n  " + "\n  ".join(bad))
     cat = cg.catalogue()
-    put(f"{SECTION}/index.html", _page(PAGE, STYLE, index_body(cat, boards)), 1, SECTION)
+    put(f"{SECTION}/index.html", _page(PAGE, STYLE, index_body(cat)), 1, SECTION)
     s = cg.summary(cat)
     return {"keys": s["keys"], "compiled": s["compiled"], "projected": s["projected"], "published": s["published"]}
 
 
-def standalone(out, index_json: str, boards: list[dict] | None = None) -> Path:
+def standalone(out, index_json: str) -> Path:
     """Only crypto/ into the site directory `out`, wrapped as the site wraps its pages: for a
     deploy that rebuilds nothing else."""
     from ..site.build import FOOTER, with_nav
@@ -352,15 +346,14 @@ def standalone(out, index_json: str, boards: list[dict] | None = None) -> Path:
         page_ = with_nav(page_, depth, active, idx, app=app, extra=extra)
         p.write_text(page_.replace("__FOOTER__", FOOTER).replace("__SITEROOT__", "../" * depth),
                      encoding="utf-8", newline="")
-    build_section(out, put, boards=boards)
+    build_section(out, put)
     return Path(out) / SECTION / "index.html"
 
 
 def standalone_index(path) -> None:
     """The index alone, to look at: the site's shell and bar, an empty search index."""
-    from ..site.build import tasks
     out = Path(path)
-    made = standalone(out.parent / ".crypto-look", "[]", boards=tasks())
+    made = standalone(out.parent / ".crypto-look", "[]")
     out.write_text(made.read_text(encoding="utf-8"), encoding="utf-8", newline="")
 
 
@@ -372,4 +365,8 @@ def index_entries() -> list[dict]:
     out += [{"t": f"{s.title}: {s.problem}", "d": f"{TITLE} · scheme", "u": f"{SECTION}/#{s.id}", "k": "doc"}
             for s in cat["schemes"]]
     out += [{"t": k.title, "d": f"{TITLE} · leaderboard", "u": f"{SECTION}/#{k.id}", "k": "task"} for k in cat["keys"]]
+    # the attacks compiled here: their pages are this section's, wherever they are kept
+    keys = {k.id: k.title for k in cat["keys"]}
+    out += [{"t": r.title, "d": f"{TITLE} · {keys[r.key]}", "u": r.page, "k": "entry"}
+            for r in cat["rows"] if r.kind == "compiled"]
     return out

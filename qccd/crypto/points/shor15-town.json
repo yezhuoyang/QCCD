@@ -1,0 +1,15 @@
+{
+ "id": "shor15-town",
+ "page": "gadgets/algorithms/shor15/",
+ "source": "the algorithm shor15 of the gadgets section's build",
+ "title": "Shor's algorithm for 15, as gadget instructions on the town",
+ "machine": "the town floorplan the program names",
+ "d": 3,
+ "makespan_s": 11.11,
+ "time": "11.11 s",
+ "written": 189,
+ "magic": 15,
+ "ops": 27559,
+ "blocks": 51,
+ "checks": "signed off in parts: every gate it calls is its contract in every branch; 25/25 machine rules"
+}
