@@ -139,7 +139,8 @@ the database: old and new images give the 1,552 cases of the seven board campaig
 queue was empty; the four containers on `6f373b2`; health and 49 leaderboards 200; both open campaigns' counts as
 before; a kit downloads; an unsigned claim answers 401; that account's next claim was granted. Database before:
 `/root/qccd-6f373b2/official-before-6f373b2.db`. Rollback: `*.bak-938be89`.
-**Deployed** 2026-12-12 21:30 UTC, `qccd-official:938be89`, on the maintainer's word: a reproduction zip built
+
+**Deployed** 2026-12-12 21:29 UTC, `qccd-official:938be89`, on the maintainer's word: a reproduction zip built
 from a kit whose `run.py` samples with sinter by default (the kits of `goal3-paper@7` and `goal3-ladder@2`) names
 `--serial` in each seed's command, so the command draws that seed's own shots as the earlier `run.py` did; a
 result that says sinter sampled it is marked `(sinter)` and its command draws a fresh sample. Derived from
