@@ -194,6 +194,8 @@ def kit(code: str, case: dict, gs: str, f: Path, row: dict, *, campaign: str, of
         "## Sample one shard", "",
         "```", "pip install -r requirements.txt", "python run.py --seed <your claim's seed> --shots <its shots> "
         "--result result.json", "```", "",
+        "`run.py` samples and decodes on every core with sinter (`--workers W` for fewer); `--serial` draws from "
+        "the one sampler seeded with the claim's seed, in one process.", "",
         "Then submit `result.json` on the Goal 3 tasks page or with `qccd task submit result.json`. "
         "`qccd task run --campaign " + campaign + "` claims, samples and submits for you.", "",
         "## What the circuit is", "",

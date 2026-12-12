@@ -57,7 +57,8 @@ MARKER = ".qccd-site"
 
 PARTS = (("learn", "Tutorial", "learn/", "the course, the reference docs, and worked examples"),
          ("design", "Design", "studio.html#design", "build a machine and program it, in the browser"),
-         ("board", "Leaderboard", "board/", "machines and compilers, ranked: speed and logical error rate"),
+         ("board", "Co-Design Research", "board/", "codes, machines and compilers, co-designed: the studies and the open "
+                                                   "benchmarks, ranked by speed and logical error rate"),
          ("discuss", "Discuss", "discuss/", "rules, bugs and features, on GitHub Discussions"))
 
 #: The running example on the landing: one seed entry, embedded as the page it is, in
@@ -775,7 +776,7 @@ def board_index(ts: list[dict], goals: bool = True) -> str:
     Each row also carries its QEC clock cycle -- the round it ranks with the classical
     feedback loop composed onto it -- and the boards are compared that way in one section
     at the end (`qec_cycle`)."""
-    from . import boards, cowork, leaderboard, qec_cycle
+    from . import boards, cowork, leaderboard, paper, qec_cycle
     rows_html, cycles = [], []
     _ids = leaderboard.board_ids()          # each board's release: the gate sets it takes
     # a memory board ranks by the logical error rate, not by the round's time: it is shown
@@ -832,9 +833,13 @@ def board_index(ts: list[dict], goals: bool = True) -> str:
               "".join(f'<span><i style="background:{c}"></i>{f}</span>' for f, c in FAMHEX.items()) +
               f'<span><i style="background:{GREY}"></i>a loop without docks, a line, rails, or two loops</span>'
               '<span><i style="background:#0b7a4b"></i>fastest verified</span></div>')
-    body = ("<h1>Leaderboard</h1>" + (boards.goals_section() + leaderboard.goal_table() if goals else "")
-            + boards.architecture_intro() +
-            '<section class="lb-sec" id="architecture"><h2>Architecture</h2>'
+    n_designs = sum(len(t["rows"]) for t in ts)
+    chips = ([f"<span><b>{len(boards.GOALS)}</b> studies</span>"] if goals else []) + [
+        f"<span><b>{len(ts)}</b> architecture boards</span>", f"<span><b>{n_designs}</b> designs</span>",
+        '<a href="#architecture">Architectures</a>', '<a href="#compiler">Compilers</a>',
+        '<a href="noise/">The noise model</a>']
+    body = (boards.index_head(chips) + (boards.goals_section(leaderboard.goal_table()) if goals else "") +
+            f'<section class="lb-sec" id="architecture">{boards.benchmark_head("architecture")}'
             "<p class=\"sub\">Machines, compiled by the reference compiler and judged by every "
             "<a href=\"../rules/#set-standard\">rule</a>. The three fastest verified designs per board; "
             "<a href=\"#memory\">memory boards</a> rank by logical error rate"
@@ -846,8 +851,8 @@ def board_index(ts: list[dict], goals: bool = True) -> str:
             cowork.board_section() + "</section>" +
             boards.compiler_section() + cowork.board_script(goals=goals)
             + leaderboard.script(t["id"] for t in ts if (t["seed_dir"] / "index.html").exists()))
-    return PAGE.format(title="Leaderboard - QCCD studio", style=STYLE,
-                       extra_css=qec_cycle.CSS + boards.CSS + boards.GOALS_CSS + leaderboard.CSS, body=body)
+    return PAGE.format(title=f"{boards.INDEX_TITLE} - QCCD studio", style=STYLE,
+                       extra_css=qec_cycle.CSS + boards.CSS + boards.GOALS_CSS + paper.CSS + leaderboard.CSS, body=body)
 
 
 CREDIT_CSS = """
@@ -1702,7 +1707,7 @@ def physics_page(d: dict, runs: dict[str, dict] | None = None) -> str:
     ], "physics", more="The studio shows all of this as editable fields on the <a href=\"../studio.html#design\">Design "
                        "page</a> (the primitives, the heating rate, the species, the wiring), with a hover card on "
                        "each; the <a href=\"../docs/adl/\">architecture document</a> is the reference for how they are "
-                       "declared, and every entry on the <a href=\"../board/\">Leaderboard</a> is a full replay you can "
+                       "declared, and every entry of <a href=\"../board/\">Co-Design Research</a> is a full replay you can "
                        "step through.")
     # the device gallery two to a row (its drawings share one box, see `_figures`), one to a
     # row on a phone; this page's own rule, so no other page changes
@@ -1890,12 +1895,12 @@ def build(out: Path) -> int:
     index += [{"t": p["title"], "d": (p.get("venue", "") + (" \u00b7 " if p.get("venue") else "") + (p.get("used") or ""))[:110],
                "u": f"publications/#{p['key']}", "k": "paper"} for p in PUBS]
     for t in ts:
-        index.append({"t": t["title"], "d": f"leaderboard · {len(t['rows'])} designs", "u": f"board/{t['id']}/", "k": "task"})
+        index.append({"t": t["title"], "d": f"architecture board · {len(t['rows'])} designs", "u": f"board/{t['id']}/", "k": "task"})
         for r in t["rows"]:
             if r.get("status") == "ok" and r.get("page"):
                 index.append({"t": r.get("short") or r["key"], "d": f"{t['title']} · {r.get('family', '')}",
                               "u": f"board/{t['id']}/{r['page']}", "k": "entry"})
-    # the Leaderboard's two sections: the memory boards, the compiler benchmark, the noise model
+    # Co-Design Research's pages: the memory boards, the compiler benchmark, the noise model
     from .boards import index_entries as board_index_entries
     index += board_index_entries()
     # the logical-gadget tool (qccd/gadget/site.py, docs/GADGETS.md)

@@ -15,8 +15,9 @@ holds what the number was made from and the scripts that make it again:
                                  hardware program, with the detectors and observables
     experiment.json              machine-readable: board, noise model, decoder and every parameter,
                                  seed, budget, stopping rule, the published result, tool versions
-    run.py                       self-contained (stim, numpy, the decoder): samples `circuit.stim`,
-                                 decodes, and says whether the published rate is reproduced
+    run.py                       self-contained (stim, sinter, numpy, the decoder): samples
+                                 `circuit.stim` on every core, decodes, and says whether the
+                                 published rate is reproduced
     regenerate.py                with the qccd package: replays the program on the machine (time,
                                  rule verdicts) and rebuilds `circuit.stim` from the program
     requirements.txt             the tested versions
@@ -28,6 +29,10 @@ A **campaign kit** (`Point.campaign`, docs/goal3-tasks.md) is the same zip for a
 not yet sampled: no published rate, and `experiment.json` names the campaign, the case and its
 sampling target.  Its `run.py --seed S --shots N --result result.json` samples one shard and writes
 a `qccd.goal3_result.v1` result.
+
+`run.py` samples with sinter, on every core, and stops on a count of logical errors: a rate's
+interval is as wide as its errors are few (`qccd.qec.precision`).  `run.py --serial` draws the
+recorded seed from stim's one seeded sampler instead, which gives the published counts again.
 
 This module is the one builder, used by every board:
 
@@ -75,7 +80,8 @@ FOLDER = "reproduce"
 
 #: the versions the scripts were tested with (2026-11-23, Python 3.14, Windows); a point's own
 #: record of the tools its published number was made with takes precedence
-TESTED = {"stim": "1.15.0", "numpy": "2.4.4", "pymatching": "2.4.0", "ldpc": "2.4.1", "scipy": "1.17.1"}
+TESTED = {"stim": "1.15.0", "sinter": "1.15.0", "numpy": "2.4.4", "pymatching": "2.4.0", "ldpc": "2.4.1",
+          "scipy": "1.17.1"}
 
 #: a release's operating-point table -> the tag its time is published under (`T_<tag>`)
 TABLE_TAGS = {"qccdsim_jones": "jones", "transport_excitation": "transport"}
@@ -389,6 +395,13 @@ def _sampling(budget: Mapping) -> dict:
                    f"batch, {out['max_errors']} logical errors have been counted, or {out['max_shots']} shots "
                    "have been drawn" + ("" if not out["time_limit_s"] else
                                         f", or {out['time_limit_s']} s have passed (checked after each batch)"))
+    # how run.py draws the same budget by default (the published number itself came from the seeded sampler)
+    out["parallel"] = (f"run.py samples with sinter on every core until {out['max_errors']} logical errors have "
+                       f"been counted or {out['max_shots']} shots drawn: a fresh sample, compared by its interval; "
+                       "`run.py --serial` is the seeded sampler above")
+    from .precision import COMPARE_ERRORS, words
+    out["compare_errors"] = COMPARE_ERRORS
+    out["precision"] = words() + "."
     out["counted"] = "a shot is a logical error when any observable is predicted wrong"
     return out
 
@@ -545,25 +558,75 @@ def build(point: Point) -> tuple[bytes, dict]:
     members["experiment.json"] = json.dumps(record, indent=1) + "\n"
     members["README.md"] = _readme(point, record)
 
-    order = ["README.md", "circuit.qasm", "machine.arch.json", "hardware_program.tsir.json",
-             "hardware_program.txt", "certificate.qcert.json", "detectors.json", "circuit.stim",
-             "experiment.json", "run.py", "regenerate.py", "requirements.txt"]
+    data = _zip(members, f"{point.board} {point.entry}")
+    return data, {**record, "name": point.name, "bytes": len(data), "seconds": round(time.time() - t0, 2)}
+
+
+#: a zip's members, in the order they are written
+_ORDER = ("README.md", "circuit.qasm", "machine.arch.json", "hardware_program.tsir.json",
+          "hardware_program.txt", "certificate.qcert.json", "detectors.json", "circuit.stim",
+          "experiment.json", "run.py", "regenerate.py", "requirements.txt")
+
+
+def _zip(members: Mapping[str, str], what: str) -> bytes:
+    """The members as one zip, the same bytes whichever system and day builds it."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        for n in order:
+        for n in _ORDER:
             if n not in members:
                 continue
             leak = _LEAK.search(members[n])
             if leak:
-                raise ReproduceError(f"{point.board} {point.entry}: {n} would carry {leak.group(0)!r}, a path or "
+                raise ReproduceError(f"{what}: {n} would carry {leak.group(0)!r}, a path or "
                                      "an address of the machine that built it")
             info = zipfile.ZipInfo(n, date_time=_ZIP_TIME)
             info.compress_type = zipfile.ZIP_DEFLATED
             info.create_system = 3                      # the same bytes whichever system builds it
             info.external_attr = 0o644 << 16
             z.writestr(info, members[n].encode("utf-8"), compresslevel=9)
-    data = buf.getvalue()
-    return data, {**record, "name": point.name, "bytes": len(data), "seconds": round(time.time() - t0, 2)}
+    return buf.getvalue()
+
+
+def retarget(kit: bytes, *, campaign: str, target: Mapping, note: str = "") -> tuple[bytes, dict]:
+    """A campaign kit made again for another campaign of the SAME compile: the circuit, the machine, the
+    program, the noisy stim circuit and `regenerate.py` byte for byte, and with them this module's
+    current `run.py`, its requirements, the new campaign's name and sampling `target`, and the README
+    that says so.  The case's circuit keeps its SHA-256, so its accepted results stay its own.
+
+    `experiment.json` keeps `built` (the commit the program and the stim circuit were made from, which
+    `regenerate.py` installs) and records this step under `rekit`.  Returns the zip and its record."""
+    with zipfile.ZipFile(io.BytesIO(kit)) as z:
+        members = {n: z.read(n).decode("utf-8") for n in z.namelist()}
+    unknown = sorted(set(members) - set(_ORDER))
+    if unknown:
+        raise ReproduceError(f"{campaign}: the kit holds {', '.join(unknown)}, which a kit of this builder does not")
+    record = json.loads(members.pop("experiment.json"))
+    members.pop("README.md", None)
+    if not record.get("campaign") or record.get("reproduces") != "ler":
+        raise ReproduceError(f"{campaign}: the zip is not a campaign's kit")
+    was = record["campaign"]
+    old = record["sampling"]
+    record["sampling"] = {**old, **_sampling({k: old[k] for k in ("seed", "max_shots", "max_errors", "batch",
+                                                                   "time_limit_s") if k in old})}
+    record["campaign"], record["target"] = str(campaign), dict(target)
+    record["requirements"] = {**TESTED, **{k: v for k, v in (record.get("requirements") or {}).items() if v}}
+    record["rekit"] = {"from": was, "repository": REPO_URL, "commit": source_commit(),
+                       "builder": "qccd/qec/reproduce.py retarget",
+                       "note": "run.py, requirements.txt, the target and the README are this commit's; every "
+                               "other file is the kit's of the campaign named in `from`, byte for byte"}
+    members["run.py"] = _text("reproduce_run.py")
+    members["requirements.txt"] = _requirements(record)
+    record.pop("name", None)
+    record["files"] = {n: {"sha256": _sha(t), "bytes": len(t.encode("utf-8"))} for n, t in sorted(members.items())}
+    members["experiment.json"] = json.dumps(record, indent=1) + "\n"
+    from types import SimpleNamespace
+    point = SimpleNamespace(board_title=record["board"]["title"], title=record["entry"]["title"],
+                            entry=record["entry"]["key"], family=record["entry"].get("family") or "",
+                            compiler=record["entry"].get("compiler") or "",
+                            physics=(record.get("physics") or {}).get("name") or "", note=note, no_ler_reason="")
+    members["README.md"] = _readme(point, record)
+    data = _zip(members, f"{campaign} {record['case']}")
+    return data, record
 
 
 def write(point: Point, path: Path) -> dict:
@@ -587,7 +650,7 @@ def _requirements(record: dict) -> str:
     dec = record["decoder"]["name"]
     lines = ["# What run.py needs: the versions the published number was made and tested with.",
              "# (Python 3.11 or newer for these exact versions; tested on Python 3.14.)",
-             f"stim=={t['stim']}", f"numpy=={t['numpy']}"]
+             f"stim=={t['stim']}", f"sinter=={t['sinter']}", f"numpy=={t['numpy']}"]
     if dec == "pymatching":
         lines.append(f"pymatching=={t['pymatching']}")
     else:
@@ -636,12 +699,17 @@ def _readme(point: Point, r: dict) -> str:
             ("decoder", f"{d['label']}; parameters: {par}"),
             ("seed", f"`{s['seed']}`"),
             ("budget", s["stop"] + "; " + s["counted"]),
+            ("precision", s["precision"] + f" (`python run.py --errors {s['compare_errors']} --shots N` samples on "
+                          "to them)"),
         ]
     if kit:
         tg = r["target"]
-        rows += [("campaign", f"`{kit}`, case `{r['case']}`: shards of {int(tg['shard_shots']):,} shots, each with "
-                              f"its own seed, until {int(tg['errors'])} logical errors or {int(tg['max_shots']):,} "
-                              f"shots are pooled from at least {int(tg['min_contributors'])} people")]
+        rows += [("campaign", f"`{kit}`, case `{r['case']}`: shards of {int(tg['shard_shots']):,} shots"
+                              + (f" (about {int(tg['shard_errors'])} logical errors each at the case's expected rate)"
+                                 if tg.get("shard_errors") else "")
+                              + f", each with its own seed, until {int(tg['errors'])} logical errors or "
+                              f"{int(tg['max_shots']):,} shots are pooled from at least "
+                              f"{int(tg['min_contributors'])} people")]
     if ler is not None:
         rows += [
             ("published", f"**{ler['errors']} logical errors in {int(ler['shots']):,} shots**: LER per shot "
@@ -672,16 +740,20 @@ def _readme(point: Point, r: dict) -> str:
           "source .venv/bin/activate       # Linux, macOS", "```", ""]
     if kit:
         L += ["## 1. Run a shard of the campaign", "",
-              "`run.py` needs no QCCD code: it samples `circuit.stim` with stim and decodes with "
+              "`run.py` needs no QCCD code: it samples `circuit.stim` with stim and sinter and decodes with "
               f"{r['decoder']['label'].split(' (')[0]}. Claim a shard (a seed and a number of shots) on the "
               "Goal 3 page or with `qccd task next`, then run", "",
               "```", "pip install -r requirements.txt",
               "python run.py --seed SEED --shots SHOTS --result result.json", "```", "",
-              "It draws exactly `SHOTS` shots with `SEED`, in the batches `experiment.json` names, decodes every "
+              "It draws exactly `SHOTS` shots with sinter, on every core (`--workers W` for fewer), decodes every "
               "one, and writes `result.json` (`qccd.goal3_result.v1`): the campaign, the case, the SHA-256 of the "
-              "`circuit.stim` it read, the seed, the shots, the logical errors, the decoder and the versions it "
-              "ran with. Submit that file. The same seed and shots give the same counts with the same versions on "
-              "the same kind of machine.", "",
+              "`circuit.stim` it read, the seed, the shots, the logical errors, the decoder, the sampler and the "
+              "versions it ran with. Submit that file. sinter draws from the operating system's entropy, so the "
+              "seed is the shard's number and a second run is another sample of the same distribution. "
+              "`--serial` draws the shots from stim's one sampler seeded with `SEED`, in one process: the same "
+              "seed and shots then give the same counts with the same versions on the same kind of machine.", "",
+              "A shard is sized to count about as many logical errors as make its own interval narrow, and a "
+              "case is finished by its pooled logical errors, not its shots. " + r["sampling"]["precision"], "",
               "The circuit and the noise are fixed; the decoder is yours to choose, and the result declares it. "
               "`--decoder pymatching|bposd|beam` runs another of the three this project ships, with its settings "
               "(`python run.py --help`); `--decoder-module my_decoder.py:make --decoder-name NAME --decoder-version V` "
@@ -695,12 +767,19 @@ def _readme(point: Point, r: dict) -> str:
               "```", pip_qccd, "python regenerate.py", "```", ""]
     elif ler is not None:
         L += ["## 1. Reproduce the logical error rate", "",
-              "`run.py` needs no QCCD code: it samples `circuit.stim` with stim and decodes with "
+              "`run.py` needs no QCCD code: it samples `circuit.stim` with stim and sinter and decodes with "
               f"{r['decoder']['label'].split(' (')[0]}.", "",
               "```", "pip install -r requirements.txt", "python run.py", "```", "",
-              "It draws the published budget with the published seed, prints the errors, the shots, the rate per "
-              "shot and per round with Wilson's 95% interval, and a verdict. `python run.py --shots 20000` is a "
-              "quick run; `--seed N` draws an independent sample.", "",
+              "It samples the published budget with sinter, on every core (`--workers W` for fewer), and prints "
+              "the errors, the shots, the rate per shot and per round with Wilson's 95% interval, its precision, "
+              "and a verdict. sinter draws a fresh sample each run, so the verdict compares intervals. "
+              "`python run.py --serial` draws the published seed from stim's one seeded sampler instead, in one "
+              "process: that is the run that can print the published counts exactly.", "",
+              f"**How many logical errors.** {r['sampling']['precision']}. "
+              f"`python run.py --errors {r['sampling']['compare_errors']} --shots N` samples on until that many "
+              "errors (or `N` shots). `python run.py --shots 20000` is a quick run: with too few errors to say "
+              "much its verdict is `INCONCLUSIVE`. `--seed N` draws an independent sample from the seeded sampler.",
+              "",
               "## 2. Rebuild the stim circuit from the hardware program", "",
               "`regenerate.py` uses the QCCD package, from the public repository at the commit this zip was "
               "built from. It replays `hardware_program.tsir.json` on `machine.arch.json` (the time, the rule "
@@ -711,14 +790,15 @@ def _readme(point: Point, r: dict) -> str:
               "## What must match", "",
               "- **Exactly:** the replayed time, the rule verdicts, and the stim circuit (`regenerate.py` says "
               "`identical`). These are computed, not sampled.",
-              "- **Within the 95% interval:** the logical error rate. It is a sample. stim documents a seeded "
-              "sample as the same for one stim version on one machine architecture, so with the versions in "
-              "`requirements.txt` on the same kind of machine `run.py` normally prints the published counts exactly "
-              "(`REPRODUCED EXACTLY`). On another machine, operating system or version, or where the published row "
-              "was sampled from an earlier writing of the same circuit, the same seed draws another sample of the "
-              "same distribution; the point is then reproduced when **the published rate lies inside the 95% "
-              "interval of your run, or the two intervals overlap** (`REPRODUCED within the 95% interval`). "
-              "`run.py` exits with status 1 only when neither holds.", ""]
+              "- **Within the 95% interval:** the logical error rate. It is a sample. `run.py` draws a fresh one "
+              "with sinter, and the point is reproduced when **the published rate lies inside the 95% interval of "
+              "your run, or the two intervals overlap** (`REPRODUCED within the 95% interval`). stim documents a "
+              "seeded sample as the same for one stim version on one machine architecture, so with the versions in "
+              "`requirements.txt` on the same kind of machine `run.py --serial` normally prints the published "
+              "counts exactly (`REPRODUCED EXACTLY`); on another machine, operating system or version, or where "
+              "the published row was sampled from an earlier writing of the same circuit, the same seed draws "
+              "another sample of the same distribution. `run.py` exits with status 1 only when the published rate "
+              "is outside your interval and the two intervals do not overlap.", ""]
     else:
         why = (point.no_ler_reason[:1].upper() + point.no_ler_reason[1:] + "." if point.no_ler_reason else
                "This board ranks by the running time of one compiled program on its machine. No noise model is "
@@ -750,7 +830,8 @@ def _readme(point: Point, r: dict) -> str:
               "with the detectors and observables |"]
     L += ["| `experiment.json` | everything above, machine-readable, with each file's SHA-256 |"]
     if noisy:
-        L.append("| `run.py` | samples and decodes `circuit.stim` (stim, numpy, the decoder; no QCCD code) |")
+        L.append("| `run.py` | samples and decodes `circuit.stim` (stim, sinter, numpy, the decoder; no QCCD "
+                 "code) |")
     L += ["| `regenerate.py` | replays the program" + (" and rebuilds `circuit.stim`" if noisy else "")
           + " with the QCCD package |",
           "| `requirements.txt` | the tested versions |", "",

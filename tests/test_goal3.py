@@ -150,7 +150,26 @@ def test_the_site_keeps_goal_3_boards_together():
     assert [c["task"] for c in d["codes"]] == [f"goal3_{c}_mem" for c in CODES]
     from qccd.site import build
     page = goal3.page(build.PAGE, build.STYLE)
-    assert "Goal 3: one code at a time" in page and "/official/v1" in page
+    # the study's title is its paper's, and the page is in the paper's order, a section an id
+    from qccd.site import paper
+    assert f"<h1>{paper.TITLE}</h1>" in page and "/official/v1" in page
+    assert any(k == "Goal 3" and title == paper.TITLE for k, title, _, _, _ in lb.GOALS)
+    at = [page.index(f'<h2 id="{sid}" data-n="{n}">') for n, sid in enumerate(paper.REF, 1)]
+    assert at == sorted(at)
+    for sid in ("noise", "charts", "best", "gap-size", "gap-origin", "gap-code", "architectures", "precision", "every-point"):
+        assert f'<h3 id="{sid}">' in page, sid
+    # every place the paper's map sends a reader to on this page is there
+    import re
+    for _ref, _what, links in paper.MAP:
+        for _t, u in links:
+            if u.startswith(paper.G3 + "#"):
+                assert re.search(rf'id="{re.escape(u.split("#")[1])}"', page), u
+    # the noise model is picked with check boxes, a box a factor, and no menu
+    from qccd.qec import noise_ladder as L
+    assert 'id="g3-noise"' not in page and page.count('type="checkbox" data-f="') == len(L.FACTORS)
+    for f in L.FACTORS:
+        assert f'data-f="{f.key}"' in page
+    assert page.count(" disabled>") == 2                     # gate errors and SPAM: on in every sampled model
     for c in CODES:
         assert f'data-task="goal3_{c}_mem"' in page
 

@@ -143,16 +143,51 @@ def write_files(dst: Path, codes: list[str]) -> list[str]:
     return out
 
 
-def menu() -> list:
-    """The noise menu's groups: [title, [[step, label], ...]], the full model first."""
+#: the noise panel's groups of check boxes, in the ladder's order: a factor's group, by its key
+FACTOR_GROUPS = (("gate", "Gates and readout"), ("idle", "Idling"), ("time", "Shuttling: time"),
+                 ("heat", "Shuttling: heat"))
+#: the factors every sampled model has on: their boxes are ticked and cannot be cleared
+ALWAYS_ON = ("gates", "spam")
+
+
+def _group(f) -> str:
+    if f.transport:
+        return "heat" if f.key.endswith("_heat") else "time"
+    return "idle" if f.key in ("idle_dephasing", "idle_leakage", "background_heat") else "gate"
+
+
+def menu() -> dict:
+    """The noise panel (goal3.py): every factor of the paper's error model as a check box, and the
+    models that were sampled, each by the set of factors it has on.
+
+    `factors` are the boxes, in the ladder's order, each in one of `groups`; `models` are the sampled
+    sets on the compiled program (`full`, then the ladder's steps and the full model without one
+    factor), so a set of ticked boxes that is one of them has rates and any other has none;
+    `uniform` and `recompile` are the models that are not a set of factors: the logical circuit's,
+    and the cases compiled again."""
     from ..qec import noise_ladder as L
     lad = [s for s in L.steps() if s.kind == "ladder" and s.track == "program"]
-    return [["The graded model", [["full", "Full: qccd-noise@6 with every factor (the campaign's)"]]],
-            ["Built up from the native gates, one factor at a time", [[s.key, s.label] for s in lad[:-1]]],
-            ["The full model without one factor", [[s.key, s.label] for s in L.leave_one_out()]],
-            ["Compiled again", [[s.key, s.label] for s in L.recompiles()]],
-            ["The logical circuit (every architecture gets the same rate)",
-             [[s.key, s.label] for s in L.steps() if s.track != "program"]]]
+    models = [{"k": "full", "lab": "The full model: every factor (qccd-noise@6, the graded model)",
+               "on": list(lad[-1].on)}]
+    by = {frozenset(lad[-1].on): models[0]}
+    name = {f.key: f.label for f in L.FACTORS}
+    for s in lad[:-1]:
+        lab = s.label if s.key == "program" else f"The noise ladder up to {name[s.on[-1]].lower()}"
+        by[frozenset(s.on)] = m = {"k": s.key, "lab": lab, "on": list(s.on)}
+        models.append(m)
+    for s in L.leave_one_out():
+        # the full model without its last factor, or without all of shuttling, is also a step of the ladder:
+        # one model, sampled under the ladder's key, named for what it leaves out
+        if frozenset(s.on) in by:
+            by[frozenset(s.on)]["lab"] = s.label
+        else:
+            by[frozenset(s.on)] = m = {"k": s.key, "lab": s.label, "on": list(s.on)}
+            models.append(m)
+    return {"groups": [list(g) for g in FACTOR_GROUPS], "always": list(ALWAYS_ON),
+            "factors": [{"k": f.key, "lab": f.label, "about": f.about, "g": _group(f)} for f in L.FACTORS],
+            "models": models,
+            "uniform": [[s.key, s.label] for s in L.steps() if s.track != "program"],
+            "recompile": [[s.key, s.label] for s in L.recompiles()]}
 
 
 def campaign_id() -> str | None:
@@ -194,7 +229,7 @@ CSS = """
 .g3 td.g3l-tr{background:#faf7ef}
 .g3 tr.g3l-sec td{font-weight:600;color:var(--head);background:var(--paper);border-bottom:1px solid var(--line)}
 .g3 .g3l-x{color:var(--ink2);font-size:12px}
-.g3 h3.g3l-sub{font:600 15px/1.3 var(--sans);color:var(--head);margin:22px 0 4px;padding-top:12px;border-top:1px solid var(--line)}
+.g3 p.g3l-codeh{font:600 14px/1.4 var(--sans);color:var(--head);margin:0 0 4px}
 .g3 .g3l-none{color:var(--ink2)}
 .g3 .g3l-pick{margin:4px 0 8px;font:13.5px/1.5 var(--sans)}
 .g3 .g3l-pick select{font:inherit;max-width:100%}
@@ -204,18 +239,20 @@ CSS = """
 
 
 SECTION = (
-    '<details id="g3-ladbox" open hidden><summary>The gap a uniform noise model leaves: every code, factor by factor</summary>'
-    "<p>Resource estimates usually simulate a code&rsquo;s circuit with one probability p, 10<sup>&minus;3</sup> or "
-    "10<sup>&minus;4</sup>, on every gate, readout, reset and idle step. Here each family&rsquo;s fastest machine "
-    "is taken from that uniform model to the paper&rsquo;s full error model, the one Goal 3 is graded by, one "
-    "factor at a time. Every step after the first two runs the same compiled program. The shaded steps are what "
-    "shuttling costs: its time, which every other ion spends idling, and its heat, which the next two-ion gate "
-    "pays for.</p>"
+    '<section id="g3-ladbox" hidden>'
+    '<h2 id="gap" data-n="2">What a uniform noise model misses</h2>'
+    '<p class="g3-ref">__GAP_REF__</p>'
+    '<p class="g3-lead">Resource estimates put one probability p on every operation. Here each family&rsquo;s '
+    "fastest machine goes from that uniform model to the paper&rsquo;s full error model, one factor at a time. "
+    "The shaded steps are what shuttling costs.</p>"
+    '<h3 id="gap-size">The size of the gap, every code</h3>'
     '<div id="g3-lad-sum"></div>'
     '<div class="g3-panels" id="g3-lad-bars"></div>'
+    '<h3 id="gap-origin">Where the gap comes from: time, not heat</h3>'
     '<div class="g3-panels" id="g3-lad-heat"></div>'
     '<div class="g3-panels" id="g3-lad-stacks"></div>'
-    '<h3 class="g3l-sub" id="g3-lad-codeh"></h3>'
+    '<h3 id="gap-code">One code, step by step</h3>'
+    '<p class="g3l-codeh" id="g3-lad-codeh"></p>'
     '<p class="g3l-none" id="g3-lad-none" hidden></p>'
     '<div id="g3-lad-code">'
     '<p class="g3l-pick"><label>Case: <select id="g3-lad-case" data-hint="goal3:ladcase"></select></label> '
@@ -268,7 +305,7 @@ SECTION = (
     "p = 10<sup>&minus;4</sup> estimate at d = 7 rests on 124 failing shots and every other step on at least 1000. "
     "A step with no failing shot is drawn hollow, at its 95% upper bound; a uniform rate with under 20 failing "
     "shots enters a gap by its upper bound, as a lower bound on the gap (&ge;).</p>"
-    "</details></details>"
+    "</details></section>"
 )
 
 
@@ -670,9 +707,9 @@ JS = r"""
     var codeEl = document.getElementById('g3-lad-code'), none = document.getElementById('g3-lad-none'),
         codeH = document.getElementById('g3-lad-codeh');
     codeEl.hidden = !Lr; none.hidden = !!Lr;
-    codeH.textContent = 'One code, step by step: ' + c.short;
+    codeH.textContent = c.short + ', the code open above.';
     none.textContent = Lr ? '' : (c.ladrun ? 'This code’s ladder is compiled for every case but was not sampled on one computer (its decoder is too slow there)'
-      + (D.ladder_campaign ? '; the ladder campaign ' + D.ladder_campaign + ' samples it: choose a step in the Noise model menu above to see its rates. ' : '. ') : '')
+      + (D.ladder_campaign ? '; the ladder campaign ' + D.ladder_campaign + ' samples it: tick or clear a factor in the Noise model panel above to see its rates. ' : '. ') : '')
       + 'The ladder has been sampled step by step for ' + ladCodes().map(function(x){ return x.short; }).join(', ')
       + '; choose one of them above to see its steps.';
     var host = document.getElementById('g3-lad'), key = document.getElementById('g3-lad-key'),

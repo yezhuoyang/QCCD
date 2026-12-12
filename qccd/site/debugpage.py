@@ -152,7 +152,7 @@ def python_zip() -> bytes:
 # ------------------------------------------------------------------ what the page offers
 
 #: how a page of the site is grouped in the Open list, by where it lives
-GROUPS = (("board/goal3/", "Goal 3"), ("board/", "Leaderboard"), ("reproduce/", "Reproduce"), ("compilation/", "Compilation"),
+GROUPS = (("board/goal3/", "Goal 3"), ("board/", "Co-Design Research"), ("reproduce/", "Reproduce"), ("compilation/", "Compilation"),
           ("gadgets/", "Gadgets"), ("rules/", "Rules examples"), ("language/", "Language examples"),
           ("book/", "Tutorial examples"), ("physics/", "Physics"), ("", "Design and tutorial"))
 #: what makes a page a Studio page (the Studio's own data block): a board index draws an <svg> too

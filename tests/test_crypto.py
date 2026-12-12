@@ -258,7 +258,7 @@ def test_the_leaderboard_is_its_own_entry_of_the_bar():
     """The user, 2026-12-10: "Please don't put Leaderboard in Break Crypto"."""
     from qccd.site import build
     nav = _bar()
-    assert '  <a href="__ROOT__board/" data-part="board">Leaderboard</a>\n' in nav and nav.count('data-part="board"') == 1
+    assert '  <a href="__ROOT__board/" data-part="board">Co-Design Research</a>\n' in nav and nav.count('data-part="board"') == 1
     assert 'data-part="board"' not in _menu(nav, "site:crypto")
     assert any(key == "board" for key, *_ in build.PARTS)               # and its tile on the landing
     src = (ROOT / "qccd" / "site" / "build.py").read_text(encoding="utf-8")

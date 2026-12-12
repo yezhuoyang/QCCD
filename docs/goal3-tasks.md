@@ -139,8 +139,33 @@ Written by the operator after the final compile (`goals/goal3/campaign.py build`
 }
 ```
 
-`kit.url` is relative to the Goal 3 page (`/board/goal3/`); `target` comes from the release's LER
-budget (`max_errors`, `max_shots`), and `shard_shots` is chosen so one shard takes minutes, not hours.
+`kit.url` is relative to the Goal 3 page (`/board/goal3/`).
+
+### The target is a count of logical errors (2026-12-12)
+
+A rate's 95% interval is as wide as its logical errors are few, whatever the shots: about
+1.96/sqrt(F) of the rate either way. So a rate is compared with another only once it rests on
+`COMPARE_ERRORS` = 400 logical errors, where the interval is within 10% of the rate
+(`qccd/qec/precision.py`, the one number the campaign builder, the Goal 3 page and `run.py` share).
+Campaigns up to `goal3-paper@6` stopped at 200 (within 14%), which could not separate designs a
+quarter apart.
+
+`campaign.py build` therefore writes `target.errors` = 400. With `--rates` (the pooled rates of an
+earlier campaign of the same cases, a file or `GET /v1/campaigns/<cid>/rates`) each case's shard is
+sized by the case's own rate: `shard_shots` is the shots expected to count `SHARD_ERRORS` = 200
+logical errors, so two people's shards finish a case, and `max_shots` is `HEADROOM` = 5 times the
+shots 400 errors are expected to take (never under the release's own ceiling), so the ceiling is a
+safety stop and not the way a case finishes. A shard is at most 100 of the table's shards for
+matching and 5 for BP-OSD, so it stays minutes of sampling. The target then also records
+`shard_errors` and `rate_estimate`. A case with no rate yet (under 10 pooled errors) keeps the table's shard and the
+release's ceiling.
+
+`campaign.py retarget --from <old manifest> --campaign <new id> --kits <dir> --out <dir>
+--seed-base <its own>` makes such a campaign from an existing one without compiling: every kit is
+made again with the current `run.py`, the new name and the new target, every other file byte for
+byte (`qccd.qec.reproduce.retarget`; each kit is first checked against the old manifest's SHA-256,
+and `--fetch <server>` downloads a missing one). Every circuit keeps its SHA-256, so the server
+pools the results already accepted, and the manifest records `retargeted: {from, ...}`.
 
 ### Kinds: the leaderboard's campaign and its noise ladder (2026-12-05)
 
@@ -172,9 +197,19 @@ compile, plus the campaign's identity in `experiment.json` (`"campaign"`, `"case
 python run.py --seed S --shots N --result result.json
 ```
 
-which samples exactly `N` shots of `circuit.stim` with seed `S` (in the batches `experiment.json`
-names), decodes them with the case's decoder and writes a **result**. Without `--result` it behaves
-as today (the published budget, a verdict).
+which samples exactly `N` shots of `circuit.stim`, decodes them with the case's decoder and writes
+a **result**. Without `--result` it runs the published budget and gives a verdict.
+
+**The sampler is sinter** (2026-12-12): `run.py` samples and decodes on every core with
+`sinter.collect` (`--workers W` for fewer), the shipped decoders and a participant's decoder file
+alike. sinter draws from the operating system's entropy, so a shard is a fresh, independent sample
+and its seed is the shard's number on the server, which keeps two people from being handed the same
+shard; the result says so (`"sampler": {"name": "sinter", "seeded": false, ...}`). `--serial` draws
+from the one sampler seeded with `S`, in one process, as every result before this date was drawn:
+the same counts every time on one stim version and one kind of computer, and what runs when sinter
+is not installed. Without `--result`, `--errors F` goes on until `F` logical errors (`--shots N` for
+the room), `--serial` reproduces the published seed exactly, and a run that agrees with the published
+rate on fewer than 400 logical errors is called INCONCLUSIVE, not reproduced.
 
 ## A result (`qccd.goal3_result.v1`)
 
@@ -188,10 +223,14 @@ as today (the published budget, a verdict).
   "decoder": {"name": "pymatching", "version": "2.4.0", "config": {},
               "description": "(required when the project does not ship this decoder)",
               "url": "(required when the project does not ship this decoder)"},
-  "versions": {"python": "3.14.0", "stim": "1.15.0", "numpy": "2.4.4", "pymatching": "2.4.0"},
+  "versions": {"python": "3.14.0", "stim": "1.15.0", "numpy": "2.4.4", "pymatching": "2.4.0", "sinter": "1.15.0"},
+  "sampler": {"name": "sinter", "version": "1.15.0", "workers": 16, "seeded": false},
   "seconds": 41.3, "platform": "Windows-11-AMD64"
 }
 ```
+
+`sampler` (from 2026-12-12; a result without it was drawn by the seeded sampler) is what drew the
+shots: `sinter` on so many processes, or `stim`, one process seeded with `seed`.
 
 Errors are logical failures of the experiment (any observable flipped), counted per shot, exactly
 as `qccd.qec.decode.estimate_ler` counts them.
@@ -305,14 +344,27 @@ when `finished` and hollow (with its progress) otherwise; every point's card nam
 contributors, its shots and errors, and links its record. The old single-computer numbers stay
 on the page only as an archive.
 
+**A rate is ranked once it is precise** (2026-12-12). A point with fewer than 400 logical errors is
+preliminary: its interval is dashed, its table cell says how far it is ("preliminary: ±13%, 232 of
+400 errors"), and it is not named its family's best while another point of the family meets the
+standard. A line under the charts counts the points that do.
+
 **The noise model is the reader's choice** (the user, 2026-12-05: "The user can choose what are the
-realism of noise model in Leaderboard"). The page's Noise model menu is Full (qccd-noise@6, graded)
-by default; any other entry is a step of the noise ladder, and every rate, ranking, chart and table is
-redrawn under it. Beside a campaign the rates are the noise ladder campaign's (`/rates`), pooled from
+realism of noise model in Leaderboard"), **picked with check boxes** (2026-12-12: "a clear Check Box
+UI, but not a long list"). The Noise model panel has one box for each of the model's fourteen
+factors, in four groups (gates and readout, idling, shuttling time, shuttling heat), all ticked by
+default: the full model, qccd-noise@6, graded. The ticked set is shown when it was sampled (the full
+model, the full model without one factor, a step of the ladder) and every rate, ranking, chart and
+table is redrawn under it; for any other set the panel says so and offers the nearest sampled sets.
+Presets set the boxes to the full model, the model without shuttling, or gates and readout only, and
+two buttons walk the ladder a factor at a time. The models that are not a set of factors (a uniform
+model on the logical circuit, a case compiled again without heat) are a second and third kind,
+chosen above the boxes. Beside a campaign the rates are the noise ladder campaign's (`/rates`), pooled from
 everyone's results, with its status, contributors, kit and Submit link per point; a step that is a
-case's own circuit shows the leaderboard campaign's number. In the archive they are each case's
+case's own circuit shows the leaderboard campaign's number, and a case nobody has sampled in the
+ladder campaign yet shows the same circuit's rate from the ladder one computer sampled. In the archive they are each case's
 ladder as one computer sampled it (`board/goal3/ladder/<code>.json`). Times per round stay the real
-ones: the menu changes the noise, not the machine. Each code's step-by-step ladder has a case
+ones: the panel changes the noise, not the machine. Each code's step-by-step ladder has a case
 picker, so the analysis drawn for the fastest of each family can be drawn for any case.
 
 **One person's results in a colour of their own** (the user, 2026-12-05: "Yuewen is using RZZ gate set

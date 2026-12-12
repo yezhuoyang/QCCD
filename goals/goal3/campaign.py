@@ -4,6 +4,10 @@
                                          --out out/goal3/campaign [--code surface3 ...]
                                          [--results goals/goal3/results/final] [--title ...]
                                          [--created 2026-12-01] [--seed-base 20261201] [--workers 1]
+                                         [--rates rates.json]
+    python goals/goal3/campaign.py retarget --from goal3-paper@6.json --campaign goal3-paper@7
+                                         --kits <dir> --out out/goal3/campaign --seed-base 20261212
+                                         [--rates rates.json | --rates-url URL] [--fetch URL]
 
 The operator compiles every case first, in both gate sets (`sweep.py --code <code> --prepare`): its
 rows land in `results/final/<code>.jsonl`, one per (point, gate set), its folders in
@@ -20,6 +24,23 @@ rows land in `results/final/<code>.jsonl`, one per (point, gate set), its folder
   gate set the case has no program in is in `gate_sets_refused`, with why.  The case's own
   `stim_sha256`, `kit`, `T_round_ms`, `rail_um` and `rail_us` are its ms ones, the reference variant
   (the server reads them); a case without an ms program is left out.
+
+THE TARGET IS A COUNT OF LOGICAL ERRORS (qccd/qec/precision.py).  A rate's 95% interval is as wide as
+its logical errors are few, so a case is finished by its pooled errors: `target.errors` is
+COMPARE_ERRORS (400: an interval within a tenth of the rate).  With `--rates` (the pooled rates of an
+earlier campaign of the same cases, as `GET /official/v1/campaigns/<id>/rates` serves them) every
+case's shard is sized to count about SHARD_ERRORS (200) logical errors at the case's own rate, and its
+shot ceiling is HEADROOM times the shots 400 errors are expected to take, so the ceiling is a safety
+stop and not the way a case finishes.  A shard is never more than SHARD_GROWTH of the table's shards
+(100 for matching, 5 for BP-OSD), so it stays minutes of sampling: a case with a low rate takes more
+shards, not longer ones.  A case with no rate yet keeps the table's shard and the release's ceiling.
+
+`retarget` makes a new campaign from an EXISTING one without compiling anything: every kit is made
+again with today's `run.py` (which samples with sinter), the new campaign's name and the new target,
+and every other file byte for byte (`qccd.qec.reproduce.retarget`).  Each case keeps its circuit's
+SHA-256, so the server pools its accepted results into the new campaign.  The kits are read from
+`--kits` (`kits/<code>/<point>/<gate set>.zip`, each checked against the old manifest's SHA-256) and,
+with `--fetch`, the missing ones are downloaded from the official server first.
 
 A work folder is the case's only if its `circuit.stim` is the row's (the SHA-256 the sweep wrote),
 and the kit's `circuit.stim`, written again from the program, must be the same bytes: a folder that
@@ -97,14 +118,78 @@ def shard_shots(code: str, budget: dict) -> int:
     return min(n, int(budget["max_shots"]))
 
 
-def target(row: dict) -> dict:
-    """The case's sampling target, from its release's LER budget."""
+def target(row: dict, rate: float | None = None) -> dict:
+    """The case's sampling target: `COMPARE_ERRORS` pooled logical errors from at least two people.
+
+    `rate` is the case's expected logical error rate per shot (an earlier campaign's pooled rate).
+    With it a shard is the shots expected to count SHARD_ERRORS errors, and the ceiling HEADROOM times
+    the shots COMPARE_ERRORS are expected to take (never under the release's own); without it the
+    shard is the table's and the ceiling the release's."""
+    from qccd.qec.reproduce import _sampling
     b = dict(row["ler_budget"])
-    return {"errors": int(b["max_errors"]), "max_shots": int(b["max_shots"]),
-            "shard_shots": shard_shots(row["code"], b), "min_contributors": MIN_CONTRIBUTORS}
+    return sized_target(row["code"], int(b["max_shots"]), int(_sampling(b)["batch"]), str(b.get("decoder")), rate)
 
 
-def point_of(row: dict, work: Path, campaign: str):
+def sized_target(code: str, max_shots: int, batch: int, decoder: str, rate: float | None) -> dict:
+    """`target`'s numbers from a case's code, its release's shot ceiling and batch, and its rate."""
+    from qccd.qec.precision import COMPARE_ERRORS, HEADROOM, SHARD_ERRORS, shots_for
+    out = {"errors": COMPARE_ERRORS, "min_contributors": MIN_CONTRIBUTORS}
+    table = SHARD_SHOTS.get(code) or SHARD_SHOTS_BY_DECODER.get(decoder, 10_000)
+    if rate and rate > 0:
+        # a shard stays minutes of sampling: at most so many of the table's shards, which sinter's cores absorb
+        most = max(batch, (table * SHARD_GROWTH.get(decoder, 5) // batch) * batch)
+        out["shard_shots"] = min(shots_for(SHARD_ERRORS, rate, batch), most)
+        out["max_shots"] = max(max_shots, HEADROOM * shots_for(COMPARE_ERRORS, rate, batch))
+        out["shard_errors"] = SHARD_ERRORS
+        out["rate_estimate"] = float(f"{rate:.4g}")
+    else:
+        n = max(batch, (table // batch) * batch)
+        out["shard_shots"] = min(n, max_shots)
+        out["max_shots"] = max_shots
+    return out
+
+
+#: how many of the table's shards a rate-sized shard may be, by decoder: matching decodes a million shots in
+#: seconds, BP-OSD does not, and a case with a low rate then takes more shards, not longer ones
+SHARD_GROWTH = {"pymatching": 100, "bposd": 5}
+
+#: an earlier campaign's pooled rate is taken as a case's expected rate from this many logical errors
+RATE_MIN_ERRORS = 10
+
+
+def load_rates(source) -> dict:
+    """`{case id: {gate set: errors / shots}}` from a campaign's pooled rates: the JSON that
+    `GET /official/v1/campaigns/<id>/rates` serves (`{"rates": {case: {gs: [shots, errors, ...]}}}`), from
+    a file or a URL.  A case with under RATE_MIN_ERRORS errors has no rate here: too few to size by."""
+    text = str(source)
+    if text.startswith(("http://", "https://")):
+        import urllib.request
+        req = urllib.request.Request(text, headers={"Accept": "application/json", "User-Agent": "qccd-campaign"})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            doc = json.loads(r.read().decode("utf-8"))
+    else:
+        doc = json.loads(Path(text).read_text(encoding="utf-8"))
+    out: dict = {}
+    for case, by in (doc.get("rates") or doc).items():
+        for gs, r in (by or {}).items():
+            if isinstance(r, list) and len(r) >= 2 and r[0] and r[1] >= RATE_MIN_ERRORS:
+                out.setdefault(case, {})[gs] = r[1] / r[0]
+    return out
+
+
+def case_rate(rates: dict, case: str) -> float | None:
+    """A case's expected rate per shot: its ms rate (the reference variant), else its lowest."""
+    by = rates.get(case) or {}
+    return by.get("ms") or (min(by.values()) if by else None)
+
+
+def kit_note(campaign: str) -> str:
+    return (f"This is a kit of the campaign `{campaign}`: the case's program, compiled once by the operator and "
+            "judged by its family's rule set, and its noisy stim circuit, fixed. Its rate is pooled from the "
+            "shards that people sample with `run.py --seed ... --shots ... --result result.json` and submit.")
+
+
+def point_of(row: dict, work: Path, campaign: str, rate: float | None = None):
     """The row and its work folder as the reproduce builder's `Point`, with the campaign's identity."""
     from families import RULES
     from qccd.qec.reproduce import Point
@@ -125,13 +210,11 @@ def point_of(row: dict, work: Path, campaign: str):
         url=f"{SITE}#{rel.manifest['task']}",
         numbers={k: row[k] for k in ("T_ms", "T_round_ms", "ions", "instructions", "cools", "transport_steps",
                                       "speed_m_s") if k in row},
-        note=(f"This is a kit of the campaign `{campaign}`: the case's program, compiled once by the operator and "
-              "judged by its family's rule set, and its noisy stim circuit, fixed. Its rate is pooled from the "
-              "shards that people sample with `run.py --seed ... --shots ... --result result.json` and submit."),
-        campaign={"campaign": campaign, "case": case, "target": target(row)})
+        note=kit_note(campaign),
+        campaign={"campaign": campaign, "case": case, "target": target(row, rate)})
 
 
-def build_kit(row: dict, roots: list[str], out: str, campaign: str) -> dict:
+def build_kit(row: dict, roots: list[str], out: str, campaign: str, rate: float | None = None) -> dict:
     """One gate set's kit of a case, and the case's manifest entry with that gate set's part
     (`gate_sets[<gs>]`).  Raises when no folder holds the row's compile or the kit's circuit is not
     the prepared one."""
@@ -142,7 +225,7 @@ def build_kit(row: dict, roots: list[str], out: str, campaign: str) -> dict:
         raise RuntimeError(f"{row['code']}/{row['point']} {row.get('gate_set') or 'ms'}: no work folder holds the "
                            "prepared compile (circuit.stim "
                            f"{(row.get('stim') or {}).get('sha256', '?')[:12]})")
-    data, info = build(point_of(row, work, campaign))
+    data, info = build(point_of(row, work, campaign, rate))
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         stim_bytes = z.read("circuit.stim")
         exp = json.loads(z.read("experiment.json"))
@@ -237,12 +320,17 @@ def cmd_build(a) -> int:
               flush=True)
     order = {c: i for i, c in enumerate(codes)}
     fam = {f: i for i, f in enumerate(FAMILIES)}
+    rates = load_rates(a.rates) if a.rates else {}
+    if a.rates:
+        n = sum(1 for key in {(r["code"], r["point"]) for r in todo} if case_rate(rates, f"{key[0]}/{key[1]}"))
+        print(f"rates: {n} case(s) sized by their own rate; the others keep the table's shard", flush=True)
     parts: dict = {}
     one_each = {"max_tasks_per_child": 1} if sys.version_info >= (3, 11) else {}
     t0 = time.time()
     # a process per kit: a long programme's extraction takes gigabytes, and a worker that goes on keeps them
     with ProcessPoolExecutor(max_workers=a.workers, **one_each) as ex:
-        futs = {ex.submit(build_kit, r, [str(w) for w in a.work], str(a.out), a.campaign): r for r in todo}
+        futs = {ex.submit(build_kit, r, [str(w) for w in a.work], str(a.out), a.campaign,
+                          case_rate(rates, f"{r['code']}/{r['point']}")): r for r in todo}
         for f in as_completed(futs):
             r = futs[f]
             gs = r.get("gate_set") or "ms"
@@ -288,6 +376,83 @@ def cmd_build(a) -> int:
     return 1 if failed else 0
 
 
+def cmd_retarget(a) -> int:
+    """A new campaign of an existing one's compile: every kit made again (run.py, the target), the manifest
+    with the new targets.  Nothing is compiled; every circuit keeps its SHA-256."""
+    import urllib.parse
+    import urllib.request
+
+    from qccd.qec.reproduce import REPO_URL, retarget, source_commit, source_dirty
+    old = json.loads(Path(a.source).read_text(encoding="utf-8"))
+    if old.get("schema") != SCHEMA or old.get("kind", "goal3") != "goal3":
+        raise SystemExit(f"{a.source} is not a Goal 3 campaign's manifest ({SCHEMA})")
+    if a.campaign == old["id"]:
+        raise SystemExit("the new campaign needs its own id: a manifest never changes once published")
+    if a.seed_base == old.get("seed_base"):
+        raise SystemExit(f"--seed-base {a.seed_base} is {old['id']}'s: every campaign has its own")
+    rates = load_rates(a.rates or f"{a.rates_url.rstrip('/')}/v1/campaigns/{urllib.parse.quote(old['id'])}/rates"
+                       ) if (a.rates or a.rates_url) else {}
+    if source_dirty():
+        print("warning: qccd/ has uncommitted changes; the kits name a commit that is not quite their run.py",
+              flush=True)
+    kits, out = Path(a.kits), Path(a.out)
+    cases, sized, t0 = [], 0, time.time()
+    for c in old["cases"]:
+        rate = case_rate(rates, c["id"])
+        sized += bool(rate)
+        was = c["target"]
+        # the release's own ceiling and batch are in the kit; the old target's ceiling stands in for both here
+        gate_sets = {}
+        tgt = None
+        for gs, v in c["gate_sets"].items():
+            f = kits / v["kit"]["url"]
+            if not f.is_file() and a.fetch:
+                url = (f"{a.fetch.rstrip('/')}/v1/campaigns/{urllib.parse.quote(old['id'])}/kits/"
+                       f"{urllib.parse.quote(c['id'])}.zip?gate_set={gs}")
+                req = urllib.request.Request(url, headers={"User-Agent": "qccd-campaign"})
+                with urllib.request.urlopen(req, timeout=300) as r:
+                    f.parent.mkdir(parents=True, exist_ok=True)
+                    f.write_bytes(r.read())
+            if not f.is_file():
+                raise SystemExit(f"{c['id']} {gs}: no kit at {f} (give --fetch, or copy the campaign's kits there)")
+            data = f.read_bytes()
+            if sha256_hex(data) != v["kit"]["sha256"]:
+                raise SystemExit(f"{c['id']} {gs}: {f} is not the kit {old['id']} names ({sha256_hex(data)[:12]})")
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                exp = json.loads(z.read("experiment.json"))
+                if sha256_hex(z.read("circuit.stim")) != v["stim_sha256"]:
+                    raise SystemExit(f"{c['id']} {gs}: the kit's circuit.stim is not the manifest's")
+            if tgt is None:
+                samp = exp["sampling"]
+                tgt = sized_target(c["code"], int(samp["max_shots"]), int(samp["batch"]), exp["decoder"]["name"], rate)
+            new, _rec = retarget(data, campaign=a.campaign, target=tgt, note=kit_note(a.campaign))
+            with zipfile.ZipFile(io.BytesIO(new)) as z:
+                if sha256_hex(z.read("circuit.stim")) != v["stim_sha256"]:
+                    raise SystemExit(f"{c['id']} {gs}: the new kit's circuit.stim changed")
+            dst = out / v["kit"]["url"]
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(new)
+            gate_sets[gs] = {**v, "kit": {"url": v["kit"]["url"], "sha256": sha256_hex(new), "bytes": len(new)}}
+        case = {**c, "target": tgt, "gate_sets": gate_sets, "kit": gate_sets["ms"]["kit"]}
+        cases.append(case)
+        print(f"{c['id']:34s} shard {was['shard_shots']:>9,} -> {tgt['shard_shots']:>11,}   errors "
+              f"{was['errors']} -> {tgt['errors']}   ceiling {was['max_shots']:,} -> {tgt['max_shots']:,}"
+              + ("" if rate else "   (no rate yet: the table's shard)"), flush=True)
+    created = a.created or datetime.date.today().isoformat()
+    manifest = {**old, "id": a.campaign, "created": created, "seed_base": a.seed_base,
+                "title": a.title or old.get("title"),
+                "source": {"repository": REPO_URL, "commit": source_commit()},
+                "retargeted": {"from": old["id"], "compiled_at": (old.get("source") or {}).get("commit"),
+                               "note": "the same compile as the campaign named in `from`: every circuit keeps its "
+                                       "SHA-256; run.py and the targets are new"},
+                "cases": cases}
+    f = out / f"{a.campaign}.json"
+    f.write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8", newline="\n")
+    print(f"manifest {f.name}: {len(cases)} cases, {sized} sized by their own rate, in {time.time() - t0:.0f} s",
+          flush=True)
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -302,8 +467,23 @@ def main(argv=None) -> int:
     b.add_argument("--seed-base", type=int, default=None, help="default: the created date as a number")
     b.add_argument("--workers", type=int, default=1)
     b.add_argument("--allow-missing", action="store_true")
+    b.add_argument("--rates", default=None, help="an earlier campaign's pooled rates (a file or a URL): each "
+                   "case's shard is sized to count about 200 logical errors at its own rate")
+    r = sub.add_parser("retarget", help="a new campaign from an existing one's kits: today's run.py and "
+                                        "error-count targets, nothing compiled")
+    r.add_argument("--from", dest="source", type=Path, required=True, help="the existing campaign's manifest")
+    r.add_argument("--campaign", required=True, help="the new campaign's id")
+    r.add_argument("--kits", type=Path, required=True, help="the existing campaign's kits: the folder holding kits/")
+    r.add_argument("--out", type=Path, required=True)
+    r.add_argument("--seed-base", type=int, required=True, help="the new campaign's own seed base")
+    r.add_argument("--rates", default=None, help="the existing campaign's pooled rates: a file")
+    r.add_argument("--rates-url", default=None, help="or the official server to read them from, e.g. "
+                   "https://qccd.academy/official")
+    r.add_argument("--fetch", default=None, help="the official server to download a missing kit from")
+    r.add_argument("--title", default=None)
+    r.add_argument("--created", default=None)
     a = ap.parse_args(argv)
-    return cmd_build(a)
+    return cmd_retarget(a) if a.cmd == "retarget" else cmd_build(a)
 
 
 if __name__ == "__main__":

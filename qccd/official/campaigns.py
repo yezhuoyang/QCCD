@@ -537,7 +537,8 @@ class CampaignsMixin:
                 if draw in drawn:
                     continue
                 drawn.add(draw)
-            dec = (json.loads(r["result"]).get("decoder") or {})
+            doc = json.loads(r["result"])
+            dec = (doc.get("decoder") or {})
             out.setdefault(r["case_id"], []).append({
                 "id": r["id"], "campaign": r["campaign"], "person": r["person"], "by": r["person_name"],
                 "shots": int(r["shots"]), "errors": int(r["errors"]), "seed": r["seed"], "gate_set": r["gate_set"],
@@ -546,6 +547,9 @@ class CampaignsMixin:
                             "config": json.loads(r["decoder_config"] or "{}"),
                             "description": dec.get("description"), "url": dec.get("url"),
                             "source": dec.get("source")},
+                # what drew the shots: "sinter" (several processes, unseeded) or "stim" (the seed's own draw),
+                # None for a result from before run.py said (the seeded sampler)
+                "sampler": (doc.get("sampler") or {}).get("name") if isinstance(doc.get("sampler"), dict) else None,
                 "source_sha256": r["source_sha256"]})
         return out
 
@@ -760,10 +764,12 @@ class CampaignsMixin:
     # ------------------------------------------------------------------ a variant, for anyone to reproduce
 
     @staticmethod
-    def _command(r: dict) -> str:
-        """The run.py command that reruns one accepted result."""
+    def _command(r: dict, serial: bool = False) -> str:
+        """The run.py command that reruns one accepted result.  `serial`: the kit's run.py samples with
+        sinter unless told `--serial`, and this result was drawn by the seeded sampler, so the command
+        names it (a kit from before sinter has no such flag, and draws by the seed anyway)."""
         dec = r["decoder"]
-        cmd = f"python run.py --seed {r['seed']} --shots {r['shots']}"
+        cmd = f"python run.py --seed {r['seed']} --shots {r['shots']}" + (" --serial" if serial else "")
         if dec["name"] in SHIPPED_DECODERS:
             cmd += f" --decoder {dec['name']}"
             if dec.get("config"):
@@ -816,7 +822,10 @@ class CampaignsMixin:
                 z.writestr(src["filename"], src["text"])
             if src is not None and src["kind"] == "pip":
                 z.writestr("decoder-requirements.txt", src["requirement"] + "\n")
-            z.writestr("REPRODUCE.md", self._reproduce_md(c["campaign"], spec, gs, vid, dec, src, rs, kit_cid))
+            # a kit whose run.py samples with sinter by default (2026-12-12) takes --serial for a seeded draw
+            serial = "run.py" in names and b'"--serial"' in kz.read("run.py")
+            z.writestr("REPRODUCE.md", self._reproduce_md(c["campaign"], spec, gs, vid, dec, src, rs, kit_cid,
+                                                          serial=serial))
         out.parent.mkdir(parents=True, exist_ok=True)
         tmp = out.with_suffix(".part")
         tmp.write_bytes(buf.getvalue())
@@ -838,7 +847,7 @@ class CampaignsMixin:
                     continue
             raise
 
-    def _reproduce_md(self, cid, spec, gs, vid, dec, src, rs, kit_cid=None) -> str:
+    def _reproduce_md(self, cid, spec, gs, vid, dec, src, rs, kit_cid=None, serial=False) -> str:
         names = []
         for r in rs:
             if r["by"] not in names:
@@ -866,13 +875,19 @@ class CampaignsMixin:
         lines += ["`pip install -r requirements.txt`, then each command below draws exactly that seed's shots and "
                   "writes the result it should reproduce (stim's samples are reproducible for one seed, one stim "
                   "version and one machine architecture). A result submitted to another campaign sampled the same "
-                  "circuit.", "",
+                  "circuit.", ""]
+        if any(r.get("sampler") == "sinter" for r in rs):
+            lines += ["A result marked *sinter* was sampled on several processes from the operating system's "
+                      "entropy, where the seed is only the shard's number: its command draws a fresh sample of as "
+                      "many shots, to be compared by its 95% interval, not shot for shot.", ""]
+        lines += [
                   "| submitted by | campaign | when (UTC) | seed | shots | errors | command |",
                   "|---|---|---|---|---|---|---|"]
         for r in rs:
             when = time.strftime("%Y-%m-%d %H:%M", time.gmtime(r["created_at"]))
-            lines.append(f"| {r['by']} | {r.get('campaign', cid)} | {when} | {r['seed']} | {r['shots']} | "
-                         f"{r['errors']} | `{self._command(r)}` |")
+            by_sinter = r.get("sampler") == "sinter"
+            lines.append(f"| {r['by']} | {r.get('campaign', cid)} | {when} | {r['seed']}{' (sinter)' if by_sinter else ''} | "
+                         f"{r['shots']} | {r['errors']} | `{self._command(r, serial and not by_sinter)}` |")
         return "\n".join(lines) + "\n"
 
     # ------------------------------------------------------------------ who writes

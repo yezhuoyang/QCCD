@@ -23,7 +23,7 @@ agent = [
   "stim>=1.14", "qiskit>=2.0", "numpy>=1.26",
   # the logical error rate (qccd/qec): matching for surface/repetition codes, BP-OSD for
   # the rest
-  "pymatching>=2.2", "ldpc>=2.3",
+  "pymatching>=2.2", "ldpc>=2.3", "sinter>=1.14",
 ]
 official = ["fastapi==0.135.3", "uvicorn==0.43.0", "psycopg[binary]>=3.2,<3.3"]
 

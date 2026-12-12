@@ -1,4 +1,5 @@
-"""The Leaderboard's two sections, and the pages the Compiler section and the memory boards need.
+"""Co-Design Research (board/): its studies and its two open benchmarks, and the pages the Compiler
+section and the memory boards need.
 
     Architecture   a person designs a machine; the reference compiler compiles each board's circuit
                    onto it; the grader checks and ranks it.  The syndrome-round boards (seed entries
@@ -22,8 +23,10 @@ import html
 import json
 import re
 
-__all__ = ["memory_boards", "architecture_intro", "memory_section", "c2lr_section", "compiler_section",
-           "compiler_page", "noise_page", "declare_board_controls", "index_entries", "CSS"]
+from . import paper
+
+__all__ = ["memory_boards", "index_head", "goals_section", "benchmark_head", "memory_section", "c2lr_section",
+           "compiler_section", "compiler_page", "noise_page", "declare_board_controls", "index_entries", "CSS"]
 
 CSS = """
 .lb-tabs{display:flex;gap:10px;margin:14px 0 6px;flex-wrap:wrap}
@@ -140,42 +143,91 @@ def _noise(model: str = "qccd-noise@1") -> dict | None:
 
 #: The two goals the leaderboard is for (John, Ke, Hartmut and Jens, 2026-10-21): what each asks,
 #: and where the platform measures progress on it today.
+#: the studies of Co-Design Research: (goal, research title, what it asks, its page, the link's words).  Goal 3's
+#: title is its paper's (qccd/site/paper.py).
 GOALS = (
-    ("Goal 1", "The best QEC design under 200 ions",
-     "Lowest logical error rate per round per logical qubit, any curated code.",
-     "goal1/", "The Goal 1 leaderboard"),
     # 2026-10-29: fix the code, sweep the architecture (goals/goal3/README.md)
-    ("Goal 3", "One code at a time, every architecture",
-     "For each fixed code, the fastest and the most reliable machine in each architecture family.",
-     "goal3/", "The Goal 3 figures"),
+    ("Goal 3", paper.TITLE,
+     "For each fixed QEC code, the fastest and the most reliable machine in each QCCD architecture family, under "
+     "one hardware error model.",
+     "goal3/", "Open the study"),
+    ("Goal 1", "Co-Designing the Best QEC Memory within 200 Trapped Ions",
+     "Any curated code on any machine of at most 200 ions: the lowest logical error rate per round per logical qubit.",
+     "goal1/", "Open the ranking"),
 )
+#: the two open benchmarks, as research titles: section id -> (what it was called, title)
+BENCHMARKS = {
+    "architecture": ("Architecture boards", "Benchmarking QCCD Architectures on Verified Syndrome-Extraction Rounds"),
+    "compiler": ("Compiler benchmark", "Benchmarking QCCD Compilers against a Verified Reference"),
+}
+INDEX_TITLE = "Co-Design Research"
+INDEX_GOAL = ("Design the QEC code, the QCCD machine and the compiler together, and judge every design the same way: "
+              "checked against the rules, timed, and sampled for its logical error rate.")
 
+#: the index's look: the Fault-tolerant Hamiltonian Simulation section's (qccd/hamsim/site.py): a goal line, chips,
+#: a heading a group, and under it one bordered card a study with its title, chips and table
 GOALS_CSS = """
-.lb-goals{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:12px 0 18px}
-.lb-goal{border:1px solid var(--line,#e4e2db);border-left:3px solid var(--accent,#1f5bb5);border-radius:10px;
- background:var(--card,#fbfaf7);padding:14px 16px}
-.lb-goal .k{font:700 10.5px/1 var(--sans);letter-spacing:.09em;text-transform:uppercase;color:var(--accent,#1f5bb5)}
-.lb-goal h3{font-family:var(--serif);font-size:19px;font-weight:600;color:var(--head,#1a2540);margin:6px 0 6px}
-.lb-goal p{margin:0 0 8px;color:var(--ink2,#56545e);font-size:14px;line-height:1.55}
-.lb-goal a{font-size:13.5px;font-weight:600;color:var(--accent,#1f5bb5);text-decoration:none}
-.lb-goal a:hover{text-decoration:underline}
-@media (max-width:760px){.lb-goals{grid-template-columns:1fr}}
+.cd-goal{font-size:19px;line-height:1.45;max-width:880px;margin:6px 0 12px;color:var(--ink,#0b0b0b)}
+.cd-goal b{font:700 11px/1 var(--sans);letter-spacing:.09em;text-transform:uppercase;color:#a8611a;margin-right:8px;vertical-align:2px}
+.cd-chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px;font:13px/1.3 var(--sans)}
+.cd-chips span,.cd-chips a{border:1px solid var(--line,#e6e5e1);border-radius:12px;padding:3px 10px;color:var(--ink2,#52514e);background:#fff;
+ text-decoration:none}
+.cd-chips a{color:var(--accent,#1f5bb5);font-weight:600}.cd-chips a:hover{border-color:var(--accent,#1f5bb5)}
+.cd-chips b{color:var(--ink,#0b0b0b)}
+.cd-sec>h2{margin-top:34px}
+.cd-card{border:1px solid var(--line,#e6e5e1);border-radius:8px;padding:14px 18px 16px;margin:14px 0 22px;background:#fff}
+.cd-card .cd-k,.cd-k{font:700 10.5px/1 var(--sans);letter-spacing:.09em;text-transform:uppercase;color:#a8611a;margin:0 0 6px}
+.cd-card h3{font-family:var(--serif);font-size:22px;line-height:1.25;font-weight:600;color:var(--head,#1a2540);margin:2px 0 6px}
+.cd-card h3 a{color:inherit;text-decoration:none}.cd-card h3 a:hover{text-decoration:underline}
+.cd-card p.cd-what{margin:0 0 8px;color:var(--ink2,#56545e);font:15px/1.55 var(--sans);max-width:86ch}
+.cd-card ul.cd-rq{margin:6px 0 10px;padding:0;list-style:none;font:14.5px/1.5 var(--sans);color:var(--ink,#15141a)}
+.cd-card ul.cd-rq li{margin:0 0 4px;padding-left:44px;text-indent:-44px}
+.cd-card ul.cd-rq b{display:inline-block;width:44px;text-indent:0;font:700 10.5px/1 var(--sans);letter-spacing:.09em;color:var(--accent,#1f5bb5)}
+.cd-card a.cd-open{display:inline-block;font:600 14px/1 var(--sans);padding:9px 14px;border-radius:999px;background:var(--accent,#1f5bb5);
+ color:#fff;text-decoration:none;margin:4px 0 10px}
+.cd-card a.cd-open:hover{filter:brightness(1.1)}
+.cd-card h4{font:700 11px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--ink2,#56545e);margin:14px 0 2px}
+.cd-card p.cd-note{font:12.5px/1.5 var(--sans);color:var(--ink3,#8a8892);margin:6px 0 0}
+.lb-sec>.cd-k{margin:2px 0 10px}
 """
 
 
-def goals_section() -> str:
-    """The two goals at the top of the Leaderboard page, each with where it is measured today."""
-    cards = "".join(
-        f'<div class="lb-goal"><span class="k">{_e(k)}</span><h3>{_e(title)}</h3><p>{_e(what)}</p>'
-        f'<a href="{_e(href)}">{_e(label)} &rarr;</a></div>'
-        for k, title, what, href, label in GOALS)
-    return f'<section class="lb-goals" id="goals" aria-label="Goals">{cards}</section>'
+def index_head(chips: list[str]) -> str:
+    """The index's title, its goal and its chips: (bold figure, words) or a ready link."""
+    return (f"<h1>{_e(INDEX_TITLE)}</h1>"
+            f'<p class="cd-goal"><b>Goal</b>{_e(INDEX_GOAL)}</p>'
+            f'<div class="cd-chips">{"".join(chips)}</div>')
 
 
-def architecture_intro() -> str:
-    return (
-        '<nav class="lb-tabs"><a href="#architecture">Architecture</a><a href="#compiler">Compiler</a>'
-        '<a href="noise/">The noise model</a></nav>')
+def goals_section(goal1_table: str = "") -> str:
+    """The studies at the top of Co-Design Research, each a card under its research title: Goal 3 with its
+    two questions and the map from its paper to this website (qccd/site/paper.py), Goal 1 with its live
+    table, code by code.  Members only: every link is to a Goal page."""
+    cards = []
+    for k, title, what, href, label in GOALS:
+        if k == "Goal 3":
+            rq = "".join(f"<li><b>{_e(n)}</b>{_e(q)}</li>" for n, q, _ in paper.QUESTIONS)
+            more = (f'<ul class="cd-rq">{rq}</ul>'
+                    f'<a class="cd-open" href="{_e(href)}">{_e(label)} &rarr;</a>'
+                    '<h4 id="paper-map">Find a result of the paper</h4>'
+                    + paper.map_table("../")
+                    + f'<p class="cd-note">Section, figure and table numbers are those of {_e(paper.DRAFT)}.</p>')
+            kick = f"{k} &middot; paper in preparation"
+        else:
+            more = goal1_table + f'<a class="cd-open" href="{_e(href)}">{_e(label)} &rarr;</a>'
+            kick = _e(k)
+        # the id is the title's, so the contents rail lists the study by its title
+        cards.append(f'<article class="cd-card"><p class="cd-k">{kick}</p>'
+                     f'<h3 id="{_e(href.strip("/"))}"><a href="{_e(href)}">{_e(title)}</a></h3><p class="cd-what">{_e(what)}</p>{more}</article>')
+    return ('<section class="cd-sec" id="goals" aria-label="Studies"><h2 id="studies">Studies</h2>'
+            + "".join(cards) + "</section>")
+
+
+def benchmark_head(sid: str) -> str:
+    """An open benchmark's heading: its research title (the section's first element, so the contents rail
+    lists it under the section's id), and under it what the section was called."""
+    was, title = BENCHMARKS[sid]
+    return f'<h2>{_e(title)}</h2><p class="cd-k">{_e(was)}</p>'
 
 
 def _decoded_by(q: dict) -> str:
@@ -283,7 +335,7 @@ def compiler_section() -> str:
     """The Leaderboard's Compiler section: what is measured, the reference, how to take part."""
     s = _suite()
     if s is None:
-        return ('<section class="lb-sec" id="compiler"><h2>Compiler</h2><p class="lb-note">The benchmark suite '
+        return (f'<section class="lb-sec" id="compiler">{benchmark_head("compiler")}<p class="lb-note">The benchmark suite '
                 'is not in this build.</p></section>')
     summ = s.summary()
     base = s.baseline()
@@ -293,7 +345,7 @@ def compiler_section() -> str:
     metrics = "".join(f'<tr><td><code>{_e(m["name"])}</code></td><td>{_e(m["better"])} is better</td>'
                       f'<td>{_e(m["about"])}</td></tr>' for m in s.manifest["metrics"])
     return (
-        '<section class="lb-sec" id="compiler"><h2>Compiler</h2>'
+        f'<section class="lb-sec" id="compiler">{benchmark_head("compiler")}'
         f'<p class="sub">Submit a compiler: it runs on {summ["pairs"]} circuit&ndash;machine pairs, plus '
         f'{summ["hidden_pairs"]} hidden ones, ranked by speedup over the reference.</p>'
         f'<div class="lb-card"><h3>{_e(s.title)} <small>{_e(s.id)}</small></h3>'
@@ -579,19 +631,20 @@ def declare_board_controls(page: str) -> str:
 
 
 def index_entries() -> list:
-    out = [{"t": "Goal 1: the best QEC design under 200 ions",
+    out = [{"t": f"Goal 3: {paper.TITLE}",
+            "d": "the paper's results: for each fixed QEC code, time and logical error rate per round in each "
+                 "architecture family, and what a uniform noise model misses",
+            "u": "board/goal3/", "k": "page"},
+           {"t": "Goal 1: the best QEC design under 200 ions",
             "d": "every implementation under 200 ions on one ranking, by logical error rate per logical qubit",
             "u": "board/goal1/", "k": "page"},
-           {"t": "Goal 3: one code at a time, every architecture",
-            "d": "for each fixed QEC code, time and logical error rate per round in each architecture family",
-            "u": "board/goal3/", "k": "page"},
            {"t": "Compiler benchmark", "d": "the Compiler leaderboard's suite, pair by pair, and how to submit a compiler",
             "u": "board/compiler/", "k": "page"},
            {"t": "The noise model", "d": "how a compiled program becomes a logical error rate, channel by channel",
             "u": "board/noise/", "k": "page"},
-           {"t": "Architecture leaderboard", "d": "machines ranked, each compiled by the reference compiler",
+           {"t": "Architecture boards", "d": "machines ranked, each compiled by the reference compiler",
             "u": "board/#architecture", "k": "page"},
-           {"t": "Compiler leaderboard", "d": "compilers ranked over every circuit and machine of the suite",
+           {"t": "Compiler benchmark ranking", "d": "compilers ranked over every circuit and machine of the suite",
             "u": "board/#compiler", "k": "page"}]
     for b in memory_boards():
         if _goal3(b):

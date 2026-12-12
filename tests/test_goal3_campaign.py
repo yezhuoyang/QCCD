@@ -7,8 +7,12 @@
   digests are the kits' `circuit.stim` bytes, per gate set;
 * a kit's `run.py --seed S --shots N --result FILE` draws exactly N shots, counts what
   `estimate_ler` counts, writes `qccd.goal3_result.v1` with the gate set and the decoder declared,
-  and gives the same counts twice, with the case's decoder, another shipped one with its settings,
-  or the participant's own (`--decoder-module`).
+  and gives the same counts twice with `--serial` (one seeded sampler), with the case's decoder,
+  another shipped one with its settings, or the participant's own (`--decoder-module`); without
+  `--serial` sinter draws the same number of shots on several processes, and the result says so;
+* a case's target is a count of logical errors (`qccd.qec.precision`), its shard sized by the case's
+  own rate when one is known, and `campaign.py retarget` makes a new campaign of an existing one's
+  kits without compiling.
 """
 
 from __future__ import annotations
@@ -40,7 +44,7 @@ CASE_KEYS = {"id", "code", "family", "point", "release", "rounds", "ions", "T_ro
              "rule_set", "rules_failed", "decoder", "stim_sha256", "kit", "target", "gate_sets"}
 GATE_SET_KEYS = {"stim_sha256", "kit", "T_round_ms", "rail_um", "rail_us"}
 RESULT_KEYS = {"schema", "campaign", "case", "stim_sha256", "seed", "shots", "errors", "gate_set", "decoder",
-               "versions", "seconds", "platform"}
+               "versions", "seconds", "platform", "sampler"}
 POINT = {"family": "Cyclone", "name": "cyclone8_n3", "generator": "cyclone", "params": {"x": 8, "n": 3},
          "deck": {"x": 8, "n": 3}, "about": "Cyclone: a ring of 8 traps of up to 3 ions"}
 CUSTOM = '''"""A custom decoder for the test: PyMatching, wrapped, as a factory and as a sinter-style object."""
@@ -128,7 +132,7 @@ def test_the_manifest_is_the_contract_s(built):
     from importlib import metadata
     assert c["decoder"] == {"name": "pymatching", "config": {},
                             "label": f"Minimum-weight perfect matching (pymatching {metadata.version('pymatching')})"}
-    assert c["target"] == {"errors": 200, "max_shots": 2_000_000, "shard_shots": 100_000, "min_contributors": 2}
+    assert c["target"] == {"errors": 400, "max_shots": 2_000_000, "shard_shots": 100_000, "min_contributors": 2}
     assert sorted(c["gate_sets"]) == ["ms", "rzz"]
     for g, part in c["gate_sets"].items():
         assert set(part) == GATE_SET_KEYS
@@ -231,8 +235,11 @@ def kit(built, tmp_path_factory):
     return folder, case
 
 
-def _shard(folder: Path, name: str, *args: str, seed: int = 20261201000007, shots: int = 3000) -> dict:
-    r = _run(folder / "run.py", "--seed", str(seed), "--shots", str(shots), "--result", name, "--quiet", *args)
+def _shard(folder: Path, name: str, *args: str, seed: int = 20261201000007, shots: int = 3000,
+           serial: bool = True) -> dict:
+    """One shard: from the one seeded sampler (`--serial`, the same counts every time), or by sinter."""
+    r = _run(folder / "run.py", "--seed", str(seed), "--shots", str(shots), "--result", name, "--quiet",
+             *(("--serial",) if serial else ("--workers", "2")), *args)
     assert r.returncode == 0, r.stdout + r.stderr
     return json.loads((folder / name).read_text(encoding="utf-8"))
 
@@ -252,10 +259,36 @@ def test_run_py_result_is_the_contract_s_and_deterministic(kit):
     from importlib import metadata
     assert a["decoder"] == {"name": "pymatching", "version": metadata.version("pymatching"), "config": {}}
     assert set(a["versions"]) == {"python", "stim", "numpy", "pymatching"} and all(a["versions"].values())
+    assert a["sampler"] == {"name": "stim", "version": metadata.version("stim"), "workers": 1, "seeded": True}
     assert 0 <= a["errors"] <= a["shots"] and a["seconds"] >= 0 and a["platform"]
     assert _counts(a) == _counts(b)
     # naming the case's own decoder is the same run
     assert _counts(_shard(folder, "c.json", "--decoder", "pymatching")) == _counts(a)
+
+
+def test_sinter_draws_the_shard_s_shots_on_several_processes(kit, tmp_path):
+    """Without --serial the shard is sinter's: exactly the shots asked for, on the worker processes, a
+    fresh sample (the seed is the shard's number), the result naming sinter; its count agrees with the
+    seeded one within their intervals.  A participant's decoder file goes to the workers as well."""
+    pytest.importorskip("sinter")
+    from importlib import metadata
+    from qccd.qec.reproduce_run import wilson
+    folder, case = kit
+    ref = _shard(folder, str(tmp_path / "ref.json"), shots=40_000)
+    got = _shard(folder, str(tmp_path / "s.json"), shots=40_000, serial=False)
+    assert set(got) == RESULT_KEYS and got["shots"] == 40_000 and got["seed"] == ref["seed"]
+    assert got["sampler"] == {"name": "sinter", "version": metadata.version("sinter"), "workers": 2, "seeded": False}
+    assert got["versions"]["sinter"] == metadata.version("sinter")
+    assert got["stim_sha256"] == case["gate_sets"]["rzz"]["stim_sha256"]
+    (lo, hi), (rlo, rhi) = wilson(got["errors"], got["shots"]), wilson(ref["errors"], ref["shots"])
+    assert lo <= rhi and rlo <= hi, (got["errors"], ref["errors"])
+    f = tmp_path / "my_decoder.py"
+    f.write_text(CUSTOM, encoding="utf-8", newline="\n")
+    own = _shard(folder, str(tmp_path / "own.json"), "--decoder-module", f"{f}:make", "--decoder-name", "wrapped",
+                 "--decoder-version", "0.1", shots=40_000, serial=False)
+    assert own["sampler"]["name"] == "sinter" and own["shots"] == 40_000
+    olo, ohi = wilson(own["errors"], own["shots"])
+    assert olo <= rhi and rlo <= ohi, (own["errors"], ref["errors"])
 
 
 def test_a_shard_counts_what_estimate_ler_counts(kit, tmp_path):
@@ -346,8 +379,101 @@ def test_run_py_without_result_is_the_reproduce_run_and_result_needs_its_shard(k
     assert "No published rate to compare with." in r.stdout
     j = json.loads((tmp_path / "j.json").read_text(encoding="utf-8"))
     assert j["shots"] == 2000 and j["verdict"] == "nothing published" and "schema" not in j
+    # a rate is comparable from COMPARE_ERRORS logical errors; --errors samples until then
+    from qccd.qec.precision import COMPARE_ERRORS, half_width
+    assert j["compare_errors"] == COMPARE_ERRORS and j["comparable"] == (j["errors"] >= COMPARE_ERRORS)
+    r = _run(folder / "run.py", "--errors", "60", "--serial", "--quiet", "--json", str(tmp_path / "e.json"))
+    assert r.returncode == 0, r.stdout + r.stderr
+    e = json.loads((tmp_path / "e.json").read_text(encoding="utf-8"))
+    assert e["errors"] >= 60 and not e["comparable"] and e["sampler"]["name"] == "stim"
+    assert e["precision"] == pytest.approx(half_width(e["errors"]), rel=0.05)
+    both = _run(folder / "run.py", "--seed", "1", "--shots", "100", "--errors", "5", "--result", str(tmp_path / "x.json"))
+    assert both.returncode != 0 and "--errors" in both.stderr and not (tmp_path / "x.json").exists()
     bad = _run(folder / "run.py", "--shots", "100", "--result", str(tmp_path / "x.json"))
     assert bad.returncode != 0 and "--seed" in bad.stderr and not (tmp_path / "x.json").exists()
+
+
+def test_a_target_is_a_count_of_logical_errors_and_a_shard_is_sized_by_the_case_s_rate(built, tmp_path):
+    """400 pooled logical errors finish a case.  With the case's rate from an earlier campaign a shard is
+    the shots expected to count 200, and the ceiling five times the shots 400 are expected to take."""
+    import campaign
+    from qccd.official.campaigns import check_manifest
+    from qccd.qec.precision import COMPARE_ERRORS, HEADROOM, SHARD_ERRORS
+    rows, _work, _out, m = built
+    assert (COMPARE_ERRORS, SHARD_ERRORS, HEADROOM) == (400, 200, 5)
+    assert campaign.target(rows["ms"]) == m["cases"][0]["target"]
+    t = campaign.target(rows["ms"], rate=2e-4)
+    assert t == {"errors": 400, "min_contributors": 2, "shard_shots": 1_000_000, "max_shots": 10_000_000,
+                 "shard_errors": 200, "rate_estimate": 2e-4}
+    # a rate high enough that the release's ceiling is more than enough: the ceiling stays the release's
+    hot = campaign.target(rows["ms"], rate=0.02)
+    assert (hot["shard_shots"], hot["max_shots"]) == (10_000, 2_000_000)
+    # the server takes a target with the two extra keys
+    doc = json.loads(json.dumps(m))
+    doc["cases"][0]["target"] = t
+    check_manifest(doc)
+    # the rates as the server serves them; a case with too few errors to size by has none
+    f = tmp_path / "rates.json"
+    f.write_text(json.dumps({"rates": {"surface3/cyclone8_n3": {"ms": [1_000_000, 200, 0, 0, 0, [], "open"],
+                                                                 "rzz": [1_000_000, 500, 0, 0, 0, [], "open"]},
+                                       "surface3/other": {"ms": [2_000_000, 3, 0, 0, 0, [], "open"]}}}),
+                 encoding="utf-8")
+    rates = campaign.load_rates(f)
+    assert rates == {"surface3/cyclone8_n3": {"ms": 2e-4, "rzz": 5e-4}}
+    assert campaign.case_rate(rates, "surface3/cyclone8_n3") == 2e-4 and campaign.case_rate(rates, "surface3/other") is None
+
+
+def test_retarget_makes_a_new_campaign_of_the_same_compile(built, tmp_path):
+    """`campaign.py retarget`: every kit again with the new campaign's name and target and today's run.py,
+    every other file byte for byte; the manifest's circuits unchanged, so the server pools the old results."""
+    import campaign
+    from qccd.official.campaigns import check_manifest
+    _rows, _work, out, m = built
+    src = out / "goal3-paper@2.json"
+    rates = tmp_path / "rates.json"
+    rates.write_text(json.dumps({"rates": {"surface3/cyclone8_n3": {"ms": [1_000_000, 200, 0, 0, 0, [], "open"]}}}),
+                     encoding="utf-8")
+    new = tmp_path / "new"
+    args = ["retarget", "--from", str(src), "--campaign", "goal3-paper@3", "--kits", str(out), "--out", str(new),
+            "--rates", str(rates), "--created", "2026-12-12"]
+    with pytest.raises(SystemExit, match="seed"):
+        campaign.main([*args, "--seed-base", str(m["seed_base"])])
+    assert campaign.main([*args, "--seed-base", "20261212"]) == 0
+    got = json.loads((new / "goal3-paper@3.json").read_text(encoding="utf-8"))
+    check_manifest(json.loads(json.dumps(got)))
+    assert (got["id"], got["seed_base"], got["created"]) == ("goal3-paper@3", 20261212, "2026-12-12")
+    assert got["retargeted"]["from"] == "goal3-paper@2" and got["model"] == m["model"]
+    [c], [was] = got["cases"], m["cases"]
+    assert c["target"] == {"errors": 400, "min_contributors": 2, "shard_shots": 1_000_000, "max_shots": 10_000_000,
+                           "shard_errors": 200, "rate_estimate": 2e-4}
+    assert {k: v for k, v in c.items() if k not in ("target", "gate_sets", "kit")} == \
+           {k: v for k, v in was.items() if k not in ("target", "gate_sets", "kit")}
+    for g, part in c["gate_sets"].items():
+        old = zipfile.ZipFile(out / was["gate_sets"][g]["kit"]["url"])
+        data = (new / part["kit"]["url"]).read_bytes()
+        assert part["kit"] == {"url": was["gate_sets"][g]["kit"]["url"], "sha256": hashlib.sha256(data).hexdigest(),
+                               "bytes": len(data)}
+        assert part["stim_sha256"] == was["gate_sets"][g]["stim_sha256"]
+        z = zipfile.ZipFile(io.BytesIO(data))
+        assert z.namelist() == KIT_FILES
+        changed = {n for n in KIT_FILES if z.read(n) != old.read(n)}
+        assert changed <= {"README.md", "experiment.json", "run.py", "requirements.txt"} and "experiment.json" in changed
+        exp, before = json.loads(z.read("experiment.json")), json.loads(old.read("experiment.json"))
+        assert (exp["campaign"], exp["case"], exp["target"]) == ("goal3-paper@3", "surface3/cyclone8_n3", c["target"])
+        assert exp["rekit"]["from"] == "goal3-paper@2" and exp["built"] == before["built"]
+        assert exp["files"] == before["files"] and exp["noise"] == before["noise"]
+        readme = z.read("README.md").decode("utf-8")
+        assert "goal3-paper@3" in readme and "goal3-paper@2" not in readme and "400" in readme
+    assert c["kit"] == c["gate_sets"]["ms"]["kit"]
+    # a kit that is not the old manifest's is refused
+    bad = tmp_path / "bad"
+    for g, part in was["gate_sets"].items():
+        f = bad / part["kit"]["url"]
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes((out / part["kit"]["url"]).read_bytes() + (b"x" if g == "rzz" else b""))
+    with pytest.raises(SystemExit, match="is not the kit"):
+        campaign.main(["retarget", "--from", str(src), "--campaign", "goal3-paper@3", "--kits", str(bad),
+                       "--out", str(tmp_path / "n2"), "--seed-base", "20261212"])
 
 
 def test_a_rail_at_4_m_s_takes_its_own_length():

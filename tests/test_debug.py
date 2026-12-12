@@ -351,7 +351,7 @@ def test_the_page_section(tmp_path):
     assert all(r["u"] != "board/goal3/p/surface3/cyclone2_n9.html" for r in goal3),         "an archive point (Ke Sun's Y6 failure) is not offered once the final run is in"
 
     assert [(r["g"], r["t"]) for r in cat if r["g"] != "Goal 3"] == [
-        ("Leaderboard", "A ring"), ("Reproduce", "j"), ("Compilation", "bell"),
+        ("Co-Design Research", "A ring"), ("Reproduce", "j"), ("Compilation", "bell"),
         ("Design and tutorial", "The Design page (a blank canvas, or your own design)")]
     cfg = dp.config(cat)
     api = json.loads((dp.SRC / "debug_api.json").read_text(encoding="utf-8"))
