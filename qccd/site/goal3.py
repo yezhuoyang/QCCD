@@ -1331,6 +1331,10 @@ def page(PAGE: str, STYLE: str) -> str | None:
         "published seed: the same errors in the same shots, with the same versions on the same kind of computer</td></tr>"
         "<tr><td><code>python regenerate.py</code></td><td class=\"g\">needs qccd</td><td>replays the program and "
         "rebuilds the stim circuit; the time and the circuit come out exactly</td></tr></table></div>"
+        '<p class="g3-std" id="g3-kit-age"><b>Kits built before 2026-12-12</b> (the campaigns up to '
+        "<code>goal3-paper@6</code> and the archive&rsquo;s zips) carry the earlier <code>run.py</code>: it draws "
+        "the published seed in one process, which is what <code>--serial</code> does now, stops at the kit&rsquo;s "
+        "own count of logical errors, and takes neither <code>--errors</code> nor <code>--serial</code>.</p>"
         '<h3 id="precision">The precision standard</h3>'
         f'<p class="g3-lead">{_e(precision.words())}. A rate&rsquo;s interval is set by its logical errors, not its '
         "shots, so a point is sampled until it has them.</p>"
