@@ -257,6 +257,24 @@ def test_topup_pools_shards_by_their_counts():
     assert (again["shots"], again["errors"], again["seconds"]) == (3000, 11, 4.0)
 
 
+def test_a_ladder_case_is_sampled_to_the_precision_standard_at_its_own_rate():
+    """ladder_campaign.case_target: every case's target is the standard's count of logical errors from two
+    people; a case the ladder measured has its shard sized to count about SHARD_ERRORS and room for the
+    standard, one it did not keeps the table's shard and the release's ceiling."""
+    import ladder_campaign as LC
+    from qccd.qec import precision as P
+    budget = {"decoder": "pymatching", "max_shots": 2_000_000, "max_errors": 200, "seed": 1}
+    row = lambda shots, errors: {"ms": (None, {"ler": {"shots": shots, "errors": errors}})}  # noqa: E731
+    t = LC.case_target("surface3", budget, row(3_000_000, 1004))
+    assert t["errors"] == P.COMPARE_ERRORS == 400 and t["min_contributors"] == 2
+    rate = 1004 / 3_000_000
+    assert abs(t["shard_shots"] * rate - P.SHARD_ERRORS) < 0.05 * P.SHARD_ERRORS
+    assert t["max_shots"] >= P.HEADROOM * P.COMPARE_ERRORS / rate and t["max_shots"] > budget["max_shots"]
+    for unmeasured in (row(1_000_000, 3), {"ms": (None, {})}):
+        u = LC.case_target("surface3", budget, unmeasured)
+        assert u["errors"] == 400 and u["max_shots"] == budget["max_shots"] and "rate_estimate" not in u
+
+
 def test_the_ladder_campaign_is_one_case_per_distinct_circuit(monkeypatch):
     """ladder_campaign.plan: steps that come to the same circuits in both gate sets are one case; a step that
     IS the base case's circuit is 'base' (the board's own campaign samples it); a step RZZ could not make

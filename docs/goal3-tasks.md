@@ -179,7 +179,10 @@ same circuit in both gate sets are one case (`steps` lists them, the case's id i
 samples it. The logical circuit's steps (uniform p, `circuit_helios`) are one case a code,
 `<code>/logical@<step>`, MS only. `goals/goal3/ladder_campaign.py build` writes it from the ladder's
 compiles, with lean kits (`kits/ladder/<code>/<point>@<step>/<gs>.zip`) and an index (code, point,
-gate set, step -> case) that the Goal 3 page reads.
+gate set, step -> case) that the Goal 3 page reads. Each case's target is the precision standard's (400
+pooled logical errors, two people); its shard and ceiling are sized by the rate the ladder measured on
+the case's MS circuit when that counted ten errors or more (`ladder_campaign.case_target`), and are the
+table's and the release's otherwise.
 
 The default `GET /v1/campaigns` lists only `goal3`, so the board, the Tasks page and `qccd task` keep
 taking the leaderboard's campaign: a ladder is taken only when named (`?campaign=goal3-ladder@1` on

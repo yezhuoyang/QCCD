@@ -20,6 +20,11 @@ It reads the ladder `ladder.py run` wrote for every case (`results/ladder/<code>
                     campaign kit ships) and a README.  The program and the machine are the base case's (its
                     kit in the base campaign); the README says how to make the circuit again.
 
+Each case's target is the precision standard's (`qccd.qec.precision`): COMPARE_ERRORS pooled logical errors
+from two people.  A case the ladder sampled here (its MS row counted RATE_MIN_ERRORS errors or more) has its
+shard and its ceiling sized by that rate, as `campaign.py` sizes a case by its pooled rate; one it did not
+(a code whose decoder is too slow for one computer) keeps the table's shard and the release's ceiling.
+
 Never sample this for a published number: the published model is qccd-noise@6 and its campaign.
 """
 
@@ -137,10 +142,22 @@ def plan(code: str, base_cases: list[dict], rows: dict) -> tuple[list[dict], dic
     return cases, index
 
 
+def case_target(code: str, budget: dict, files: dict) -> dict:
+    """A ladder case's sampling target: the standard's count of logical errors, its shard and ceiling sized by
+    the rate the ladder measured on the case's MS circuit (the reference variant) when it counted enough."""
+    from campaign import RATE_MIN_ERRORS, sized_target
+    from qccd.qec import reproduce as R
+    ler = (files["ms"][1].get("ler") or {}) if "ms" in files else {}
+    shots, errors = ler.get("shots"), ler.get("errors")
+    rate = errors / shots if shots and isinstance(errors, int) and errors >= RATE_MIN_ERRORS else None
+    return sized_target(code, int(budget["max_shots"]), int(R._sampling(budget)["batch"]), str(budget.get("decoder")), rate)
+
+
 def kit(code: str, case: dict, gs: str, f: Path, row: dict, *, campaign: str, of: str, target: dict,
         decoder: dict, rel, budget: dict, commit: str | None) -> tuple[bytes, dict]:
     """A lean kit and what it records."""
     from qccd.ir import gate_sets as G
+    from qccd.qec import precision
     from qccd.qec import reproduce as R
     from qccd.qec.experiments import MemoryExperiment
     stim_text = f.read_text(encoding="utf-8").replace("\r\n", "\n")
@@ -162,7 +179,7 @@ def kit(code: str, case: dict, gs: str, f: Path, row: dict, *, campaign: str, of
     record = {
         "kind": "qccd.reproduce", "version": 1, "reproduces": "ler",
         "campaign": campaign, "case": case["id"], "target": dict(target),
-        "board": {"id": rel.id, "title": f"Goal 3's noise ladder: {code}", "url": "board/goal3/", "release": rel.id,
+        "board": {"id": rel.id, "title": f"The noise ladder: {code}", "url": "board/goal3/", "release": rel.id,
                   "release_digest": rel.digest, "ranked_by": None},
         "entry": {"key": case["point"], "title": (f"{code}, the logical circuit: {lad['labels'][0]}" if logical else
                                                   f"{case['family']} {lad['point']} ({gs}): {lad['labels'][0]}"),
@@ -188,7 +205,7 @@ def kit(code: str, case: dict, gs: str, f: Path, row: dict, *, campaign: str, of
         code=code, pts="" if logical else f" --points {lad['point']}", gs=gs))
     members["README.md"] = "\n".join([
         f"# {record['entry']['title']}", "",
-        f"One case of the campaign `{campaign}`: Goal 3's noise ladder, every case of `{of}` taken apart by the "
+        f"One case of the campaign `{campaign}`: the noise ladder, every case of `{of}` taken apart by the "
         "paper's noise factors. This circuit stands for the ladder's step" + ("s " if len(lad["steps"]) > 1 else " ")
         + ", ".join(f"`{k}` ({lab})" for k, lab in zip(lad["steps"], lad["labels"])) + ".", "",
         "## Sample one shard", "",
@@ -196,8 +213,12 @@ def kit(code: str, case: dict, gs: str, f: Path, row: dict, *, campaign: str, of
         "--result result.json", "```", "",
         "`run.py` samples and decodes on every core with sinter (`--workers W` for fewer); `--serial` draws from "
         "the one sampler seeded with the claim's seed, in one process.", "",
-        "Then submit `result.json` on the Goal 3 tasks page or with `qccd task submit result.json`. "
+        "Then submit `result.json` on the Joint-contribution tasks page (https://qccd.academy/board/goal3/tasks/) "
+        "or with `qccd task submit result.json`. "
         "`qccd task run --campaign " + campaign + "` claims, samples and submits for you.", "",
+        f"The case is finished when everyone's pooled results hold {target['errors']} logical errors (a rate known "
+        f"to within {round(100 * precision.half_width(target['errors']))}%) from at least "
+        f"{target['min_contributors']} people, with no result that disagrees.", "",
         "## What the circuit is", "",
         (f"The code's logical circuit (`{rel.id}`), with no compiled program: {noise['note']}."
          if logical else
@@ -232,7 +253,7 @@ def build(a) -> int:
     commit = R.source_commit()
     out = Path(a.out)
     codes = a.codes or list(dict.fromkeys(c["code"] for c in base["cases"]))
-    manifest_cases, index, total = [], {}, 0
+    manifest_cases, index, total, sized = [], {}, 0, 0
     t0 = time.time()
     for code in codes:
         bcs = [c for c in base["cases"] if c["code"] == code]
@@ -257,9 +278,11 @@ def build(a) -> int:
         for c in cases:
             b = c.pop("_base", None) or b0
             files = c.pop("_files")
+            target = case_target(code, budget, files)
+            sized += "rate_estimate" in target
             gsets = {}
             for gs, (f, row) in files.items():
-                data, rec = kit(code, c, gs, f, row, campaign=a.campaign, of=a.of, target=b["target"],
+                data, rec = kit(code, c, gs, f, row, campaign=a.campaign, of=a.of, target=target,
                                 decoder=decoder, rel=rel, budget=budget, commit=commit)
                 url = f"kits/ladder/{code}/{c['point']}/{gs}.zip"
                 dst = out / url
@@ -276,13 +299,13 @@ def build(a) -> int:
                 "rounds": b["rounds"], "ions": b["ions"] if not logical else int(ions_logical),
                 "T_round_ms": gsets["ms"]["T_round_ms"], "rule_set": "the logical circuit" if logical else b["rule_set"],
                 "rules_failed": [], "decoder": {k: b["decoder"][k] for k in ("name", "label", "config") if k in b["decoder"]},
-                "target": dict(b["target"]), "gate_sets": gsets,
+                "target": dict(target), "gate_sets": gsets,
                 **({"gate_sets_refused": c["gate_sets_refused"]} if c.get("gate_sets_refused") else {}),
                 "ladder": c["ladder"]})
         print(f"{code}: {len(cases)} case(s), {sum(1 for c in manifest_cases if c['code'] == code)} in the manifest "
               f"({time.time() - t0:.0f} s, {total / 1e6:.0f} MB of kits so far)", flush=True)
     m = {"schema": "qccd.goal3_campaign.v1", "id": a.campaign, "kind": "noise_ladder", "of": a.of,
-         "title": f"Goal 3's noise ladder: every case of {a.of} taken apart by the paper's noise factors",
+         "title": f"Experiment 2, the noise ladder: every case of {a.of} taken apart by the paper's noise factors",
          "created": a.created, "source": {"repository": R.REPO_URL, "commit": commit},
          "model": {"noise": "qccd-noise-ladder@1", "physics": base["model"].get("physics"),
                    "speed_m_s": base["model"].get("speed_m_s"), "gate_sets": list(GATE_SETS), "gate_set": "ms"},
@@ -292,7 +315,8 @@ def build(a) -> int:
     (out / "manifest.json").write_text(json.dumps(m, indent=1) + "\n", encoding="utf-8")
     (out / "index.json").write_text(json.dumps({"campaign": a.campaign, "of": a.of, "codes": index},
                                                separators=(",", ":")) + "\n", encoding="utf-8")
-    print(f"{len(manifest_cases)} cases, {total / 1e6:.0f} MB of kits: {out / 'manifest.json'}", flush=True)
+    print(f"{len(manifest_cases)} cases ({sized} sized by the rate the ladder measured), {total / 1e6:.0f} MB of kits: "
+          f"{out / 'manifest.json'}", flush=True)
     return 0
 
 
