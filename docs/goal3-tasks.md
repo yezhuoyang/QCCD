@@ -167,6 +167,14 @@ byte (`qccd.qec.reproduce.retarget`; each kit is first checked against the old m
 and `--fetch <server>` downloads a missing one). Every circuit keeps its SHA-256, so the server
 pools the results already accepted, and the manifest records `retargeted: {from, ...}`.
 
+**On production since 2026-12-12** (the project lead: "we should set ±10% as the goal"): `goal3-paper@7`
+is `goal3-paper@6` retargeted this way (seed base 20261212; 231 cases, each sized by its pooled rate), and
+`goal3-paper@6` is closed. Of `@6`'s 134 finished cases, 62 held 400 pooled errors and stay finished; 72
+(203 to 384 errors) are unfinished again until they hold 400. The noise ladder is `goal3-ladder@2`, of
+`goal3-paper@7` (seed base 20261213; the cases and circuits of `goal3-ladder@1`, which never had a claim
+and is closed). The Tasks page states the criterion above its cases (`#finished`): enough data, two
+people, agreement, and the goal of 400 logical errors.
+
 ### Kinds: the leaderboard's campaign and its noise ladder (2026-12-05)
 
 A manifest's `kind` is `goal3` (the default: the leaderboard's own, each case at the graded noise model)
