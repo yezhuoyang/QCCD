@@ -72,7 +72,7 @@ MAP = (
     ("§III-D · Table IV", "The full model against a uniform noise model",
      (("The size of the gap, every code", G3 + "#gap-size"),)),
     ("§III-D · Table V", "The gap attributed factor by factor; transport costs time, not heat",
-     (("Where the gap comes from", G3 + "#gap-origin"), ("One code, step by step, and the shuttling speed", G3 + "#gap-code"),
+     (("Where the gap comes from", G3 + "#gap-origin"), ("Every code, step by step, and the shuttling speed", G3 + "#gap-code"),
       ("Any set of factors, as check boxes", G3 + "#noise"))),
     ("§IV", "Agent-assisted design review",
      (("Agentic Design", "agentic/"), ("Debug", "debug/"))),

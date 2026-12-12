@@ -2,7 +2,8 @@
 predicts and the one the paper's full error model gives, factor by factor (goals/goal3/ladder.py,
 `qccd.qec.noise_ladder`).
 
-For the selected code, three views of `goals/goal3/results/ladder/<code>.jsonl`:
+Three views of `goals/goal3/results/ladder/<code>.jsonl`, for every code side by side (one small panel
+a code) or for one code at full size, with its cases and its table:
 
 * the ladder: each family's case from the uniform model of a resource estimate to the full model, one
   factor switched on a step, the shuttling factors last and shaded, with uniform p = 1e-3 and 1e-4 as
@@ -229,7 +230,24 @@ CSS = """
 .g3 td.g3l-tr{background:#faf7ef}
 .g3 tr.g3l-sec td{font-weight:600;color:var(--head);background:var(--paper);border-bottom:1px solid var(--line)}
 .g3 .g3l-x{color:var(--ink2);font-size:12px}
-.g3 p.g3l-codeh{font:600 14px/1.4 var(--sans);color:var(--head);margin:0 0 4px}
+.g3 .g3l-pickrow{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px;align-items:center}
+.g3 .g3l-pickrow[hidden]{display:none}
+.g3 .g3l-pickrow .lab{font:700 10.5px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);min-width:38px}
+.g3 .g3l-pickrow button{font:600 13px/1 var(--sans);padding:7px 11px;border:1px solid var(--line);border-radius:999px;
+ background:var(--paper);color:var(--ink2);cursor:pointer}
+.g3 .g3l-pickrow button.nodata{border-style:dashed}
+.g3 .g3l-pickrow button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.g3 .g3l-pickrow button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.g3-panels.g3l-multi{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (max-width:760px){.g3-panels.g3l-multi{grid-template-columns:1fr}}
+.g3 ol.g3l-steps{columns:3;column-gap:16px;margin:4px 0 8px;padding:0;list-style:none;font:12.5px/1.65 var(--sans);color:var(--ink)}
+@media (max-width:760px){.g3 ol.g3l-steps{columns:2}}
+.g3 ol.g3l-steps li{break-inside:avoid;padding:0 5px;border-radius:3px}
+.g3 ol.g3l-steps li.tr{background:#f3efe4}
+.g3 ol.g3l-steps li b{display:inline-block;min-width:22px;font-weight:600;color:var(--ink2)}
+.g3-panel h3 button.g3l-open{float:right;font:600 12px/1.3 var(--sans);border:0;background:none;color:var(--accent);cursor:pointer;padding:0 2px}
+.g3-panel h3 button.g3l-open:hover{text-decoration:underline}
+.g3-panel.g3l-empty p{margin:26px 14px 30px;font:13px/1.5 var(--sans);color:var(--ink2)}
 .g3 .g3l-none{color:var(--ink2)}
 .g3 .g3l-pick{margin:4px 0 8px;font:13.5px/1.5 var(--sans)}
 .g3 .g3l-pick select{font:inherit;max-width:100%}
@@ -251,8 +269,13 @@ SECTION = (
     '<h3 id="gap-origin">Where the gap comes from: time, not heat</h3>'
     '<div class="g3-panels" id="g3-lad-heat"></div>'
     '<div class="g3-panels" id="g3-lad-stacks"></div>'
-    '<h3 id="gap-code">One code, step by step</h3>'
-    '<p class="g3l-codeh" id="g3-lad-codeh"></p>'
+    '<h3 id="gap-code">Every code, step by step</h3>'
+    '<p class="g3-lead">Every code&rsquo;s ladder, side by side. Pick a code for its cases, its table '
+    "and its charts at full size.</p>"
+    '<div class="g3l-pickrow" id="g3-lad-codes" role="group" aria-label="Code"></div>'
+    '<div class="g3l-pickrow" id="g3-lad-plots" role="group" aria-label="Plot"></div>'
+    '<div id="g3-lad-all"><div id="g3-lad-all-key"></div><div class="g3-panels g3l-multi" id="g3-lad-multi"></div>'
+    '<p class="g3r-why" id="g3-lad-all-note"></p></div>'
     '<p class="g3l-none" id="g3-lad-none" hidden></p>'
     '<div id="g3-lad-code">'
     '<p class="g3l-pick"><label>Case: <select id="g3-lad-case" data-hint="goal3:ladcase"></select></label> '
@@ -318,13 +341,13 @@ JS = r"""
     var v = x / y; return v >= 1 ? '×' + (v >= 10 ? v.toFixed(0) : v.toFixed(2)) : '÷' + (1 / v >= 10 ? (1 / v).toFixed(0) : (1 / v).toFixed(2)); }
   // a log-y chart over categories or a log x; series: {name, col, vals: [rate rows or numbers], dash, raw}
   function ladChart(host, o){
-    var W = o.W || 760, Hh = o.H || 330, L = o.xrot ? 104 : 62, R = o.R || 120, T = 14, B = o.B || 44;
+    var W = o.W || 760, Hh = o.H || 330, L = o.L || (o.xrot ? 104 : 62), R = o.R || 120, T = 14, B = o.B || 44;
     var box = H('div', 'g3-panel'); box.appendChild(H('h3', null, o.title)); host.appendChild(box);
     var svg = E('svg', {viewBox: '0 0 ' + W + ' ' + Hh, role: 'img', 'aria-label': o.title}); box.appendChild(svg);
     var val = function(v){ return o.raw ? v : ladRate(v); };
     var vals = []; o.series.forEach(function(s){ s.vals.forEach(function(v){ var u = val(v); if (u > 0) vals.push(u); }); });
     (o.refs || []).forEach(function(r){ vals.push(r.v); });
-    if (!vals.length) { svg.appendChild(E('text', {x: W / 2, y: Hh / 2, 'text-anchor': 'middle'}, 'No run yet.')); return; }
+    if (!vals.length) { svg.appendChild(E('text', {x: W / 2, y: Hh / 2, 'text-anchor': 'middle'}, 'No run yet.')); return box; }
     var lo = Math.log10(Math.min.apply(null, vals)), hi = Math.log10(Math.max.apply(null, vals));
     var pad = Math.max(0.1, (hi - lo) * 0.08); lo -= pad; hi += pad;
     var n = o.xs.length, xlog = !!o.xlog, xlo = xlog ? Math.log10(o.xs[0]) : 0, xhi = xlog ? Math.log10(o.xs[n - 1]) : n - 1;
@@ -383,6 +406,7 @@ JS = r"""
       tip.textContent = ''; o.tip(j); tip.style.display = 'block'; move(ev);
     });
     hit.addEventListener('pointerleave', function(){ hair.style.display = 'none'; hide(); });
+    return box;
   }
 
   // ---- the gap factor as bars: full model / uniform estimate, every code (grouped), and where it comes from (stacked)
@@ -698,20 +722,127 @@ JS = r"""
       sel.appendChild(og);
     });
     sel.value = LCASE[c.code] && F.cases[LCASE[c.code]] ? LCASE[c.code] : '';
-    sel.onchange = function(){ LCASE[c.code] = sel.value; ladder(c); };
+    sel.onchange = function(){ LCASE[c.code] = sel.value; ladShow(); };
   }
-  function ladder(c){
-    ladAll();
+  // ---- every code, step by step: one small panel a code ('all'), or one code at full size
+  var LSEL = 'all', LPLOT = 'ladder';
+  var LPLOTS = [['ladder', 'The ladder'], ['speed', 'The shuttling speed']];
+  var LAD_REC = {cold_transport: 'transport heat (compiled again)', no_heat: 'all heat (compiled again)'};
+  function ladFac(Lr){ var fac = {}; Lr.factors.forEach(function(f){ fac[f.k] = f; }); return fac; }
+  function ladShort(s, fac){ if (s.k === 'uniform_helios') return 'Uniform, Helios 2Q p';
+    if (s.k === 'circuit_helios') return 'Per-operation p (circuit)';
+    if (s.k === 'program') return 'Native program'; return '+ ' + fac[s.on[s.on.length - 1]].lab.toLowerCase(); }
+  function ladLooLab(s, fac){ return s.k === '-transport' ? 'all of shuttling' : LAD_REC[s.k] || fac[s.k.slice(1)].lab; }
+  function ladLooTr(s, fac){ return s.k === '-transport' || !!LAD_REC[s.k] || fac[s.k.slice(1)].tr; }
+  function ladWhyNot(c){ return c.ladrun ? 'Compiled for every case, not sampled yet: its decoder is too slow for one computer.'
+    + (D.ladder_campaign ? ' The ladder campaign ' + D.ladder_campaign + ' samples it.' : '') : 'Not run.'; }
+  function ladPickRow(host, label, items, on, hint, pick){       // items: [key, text, why it has no chart]
+    host.textContent = ''; host.appendChild(H('span', 'lab', label));
+    items.forEach(function(it){ var b = H('button', it[2] ? 'nodata' : null, it[1]); b.type = 'button';
+      b.setAttribute('aria-pressed', it[0] === on ? 'true' : 'false'); b.setAttribute('data-hint', hint);
+      if (it[2]) b.title = it[2];
+      b.addEventListener('click', function(){ pick(it[0]); }); host.appendChild(b); });
+  }
+  // a code's every case (board/goal3/ladder/<code>.json), fetched once when the code is opened here
+  function ladNeed(c){
+    if (!c.ladfile || LADF[c.code] !== undefined) return;
+    LADF[c.code] = null;
+    ladJSON('ladder/' + c.code + '.json').then(function(j){ LADF[c.code] = j; }, function(){ LADF[c.code] = false; })
+      .then(function(){ if (D.codes[cur].code === c.code) draw(cur); else if (LSEL === c.code) ladShow(); });
+  }
+  function ladShow(){
+    var codes = document.getElementById('g3-lad-codes'), plots = document.getElementById('g3-lad-plots'),
+        all = document.getElementById('g3-lad-all'), one = document.getElementById('g3-lad-code'),
+        none = document.getElementById('g3-lad-none');
+    ladPickRow(codes, 'Code', [['all', 'All codes']].concat(D.codes.map(function(c){
+      return [c.code, c.short, c.ladder ? '' : ladWhyNot(c)]; })), LSEL, 'goal3:ladcode', function(k){ LSEL = k; ladShow(); });
+    plots.hidden = LSEL !== 'all'; all.hidden = LSEL !== 'all';
+    if (LSEL === 'all') {
+      ladPickRow(plots, 'Plot', LPLOTS, LPLOT, 'goal3:ladplot', function(k){ LPLOT = k; ladShow(); });
+      one.hidden = true; none.hidden = true; ladMulti(); return; }
+    var c = D.codes.filter(function(x){ return x.code === LSEL; })[0];
+    ladNeed(c); ladOne(c);
+  }
+  function ladder(c){ ladAll(); ladShow(); }
+  function ladStepKey(host, items){                             // the panels' x axis, numbered: [{lab, tr}]
+    var ol = H('ol', 'g3l-steps');
+    items.forEach(function(it, j){ var li = H('li', it.tr ? 'tr' : null); li.appendChild(H('b', null, String(j + 1)));
+      li.appendChild(document.createTextNode(it.lab)); ol.appendChild(li); });
+    host.appendChild(ol);
+  }
+  function ladOpen(box, c){                                     // a panel's way to its code at full size
+    var b = H('button', 'g3l-open', 'Full size →'); b.type = 'button'; b.setAttribute('data-hint', 'goal3:ladopen');
+    b.addEventListener('click', function(){ LSEL = c.code; ladShow(); document.getElementById('gap-code').scrollIntoView(); });
+    box.querySelector('h3').appendChild(b);
+  }
+  function ladMulti(){
+    var keyEl = document.getElementById('g3-lad-all-key'), host = document.getElementById('g3-lad-multi'),
+        note = document.getElementById('g3-lad-all-note');
+    [keyEl, host, note].forEach(function(el){ el.textContent = ''; });
+    var codes = ladCodes(); if (!codes.length) return;
+    var Lr0 = codes[0].ladder, fac = ladFac(Lr0), SM = {W: 374, H: 270, L: 66, R: 10};
+    if (LPLOT === 'speed') {
+      var sc = codes.filter(function(c){ return c.ladder.speed; });
+      famKey(keyEl, 'Solid: the full model. Dashed: the same compile with free, cold transport. Each speed is a new compile.');
+      sc.forEach(function(c){
+        var S = c.ladder.speed, sf = D.families.filter(function(f){ return S.fams[f]; });
+        var box = ladChart(host, {title: c.short + ': logical error rate', W: SM.W, H: SM.H, L: SM.L, R: SM.R,
+          ylab: 'logical error rate per round', xs: S.v, xlog: true, xlab: S.v.map(String), xtitle: 'shuttling speed along a rail, m/s',
+          series: [].concat.apply([], sf.map(function(f){ return [{name: f, col: D.series[f], vals: S.fams[f].full},
+                                                                 {name: '', col: D.series[f], vals: S.fams[f].free, dash: true}]; })),
+          tip: function(j){ tip.appendChild(H('b', null, c.short + ' · ' + S.v[j] + ' m/s'));
+            sf.forEach(function(f){ var a = S.fams[f].full[j], b = S.fams[f].free[j];
+              tip.appendChild(ladRow(f + ', ' + S.fams[f].n, D.series[f], ladTxt(a) + (a && b ? '  shuttling ' + ladX(a, b) : ''))); });
+            tip.appendChild(H('div', 'm', 'full model; “shuttling ×” is the full model over free, cold transport at this speed')); }});
+        ladOpen(box, c);
+        ladChart(host, {title: c.short + ': time per syndrome round', W: SM.W, H: SM.H, L: SM.L, R: SM.R, raw: true,
+          ylab: 'ms per round', xs: S.v, xlog: true, xlab: S.v.map(String), xtitle: 'shuttling speed along a rail, m/s',
+          fmt: function(v){ return String(+v.toPrecision(3)); },
+          series: sf.map(function(f){ return {name: f, col: D.series[f], vals: S.fams[f].full.map(function(r){ return r && r[5]; })}; }),
+          tip: function(j){ tip.appendChild(H('b', null, c.short + ' · ' + S.v[j] + ' m/s'));
+            sf.forEach(function(f){ var r = S.fams[f].full[j];
+              tip.appendChild(ladRow(f + ', ' + S.fams[f].n, D.series[f], r && r[5] ? ms(r[5]) + ' ms' : 'not run')); }); }});
+      });
+      var rest = D.codes.filter(function(c){ return sc.indexOf(c) < 0; }).map(function(c){ return c.short; });
+      note.textContent = 'A row a code: its logical error rate and its time per round, at each speed. Each panel has its own scale. '
+        + (rest.length ? 'Not compiled at other speeds: ' + rest.join(', ') + '.' : '');
+      return;
+    }
+    var lad = Lr0.steps.filter(function(s){ return !s.ref && s.kind === 'ladder'; }), refs = Lr0.steps.filter(function(s){ return s.ref; });
+    var trIdx = lad.map(function(s, j){ return s.tr === 'program' && s.on.length && fac[s.on[s.on.length - 1]].tr ? j : -1; })
+                   .filter(function(j){ return j >= 0; });
+    ladStepKey(keyEl, lad.map(function(s, j){ return {lab: ladShort(s, fac), tr: trIdx.indexOf(j) >= 0}; }));
+    famKey(keyEl, 'Each family’s fastest machine. Dashed: the uniform estimates. Hollow: no failing shot, drawn at its 95% upper bound.');
+    D.codes.forEach(function(c){
+      var Lr = c.ladder;
+      if (!Lr) { var e = H('div', 'g3-panel g3l-empty'); e.appendChild(H('h3', null, c.short)); e.appendChild(H('p', null, ladWhyNot(c)));
+        host.appendChild(e); return; }
+      var fams = D.families.filter(function(f){ return Lr.fams[f]; }), f0 = Lr.fams[fams[0]];
+      var refLines = refs.map(function(s){ var r = f0.r[s.k];
+        return r && ladRate(r) > 0 ? {v: ladRate(r), label: 'uniform p = ' + (s.k === 'uniform_0.001' ? '10⁻³' : '10⁻⁴')} : null; }).filter(Boolean);
+      var box = ladChart(host, {title: c.short, W: SM.W, H: SM.H, L: SM.L, R: SM.R, B: 34, ylab: 'logical error rate per round',
+        xs: lad.map(function(_, j){ return j; }), xlab: lad.map(function(_, j){ return j + 1; }), refs: refLines,
+        band: trIdx.length ? [trIdx[0], trIdx[trIdx.length - 1]] : null, bandLabel: 'shuttling',
+        series: fams.map(function(f){ return {name: f, col: D.series[f], vals: lad.map(function(s){ return Lr.fams[f].r[s.k]; })}; }),
+        tip: function(j){ var s = lad[j], f1 = s.on.length ? fac[s.on[s.on.length - 1]] : null;
+          tip.appendChild(H('b', null, c.short + ' · ' + (j + 1) + '. ' + s.lab));
+          if (f1 && s.k !== 'program') tip.appendChild(H('div', 'm', f1.about));
+          fams.forEach(function(f){ var r = Lr.fams[f].r, prev = j ? r[lad[j - 1].k] : null;
+            tip.appendChild(ladRow(f + ', ' + Lr.fams[f].n, D.series[f], ladTxt(r[s.k]) + (prev ? '  ' + ladX(r[s.k], prev) : ''))); });
+          tip.appendChild(H('div', 'm', 'logical error rate per round; × is the change from the step before')); }});
+      ladOpen(box, c);
+    });
+    note.textContent = 'Every panel has the same steps, numbered as in the list above, and its own scale; the shaded steps are shuttling. '
+      + 'A family is missing from a code where its ladder is not sampled yet. What each factor multiplies the rate by, for every code, '
+      + 'is the heat map under “Where the gap comes from”.';
+  }
+  function ladOne(c){
     ladPicker(c);
     var Lr = ladCase(c) || c.ladder;
-    var codeEl = document.getElementById('g3-lad-code'), none = document.getElementById('g3-lad-none'),
-        codeH = document.getElementById('g3-lad-codeh');
+    var codeEl = document.getElementById('g3-lad-code'), none = document.getElementById('g3-lad-none');
     codeEl.hidden = !Lr; none.hidden = !!Lr;
-    codeH.textContent = c.short + ', the code open above.';
-    none.textContent = Lr ? '' : (c.ladrun ? 'This code’s ladder is compiled for every case but was not sampled on one computer (its decoder is too slow there)'
-      + (D.ladder_campaign ? '; the ladder campaign ' + D.ladder_campaign + ' samples it: tick or clear a factor in the Noise model panel above to see its rates. ' : '. ') : '')
-      + 'The ladder has been sampled step by step for ' + ladCodes().map(function(x){ return x.short; }).join(', ')
-      + '; choose one of them above to see its steps.';
+    none.textContent = Lr ? '' : ladWhyNot(c) + (D.ladder_campaign ? ' Once sampled, its rates show in the Noise model panel of section 1 '
+      + '(open this code there and clear a factor).' : '') + ' Sampled step by step: ' + ladCodes().map(function(x){ return x.short; }).join(', ') + '.';
     var host = document.getElementById('g3-lad'), key = document.getElementById('g3-lad-key'),
         tb = document.getElementById('g3-lad-table'), head = document.getElementById('g3-lad-head'),
         sbox = document.getElementById('g3-lad-speedbox'), shost = document.getElementById('g3-lad-speed'),
@@ -723,16 +854,13 @@ JS = r"""
     var refs = Lr.steps.filter(function(s){ return s.ref; }), lad = Lr.steps.filter(function(s){ return !s.ref && s.kind === 'ladder'; }),
         loo = Lr.steps.filter(function(s){ return s.kind === 'loo'; }),
         rec = Lr.steps.filter(function(s){ return s.kind === 'recompile'; });
-    var recLab = {cold_transport: 'transport heat (compiled again)', no_heat: 'all heat (compiled again)'};
-    function looLab(s){ return s.k === '-transport' ? 'all of shuttling' : recLab[s.k] || fac[s.k.slice(1)].lab; }
-    function looTr(s){ return s.k === '-transport' || !!recLab[s.k] || fac[s.k.slice(1)].tr; }
-    var fac = {}; Lr.factors.forEach(function(f){ fac[f.k] = f; });
+    var fac = ladFac(Lr);
+    function looLab(s){ return ladLooLab(s, fac); }
+    function looTr(s){ return ladLooTr(s, fac); }
     var full = lad[lad.length - 1].k, free = '-transport';
     var trIdx = lad.map(function(s, j){ return s.tr === 'program' && s.on.length && fac[s.on[s.on.length - 1]].tr ? j : -1; })
                    .filter(function(j){ return j >= 0; });
-    var short = function(s){ if (s.k === 'uniform_helios') return 'Uniform, Helios 2Q p';
-      if (s.k === 'circuit_helios') return 'Per-operation p (circuit)';
-      if (s.k === 'program') return 'Native program'; return '+ ' + fac[s.on[s.on.length - 1]].lab.toLowerCase(); };
+    var short = function(s){ return ladShort(s, fac); };
     // the uniform references are the logical circuit's: the same for every family
     var f0 = Lr.fams[fams[0]], refLines = refs.map(function(s){ var r = f0.r[s.k];
       return r && ladRate(r) > 0 ? {v: ladRate(r), label: s.lab.replace('Uniform ', 'uniform ')} : null; }).filter(Boolean);

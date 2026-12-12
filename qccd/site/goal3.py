@@ -1389,6 +1389,11 @@ HINTS = {"goal3:code": {"t": "Code", "d": "Show the two charts of this fixed QEC
                                                   "or gates and readout only."},
          "goal3:walk": {"t": "Walk the ladder", "d": "Tick the next factor in the noise ladder's order, or clear the last one "
                                                      "ticked: the ladder from the native gates to the full model, a step a press."},
+         "goal3:ladcode": {"t": "Code", "d": "The noise ladder step by step: every code side by side, or one "
+                                             "code at full size with its cases, its table and its shuttling speed."},
+         "goal3:ladplot": {"t": "Plot", "d": "What the panels of every code show: the ladder, one factor switched on a step, "
+                                             "or the logical error rate and the time per round against the shuttling speed."},
+         "goal3:ladopen": {"t": "Full size", "d": "Open this code's ladder at full size, with its cases and its table."},
          "goal3:ladcase": {"t": "Case", "d": "Take apart one case of this code, in either gate set, step by step: the ladder, "
                                              "what each factor multiplies its rate by, every step as a table and, where it "
                                              "was compiled at every speed, the shuttling speed. The default draws each "
