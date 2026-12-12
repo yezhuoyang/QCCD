@@ -153,6 +153,11 @@ def test_the_site_keeps_goal_3_boards_together():
     # the study's title is its paper's, and the page is in the paper's order, a section an id
     from qccd.site import paper
     assert f"<h1>{paper.TITLE}</h1>" in page and "/official/v1" in page
+    # the page's own words speak of the study, not of "Goal 3" (the user, 2026-12-12): its head, its link to
+    # the joint-contribution tasks and its cost tables.  A rule set's name is the rule set's.
+    assert "(Goal 3)" not in page and "help finish Goal 3" not in page and "Goal 3 charges" not in page
+    assert "<b>Goal 3:</b>" not in page and '&middot; Goal 3</p>' not in page
+    assert '<a href="tasks/">Joint-contribution tasks &rarr;</a>' in page and "This study charges" in page
     assert any(k == "Goal 3" and title == paper.TITLE for k, title, _, _, _ in lb.GOALS)
     at = [page.index(f'<h2 id="{sid}" data-n="{n}">') for n, sid in enumerate(paper.REF, 1)]
     assert at == sorted(at)
