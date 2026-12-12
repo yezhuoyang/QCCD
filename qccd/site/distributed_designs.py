@@ -428,7 +428,7 @@ and a built QCCDCert checkout.</p><pre><code>{html.escape(replay_command(folder 
         if slug == "mixed-ghz":
             rel = "gadgets/bell-factory/index.html"
             page = factory_gadget(folder.parent / rel, bundle)
-            put(rel, page.read_text(encoding="utf-8"), 2, "gadgets")
+            put(rel, page.read_text(encoding="utf-8"), 2, "architecture")
         if slug in hub_examples:
             continue
         designs = dict.fromkeys((m["architecture"], len(set(m["factoryLanes"]))) for m in scene["modules"])

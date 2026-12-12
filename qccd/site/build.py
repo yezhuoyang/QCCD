@@ -59,6 +59,8 @@ PARTS = (("learn", "Tutorial", "learn/", "the course, the reference docs, and wo
          ("design", "Design", "studio.html#design", "build a machine and program it, in the browser"),
          ("board", "Co-Design Research", "board/", "codes, machines and compilers, co-designed: the studies and the open "
                                                    "benchmarks, ranked by speed and logical error rate"),
+         ("architecture", "Architecture", "architecture/", "a fault-tolerant QCCD computer at scale: what it is built "
+                                                           "from, what its designer decides, how a design is judged"),
          ("discuss", "Discuss", "discuss/", "rules, bugs and features, on GitHub Discussions"))
 
 #: The running example on the landing: one seed entry, embedded as the page it is, in
