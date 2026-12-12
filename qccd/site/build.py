@@ -2,21 +2,23 @@
 
 The site is a build target that ARRANGES what exists: the studio page (`qccd studio`),
 the reference docs (`docs/*.md`), the boards `Codesign/scripts/bb_studio.py` already
-rendered for the five tasks, and a discussion page.  It writes plain HTML.  What it adds
+rendered for the five tasks, and a discussion page (`discuss.py`).  It writes plain HTML.  What it adds
 to a page is the 40 px navigation bar with its search box and the comment layer
 (`comments.html`): a signed-in reader pins a note to any spot of any page, and only
 signed-in readers see the notes -- and only an invited reader has an account at all.  The one process behind the site is that layer's API,
 `comments_api.py` (accounts, sessions and threads in SQLite, standard library only),
-reached through nginx at `/api/`; the only third-party script is giscus on /discuss/.
+reached through nginx at `/api/`; it keeps the discussions too.  No page loads a script of another
+site: the equations of a discussion are drawn by a copy of KaTeX the site serves itself.
 
-    site/                  the landing: one sentence, four tiles
+    site/                  the landing: one sentence, a tile for each part
     site/studio.html       the design tool; #learn opens the course, #learn=B2 a lesson,
                            #design the blank canvas
     site/learn/            the learning path: the course, the docs, then a real design
     site/design/           -> studio.html#design
     site/board/            the five tasks; board/<task>/ is the ranking page, and the
                            entry pages sit beside it exactly as bb_studio.py wrote them
-    site/discuss/          GitHub Discussions, embedded
+    site/discuss/          the discussions: anybody starts one, in Markdown with equations,
+                           figures, pages cited and designs that play (qccd/site/discuss.py)
     site/docs/<name>/      adl, tsir, rules, phys, rendered from docs/*.md
     site/physics/          the physics background, rendered from qccd/site/physics.md
     site/people/           who takes part, from qccd/site/people.py
@@ -61,7 +63,8 @@ PARTS = (("learn", "Tutorial", "learn/", "the course, the reference docs, and wo
                                                    "benchmarks, ranked by speed and logical error rate"),
          ("architecture", "Architecture", "architecture/", "a fault-tolerant QCCD computer at scale: what it is built "
                                                            "from, what its designer decides, how a design is judged"),
-         ("discuss", "Discuss", "discuss/", "rules, bugs and features, on GitHub Discussions"))
+         ("discuss", "Discuss", "discuss/", "questions, designs, rules and bugs: threads with equations, figures and "
+                                            "designs that play"))
 
 #: The running example on the landing: one seed entry, embedded as the page it is, in
 #: embed mode (the page's own #embed) so only its stage and transport show.
@@ -971,32 +974,6 @@ this page &mdash; the record of having noticed the thing is the part worth keepi
 })();
 </script>"""
     return PAGE.format(title="Credit - QCCD studio", style=STYLE, extra_css=CREDIT_CSS, body=body)
-
-
-def discuss_page() -> str:
-    cfg = json.loads((HERE / "giscus.json").read_text(encoding="utf-8"))
-    secs = []
-    for cat, meta in cfg["categories"].items():
-        blurb = meta.get("blurb", "")
-        if meta.get("id"):
-            widget = (f'<script src="https://giscus.app/client.js" data-repo="{cfg["repo"]}" '
-                      f'data-repo-id="{cfg["repo_id"]}" data-category="{cat}" data-category-id="{meta["id"]}" '
-                      f'data-mapping="specific" data-term="{cat.lower()}" data-strict="0" data-reactions-enabled="1" '
-                      f'data-emit-metadata="0" data-input-position="top" data-theme="light" data-lang="en" '
-                      f'crossorigin="anonymous" async></script>')
-        else:
-            widget = (f'<p class="note">This category is not shown on this page yet: '
-                      f'<a href="https://github.com/{cfg["repo"]}/discussions">discuss it on GitHub</a>.</p>')
-        secs.append(f'<h2 id="{cat.lower()}">{cat}</h2><p class="sub">{blurb}</p>{widget}')
-    body = ("<h1>Discuss</h1><p class=\"sub\">GitHub Discussions on the repository, embedded here with giscus. "
-            "A rule is one assertion in the <a href=\"../rules/#language\">rule language</a>; a new rule, or a "
-            "change to one, is proposed and discussed here, and the decision is a change to the catalogue of "
-            "rules.</p>"
-            "<p class=\"note\">To point at one spot instead: <b>sign in</b> from the bar, press <b>+ Comment</b>, and "
-            "click the word, figure or control you mean. The note stays pinned there for every signed-in reader, who "
-            "can reply under it. Only signed-in readers see comments, and accounts are by invitation: ask the site "
-            "admin for a link, follow it once, and the account is yours.</p>" + "".join(secs))
-    return PAGE.format(title="Discuss - QCCD studio", style=STYLE, extra_css="", body=body)
 
 
 def _verdict(v: dict, focus: str | None, expect: str | None, tag: str | None) -> tuple[str, str, str]:
@@ -1915,6 +1892,9 @@ def build(out: Path) -> int:
     # Break Crypto (qccd/crypto/site.py): the section, its schemes and keys, and the attacks compiled for it
     from ..crypto.site import index_entries as crypto_index_entries
     index += crypto_index_entries()
+    # Discuss: starting a discussion, and each kind of one (qccd/site/discuss.py)
+    from .discuss import index_entries as discuss_index_entries
+    index += discuss_index_entries()
     # the Debug page: any Studio page above, step by step, checked by rules (qccd/site/debugpage.py)
     from . import debugpage
     index += debugpage.index_entries()
@@ -1952,11 +1932,12 @@ def build(out: Path) -> int:
     studio = out / "studio.html"
     qccd_main(["studio", "-o", str(studio)])
     from . import cowork, qec_cycle
+    from .discuss import studio_block as discuss_studio_block
     # the QEC-cycle panel rides in with the hash router: the studio itself is untouched,
     # and the panel reads the page's own priced round (qccd/site/qec_cycle.py); the Agent
     # button is the way from this page to a local co-design workspace (qccd/site/cowork.py)
     put("studio.html", studio.read_text(encoding="utf-8"), 0, None, app=True,
-        extra=qec_cycle.studio_block() + cowork.studio_block())
+        extra=qec_cycle.studio_block() + cowork.studio_block() + discuss_studio_block())
 
     # the compiled companion Part D steps through.  A lesson with `page:` set runs on a
     # COMPILED page, and says so; it links to this one by bare file name, beside the
@@ -1987,7 +1968,12 @@ def build(out: Path) -> int:
         1, "design")
     for name in DOC_NAMES:
         put(f"docs/{name}/index.html", doc_page(name, docs[name]), 2, "learn")
-    put("discuss/index.html", discuss_page(), 1, "discuss")
+    # Discuss: the page, the two scripts it runs, and the copy of KaTeX that draws its equations
+    from . import discuss
+    put("discuss/index.html", discuss.page(PAGE, STYLE), 1, "discuss")
+    for rel, blob in discuss.files():
+        (out / rel).parent.mkdir(parents=True, exist_ok=True)
+        (out / rel).write_bytes(blob)
     put("credit/index.html", credit_page(), 1, None)
     from . import leaderboard
     # where a person lets their own workspace submit to the leaderboard in their name

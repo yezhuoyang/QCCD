@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Accounts and comments for qccd.academy: one file, standard library only.
+"""Accounts, comments and discussions for qccd.academy: one file, standard library only.
 
     python3 comments_api.py serve   --db comments.db --port 8200 --admins a@b.c[,d@e.f]
                                     [--host 127.0.0.1] [--secure] [--proxied] [mail options]
+                                    [--discuss members|anyone] [--discuss-notify] [--discuss-store-mb N]
     python3 comments_api.py passwd  --db comments.db EMAIL [--name NAME] [--password PW]
     python3 comments_api.py invite  --db comments.db EMAIL [--name NAME] [--note ...] [--send]
     python3 comments_api.py access  --db comments.db EMAIL (--allow | --revoke)
     python3 comments_api.py users   --db comments.db
     python3 comments_api.py invites --db comments.db
     python3 comments_api.py threads --db comments.db
+    python3 comments_api.py discussions --db comments.db [--delete ID]
 
 The website is static files; this is the one process behind it, reached through nginx at
 `/api/`.  It keeps users (email, display name, scrypt password hash, a colour), sessions
@@ -75,6 +77,34 @@ sign-in code; "manage" lists or revokes the person's own keys; "tasks" claims a 
 or submits its result from the browser (docs/goal3-tasks.md), with no code.  Without the secret
 the route answers 503, and nothing else here changes.
 
+DISCUSSIONS (the Discuss page, qccd/site/discuss.py) are the one part of this service a visitor
+reads: a discussion is a title, a category and a body in Markdown, with replies under it, and
+anybody may read all of it without an account.  Who may WRITE is the server's `--discuss`:
+`members` (the default: a signed-in account) or `anyone` (a visitor too, under a name they
+give).  A visitor's post is theirs through a KEY the server hands back once and keeps only as a
+hash: the browser that wrote the post keeps the key and can edit or delete it; nobody else can
+but an admin.  The body is stored as written and never rendered here: the page renders it, and
+builds every element itself, so nothing a writer types becomes markup.
+
+A post may carry FILES: a figure (PNG, JPEG, GIF or WebP, told by its first bytes, not by what
+the request claims) or a DESIGN (a `qccd.studio` snapshot, the file the Studio saves, which the
+page plays in the Studio's own embed mode).  A file is stored in the database under a random
+id, served back with the type its bytes have, `nosniff` and a sandboxing policy, and never
+executed; SVG is refused because it can carry script.  Writing is rate-limited per address,
+more tightly for a visitor, and all files together are capped (`--discuss-store-mb`).
+
+    GET    /api/discuss[?category=&q=&offset=]  -> {"discussions": [...], "categories": [...], "policy": {...}}
+    GET    /api/discuss/<id>                    -> {"discussion": {..., "body", "replies": [...]}}
+    POST   /api/discuss  {category, title, body[, name]}          -> {"discussion", "key"?}
+    POST   /api/discuss/<id>/replies  {body[, name]}              -> {"reply", "key"?}
+    POST   /api/discuss/<id>/edit  {title?, body?, category?[, key]}
+    POST   /api/discuss/replies/<id>/edit  {body[, key]}
+    DELETE /api/discuss/<id>  {[key]}          (its author, or an admin)
+    DELETE /api/discuss/replies/<id>  {[key]}  (its author, or an admin)
+    POST   /api/discuss/<id>/state  {pinned?, closed?}   (an admin; its author may close or reopen)
+    POST   /api/discuss/upload?kind=image|design&name=...   the file as the request's body -> {"file": {...}}
+    GET    /api/discuss/file/<id>               the file
+
 Errors are `{"error": "..."}` with the status that names them: 400 malformed, 401 not
 signed in, 403 not allowed (also a cross-site Origin, and a closed account), 404, 409 the
 email is taken or the invitation is spent, 410 the invitation expired, 413 too large,
@@ -126,6 +156,40 @@ COURSE_RE = re.compile(r"^[A-Z][0-9]{1,2}$")
 MAX_LESSONS = 100
 MAX_STARS = 3                                    # done, the boundary, the challenge
 
+# ---- discussions
+MAX_TITLE = 140
+MAX_POST = 20000                                 # characters of Markdown in a discussion or a reply
+MAX_POST_BODY = 128 * 1024                       # bytes of a request that carries one
+MAX_IMAGE = 2 * 1024 * 1024                      # bytes of a figure
+MAX_DESIGN = 512 * 1024                          # bytes of a Studio snapshot
+MAX_FILENAME = 80
+STORE_MB = 300                                   # all files together (`--discuss-store-mb`)
+#: a file no post names is dropped once it is this old (seconds): long enough for a post to be
+#: written around it, a draft kept for days included
+FILE_GRACE = 14 * 86400
+FILE_ID_RE = re.compile(r"(?<![0-9a-f])[0-9a-f]{20}(?![0-9a-f])")
+PAGE_SIZE = 60                                   # discussions a list request answers with
+#: writes per address in a window: (visitor, member).  A visitor's are few: nothing else stands
+#: between an open form and a script.
+POST_RATE = {"window": 10 * 60, "guest": 5, "member": 40}
+POST_DAY = {"window": 24 * 3600, "guest": 25, "member": 400}
+UPLOAD_RATE = {"window": 3600, "guest": 12, "member": 120}
+#: what a discussion is filed under: key -> (title, what belongs there).  The page lists them in
+#: this order, and `new=<key>` in its address opens the form on one.
+DISCUSS_CATEGORIES = {
+    "questions": ("Questions", "Anything about trapped ions, the machines here, or how to use the site."),
+    "architecture": ("Architecture and designs", "A floorplan, a machine or a programme: show a design that plays "
+                                                 "in the post, and ask how it should be judged."),
+    "rules": ("Rules", "Proposals to add, drop or reword a rule. Cite the rule; the change itself is a pull request "
+                       "that touches the rule's prose, its two implementations and the parity test together."),
+    "bugs": ("Bugs", "Something the Studio, the compiler or the checker got wrong. Attach the design the Studio "
+                     "saves; a reproducible one becomes an issue."),
+    "features": ("Features", "What the platform should do next."),
+}
+#: a figure is what its first bytes say it is
+IMAGE_MAGIC = ((b"\x89PNG\r\n\x1a\n", "image/png", "png"), (b"\xff\xd8\xff", "image/jpeg", "jpg"),
+               (b"GIF87a", "image/gif", "gif"), (b"GIF89a", "image/gif", "gif"))
+
 #: the permissions an account can be granted, and what each opens (the website's nginx
 #: snippet, qccd/site/deploy/nginx-access.conf, names the same words)
 PERMS = {
@@ -174,6 +238,23 @@ CREATE TABLE IF NOT EXISTS progress(
 CREATE TABLE IF NOT EXISTS grants(
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, perm TEXT NOT NULL,
   created REAL NOT NULL, PRIMARY KEY(user_id, perm));
+CREATE TABLE IF NOT EXISTS discussions(
+  id INTEGER PRIMARY KEY, category TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, guest TEXT NOT NULL DEFAULT '',
+  key_hash TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL DEFAULT '',
+  created REAL NOT NULL, edited REAL, active REAL NOT NULL,
+  pinned INTEGER NOT NULL DEFAULT 0, closed REAL);
+CREATE TABLE IF NOT EXISTS replies(
+  id INTEGER PRIMARY KEY, discussion_id INTEGER NOT NULL REFERENCES discussions(id) ON DELETE CASCADE,
+  body TEXT NOT NULL, user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  guest TEXT NOT NULL DEFAULT '', key_hash TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL DEFAULT '',
+  created REAL NOT NULL, edited REAL);
+CREATE TABLE IF NOT EXISTS files(
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, mime TEXT NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL,
+  data BLOB NOT NULL, user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, ip TEXT NOT NULL DEFAULT '',
+  created REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS discussions_active ON discussions(pinned, active);
+CREATE INDEX IF NOT EXISTS replies_discussion ON replies(discussion_id);
 CREATE INDEX IF NOT EXISTS threads_page ON threads(page);
 CREATE INDEX IF NOT EXISTS credits_user ON credits(user_id);
 CREATE INDEX IF NOT EXISTS comments_thread ON comments(thread_id);
@@ -603,6 +684,200 @@ class Store:
                 c.execute("DELETE FROM threads WHERE id=?", (r["thread_id"],))
             return {"thread": r["thread_id"], "gone": left == 0}
 
+    # -- discussions
+    #
+    # A post is a member's (user_id) or a visitor's (user_id NULL, `guest` the name they gave,
+    # `key_hash` the hash of the key their browser keeps).  An account that is later deleted
+    # leaves its posts standing under the name they were written with.
+    def _author(self, c, row) -> dict:
+        if row["user_id"] is not None:
+            u = c.execute("SELECT id, name, color, email FROM users WHERE id=?", (row["user_id"],)).fetchone()
+            if u is not None:
+                return {"id": u["id"], "name": u["name"], "color": u["color"], "guest": False,
+                        "admin": u["email"].lower() in self.admins}
+        name = row["guest"] or "someone"
+        return {"id": None, "name": name, "color": sum(name.encode("utf-8")) % N_COLOURS, "guest": True, "admin": False}
+
+    def _may_change(self, row, user, key: str | None) -> bool:
+        """Its author -- the account that wrote it, or the browser holding a visitor's key -- or an admin."""
+        if self.is_admin(user):
+            return True
+        if row["user_id"] is not None:
+            return user is not None and user["id"] == row["user_id"]
+        return bool(key) and bool(row["key_hash"]) and hmac.compare_digest(token_hash(key), row["key_hash"])
+
+    def _discussion_json(self, c, d, full: bool = False) -> dict:
+        n = c.execute("SELECT COUNT(*) FROM replies WHERE discussion_id=?", (d["id"],)).fetchone()[0]
+        out = {"id": d["id"], "category": d["category"], "title": d["title"], "author": self._author(c, d),
+               "created": d["created"], "edited": d["edited"], "active": d["active"], "n_replies": n,
+               "pinned": bool(d["pinned"]), "closed": d["closed"]}
+        if full:
+            out["body"] = d["body"]
+            out["replies"] = [self._reply_json(c, r) for r in
+                              c.execute("SELECT * FROM replies WHERE discussion_id=? ORDER BY id", (d["id"],))]
+        else:
+            out["excerpt"] = " ".join(d["body"].split())[:220]
+        return out
+
+    def _reply_json(self, c, r) -> dict:
+        return {"id": r["id"], "body": r["body"], "author": self._author(c, r), "created": r["created"],
+                "edited": r["edited"]}
+
+    def discussions(self, category: str = "", q: str = "", offset: int = 0) -> dict:
+        where, args = [], []
+        if category:
+            where.append("category=?")
+            args.append(category)
+        for word in q.split()[:6]:
+            like = "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            where.append("(title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')")
+            args += [like, like]
+        cond = ("WHERE " + " AND ".join(where)) if where else ""
+        with self.connect() as c:
+            total = c.execute(f"SELECT COUNT(*) FROM discussions {cond}", args).fetchone()[0]
+            rows = [self._discussion_json(c, d) for d in c.execute(
+                f"SELECT * FROM discussions {cond} ORDER BY pinned DESC, active DESC, id DESC LIMIT ? OFFSET ?",
+                (*args, PAGE_SIZE, offset))]
+            counts = {r["category"]: r["n"] for r in
+                      c.execute("SELECT category, COUNT(*) AS n FROM discussions GROUP BY category")}
+        return {"discussions": rows, "total": total, "counts": counts}
+
+    def discussion(self, did: int) -> dict:
+        with self.connect() as c:
+            d = c.execute("SELECT * FROM discussions WHERE id=?", (did,)).fetchone()
+            if d is None:
+                raise HttpError(404, "no such discussion")
+            return self._discussion_json(c, d, full=True)
+
+    def _who(self, user, guest: str) -> tuple:
+        """(user_id, guest name, key, key hash) for a new post: a member's is the account's, a visitor's
+        gets a key."""
+        if user is not None:
+            return user["id"], "", None, ""
+        key = secrets.token_urlsafe(24)
+        return None, guest, key, token_hash(key)
+
+    def create_discussion(self, user, guest: str, ip: str, category: str, title: str, body: str) -> tuple[dict, str | None]:
+        uid, guest, key, kh = self._who(user, guest)
+        now = time.time()
+        with self.lock, self.connect() as c:
+            cur = c.execute("INSERT INTO discussions(category,title,body,user_id,guest,key_hash,ip,created,active) "
+                            "VALUES(?,?,?,?,?,?,?,?,?)", (category, title, body, uid, guest, kh, ip, now, now))
+            did = cur.lastrowid
+        return self.discussion(did), key
+
+    def create_reply(self, user, guest: str, ip: str, did: int, body: str) -> tuple[dict, str | None]:
+        uid, guest, key, kh = self._who(user, guest)
+        now = time.time()
+        with self.lock, self.connect() as c:
+            d = c.execute("SELECT * FROM discussions WHERE id=?", (did,)).fetchone()
+            if d is None:
+                raise HttpError(404, "no such discussion")
+            if d["closed"] and not self.is_admin(user):
+                raise HttpError(403, "this discussion is closed")
+            cur = c.execute("INSERT INTO replies(discussion_id,body,user_id,guest,key_hash,ip,created) VALUES(?,?,?,?,?,?,?)",
+                            (did, body, uid, guest, kh, ip, now))
+            c.execute("UPDATE discussions SET active=? WHERE id=?", (now, did))
+            r = c.execute("SELECT * FROM replies WHERE id=?", (cur.lastrowid,)).fetchone()
+            return self._reply_json(c, r), key
+
+    def edit_discussion(self, user, key, did: int, title, body, category) -> dict:
+        with self.lock, self.connect() as c:
+            d = c.execute("SELECT * FROM discussions WHERE id=?", (did,)).fetchone()
+            if d is None:
+                raise HttpError(404, "no such discussion")
+            if not self._may_change(d, user, key):
+                raise HttpError(403, "only its author or an admin can change a discussion")
+            c.execute("UPDATE discussions SET title=?, body=?, category=?, edited=? WHERE id=?",
+                      (d["title"] if title is None else title, d["body"] if body is None else body,
+                       d["category"] if category is None else category, time.time(), did))
+        return self.discussion(did)
+
+    def edit_reply(self, user, key, rid: int, body: str) -> dict:
+        with self.lock, self.connect() as c:
+            r = c.execute("SELECT * FROM replies WHERE id=?", (rid,)).fetchone()
+            if r is None:
+                raise HttpError(404, "no such reply")
+            if not self._may_change(r, user, key):
+                raise HttpError(403, "only its author or an admin can change a reply")
+            c.execute("UPDATE replies SET body=?, edited=? WHERE id=?", (body, time.time(), rid))
+            return self._reply_json(c, c.execute("SELECT * FROM replies WHERE id=?", (rid,)).fetchone())
+
+    def delete_discussion(self, user, key, did: int) -> None:
+        with self.lock, self.connect() as c:
+            d = c.execute("SELECT * FROM discussions WHERE id=?", (did,)).fetchone()
+            if d is None:
+                raise HttpError(404, "no such discussion")
+            if not self._may_change(d, user, key):
+                raise HttpError(403, "only its author or an admin can delete a discussion")
+            c.execute("DELETE FROM discussions WHERE id=?", (did,))
+
+    def delete_reply(self, user, key, rid: int) -> None:
+        with self.lock, self.connect() as c:
+            r = c.execute("SELECT * FROM replies WHERE id=?", (rid,)).fetchone()
+            if r is None:
+                raise HttpError(404, "no such reply")
+            if not self._may_change(r, user, key):
+                raise HttpError(403, "only its author or an admin can delete a reply")
+            c.execute("DELETE FROM replies WHERE id=?", (rid,))
+
+    def set_discussion_state(self, user, key, did: int, pinned, closed) -> dict:
+        """Pinning is an admin's; closing is an admin's or the author's, and is undone the same way."""
+        with self.lock, self.connect() as c:
+            d = c.execute("SELECT * FROM discussions WHERE id=?", (did,)).fetchone()
+            if d is None:
+                raise HttpError(404, "no such discussion")
+            if pinned is not None:
+                if not self.is_admin(user):
+                    raise HttpError(403, "only an admin pins a discussion")
+                c.execute("UPDATE discussions SET pinned=? WHERE id=?", (1 if pinned else 0, did))
+            if closed is not None:
+                if not self._may_change(d, user, key):
+                    raise HttpError(403, "only its author or an admin closes a discussion")
+                c.execute("UPDATE discussions SET closed=? WHERE id=?", (time.time() if closed else None, did))
+        return self.discussion(did)
+
+    # -- files: a figure or a design a post carries
+    def stored_bytes(self) -> int:
+        with self.connect() as c:
+            return c.execute("SELECT COALESCE(SUM(size), 0) FROM files").fetchone()[0]
+
+    def sweep_files(self, grace: float | None = None) -> int:
+        """Drops the files no post names: what a deleted post held, and what was uploaded and
+        never posted.  A file younger than `grace` seconds is left, for the post still being
+        written around it.  Returns how many went."""
+        with self.lock, self.connect() as c:
+            cut = time.time() - (FILE_GRACE if grace is None else grace)
+            old = [r["id"] for r in c.execute("SELECT id FROM files WHERE created <= ?", (cut,))]
+            if not old:
+                return 0
+            named: set[str] = set()
+            for table in ("discussions", "replies"):
+                for r in c.execute(f"SELECT body FROM {table}"):
+                    named.update(FILE_ID_RE.findall(r["body"]))
+            gone = [(fid,) for fid in old if fid not in named]
+            c.executemany("DELETE FROM files WHERE id=?", gone)
+        return len(gone)
+
+    def add_file(self, user, ip: str, kind: str, mime: str, name: str, data: bytes, cap: int) -> dict:
+        used = self.stored_bytes()
+        if used + len(data) > cap and self.sweep_files():
+            used = self.stored_bytes()                 # room made by what nobody names any more
+        with self.lock, self.connect() as c:
+            if used + len(data) > cap:
+                raise HttpError(507, "the site's store for figures and designs is full; tell the site admin")
+            fid = secrets.token_hex(10)
+            c.execute("INSERT INTO files(id,kind,mime,name,size,data,user_id,ip,created) VALUES(?,?,?,?,?,?,?,?,?)",
+                      (fid, kind, mime, name, len(data), data, user["id"] if user is not None else None, ip, time.time()))
+        return {"id": fid, "kind": kind, "mime": mime, "name": name, "size": len(data), "url": f"/api/discuss/file/{fid}"}
+
+    def file(self, fid: str):
+        with self.connect() as c:
+            row = c.execute("SELECT * FROM files WHERE id=?", (fid,)).fetchone()
+        if row is None:
+            raise HttpError(404, "no such file")
+        return row
+
     # -- the course
     def progress(self, user_id: int) -> dict:
         """One reader's course: stars per lesson, when each was first done, the last change."""
@@ -760,6 +1035,53 @@ def norm_anchor(anchor) -> dict:
     return anchor
 
 
+def norm_category(cat) -> str:
+    if not isinstance(cat, str) or cat not in DISCUSS_CATEGORIES:
+        raise HttpError(400, "category is one of: " + ", ".join(DISCUSS_CATEGORIES))
+    return cat
+
+
+def norm_title(title) -> str:
+    if not isinstance(title, str):
+        raise HttpError(400, "title must be a string")
+    title = " ".join(title.split())
+    if len(title) < 4:
+        raise HttpError(400, "the title needs at least 4 characters")
+    if len(title) > MAX_TITLE:
+        raise HttpError(400, f"the title is at most {MAX_TITLE} characters")
+    return title
+
+
+def norm_post(body) -> str:
+    if not isinstance(body, str):
+        raise HttpError(400, "body must be a string")
+    body = body.replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not body:
+        raise HttpError(400, "the post is empty")
+    if len(body) > MAX_POST:
+        raise HttpError(400, f"a post is at most {MAX_POST} characters")
+    if "\x00" in body:
+        raise HttpError(400, "the post holds a character that is not text")
+    return body
+
+
+def norm_filename(name, fallback: str) -> str:
+    """A file's display name: what is left of the name it came with once everything but plain
+    filename characters is dropped.  It is never used as a path."""
+    name = re.sub(r"[^A-Za-z0-9._ -]", "", name if isinstance(name, str) else "").strip(" .")[:MAX_FILENAME]
+    return name or fallback
+
+
+def sniff_image(data: bytes):
+    """(mime, extension) of a figure, read off its first bytes; None when it is none of the four."""
+    for magic, mime, ext in IMAGE_MAGIC:
+        if data.startswith(magic):
+            return mime, ext
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp", "webp"
+    return None
+
+
 def norm_stars(stars) -> dict:
     """{lesson id: stars 0..3}; a zero is dropped, since it records nothing."""
     if not isinstance(stars, dict):
@@ -784,24 +1106,30 @@ class RateLimit:
         self.hits: dict[str, deque] = {}
         self.lock = threading.Lock()
 
-    def check(self, key: str) -> None:
+    def check(self, key: str, attempts: int = ATTEMPTS, window: float = ATTEMPT_WINDOW,
+              message: str = "too many attempts; try again later") -> None:
         now = time.time()
         with self.lock:
             q = self.hits.setdefault(key, deque())
-            while q and q[0] < now - ATTEMPT_WINDOW:
+            while q and q[0] < now - window:
                 q.popleft()
-            if len(q) >= ATTEMPTS:
-                raise HttpError(429, "too many attempts; try again later")
+            if len(q) >= attempts:
+                raise HttpError(429, message)
             q.append(now)
 
 
 class App:
     def __init__(self, store: Store, secure: bool, proxied: bool,
-                 site: str = DEFAULT_SITE, mailer: Mailer | None = None):
+                 site: str = DEFAULT_SITE, mailer: Mailer | None = None,
+                 discuss: str = "members", discuss_notify: bool = False, store_mb: int = STORE_MB):
         self.store, self.secure, self.proxied = store, secure, proxied
         self.site = (site or DEFAULT_SITE).rstrip("/")
         self.mailer = mailer or Mailer()
         self.limit = RateLimit()
+        if discuss not in ("members", "anyone"):
+            raise ValueError("discuss is members or anyone")
+        # who may write a discussion: a signed-in account, or a visitor too
+        self.discuss, self.discuss_notify, self.store_cap = discuss, discuss_notify, int(store_mb) * 1024 * 1024
         self.routes = [
             ("GET", re.compile(r"^/api/health$"), self.health),
             ("GET", re.compile(r"^/api/me$"), self.me),
@@ -826,7 +1154,26 @@ class App:
             ("POST", re.compile(r"^/api/leaderboard/grant$"), self.leaderboard_grant),
             ("GET", re.compile(r"^/api/progress$"), self.progress),
             ("POST", re.compile(r"^/api/progress$"), self.progress_record),
+            ("GET", re.compile(r"^/api/discuss$"), self.discuss_list),
+            ("POST", re.compile(r"^/api/discuss$"), self.discuss_create),
+            ("POST", re.compile(r"^/api/discuss/upload$"), self.discuss_upload),
+            ("GET", re.compile(r"^/api/discuss/file/([0-9a-f]{20})$"), self.discuss_file),
+            ("GET", re.compile(r"^/api/discuss/(\d+)$"), self.discuss_show),
+            ("DELETE", re.compile(r"^/api/discuss/(\d+)$"), self.discuss_delete),
+            ("POST", re.compile(r"^/api/discuss/(\d+)/replies$"), self.discuss_reply),
+            ("POST", re.compile(r"^/api/discuss/(\d+)/edit$"), self.discuss_edit),
+            ("POST", re.compile(r"^/api/discuss/(\d+)/state$"), self.discuss_state),
+            ("POST", re.compile(r"^/api/discuss/replies/(\d+)/edit$"), self.discuss_reply_edit),
+            ("DELETE", re.compile(r"^/api/discuss/replies/(\d+)$"), self.discuss_reply_delete),
         ]
+
+    def body_limit(self, path: str) -> int:
+        """How large a request to `path` may be: a file is larger than a post, a post than a comment."""
+        if path == "/api/discuss/upload":
+            return MAX_IMAGE
+        if path.startswith("/api/discuss"):
+            return MAX_POST_BODY
+        return MAX_BODY
 
     # each handler: (req, *groups) -> (status, body dict, extra headers list)
     def health(self, req):
@@ -932,6 +1279,154 @@ class App:
 
     def comment_delete(self, req, cid):
         return 200, self.store.delete_comment(req.require_user(), int(cid)), []
+
+    # -- discussions: read by anybody, written by whoever `--discuss` lets
+    def _policy(self, req) -> dict:
+        return {"post": self.discuss, "may_post": req.user is not None or self.discuss == "anyone",
+                "max_post": MAX_POST, "max_title": MAX_TITLE, "max_image": MAX_IMAGE, "max_design": MAX_DESIGN}
+
+    def _writer(self, req, body: dict, what: str = "post") -> str:
+        """Lets the request write, or refuses it; returns the name a visitor writes under ("" for a
+        member).  A visitor is counted per address, far more tightly than a member."""
+        if req.user is None and self.discuss != "anyone":
+            raise HttpError(401, "sign in to write here")
+        who = "member" if req.user is not None else "guest"
+        ident = f"u{req.user['id']}" if req.user is not None else req.ip
+        rate = UPLOAD_RATE if what == "upload" else POST_RATE
+        self.limit.check(f"discuss-{what}:{ident}", rate[who], rate["window"],
+                         "that is a lot at once; wait a few minutes and try again")
+        if what == "post":
+            self.limit.check(f"discuss-day:{ident}", POST_DAY[who], POST_DAY["window"],
+                             "that is enough for one day; come back tomorrow")
+        if req.user is not None or what == "upload":
+            return ""
+        if body.get("website"):                                # a field no person sees or fills in
+            raise HttpError(400, "the post was refused")
+        return norm_name(body.get("name"))
+
+    def _key(self, req, body: dict | None = None):
+        """A visitor's key for the post they wrote.  It travels in the request's body, never in its
+        address: the address is what the log keeps."""
+        k = (body or {}).get("key")
+        return k if isinstance(k, str) and len(k) <= 200 else None
+
+    def discuss_list(self, req):
+        cat = (req.query.get("category") or [""])[0]
+        if cat and cat not in DISCUSS_CATEGORIES:
+            raise HttpError(400, "no such category")
+        q = (req.query.get("q") or [""])[0][:200]
+        try:
+            offset = max(0, int((req.query.get("offset") or ["0"])[0]))
+        except ValueError:
+            raise HttpError(400, "offset must be a number")
+        out = self.store.discussions(cat, q, offset)
+        out["categories"] = [{"key": k, "title": t, "about": a, "n": out["counts"].get(k, 0)}
+                             for k, (t, a) in DISCUSS_CATEGORIES.items()]
+        del out["counts"]
+        out["policy"] = self._policy(req)
+        out["page_size"] = PAGE_SIZE
+        return 200, out, []
+
+    def discuss_show(self, req, did):
+        return 200, {"discussion": self.store.discussion(int(did)), "policy": self._policy(req)}, []
+
+    def discuss_create(self, req):
+        b = req.json()
+        guest = self._writer(req, b)
+        d, key = self.store.create_discussion(req.user, guest, req.ip, norm_category(b.get("category")),
+                                              norm_title(b.get("title")), norm_post(b.get("body")))
+        self._notify(d)
+        return 200, {"discussion": d, **({"key": key} if key else {})}, []
+
+    def discuss_reply(self, req, did):
+        b = req.json()
+        guest = self._writer(req, b)
+        r, key = self.store.create_reply(req.user, guest, req.ip, int(did), norm_post(b.get("body")))
+        return 200, {"reply": r, **({"key": key} if key else {})}, []
+
+    def discuss_edit(self, req, did):
+        b = req.json()
+        title = norm_title(b["title"]) if "title" in b else None
+        body = norm_post(b["body"]) if "body" in b else None
+        cat = norm_category(b["category"]) if "category" in b else None
+        return 200, {"discussion": self.store.edit_discussion(req.user, self._key(req, b), int(did), title, body, cat)}, []
+
+    def discuss_reply_edit(self, req, rid):
+        b = req.json()
+        return 200, {"reply": self.store.edit_reply(req.user, self._key(req, b), int(rid), norm_post(b.get("body")))}, []
+
+    def discuss_delete(self, req, did):
+        self.store.delete_discussion(req.user, self._key(req, req.json()), int(did))
+        self.store.sweep_files()                       # what only it named, once old enough
+        return 200, {"ok": True}, []
+
+    def discuss_reply_delete(self, req, rid):
+        self.store.delete_reply(req.user, self._key(req, req.json()), int(rid))
+        self.store.sweep_files()                       # what only it named, once old enough
+        return 200, {"ok": True}, []
+
+    def discuss_state(self, req, did):
+        b = req.json()
+        pinned, closed = b.get("pinned"), b.get("closed")
+        if not all(v is None or isinstance(v, bool) for v in (pinned, closed)) or (pinned is None and closed is None):
+            raise HttpError(400, "say pinned or closed, true or false")
+        return 200, {"discussion": self.store.set_discussion_state(req.user, self._key(req, b), int(did), pinned, closed)}, []
+
+    def discuss_upload(self, req):
+        """A figure or a design, as the request's body.  What it is comes from its bytes."""
+        self._writer(req, {}, what="upload")
+        kind = (req.query.get("kind") or ["image"])[0]
+        data = req.raw
+        if not data:
+            raise HttpError(400, "the file is empty")
+        name = (req.query.get("name") or [""])[0]
+        if kind == "image":
+            got = sniff_image(data)
+            if got is None:
+                raise HttpError(415, "a figure is a PNG, JPEG, GIF or WebP image (export an SVG as PNG)")
+            mime, ext = got
+            name = norm_filename(name, f"figure.{ext}")
+        elif kind == "design":
+            if len(data) > MAX_DESIGN:
+                raise HttpError(413, f"a design is at most {MAX_DESIGN // 1024} KB")
+            try:
+                doc = json.loads(data.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                raise HttpError(415, "a design is the JSON file the Studio saves")
+            if not isinstance(doc, dict) or doc.get("kind") != "qccd.studio":
+                raise HttpError(415, "a design is the JSON file the Studio saves (kind qccd.studio)")
+            mime, name = "application/json", norm_filename(name, "design.json")
+        else:
+            raise HttpError(400, "kind is image or design")
+        return 200, {"file": self.store.add_file(req.user, req.ip, kind, mime, name, data, self.store_cap)}, []
+
+    def discuss_file(self, req, fid):
+        """The file, as what its bytes are and nothing more: never sniffed, never run, kept by the
+        browser for good (an id names one content)."""
+        row = self.store.file(fid)
+        return 200, bytes(row["data"]), [
+            ("Content-Type", row["mime"]), ("Cache-Control", "public, max-age=31536000, immutable"),
+            ("Content-Security-Policy", "default-src 'none'; sandbox"),
+            ("Content-Disposition", ("inline" if row["kind"] == "image" else "attachment") + f'; filename="{row["name"]}"')]
+
+    def _notify(self, d: dict) -> None:
+        """Tells the admins a discussion was started (`--discuss-notify`), so an open form is watched.
+        A relay that is slow or refuses is not the writer's problem: it runs beside the answer."""
+        if not self.discuss_notify or not self.mailer.ready() or not self.store.admins:
+            return
+        subject = f"[qccd.academy] new discussion: {d['title']}"
+        text = (f"{d['author']['name']}{' (a visitor)' if d['author']['guest'] else ''} started a discussion "
+                f"in {DISCUSS_CATEGORIES[d['category']][0]}:\n\n  {d['title']}\n\n"
+                f"{self.site}/discuss/?d={d['id']}\n")
+
+        def send():
+            for a in sorted(self.store.admins):
+                try:
+                    self.mailer.send(a, subject, text)
+                except Exception as e:  # noqa: BLE001 -- a notice is best effort
+                    sys.stdout.write("notify: %s: %s\n" % (type(e).__name__, e))
+                    sys.stdout.flush()
+        threading.Thread(target=send, daemon=True).start()
 
     def leaderboard_grant(self, req):
         """The signed-in person, vouched for to the official leaderboard for five minutes: to allow one
@@ -1047,7 +1542,18 @@ class Request:
         """Reads the whole body up front (or refuses it), so a refusal raised before a
         handler looked at it never leaves unread bytes on a keep-alive connection."""
         n = int(self.h.headers.get("Content-Length") or 0)
-        if n > MAX_BODY:
+        if n > self.app.body_limit(self.path):
+            # a body a little too large is read and dropped, so the refusal reaches a sender that is
+            # still writing; one far too large is not read at all, and the connection ends with it
+            if n <= 8 * MAX_IMAGE:
+                left = n
+                while left > 0:
+                    got = self.h.rfile.read(min(left, 65536))
+                    if not got:
+                        break
+                    left -= len(got)
+            else:
+                self.h.close_connection = True
             raise HttpError(413, "the request is too large")
         self.raw = self.h.rfile.read(n) if n > 0 else b""
 
@@ -1123,11 +1629,13 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(500, {"error": "server error"}, [])
 
     def reply(self, status: int, body, extra):
-        data = b"" if body is None else json.dumps(body, separators=(",", ":")).encode("utf-8")
+        raw = isinstance(body, (bytes, bytearray))             # a file: its handler names the type and the caching
+        data = bytes(body) if raw else b"" if body is None else json.dumps(body, separators=(",", ":")).encode("utf-8")
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        if not raw:
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         for k, v in extra:
             self.send_header(k, v)
@@ -1137,13 +1645,15 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def serve(db: str, host: str, port: int, admins: set[str], secure: bool, proxied: bool,
-          site: str = DEFAULT_SITE, mailer: Mailer | None = None) -> None:
-    Handler.app = App(Store(db, admins), secure=secure, proxied=proxied, site=site, mailer=mailer)
+          site: str = DEFAULT_SITE, mailer: Mailer | None = None,
+          discuss: str = "members", discuss_notify: bool = False, store_mb: int = STORE_MB) -> None:
+    Handler.app = App(Store(db, admins), secure=secure, proxied=proxied, site=site, mailer=mailer,
+                      discuss=discuss, discuss_notify=discuss_notify, store_mb=store_mb)
     srv = ThreadingHTTPServer((host, port), Handler)
     srv.daemon_threads = True
     app = Handler.app
     print(f"qccd comments api on http://{host}:{srv.server_address[1]}/api/  db={db}  "
-          f"admins={sorted(app.store.admins)}  site={app.site}  "
+          f"admins={sorted(app.store.admins)}  site={app.site}  discussions written by {app.discuss}  "
           f"mail={app.mailer.host + ':' + str(app.mailer.port) if app.mailer.ready() else 'off (links are copied by hand)'}",
           flush=True)
     try:
@@ -1190,6 +1700,12 @@ def main(argv=None) -> int:
     s.add_argument("--admins", default=os.environ.get("QCCD_ADMINS", ""), help="comma-separated admin emails")
     s.add_argument("--secure", action="store_true", help="mark the session cookie Secure (behind HTTPS)")
     s.add_argument("--proxied", action="store_true", help="trust X-Real-IP / X-Forwarded-For (behind nginx)")
+    s.add_argument("--discuss", choices=("members", "anyone"), default=os.environ.get("QCCD_DISCUSS", "members"),
+                   help="who may write a discussion: a signed-in account (the default), or a visitor too")
+    s.add_argument("--discuss-notify", action="store_true",
+                   help="mail the admins when a discussion is started (through the relay)")
+    s.add_argument("--discuss-store-mb", type=int, default=STORE_MB,
+                   help="how much the figures and designs of all discussions may take together")
     add_mail_args(s)
     p = sub.add_parser("passwd", help="set an account's password, creating the account if needed")
     p.add_argument("--db", required=True)
@@ -1223,6 +1739,9 @@ def main(argv=None) -> int:
     v.add_argument("--db", required=True)
     t = sub.add_parser("threads", help="list every thread")
     t.add_argument("--db", required=True)
+    ds = sub.add_parser("discussions", help="list the discussions, or delete one")
+    ds.add_argument("--db", required=True)
+    ds.add_argument("--delete", type=int, metavar="ID", help="delete this discussion and its replies")
     r = sub.add_parser("progress", help="who has done which lessons of the course")
     r.add_argument("--db", required=True)
     r.add_argument("email", nargs="?", help="one reader's lessons, one per line")
@@ -1237,7 +1756,8 @@ def main(argv=None) -> int:
 def dispatch(a) -> int:
     if a.cmd == "serve":
         serve(a.db, a.host, a.port, set(a.admins.split(",")), a.secure, a.proxied,
-              site=a.site, mailer=mailer_from(a))
+              site=a.site, mailer=mailer_from(a), discuss=a.discuss, discuss_notify=a.discuss_notify,
+              store_mb=a.discuss_store_mb)
         return 0
     if a.cmd == "passwd":
         pw = a.password
@@ -1295,6 +1815,24 @@ def dispatch(a) -> int:
         for th in store.all_threads(10000):
             first = th["comments"][0]["text"] if th["comments"] else ""
             print(f"{th['id']:4d}  {th['page']:40s} {th['user']['name']:20s} {len(th['comments'])} msg  {first[:60]!r}")
+        return 0
+    if a.cmd == "discussions":
+        if a.delete is not None:
+            with store.lock, store.connect() as c:
+                n = c.execute("DELETE FROM discussions WHERE id=?", (a.delete,)).rowcount
+            print(f"deleted discussion {a.delete}" if n else f"no discussion {a.delete}", file=sys.stdout if n else sys.stderr)
+            return 0 if n else 1
+        rows, offset = [], 0
+        while True:
+            got = store.discussions(offset=offset)["discussions"]
+            rows += got
+            offset += len(got)
+            if len(got) < PAGE_SIZE:
+                break
+        for d in sorted(rows, key=lambda d: d["id"]):
+            who = d["author"]["name"] + (" (visitor)" if d["author"]["guest"] else "")
+            print(f"{d['id']:4d}  {d['category']:12s} {who:24s} {d['n_replies']:3d} replies  {d['title'][:70]!r}")
+        print(f"files: {store.stored_bytes() / 1e6:.1f} MB")
         return 0
     if a.cmd == "progress":
         stamp = lambda t: time.strftime("%Y-%m-%d %H:%M", time.gmtime(t)) if t else "-"

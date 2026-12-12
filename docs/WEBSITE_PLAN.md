@@ -50,7 +50,8 @@ that `python -m qccd site` builds, served as they are by a web server of our own
 /design/              The same studio page, blank device, ending in Verify → Contribute
 /board/               The five tasks; /board/<task>/ is the ranking page; /board/<task>/<entry>/
                       is that entry's studio page (the BBResults/SmallCode pages, as they are)
-/discuss/             GitHub Discussions embedded (giscus); categories Rules · Bugs · Features
+/discuss/             The site's own discussions: anybody starts one, in Markdown with equations,
+                      figures, pages cited and designs that play (see §6.1)
 /docs/<name>/         adl · tsir · rules · phys · cheat sheet, rendered from the Markdown
 ```
 
@@ -196,11 +197,17 @@ the plot never encodes them in colour (colour stays the device family).
 ## 6 · Discuss, and how the back office works
 
 ### 6.1 Discussion
-GitHub Discussions on the repository, embedded on `/discuss/` with giscus (a static
-script; no server of ours). Categories: **Rules** (proposals to add, drop or reword a
-rule, each linking the rule's doc anchor), **Bugs** (with a link to the Issues template
-that asks for the `qccd.studio` artifact), **Features**. Every board entry page gets a
-giscus thread keyed by its path, so a design can be discussed under itself.
+The site's own discussions, on `/discuss/` (`qccd/site/discuss.py`; since 2026-12-12, in
+place of the GitHub Discussions embed first planned here, which needed a GitHub account and
+could show neither an equation nor a design). Anybody reads; who writes is the service's
+`--discuss` (`anyone`: a visitor posts under a name; `members`: signed-in readers). A post
+is Markdown, written in an editor that shows it as it will be read, and may hold equations
+(TeX, drawn by a copy of KaTeX the site serves), a citation of any page found by its words,
+figures, and a design that plays: a page of the site in the Studio's embed mode, or the
+writer's own design from the Design page. Categories: **Questions**, **Architecture and
+designs**, **Rules** (proposals to add, drop or reword a rule), **Bugs**, **Features**. The
+discussions, and the figures they hold, live in the one service behind the site
+(`comments_api.py`, `/api/discuss`; `qccd/site/deploy/README.md`).
 
 ### 6.2 Rule changes
 A rule change is a pull request touching `docs/rules.md`, `rules.py`, `engine.js` and
@@ -245,7 +252,7 @@ from `small_codes.py` and `bb_studio.py`, whose `codes()`/`CATALOG` become reade
 
 ```
 qccd/site/                 build.py (python -m qccd site), md.py (the docs renderer), nav.html,
-                           landing.html, giscus.json
+                           landing.html, discuss.py + discuss.js + discuss_md.js, vendor/katex
 site/                      the built output (gitignored; the workflow copies it to the server)
 tasks/<id>/                task.json, circuit.qasm; `seed` names the rows (BBResults/SmallCode today)
 tests/site.mjs             every built page in headless Chrome: exceptions, the bar, the deep links
@@ -316,7 +323,8 @@ in parallel sessions; 3 needs 1; 4 needs 2; 5 needs 4.
   piece is a twin under a parity test, or the original compiled to the browser.
 - No trust in a submitted verdict; CI recomputes everything it publishes.
 - No framework. The site is the studio page plus static HTML the build writes; the only
-  third-party script is giscus.
+  page loads no script of another site (KaTeX, for a discussion's equations, is a copy
+  the site serves).
 - No change to the studio's look for the website beyond the navigation bar.
 
 ## 12 · Prompt for the executing session
