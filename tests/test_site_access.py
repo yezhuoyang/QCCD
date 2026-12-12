@@ -126,6 +126,9 @@ def test_the_section_has_no_form_for_a_visitor():
     assert "/board/index.public.html" not in SNIPPET
     tiles = re.findall(r'<a class="tile" href="([^"]*)"', build.landing([]))
     assert len(tiles) >= 3 and all(access.guard_of(u) is None for u in tiles), tiles
+    # nor does the home page's own text send a visitor to it
+    home = (SITE / "landing.html").read_text(encoding="utf-8")
+    assert all(access.guard_of(u) is None for u in re.findall(r'href="([^"]*)"', home))
 
 
 def test_no_other_board_names_the_unpublished_family():
