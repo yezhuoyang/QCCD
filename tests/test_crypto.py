@@ -243,13 +243,15 @@ def _menu(nav: str, hint: str) -> str:
     return menu[:menu.index("</span></span>")]
 
 
-def test_the_bar_names_the_section_and_the_full_stack_under_it():
+def test_the_bar_names_the_section_and_architecture_beside_it():
+    """The user, 2026-12-12: the page that was under Break Crypto is Architecture, a page of its own."""
     nav = _bar()
-    assert 'href="__ROOT__crypto/" data-part="crypto"' in nav and ">Break Crypto<i></i></a>" in nav
-    menu = _menu(nav, "site:crypto")
-    # what was Gadgets is under it, and nowhere else in the bar
-    assert 'data-part="gadgets"' in menu and nav.count('data-part="gadgets"') == 1 and ">Gadgets</a>" not in nav
-    assert "'site:crypto'" in nav                              # the menu is declared for agents
+    assert '  <a href="__ROOT__crypto/" data-part="crypto" data-hint="site:crypto">Break Crypto</a>\n' in nav
+    assert '  <a href="__ROOT__architecture/" data-part="architecture" data-hint="site:architecture">Architecture</a>\n' in nav
+    # what was Gadgets, then The full stack, is in no menu and under no other place of the bar
+    assert 'data-part="gadgets"' not in nav and ">Gadgets</a>" not in nav and "The full stack" not in nav
+    assert nav.count('data-part="architecture"') == 1 and nav.count('data-part="crypto"') == 1
+    assert "'site:crypto'" in nav and "'site:architecture'" in nav   # both are declared for agents
     # every menu of the bar is wired, not only the first
     assert "nav.querySelectorAll('.sn-menu')" in nav
 
@@ -264,7 +266,7 @@ def test_the_leaderboard_is_its_own_entry_of_the_bar():
     assert 'data-part="board"' not in nav and "Co-Design Research" not in nav
     link, = [x for x in capi.MEMBER_LINKS if x["href"] == "/board/"]
     assert link["title"] == "Co-Design Research" and link["part"] == "board"
-    assert f'data-part="{link["bar"]}"' in nav and f'data-part="{link["bar"]}"' not in _menu(nav, "site:crypto")
+    assert f'data-part="{link["bar"]}"' in nav and f'data-part="{link["bar"]}"' not in _menu(nav, "site:learn")
     assert any(key == "board" for key, *_ in build.PARTS)               # still a part of the site of its own
     src = (ROOT / "qccd" / "site" / "build.py").read_text(encoding="utf-8")
     assert "Break Crypto</a> &rsaquo; the leaderboards" not in src       # no breadcrumb puts it under the section
@@ -305,8 +307,9 @@ def test_shor_is_only_on_break_crypto():
     # the attack pages are Break Crypto's: written under crypto/, marked so in the bar, opened by its rows and search rows
     assert [gs.section_of("fullstack", k) for k in ("shor15", "shor", "cnot")] == ["crypto", "crypto", "gadgets"]
     assert [gs.section_of("algorithms", k) for k in ("shor15", "ghz3")] == ["crypto", "gadgets"]
-    assert 'put(f"{sect}/fullstack/{spec[\'key\']}/index.html", page, 3, sect, app=True)' in src
-    assert 'put(f"{sect}/algorithms/{f.stem}/index.html", page, 3, sect, app=True)' in src
+    assert 'put(f"{sect}/fullstack/{spec[\'key\']}/index.html", page, 3, part_of(sect), app=True)' in src
+    assert 'put(f"{sect}/algorithms/{f.stem}/index.html", page, 3, part_of(sect), app=True)' in src
+    assert [gs.part_of(s) for s in ("crypto", "gadgets")] == ["crypto", "architecture"]
     for mod in ("rsa", "rsa_gidney"):
         text = (ROOT / "qccd" / "gadget" / f"{mod}.py").read_text(encoding="utf-8")
         assert 'put(f"{CRYPTO}/{KEY}/index.html"' in text and "SECTION" not in text and "def index_entry" not in text
@@ -341,7 +344,8 @@ def test_the_town_program_has_its_record_and_a_build_that_disagrees_stops():
 
 def test_the_attack_pages_say_they_are_break_cryptos():
     from qccd.gadget import site as gs
-    assert '<a href="../crypto/">Break Crypto</a>' in gs._landing({}, {}, None, {}, {})
+    # Architecture is a page of its own (the user, 2026-12-12): it does not say it is under Break Crypto
+    assert "Break Crypto" not in gs._landing({}, {}, None, {}, {})
     for mod, up in (("rsa", "../"), ("rsa_gidney", "../../")):       # crypto/rsa2048/ and crypto/rsa2048/gidney/
         text = (ROOT / "qccd" / "gadget" / f"{mod}.py").read_text(encoding="utf-8")
         assert f'<a href="{up}#rsa-2048">Break Crypto</a>' in text

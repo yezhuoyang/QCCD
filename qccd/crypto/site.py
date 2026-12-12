@@ -215,8 +215,10 @@ def scale_point() -> dict | None:
 
 def _layers() -> str:
     rows = [
-        ("gadgets/", "The full stack", "a program from the language it is written in to the ions that run it: every layer a "
-         "program, every line linked to the line it comes from, every layer checked"),
+        ("architecture/", "Architecture", "the machine an attack runs on: a floorplan of verified places, roads and a control "
+         "floor, what its designer decides, and how a design is judged"),
+        ("architecture/#layers", "The full stack", "a program from the language it is written in to the ions that run it: every "
+         "layer a program, every line linked to the line it comes from, every layer checked"),
         ("gadgets/places/", "The places", "every logical gadget the machines are built from, each verified as hardware and as logic"),
         ("gadgets/algorithms/", "Logical Algorithm", "programs written directly as gadget instructions, each signed off end to end"),
         ("gadgets/plan/", "The design", "how a machine of places, roads and junctions is built and judged: heat, the machine's rules, shared planes"),

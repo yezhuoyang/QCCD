@@ -64,11 +64,8 @@
   </span></span>
   <a href="__ROOT__studio.html#design" data-part="design">Design</a>
   <a href="__ROOT__debug/" data-part="debug" id="sn-debug" data-hint="site:debug">Debug</a>
-  <span class="sn-menu" data-open="0"><a class="sn-mbtn" href="__ROOT__crypto/" data-part="crypto" aria-haspopup="true"
-    aria-expanded="false" data-hint="site:crypto">Break Crypto<i></i></a><span class="sn-drop" role="menu">
-    <a href="__ROOT__crypto/" data-part="crypto" role="menuitem">Break Crypto<small>how long a QCCD machine takes to break RSA, elliptic curves and Bitcoin</small></a>
-    <a href="__ROOT__gadgets/" data-part="gadgets" role="menuitem">The full stack<small>a program from its language to the ions, every layer checked; the logical gadgets</small></a>
-  </span></span>
+  <a href="__ROOT__architecture/" data-part="architecture" data-hint="site:architecture">Architecture</a>
+  <a href="__ROOT__crypto/" data-part="crypto" data-hint="site:crypto">Break Crypto</a>
   <a href="__ROOT__hamsim/" data-part="hamsim">Fault-tolerant Hamiltonian Simulation</a>
   <a href="__ROOT__distributed/" data-part="distributed">Distributed Computation</a>
   <a href="__ROOT__reproduce/" data-part="reproduce">Reproduce</a>
@@ -86,9 +83,9 @@
   if(!nav || !q || !hits) return;
   var links = nav.querySelectorAll('a[data-part]');
   for(var i = 0; i < links.length; i++) if(links[i].getAttribute('data-part') === ACTIVE) links[i].setAttribute('aria-current', 'page');
-  // a menu (Learn, Break Crypto): opens on hover and on a press, closes on Escape, on a press
-  // elsewhere, and when the pointer has been away from it for a moment.  A menu whose head is a
-  // link (Break Crypto) goes to its page on a press, and lists its other pages on hover or Arrow Down.
+  // a menu (Learn): opens on hover and on a press, closes on Escape, on a press elsewhere, and
+  // when the pointer has been away from it for a moment.  A menu whose head is a link goes to
+  // its page on a press, and lists its other pages on hover or Arrow Down.
   var menus = nav.querySelectorAll('.sn-menu');
   for(var mi = 0; mi < menus.length; mi++) (function(menu){
     var mbtn = menu.querySelector('.sn-mbtn'), shut = 0;
@@ -159,7 +156,8 @@
   window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, { 'site:search': { t: 'Search the site',
     d: 'type words; the matching pages are listed under the box, and Enter opens the first' },
     'site:learn': { t: 'Learn', d: 'the reference pages: Physics, Machine, Language, Rules, Compilation, Evaluation and Agentic Design; press to list them' },
-    'site:crypto': { t: 'Break Crypto', d: 'how long a QCCD machine takes to break RSA, elliptic curves and Bitcoin; press to open it, point at it to list the pages under it' },
+    'site:architecture': { t: 'Architecture', d: 'how a fault-tolerant QCCD computer is laid out at scale: places, roads and a control floor, what a designer decides, and how a design is judged' },
+    'site:crypto': { t: 'Break Crypto', d: 'how long a QCCD machine takes to break RSA, elliptic curves and Bitcoin' },
     'site:debug': { t: 'Debug', d: 'step through a program, watch ions and places, and check it against rules; from a Studio page it opens that program' } });
   // Debug, from a Studio page: the debugger opens THIS program at this step (qccd/site/debugpage.py).  The Design
   // page's own work travels through the Studio's autosave, written here first so it is the latest.
