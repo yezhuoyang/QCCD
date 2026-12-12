@@ -59,6 +59,35 @@ def test_every_permission_the_snippet_asks_for_is_one_the_service_knows():
     assert asked == {"member"} | set(capi.PERMS) == {"member"} | set(access.GRANTED)
     for perm, link in capi.PERM_LINKS.items():
         assert link["href"].lstrip("/").startswith(access.GRANTED[perm])
+    for link in capi.MEMBER_LINKS:                              # what signing in opens is a members' page
+        assert access.guard_of(link["href"].lstrip("/")) == "member", link
+
+
+@pytest.mark.parametrize("path, guard", [
+    ("board/", "member"), ("board/index.html", "member"), ("board/#studies", "member"),
+    ("board/rep9/", "member"), ("board/rep9/index.html", "member"), ("board/compiler/", "member"),
+    ("board/noise/", "member"), ("board/goal3/tasks/", "member"), ("board/goal3/p/surface3/x.html", "member"),
+    ("board/five_qubit/14_ring24_8_j.html", None), ("board/rep9/manifest.json", None),
+    ("layers/bb144/x.html", "layers"), ("learn/", None), ("debug/", None)])
+def test_co_design_research_is_for_signed_in_readers(path, guard):
+    """The user, 2026-12-12: "Only logged in User can see Co-Design Research".  Its index, each board's
+    ranking, the compiler benchmark, the noise model and the studies are members' pages; a board's entry
+    pages stay open, because the home page, the tutorial and Debug play them as examples."""
+    assert access.guard_of(path) == guard
+    url = "/" + path.split("#")[0]
+    exact = re.findall(r"location = (\S+) \{(.*?)\n\}", SNIPPET, re.S)
+    prefix = re.findall(r"location \^~ (\S+) \{(.*?)\n\}", SNIPPET, re.S)
+    regex = re.findall(r"location ~ (\S+) \{(.*?)\n\}", SNIPPET, re.S)
+    # nginx: an exact location, else the longest `^~` prefix, else the first regular expression
+    block = next((b for u, b in exact if u == url), None)
+    if block is None:
+        block = max(((u, b) for u, b in prefix if url.startswith(u)), key=lambda x: len(x[0]), default=(None, None))[1]
+    if block is None:
+        block = next((b for u, b in regex if re.search(u, url)), None)
+    asked = re.search(r"auth_request /_authz_(\w+);", block or "")
+    assert (asked.group(1) if asked else None) == guard
+    if guard == "member":
+        assert "error_page 401 /restricted/index.html;" in block or url.startswith("/static/")
 
 
 def test_the_bar_names_no_guarded_page():
@@ -66,6 +95,8 @@ def test_the_bar_names_no_guarded_page():
     assert not UNPUBLISHED.search(nav)
     for prefix in access.MEMBERS + tuple(p for ps in access.GRANTED.values() for p in ps):
         assert prefix not in nav, prefix
+    for href in re.findall(r'href="__ROOT__([^"]*)"', nav):
+        assert access.guard_of(href) is None, href
     assert nav.count('data-part="distributed"') == 1                # Distributed Computation: one entry of the bar, on every page
     # a granted reader's links come from the accounts service, with who they are
     bar = (SITE / "comments.html").read_text(encoding="utf-8")
@@ -84,19 +115,17 @@ def test_a_restricted_entry_is_on_the_full_board_only():
         assert key not in index and key in (BOARD / "index.html").read_text(encoding="utf-8")
 
 
-def test_the_visitors_leaderboard_lists_no_goal_3_board():
-    """The Leaderboard's official list is filled in the browser from the server's tasks, so the Goal
-    sections a visitor's index drops would come back there: a visitor's script leaves out every
-    board of a Goal of its own (Goal 3's), a member's keeps them (the user, 2026-12-03)."""
+def test_the_section_has_no_form_for_a_visitor():
+    """The index had a second form without the Goal sections (`board/index.public.html`, 2026-12-03).  The
+    whole section is for signed-in readers now, so there is one index and one script, and no page a
+    visitor can fetch lists the section's pages."""
+    from qccd.site import build
     from qccd.site.cowork import board_script
-    from qccd.workspace.tasks import RELEASES_DIR
-
-    def hidden(script):
-        return json.loads(re.search(r"HIDE = (\[.*?\]);", script).group(1))
-    goal3 = sorted({p.name.split("@")[0] for p in RELEASES_DIR.iterdir() if p.name.startswith("goal3_")})
-    assert goal3 and hidden(board_script(goals=False)) == goal3
-    assert hidden(board_script()) == []
-    assert "HIDE.indexOf(String(x.id).split('@')[0]) < 0" in board_script(goals=False)
+    src = (SITE / "build.py").read_text(encoding="utf-8")
+    assert 'put("board/index.public.html"' not in src and "HIDE" not in board_script()
+    assert "/board/index.public.html" not in SNIPPET
+    tiles = re.findall(r'<a class="tile" href="([^"]*)"', build.landing([]))
+    assert len(tiles) >= 3 and all(access.guard_of(u) is None for u in tiles), tiles
 
 
 def test_no_other_board_names_the_unpublished_family():

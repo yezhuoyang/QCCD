@@ -6,8 +6,8 @@ website that hold it.  The Co-Design Research index prints it under the study's 
 headings' references from `REF`, so the two cannot name different places.
 
 The numbers are the draft's (`DRAFT`): when the paper's numbering moves, change them here.
-Every path is from the site's root; a path under `board/goal3/` is a members' page, so the map is
-printed only where the Goal sections are (the members' index, never `board/index.public.html`).
+Every path is from the site's root; a path under `board/goal3/` is a members' page, as the index the
+map is printed on is (`qccd/site/access.py`).
 """
 
 from __future__ import annotations

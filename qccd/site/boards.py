@@ -212,7 +212,7 @@ def goals_section(goal1_table: str = "") -> str:
                     '<h4 id="paper-map">Find a result of the paper</h4>'
                     + paper.map_table("../")
                     + f'<p class="cd-note">Section, figure and table numbers are those of {_e(paper.DRAFT)}.</p>')
-            kick = f"{k} &middot; paper in preparation"
+            kick = "Study &middot; paper in preparation"
         else:
             more = goal1_table + f'<a class="cd-open" href="{_e(href)}">{_e(label)} &rarr;</a>'
             kick = _e(k)

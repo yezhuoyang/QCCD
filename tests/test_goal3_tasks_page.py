@@ -78,7 +78,15 @@ def pages():
 def test_the_tasks_page_builds_and_declares_every_control():
     from qccd.site import build, goal3, goal3_tasks
     p = goal3_tasks.page(build.PAGE, build.STYLE, codes=[{"code": "surface3", "short": "Surface d=3", "title": "t"}])
-    assert "<h1>Goal 3: tasks</h1>" in p and "/official/v1" in p and "/api/leaderboard/grant" in p
+    assert "<h1>Joint-contribution tasks</h1>" in p and "/official/v1" in p and "/api/leaderboard/grant" in p
+    # the page speaks of the study and its experiments, not of "Goal 3" (the user, 2026-12-12)
+    from qccd.site import paper
+    seen = re.sub(r"<script.*?</script>|<style.*?</style>", "", p, flags=re.S)
+    assert "Goal 3" not in re.sub(r"<[^>]+>", " ", seen) and paper.TITLE in seen
+    for said in re.findall(r"'((?:[^'\\]|\\.)*)'", goal3_tasks.SCRIPT):
+        assert "Goal 3" not in said, said
+    assert all("Goal 3" not in v["t"] + v["d"] for v in goal3_tasks.HINTS.values())
+    assert "<title>Joint-contribution tasks - QCCD studio</title>" in p
     assert "purpose: 'tasks'" in p and "python run.py --seed" in p and "qccd task next --repeat" in p
     # every hint key the script writes has its description, and every description a control
     used = set(re.findall(r"'(goal3tasks:[\w-]+)'", goal3_tasks.SCRIPT))
@@ -373,7 +381,8 @@ def test_the_tasks_page_lists_claims_and_submits(world, tmp_path):
     out = _drive(tmp_path, {"a": world.base + "/board/goal3/tasks/#surface3"}, steps)
     head = _val(out, 1)
     assert "4 cases, 1 finished, 2 unfinished, 1 disputed; 3 people contributing" in head["sum"], head
-    assert head["sum"].startswith("Goal 3, final run: every family at 4 m/s"), head
+    # the page names the experiment itself; the campaign's own title is the operator's
+    assert head["sum"].startswith("Experiment 1 · Every architecture under the full error model: "), head
     assert "goal3-4ms@1" in head["model"] and "4 m/s" in head["model"]
     assert head["tabs"] == [["Surface d=3  1/3", "true"], ["Surface d=5  0/1", "false"]], head
     assert "Take the next task" in head["bar"] and "Submit result" in head["bar"] and "Ada Lovelace" in head["bar"]
@@ -417,7 +426,7 @@ def test_the_tasks_page_lists_claims_and_submits(world, tmp_path):
     assert claim["step3"].startswith("Ran a task? Submit its result.json here: press Submit results above (one file, "
                                      "or every file of a batch at once), or Submit on the case’s row.") and claim["button"], claim
     bad = _val(out, 21)
-    assert "not a Goal 3 result" in bad["text"] and not bad["send"], bad
+    assert "not a result file of the study" in bad["text"] and not bad["send"], bad
     pre = _val(out, 26)
     for want in ("Submit your result for surface5/grid6x6", "1. Your result.json", "2. What you ran", CID, str(BASE), "100,000",
                  "Fixed by the task: the circuit, the machine, 4 m/s, qccd-noise@3. Yours to choose: the gate set and the decoder."):
@@ -454,7 +463,7 @@ def test_signed_out_and_server_down(world, tmp_path):
                               " main: document.getElementById('g3t-main').hidden})"},
         {"http": {"method": "POST", "url": world.base + "/__mock", "body": {"api_up": True, "has_campaign": False}}},
         {"open": "c", "url": world.base + "/board/goal3/tasks/"},
-        {"page": "c", "wait": "/No Goal 3 campaign is open yet/.test(document.getElementById('g3t-note').innerText)", "timeout": 20000},
+        {"page": "c", "wait": "/No campaign is open yet/.test(document.getElementById('g3t-note').innerText)", "timeout": 20000},
     ]
     out = _drive(tmp_path, {"a": world.base + "/board/goal3/tasks/"}, steps)
     s = _val(out, 1)
@@ -960,11 +969,137 @@ def test_a_closed_campaign_reads_but_takes_no_claims(world, tmp_path):
     assert not [p for p in world.posts if p[0].endswith("/claim")]
 
 
-def test_the_tasks_page_switches_between_the_leaderboard_and_its_noise_ladder():
-    # every kind the server keeps is listed (the default listing is the leaderboard's alone), and a choice
-    # reloads the page on that campaign; a ladder case's row says the noise it samples
-    from qccd.site import build, goal3_tasks
+def test_the_tasks_page_lists_every_experiment_and_the_closed_runs():
+    # every kind the server keeps is listed (the default listing is Experiment 1's alone): the open campaigns
+    # as the experiments' cards, the closed ones in a list; a choice reloads the page on that campaign; a
+    # noise case's row says the noise it samples
+    from qccd.site import build, goal3_tasks, paper
     page = goal3_tasks.page(build.PAGE, build.STYLE)
-    assert 'id="g3t-camp-sel" data-hint="goal3tasks:campaign"' in page
+    assert 'id="g3t-exps"' in page and 'id="g3t-camp-sel" ' in page and 'data-hint="goal3tasks:campaign"' in page
     assert "'/campaigns?kind=all'" in goal3_tasks.SCRIPT and "'?campaign=' + encodeURIComponent(sel.value)" in goal3_tasks.SCRIPT
-    assert "k.ladder.labels" in goal3_tasks.SCRIPT
+    assert "'?campaign=' + encodeURIComponent(c.id)" in goal3_tasks.SCRIPT and "k.ladder.labels" in goal3_tasks.SCRIPT
+    # one experiment for each kind of campaign the official service keeps, each answering a question of the paper
+    from qccd.official import campaigns
+    assert set(goal3_tasks.EXPERIMENTS) == set(campaigns.KINDS)
+    assert sorted(x["n"] for x in goal3_tasks.EXPERIMENTS.values()) == [1, 2]
+    assert {x["rq"] for x in goal3_tasks.EXPERIMENTS.values()} == {q for q, _, _ in paper.QUESTIONS}
+    assert "noise model" in goal3_tasks.EXPERIMENTS["noise_ladder"]["name"]
+
+
+def test_the_noise_experiment_has_four_levels_and_every_step_is_on_one():
+    """The user, 2026-12-12: the "Hierarchical analysis of what each part of noise model affect each
+    architecture" is part of the joint-contribution task.  The levels go coarse to fine, every step of the
+    ladder is on exactly one, and Level 2 is the model with whole parts on: the first program step, the
+    last step of each group of factors, and the full model with free, cold transport."""
+    from qccd.qec import noise_ladder as L
+    from qccd.site import goal3_ladder, goal3_tasks
+    lv = goal3_ladder.levels()
+    assert [x["n"] for x in lv] == [1, 2, 3, 4] and all(x["title"] and x["about"] and x["steps"] for x in lv)
+    every = [s.key for s in L.steps()] + [s.key for s in L.leave_one_out()] + [s.key for s in L.recompiles()]
+    on = [s for x in lv for s in x["steps"]]
+    assert sorted(on) == sorted(every) and len(set(on)) == len(on)
+    assert lv[0]["steps"] == [s.key for s in L.steps() if s.track != "program"]
+    assert lv[1]["steps"] == ["program", "+crosstalk", "+background_heat", "+cool_time", "+swap_heat", "-transport"]
+    assert lv[3]["steps"] == ["cold_transport", "no_heat"]
+    assert goal3_tasks._levels() == lv
+    # the page: a level filters the cases, and the next task and a level's batch are chosen in it
+    s = goal3_tasks.SCRIPT
+    for said in ("function levelOf(k)", "function needy(gs, lv)", "function workLevel(gs)", "claimNext(nx)",
+                 "{gate_set: gs, cases: ids}", "'goal3tasks:level'", "'goal3tasks:experiment'"):
+        assert said in s, said
+
+
+def _ladder_manifest() -> dict:
+    """A noise experiment on the fixture's cases: two uniform baselines (Level 1), a program step and the
+    circuit three steps come to (Level 2 by its lowest), a single factor (Level 3) and a recompile (Level 4)."""
+    def case(i, code, point, steps):
+        c = copy.deepcopy(SPEC["surface3/grid4x4" if code == "surface3" else "surface5/grid6x6"])
+        sha, kit = f"{i:064x}", {"url": f"kits/ladder/{code}/{point}/ms.zip", "sha256": f"{i + 100:064x}", "bytes": 1000}
+        for k in ("gate_sets_refused",):
+            c.pop(k, None)
+        c.update(id=f"{code}/{point}", point=point, stim_sha256=sha, kit=kit, gate_sets={"ms": {"stim_sha256": sha, "kit": kit}},
+                 ladder={"kind": "ladder", "steps": steps, "labels": [s + " label" for s in steps]})
+        return c
+    m = {k: v for k, v in copy.deepcopy(MANIFEST).items() if k != "cases"}
+    m.update(id="goal3-ladder-test@1", kind="noise_ladder", of=CID, title="The operator's own title", seed_base=20261213,
+             cases=[case(1, "surface3", "grid4x4@no_heat", ["no_heat"]),
+                    case(2, "surface3", "grid4x4@+gate_leakage", ["+gate_leakage"]),
+                    case(3, "surface3", "grid4x4@+idle_leakage", ["+idle_leakage", "+background_heat", "-transport"]),
+                    case(4, "surface3", "grid4x4@program", ["program"]),
+                    case(5, "surface3", "logical@uniform_0.001", ["uniform_0.001"]),
+                    case(6, "surface5", "logical@uniform_0.001", ["uniform_0.001"])])
+    return m
+
+
+@needs_chrome
+def test_the_noise_experiment_is_taken_level_by_level(world, tmp_path):
+    """Both experiments are cards at the top of the page.  On the noise experiment the cases are listed by
+    level; Take the next task takes the lowest level that still needs a shard, one code after another, and
+    Claim a level names the level's unfinished cases to the server (the real one, here)."""
+    lad = _ladder_manifest()
+    world.svc.add_campaign(lad)
+    claimed = "[].map.call(document.querySelectorAll('#g3t-claims .g3t-box'), function(b){ return b.getAttribute('data-claim').split('#')[0]; })"
+    take = lambda n: [{"eval": "document.getElementById('g3t-next').click(); 1"},
+                      {"wait": f"document.querySelectorAll('#g3t-claims .g3t-box').length === {n} && !document.getElementById('g3t-next').disabled",
+                       "timeout": 15000, "stopOnFail": True}]
+    steps = [
+        {"wait": "!!document.querySelector('#g3t-levels button[data-level=\"2\"]') && document.querySelectorAll('#g3t-exps button').length === 2",
+         "timeout": 30000, "stopOnFail": True},                                                                   # 0
+        {"eval": "JSON.stringify({sum: document.getElementById('g3t-sum').innerText,"
+                 " exps: [].map.call(document.querySelectorAll('#g3t-exps button'), function(b){ return [b.getAttribute('data-campaign'),"
+                 "   b.getAttribute('aria-pressed'), b.innerText.replace(/\\s+/g, ' ')]; }),"
+                 " levels: [].map.call(document.querySelectorAll('#g3t-levels button'), function(b){ return [b.getAttribute('data-level'),"
+                 "   b.getAttribute('aria-pressed'), b.innerText.replace(/\\s+/g, ' ')]; }),"
+                 " bar: document.getElementById('g3t-bar').innerText, page: document.getElementById('g3t').innerText,"
+                 " tabs: [].map.call(document.querySelectorAll('#g3t-tabs button'), function(b){ return b.textContent; })})"},   # 1
+        {"eval": ROWS},                                                                                           # 2
+        *take(1), *take(2), *take(3),                                                                             # 3..8
+        {"eval": "JSON.stringify(" + claimed + ")"},                                                             # 9
+        {"eval": "document.querySelector('#g3t-levels button[data-level=\"3\"]').click(); 1"},                # 10
+        {"eval": ROWS},                                                                                           # 11
+        {"eval": "document.querySelector('#g3t-levels button[data-level=\"2\"]').click(); 1"},                # 12
+        {"eval": "JSON.stringify({rows: [].map.call(document.querySelectorAll('#g3t-table tr[data-case]'), function(tr){ return tr.getAttribute('data-case'); }),"
+                 " tabs: [].map.call(document.querySelectorAll('#g3t-tabs button'), function(b){ return b.textContent; }),"
+                 " all: document.getElementById('g3t-all').textContent})"},                                      # 13
+        {"eval": "document.getElementById('g3t-all').click(); 1"},                                               # 14
+        {"wait": "!!document.getElementById('g3t-all-go')", "timeout": 5000, "stopOnFail": True},               # 15
+        {"eval": "document.querySelector('#g3t-batch .g3t-box').innerText"},                                     # 16
+        {"eval": "document.getElementById('g3t-all-go').click(); 1"},                                            # 17
+        {"wait": "!!document.querySelector('#g3t-batch .g3t-box[data-batch]')", "timeout": 15000, "stopOnFail": True},  # 18
+        {"eval": "document.querySelector('#g3t-batch .g3t-box[data-batch] h3').innerText"},                      # 19
+        {"eval": DECLARED},                                                                                       # 20
+        {"shot": str(_shots(tmp_path) / "tasks_levels.png")},                                                    # 21
+    ]
+    out = _drive(tmp_path, {"a": world.base + "/board/goal3/tasks/?campaign=" + lad["id"].replace("@", "%40")}, steps)
+    head = _val(out, 1)
+    assert head["sum"].startswith("Experiment 2 · What each part of the noise model does to each architecture: 6 cases"), head
+    assert "The operator's own title" not in head["page"] and "Goal 3" not in head["page"], head["page"][:800]
+    assert [e[:2] for e in head["exps"]] == [[CID, "false"], [lad["id"], "true"]], head["exps"]
+    assert "EXPERIMENT 1 · RQ1" in head["exps"][0][2].upper() and "1 of 4 cases finished, 1 disputed" in head["exps"][0][2]
+    assert "0 of 6 cases finished" in head["exps"][1][2], head["exps"]
+    assert [x[:2] for x in head["levels"]] == [["0", "true"], ["1", "false"], ["2", "false"], ["3", "false"], ["4", "false"]]
+    assert [re.search(r"of (\d+) cases", x[2]).group(1) for x in head["levels"]] == ["6", "2", "2", "1", "1"], head["levels"]
+    assert "Level 2 · The model, part by part" in head["levels"][2][2]
+    assert "Take the next task" in head["bar"] and "Claim a level" in head["bar"] and "Claim every case" not in head["bar"]
+    assert head["tabs"] == ["Surface d=3  0/5", "Surface d=5  0/1"], head["tabs"]
+    rows = _val(out, 2)                      # every level: each row says its level; three steps, one circuit, Level 2
+    lv = {r[0]: re.search(r"Level (\d)", r[1]).group(1) for r in rows}
+    assert lv == {"surface3/grid4x4@no_heat": "4", "surface3/grid4x4@+gate_leakage": "3", "surface3/grid4x4@+idle_leakage": "2",
+                  "surface3/grid4x4@program": "2", "surface3/logical@uniform_0.001": "1"}, rows
+    # Level 1 first, one code after another; with both baselines held, the lowest level left: Level 2
+    took = [p[1]["case"] for p in world.posts if p[0].endswith("/claim")]
+    assert took == ["surface3/logical@uniform_0.001", "surface5/logical@uniform_0.001", "surface3/grid4x4@+idle_leakage"], took
+    assert sorted(_val(out, 9)) == sorted(took)
+    assert [r[0] for r in _val(out, 11)] == ["surface3/grid4x4@+gate_leakage"]
+    two = _val(out, 13)
+    assert two["rows"] == ["surface3/grid4x4@+idle_leakage", "surface3/grid4x4@program"] and two["all"] == "Claim a level", two
+    assert two["tabs"] == ["Surface d=3  0/2", "Surface d=5  0/0"], two
+    ask = _val(out, 16)
+    assert "every unfinished case of Level 2 (The model, part by part)" in ask and "Claim 1 shards" in ask, ask
+    many = [p[1] for p in world.posts if p[0].endswith("/claims")]
+    assert len(many) == 1 and many[0]["cases"] == ["surface3/grid4x4@program"] and many[0]["gate_set"] == "ms", many
+    assert _val(out, 19).startswith("Your batch: 1 shard in MS"), _val(out, 19)
+    assert _val(out, 20) == [], _val(out, 20)
+    # the service kept each claim under the noise campaign
+    held = world.svc.db.all("SELECT case_id FROM task_claims WHERE campaign=?", (lad["id"],))
+    assert sorted(r["case_id"] for r in held) == sorted(took + ["surface3/grid4x4@program"])

@@ -948,7 +948,7 @@ __LADDER_JS__
       kp.appendChild(a); kp.appendChild(document.createTextNode(' ')); kp.appendChild(b); });
     txt.textContent = ARCH
       ? 'Showing the archive: the reference sweep, every point sampled once on one computer in 2026-11, before the campaign ' + CAMP.id + '.'
-      : 'Every rate is pooled from everyone’s results in the campaign ' + (CAMP.title || CAMP.id) + ', ' +
+      : 'Every rate is pooled from everyone’s results in the joint-contribution campaign, ' +
         (VSEL === 'ref' ? 'each case’s reference variant' : 'the variant ' + sel.options[sel.selectedIndex].text) + ': ' + mine.length + ' cases of this code, ' +
         k.finished + ' finished, ' + k.unfinished + ' unfinished, ' + k.disputed + ' disputed; ' + np + (np === 1 ? ' person' : ' people') + ' contributing.';
   }
@@ -1226,7 +1226,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
     factor_rows = "".join(f'<tr><td>{_e(f["lab"])}</td><td class="g">{_e(gname[f["g"]])}</td><td>{_e(f["about"])}</td></tr>'
                           for f in N["factors"])
     body = (
-        '<p class="g3-kick"><a href="../">Co-Design Research</a> &middot; Goal 3</p>'
+        '<p class="g3-kick"><a href="../">Co-Design Research</a> &middot; Study</p>'
         f"<h1>{_e(paper.TITLE)}</h1>"
         '<p class="sub">Each fixed QEC code on every QCCD architecture family, at every size its rules allow: '
         "compiled, checked, timed and sampled under one hardware error model.</p>"
@@ -1357,15 +1357,16 @@ def page(PAGE: str, STYLE: str) -> str | None:
         # ---------------------------------------------------------------- 6 take part
         + h2("contribute", 6, "Take part") +
         # shown once the official server lists a campaign (docs/goal3-tasks.md)
-        '<p class="g3-tasks" id="g3-tasks" hidden><a href="tasks/">Tasks: help finish Goal 3 &rarr;</a> '
-        "Take a case, sample it on your own computer, and submit what it found.</p>"
+        '<p class="g3-tasks" id="g3-tasks" hidden><a href="tasks/">Joint-contribution tasks &rarr;</a> '
+        "Take a case of either experiment (every architecture under the full error model, or the noise model "
+        "taken apart level by level), sample it on your own computer, and submit what it found.</p>"
         f"{tries}</div>"
     )
     from ..ir import gate_sets
     from .goal3_tasks import SHARED_JS
     js = SHARED_JS + SCRIPT.replace("__LADDER_JS__", goal3_ladder.JS).replace("__GATE_SETS__", json.dumps(gate_sets.labels())).replace("__DATA__", json.dumps(d, separators=(",", ":")).replace("</", "<\\/"))
     hints = "<script>window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, " + json.dumps(HINTS) + ");</script>"
-    out = PAGE.format(title=f"{paper.TITLE} (Goal 3) - QCCD studio", style=STYLE,
+    out = PAGE.format(title=f"{paper.TITLE} - QCCD studio", style=STYLE,
                       extra_css=CSS + goal3_ladder.CSS + leaderboard.CSS, body=body)
     return out.replace("</body>", hints + f"<script>{js}</script>" + leaderboard.script() + "</body>", 1)
 

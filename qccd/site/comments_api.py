@@ -136,6 +136,13 @@ PERMS = {
 PERM_LINKS = {
     "layers": {"title": "Layers", "href": "/layers/", "note": "machines built in layers, to turn in 3D"},
 }
+#: where being signed in leads: the places for members (`qccd/site/access.py`), which the bar leaves out
+#: for the same reason.  `bar` names the place of the bar (its `data-part`) the link is put before, as a
+#: place of its own; a link without it joins the Learn menu.
+MEMBER_LINKS = [
+    {"title": "Co-Design Research", "href": "/board/", "part": "board", "bar": "reproduce",
+     "note": "the studies, their results and the tasks to help sample them"},
+]
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(
@@ -266,7 +273,7 @@ class Store:
             d["admin"] = row["email"].lower() in self.admins
             d["access"] = self.may_sign_in(row)
             d["perms"] = self.perms_of(row["id"])
-            d["links"] = [PERM_LINKS[p] for p in d["perms"] if p in PERM_LINKS]
+            d["links"] = MEMBER_LINKS + [PERM_LINKS[p] for p in d["perms"] if p in PERM_LINKS]
         return d
 
     # -- what an account may see beyond what every signed-in reader may

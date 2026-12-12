@@ -191,6 +191,48 @@ def menu() -> dict:
             "recompile": [[s.key, s.label] for s in L.recompiles()]}
 
 
+def levels() -> list[dict]:
+    """The noise experiments as a hierarchy, coarse to fine (the user, 2026-12-12: "Hierarchical analysis
+    of what each part of noise model affect each architecture"): the joint-contribution page (goal3_tasks.py)
+    lists the ladder campaign's cases level by level, and fills the levels in this order.
+
+        1  the uniform baselines: the logical circuit under a resource estimate's model
+        2  the model part by part: the compiled program with whole groups of factors on (`FACTOR_GROUPS`),
+           one group more at each step, and the full model with free, cold transport
+        3  factor by factor: every other cumulative step, and the full model less one factor
+        4  compiled again: the counterfactuals a fixed program cannot show
+
+    Each level is {n, title, about, steps}: `steps` are the ladder's step keys, each on one level.  A case
+    of the campaign stands for every step that comes to its circuit, so its level is its lowest step's."""
+    from ..qec import noise_ladder as L
+    cum = [s for s in L.steps() if s.track == "program"]
+    uniform = [s.key for s in L.steps() if s.track != "program"]
+    by_key = {f.key: f for f in L.FACTORS}
+    group = [_group(by_key[s.on[-1]]) for s in cum]
+    # the first program step, then the last step of each group: the model with that whole part on
+    parts = [cum[0].key] + [s.key for i, s in enumerate(cum)
+                            if i and (i + 1 == len(cum) or group[i + 1] != group[i])] + ["-transport"]
+    parts = list(dict.fromkeys(parts))
+    fine = [s.key for s in cum if s.key not in parts] + [s.key for s in L.leave_one_out() if s.key not in parts]
+    names = ", then ".join(lab.lower().replace(": ", "'s ") for _, lab in FACTOR_GROUPS)
+    return [
+        {"n": 1, "title": "Uniform baselines", "steps": uniform,
+         "about": "Each code's logical circuit under the model a resource estimate takes: one probability on "
+                  "every location, and each operation's own table probability. The reference every architecture "
+                  "is compared with."},
+        {"n": 2, "title": "The model, part by part", "steps": parts,
+         "about": f"Each architecture point's compiled program with whole parts of the noise model on, one part "
+                  f"more at each step: {names}. What each part costs each architecture. With all of shuttling's "
+                  f"time on, the circuit is the full model's own, which Experiment 1 samples."},
+        {"n": 3, "title": "Factor by factor", "steps": fine,
+         "about": "Inside each part: every single factor added in turn, and the full model less one factor at a "
+                  "time. Which factor of a part does the damage."},
+        {"n": 4, "title": "Compiled again", "steps": [s.key for s in L.recompiles()],
+         "about": "What a fixed program cannot show: each case compiled again on a machine whose transport leaves "
+                  "no heat, and on one with no heat at all."},
+    ]
+
+
 def campaign_id() -> str | None:
     """The ladder campaign the page reads, when one was built (its index names it)."""
     if not CAMPAIGN_INDEX.exists():

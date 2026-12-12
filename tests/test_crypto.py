@@ -258,9 +258,14 @@ def test_the_leaderboard_is_its_own_entry_of_the_bar():
     """The user, 2026-12-10: "Please don't put Leaderboard in Break Crypto"."""
     from qccd.site import build
     nav = _bar()
-    assert '  <a href="__ROOT__board/" data-part="board">Co-Design Research</a>\n' in nav and nav.count('data-part="board"') == 1
-    assert 'data-part="board"' not in _menu(nav, "site:crypto")
-    assert any(key == "board" for key, *_ in build.PARTS)               # and its tile on the landing
+    # Co-Design Research is for signed-in readers (the user, 2026-12-12), so the bar's own text does not
+    # name it: the accounts service gives a signed-in reader the link, as a place of the bar of its own
+    from qccd.site import comments_api as capi
+    assert 'data-part="board"' not in nav and "Co-Design Research" not in nav
+    link, = [x for x in capi.MEMBER_LINKS if x["href"] == "/board/"]
+    assert link["title"] == "Co-Design Research" and link["part"] == "board"
+    assert f'data-part="{link["bar"]}"' in nav and f'data-part="{link["bar"]}"' not in _menu(nav, "site:crypto")
+    assert any(key == "board" for key, *_ in build.PARTS)               # still a part of the site of its own
     src = (ROOT / "qccd" / "site" / "build.py").read_text(encoding="utf-8")
     assert "Break Crypto</a> &rsaquo; the leaderboards" not in src       # no breadcrumb puts it under the section
     body = site.index_body(cg.catalogue())

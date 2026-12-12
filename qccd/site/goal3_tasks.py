@@ -1,4 +1,13 @@
-"""Goal 3 as tasks (board/goal3/tasks/): every case of the newest campaign, and the way to help.
+"""The study's joint-contribution tasks (board/goal3/tasks/): every case of its experiments, and the way to help.
+
+The study is "Co-Designing Fault-Tolerant QCCD Quantum Memories under Realistic Noise and Shuttling"
+(qccd/site/paper.py; Goal 3 in the code).  Its numbers are sampled jointly, and each open campaign of the
+official server is one experiment of it (`EXPERIMENTS`, by the campaign's kind): the page lists them as
+cards at its top and shows one at a time.  The noise experiment (kind `noise_ladder`) is taken in levels,
+coarse to fine (`goal3_ladder.levels`): the uniform baselines, the model part by part, factor by factor,
+compiled again.  A level filters the cases, and Take the next task and Claim a level work on the lowest
+level that still needs shards (the user, 2026-12-12: the hierarchical analysis of what each part of the
+noise model does to each architecture is "part of the joint-contribution task").
 
 docs/goal3-tasks.md is the contract.  The page reads the official server at load:
 `GET /official/v1/campaigns` for the newest campaign (or `?campaign=<id>`), then
@@ -167,7 +176,25 @@ window.QCCD_G3C = (function(){
 SHARED_JS = _SHARED_JS.replace("__PEOPLE__", json.dumps(PEOPLE))
 
 CSS = """
-.g3t .g3t-camp{font:14px/1.5 var(--sans);color:var(--ink2);margin:0 0 8px}
+.g3t .g3t-camp{font:13px/1.5 var(--sans);color:var(--ink2);margin:0 0 8px}
+.g3t .g3t-exps{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin:10px 0 8px}
+.g3t button.g3t-exp,.g3t button.g3t-lv{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;
+ border:1px solid var(--line);background:var(--paper);color:var(--ink2);font-family:var(--sans)}
+.g3t button.g3t-exp{gap:6px;padding:14px 16px;border-radius:12px;font-size:14px;line-height:1.45}
+.g3t button.g3t-lv{gap:3px;padding:8px 12px;border-radius:10px;font-size:12.5px;line-height:1.3;flex:1 1 170px;max-width:260px}
+.g3t button.g3t-exp:hover,.g3t button.g3t-lv:hover{border-color:var(--accent)}
+.g3t button.g3t-exp:focus-visible,.g3t button.g3t-lv:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.g3t button.g3t-exp[aria-pressed="true"],.g3t button.g3t-lv[aria-pressed="true"]{border-color:var(--accent);
+ box-shadow:inset 0 0 0 1px var(--accent);background:var(--soft)}
+.g3t .g3t-exp .k{font:700 11px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:#a8611a}
+.g3t .g3t-exp b{font:600 16px/1.3 var(--sans);color:var(--head)}
+.g3t .g3t-exp .c,.g3t .g3t-lv small{color:var(--ink);font-variant-numeric:tabular-nums}
+.g3t .g3t-exp .c{font-size:12.5px;margin-top:auto}
+.g3t .g3t-lv b{font:600 13.5px/1.3 var(--sans);color:var(--head)}
+.g3t .g3t-exp .g3t-prog,.g3t .g3t-lv .g3t-prog{width:100%;margin:2px 0 0}
+.g3t .g3t-lvrow{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 6px}
+.g3t h2.g3t-h{font:600 18px/1.3 var(--sans);color:var(--head);margin:18px 0 4px}
+.g3t table.g3t-cases td.case small.g3t-lvtag{color:#a8611a;font-weight:600}
 .g3t .g3t-camp select{font:inherit;max-width:100%}
 .g3t table.g3t-cases td.case small.g3t-lad{color:var(--ink)}
 .g3t .g3t-sum{font:15px/1.5 var(--sans);color:var(--ink);margin:6px 0 4px}
@@ -274,6 +301,9 @@ SCRIPT = r"""
   var D = __DATA__, API = D.api, C = window.QCCD_G3C;
   var $ = function(id){ return document.getElementById(id); };
   var ME, CID = null, CAMP = null, CASES = {}, CUR = null, OPEN = {}, SUBS = {}, BUSY = false;
+  // the level shown of a campaign taken in levels (0: every level)
+  var LEVEL = 0, LVOF = {};
+  (D.levels || []).forEach(function(L){ L.steps.forEach(function(s){ LVOF[s] = L.n; }); });
   var SS = '⁰¹²³⁴⁵⁶⁷⁸⁹';
   function H(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function sci(v){ if (v == null || !(v >= 0)) return '–'; if (v === 0) return '0'; var e = Math.floor(Math.log10(v)), m = v / Math.pow(10, e);
@@ -327,12 +357,16 @@ SCRIPT = r"""
 
   // ---------------------------------------------------------------- your claims (this browser remembers them)
   var KEY = 'qccd.goal3.claims';
-  function claims(){ var a = []; try { a = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch (e) { a = []; }
+  // every campaign's claims are kept (the experiments are worked on side by side); the page shows this one's.
+  // A claim is its campaign, case and seed: two cases' first shards carry the same seed.
+  function allClaims(){ var a = []; try { a = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch (e) { a = []; }
     var now = Date.now();
-    return a.filter(function(c){ return c && c.campaign === CID && (!c.until || c.until > now); }); }
+    return a.filter(function(c){ return c && c.campaign && (!c.until || c.until > now); }); }
+  function claims(){ return allClaims().filter(function(c){ return c.campaign === CID; }); }
   function keep(a){ try { localStorage.setItem(KEY, JSON.stringify(a)); } catch (e) {} }
-  function remember(c){ var a = claims().filter(function(x){ return String(x.seed) !== String(c.seed); }); a.unshift(c); keep(a.slice(0, 20)); }
-  function forget(seed){ keep(claims().filter(function(x){ return String(x.seed) !== String(seed); })); }
+  function sameClaim(x, id, seed){ return x.campaign === CID && x['case'] === id && String(x.seed) === String(seed); }
+  function remember(c){ var a = allClaims().filter(function(x){ return !sameClaim(x, c['case'], c.seed); }); a.unshift(c); keep(a.slice(0, 60)); }
+  function forget(id, seed){ keep(allClaims().filter(function(x){ return !sameClaim(x, id, seed); })); }
   function untilOf(x){ return x == null ? null : x * 1000; }
   // where to submit, said wherever a person might wonder
   var REMIND = 'Ran a task? Submit its result.json here: press Submit results above (one file, or every file of a batch at once), ' +
@@ -422,12 +456,16 @@ SCRIPT = r"""
       return;
     }
     var nx = button('Take the next task', 'goal3tasks:next'); nx.id = 'g3t-next';
-    nx.onclick = function(){ claim(null, nx); };
+    // in levels, the page chooses: the level shown, or the lowest that still needs a shard
+    nx.onclick = function(){ if (leveled()) claimNext(nx); else claim(null, nx); };
+    if (leveled()) nx.title = LEVEL ? 'One shard of the case of Level ' + LEVEL + ' that most needs one'
+      : 'One shard of the case that most needs one, in the lowest level that is not finished';
     host.appendChild(nx);
     var lab = H('label', 'g3t-gsl', 'Gate set ');
     lab.appendChild(gsSelect(null, '', 'goal3tasks:gateset', function(v){ if (ASK) { ASK = v; drawBatch(); } })); host.appendChild(lab);
-    var all = button('Claim every case', 'goal3tasks:claimall', 'alt'); all.id = 'g3t-all';
-    all.title = 'One shard of every case in the gate set chosen, claimed at once, to run together and submit together';
+    var all = button(leveled() ? 'Claim a level' : 'Claim every case', 'goal3tasks:claimall', 'alt'); all.id = 'g3t-all';
+    all.title = leveled() ? 'One shard of every unfinished case of a level in the gate set chosen (' + D.batch + ' at most), claimed at once'
+      : 'One shard of every case in the gate set chosen, claimed at once, to run together and submit together';
     all.onclick = function(){ ASK = GSEL[''] || 'ms'; drawBatch(); var b = $('g3t-batch'); if (b && b.scrollIntoView) b.scrollIntoView({block: 'nearest'}); };
     host.appendChild(all);
     host.appendChild(picker('g3t-file', 'goal3tasks:file', 'Submit results', 'g3t-btn alt', '', true));
@@ -460,6 +498,63 @@ SCRIPT = r"""
       .then(function(){ BUSY = false; btn.disabled = false; btn.textContent = label; });
   }
 
+  // ---------------------------------------------------------------- a campaign taken in levels (the noise experiment)
+  // a case's level: the lowest level any of its steps is on (one circuit can stand for several steps)
+  function levelOf(k){ var ss = (k.ladder && k.ladder.steps) || [], best = 0;
+    ss.forEach(function(s){ var v = LVOF[s]; if (v && (!best || v < best)) best = v; }); return best; }
+  function leveled(){ return !!CAMP && CAMP.kind === 'noise_ladder' && (D.levels || []).length > 0; }
+  function inLevel(k){ return !LEVEL || !leveled() || k._lv === LEVEL; }
+  function levelName(lv){ var L = (D.levels || []).filter(function(x){ return x.n === lv; })[0]; return L ? 'Level ' + lv + ' (' + L.title + ')' : 'every level'; }
+  // the cases of a level a claim from here may take: unfinished, with a circuit in the gate set, not already
+  // claimed from this browser.  The neediest first: the fewest people, then the fewest shots, then one code
+  // after another (each code's first such case before any code's second), so no code waits for the others.
+  function needy(gs, lv){
+    var held = {}, rank = {};
+    claims().forEach(function(c){ held[c['case']] = 1; });
+    batches().forEach(function(b){ b.claims.forEach(function(c){ held[c['case']] = 1; }); });
+    // a case's place among its code's cases of the level, whatever their state: a case taken keeps its place
+    return CAMP.cases.map(function(k, i){ return {k: k, i: i, s: C.status(k)}; })
+      .filter(function(x){ return x.k._lv === lv && gsOf(x.k, gs); })
+      .map(function(x){ x.r = rank[x.k.code] = (rank[x.k.code] || 0) + 1; return x; })
+      .filter(function(x){ return x.s.state === 'unfinished' && !held[x.k.id]; })
+      .sort(function(a, b){ return a.s.who.length - b.s.who.length || a.s.shots - b.s.shots || a.r - b.r || a.i - b.i; })
+      .map(function(x){ return x.k; });
+  }
+  // the level to work on: the one shown, else the lowest that still has such a case (0: none has)
+  function workLevel(gs){
+    if (LEVEL) return LEVEL;
+    for (var i = 0; i < D.levels.length; i++) if (needy(gs, D.levels[i].n).length) return D.levels[i].n;
+    return 0;
+  }
+  function claimNext(btn){
+    var gs = GSEL[''] || 'ms', lv = workLevel(gs), pick = lv ? needy(gs, lv)[0] : null;
+    if (!pick) { note('No unfinished case of ' + levelName(LEVEL) + ' needs a ' + gsName(gs) + ' shard from you now' +
+      (LEVEL ? ': choose another level.' : '.'), true); return; }
+    GSEL[pick.id] = gs; claim(pick.id, btn);
+  }
+  function levels(){
+    var host = $('g3t-levels'); if (!host) return; host.textContent = ''; host.hidden = !leveled(); if (!leveled()) return;
+    var row = H('div', 'g3t-lvrow'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Level');
+    [{n: 0, title: 'Every level'}].concat(D.levels).forEach(function(L){
+      var mine = CAMP.cases.filter(function(k){ return !L.n || k._lv === L.n; }),
+          done = mine.filter(function(k){ return C.status(k).state === 'finished'; }).length;
+      var b = hint(H('button', 'g3t-lv'), 'goal3tasks:level'); b.type = 'button'; b.setAttribute('data-level', String(L.n));
+      b.setAttribute('aria-pressed', LEVEL === L.n ? 'true' : 'false');
+      b.appendChild(H('b', null, (L.n ? 'Level ' + L.n + ' · ' : '') + L.title));
+      b.appendChild(H('small', null, n(done) + ' of ' + n(mine.length) + ' cases finished'));
+      b.appendChild(progress(mine.length ? done / mine.length : 0));
+      if (L.about) b.title = L.about;
+      b.onclick = function(){ LEVEL = L.n; ASK = null; levels(); tabs(); bar(); table(); drawBatch(); };
+      row.appendChild(b);
+    });
+    host.appendChild(row);
+    var cur = D.levels.filter(function(x){ return x.n === LEVEL; })[0];
+    host.appendChild(H('p', 'g3t-model', cur ? cur.about
+      : 'The levels go from the coarsest question to the finest. They are filled in order: Take the next task takes the lowest level that still needs a shard.'));
+  }
+  function progress(f){ var pb = H('div', 'g3t-prog'), pi = H('i'); pi.style.width = (100 * Math.min(1, Math.max(0, f))).toFixed(1) + '%';
+    pb.appendChild(pi); pb.setAttribute('role', 'img'); pb.setAttribute('aria-label', Math.round(100 * f) + '% finished'); return pb; }
+
   // ---------------------------------------------------------------- many at once: one shard of every case in a gate set
   // (docs/goal3-tasks.md, Many at once).  A batch is kept in this browser with its two files: claims.json
   // (every claim, its seed, shots and kit) and run_all.py, which downloads every kit and runs every shard.
@@ -467,7 +562,10 @@ SCRIPT = r"""
   function allBatches(){ if (BMEM) return BMEM; try { return JSON.parse(localStorage.getItem(BKEY) || '[]') || []; } catch (e) { return []; } }
   function batches(){ var now = Date.now();
     return allBatches().filter(function(b){ return b && b.campaign === CID && (b.claims || []).length && (!b.until || b.until > now); }); }
-  function keepBatches(a){ try { localStorage.setItem(BKEY, JSON.stringify(a)); BMEM = null; } catch (e) { BMEM = a; } }
+  // `a`: this campaign's batches; another campaign's stay as they are
+  function keepBatches(a){ var now = Date.now();
+    a = a.concat(allBatches().filter(function(b){ return b && b.campaign !== CID && (b.claims || []).length && (!b.until || b.until > now); }));
+    try { localStorage.setItem(BKEY, JSON.stringify(a)); BMEM = null; } catch (e) { BMEM = a; } }
   // the cases a batch passed over, counted by why
   function passedOver(sk){
     var by = {}, W = {already_claimed: 'already claimed by you', gate_set_unavailable: 'without a circuit in this gate set',
@@ -483,25 +581,39 @@ SCRIPT = r"""
   }
   // Claim every case asks first: how many shards, for how long, and what comes after
   function askBox(gs){
-    var ks = CAMP.cases.filter(function(k){ return gsOf(k, gs); }), box = H('div', 'g3t-box');
+    var box = H('div', 'g3t-box'), lv = leveled() ? workLevel(gs) : 0, every = leveled() ? (lv ? needy(gs, lv) : []) : null,
+        ks = every ? every.slice(0, D.batch) : CAMP.cases.filter(function(k){ return gsOf(k, gs); });
     box.setAttribute('data-ask', gs);
-    box.appendChild(H('h3', null, 'Claim one shard of every case in ' + gsLabel(gs) + '?'));
-    box.appendChild(H('p', null, ks.length + ' of the campaign’s ' + CAMP.cases.length + ' cases have a ' + gsName(gs) + ' circuit: that is ' +
-      ks.length + ' seeds, each yours for 24 hours (a case you already hold a ' + gsName(gs) + ' claim on is passed over). ' +
-      'The page then gives you claims.json and run_all.py, which download every kit and run every shard on your computer; ' +
-      'you submit the results together.'));
+    var after = 'The page then gives you claims.json and run_all.py, which download every kit and run every shard on your computer; ' +
+      'you submit the results together.';
+    if (every) {
+      // a level at a time: its unfinished cases, the neediest first, as many as one request takes
+      box.setAttribute('data-level', String(lv));
+      box.appendChild(H('h3', null, ks.length ? 'Claim one shard of every unfinished case of ' + levelName(lv) + ' in ' + gsLabel(gs) + '?'
+        : 'No case of ' + levelName(LEVEL) + ' needs a ' + gsName(gs) + ' shard from you now'));
+      box.appendChild(H('p', null, ks.length ? every.length + ' unfinished ' + (every.length === 1 ? 'case' : 'cases') + ' of this level ' +
+        (every.length === 1 ? 'has' : 'have') + ' a ' + gsName(gs) + ' circuit and no claim from this browser' +
+        (every.length > ks.length ? '; one request takes ' + D.batch + ', the neediest first (claim again for the rest)' : '') +
+        ': that is ' + ks.length + ' seeds, each yours for 24 hours. ' + after
+        : 'Every case with a ' + gsName(gs) + ' circuit is finished, disputed, or already claimed from this browser.'));
+    } else {
+      box.appendChild(H('h3', null, 'Claim one shard of every case in ' + gsLabel(gs) + '?'));
+      box.appendChild(H('p', null, ks.length + ' of the campaign’s ' + CAMP.cases.length + ' cases have a ' + gsName(gs) + ' circuit: that is ' +
+        ks.length + ' seeds, each yours for 24 hours (a case you already hold a ' + gsName(gs) + ' claim on is passed over). ' + after));
+    }
     var row = H('div', 'g3t-bar'), go = button('Claim ' + ks.length + ' shards', 'goal3tasks:claimall-go'), no = button('Cancel', 'goal3tasks:cancel', 'alt');
     go.id = 'g3t-all-go'; go.disabled = !ks.length;
-    go.onclick = function(){ claimAll(gs, go); };
+    go.onclick = function(){ claimAll(gs, go, every ? ks.map(function(k){ return k.id; }) : null); };
     no.onclick = function(){ ASK = null; drawBatch(); };
     row.appendChild(go); row.appendChild(no); box.appendChild(row);
     return box;
   }
-  function claimAll(gs, btn){
+  function claimAll(gs, btn, ids){
     if (!ME) { signIn(); return; }
     if (BUSY) return; BUSY = true;
     btn.disabled = true; btn.textContent = 'Claiming…';
-    write('/claims', {gate_set: gs}).then(function(d){
+    // `ids`: the cases named (a level's); without them, every case of the campaign in the gate set
+    write('/claims', ids ? {gate_set: gs, cases: ids} : {gate_set: gs}).then(function(d){
       // {campaign, gate_set, claims: [claim_task's own], skipped: [{case, code, reason}]}
       var cs = (d.claims || []).map(function(c){ var k = c.kit || {};
         return {'case': c['case'], seed: c.seed, shots: c.shots, gate_set: c.gate_set || gs, expires: c.expires,
@@ -566,7 +678,7 @@ SCRIPT = r"""
   function dropSeeds(rs){
     if (!rs.length) return;
     var gone = {}; rs.forEach(function(r){ gone[r['case'] + '#' + r.seed] = 1; });
-    keep(claims().filter(function(c){ return !gone[c['case'] + '#' + c.seed]; }));
+    keep(allClaims().filter(function(c){ return c.campaign !== CID || !gone[c['case'] + '#' + c.seed]; }));
     keepBatches(batches().map(function(b){ var x = {}; for (var k in b) x[k] = b[k];
       x.claims = b.claims.filter(function(c){ return !gone[c['case'] + '#' + c.seed]; }); return x; })
       .filter(function(b){ return b.claims.length; }));
@@ -923,7 +1035,7 @@ SCRIPT = r"""
   }
   function refusalInto(host, key, P){
     host.appendChild(H(key ? 'h4' : 'h3', null, 'Submit ' + P.name + '?'));
-    host.appendChild(H('p', 'g3t-probs', (P.v.schema ? 'This is not a Goal 3 result (qccd.goal3_result.v1): ' : 'Not here: ') +
+    host.appendChild(H('p', 'g3t-probs', (P.v.schema ? 'This is not a result file of the study (qccd.goal3_result.v1): ' : 'Not here: ') +
       P.v.bad.join('; ') + '. Nothing was sent.'));
     var row = H('div', 'g3t-bar'), no = button('Close', 'goal3tasks:cancel', 'alt');
     no.onclick = function(){ delete PREV[key]; drawSub(key); }; row.appendChild(no); host.appendChild(row);
@@ -934,7 +1046,7 @@ SCRIPT = r"""
     btn.disabled = true; btn.textContent = 'Sending…';
     write('/results', {result: r}).then(function(rec){
       // the stored submission: {id, status, reasons, agreement, by, seed, ..., result}
-      delete FORM[id]; STORED[id] = rec; drawSub(id); forget(r.seed);
+      delete FORM[id]; STORED[id] = rec; drawSub(id); forget(r['case'], r.seed);
       if (rec.status === 'accepted') dropSeeds([r]);
       showClaims(); drawBatch(); refresh(r['case'], true);
     }, function(e){ F.err = e.message; drawSub(id); });
@@ -1009,7 +1121,7 @@ SCRIPT = r"""
   // a case's row opened: its submit form first, its submissions under it
   function openCase(id){
     if (!CASES[id]) return;
-    CUR = id.split('/')[0]; OPEN[id] = true; tabs(); table();
+    CUR = id.split('/')[0]; OPEN[id] = true; if (!inLevel(CASES[id])) { LEVEL = 0; levels(); } tabs(); table();
     var b = subHost(id); if (b && b.scrollIntoView) b.scrollIntoView({block: 'start'});
   }
 
@@ -1063,18 +1175,19 @@ SCRIPT = r"""
   function tabs(){
     var host = $('g3t-tabs'); host.textContent = '';
     codes().forEach(function(code){
-      var mine = CAMP.cases.filter(function(k){ return codeOf(k) === code; }),
+      var mine = CAMP.cases.filter(function(k){ return codeOf(k) === code && inLevel(k); }),
           done = mine.filter(function(k){ return C.status(k).state === 'finished'; }).length;
       var b = hint(H('button', null, label(code) + '  ' + done + '/' + mine.length), 'goal3tasks:code'); b.type = 'button';
       b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', code === CUR ? 'true' : 'false');
-      b.title = done + ' of ' + mine.length + ' cases of ' + label(code) + ' finished (their reference variant)';
+      b.title = done + ' of ' + mine.length + ' cases of ' + label(code) + (leveled() && LEVEL ? ' on Level ' + LEVEL : '') +
+        ' finished (their reference variant)';
       b.onclick = function(){ CUR = code; if (location.hash !== '#' + code) history.replaceState(null, '', '#' + code); tabs(); table(); };
       host.appendChild(b);
     });
   }
   function table(){
     var host = $('g3t-table'); if (!host || !CAMP) return; host.textContent = '';
-    var mine = CAMP.cases.filter(function(k){ return codeOf(k) === CUR; });
+    var mine = CAMP.cases.filter(function(k){ return codeOf(k) === CUR && inLevel(k); });
     var tw = H('div', 'tw'), t = H('table', 'g3t-cases'), hd = H('tr');
     ['case', 'status', 'progress', 'contributors', 'LER / round (95%)', ''].forEach(function(s){ hd.appendChild(H('th', null, s)); });
     t.appendChild(hd);
@@ -1087,6 +1200,7 @@ SCRIPT = r"""
       td.appendChild(H('small', null, 'reference: MS · ' + C.decName(k.decoder)));
       // a noise-ladder case: the noise it samples, every step of the ladder that comes to this one circuit
       if (k.ladder) td.appendChild(H('small', 'g3t-lad', 'noise: ' + (k.ladder.labels || k.ladder.steps || []).join(' = ')));
+      if (k._lv && !LEVEL) td.appendChild(H('small', 'g3t-lvtag', 'Level ' + k._lv));
       tr.appendChild(td);
       td = H('td'); td.appendChild(chip(s.state, s.state === 'disputed' ? 'a result disagrees with the rest; the operator looks, nothing is deleted'
         : s.state === 'finished' ? 'enough errors or shots, from enough people, all agreeing' : 'needs more shots or more people')); tr.appendChild(td);
@@ -1137,8 +1251,8 @@ SCRIPT = r"""
     var cs = CAMP.cases || [], k = {finished: 0, unfinished: 0, disputed: 0}, who = {};
     cs.forEach(function(c){ var s = C.status(c); k[s.state]++; s.who.forEach(function(w){ who[w] = 1; }); });
     var p = $('g3t-sum'); p.textContent = '';
-    p.appendChild(H('b', null, CAMP.title || CAMP.id)); p.appendChild(document.createTextNode(': ' + cs.length + ' cases, ' +
-      k.finished + ' finished, ' + k.unfinished + ' unfinished, ' + k.disputed + ' disputed; ' +
+    p.appendChild(H('b', null, expName(CAMP))); p.appendChild(document.createTextNode(': ' + n(cs.length) + ' cases, ' +
+      n(k.finished) + ' finished, ' + n(k.unfinished) + ' unfinished, ' + n(k.disputed) + ' disputed; ' +
       Object.keys(who).length + (Object.keys(who).length === 1 ? ' person' : ' people') + ' contributing.'));
     var m = CAMP.model || {}, bits = [CAMP.id];
     if (m.noise) bits.push('noise ' + m.noise); if (m.physics) bits.push('physics ' + m.physics);
@@ -1148,31 +1262,53 @@ SCRIPT = r"""
     // the people drawn in a colour of their own, when they contribute here
     var lg = C.legendEl(Object.keys(who)); lg.id = 'g3t-people'; $('g3t-people').replaceWith(lg);
   }
-  // every campaign the server keeps (the leaderboard's and its noise ladders), to switch between: one page each
-  function KIND(c){ return c.kind === 'noise_ladder' ? 'the noise ladder of ' + (c.of || 'a campaign') : 'the leaderboard'; }
-  function campSwitch(){
+  // the study's experiments: one for each kind of campaign (EXPERIMENTS in qccd/site/goal3_tasks.py).  The
+  // page names an experiment itself; a campaign's id says which run of it this is.
+  function expOf(c){ return D.experiments[(c && c.kind) || 'goal3'] || D.experiments.goal3; }
+  function expName(c){ var x = expOf(c); return 'Experiment ' + x.n + ' · ' + x.name; }
+  // every campaign the server keeps: the open ones as cards, one an experiment, to switch between (one page
+  // each); the closed ones, still readable, in a list under them
+  function experiments(){
     C.getJSON(API + '/campaigns?kind=all').then(function(d){
-      var cs = (d && d.campaigns) || [], host = $('g3t-camp'), sel = $('g3t-camp-sel');
-      if (cs.length < 2 || !host || !sel) return;
+      var cs = (d && d.campaigns) || [], host = $('g3t-exps'), old = $('g3t-camp'), sel = $('g3t-camp-sel');
+      if (!host || !old || !sel) return;
+      var open = cs.filter(function(c){ return !c.closed; }), shut = cs.filter(function(c){ return c.closed; });
+      open.sort(function(a, b){ return expOf(a).n - expOf(b).n || (C.num(b.created_at) || 0) - (C.num(a.created_at) || 0); });
+      host.textContent = '';
+      open.forEach(function(c){
+        var x = expOf(c), k = c.counts || {}, tot = C.num(c.cases) || 0, done = C.num(k.finished) || 0;
+        var b = hint(H('button', 'g3t-exp'), 'goal3tasks:experiment'); b.type = 'button';
+        b.setAttribute('data-campaign', c.id); b.setAttribute('aria-pressed', c.id === CID ? 'true' : 'false');
+        b.appendChild(H('span', 'k', 'Experiment ' + x.n + ' · ' + x.rq));
+        b.appendChild(H('b', null, x.name)); b.appendChild(H('span', 'w', x.what));
+        b.appendChild(H('span', 'c', n(done) + ' of ' + n(tot) + ' cases finished' + (k.disputed ? ', ' + n(k.disputed) + ' disputed' : '') + ' · ' + c.id));
+        b.appendChild(progress(tot ? done / tot : 0));
+        b.title = c.id === CID ? 'Its tasks are listed below' : 'List its tasks';
+        b.onclick = function(){ if (c.id !== CID) location.href = location.pathname + '?campaign=' + encodeURIComponent(c.id); };
+        host.appendChild(b);
+      });
+      host.hidden = !open.length;
       sel.textContent = ''; sel.setAttribute('data-hint', 'goal3tasks:campaign');
-      cs.forEach(function(c){
-        var o = H('option', null, c.id + ': ' + KIND(c) + (c.closed ? ' (closed)' : '')); o.value = c.id;
+      var first = H('option', null, shut.length + (shut.length === 1 ? ' closed run' : ' closed runs')); first.value = ''; sel.appendChild(first);
+      shut.forEach(function(c){
+        var o = H('option', null, c.id + ': Experiment ' + expOf(c).n + ', closed'); o.value = c.id;
         if (c.id === CID) o.selected = true; sel.appendChild(o); });
-      sel.onchange = function(){ location.href = location.pathname + '?campaign=' + encodeURIComponent(sel.value); };
-      host.hidden = false;
+      sel.onchange = function(){ if (sel.value) location.href = location.pathname + '?campaign=' + encodeURIComponent(sel.value); };
+      old.hidden = !shut.length;
     }, function(){});
   }
   function note(text, bad){ var p = $('g3t-note'); p.hidden = !text; p.textContent = text || ''; p.className = 'g3t-note' + (bad ? ' bad' : ''); }
   function render(){
-    CASES = {}; (CAMP.cases || []).forEach(function(k){ CASES[k.id] = k; });
+    CASES = {}; (CAMP.cases || []).forEach(function(k){ CASES[k.id] = k; k._lv = levelOf(k); });
     var cs = codes(); if (cs.indexOf(CUR) < 0) CUR = cs[0];
-    $('g3t-main').hidden = false; summary(); tabs(); bar(); table(); showClaims(); drawBatch();
+    $('g3t-main').hidden = false; summary(); levels(); tabs(); bar(); table(); showClaims(); drawBatch();
   }
   // after a claim or a result: the campaign again, and the case's row open
   function refresh(id, open){
     C.load(API, CID).then(function(m){ if (!m) return; CAMP = m;
       // the case it was about, on its own tab, its row open after a result
-      if (id) { delete SUBS[id]; if (open) OPEN[id] = true; if (CASES[id] || (m.cases || []).some(function(k){ return k.id === id; })) CUR = id.split('/')[0]; }
+      if (id) { delete SUBS[id]; if (open) OPEN[id] = true; if (CASES[id] || (m.cases || []).some(function(k){ return k.id === id; })) CUR = id.split('/')[0];
+        if (LEVEL && CASES[id] && CASES[id]._lv !== LEVEL) LEVEL = 0; }
       render(); flash(id); }, function(){});
   }
   function flash(id){ var tr = id && document.querySelector('tr[data-case="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
@@ -1180,7 +1316,7 @@ SCRIPT = r"""
   function fromHash(){
     var h = decodeURIComponent(location.hash.slice(1)); if (!h || !CAMP) return;
     var code = h.split('/')[0]; if (codes().indexOf(code) < 0) return;
-    CUR = code; if (CASES[h]) { OPEN[h] = true; }
+    CUR = code; if (CASES[h]) { OPEN[h] = true; if (!inLevel(CASES[h])) { LEVEL = 0; levels(); } }
     tabs(); table();
     if (CASES[h]) { var tr = document.querySelector('tr[data-case="' + h.replace(/"/g, '') + '"]'); if (tr && tr.scrollIntoView) tr.scrollIntoView({block: 'center'}); }
   }
@@ -1191,8 +1327,8 @@ SCRIPT = r"""
     note('Asking the official server for the campaign…');
     var m = /[?&]campaign=([^&#]+)/.exec(location.search), want = m ? decodeURIComponent(m[1]) : D.campaign;
     C.load(API, want).then(function(c){
-      if (!c) { note('No Goal 3 campaign is open yet. When the operator publishes one, its cases are listed here.'); return; }
-      CAMP = c; CID = c.id; note(''); render(); fromHash(); campSwitch();
+      if (!c) { note('No campaign is open yet. When the operator publishes one, its cases are listed here.'); experiments(); return; }
+      CAMP = c; CID = c.id; note(''); render(); fromHash(); experiments();
     }, function(e){
       note('The official server did not answer (' + e.message + '). The cases and their submissions are kept there; this page lists them when it answers.', true);
       var again = button('Ask again', 'goal3tasks:retry', 'alt small'); again.style.marginLeft = '10px';
@@ -1205,14 +1341,22 @@ SCRIPT = r"""
 
 #: what each control on the page does, for the hover card and the agent (data-hint)
 HINTS = {
-    "goal3tasks:campaign": {"t": "Campaign", "d": "Switch campaign: the leaderboard's own (each case at the graded noise "
-                                                 "model) or its noise ladder (each case again under each step from the "
-                                                 "uniform model to the full one). Every campaign is open to the same "
-                                                 "download, claim and submit."},
+    "goal3tasks:experiment": {"t": "Experiment", "d": "List this experiment's tasks. Experiment 1 samples every "
+                                                      "architecture point under the full error model; Experiment 2 "
+                                                      "samples each again with the noise model taken apart, in four "
+                                                      "levels. Both take the same download, claim and submit."},
+    "goal3tasks:level": {"t": "Level", "d": "List the cases of this level of the noise experiment, and make Take the next "
+                                            "task and Claim a level work on it: 1 the uniform baselines, 2 the model part "
+                                            "by part, 3 factor by factor, 4 compiled again. Every level: the lowest one "
+                                            "that still needs shards is worked on first."},
+    "goal3tasks:campaign": {"t": "Closed runs", "d": "Open an earlier run of an experiment that is closed to new claims: "
+                                                    "its cases, kits and every submission stay readable."},
     "goal3tasks:code": {"t": "Code", "d": "List the cases of this code: each architecture point of the campaign, its status, "
                                           "progress, contributors and pooled rate."},
     "goal3tasks:next": {"t": "Take the next task", "d": "Claim one shard (a seed and a number of shots) of the unfinished case "
-                                                        "that most needs one; the page then shows the kit and the command to run."},
+                                                        "that most needs one; the page then shows the kit and the command to run. "
+                                                        "In the noise experiment it is a case of the level shown, or of the "
+                                                        "lowest level that is not finished."},
     "goal3tasks:claim": {"t": "Claim a shard", "d": "Claim one shard of this case for 24 hours: a seed no one else has, and the "
                                                     "number of shots to sample with it."},
     "goal3tasks:submit": {"t": "Submit", "d": "Open this case's row: its submit form (a result.json, then the gate set and "
@@ -1229,7 +1373,9 @@ HINTS = {
                                                     "Nothing is sent before you press Send."},
     "goal3tasks:claimall": {"t": "Claim every case", "d": "Ask to claim one shard of every case in the gate set chosen beside "
                                                           "it (a case you already hold a claim on in that gate set is passed "
-                                                          "over); nothing is claimed before you confirm."},
+                                                          "over); nothing is claimed before you confirm. In the noise "
+                                                          "experiment (Claim a level) it is every unfinished case of one "
+                                                          "level, 500 at most."},
     "goal3tasks:claimall-go": {"t": "Claim the shards", "d": "Claim them in one request: each case a seed of its own and the "
                                                              "claim's shots, each yours for 24 hours. The page then keeps the "
                                                              "batch, with its claims file and run_all.py to download."},
@@ -1294,8 +1440,32 @@ def run_all_script() -> str:
     return (Path(__file__).with_name("goal3_run_all.py")).read_text(encoding="utf-8")
 
 
+#: the study's experiments, by the kind of campaign that samples them: what the page calls each (a
+#: campaign's own title is the operator's, fixed when it was published), the research question it answers
+#: (qccd/site/paper.py) and where the study's page draws it
+EXPERIMENTS = {
+    "goal3": {"n": 1, "rq": "RQ1", "name": "Every architecture under the full error model",
+              "what": "Each code on each architecture point, sampled under the paper's whole error model: the time "
+                      "per round and the logical error rate the study's charts compare.",
+              "href": "../#results"},
+    "noise_ladder": {"n": 2, "rq": "RQ2", "name": "What each part of the noise model does to each architecture",
+                     "what": "Every case again with the noise model taken apart, in four levels: the uniform "
+                             "baselines, the model part by part, factor by factor, and compiled again.",
+                     "href": "../#gap"},
+}
+
+
+def _levels() -> list[dict]:
+    """The noise experiment's levels (goal3_ladder.levels); none when this build has no ladder."""
+    from . import goal3_ladder
+    try:
+        return goal3_ladder.levels()
+    except Exception:                       # a site build without the evaluation library still gets the page
+        return []
+
+
 def _codes() -> list[dict]:
-    """Each Goal 3 code's short name, in Goal 3's order (the tabs' labels)."""
+    """Each of the study's codes by its short name, in the study page's order (the tabs' labels)."""
     from . import goal3
     try:
         d = goal3.data()
@@ -1311,20 +1481,26 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
     from ..ir import gate_sets
     data = {"api": "/official/v1", "goal": "../", "campaign": campaign,
             "codes": _codes() if codes is None else codes, "gate_sets": gate_sets.labels(),
-            "batch": BATCH, "run_all": run_all_script()}
+            "batch": BATCH, "run_all": run_all_script(), "experiments": EXPERIMENTS, "levels": _levels()}
+    import html as _html
+    from . import paper
     body = (
-        "<h1>Goal 3: tasks</h1>"
-        '<p class="sub">Every number on Goal 3 is sampled by people like you: each case is a fixed noisy circuit, '
-        "and a task is one piece of its sampling, run on your own computer. A case is finished when at least "
-        "two people&rsquo;s results agree.</p>"
-        '<p class="g3t-back"><a href="../">&larr; Goal 3: the charts these cases fill</a></p>'
+        '<p class="g3-kick"><a href="../../">Co-Design Research</a> &middot; Joint contribution</p>'
+        "<h1>Joint-contribution tasks</h1>"
+        f'<p class="sub">Every number of the study <a href="../">{_html.escape(paper.TITLE)}</a> is sampled by people '
+        "like you: each case is a fixed noisy circuit, and a task is one piece of its sampling, run on your own "
+        "computer. A case is finished when at least two people&rsquo;s results agree.</p>"
         '<div class="g3 g3t" id="g3t">'
+        '<h2 class="g3t-h" id="experiments">Experiments</h2>'
+        '<div class="g3t-exps" id="g3t-exps" role="group" aria-label="Experiments" hidden></div>'
+        '<p class="g3t-camp" id="g3t-camp" hidden><label>Earlier runs: <select id="g3t-camp-sel" '
+        'data-hint="goal3tasks:campaign"></select></label></p>'
         '<p class="g3t-note" id="g3t-note" role="status">Asking the official server for the campaign&hellip;</p>'
         '<div id="g3t-main" hidden>'
-        '<p class="g3t-camp" id="g3t-camp" hidden><label>Campaign: <select id="g3t-camp-sel" data-hint="goal3tasks:campaign">'
-        '</select></label></p>'
+        '<h2 class="g3t-h" id="tasks">Tasks</h2>'
         '<p class="g3t-sum" id="g3t-sum"></p><p class="g3t-model" id="g3t-model"></p>'
         '<p class="g3-plegend" id="g3t-people" hidden></p>'
+        '<div id="g3t-levels" hidden></div>'
         '<div class="g3t-bar" id="g3t-bar"></div>'
         # where a result goes, always in sight under the buttons that make one
         '<p class="g3t-remind" id="g3t-remind">Ran a task? Submit its <code>result.json</code> here: press '
@@ -1350,6 +1526,10 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
         "campaign, case, seed, shots and errors before it sends anything, and the stored submission after. <b>Submit</b> on a case&rsquo;s row does the "
         "same for that case, with its submissions under it.</li></ol>"
         "<p>You can hold several claims at once, on different computers, and run them in parallel.</p>"
+        "<p><b>The noise experiment, level by level.</b> Experiment 2 is taken in four levels, from the uniform "
+        "baselines to the single factors. Choose a <b>Level</b> to list its cases; <b>Take the next task</b> and "
+        "<b>Claim a level</b> then work on that level, or with <b>Every level</b> on the lowest one that still "
+        "needs shards.</p>"
         "<p><b>Many at once.</b> Choose a gate set and press <b>Claim every case</b>: one shard of every case that has "
         "a circuit in it, each yours for 24 hours. The page then gives you two files, the claims and "
         "<code>run_all.py</code>; in a folder holding both, <code>python run_all.py claims-&hellip;.json</code> downloads "
@@ -1361,6 +1541,8 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
         "runs and submits tasks under your name:</p>"
         "<dl><dt>qccd login</dt><dd>sign this computer in with your qccd.academy account (you allow it on the site)</dd>"
         "<dt>qccd task list</dt><dd>the campaign&rsquo;s cases and their status, as in the table above</dd>"
+        "<dt>qccd task &hellip; --campaign <i>id</i></dt><dd>any of these commands on another experiment: its "
+        "campaign&rsquo;s id is on its card (without it, Experiment 1)</dd>"
         "<dt>qccd task next --repeat <i>K</i></dt><dd>claim the case that most needs a shard, download its kit, run it "
         "and submit the result, <i>K</i> times over; <i>K</i> is yours to choose (leave out <code>--repeat</code> for one)</dd>"
         "<dt>qccd task run <i>code</i>/<i>point</i></dt><dd>one shard of the case you name, as the table writes it</dd>"
@@ -1386,7 +1568,7 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
     )
     js = SCRIPT.replace("__DATA__", json.dumps(data, separators=(",", ":")).replace("</", "<\\/"))
     hints = "<script>window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, " + json.dumps(HINTS) + ");</script>"
-    out = PAGE.format(title="Goal 3 tasks - QCCD studio", style=STYLE, extra_css=goal3.CSS + CSS, body=body)
+    out = PAGE.format(title="Joint-contribution tasks - QCCD studio", style=STYLE, extra_css=goal3.CSS + CSS, body=body)
     # the site's wide sheet: a case's row carries six columns and three controls
     out = out.replace("<main>", '<main class="wide">', 1)
     return out.replace("</body>", hints + f"<script>{SHARED_JS}{js}</script></body>", 1)

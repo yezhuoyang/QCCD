@@ -152,7 +152,7 @@ def python_zip() -> bytes:
 # ------------------------------------------------------------------ what the page offers
 
 #: how a page of the site is grouped in the Open list, by where it lives
-GROUPS = (("board/goal3/", "Goal 3"), ("board/", "Co-Design Research"), ("reproduce/", "Reproduce"), ("compilation/", "Compilation"),
+GROUPS = (("board/goal3/", "Goal 3"), ("board/", "Architecture designs"), ("reproduce/", "Reproduce"), ("compilation/", "Compilation"),
           ("gadgets/", "Gadgets"), ("rules/", "Rules examples"), ("language/", "Language examples"),
           ("book/", "Tutorial examples"), ("physics/", "Physics"), ("", "Design and tutorial"))
 #: what makes a page a Studio page (the Studio's own data block): a board index draws an <svg> too
@@ -206,11 +206,9 @@ GUARDED = {"member": "board/goal3/debug-programs.json", "layers": "layers/debug-
 
 
 def guard_of(u: str) -> str | None:
-    """Who may open a page of the site: "member", a granted permission's name, or None (anyone)."""
+    """Who may open a page of the site (`access.guard_of`)."""
     from . import access
-    if u.startswith(access.MEMBERS):
-        return "member"
-    return next((name for name, prefixes in access.GRANTED.items() if u.startswith(prefixes)), None)
+    return access.guard_of(u)
 
 
 def split_guarded(cat: list[dict]) -> tuple[list[dict], dict[str, list[dict]]]:

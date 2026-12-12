@@ -183,8 +183,34 @@ gate set, step -> case) that the Goal 3 page reads.
 
 The default `GET /v1/campaigns` lists only `goal3`, so the board, the Tasks page and `qccd task` keep
 taking the leaderboard's campaign: a ladder is taken only when named (`?campaign=goal3-ladder@1` on
-the Tasks page, which lists every kind in its Campaign menu; `qccd task next --campaign goal3-ladder@1`).
+the Tasks page; `qccd task next --campaign goal3-ladder@1`).
 Its cases are claimed, sampled, submitted and judged as any campaign's.
+
+### Experiments and levels on the Tasks page (2026-12-12)
+
+The Tasks page is the study's joint-contribution page. Each open campaign is one experiment of the
+study, named by the page from the campaign's kind (`goal3_tasks.EXPERIMENTS`), not by the campaign's
+own title: Experiment 1 (`goal3`, the paper's RQ1) is every architecture under the full error model,
+Experiment 2 (`noise_ladder`, RQ2) is what each part of the noise model does to each architecture.
+Both are cards at the top of the page, each with its count of finished cases; closed campaigns are in
+a list under them.
+
+Experiment 2 is taken in four levels, coarse to fine (`goal3_ladder.levels()`; every step of the
+ladder is on exactly one):
+
+| level | steps | what it answers |
+|---|---|---|
+| 1 Uniform baselines | the logical circuit's steps | the model a resource estimate takes, as the reference |
+| 2 The model, part by part | `program`, then the last step of each group of factors (gates and readout, idling, shuttling's time, shuttling's heat), and `-transport` | what each part costs each architecture |
+| 3 Factor by factor | every other cumulative step, and the full model less one factor | which factor of a part does the damage |
+| 4 Compiled again | `cold_transport`, `no_heat` | what a fixed program cannot show |
+
+A case stands for every step that comes to its circuit, so its level is its lowest step's. A level
+filters the page's cases. The levels are filled in order: **Take the next task** claims, by name, the
+neediest unfinished case (fewest people, then fewest shots, one code after another) of the level shown,
+or with every level shown of the lowest level that still has one; **Claim a level** names that level's
+unfinished cases to `POST .../claims` (`cases`, 500 at most a request). The choice is the page's: the
+server's own choice for a claim without a case, which `qccd task next` takes, goes by the manifest's order.
 
 ## The kit (a zip per case)
 

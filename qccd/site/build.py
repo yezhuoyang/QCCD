@@ -697,9 +697,11 @@ def render_docs() -> dict[str, dict]:
 def landing(ts: list[dict]) -> str:
     n_all = sum(len(t["rows"]) for t in ts)
     n = sum(1 for t in ts for r in t["rows"] if r.get("status") == "ok" and _t(r) is not None)
+    # the page is every visitor's: it has no tile for a part that is for members (their bar has its link)
+    from . import access
     tiles = "".join(
         f'<a class="tile" href="{u}"><b>{label}</b><span>{blurb}</span></a>'
-        for key, label, u, blurb in PARTS)
+        for key, label, u, blurb in PARTS if access.guard_of(u) is None)
     # the running example: the clip of one seed entry, captioned from that entry's own row
     ex = EXAMPLE
     task = next((t for t in ts if t["id"] == ex["task"]), None)
@@ -769,7 +771,7 @@ def learn_page(parts: list[dict], less: list[dict], docs: dict, ts: list[dict]) 
     return PAGE.format(title="Tutorial - QCCD studio", style=STYLE, extra_css=progress.LEARN_CSS, body="\n".join(body))
 
 
-def board_index(ts: list[dict], goals: bool = True) -> str:
+def board_index(ts: list[dict]) -> str:
     """One row per task: the ranked designs as bars coloured by family, the fastest verified
     one in green, refused and rule-failing ones called out, and the numbers that matter.
 
@@ -834,11 +836,11 @@ def board_index(ts: list[dict], goals: bool = True) -> str:
               f'<span><i style="background:{GREY}"></i>a loop without docks, a line, rails, or two loops</span>'
               '<span><i style="background:#0b7a4b"></i>fastest verified</span></div>')
     n_designs = sum(len(t["rows"]) for t in ts)
-    chips = ([f"<span><b>{len(boards.GOALS)}</b> studies</span>"] if goals else []) + [
+    chips = [f"<span><b>{len(boards.GOALS)}</b> studies</span>"] + [
         f"<span><b>{len(ts)}</b> architecture boards</span>", f"<span><b>{n_designs}</b> designs</span>",
         '<a href="#architecture">Architectures</a>', '<a href="#compiler">Compilers</a>',
         '<a href="noise/">The noise model</a>']
-    body = (boards.index_head(chips) + (boards.goals_section(leaderboard.goal_table()) if goals else "") +
+    body = (boards.index_head(chips) + boards.goals_section(leaderboard.goal_table()) +
             f'<section class="lb-sec" id="architecture">{boards.benchmark_head("architecture")}'
             "<p class=\"sub\">Machines, compiled by the reference compiler and judged by every "
             "<a href=\"../rules/#set-standard\">rule</a>. The three fastest verified designs per board; "
@@ -849,7 +851,7 @@ def board_index(ts: list[dict], goals: bool = True) -> str:
             qec_cycle.board_section(cycles) +
             # the official leaderboard, read live from /official (qccd/site/cowork.py)
             cowork.board_section() + "</section>" +
-            boards.compiler_section() + cowork.board_script(goals=goals)
+            boards.compiler_section() + cowork.board_script()
             + leaderboard.script(t["id"] for t in ts if (t["seed_dir"] / "index.html").exists()))
     return PAGE.format(title=f"{boards.INDEX_TITLE} - QCCD studio", style=STYLE,
                        extra_css=qec_cycle.CSS + boards.CSS + boards.GOALS_CSS + paper.CSS + leaderboard.CSS, body=body)
@@ -1916,8 +1918,7 @@ def build(out: Path) -> int:
     index += debugpage.index_entries()
     # the search box is on every page, a visitor's too: it does not list what a visitor may not open
     from . import access
-    guarded = access.MEMBERS + tuple(p for ps in access.GRANTED.values() for p in ps)
-    index = [e for e in index if not str(e.get("u", "")).startswith(guarded)]
+    index = [e for e in index if access.guard_of(str(e.get("u", ""))) is None]
     idx = json.dumps(index, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
 
     app_pages: list[tuple[str, str]] = []      # every Studio page written: what the Debug page can open
@@ -2064,11 +2065,11 @@ def build(out: Path) -> int:
           f"{bc['published']} published estimates")
     print(f"  language     {len(lang)} statements, rules {len(rules)} with {sum(len([w for w in ('pass', 'fail') if w in e]) for e in rules.values())} example pages")
 
-    # THE GOAL PAGES ARE FOR SIGNED-IN READERS (the user, 2026-11-10: unpublished).  The web
-    # server guards board/goal1/ and board/goal3/ and serves this index to a member; a
-    # visitor gets the same page without the two Goal sections (qccd/site/deploy/nginx-access.conf).
+    # CO-DESIGN RESEARCH IS FOR SIGNED-IN READERS (the user, 2026-11-10: the Goal pages are unpublished;
+    # 2026-12-12: "Only logged in User can see Co-Design Research").  The web server guards this index, the
+    # studies, each board's ranking, the compiler benchmark and the noise model, and answers a visitor with
+    # the sign-in page (qccd/site/access.py, qccd/site/deploy/nginx-access.conf).
     put("board/index.html", board_index(ts), 1, "board")
-    put("board/index.public.html", board_index(ts, goals=False), 1, "board")
     from . import boards as lb
     put("board/compiler/index.html", lb.compiler_page(PAGE, STYLE), 2, "board")
     put("board/noise/index.html", lb.noise_page(PAGE, STYLE), 2, "board")

@@ -11,8 +11,11 @@ path (`deploy/nginx-access.conf`, nginx's `auth_request`), so a guarded page is 
 reader it is not for: hiding a link is a courtesy, never the guard.
 
     for members          the 3-D stage (its two files, `static/3d/`), so no visitor's page shows
-                         the 3D switch; the Goal pages (`board/goal1/`, `board/goal3/`) and the
-                         two Goal sections of the Leaderboard's index
+                         the 3D switch; Co-Design Research (`board/`): its index, its studies
+                         (`board/goal1/`, `board/goal3/`), each board's ranking, the compiler
+                         benchmark and the noise model (the user, 2026-12-12: "Only logged in User
+                         can see Co-Design Research"); a board's entry pages stay open, because
+                         the home page, the tutorial and Debug play them as examples;
                          and the unpublished co-designs of Fault-tolerant Hamiltonian
                          Simulation (`hamsim/m/`, and the member form of `hamsim/`'s index)
     for `layers`         everything compiled onto a machine built in layers: `layers/`, which
@@ -20,9 +23,10 @@ reader it is not for: hiding a link is a courtesy, never the guard.
 
 A page that exists in two forms is written twice, `x.html` and `x.public.html`, and the web
 server chooses.  The documents drop what is marked unpublished (`without_unpublished`).  Lists that
-every visitor fetches name no guarded page: the search index leaves them out (build.py), and the
-Debug page carries each guard's programs in a file under a path that guard covers
-(`debugpage.GUARDED`).
+every visitor fetches name no guarded page: the search index leaves them out (build.py), the bar
+gets a member's links from the accounts service with who they are (`comments_api.MEMBER_LINKS`),
+and the Debug page carries each guard's programs in a file under a path that guard covers
+(`debugpage.GUARDED`).  `guard_of` is the one test of whether a page of the site is guarded.
 
 This module holds the two pages the web server answers with instead, and that mark.
 """
@@ -32,8 +36,20 @@ from __future__ import annotations
 import re
 
 #: guarded prefixes, by what guards them: the web server's snippet says the same
-MEMBERS = ("static/3d/", "board/goal1/", "board/goal3/", "hamsim/m/")
+MEMBERS = ("static/3d/", "board/goal1/", "board/goal3/", "board/compiler/", "board/noise/", "hamsim/m/")
 GRANTED = {"layers": ("layers/",)}
+#: Co-Design Research's pages that are an index: the section's own (`board/`) and each board's ranking
+#: (`board/<id>/`).  For members, like the prefixes above; what else is under a board's folder (its entry
+#: pages) is not.
+MEMBER_PAGES = re.compile(r"^board/(?:[^/#?]+/)?(?:index\.html)?(?:[#?].*)?$")
+
+
+def guard_of(u: str) -> str | None:
+    """Who may open a page of the site, by its path from the site's root: "member", a granted
+    permission's name, or None (anyone)."""
+    if u.startswith(MEMBERS) or MEMBER_PAGES.match(u):
+        return "member"
+    return next((name for name, prefixes in GRANTED.items() if u.startswith(prefixes)), None)
 
 _UNPUBLISHED = re.compile(r"<!--\s*unpublished:start\s*-->.*?<!--\s*unpublished:end\s*-->\n?", re.S)
 
