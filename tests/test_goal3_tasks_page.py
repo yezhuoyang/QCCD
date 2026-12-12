@@ -87,6 +87,14 @@ def test_the_tasks_page_builds_and_declares_every_control():
         assert "Goal 3" not in said, said
     assert all("Goal 3" not in v["t"] + v["d"] for v in goal3_tasks.HINTS.values())
     assert "<title>Joint-contribution tasks - QCCD studio</title>" in p
+    # the criterion is in sight above the cases, as three conditions, with the goal (the user, 2026-12-12)
+    from qccd.qec import precision
+    rule = p[p.index('<div class="g3t-rule" id="finished">'):p.index('<div id="g3t-levels" hidden>')]
+    assert "all three of these hold for its pooled, accepted results" in rule and rule.count("<li>") == 3
+    assert f"The goal is &plusmn;10%, which needs {precision.COMPARE_ERRORS} logical" in rule and precision.COMPARE_ERRORS == 400
+    assert "<b>Enough data.</b>" in rule and "<b>Two people.</b>" in rule and "<b>Agreement.</b>" in rule
+    assert p.index('id="finished"') < p.index('id="g3t-table"') and "<details" not in rule
+    assert '"goal_errors":400' in p and "function rule()" in goal3_tasks.SCRIPT
     assert "purpose: 'tasks'" in p and "python run.py --seed" in p and "qccd task next --repeat" in p
     # every hint key the script writes has its description, and every description a control
     used = set(re.findall(r"'(goal3tasks:[\w-]+)'", goal3_tasks.SCRIPT))

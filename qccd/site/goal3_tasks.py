@@ -193,6 +193,14 @@ CSS = """
 .g3t .g3t-lv b{font:600 13.5px/1.3 var(--sans);color:var(--head)}
 .g3t .g3t-exp .g3t-prog,.g3t .g3t-lv .g3t-prog{width:100%;margin:2px 0 0}
 .g3t .g3t-lvrow{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 6px}
+.g3t .g3t-rule{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;background:var(--paper);
+ padding:12px 18px 12px 16px;margin:12px 0 14px;font:14.5px/1.55 var(--sans);color:var(--ink)}
+.g3t .g3t-rule h3{font:600 16px/1.3 var(--sans);color:var(--head);margin:0 0 4px}
+.g3t .g3t-rule p{margin:4px 0}
+.g3t .g3t-rule ol{margin:6px 0 8px;padding-left:22px}
+.g3t .g3t-rule li{margin:5px 0}
+.g3t .g3t-rule p.g3t-goal{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+.g3t .g3t-rule p.g3t-goal span.below{color:#8a4b00;font-weight:600}
 .g3t h2.g3t-h{font:600 18px/1.3 var(--sans);color:var(--head);margin:18px 0 4px}
 .g3t table.g3t-cases td.case small.g3t-lvtag{color:#a8611a;font-weight:600}
 .g3t .g3t-camp select{font:inherit;max-width:100%}
@@ -551,6 +559,25 @@ SCRIPT = r"""
     var cur = D.levels.filter(function(x){ return x.n === LEVEL; })[0];
     host.appendChild(H('p', 'g3t-model', cur ? cur.about
       : 'The levels go from the coarsest question to the finest. They are filled in order: Take the next task takes the lowest level that still needs a shard.'));
+  }
+  // the criterion's first condition and the goal, with this campaign's own numbers: its target of logical errors
+  // (and the interval that count gives, 1.96 / sqrt(F) of the rate) and its cases' shot caps
+  function rule(){
+    var el = $('g3t-rule-data'), g = $('g3t-rule-goal'); if (!el || !g || !CAMP) return;
+    var es = {}, lo = Infinity, hi = 0;
+    (CAMP.cases || []).forEach(function(k){ var t = k.target || {};
+      if (t.errors > 0) es[t.errors] = 1;
+      if (t.max_shots > 0) { lo = Math.min(lo, t.max_shots); hi = Math.max(hi, t.max_shots); } });
+    var E = Object.keys(es).map(Number).sort(function(a, b){ return a - b; });
+    if (!E.length || !hi) return;
+    var pct = function(F){ return Math.round(100 * 1.959963984540054 / Math.sqrt(F)); };
+    el.textContent = 'Its pooled logical errors reach ' + (E.length === 1 ? n(E[0]) : n(E[0]) + ' to ' + n(E[E.length - 1])) +
+      ', where the rate is known to within ±' + pct(E[0]) + '%. A case whose rate is too low to count that many stops at its cap of pooled shots instead (' +
+      (lo === hi ? n(lo) : n(lo) + ' to ' + n(hi)) + ' shots here).';
+    var below = E[0] < D.goal_errors;
+    g.className = below ? 'below' : '';
+    g.textContent = below ? 'This run of the experiment was published with a target of ' + n(E[0]) + ' logical errors (±' + pct(E[0]) +
+      '%), below the goal.' : 'This experiment’s target is the goal: ' + n(E[0]) + ' logical errors a case.';
   }
   function progress(f){ var pb = H('div', 'g3t-prog'), pi = H('i'); pi.style.width = (100 * Math.min(1, Math.max(0, f))).toFixed(1) + '%';
     pb.appendChild(pi); pb.setAttribute('role', 'img'); pb.setAttribute('aria-label', Math.round(100 * f) + '% finished'); return pb; }
@@ -1301,7 +1328,7 @@ SCRIPT = r"""
   function render(){
     CASES = {}; (CAMP.cases || []).forEach(function(k){ CASES[k.id] = k; k._lv = levelOf(k); });
     var cs = codes(); if (cs.indexOf(CUR) < 0) CUR = cs[0];
-    $('g3t-main').hidden = false; summary(); levels(); tabs(); bar(); table(); showClaims(); drawBatch();
+    $('g3t-main').hidden = false; summary(); rule(); levels(); tabs(); bar(); table(); showClaims(); drawBatch();
   }
   // after a claim or a result: the campaign again, and the case's row open
   function refresh(id, open){
@@ -1479,9 +1506,13 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
     the newest the server lists."""
     from . import goal3
     from ..ir import gate_sets
+    from ..qec import precision
     data = {"api": "/official/v1", "goal": "../", "campaign": campaign,
             "codes": _codes() if codes is None else codes, "gate_sets": gate_sets.labels(),
-            "batch": BATCH, "run_all": run_all_script(), "experiments": EXPERIMENTS, "levels": _levels()}
+            "batch": BATCH, "run_all": run_all_script(), "experiments": EXPERIMENTS, "levels": _levels(),
+            "goal_errors": precision.COMPARE_ERRORS}
+    goal_pct = round(100 * precision.half_width(precision.COMPARE_ERRORS))
+    half_pct = round(100 * precision.half_width(precision.SHARD_ERRORS))
     import html as _html
     from . import paper
     body = (
@@ -1489,7 +1520,8 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
         "<h1>Joint-contribution tasks</h1>"
         f'<p class="sub">Every number of the study <a href="../">{_html.escape(paper.TITLE)}</a> is sampled by people '
         "like you: each case is a fixed noisy circuit, and a task is one piece of its sampling, run on your own "
-        "computer. A case is finished when at least two people&rsquo;s results agree.</p>"
+        f"computer. A case is finished once it rests on enough logical errors (the goal is &plusmn;{goal_pct}%: "
+        f"{precision.COMPARE_ERRORS} of them), from at least two people, whose results agree.</p>"
         '<div class="g3 g3t" id="g3t">'
         '<h2 class="g3t-h" id="experiments">Experiments</h2>'
         '<div class="g3t-exps" id="g3t-exps" role="group" aria-label="Experiments" hidden></div>'
@@ -1500,6 +1532,20 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
         '<h2 class="g3t-h" id="tasks">Tasks</h2>'
         '<p class="g3t-sum" id="g3t-sum"></p><p class="g3t-model" id="g3t-model"></p>'
         '<p class="g3-plegend" id="g3t-people" hidden></p>'
+        # the criterion, in sight above the cases (the user, 2026-12-12: "make it very clear on the website")
+        '<div class="g3t-rule" id="finished"><h3>When is a case finished?</h3>'
+        "<p>A case is <b>finished</b> when all three of these hold for its pooled, accepted results:</p>"
+        '<ol><li><b>Enough data.</b> <span id="g3t-rule-data">Its pooled logical errors reach the target, or its '
+        "pooled shots reach the case&rsquo;s cap.</span></li>"
+        "<li><b>Two people.</b> At least two different people contributed accepted results.</li>"
+        "<li><b>Agreement.</b> No result disagrees: each result&rsquo;s own 95% interval overlaps the interval of "
+        "everyone else&rsquo;s results pooled. A case with a result that disagrees is <b>disputed</b> until the "
+        "operator has looked; nothing is deleted.</li></ol>"
+        f'<p class="g3t-goal"><b>The goal is &plusmn;{goal_pct}%, which needs {precision.COMPARE_ERRORS} logical '
+        "errors.</b> A rate&rsquo;s 95% interval is set by the logical errors it rests on, not by the shots: with F "
+        f"errors it is about 1.96/&radic;F of the rate either way, so {precision.SHARD_ERRORS} errors give "
+        f"&plusmn;{half_pct}% and {precision.COMPARE_ERRORS} give &plusmn;{goal_pct}%. Two designs are compared only "
+        'when both rest on that many. <span id="g3t-rule-goal"></span></p></div>'
         '<div id="g3t-levels" hidden></div>'
         '<div class="g3t-bar" id="g3t-bar"></div>'
         # where a result goes, always in sight under the buttons that make one
@@ -1554,16 +1600,17 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
         "folder of them, sent at once</dd></dl>"
         "<p><code>qccd task next</code> submits by itself; a <code>result.json</code> you ran by hand: "
         "<code>qccd task submit result.json</code>, or <b>Submit</b> on this page.</p></details>"
-        '<details class="g3t-how"><summary>When a case is finished, and what is checked</summary>'
+        '<details class="g3t-how"><summary>What is checked in a result, and when a case is finished</summary>'
         "<p>Every case samples the same stim circuit, fixed when the operator compiled it; the kit carries its SHA-256. "
         "The server accepts a result only when its circuit is the case&rsquo;s, its seed was claimed by the person "
         "submitting it and not used before, its shots are the claim&rsquo;s, and its decoder is the case&rsquo;s. "
         "Anything else is rejected and still listed among the case&rsquo;s submissions, with why.</p>"
-        "<p>A case pools its accepted results. It is <b>finished</b> once the pooled errors reach the target (or the "
-        "pooled shots the maximum), at least two different people contributed, and no result disagrees. A result "
-        "<b>disagrees</b> when its own 95% interval does not overlap the interval of everyone else&rsquo;s results "
-        "pooled; the case is then <b>disputed</b> until the operator has looked, and nothing is deleted. Every other "
-        "case is <b>unfinished</b>.</p></details>"
+        "<p>A case pools its accepted results, and is <b>finished</b> by the three conditions "
+        '<a href="#finished">above the cases</a>: enough logical errors (or the cap of shots), at least two different '
+        "people, and no result that disagrees. A result <b>disagrees</b> when its own 95% interval does not overlap "
+        "the interval of everyone else&rsquo;s results pooled; the case is then <b>disputed</b> until the operator has "
+        "looked, and nothing is deleted. Every other case is <b>unfinished</b>. The status on a case&rsquo;s row is "
+        "its reference variant&rsquo;s: the MS gate set with the case&rsquo;s own decoder.</p></details>"
         "</div>"
     )
     js = SCRIPT.replace("__DATA__", json.dumps(data, separators=(",", ":")).replace("</", "<\\/"))

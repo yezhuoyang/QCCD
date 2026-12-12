@@ -1359,7 +1359,10 @@ def page(PAGE: str, STYLE: str) -> str | None:
         # shown once the official server lists a campaign (docs/goal3-tasks.md)
         '<p class="g3-tasks" id="g3-tasks" hidden><a href="tasks/">Joint-contribution tasks &rarr;</a> '
         "Take a case of either experiment (every architecture under the full error model, or the noise model "
-        "taken apart level by level), sample it on your own computer, and submit what it found.</p>"
+        "taken apart level by level), sample it on your own computer, and submit what it found. A case is finished "
+        f"once it rests on enough logical errors (the goal is &plusmn;{round(100 * precision.half_width(precision.COMPARE_ERRORS))}%: "
+        f"{precision.COMPARE_ERRORS}), from at least two people, with no result that disagrees: "
+        '<a href="tasks/#finished">the three conditions</a>.</p>'
         f"{tries}</div>"
     )
     from ..ir import gate_sets
