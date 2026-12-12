@@ -139,6 +139,33 @@ the database: old and new images give the 1,552 cases of the seven board campaig
 queue was empty; the four containers on `6f373b2`; health and 49 leaderboards 200; both open campaigns' counts as
 before; a kit downloads; an unsigned claim answers 401; that account's next claim was granted. Database before:
 `/root/qccd-6f373b2/official-before-6f373b2.db`. Rollback: `*.bak-938be89`.
+**Deployed** 2026-12-12 21:30 UTC, `qccd-official:938be89`, on the maintainer's word: a reproduction zip built
+from a kit whose `run.py` samples with sinter by default (the kits of `goal3-paper@7` and `goal3-ladder@2`) names
+`--serial` in each seed's command, so the command draws that seed's own shots as the earlier `run.py` did; a
+result that says sinter sampled it is marked `(sinter)` and its command draws a fresh sample. Derived from
+`qccd-official:f8a87f0` on the droplet, COPY of `qccd/official/campaigns.py` from `938be896` only; no page the
+service draws changed (no redraw). Rehearsal in `/root/qccd-938be89`: old and new images on a copy of the
+database give every case the same status; 203 reproduction zips built again, each command naming `--serial`
+exactly when its kit takes it; every leaderboard answers. The three cached zips `f8a87f0` had built from the new
+kits were removed (`stalezips.py`). Rollback: `*.bak-f8a87f0`.
+
+**Legacy files deleted** 2026-12-12, on the maintainer's word ("you must delete all Legacy files"): every kit
+of a closed campaign that no accepted result needs (`/root/qccd-prune`: `plan.py`, `rehearse.sh`, `prune.py`;
+`goal3-paper@6`, `@5` and `goal3-ladder@1` keep only their manifest, since `goal3-paper@7` holds a kit of each of
+their circuits and `_kit_of_circuit` then builds a result's zip from it; `goal3-paper@3` keeps 23 kits and
+`goal3-6ms@1` one), the 53 images older than `fef2a8c` and the Docker build cache, and the old copies of site
+pages in `/root` and `/root/qccd-site-backups` (`legacy.sh`, `legacy.list`). **Only `f8a87f0` and `fef2a8c` remain
+to roll back to**: the `*.bak-<tag>` files of older images name images that are gone. Disk 99% to 61%.
+
+**Campaigns `goal3-paper@7` and `goal3-ladder@2`** loaded 2026-12-12 20:39 and 21:07 UTC, on the maintainer's
+word ("we should set ±10% as the goal"), and `goal3-paper@6` and `goal3-ladder@1` closed. `@7` is `@6` made again
+by `goals/goal3/campaign.py retarget` (the same 231 circuits, so every accepted result pools; target 400 logical
+errors a case, shards sized by each case's pooled rate; seed base 20261212): 62 cases stay finished, 72 are
+unfinished again (203 to 384 errors), 2 disputed as before. `goal3-ladder@2` is the ladder of `@7` built by
+`ladder_campaign.py build` at `f298c132` (the 3,997 cases and circuits of `goal3-ladder@1`, which never had a
+claim; target 400, 2,254 cases sized by the rate the ladder measured; seed base 20261213). A site kit under
+`board/goal3/kits/` is a hard link to the open campaign's kit in `/opt/qccd-official/kits/<id>/`. Rehearsals on
+database copies and the databases before each change: `/root/qccd-paper7`, `/root/qccd-ladder2`.
 
 **Campaign loaded** 2026-12-01 12:05 UTC: `goal3-6ms@1` (manifest SHA-256 `003ccb06fc3ac7a0`), 218 cases
 (surface3 21, color3 21, surface5 28, color5 31, surface7 30, color7 29, hgp58 30, bb72 28), each in ms and
