@@ -372,3 +372,108 @@ def test_the_noise_menu_and_the_case_files_the_page_fetches(tmp_path, monkeypatc
     (tmp_path / "bb72.jsonl").write_text(json.dumps(prep[0]), encoding="utf-8")
     assert goal3_ladder.sampled("surface3") and not goal3_ladder.sampled("bb72") and not goal3_ladder.sampled("surface9")
     assert goal3_ladder.case_file("bb72") is None and "ladder/bb72.json" not in goal3_ladder.write_files(out, ["bb72"])
+
+
+def test_every_set_of_factors_has_an_exact_name():
+    """The ladder's 25 sets are a few of the 4,096 a program can be charged with: each has one name, one place."""
+    every = L.all_sets()
+    assert len(every) == 2 ** len(L.FREE) == 4096 and len(set(every)) == len(every)
+    assert L.ALWAYS_ON == ("gates", "spam") and L.FREE == tuple(f.key for f in L.FACTORS)[2:]
+    assert all(set(L.ALWAYS_ON) <= set(on) for on in every)
+    assert every[0] == L.ALWAYS_ON and every[-1] == tuple(f.key for f in L.FACTORS)
+    keys = [L.set_key(on) for on in every]
+    assert len(set(keys)) == len(keys) and keys[-1] == "set:" + "1" * 14 and keys[0] == "set:11" + "0" * 12
+    for i in (0, 1, 77, 2048, 4095):
+        assert L.set_index(every[i]) == i and L.set_at(i) == every[i] and L.set_of(keys[i]) == every[i]
+    # the order the factors are given in does not matter; the name is in the ladder's order
+    assert L.set_key(reversed(every[77])) == keys[77]
+    # every step of the ladder on the program, and every leave-one-out, is one of the sets
+    for s in L.steps() + L.leave_one_out():
+        if s.track == "program":
+            assert every[L.set_index(s.on)] == tuple(f.key for f in L.FACTORS if f.key in s.on)
+    for bad in ("set:1", "11111111111111", "set:1111111111111x", "set:01111111111111", "set:10111111111111"):
+        with pytest.raises(ValueError):
+            L.set_of(bad)
+    with pytest.raises(KeyError):
+        L.set_key(("gates", "spam", "gravity"))
+    assert L.set_label(every[-1]) == "The full model: every factor"
+    assert L.set_label(every[0]) == "Gates, preparation and readout only"
+    assert L.set_label(L.set_of("set:11011111111011")) == "Full model without gate leakage, junction heating"
+    assert L.set_label(L.set_of("set:11100010000000")) == "Gates, preparation and readout with gate leakage, background heating"
+
+
+def test_every_set_of_a_case_is_sampled_by_its_own_run(c2lr_case, monkeypatch):
+    """`ladder.py sets`: each set's circuit is written, each distinct circuit is sampled once, and a set's
+    numbers are its own circuit's: none is derived from another set's run."""
+    import ladder
+    row, work = c2lr_case
+    every = L.all_sets()
+    # the gates alone, two sets that differ by a noise factor, two by a time, and the full model
+    pick = [every[0], every[1], every[3], every[1 << 5 | 1 << 6], every[1 << 5 | 1 << 6 | 1 << 7], every[-1]]
+    monkeypatch.setattr(L, "all_sets", lambda: pick)
+    budget = {"decoder": "pymatching", "max_errors": 3, "max_shots": 20_000, "seed": 7}
+    root = work.parents[2]
+    line = ladder.sets_case("surface3", row, str(root), (), budget)
+    assert line["point"] == "c2lr5x5" and line["gate_set"] == "ms" and line["noise"] == L.LADDER_NOISE
+    assert line["free"] == list(L.FREE) and line["factors"] == [f.key for f in L.FACTORS]
+    assert len(line["set"]) == len(pick) and line["sampled_now"] == len(line["circuits"]) <= len(pick)
+    shas = [c[0] for c in line["circuits"]]
+    assert len(set(shas)) == len(shas) and all(re.fullmatch(r"[0-9a-f]{64}", s) for s in shas)
+    # the full set is the campaign's circuit; sets that charge different noise are different circuits
+    assert line["circuits"][line["set"][-1]][0] == row["stim"]["sha256"] == line["campaign_stim_sha256"]
+    assert len({line["set"][i] for i in (0, 1, 2, 5)}) == 4
+    for sha, errors, shots in line["circuits"]:
+        assert 0 <= errors <= shots <= budget["max_shots"] and shots > 0
+    # each set's circuit is the one `set_circuit` writes for it
+    for on, at in zip(pick, line["set"]):
+        text, _ = ladder.set_circuit("surface3", row, on, str(root))
+        assert ladder._sha(text) == line["circuits"][at][0]
+    # a job that stopped goes on: nothing is sampled twice, and the line is the same
+    again = ladder.sets_case("surface3", row, str(root), (), budget)
+    assert again["sampled_now"] == 0 and again["circuits"] == line["circuits"] and again["set"] == line["set"]
+    # another budget is another run
+    assert ladder.sets_case("surface3", row, str(root), (), {**budget, "max_errors": 2})["sampled_now"] == len(shas)
+
+
+def test_the_page_shows_a_ticked_set_by_its_own_run(tmp_path, monkeypatch):
+    from qccd.site import goal3, goal3_ladder
+    monkeypatch.setattr(goal3_ladder, "RESULTS", tmp_path)
+    monkeypatch.setattr(goal3_ladder, "CAMPAIGN_INDEX", tmp_path / "campaign" / "index.json")
+    assert not goal3_ladder.has_sets("surface3") and goal3_ladder.sets_file("surface3") is None
+    n = 2 ** len(L.FREE)
+    line = {"code": "surface3", "point": "grid4x4", "family": "Grid", "gate_set": "ms", "rounds": 3, "T_round_ms_final": 1.8,
+            "noise": L.LADDER_NOISE, "free": list(L.FREE), "budget": {"max_errors": 400}, "decoder": "pymatching",
+            "circuits": [["ab" * 32, 400, 10 ** 6], ["cd" * 32, 401, 5 * 10 ** 5]],
+            "set": [i % 2 for i in range(n)]}
+    (tmp_path / "sets").mkdir()
+    (tmp_path / "sets" / "surface3.jsonl").write_text(json.dumps(line) + "\n" + json.dumps({**line, "gate_set": "rzz"}) + "\n",
+                                                      encoding="utf-8")
+    assert goal3_ladder.has_sets("surface3") and not goal3_ladder.has_sets("surface5")
+    # a code whose sets are still being run (a case of its ladder has no line yet) is not shown in part
+    lad = {"code": "surface3", "point": "grid5x5", "family": "Grid", "gate_set": "ms", "step": "program", "status": "ok"}
+    (tmp_path / "surface3.jsonl").write_text(json.dumps(lad), encoding="utf-8")
+    assert not goal3_ladder.has_sets("surface3") and goal3_ladder.sets_file("surface3") is None
+    (tmp_path / "surface3.jsonl").write_text(json.dumps({**lad, "point": "grid4x4"}), encoding="utf-8")
+    assert goal3_ladder.has_sets("surface3")
+    out = tmp_path / "site"
+    assert goal3_ladder.write_files(out, ["surface3", "surface5"])[-1] == "ladder/sets/surface3.json"
+    sf = json.loads((out / "ladder" / "sets" / "surface3.json").read_text(encoding="utf-8"))
+    assert sf["free"] == list(L.FREE) and sf["rounds"] == 3 and sf["errors"] == 400 and sf["decoder"] == "pymatching"
+    assert set(sf["cases"]) == {"grid4x4|ms", "grid4x4|rzz"}
+    case = sf["cases"]["grid4x4|ms"]
+    assert case["c"] == [["ab" * 6, 400, 10 ** 6], ["cd" * 6, 401, 5 * 10 ** 5]] and len(case["s"]) == n
+    # the full model is the last set, as `set_index` places it
+    assert case["s"][L.set_index([f.key for f in L.FACTORS])] == 1
+    # a line that does not hold every set is refused, not shown in part
+    (tmp_path / "sets" / "surface5.jsonl").write_text(json.dumps({**line, "code": "surface5", "set": [0, 1]}), encoding="utf-8")
+    with pytest.raises(ValueError):
+        goal3_ladder.sets_file("surface5")
+    assert goal3_ladder.menu()["free"] == list(L.FREE)
+    from qccd.site import build
+    page = goal3.page(build.PAGE, build.STYLE)
+    if page is not None:
+        for js in ("function setPts(c)", "function nSetKey(on)", "function nHas(c)", "'ladder/sets/' + c.code + '.json'",
+                   "Noise model of these numbers: ", "needs its own sampled run"):
+            assert js in page, js
+        # no set is called "not sampled" without saying for which code, and none is derived from another's run
+        assert "'none'" not in page.split("function nSync()")[1].split("\n")[0] and "Not sampled. " not in page

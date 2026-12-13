@@ -68,6 +68,8 @@ class Extraction:
     origin: list[str] = field(default_factory=list)
     #: the noise text that wrote the circuit: its name and digest
     evaluation: dict[str, str] = field(default_factory=dict)
+    #: the replay the circuit was read over (`extract(..., replay=)` reads another noise text over it)
+    replay: Any = field(default=None, repr=False, compare=False)
 
 
 # ------------------------------------------------------------------ inputs
@@ -191,13 +193,15 @@ def _explainer(nm: NoiseModel):
 
 def extract(prog, arch, exp_or_spec, qasm: str | None = None, *,
             noise: NoiseModel | str | None = None, qubit_map=None,
-            cert: Mapping | None = None, table: str | None = None) -> Extraction:
+            cert: Mapping | None = None, table: str | None = None, replay=None) -> Extraction:
     """TSIR + architecture + experiment -> `Extraction` (noisy circuit, budget, stats).
 
     `exp_or_spec` is a `MemoryExperiment` or its `spec()` document; `qasm` overrides (or,
     for a spec, supplies) the source circuit.  `noise` is a model id or a `NoiseModel` whose
     knobs are set on its text (`qccd.qec.noise.evaluation`); `table` overrides its
-    operating-point table.
+    operating-point table.  `replay` is an earlier extraction's `replay` of the SAME program on the
+    SAME machine with the same experiment and clock: the program is not replayed again, only the
+    noise text is read over it (a replay does not depend on the noise text's switches).
     """
     from ..evalset.interp import EvalError, emit_circuit
     from ..evalset.words import Absent, WordError
@@ -225,7 +229,8 @@ def extract(prog, arch, exp_or_spec, qasm: str | None = None, *,
     # -- one replay: the run the text is read over, and the rule verdicts the evaluator would
     # give on the same clock (R4, R7c, R9, R11 ...)
     try:
-        run = ev.run(prog, arch, experiment=exp, qasm=text, qubit_map=qubit_map, cert=cert, rules=True)
+        run = replay if replay is not None else ev.run(prog, arch, experiment=exp, qasm=text, qubit_map=qubit_map,
+                                                       cert=cert, rules=True)
     except ExtractionError:
         raise
     except Exception as exc:  # ReplayError, and whatever a malformed program trips over
@@ -344,4 +349,4 @@ def extract(prog, arch, exp_or_spec, qasm: str | None = None, *,
     }
     return Extraction(circuit=circuit, budget=budget, stats=stats, params=params,
                       qubit_map=dict(run.qubit_map), lines=list(circ.lines), trace=trace,
-                      origin=list(circ.origin), evaluation={"name": ev.name, "digest": ev.digest()})
+                      origin=list(circ.origin), evaluation={"name": ev.name, "digest": ev.digest()}, replay=run)

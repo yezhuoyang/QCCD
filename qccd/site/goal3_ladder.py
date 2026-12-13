@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-__all__ = ["data", "case_file", "write_files", "SECTION", "JS", "CSS"]
+__all__ = ["data", "case_file", "sets_file", "has_sets", "write_files", "SECTION", "JS", "CSS"]
 
 GOAL = Path(__file__).resolve().parents[2] / "goals" / "goal3"
 RESULTS = GOAL / "results" / "ladder"
@@ -121,12 +121,48 @@ def case_file(code: str) -> dict | None:
             **({"speed": {"v": [int(v) if v.is_integer() else v for v in vs], "cases": sp}} if sp else {})}
 
 
+def _sets(code: str) -> list[dict]:
+    """Every set of factors of the code's cases (ladder.py sets): a line per (case, gate set).  None until
+    every case of the code's ladder has its line: a code whose sets are still being run is not shown in part."""
+    rows = _rows(RESULTS / "sets" / f"{code}.jsonl")
+    have = {(r["point"], r.get("gate_set") or "ms") for r in rows}
+    want = {(r["point"], r.get("gate_set") or "ms") for r in _rows(RESULTS / f"{code}.jsonl")}
+    return rows if want <= have else []
+
+
+def has_sets(code: str) -> bool:
+    """Whether every set of factors has its own run for (some case of) this code."""
+    return bool(_sets(code))
+
+
+def sets_file(code: str) -> dict | None:
+    """Every set of factors of the code's cases, for the page to fetch when a reader ticks a set that is not
+    one of the ladder's (board/goal3/ladder/sets/<code>.json): `cases["<point>|<gate set>"] = {f, T, c, s}`,
+    where `c` is the case's distinct circuits, each [the start of its SHA-256, failing shots, shots], and
+    `s[i]` is the circuit of set i (bit j of i: `free[j]` on).  A rate is its circuit's own run: the page
+    turns the two counts into a rate per round and Wilson's interval, as everywhere."""
+    rows = _sets(code)
+    if not rows:
+        return None
+    cases = {}
+    for r in rows:
+        if len(r["set"]) != 1 << len(r["free"]):
+            raise ValueError(f"{code}/{r['point']} {r['gate_set']}: {len(r['set'])} sets, not every one")
+        cases[f"{r['point']}|{r.get('gate_set') or 'ms'}"] = {
+            "f": r["family"], "T": r.get("T_round_ms_final"),
+            "c": [[c[0][:12], c[1], c[2]] for c in r["circuits"]], "s": r["set"]}
+    r0 = rows[0]
+    return {"code": code, "rounds": r0["rounds"], "free": r0["free"], "noise": r0.get("noise"),
+            "errors": (r0.get("budget") or {}).get("max_errors"), "decoder": r0.get("decoder"), "cases": cases}
+
+
 #: the ladder campaign's index (ladder_campaign.py build): (code, point, gate set, step) -> its case
 CAMPAIGN_INDEX = RESULTS / "campaign" / "index.json"
 
 
 def write_files(dst: Path, codes: list[str]) -> list[str]:
-    """board/goal3/ladder/: every code's case file, and the ladder campaign's index when there is one.
+    """board/goal3/ladder/: every code's case file, its every-set file where every set was run, and the
+    ladder campaign's index when there is one.
     Returns the paths written, relative to `dst`."""
     out = []
     d = Path(dst) / "ladder"
@@ -137,6 +173,13 @@ def write_files(dst: Path, codes: list[str]) -> list[str]:
         d.mkdir(parents=True, exist_ok=True)
         (d / f"{code}.json").write_text(json.dumps(cf, separators=(",", ":")), encoding="utf-8")
         out.append(f"ladder/{code}.json")
+    for code in codes:
+        sf = sets_file(code)
+        if sf is None:
+            continue
+        (d / "sets").mkdir(parents=True, exist_ok=True)
+        (d / "sets" / f"{code}.json").write_text(json.dumps(sf, separators=(",", ":")), encoding="utf-8")
+        out.append(f"ladder/sets/{code}.json")
     if CAMPAIGN_INDEX.exists():
         d.mkdir(parents=True, exist_ok=True)
         (d / "campaign.json").write_text(CAMPAIGN_INDEX.read_text(encoding="utf-8"), encoding="utf-8")
@@ -147,8 +190,6 @@ def write_files(dst: Path, codes: list[str]) -> list[str]:
 #: the noise panel's groups of check boxes, in the ladder's order: a factor's group, by its key
 FACTOR_GROUPS = (("gate", "Gates and readout"), ("idle", "Idling"), ("time", "Shuttling: time"),
                  ("heat", "Shuttling: heat"))
-#: the factors every sampled model has on: their boxes are ticked and cannot be cleared
-ALWAYS_ON = ("gates", "spam")
 
 
 def _group(f) -> str:
@@ -161,9 +202,11 @@ def menu() -> dict:
     """The noise panel (goal3.py): every factor of the paper's error model as a check box, and the
     models that were sampled, each by the set of factors it has on.
 
-    `factors` are the boxes, in the ladder's order, each in one of `groups`; `models` are the sampled
+    `factors` are the boxes, in the ladder's order, each in one of `groups`; `models` are the ladder's
     sets on the compiled program (`full`, then the ladder's steps and the full model without one
-    factor), so a set of ticked boxes that is one of them has rates and any other has none;
+    factor), sampled for every code; any other set of ticked boxes has rates where every set was run
+    (`sets_file`: `free` is its factors, bit by bit) and none elsewhere; `always` are the factors every
+    set has on, whose boxes cannot be cleared;
     `uniform` and `recompile` are the models that are not a set of factors: the logical circuit's,
     and the cases compiled again."""
     from ..qec import noise_ladder as L
@@ -184,7 +227,7 @@ def menu() -> dict:
         else:
             by[frozenset(s.on)] = m = {"k": s.key, "lab": s.label, "on": list(s.on)}
             models.append(m)
-    return {"groups": [list(g) for g in FACTOR_GROUPS], "always": list(ALWAYS_ON),
+    return {"groups": [list(g) for g in FACTOR_GROUPS], "always": list(L.ALWAYS_ON), "free": list(L.FREE),
             "factors": [{"k": f.key, "lab": f.label, "about": f.about, "g": _group(f)} for f in L.FACTORS],
             "models": models,
             "uniform": [[s.key, s.label] for s in L.steps() if s.track != "program"],

@@ -2,6 +2,7 @@
 
     python goals/goal3/ladder.py run   --code surface3 [--points c2lr5x5 ...] [--gate-set ms] [--workers 2]
     python goals/goal3/ladder.py speed --code surface3 [--points ...] [--speeds 1 2 4 8 16]
+    python goals/goal3/ladder.py sets  --code surface3 [--points ...] [--gate-set ms rzz] [--workers 8]
     python goals/goal3/ladder.py list  --code surface3
 
 `run` takes each case (by default every family's fastest point of the final run, `results/final/`) and
@@ -18,6 +19,15 @@ row per (case, step) lands in `results/ladder/<code>.jsonl`.
 the full model and under the full model with free, cold transport.  Rows land in
 `results/ladder/speed/<code>.jsonl`.  The program changes with the speed (the cooling pass reads the
 heat), so these are new compiles, unlike the ladder's steps.
+
+`sets` is every set of factors, not only the ladder's: a case's program under each of the 4,096 sets
+(`qccd.qec.noise_ladder.all_sets`: gates and SPAM on, each of the other twelve factors on or off), each
+set its own circuit and its own sampled run, to the precision standard's count of logical errors.  A
+set's rate cannot be had from other sets' rates, so none is derived: sets whose circuits are the same
+text (a time nothing is charged for, a heat the compiler cooled away) share one run, and that is the
+only sharing.  One line per (case, gate set) lands in `results/ladder/sets/<code>.jsonl`: every distinct
+circuit with its SHA-256, its failing shots and its shots, and for each set the circuit it came to.
+A case's sets are written and sampled on every worker at once, a case at a time.
 
 The compile folders are `work_ladder/<code>/<point>/<gate_set>/` (the ladder's circuits in `ladder/`),
 and `work_ladder/speed<v>/...` for the speed study.  Nothing here is a published number: the published
@@ -124,15 +134,26 @@ def _compiled(code: str, point: dict, work_root: Path, want_sha: str | None,
     return work, row
 
 
-def _emit(work: Path, exp, on) -> tuple[str, dict]:
+def _emit(work: Path, exp, on, keep: dict | None = None) -> tuple[str, dict]:
     """A program step's circuit and what it reports: the time, the coolings, the heat the gates meet, and
-    the first-order budget per channel."""
+    the first-order budget per channel.
+
+    `keep` (a dict the caller holds for ONE case) makes many sets of one program cheap: the program, the
+    machine and the certificate are read once, and the replay of the program on a machine variant is kept
+    for the next set that has the same machine factors on, since the noise factors do not change it."""
     from qccd.qec import noise_ladder as L
-    from qccd.qec.extract import extract
-    doc = json.loads((work / "device.arch.json").read_text(encoding="utf-8"))
-    cert = json.loads((work / "prog.qcert.json").read_text(encoding="utf-8"))
-    ex = extract(str(work / "prog.cooled.tsir.json"), L.machine_variant(doc, on), exp,
-                 noise=L.noise_model(on), cert=cert)
+    from qccd.qec.extract import extract, load_program
+    keep = {} if keep is None else keep
+    if keep.get("work") != str(work):
+        keep.clear()
+        keep.update(work=str(work), doc=json.loads((work / "device.arch.json").read_text(encoding="utf-8")),
+                    cert=json.loads((work / "prog.qcert.json").read_text(encoding="utf-8")),
+                    prog=load_program(str(work / "prog.cooled.tsir.json")))
+    on = tuple(on)
+    machine = tuple(f.key for f in L.FACTORS if f.kind == "machine" and f.key in on)
+    ex = extract(keep["prog"], L.machine_variant(keep["doc"], on), exp, noise=L.noise_model(on), cert=keep["cert"],
+                 replay=keep.get("replay") if keep.get("machine") == machine else None)
+    keep["machine"], keep["replay"] = machine, ex.replay
     st = ex.stats
     info = {"t_us": st.get("t_us"), "n_cool": st.get("n_cool"), "nbar_mean_at_ms": st.get("nbar_mean_at_ms"),
             "nbar_max": st.get("nbar_max"), "budget": {k: round(float(v), 8) for k, v in ex.budget.items()}}
@@ -511,6 +532,240 @@ def cmd_topup(a) -> int:
     return 0
 
 
+#: every set of factors of every case, a line per (case, gate set)
+SETS = OUT / "sets"
+
+
+def sets_rows(code: str) -> dict:
+    """(point, gate set) -> its line of `results/ladder/sets/<code>.jsonl` (the last one written wins)."""
+    out = {}
+    f = SETS / f"{code}.jsonl"
+    for ln in f.read_text(encoding="utf-8").splitlines() if f.exists() else []:
+        if ln.strip():
+            r = json.loads(ln)
+            out[(r["point"], r.get("gate_set") or "ms")] = r
+    return out
+
+
+def set_circuit(code: str, row: dict, on, work_root: str, roots: tuple = ()) -> tuple[str, dict]:
+    """One set's circuit on a case's program, and what it reports (its time, its coolings)."""
+    import sweep
+    from qccd.qec.experiments import MemoryExperiment
+    point = point_of(row)
+    work, _ = _compiled(code, point, Path(work_root), (row.get("stim") or {}).get("sha256"), roots)
+    rel = sweep.release(code)
+    return _emit(work, MemoryExperiment.from_spec(rel.detectors(), rel.circuit_text()), on)
+
+
+def _sets_folder(work_root: str, code: str, row: dict) -> Path:
+    return Path(work_root) / "sets" / code / f"{row['point']}.{row.get('gate_set') or 'ms'}"
+
+
+def _sets_write(code: str, row: dict, work_root: str, roots: tuple, places: list) -> dict:
+    """The circuits of the sets at `places` (of `noise_ladder.all_sets`) on one case's program.  Each
+    distinct text is left in the case's folder under its SHA-256, for the sampler.  Returns the circuit of
+    each place.  (A circuit has no time of its own: sets that charge nothing for a time come to one text.)"""
+    import os
+    import sweep
+    from qccd.qec import noise_ladder as L
+    from qccd.qec.experiments import MemoryExperiment
+    work, _ = _compiled(code, point_of(row), Path(work_root), (row.get("stim") or {}).get("sha256"), roots)
+    rel = sweep.release(code)
+    exp = MemoryExperiment.from_spec(rel.detectors(), rel.circuit_text())
+    every = L.all_sets()
+    folder = _sets_folder(work_root, code, row)
+    folder.mkdir(parents=True, exist_ok=True)
+    keep: dict = {}
+    where: dict = {}
+    seen = set()
+    for i in places:
+        text, _ = _emit(work, exp, every[i], keep)
+        sha = _sha(text)
+        where[i] = sha
+        if sha in seen:
+            continue
+        seen.add(sha)
+        f = folder / f"{sha}.stim"
+        if not f.exists():                      # another worker may write the same text: either copy is it
+            tmp = folder / f"{sha}.{os.getpid()}.tmp"
+            tmp.write_text(text, encoding="utf-8", newline="\n")
+            try:
+                os.replace(tmp, f)
+            except OSError:
+                tmp.unlink(missing_ok=True)
+    return {"where": where}
+
+
+def _sets_sample(stim_file: str, rounds: int, budget: dict) -> dict:
+    """One distinct circuit, checked to be the experiment and sampled by its own run."""
+    import stim
+    from qccd.qec import noiseless_check
+    from qccd.qec.decode import estimate_ler
+    text = Path(stim_file).read_text(encoding="utf-8")
+    c = stim.Circuit(text)
+    chk = noiseless_check(c)
+    if not chk.ok:
+        raise RuntimeError(f"{stim_file}: not the experiment: {chk.to_json()}")
+    est = estimate_ler(c, decoder=budget.get("decoder", "auto"), max_shots=int(budget["max_shots"]),
+                       max_errors=int(budget["max_errors"]), batch=int(budget.get("batch", 10_000)),
+                       seed=budget.get("seed"), rounds=rounds).to_json()
+    return {"sha": _sha(text), "errors": int(est["errors"]), "shots": int(est["shots"]), "decoder": est.get("decoder"),
+            "stopped": est.get("stopped")}
+
+
+class _Inline:
+    """An executor that runs each task where it is submitted (one process)."""
+
+    def submit(self, fn, *args):
+        from concurrent.futures import Future
+        f: Future = Future()
+        try:
+            f.set_result(fn(*args))
+        except Exception as exc:  # noqa: BLE001 -- the future carries it, as a pool's would
+            f.set_exception(exc)
+        return f
+
+
+def sets_case(code: str, row: dict, work_root: str, roots: tuple, budget: dict, pool=None, chunks: int = 32) -> dict:
+    """Every set of factors on one case's program: each set's circuit is written, and each DISTINCT
+    circuit is checked to be the experiment and sampled once, by its own run.  With `pool` (a process
+    pool) the sets are written in `chunks` parts and the circuits sampled side by side.  A run is kept as
+    it finishes (`work_ladder/sets/<code>/<point>.<gate set>.jsonl`), so a job that stops goes on from there."""
+    import shutil
+    from concurrent.futures import FIRST_COMPLETED, wait
+    import stim
+    import sweep
+    from qccd.qec import noise_ladder as L
+    from qccd.qec.experiments import MemoryExperiment
+    t0 = time.time()
+    point = point_of(row)
+    gs = point["gate_set"]
+    want = (row.get("stim") or {}).get("sha256")
+    _compiled(code, point, Path(work_root), want, roots)          # here, once: the writers only read it
+    rel = sweep.release(code)
+    rounds = sweep.rounds_run(MemoryExperiment.from_spec(rel.detectors(), rel.circuit_text()))
+    folder = _sets_folder(work_root, code, {**row, "gate_set": gs})
+    part = folder.with_name(folder.name + ".jsonl")
+    part.parent.mkdir(parents=True, exist_ok=True)
+    asked = {k: budget.get(k) for k in ("decoder", "max_errors", "max_shots", "seed")}
+    recs: dict[str, dict] = {}
+    for ln in part.read_text(encoding="utf-8").splitlines() if part.exists() else []:
+        if ln.strip():
+            r = json.loads(ln)
+            if r.get("asked") == asked:                 # a run under another budget is not this one's
+                recs[r["sha"]] = r
+    every = L.all_sets()
+    # the sets with the same machine factors on stand together: the program is replayed once for them
+    machine = sorted(f.key for f in L.FACTORS if f.kind == "machine")
+    order = sorted(range(len(every)), key=lambda i: (tuple(k in every[i] for k in machine), i))
+    size = -(-len(order) // max(1, min(chunks, len(order))))
+    ex = pool or _Inline()
+    where: dict = {}
+    seen: set = set()
+    sampling: dict = {}
+    new = 0
+    pending = {ex.submit(_sets_write, code, {**row, "gate_set": gs}, work_root, roots, order[k:k + size])
+               for k in range(0, len(order), size)}
+    try:
+        with part.open("a", encoding="utf-8") as fh:
+            while pending:
+                done, pending = wait(pending, return_when=FIRST_COMPLETED)
+                for f in done:
+                    r = f.result()
+                    if f in sampling:
+                        sha = sampling.pop(f)
+                        if r["sha"] != sha:
+                            raise RuntimeError(f"{code}/{row['point']}: the sampler read {r['sha'][:12]}, not {sha[:12]}")
+                        recs[sha] = {**r, "asked": asked}
+                        fh.write(json.dumps(recs[sha]) + "\n")
+                        fh.flush()
+                        new += 1
+                        continue
+                    where.update(r["where"])
+                    for sha in sorted(set(r["where"].values()) - seen):
+                        seen.add(sha)
+                        if sha not in recs:
+                            g = ex.submit(_sets_sample, str(folder / f"{sha}.stim"), rounds, budget)
+                            sampling[g] = sha
+                            pending.add(g)
+    finally:
+        for f in pending:
+            f.cancel()
+    # the distinct circuits in the order the sets come to them, whatever order they were written in
+    circuits, at, place = [], {}, []
+    for i in range(len(every)):
+        sha = where[i]
+        if sha not in at:
+            at[sha] = len(circuits)
+            rec = recs[sha]
+            circuits.append([sha, rec["errors"], rec["shots"]])
+        place.append(at[sha])
+    if want and circuits[place[-1]][0] != want:
+        raise RuntimeError(f"{code}/{row['point']}: the full set's circuit is not the campaign's")
+    shutil.rmtree(folder, ignore_errors=True)                    # the texts: `sets --set` writes one again
+    return {"code": code, "point": row["point"], "family": row["family"], "gate_set": gs, "release": rel.id,
+            "rounds": rounds, "T_round_ms_final": row.get("T_round_ms"), "campaign_stim_sha256": want,
+            "noise": L.LADDER_NOISE, "factors": [f.key for f in L.FACTORS], "free": list(L.FREE),
+            "budget": {**asked, "batch": int(budget.get("batch", 10_000))},
+            "decoder": next((recs[c[0]].get("decoder") for c in circuits), None),
+            "tools": {"stim": stim.__version__},
+            # [SHA-256, failing shots, shots] a distinct circuit
+            "circuits": circuits,
+            # the circuit of each set: place i is `noise_ladder.set_at(i)` (bit j of i: FREE[j] on)
+            "set": place, "sampled_now": new, "seconds": round(time.time() - t0, 1)}
+
+
+def cmd_sets(a) -> int:
+    """Every set of factors of each case, a case at a time on every worker; or, with --set, one set's circuit."""
+    from qccd.qec import noise_ladder as L
+    from qccd.qec import precision
+    rows = [r for gs in a.gate_set for r in ordered_cases(a.code, gs, a.points, a.pick)]
+    if a.set:
+        on = L.set_of(a.set)
+        for r in rows:
+            text, info = set_circuit(a.code, r, on, str(a.work), tuple(a.roots))
+            sha = _sha(text)
+            gs = r.get("gate_set") or "ms"
+            line = sets_rows(a.code).get((r["point"], gs))
+            run = next((c for c in (line or {}).get("circuits", []) if c[0] == sha), None)
+            print(f"{a.code}/{r['point']} {gs} {a.set} ({L.set_label(on)}): circuit {sha}"
+                  + (f", {run[1]} failing shots in {run[2]}" if run else ", no run recorded"), flush=True)
+            if a.stim:
+                f = a.stim if len(rows) == 1 else a.stim.with_name(f"{a.stim.stem}.{r['point']}.{gs}{a.stim.suffix}")
+                f.write_text(text, encoding="utf-8", newline="\n")
+                print(f"  written to {f}", flush=True)
+        return 0
+    budget = _budget(a.code, a)
+    budget["max_errors"] = a.max_errors or precision.COMPARE_ERRORS
+    budget["max_shots"] = a.max_shots or precision.HEADROOM * int(budget["max_shots"])
+    out = SETS / f"{a.code}.jsonl"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    done = set() if a.again else set(sets_rows(a.code))
+    todo = [r for r in rows if (r["point"], r.get("gate_set") or "ms") not in done]
+    print(f"{a.code}: {len(rows)} case(s) in {', '.join(a.gate_set)}, {len(rows) - len(todo)} already done; "
+          f"{1 << len(L.FREE)} sets each, to {budget['max_errors']} failing shots or {budget['max_shots']} shots", flush=True)
+    bad = 0
+    with ProcessPoolExecutor(max_workers=a.workers) as ex:
+        for r in todo:                                  # a case at a time, the whole pool on it
+            try:
+                line = sets_case(a.code, r, str(a.work), tuple(a.roots), budget, ex)
+            except Exception as exc:  # noqa: BLE001 -- one case's failure is reported; the others go on
+                bad += 1
+                print(f"  {r['point']} {r.get('gate_set') or 'ms'}: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
+                continue
+            every = sets_rows(a.code)
+            every[(line["point"], line["gate_set"])] = line
+            tmp = out.with_suffix(".tmp")
+            tmp.write_text("".join(json.dumps(v, separators=(",", ":")) + "\n" for _, v in sorted(every.items())),
+                           encoding="utf-8", newline="\n")
+            tmp.replace(out)
+            short = sum(1 for c in line["circuits"] if c[1] < budget["max_errors"])
+            print(f"  {line['point']:18s} {line['gate_set']:3s} {len(line['set'])} sets, {len(line['circuits'])} distinct "
+                  f"circuits ({line['sampled_now']} sampled now, {short} short of {budget['max_errors']} failing shots) "
+                  f"{line['seconds']:.0f} s", flush=True)
+    return 1 if bad else 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -520,11 +775,11 @@ def main(argv=None) -> int:
     p.add_argument("--work", type=Path, default=WORK)
     p.add_argument("--max-errors", type=int, default=1000)
     p.add_argument("--max-shards", type=int, default=30, help="shards a circuit may have in all, the first included")
-    for name in ("run", "speed", "list"):
+    for name in ("run", "speed", "list", "sets"):
         p = sub.add_parser(name)
         p.add_argument("--code", required=True)
         p.add_argument("--points", nargs="*", default=[])
-        p.add_argument("--pick", choices=("fastest", "all"), default="fastest")
+        p.add_argument("--pick", choices=("fastest", "all"), default="all" if name == "sets" else "fastest")
         p.add_argument("--gate-set", choices=("ms", "rzz"), nargs="+", default=["ms"])
         p.add_argument("--roots", type=Path, nargs="*", default=[],
                        help="work trees holding the final run's compiles (<code>/<point>/<gate set>/), copied in by circuit")
@@ -539,6 +794,11 @@ def main(argv=None) -> int:
         p.add_argument("--time-limit", type=float, default=None, help="seconds a step may sample")
         if name == "speed":
             p.add_argument("--speeds", type=float, nargs="+", default=list(SPEEDS))
+        if name == "sets":
+            p.add_argument("--set", default=None, help="one set by its exact name (set:11011111111111): print its "
+                           "circuit's SHA-256 and its recorded run, sample nothing")
+            p.add_argument("--stim", type=Path, default=None, help="with --set: write the circuit here")
+            p.add_argument("--again", action="store_true", help="take the cases already in the results again")
     a = ap.parse_args(argv)
     if a.cmd == "list":
         for r in [r for gs in a.gate_set for r in cases(a.code, gs, a.points, a.pick)]:
@@ -546,6 +806,8 @@ def main(argv=None) -> int:
         return 0
     if a.cmd == "topup":
         return cmd_topup(a)
+    if a.cmd == "sets":
+        return cmd_sets(a)
     return cmd_run(a) if a.cmd == "run" else cmd_speed(a)
 
 

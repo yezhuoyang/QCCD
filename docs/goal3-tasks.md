@@ -392,7 +392,9 @@ UI, but not a long list"). The Noise model panel has one box for each of the mod
 factors, in four groups (gates and readout, idling, shuttling time, shuttling heat), all ticked by
 default: the full model, qccd-noise@6, graded. The ticked set is shown when it was sampled (the full
 model, the full model without one factor, a step of the ladder) and every rate, ranking, chart and
-table is redrawn under it; for any other set the panel says so and offers the nearest sampled sets.
+table is redrawn under it. Any other set is shown by its own run where every set of the code was run
+(below), and elsewhere the panel says that no run of that code has the set and offers the nearest sets
+that have one.
 Presets set the boxes to the full model, the model without shuttling, or gates and readout only, and
 two buttons walk the ladder a factor at a time. The models that are not a set of factors (a uniform
 model on the logical circuit, a case compiled again without heat) are a second and third kind,
@@ -403,6 +405,29 @@ ladder campaign yet shows the same circuit's rate from the ladder one computer s
 ladder as one computer sampled it (`board/goal3/ladder/<code>.json`). Times per round stay the real
 ones: the panel changes the noise, not the machine. Each code's step-by-step ladder has a case
 picker, so the analysis drawn for the fastest of each family can be drawn for any case.
+
+**Every set of factors is its own run** (the user, 2026-12-12: "All combination of Noise model needs a
+separate runs of simulation"). The twelve factors that can be switched give 4,096 sets (gates and SPAM
+are on in every one), and the ladder's steps are 25 of them. A set's rate is never worked out from other
+sets' rates, because the factors do not add: each set is its own circuit, and its numbers come from a
+sampled run of that circuit. `qccd.qec.noise_ladder.set_key` names a set exactly (`set:` and one digit a
+factor, in the ladder's order: `set:11011111111011` is the full model without gate leakage and junction
+heating), and
+
+    python goals/goal3/ladder.py sets --code surface3 [--points ...] [--gate-set ms rzz] [--workers 8]
+
+writes every set's circuit on each case's program and samples each distinct circuit once, to the
+precision standard's 400 logical errors. Sets whose circuits are the same text (a time that nothing is
+charged for, a heat the compiler cooled away) share one run; nothing else is shared. One line per (case,
+gate set) lands in `goals/goal3/results/ladder/sets/<code>.jsonl`: every distinct circuit as [SHA-256,
+failing shots, shots], and `set[i]`, the circuit of set i
+(`noise_ladder.set_at(i)`). The site writes `board/goal3/ladder/sets/<code>.json` from it, which the
+page fetches when a reader ticks a set that is not the ladder's; each point then shows that set's own
+run (marked as sampled on one computer, with the start of its circuit's SHA-256 in the table under
+"Every point"), and the table's first line always says which noise model its numbers are under.
+`ladder.py sets --set <name> --stim circuit.stim` writes one set's circuit again and prints its
+recorded run. These runs are one computer's, not a campaign's: a set becomes a shared, two-person case
+only as a case of a noise-ladder campaign.
 
 **One person's results in a colour of their own** (the user, 2026-12-05: "Yuewen is using RZZ gate set
 with Leakage error, please use different color to show his results"; by person, whatever is
