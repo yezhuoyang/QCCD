@@ -128,6 +128,21 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Deployed** 2026-12-13 07:42 UTC, `qccd-official:eb49d87`, and **Site** the same minute, on the maintainer's word
+("But you should also show the progress change if only one person make submission!"): `GET /v1/campaigns` gives
+each campaign `reached`, its unfinished cases whose results reached the target, and the study's bar draws them
+lighter after the finished cases, with their own count (`eb49d87b`, branch `study-bar-one-person`). Derived from
+`qccd-official:6f373b2` on the droplet, COPY of `qccd/official/campaigns.py` from `eb49d87b` only (LF, its git hash
+the commit's blob; the live image's file was `6f373b2f`'s); image `sha256:7dc588409270`; no page the service draws
+changed (no redraw). Rehearsal in `/root/qccd-eb49d87` on a copy of the database, every campaign (`kind=all`): the
+12,130 cases of the ten campaigns keep their status and every count is the same; the old image gives no `reached`,
+the new one gives each campaign its unfinished cases whose target is reached (`goal3-ladder@3` 1,428, `goal3-paper@7`
+0). Live: the queue was empty; the four containers on `eb49d87`; health and 49 leaderboards 200; a kit downloads; an
+unsigned claim answers 401; the open campaigns' counts as before, with `reached`. Rollback: `*.bak-6f373b2`.
+Site: `board/goal3/index.html` and `board/goal3/tasks/index.html` from `eb49d87b`, built with the live pages' own
+search index (the same build from `321f97d7` gave both live pages byte for byte); installed `qccd:qccd 644`; the
+visitor still gets 401. Backup `/root/qccd-site-backups/before-bar-one-person-20261213.tgz`.
+
 **Deployed** 2026-12-13 04:33 UTC, `qccd-official:6f373b2`, on the maintainer's word ("There shouldn't be such a
 limit"; "Yes"): no daily limit on Goal 3 task claims or results (`6f373b2f`, PR #51). A contributor sampling one
 shard after another had been refused the 1,001st claim in 24 hours; the 500 open claims a person may hold stay.
