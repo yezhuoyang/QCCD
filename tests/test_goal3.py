@@ -169,14 +169,19 @@ def test_the_site_keeps_goal_3_boards_together():
         for _t, u in links:
             if u.startswith(paper.G3 + "#"):
                 assert re.search(rf'id="{re.escape(u.split("#")[1])}"', page), u
-    # the noise model is the ladder: its factors come on one at a time, in the ladder's order, a step a factor
-    # (gates and SPAM are the first step together); no box can be ticked on its own, so no set is without runs
+    # the noise model is one choice: the full model (the default), or the full model with exactly one factor
+    # switched off, or with all of shuttling off.  Nothing is accumulated and nothing has an order (the user,
+    # 2026-12-12), no box can be ticked on its own, and every choice is a run every case has
     from qccd.qec import noise_ladder as L
-    assert 'id="g3-noise"' not in page and 'type="checkbox" data-f="' not in page
-    at = [page.index(f'name="g3-nz-step" value="{"full" if i + 2 == len(L.FACTORS) else k}" data-f="{f.key}"')
-          for i, (k, f) in enumerate(zip(["program"] + [f"+{f.key}" for f in L.FACTORS[2:]], L.FACTORS[1:]))]
-    assert at == sorted(at) and page.count('name="g3-nz-step"') == len(L.FACTORS) - 1
-    assert "Noise model: add the factors one at a time" in page and "Not sampled" not in page
+    assert 'id="g3-noise"' not in page and 'type="checkbox" data-f="' not in page and 'name="g3-nz-step"' not in page
+    assert 'name="g3-nz-p" value="full" data-hint="goal3:full" checked' in page
+    for f in L.FACTORS[2:]:
+        assert f'name="g3-nz-p" value="-{f.key}" data-f="{f.key}"' in page, f.key
+    assert 'name="g3-nz-p" value="-transport"' in page
+    assert page.count('name="g3-nz-p"') == 1 + (len(L.FACTORS) - 2) + 1 and page.count(" checked>") == 2
+    assert "Noise model: the full model, and one factor at a time" in page and "Not sampled" not in page
+    for gone in ("g3-nz-more", "g3-nz-less", "Walk the ladder", "one factor more", "data-model="):
+        assert gone not in page, gone
     for c in CODES:
         assert f'data-task="goal3_{c}_mem"' in page
 

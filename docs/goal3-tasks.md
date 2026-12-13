@@ -206,15 +206,20 @@ Experiment 2 (`noise_ladder`, RQ2) is what each part of the noise model does to 
 Both are cards at the top of the page, each with its count of finished cases; closed campaigns are in
 a list under them.
 
-Experiment 2 is taken in four levels, coarse to fine (`goal3_ladder.levels()`; every step of the
+Experiment 2 is taken in levels, coarse to fine (`goal3_ladder.levels()`; every step of the
 ladder is on exactly one):
 
 | level | steps | what it answers |
 |---|---|---|
 | 1 Uniform baselines | the logical circuit's steps | the model a resource estimate takes, as the reference |
-| 2 The model, part by part | `program`, then the last step of each group of factors (gates and readout, idling, shuttling's time, shuttling's heat), and `-transport` | what each part costs each architecture |
-| 3 Factor by factor | every other cumulative step, and the full model less one factor | which factor of a part does the damage |
-| 4 Compiled again | `cold_transport`, `no_heat` | what a fixed program cannot show |
+| 2 One factor at a time | the full model less one factor (`-gate_leakage` ... `-swap_heat`), and `-transport` | what each factor, and shuttling as a whole, costs each architecture |
+| 3 Compiled again | `cold_transport`, `no_heat` | what a fixed program cannot show |
+| 4 Step by step (set aside) | `program`, `+gate_leakage` ... `+swap_heat` | nothing the study shows now: see below |
+
+Level 4 holds the steps of the design before 2026-12-12, which switched the factors on in a fixed
+order, one more a step. The study no longer shows them (the user: "no accumulated order now"), but
+`goal3-ladder@2` was built with them, so its 1,413 cases that are only such a step are still listed,
+last. The next noise campaign leaves them out.
 
 A case stands for every step that comes to its circuit, so its level is its lowest step's. A level
 filters the page's cases. The levels are filled in order: **Take the next task** claims, by name, the
@@ -387,30 +392,43 @@ preliminary: its interval is dashed, its table cell says how far it is ("prelimi
 standard. A line under the charts counts the points that do.
 
 **The noise model is the reader's choice** (the user, 2026-12-05: "The user can choose what are the
-realism of noise model in Leaderboard"), **one factor at a time in a fixed order** (the user,
-2026-12-12: "Instead of arbitrary combination, we add one feature at a time with our own chosen
-order"). The Noise model panel lists the ladder's thirteen steps in the ladder's order
-(`qccd.qec.noise_ladder.FACTORS`), in four groups (gates and readout, idling, shuttling time,
-shuttling heat): step 1 is gate errors with preparation, reset and readout, each later step adds one
-factor, and step 13 is the full model, qccd-noise@6, graded and shown by default. The reader picks the
-last factor to charge; every factor before it is charged too, and every rate, ranking, chart and table
-is redrawn under that step. No other set of factors can be picked. The fourteen factors give 4,096
-sets on a program, and each set is a circuit of its own that needs its own sampled run (its rate
-cannot be worked out from other sets' runs); the BP-OSD codes alone would need about 50,000 such runs
-of ten minutes to six hours each, so the study keeps to the ladder, whose every step is sampled for
-every case. (The panel was a set of check boxes until 2026-12-12; a ticked set outside the ladder had
-no runs and said "Not sampled".) The full model without one factor is still sampled and drawn, in
-section 2's leave-one-out view, not in this panel.
-Three buttons jump to the full model, the model without shuttling, or gates and readout only, and
-two walk the ladder a factor at a time. The models that are not a step of the ladder (a uniform
-model on the logical circuit, a case compiled again without heat) are a second and third kind,
-chosen above the steps. Beside a campaign the rates are the noise ladder campaign's (`/rates`), pooled from
-everyone's results, with its status, contributors, kit and Submit link per point; a step that is a
-case's own circuit shows the leaderboard campaign's number, and a case nobody has sampled in the
-ladder campaign yet shows the same circuit's rate from the ladder one computer sampled. In the archive they are each case's
-ladder as one computer sampled it (`board/goal3/ladder/<code>.json`). Times per round stay the real
-ones: the panel changes the noise, not the machine. Each code's step-by-step ladder has a case
-picker, so the analysis drawn for the fastest of each family can be drawn for any case.
+realism of noise model in Leaderboard"), **one factor at a time, in no order** (the user, 2026-12-12:
+"we only allow one feature at a time, instead of accumulating features. And then the most important
+one is full feature. So no accumulated order now"). The Noise model panel has one choice: the full
+model, qccd-noise@6, graded and shown by default; or the full model with exactly one factor switched
+off (twelve choices in four groups: gates and readout, idling, shuttling time, shuttling heat; gate
+errors and preparation, reset and readout are never off); or the full model with all of shuttling
+off, the one group it offers, because that is the paper's own question. Every rate, ranking, chart
+and table is redrawn under the choice. Each choice is a circuit of its own, sampled on its own, for
+every case (`noise_ladder.leave_one_out()`), so none is without runs and no rate is worked out from
+another run's.
+
+Why a factor is switched off the full model and not on alone: time and heat are not error channels.
+Time costs through idle dephasing, idle leakage and background heating, and heat at the two-ion
+gate. So a program charged only its gate and readout errors plus one shuttling factor is the same
+circuit as without that factor, byte for byte
+(`tests/test_noise_ladder.py::test_a_shuttling_factor_alone_is_the_circuit_without_it`): seven of the
+twelve factors would show nothing alone. Off the full model each factor shows where it acts, and the
+view needs no order.
+
+History, so nobody rebuilds it: the panel was a set of check boxes until 2026-12-12 (a ticked set
+outside the sampled ones said "Not sampled"; the fourteen factors give 4,096 sets a program, each
+needing its own run, about 50,000 runs of ten minutes to six hours for the BP-OSD codes alone); then,
+for a few hours, the factors switched on in a fixed order, a step a factor (commit 828e96ab). The
+results files and `goal3-ladder@2` still hold that order's steps; the site shows none of them
+(`goal3_ladder.shown()`), and section 2 has no chart of them: its charts are the gap against the
+uniform model, each factor's multiplier (the full model over the full model without it), and the
+shuttling speed.
+
+The models that are not the hardware model on the fixed program (a uniform model on the logical
+circuit, a case compiled again without heat) are a second and third kind, chosen above. Beside a
+campaign the rates are the noise campaign's (`/rates`), pooled from everyone's results, with its
+status, contributors, kit and Submit link per point; a run that is a case's own circuit shows the
+leaderboard campaign's number, and a case nobody has sampled in the noise campaign yet shows the same
+circuit's rate as one computer sampled it. In the archive they are each case's runs as one computer
+sampled them (`board/goal3/ladder/<code>.json`). Times per round stay the real ones: the panel
+changes the noise, not the machine. Section 2's full-size view has a case picker, so the analysis
+drawn for the fastest of each family can be drawn for any case.
 
 **One person's results in a colour of their own** (the user, 2026-12-05: "Yuewen is using RZZ gate set
 with Leakage error, please use different color to show his results"; by person, whatever is

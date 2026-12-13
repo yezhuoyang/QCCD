@@ -1,16 +1,19 @@
-"""Goal 3's noise ladder on board/goal3/: the gap between the logical error rate a uniform noise model
-predicts and the one the paper's full error model gives, factor by factor (goals/goal3/ladder.py,
-`qccd.qec.noise_ladder`).
+"""Goal 3's noise runs on board/goal3/: the gap between the logical error rate a uniform noise model
+predicts and the one the paper's full error model gives, and what each factor of that model costs
+(goals/goal3/ladder.py, `qccd.qec.noise_ladder`).
 
-Three views of `goals/goal3/results/ladder/<code>.jsonl`, for every code side by side (one small panel
-a code) or for one code at full size, with its cases and its table:
+The views of `goals/goal3/results/ladder/<code>.jsonl`, for every code side by side (one small panel a
+code) or for one code at full size, with its cases and its table:
 
-* the ladder: each family's case from the uniform model of a resource estimate to the full model, one
-  factor switched on a step, the shuttling factors last and shaded, with uniform p = 1e-3 and 1e-4 as
-  reference lines;
-* leave one out: how much each factor multiplies the full model's rate, order-free;
+* the gap: each family's case under the full model against the uniform model of a resource estimate
+  (p = 1e-3 and 1e-4);
+* one factor at a time: how much each factor multiplies the full model's rate, from the full model with
+  that one factor switched off.  No order: the factors are never accumulated (the user, 2026-12-12);
 * the shuttling speed (`results/ladder/speed/<code>.jsonl`): each case compiled again at each speed,
   under the full model and with free, cold transport, and its time per round.
+
+The results files also hold the earlier design's runs (the factors switched on in a fixed order, a step
+a factor).  The page shows none of them but the last, which is the full model.
 
 The section is part of the Goal 3 page's script (`SCRIPT` in goal3.py inlines `JS` and calls
 `ladder(c)` when a code is drawn), so it uses the page's own chart helpers and tooltip.
@@ -48,8 +51,22 @@ def _rate(r: dict) -> list:
             r.get("cools", r.get("n_cool")), round(nb, 6) if isinstance(nb, (int, float)) else None]
 
 
+#: the full model, as the page names it
+FULL_LABEL = "The full model: every factor (qccd-noise@6)"
+
+
+def shown() -> tuple[list, str]:
+    """The runs the page shows, in its order, and the full model's key among them: the logical circuit's
+    models, the full model (the last of the steps on the compiled program), the full model less one factor,
+    and the cases compiled again."""
+    from ..qec import noise_ladder as L
+    lad = L.steps()
+    full = [s for s in lad if s.track == "program"][-1]
+    return [s for s in lad if s.track != "program"] + [full] + L.leave_one_out() + L.recompiles(), full.key
+
+
 def data(code: str, fams: list[str]) -> dict | None:
-    """The code's ladder for the page, or None when it has not been run."""
+    """The code's noise runs for the page, or None when they have not been made."""
     from ..qec import noise_ladder as L
     every = _rows(RESULTS / f"{code}.jsonl")
     rows = [r for r in every if r.get("status") == "ok"]
@@ -58,8 +75,8 @@ def data(code: str, fams: list[str]) -> dict | None:
     # a step that could not be compiled (a recompiled counterfactual that breaks its family's rules): why
     failed = {(r["family"], r["point"], r["gate_set"], r["step"]): r.get("why", "") for r in every
               if r.get("status") == "compile_failed"}
-    steps = L.steps() + L.leave_one_out() + L.recompiles()
-    full = [s.key for s in steps if s.kind == "ladder"][-1]
+    steps, full = shown()
+    keys = {s.key for s in steps}
     by: dict = {}
     for r in rows:                                     # the last row of a (case, step) wins
         by.setdefault(r["family"], {}).setdefault((r["point"], r["gate_set"]), {})[r["step"]] = r
@@ -73,12 +90,12 @@ def data(code: str, fams: list[str]) -> dict | None:
                                                                or float("inf"), kv[0][0]))
         any_row = next(iter(mine.values()))
         out_f[fam] = {"n": point, "gs": gs, "T": any_row.get("T_round_ms_final"),
-                      "r": {k: _rate(r) for k, r in mine.items()},
+                      "r": {k: _rate(r) for k, r in mine.items() if k in keys},
                       "x": {k[3]: w.split(": ", 1)[-1] for k, w in failed.items() if k[:3] == (fam, point, gs)}}
     if not out_f:
         return None
-    out = {"steps": [{"k": s.key, "lab": s.label, "tr": s.track, "ref": s.reference, "kind": s.kind,
-                      "on": list(s.on)} for s in steps],
+    out = {"steps": [{"k": s.key, "lab": FULL_LABEL if s.key == full else s.label, "tr": s.track, "ref": s.reference,
+                      "kind": "full" if s.key == full else s.kind} for s in steps], "full": full,
            "factors": [{"k": f.key, "lab": f.label, "about": f.about, "tr": f.transport} for f in L.FACTORS],
            "fams": out_f, "rounds": next(iter(rows))["rounds"],
            "decoder": (next(iter(rows)).get("ladder_budget") or {}).get("decoder", "")}
@@ -94,10 +111,13 @@ def sampled(code: str) -> bool:
 
 
 def case_file(code: str) -> dict | None:
-    """Every case of the code's ladder, both gate sets, for the page to fetch when a reader asks
-    (board/goal3/ladder/<code>.json): `cases["<point>|<gate set>"] = {f, T, r: {step: rate}, x}`, and
-    `sp["<point>|<gate set>"]`, the shuttling speed's rows where that case was compiled at every speed."""
-    every = _rows(RESULTS / f"{code}.jsonl")
+    """Every case of the code's noise runs, both gate sets, for the page to fetch when a reader asks
+    (board/goal3/ladder/<code>.json): `cases["<point>|<gate set>"] = {f, T, r: {run: rate}, x}` over the
+    runs the page shows (`shown`; `full` is the full model's key), and `sp["<point>|<gate set>"]`, the
+    shuttling speed's rows where that case was compiled at every speed."""
+    steps, full = shown()
+    keys = {s.key for s in steps}
+    every = [r for r in _rows(RESULTS / f"{code}.jsonl") if r.get("step") in keys]
     if not any(r.get("status") == "ok" for r in every):
         return None
     cases: dict = {}
@@ -117,7 +137,7 @@ def case_file(code: str) -> dict | None:
         e = sp.setdefault(k, {"full": [None] * len(vs), "free": [None] * len(vs)})
         e["full" if r["step"] == "full" else "free"][vs.index(float(r["speed_m_s"]))] = _rate(r)
     rounds = next((r["rounds"] for r in every if r.get("rounds")), None)
-    return {"code": code, "rounds": rounds, "cases": cases,
+    return {"code": code, "rounds": rounds, "full": full, "cases": cases,
             **({"speed": {"v": [int(v) if v.is_integer() else v for v in vs], "cases": sp}} if sp else {})}
 
 
@@ -144,7 +164,7 @@ def write_files(dst: Path, codes: list[str]) -> list[str]:
     return out
 
 
-#: the noise panel's groups of factors, in the ladder's order: a factor's group, by its key
+#: the noise panel's groups of factors: a factor's group, by its key
 FACTOR_GROUPS = (("gate", "Gates and readout"), ("idle", "Idling"), ("time", "Shuttling: time"),
                  ("heat", "Shuttling: heat"))
 def _group(f) -> str:
@@ -154,36 +174,40 @@ def _group(f) -> str:
 
 
 def menu() -> dict:
-    """The noise panel (goal3.py): the paper's error model added one factor at a time, in the ladder's
-    own order (the user, 2026-12-12: "Instead of arbitrary combination, we add one feature at a time
-    with our own chosen order").
+    """The noise panel (goal3.py): the full model, and one factor at a time against it, in no order (the
+    user, 2026-12-12: "we only allow one feature at a time, instead of accumulating features. And then
+    the most important one is full feature").
 
-    `steps` are the ladder's steps on the compiled program, first to last: the native program with its
-    gate and readout errors, then one factor more at each step, the last one the full model (`full`:
-    qccd-noise@6, the graded model).  Each is {k, f, add, about, g, n, lab}: the step's key in every
-    case's ladder, the factor it adds, that factor's name and its row of the paper's table, its group
-    of `groups`, how many of the model's factors the step has on, and the model's name.  The panel
-    offers these and nothing else, and every one of them is sampled for every case, so no choice it
-    offers is without runs.  `factors` are the model's factors in the same order, for the table of the
-    error model; `uniform` and `recompile` are the models that are not a step: the logical circuit's,
-    and the cases compiled again."""
+    `full` is the full model (qccd-noise@6, the graded one): the panel's first choice and its default.
+    `off` are the others, a choice a factor: the full model with exactly that factor switched off
+    ({k, f, name, about, g, lab}: the run's key in every case's ladder, the factor, its name and its row of
+    the paper's table, its group of `groups`, and the model's name).  `shuttling` is the one choice that
+    is a group: the full model with every shuttling factor off at once, the paper's own question.  Every
+    choice is a circuit of its own, sampled on its own, for every case, so none is without runs.
+
+    Why a factor is switched off and not on: a factor alone, over gate and readout errors, cannot show
+    what shuttling costs.  Time and heat are no error channels: time costs through idle dephasing, idle
+    leakage and background heating, heat through the two-ion gate.  So the program with only its gate and
+    readout errors and one shuttling factor is the program with only its gate and readout errors, byte
+    for byte (`tests/test_noise_ladder.py`).
+
+    `factors` are the model's factors, for the table of the error model; `uniform` and `recompile` are
+    the models that are not the hardware model on the fixed program: the logical circuit's, and the cases
+    compiled again."""
     from ..qec import noise_ladder as L
-    lad = [s for s in L.steps() if s.kind == "ladder" and s.track == "program"]
     by = {f.key: f for f in L.FACTORS}
-    steps = []
-    for i, s in enumerate(lad):
-        f = by[s.on[-1]]
-        first, last = i == 0, i + 1 == len(lad)
-        # the last step before shuttling's first factor: the machine with free, cold transport
-        cold = not f.transport and not last and by[lad[i + 1].on[-1]].transport
-        steps.append({
-            "k": "full" if last else s.key, "f": f.key, "g": _group(f), "n": len(s.on),
-            "add": ", ".join(by[k].label if j == 0 else by[k].label.lower() for j, k in enumerate(s.on)) if first else f.label,
-            "about": "; ".join(by[k].about for k in s.on) if first else f.about,
-            "lab": ("The full model: every factor (qccd-noise@6, the graded model)" if last else
-                    "Gates and readout only: the native program on its machine, transport free and cold" if first else
-                    f"The noise ladder up to {f.label.lower()}" + (": every factor but shuttling’s" if cold else ""))})
-    return {"groups": [list(g) for g in FACTOR_GROUPS], "steps": steps,
+    off = []
+    for s in L.leave_one_out():
+        if s.key == "-transport":
+            continue
+        f = by[s.key[1:]]
+        off.append({"k": s.key, "f": f.key, "name": f.label, "about": f.about, "g": _group(f), "lab": s.label})
+    return {"groups": [list(g) for g in FACTOR_GROUPS],
+            "full": {"k": "full", "lab": "The full model: every factor (qccd-noise@6, the graded model)"},
+            "off": off,
+            "shuttling": {"k": "-transport", "name": "All of shuttling",
+                          "about": "every shuttling factor at once: transport takes no time and leaves no heat",
+                          "lab": "Full model with free, cold transport: every shuttling factor off"},
             "factors": [{"k": f.key, "lab": f.label, "about": f.about, "g": _group(f)} for f in L.FACTORS],
             "uniform": [[s.key, s.label] for s in L.steps() if s.track != "program"],
             "recompile": [[s.key, s.label] for s in L.recompiles()]}
@@ -195,39 +219,33 @@ def levels() -> list[dict]:
     lists the ladder campaign's cases level by level, and fills the levels in this order.
 
         1  the uniform baselines: the logical circuit under a resource estimate's model
-        2  the model part by part: the compiled program with whole groups of factors on (`FACTOR_GROUPS`),
-           one group more at each step, and the full model with free, cold transport
-        3  factor by factor: every other cumulative step, and the full model less one factor
-        4  compiled again: the counterfactuals a fixed program cannot show
+        2  one factor at a time: the full model with one factor switched off, and with all of shuttling off
+        3  compiled again: the counterfactuals a fixed program cannot show
+        4  step by step, set aside: the factors switched on in a fixed order, one more a step.  The study
+           no longer shows these (the user, 2026-12-12: "no accumulated order now"); the campaign open now
+           still holds their cases, so they come last, and leave with the next campaign.
 
     Each level is {n, title, about, steps}: `steps` are the ladder's step keys, each on one level.  A case
     of the campaign stands for every step that comes to its circuit, so its level is its lowest step's."""
     from ..qec import noise_ladder as L
-    cum = [s for s in L.steps() if s.track == "program"]
     uniform = [s.key for s in L.steps() if s.track != "program"]
-    by_key = {f.key: f for f in L.FACTORS}
-    group = [_group(by_key[s.on[-1]]) for s in cum]
-    # the first program step, then the last step of each group: the model with that whole part on
-    parts = [cum[0].key] + [s.key for i, s in enumerate(cum)
-                            if i and (i + 1 == len(cum) or group[i + 1] != group[i])] + ["-transport"]
-    parts = list(dict.fromkeys(parts))
-    fine = [s.key for s in cum if s.key not in parts] + [s.key for s in L.leave_one_out() if s.key not in parts]
-    names = ", then ".join(lab.lower().replace(": ", "'s ") for _, lab in FACTOR_GROUPS)
+    one = [s.key for s in L.leave_one_out()]
+    aside = [s.key for s in L.steps() if s.track == "program"]
     return [
         {"n": 1, "title": "Uniform baselines", "steps": uniform,
-         "about": "Each code's logical circuit under the model a resource estimate takes: one probability on "
-                  "every location, and each operation's own table probability. The reference every architecture "
+         "about": "Each code’s logical circuit under the model a resource estimate takes: one probability on "
+                  "every location, and each operation’s own table probability. The reference every architecture "
                   "is compared with."},
-        {"n": 2, "title": "The model, part by part", "steps": parts,
-         "about": f"Each architecture point's compiled program with whole parts of the noise model on, one part "
-                  f"more at each step: {names}. What each part costs each architecture. With all of shuttling's "
-                  f"time on, the circuit is the full model's own, which Experiment 1 samples."},
-        {"n": 3, "title": "Factor by factor", "steps": fine,
-         "about": "Inside each part: every single factor added in turn, and the full model less one factor at a "
-                  "time. Which factor of a part does the damage."},
-        {"n": 4, "title": "Compiled again", "steps": [s.key for s in L.recompiles()],
+        {"n": 2, "title": "One factor at a time", "steps": one,
+         "about": "Each architecture point’s compiled program under the full model with one factor switched "
+                  "off, a case a factor, and with all of shuttling off. Against the full model, which Experiment 1 "
+                  "samples, each says what that factor costs that architecture, whatever the order."},
+        {"n": 3, "title": "Compiled again", "steps": [s.key for s in L.recompiles()],
          "about": "What a fixed program cannot show: each case compiled again on a machine whose transport leaves "
                   "no heat, and on one with no heat at all."},
+        {"n": 4, "title": "Step by step (set aside)", "steps": aside,
+         "about": "An earlier design switched the factors on in a fixed order, one more at each step. The study "
+                  "no longer shows these runs: they come last, and leave with the next campaign."},
     ]
 
 
@@ -301,17 +319,16 @@ SECTION = (
     '<h2 id="gap" data-n="2">What a uniform noise model misses</h2>'
     '<p class="g3-ref">__GAP_REF__</p>'
     '<p class="g3-lead">Resource estimates put one probability p on every operation. Here each family&rsquo;s '
-    "fastest machine goes from that uniform model to the paper&rsquo;s full error model, one factor at a time. "
-    "The shaded steps are what shuttling costs.</p>"
+    "fastest machine is sampled under that uniform model, under the paper&rsquo;s full error model, and under "
+    "the full model with one factor switched off at a time. The shaded factors are what shuttling costs.</p>"
     '<h3 id="gap-size">The size of the gap, every code</h3>'
     '<div id="g3-lad-sum"></div>'
     '<div class="g3-panels" id="g3-lad-bars"></div>'
     '<h3 id="gap-origin">Where the gap comes from: time, not heat</h3>'
     '<div class="g3-panels" id="g3-lad-heat"></div>'
-    '<div class="g3-panels" id="g3-lad-stacks"></div>'
-    '<h3 id="gap-code">Every code, step by step</h3>'
-    '<p class="g3-lead">Every code&rsquo;s ladder, side by side. Pick a code for its cases, its table '
-    "and its charts at full size.</p>"
+    '<h3 id="gap-code">Every code, one factor at a time</h3>'
+    '<p class="g3-lead">What each factor multiplies the full model&rsquo;s rate by, every code side by side. Pick '
+    "a code for its cases, its table and its charts at full size.</p>"
     '<div class="g3l-pickrow" id="g3-lad-codes" role="group" aria-label="Code"></div>'
     '<div class="g3l-pickrow" id="g3-lad-plots" role="group" aria-label="Plot"></div>'
     '<div id="g3-lad-all"><div id="g3-lad-all-key"></div><div class="g3-panels g3l-multi" id="g3-lad-multi"></div>'
@@ -322,31 +339,36 @@ SECTION = (
     '<span id="g3-lad-case-note"></span></p>'
     '<p class="g3l-head" id="g3-lad-head"></p>'
     '<div class="g3-panels" id="g3-lad"></div><div class="g3-key" id="g3-lad-key"></div>'
-    '<details><summary>Every step as a table</summary><div id="g3-lad-table"></div></details>'
+    '<details><summary>Every run as a table</summary><div id="g3-lad-table"></div></details>'
     '<div id="g3-lad-speedbox" hidden><div class="g3-panels" id="g3-lad-speed"></div>'
     '<div class="g3-key" id="g3-lad-speed-key"></div></div></div>'
-    "<details><summary>How the ladder is built</summary>"
-    "<p><b>The logical circuit (the first steps).</b> The code&rsquo;s own CNOT circuit, each operation scheduled "
+    "<details><summary>How these runs are made</summary>"
+    "<p><b>The logical circuit.</b> The code&rsquo;s own CNOT circuit, each operation scheduled "
     "as soon as its qubits are free. Under the uniform model every gate, readout, reset and idle qubit in a layer "
     "takes probability p: DEPOLARIZE1 or DEPOLARIZE2 after a gate, a flip on a readout or after a reset, and "
-    "DEPOLARIZE1 on every idle qubit. The steps are the uniform model at p = 10<sup>&minus;3</sup> and "
-    "10<sup>&minus;4</sup> (the dashed lines), at the Helios two-qubit gate&rsquo;s p = 6.74 &times; "
-    "10<sup>&minus;4</sup>, and then each operation at its own probability from the paper&rsquo;s table, with no "
+    "DEPOLARIZE1 on every idle qubit. The models are the uniform one at p = 10<sup>&minus;3</sup> and "
+    "10<sup>&minus;4</sup>, the uniform one at the Helios two-qubit gate&rsquo;s p = 6.74 &times; "
+    "10<sup>&minus;4</sup>, and each operation at its own probability from the paper&rsquo;s table, with no "
     "idle noise.</p>"
-    "<p><b>The compiled program (every later step).</b> The program each case compiled to in the final run, on "
-    "its machine. Its circuit at the last step is the campaign&rsquo;s circuit, byte for byte. The first program "
-    "step charges only the native gates, preparation and readout, with transport that takes no time and leaves "
-    "no heat. Each later step switches one factor on. The noise channels (gate leakage, crosstalk, idle "
-    "dephasing and idle leakage) are switched in the noise text. Time and heat are switched on the priced "
-    "machine: rails at 4 m/s, split and merge, in-chain swap, cooling, junction heat, and the background&rsquo;s "
-    "29 quanta a second. A linear shuttle has no heat row of its own: in the paper&rsquo;s table its "
-    "&kappa;<sub>lin</sub>d = &Gamma;<sub>bg</sub>d/v is background heating over the shuttle&rsquo;s time. So it "
-    "comes with &ldquo;shuttle time&rdquo; once background heating is on.</p>"
-    "<p><b>Why the heat steps change nothing.</b> The compiler cools before any two-ion gate whose ions exceed "
+    "<p><b>The compiled program.</b> The program each case compiled to in the final run, on its machine. Under "
+    "the full model its circuit is the campaign&rsquo;s circuit, byte for byte. Every other run switches exactly "
+    "one factor off and leaves the rest on. The noise channels (gate leakage, crosstalk, idle dephasing and idle "
+    "leakage) are switched in the noise text. Time and heat are switched on the priced machine: rails at 4 m/s, "
+    "split and merge, in-chain swap, cooling, junction heat, and the background&rsquo;s 29 quanta a second. A "
+    "linear shuttle has no heat row of its own: in the paper&rsquo;s table its &kappa;<sub>lin</sub>d = "
+    "&Gamma;<sub>bg</sub>d/v is background heating over the shuttle&rsquo;s time, so it goes with &ldquo;shuttle "
+    "time&rdquo;.</p>"
+    "<p><b>Why one factor off, and not one factor on.</b> Time and heat are not error channels. Time costs "
+    "through idle dephasing, idle leakage and background heating; heat costs at the two-ion gate. So a program "
+    "charged only its gate and readout errors and one shuttling factor is the same circuit as without that "
+    "factor, byte for byte: a shuttling factor alone shows nothing. Switched off the full model, each factor "
+    "shows where it acts. The factors have no order, and none is added to another; taken off one at a time, "
+    "they do not multiply to the whole gap.</p>"
+    "<p><b>Why the heat factors change nothing.</b> The compiler cools before any two-ion gate whose ions exceed "
     "n&#772; = 1, the paper&rsquo;s policy (its Fig. 3). A split and a merge alone leave 2 quanta, so nearly every "
     "gate after a transport is cooled first, and the heat a gate meets is about 10<sup>&minus;3</sup> quanta. "
-    "On the fixed program, heat therefore costs nothing at the gate. Its whole cost is the coolings, 3 ms each, "
-    "shown as the &ldquo;cooling time&rdquo; step.</p>"
+    "On the fixed program, heat therefore costs nothing at the gate. Its whole cost is the coolings, 3 ms each: "
+    "the &ldquo;cooling time&rdquo; factor.</p>"
     "<p><b>Compiled again.</b> Two more cases are compiled again: one on a machine whose transport leaves no "
     "heat, one with no heat at all. The cooling pass then drops the coolings it no longer needs. Each is judged "
     "by the full model on its own machine. Cold transport need not help. With the background&rsquo;s heat still "
@@ -355,26 +377,24 @@ SECTION = (
     "transport heat forces keep the gates cold. Helios cools after every move by its own rule (HS7, a pair "
     "cooled since it last moved), whatever the heat, so its programs compiled this way break that rule and are "
     "not sampled.</p>"
-    "<p><b>Order.</b> A factor&rsquo;s step depends on what is already on. The leave-one-out chart is the view "
-    "that does not depend on order: the full model&rsquo;s rate divided by its rate without one factor.</p>"
     "<p><b>What is held fixed.</b> The program is fixed, including the coolings it compiled with. The speed "
     "charts are the exception: there each case is compiled again at each speed, because the cooling pass reads "
     "the heat. Leakage is folded into depolarizing noise, as the graded model folds it (App. B). The "
     "table&rsquo;s leakage with repump, skipped gates and random readout would need a leakage simulator, and "
-    "is not in this ladder.</p>"
-    "<p><b>Sampling.</b> Each step is sampled with the release&rsquo;s decoder and seed, until 1000 shots fail "
+    "is not in these runs.</p>"
+    "<p><b>Sampling.</b> Each run is sampled with the release&rsquo;s decoder and seed, until 1000 shots fail "
     "or the shot budget runs out. A circuit still short of 1000 was sampled again in more batches with fresh seeds, "
     "once per distinct circuit, and the batches pooled: by up to 3 &times; 10<sup>9</sup> shots, so the uniform "
-    "p = 10<sup>&minus;4</sup> estimate at d = 7 rests on 124 failing shots and every other step on at least 1000. "
-    "A step with no failing shot is drawn hollow, at its 95% upper bound; a uniform rate with under 20 failing "
+    "p = 10<sup>&minus;4</sup> estimate at d = 7 rests on 124 failing shots and every other run on at least 1000. "
+    "A run with no failing shot is drawn hollow, at its 95% upper bound; a uniform rate with under 20 failing "
     "shots enters a gap by its upper bound, as a lower bound on the gap (&ge;).</p>"
     "</details></section>"
 )
 
 
 JS = r"""
-  // ---- the noise ladder (qccd/site/goal3_ladder.py): uniform model -> the paper's full model
-  var LAD_TR = '#f3efe4';
+  // ---- the noise runs (qccd/site/goal3_ladder.py): the uniform model, the paper's full model, and the full
+  // model with one factor off at a time
   function ladRate(r){ return r ? (r[3] > 0 ? r[0] : r[2]) : null; }          // no failing shot: the 95% upper bound
   function ladTxt(r){ if (!r) return 'not run'; return (r[3] > 0 ? '' : '< ') + sci(r[3] > 0 ? r[0] : r[2]); }
   function ladX(a, b){ var x = ladRate(a), y = ladRate(b); if (!(x > 0) || !(y > 0)) return '';
@@ -449,26 +469,14 @@ JS = r"""
     return box;
   }
 
-  // ---- the gap factor as bars: full model / uniform estimate, every code (grouped), and where it comes from (stacked)
-  //: the groups a gap is split into: [label, colour, the ladder step it ends at]; each begins where the last ended,
-  //: the first at uniform p = 1e-4, so the bar's whole length is the gap factor against that estimate
-  var GAP_GROUPS = [
-    ['Table probabilities vs uniform 10⁻⁴', '#8f8e88', 'circuit_helios'],
-    ['Native gate set', '#257de0', 'program'],
-    ['Gate leakage', '#f47230', '+gate_leakage'],
-    ['Readout and reset crosstalk', '#00b894', '+crosstalk'],
-    ['Idle dephasing and leakage', '#f2a600', '+idle_leakage'],
-    ['Background heating', '#ee7fac', '+background_heat'],
-    ['Shuttling time (rails, split / merge, swaps)', '#008a17', '+swap_time'],
-    ['Cooling the shuttling heat forces', '#6a4ce2', '+swap_heat']];
-  var GAP_INK = {'#8f8e88': '#fff', '#257de0': '#fff', '#008a17': '#fff', '#6a4ce2': '#fff'};
+  // ---- the gap factor as bars: full model / uniform estimate, every code (grouped)
   function gapFmt(v){ if (!(v > 0)) return '–'; return v >= 100 ? '×' + Number(v.toPrecision(2)).toLocaleString('en-US')
     : v >= 1 ? '×' + (v >= 10 ? v.toFixed(0) : v.toFixed(1)) : '÷' + (1 / v >= 10 ? (1 / v).toFixed(0) : (1 / v).toFixed(1)); }
   function gapShort(v){ return v >= 1000 ? Number((v / 1000).toPrecision(2)) + 'k' : gapFmt(v).replace('×', ''); }
   function gapFirm(r){ return r && r[3] >= 20 ? r[0] : r ? r[2] : null; }   // under 20 failing shots: the 95% upper bound
   function gapLower(r){ return !!r && r[3] < 20; }
   function ladCodes(){ return D.codes.filter(function(c){ return c.ladder; }); }
-  function ladFull(Lr){ var fk = Lr.steps.filter(function(s){ return s.kind === 'ladder' && !s.ref; }); return fk[fk.length - 1].k; }
+  function ladFull(Lr){ return Lr.full; }
   function gapRange(xs){                     // [{v, atl}] -> "×a to ×b", a lower bound marked ≥
     xs = xs.filter(function(x){ return x && x.v > 0 && isFinite(x.v); }); if (!xs.length) return '–';
     xs.sort(function(p, q){ return p.v - q.v; });
@@ -637,7 +645,7 @@ JS = r"""
   function ladAll(){
     if (ladAllDone) return; ladAllDone = true;
     var codes = ladCodes(), sum = document.getElementById('g3-lad-sum'), bars = document.getElementById('g3-lad-bars'),
-        heat = document.getElementById('g3-lad-heat'), stacks = document.getElementById('g3-lad-stacks');
+        heat = document.getElementById('g3-lad-heat');
     document.getElementById('g3-ladbox').hidden = !codes.length;
     if (!codes.length) return;
     var u4 = codes.map(function(c){ return c.short + ' ' + gapRange(D.families.map(function(f){ return gapOf(c, f, 'u4'); })); });
@@ -658,80 +666,10 @@ JS = r"""
     gapBars(bars, 'v', 'What slow shuttling costs: the full model at 1 m/s over the full model at 16 m/s, each compiled again', '× the logical error rate');
     famKey(bars, 'Each family’s fastest machine, a bar a family. A paler bar is a lower bound: its uniform rate has under 20 failing shots.');
     gapHeat(heat);
-    var all = [].concat.apply([], codes.map(gapRows)), span = gapSpan(all);
-    codes.forEach(function(c, i){ gapStack(stacks, c, i === codes.length - 1, span); });
-  }
-  // 2. stacked bars for one code: the gap against uniform p = 1e-4, split into the factors that make it
-  function gapRows(c){
-    var Lr = c.ladder, fams = D.families.filter(function(f){ return Lr.fams[f]; });
-    return fams.map(function(f){
-      var r = Lr.fams[f].r, prev = gapFirm(r['uniform_0.0001']), segs = [];
-      GAP_GROUPS.forEach(function(g){ var v = ladRate(r[g[2]]); segs.push(prev > 0 && v > 0 ? v / prev : null); if (v > 0) prev = v; });
-      return {f: f, n: Lr.fams[f].n, segs: segs, atl: gapLower(r['uniform_0.0001'])};
-    }).filter(function(x){ return x.segs.every(function(v){ return v > 0; }); });
-  }
-  function gapSpan(rows){                    // [most negative, most positive] summed log10 of a row's factors
-    var neg = 0, pos = 0;
-    rows.forEach(function(x){ var p = 0, n = 0; x.segs.forEach(function(v){ var l = Math.log10(v); if (l > 0) p += l; else n += l; });
-      pos = Math.max(pos, p); neg = Math.min(neg, n); });
-    return [Math.floor(neg * 2) / 2, Math.ceil(pos)];
-  }
-  function gapStack(host, c, withKey, span){
-    var Lr = c.ladder, rows = gapRows(c);
-    if (!rows.length) return;
-    var title = 'Where the gap comes from: from uniform p = 10⁻⁴ to the full model, factor by factor (' + c.short + ')';
-    var W = 760, L = 150, R = 70, T = 8, rh = 34, B = 30, Hh = T + rows.length * rh + B;
-    var box = H('div', 'g3-panel'); box.appendChild(H('h3', null, title)); host.appendChild(box);
-    var svg = E('svg', {viewBox: '0 0 ' + W + ' ' + Hh, role: 'img', 'aria-label': title}); box.appendChild(svg);
-    var sp = span || gapSpan(rows), lo = sp[0], hi = sp[1];
-    function x(l){ return L + (W - L - R) * (l - lo) / (hi - lo); }
-    for (var d = Math.ceil(lo); d <= hi; d++) {
-      svg.appendChild(E('line', {x1: x(d), x2: x(d), y1: T, y2: Hh - B, 'class': d === 0 ? 'one' : 'gr'}));
-      svg.appendChild(E('text', {x: x(d), y: Hh - B + 15, 'text-anchor': 'middle'}, d === 0 ? '×1' : d > 0 ? '×' + Math.pow(10, d).toLocaleString('en-US') : '÷' + Math.pow(10, -d)));
-    }
-    rows.forEach(function(row, i){
-      var yy = T + i * rh + 6, h = rh - 12, p = 0, n = 0;
-      svg.appendChild(E('text', {x: L - 8, y: yy + h / 2 + 4, 'text-anchor': 'end', 'class': 'fam'}, row.f));
-      row.segs.forEach(function(v, k){
-        var l = Math.log10(v), g = GAP_GROUPS[k], x0, x1;
-        if (l >= 0) { x0 = x(p); x1 = x(p + l); p += l; } else { x1 = x(n); x0 = x(n + l); n += l; }
-        if (x1 - x0 < 0.5) return;
-        var gg = E('g', {'class': 'pt'});
-        gg.appendChild(E('rect', {x: x0 + 1, y: yy, width: Math.max(0.5, x1 - x0 - 2), height: h, rx: 3, fill: g[1],
-          opacity: (k === 0 && row.atl) ? 0.55 : 1}));
-        if (x1 - x0 > 34) gg.appendChild(E('text', {x: (x0 + x1) / 2, y: yy + h / 2 + 4, 'text-anchor': 'middle',
-          style: 'fill:' + (GAP_INK[g[1]] || '#191919') + ';font-weight:600'}, gapFmt(v)));
-        gg.addEventListener('pointermove', function(ev){ tip.textContent = '';
-          tip.appendChild(H('b', null, row.f + ': ' + g[0]));
-          tip.appendChild(H('div', null, gapFmt(v) + (l < 0 ? ' (lowers the rate: within sampling noise unless large)' : '')));
-          tip.style.display = 'block'; move(ev); });
-        gg.addEventListener('pointerleave', hide);
-        svg.appendChild(gg);
-      });
-      var tot = row.segs.reduce(function(a, b){ return a * b; }, 1);
-      svg.appendChild(E('line', {x1: x(Math.log10(tot)), x2: x(Math.log10(tot)), y1: yy - 3, y2: yy + h + 3, stroke: '#191919', 'stroke-width': 2}));
-      svg.appendChild(E('text', {x: x(p) + 6, y: yy + h / 2 + 4, 'class': 'fam'}, (row.atl ? '≥' : '') + gapFmt(tot)));
-    });
-    var key = H('div', 'g3-key');
-    if (withKey) GAP_GROUPS.forEach(function(g){ var s = H('span'), sw = E('svg', {width: 12, height: 12});
-      sw.appendChild(E('rect', {x: 1, y: 1, width: 10, height: 10, rx: 2, fill: g[1]})); s.appendChild(sw);
-      s.appendChild(document.createTextNode(g[0])); key.appendChild(s); });
-    if (withKey) { key.appendChild(H('span', null, 'Bar length on a log scale: the factors multiply. The black tick and the figure at the end: the whole gap. '
-      + 'A factor that lowers the rate is drawn left of ×1.')); host.appendChild(key); }
-    // the same numbers as a table (the relief for the paler hues)
-    var tw = H('div', 'tw'), t = H('table'), hd = H('tr');
-    hd.appendChild(H('th', null, 'family'));
-    GAP_GROUPS.forEach(function(g){ hd.appendChild(H('th', null, g[0])); }); hd.appendChild(H('th', null, 'the whole gap'));
-    t.appendChild(hd);
-    rows.forEach(function(row){ var tr = H('tr'); tr.appendChild(H('td', null, row.f + ', ' + row.n));
-      row.segs.forEach(function(v){ tr.appendChild(H('td', 'n', gapFmt(v))); });
-      tr.appendChild(H('td', 'n', (row.atl ? '≥' : '') + gapFmt(row.segs.reduce(function(a, b){ return a * b; }, 1)))); t.appendChild(tr); });
-    tw.appendChild(t);
-    var dt = H('details'); dt.appendChild(H('summary', null, 'The gap’s factors as a table')); dt.appendChild(tw); host.appendChild(dt);
   }
   function ladRow(name, col, txt){ var row = H('div', 'row'), sw = H('i'); sw.style.background = col;
     row.appendChild(sw); row.appendChild(document.createTextNode(name)); row.appendChild(H('b', null, txt)); return row; }
-  // the case the step-by-step charts take apart: '' (each family's fastest, MS) or "<point>|<gate set>" from
+  // the case the full-size charts take apart: '' (each family's fastest, MS) or "<point>|<gate set>" from
   // the code's case file (every case of the campaign, both gate sets)
   var LCASE = {};
   function ladCase(c){
@@ -741,14 +679,14 @@ JS = r"""
     fam[x.f] = {n: k[0] + (k[1] !== 'ms' ? ' (' + k[1].toUpperCase() + ')' : ''), gs: k[1], T: x.T, r: x.r, x: x.x};
     var sp = F.speed && F.speed.cases[key], spd = null;
     if (sp) { spd = {v: F.speed.v, fams: {}}; spd.fams[x.f] = {n: fam[x.f].n, full: sp.full, free: sp.free}; }
-    return {steps: c.ladder.steps, factors: c.ladder.factors, fams: fam, rounds: F.rounds || c.ladder.rounds,
+    return {steps: c.ladder.steps, full: c.ladder.full, factors: c.ladder.factors, fams: fam, rounds: F.rounds || c.ladder.rounds,
             decoder: c.ladder.decoder, speed: spd, one: true};
   }
   function ladPicker(c){
     var sel = document.getElementById('g3-lad-case'), note = document.getElementById('g3-lad-case-note'), F = LADF[c.code];
     sel.textContent = ''; note.textContent = '';
     var o0 = H('option', null, 'Each family’s fastest case (MS)'); o0.value = ''; sel.appendChild(o0);
-    if (!F) { note.textContent = c.ladfile ? (F === false ? 'Every case’s ladder could not be read.' : 'Loading every case’s ladder…') : ''; sel.disabled = true; return; }
+    if (!F) { note.textContent = c.ladfile ? (F === false ? 'Every case’s runs could not be read.' : 'Loading every case’s runs…') : ''; sel.disabled = true; return; }
     sel.disabled = false;
     D.families.forEach(function(f){
       var ks = Object.keys(F.cases).filter(function(k){ return F.cases[k].f === f; });
@@ -757,25 +695,22 @@ JS = r"""
       var og = document.createElement('optgroup'); og.label = f;
       ks.forEach(function(k){ var p = k.split('|'), x = F.cases[k];
         var o = H('option', null, f + ' · ' + p[0] + ' · ' + p[1].toUpperCase() + (x.T ? ' · ' + ms(x.T) + ' ms a round' : '')
-          + (x.r['+swap_heat'] ? '' : ' (not sampled yet)'));
+          + (x.r[F.full] ? '' : ' (not sampled yet)'));
         o.value = k; og.appendChild(o); });
       sel.appendChild(og);
     });
     sel.value = LCASE[c.code] && F.cases[LCASE[c.code]] ? LCASE[c.code] : '';
     sel.onchange = function(){ LCASE[c.code] = sel.value; ladShow(); };
   }
-  // ---- every code, step by step: one small panel a code ('all'), or one code at full size
-  var LSEL = 'all', LPLOT = 'ladder';
-  var LPLOTS = [['ladder', 'The ladder'], ['speed', 'The shuttling speed']];
+  // ---- every code, one factor at a time: one small panel a code ('all'), or one code at full size
+  var LSEL = 'all', LPLOT = 'factor';
+  var LPLOTS = [['factor', 'One factor at a time'], ['speed', 'The shuttling speed']];
   var LAD_REC = {cold_transport: 'transport heat (compiled again)', no_heat: 'all heat (compiled again)'};
   function ladFac(Lr){ var fac = {}; Lr.factors.forEach(function(f){ fac[f.k] = f; }); return fac; }
-  function ladShort(s, fac){ if (s.k === 'uniform_helios') return 'Uniform, Helios 2Q p';
-    if (s.k === 'circuit_helios') return 'Per-operation p (circuit)';
-    if (s.k === 'program') return 'Native program'; return '+ ' + fac[s.on[s.on.length - 1]].lab.toLowerCase(); }
   function ladLooLab(s, fac){ return s.k === '-transport' ? 'all of shuttling' : LAD_REC[s.k] || fac[s.k.slice(1)].lab; }
   function ladLooTr(s, fac){ return s.k === '-transport' || !!LAD_REC[s.k] || fac[s.k.slice(1)].tr; }
   function ladWhyNot(c){ return c.ladrun ? 'Compiled for every case, not sampled yet: its decoder is too slow for one computer.'
-    + (D.ladder_campaign ? ' The ladder campaign ' + D.ladder_campaign + ' samples it.' : '') : 'Not run.'; }
+    + (D.ladder_campaign ? ' The noise campaign ' + D.ladder_campaign + ' samples it.' : '') : 'Not run.'; }
   function ladPickRow(host, label, items, on, hint, pick){       // items: [key, text, why it has no chart]
     host.textContent = ''; host.appendChild(H('span', 'lab', label));
     items.forEach(function(it){ var b = H('button', it[2] ? 'nodata' : null, it[1]); b.type = 'button';
@@ -848,33 +783,32 @@ JS = r"""
         + (rest.length ? 'Not compiled at other speeds: ' + rest.join(', ') + '.' : '');
       return;
     }
-    var lad = Lr0.steps.filter(function(s){ return !s.ref && s.kind === 'ladder'; }), refs = Lr0.steps.filter(function(s){ return s.ref; });
-    var trIdx = lad.map(function(s, j){ return s.tr === 'program' && s.on.length && fac[s.on[s.on.length - 1]].tr ? j : -1; })
-                   .filter(function(j){ return j >= 0; });
-    ladStepKey(keyEl, lad.map(function(s, j){ return {lab: ladShort(s, fac), tr: trIdx.indexOf(j) >= 0}; }));
-    famKey(keyEl, 'Each family’s fastest machine. Dashed: the uniform estimates. Hollow: no failing shot, drawn at its 95% upper bound.');
+    // one factor at a time: the full model's rate over its rate with that factor off, a dot a family
+    var rows = Lr0.steps.filter(function(s){ return s.kind === 'loo'; });
+    var trIdx = rows.map(function(s, j){ return ladLooTr(s, fac) ? j : -1; }).filter(function(j){ return j >= 0; });
+    ladStepKey(keyEl, rows.map(function(s, j){ return {lab: ladLooLab(s, fac), tr: trIdx.indexOf(j) >= 0}; }));
+    famKey(keyEl, 'Each family’s fastest machine: the full model’s rate divided by its rate with that one factor off. On the line ×1, the factor changes nothing.');
     D.codes.forEach(function(c){
       var Lr = c.ladder;
       if (!Lr) { var e = H('div', 'g3-panel g3l-empty'); e.appendChild(H('h3', null, c.short)); e.appendChild(H('p', null, ladWhyNot(c)));
         host.appendChild(e); return; }
-      var fams = D.families.filter(function(f){ return Lr.fams[f]; }), f0 = Lr.fams[fams[0]];
-      var refLines = refs.map(function(s){ var r = f0.r[s.k];
-        return r && ladRate(r) > 0 ? {v: ladRate(r), label: 'uniform p = ' + (s.k === 'uniform_0.001' ? '10⁻³' : '10⁻⁴')} : null; }).filter(Boolean);
-      var box = ladChart(host, {title: c.short, W: SM.W, H: SM.H, L: SM.L, R: SM.R, B: 34, ylab: 'logical error rate per round',
-        xs: lad.map(function(_, j){ return j; }), xlab: lad.map(function(_, j){ return j + 1; }), refs: refLines,
+      var fams = D.families.filter(function(f){ return Lr.fams[f]; }), full = ladFull(Lr);
+      var box = ladChart(host, {title: c.short, W: SM.W, H: SM.H, L: SM.L, R: SM.R, B: 34, ylab: '× the logical error rate',
+        raw: true, dots: true, fmt: function(v){ return '×' + (+v.toPrecision(2)); },
+        xs: rows.map(function(_, j){ return j; }), xlab: rows.map(function(_, j){ return j + 1; }), refs: [{v: 1, label: ''}],
         band: trIdx.length ? [trIdx[0], trIdx[trIdx.length - 1]] : null, bandLabel: 'shuttling',
-        series: fams.map(function(f){ return {name: f, col: D.series[f], vals: lad.map(function(s){ return Lr.fams[f].r[s.k]; })}; }),
-        tip: function(j){ var s = lad[j], f1 = s.on.length ? fac[s.on[s.on.length - 1]] : null;
+        series: fams.map(function(f){ var r = Lr.fams[f].r;
+          return {name: f, col: D.series[f], vals: rows.map(function(s){ var a = ladRate(r[full]), b = ladRate(r[s.k]); return a > 0 && b > 0 ? a / b : null; })}; }),
+        tip: function(j){ var s = rows[j];
           tip.appendChild(H('b', null, c.short + ' · ' + (j + 1) + '. ' + s.lab));
-          if (f1 && s.k !== 'program') tip.appendChild(H('div', 'm', f1.about));
-          fams.forEach(function(f){ var r = Lr.fams[f].r, prev = j ? r[lad[j - 1].k] : null;
-            tip.appendChild(ladRow(f + ', ' + Lr.fams[f].n, D.series[f], ladTxt(r[s.k]) + (prev ? '  ' + ladX(r[s.k], prev) : ''))); });
-          tip.appendChild(H('div', 'm', 'logical error rate per round; × is the change from the step before')); }});
+          fams.forEach(function(f){ var r = Lr.fams[f].r;
+            tip.appendChild(ladRow(f + ', ' + Lr.fams[f].n, D.series[f], ladX(r[full], r[s.k]) + '  (' + ladTxt(r[s.k]) + ')')); });
+          tip.appendChild(H('div', 'm', 'the full model’s rate over the rate without it; in brackets, the rate without it')); }});
       ladOpen(box, c);
     });
-    note.textContent = 'Every panel has the same steps, numbered as in the list above, and its own scale; the shaded steps are shuttling. '
-      + 'A family is missing from a code where its ladder is not sampled yet. What each factor multiplies the rate by, for every code, '
-      + 'is the heat map under “Where the gap comes from”.';
+    note.textContent = 'Every panel has the same factors, numbered as in the list above, and its own scale; the shaded ones are shuttling. '
+      + 'A family is missing from a code where its runs are not sampled yet. The same numbers for every code at once are the heat map '
+      + 'under “Where the gap comes from”.';
   }
   function ladOne(c){
     ladPicker(c);
@@ -882,7 +816,7 @@ JS = r"""
     var codeEl = document.getElementById('g3-lad-code'), none = document.getElementById('g3-lad-none');
     codeEl.hidden = !Lr; none.hidden = !!Lr;
     none.textContent = Lr ? '' : ladWhyNot(c) + (D.ladder_campaign ? ' Once sampled, its rates show in the Noise model panel of section 1 '
-      + '(open this code there and clear a factor).' : '') + ' Sampled step by step: ' + ladCodes().map(function(x){ return x.short; }).join(', ') + '.';
+      + '(open this code there and switch a factor off).' : '') + ' Sampled: ' + ladCodes().map(function(x){ return x.short; }).join(', ') + '.';
     var host = document.getElementById('g3-lad'), key = document.getElementById('g3-lad-key'),
         tb = document.getElementById('g3-lad-table'), head = document.getElementById('g3-lad-head'),
         sbox = document.getElementById('g3-lad-speedbox'), shost = document.getElementById('g3-lad-speed'),
@@ -891,19 +825,15 @@ JS = r"""
     sbox.hidden = true;
     if (!Lr) return;
     var fams = D.families.filter(function(f){ return Lr.fams[f]; });
-    var refs = Lr.steps.filter(function(s){ return s.ref; }), lad = Lr.steps.filter(function(s){ return !s.ref && s.kind === 'ladder'; }),
+    var refs = Lr.steps.filter(function(s){ return s.tr !== 'program'; }),
         loo = Lr.steps.filter(function(s){ return s.kind === 'loo'; }),
         rec = Lr.steps.filter(function(s){ return s.kind === 'recompile'; });
     var fac = ladFac(Lr);
     function looLab(s){ return ladLooLab(s, fac); }
     function looTr(s){ return ladLooTr(s, fac); }
-    var full = lad[lad.length - 1].k, free = '-transport';
-    var trIdx = lad.map(function(s, j){ return s.tr === 'program' && s.on.length && fac[s.on[s.on.length - 1]].tr ? j : -1; })
-                   .filter(function(j){ return j >= 0; });
-    var short = function(s){ return ladShort(s, fac); };
+    var full = ladFull(Lr), free = '-transport', fullStep = Lr.steps.filter(function(s){ return s.k === full; })[0];
     // the uniform references are the logical circuit's: the same for every family
-    var f0 = Lr.fams[fams[0]], refLines = refs.map(function(s){ var r = f0.r[s.k];
-      return r && ladRate(r) > 0 ? {v: ladRate(r), label: s.lab.replace('Uniform ', 'uniform ')} : null; }).filter(Boolean);
+    var f0 = Lr.fams[fams[0]];
     // the headline: how far the full model is from the uniform estimates, and how much of it is shuttling
     function firm(r){ return r && r[3] >= 20 ? r[0] : r ? r[2] : null; }     // under 20 failing shots: the 95% upper bound
     var few = ['uniform_0.001', 'uniform_0.0001'].filter(function(k){ var r = f0.r[k]; return r && r[3] < 20; });
@@ -922,23 +852,12 @@ JS = r"""
         + atl('uniform_0.0001') + rng(u4) + ' the uniform p = 10⁻⁴ estimate, and ' + atl('uniform_0.001') + rng(u3) + ' the p = 10⁻³ one. '));
       if (few.length) head.appendChild(document.createTextNode('(The uniform p = ' + few.map(function(k){ return k.slice(8); }).join(' and ')
         + ' rate has fewer than 20 failing shots, so it enters by its 95% upper bound.) '));
-      head.appendChild(document.createTextNode('Shuttling alone (the shaded steps) multiplies it by ' + rng(sh) +
+      head.appendChild(document.createTextNode('All of shuttling multiplies it by ' + rng(sh) +
         ' over the same program with free, cold transport.'));
       head.appendChild(document.createTextNode(' Transport heat almost never reaches a gate, because the compiler cools first; '
         + 'its cost is the coolings, 3 ms each, which every ion idles through.'));
     }
-    // 1. the ladder
-    ladChart(host, {title: 'Logical error rate per round, one factor switched on at a time', ylab: 'logical error rate per round',
-      xs: lad.map(function(_, j){ return j; }), xlab: lad.map(short), xrot: true, B: 150, refs: refLines, endLabels: true,
-      band: trIdx.length ? [trIdx[0], trIdx[trIdx.length - 1]] : null, bandLabel: 'shuttling',
-      series: fams.map(function(f){ return {name: f, col: D.series[f], vals: lad.map(function(s){ return Lr.fams[f].r[s.k]; })}; }),
-      tip: function(j){ var s = lad[j], f1 = s.on.length ? fac[s.on[s.on.length - 1]] : null;
-        tip.appendChild(H('b', null, s.lab));
-        if (f1 && s.k !== 'program') tip.appendChild(H('div', 'm', f1.about));
-        fams.forEach(function(f){ var r = Lr.fams[f].r, prev = j ? r[lad[j - 1].k] : null;
-          tip.appendChild(ladRow(f, D.series[f], ladTxt(r[s.k]) + (prev ? '  ' + ladX(r[s.k], prev) : ''))); });
-        tip.appendChild(H('div', 'm', 'logical error rate per round; × is the change from the step before')); }});
-    // 2. leave one out: what each factor multiplies the full model's rate by
+    // 1. one factor at a time: what each factor multiplies the full model's rate by
     var rows = loo.concat(rec);
     ladChart(host, {title: 'What each factor multiplies the full model’s rate by (the full model, divided by it without the factor)',
       ylab: '× the logical error rate', raw: true, xs: rows.map(function(_, j){ return j; }), B: 150, R: 120,
@@ -961,13 +880,13 @@ JS = r"""
     hol.appendChild(hs); hol.appendChild(document.createTextNode('no failing shot: its 95% upper bound')); key.appendChild(hol);
     // 3. the table
     var tw = H('div', 'tw'), t = H('table'), hd = H('tr');
-    hd.appendChild(H('th', null, 'step'));
+    hd.appendChild(H('th', null, 'noise model'));
     fams.forEach(function(f){ hd.appendChild(H('th', null, f + ', ' + Lr.fams[f].n)); });
     t.appendChild(hd);
     function sec(txt){ var tr = H('tr', 'g3l-sec'), td = H('td', null, txt); td.colSpan = fams.length + 1; tr.appendChild(td); t.appendChild(tr); }
     function line(s, prevKey, cmp){
       var tr = H('tr'), td = H('td', 'g3l-step', s.lab);
-      if (s.on.length && fac[s.on[s.on.length - 1]] && fac[s.on[s.on.length - 1]].tr && s.kind === 'ladder') td.className += ' g3l-tr';
+      if (s.kind === 'loo' && looTr(s)) td.className += ' g3l-tr';
       tr.appendChild(td);
       fams.forEach(function(f){ var r = Lr.fams[f].r, v = r[s.k], cell = H('td', 'n'), why = (Lr.fams[f].x || {})[s.k];
         cell.appendChild(document.createTextNode(why ? 'not compiled' : ladTxt(v)));
@@ -980,17 +899,17 @@ JS = r"""
         tr.appendChild(cell); });
       t.appendChild(tr);
     }
-    sec('Uniform references (the logical circuit)');
+    sec('Uniform models (the logical circuit: the same for every architecture)');
     refs.forEach(function(s){ line(s, null); });
-    sec('The ladder: each step adds one factor (× against the step before)');
-    lad.forEach(function(s, j){ line(s, j ? lad[j - 1].k : null); });
-    sec('Leave one out: the full model without one factor (×: the full model against it)');
+    sec('The full model');
+    line(fullStep, null);
+    sec('One factor at a time: the full model without one factor (×: the full model against it)');
     loo.forEach(function(s){ line(s, null, function(r){ return ladX(r[full], r[s.k]); }); });
     if (rec.length) { sec('Compiled again: the cooling pass sees the change, so the coolings it no longer needs are gone (×: the full model against it)');
       rec.forEach(function(s){ line(s, null, function(r){ return ladX(r[full], r[s.k]); }); }); }
     tw.appendChild(t); tb.appendChild(tw);
     tb.appendChild(H('p', 'g3r-why', 'Every rate is per round over ' + Lr.rounds + ' rounds, decoded by ' + (Lr.decoder || 'the release’s decoder') +
-      '; under each rate, its 95% interval and failing shots, the change, and the time per round of the program as that step prices it.'));
+      '; under each rate, its 95% interval and failing shots, the change, and the time per round of the program as that model prices it.'));
     // 4. the shuttling speed
     var S = Lr.speed; if (!S) return;
     sbox.hidden = false;

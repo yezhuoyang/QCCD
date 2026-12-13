@@ -3,9 +3,8 @@ Shuttling" of Co-Design Research: one code at a time, every architecture (board/
 
 THE PAGE'S ORDER is the paper's results first, each section named for the part of the paper it holds
 (`qccd/site/paper.py` REF, the same table the Co-Design Research index prints): 1 the two charts and
-each family's best, under the noise model picked in a panel that adds the model's factors one at a
-time; 2 what a uniform noise
-model misses (goal3_ladder.py); 3 the error model; 4 the architectures, codes and rules; 5 reproducing
+each family's best, under the noise model picked in a panel (the full model, or the full model with one
+factor switched off); 2 what a uniform noise model misses, and what each factor costs (goal3_ladder.py); 3 the error model; 4 the architectures, codes and rules; 5 reproducing
 a point; 6 taking part.  Every section and sub-section has an id, so the site's "On this page" rail
 lists them, and a list of the same sections stands under the title on a narrow screen.
 
@@ -75,7 +74,7 @@ def _size(r: dict) -> float:
     return 0
 
 
-#: one colour a family in the noise ladder's charts (goal3_ladder.py), in the families' fixed order: a
+#: one colour a family in the noise charts (goal3_ladder.py), in the families' fixed order: a
 #: categorical palette checked for colour-vision separation on this page's surface (the charts above use
 #: one accent and grey; there six families must be told apart)
 SERIES = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300")
@@ -162,9 +161,9 @@ def data() -> dict | None:
                       "counts": counts, "points": pts, "failed": failed,
                       # the gate sets the reference points are compiled to (MS unless a row says another)
                       "gate_sets": sorted({r.get("gate_set", "ms") for r in rows.values()}) or ["ms"],
-                      # the noise ladder: the uniform model to the full one, factor by factor (goal3_ladder.py)
+                      # the noise runs: the uniform model, the full one, and the full one less a factor (goal3_ladder.py)
                       **({"ladder": lad} if (lad := goal3_ladder.data(code, fams)) else {}),
-                      # the ladder has been run (compiled at least); every case's ladder sampled here is in
+                      # the noise runs have been made (compiled at least); every case's runs sampled here are in
                       # board/goal3/ladder/<code>.json (the noise menu fetches it): none for a code compiled only
                       "ladrun": (goal3_ladder.RESULTS / f"{code}.jsonl").exists(),
                       "ladfile": goal3_ladder.sampled(code),
@@ -175,8 +174,8 @@ def data() -> dict | None:
                          if judged and code in judged["codes"] else {})})
     out = {"families": fams, "caveats": caveats, "codes": codes, "tried_about": tried.get("about", ""),
            "series": {f: SERIES[i % len(SERIES)] for i, f in enumerate(fams)},
-           # the noise panel: the model's factors added one at a time (the ladder's steps), and the
-           # campaign that samples them for everyone
+           # the noise panel: the full model and the full model with one factor off, and the campaign
+           # that samples them for everyone
            "noise": goal3_ladder.menu(), "ladder_campaign": goal3_ladder.campaign_id(),
            # the logical errors a rate rests on before it is compared (qccd.qec.precision)
            "compare_errors": COMPARE_ERRORS}
@@ -368,20 +367,17 @@ main>ol.g3-toc small{color:var(--ink3,#8a8892);margin-left:6px;white-space:nowra
 .g3-nz fieldset label{display:flex;gap:7px;align-items:flex-start;padding:3px 4px;margin:0 -4px;border-radius:6px;cursor:pointer}
 .g3-nz fieldset label:hover{background:var(--soft,#eaf0fa)}
 .g3-nz fieldset input{margin:2px 0 0;flex:none;width:15px;height:15px;accent-color:var(--accent)}
-.g3-nz fieldset label b{flex:none;min-width:19px;height:19px;border-radius:999px;font:700 11px/19px var(--sans);text-align:center;
- background:var(--accent);color:#fff}
-.g3-nz fieldset label.off{color:var(--ink3,#8a8892)}
-.g3-nz fieldset label.off b{background:#fff;color:var(--ink3,#8a8892);box-shadow:inset 0 0 0 1px var(--line)}
-.g3-nz fieldset label:has(input:checked){background:var(--soft,#eaf0fa);font-weight:600}
+.g3-nz fieldset label:has(input:checked),.g3-nz label.g3-nz-one:has(input:checked){background:var(--soft,#eaf0fa);font-weight:600}
+.g3-nz label.g3-nz-one{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;background:#fff;
+ padding:8px 10px;cursor:pointer}
+.g3-nz label.g3-nz-one:has(input:checked){border-color:var(--accent)}
+.g3-nz label.g3-nz-one input{margin:2px 0 0;flex:none;width:15px;height:15px;accent-color:var(--accent)}
+.g3-nz label.g3-nz-one b{font-weight:600}
+.g3-nz label.g3-nz-one small{display:block;color:var(--ink2);font-weight:400;font-size:12.5px}
+.g3-nz label.g3-nz-one.tr{background:#faf7ef;margin-top:10px}
+.g3-nz-sub{margin:11px 0 6px;font-weight:600}
 .g3-nz-say{margin:0 0 9px;color:var(--ink2)}
-.g3-nz-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}
-.g3-nz-bar span{color:var(--ink2);margin-right:2px}
-.g3-nz button{font:600 12.5px/1 var(--sans);padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;
- color:var(--accent);cursor:pointer}
-.g3-nz button:hover{border-color:var(--accent)}
-.g3-nz button:focus-visible,.g3-nz input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.g3-nz button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
-.g3-nz button[disabled]{opacity:.45;cursor:default}
+.g3-nz input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .g3-nz-opts label{display:block;padding:3px 0;cursor:pointer}
 .g3-nz-opts input{margin:0 7px 0 0;vertical-align:-1px;accent-color:var(--accent)}
 .g3-nz-opts[hidden],#g3-nz-program[hidden]{display:none}
@@ -430,20 +426,20 @@ SCRIPT = r"""
   // (MS with the case's own decoder), or one variant's vid (the same on every case)
   var VSEL = 'ref';
   // the noise menu (goal3_ladder.py): the realism every rate and ranking is under.  'full' is the graded model;
-  // any other is a step of the noise ladder, from every case's file (board/goal3/ladder/<code>.json, sampled on
-  // one computer) or, beside a campaign, from the ladder campaign everyone samples (its index maps a case's step
-  // to the case that samples it; 'base' where the step IS the case's own circuit, whose rate is the campaign's)
+  // any other is one of the noise runs, from every case's file (board/goal3/ladder/<code>.json, sampled on
+  // one computer) or, beside a campaign, from the noise campaign everyone samples (its index maps a case's run
+  // to the case that samples it; 'base' where the run IS the case's own circuit, whose rate is the campaign's)
   var NSEL = 'full', LADF = {}, LADX = null, LADR = null, LADC = D.ladder_campaign;
-  // the noise panel (goal3_ladder.menu): NKIND is the kind of model; for the hardware model NSTEP is how far up
-  // the ladder the reader went (the factors come on one at a time, in the ladder's order), and NSEL that step's
-  // key.  The panel offers the ladder's steps and nothing else, so every choice has runs.
-  var NZ = D.noise || {steps: [], factors: [], uniform: [], recompile: [], groups: []};
-  var NKIND = 'program', NSTEP = Math.max(0, NZ.steps.length - 1), NU = (NZ.uniform[0] || [''])[0], NR = (NZ.recompile[0] || [''])[0];
+  // the noise panel (goal3_ladder.menu): NKIND is the kind of model; for the hardware model NP is the full
+  // model ('full') or the full model with one factor off ('-<factor>'; '-transport': all of shuttling), in no
+  // order.  The panel offers these and nothing else, so every choice has runs.
+  var NZ = D.noise || {off: [], factors: [], uniform: [], recompile: [], groups: []};
+  var NKIND = 'program', NP = 'full', NU = (NZ.uniform[0] || [''])[0], NR = (NZ.recompile[0] || [''])[0];
   function nLabel(k){ var out = k;
-    NZ.steps.forEach(function(m){ if (m.k === k) out = m.lab; });
+    [NZ.full, NZ.shuttling].concat(NZ.off || []).forEach(function(m){ if (m && m.k === k) out = m.lab; });
     NZ.uniform.concat(NZ.recompile).forEach(function(x){ if (x[0] === k) out = x[1]; });
     return out; }
-  function nSync(){ NSEL = NKIND === 'uniform' ? NU : NKIND === 'recompile' ? NR : NZ.steps.length ? NZ.steps[NSTEP].k : 'full'; }
+  function nSync(){ NSEL = NKIND === 'uniform' ? NU : NKIND === 'recompile' ? NR : NP; }
   // the logical errors a rate rests on before it is compared with another (qccd.qec.precision)
   var STD = D.compare_errors || 400;
   function firm(p){ return p.e != null && p.e >= STD; }
@@ -461,8 +457,8 @@ SCRIPT = r"""
       need.push(C.getJSON(API + '/campaigns/' + encodeURIComponent(LADC) + '/rates').then(function(j){ LADR = j; }, function(){})); }
     if (need.length) Promise.all(need).then(function(){ draw(cur); });
   }
-  // the points under a ladder step: the campaign's cases with the ladder campaign's pooled rates, or (the
-  // archive) every case's ladder as one computer sampled it, MS as the reference sweep is
+  // the points under a noise run: the campaign's cases with the noise campaign's pooled rates, or (the
+  // archive) every case's run as one computer sampled it, MS as the reference sweep is
   function noisePts(c){
     var F = LADF[c.code];
     if (camp()) {
@@ -472,8 +468,8 @@ SCRIPT = r"""
         if (id === 'base') return p;
         var q = {}; for (var k in p) q[k] = p[k];
         var r = id && R && R[id] && R[id][nLogical(NSEL) ? 'ms' : gs];
-        // nobody has sampled this step in the ladder campaign yet: the same circuit's rate from the ladder
-        // one computer sampled (the archive's file), marked as that
+        // nobody has sampled this run in the noise campaign yet: the same circuit's rate as one computer
+        // sampled it (the archive's file), marked as that
         var a = (!r || !r[0]) && F && F.cases[p.n + '|' + gs] ? F.cases[p.n + '|' + gs].r[NSEL] : null;
         if (a) { q.l = a[3] > 0 ? a[0] : null; q.lo = a[1]; q.hi = a[2]; q.e = a[3]; q.sh = a[4]; q.cs = null; q.one = true;
           q.tk = null; q.z = id ? 'kits/ladder/' + id + '/' + (nLogical(NSEL) ? 'ms' : gs) + '.zip' : null; return q; }
@@ -665,7 +661,7 @@ SCRIPT = r"""
     tip.appendChild(H('b', null, p.n));
     if (NSEL !== 'full') tip.appendChild(H('div', 'm', 'Noise: ' + nLabel(NSEL)));
     tip.appendChild(H('div', 'm', p.f + (p.cs ? ' · ' + WORD[p.cs.state] + ', campaign ' + (p.cid || CAMP.id)
-      : p.one ? ' · the noise ladder, sampled on one computer' : p.ref ? ' · reference compile' : ' · submitted' + (p.by ? ' by ' + p.by : ''))));
+      : p.one ? ' · this noise model, sampled on one computer' : p.ref ? ' · reference compile' : ' · submitted' + (p.by ? ' by ' + p.by : ''))));
     tip.appendChild(H('div', null, ms(p.t) + ' ms per round'));
     tip.appendChild(H('div', null, p.l > 0 ? sci(p.l) + ' per round' + (p.hi ? '  (' + sci(p.lo) + ' to ' + sci(p.hi) + ')' : '') : 'No result yet'));
     if (p.e != null) tip.appendChild(H('div', 'm', p.e + ' logical errors in ' + Number(p.sh).toLocaleString() + ' shots' + (p.cs ? ', everyone’s accepted results pooled' : '')));
@@ -948,43 +944,35 @@ __LADDER_JS__
         (VSEL === 'ref' ? 'each case’s reference variant' : 'the variant ' + sel.options[sel.selectedIndex].text) + ': ' + mine.length + ' cases of this code, ' +
         k.finished + ' finished, ' + k.unfinished + ' unfinished, ' + k.disputed + ' disputed; ' + np + (np === 1 ? ' person' : ' people') + ' contributing.';
   }
-  // the noise panel: how far up the ladder the reader is, and what the charts are under
+  // the noise panel: the model the reader chose, and what the charts are under
   function noisePanel(c){
     var box = document.getElementById('g3-noise-l');
-    box.hidden = !(NZ.steps.length && D.codes.some(function(x){ return x.ladrun; }));
+    box.hidden = !((NZ.off || []).length && D.codes.some(function(x){ return x.ladrun; }));
     [].forEach.call(box.querySelectorAll('input[name=g3-nz-kind]'), function(r){ r.checked = r.value === NKIND; });
     document.getElementById('g3-nz-program').hidden = NKIND !== 'program';
     document.getElementById('g3-nz-uniform').hidden = NKIND !== 'uniform';
     document.getElementById('g3-nz-recompile').hidden = NKIND !== 'recompile';
     [].forEach.call(box.querySelectorAll('input[name=g3-nz-u]'), function(r){ r.checked = r.value === NU; });
     [].forEach.call(box.querySelectorAll('input[name=g3-nz-r]'), function(r){ r.checked = r.value === NR; });
-    // a step's factor is charged when the reader is at it or past it
-    [].forEach.call(box.querySelectorAll('input[name=g3-nz-step]'), function(r, i){
-      r.checked = i === NSTEP; r.parentNode.className = i <= NSTEP ? 'on' : 'off'; });
-    document.getElementById('g3-nz-less').disabled = NSTEP <= 0;
-    document.getElementById('g3-nz-more').disabled = NSTEP >= NZ.steps.length - 1;
-    [].forEach.call(box.querySelectorAll('button[data-model]'), function(b){ b.setAttribute('aria-pressed', NKIND === 'program' && NSEL === b.getAttribute('data-model') ? 'true' : 'false'); });
+    [].forEach.call(box.querySelectorAll('input[name=g3-nz-p]'), function(r){ r.checked = r.value === NP; });
     var now = document.getElementById('g3-nz-now'); now.textContent = '';
     now.appendChild(H('b', null, 'Showing: '));
-    var st = NZ.steps[NSTEP], all = NZ.steps.length ? NZ.steps[NZ.steps.length - 1].n : 0;
-    now.appendChild(document.createTextNode(nLabel(NSEL) + (NKIND === 'program' && NSEL !== 'full' ? ' (step ' + (NSTEP + 1) + ' of ' + NZ.steps.length + ': '
-      + st.n + ' of ' + all + ' factors on)' : '') + '.'));
+    now.appendChild(document.createTextNode(nLabel(NSEL) + '.'));
     var note = H('small'); now.appendChild(note);
-    if (NSEL === 'full') { note.textContent = 'The model every case is graded by. Step back down the ladder to see what each factor adds.'; return; }
+    if (NSEL === 'full') { note.textContent = 'The model every case is graded by. Switch one factor off to see what it costs each architecture.'; return; }
     var F = LADF[c.code];
-    if (!c.ladrun) { note.textContent = 'The noise ladder has not been run for this code yet.'; return; }
+    if (!c.ladrun) { note.textContent = 'The noise runs have not been made for this code yet.'; return; }
     var cm = camp() && LADC;
-    if (!cm && !c.ladfile) { note.textContent = 'This code’s ladder is compiled but was not sampled on one computer (its decoder is too slow there)' +
-      (LADC ? ': the ladder campaign ' + LADC + ' samples it, and its rates show here with “Show the archive” unticked.' : '.'); return; }
-    if (cm ? LADX === null : (F === null || F === undefined)) { note.textContent = 'Loading every case’s ladder…'; return; }
+    if (!cm && !c.ladfile) { note.textContent = 'This code’s noise runs are compiled but were not sampled on one computer (its decoder is too slow there)' +
+      (LADC ? ': the noise campaign ' + LADC + ' samples them, and their rates show here with “Show the archive” unticked.' : '.'); return; }
+    if (cm ? LADX === null : (F === null || F === undefined)) { note.textContent = 'Loading every case’s noise runs…'; return; }
     note.textContent = (camp() && LADC
-      ? 'Each rate is pooled from everyone’s results in the ladder campaign ' + LADC + ' (where a step is the case’s own circuit, the campaign ' + CAMP.id + '’s); '
-        + 'a case nobody has sampled there yet shows the same circuit’s rate from the ladder one computer sampled. '
-      : 'Each rate is the noise ladder of the campaign’s compile, sampled on one computer (the archive): MS only. ')
+      ? 'Each rate is pooled from everyone’s results in the noise campaign ' + LADC + ' (where a run is the case’s own circuit, the campaign ' + CAMP.id + '’s); '
+        + 'a case nobody has sampled there yet shows the same circuit’s rate as one computer sampled it. '
+      : 'Each rate is this model on the campaign’s compile, sampled on one computer (the archive): MS only. ')
       + (nLogical(NSEL) ? 'This model sees only the logical circuit, so every architecture gets the same rate: it cannot rank them. ' : '')
       + 'Times per round stay the real ones: the panel changes the noise, not the machine.';
   }
-  function nStep(i){ NKIND = 'program'; NSTEP = Math.max(0, Math.min(NZ.steps.length - 1, i)); nSync(); draw(cur); }
   function draw(i){
     cur = i; var c = D.codes[i];
     ladLoad(c); noisePanel(c);
@@ -1007,7 +995,7 @@ __LADDER_JS__
     var rl = document.getElementById('g3-rules'); rl.textContent = ''; rules(rl, c);
     // the address names the code, unless it names a section of the page a link brought the reader to
     if (!SEC && location.hash !== '#' + c.task) history.replaceState(null, '', '#' + c.task);
-    // what loads later (the campaign, the ladder) is drawn above the section: keep it in view until the reader moves
+    // what loads later (the campaign, the noise runs) is drawn above the section: keep it in view until the reader moves
     if (SEC && SECGO) setTimeout(function(){ var el = document.getElementById(SEC.slice(1)); if (el && SECGO) el.scrollIntoView(); }, 0);
   }
   // a link to a section (#gap, #best: the paper's map on Co-Design Research) keeps its hash until a code is picked
@@ -1041,22 +1029,17 @@ __LADDER_JS__
   arch.onchange = function(){ ARCH = arch.checked; draw(cur); };
   var vsel = document.getElementById('g3-variant');
   vsel.onchange = function(){ VSEL = vsel.value; draw(cur); };
-  // the noise panel's controls: the kind of model, the ladder's steps, the walk along them, the presets
+  // the noise panel's controls: the kind of model, and the hardware model's one choice
   var nbox = document.getElementById('g3-noise-l');
   nbox.addEventListener('change', function(ev){
     var t = ev.target;
     if (t.name === 'g3-nz-kind') NKIND = t.value;
     else if (t.name === 'g3-nz-u') NU = t.value;
     else if (t.name === 'g3-nz-r') NR = t.value;
-    else if (t.name === 'g3-nz-step') { NKIND = 'program'; NZ.steps.forEach(function(m, i){ if (m.k === t.value) NSTEP = i; }); }
+    else if (t.name === 'g3-nz-p') { NKIND = 'program'; NP = t.value; }
     else return;
     nSync(); draw(cur);
   });
-  [].forEach.call(nbox.querySelectorAll('button[data-model]'), function(b){
-    b.onclick = function(){ NZ.steps.forEach(function(m, i){ if (m.k === b.getAttribute('data-model')) nStep(i); }); }; });
-  // the ladder's own order: one factor more is the next step, one fewer the step before
-  document.getElementById('g3-nz-more').onclick = function(){ nStep(NSTEP + 1); };
-  document.getElementById('g3-nz-less').onclick = function(){ nStep(NSTEP - 1); };
   // A result anyone submits shows on every open page: the campaign is read again every minute while the
   // page is in view, and at once when it comes back into view.  The page is drawn again only when a
   // number changed, and not while a reader holds a point (its card open, or keyboard focus on it).
@@ -1161,21 +1144,14 @@ def page(PAGE: str, STYLE: str) -> str | None:
     chips = (f'<span><b>{len(d["codes"])}</b> QEC codes</span><span><b>{len(d["families"])}</b> architecture families</span>'
              f'<span>noise <b>{_e(goal3_costs.NOISE_ID)}</b></span><span>rails at <b>{goal3_costs.SPEED_M_S:g} m/s</b></span>'
              f'<span>compared from <b>{COMPARE_ERRORS}</b> logical errors</span>')
-    # the noise panel: the ladder's steps in order, a factor a step, grouped; the models that are not a step
-    def step(i: int, m: dict) -> str:
-        return (f'<label title="{_e(m["about"])}"><input type="radio" name="g3-nz-step" value="{_e(m["k"])}" '
-                f'data-f="{_e(m["f"])}" data-hint="goal3:factor"{" checked" if i + 1 == len(N["steps"]) else ""}>'
-                f'<b>{i + 1}</b><span>{"" if i == 0 else "+ "}{_e(m["add"])}</span></label>')
+    # the noise panel: the full model, then the full model with one factor off, a choice a factor, grouped
+    def one(m: dict) -> str:
+        return (f'<label title="{_e(m["about"])}"><input type="radio" name="g3-nz-p" value="{_e(m["k"])}" '
+                f'data-f="{_e(m["f"])}" data-hint="goal3:factor"><span>{_e(m["name"])}</span></label>')
     groups = "".join(
         f'<fieldset{" class=\"tr\"" if g in ("time", "heat") else ""}><legend>{_e(title)}</legend>'
-        + "".join(step(i, m) for i, m in enumerate(N["steps"]) if m["g"] == g) + "</fieldset>" for g, title in N["groups"])
-    no_transport = next((m["k"] for m, nxt in zip(N["steps"], N["steps"][1:])
-                         if m["g"] in ("gate", "idle") and nxt["g"] in ("time", "heat")), "")
-    presets = ('<button type="button" data-model="full" data-hint="goal3:preset">Full model</button>'
-               + (f'<button type="button" data-model="{_e(no_transport)}" data-hint="goal3:preset">Without shuttling</button>'
-                  if no_transport else "")
-               + (f'<button type="button" data-model="{_e(N["steps"][0]["k"])}" data-hint="goal3:preset">Gates and readout only</button>'
-                  if N["steps"] else ""))
+        + "".join(one(m) for m in N["off"] if m["g"] == g) + "</fieldset>" for g, title in N["groups"])
+    sh = N["shuttling"]
 
     def radios(name: str, opts: list) -> str:
         return "".join(f'<label><input type="radio" name="{name}" value="{_e(k)}" data-hint="goal3:noisekind">{_e(lab)}</label>'
@@ -1189,14 +1165,18 @@ def page(PAGE: str, STYLE: str) -> str | None:
         "A uniform model, on the logical circuit</label>"
         '<label><input type="radio" name="g3-nz-kind" value="recompile" data-hint="goal3:noisekind">'
         "Compiled again without heat</label></div>"
-        '<div id="g3-nz-program"><p class="g3-nz-say">The model&rsquo;s factors come on one at a time, in a fixed '
-        "order, shuttling last. Pick the last factor to charge: every factor before it is charged too. "
-        "Each step is a circuit of its own, sampled on its own: no rate is worked out from another step&rsquo;s.</p>"
-        '<div class="g3-nz-bar"><span>Jump to:</span>' + presets +
-        '<span style="margin-left:10px">Walk the ladder:</span>'
-        '<button type="button" id="g3-nz-less" data-hint="goal3:walk">&minus; one factor fewer</button>'
-        '<button type="button" id="g3-nz-more" data-hint="goal3:walk">+ one factor more</button></div>'
-        f'<div class="g3-nz-grid">{groups}</div></div>'
+        '<div id="g3-nz-program"><p class="g3-nz-say">The full model charges every factor. To see what one '
+        "factor costs, switch that one off: each choice is its own circuit, sampled on its own, and the factors "
+        "have no order. A factor cannot be shown alone: shuttling&rsquo;s time and heat cost nothing until idling "
+        "and the gates are charged.</p>"
+        '<label class="g3-nz-one"><input type="radio" name="g3-nz-p" value="full" data-hint="goal3:full" checked>'
+        "<span><b>Full model</b><small>Every factor on: the model every case is graded by.</small></span></label>"
+        '<p class="g3-nz-sub">Or the full model with one factor switched off:</p>'
+        f'<div class="g3-nz-grid">{groups}</div>'
+        f'<label class="g3-nz-one tr" title="{_e(sh["about"])}"><input type="radio" name="g3-nz-p" '
+        f'value="{_e(sh["k"])}" data-hint="goal3:shuttling"><span><b>{_e(sh["name"])}</b>'
+        "<small>Its seven factors off together: transport takes no time and leaves no heat.</small></span></label>"
+        "</div>"
         f'<div class="g3-nz-opts" id="g3-nz-uniform" hidden>{radios("g3-nz-u", N["uniform"])}</div>'
         f'<div class="g3-nz-opts" id="g3-nz-recompile" hidden>{radios("g3-nz-r", N["recompile"])}</div>'
         '<p class="g3-nz-now" id="g3-nz-now" aria-live="polite"></p></div>')
@@ -1222,7 +1202,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
         '<label><input type="checkbox" id="g3-archive" data-hint="goal3:archive"> '
         "Show the archive (one computer, 2026-11)</label></p>"
         '<details><summary>About this code</summary><p id="g3-about"></p></details>'
-        '<h3 id="noise">Noise model: add the factors one at a time</h3>'
+        '<h3 id="noise">Noise model: the full model, and one factor at a time</h3>'
         + noise_panel +
         '<h3 id="charts">The two charts</h3>'
         '<div class="g3-panels" id="g3-panels"></div>'
@@ -1257,7 +1237,8 @@ def page(PAGE: str, STYLE: str) -> str | None:
         + h2("model", 3, "The error model") +
         f'<p class="g3-lead">Every point runs under the Helios-based model {_e(goal3_costs.NOISE_ID)} on '
         f'{_e(goal3_costs.PHYSICS_ID)}, rails at {goal3_costs.SPEED_M_S:g} m/s. The <a href="#noise">noise panel</a> '
-        "adds its fourteen factors one at a time, in this order.</p>"
+        "shows it whole, and with one of these factors switched off at a time (gate errors and preparation, "
+        "reset and readout stay on).</p>"
         f'<div class="tw"><table class="g3-fac"><tr><th>factor</th><th>group</th><th>what is charged</th></tr>{factor_rows}'
         "</table></div>"
         + goal3_costs.section() +
@@ -1323,7 +1304,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
                                (precision.SHARD_ERRORS, "one shard of a campaign sized by the case\u2019s rate; the target of "
                                                         "the campaigns up to goal3-paper@6"),
                                (COMPARE_ERRORS, "the standard: a rate may be ranked; a new campaign\u2019s target"),
-                               (1000, "the noise ladder\u2019s steps")))
+                               (1000, "the noise runs sampled on one computer")))
         + "</table></div>"
         '<p>A campaign enforces it: a case is finished only when everyone&rsquo;s pooled results hold the '
         "campaign&rsquo;s target of logical errors from at least two people, and a campaign built to this standard "
@@ -1358,25 +1339,26 @@ HINTS = {"goal3:code": {"t": "Code", "d": "Show the two charts of this fixed QEC
          "goal3:variant": {"t": "Show", "d": "Draw one variant of the campaign's cases: each case's reference (the MS gate "
                                             "set with its own decoder), or one gate set and decoder that people ran; a case "
                                             "nobody ran in it is left out."},
-         "goal3:factor": {"t": "A step of the noise ladder",
-                          "d": "Charge the paper's error model up to this factor: it and every factor before it, in "
-                               "the ladder's fixed order. The charts and tables then show every case under that step, "
-                               "from that step's own runs."},
+         "goal3:full": {"t": "Full model", "d": "Every factor of the paper's error model on: the model every case is "
+                                               "graded by, and the one the other choices are compared with."},
+         "goal3:factor": {"t": "One factor off",
+                          "d": "The full model with this one factor switched off and every other factor on. The charts "
+                               "and tables then show every case under it, from that model's own runs: against the full "
+                               "model, what this factor costs each architecture."},
+         "goal3:shuttling": {"t": "All of shuttling off",
+                             "d": "The full model with every shuttling factor off at once: transport takes no time and "
+                                  "leaves no heat. Against the full model, what shuttling costs each architecture."},
          "goal3:noisekind": {"t": "Kind of noise model",
-                             "d": "The paper's hardware model on the compiled program (its factors added one at a time), a "
+                             "d": "The paper's hardware model on the compiled program (whole, or with one factor off), a "
                                   "uniform model on the logical circuit (the same rate for every architecture), or a case "
                                   "compiled again on a machine without heat."},
-         "goal3:preset": {"t": "Jump to", "d": "Go to a step of the ladder: every factor, every factor but shuttling's, "
-                                               "or gates and readout only."},
-         "goal3:walk": {"t": "Walk the ladder", "d": "Add the next factor in the noise ladder's order, or take the last one "
-                                                     "off: the ladder from the native gates to the full model, a step a press."},
-         "goal3:ladcode": {"t": "Code", "d": "The noise ladder step by step: every code side by side, or one "
+         "goal3:ladcode": {"t": "Code", "d": "The noise model one factor at a time: every code side by side, or one "
                                              "code at full size with its cases, its table and its shuttling speed."},
-         "goal3:ladplot": {"t": "Plot", "d": "What the panels of every code show: the ladder, one factor switched on a step, "
+         "goal3:ladplot": {"t": "Plot", "d": "What the panels of every code show: what each factor multiplies the full model's rate by, "
                                              "or the logical error rate and the time per round against the shuttling speed."},
-         "goal3:ladopen": {"t": "Full size", "d": "Open this code's ladder at full size, with its cases and its table."},
-         "goal3:ladcase": {"t": "Case", "d": "Take apart one case of this code, in either gate set, step by step: the ladder, "
-                                             "what each factor multiplies its rate by, every step as a table and, where it "
+         "goal3:ladopen": {"t": "Full size", "d": "Open this code at full size, with its cases and its table."},
+         "goal3:ladcase": {"t": "Case", "d": "Take apart one case of this code, in either gate set: what each factor "
+                                             "multiplies its rate by, every run as a table and, where it "
                                              "was compiled at every speed, the shuttling speed. The default draws each "
                                              "family's fastest MS case together."},
          "goal3:archive": {"t": "Show the archive (one computer, 2026-11)",

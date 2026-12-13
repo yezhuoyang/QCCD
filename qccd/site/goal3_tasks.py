@@ -4,8 +4,8 @@ The study is "Co-Designing Fault-Tolerant QCCD Quantum Memories under Realistic 
 (qccd/site/paper.py; Goal 3 in the code).  Its numbers are sampled jointly, and each open campaign of the
 official server is one experiment of it (`EXPERIMENTS`, by the campaign's kind): the page lists them as
 cards at its top and shows one at a time.  The noise experiment (kind `noise_ladder`) is taken in levels,
-coarse to fine (`goal3_ladder.levels`): the uniform baselines, the model part by part, factor by factor,
-compiled again.  A level filters the cases, and Take the next task and Claim a level work on the lowest
+coarse to fine (`goal3_ladder.levels`): the uniform baselines, one factor at a time, compiled again, and
+last the steps of an earlier design that are set aside.  A level filters the cases, and Take the next task and Claim a level work on the lowest
 level that still needs shards (the user, 2026-12-12: the hierarchical analysis of what each part of the
 noise model does to each architecture is "part of the joint-contribution task").
 
@@ -1373,8 +1373,8 @@ HINTS = {
                                                       "samples each again with the noise model taken apart, in four "
                                                       "levels. Both take the same download, claim and submit."},
     "goal3tasks:level": {"t": "Level", "d": "List the cases of this level of the noise experiment, and make Take the next "
-                                            "task and Claim a level work on it: 1 the uniform baselines, 2 the model part "
-                                            "by part, 3 factor by factor, 4 compiled again. Every level: the lowest one "
+                                            "task and Claim a level work on it: 1 the uniform baselines, 2 one factor at a "
+                                            "time, 3 compiled again, 4 the step-by-step runs set aside. Every level: the lowest one "
                                             "that still needs shards is worked on first."},
     "goal3tasks:campaign": {"t": "Closed runs", "d": "Open an earlier run of an experiment that is closed to new claims: "
                                                     "its cases, kits and every submission stay readable."},
@@ -1476,8 +1476,8 @@ EXPERIMENTS = {
                       "per round and the logical error rate the study's charts compare.",
               "href": "../#results"},
     "noise_ladder": {"n": 2, "rq": "RQ2", "name": "What each part of the noise model does to each architecture",
-                     "what": "Every case again with the noise model taken apart, in four levels: the uniform "
-                             "baselines, the model part by part, factor by factor, and compiled again.",
+                     "what": "Every case again with the noise model taken apart: the uniform baselines, the full "
+                             "model with one factor switched off at a time, and the cases compiled again.",
                      "href": "../#gap"},
 }
 
@@ -1572,8 +1572,8 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
         "campaign, case, seed, shots and errors before it sends anything, and the stored submission after. <b>Submit</b> on a case&rsquo;s row does the "
         "same for that case, with its submissions under it.</li></ol>"
         "<p>You can hold several claims at once, on different computers, and run them in parallel.</p>"
-        "<p><b>The noise experiment, level by level.</b> Experiment 2 is taken in four levels, from the uniform "
-        "baselines to the single factors. Choose a <b>Level</b> to list its cases; <b>Take the next task</b> and "
+        "<p><b>The noise experiment, level by level.</b> Experiment 2 is taken in levels: the uniform baselines, "
+        "then the full model with one factor switched off at a time, then the cases compiled again. Choose a <b>Level</b> to list its cases; <b>Take the next task</b> and "
         "<b>Claim a level</b> then work on that level, or with <b>Every level</b> on the lowest one that still "
         "needs shards.</p>"
         "<p><b>Many at once.</b> Choose a gate set and press <b>Claim every case</b>: one shard of every case that has "

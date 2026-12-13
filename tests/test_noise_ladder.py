@@ -56,6 +56,27 @@ def test_every_switch_on_is_the_campaign_s_circuit(c2lr_case):
     assert ladder._sha(text) == row["stim"]["sha256"]
 
 
+def test_a_shuttling_factor_alone_is_the_circuit_without_it(c2lr_case):
+    """Why the noise panel switches one factor OFF the full model and never one factor on alone: time and
+    heat are no error channels.  Over gate and readout errors only, a shuttling factor has nothing to be
+    charged through (no idle channel reads the time, and the compiler cooled before each gate), so the
+    circuit is the one without it, byte for byte.  Off the full model, the same factor changes the circuit."""
+    import ladder
+    import sweep
+    from qccd.qec.experiments import MemoryExperiment
+    _, work = c2lr_case
+    rel = sweep.release("surface3")
+    exp = MemoryExperiment.from_spec(rel.detectors(), rel.circuit_text())
+    base = ("gates", "spam")
+    alone = ladder._sha(ladder._emit(work, exp, base)[0])
+    for k in L.TRANSPORT:
+        assert ladder._sha(ladder._emit(work, exp, base + (k,))[0]) == alone, k
+    every = [f.key for f in L.FACTORS]
+    full = ladder._sha(ladder._emit(work, exp, every)[0])
+    for k in ("shuttle_time", "split_merge_time", "cool_time"):
+        assert ladder._sha(ladder._emit(work, exp, [x for x in every if x != k])[0]) != full, k
+
+
 def test_the_last_step_is_the_whole_model_and_steps_add_one_factor_each():
     prog = [s for s in L.steps() if s.track == "program"]
     assert set(prog[-1].on) == {f.key for f in L.FACTORS}
@@ -221,22 +242,33 @@ def test_the_goal3_page_draws_the_ladder_of_a_code_that_has_one(tmp_path, monkey
     monkeypatch.setattr(goal3_ladder, "RESULTS", tmp_path)
     d = goal3_ladder.data("surface3", ["Grid", "C2LR"])
     assert list(d["fams"]) == ["C2LR"] and d["fams"]["C2LR"]["n"] == "c2lr5x5"
-    assert set(d["fams"]["C2LR"]["r"]) == {s.key for s in L.steps() + L.leave_one_out() + L.recompiles()} - {"no_heat"}
+    # the page gets the logical circuit's models, the full model, the full model less one factor and the cases
+    # compiled again: none of the steps that switch the factors on in an order (the user, 2026-12-12)
+    shown = ([s.key for s in L.steps() if s.track != "program"] + ["+swap_heat"]
+             + [s.key for s in L.leave_one_out()] + [s.key for s in L.recompiles()])
+    assert goal3_ladder.shown()[1] == d["full"] == "+swap_heat"
+    assert set(d["fams"]["C2LR"]["r"]) == set(shown) - {"no_heat"}
     assert d["fams"]["C2LR"]["x"] == {"no_heat": "rules_failed: R7: 3 times"}
-    assert [s["k"] for s in d["steps"]] == [s.key for s in L.steps() + L.leave_one_out() + L.recompiles()]
+    assert [s["k"] for s in d["steps"]] == shown
+    assert [s["kind"] for s in d["steps"] if s["k"] == d["full"]] == ["full"]
+    assert not any(s["k"].startswith("+") or s["k"] == "program" for s in d["steps"] if s["k"] != d["full"])
     assert goal3_ladder.data("surface9", ["C2LR"]) is None
     from qccd.site import build
     page = goal3.page(build.PAGE, build.STYLE)
     if page is not None:
         assert 'id="g3-ladbox"' in page and "function ladder(c)" in page and "__LADDER_JS__" not in page
-        # every code's gaps, drawn once whatever tab is open, then the ladder step by step: every code side by
+        # every code's gaps, drawn once whatever tab is open, then one factor at a time: every code side by
         # side (the section's own choice of code, "All codes" first), or one code at full size
-        for el in ("g3-lad-sum", "g3-lad-bars", "g3-lad-heat", "g3-lad-stacks", "g3-lad-codes", "g3-lad-plots",
+        for el in ("g3-lad-sum", "g3-lad-bars", "g3-lad-heat", "g3-lad-codes", "g3-lad-plots",
                    "g3-lad-multi", "g3-lad-code", "g3-lad-none"):
             assert f'id="{el}"' in page
         assert "function ladAll()" in page and "function gapHeat(host)" in page
         assert "var LSEL = 'all'" in page and "function ladMulti()" in page and "function ladOne(c)" in page
-        assert ">Every code, step by step</h3>" in page and "the code open above" not in page
+        assert ">Every code, one factor at a time</h3>" in page and "the code open above" not in page
+        # nothing of the charts that added the factors in an order
+        for gone in ("g3-lad-stacks", "GAP_GROUPS", "function gapStack", "step by step", "one factor switched on",
+                     "The ladder: each step adds one factor"):
+            assert gone not in page, gone
         for hint in ("goal3:ladcode", "goal3:ladplot", "goal3:ladopen"):
             assert f"'{hint}'" in page and hint in goal3.HINTS
 
@@ -318,31 +350,31 @@ def test_the_ladder_campaign_is_one_case_per_distinct_circuit(monkeypatch):
 
 def test_the_noise_menu_and_the_case_files_the_page_fetches(tmp_path, monkeypatch):
     from qccd.site import goal3_ladder
-    # the noise panel: the ladder's steps in order, a factor more a step, and nothing else to pick
+    # the noise panel: the full model, and the full model with one factor off, a choice a factor, in no order;
+    # the one group it offers is all of shuttling.  Nothing accumulated, nothing else to pick
     menu = goal3_ladder.menu()
     assert [f["k"] for f in menu["factors"]] == [f.key for f in L.FACTORS]
     assert {f["g"] for f in menu["factors"]} == {g for g, _ in menu["groups"]}
     assert [f["k"] for f in menu["factors"] if f["g"] in ("time", "heat")] == list(L.TRANSPORT)
-    assert "models" not in menu and "always" not in menu
-    lad = [s for s in L.steps() if s.kind == "ladder" and s.track == "program"]
-    steps = menu["steps"]
-    # the first step is gates and SPAM together; each later step adds the next factor; the last is the full model
-    assert [m["k"] for m in steps] == [s.key for s in lad[:-1]] + ["full"] and steps[0]["k"] == "program"
-    assert [m["f"] for m in steps] == [f.key for f in L.FACTORS[1:]]
-    assert [m["n"] for m in steps] == list(range(2, len(L.FACTORS) + 1)) == [len(s.on) for s in lad]
-    assert steps[0]["add"] == "Gate errors, preparation, reset and readout"
-    assert [m["add"] for m in steps[1:]] == [f.label for f in L.FACTORS[2:]]
-    assert [m["g"] for m in steps] == sorted((m["g"] for m in steps), key=[g for g, _ in menu["groups"]].index)
-    lab = {m["k"]: m["lab"] for m in steps}
-    assert lab["full"].startswith("The full model") and lab["program"].startswith("Gates and readout only")
-    assert lab["+crosstalk"] == "The noise ladder up to readout and reset crosstalk"
-    assert lab["+background_heat"] == "The noise ladder up to background heating: every factor but shuttling’s"
-    keys = [m["k"] for m in steps] + [k for k, _ in menu["uniform"] + menu["recompile"]]
-    assert len(keys) == len(set(keys))
+    assert "models" not in menu and "always" not in menu and "steps" not in menu
+    assert menu["full"]["k"] == "full" and menu["full"]["lab"].startswith("The full model")
+    off = menu["off"]
+    # gates and SPAM are never off; every other factor has its one run, the full model without it
+    assert [m["f"] for m in off] == [f.key for f in L.FACTORS[2:]] and [m["k"] for m in off] == [f"-{m['f']}" for m in off]
+    assert [m["name"] for m in off] == [f.label for f in L.FACTORS[2:]]
+    assert {m["k"]: m["lab"] for m in off}["-cool_time"] == "Full model without cooling time"
+    assert menu["shuttling"]["k"] == "-transport"
+    loo = {s.key: s for s in L.leave_one_out()}
+    every = {f.key for f in L.FACTORS}
+    for m in off:
+        assert every - set(loo[m["k"]].on) == {m["f"]}
+    assert every - set(loo["-transport"].on) == set(L.TRANSPORT)
+    keys = ["full", "-transport"] + [m["k"] for m in off] + [k for k, _ in menu["uniform"] + menu["recompile"]]
+    assert len(keys) == len(set(keys)) and not any(k.startswith("+") or k == "program" for k in keys)
     rows = [{"code": "surface3", "point": "grid4x4", "family": "Grid", "gate_set": g, "step": s, "rounds": 3,
              "status": "ok", "T_round_ms_final": 1.8,
              "ler": {"per_round": 1e-4, "per_round_lo": 9e-5, "per_round_hi": 1.1e-4, "errors": 200, "shots": 10 ** 6}}
-            for g in ("ms", "rzz") for s in ("program", "+swap_heat")]
+            for g in ("ms", "rzz") for s in ("program", "+swap_heat", "-cool_time")]
     rows.append({**rows[0], "step": "no_heat", "status": "compile_failed", "why": "surface3/grid4x4: rules_failed: R7"})
     (tmp_path / "surface3.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
     monkeypatch.setattr(goal3_ladder, "RESULTS", tmp_path)
@@ -352,7 +384,8 @@ def test_the_noise_menu_and_the_case_files_the_page_fetches(tmp_path, monkeypatc
     assert goal3_ladder.write_files(out, ["surface3", "surface9"]) == ["ladder/surface3.json"]
     cf = json.loads((out / "ladder" / "surface3.json").read_text(encoding="utf-8"))
     assert set(cf["cases"]) == {"grid4x4|ms", "grid4x4|rzz"} and cf["rounds"] == 3
-    assert set(cf["cases"]["grid4x4|ms"]["r"]) == {"program", "+swap_heat"}
+    # the full model and the runs with one factor off; not the steps that added the factors in an order
+    assert set(cf["cases"]["grid4x4|ms"]["r"]) == {"+swap_heat", "-cool_time"} and cf["full"] == "+swap_heat"
     assert cf["cases"]["grid4x4|ms"]["x"] == {"no_heat": "rules_failed: R7"}
     (tmp_path / "campaign").mkdir()
     (tmp_path / "campaign" / "index.json").write_text(json.dumps({"campaign": "goal3-ladder@1", "codes": {}}), encoding="utf-8")
