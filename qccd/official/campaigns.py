@@ -50,7 +50,9 @@ BATCHES (2026-12-05: "there are 231 cases for each gate set; it would be easier 
 once"): `claim_tasks` claims one shard of every case in a gate set (or of the cases named) and
 `submit_results` uploads many results in one request.  Each item is claim_task's or submit_result's own,
 with every check and limit of one; a case or result that fails is listed with why and the rest go on,
-and a daily limit reached stops the batch, the items left listed as not done.  A batch of results may
+and the limit of open claims, once reached, stops a batch of claims, the cases left listed as skipped.
+There is no daily limit on claims or results (the project lead, 2026-12-12: "There shouldn't be such a
+limit").  A batch of results may
 carry a decoder file once (`sources`, by SHA-256) for every result that names it.
 
 KINDS (2026-12-05: the noise ladder on every case, "an open task just as the leaderboard"): a manifest's
@@ -83,7 +85,7 @@ from ..ir.gate_sets import GATE_SETS
 from .errors import OfficialError
 
 __all__ = ["CampaignsMixin", "check_manifest", "ManifestError", "CAMPAIGN_SCHEMA", "RESULT_SCHEMA", "KINDS",
-           "CLAIM_TTL_S", "MAX_OPEN_CLAIMS", "CLAIMS_PER_DAY", "RESULTS_PER_DAY", "SHIPPED_DECODERS",
+           "CLAIM_TTL_S", "MAX_OPEN_CLAIMS", "SHIPPED_DECODERS",
            "case_gate_sets", "variant_key", "variant_id", "MAX_RESULT_BODY", "MAX_BATCH", "MAX_BATCH_BODY",
            "MAX_CLAIMS_BODY"]
 
@@ -95,11 +97,9 @@ RESULT_SCHEMA = "qccd.goal3_result.v1"
 SHIPPED_DECODERS = ("pymatching", "bposd", "beam")
 #: a claim reserves its seed for its person for this long
 CLAIM_TTL_S = 24 * 3600
-#: per person: open (unexpired, unused) claims at once, claims and results in the last 24 hours -- room for
-#: one shard of every case in both gate sets at once (a campaign holds about 230 cases; 2026-12-05)
+#: per person: open (unexpired, unused) claims at once -- room for one shard of every case in both gate sets
+#: at once (a campaign holds about 230 cases; 2026-12-05).  Claims and results a day are not limited.
 MAX_OPEN_CLAIMS = int(os.environ.get("QCCD_TASK_MAX_OPEN_CLAIMS", "500"))
-CLAIMS_PER_DAY = int(os.environ.get("QCCD_TASK_CLAIMS_PER_DAY", "1000"))
-RESULTS_PER_DAY = int(os.environ.get("QCCD_TASK_RESULTS_PER_DAY", "1000"))
 #: at most this many cases or results in one batch request
 MAX_BATCH = 500
 #: when the rest of a variant's results are enough to judge one result against
@@ -931,10 +931,6 @@ class CampaignsMixin:
         if n_open >= MAX_OPEN_CLAIMS:
             raise OfficialError("rate_limited", f"you hold {n_open} open claims (at most {MAX_OPEN_CLAIMS}): "
                                 "submit or let some expire first", 429)
-        n_day = self.db.one("SELECT COUNT(*) AS n FROM task_claims WHERE person=? AND created_at>?",
-                            (person["id"], now - 86400))["n"]
-        if n_day >= CLAIMS_PER_DAY:
-            raise OfficialError("rate_limited", f"at most {CLAIMS_PER_DAY} claims a day per person", 429)
         if case_id is not None:
             c = self._case(camp["id"], case_id)
             if gs not in case_gate_sets(c["spec"]):
@@ -1064,10 +1060,6 @@ class CampaignsMixin:
         if not isinstance(result, dict):
             raise OfficialError("bad_request", "the body must be {\"result\": {...}}", 400)
         now = _now()
-        n_day = self.db.one("SELECT COUNT(*) AS n FROM task_results WHERE person=? AND created_at>?",
-                            (person["id"], now - 86400))["n"]
-        if n_day >= RESULTS_PER_DAY:
-            raise OfficialError("rate_limited", f"at most {RESULTS_PER_DAY} results a day per person", 429)
         reasons: list = []
         case_id = result.get("case") if isinstance(result.get("case"), str) else ""
         seed, shots, errors = result.get("seed"), result.get("shots"), result.get("errors")
@@ -1183,8 +1175,7 @@ class CampaignsMixin:
         checked and kept on its own.  `sources` ({sha256: text}) carries a decoder file once for every
         result that names it: a result whose decoder source is a file with that SHA-256 and no text takes
         its text from there (submit_result then checks the text against the SHA-256 as ever).  A result the
-        server cannot take at all (not an object, too large) is listed with its error and the rest go on; the
-        daily limit stops the batch, and the results left are listed as not submitted."""
+        server cannot take at all (not an object, too large) is listed with its error and the rest go on."""
         camp = self._campaign(cid)
         if not isinstance(results, list) or not results:
             raise OfficialError("bad_request", 'the body must be {"results": [{...}, ...]}', 400)
@@ -1206,10 +1197,6 @@ class CampaignsMixin:
                 out.append({"index": i, **self.submit_result(camp["id"], person, res)})
             except OfficialError as e:
                 out.append({"index": i, "status": "error", "code": e.code, "reason": str(e), "case": case_of(res)})
-                if e.code == "rate_limited":
-                    out += [{"index": j, "status": "not_submitted", "code": e.code, "reason": str(e),
-                             "case": case_of(results[j])} for j in range(i + 1, len(results))]
-                    break
         n = {k: sum(1 for r in out if r["status"] == k) for k in ("accepted", "rejected", "error", "not_submitted")}
         return {"campaign": camp["id"], "results": len(results), **n, "records": out}
 

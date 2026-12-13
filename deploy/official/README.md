@@ -1016,9 +1016,10 @@ version; the case's status is the reference variant with the most shots.
 | `GET /official/v1/decoder-sources/<sha256>` | anyone: a custom decoder's source as uploaded |
 | `POST /official/v1/campaigns/<cid>/claim` `{case?, gate_set?}`, `/results` `{result}`, and many at once: `/claims` `{gate_set?, cases?}`, `/results/batch` `{results, sources?}` (docs/goal3-tasks.md, Many at once) | a person's key (`qccd login`), the site's grant of purpose `tasks` in the body (the Tasks page), or an operator token (`add-uploader`, credited to its name) |
 
-Limits per person: 500 open claims, 1,000 claims and 1,000 results in any 24 hours, room for one
-shard of every case in both gate sets (`QCCD_TASK_MAX_OPEN_CLAIMS`, `QCCD_TASK_CLAIMS_PER_DAY`,
-`QCCD_TASK_RESULTS_PER_DAY`; 20, 200 and 200 until 2026-12-05). A result body is at most 3 MB (a
+Limits per person: 500 open claims, room for one shard of every case in both gate sets
+(`QCCD_TASK_MAX_OPEN_CLAIMS`; 20 until 2026-12-05). Claims and results a day are not limited since
+2026-12-12 (until then 1,000 of each in any 24 hours, `QCCD_TASK_CLAIMS_PER_DAY` and
+`QCCD_TASK_RESULTS_PER_DAY`, which the service no longer reads). A result body is at most 3 MB (a
 custom decoder's file, at most 1 MB, rides along; nginx allows 64 MB); a batch holds at most 500
 cases or results, its body at most about 11 MB. A
 claim reserves its seed for 24 hours; a seed is never issued twice, so a late result is still

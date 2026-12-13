@@ -310,10 +310,10 @@ claim is `claim`'s own, with its checks and limits. `results/batch` takes at mos
 checked and kept as `results` checks and keeps one, and each record carries the result's `index`. A
 result the server cannot take at all is listed as `error` with why, and the rest go on. A decoder of
 the person's own travels once: `sources` maps a file's SHA-256 to its text, and a result whose
-decoder source names that SHA-256 without a text takes it from there. A daily limit reached stops
-either batch, and the items left are listed (`rate_limited`, or `not_submitted`). Per person: 500
-open claims at once, and 1,000 claims and 1,000 results a day, enough for one shard of every case in
-both gate sets.
+decoder source names that SHA-256 without a text takes it from there. Per person: 500 open claims
+at once, enough for one shard of every case in both gate sets; reaching it stops a batch of claims,
+and the cases left are listed (`rate_limited`). Claims and results a day are not limited (the project
+lead, 2026-12-12: "There shouldn't be such a limit"; until then 1,000 of each a day).
 
 A case's **status** pools its accepted results: `shots`, `errors`, the rate per shot and per
 round (`qccd.qec.decode.per_round`) with Wilson's 95% interval, the contributors (account names)

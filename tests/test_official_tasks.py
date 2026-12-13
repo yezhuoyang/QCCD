@@ -673,7 +673,7 @@ def test_a_batch_claims_one_shard_of_every_case_in_a_gate_set(svc, client, monke
     assert r.status_code == 409 and r.json()["error"]["code"] == "campaign_closed"
 
 
-def test_a_batch_of_results_is_each_checked_and_kept_and_a_decoder_file_rides_once(svc, client, monkeypatch):
+def test_a_batch_of_results_is_each_checked_and_kept_and_a_decoder_file_rides_once(svc, client):
     """Many results in one request, each submit_result's own (accepted or rejected, and kept); one that
     is not a result at all is listed with its error and the rest go on.  A decoder file named by
     SHA-256 is carried once for every result that uses it, and still checked against that SHA-256."""
@@ -711,13 +711,25 @@ def test_a_batch_of_results_is_each_checked_and_kept_and_a_decoder_file_rides_on
     for body, code in (({"results": []}, 400), ({"results": {}}, 400),
                        ({"results": [result(b)], "sources": {"x": "y"}}, 400)):
         assert client.post("/v1/campaigns/goal3-test@1/results/batch", headers=bob, json=body).status_code == code
-    # the daily limit stops the batch: the results left are listed as not submitted
+    # no daily limit (the project lead, 2026-12-12: "There shouldn't be such a limit"): a person who claimed
+    # and submitted 1,000 shards in the last hour still claims, and every result of a batch is taken
     cat = key(svc, sub="9", name="Cat Hopper")
     cs = claims(client, cat)["claims"]
-    monkeypatch.setattr(C, "RESULTS_PER_DAY", 1)                                      # Cat has none yet
+    who = svc.db.one("SELECT person, person_name FROM task_claims WHERE person_name=?", ("Cat Hopper",))
+    t = time.time() - 3600 + 60
+    with svc.db.tx() as db:
+        for i in range(1000):
+            db.execute("INSERT INTO task_claims (id, campaign, case_id, shard, seed, shots, person, person_name, "
+                       "created_at, expires_at, used_at) VALUES (?, 'goal3-old@1', 'surface3/grid4x4', ?, ?, 1, ?, "
+                       "?, ?, ?, ?)", (f"tc_old{i}", i, i, who["person"], who["person_name"], t, t + 86400, t))
+            db.execute("INSERT INTO task_results (id, campaign, case_id, seed, shots, errors, person, person_name, "
+                       "status, reasons, result, created_at) VALUES (?, 'goal3-old@1', 'surface3/grid4x4', ?, 1, 0, "
+                       "?, ?, 'rejected', '[]', '{}', ?)", (f"tr_old{i}", i, who["person"], who["person_name"], t))
     out = client.post("/v1/campaigns/goal3-test@1/results/batch", headers=cat,
                       json={"results": [result(c) for c in cs]}).json()
-    assert [x["status"] for x in out["records"]] == ["accepted", "error"] and out["records"][1]["code"] == "rate_limited"
+    assert [x["status"] for x in out["records"]] == ["accepted", "accepted"] and out["not_submitted"] == 0
+    assert claim(client, cat, "surface3/grid4x4")["case"] == "surface3/grid4x4"
+    assert not hasattr(C, "CLAIMS_PER_DAY") and not hasattr(C, "RESULTS_PER_DAY")
 
 
 # ---------------------------------------------------------------------- kinds: the noise ladder beside the board's campaign
