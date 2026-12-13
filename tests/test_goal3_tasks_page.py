@@ -1035,23 +1035,26 @@ def test_the_tasks_page_lists_every_experiment_and_the_closed_runs():
     assert "noise model" in goal3_tasks.EXPERIMENTS["noise_ladder"]["name"]
 
 
-def test_the_noise_experiment_has_three_levels_and_every_step_is_on_one():
+def test_the_noise_experiment_has_four_levels_and_every_step_is_on_one():
     """The user, 2026-12-12: the "Hierarchical analysis of what each part of noise model affect each
     architecture" is part of the joint-contribution task.  The levels go coarse to fine and every step of the
     ladder is on exactly one.  Level 2 is one factor at a time (the user, the same day: "we only allow one
     feature at a time, instead of accumulating features"): the full model with one factor off, and with all
-    of shuttling off.  No step switches the factors on in an order."""
+    of shuttling off.  No step switches the factors on in an order.  Level 4 is the shuttling speed (the
+    project lead, 2026-12-13: the speed sweep "should also be part of joint contribution and progress bar")."""
     from qccd.qec import noise_ladder as L
     from qccd.site import goal3_ladder, goal3_tasks
     lv = goal3_ladder.levels()
-    assert [x["n"] for x in lv] == [1, 2, 3] and all(x["title"] and x["about"] and x["steps"] for x in lv)
-    every = [s.key for s in L.steps() if s.kind != "full"] + [s.key for s in L.leave_one_out()] + [s.key for s in L.recompiles()]
+    assert [x["n"] for x in lv] == [1, 2, 3, 4] and all(x["title"] and x["about"] and x["steps"] for x in lv)
+    every = ([s.key for s in L.steps() if s.kind != "full"] + [s.key for s in L.leave_one_out()] + [s.key for s in L.recompiles()]
+             + [s.key for s in L.speeds()])
     on = [s for x in lv for s in x["steps"]]
     assert sorted(on) == sorted(every) and len(set(on)) == len(on)
     assert lv[0]["steps"] == [s.key for s in L.steps() if s.track != "program"]
     assert lv[1]["steps"] == [s.key for s in L.leave_one_out()] and lv[1]["steps"][-1] == "-transport"
     assert lv[1]["title"] == "One factor at a time" and all(k.startswith("-") for k in lv[1]["steps"])
     assert lv[2]["steps"] == ["cold_transport", "no_heat"]
+    assert lv[3]["title"] == "The shuttling speed" and lv[3]["steps"] == ["speed_1", "speed_2", "speed_8", "speed_16"]
     # the full model is no case of the noise experiment (Experiment 1 samples it), so it is on no level
     assert "full" not in on and not any(k.startswith("+") or k == "program" for k in on)
     assert goal3_tasks._levels() == lv
@@ -1060,6 +1063,8 @@ def test_the_noise_experiment_has_three_levels_and_every_step_is_on_one():
     for said in ("function levelOf(k)", "function needy(gs, lv)", "function workLevel(gs)", "claimNext(nx)",
                  "{gate_set: gs, cases: ids}", "'goal3tasks:level'", "'goal3tasks:experiment'"):
         assert said in s, said
+    # a campaign built before a level (goal3-ladder@3 has no speed case) is not offered that level
+    assert "if (L.n && !mine.length) return;" in s
 
 
 def _ladder_manifest() -> dict:

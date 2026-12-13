@@ -36,6 +36,12 @@ merge, swaps), which the two-ion gate pays through Eq. 2.  A linear shuttle has 
 own: kappa_lin d = Gamma_bg d / v is the background's heat over the shuttle's time, so it goes with
 "shuttle time".
 
+The shuttling speed (`speeds`; the project lead, 2026-12-13: the sweep through shuttling speeds, for every
+code and architecture, "should also be part of joint contribution and progress bar"): the full model on the
+case compiled again with its rails run at 1, 2, 8 or 16 m/s instead of the study's 4 m/s (`full`), each
+rail its real length over the speed and its heat the background's over its time.  The program changes with
+the speed (the cooling pass reads the heat), so these are new compiles, like `recompiles`.
+
 Leakage is folded into depolarizing channels, as qccd-noise@6 folds it (App. B's leakage
 approximation): the table's LEAKAGE channels with repump, skipped gates and random readout need a
 leakage simulator, which this ladder does not have (the project lead, 2026-12-04: folded for now).
@@ -48,8 +54,9 @@ import re
 from dataclasses import dataclass
 from typing import Iterable, Mapping, Sequence
 
-__all__ = ["Factor", "FACTORS", "Step", "steps", "leave_one_out", "recompiles", "machine_variant", "noise_model",
-           "uniform_circuit", "table_probabilities", "UNIFORM_P", "LADDER_NOISE", "TRANSPORT"]
+__all__ = ["Factor", "FACTORS", "Step", "steps", "leave_one_out", "recompiles", "speeds", "machine_variant",
+           "noise_model", "uniform_circuit", "table_probabilities", "UNIFORM_P", "SPEEDS", "STUDY_SPEED",
+           "LADDER_NOISE", "TRANSPORT"]
 
 LADDER_NOISE = "qccd-noise-ladder@1"
 
@@ -58,6 +65,11 @@ UNIFORM_P = (1e-3, 1e-4)
 
 #: a speed at which every rail takes no measurable time (m/s)
 _FAST = 1e12
+
+#: the study's shuttling speed (m/s): the full model's, every case's own compile (goal3_costs.SPEED_M_S)
+STUDY_SPEED = 4.0
+#: the other shuttling speeds every case is compiled again at (m/s), slower and faster than the study's
+SPEEDS = (1.0, 2.0, 8.0, 16.0)
 
 
 @dataclass(frozen=True)
@@ -120,10 +132,13 @@ class Step:
     #: drawn as a reference line
     reference: bool = False
     #: "uniform" (the logical circuit's models), "full" (the full model), "loo" (the full model less one
-    #: factor) or "recompile" (the case compiled again on a machine with `off` switched off, then judged
-    #: by the full model on that machine)
+    #: factor), "recompile" (the case compiled again on a machine with `off` switched off, then judged
+    #: by the full model on that machine) or "speed" (the case compiled again with its rails at
+    #: `speed_m_s`, judged by the full model)
     kind: str = "uniform"
     off: tuple[str, ...] = ()
+    #: kind "speed": the shuttling speed the case is compiled at (m/s)
+    speed_m_s: float | None = None
 
 
 def table_probabilities() -> dict:
@@ -181,6 +196,14 @@ def recompiles() -> list[Step]:
                  kind="recompile", off=heat),
             Step("no_heat", "No heat at all, compiled again (no background or transport heat, no cooling needed)",
                  "program", on=every, kind="recompile", off=heat + ("background_heat",))]
+
+
+def speeds() -> list[Step]:
+    """The full model on the case compiled again at each other shuttling speed (`SPEEDS`); at the study's
+    own speed (`STUDY_SPEED`) it is `full`."""
+    every = tuple(f.key for f in FACTORS)
+    return [Step(f"speed_{v:g}", f"The full model, shuttling at {v:g} m/s (compiled again)", "program", on=every,
+                 kind="speed", speed_m_s=float(v)) for v in SPEEDS]
 
 
 def noise_model(on: Iterable[str]):

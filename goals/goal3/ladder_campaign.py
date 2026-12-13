@@ -2,7 +2,8 @@
 campaign of kind `noise_ladder` (qccd/official/campaigns.py) that anyone signed in can claim, sample and submit.
 
     python goals/goal3/ladder_campaign.py build --of goal3-paper@6 --of-manifest <@6 manifest.json>
-        --campaign goal3-ladder@1 --seed-base 20261205 --out out/goal3/ladder-campaign [--codes surface3 ...]
+        [--of-rates <@6 rates.json>] --campaign goal3-ladder@1 --seed-base 20261205 --out out/goal3/ladder-campaign
+        [--codes surface3 ...]
 
 It reads the ladder `ladder.py run` wrote for every case (`results/ladder/<code>.jsonl`, the circuits in
 `work_ladder/`) and writes:
@@ -23,7 +24,10 @@ It reads the ladder `ladder.py run` wrote for every case (`results/ladder/<code>
 Each case's target is the precision standard's (`qccd.qec.precision`): COMPARE_ERRORS pooled logical errors
 from two people.  A case the ladder sampled here (its MS row counted RATE_MIN_ERRORS errors or more) has its
 shard and its ceiling sized by that rate, as `campaign.py` sizes a case by its pooled rate; one it did not
-(a code whose decoder is too slow for one computer) keeps the table's shard and the release's ceiling.
+(a code whose decoder is too slow for one computer) keeps the table's shard and the release's ceiling; a
+shuttling-speed case, which the ladder compiles but does not sample, is sized by its base case's pooled rate
+from `--of-rates` (the same program on the same machine at the study's speed), so it takes a shard or two from
+each person rather than dozens of small ones.
 
 Never sample this for a published number: the published model is qccd-noise@6 and its campaign.
 """
@@ -72,7 +76,7 @@ def plan(code: str, base_cases: list[dict], rows: dict) -> tuple[list[dict], dic
     gate set -> (the circuit's file, its row)."""
     from qccd.qec import noise_ladder as L
     from ladder import _stim_of
-    steps = L.steps() + L.leave_one_out() + L.recompiles()
+    steps = L.steps() + L.leave_one_out() + L.recompiles() + L.speeds()
     logical = [s for s in steps if s.track == "uniform" or s.key == "circuit_helios"]
     program = [s for s in steps if s not in logical]
     cases, index = [], {"uniform": {}, "points": {}}
@@ -129,6 +133,9 @@ def plan(code: str, base_cases: list[dict], rows: dict) -> tuple[list[dict], dic
                     if f is None:
                         raise SystemExit(f"{code}/{point} {g} {s0.key}: the circuit file is gone")
                     files[g] = (f, got[g])
+                elif s0.kind == "speed" and k == ("missing", "not run"):
+                    refused[g] = (f"the shuttling-speed cases are compiled for MS only: no {g} circuit at "
+                                  f"{s0.speed_m_s:g} m/s")
                 else:
                     refused[g] = f"the ladder could not make this step in {g}: {k[1]}"[:2000]
             for s, _, _ in members:
@@ -137,20 +144,31 @@ def plan(code: str, base_cases: list[dict], rows: dict) -> tuple[list[dict], dic
             cases.append({"id": cid, "point": f"{point}@{s0.key}", "family": fam, "_base": b,
                           "ladder": {"point": point, "base_case": b["id"], "steps": [s.key for s, _, _ in members],
                                      "labels": [s.label for s, _, _ in members], "kind": s0.kind,
-                                     "on": list(s0.on), "off": list(s0.off)},
+                                     "on": list(s0.on), "off": list(s0.off),
+                                     **({"speed_m_s": s0.speed_m_s} if s0.speed_m_s else {})},
                           "_files": files, **({"gate_sets_refused": refused} if refused else {})})
     return cases, index
 
 
-def case_target(code: str, budget: dict, files: dict) -> dict:
+def expected_rate(case: dict, base: dict, of_rates: dict) -> float | None:
+    """The rate a case is sized by when the ladder did not sample it: a shuttling-speed case was compiled, not
+    sampled, and its base case's pooled rate (`campaign.load_rates`) is the same program on the same machine at
+    the study's speed.  Every other case keeps the target it had (its results pool by circuit and target)."""
+    from campaign import case_rate
+    return case_rate(of_rates, base["id"]) if case["ladder"]["kind"] == "speed" else None
+
+
+def case_target(code: str, budget: dict, files: dict, expected: float | None = None) -> dict:
     """A ladder case's sampling target: the standard's count of logical errors, its shard and ceiling sized by
-    the rate the ladder measured on the case's MS circuit (the reference variant) when it counted enough."""
+    the rate the ladder measured on the case's MS circuit (the reference variant) when it counted enough, else
+    by `expected` (a shuttling-speed case: its base case's pooled rate at the study's speed, `--of-rates`)."""
     from campaign import RATE_MIN_ERRORS, sized_target
     from qccd.qec import reproduce as R
     ler = (files["ms"][1].get("ler") or {}) if "ms" in files else {}
     shots, errors = ler.get("shots"), ler.get("errors")
     rate = errors / shots if shots and isinstance(errors, int) and errors >= RATE_MIN_ERRORS else None
-    return sized_target(code, int(budget["max_shots"]), int(R._sampling(budget)["batch"]), str(budget.get("decoder")), rate)
+    return sized_target(code, int(budget["max_shots"]), int(R._sampling(budget)["batch"]), str(budget.get("decoder")),
+                        rate or expected)
 
 
 def kit(code: str, case: dict, gs: str, f: Path, row: dict, *, campaign: str, of: str, target: dict,
@@ -251,6 +269,8 @@ def build(a) -> int:
     if base["id"] != a.of:
         raise SystemExit(f"--of-manifest is {base['id']}, not {a.of}")
     commit = R.source_commit()
+    from campaign import load_rates
+    of_rates = load_rates(a.of_rates) if a.of_rates else {}
     out = Path(a.out)
     codes = a.codes or list(dict.fromkeys(c["code"] for c in base["cases"]))
     manifest_cases, index, total, sized = [], {}, 0, 0
@@ -278,7 +298,7 @@ def build(a) -> int:
         for c in cases:
             b = c.pop("_base", None) or b0
             files = c.pop("_files")
-            target = case_target(code, budget, files)
+            target = case_target(code, budget, files, expected_rate(c, b, of_rates))
             sized += "rate_estimate" in target
             gsets = {}
             for gs, (f, row) in files.items():
@@ -326,6 +346,9 @@ def main(argv=None) -> int:
     b = sub.add_parser("build")
     b.add_argument("--of", required=True, help="the campaign whose cases the ladder takes apart")
     b.add_argument("--of-manifest", required=True, help="its manifest (GET /official/v1/campaigns/<of>, saved)")
+    b.add_argument("--of-rates", default=None,
+                   help="its pooled rates (GET /official/v1/campaigns/<of>/rates, saved or the URL): they size the "
+                        "shuttling-speed cases' shards, which the ladder did not sample")
     b.add_argument("--campaign", required=True)
     b.add_argument("--seed-base", type=int, required=True, help="a seed base no other campaign has used")
     b.add_argument("--created", default=time.strftime("%Y-%m-%d"))
