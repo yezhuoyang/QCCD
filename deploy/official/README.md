@@ -128,6 +128,18 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Site** 2026-12-13 14:55 UTC: the study's section on the shuttling speed, on the maintainer's word ("This should
+also be part of joint contribution and progress bar. You should also clearly show the Plot of the sweep!!!"):
+`board/goal3/index.html` (section 3, "The shuttling speed": every code's rate or time per round against the speed,
+each case compiled again at 1, 2, 8 and 16 m/s; the noise panel's speed choices), `board/goal3/tasks/index.html`
+(level 4, not offered while the noise campaign has no speed case) and the surface codes' case files (their old
+speed part dropped: the speed is in the page), from `37e85f13` (branch `speed-sweep-campaign`) with the speed
+compiles made so far (surface d=3 and d=5, colour d=3 and d=5 whole, surface d=7 in part), read from a snapshot
+cut at whole lines. Built with the live pages' search index: the noise campaign's index and the colour codes' case
+files came out byte-identical to the live ones. The noise campaign that samples the speed cases comes next.
+Installed `qccd:qccd 644`; the visitor still gets 401. Backup `/root/qccd-site-backups/before-speed-page-20261213.tgz`
+(the six older backups of these pages deleted); upload in `/root/qccd-speed-page`.
+
 **Deployed** 2026-12-13 07:42 UTC, `qccd-official:eb49d87`, and **Site** the same minute, on the maintainer's word
 ("But you should also show the progress change if only one person make submission!"): `GET /v1/campaigns` gives
 each campaign `reached`, its unfinished cases whose results reached the target, and the study's bar draws them
