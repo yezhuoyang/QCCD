@@ -255,7 +255,11 @@ its rails run at 1, 2, 8 and 16 m/s (`noise_ladder.speeds()`, `ladder.py run --s
 each rail its own length over the speed, and judged by the full model on that machine. The program
 changes with the speed because the cooling pass reads the heat, so each speed is a circuit of its own
 and a case of the noise campaign, MS only (RZZ is refused with the reason). At 4 m/s the run is
-Experiment 1's own case. The study page draws the sweep in a section of its own, **The shuttling
+Experiment 1's own case. The ladder compiles the speed cases but does not sample them, so their shards
+are sized by the base case's pooled rate at 4 m/s (`ladder_campaign.py build --of-rates`, the base
+campaign's `/rates`): the same program on the same machine, so a shard counts about `SHARD_ERRORS` and
+a case takes a shard or two from each person, not dozens of small ones that the agreement test, run
+after every shard, would sooner or later flag. A base case with no pooled rate keeps the table's shard. The study page draws the sweep in a section of its own, **The shuttling
 speed** (`#speed`, `goal3_ladder.SPEED_SECTION`): every code's logical error rate per round, or its
 time per round, against the speed, a line a family (its best case at 4 m/s); a code opened shows every
 case it was compiled for and a table of every case at every speed. The rates are the noise

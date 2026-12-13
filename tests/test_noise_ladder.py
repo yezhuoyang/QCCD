@@ -334,6 +334,24 @@ def test_a_ladder_case_is_sampled_to_the_precision_standard_at_its_own_rate():
     for unmeasured in (row(1_000_000, 3), {"ms": (None, {})}):
         u = LC.case_target("surface3", budget, unmeasured)
         assert u["errors"] == 400 and u["max_shots"] == budget["max_shots"] and "rate_estimate" not in u
+        # a shuttling-speed case the ladder only compiled: sized by the rate it is given (its base case's)
+        e = LC.case_target("surface3", budget, unmeasured, 2e-4)
+        assert e["rate_estimate"] == 2e-4 and abs(e["shard_shots"] * 2e-4 - P.SHARD_ERRORS) < 0.05 * P.SHARD_ERRORS
+    # the ladder's own measurement wins over the rate it is given
+    assert LC.case_target("surface3", budget, row(3_000_000, 1004), 2e-4)["rate_estimate"] == float(f"{rate:.4g}")
+
+
+def test_the_speed_cases_are_sized_by_their_base_case_s_pooled_rate():
+    """ladder_campaign build --of-rates: the shuttling-speed cases (compiled, never sampled by the ladder) take
+    their base case's pooled rate as the expected rate; every other case keeps the target it had."""
+    import ladder_campaign as LC
+    rates = {"surface3/grid4x4": {"ms": 1e-3, "rzz": 2e-3}, "surface3/c2lr5x4": {"rzz": 4e-3}}
+    speed = {"ladder": {"kind": "speed"}}
+    assert LC.expected_rate(speed, {"id": "surface3/grid4x4"}, rates) == 1e-3          # its MS rate
+    assert LC.expected_rate(speed, {"id": "surface3/c2lr5x4"}, rates) == 4e-3          # else its lowest
+    assert LC.expected_rate(speed, {"id": "surface3/wise_h3_3x3"}, rates) is None      # none pooled yet
+    for kind in ("loo", "recompile", "logical"):
+        assert LC.expected_rate({"ladder": {"kind": kind}}, {"id": "surface3/grid4x4"}, rates) is None
 
 
 def test_the_ladder_campaign_is_one_case_per_distinct_circuit(monkeypatch):
