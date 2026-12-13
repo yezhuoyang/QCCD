@@ -158,6 +158,21 @@ their circuits and `_kit_of_circuit` then builds a result's zip from it; `goal3-
 pages in `/root` and `/root/qccd-site-backups` (`legacy.sh`, `legacy.list`). **Only `f8a87f0` and `fef2a8c` remain
 to roll back to**: the `*.bak-<tag>` files of older images name images that are gone. Disk 99% to 61%.
 
+**Campaign `goal3-ladder@3`** loaded 2026-12-13 02:09 UTC, on the maintainer's word (the noise experiment is
+"only ... one feature at a time, instead of accumulating features"; the full model with one factor off: "Yes!!!";
+the campaign rebuilt without the step-by-step cases: "Yes"), and `goal3-ladder@2` closed. Built by
+`ladder_campaign.py build` at `f7e7d7b2` (seed base 20261214): 2,584 cases, which are `@2`'s 3,997 less the 1,413
+that only switched the factors on in a fixed order; every case is a circuit `@2` had, with the same target (2,122
+under the same id, the rest named by a step that is still run). 5,082 kits, hard-linked into the site's
+`board/goal3/kits/ladder/` in place of `@2`'s; `@2` never had a claim or a result, so its 7,908 kits were deleted
+(990 MB; its `manifest.json` stays). Site, same minute: the study page (it names `goal3-ladder@3`), the Tasks
+page (three levels), the six sampled codes' case files (the run of every factor is `full`) and
+`board/goal3/ladder/campaign.json`; the panel's own pages (Full model, or the full model with one factor off) went
+in at 01:31 UTC. Backup `/root/qccd-site-backups/before-ladder3-20261213.tgz`. Rehearsal and the database before:
+`/root/qccd-ladder3` (the live image on a database copy: every kit present, the default listing and
+`goal3-paper@7`'s statuses unchanged, a claim and an accepted result in MS and RZZ for a case of each of the eight
+codes, a claim on closed `@2` refused, every leaderboard answers).
+
 **Campaigns `goal3-paper@7` and `goal3-ladder@2`** loaded 2026-12-12 20:39 and 21:07 UTC, on the maintainer's
 word ("we should set ±10% as the goal"), and `goal3-paper@6` and `goal3-ladder@1` closed. `@7` is `@6` made again
 by `goals/goal3/campaign.py retarget` (the same 231 circuits, so every accepted result pools; target 400 logical

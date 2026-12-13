@@ -170,9 +170,11 @@ pools the results already accepted, and the manifest records `retargeted: {from,
 **On production since 2026-12-12** (the project lead: "we should set ±10% as the goal"): `goal3-paper@7`
 is `goal3-paper@6` retargeted this way (seed base 20261212; 231 cases, each sized by its pooled rate), and
 `goal3-paper@6` is closed. Of `@6`'s 134 finished cases, 62 held 400 pooled errors and stay finished; 72
-(203 to 384 errors) are unfinished again until they hold 400. The noise ladder is `goal3-ladder@2`, of
-`goal3-paper@7` (seed base 20261213; the cases and circuits of `goal3-ladder@1`, which never had a claim
-and is closed). The Tasks page states the criterion above its cases (`#finished`): enough data, two
+(203 to 384 errors) are unfinished again until they hold 400. The noise ladder is `goal3-ladder@3`, of
+`goal3-paper@7` (since 2026-12-13; seed base 20261214; 2,584 cases: the uniform baselines, the full model
+with one factor off, and the two recompiles). It replaced `goal3-ladder@2` (3,997 cases, 1,413 of them
+steps of the fixed order described under "Experiment 2" below), which like `goal3-ladder@1` before it
+never had a claim and is closed. The Tasks page states the criterion above its cases (`#finished`): enough data, two
 people, agreement, and the goal of 400 logical errors.
 
 ### Kinds: the leaderboard's campaign and its noise ladder (2026-12-05)
@@ -214,12 +216,10 @@ ladder is on exactly one):
 | 1 Uniform baselines | the logical circuit's steps | the model a resource estimate takes, as the reference |
 | 2 One factor at a time | the full model less one factor (`-gate_leakage` ... `-swap_heat`), and `-transport` | what each factor, and shuttling as a whole, costs each architecture |
 | 3 Compiled again | `cold_transport`, `no_heat` | what a fixed program cannot show |
-| 4 Step by step (set aside) | `program`, `+gate_leakage` ... `+swap_heat` | nothing the study shows now: see below |
 
-Level 4 holds the steps of the design before 2026-12-12, which switched the factors on in a fixed
-order, one more a step. The study no longer shows them (the user: "no accumulated order now"), but
-`goal3-ladder@2` was built with them, so its 1,413 cases that are only such a step are still listed,
-last. The next noise campaign leaves them out.
+The full model itself (`full`) is the leaderboard's circuit, so it is a case of Experiment 1 and not
+of this one. There is no level of factors switched on in a fixed order: that design (before
+2026-12-12) is gone from `noise_ladder.steps()`, and `goal3-ladder@3` has none of its cases.
 
 A case stands for every step that comes to its circuit, so its level is its lowest step's. A level
 filters the page's cases. The levels are filled in order: **Take the next task** claims, by name, the
@@ -414,9 +414,11 @@ view needs no order.
 History, so nobody rebuilds it: the panel was a set of check boxes until 2026-12-12 (a ticked set
 outside the sampled ones said "Not sampled"; the fourteen factors give 4,096 sets a program, each
 needing its own run, about 50,000 runs of ten minutes to six hours for the BP-OSD codes alone); then,
-for a few hours, the factors switched on in a fixed order, a step a factor (commit 828e96ab). The
-results files and `goal3-ladder@2` still hold that order's steps; the site shows none of them
-(`goal3_ladder.shown()`), and section 2 has no chart of them: its charts are the gap against the
+for a few hours, the factors switched on in a fixed order, a step a factor (commit 828e96ab). Those
+steps were then taken out everywhere (2026-12-13, the project lead: "Yes" to rebuilding the campaign
+without them): `noise_ladder.steps()` ends at `full`, the results files keep the sample of every
+circuit a remaining run has (the last step's row is now `full`), and `goal3-ladder@3` replaced
+`goal3-ladder@2`. Section 2 has no chart of an order: its charts are the gap against the
 uniform model, each factor's multiplier (the full model over the full model without it), and the
 shuttling speed.
 
