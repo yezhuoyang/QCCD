@@ -128,6 +128,18 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Deployed** 2026-12-13 04:33 UTC, `qccd-official:6f373b2`, on the maintainer's word ("There shouldn't be such a
+limit"; "Yes"): no daily limit on Goal 3 task claims or results (`6f373b2f`, PR #51). A contributor sampling one
+shard after another had been refused the 1,001st claim in 24 hours; the 500 open claims a person may hold stay.
+Derived from `qccd-official:938be89` on the droplet, COPY of `qccd/official/campaigns.py` from `6f373b2f` only (LF,
+its git hash the commit's blob; the live image's file was `938be896`'s, so nothing else changed); image
+`sha256:1a58e4647b75`; no page the service draws changed (no redraw). Rehearsal in `/root/qccd-6f373b2` on a copy of
+the database: old and new images give the 1,552 cases of the seven board campaigns the same status; the account at
+1,000 claims in 24 hours is refused a claim by `938be89` (`rate_limited`) and granted one by `6f373b2`. Live: the
+queue was empty; the four containers on `6f373b2`; health and 49 leaderboards 200; both open campaigns' counts as
+before; a kit downloads; an unsigned claim answers 401; that account's next claim was granted. Database before:
+`/root/qccd-6f373b2/official-before-6f373b2.db`. Rollback: `*.bak-938be89`.
+
 **Campaign loaded** 2026-12-01 12:05 UTC: `goal3-6ms@1` (manifest SHA-256 `003ccb06fc3ac7a0`), 218 cases
 (surface3 21, color3 21, surface5 28, color5 31, surface7 30, color7 29, hgp58 30, bb72 28), each in ms and
 rzz: 436 kits, compiled at `6069f761` (6 m/s, `qccd-physics@4`, `qccd-noise@5`), every case's rules hold.
