@@ -128,6 +128,26 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Campaign `goal3-ladder@4`** loaded 2026-12-13 22:43 UTC, on the maintainer's word ("This should also be part of
+joint contribution and progress bar"), and `goal3-ladder@3` closed. Built by `ladder_campaign.py build` at
+`7aa8c213` (seed base 20261215, `--of-rates` from `goal3-paper@7`'s pooled rates): 3,508 cases, which are `@3`'s
+2,584 with the same circuits, targets and steps (so every accepted result of `@3` counts here) and 924
+shuttling-speed cases, each of `goal3-paper@7`'s 231 machines compiled again with its rails at 1, 2, 8 and 16 m/s
+(MS only, RZZ refused; a shard is sized by its base case's pooled rate to about 200 logical errors). 6,006 kits in
+`/opt/qccd-official/kits/goal3-ladder@4/` (863 MB), hard-linked into the site's `board/goal3/kits/ladder/` in place
+of `@3`'s links; `@3`'s kits stay, because its accepted results were sampled from them. Site, same minute:
+`board/goal3/index.html` (it names `goal3-ladder@4`, and the speed section counts its speed cases) and
+`board/goal3/ladder/campaign.json`; the Tasks page and the case files were already the built ones. At the close
+`@3` had open claims: 16 of the operator's, stale, and 17 of another contributor's, in flight. A close stops new
+claims only, and a result for a seed already claimed is still taken. Backup
+`/root/qccd-site-backups/before-ladder4-20261213.tgz`. Rehearsal and the database before: `/root/qccd-ladder4`
+(the live image `eb49d87` on a database copy: the seed base unused, every `@3` case in `@4` with the same circuits,
+targets and steps, 924 speed cases, MS only, every kit's SHA-256 checked, the add idempotent, the default listing
+and `goal3-paper@7` unchanged, `@3`'s statuses the same in `@4` before and after `@3` closes, a claim on closed `@3`
+refused, a claim and an accepted result at the sized shard for a speed case of each code, every leaderboard
+answers). The bar went from 35.3% (993 of 2,815 cases finished) to 26.6% (996 of 3,739): the 924 new cases are
+not sampled yet.
+
 **Site** 2026-12-13 14:55 UTC: the study's section on the shuttling speed, on the maintainer's word ("This should
 also be part of joint contribution and progress bar. You should also clearly show the Plot of the sweep!!!"):
 `board/goal3/index.html` (section 3, "The shuttling speed": every code's rate or time per round against the speed,
