@@ -217,6 +217,15 @@ are that breakdown. It is drawn by `overall()` of the shared reader (`SHARED_JS`
 `GET /v1/campaigns?kind=all`, and on the study page it is read again whenever a campaign's numbers
 change. With no open campaign there is no bar.
 
+The bar also shows one person's work (the project lead, 2026-12-13: "you should also show the progress
+change if only one person make submission"). A case whose pooled results reached the target from one
+person is not finished, since a case needs two people who agree, but it is drawn after the finished
+ones in a lighter shade, with its own line under the percentage ("+46% have reached their target from
+one person and wait only for a second: 1,290"). The same count stands in each experiment's line and on
+each experiment's card ("waiting for a second person"). It is the campaign's `reached` in
+`GET /v1/campaigns`: its unfinished cases whose results reached the target. A page reading a server
+without it draws the finished cases alone.
+
 Experiment 2 is taken in levels, coarse to fine (`goal3_ladder.levels()`; every step of the
 ladder is on exactly one):
 
@@ -295,7 +304,7 @@ is open like the leaderboards.
 
 | endpoint | what |
 |---|---|
-| `GET /v1/campaigns` | the leaderboard's campaigns (`kind` `goal3`), with counts of finished / unfinished / disputed cases; `?kind=noise_ladder` lists the noise ladders instead, `?kind=all` every campaign |
+| `GET /v1/campaigns` | the leaderboard's campaigns (`kind` `goal3`), with counts of finished / unfinished / disputed cases and `reached`, the unfinished cases whose results reached the target and wait only for more people; `?kind=noise_ladder` lists the noise ladders instead, `?kind=all` every campaign |
 | `GET /v1/campaigns/<cid>/rates` | every case's pooled rate per gate set, the variant with the case's own decoder: `{case: {gs: [shots, errors, per_round, lo, hi, [contributors], status]}}` |
 | `GET /v1/campaigns/<cid>` | the manifest, and every case's status (below) |
 | `GET /v1/campaigns/<cid>/cases/<code>/<point>` | one case: its status and EVERY result, accepted or not, as the record |

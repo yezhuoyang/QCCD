@@ -1073,7 +1073,7 @@ version; the case's status is the reference variant with the most shots.
 
 | endpoint | who |
 |---|---|
-| `GET /official/v1/campaigns`, `/v1/campaigns/<cid>`, `/v1/campaigns/<cid>/cases/<code>/<point>`, `/v1/campaigns/<cid>/results` | anyone: the campaigns with counts; the manifest and every case's status with its variants; one case with EVERY result (the record: who, when, gate set, decoder, seed, shots, errors, verdict); every result of the campaign, newest first |
+| `GET /official/v1/campaigns`, `/v1/campaigns/<cid>`, `/v1/campaigns/<cid>/cases/<code>/<point>`, `/v1/campaigns/<cid>/results` | anyone: the campaigns with counts (and `reached`: unfinished cases whose results reached the target, waiting only for more people); the manifest and every case's status with its variants; one case with EVERY result (the record: who, when, gate set, decoder, seed, shots, errors, verdict); every result of the campaign, newest first |
 | `GET /official/v1/campaigns/<cid>/kits/<code>/<point>.zip?gate_set=ms` | anyone: the case's kit in that gate set, served only when its SHA-256 is the manifest's |
 | `GET /official/v1/campaigns/<cid>/cases/<code>/<point>/variants/<vid>.zip` | anyone: a variant's reproduction zip (its gate set's kit, a custom decoder's file or `decoder-requirements.txt`, and `REPRODUCE.md`: whose code it is, who submitted which seed, the command for each), built once and kept under `<artifacts>/variant_zips/` |
 | `GET /official/v1/decoder-sources/<sha256>` | anyone: a custom decoder's source as uploaded |

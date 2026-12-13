@@ -187,36 +187,54 @@ window.QCCD_G3C = (function(){
   function count(v){ return Number(v).toLocaleString('en-US'); }
   // a share as the bar's words: one decimal under 10%, so a start shows as more than "0%"
   function pct(done, tot){ var v = tot ? 100 * done / tot : 0; return (v > 0 && v < 10 ? v.toFixed(1) : String(Math.round(v))) + '%'; }
-  function meter(done, tot, label){
-    var f = tot ? Math.min(1, Math.max(0, done / tot)) : 0, b = el('div', 'g3p-bar'), i = el('i');
+  // a bar: `done` of `tot` finished, and after them, lighter, `more`: the cases whose results reached the
+  // target from one person and wait only for a second (the server's `reached`)
+  function meter(done, tot, label, more){
+    var f = tot ? Math.min(1, Math.max(0, done / tot)) : 0, g = tot ? Math.min(1 - f, Math.max(0, (more || 0) / tot)) : 0,
+        b = el('div', 'g3p-bar'), i = el('i');
     i.style.width = (100 * f).toFixed(2) + '%'; if (!f) i.style.minWidth = '0';
     b.setAttribute('role', 'progressbar'); b.setAttribute('aria-valuemin', '0'); b.setAttribute('aria-valuemax', String(tot));
     b.setAttribute('aria-valuenow', String(done)); b.setAttribute('aria-label', label);
-    b.title = count(done) + ' of ' + count(tot) + ' finished (' + pct(done, tot) + ')';
-    b.appendChild(i); return b;
+    b.title = count(done) + ' of ' + count(tot) + ' finished (' + pct(done, tot) + ')' +
+      (g ? '; ' + count(more) + ' more wait only for a second person (' + pct(more, tot) + ')' : '');
+    b.appendChild(i);
+    if (g) { var w = el('i', 'w'); w.style.width = (100 * g).toFixed(2) + '%'; b.appendChild(w);
+      b.setAttribute('aria-valuetext', count(done) + ' finished, ' + count(more) + ' more waiting for a second person'); }
+    return b;
   }
   // The main progress bar at the top of the study's pages (the user, 2026-12-13: "A main progress bar at
   // top: How many percentage data points have been completed").  A data point is a case of an open
   // campaign: one code on one architecture point under one noise model.  `list` is GET /v1/campaigns?kind=all;
   // `tasks` is the Tasks page from here (a line an experiment, each a link to its cases), or null on that page.
+  // A case whose results reached the target from one person is not finished, but the bar shows it, lighter,
+  // with its own count (the project lead, 2026-12-13: "you should also show the progress change if only one
+  // person make submission"): the campaign's `reached`.
   function overall(host, list, tasks){
     var open = ((list && list.campaigns) || []).filter(function(c){ return !c.closed && num(c.cases) > 0; });
     host.textContent = ''; host.hidden = !open.length; if (!open.length) return;
     open.sort(function(a, b){ return expOf(a).n - expOf(b).n || (num(b.created_at) || 0) - (num(a.created_at) || 0); });
-    var tot = 0, done = 0, bad = 0;
-    open.forEach(function(c){ var k = c.counts || {}; tot += num(c.cases) || 0; done += num(k.finished) || 0; bad += num(k.disputed) || 0; });
+    var tot = 0, done = 0, bad = 0, wait = 0;
+    open.forEach(function(c){ var k = c.counts || {}; tot += num(c.cases) || 0; done += num(k.finished) || 0; bad += num(k.disputed) || 0;
+      wait += num(c.reached) || 0; });
     var h = el('p', 'g3p-h'); h.appendChild(el('b', null, pct(done, tot)));
     h.appendChild(el('span', null, 'of the study’s data points are finished: ' + count(done) + ' of ' + count(tot)));
     if (tasks != null) { var go = el('a', null, 'Take a case →'); go.href = tasks; h.appendChild(go); }
     host.appendChild(h);
-    host.appendChild(meter(done, tot, 'Data points finished, all experiments'));
+    if (wait) { var hw = el('p', 'g3p-h g3p-w'); hw.appendChild(el('b', null, '+' + pct(wait, tot)));
+      hw.appendChild(el('span', null, 'have reached their target from one person and wait only for a second: ' + count(wait)));
+      host.appendChild(hw); }
+    host.appendChild(meter(done, tot, 'Data points finished, all experiments', wait));
     if (tasks != null && open.length > 1) open.forEach(function(c){
-      var x = expOf(c), k = c.counts || {}, t = num(c.cases) || 0, d = num(k.finished) || 0, row = el('div', 'g3p-row');
+      var x = expOf(c), k = c.counts || {}, t = num(c.cases) || 0, d = num(k.finished) || 0, r = num(c.reached) || 0,
+          row = el('div', 'g3p-row');
       var a = el('a', null, 'Experiment ' + x.n + ' · ' + x.name); a.href = tasks + '?campaign=' + encodeURIComponent(c.id);
-      row.appendChild(a); row.appendChild(el('span', 'n', count(d) + ' of ' + count(t) + ' · ' + pct(d, t)));
-      row.appendChild(meter(d, t, 'Data points finished, experiment ' + x.n)); host.appendChild(row); });
+      row.appendChild(a); row.appendChild(el('span', 'n', count(d) + ' of ' + count(t) + ' · ' + pct(d, t) +
+        (r ? ' · ' + count(r) + ' waiting for a second person' : '')));
+      row.appendChild(meter(d, t, 'Data points finished, experiment ' + x.n, r)); host.appendChild(row); });
     host.appendChild(el('p', 'g3p-note', 'A data point is one case: a code on an architecture point under one noise model. ' +
       'It is finished once its pooled results hold enough logical errors, from at least two people who agree.' +
+      (wait ? ' The lighter part of the bar is the cases that reached their target from one person: one agreeing result ' +
+              'from anyone else finishes each.' : '') +
       (bad ? ' ' + count(bad) + (bad === 1 ? ' is' : ' are') + ' disputed.' : '')));
   }
   return {num: num, wilson: wilson, perRound: perRound, status: status, statusOf: statusOf, variants: variants,
@@ -297,8 +315,9 @@ CSS = """
 .g3t table.g3t-cases td.case b{display:block;font-weight:600}
 .g3t table.g3t-cases td.case small,.g3t table.g3t-cases td small{display:block;color:var(--ink2);font-size:12px}
 .g3t td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.g3t .g3t-prog{width:110px;height:5px;border-radius:3px;background:var(--grid);margin:5px 0 0;overflow:hidden}
-.g3t .g3t-prog i{display:block;height:100%;background:var(--accent)}
+.g3t .g3t-prog{display:flex;width:110px;height:5px;border-radius:3px;background:var(--grid);margin:5px 0 0;overflow:hidden}
+.g3t .g3t-prog i{display:block;flex:none;height:100%;background:var(--accent)}
+.g3t .g3t-prog i.w{opacity:.38}
 .g3t td.acts{white-space:normal;min-width:210px;max-width:270px}
 .g3t td.acts>*{margin:0 6px 6px 0;vertical-align:middle}
 .g3t td.rate{white-space:nowrap}
@@ -632,8 +651,13 @@ SCRIPT = r"""
     g.textContent = below ? 'This run of the experiment was published with a target of ' + n(E[0]) + ' logical errors (±' + pct(E[0]) +
       '%), below the goal.' : 'This experiment’s target is the goal: ' + n(E[0]) + ' logical errors a case.';
   }
-  function progress(f){ var pb = H('div', 'g3t-prog'), pi = H('i'); pi.style.width = (100 * Math.min(1, Math.max(0, f))).toFixed(1) + '%';
-    pb.appendChild(pi); pb.setAttribute('role', 'img'); pb.setAttribute('aria-label', Math.round(100 * f) + '% finished'); return pb; }
+  // a small bar: the share `f` finished and, lighter after it, the share `g` waiting only for a second person
+  function progress(f, g){ var pb = H('div', 'g3t-prog'), pi = H('i'); f = Math.min(1, Math.max(0, f)); g = Math.min(1 - f, Math.max(0, g || 0));
+    pi.style.width = (100 * f).toFixed(1) + '%'; pb.appendChild(pi);
+    if (g) { var pw = H('i', 'w'); pw.style.width = (100 * g).toFixed(1) + '%'; pb.appendChild(pw); }
+    pb.setAttribute('role', 'img');
+    pb.setAttribute('aria-label', Math.round(100 * f) + '% finished' + (g ? ', ' + Math.round(100 * g) + '% waiting for a second person' : ''));
+    return pb; }
 
   // ---------------------------------------------------------------- many at once: one shard of every case in a gate set
   // (docs/goal3-tasks.md, Many at once).  A batch is kept in this browser with its two files: claims.json
@@ -1357,13 +1381,14 @@ SCRIPT = r"""
       open.sort(function(a, b){ return expOf(a).n - expOf(b).n || (C.num(b.created_at) || 0) - (C.num(a.created_at) || 0); });
       host.textContent = '';
       open.forEach(function(c){
-        var x = expOf(c), k = c.counts || {}, tot = C.num(c.cases) || 0, done = C.num(k.finished) || 0;
+        var x = expOf(c), k = c.counts || {}, tot = C.num(c.cases) || 0, done = C.num(k.finished) || 0, wait = C.num(c.reached) || 0;
         var b = hint(H('button', 'g3t-exp'), 'goal3tasks:experiment'); b.type = 'button';
         b.setAttribute('data-campaign', c.id); b.setAttribute('aria-pressed', c.id === CID ? 'true' : 'false');
         b.appendChild(H('span', 'k', 'Experiment ' + x.n + ' · ' + x.rq));
         b.appendChild(H('b', null, x.name)); b.appendChild(H('span', 'w', x.what));
-        b.appendChild(H('span', 'c', n(done) + ' of ' + n(tot) + ' cases finished' + (k.disputed ? ', ' + n(k.disputed) + ' disputed' : '') + ' · ' + c.id));
-        b.appendChild(progress(tot ? done / tot : 0));
+        b.appendChild(H('span', 'c', n(done) + ' of ' + n(tot) + ' cases finished' + (k.disputed ? ', ' + n(k.disputed) + ' disputed' : '') +
+          (wait ? ', ' + n(wait) + ' waiting for a second person' : '') + ' · ' + c.id));
+        b.appendChild(progress(tot ? done / tot : 0, tot ? wait / tot : 0));
         b.title = c.id === CID ? 'Its tasks are listed below' : 'List its tasks';
         b.onclick = function(){ if (c.id !== CID) location.href = location.pathname + '?campaign=' + encodeURIComponent(c.id); };
         host.appendChild(b);

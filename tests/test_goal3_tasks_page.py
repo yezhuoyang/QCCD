@@ -486,6 +486,23 @@ def test_signed_out_and_server_down(world, tmp_path):
     assert not [p for p in world.posts if p[0].startswith("/official/")]
 
 
+#: the main progress bar drawn from a made-up campaign list: two open campaigns whose cases one person's
+#: results took to the target (`reached`), one closed; and a list from a server that has no such count
+ONE_PERSON = (
+    "(function(){ var C = window.QCCD_G3C, h = document.createElement('div'); document.body.appendChild(h);"
+    " C.overall(h, {campaigns: ["
+    "  {id: 'goal3-x@1', kind: 'goal3', cases: 200, counts: {finished: 150, unfinished: 40, disputed: 10}, reached: 30},"
+    "  {id: 'goal3-ladder@9', kind: 'noise_ladder', cases: 800, counts: {finished: 0, unfinished: 800, disputed: 0}, reached: 400},"
+    "  {id: 'goal3-old@1', kind: 'goal3', closed: true, cases: 5, counts: {finished: 5}, reached: 5}]}, 'tasks/');"
+    " var bars = [].map.call(h.querySelectorAll('[role=progressbar]'), function(b){ return [b.getAttribute('aria-valuenow'),"
+    "  b.getAttribute('aria-valuemax'), [].map.call(b.children, function(i){ return (i.className ? i.className + ' ' : '') + i.style.width; }),"
+    "  b.getAttribute('aria-valuetext')]; }), text = h.innerText.replace(/\\s+/g, ' ');"
+    " C.overall(h, {campaigns: [{id: 'goal3-x@1', kind: 'goal3', cases: 4, counts: {finished: 1, unfinished: 3, disputed: 0}}]}, null);"
+    " var b = h.querySelector('[role=progressbar]'), plain = [b.firstChild.style.width, b.children.length, b.getAttribute('aria-valuetext')];"
+    " if (h.querySelector('.g3p-w')) plain.push('a second line');"
+    " h.remove(); return JSON.stringify({text: text, bars: bars, plain: plain}); })()")
+
+
 @needs_chrome
 def test_goal3_reads_the_campaign(world, tmp_path):
     shots = _shots(tmp_path)
@@ -526,6 +543,7 @@ def test_goal3_reads_the_campaign(world, tmp_path):
         {"page": "b", "wait": "document.querySelectorAll('#g3-panels svg').length === 2", "timeout": 30000},
         {"page": "b", "sleep": 1500},
         {"page": "b", "eval": marks},                                                                             # 11
+        {"page": "a", "eval": ONE_PERSON},                                                                        # 13
     ]
     out = _drive(tmp_path, {"a": world.base + "/board/goal3/#goal3_surface3_mem"}, steps)
     m = _val(out, 1)
@@ -554,6 +572,20 @@ def test_goal3_reads_the_campaign(world, tmp_path):
     assert not n["tasks"] and not n["key"] and n["camp"] is None and n["hollow"] == 0 and "status, contributors" not in n["heads"], n
     assert n["prog"] is None, n["prog"]                   # and no bar: there is nothing to finish
     assert n["solid"] == a["solid"]
+    # the cases one person's results took to the target show on the bar, lighter, with their own count (the
+    # project lead, 2026-12-13: "you should also show the progress change if only one person make submission")
+    o = _val(out, 13)
+    assert o["text"].startswith("15% of the study’s data points are finished: 150 of 1,000 Take a case → "
+                                "+43% have reached their target from one person and wait only for a second: 430 "), o
+    assert "150 of 200 · 75% · 30 waiting for a second person" in o["text"], o
+    assert "0 of 800 · 0% · 400 waiting for a second person" in o["text"], o
+    assert "The lighter part of the bar is the cases that reached their target from one person" in o["text"], o
+    assert "10 are disputed." in o["text"], o
+    assert o["bars"] == [["150", "1000", ["15%", "w 43%"], "150 finished, 430 more waiting for a second person"],
+                         ["150", "200", ["75%", "w 15%"], "150 finished, 30 more waiting for a second person"],
+                         ["0", "800", ["0%", "w 50%"], "0 finished, 400 more waiting for a second person"]], o["bars"]
+    # a server without the count (or nothing reached): one stretch, no second line
+    assert o["plain"] == ["25%", 1, None], o["plain"]
 
 
 @needs_chrome

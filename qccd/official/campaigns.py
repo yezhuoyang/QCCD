@@ -615,7 +615,10 @@ class CampaignsMixin:
 
     def campaigns(self, kind: str = "goal3") -> dict:
         """The campaigns of a kind (`all`: every one), newest first.  The default is the board's kind, the
-        only one every client written before kinds knows."""
+        only one every client written before kinds knows.  Beside the counts of each status, `reached` is
+        the unfinished cases whose pooled results already reached the target: each waits only for more
+        people (`min_contributors`), so a study's bar can show one person's work (the project lead,
+        2026-12-13: "you should also show the progress change if only one person make submission")."""
         if kind != "all" and kind not in KINDS:
             raise OfficialError("bad_request", f"kind must be all or one of {', '.join(KINDS)}", 400)
         out = []
@@ -625,12 +628,14 @@ class CampaignsMixin:
             if kind != "all" and k != kind:
                 continue
             counts = {"finished": 0, "unfinished": 0, "disputed": 0}
+            reached = 0
             st = self._statuses(row["id"])
             for _, s in st:
                 counts[s["status"]] += 1
+                reached += s["status"] == "unfinished" and bool(s["progress"]["target_reached"])
             out.append({"id": row["id"], "title": row["title"], "created_at": row["created_at"],
                         "manifest_sha256": row["manifest_sha256"], "cases": len(st), "counts": counts,
-                        "kind": k, **({"of": of} if of else {}), **self._closed(row)})
+                        "reached": reached, "kind": k, **({"of": of} if of else {}), **self._closed(row)})
         return {"campaigns": out}
 
     def rates(self, cid: str) -> dict:
