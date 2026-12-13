@@ -387,16 +387,24 @@ preliminary: its interval is dashed, its table cell says how far it is ("prelimi
 standard. A line under the charts counts the points that do.
 
 **The noise model is the reader's choice** (the user, 2026-12-05: "The user can choose what are the
-realism of noise model in Leaderboard"), **picked with check boxes** (2026-12-12: "a clear Check Box
-UI, but not a long list"). The Noise model panel has one box for each of the model's fourteen
-factors, in four groups (gates and readout, idling, shuttling time, shuttling heat), all ticked by
-default: the full model, qccd-noise@6, graded. The ticked set is shown when it was sampled (the full
-model, the full model without one factor, a step of the ladder) and every rate, ranking, chart and
-table is redrawn under it; for any other set the panel says so and offers the nearest sampled sets.
-Presets set the boxes to the full model, the model without shuttling, or gates and readout only, and
-two buttons walk the ladder a factor at a time. The models that are not a set of factors (a uniform
+realism of noise model in Leaderboard"), **one factor at a time in a fixed order** (the user,
+2026-12-12: "Instead of arbitrary combination, we add one feature at a time with our own chosen
+order"). The Noise model panel lists the ladder's thirteen steps in the ladder's order
+(`qccd.qec.noise_ladder.FACTORS`), in four groups (gates and readout, idling, shuttling time,
+shuttling heat): step 1 is gate errors with preparation, reset and readout, each later step adds one
+factor, and step 13 is the full model, qccd-noise@6, graded and shown by default. The reader picks the
+last factor to charge; every factor before it is charged too, and every rate, ranking, chart and table
+is redrawn under that step. No other set of factors can be picked. The fourteen factors give 4,096
+sets on a program, and each set is a circuit of its own that needs its own sampled run (its rate
+cannot be worked out from other sets' runs); the BP-OSD codes alone would need about 50,000 such runs
+of ten minutes to six hours each, so the study keeps to the ladder, whose every step is sampled for
+every case. (The panel was a set of check boxes until 2026-12-12; a ticked set outside the ladder had
+no runs and said "Not sampled".) The full model without one factor is still sampled and drawn, in
+section 2's leave-one-out view, not in this panel.
+Three buttons jump to the full model, the model without shuttling, or gates and readout only, and
+two walk the ladder a factor at a time. The models that are not a step of the ladder (a uniform
 model on the logical circuit, a case compiled again without heat) are a second and third kind,
-chosen above the boxes. Beside a campaign the rates are the noise ladder campaign's (`/rates`), pooled from
+chosen above the steps. Beside a campaign the rates are the noise ladder campaign's (`/rates`), pooled from
 everyone's results, with its status, contributors, kit and Submit link per point; a step that is a
 case's own circuit shows the leaderboard campaign's number, and a case nobody has sampled in the
 ladder campaign yet shows the same circuit's rate from the ladder one computer sampled. In the archive they are each case's

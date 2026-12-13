@@ -144,13 +144,9 @@ def write_files(dst: Path, codes: list[str]) -> list[str]:
     return out
 
 
-#: the noise panel's groups of check boxes, in the ladder's order: a factor's group, by its key
+#: the noise panel's groups of factors, in the ladder's order: a factor's group, by its key
 FACTOR_GROUPS = (("gate", "Gates and readout"), ("idle", "Idling"), ("time", "Shuttling: time"),
                  ("heat", "Shuttling: heat"))
-#: the factors every sampled model has on: their boxes are ticked and cannot be cleared
-ALWAYS_ON = ("gates", "spam")
-
-
 def _group(f) -> str:
     if f.transport:
         return "heat" if f.key.endswith("_heat") else "time"
@@ -158,35 +154,37 @@ def _group(f) -> str:
 
 
 def menu() -> dict:
-    """The noise panel (goal3.py): every factor of the paper's error model as a check box, and the
-    models that were sampled, each by the set of factors it has on.
+    """The noise panel (goal3.py): the paper's error model added one factor at a time, in the ladder's
+    own order (the user, 2026-12-12: "Instead of arbitrary combination, we add one feature at a time
+    with our own chosen order").
 
-    `factors` are the boxes, in the ladder's order, each in one of `groups`; `models` are the sampled
-    sets on the compiled program (`full`, then the ladder's steps and the full model without one
-    factor), so a set of ticked boxes that is one of them has rates and any other has none;
-    `uniform` and `recompile` are the models that are not a set of factors: the logical circuit's,
+    `steps` are the ladder's steps on the compiled program, first to last: the native program with its
+    gate and readout errors, then one factor more at each step, the last one the full model (`full`:
+    qccd-noise@6, the graded model).  Each is {k, f, add, about, g, n, lab}: the step's key in every
+    case's ladder, the factor it adds, that factor's name and its row of the paper's table, its group
+    of `groups`, how many of the model's factors the step has on, and the model's name.  The panel
+    offers these and nothing else, and every one of them is sampled for every case, so no choice it
+    offers is without runs.  `factors` are the model's factors in the same order, for the table of the
+    error model; `uniform` and `recompile` are the models that are not a step: the logical circuit's,
     and the cases compiled again."""
     from ..qec import noise_ladder as L
     lad = [s for s in L.steps() if s.kind == "ladder" and s.track == "program"]
-    models = [{"k": "full", "lab": "The full model: every factor (qccd-noise@6, the graded model)",
-               "on": list(lad[-1].on)}]
-    by = {frozenset(lad[-1].on): models[0]}
-    name = {f.key: f.label for f in L.FACTORS}
-    for s in lad[:-1]:
-        lab = s.label if s.key == "program" else f"The noise ladder up to {name[s.on[-1]].lower()}"
-        by[frozenset(s.on)] = m = {"k": s.key, "lab": lab, "on": list(s.on)}
-        models.append(m)
-    for s in L.leave_one_out():
-        # the full model without its last factor, or without all of shuttling, is also a step of the ladder:
-        # one model, sampled under the ladder's key, named for what it leaves out
-        if frozenset(s.on) in by:
-            by[frozenset(s.on)]["lab"] = s.label
-        else:
-            by[frozenset(s.on)] = m = {"k": s.key, "lab": s.label, "on": list(s.on)}
-            models.append(m)
-    return {"groups": [list(g) for g in FACTOR_GROUPS], "always": list(ALWAYS_ON),
+    by = {f.key: f for f in L.FACTORS}
+    steps = []
+    for i, s in enumerate(lad):
+        f = by[s.on[-1]]
+        first, last = i == 0, i + 1 == len(lad)
+        # the last step before shuttling's first factor: the machine with free, cold transport
+        cold = not f.transport and not last and by[lad[i + 1].on[-1]].transport
+        steps.append({
+            "k": "full" if last else s.key, "f": f.key, "g": _group(f), "n": len(s.on),
+            "add": ", ".join(by[k].label if j == 0 else by[k].label.lower() for j, k in enumerate(s.on)) if first else f.label,
+            "about": "; ".join(by[k].about for k in s.on) if first else f.about,
+            "lab": ("The full model: every factor (qccd-noise@6, the graded model)" if last else
+                    "Gates and readout only: the native program on its machine, transport free and cold" if first else
+                    f"The noise ladder up to {f.label.lower()}" + (": every factor but shuttling’s" if cold else ""))})
+    return {"groups": [list(g) for g in FACTOR_GROUPS], "steps": steps,
             "factors": [{"k": f.key, "lab": f.label, "about": f.about, "g": _group(f)} for f in L.FACTORS],
-            "models": models,
             "uniform": [[s.key, s.label] for s in L.steps() if s.track != "program"],
             "recompile": [[s.key, s.label] for s in L.recompiles()]}
 

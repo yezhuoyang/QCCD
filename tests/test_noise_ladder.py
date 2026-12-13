@@ -318,36 +318,27 @@ def test_the_ladder_campaign_is_one_case_per_distinct_circuit(monkeypatch):
 
 def test_the_noise_menu_and_the_case_files_the_page_fetches(tmp_path, monkeypatch):
     from qccd.site import goal3_ladder
-    # the noise panel: a check box a factor, and every sampled model by the set of factors it has on
+    # the noise panel: the ladder's steps in order, a factor more a step, and nothing else to pick
     menu = goal3_ladder.menu()
     assert [f["k"] for f in menu["factors"]] == [f.key for f in L.FACTORS]
     assert {f["g"] for f in menu["factors"]} == {g for g, _ in menu["groups"]}
     assert [f["k"] for f in menu["factors"] if f["g"] in ("time", "heat")] == list(L.TRANSPORT)
-    assert menu["always"] == ["gates", "spam"] and all(set(menu["always"]) <= set(m["on"]) for m in menu["models"])
-    keys = [m["k"] for m in menu["models"]] + [k for k, _ in menu["uniform"] + menu["recompile"]]
-    assert keys[0] == "full" and len(keys) == len(set(keys))
-    assert set(menu["models"][0]["on"]) == {f.key for f in L.FACTORS}
-    # one model a distinct set: the last ladder step is `full`; the full model without all of shuttling
-    # is the ladder's step that ends with background heating, and without its last factor the step before
-    # the last.  Each is one model, under the ladder's key, named for what it leaves out
-    assert set(keys) - {"full"} == ({s.key for s in L.steps() + L.leave_one_out() + L.recompiles()}
-                                    - {"+swap_heat", "-transport", "-swap_heat"})
-    sets = [frozenset(m["on"]) for m in menu["models"]]
-    assert len(sets) == len(set(sets))
-    by = {s.key: frozenset(s.on) for s in L.steps() + L.leave_one_out()}
-    assert by["-transport"] == by["+background_heat"] and by["-swap_heat"] == by["+split_merge_heat"]
-    assert by["+swap_heat"] == sets[0]
-    assert all(by[m["k"]] == frozenset(m["on"]) for m in menu["models"][1:])
-    lab = {m["k"]: m["lab"] for m in menu["models"]}
-    assert lab["+background_heat"] == "Full model with free, cold transport"
-    assert lab["+split_merge_heat"] == "Full model without in-chain swap heating"
+    assert "models" not in menu and "always" not in menu
+    lad = [s for s in L.steps() if s.kind == "ladder" and s.track == "program"]
+    steps = menu["steps"]
+    # the first step is gates and SPAM together; each later step adds the next factor; the last is the full model
+    assert [m["k"] for m in steps] == [s.key for s in lad[:-1]] + ["full"] and steps[0]["k"] == "program"
+    assert [m["f"] for m in steps] == [f.key for f in L.FACTORS[1:]]
+    assert [m["n"] for m in steps] == list(range(2, len(L.FACTORS) + 1)) == [len(s.on) for s in lad]
+    assert steps[0]["add"] == "Gate errors, preparation, reset and readout"
+    assert [m["add"] for m in steps[1:]] == [f.label for f in L.FACTORS[2:]]
+    assert [m["g"] for m in steps] == sorted((m["g"] for m in steps), key=[g for g, _ in menu["groups"]].index)
+    lab = {m["k"]: m["lab"] for m in steps}
+    assert lab["full"].startswith("The full model") and lab["program"].startswith("Gates and readout only")
     assert lab["+crosstalk"] == "The noise ladder up to readout and reset crosstalk"
-    # every set of ticked boxes that is a ladder step, the full model, or the full model less one factor is a model
-    full = [f.key for f in L.FACTORS]
-    for i in range(2, len(full) + 1):
-        assert frozenset(full[:i]) in sets
-    for k in full[2:]:
-        assert frozenset(full) - {k} in sets
+    assert lab["+background_heat"] == "The noise ladder up to background heating: every factor but shuttling’s"
+    keys = [m["k"] for m in steps] + [k for k, _ in menu["uniform"] + menu["recompile"]]
+    assert len(keys) == len(set(keys))
     rows = [{"code": "surface3", "point": "grid4x4", "family": "Grid", "gate_set": g, "step": s, "rounds": 3,
              "status": "ok", "T_round_ms_final": 1.8,
              "ler": {"per_round": 1e-4, "per_round_lo": 9e-5, "per_round_hi": 1.1e-4, "errors": 200, "shots": 10 ** 6}}

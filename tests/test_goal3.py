@@ -169,12 +169,14 @@ def test_the_site_keeps_goal_3_boards_together():
         for _t, u in links:
             if u.startswith(paper.G3 + "#"):
                 assert re.search(rf'id="{re.escape(u.split("#")[1])}"', page), u
-    # the noise model is picked with check boxes, a box a factor, and no menu
+    # the noise model is the ladder: its factors come on one at a time, in the ladder's order, a step a factor
+    # (gates and SPAM are the first step together); no box can be ticked on its own, so no set is without runs
     from qccd.qec import noise_ladder as L
-    assert 'id="g3-noise"' not in page and page.count('type="checkbox" data-f="') == len(L.FACTORS)
-    for f in L.FACTORS:
-        assert f'data-f="{f.key}"' in page
-    assert page.count(" disabled>") == 2                     # gate errors and SPAM: on in every sampled model
+    assert 'id="g3-noise"' not in page and 'type="checkbox" data-f="' not in page
+    at = [page.index(f'name="g3-nz-step" value="{"full" if i + 2 == len(L.FACTORS) else k}" data-f="{f.key}"')
+          for i, (k, f) in enumerate(zip(["program"] + [f"+{f.key}" for f in L.FACTORS[2:]], L.FACTORS[1:]))]
+    assert at == sorted(at) and page.count('name="g3-nz-step"') == len(L.FACTORS) - 1
+    assert "Noise model: add the factors one at a time" in page and "Not sampled" not in page
     for c in CODES:
         assert f'data-task="goal3_{c}_mem"' in page
 
