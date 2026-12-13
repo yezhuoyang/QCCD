@@ -167,8 +167,6 @@ def data() -> dict | None:
                       # board/goal3/ladder/<code>.json (the noise menu fetches it): none for a code compiled only
                       "ladrun": (goal3_ladder.RESULTS / f"{code}.jsonl").exists(),
                       "ladfile": goal3_ladder.sampled(code),
-                      # every set of factors has its own run for this code (board/goal3/ladder/sets/<code>.json)
-                      "ladsets": goal3_ladder.has_sets(code),
                       **({"tried": {**tried["codes"][code], "gs": (rows.get((tried["codes"][code].get("family"),
                                                                          tried["codes"][code].get("point"))) or {})
                                     .get("gate_set", "ms")}} if code in tried.get("codes", {}) else {}),
@@ -386,8 +384,6 @@ main>ol.g3-toc small{color:var(--ink3,#8a8892);margin-left:6px;white-space:nowra
 .g3-nz-now.none{background:#fff3e0;color:#5f3500}
 .g3-nz-now button{margin:4px 6px 0 0}
 .g3-nz-now small{display:block;color:var(--ink2);margin-top:3px;font-size:12.5px}
-.g3-zn{margin:0 0 8px;padding:7px 10px;border-radius:8px;background:var(--soft,#eaf0fa);color:var(--ink)}
-.g3-zn b{font-weight:600}
 .g3 p.g3-std{margin:10px 2px 0;font:13.5px/1.5 var(--sans);color:var(--ink)}
 .g3 p.g3-std b{font-weight:600}
 .g3 td small.g3-pre{display:block;color:#8a5300;font-size:12px;white-space:normal}
@@ -435,22 +431,8 @@ SCRIPT = r"""
   // to the case that samples it; 'base' where the step IS the case's own circuit, whose rate is the campaign's)
   var NSEL = 'full', LADF = {}, LADX = null, LADR = null, LADC = D.ladder_campaign;
   // the noise panel (goal3_ladder.menu): NKIND is the kind of model; for the hardware model NON holds the ticked
-  // factors, and NSEL is the ladder's model with exactly those on, or the set's exact name ('set:' and a digit a
-  // factor, qccd.qec.noise_ladder.set_key).  A set that is not the ladder's has rates for a code whose every set
-  // was run (c.ladsets, its file in LADS), each set by its own run; for any other code it has none.
-  var NZ = D.noise || {factors: [], models: [], uniform: [], recompile: [], always: [], groups: [], free: []};
-  var LADS = {};
-  function isSet(k){ return /^set:/.test(k); }
-  function nSetKey(on){ var has = {}; on.forEach(function(k){ has[k] = 1; });
-    return 'set:' + NZ.factors.map(function(f){ return has[f.k] ? '1' : '0'; }).join(''); }
-  // the set's place in a code's every-set file: bit j is its j-th free factor
-  function nIdx(S){ var i = 0; (S.free || NZ.free).forEach(function(k, j){ if (NON[k]) i += Math.pow(2, j); }); return i; }
-  // whether the ticked set has runs to show for this code: a ladder's model always, any other where every set was run
-  function nHas(c){ return !isSet(NSEL) || !!(c.ladsets && LADS[c.code] !== false); }
-  function setLabel(on){ var has = {}, off = [], extra = []; on.forEach(function(k){ has[k] = 1; });
-    NZ.factors.forEach(function(f){ if (!has[f.k]) off.push(f.lab.toLowerCase()); else if (NZ.always.indexOf(f.k) < 0) extra.push(f.lab.toLowerCase()); });
-    return off.length <= extra.length ? 'Full model without ' + off.join(', ')
-      : 'Gates, preparation and readout' + (extra.length ? ' with ' + extra.join(', ') : ' only'); }
+  // factors, and NSEL is the sampled model with exactly those on, or 'none' when no run has that set
+  var NZ = D.noise || {factors: [], models: [], uniform: [], recompile: [], always: [], groups: []};
   var NKIND = 'program', NON = {}, NU = (NZ.uniform[0] || [''])[0], NR = (NZ.recompile[0] || [''])[0];
   (NZ.models[0] ? NZ.models[0].on : []).forEach(function(k){ NON[k] = 1; });
   function nKey(on){ return on.slice().sort().join(' '); }
@@ -460,8 +442,8 @@ SCRIPT = r"""
   function nLabel(k){ var out = k;
     NZ.models.forEach(function(m){ if (m.k === k) out = m.lab; });
     NZ.uniform.concat(NZ.recompile).forEach(function(x){ if (x[0] === k) out = x[1]; });
-    return isSet(k) ? setLabel(nOn()) : out; }
-  function nSync(){ var m = nModel(); NSEL = NKIND === 'uniform' ? NU : NKIND === 'recompile' ? NR : m ? m.k : nSetKey(nOn()); }
+    return k === 'none' ? 'a set of factors that was not sampled' : out; }
+  function nSync(){ var m = nModel(); NSEL = NKIND === 'uniform' ? NU : NKIND === 'recompile' ? NR : m ? m.k : 'none'; }
   // the logical errors a rate rests on before it is compared with another (qccd.qec.precision)
   var STD = D.compare_errors || 400;
   function firm(p){ return p.e != null && p.e >= STD; }
@@ -474,9 +456,7 @@ SCRIPT = r"""
     var need = [];
     if (c.ladfile && LADF[c.code] === undefined) { LADF[c.code] = null;
       need.push(ladJSON('ladder/' + c.code + '.json').then(function(j){ LADF[c.code] = j; }, function(){ LADF[c.code] = false; })); }
-    if (isSet(NSEL) && c.ladsets && LADS[c.code] === undefined) { LADS[c.code] = null;
-      need.push(ladJSON('ladder/sets/' + c.code + '.json').then(function(j){ LADS[c.code] = j; }, function(){ LADS[c.code] = false; })); }
-    if (NSEL !== 'full' && !isSet(NSEL) && LADC && CAMP && LADX === null) { LADX = false;
+    if (NSEL !== 'full' && LADC && CAMP && LADX === null) { LADX = false;
       need.push(ladJSON('ladder/campaign.json').then(function(j){ LADX = j; }, function(){}));
       need.push(C.getJSON(API + '/campaigns/' + encodeURIComponent(LADC) + '/rates').then(function(j){ LADR = j; }, function(){})); }
     if (need.length) Promise.all(need).then(function(){ draw(cur); });
@@ -515,26 +495,6 @@ SCRIPT = r"""
       out.push({f: x.f, n: k[0], s: sz != null ? sz : 0, t: x.T, l: r && r[3] > 0 ? r[0] : null, lo: r ? r[1] : null,
                 hi: r ? r[2] : null, e: r ? r[3] : null, sh: r ? r[4] : null, u: (c.pages || {})[k[0]] || null, ref: true, gs: 'ms',
                 lad: true, why: x.x[NSEL]});
-    });
-    return out;
-  }
-  // the points under a set that is not the ladder's: each point's own run of exactly that set (its circuit's
-  // failing shots and shots, sampled on one computer), and no rate for a point whose sets were not run
-  function setPts(c){
-    var S = LADS[c.code], i = S ? nIdx(S) : 0;
-    function fill(p, x){
-      var k = x && x.c[x.s[i]]; if (!k) return p;
-      var w = C.wilson(k[1], k[2]);
-      p.l = k[1] > 0 ? C.perRound(k[1] / k[2], S.rounds) : null; p.lo = C.perRound(w[0], S.rounds); p.hi = C.perRound(w[1], S.rounds);
-      p.e = k[1]; p.sh = k[2]; p.one = true; p.sha = k[0]; return p; }
-    if (camp()) return unsampled(c).map(function(p){ return fill(p, S ? S.cases[p.n + '|' + p.gs] : null); });
-    if (!S) return unsampled(c);
-    var out = [];
-    Object.keys(S.cases).forEach(function(key){
-      var k = key.split('|'), x = S.cases[key], sz = (c.sizes || {})[k[0]];
-      if (k[1] !== 'ms') return;
-      out.push(fill({f: x.f, n: k[0], s: sz != null ? sz : 0, t: x.T, l: null, lo: null, hi: null, e: null, sh: null,
-                     u: (c.pages || {})[k[0]] || null, ref: true, gs: 'ms', lad: true}, x));
     });
     return out;
   }
@@ -586,7 +546,7 @@ SCRIPT = r"""
   // a set of factors no run has: every point with its real time and no rate
   function unsampled(c){ return (camp() ? campPts(c) : c.points).map(function(p){ return {f: p.f, n: p.n, s: p.s, t: p.t, l: null, lo: null,
     hi: null, e: null, sh: null, u: p.u, ref: true, gs: p.gs || 'ms'}; }); }
-  function pts(c){ if (isSet(NSEL)) return setPts(c);
+  function pts(c){ if (NSEL === 'none') return unsampled(c);
     if (NSEL !== 'full') return noisePts(c);
     return (camp() ? campPts(c) : c.points.map(function(p){ return {f: p.f, n: p.n, s: p.s, t: p.t, l: p.l, lo: p.lo, hi: p.hi,
       e: p.e, sh: p.sh, u: p.u, z: p.z, zn: p.zn, ref: true}; })).concat(live[c.id] || []); }
@@ -614,8 +574,7 @@ SCRIPT = r"""
     var svg = E('svg', {viewBox: '0 0 ' + W + ' ' + Hh, role: 'img', 'aria-label': title + ', ' + c.title});
     box.appendChild(svg);
     if (!vals.length) { svg.appendChild(E('text', {x: W / 2, y: Hh / 2, 'text-anchor': 'middle'},
-      key === 'l' && isSet(NSEL) ? (nHas(c) ? 'Loading this set’s runs…' : 'No run of this code has exactly these factors on: tick or clear a box above.')
-        : 'No design ran yet.')); return; }
+      key === 'l' && NSEL === 'none' ? 'No run has exactly these factors on: tick or clear a box above.' : 'No design ran yet.')); return; }
     var lo = Math.log10(Math.min.apply(null, vals)), hi = Math.log10(Math.max.apply(null, vals));
     var pad = Math.max(0.08, (hi - lo) * 0.08); lo -= pad; hi += pad;
     function y(v){ return T + (Hh - T - B) * (1 - (Math.log10(v) - lo) / (hi - lo)); }
@@ -714,7 +673,6 @@ SCRIPT = r"""
     tip.appendChild(H('div', null, ms(p.t) + ' ms per round'));
     tip.appendChild(H('div', null, p.l > 0 ? sci(p.l) + ' per round' + (p.hi ? '  (' + sci(p.lo) + ' to ' + sci(p.hi) + ')' : '') : 'No result yet'));
     if (p.e != null) tip.appendChild(H('div', 'm', p.e + ' logical errors in ' + Number(p.sh).toLocaleString() + ' shots' + (p.cs ? ', everyone’s accepted results pooled' : '')));
-    if (p.sha) tip.appendChild(H('div', 'm', 'A run of exactly this set of factors: circuit ' + p.sha + '…'));
     if (p.e != null && p.l > 0) tip.appendChild(H('div', 'm', firm(p) ? 'Comparable: its 95% interval is within ' + Math.round(100 * prec(p)) + '% of the rate'
       : 'Preliminary: ' + p.e + ' of the ' + STD + ' logical errors a comparison needs (its interval is ±' + Math.round(100 * prec(p)) + '% of the rate)'));
     if (p.cs) {
@@ -806,17 +764,7 @@ SCRIPT = r"""
     ['family', 'size', 'gate set', 'ms / round', 'LER / round (95%)', 'sample'].concat(cm ? ['status, contributors'] : []).concat([''])
       .forEach(function(s){ hd.appendChild(H('th', null, s)); });
     t.appendChild(hd);
-    var have = 0, all = 0, runs = 0;
-    // the noise model these numbers are under, said where they are read
-    var nz = H('p', 'g3-zn');
-    nz.appendChild(H('b', null, 'Noise model of these numbers: '));
-    nz.appendChild(document.createTextNode(nLabel(NSEL) + (isSet(NSEL) ? ' (' + NSEL + ')' : '') + '. '
-      + (NSEL === 'full' ? 'Every rate is from runs of the graded model’s own circuit.'
-        : isSet(NSEL) ? (nHas(c) ? 'Every rate is from a run of exactly this set of factors on that point’s program: a set is never worked out from other sets’ runs. The last column names each run’s circuit.'
-          : 'No run of this code has exactly this set, so no rate is shown: a set is never worked out from other sets’ runs.')
-        : 'Every rate is from runs of exactly this model’s circuit.') + ' '));
-    var nza = H('a', null, 'Change it in the noise panel'); nza.href = '#noise'; nz.appendChild(nza); nz.appendChild(document.createTextNode('.'));
-    host.appendChild(nz);
+    var have = 0, all = 0;
     function line(f, p, bad){
       var tr = H('tr'), td = H('td'); all++;
       tr.appendChild(H('td', null, f)); tr.appendChild(named(p)); tr.appendChild(H('td', null, gsDec(p)));
@@ -828,11 +776,7 @@ SCRIPT = r"""
       if (cm) tr.appendChild(statusCell(p));
       if (p.z) { td.appendChild(zipLink(p)); have++;
         if (p.custom) td.appendChild(H('small', 'g3-warn', 'contains code written by ' + (p.cs.who.join(', ') || 'its submitter') + '; read it before running')); }
-      else if (p.sha) { runs++; var cd = H('code', null, p.sha + '…');
-        cd.title = 'The start of the SHA-256 of this set’s circuit on this point. To write the circuit again: python goals/goal3/ladder.py sets --code '
-          + c.code + ' --points ' + p.n + ' --gate-set ' + p.gs + ' --set ' + NSEL + ' --stim circuit.stim';
-        td.appendChild(document.createTextNode('its own run: circuit ')); td.appendChild(cd); }
-      else td.textContent = isSet(NSEL) ? 'no run of this set' : 'not built yet';
+      else td.textContent = 'not built yet';
       td.className = 'dl'; tr.appendChild(td); t.appendChild(tr);
     }
     fams.forEach(function(f){
@@ -841,8 +785,7 @@ SCRIPT = r"""
       if (!cm) (c.failed || []).filter(function(p){ return p.f === f && p.u; }).forEach(function(p){ line(f, p, true); });
     });
     tw.appendChild(t); host.appendChild(tw);
-    host.appendChild(H('p', 'g3r-why', isSet(NSEL) ? runs + ' of ' + all + ' points of this code have a run of exactly this set.'
-      : have + ' of ' + all + ' points of this code have their files here.'));
+    host.appendChild(H('p', 'g3r-why', have + ' of ' + all + ' points of this code have their files here.'));
   }
   function named(p){ var td = H('td'), to = href(p);
     if (!to) { td.textContent = p.n; return td; }
@@ -1024,24 +967,19 @@ __LADDER_JS__
       var k = cb.getAttribute('data-f'), lab = cb.parentNode;
       cb.checked = !!NON[k];
       if (cb.disabled) return;
-      // a box whose change leads to a set no run of this code has is paler: it can still be ticked
-      var next = NON[k] ? on.filter(function(x){ return x !== k; }) : on.concat([k]), run = nModel(next) || c.ladsets;
-      lab.className = run ? '' : 'na';
-      lab.title = cb.getAttribute('data-about') + (run ? '' : ' · With the other boxes as they are, no run of this code has this set.');
+      // a box whose change leads to a set no run has is paler: it can still be ticked
+      var next = NON[k] ? on.filter(function(x){ return x !== k; }) : on.concat([k]);
+      lab.className = nModel(next) ? '' : 'na';
+      lab.title = cb.getAttribute('data-about') + (nModel(next) ? '' : ' · With the other boxes as they are, no run has this set.');
     });
     var free = NZ.factors.filter(function(f){ return NZ.always.indexOf(f.k) < 0; });
     document.getElementById('g3-nz-less').disabled = !free.some(function(f){ return NON[f.k]; });
     document.getElementById('g3-nz-more').disabled = free.every(function(f){ return NON[f.k]; });
     [].forEach.call(box.querySelectorAll('button[data-model]'), function(b){ b.setAttribute('aria-pressed', NKIND === 'program' && NSEL === b.getAttribute('data-model') ? 'true' : 'false'); });
-    var now = document.getElementById('g3-nz-now'); now.textContent = ''; now.className = 'g3-nz-now' + (nHas(c) ? '' : ' none');
-    if (!nHas(c)) {
-      // every set needs a run of its own; this code has runs for the ladder's sets only
-      var grid = D.codes.filter(function(x){ return x.ladsets; }).map(function(x){ return x.short; });
-      now.appendChild(H('b', null, 'No run of ' + c.short + ' has this set. '));
-      now.appendChild(document.createTextNode('Each set of factors is its own circuit and needs its own sampled run: a rate is never worked out from other sets’ runs. '
-        + 'For ' + c.short + ', ' + NZ.models.length + ' of the ' + Math.pow(2, NZ.free.length).toLocaleString() + ' sets have runs so far (the noise ladder’s), and these '
-        + on.length + ' of ' + NZ.factors.length + ' factors are not one of them, so the charts show times only. '
-        + (grid.length ? 'Every set has its own run for ' + grid.join(', ') + '. ' : '') + 'The nearest sets with runs:'));
+    var now = document.getElementById('g3-nz-now'); now.textContent = ''; now.className = 'g3-nz-now' + (NSEL === 'none' ? ' none' : '');
+    if (NSEL === 'none') {
+      now.appendChild(H('b', null, 'Not sampled. '));
+      now.appendChild(document.createTextNode('No run has exactly these ' + on.length + ' of ' + NZ.factors.length + ' factors on, so the charts show times only. The nearest sets that were sampled:'));
       now.appendChild(H('br'));
       var mine = {}; on.forEach(function(k){ mine[k] = 1; });
       NZ.models.map(function(m){ var d = 0, has = {}; m.on.forEach(function(k){ has[k] = 1; if (!mine[k]) d++; }); on.forEach(function(k){ if (!has[k]) d++; }); return [d, m]; })
@@ -1053,16 +991,6 @@ __LADDER_JS__
     now.appendChild(H('b', null, 'Showing: '));
     now.appendChild(document.createTextNode(nLabel(NSEL) + (NKIND === 'program' && NSEL !== 'full' ? ' (' + on.length + ' of ' + NZ.factors.length + ' factors on)' : '') + '.'));
     var note = H('small'); now.appendChild(note);
-    if (isSet(NSEL)) {
-      var S = LADS[c.code];
-      if (!S) { note.textContent = 'Loading this set’s runs…'; return; }
-      var np = Object.keys(S.cases).length;
-      note.textContent = 'Each rate is this set’s own run on that point’s program (' + NSEL + '): sampled on one computer to ' + (S.errors || STD)
-        + ' logical errors, not pooled from a campaign and never worked out from other sets. Each of the ' + Math.pow(2, S.free.length).toLocaleString()
-        + ' sets has a run on ' + np + ' compiled programs of ' + c.short + ' (a point in each gate set); sets whose circuits are the same text share one. '
-        + 'Times per round stay the real ones: the panel changes the noise, not the machine.';
-      return;
-    }
     if (NSEL === 'full') { note.textContent = 'The model every case is graded by. Clear a box to see what its factor costs.'; return; }
     var F = LADF[c.code];
     if (!c.ladrun) { note.textContent = 'The noise ladder has not been run for this code yet.'; return; }

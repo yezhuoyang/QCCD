@@ -29,13 +29,6 @@ shuttle's time, so it arrives with "shuttle time" once background heating is on.
 Cumulative steps depend on their order.  `leave_one_out` gives the order-free view: the full model
 less one factor at a time.
 
-The steps above are 25 of the 4,096 sets of factors a program can be charged with (gates and SPAM
-always on, each of the other twelve on or off).  A set's rate cannot be read off other sets' rates: the
-factors do not add (time is charged through dephasing, leakage and heat together; heat through the gate),
-so every set is its own circuit and needs its own sampled run.  `set_key` names a set exactly
-(`set:11110111100111`, one digit a factor in `FACTORS`' order), `all_sets` lists them, and
-goals/goal3/ladder.py `sets` samples every one of a case.
-
 Leakage is folded into depolarizing channels, as qccd-noise@6 folds it (App. B's leakage
 approximation): the table's LEAKAGE channels with repump, skipped gates and random readout need a
 leakage simulator, which this ladder does not have (the project lead, 2026-12-04: folded for now).
@@ -49,8 +42,7 @@ from dataclasses import dataclass
 from typing import Iterable, Mapping, Sequence
 
 __all__ = ["Factor", "FACTORS", "Step", "steps", "leave_one_out", "recompiles", "machine_variant", "noise_model",
-           "uniform_circuit", "table_probabilities", "UNIFORM_P", "LADDER_NOISE", "TRANSPORT",
-           "ALWAYS_ON", "FREE", "set_key", "set_of", "set_index", "set_at", "all_sets", "set_label"]
+           "uniform_circuit", "table_probabilities", "UNIFORM_P", "LADDER_NOISE", "TRANSPORT"]
 
 LADDER_NOISE = "qccd-noise-ladder@1"
 
@@ -106,67 +98,6 @@ FACTORS: tuple[Factor, ...] = (
 
 _BY_KEY = {f.key: f for f in FACTORS}
 TRANSPORT = tuple(f.key for f in FACTORS if f.transport)
-
-
-#: the factors every set has on: a program with no gate or readout error is not an experiment
-ALWAYS_ON = ("gates", "spam")
-#: the factors a set switches, in the ladder's order: bit i of a set's index is FREE[i]
-FREE = tuple(f.key for f in FACTORS if f.key not in ALWAYS_ON)
-
-
-def _ordered(on: Iterable[str]) -> tuple[str, ...]:
-    on = set(on)
-    unknown = on - set(_BY_KEY)
-    if unknown:
-        raise KeyError(f"no factor(s) {sorted(unknown)}")
-    missing = set(ALWAYS_ON) - on
-    if missing:
-        raise ValueError(f"a set of factors has {', '.join(ALWAYS_ON)} on; this one leaves out {sorted(missing)}")
-    return tuple(f.key for f in FACTORS if f.key in on)
-
-
-def set_key(on: Iterable[str]) -> str:
-    """The exact name of a set of factors: `set:` and one digit a factor, in `FACTORS`' order (1 on)."""
-    on = set(_ordered(on))
-    return "set:" + "".join("1" if f.key in on else "0" for f in FACTORS)
-
-
-def set_of(key: str) -> tuple[str, ...]:
-    """The factors a `set_key` has on, in the ladder's order."""
-    bits = key.removeprefix("set:")
-    if not key.startswith("set:") or len(bits) != len(FACTORS) or set(bits) - {"0", "1"}:
-        raise ValueError(f"not a set of factors: {key!r} (set: and {len(FACTORS)} digits, 0 or 1)")
-    return _ordered(f.key for f, b in zip(FACTORS, bits) if b == "1")
-
-
-def set_index(on: Iterable[str]) -> int:
-    """A set's place among `all_sets`: bit i is `FREE[i]`."""
-    on = set(_ordered(on))
-    return sum(1 << i for i, k in enumerate(FREE) if k in on)
-
-
-def set_at(index: int) -> tuple[str, ...]:
-    """The set at a place of `all_sets`."""
-    if not 0 <= index < 1 << len(FREE):
-        raise IndexError(index)
-    return _ordered(ALWAYS_ON + tuple(k for i, k in enumerate(FREE) if index >> i & 1))
-
-
-def all_sets() -> list[tuple[str, ...]]:
-    """Every set of factors, `ALWAYS_ON` on in each: 2 ** len(FREE) of them, the last one the full model."""
-    return [set_at(i) for i in range(1 << len(FREE))]
-
-
-def set_label(on: Iterable[str]) -> str:
-    """A set in words: by what it leaves out when that is shorter."""
-    on = _ordered(on)
-    off = [f.label.lower() for f in FACTORS if f.key not in on]
-    if not off:
-        return "The full model: every factor"
-    extra = [f.label.lower() for f in FACTORS if f.key in on and f.key not in ALWAYS_ON]
-    if len(off) <= len(extra):
-        return "Full model without " + ", ".join(off)
-    return "Gates, preparation and readout" + (" with " + ", ".join(extra) if extra else " only")
 
 
 @dataclass(frozen=True)
