@@ -4,8 +4,7 @@ The study is "Co-Designing Fault-Tolerant QCCD Quantum Memories under Realistic 
 (qccd/site/paper.py; Goal 3 in the code).  Its numbers are sampled jointly, and each open campaign of the
 official server is one experiment of it (`EXPERIMENTS`, by the campaign's kind): the page lists them as
 cards at its top and shows one at a time.  The noise experiment (kind `noise_ladder`) is taken in levels,
-coarse to fine (`goal3_ladder.levels`): the uniform baselines, one factor at a time, compiled again, and
-last the steps of an earlier design that are set aside.  A level filters the cases, and Take the next task and Claim a level work on the lowest
+coarse to fine (`goal3_ladder.levels`): the uniform baselines, one factor at a time, compiled again.  A level filters the cases, and Take the next task and Claim a level work on the lowest
 level that still needs shards (the user, 2026-12-12: the hierarchical analysis of what each part of the
 noise model does to each architecture is "part of the joint-contribution task").
 
@@ -1374,7 +1373,7 @@ HINTS = {
                                                       "levels. Both take the same download, claim and submit."},
     "goal3tasks:level": {"t": "Level", "d": "List the cases of this level of the noise experiment, and make Take the next "
                                             "task and Claim a level work on it: 1 the uniform baselines, 2 one factor at a "
-                                            "time, 3 compiled again, 4 the step-by-step runs set aside. Every level: the lowest one "
+                                            "time, 3 compiled again. Every level: the lowest one "
                                             "that still needs shards is worked on first."},
     "goal3tasks:campaign": {"t": "Closed runs", "d": "Open an earlier run of an experiment that is closed to new claims: "
                                                     "its cases, kits and every submission stay readable."},

@@ -77,13 +77,21 @@ def test_a_shuttling_factor_alone_is_the_circuit_without_it(c2lr_case):
         assert ladder._sha(ladder._emit(work, exp, [x for x in every if x != k])[0]) != full, k
 
 
-def test_the_last_step_is_the_whole_model_and_steps_add_one_factor_each():
+def test_the_program_s_runs_are_the_full_model_and_the_full_model_less_one_factor():
+    """One factor at a time, in no order (the project lead, 2026-12-12): on the compiled program the ladder
+    has the full model and, a run a factor, the full model with that factor off; and all of shuttling off.
+    Nothing switches the factors on in an order, one more a step."""
+    every = {f.key for f in L.FACTORS}
     prog = [s for s in L.steps() if s.track == "program"]
-    assert set(prog[-1].on) == {f.key for f in L.FACTORS}
-    assert prog[0].on == ("gates", "spam")
-    for a, b in zip(prog, prog[1:]):
-        assert len(set(b.on) - set(a.on)) == 1 and set(a.on) <= set(b.on)
-    # transport comes last: every step before it is the machine with free, cold transport
+    assert [(s.key, s.kind) for s in prog] == [("full", "full")] and set(prog[0].on) == every
+    loo = L.leave_one_out()
+    assert [s.key for s in loo] == [f"-{f.key}" for f in L.FACTORS[2:]] + ["-transport"]
+    for s in loo[:-1]:
+        assert every - set(s.on) == {s.key[1:]} and s.kind == "loo"
+    assert every - set(loo[-1].on) == set(L.TRANSPORT)
+    keys = [s.key for s in L.steps() + loo + L.recompiles()]
+    assert len(keys) == len(set(keys)) and not any(k.startswith("+") or k == "program" for k in keys)
+    # shuttling's factors are the model's last
     first_transport = min(i for i, f in enumerate(L.FACTORS) if f.transport)
     assert all(f.transport for f in L.FACTORS[first_transport:])
 
@@ -244,9 +252,9 @@ def test_the_goal3_page_draws_the_ladder_of_a_code_that_has_one(tmp_path, monkey
     assert list(d["fams"]) == ["C2LR"] and d["fams"]["C2LR"]["n"] == "c2lr5x5"
     # the page gets the logical circuit's models, the full model, the full model less one factor and the cases
     # compiled again: none of the steps that switch the factors on in an order (the user, 2026-12-12)
-    shown = ([s.key for s in L.steps() if s.track != "program"] + ["+swap_heat"]
+    shown = ([s.key for s in L.steps() if s.track != "program"] + ["full"]
              + [s.key for s in L.leave_one_out()] + [s.key for s in L.recompiles()])
-    assert goal3_ladder.shown()[1] == d["full"] == "+swap_heat"
+    assert goal3_ladder.shown()[1] == d["full"] == "full"
     assert set(d["fams"]["C2LR"]["r"]) == set(shown) - {"no_heat"}
     assert d["fams"]["C2LR"]["x"] == {"no_heat": "rules_failed: R7: 3 times"}
     assert [s["k"] for s in d["steps"]] == shown
@@ -317,8 +325,8 @@ def test_the_ladder_campaign_is_one_case_per_distinct_circuit(monkeypatch):
     prog = [s for s in L.steps() + L.leave_one_out() + L.recompiles() if s.track == "program"]
     logical = [s for s in L.steps() if s.track != "program"]
     shas = {s.key: (f"m{i}", f"r{i}") for i, s in enumerate(prog)}
-    shas["+swap_heat"] = shas["-swap_heat"] = ("A", "B")                     # the whole model: the case itself
-    shas["+background_heat"] = shas["-transport"] = ("X", "Y")               # one circuit, two steps
+    shas["full"] = shas["-swap_heat"] = ("A", "B")                           # the whole model: the case itself
+    shas["-junction_heat"] = shas["-split_merge_heat"] = ("X", "Y")          # one circuit, two steps
     rows = {}
     for s in prog:
         m, z = shas[s.key]
@@ -334,12 +342,13 @@ def test_the_ladder_campaign_is_one_case_per_distinct_circuit(monkeypatch):
     by = {c["id"]: c for c in cases}
     assert [c["id"] for c in cases[:len(logical)]] == [f"surface3/logical@{s.key}" for s in logical]
     assert index["uniform"] == {s.key: f"surface3/logical@{s.key}" for s in logical}
-    x = by["surface3/grid4x4@+background_heat"]
-    assert x["ladder"]["steps"] == ["+background_heat", "-transport"] and set(x["_files"]) == {"ms", "rzz"}
-    assert "surface3/grid4x4@-transport" not in by
-    assert index["points"]["grid4x4"]["ms"]["-transport"] == "surface3/grid4x4@+background_heat"
-    assert index["points"]["grid4x4"]["ms"]["+swap_heat"] == index["points"]["grid4x4"]["rzz"]["-swap_heat"] == "base"
-    assert not any(c["id"].endswith(("@+swap_heat", "@-swap_heat", "@-crosstalk")) for c in cases)
+    x = by["surface3/grid4x4@-junction_heat"]
+    assert x["ladder"]["steps"] == ["-junction_heat", "-split_merge_heat"] and set(x["_files"]) == {"ms", "rzz"}
+    assert x["ladder"]["kind"] == "loo" and "surface3/grid4x4@-split_merge_heat" not in by
+    assert index["points"]["grid4x4"]["ms"]["-split_merge_heat"] == "surface3/grid4x4@-junction_heat"
+    assert index["points"]["grid4x4"]["ms"]["full"] == index["points"]["grid4x4"]["rzz"]["-swap_heat"] == "base"
+    assert not any(c["id"].endswith(("@full", "@-swap_heat", "@-crosstalk")) for c in cases)
+    assert not any("@+" in c["id"] or c["id"].endswith("@program") for c in cases)
     assert "-crosstalk" not in index["points"]["grid4x4"]["ms"]
     nh = by["surface3/grid4x4@no_heat"]
     assert set(nh["_files"]) == {"ms"} and "R7" in nh["gate_sets_refused"]["rzz"]
@@ -374,7 +383,7 @@ def test_the_noise_menu_and_the_case_files_the_page_fetches(tmp_path, monkeypatc
     rows = [{"code": "surface3", "point": "grid4x4", "family": "Grid", "gate_set": g, "step": s, "rounds": 3,
              "status": "ok", "T_round_ms_final": 1.8,
              "ler": {"per_round": 1e-4, "per_round_lo": 9e-5, "per_round_hi": 1.1e-4, "errors": 200, "shots": 10 ** 6}}
-            for g in ("ms", "rzz") for s in ("program", "+swap_heat", "-cool_time")]
+            for g in ("ms", "rzz") for s in ("program", "full", "-cool_time")]
     rows.append({**rows[0], "step": "no_heat", "status": "compile_failed", "why": "surface3/grid4x4: rules_failed: R7"})
     (tmp_path / "surface3.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
     monkeypatch.setattr(goal3_ladder, "RESULTS", tmp_path)
@@ -384,8 +393,8 @@ def test_the_noise_menu_and_the_case_files_the_page_fetches(tmp_path, monkeypatc
     assert goal3_ladder.write_files(out, ["surface3", "surface9"]) == ["ladder/surface3.json"]
     cf = json.loads((out / "ladder" / "surface3.json").read_text(encoding="utf-8"))
     assert set(cf["cases"]) == {"grid4x4|ms", "grid4x4|rzz"} and cf["rounds"] == 3
-    # the full model and the runs with one factor off; not the steps that added the factors in an order
-    assert set(cf["cases"]["grid4x4|ms"]["r"]) == {"+swap_heat", "-cool_time"} and cf["full"] == "+swap_heat"
+    # the full model and the runs with one factor off; a row of a step the ladder does not have is left out
+    assert set(cf["cases"]["grid4x4|ms"]["r"]) == {"full", "-cool_time"} and cf["full"] == "full"
     assert cf["cases"]["grid4x4|ms"]["x"] == {"no_heat": "rules_failed: R7"}
     (tmp_path / "campaign").mkdir()
     (tmp_path / "campaign" / "index.json").write_text(json.dumps({"campaign": "goal3-ladder@1", "codes": {}}), encoding="utf-8")

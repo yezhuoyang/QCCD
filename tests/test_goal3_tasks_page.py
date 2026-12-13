@@ -994,24 +994,25 @@ def test_the_tasks_page_lists_every_experiment_and_the_closed_runs():
     assert "noise model" in goal3_tasks.EXPERIMENTS["noise_ladder"]["name"]
 
 
-def test_the_noise_experiment_has_four_levels_and_every_step_is_on_one():
+def test_the_noise_experiment_has_three_levels_and_every_step_is_on_one():
     """The user, 2026-12-12: the "Hierarchical analysis of what each part of noise model affect each
     architecture" is part of the joint-contribution task.  The levels go coarse to fine and every step of the
     ladder is on exactly one.  Level 2 is one factor at a time (the user, the same day: "we only allow one
     feature at a time, instead of accumulating features"): the full model with one factor off, and with all
-    of shuttling off.  The steps that switched the factors on in an order are set aside, last."""
+    of shuttling off.  No step switches the factors on in an order."""
     from qccd.qec import noise_ladder as L
     from qccd.site import goal3_ladder, goal3_tasks
     lv = goal3_ladder.levels()
-    assert [x["n"] for x in lv] == [1, 2, 3, 4] and all(x["title"] and x["about"] and x["steps"] for x in lv)
-    every = [s.key for s in L.steps()] + [s.key for s in L.leave_one_out()] + [s.key for s in L.recompiles()]
+    assert [x["n"] for x in lv] == [1, 2, 3] and all(x["title"] and x["about"] and x["steps"] for x in lv)
+    every = [s.key for s in L.steps() if s.kind != "full"] + [s.key for s in L.leave_one_out()] + [s.key for s in L.recompiles()]
     on = [s for x in lv for s in x["steps"]]
     assert sorted(on) == sorted(every) and len(set(on)) == len(on)
     assert lv[0]["steps"] == [s.key for s in L.steps() if s.track != "program"]
     assert lv[1]["steps"] == [s.key for s in L.leave_one_out()] and lv[1]["steps"][-1] == "-transport"
     assert lv[1]["title"] == "One factor at a time" and all(k.startswith("-") for k in lv[1]["steps"])
     assert lv[2]["steps"] == ["cold_transport", "no_heat"]
-    assert lv[3]["steps"] == [s.key for s in L.steps() if s.track == "program"] and "set aside" in lv[3]["title"]
+    # the full model is no case of the noise experiment (Experiment 1 samples it), so it is on no level
+    assert "full" not in on and not any(k.startswith("+") or k == "program" for k in on)
     assert goal3_tasks._levels() == lv
     # the page: a level filters the cases, and the next task and a level's batch are chosen in it
     s = goal3_tasks.SCRIPT
@@ -1021,9 +1022,8 @@ def test_the_noise_experiment_has_four_levels_and_every_step_is_on_one():
 
 
 def _ladder_manifest() -> dict:
-    """A noise experiment on the fixture's cases: two uniform baselines (Level 1), the full model less one
-    factor and the circuit three steps come to (Level 2 by its lowest), a recompile (Level 3) and a step of the
-    order set aside (Level 4)."""
+    """A noise experiment on the fixture's cases: two uniform baselines (Level 1), three cases of the full
+    model less one factor, one of them the circuit two such runs come to (Level 2), and a recompile (Level 3)."""
     def case(i, code, point, steps):
         c = copy.deepcopy(SPEC["surface3/grid4x4" if code == "surface3" else "surface5/grid6x6"])
         sha, kit = f"{i:064x}", {"url": f"kits/ladder/{code}/{point}/ms.zip", "sha256": f"{i + 100:064x}", "bytes": 1000}
@@ -1035,9 +1035,9 @@ def _ladder_manifest() -> dict:
     m = {k: v for k, v in copy.deepcopy(MANIFEST).items() if k != "cases"}
     m.update(id="goal3-ladder-test@1", kind="noise_ladder", of=CID, title="The operator's own title", seed_base=20261213,
              cases=[case(1, "surface3", "grid4x4@no_heat", ["no_heat"]),
-                    case(2, "surface3", "grid4x4@+gate_leakage", ["+gate_leakage"]),
-                    case(3, "surface3", "grid4x4@+idle_leakage", ["+idle_leakage", "+background_heat", "-transport"]),
-                    case(4, "surface3", "grid4x4@-cool_time", ["-cool_time"]),
+                    case(2, "surface3", "grid4x4@-cool_time", ["-cool_time"]),
+                    case(3, "surface3", "grid4x4@-junction_heat", ["-junction_heat", "-split_merge_heat"]),
+                    case(4, "surface3", "grid4x4@-swap_time", ["-swap_time"]),
                     case(5, "surface3", "logical@uniform_0.001", ["uniform_0.001"]),
                     case(6, "surface5", "logical@uniform_0.001", ["uniform_0.001"])])
     return m
@@ -1089,29 +1089,30 @@ def test_the_noise_experiment_is_taken_level_by_level(world, tmp_path):
     assert [e[:2] for e in head["exps"]] == [[CID, "false"], [lad["id"], "true"]], head["exps"]
     assert "EXPERIMENT 1 · RQ1" in head["exps"][0][2].upper() and "1 of 4 cases finished, 1 disputed" in head["exps"][0][2]
     assert "0 of 6 cases finished" in head["exps"][1][2], head["exps"]
-    assert [x[:2] for x in head["levels"]] == [["0", "true"], ["1", "false"], ["2", "false"], ["3", "false"], ["4", "false"]]
-    assert [re.search(r"of (\d+) cases", x[2]).group(1) for x in head["levels"]] == ["6", "2", "2", "1", "1"], head["levels"]
-    assert "Level 2 · One factor at a time" in head["levels"][2][2] and "Level 4 · Step by step (set aside)" in head["levels"][4][2]
+    assert [x[:2] for x in head["levels"]] == [["0", "true"], ["1", "false"], ["2", "false"], ["3", "false"]]
+    assert [re.search(r"of (\d+) cases", x[2]).group(1) for x in head["levels"]] == ["6", "2", "3", "1"], head["levels"]
+    assert "Level 2 · One factor at a time" in head["levels"][2][2] and "Level 3 · Compiled again" in head["levels"][3][2]
     assert "Take the next task" in head["bar"] and "Claim a level" in head["bar"] and "Claim every case" not in head["bar"]
     assert head["tabs"] == ["Surface d=3  0/5", "Surface d=5  0/1"], head["tabs"]
-    rows = _val(out, 2)                      # every level: each row says its level; three steps, one circuit, Level 2
+    rows = _val(out, 2)                      # every level: each row says its level
     lv = {r[0]: re.search(r"Level (\d)", r[1]).group(1) for r in rows}
-    assert lv == {"surface3/grid4x4@no_heat": "3", "surface3/grid4x4@+gate_leakage": "4", "surface3/grid4x4@+idle_leakage": "2",
-                  "surface3/grid4x4@-cool_time": "2", "surface3/logical@uniform_0.001": "1"}, rows
+    assert lv == {"surface3/grid4x4@no_heat": "3", "surface3/grid4x4@-cool_time": "2", "surface3/grid4x4@-junction_heat": "2",
+                  "surface3/grid4x4@-swap_time": "2", "surface3/logical@uniform_0.001": "1"}, rows
     # Level 1 first, one code after another; with both baselines held, the lowest level left: Level 2
     took = [p[1]["case"] for p in world.posts if p[0].endswith("/claim")]
-    assert took == ["surface3/logical@uniform_0.001", "surface5/logical@uniform_0.001", "surface3/grid4x4@+idle_leakage"], took
+    assert took == ["surface3/logical@uniform_0.001", "surface5/logical@uniform_0.001", "surface3/grid4x4@-cool_time"], took
     assert sorted(_val(out, 9)) == sorted(took)
     assert [r[0] for r in _val(out, 11)] == ["surface3/grid4x4@no_heat"]
     two = _val(out, 13)
-    assert two["rows"] == ["surface3/grid4x4@+idle_leakage", "surface3/grid4x4@-cool_time"] and two["all"] == "Claim a level", two
-    assert two["tabs"] == ["Surface d=3  0/2", "Surface d=5  0/0"], two
+    assert two["rows"] == ["surface3/grid4x4@-cool_time", "surface3/grid4x4@-junction_heat", "surface3/grid4x4@-swap_time"], two
+    assert two["all"] == "Claim a level" and two["tabs"] == ["Surface d=3  0/3", "Surface d=5  0/0"], two
     ask = _val(out, 16)
-    assert "every unfinished case of Level 2 (One factor at a time)" in ask and "Claim 1 shards" in ask, ask
+    assert "every unfinished case of Level 2 (One factor at a time)" in ask and "Claim 2 shards" in ask, ask
     many = [p[1] for p in world.posts if p[0].endswith("/claims")]
-    assert len(many) == 1 and many[0]["cases"] == ["surface3/grid4x4@-cool_time"] and many[0]["gate_set"] == "ms", many
-    assert _val(out, 19).startswith("Your batch: 1 shard in MS"), _val(out, 19)
+    left = ["surface3/grid4x4@-junction_heat", "surface3/grid4x4@-swap_time"]
+    assert len(many) == 1 and many[0]["cases"] == left and many[0]["gate_set"] == "ms", many
+    assert _val(out, 19).startswith("Your batch: 2 shards in MS"), _val(out, 19)
     assert _val(out, 20) == [], _val(out, 20)
     # the service kept each claim under the noise campaign
     held = world.svc.db.all("SELECT case_id FROM task_claims WHERE campaign=?", (lad["id"],))
-    assert sorted(r["case_id"] for r in held) == sorted(took + ["surface3/grid4x4@-cool_time"])
+    assert sorted(r["case_id"] for r in held) == sorted(took + left)

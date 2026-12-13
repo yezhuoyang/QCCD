@@ -12,9 +12,6 @@ code) or for one code at full size, with its cases and its table:
 * the shuttling speed (`results/ladder/speed/<code>.jsonl`): each case compiled again at each speed,
   under the full model and with free, cold transport, and its time per round.
 
-The results files also hold the earlier design's runs (the factors switched on in a fixed order, a step
-a factor).  The page shows none of them but the last, which is the full model.
-
 The section is part of the Goal 3 page's script (`SCRIPT` in goal3.py inlines `JS` and calls
 `ladder(c)` when a code is drawn), so it uses the page's own chart helpers and tooltip.
 """
@@ -51,18 +48,12 @@ def _rate(r: dict) -> list:
             r.get("cools", r.get("n_cool")), round(nb, 6) if isinstance(nb, (int, float)) else None]
 
 
-#: the full model, as the page names it
-FULL_LABEL = "The full model: every factor (qccd-noise@6)"
-
-
 def shown() -> tuple[list, str]:
     """The runs the page shows, in its order, and the full model's key among them: the logical circuit's
-    models, the full model (the last of the steps on the compiled program), the full model less one factor,
-    and the cases compiled again."""
+    models, the full model, the full model less one factor, and the cases compiled again."""
     from ..qec import noise_ladder as L
-    lad = L.steps()
-    full = [s for s in lad if s.track == "program"][-1]
-    return [s for s in lad if s.track != "program"] + [full] + L.leave_one_out() + L.recompiles(), full.key
+    steps = L.steps()
+    return steps + L.leave_one_out() + L.recompiles(), next(s.key for s in steps if s.kind == "full")
 
 
 def data(code: str, fams: list[str]) -> dict | None:
@@ -94,8 +85,8 @@ def data(code: str, fams: list[str]) -> dict | None:
                       "x": {k[3]: w.split(": ", 1)[-1] for k, w in failed.items() if k[:3] == (fam, point, gs)}}
     if not out_f:
         return None
-    out = {"steps": [{"k": s.key, "lab": FULL_LABEL if s.key == full else s.label, "tr": s.track, "ref": s.reference,
-                      "kind": "full" if s.key == full else s.kind} for s in steps], "full": full,
+    out = {"steps": [{"k": s.key, "lab": s.label, "tr": s.track, "ref": s.reference, "kind": s.kind} for s in steps],
+           "full": full,
            "factors": [{"k": f.key, "lab": f.label, "about": f.about, "tr": f.transport} for f in L.FACTORS],
            "fams": out_f, "rounds": next(iter(rows))["rounds"],
            "decoder": (next(iter(rows)).get("ladder_budget") or {}).get("decoder", "")}
@@ -221,16 +212,12 @@ def levels() -> list[dict]:
         1  the uniform baselines: the logical circuit under a resource estimate's model
         2  one factor at a time: the full model with one factor switched off, and with all of shuttling off
         3  compiled again: the counterfactuals a fixed program cannot show
-        4  step by step, set aside: the factors switched on in a fixed order, one more a step.  The study
-           no longer shows these (the user, 2026-12-12: "no accumulated order now"); the campaign open now
-           still holds their cases, so they come last, and leave with the next campaign.
 
     Each level is {n, title, about, steps}: `steps` are the ladder's step keys, each on one level.  A case
     of the campaign stands for every step that comes to its circuit, so its level is its lowest step's."""
     from ..qec import noise_ladder as L
     uniform = [s.key for s in L.steps() if s.track != "program"]
     one = [s.key for s in L.leave_one_out()]
-    aside = [s.key for s in L.steps() if s.track == "program"]
     return [
         {"n": 1, "title": "Uniform baselines", "steps": uniform,
          "about": "Each code’s logical circuit under the model a resource estimate takes: one probability on "
@@ -243,9 +230,6 @@ def levels() -> list[dict]:
         {"n": 3, "title": "Compiled again", "steps": [s.key for s in L.recompiles()],
          "about": "What a fixed program cannot show: each case compiled again on a machine whose transport leaves "
                   "no heat, and on one with no heat at all."},
-        {"n": 4, "title": "Step by step (set aside)", "steps": aside,
-         "about": "An earlier design switched the factors on in a fixed order, one more at each step. The study "
-                  "no longer shows these runs: they come last, and leave with the next campaign."},
     ]
 
 

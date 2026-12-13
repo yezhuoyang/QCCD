@@ -7,9 +7,9 @@
 `run` takes each case (by default every family's fastest point of the final run, `results/final/`) and
 writes its ladder (`qccd.qec.noise_ladder`): the logical circuit under the uniform model of a resource
 estimate (p = 1e-3 and 1e-4 everywhere, and the Helios two-qubit gate's p everywhere), under the table's
-own probability per operation, then the case's compiled program on its machine with the paper's factors
-switched on one at a time, ending at qccd-noise@6 exactly -- the campaign's circuit, whose SHA-256 is
-checked against `results/final/` -- and the full model less each factor (leave one out).  Each step is
+own probability per operation, then the case's compiled program on its machine under the full model,
+qccd-noise@6 exactly -- the campaign's circuit, whose SHA-256 is checked against `results/final/` --
+and under the full model less one factor at a time (leave one out).  Each step is
 sampled with the release's decoder and seed, up to `--max-errors` failing shots or `--max-shots`.  One
 row per (case, step) lands in `results/ladder/<code>.jsonl`.
 
@@ -17,7 +17,7 @@ row per (case, step) lands in `results/ladder/<code>.jsonl`.
 (each rail its real length over the speed, its heat the background's over its time), and sampled under
 the full model and under the full model with free, cold transport.  Rows land in
 `results/ladder/speed/<code>.jsonl`.  The program changes with the speed (the cooling pass reads the
-heat), so these are new compiles, unlike the ladder's steps.
+heat), so these are new compiles, unlike the ladder's runs.
 
 The compile folders are `work_ladder/<code>/<point>/<gate_set>/` (the ladder's circuits in `ladder/`),
 and `work_ladder/speed<v>/...` for the speed study.  Nothing here is a published number: the published
@@ -184,7 +184,7 @@ def prepare_case(code: str, row: dict, work_root: str, roots: tuple = (), recomp
         if not chk.ok:
             raise RuntimeError(f"{code}/{row['point']} step {s.key}: not the experiment: {chk.to_json()}")
         sha = _sha(text)
-        if s.kind == "ladder" and s.track == "program" and len(s.on) == len(L.FACTORS):
+        if s.kind == "full":
             full_sha = sha
         f = lad / f"{s.key.replace('+', 'p').replace('-', 'm')}.stim"
         f.write_text(text, encoding="utf-8")

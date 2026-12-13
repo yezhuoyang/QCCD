@@ -1,11 +1,11 @@
-"""The noise ladder: from the uniform model of a resource estimate to the paper's full error model, one
-factor at a time, on one fixed program.
+"""The noise ladder: the uniform model of a resource estimate, the paper's full error model, and the
+full model with one factor switched off at a time, on one fixed program.
 
 A resource estimate typically simulates its code's logical circuit under ONE probability p (1e-3 or
 1e-4) on every gate, readout, reset and idle location, and reads the logical error rate off that.  A
 trapped-ion QCCD machine runs a different program -- native gates, transport, cooling -- and every
 row of the paper's timing and noise table (qccd-physics@6, qccd-noise@6) adds error on top.  The
-ladder says how much each row adds, case by case:
+ladder says how far apart the two are, and what each row costs, case by case:
 
 Track A, the logical circuit alone (`uniform_circuit`):
 
@@ -13,21 +13,28 @@ Track A, the logical circuit alone (`uniform_circuit`):
     uniform_helios               every location p = p_2Q,0 = 6.74e-4, the Helios two-qubit gate's
     circuit_helios               each operation its own table probability (1Q, 2Q, readout, reset), no idle
 
-Track B, the case's compiled program on its machine, the SAME program at every step (`steps`): the
-noise channels are switched on qccd-noise-ladder@1 (qccd-noise@6 with a switch a channel), and what
-the channels cannot switch -- how long a step takes and how much heat it leaves -- is switched on the
-priced machine (`machine_variant`).  The steps are cumulative, in `FACTORS`' order; the last one is
-qccd-noise@6 exactly, the published model, byte for byte (`tests/test_noise_ladder.py`).
+Track B, the case's compiled program on its machine, the SAME program in every run: the noise
+channels are switched on qccd-noise-ladder@1 (qccd-noise@6 with a switch a channel), and what the
+channels cannot switch -- how long a step takes and how much heat it leaves -- is switched on the
+priced machine (`machine_variant`).
 
-Shuttling comes last, so the steps before it are the machine with free, cold transport, and every
-step after it is one piece of what shuttling costs: its time (rails and junctions at 4 m/s, split /
-merge, in-chain swaps, the cooling it makes necessary), each idling every other ion, and its heat
-(junction crossings, split / merge, swaps), which the two-ion gate pays through Eq. 2.  A linear
-shuttle has no heat row of its own: kappa_lin d = Gamma_bg d / v is the background's heat over the
-shuttle's time, so it arrives with "shuttle time" once background heating is on.
+    full            every factor on (`steps`): qccd-noise@6 exactly, the published model, byte for byte
+                    (`tests/test_noise_ladder.py`)
+    -<factor>       the full model with that one factor off (`leave_one_out`), a run a factor
+    -transport      the full model with every shuttling factor off: free, cold transport
 
-Cumulative steps depend on their order.  `leave_one_out` gives the order-free view: the full model
-less one factor at a time.
+One factor at a time, and no order (the project lead, 2026-12-12: "we only allow one feature at a
+time, instead of accumulating features ... no accumulated order now").  A factor is switched OFF the
+full model, never on alone: time and heat are no error channels (time costs through idle dephasing,
+idle leakage and background heating; heat at the two-ion gate), so over gate and readout errors only,
+a shuttling factor alone gives the circuit without it, byte for byte.  An earlier design switched the
+factors on in a fixed order, one more a step; it is gone (git history has it and its runs).
+
+What shuttling costs is its time (rails and junctions at 4 m/s, split / merge, in-chain swaps, the
+cooling it makes necessary), each idling every other ion, and its heat (junction crossings, split /
+merge, swaps), which the two-ion gate pays through Eq. 2.  A linear shuttle has no heat row of its
+own: kappa_lin d = Gamma_bg d / v is the background's heat over the shuttle's time, so it goes with
+"shuttle time".
 
 Leakage is folded into depolarizing channels, as qccd-noise@6 folds it (App. B's leakage
 approximation): the table's LEAKAGE channels with repump, skipped gates and random readout need a
@@ -67,7 +74,7 @@ class Factor:
     transport: bool = False
 
 
-#: Every factor of the paper's error model, in the ladder's order.  Off, a "noise" factor's channels
+#: Every factor of the paper's error model, shuttling's last.  Off, a "noise" factor's channels
 #: write nothing; off, a "machine" factor's steps take no time or leave no heat.
 FACTORS: tuple[Factor, ...] = (
     Factor("gates", "Gate errors", "noise", ("on_gates",),
@@ -110,11 +117,12 @@ class Step:
     on: tuple[str, ...] = ()
     #: track A: the probabilities (see `uniform_circuit`)
     p: Mapping | None = None
-    #: drawn as a reference line, not a step of the ladder
+    #: drawn as a reference line
     reference: bool = False
-    #: "ladder" (cumulative), "loo" (the full model less one factor) or "recompile" (the case compiled
-    #: again on a machine with `off` switched off, then judged by the full model on that machine)
-    kind: str = "ladder"
+    #: "uniform" (the logical circuit's models), "full" (the full model), "loo" (the full model less one
+    #: factor) or "recompile" (the case compiled again on a machine with `off` switched off, then judged
+    #: by the full model on that machine)
+    kind: str = "uniform"
     off: tuple[str, ...] = ()
 
 
@@ -135,7 +143,7 @@ def _num(text: str) -> float:
 
 
 def steps() -> list[Step]:
-    """The whole ladder: track A's references and steps, then track B's cumulative steps."""
+    """Track A's models, then the full model on the compiled program (`full`: every factor on)."""
     tp = table_probabilities()
     p2 = tp["p2"]
     out = [Step(f"uniform_{p:g}", f"Uniform p = {p:g}", "uniform", p={"p1": p, "p2": p, "pm": p, "pr": p, "pidle": p},
@@ -144,14 +152,8 @@ def steps() -> list[Step]:
                     p={"p1": p2, "p2": p2, "pm": p2, "pr": p2, "pidle": p2}))
     out.append(Step("circuit_helios", "Each operation its own table probability, on the logical circuit", "uniform",
                     p=tp))
-    on: list[str] = []
-    for f in FACTORS:
-        on.append(f.key)
-        if f.key == "gates":
-            continue                     # gates and SPAM come on together: the first program step
-        out.append(Step(f"+{f.key}" if f.key != "spam" else "program", "Native program on its machine: gates, "
-                        "preparation and readout, transport free and cold" if f.key == "spam" else f"+ {f.label}",
-                        "program", on=tuple(on)))
+    out.append(Step("full", "The full model: every factor (qccd-noise@6)", "program",
+                    on=tuple(f.key for f in FACTORS), kind="full"))
     return out
 
 
