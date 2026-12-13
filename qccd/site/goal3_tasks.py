@@ -4,7 +4,8 @@ The study is "Co-Designing Fault-Tolerant QCCD Quantum Memories under Realistic 
 (qccd/site/paper.py; Goal 3 in the code).  Its numbers are sampled jointly, and each open campaign of the
 official server is one experiment of it (`EXPERIMENTS`, by the campaign's kind): the page lists them as
 cards at its top and shows one at a time.  The noise experiment (kind `noise_ladder`) is taken in levels,
-coarse to fine (`goal3_ladder.levels`): the uniform baselines, one factor at a time, compiled again.  A level filters the cases, and Take the next task and Claim a level work on the lowest
+coarse to fine (`goal3_ladder.levels`): the uniform baselines, one factor at a time, compiled again, the
+shuttling speed; a level with no case in the campaign is not offered.  A level filters the cases, and Take the next task and Claim a level work on the lowest
 level that still needs shards (the user, 2026-12-12: the hierarchical analysis of what each part of the
 noise model does to each architecture is "part of the joint-contribution task").
 
@@ -618,6 +619,7 @@ SCRIPT = r"""
     [{n: 0, title: 'Every level'}].concat(D.levels).forEach(function(L){
       var mine = CAMP.cases.filter(function(k){ return !L.n || k._lv === L.n; }),
           done = mine.filter(function(k){ return C.status(k).state === 'finished'; }).length;
+      if (L.n && !mine.length) return;               // a level this campaign has no case of (one built before it)
       var b = hint(H('button', 'g3t-lv'), 'goal3tasks:level'); b.type = 'button'; b.setAttribute('data-level', String(L.n));
       b.setAttribute('aria-pressed', LEVEL === L.n ? 'true' : 'false');
       b.appendChild(H('b', null, (L.n ? 'Level ' + L.n + ' · ' : '') + L.title));

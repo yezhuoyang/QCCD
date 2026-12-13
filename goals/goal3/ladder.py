@@ -9,7 +9,9 @@ writes its ladder (`qccd.qec.noise_ladder`): the logical circuit under the unifo
 estimate (p = 1e-3 and 1e-4 everywhere, and the Helios two-qubit gate's p everywhere), under the table's
 own probability per operation, then the case's compiled program on its machine under the full model,
 qccd-noise@6 exactly -- the campaign's circuit, whose SHA-256 is checked against `results/final/` --
-and under the full model less one factor at a time (leave one out).  Each step is
+and under the full model less one factor at a time (leave one out), then compiled again (with transport that
+leaves no heat, with no heat, and at each other shuttling speed, `noise_ladder.speeds()`, in the speed study's
+folders `work_ladder/speed<v>/`).  Each step is
 sampled with the release's decoder and seed, up to `--max-errors` failing shots or `--max-shots`.  One
 row per (case, step) lands in `results/ladder/<code>.jsonl`.
 
@@ -139,9 +141,11 @@ def _emit(work: Path, exp, on) -> tuple[str, dict]:
     return "\n".join(ex.lines) + "\n", info
 
 
-def prepare_case(code: str, row: dict, work_root: str, roots: tuple = (), recompile: bool = True) -> list[dict]:
+def prepare_case(code: str, row: dict, work_root: str, roots: tuple = (), recompile: bool = True,
+                 only: tuple = ()) -> list[dict]:
     """Phase 1, one process a case: compile (or find) the case and write every step's circuit to
-    `ladder/<step>.stim`.  Returns one stub row a step, to be sampled."""
+    `ladder/<step>.stim`.  Returns one stub row a step, to be sampled.  With `only` (step keys), just those
+    steps: the others' circuits are not written again."""
     import stim
     import sweep
     from qccd.qec import noise_ladder as L
@@ -160,11 +164,27 @@ def prepare_case(code: str, row: dict, work_root: str, roots: tuple = (), recomp
             "campaign_stim_sha256": (row.get("stim") or {}).get("sha256")}
     out = []
     full_sha = None
-    for s in L.steps() + L.leave_one_out() + L.recompiles():
+    for s in L.steps() + L.leave_one_out() + L.recompiles() + L.speeds():
+        if only and s.key not in only:
+            continue
         if s.track == "uniform":
             text, info = L.uniform_circuit(qasm, det, s.p), {"p": dict(s.p)}
-        elif s.kind == "recompile" and not recompile:
+        elif s.kind in ("recompile", "speed") and not recompile:
             continue
+        elif s.kind == "speed":
+            # compiled again with its rails at another speed, in the speed study's folders (`speed_case`)
+            p2 = {**point, "speed_m_s": float(s.speed_m_s), "pricing": "paper"}
+            try:
+                w2, g2 = _compiled(code, p2, Path(work_root) / f"speed{s.speed_m_s:g}", None)
+            except RuntimeError as exc:
+                out.append({**base, "step": s.key, "label": s.label, "track": s.track, "kind": s.kind,
+                            "speed_m_s": s.speed_m_s, "status": "compile_failed", "why": str(exc)[:400]})
+                continue
+            text, info = _emit(w2, exp, s.on)
+            info["cools"] = g2.get("cools")
+            info["speed_m_s"] = s.speed_m_s
+            if info.get("t_us") is not None:
+                info["T_round_ms"] = info["t_us"] / 1000.0 / rounds
         elif s.kind == "recompile":
             # compiled again on the machine with `off` switched off: the cooling pass sees it too
             p2 = {**point, "pricing": "paper", "ladder_off": list(s.off)}
@@ -191,7 +211,7 @@ def prepare_case(code: str, row: dict, work_root: str, roots: tuple = (), recomp
         out.append({**base, "step": s.key, "label": s.label, "track": s.track, "kind": s.kind,
                     "reference": s.reference, "on": list(s.on), "off": list(s.off), "stim_sha256": sha,
                     "stim_file": str(f), **info})
-    if base["campaign_stim_sha256"] and full_sha != base["campaign_stim_sha256"]:
+    if base["campaign_stim_sha256"] and (not only or "full" in only) and full_sha != base["campaign_stim_sha256"]:
         raise RuntimeError(f"{code}/{row['point']}: the ladder's full step is not the campaign's circuit")
     return out
 
@@ -287,7 +307,7 @@ def cmd_run(a) -> int:
 
     with ProcessPoolExecutor(max_workers=a.prepare_workers, **one_each) as prep, \
             ProcessPoolExecutor(max_workers=a.workers) as samp:
-        pf = {prep.submit(prepare_case, a.code, r, str(a.work), tuple(a.roots), not a.no_recompile):
+        pf = {prep.submit(prepare_case, a.code, r, str(a.work), tuple(a.roots), not a.no_recompile, tuple(a.steps)):
               (r["point"], r.get("gate_set") or "ms") for r in rows}
         sf = {}
         pending = set(pf)
@@ -532,6 +552,8 @@ def main(argv=None) -> int:
         p.add_argument("--prepare-only", action="store_true",
                        help="run: compile every step and record its circuit, sample nothing (the campaign samples)")
         p.add_argument("--no-recompile", action="store_true", help="leave out the steps compiled again")
+        p.add_argument("--steps", nargs="*", default=[],
+                       help="run: only these steps (keys, e.g. speed_1 speed_2 speed_8 speed_16)")
         p.add_argument("--workers", type=int, default=2)
         p.add_argument("--work", type=Path, default=WORK)
         p.add_argument("--max-shots", type=int, default=None)

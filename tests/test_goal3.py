@@ -185,7 +185,11 @@ def test_the_site_keeps_goal_3_boards_together():
     assert re.findall(r'name="g3-nz-u" value="([^"]+)" data-hint="goal3:uniform-p"', page) == uniform and len(uniform) == 4
     for s in L.recompiles():
         assert f'name="g3-nz-p" value="{s.key}" data-hint="goal3:recompile"' in page, s.key
-    assert page.count('name="g3-nz-p"') == 2 + (len(L.FACTORS) - 2) + 1 + len(L.recompiles()) and page.count(" checked>") == 2
+    # and each case compiled again at another shuttling speed (the speed section draws every speed at once)
+    for s in L.speeds():
+        assert f'name="g3-nz-p" value="{s.key}" data-hint="goal3:speed"><span>{s.speed_m_s:g} m/s</span>' in page, s.key
+    assert page.count('name="g3-nz-p"') == 2 + (len(L.FACTORS) - 2) + 1 + len(L.recompiles()) + len(L.speeds())
+    assert page.count(" checked>") == 2
     assert "Noise model: the full model, uniform noise, and one factor at a time" in page and "Not sampled" not in page
     # the main progress bar stands above the research questions, empty until the server answers
     assert page.index('id="g3-progress" hidden') < page.index('class="g3-rq"') and "C.overall(" in page

@@ -234,9 +234,10 @@ ladder is on exactly one):
 | 1 Uniform baselines | the logical circuit's steps | the model a resource estimate takes, as the reference |
 | 2 One factor at a time | the full model less one factor (`-gate_leakage` ... `-swap_heat`), and `-transport` | what each factor, and shuttling as a whole, costs each architecture |
 | 3 Compiled again | `cold_transport`, `no_heat` | what a fixed program cannot show |
+| 4 The shuttling speed | `speed_1`, `speed_2`, `speed_8`, `speed_16` | what the rails' speed does to each architecture's round and rate |
 
 The full model itself (`full`) is the leaderboard's circuit, so it is a case of Experiment 1 and not
-of this one. There is no level of factors switched on in a fixed order: that design (before
+of this one; it is also the shuttling speed at the study's own 4 m/s. There is no level of factors switched on in a fixed order: that design (before
 2026-12-12) is gone from `noise_ladder.steps()`, and `goal3-ladder@3` has none of its cases.
 
 A case stands for every step that comes to its circuit, so its level is its lowest step's. A level
@@ -245,6 +246,26 @@ neediest unfinished case (fewest people, then fewest shots, one code after anoth
 or with every level shown of the lowest level that still has one; **Claim a level** names that level's
 unfinished cases to `POST .../claims` (`cases`, 500 at most a request). The choice is the page's: the
 server's own choice for a claim without a case, which `qccd task next` takes, goes by the manifest's order.
+A level the campaign has no case of (a campaign built before the level existed) is not offered.
+
+**The shuttling speed** (level 4; the project lead, 2026-12-13: the sweep through shuttling speeds,
+for every code and architecture, "should also be part of joint contribution and progress bar. You
+should also clearly show the Plot of the sweep"). Every case of Experiment 1 is compiled again with
+its rails run at 1, 2, 8 and 16 m/s (`noise_ladder.speeds()`, `ladder.py run --steps speed_1 ...`),
+each rail its own length over the speed, and judged by the full model on that machine. The program
+changes with the speed because the cooling pass reads the heat, so each speed is a circuit of its own
+and a case of the noise campaign, MS only (RZZ is refused with the reason). At 4 m/s the run is
+Experiment 1's own case. The study page draws the sweep in a section of its own, **The shuttling
+speed** (`#speed`, `goal3_ladder.SPEED_SECTION`): every code's logical error rate per round, or its
+time per round, against the speed, a line a family (its best case at 4 m/s); a code opened shows every
+case it was compiled for and a table of every case at every speed. The rates are the noise
+campaign's pooled ones (`/rates`) and, at 4 m/s, Experiment 1's; where nobody has sampled a case in the
+campaign yet, a rate one computer sampled stands in (the ladder's own row, or the first speed study's,
+`results/ladder/speed/<code>.jsonl`, when its circuit is the same byte for byte). The times per round
+are each compile's own, in the page (`goal3_ladder.speed_data`). The noise panel offers each speed as
+one more choice, with each case's own time per round at that speed. The first speed study (surface
+codes only, each family's fastest point, 2026-12-04) is drawn there no more: Section 2's speed plot and
+its "1 m/s against 16 m/s" bars are gone.
 
 ## The kit (a zip per case)
 

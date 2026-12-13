@@ -72,7 +72,7 @@ def plan(code: str, base_cases: list[dict], rows: dict) -> tuple[list[dict], dic
     gate set -> (the circuit's file, its row)."""
     from qccd.qec import noise_ladder as L
     from ladder import _stim_of
-    steps = L.steps() + L.leave_one_out() + L.recompiles()
+    steps = L.steps() + L.leave_one_out() + L.recompiles() + L.speeds()
     logical = [s for s in steps if s.track == "uniform" or s.key == "circuit_helios"]
     program = [s for s in steps if s not in logical]
     cases, index = [], {"uniform": {}, "points": {}}
@@ -129,6 +129,9 @@ def plan(code: str, base_cases: list[dict], rows: dict) -> tuple[list[dict], dic
                     if f is None:
                         raise SystemExit(f"{code}/{point} {g} {s0.key}: the circuit file is gone")
                     files[g] = (f, got[g])
+                elif s0.kind == "speed" and k == ("missing", "not run"):
+                    refused[g] = (f"the shuttling-speed cases are compiled for MS only: no {g} circuit at "
+                                  f"{s0.speed_m_s:g} m/s")
                 else:
                     refused[g] = f"the ladder could not make this step in {g}: {k[1]}"[:2000]
             for s, _, _ in members:
@@ -137,7 +140,8 @@ def plan(code: str, base_cases: list[dict], rows: dict) -> tuple[list[dict], dic
             cases.append({"id": cid, "point": f"{point}@{s0.key}", "family": fam, "_base": b,
                           "ladder": {"point": point, "base_case": b["id"], "steps": [s.key for s, _, _ in members],
                                      "labels": [s.label for s, _, _ in members], "kind": s0.kind,
-                                     "on": list(s0.on), "off": list(s0.off)},
+                                     "on": list(s0.on), "off": list(s0.off),
+                                     **({"speed_m_s": s0.speed_m_s} if s0.speed_m_s else {})},
                           "_files": files, **({"gate_sets_refused": refused} if refused else {})})
     return cases, index
 
