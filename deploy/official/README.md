@@ -158,6 +158,14 @@ their circuits and `_kit_of_circuit` then builds a result's zip from it; `goal3-
 pages in `/root` and `/root/qccd-site-backups` (`legacy.sh`, `legacy.list`). **Only `f8a87f0` and `fef2a8c` remain
 to roll back to**: the `*.bak-<tag>` files of older images name images that are gone. Disk 99% to 61%.
 
+**Site** 2026-12-13 02:27 UTC: `board/goal3/index.html` and `board/goal3/tasks/index.html` from `bd1a03c7`, for the
+maintainer's request ("Please also add 1. Uniform noise 2. A main progress bar at top: How many percentage data
+points have been completed"). The noise panel is one list with Uniform noise beside the full model; both pages
+open with the main progress bar, read from `GET /v1/campaigns?kind=all`. Built with the live pages' own search
+index: the home page, the Co-Design Research index and every noise file came out byte-identical to the live
+ones, so the upload is these two pages. Installed `qccd:qccd 644`; the visitor still gets 401. Backup
+`/root/qccd-site-backups/before-uniform-bar-20261213.tgz`; upload in `/root/qccd-uniform-bar`.
+
 **Campaign `goal3-ladder@3`** loaded 2026-12-13 02:09 UTC, on the maintainer's word (the noise experiment is
 "only ... one feature at a time, instead of accumulating features"; the full model with one factor off: "Yes!!!";
 the campaign rebuilt without the step-by-step cases: "Yes"), and `goal3-ladder@2` closed. Built by
