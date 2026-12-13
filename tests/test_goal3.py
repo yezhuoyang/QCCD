@@ -169,18 +169,28 @@ def test_the_site_keeps_goal_3_boards_together():
         for _t, u in links:
             if u.startswith(paper.G3 + "#"):
                 assert re.search(rf'id="{re.escape(u.split("#")[1])}"', page), u
-    # the noise model is one choice: the full model (the default), or the full model with exactly one factor
-    # switched off, or with all of shuttling off.  Nothing is accumulated and nothing has an order (the user,
-    # 2026-12-12), no box can be ticked on its own, and every choice is a run every case has
+    # the noise model is one choice: the full model (the default), uniform noise (the user, 2026-12-13: "Please
+    # also add 1. Uniform noise"; its probabilities are chips inside its card), the full model with exactly one
+    # factor switched off or with all of shuttling off, or the case compiled again.  Nothing is accumulated and
+    # nothing has an order (the user, 2026-12-12), no box can be ticked on its own, and every choice is a run
+    # every case has; there is no second row of kinds to find a model under
     from qccd.qec import noise_ladder as L
     assert 'id="g3-noise"' not in page and 'type="checkbox" data-f="' not in page and 'name="g3-nz-step"' not in page
     assert 'name="g3-nz-p" value="full" data-hint="goal3:full" checked' in page
     for f in L.FACTORS[2:]:
         assert f'name="g3-nz-p" value="-{f.key}" data-f="{f.key}"' in page, f.key
     assert 'name="g3-nz-p" value="-transport"' in page
-    assert page.count('name="g3-nz-p"') == 1 + (len(L.FACTORS) - 2) + 1 and page.count(" checked>") == 2
-    assert "Noise model: the full model, and one factor at a time" in page and "Not sampled" not in page
-    for gone in ("g3-nz-more", "g3-nz-less", "Walk the ladder", "one factor more", "data-model="):
+    assert 'name="g3-nz-p" value="uniform" data-hint="goal3:uniform"><span><b>Uniform noise</b>' in page
+    uniform = [s.key for s in L.steps() if s.track != "program"]
+    assert re.findall(r'name="g3-nz-u" value="([^"]+)" data-hint="goal3:uniform-p"', page) == uniform and len(uniform) == 4
+    for s in L.recompiles():
+        assert f'name="g3-nz-p" value="{s.key}" data-hint="goal3:recompile"' in page, s.key
+    assert page.count('name="g3-nz-p"') == 2 + (len(L.FACTORS) - 2) + 1 + len(L.recompiles()) and page.count(" checked>") == 2
+    assert "Noise model: the full model, uniform noise, and one factor at a time" in page and "Not sampled" not in page
+    # the main progress bar stands above the research questions, empty until the server answers
+    assert page.index('id="g3-progress" hidden') < page.index('class="g3-rq"') and "C.overall(" in page
+    for gone in ("g3-nz-more", "g3-nz-less", "Walk the ladder", "one factor more", "data-model=", "g3-nz-kind", "goal3:noisekind",
+                 "g3-nz-opts", 'name="g3-nz-r"'):
         assert gone not in page, gone
     for c in CODES:
         assert f'data-task="goal3_{c}_mem"' in page

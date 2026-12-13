@@ -503,12 +503,16 @@ def test_goal3_reads_the_campaign(world, tmp_path):
              " return w.scrollWidth > w.clientWidth + 1; }).map(function(w){ return [w.parentNode.id, w.scrollWidth, w.clientWidth,"
              " [].map.call(w.querySelectorAll('tr:nth-child(2) > td'), function(td){ return td.offsetWidth; })]; }),"
              " camp: document.getElementById('g3-camp').hidden ? null : document.getElementById('g3-camp').innerText, tasks: !document.getElementById('g3-tasks').hidden,"
+             " prog: document.getElementById('g3-progress').hidden ? null : document.getElementById('g3-progress').innerText.replace(/\\s+/g, ' '),"
+             " bars: [].map.call(document.querySelectorAll('#g3-progress [role=progressbar]'), function(b){"
+             " return [b.getAttribute('aria-valuenow'), b.getAttribute('aria-valuemax'), b.firstChild.style.width]; }),"
              " key: !document.getElementById('g3-key-camp').hidden}; })())")
     tip = ("(function(){ var g = [].filter.call(document.querySelectorAll('#g3-panels svg')[0].querySelectorAll('g.pt'), function(g){"
            " return /c2lr4x4/.test(g.getAttribute('aria-label') || ''); })[0]; g.dispatchEvent(new MouseEvent('mouseenter', {clientX: 300, clientY: 300}));"
            " return document.querySelector('.g3-tip').innerText; })()")
     steps = [
-        {"wait": "!document.getElementById('g3-tasks').hidden && document.querySelectorAll('#g3-panels svg').length === 2",
+        {"wait": "!document.getElementById('g3-tasks').hidden && document.querySelectorAll('#g3-panels svg').length === 2"
+                 " && !document.getElementById('g3-progress').hidden",
          "timeout": 30000, "stopOnFail": True},                                                                   # 0
         {"eval": marks},                                                                                          # 1
         {"eval": tip},                                                                                            # 2
@@ -532,6 +536,10 @@ def test_goal3_reads_the_campaign(world, tmp_path):
     assert "Show the archive (one computer, 2026-11)" in m["camp"]
     assert m["heads"][-1] == "status, contributors" and "status, contributors" in m["zheads"], (m["heads"], m["zheads"])
     assert m["wide"] == [], ("a Goal 3 table scrolls sideways", m["wide"])
+    # the main progress bar (the user, 2026-12-13: "A main progress bar at top: How many percentage data points
+    # have been completed"): the open campaign's finished cases over all of them, with the way to the tasks
+    assert m["prog"].startswith("25% of the study’s data points are finished: 1 of 4 Take a case →"), m["prog"]
+    assert "1 is disputed." in m["prog"] and m["bars"] == [["1", "4", "25%"]], (m["prog"], m["bars"])
     assert any("grid4x4" in r and "Finished" in r and "Ada Lovelace" in r for r in m["rows"]), m["rows"]
     t = _val(out, 2)
     assert "Unfinished" in t and "Progress: 41 of 200 errors, 100,000 of 2,000,000 shots" in t, t
@@ -544,6 +552,7 @@ def test_goal3_reads_the_campaign(world, tmp_path):
     n = _val(out, 12)
     # no campaign: today's page
     assert not n["tasks"] and not n["key"] and n["camp"] is None and n["hollow"] == 0 and "status, contributors" not in n["heads"], n
+    assert n["prog"] is None, n["prog"]                   # and no bar: there is nothing to finish
     assert n["solid"] == a["solid"]
 
 
@@ -1063,6 +1072,8 @@ def test_the_noise_experiment_is_taken_level_by_level(world, tmp_path):
                  " levels: [].map.call(document.querySelectorAll('#g3t-levels button'), function(b){ return [b.getAttribute('data-level'),"
                  "   b.getAttribute('aria-pressed'), b.innerText.replace(/\\s+/g, ' ')]; }),"
                  " bar: document.getElementById('g3t-bar').innerText, page: document.getElementById('g3t').innerText,"
+                 " prog: document.getElementById('g3-progress').innerText.replace(/\\s+/g, ' '),"
+                 " rows: document.querySelectorAll('#g3-progress .g3p-row').length,"
                  " tabs: [].map.call(document.querySelectorAll('#g3t-tabs button'), function(b){ return b.textContent; })})"},   # 1
         {"eval": ROWS},                                                                                           # 2
         *take(1), *take(2), *take(3),                                                                             # 3..8
@@ -1089,6 +1100,9 @@ def test_the_noise_experiment_is_taken_level_by_level(world, tmp_path):
     assert [e[:2] for e in head["exps"]] == [[CID, "false"], [lad["id"], "true"]], head["exps"]
     assert "EXPERIMENT 1 · RQ1" in head["exps"][0][2].upper() and "1 of 4 cases finished, 1 disputed" in head["exps"][0][2]
     assert "0 of 6 cases finished" in head["exps"][1][2], head["exps"]
+    # above them the main progress bar: both experiments' data points together (the cards are its breakdown here)
+    assert head["prog"].startswith("10% of the study’s data points are finished: 1 of 10 A data point is one case"), head["prog"]
+    assert head["rows"] == 0, head
     assert [x[:2] for x in head["levels"]] == [["0", "true"], ["1", "false"], ["2", "false"], ["3", "false"]]
     assert [re.search(r"of (\d+) cases", x[2]).group(1) for x in head["levels"]] == ["6", "2", "3", "1"], head["levels"]
     assert "Level 2 · One factor at a time" in head["levels"][2][2] and "Level 3 · Compiled again" in head["levels"][3][2]

@@ -45,6 +45,20 @@ from pathlib import Path
 #: points' fill; a name itself stays in the text's colour, and a key line says what the colour means.
 PEOPLE = {"Yuewen": {"colour": "#dc7000", "note": "RZZ gate set with leakage error"}}
 
+#: the study's experiments, by the kind of campaign that samples them: what the page calls each (a
+#: campaign's own title is the operator's, fixed when it was published), the research question it answers
+#: (qccd/site/paper.py) and where the study's page draws it
+EXPERIMENTS = {
+    "goal3": {"n": 1, "rq": "RQ1", "name": "Every architecture under the full error model",
+              "what": "Each code on each architecture point, sampled under the paper's whole error model: the time "
+                      "per round and the logical error rate the study's charts compare.",
+              "href": "../#results"},
+    "noise_ladder": {"n": 2, "rq": "RQ2", "name": "What each part of the noise model does to each architecture",
+                     "what": "Every case again with the noise model taken apart: the uniform baselines, the full "
+                             "model with one factor switched off at a time, and the cases compiled again.",
+                     "href": "../#gap"},
+}
+
 #: the campaign reader, shared with board/goal3/ (window.QCCD_G3C)
 _SHARED_JS = r"""
 window.QCCD_G3C = (function(){
@@ -166,13 +180,53 @@ window.QCCD_G3C = (function(){
       out.appendChild(s); });
     out.hidden = !Object.keys(seen).length; return out;
   }
+  // the study's experiments, by a campaign's kind (EXPERIMENTS in qccd/site/goal3_tasks.py)
+  var EXPS = __EXPERIMENTS__;
+  function expOf(c){ return EXPS[(c && c.kind) || 'goal3'] || EXPS.goal3; }
+  function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function count(v){ return Number(v).toLocaleString('en-US'); }
+  // a share as the bar's words: one decimal under 10%, so a start shows as more than "0%"
+  function pct(done, tot){ var v = tot ? 100 * done / tot : 0; return (v > 0 && v < 10 ? v.toFixed(1) : String(Math.round(v))) + '%'; }
+  function meter(done, tot, label){
+    var f = tot ? Math.min(1, Math.max(0, done / tot)) : 0, b = el('div', 'g3p-bar'), i = el('i');
+    i.style.width = (100 * f).toFixed(2) + '%'; if (!f) i.style.minWidth = '0';
+    b.setAttribute('role', 'progressbar'); b.setAttribute('aria-valuemin', '0'); b.setAttribute('aria-valuemax', String(tot));
+    b.setAttribute('aria-valuenow', String(done)); b.setAttribute('aria-label', label);
+    b.title = count(done) + ' of ' + count(tot) + ' finished (' + pct(done, tot) + ')';
+    b.appendChild(i); return b;
+  }
+  // The main progress bar at the top of the study's pages (the user, 2026-12-13: "A main progress bar at
+  // top: How many percentage data points have been completed").  A data point is a case of an open
+  // campaign: one code on one architecture point under one noise model.  `list` is GET /v1/campaigns?kind=all;
+  // `tasks` is the Tasks page from here (a line an experiment, each a link to its cases), or null on that page.
+  function overall(host, list, tasks){
+    var open = ((list && list.campaigns) || []).filter(function(c){ return !c.closed && num(c.cases) > 0; });
+    host.textContent = ''; host.hidden = !open.length; if (!open.length) return;
+    open.sort(function(a, b){ return expOf(a).n - expOf(b).n || (num(b.created_at) || 0) - (num(a.created_at) || 0); });
+    var tot = 0, done = 0, bad = 0;
+    open.forEach(function(c){ var k = c.counts || {}; tot += num(c.cases) || 0; done += num(k.finished) || 0; bad += num(k.disputed) || 0; });
+    var h = el('p', 'g3p-h'); h.appendChild(el('b', null, pct(done, tot)));
+    h.appendChild(el('span', null, 'of the study’s data points are finished: ' + count(done) + ' of ' + count(tot)));
+    if (tasks != null) { var go = el('a', null, 'Take a case →'); go.href = tasks; h.appendChild(go); }
+    host.appendChild(h);
+    host.appendChild(meter(done, tot, 'Data points finished, all experiments'));
+    if (tasks != null && open.length > 1) open.forEach(function(c){
+      var x = expOf(c), k = c.counts || {}, t = num(c.cases) || 0, d = num(k.finished) || 0, row = el('div', 'g3p-row');
+      var a = el('a', null, 'Experiment ' + x.n + ' · ' + x.name); a.href = tasks + '?campaign=' + encodeURIComponent(c.id);
+      row.appendChild(a); row.appendChild(el('span', 'n', count(d) + ' of ' + count(t) + ' · ' + pct(d, t)));
+      row.appendChild(meter(d, t, 'Data points finished, experiment ' + x.n)); host.appendChild(row); });
+    host.appendChild(el('p', 'g3p-note', 'A data point is one case: a code on an architecture point under one noise model. ' +
+      'It is finished once its pooled results hold enough logical errors, from at least two people who agree.' +
+      (bad ? ' ' + count(bad) + (bad === 1 ? ' is' : ' are') + ' disputed.' : '')));
+  }
   return {num: num, wilson: wilson, perRound: perRound, status: status, statusOf: statusOf, variants: variants,
+          expOf: expOf, overall: overall,
           canon: canon, served: served, shipped: shipped, decName: decName, decLabel: decLabel,
           newest: newest, getJSON: getJSON, errText: errText, load: load,
           person: person, whoEl: whoEl, markOf: markOf, legendEl: legendEl};
 })();
 """
-SHARED_JS = _SHARED_JS.replace("__PEOPLE__", json.dumps(PEOPLE))
+SHARED_JS = _SHARED_JS.replace("__PEOPLE__", json.dumps(PEOPLE)).replace("__EXPERIMENTS__", json.dumps(EXPERIMENTS))
 
 CSS = """
 .g3t .g3t-camp{font:13px/1.5 var(--sans);color:var(--ink2);margin:0 0 8px}
@@ -1290,7 +1344,7 @@ SCRIPT = r"""
   }
   // the study's experiments: one for each kind of campaign (EXPERIMENTS in qccd/site/goal3_tasks.py).  The
   // page names an experiment itself; a campaign's id says which run of it this is.
-  function expOf(c){ return D.experiments[(c && c.kind) || 'goal3'] || D.experiments.goal3; }
+  var expOf = C.expOf;
   function expName(c){ var x = expOf(c); return 'Experiment ' + x.n + ' · ' + x.name; }
   // every campaign the server keeps: the open ones as cards, one an experiment, to switch between (one page
   // each); the closed ones, still readable, in a list under them
@@ -1298,6 +1352,7 @@ SCRIPT = r"""
     C.getJSON(API + '/campaigns?kind=all').then(function(d){
       var cs = (d && d.campaigns) || [], host = $('g3t-exps'), old = $('g3t-camp'), sel = $('g3t-camp-sel');
       if (!host || !old || !sel) return;
+      C.overall($('g3-progress'), d, null);
       var open = cs.filter(function(c){ return !c.closed; }), shut = cs.filter(function(c){ return c.closed; });
       open.sort(function(a, b){ return expOf(a).n - expOf(b).n || (C.num(b.created_at) || 0) - (C.num(a.created_at) || 0); });
       host.textContent = '';
@@ -1466,21 +1521,6 @@ def run_all_script() -> str:
     return (Path(__file__).with_name("goal3_run_all.py")).read_text(encoding="utf-8")
 
 
-#: the study's experiments, by the kind of campaign that samples them: what the page calls each (a
-#: campaign's own title is the operator's, fixed when it was published), the research question it answers
-#: (qccd/site/paper.py) and where the study's page draws it
-EXPERIMENTS = {
-    "goal3": {"n": 1, "rq": "RQ1", "name": "Every architecture under the full error model",
-              "what": "Each code on each architecture point, sampled under the paper's whole error model: the time "
-                      "per round and the logical error rate the study's charts compare.",
-              "href": "../#results"},
-    "noise_ladder": {"n": 2, "rq": "RQ2", "name": "What each part of the noise model does to each architecture",
-                     "what": "Every case again with the noise model taken apart: the uniform baselines, the full "
-                             "model with one factor switched off at a time, and the cases compiled again.",
-                     "href": "../#gap"},
-}
-
-
 def _levels() -> list[dict]:
     """The noise experiment's levels (goal3_ladder.levels); none when this build has no ladder."""
     from . import goal3_ladder
@@ -1508,7 +1548,7 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
     from ..qec import precision
     data = {"api": "/official/v1", "goal": "../", "campaign": campaign,
             "codes": _codes() if codes is None else codes, "gate_sets": gate_sets.labels(),
-            "batch": BATCH, "run_all": run_all_script(), "experiments": EXPERIMENTS, "levels": _levels(),
+            "batch": BATCH, "run_all": run_all_script(), "levels": _levels(),
             "goal_errors": precision.COMPARE_ERRORS}
     goal_pct = round(100 * precision.half_width(precision.COMPARE_ERRORS))
     half_pct = round(100 * precision.half_width(precision.SHARD_ERRORS))
@@ -1521,6 +1561,7 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
         "like you: each case is a fixed noisy circuit, and a task is one piece of its sampling, run on your own "
         f"computer. A case is finished once it rests on enough logical errors (the goal is &plusmn;{goal_pct}%: "
         f"{precision.COMPARE_ERRORS} of them), from at least two people, whose results agree.</p>"
+        '<div class="g3p" id="g3-progress" hidden></div>'
         '<div class="g3 g3t" id="g3t">'
         '<h2 class="g3t-h" id="experiments">Experiments</h2>'
         '<div class="g3t-exps" id="g3t-exps" role="group" aria-label="Experiments" hidden></div>'

@@ -208,6 +208,15 @@ Experiment 2 (`noise_ladder`, RQ2) is what each part of the noise model does to 
 Both are cards at the top of the page, each with its count of finished cases; closed campaigns are in
 a list under them.
 
+**The main progress bar** (the project lead, 2026-12-13: "A main progress bar at top: How many
+percentage data points have been completed") is the first thing on this page and on the study page,
+under the title: the finished cases of every open campaign over all their cases, as a percentage, a
+count and a bar. A data point is one case: a code on an architecture point under one noise model. On
+the study page a line an experiment follows, each a link to that experiment's cases; here the cards
+are that breakdown. It is drawn by `overall()` of the shared reader (`SHARED_JS`) from
+`GET /v1/campaigns?kind=all`, and on the study page it is read again whenever a campaign's numbers
+change. With no open campaign there is no bar.
+
 Experiment 2 is taken in levels, coarse to fine (`goal3_ladder.levels()`; every step of the
 ladder is on exactly one):
 
@@ -402,6 +411,15 @@ off, the one group it offers, because that is the paper's own question. Every ra
 and table is redrawn under the choice. Each choice is a circuit of its own, sampled on its own, for
 every case (`noise_ladder.leave_one_out()`), so none is without runs and no rate is worked out from
 another run's.
+
+Beside the full model, in the same list, is **Uniform noise** (the project lead, 2026-12-13: "Please
+also add 1. Uniform noise"): the model a resource estimate takes, one error probability on every
+operation of the code's logical circuit and no shuttling. Its card carries the probability as four
+chips (0.001, 0.0001, the Helios two-qubit gate's, or each operation's own table probability), and
+picking a chip picks the card. These are the uniform baselines of Experiment 2 (level 1), so the
+model sees no machine and every architecture gets the same rate. The two cases compiled again without
+heat are the list's last choices. Until this change the uniform models and the recompiles were behind
+a second row of "kinds" above the list; that row is gone, and the panel is one choice.
 
 Why a factor is switched off the full model and not on alone: time and heat are not error channels.
 Time costs through idle dephasing, idle leakage and background heating, and heat at the two-ion

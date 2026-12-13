@@ -353,13 +353,21 @@ main>ol.g3-toc small{color:var(--ink3,#8a8892);margin-left:6px;white-space:nowra
 .g3 section[hidden]{display:none}
 @media (min-width:900px){.g3-tabs{position:sticky;top:40px;z-index:30;background:var(--paper);padding:8px 0;margin:8px 0 6px;
  border-bottom:1px solid var(--line)}}
+.g3p{border:1px solid var(--line);border-radius:10px;background:var(--card,#fbfaf7);padding:12px 14px;margin:12px 0 16px;
+ font:13.5px/1.45 var(--sans);color:var(--ink)}
+.g3p[hidden]{display:none}
+.g3p-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0 0 8px}
+.g3p-h b{font:700 26px/1 var(--sans);color:var(--head);font-variant-numeric:tabular-nums}
+.g3p-h a{margin-left:auto;font-weight:600;white-space:nowrap}
+.g3p-bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden}
+.g3p-bar i{display:block;height:100%;min-width:4px;border-radius:6px;background:var(--accent)}
+.g3p-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-items:baseline;margin:10px 0 0;font-size:13px}
+.g3p-row .n{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink2)}
+.g3p-row .g3p-bar{grid-column:1/-1;height:6px}
+.g3p-note{margin:10px 0 0;color:var(--ink2);font-size:12.5px}
 .g3-nz{border:1px solid var(--line);border-radius:10px;background:var(--card,#fbfaf7);padding:12px 14px 10px;margin:0 0 12px;
  font:13.5px/1.45 var(--sans);color:var(--ink)}
 .g3-nz[hidden]{display:none}
-.g3-nz-kind{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
-.g3-nz-kind label{border:1px solid var(--line);border-radius:999px;padding:5px 11px 5px 8px;background:#fff;cursor:pointer;white-space:nowrap}
-.g3-nz-kind label:has(input:checked){border-color:var(--accent);background:var(--soft,#eaf0fa);font-weight:600}
-.g3-nz-kind input{margin:0 5px 0 0;vertical-align:-1px}
 .g3-nz-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .g3-nz fieldset{border:1px solid var(--line);border-radius:8px;background:#fff;margin:0;padding:6px 10px 8px;min-width:0}
 .g3-nz legend{font:700 10.5px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);padding:0 4px}
@@ -367,20 +375,25 @@ main>ol.g3-toc small{color:var(--ink3,#8a8892);margin-left:6px;white-space:nowra
 .g3-nz fieldset label{display:flex;gap:7px;align-items:flex-start;padding:3px 4px;margin:0 -4px;border-radius:6px;cursor:pointer}
 .g3-nz fieldset label:hover{background:var(--soft,#eaf0fa)}
 .g3-nz fieldset input{margin:2px 0 0;flex:none;width:15px;height:15px;accent-color:var(--accent)}
-.g3-nz fieldset label:has(input:checked),.g3-nz label.g3-nz-one:has(input:checked){background:var(--soft,#eaf0fa);font-weight:600}
-.g3-nz label.g3-nz-one{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;background:#fff;
- padding:8px 10px;cursor:pointer}
-.g3-nz label.g3-nz-one:has(input:checked){border-color:var(--accent)}
-.g3-nz label.g3-nz-one input{margin:2px 0 0;flex:none;width:15px;height:15px;accent-color:var(--accent)}
-.g3-nz label.g3-nz-one b{font-weight:600}
-.g3-nz label.g3-nz-one small{display:block;color:var(--ink2);font-weight:400;font-size:12.5px}
+.g3-nz fieldset label:has(input:checked),.g3-nz .g3-nz-one:has(input[name=g3-nz-p]:checked){background:var(--soft,#eaf0fa)}
+.g3-nz fieldset label:has(input:checked){font-weight:600}
+.g3-nz .g3-nz-one{border:1px solid var(--line);border-radius:8px;background:#fff;padding:8px 10px}
+.g3-nz label.g3-nz-one,.g3-nz .g3-nz-one>label{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
+.g3-nz .g3-nz-one:has(input[name=g3-nz-p]:checked){border-color:var(--accent)}
+.g3-nz .g3-nz-one input[name=g3-nz-p]{margin:2px 0 0;flex:none;width:15px;height:15px;accent-color:var(--accent)}
+.g3-nz .g3-nz-one b{font-weight:600}
+.g3-nz .g3-nz-one small{display:block;color:var(--ink2);font-weight:400;font-size:12.5px}
 .g3-nz label.g3-nz-one.tr{background:#faf7ef;margin-top:10px}
+.g3-nz-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
+.g3-nz-chips{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0 0 23px}
+.g3-nz-chips label{border:1px solid var(--line);border-radius:999px;padding:3px 10px 3px 7px;background:#fff;cursor:pointer;
+ font-size:12.5px;color:var(--ink2)}
+.g3-nz-chips input{margin:0 5px 0 0;vertical-align:-1.5px;accent-color:var(--accent)}
+.g3-nz-one:has(input[name=g3-nz-p]:checked) .g3-nz-chips label:has(input:checked){border-color:var(--accent);color:var(--ink);font-weight:600}
+.g3-nz fieldset.re{margin-top:10px}
 .g3-nz-sub{margin:11px 0 6px;font-weight:600}
 .g3-nz-say{margin:0 0 9px;color:var(--ink2)}
 .g3-nz input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.g3-nz-opts label{display:block;padding:3px 0;cursor:pointer}
-.g3-nz-opts input{margin:0 7px 0 0;vertical-align:-1px;accent-color:var(--accent)}
-.g3-nz-opts[hidden],#g3-nz-program[hidden]{display:none}
 .g3-nz-now{margin:10px 0 0;padding:8px 10px;border-radius:8px;background:var(--soft,#eaf0fa);color:var(--ink)}
 .g3-nz-now b{font-weight:600}
 .g3-nz-now small{display:block;color:var(--ink2);margin-top:3px;font-size:12.5px}
@@ -389,7 +402,7 @@ main>ol.g3-toc small{color:var(--ink3,#8a8892);margin-left:6px;white-space:nowra
 .g3 td small.g3-pre{display:block;color:#8a5300;font-size:12px;white-space:normal}
 .g3 table.g3-fac td:first-child{white-space:nowrap;font-weight:600}
 .g3 table.g3-fac td.g{color:var(--ink2);white-space:nowrap}
-@media (max-width:900px){.g3-nz-grid{grid-template-columns:1fr 1fr}.g3-rq{grid-template-columns:1fr}main>ol.g3-toc{columns:1}}
+@media (max-width:900px){.g3-nz-grid{grid-template-columns:1fr 1fr}.g3-nz-two{grid-template-columns:1fr}.g3-rq{grid-template-columns:1fr}main>ol.g3-toc{columns:1}}
 @media (max-width:520px){.g3-nz-grid{grid-template-columns:1fr}}
 .g3 .g3-camp label{white-space:nowrap;color:var(--ink2);cursor:pointer;margin-left:6px}
 .g3 .g3-camp label[hidden]{display:none}
@@ -430,16 +443,17 @@ SCRIPT = r"""
   // one computer) or, beside a campaign, from the noise campaign everyone samples (its index maps a case's run
   // to the case that samples it; 'base' where the run IS the case's own circuit, whose rate is the campaign's)
   var NSEL = 'full', LADF = {}, LADX = null, LADR = null, LADC = D.ladder_campaign;
-  // the noise panel (goal3_ladder.menu): NKIND is the kind of model; for the hardware model NP is the full
-  // model ('full') or the full model with one factor off ('-<factor>'; '-transport': all of shuttling), in no
-  // order.  The panel offers these and nothing else, so every choice has runs.
+  // the noise panel (goal3_ladder.menu), one choice NP: the full model ('full'); uniform noise ('uniform', NU
+  // says which probability); the full model with one factor off ('-<factor>'; '-transport': all of shuttling),
+  // in no order; or the case compiled again without heat (the run's key).  The panel offers these and nothing
+  // else, so every choice has runs.
   var NZ = D.noise || {off: [], factors: [], uniform: [], recompile: [], groups: []};
-  var NKIND = 'program', NP = 'full', NU = (NZ.uniform[0] || [''])[0], NR = (NZ.recompile[0] || [''])[0];
+  var NP = 'full', NU = (NZ.uniform[0] || [''])[0];
   function nLabel(k){ var out = k;
     [NZ.full, NZ.shuttling].concat(NZ.off || []).forEach(function(m){ if (m && m.k === k) out = m.lab; });
     NZ.uniform.concat(NZ.recompile).forEach(function(x){ if (x[0] === k) out = x[1]; });
     return out; }
-  function nSync(){ NSEL = NKIND === 'uniform' ? NU : NKIND === 'recompile' ? NR : NP; }
+  function nSync(){ NSEL = NP === 'uniform' ? NU : NP; }
   // the logical errors a rate rests on before it is compared with another (qccd.qec.precision)
   var STD = D.compare_errors || 400;
   function firm(p){ return p.e != null && p.e >= STD; }
@@ -948,18 +962,13 @@ __LADDER_JS__
   function noisePanel(c){
     var box = document.getElementById('g3-noise-l');
     box.hidden = !((NZ.off || []).length && D.codes.some(function(x){ return x.ladrun; }));
-    [].forEach.call(box.querySelectorAll('input[name=g3-nz-kind]'), function(r){ r.checked = r.value === NKIND; });
-    document.getElementById('g3-nz-program').hidden = NKIND !== 'program';
-    document.getElementById('g3-nz-uniform').hidden = NKIND !== 'uniform';
-    document.getElementById('g3-nz-recompile').hidden = NKIND !== 'recompile';
     [].forEach.call(box.querySelectorAll('input[name=g3-nz-u]'), function(r){ r.checked = r.value === NU; });
-    [].forEach.call(box.querySelectorAll('input[name=g3-nz-r]'), function(r){ r.checked = r.value === NR; });
     [].forEach.call(box.querySelectorAll('input[name=g3-nz-p]'), function(r){ r.checked = r.value === NP; });
     var now = document.getElementById('g3-nz-now'); now.textContent = '';
     now.appendChild(H('b', null, 'Showing: '));
     now.appendChild(document.createTextNode(nLabel(NSEL) + '.'));
     var note = H('small'); now.appendChild(note);
-    if (NSEL === 'full') { note.textContent = 'The model every case is graded by. Switch one factor off to see what it costs each architecture.'; return; }
+    if (NSEL === 'full') { note.textContent = 'The model every case is graded by. Pick uniform noise to see what a resource estimate would say, or switch one factor off to see what it costs each architecture.'; return; }
     var F = LADF[c.code];
     if (!c.ladrun) { note.textContent = 'The noise runs have not been made for this code yet.'; return; }
     var cm = camp() && LADC;
@@ -1029,14 +1038,12 @@ __LADDER_JS__
   arch.onchange = function(){ ARCH = arch.checked; draw(cur); };
   var vsel = document.getElementById('g3-variant');
   vsel.onchange = function(){ VSEL = vsel.value; draw(cur); };
-  // the noise panel's controls: the kind of model, and the hardware model's one choice
+  // the noise panel's controls: the one choice, and uniform noise's probability (picking one picks uniform noise)
   var nbox = document.getElementById('g3-noise-l');
   nbox.addEventListener('change', function(ev){
     var t = ev.target;
-    if (t.name === 'g3-nz-kind') NKIND = t.value;
-    else if (t.name === 'g3-nz-u') NU = t.value;
-    else if (t.name === 'g3-nz-r') NR = t.value;
-    else if (t.name === 'g3-nz-p') { NKIND = 'program'; NP = t.value; }
+    if (t.name === 'g3-nz-u') { NU = t.value; NP = 'uniform'; }
+    else if (t.name === 'g3-nz-p') NP = t.value;
     else return;
     nSync(); draw(cur);
   });
@@ -1051,13 +1058,16 @@ __LADDER_JS__
     if (sig === SIG) return;
     var held = tip.style.display === 'block' || document.getElementById('g3-panels').contains(document.activeElement);
     if (CAMP && held) return;                      // the next read draws it
-    SIG = sig;
+    SIG = sig; progress();
     m.by = {};
     m.cases.forEach(function(k){ var code = k.code || String(k.id).split('/')[0]; (m.by[code] = m.by[code] || []).push(k); });
     CAMP = m;
     document.getElementById('g3-tasks').hidden = false;
     draw(cur);
   }
+  // the main progress bar, read when the page opens and again whenever a campaign's numbers changed
+  function progress(){ C.getJSON(API + '/campaigns?kind=all').then(function(d){
+    C.overall(document.getElementById('g3-progress'), d, 'tasks/'); }, function(){}); }
   function reread(){ if (!document.hidden) C.load(API, null).then(take, function(){}); }
   if (typeof fetch === 'function' && C) {
     C.load(API, null).then(take, function(){});
@@ -1153,32 +1163,32 @@ def page(PAGE: str, STYLE: str) -> str | None:
         + "".join(one(m) for m in N["off"] if m["g"] == g) + "</fieldset>" for g, title in N["groups"])
     sh = N["shuttling"]
 
-    def radios(name: str, opts: list) -> str:
-        return "".join(f'<label><input type="radio" name="{name}" value="{_e(k)}" data-hint="goal3:noisekind">{_e(lab)}</label>'
-                       for k, lab in opts)
+    # uniform noise's probabilities, as chips inside its card: the first is the one a click on the card shows
+    uni = "".join(f'<label><input type="radio" name="g3-nz-u" value="{_e(k)}" data-hint="goal3:uniform-p"'
+                  f'{" checked" if i == 0 else ""}>{_e(lab.removeprefix("Uniform ").removesuffix(", on the logical circuit"))}</label>'
+                  for i, (k, lab) in enumerate(N["uniform"]))
+    again = "".join(f'<label><input type="radio" name="g3-nz-p" value="{_e(k)}" data-hint="goal3:recompile">'
+                    f"<span>{_e(lab)}</span></label>" for k, lab in N["recompile"])
     noise_panel = (
         '<div class="g3-nz" id="g3-noise-l" hidden>'
-        '<div class="g3-nz-kind" role="radiogroup" aria-label="Kind of noise model">'
-        '<label><input type="radio" name="g3-nz-kind" value="program" data-hint="goal3:noisekind" checked>'
-        "The paper&rsquo;s hardware model, on the compiled program</label>"
-        '<label><input type="radio" name="g3-nz-kind" value="uniform" data-hint="goal3:noisekind">'
-        "A uniform model, on the logical circuit</label>"
-        '<label><input type="radio" name="g3-nz-kind" value="recompile" data-hint="goal3:noisekind">'
-        "Compiled again without heat</label></div>"
-        '<div id="g3-nz-program"><p class="g3-nz-say">The full model charges every factor. To see what one '
-        "factor costs, switch that one off: each choice is its own circuit, sampled on its own, and the factors "
-        "have no order. A factor cannot be shown alone: shuttling&rsquo;s time and heat cost nothing until idling "
-        "and the gates are charged.</p>"
+        '<p class="g3-nz-say">The full model charges every factor; uniform noise is what a resource estimate '
+        "takes in its place. To see what one factor costs, switch that one off: each choice is its own circuit, "
+        "sampled on its own, and the factors have no order. A factor cannot be shown alone: shuttling&rsquo;s "
+        "time and heat cost nothing until idling and the gates are charged.</p>"
+        '<div class="g3-nz-two">'
         '<label class="g3-nz-one"><input type="radio" name="g3-nz-p" value="full" data-hint="goal3:full" checked>'
         "<span><b>Full model</b><small>Every factor on: the model every case is graded by.</small></span></label>"
+        '<div class="g3-nz-one"><label><input type="radio" name="g3-nz-p" value="uniform" data-hint="goal3:uniform">'
+        "<span><b>Uniform noise</b><small>One error probability on every operation of the code&rsquo;s logical "
+        "circuit, and no shuttling: the model a resource estimate takes.</small></span></label>"
+        f'<div class="g3-nz-chips" role="radiogroup" aria-label="Uniform noise: the probability">{uni}</div></div>'
+        "</div>"
         '<p class="g3-nz-sub">Or the full model with one factor switched off:</p>'
         f'<div class="g3-nz-grid">{groups}</div>'
         f'<label class="g3-nz-one tr" title="{_e(sh["about"])}"><input type="radio" name="g3-nz-p" '
         f'value="{_e(sh["k"])}" data-hint="goal3:shuttling"><span><b>{_e(sh["name"])}</b>'
         "<small>Its seven factors off together: transport takes no time and leaves no heat.</small></span></label>"
-        "</div>"
-        f'<div class="g3-nz-opts" id="g3-nz-uniform" hidden>{radios("g3-nz-u", N["uniform"])}</div>'
-        f'<div class="g3-nz-opts" id="g3-nz-recompile" hidden>{radios("g3-nz-r", N["recompile"])}</div>'
+        f'<fieldset class="re"><legend>Or compiled again without heat</legend>{again}</fieldset>'
         '<p class="g3-nz-now" id="g3-nz-now" aria-live="polite"></p></div>')
     gname = dict(N["groups"])
     factor_rows = "".join(f'<tr><td>{_e(f["lab"])}</td><td class="g">{_e(gname[f["g"]])}</td><td>{_e(f["about"])}</td></tr>'
@@ -1188,6 +1198,8 @@ def page(PAGE: str, STYLE: str) -> str | None:
         f"<h1>{_e(paper.TITLE)}</h1>"
         '<p class="sub">Each fixed QEC code on every QCCD architecture family, at every size its rules allow: '
         "compiled, checked, timed and sampled under one hardware error model.</p>"
+        # the main progress bar: of every data point the open campaigns ask for, the share that is finished
+        '<div class="g3p" id="g3-progress" hidden></div>'
         f'<div class="g3-rq">{rq}</div><div class="g3-chips">{chips}</div>'
         f'<ol class="toc g3-toc">{toc}</ol>'
         '<div class="g3" id="g3">'
@@ -1202,7 +1214,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
         '<label><input type="checkbox" id="g3-archive" data-hint="goal3:archive"> '
         "Show the archive (one computer, 2026-11)</label></p>"
         '<details><summary>About this code</summary><p id="g3-about"></p></details>'
-        '<h3 id="noise">Noise model: the full model, and one factor at a time</h3>'
+        '<h3 id="noise">Noise model: the full model, uniform noise, and one factor at a time</h3>'
         + noise_panel +
         '<h3 id="charts">The two charts</h3>'
         '<div class="g3-panels" id="g3-panels"></div>'
@@ -1348,10 +1360,17 @@ HINTS = {"goal3:code": {"t": "Code", "d": "Show the two charts of this fixed QEC
          "goal3:shuttling": {"t": "All of shuttling off",
                              "d": "The full model with every shuttling factor off at once: transport takes no time and "
                                   "leaves no heat. Against the full model, what shuttling costs each architecture."},
-         "goal3:noisekind": {"t": "Kind of noise model",
-                             "d": "The paper's hardware model on the compiled program (whole, or with one factor off), a "
-                                  "uniform model on the logical circuit (the same rate for every architecture), or a case "
-                                  "compiled again on a machine without heat."},
+         "goal3:uniform": {"t": "Uniform noise",
+                           "d": "The model a resource estimate takes: one error probability on every operation of the "
+                                "code's logical circuit, and no shuttling. It sees no machine, so every architecture "
+                                "gets the same rate: against the full model, what such an estimate misses."},
+         "goal3:uniform-p": {"t": "Uniform noise: the probability",
+                             "d": "Which uniform model the charts show: one probability everywhere (0.001, 0.0001, or "
+                                  "the Helios two-qubit gate's), or each operation's own table probability. Picking "
+                                  "one shows uniform noise."},
+         "goal3:recompile": {"t": "Compiled again without heat",
+                             "d": "The case compiled again for a machine whose transport leaves no heat, or that has no "
+                                  "heat at all, so it cools less: what a fixed program cannot show."},
          "goal3:ladcode": {"t": "Code", "d": "The noise model one factor at a time: every code side by side, or one "
                                              "code at full size with its cases, its table and its shuttling speed."},
          "goal3:ladplot": {"t": "Plot", "d": "What the panels of every code show: what each factor multiplies the full model's rate by, "
