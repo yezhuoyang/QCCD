@@ -47,7 +47,7 @@ MAP = (
      (("RQ1: time and logical error rate, code by code", G3 + "#results"),
       ("RQ2: what a uniform noise model misses", G3 + "#gap"))),
     ("§II · Fig. 1", "The framework and its workflow: design a machine, compile, check the rules, evaluate",
-     (("Design", "studio.html#design"), ("Compilation", "compilation/"), ("Rules", "rules/"),
+     (("Design Studio", "studio.html#design"), ("Compilation", "compilation/"), ("Rules", "rules/"),
       ("Evaluation", "evaluation/"), ("Tutorial", "learn/"))),
     ("§III-A · Fig. 2", "The benchmarked architectures: C2LR, WISE, Cyclone, Helios, Conveyor and the baseline Grid",
      (("The six families and what is swept", G3 + "#architectures"),
@@ -88,7 +88,7 @@ MAP = (
     ("App. E", "Extended results: every size of every family",
      (("Every point, with its numbers and files", G3 + "#every-point"), ("The sizes that failed, and why", G3 + "#failed"))),
     ("Supplementary", "The interface, the tutorial, the animations and the configuration files",
-     (("Design", "studio.html#design"), ("Tutorial", "learn/"),
+     (("Design Studio", "studio.html#design"), ("Tutorial", "learn/"),
       ("Any point's page (animation) and kit (files)", G3 + "#every-point"))),
 )
 

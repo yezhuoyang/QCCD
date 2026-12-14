@@ -36,7 +36,7 @@ CSS = """
 .qe-line{display:grid;grid-template-columns:150px 1fr;gap:14px;align-items:center;padding:12px 14px;border:1px solid #e6e5e1;
  border-left:4px solid var(--c,#2a78d6);border-radius:10px;background:#fff;text-decoration:none;color:inherit;font-family:var(--sans);
  transition:border-color .12s,box-shadow .12s}
-.qe-line:hover{box-shadow:0 2px 12px rgba(18,16,28,.11)}
+.qe-line:hover{box-shadow:0 2px 12px rgba(18,16,28,.11);text-decoration:none}
 .qe-line small{display:block;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#a8611a;font-weight:600}
 .qe-line b{display:block;font-size:20px;line-height:1.25;color:#0b0b0b;letter-spacing:-.01em;margin:1px 0 3px}
 .qe-line span{display:block;font-size:13px;line-height:1.45;color:#52514e}
@@ -48,7 +48,7 @@ CSS = """
 @media (max-width:860px){.qe-steps{grid-template-columns:1fr} .qe-steps .qe-arrow{display:none}}
 .qe-step{display:flex;gap:11px;align-items:center;padding:8px 10px;border:1px solid #e6e5e1;border-radius:10px;background:#fff;
  text-decoration:none;color:inherit;font-family:var(--sans);transition:border-color .12s,box-shadow .12s}
-.qe-step:hover{border-color:#2a78d6;box-shadow:0 2px 10px rgba(42,120,214,.14)}
+.qe-step:hover{border-color:#2a78d6;box-shadow:0 2px 10px rgba(42,120,214,.14);text-decoration:none}
 .qe-step .qe-pic{flex:none;width:112px;height:auto}
 .qe-step div{display:flex;flex-direction:column;gap:1px;min-width:0}
 .qe-step small{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#a8611a;font-weight:600}
@@ -80,7 +80,7 @@ table.qe-t td.qe-mono{font-family:var(--mono,ui-monospace,Consolas,monospace);fo
 .qe-also a:hover{border-color:#1f5bb5}
 .qe-codelinks{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 12px;font:13px/1.3 var(--sans)}
 .qe-codelinks a{border:1px solid #e6e5e1;border-radius:12px;padding:3px 10px;background:#fff;text-decoration:none;color:#1f5bb5;font-weight:600}
-.qe-codelinks a:hover{border-color:#1f5bb5}
+.qe-codelinks a:hover{border-color:#1f5bb5;text-decoration:none}
 """
 
 

@@ -97,14 +97,19 @@ def section_of(kind: str, key: str) -> str:
 
 
 def part_of(sect: str) -> str:
-    """The place of the bar a page written under the folder `sect` is marked as: Architecture
+    """The place of the bar a page written under the folder `sect` is marked as: Architecture Design
     for this section's own pages, Break Crypto for an attack's."""
     return HOME if sect == SECTION else sect
 
 
+#: the section's name: in the bar's Research menu, on its front page and in every page's line of where it is
+#: (the user, 2026-12-14: "Architecture" is "Architecture Design", a place under Research)
+TITLE = "Architecture Design"
+
+
 #: where a page of this section says it is: the front page, then itself
 def _crumb(here: str, depth: int = 2) -> str:
-    return (f'<p class="sub"><a href="{"../" * depth}{HOME}/">Architecture</a> &rsaquo; {here}</p>')
+    return (f'<p class="sub"><a href="{"../" * depth}{HOME}/">{TITLE}</a> &rsaquo; {here}</p>')
 
 
 def _render_plan():
@@ -143,7 +148,7 @@ def index_entries() -> list[dict]:
     """What the site's search finds in this section.  The attacks (CRYPTO_RUNS, CRYPTO_ALGS, the
     RSA-2048 pages) are found under Break Crypto, by its own rows."""
     rows = [
-        {"t": "Architecture: a fault-tolerant QCCD computer at scale", "d": "a floorplan of "
+        {"t": f"{TITLE}: a fault-tolerant QCCD computer at scale", "d": "a floorplan of "
          "verified places joined by roads, junctions and wires: what a designer decides, how a "
          "design is judged, and designs measured", "u": f"{HOME}/", "k": "page"},
         {"t": "The full stack: a program down to ions", "d": "FormalRV programs through "
@@ -260,12 +265,12 @@ def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print,
     own_stack = {k: v for k, v in stack.items() if k not in CRYPTO_RUNS}
     own_algs = {k: v for k, v in algs.items() if k not in CRYPTO_ALGS}
     put(f"{HOME}/index.html",
-        PAGE.format(title="Architecture - QCCD studio", style=STYLE, extra_css=EXTRA_CSS,
+        PAGE.format(title=f"{TITLE} - QCCD studio", style=STYLE, extra_css=EXTRA_CSS,
                     body=_landing(own_stack, machines, town_lib, own_algs, beta)), 1, HOME)
     # the address the front page had: a link kept from before lands on the page it is now
     put(f"{SECTION}/index.html", moved_page(PAGE, STYLE), 1, HOME)
     put(f"{SECTION}/places/index.html",
-        PAGE.format(title="Architecture: the places - QCCD studio", style=STYLE, extra_css=EXTRA_CSS,
+        PAGE.format(title=f"{TITLE}: the places - QCCD studio", style=STYLE, extra_css=EXTRA_CSS,
                     body=_places_page(town_lib, own_algs, beta, studio, more=machines.values(), watch=algs)),
         2, HOME)
     if own_algs:
@@ -276,7 +281,7 @@ def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print,
         body, heads = _render_plan()
         toc = "".join(f'<li><a href="#{sid}">{text}</a></li>' for lvl, sid, text in heads if lvl == 2)
         put(f"{SECTION}/plan/index.html",
-            PAGE.format(title="Architecture: the design document - QCCD studio", style=STYLE, extra_css="",
+            PAGE.format(title=f"{TITLE}: the design document - QCCD studio", style=STYLE, extra_css="",
                         body=f'{_crumb("the design document")}<ul class="toc">{toc}</ul>{body}'),
             2, HOME)
     n_studio = len(list(studio.glob("*.html"))) if studio.exists() else 0
@@ -763,8 +768,8 @@ def moved_page(PAGE: str, STYLE: str) -> str:
     """gadgets/, the address the front page had: it sends the reader on to architecture/."""
     to = f"../{HOME}/"
     return PAGE.format(
-        title="Architecture - QCCD studio", style=STYLE, extra_css="",
-        body=f'<p class="sub">This page is now <a href="{to}">Architecture</a>.</p>').replace(
+        title=f"{TITLE} - QCCD studio", style=STYLE, extra_css="",
+        body=f'<p class="sub">This page is now <a href="{to}">{TITLE}</a>.</p>').replace(
             "<title>", f'<meta http-equiv="refresh" content="0; url={to}"><link rel="canonical" href="{to}"><title>', 1)
 
 
@@ -802,7 +807,7 @@ def _algo_rows(algs: dict) -> str:
 
 
 def _landing(runs: dict, machines: dict, town_lib, algs: dict, beta: dict) -> str:
-    """Architecture, the section's front page: what a fault-tolerant QCCD computer is built from
+    """Architecture Design, the section's front page: what a fault-tolerant QCCD computer is built from
     at scale, what its designer decides, how a design is judged, and the designs measured here."""
     from .checks import ION_LOSS_QUANTA
     from .svg import design_svg
@@ -815,7 +820,7 @@ def _landing(runs: dict, machines: dict, town_lib, algs: dict, beta: dict) -> st
     ops = [op for m in pool for op in m.ops.values()]
 
     body = [
-        "<h1>Architecture</h1>",
+        f"<h1>{TITLE}</h1>",
         '<p class="sub">How a fault-tolerant trapped-ion computer is laid out once it is too large '
         "to be one trap: what it is built from, what its designer decides, and how one design is "
         "judged against another. The numbers on this page come from programs that were "

@@ -933,7 +933,7 @@ def page(PAGE: str, STYLE: str, built: dict) -> str:
         w(learn.runbox(tee_card["page"], tee_card["poster"], "tee: two ions brought through the junction to one trap, then gated",
                        what="the programme on the hand-written machine; its page's Machine pane is the listing above"))
         w(f'<a class="open" href="{tee_card["page"]}#step=1">open the page, with its Report pane</a>')
-    w("<p><b>Where to write one.</b> On the <a href=\"../design/\">Design</a> page: its Parts mode places sites, "
+    w("<p><b>Where to write one.</b> On the <a href=\"../design/\">Design Studio</a> page: its Parts mode places sites, "
       "junctions and rails with the pointer, its Sketch mode turns a drawn shape into sites and rails, and its text "
       "lane shows the listing and accepts edits to it, all three writing the same declarations. In Python, "
       "<code>Machine.read(text)</code> reads a listing, <code>m.source()</code> prints one and "

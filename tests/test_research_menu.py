@@ -1,7 +1,7 @@
 """Research, and QEC under it (the user, 2026-12-14).
 
-The bar has one Research menu whose lines are Break Crypto, Fault-tolerant Hamiltonian Simulation
-and Distributed Computation; QEC (which was Co-Design Research) is its fourth line for a signed-in
+The bar has one Research menu whose lines are Architecture Design, Break Crypto, Fault-tolerant
+Hamiltonian Simulation and Distributed Computation; QEC (which was Co-Design Research) is its fourth line for a signed-in
 reader, given by the accounts service.  The Research page lists the same places, in two forms.
 QEC's index shows the codes as pictures drawn from the circuits the studies compile; the studies
 and the memory boards are on its QEC Memory page.  A second.
@@ -28,16 +28,20 @@ def _research_menu() -> str:
     return menu[:menu.index("</span></span>")]
 
 
-def test_the_bar_has_one_research_menu_with_the_three_open_sections():
+def test_the_bar_has_one_research_menu_with_the_open_sections():
     head = re.search(r'<span class="sn-menu" data-open="0"><a class="sn-mbtn" href="__ROOT__research/" data-part="research"', NAV)
     assert head, "the Research menu's head is a link to the Research page"
     lines = re.findall(r'<a href="__ROOT__([\w/]+)" data-part="(\w+)" role="menuitem"[^>]*>([^<]+)<small>', _research_menu())
-    assert lines == [("crypto/", "crypto", "Break Crypto"),
+    assert lines == [("architecture/", "architecture", "Architecture Design"),
+                     ("crypto/", "crypto", "Break Crypto"),
                      ("hamsim/", "hamsim", "Fault-tolerant Hamiltonian Simulation"),
                      ("distributed/", "distributed", "Distributed Computation")]
     # each is in the bar once: none is also a place of its own
-    for part in ("research", "crypto", "hamsim", "distributed"):
+    for part in ("research", "architecture", "crypto", "hamsim", "distributed"):
         assert NAV.count(f'data-part="{part}"') == 1, part
+    assert ">Architecture</a>" not in NAV                             # no place of the bar of its own any more
+    # the studio's place of the bar says what it is (the user, 2026-12-14)
+    assert '<a href="__ROOT__studio.html#design" data-part="design">Design Studio</a>' in NAV and ">Design</a>" not in NAV
     assert "'site:research'" in NAV                                   # declared for agents
     assert "mbtn.tagName === 'BUTTON'" in NAV                         # a head that is a link is followed on a press
 
@@ -54,12 +58,12 @@ def test_qec_joins_the_research_menu_for_a_signed_in_reader():
 
 # --------------------------------------------------------------------------- the Research page
 
-def test_the_research_page_lists_four_sections_for_a_member_and_three_for_a_visitor():
+def test_the_research_page_lists_five_sections_for_a_member_and_four_for_a_visitor():
     member, visitor = research.sections(True), research.sections(False)
-    assert [s["href"] for s in member] == ["crypto/", "hamsim/", "distributed/", "board/"]
-    assert [s["title"] for s in member] == ["Break Crypto", "Fault-tolerant Hamiltonian Simulation",
+    assert [s["href"] for s in member] == ["architecture/", "crypto/", "hamsim/", "distributed/", "board/"]
+    assert [s["title"] for s in member] == ["Architecture Design", "Break Crypto", "Fault-tolerant Hamiltonian Simulation",
                                             "Distributed Computation", "QEC"]
-    assert [s["href"] for s in visitor] == ["crypto/", "hamsim/", "distributed/"]
+    assert [s["href"] for s in visitor] == ["architecture/", "crypto/", "hamsim/", "distributed/"]
     page = research.body(False)
     assert 'href="../board/' not in page and ">QEC<" not in page
     assert 'href="../board/"' in research.body(True)
@@ -83,7 +87,9 @@ def test_the_research_page_is_written_in_two_forms_and_the_web_server_chooses(tm
 def test_research_is_a_part_of_the_site_that_search_finds():
     from qccd.site import build
     keys = [key for key, *_ in build.PARTS]
-    assert "research" in keys and dict((k, label) for k, label, *_ in build.PARTS)["board"] == "QEC"
+    labels = dict((k, label) for k, label, *_ in build.PARTS)
+    assert "research" in keys and labels["board"] == "QEC"
+    assert labels["design"] == "Design Studio" and labels["architecture"] == "Architecture Design"
     src = (SITE / "build.py").read_text(encoding="utf-8")
     assert "research.build_section(out, put)" in src and 'memory_index(ts), 2, "board")' in src
 

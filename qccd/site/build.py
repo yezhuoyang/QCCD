@@ -59,13 +59,13 @@ DOC_NAMES = ("adl", "tsir", "rules", "phys")
 MARKER = ".qccd-site"
 
 PARTS = (("learn", "Tutorial", "learn/", "the course, the reference docs, and worked examples"),
-         ("design", "Design", "studio.html#design", "build a machine and program it, in the browser"),
-         ("research", "Research", "research/", "what the machines are for: breaking public-key cryptography, simulating "
-                                               "Hamiltonians and computing across linked machines, each co-designed "
-                                               "down to the ions"),
+         ("design", "Design Studio", "studio.html#design", "build a machine and program it, in the browser"),
+         ("research", "Research", "research/", "how a fault-tolerant QCCD computer is laid out and what it is for: "
+                                               "breaking public-key cryptography, simulating Hamiltonians and computing "
+                                               "across linked machines, each co-designed down to the ions"),
          ("board", "QEC", "board/", "QEC codes, machines and compilers, co-designed: the codes, the studies of memories "
                                     "and the open benchmarks, ranked by speed and logical error rate"),
-         ("architecture", "Architecture", "architecture/", "a fault-tolerant QCCD computer at scale: what it is built "
+         ("architecture", "Architecture Design", "architecture/", "a fault-tolerant QCCD computer at scale: what it is built "
                                                            "from, what its designer decides, how a design is judged"),
          ("discuss", "Discuss", "discuss/", "questions, designs, rules and bugs: threads with equations, figures and "
                                             "designs that play"))
@@ -897,7 +897,8 @@ def _logic_count() -> int:
     """The logical algorithms written on verified gadgets (the QEC index's second research line)."""
     try:
         from ..gadget.site import index_entries
-        return sum(1 for r in index_entries() if str(r.get("u", "")).startswith("gadgets/algorithms/"))
+        return sum(1 for r in index_entries()               # an algorithm's row, not the row of their index page
+                   if str(r.get("u", "")).startswith("gadgets/algorithms/") and r.get("k") == "gadgets")
     except Exception:
         return 0
 
@@ -1224,7 +1225,7 @@ def language_page(built: dict) -> str:
         "which is why one programme can be priced on many machines and many programmes compared on one.",
         "Every statement is one record of the control IR, so hand-written and compiled programmes are judged by "
         "one verifier. The next page is that verifier's rules: what a cycle may and may not do.",
-    ], "language", more="To write one yourself, open the <a href=\"../studio.html#design\">Design page</a>: its Write "
+    ], "language", more="To write one yourself, open the <a href=\"../studio.html#design\">Design Studio</a>: its Write "
                         "pane takes exactly this text and plays it. The tutorial's Part B does it with you, one statement "
                         "at a time."))
     # the examples are short: a taller stage, so the ions can be seen moving
@@ -1748,7 +1749,7 @@ def physics_page(d: dict, runs: dict[str, dict] | None = None) -> str:
         "writing a Pauli error after each operation; the result is a stim circuit whose samples give the logical "
         "error rate.",
     ], "physics", more="The studio shows all of this as editable fields on the <a href=\"../studio.html#design\">Design "
-                       "page</a> (the primitives, the heating rate, the species, the wiring), with a hover card on "
+                       "Studio</a> (the primitives, the heating rate, the species, the wiring), with a hover card on "
                        "each; the <a href=\"../docs/adl/\">architecture document</a> is the reference for how they are "
                        "declared, and every entry of <a href=\"../board/\">QEC</a> is a full replay you can "
                        "step through.")

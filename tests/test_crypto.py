@@ -244,12 +244,14 @@ def _menu(nav: str, hint: str) -> str:
 
 
 def test_the_bar_names_the_section_and_architecture_beside_it():
-    """The user, 2026-12-12: the page that was under Break Crypto is Architecture, a page of its own."""
+    """The user, 2026-12-12: the page that was under Break Crypto is Architecture, a page of its own
+    (2026-12-14: named Architecture Design, and like Break Crypto a line of the Research menu)."""
     nav = _bar()
     # Break Crypto is a line of the Research menu (the user, 2026-12-14), still declared for agents
     assert '<a href="__ROOT__crypto/" data-part="crypto" role="menuitem" data-hint="site:crypto">Break Crypto<small>' \
         in _menu(nav, "site:research")
-    assert '  <a href="__ROOT__architecture/" data-part="architecture" data-hint="site:architecture">Architecture</a>\n' in nav
+    assert ('<a href="__ROOT__architecture/" data-part="architecture" role="menuitem" data-hint="site:architecture">'
+            'Architecture Design<small>') in _menu(nav, "site:research")
     # what was Gadgets, then The full stack, is in no menu and under no other place of the bar
     assert 'data-part="gadgets"' not in nav and ">Gadgets</a>" not in nav and "The full stack" not in nav
     assert nav.count('data-part="architecture"') == 1 and nav.count('data-part="crypto"') == 1

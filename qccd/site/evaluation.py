@@ -627,7 +627,7 @@ def page(PAGE: str, STYLE: str, device_svg=None) -> str:
       'those clauses applied. The grader reads these texts: every number it publishes &mdash; the metrics, the '
       'hardware budget, the noisy circuit and its error budget &mdash; is computed by the interpreter of the '
       'language from the text on this page, and the same interpreter runs in every workspace. The '
-      '<a href="../studio.html#design">Design page</a> reads the same texts in the browser with a second interpreter, '
+      '<a href="../studio.html#design">Design Studio</a> reads the same texts in the browser with a second interpreter, '
       'held to the first metric by metric: every number it shows (cost, steps, runtime, heat, DACs, the noise '
       'each budget line books) is a metric of these texts, and its Report checks itself against the '
       'grader&rsquo;s values.</p>')
@@ -1247,7 +1247,7 @@ def page(PAGE: str, STYLE: str, device_svg=None) -> str:
         'interpreter computes it on every design.',
     ], "evaluation", more='This is the end of the story. From here: the <a href="../board/goal1/">Goal 1 board</a>, '
                           'where these numbers rank real designs, each one opening on its own page; or the '
-                          '<a href="../studio.html#design">Design page</a>, where your own machine is scored by the '
+                          '<a href="../studio.html#design">Design Studio</a>, where your own machine is scored by the '
                           'same texts as you draw it.'))
     w('</div>')
     return PAGE.format(title="Evaluation - QCCD studio", style=STYLE, extra_css=CSS + learn.LAYOUT_CSS,

@@ -604,6 +604,20 @@ def pic_distributed() -> str:
     return _pic(g, "two QCCD machines sharing a Bell pair over an optical link")
 
 
+def pic_architecture() -> str:
+    """A floorplan: places joined by roads through junctions, over a control floor."""
+    def place(x, y, c):
+        return (f'<rect x="{x - 15}" y="{y - 9}" width="30" height="18" rx="5" fill="{c}" fill-opacity=".16" stroke="{c}" stroke-width="1.4"/>'
+                + pd.ion(x - 5, y, c) + pd.ion(x + 5, y, c))
+    g = (pd.rail(8, 40, 112, 40) + pd.rail(25, 22, 25, 40) + pd.rail(60, 22, 60, 40) + pd.rail(95, 22, 95, 40)
+         + "".join(f'<path d="M{x} 44V60" stroke="{pd.NAVY}" stroke-width="1.2" stroke-dasharray="2.5 2.5" opacity=".7"/>' for x in (25, 60, 95))
+         + pd.junction(25, 40) + pd.junction(60, 40) + pd.junction(95, 40)
+         + place(25, 14, pd.D0) + place(60, 14, pd.D1) + place(95, 14, pd.D2)
+         + f'<rect x="8" y="60" width="104" height="13" rx="4" fill="{pd.NAVY}" fill-opacity=".1" stroke="{pd.NAVY}" stroke-width="1.2"/>'
+         + _t(60, 69.4, "control floor", 7, pd.NAVY, weight=700))
+    return _pic(g, "a floorplan: places joined by roads through junctions, over a control floor")
+
+
 def pic_crypto() -> str:
     """A public key: one long number, two secret factors."""
     ticks = "".join(f'<path d="M{x} 14v16" stroke="#fff" stroke-width="1" opacity=".5"/>' for x in range(14, 112, 7))

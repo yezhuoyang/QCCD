@@ -50,7 +50,7 @@ def _run(**over) -> dict:
 def test_the_front_page_is_architecture(leaves, machines):
     page = site._landing({"cnot": _run()}, machines, town(leaves), {}, {})
     # a page of its own, under nothing: its title first, and no trail back to Break Crypto
-    assert page.startswith("<h1>Architecture</h1>") and "Break Crypto" not in page
+    assert page.startswith("<h1>Architecture Design</h1>") and "Break Crypto" not in page
     for anchor in ("machine", "blocks", "decisions", "judged", "designs", "layers", "own"):
         assert page.count(f'id="{anchor}"') == 1, anchor
         assert anchor == "layers" or f'href="#{anchor}"' in page, anchor
@@ -89,7 +89,7 @@ def test_the_old_address_sends_the_reader_on():
     from qccd.site.build import PAGE, STYLE
     page = site.moved_page(PAGE, STYLE)
     assert '<meta http-equiv="refresh" content="0; url=../architecture/">' in page
-    assert '<a href="../architecture/">Architecture</a>' in page
+    assert '<a href="../architecture/">Architecture Design</a>' in page
     assert site.HOME == "architecture" and site.SECTION == "gadgets"
     assert [site.part_of(s) for s in ("gadgets", "crypto")] == ["architecture", "crypto"]
 
@@ -107,7 +107,7 @@ def test_a_run_holds_only_when_it_computes_the_prog_and_every_check_holds():
 def test_the_places_page_has_every_place_the_full_stack_uses(leaves, machines, tmp_path):
     page = site._places_page(town(leaves), {}, {}, tmp_path, more=machines.values())
     # the page says where it is: under Architecture, and not under Break Crypto
-    assert page.startswith('<p class="sub"><a href="../../architecture/">Architecture</a> &rsaquo; the places</p>')
+    assert page.startswith('<p class="sub"><a href="../../architecture/">Architecture Design</a> &rsaquo; the places</p>')
     assert "Break Crypto" not in page
     for name in ("ppm_d3", "rot1", "mem_d3", "msf15", "se_d3"):
         assert f"<code>{name}</code>" in page, name

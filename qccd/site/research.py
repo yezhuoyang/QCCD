@@ -1,11 +1,13 @@
 """Research (research/): the research sections of the website on one page, and the bar's Research menu.
 
+    Architecture Design                      architecture/
     Break Crypto                             crypto/
     Fault-tolerant Hamiltonian Simulation    hamsim/
     Distributed Computation                  distributed/
     QEC                                      board/        (for members)
 
-The user, 2026-12-14: the four are places under one new page, "Research".  Each is a card: a
+The user, 2026-12-14: these are places under one new page, "Research" (Architecture Design joined them
+the same day, renamed from Architecture).  Each is a card: a
 picture, what the section is for, and what it holds today, read from the section's own catalogue.
 The bar's Research menu (`nav.html`) lists the same places; a member's QEC link is given to the
 bar by the accounts service, as every link to a members' page is (`comments_api.MEMBER_LINKS`).
@@ -22,9 +24,9 @@ from . import access, qec_art as art
 
 TITLE = "Research"
 SECTION = "research"
-HEADLINE = "What a fault-tolerant QCCD computer is for, co-designed down to the ions"
-GOAL = ("Take a problem worth a quantum computer and design the algorithm, the QEC code, the machine and the compiler "
-        "for it together; then verify every layer and measure what it costs in time and in ions.")
+HEADLINE = "How a fault-tolerant QCCD computer is laid out and what it is for, co-designed down to the ions"
+GOAL = ("Lay out a QCCD computer at scale; then take a problem worth a quantum computer and design the algorithm, the QEC "
+        "code, the machine and the compiler for it together, verify every layer, and measure what it costs in time and in ions.")
 
 e = html.escape
 
@@ -38,7 +40,7 @@ CSS = """
 .rs-card{display:grid;grid-template-columns:210px 1fr;gap:16px;align-items:center;padding:14px 16px;border:1px solid #e6e5e1;
  border-top:4px solid var(--c,#2a78d6);border-radius:10px;background:#fff;text-decoration:none;color:inherit;font-family:var(--sans);
  transition:box-shadow .12s,border-color .12s}
-.rs-card:hover{box-shadow:0 3px 14px rgba(18,16,28,.12)}
+.rs-card:hover{box-shadow:0 3px 14px rgba(18,16,28,.12);text-decoration:none}
 @media (max-width:560px){.rs-card{grid-template-columns:1fr}}
 .rs-card .qe-pic{width:100%;height:auto;display:block;background:#f7f8fb;border-radius:7px;padding:6px;box-sizing:border-box}
 .rs-card small{display:block;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#a8611a;font-weight:600}
@@ -54,6 +56,22 @@ CSS = """
 
 def _plural(n: int, word: str, many: str | None = None) -> str:
     return f"<b>{n}</b> {word if n == 1 else (many or word + 's')}"
+
+
+def _architecture() -> dict:
+    from ..gadget import site as gs
+    chips = ["places, roads and a control floor"]
+    try:
+        rows = gs.index_entries()
+        kinds = sum(1 for r in rows if str(r.get("u", "")).startswith(f"{gs.SECTION}/places/#cat-"))
+        algs = sum(1 for r in rows if str(r.get("u", "")).startswith(f"{gs.SECTION}/algorithms/") and r.get("k") == "gadgets")
+        chips = ([_plural(kinds, "kind of verified place", "kinds of verified place")] if kinds else []) + (
+            [_plural(algs, "logical algorithm")] if algs else []) + chips
+    except Exception:                       # the section's records are optional for a look at the page
+        pass
+    return {"id": "architecture", "href": f"{gs.HOME}/", "title": gs.TITLE, "c": "#0e9aa7", "pic": art.pic_architecture(),
+            "about": "A fault-tolerant QCCD computer at scale: what it is built from, what its designer decides, and how "
+                     "a design is judged, with designs measured.", "chips": chips}
 
 
 def _crypto() -> dict:
@@ -111,7 +129,7 @@ def _qec() -> dict:
 def sections(member: bool) -> list[dict]:
     """The research sections a reader is shown, in the bar's order: a visitor's list has no page
     that is for members."""
-    out = [_crypto(), _hamsim(), _distributed(), _qec()]
+    out = [_architecture(), _crypto(), _hamsim(), _distributed(), _qec()]
     return [s for s in out if member or access.guard_of(s["href"]) is None]
 
 
