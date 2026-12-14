@@ -10,6 +10,7 @@ leads and funders, then the places the project's contributors are based.
 Photos: John's is his own; Jens Palsberg's is from his UCLA Samueli profile, Hartmut Häffner's
 and Ke Sun's from the Häffner group's members page (ions.berkeley.edu/members);
 Alexander Knapen's photo and bio (his own words, 2026-12-14) from him and his homepage (aknapen.github.io).
+Zhenzhong (Jack) Xing's photo and bio (his own words) from him, 2026-12-14.
 """
 
 from __future__ import annotations
@@ -113,10 +114,10 @@ PEOPLE: list[dict] = [
         "role": "Contributor",
         "affiliation": "Cornell University",
         "group": "team",
-        "about": "Read the Compilation page as a newcomer and asked where its terms come from, "
-                 "whether the input is standard OpenQASM and what the dependency graph is, which "
-                 "the page now explains.",
+        "about": "Zhenzhong (Jack) Xing is a Ph.D. candidate at Cornell University. His research focuses "
+                 "on the design and optimization of trapped-ion quantum computing systems.",
         "links": {},
+        "photo": "zhenzhong-jack-xing.jpg",
     },
 ]
 
