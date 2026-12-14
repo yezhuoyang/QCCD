@@ -1555,7 +1555,8 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
     import html as _html
     from . import paper
     body = (
-        '<p class="g3-kick"><a href="../../">Co-Design Research</a> &middot; Joint contribution</p>'
+        '<p class="g3-kick"><a href="../../">QEC</a> &rsaquo; <a href="../../memory/#studies">QEC Memory</a> '
+        '&middot; Joint contribution</p>'
         "<h1>Joint-contribution tasks</h1>"
         f'<p class="sub">Every number of the study <a href="../">{_html.escape(paper.TITLE)}</a> is sampled by people '
         "like you: each case is a fixed noisy circuit, and a task is one piece of its sampling, run on your own "

@@ -201,11 +201,12 @@ PERM_LINKS = {
     "layers": {"title": "Layers", "href": "/layers/", "note": "machines built in layers, to turn in 3D"},
 }
 #: where being signed in leads: the places for members (`qccd/site/access.py`), which the bar leaves out
-#: for the same reason.  `bar` names the place of the bar (its `data-part`) the link is put before, as a
-#: place of its own; a link without it joins the Learn menu.
+#: for the same reason.  `menu` names the menu of the bar the link joins, by the `data-part` of the menu's
+#: head (QEC is a line of the Research menu).  On a page whose bar has no such menu, `bar` names the place
+#: of the bar the link is put before, as a place of its own; a link with neither joins the Learn menu.
 MEMBER_LINKS = [
-    {"title": "Co-Design Research", "href": "/board/", "part": "board", "bar": "reproduce",
-     "note": "the studies, their results and the tasks to help sample them"},
+    {"title": "QEC", "href": "/board/", "part": "board", "menu": "research", "bar": "reproduce",
+     "note": "QEC memories and logical operations, co-designed with the machine: the studies and their boards"},
 ]
 
 SCHEMA = """

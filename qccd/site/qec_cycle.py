@@ -199,9 +199,9 @@ def board_section(tasks: list[dict]) -> str:
         '<p class="sub">A round is half a cycle: the decoder closes the loop. Drawn for the '
         f'slowest board ({html.escape(biggest["title"])}), tabulated for all.</p>'
         + loop_svg(biggest["round_us"], decoder="lut") +
-        '<table><thead><tr><th>board</th><th>a round</th><th>cycles/s</th>'
+        '<div class="tw"><table><thead><tr><th>board</th><th>a round</th><th>cycles/s</th>'
         f'{head}<th>reaction</th><th>of a cycle</th></tr></thead>'
-        f'<tbody>{"".join(rows)}</tbody></table>'
+        f'<tbody>{"".join(rows)}</tbody></table></div>'
         '<details class="why-d"><summary>What margin and reaction mean</summary>'
         '<p class="why"><b>Margin</b> is the round time divided by the decoding time: above '
         '1&times; the decoder keeps up and the undecoded backlog never grows; below it, the '

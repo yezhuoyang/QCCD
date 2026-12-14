@@ -212,13 +212,18 @@ body.qc-placing,body.qc-placing *{cursor:crosshair!important}
       a.href = links[i].href; a.setAttribute('data-granted', '1'); a.textContent = links[i].title;
       if(links[i].part) a.setAttribute('data-part', links[i].part);
       if(here) a.setAttribute('aria-current', 'page');
-      // a place of its own in the bar, before the place the service names; else a line of the Learn menu
-      var at = links[i].bar ? bar.querySelector('a[data-part="' + links[i].bar + '"]') : null;
+      // a line of the menu the service names (the menu whose head is that place of the bar); else a place of
+      // its own in the bar, before the place the service names; else a line of the Learn menu
+      var head = links[i].menu ? bar.querySelector('.sn-menu > .sn-mbtn[data-part="' + links[i].menu + '"]') : null;
+      var into = head ? head.parentNode.querySelector('.sn-drop') : null;
+      var at = !into && links[i].bar ? bar.querySelector('a[data-part="' + links[i].bar + '"]') : null;
       if(at && at.parentNode === bar){ a.title = links[i].note || ''; bar.insertBefore(a, at); continue; }
-      if(!menu) continue;
+      if(!into) into = menu;
+      if(!into) continue;
       var s = document.createElement('small');
       a.setAttribute('role', 'menuitem'); s.textContent = links[i].note || ''; a.appendChild(s);
-      menu.appendChild(a);
+      into.appendChild(a);
+      if(here && head) head.parentNode.setAttribute('data-current', '1');
     }
     try { window.dispatchEvent(new CustomEvent('qccd:me', { detail: ME })); } catch(e) {}
   }

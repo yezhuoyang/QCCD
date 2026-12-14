@@ -246,7 +246,9 @@ def _menu(nav: str, hint: str) -> str:
 def test_the_bar_names_the_section_and_architecture_beside_it():
     """The user, 2026-12-12: the page that was under Break Crypto is Architecture, a page of its own."""
     nav = _bar()
-    assert '  <a href="__ROOT__crypto/" data-part="crypto" data-hint="site:crypto">Break Crypto</a>\n' in nav
+    # Break Crypto is a line of the Research menu (the user, 2026-12-14), still declared for agents
+    assert '<a href="__ROOT__crypto/" data-part="crypto" role="menuitem" data-hint="site:crypto">Break Crypto<small>' \
+        in _menu(nav, "site:research")
     assert '  <a href="__ROOT__architecture/" data-part="architecture" data-hint="site:architecture">Architecture</a>\n' in nav
     # what was Gadgets, then The full stack, is in no menu and under no other place of the bar
     assert 'data-part="gadgets"' not in nav and ">Gadgets</a>" not in nav and "The full stack" not in nav
@@ -260,12 +262,14 @@ def test_the_leaderboard_is_its_own_entry_of_the_bar():
     """The user, 2026-12-10: "Please don't put Leaderboard in Break Crypto"."""
     from qccd.site import build
     nav = _bar()
-    # Co-Design Research is for signed-in readers (the user, 2026-12-12), so the bar's own text does not
-    # name it: the accounts service gives a signed-in reader the link, as a place of the bar of its own
+    # QEC (Co-Design Research until 2026-12-14) is for signed-in readers (the user, 2026-12-12), so the bar's
+    # own text does not name it: the accounts service gives a signed-in reader the link, as a line of the
+    # Research menu, or as a place of the bar of its own on a page whose bar has no such menu
     from qccd.site import comments_api as capi
-    assert 'data-part="board"' not in nav and "Co-Design Research" not in nav
+    assert 'data-part="board"' not in nav and "Co-Design Research" not in nav and ">QEC<" not in nav
     link, = [x for x in capi.MEMBER_LINKS if x["href"] == "/board/"]
-    assert link["title"] == "Co-Design Research" and link["part"] == "board"
+    assert link["title"] == "QEC" and link["part"] == "board"
+    assert f'class="sn-mbtn" href="__ROOT__research/" data-part="{link["menu"]}"' in nav
     assert f'data-part="{link["bar"]}"' in nav and f'data-part="{link["bar"]}"' not in _menu(nav, "site:learn")
     assert any(key == "board" for key, *_ in build.PARTS)               # still a part of the site of its own
     src = (ROOT / "qccd" / "site" / "build.py").read_text(encoding="utf-8")
@@ -275,11 +279,13 @@ def test_the_leaderboard_is_its_own_entry_of_the_bar():
 
 
 def test_agentic_design_is_under_learn_and_distributed_computation_is_in_the_bar():
-    """The user, 2026-12-10: Agentic Design moves into Learn; Distributed Computation is permanent."""
+    """The user, 2026-12-10: Agentic Design moves into Learn; Distributed Computation is permanent
+    (since 2026-12-14 as a line of the bar's Research menu)."""
     nav = _bar()
     assert 'data-part="agentic" role="menuitem">Agentic Design<small>' in _menu(nav, "site:learn")
     assert nav.count('data-part="agentic"') == 1
-    assert '  <a href="__ROOT__distributed/" data-part="distributed">Distributed Computation</a>\n' in nav
+    assert '<a href="__ROOT__distributed/" data-part="distributed" role="menuitem">Distributed Computation<small>' \
+        in _menu(nav, "site:research")
 
 
 def test_shor_is_only_on_break_crypto():

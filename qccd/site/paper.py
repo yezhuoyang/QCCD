@@ -1,7 +1,7 @@
-"""The paper behind the Co-Design Research pages, and where each of its results is on the website.
+"""The paper behind the QEC Memory pages, and where each of its results is on the website.
 
 One table, `MAP`: a section, figure or table of the paper, what it shows, and the pages of this
-website that hold it.  The Co-Design Research index prints it under the study's title
+website that hold it.  The QEC Memory page prints it under the study's title
 (`qccd/site/boards.py`), and the study's own page (`qccd/site/goal3.py`) takes its section
 headings' references from `REF`, so the two cannot name different places.
 

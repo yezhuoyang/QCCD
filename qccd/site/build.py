@@ -59,8 +59,11 @@ MARKER = ".qccd-site"
 
 PARTS = (("learn", "Tutorial", "learn/", "the course, the reference docs, and worked examples"),
          ("design", "Design", "studio.html#design", "build a machine and program it, in the browser"),
-         ("board", "Co-Design Research", "board/", "codes, machines and compilers, co-designed: the studies and the open "
-                                                   "benchmarks, ranked by speed and logical error rate"),
+         ("research", "Research", "research/", "what the machines are for: breaking public-key cryptography, simulating "
+                                               "Hamiltonians and computing across linked machines, each co-designed "
+                                               "down to the ions"),
+         ("board", "QEC", "board/", "QEC codes, machines and compilers, co-designed: the codes, the studies of memories "
+                                    "and the open benchmarks, ranked by speed and logical error rate"),
          ("architecture", "Architecture", "architecture/", "a fault-tolerant QCCD computer at scale: what it is built "
                                                            "from, what its designer decides, how a design is judged"),
          ("discuss", "Discuss", "discuss/", "questions, designs, rules and bugs: threads with equations, figures and "
@@ -782,8 +785,12 @@ def board_index(ts: list[dict]) -> str:
 
     Each row also carries its QEC clock cycle -- the round it ranks with the classical
     feedback loop composed onto it -- and the boards are compared that way in one section
-    at the end (`qec_cycle`)."""
-    from . import boards, cowork, leaderboard, paper, qec_cycle
+    at the end (`qec_cycle`).
+
+    The page is the QEC section's index (the user, 2026-12-14): its head, its two research lines, one
+    co-design layer by layer and every code with its drawing (`qecpage`), then the two open
+    benchmarks.  The studies and the memory boards are the QEC Memory page (`memory_index`)."""
+    from . import boards, cowork, leaderboard, qec_cycle, qecpage
     rows_html, cycles = [], []
     _ids = leaderboard.board_ids()          # each board's release: the gate sets it takes
     # a memory board ranks by the logical error rate, not by the round's time: it is shown
@@ -840,26 +847,80 @@ def board_index(ts: list[dict]) -> str:
               "".join(f'<span><i style="background:{c}"></i>{f}</span>' for f, c in FAMHEX.items()) +
               f'<span><i style="background:{GREY}"></i>a loop without docks, a line, rails, or two loops</span>'
               '<span><i style="background:#0b7a4b"></i>fastest verified</span></div>')
-    n_designs = sum(len(t["rows"]) for t in ts)
-    chips = [f"<span><b>{len(boards.GOALS)}</b> studies</span>"] + [
-        f"<span><b>{len(ts)}</b> architecture boards</span>", f"<span><b>{n_designs}</b> designs</span>",
+    n_rounds = sum(1 for t in ts if t.get("rank_by") != "ler_per_round")
+    n_designs = sum(len(t["rows"]) for t in ts if t.get("rank_by") != "ler_per_round")
+    n_memory = len(_memory_cards(boards))
+    codes = _study_codes()
+    chips = ([f"<span><b>{len(codes)}</b> codes in the study</span>"] if codes else []) + [
+        f"<span><b>{len(boards.GOALS)}</b> studies</span>",
+        f"<span><b>{n_rounds}</b> syndrome-round boards, <b>{n_designs}</b> designs</span>",
+        '<a href="#codes">The codes</a>', f'<a href="{boards.MEMORY_DIR}">{boards.MEMORY_TITLE}</a>',
         '<a href="#architecture">Architectures</a>', '<a href="#compiler">Compilers</a>',
         '<a href="noise/">The noise model</a>']
-    body = (boards.index_head(chips) + boards.goals_section(leaderboard.goal_table()) +
+    c2lr = bool(boards.c2lr_section(ts))
+    body = ('<div class="qe">' + qecpage.head(chips) + qecpage.lines(len(boards.GOALS), n_memory, _logic_count())
+            + qecpage.strip() + qecpage.codes_section(ts) + "</div>" +
             f'<section class="lb-sec" id="architecture">{boards.benchmark_head("architecture")}'
             "<p class=\"sub\">Machines, compiled by the reference compiler and judged by every "
             "<a href=\"../rules/#set-standard\">rule</a>. The three fastest verified designs per board; "
-            "<a href=\"#memory\">memory boards</a> rank by logical error rate"
-            + (", and the <a href=\"#c2lr\">C2LR boards</a> rank swap-or-stay lattices apart"
-               if boards.c2lr_section(ts) else "") + ".</p>" + legend + "".join(rows_html) +
-            boards.memory_section(ts) + boards.c2lr_section(ts) +
+            f"the <a href=\"{boards.MEMORY_DIR}#memory\">memory boards</a> rank by logical error rate"
+            + (f", and the <a href=\"{boards.MEMORY_DIR}#c2lr\">C2LR boards</a> rank swap-or-stay lattices apart"
+               if c2lr else "") + f", on the <a href=\"{boards.MEMORY_DIR}\">{boards.MEMORY_TITLE}</a> page.</p>"
+            + legend + "".join(rows_html) +
             qec_cycle.board_section(cycles) +
             # the official leaderboard, read live from /official (qccd/site/cowork.py)
             cowork.board_section() + "</section>" +
             boards.compiler_section() + cowork.board_script()
+            + leaderboard.script(t["id"] for t in ts if (t["seed_dir"] / "index.html").exists())
+            + qecpage.moved_script(ts))
+    return PAGE.replace("<main>", '<main class="wide">', 1).format(
+        title=f"{boards.INDEX_TITLE} - QCCD studio", style=STYLE,
+        extra_css=qec_cycle.CSS + boards.CSS + boards.GOALS_CSS + leaderboard.CSS + qecpage.CSS, body=body)
+
+
+def _memory_cards(boards) -> list:
+    """The memory boards that are cards of the QEC Memory page: not a study's own (Goal 1's are one
+    table, Goal 3's one page)."""
+    return [b for b in boards.memory_boards() if not boards._goal1(b) and not boards._goal3(b)]
+
+
+def _study_codes() -> list[str]:
+    try:
+        from . import goal3
+        return goal3.codes()
+    except Exception:                       # the study's releases are optional for a site build
+        return []
+
+
+def _logic_count() -> int:
+    """The logical algorithms written on verified gadgets (the QEC index's second research line)."""
+    try:
+        from ..gadget.site import index_entries
+        return sum(1 for r in index_entries() if str(r.get("u", "")).startswith("gadgets/algorithms/"))
+    except Exception:
+        return 0
+
+
+def memory_index(ts: list[dict]) -> str:
+    """QEC Memory (board/memory/): the studies of quantum memories, each a card under its research
+    title, and the open memory boards, ranked by logical error rate.  A page of the QEC section, one
+    folder below its index: every link of the shared sections is written from there (`base`)."""
+    from . import boards, leaderboard, paper, qecpage
+    base = "../"
+    codes = _study_codes()
+    chips = [f"<span><b>{len(boards.GOALS)}</b> studies</span>"] + (
+        [f"<span><b>{len(codes)}</b> codes in the study</span>"] if codes else []) + [
+        f"<span><b>{len(_memory_cards(boards))}</b> memory boards</span>",
+        '<a href="#studies">The studies</a>', '<a href="#memory">The memory boards</a>',
+        f'<a href="{base}#codes">The codes</a>', f'<a href="{base}noise/">The noise model</a>']
+    body = ('<div class="qe">' + qecpage.memory_head(chips) + "</div>"
+            + boards.goals_section(leaderboard.goal_table(base), base, qecpage.code_links(base))
+            + '<section class="lb-sec" id="boards" aria-label="The memory boards">'
+            + boards.memory_section(ts, base) + boards.c2lr_section(ts, base) + "</section>"
             + leaderboard.script(t["id"] for t in ts if (t["seed_dir"] / "index.html").exists()))
-    return PAGE.format(title=f"{boards.INDEX_TITLE} - QCCD studio", style=STYLE,
-                       extra_css=qec_cycle.CSS + boards.CSS + boards.GOALS_CSS + paper.CSS + leaderboard.CSS, body=body)
+    return PAGE.replace("<main>", '<main class="wide">', 1).format(
+        title=f"{boards.MEMORY_TITLE} - QCCD studio", style=STYLE,
+        extra_css=boards.CSS + boards.GOALS_CSS + paper.CSS + leaderboard.CSS + qecpage.CSS, body=body)
 
 
 CREDIT_CSS = """
@@ -1688,7 +1749,7 @@ def physics_page(d: dict, runs: dict[str, dict] | None = None) -> str:
     ], "physics", more="The studio shows all of this as editable fields on the <a href=\"../studio.html#design\">Design "
                        "page</a> (the primitives, the heating rate, the species, the wiring), with a hover card on "
                        "each; the <a href=\"../docs/adl/\">architecture document</a> is the reference for how they are "
-                       "declared, and every entry of <a href=\"../board/\">Co-Design Research</a> is a full replay you can "
+                       "declared, and every entry of <a href=\"../board/\">QEC</a> is a full replay you can "
                        "step through.")
     # the device gallery two to a row (its drawings share one box, see `_figures`), one to a
     # row on a phone; this page's own rule, so no other page changes
@@ -1881,9 +1942,11 @@ def build(out: Path) -> int:
             if r.get("status") == "ok" and r.get("page"):
                 index.append({"t": r.get("short") or r["key"], "d": f"{t['title']} · {r.get('family', '')}",
                               "u": f"board/{t['id']}/{r['page']}", "k": "entry"})
-    # Co-Design Research's pages: the memory boards, the compiler benchmark, the noise model
+    # QEC's pages: QEC Memory and its boards, the compiler benchmark, the noise model
     from .boards import index_entries as board_index_entries
     index += board_index_entries()
+    # Research (qccd/site/research.py): the page the research sections are listed on (its search row is PARTS')
+    from . import research
     # the logical-gadget tool (qccd/gadget/site.py, docs/GADGETS.md)
     from ..gadget.site import index_entries as gadget_index_entries
     index += gadget_index_entries()
@@ -2053,11 +2116,16 @@ def build(out: Path) -> int:
           f"{bc['published']} published estimates")
     print(f"  language     {len(lang)} statements, rules {len(rules)} with {sum(len([w for w in ('pass', 'fail') if w in e]) for e in rules.values())} example pages")
 
-    # CO-DESIGN RESEARCH IS FOR SIGNED-IN READERS (the user, 2026-11-10: the Goal pages are unpublished;
-    # 2026-12-12: "Only logged in User can see Co-Design Research").  The web server guards this index, the
-    # studies, each board's ranking, the compiler benchmark and the noise model, and answers a visitor with
-    # the sign-in page (qccd/site/access.py, qccd/site/deploy/nginx-access.conf).
+    # Research: the four research sections on one page (qccd/site/research.py), in two forms like the
+    # Hamiltonian section's index: a visitor's names no page that is for members
+    research.build_section(out, put)
+    # QEC (WAS CO-DESIGN RESEARCH) IS FOR SIGNED-IN READERS (the user, 2026-11-10: the Goal pages are
+    # unpublished; 2026-12-12: "Only logged in User can see Co-Design Research").  The web server guards this
+    # index, its QEC Memory page, the studies, each board's ranking, the compiler benchmark and the noise
+    # model, and answers a visitor with the sign-in page (qccd/site/access.py, qccd/site/deploy/nginx-access.conf).
     put("board/index.html", board_index(ts), 1, "board")
+    from .boards import MEMORY_DIR
+    put(f"board/{MEMORY_DIR}index.html", memory_index(ts), 2, "board")
     from . import boards as lb
     put("board/compiler/index.html", lb.compiler_page(PAGE, STYLE), 2, "board")
     put("board/noise/index.html", lb.noise_page(PAGE, STYLE), 2, "board")

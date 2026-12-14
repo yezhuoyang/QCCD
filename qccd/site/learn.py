@@ -512,7 +512,7 @@ def card_data(used: list[str], here: str, depth: int) -> str:
     for key in used:
         g = GLOSSARY[key]
         u = g["u"]
-        page = next((s[2] for s in STORY if u.startswith(s[1])), "Co-Design Research" if u.startswith("board/") else "")
+        page = next((s[2] for s in STORY if u.startswith(s[1])), "QEC" if u.startswith("board/") else "")
         here_page = u.startswith(here)
         href = "#" + u.split("#", 1)[1] if here_page and "#" in u else root + u
         data[key] = {"t": g["t"], "d": g["d"], "u": href,

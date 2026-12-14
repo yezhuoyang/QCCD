@@ -87,7 +87,8 @@ def test_the_search_index_names_only_published_pages():
 
 def test_the_top_menu_names_the_section_as_asked():
     nav = (ROOT / "qccd" / "site" / "nav.html").read_text(encoding="utf-8")
-    assert '<a href="__ROOT__hamsim/" data-part="hamsim">Fault-tolerant Hamiltonian Simulation</a>' in nav
+    # the name as asked, as a line of the Research menu (the user, 2026-12-14)
+    assert '<a href="__ROOT__hamsim/" data-part="hamsim" role="menuitem">Fault-tolerant Hamiltonian Simulation<small>' in nav
 
 
 def test_every_control_is_declared(public):

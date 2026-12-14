@@ -65,9 +65,12 @@
   <a href="__ROOT__studio.html#design" data-part="design">Design</a>
   <a href="__ROOT__debug/" data-part="debug" id="sn-debug" data-hint="site:debug">Debug</a>
   <a href="__ROOT__architecture/" data-part="architecture" data-hint="site:architecture">Architecture</a>
-  <a href="__ROOT__crypto/" data-part="crypto" data-hint="site:crypto">Break Crypto</a>
-  <a href="__ROOT__hamsim/" data-part="hamsim">Fault-tolerant Hamiltonian Simulation</a>
-  <a href="__ROOT__distributed/" data-part="distributed">Distributed Computation</a>
+  <span class="sn-menu" data-open="0"><a class="sn-mbtn" href="__ROOT__research/" data-part="research" aria-haspopup="true"
+    aria-expanded="false" data-hint="site:research">Research<i></i></a><span class="sn-drop" role="menu">
+    <a href="__ROOT__crypto/" data-part="crypto" role="menuitem" data-hint="site:crypto">Break Crypto<small>how long a QCCD machine takes to break RSA, elliptic curves and Bitcoin</small></a>
+    <a href="__ROOT__hamsim/" data-part="hamsim" role="menuitem">Fault-tolerant Hamiltonian Simulation<small>a Hamiltonian, its QEC code and its machine, designed together</small></a>
+    <a href="__ROOT__distributed/" data-part="distributed" role="menuitem">Distributed Computation<small>several machines joined by Bell pairs, on one clock</small></a>
+  </span></span>
   <a href="__ROOT__reproduce/" data-part="reproduce">Reproduce</a>
   <a href="__ROOT__discuss/" data-part="discuss">Discuss</a>
   <a href="__ROOT__people/" data-part="people">People</a>
@@ -83,7 +86,7 @@
   if(!nav || !q || !hits) return;
   var links = nav.querySelectorAll('a[data-part]');
   for(var i = 0; i < links.length; i++) if(links[i].getAttribute('data-part') === ACTIVE) links[i].setAttribute('aria-current', 'page');
-  // a menu (Learn): opens on hover and on a press, closes on Escape, on a press elsewhere, and
+  // a menu (Learn, Research): opens on hover and on a press, closes on Escape, on a press elsewhere, and
   // when the pointer has been away from it for a moment.  A menu whose head is a link goes to
   // its page on a press, and lists its other pages on hover or Arrow Down.
   var menus = nav.querySelectorAll('.sn-menu');
@@ -95,7 +98,7 @@
     var items = function(){ return menu.querySelectorAll('.sn-drop a'); };
     if(mbtn.tagName === 'BUTTON') mbtn.addEventListener('click', function(ev){ ev.stopPropagation(); setOpen(menu.getAttribute('data-open') !== '1'); });
     mbtn.addEventListener('keydown', function(ev){
-      if(ev.key === 'ArrowDown'){ ev.preventDefault(); setOpen(true); var a = items(); if(a.length) a[0].focus(); } });
+      if(ev.key === 'ArrowDown'){ ev.preventDefault(); ev.stopPropagation(); setOpen(true); var a = items(); if(a.length) a[0].focus(); } });
     menu.addEventListener('keydown', function(ev){
       var a = Array.prototype.slice.call(items()), k = a.indexOf(document.activeElement);
       if(ev.key === 'Escape'){ setOpen(false); mbtn.focus(); }
@@ -157,6 +160,7 @@
     d: 'type words; the matching pages are listed under the box, and Enter opens the first' },
     'site:learn': { t: 'Learn', d: 'the reference pages: Physics, Machine, Language, Rules, Compilation, Evaluation and Agentic Design; press to list them' },
     'site:architecture': { t: 'Architecture', d: 'how a fault-tolerant QCCD computer is laid out at scale: places, roads and a control floor, what a designer decides, and how a design is judged' },
+    'site:research': { t: 'Research', d: 'the research sections: Break Crypto, Fault-tolerant Hamiltonian Simulation and Distributed Computation; press to open the page that lists them, hover to list them here' },
     'site:crypto': { t: 'Break Crypto', d: 'how long a QCCD machine takes to break RSA, elliptic curves and Bitcoin' },
     'site:debug': { t: 'Debug', d: 'step through a program, watch ions and places, and check it against rules; from a Studio page it opens that program' } });
   // Debug, from a Studio page: the debugger opens THIS program at this step (qccd/site/debugpage.py).  The Design

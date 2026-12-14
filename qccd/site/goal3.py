@@ -1,8 +1,8 @@
 """Goal 3, the study "Co-Designing Fault-Tolerant QCCD Quantum Memories under Realistic Noise and
-Shuttling" of Co-Design Research: one code at a time, every architecture (board/goal3/).
+Shuttling" of QEC Memory: one code at a time, every architecture (board/goal3/).
 
 THE PAGE'S ORDER is the paper's results first, each section named for the part of the paper it holds
-(`qccd/site/paper.py` REF, the same table the Co-Design Research index prints): 1 the two charts and
+(`qccd/site/paper.py` REF, the same table the QEC Memory page prints): 1 the two charts and
 each family's best, under the noise model picked in a panel (the full model, or the full model with one
 factor switched off); 2 what a uniform noise model misses, and what each factor costs (goal3_ladder.py); 3 the error model; 4 the architectures, codes and rules; 5 reproducing
 a point; 6 taking part.  Every section and sub-section has an id, so the site's "On this page" rail
@@ -1007,7 +1007,7 @@ __LADDER_JS__
     // what loads later (the campaign, the noise runs) is drawn above the section: keep it in view until the reader moves
     if (SEC && SECGO) setTimeout(function(){ var el = document.getElementById(SEC.slice(1)); if (el && SECGO) el.scrollIntoView(); }, 0);
   }
-  // a link to a section (#gap, #best: the paper's map on Co-Design Research) keeps its hash until a code is picked
+  // a link to a section (#gap, #best: the paper's map on the QEC Memory page) keeps its hash until a code is picked
   var SEC = /^#[a-z][\w-]*$/.test(location.hash) && !D.codes.some(function(c){ return '#' + c.task === location.hash; })
     && document.getElementById(location.hash.slice(1)) ? location.hash : null, SECGO = !!SEC;
   ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(function(ev){
@@ -1194,7 +1194,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
     factor_rows = "".join(f'<tr><td>{_e(f["lab"])}</td><td class="g">{_e(gname[f["g"]])}</td><td>{_e(f["about"])}</td></tr>'
                           for f in N["factors"])
     body = (
-        '<p class="g3-kick"><a href="../">Co-Design Research</a> &middot; Study</p>'
+        '<p class="g3-kick"><a href="../">QEC</a> &rsaquo; <a href="../memory/#studies">QEC Memory</a> &middot; Study</p>'
         f"<h1>{_e(paper.TITLE)}</h1>"
         '<p class="sub">Each fixed QEC code on every QCCD architecture family, at every size its rules allow: '
         "compiled, checked, timed and sampled under one hardware error model.</p>"
