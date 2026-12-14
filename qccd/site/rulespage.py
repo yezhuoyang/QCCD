@@ -325,7 +325,7 @@ def page(built: dict, examples_by_rule: dict, PAGE: str, STYLE: str, papers_by_s
                          + '</div>' for k, v in rs.param_text.items())
         users = papers_by_set.get(n, [])
         used = ("every programme this website compiles" if n == "standard" else
-                '<a href="../board/#c2lr">the C2LR boards</a>' if n == "c2lr" else
+                '<a href="../board/memory/#c2lr">the C2LR boards</a>' if n == "c2lr" else
                 ", ".join(f'<a href="../reproduce/{k}/">{html.escape(s)}</a>' for k, s in users) or "&mdash;")
         b.append(f'<tr id="set-{n}"><td><b>{html.escape(label)}</b><div class="how">'
                  f'<a href="sets/{n}.rules" download>{n}.rules</a></div></td>'

@@ -756,7 +756,7 @@ GOAL_TABLE_SCRIPT = r"""
     var tb = el('tbody');
     rels.forEach(function(rel){
       var tr = el('tr'), b = best[rel.id], td = el('td'), a = el('a', null, rel.title || rel.id);
-      a.href = 'goal1/?code=' + encodeURIComponent(rel.id); td.appendChild(a); tr.appendChild(td);
+      a.href = __BASE__ + 'goal1/?code=' + encodeURIComponent(rel.id); td.appendChild(a); tr.appendChild(td);
       tr.appendChild(el('td', 'n', rel.ions == null ? '–' : String(rel.ions)));
       tr.appendChild(el('td', 'n', rel.k == null ? '–' : String(rel.k)));
       tr.appendChild(el('td', 'n', rel.k && rel.ions ? (rel.ions / rel.k).toFixed(1) : '–'));
@@ -773,13 +773,15 @@ GOAL_TABLE_SCRIPT = r"""
 """
 
 
-def goal_table() -> str:
-    """Goal 1 on the Leaderboard page: a live table, one row per code, each opening the chart on it."""
+def goal_table(base: str = "") -> str:
+    """Goal 1 on the QEC Memory page: a live table, one row per code, each opening the chart on it.
+    `base` is the path from the page that prints it to board/."""
     return ('<section class="g1t" id="goal1-codes" aria-label="Goal 1, code by code">'
             '<div id="g1-codes"><p class="lbx-wait">Loading Goal 1&hellip;</p></div>'
             '<p class="g1-more">FTL&rsquo;s target: 60 logical qubits within 2000 ions, about 33 ions per logical qubit. '
-            '<a href="goal1/">The Goal 1 chart: every entry, rank by any measure &rarr;</a></p>'
-            f'</section><style>{GOAL_TABLE_CSS}</style><script>{GOAL_TABLE_SCRIPT}</script>')
+            f'<a href="{html.escape(base)}goal1/">The Goal 1 chart: every entry, rank by any measure &rarr;</a></p>'
+            f'</section><style>{GOAL_TABLE_CSS}</style>'
+            f'<script>{GOAL_TABLE_SCRIPT.replace("__BASE__", json.dumps(base))}</script>')
 
 
 # ---------------------------------------------------------------------- /connect/

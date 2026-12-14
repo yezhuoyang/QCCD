@@ -11,13 +11,15 @@ path (`deploy/nginx-access.conf`, nginx's `auth_request`), so a guarded page is 
 reader it is not for: hiding a link is a courtesy, never the guard.
 
     for members          the 3-D stage (its two files, `static/3d/`), so no visitor's page shows
-                         the 3D switch; Co-Design Research (`board/`): its index, its studies
-                         (`board/goal1/`, `board/goal3/`), each board's ranking, the compiler
-                         benchmark and the noise model (the user, 2026-12-12: "Only logged in User
-                         can see Co-Design Research"); a board's entry pages stay open, because
+                         the 3D switch; QEC (`board/`, named Co-Design Research until 2026-12-14): its
+                         index, its QEC Memory page (`board/memory/`), its studies (`board/goal1/`,
+                         `board/goal3/`), each board's ranking, the compiler benchmark and the noise
+                         model (the user, 2026-12-12: "Only logged in User can see Co-Design
+                         Research"); a board's entry pages stay open, because
                          the home page, the tutorial and Debug play them as examples;
                          and the unpublished co-designs of Fault-tolerant Hamiltonian
                          Simulation (`hamsim/m/`, and the member form of `hamsim/`'s index);
+                         and the member form of the Research page (`research/`), which lists QEC;
                          the Update History (`history/`), whose logs name unpublished work
     for `layers`         everything compiled onto a machine built in layers: `layers/`, which
                          holds the pages, their numbers, and the boards that rank such entries
@@ -39,8 +41,8 @@ import re
 #: guarded prefixes, by what guards them: the web server's snippet says the same
 MEMBERS = ("static/3d/", "board/goal1/", "board/goal3/", "board/compiler/", "board/noise/", "hamsim/m/", "history/")
 GRANTED = {"layers": ("layers/",)}
-#: Co-Design Research's pages that are an index: the section's own (`board/`) and each board's ranking
-#: (`board/<id>/`).  For members, like the prefixes above; what else is under a board's folder (its entry
+#: QEC's pages that are an index: the section's own (`board/`), its QEC Memory page (`board/memory/`) and
+#: each board's ranking (`board/<id>/`).  For members, like the prefixes above; what else is under a board's folder (its entry
 #: pages) is not.
 MEMBER_PAGES = re.compile(r"^board/(?:[^/#?]+/)?(?:index\.html)?(?:[#?].*)?$")
 

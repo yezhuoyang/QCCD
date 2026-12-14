@@ -1,5 +1,7 @@
-"""Co-Design Research (board/): its studies and its two open benchmarks, and the pages the Compiler
-section and the memory boards need.
+"""QEC (board/): the research on co-designing QEC with QCCD machines.  Its index (the codes, the two
+research lines, the two open benchmarks), its QEC Memory page (board/memory/: the studies and the
+memory boards), and the pages the Compiler section and the memory boards need.  The index's own
+furniture (its head, the codes' drawings, the QEC Memory page's head) is `qccd/site/qecpage.py`.
 
     Architecture   a person designs a machine; the reference compiler compiles each board's circuit
                    onto it; the grader checks and ranks it.  The syndrome-round boards (seed entries
@@ -25,7 +27,7 @@ import re
 
 from . import paper
 
-__all__ = ["memory_boards", "index_head", "goals_section", "benchmark_head", "memory_section", "c2lr_section",
+__all__ = ["memory_boards", "board_href", "goals_section", "benchmark_head", "memory_section", "c2lr_section",
            "compiler_section", "compiler_page", "noise_page", "declare_board_controls", "index_entries", "CSS"]
 
 CSS = """
@@ -89,9 +91,19 @@ def _reason(s) -> str:
     return _SCRATCH_PATH.sub("the circuit", str(s or ""))
 
 
-def _board_block(task: str, title: str) -> str:
+def _board_block(task: str, title: str, base: str = "") -> str:
     from .leaderboard import board_block
-    return board_block(task, title, seed_note=False)
+    return board_block(task, title, seed_note=False, root="../" + base)
+
+
+def board_href(b) -> str:
+    """Where a memory board is shown, from board/: its study's tab, its code on Goal 1's chart, or
+    its card on the QEC Memory page."""
+    if _goal3(b):
+        return "goal3/#" + b.manifest["task"]
+    if _goal1(b):
+        return "goal1/?code=" + b.id
+    return MEMORY_DIR + "#" + b.manifest["task"]
 
 
 # ---------------------------------------------------------------------- the data, from the grading code
@@ -143,8 +155,8 @@ def _noise(model: str = "qccd-noise@1") -> dict | None:
 
 #: The two goals the leaderboard is for (John, Ke, Hartmut and Jens, 2026-10-21): what each asks,
 #: and where the platform measures progress on it today.
-#: the studies of Co-Design Research: (goal, research title, what it asks, its page, the link's words).  Goal 3's
-#: title is its paper's (qccd/site/paper.py).
+#: the studies of QEC Memory: (goal, research title, what it asks, its page from board/, the link's words).
+#: Goal 3's title is its paper's (qccd/site/paper.py).
 GOALS = (
     # 2026-10-29: fix the code, sweep the architecture (goals/goal3/README.md)
     ("Goal 3", paper.TITLE,
@@ -160,9 +172,17 @@ BENCHMARKS = {
     "architecture": ("Architecture boards", "Benchmarking QCCD Architectures on Verified Syndrome-Extraction Rounds"),
     "compiler": ("Compiler benchmark", "Benchmarking QCCD Compilers against a Verified Reference"),
 }
-INDEX_TITLE = "Co-Design Research"
+#: the section (the user, 2026-12-14: Co-Design Research is "QEC", one of the four places under Research; its
+#: studies of memories are a page of their own under it, "QEC Memory")
+INDEX_TITLE = "QEC"
+INDEX_HEAD = "Co-design quantum error correction with the QCCD machine that runs it"
 INDEX_GOAL = ("Design the QEC code, the QCCD machine and the compiler together, and judge every design the same way: "
               "checked against the rules, timed, and sampled for its logical error rate.")
+MEMORY_TITLE = "QEC Memory"
+#: the QEC Memory page's folder under board/ (a members' page like every index there: access.MEMBER_PAGES)
+MEMORY_DIR = "memory/"
+MEMORY_GOAL = ("Keep a logical qubit alive on a QCCD machine: for each QEC code, find the machine and the compiler with the "
+               "shortest syndrome round and the lowest logical error rate per round.")
 
 #: the index's look: the Fault-tolerant Hamiltonian Simulation section's (qccd/hamsim/site.py): a goal line, chips,
 #: a heading a group, and under it one bordered card a study with its title, chips and table
@@ -192,25 +212,20 @@ GOALS_CSS = """
 """
 
 
-def index_head(chips: list[str]) -> str:
-    """The index's title, its goal and its chips: (bold figure, words) or a ready link."""
-    return (f"<h1>{_e(INDEX_TITLE)}</h1>"
-            f'<p class="cd-goal"><b>Goal</b>{_e(INDEX_GOAL)}</p>'
-            f'<div class="cd-chips">{"".join(chips)}</div>')
-
-
-def goals_section(goal1_table: str = "") -> str:
-    """The studies at the top of Co-Design Research, each a card under its research title: Goal 3 with its
-    two questions and the map from its paper to this website (qccd/site/paper.py), Goal 1 with its live
-    table, code by code.  Members only: every link is to a Goal page."""
+def goals_section(goal1_table: str = "", base: str = "", code_links: str = "") -> str:
+    """The studies of QEC Memory, each a card under its research title: Goal 3 with its two questions, a
+    link to each of its codes (`code_links`) and the map from its paper to this website
+    (qccd/site/paper.py), Goal 1 with its live table, code by code.  Members only: every link is to a
+    Goal page.  `base` is the path from the page that prints it to board/."""
     cards = []
     for k, title, what, href, label in GOALS:
+        href = base + href
         if k == "Goal 3":
             rq = "".join(f"<li><b>{_e(n)}</b>{_e(q)}</li>" for n, q, _ in paper.QUESTIONS)
-            more = (f'<ul class="cd-rq">{rq}</ul>'
-                    f'<a class="cd-open" href="{_e(href)}">{_e(label)} &rarr;</a>'
+            more = (f'<ul class="cd-rq">{rq}</ul>' + code_links
+                    + f'<a class="cd-open" href="{_e(href)}">{_e(label)} &rarr;</a>'
                     '<h4 id="paper-map">Find a result of the paper</h4>'
-                    + paper.map_table("../")
+                    + paper.map_table("../" + base)
                     + f'<p class="cd-note">Section, figure and table numbers are those of {_e(paper.DRAFT)}.</p>')
             kick = "Study &middot; paper in preparation"
         else:
@@ -218,7 +233,7 @@ def goals_section(goal1_table: str = "") -> str:
             kick = _e(k)
         # the id is the title's, so the contents rail lists the study by its title
         cards.append(f'<article class="cd-card"><p class="cd-k">{kick}</p>'
-                     f'<h3 id="{_e(href.strip("/"))}"><a href="{_e(href)}">{_e(title)}</a></h3><p class="cd-what">{_e(what)}</p>{more}</article>')
+                     f'<h3 id="{_e(href.strip("./"))}"><a href="{_e(href)}">{_e(title)}</a></h3><p class="cd-what">{_e(what)}</p>{more}</article>')
     return ('<section class="cd-sec" id="goals" aria-label="Studies"><h2 id="studies">Studies</h2>'
             + "".join(cards) + "</section>")
 
@@ -230,11 +245,11 @@ def benchmark_head(sid: str) -> str:
     return f'<h2>{_e(title)}</h2><p class="cd-k">{_e(was)}</p>'
 
 
-def _decoded_by(q: dict) -> str:
+def _decoded_by(q: dict, base: str = "") -> str:
     """A memory board's decoder with its parameters (`qccd.qec.reproduce.decoder_label`), linked
     to where the noise page says how every board is decoded."""
     from ..qec.reproduce import decoder_label
-    return f'decoded by <a href="noise/#decoders">{_e(decoder_label(None, q.get("ler")))}</a>'
+    return f'decoded by <a href="{base}noise/#decoders">{_e(decoder_label(None, q.get("ler")))}</a>'
 
 
 def _gate_sets(b) -> str:
@@ -245,7 +260,7 @@ def _gate_sets(b) -> str:
     return " &middot; " + _e(takes_words(b.gate_sets).rstrip(".").replace("Gate set:", "gate set", 1))
 
 
-def _ler_bars(t: dict) -> str:
+def _ler_bars(t: dict, base: str = "") -> str:
     """One memory board's ranking, as the time boards show theirs: the three designs with the
     lowest logical error rate per round, each bar a link to its page (the ion animation and
     the stim program it was sampled from), and a link to the full ranking plot."""
@@ -261,7 +276,7 @@ def _ler_bars(t: dict) -> str:
     for i, r in enumerate(shown, 1):
         e = r["ler"]
         bars.append(
-            f'<a class="lb-bar" href="{_e(t["id"])}/{_e(r["page"])}" title="{_e(r.get("title", ""))}">'
+            f'<a class="lb-bar" href="{base}{_e(t["id"])}/{_e(r["page"])}" title="{_e(r.get("title", ""))}">'
             f'<span class="lb-rk">{i}</span><span class="lb-nm">{_e(r.get("short") or r["key"])}</span>'
             f'<span class="lb-tr"><span class="lb-fl" style="width:{max(1.0, 100 * e["per_round"] / top):.1f}%"></span>'
             f'<span class="lb-iv" style="left:{100 * e["per_round_lo"] / top:.1f}%;width:{max(0.5, 100 * (e["per_round_hi"] - e["per_round_lo"]) / top):.1f}%"></span></span>'
@@ -271,15 +286,16 @@ def _ler_bars(t: dict) -> str:
     note = " (statistically tied at this budget)" if few else ""
     refused = sum(1 for r in t.get("rows", []) if r.get("status") != "ok" or r.get("refusal"))
     return (f'<div class="lb-rank"><p class="lb-rkh">The study&rsquo;s designs, with 95% intervals{note}</p>{"".join(bars)}'
-            f'<p class="lb-more"><a href="{_e(t["id"])}/">All {len(rows)} ranked'
+            f'<p class="lb-more"><a href="{base}{_e(t["id"])}/">All {len(rows)} ranked'
             f'{f", {refused} refused" if refused else ""}, each with Download and reproduce &rarr;</a></p></div>')
 
 
-def memory_section(ts: list | None = None) -> str:
+def memory_section(ts: list | None = None, base: str = "") -> str:
     """The memory boards: a design's logical error rate, not only its speed.  `ts` are the
     site's tasks; one whose `release` is a memory board carries that board's ranked designs.
     Goal 1's boards (the curated codes on qccd-noise@2) are not cards here: they are one table
-    under the goals (leaderboard.goal_table) and one chart (board/goal1/)."""
+    under the goals (leaderboard.goal_table) and one chart (board/goal1/).  `base` is the path
+    from the page that prints the section to board/."""
     boards = [b for b in memory_boards() if not _goal1(b) and not _goal3(b) and not _c2lr(b)]
     if not boards:
         return ""
@@ -291,17 +307,17 @@ def memory_section(ts: list | None = None) -> str:
         goal = q["noise"] == "qccd-noise@2"
         cards.append(
             f'<div class="lb-card" id="{_e(b.manifest["task"])}"><h3>{_e(b.title)}'
-            + (' <a class="lb-goaltag" href="goal1/">Goal 1</a>' if goal else "") + '</h3>'
+            + (f' <a class="lb-goaltag" href="{base}goal1/">Goal 1</a>' if goal else "") + '</h3>'
             f'<p class="lb-meta">logical error rate per round, lower is better &middot; '
-            f'<a href="noise/#{dict(NOISE_MODELS).get(q["noise"], "")}">{_e(q["noise"])}</a> &middot; up to '
-            f'{int(q["ler"].get("max_shots", 0)):,} shots &middot; {_decoded_by(q)}{_gate_sets(b)}</p>'
-            + (_ler_bars(built[b.id]) if b.id in built else "")
-            + _board_block(b.manifest["task"], b.title) + '</div>')
-    how = "" if not noise else '<p class="lb-note"><a href="noise/">How the number is made &rarr;</a></p>'
+            f'<a href="{base}noise/#{dict(NOISE_MODELS).get(q["noise"], "")}">{_e(q["noise"])}</a> &middot; up to '
+            f'{int(q["ler"].get("max_shots", 0)):,} shots &middot; {_decoded_by(q, base)}{_gate_sets(b)}</p>'
+            + (_ler_bars(built[b.id], base) if b.id in built else "")
+            + _board_block(b.manifest["task"], b.title, base) + '</div>')
+    how = "" if not noise else f'<p class="lb-note"><a href="{base}noise/">How the number is made &rarr;</a></p>'
     return ('<h2 id="memory">Memory boards: the logical error rate</h2>' + "".join(cards) + how)
 
 
-def c2lr_section(ts: list | None = None) -> str:
+def c2lr_section(ts: list | None = None, base: str = "") -> str:
     """The C2LR track: the memory boards' experiments on C2LR swap-or-stay lattices
     (arXiv:2403.00756; docs/c2lr.md), each its own ranking by the logical error rate per round,
     judged by the C2LR rule set and compiled for reference by the baseline C2LR router.  Cards as
@@ -318,11 +334,11 @@ def c2lr_section(ts: list | None = None) -> str:
         cards.append(
             f'<div class="lb-card" id="{_e(b.manifest["task"])}"><h3>{_e(b.title)}</h3>'
             f'<p class="lb-meta">logical error rate per round, lower is better &middot; '
-            f'<a href="noise/#{dict(NOISE_MODELS).get(q["noise"], "")}">{_e(q["noise"])}</a> &middot; '
-            f'<a href="../rules/#set-{_e(rules)}">rule set {_e(rules)}</a> &middot; up to '
-            f'{int(q["ler"].get("max_shots", 0)):,} shots &middot; {_decoded_by(q)}{_gate_sets(b)}</p>'
-            + (_ler_bars(built[b.id]) if b.id in built else "")
-            + _board_block(b.manifest["task"], b.title) + '</div>')
+            f'<a href="{base}noise/#{dict(NOISE_MODELS).get(q["noise"], "")}">{_e(q["noise"])}</a> &middot; '
+            f'<a href="../{base}rules/#set-{_e(rules)}">rule set {_e(rules)}</a> &middot; up to '
+            f'{int(q["ler"].get("max_shots", 0)):,} shots &middot; {_decoded_by(q, base)}{_gate_sets(b)}</p>'
+            + (_ler_bars(built[b.id], base) if b.id in built else "")
+            + _board_block(b.manifest["task"], b.title, base) + '</div>')
     return ('<h2 id="c2lr">C2LR boards: swap-or-stay lattices</h2>'
             '<p class="lb-note">The memory boards&rsquo; own experiments on C2LR lattices '
             '(<a href="https://arxiv.org/abs/2403.00756">arXiv:2403.00756</a>), where crystals move only by '
@@ -505,11 +521,11 @@ def noise_page(PAGE: str, STYLE: str) -> str:
         "experiment means the same thing whichever compiler compiled it. A board names its model; changing the "
         "physics makes a new model, never an edit to an old one.</p>",
         '<nav class="lb-tabs">' + "".join(f'<a href="#{a}">{_e(m)}</a>' for m, a, _ in models)
-        + '<a href="../#memory">The memory boards</a><a href="../../physics/">Physics background</a></nav>',
+        + f'<a href="../{MEMORY_DIR}#memory">The memory boards</a><a href="../../physics/">Physics background</a></nav>',
     ]
     for mid, anchor, n in models:
         boards = used.get(mid, [])
-        on = (" Used by " + ", ".join(f'<a href="../#{_e(b.manifest["task"])}">{_e(b.title)}</a>' for b in boards)
+        on = (" Used by " + ", ".join(f'<a href="../{_e(board_href(b))}">{_e(b.title)}</a>' for b in boards)
               + "." if boards else "")
         from .evaluation import hl
         rows = "".join(f'<tr><td><code>{_e(c["channel"])}</code><br><span class="lb-dim">{_e(c["title"])}</span></td>'
@@ -575,9 +591,7 @@ def _decoders_section() -> list:
         q = b.manifest["qec"]
         bud = q.get("ler") or {}
         d = decoder_config(None, bud)
-        where = ("goal3/#" + b.manifest["task"] if _goal3(b) else
-                 "goal1/?code=" + b.id if _goal1(b) else "#" + b.manifest["task"])
-        rows.append(f'<tr><td><a href="../{_e(where)}">{_e(b.title)}</a></td><td>{_e(d["label"])}</td>'
+        rows.append(f'<tr><td><a href="../{_e(board_href(b))}">{_e(b.title)}</a></td><td>{_e(d["label"])}</td>'
                     f'<td class="n">{int(bud.get("max_shots", 0)):,}</td><td class="n">{int(bud.get("max_errors", 0))}</td>'
                     f'<td class="n">{int(bud.get("batch", 10000)):,}</td><td class="n">{_e(bud.get("seed", ""))}</td></tr>')
     if not rows:
@@ -631,7 +645,9 @@ def declare_board_controls(page: str) -> str:
 
 
 def index_entries() -> list:
-    out = [{"t": f"Goal 3: {paper.TITLE}",
+    out = [{"t": MEMORY_TITLE, "d": "the studies of QEC memories and the memory boards: time per round and logical error rate",
+            "u": "board/" + MEMORY_DIR, "k": "page"},
+           {"t": f"Goal 3: {paper.TITLE}",
             "d": "the paper's results: for each fixed QEC code, time and logical error rate per round in each "
                  "architecture family, and what a uniform noise model misses",
             "u": "board/goal3/", "k": "page"},
@@ -653,9 +669,9 @@ def index_entries() -> list:
             continue
         if _c2lr(b):
             out.append({"t": b.title, "d": "C2LR board · ranked by the logical error rate per round",
-                        "u": f"board/#{b.manifest['task']}", "k": "task"})
+                        "u": "board/" + board_href(b), "k": "task"})
             continue
         out.append({"t": b.title, "d": ("Goal 1 · ranked by the logical error rate per round per logical qubit"
                                         if _goal1(b) else "memory board · ranked by the logical error rate per round"),
-                    "u": f"board/goal1/?code={b.id}" if _goal1(b) else f"board/#{b.manifest['task']}", "k": "task"})
+                    "u": "board/" + board_href(b), "k": "task"})
     return out

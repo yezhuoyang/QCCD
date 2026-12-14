@@ -65,12 +65,14 @@ def test_every_permission_the_snippet_asks_for_is_one_the_service_knows():
 
 @pytest.mark.parametrize("path, guard", [
     ("board/", "member"), ("board/index.html", "member"), ("board/#studies", "member"),
+    ("board/memory/", "member"), ("board/memory/index.html", "member"), ("board/memory/#studies", "member"),
     ("board/rep9/", "member"), ("board/rep9/index.html", "member"), ("board/compiler/", "member"),
     ("board/noise/", "member"), ("board/goal3/tasks/", "member"), ("board/goal3/p/surface3/x.html", "member"),
     ("board/five_qubit/14_ring24_8_j.html", None), ("board/rep9/manifest.json", None),
     ("layers/bb144/x.html", "layers"), ("learn/", None), ("debug/", None)])
 def test_co_design_research_is_for_signed_in_readers(path, guard):
-    """The user, 2026-12-12: "Only logged in User can see Co-Design Research".  Its index, each board's
+    """The user, 2026-12-12: "Only logged in User can see Co-Design Research" (named QEC since
+    2026-12-14).  Its index, its QEC Memory page, each board's
     ranking, the compiler benchmark, the noise model and the studies are members' pages; a board's entry
     pages stay open, because the home page, the tutorial and Debug play them as examples."""
     assert access.guard_of(path) == guard

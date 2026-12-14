@@ -962,3 +962,4 @@
 {"commit": "f1c2317f1309d97ab25ffdd23aad08bb73634e80", "keywords": ["Docs"], "why": "The repository needed a README.", "what": "Creates the initial README."}
 {"commit": "40301b31556df2a50202966bccc04b61ebce5870", "keywords": ["Docs"], "why": "Repository creation.", "what": "Creates the repository with an empty initial commit."}
 {"commit": "70a15ece1c08e75f6f22e228e05fea39e9caf7c6", "keywords": ["Docs"], "why": "Repository creation.", "what": "Creates the repository with an empty initial commit."}
+{"commit": "7f49ebc16b135678c0153eb1e2299c18f1a61ce3", "keywords": ["Website", "QEC codes", "Leaderboard"], "why": "Gather the research sections under one menu and present Co-Design Research as research lines on QEC.", "what": "The bar gets a Research menu (Break Crypto, Hamiltonian Simulation, Distributed Computation; QEC for members); Co-Design Research becomes QEC with a QEC Memory page."}
