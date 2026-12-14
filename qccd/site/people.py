@@ -11,6 +11,7 @@ Photos: John's is his own; Jens Palsberg's is from his UCLA Samueli profile, Har
 and Ke Sun's from the Häffner group's members page (ions.berkeley.edu/members);
 Alexander Knapen's photo and bio (his own words, 2026-12-14) from him and his homepage (aknapen.github.io).
 Zhenzhong (Jack) Xing's photo and bio (his own words) from him, 2026-12-14.
+Keyi's photo and text from John, 2026-12-14 (the photo cropped square at his head and shoulders).
 """
 
 from __future__ import annotations
@@ -118,6 +119,17 @@ PEOPLE: list[dict] = [
                  "on the design and optimization of trapped-ion quantum computing systems.",
         "links": {},
         "photo": "zhenzhong-jack-xing.jpg",
+    },
+    {
+        "name": "Keyi (殷柯轶)",
+        "role": "Contributor",
+        "affiliation": "University of California, San Diego",
+        "group": "team",
+        "about": "Suggested improvements to the compiler and proposed QEC codes to add to the benchmark "
+                 "suite. Runs the distributed sampling behind Goal 3: more than 15,000 accepted shards "
+                 "over four billion shots, under both the MS and RZZ gate sets.",
+        "links": {},
+        "photo": "keyi.jpg",
     },
 ]
 
