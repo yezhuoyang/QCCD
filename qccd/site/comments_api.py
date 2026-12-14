@@ -207,8 +207,8 @@ PERM_LINKS = {
 MEMBER_LINKS = [
     {"title": "QEC", "href": "/board/", "part": "board", "menu": "research", "bar": "reproduce",
      "note": "QEC memories and logical operations, co-designed with the machine: the studies and their boards"},
-    # neither a menu nor a place in the bar: a line of the Learn menu (comments.html)
-    {"title": "Update History", "href": "/history/", "part": "history",
+    # a place of its own in the bar, before People: in the Learn menu nobody found it (the user, 2026-12-14)
+    {"title": "Update History", "href": "/history/", "part": "history", "bar": "people",
      "note": "every change to the project: what, why, when and who"},
 ]
 
