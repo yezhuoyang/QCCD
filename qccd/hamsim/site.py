@@ -1,13 +1,19 @@
-"""The website's Fault-tolerant Hamiltonian Simulation section (docs/hamsim.md, L7).
+"""The website's Fault-tolerant Hamiltonian Simulation section (docs/hamsim.md, L7).  Two kinds of
+page and no other:
 
-    hamsim/index.html          forms -> concrete Hamiltonians -> a leaderboard each, every entry
-    hamsim/index.public.html   the same without unpublished entries: what a visitor is served
-    hamsim/e/<entry>.html      a published entry's stack: every layer, its checks, its numbers
-    hamsim/m/<entry>.html      an unpublished entry's, under a path only members are served
+    hamsim/index.html              the goal, and a leaderboard for each Hamiltonian
+    hamsim/index.public.html       the same without unpublished entries: what a visitor is served
+    hamsim/e/<entry>.studio.html   a published co-design's design page: its machine programme,
+                                   animated, under its programs, layer beside layer
+    hamsim/m/<entry>.studio.html   an unpublished one's, under a path only members are served
 
-Each leaderboard ranks by the metric its reader picks.  Every number says whether it is
-concrete, composed or quoted, and how it was made.  The web server picks the index form
-(qccd/site/deploy/nginx-access.conf); `qccd/site/access.py` lists the guarded path.
+A co-design is four programs: a Hamiltonian (.ham), a logical circuit (.lq), the code's protocols
+(.qec) and the circuit a machine was compiled from (docs/hamsim-languages.md).  Every link of a
+leaderboard opens the co-design's design page, where the texts are read, edited and checked (the
+Layers view, `render_html(layers=...)`).  Each leaderboard ranks by the metric its reader picks.
+Every number says whether it is concrete, composed or quoted, and how it was made.  The web server
+picks the index form (qccd/site/deploy/nginx-access.conf); `qccd/site/access.py` lists the guarded
+path.
 """
 from __future__ import annotations
 
@@ -16,9 +22,12 @@ import json
 import math
 
 from . import catalogue as cg
+from .lang import ham as hamlang
 
 TITLE = "Fault-tolerant Hamiltonian Simulation"
 PUBLIC_DIR, MEMBER_DIR = "e", "m"
+GOAL = ("For any Hamiltonian: compile it, find the best QEC code and the best QCCD machine, verify every "
+        "layer, and evaluate the result.")
 
 HINTS = {
     "hamsim:rank": {"t": "Rank by",
@@ -28,33 +37,31 @@ HINTS = {
 
 CSS = """
 .hs .sub{color:#52514e;max-width:860px}
-.hs .hs-kinds{display:flex;gap:18px;flex-wrap:wrap;margin:14px 0 22px;font-size:13px;color:#52514e}
-.hs .hs-kinds b{color:#0b0b0b;margin-right:4px}
+.hs .hs-goal{font-size:19px;line-height:1.45;max-width:880px;margin:6px 0 12px;color:#0b0b0b}
+.hs .hs-goal b{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:#a8611a;margin-right:8px;vertical-align:2px}
+.hs .hs-chips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px;font:13px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif}
+.hs .hs-chips span{border:1px solid #e6e5e1;border-radius:12px;padding:2px 10px;color:#52514e;background:#fff}
+.hs .hs-chips b{color:#0b0b0b}
 .hs .k-composed{font-style:italic}
 .hs .k-quoted::after{content:"q";font-size:9px;vertical-align:super;color:#a8611a;margin-left:1px}
 .hs h2{margin-top:34px}
-.hs .hs-formula{font-family:ui-serif,Georgia,serif;font-size:16px;margin:4px 0 6px}
+/* a Hamiltonian and its leaderboard */
+.hs .hs-formula{font-family:ui-serif,Georgia,serif;font-size:17px;margin:2px 0 8px}
 .hs .hs-inst{border:1px solid #e6e5e1;border-radius:8px;padding:12px 16px 14px;margin:14px 0 22px;background:#fff}
 .hs .hs-inst h3{margin:2px 0 4px}
-.hs .hs-facts{color:#52514e;font-size:13px;margin:0 0 10px}
-.hs .hs-rankby{font-size:13px;margin:6px 0 8px}
+.hs .hs-top{display:flex;gap:10px 24px;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;margin-bottom:8px}
+.hs .hs-rankby{font:13px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;color:#52514e}
 .hs .hs-rankby select{font:inherit;padding:3px 6px}
 .hs table.hs-lb{border-collapse:collapse;font-size:13px;width:100%}
 .hs table.hs-lb th,.hs table.hs-lb td{padding:6px 8px;border-bottom:1px solid #eeede9;text-align:right;white-space:nowrap}
 .hs table.hs-lb th{font-weight:600;color:#52514e;vertical-align:bottom;white-space:normal;min-width:64px}
-.hs table.hs-lb td.hs-name,.hs table.hs-lb th.hs-name{text-align:left;white-space:normal;min-width:220px}
+.hs table.hs-lb td.hs-name,.hs table.hs-lb th.hs-name{text-align:left;white-space:normal;min-width:220px;width:38%}
 .hs table.hs-lb th.hs-rank{color:#0b0b0b;box-shadow:inset 0 -2px 0 #2a78d6}
 .hs table.hs-lb td.hs-rankv{color:#0b0b0b;font-weight:600}
 .hs .hs-tag{font-size:11px;color:#a8611a;border:1px solid #e9c9a6;border-radius:4px;padding:0 4px;margin-left:6px}
 .hs .hs-by{color:#8a8985;font-size:12px}
-.hs table.hs-stack{border-collapse:collapse;font-size:13.5px;width:100%;margin:8px 0 18px}
-.hs table.hs-stack td,.hs table.hs-stack th{padding:7px 9px;border-bottom:1px solid #eeede9;text-align:left;vertical-align:top}
-.hs .hs-ok{color:#1f7a3a;font-weight:600}.hs .hs-no{color:#b3261e;font-weight:600}
-.hs .hs-how{color:#8a8985;font-size:12px}
-.hs a.hs-play{display:inline-block;font-size:12px;margin-top:4px;color:#1f5bb5;text-decoration:none}
-.hs a.hs-play:hover{text-decoration:underline}
-.hs a.hs-play.big{font-size:14px;font-weight:600;padding:6px 12px;border:1px solid #bcd4f2;border-radius:6px;
- background:#eef3fb}
+.hs .hs-legend{font:12.5px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#8a8985;margin-top:18px}
+.hs .hs-legend b{color:#52514e;font-weight:600}
 """
 
 RANK_JS = r"""
@@ -88,7 +95,6 @@ RANK_JS = r"""
 })();
 """
 
-
 # --------------------------------------------------------------------------- formatting
 
 def fmt(v) -> str:
@@ -107,34 +113,39 @@ def fmt(v) -> str:
     return f"{m}×10<sup>{int(x)}</sup>"
 
 
+def _tip(n: cg.Number) -> str:
+    return html.escape(f"{n.kind}: {n.how}" if n.how else n.kind, quote=True)
+
+
 def _num_cell(n: cg.Number | None, key: str = "") -> str:
     k = f' data-k="{key}"' if key else ""
     if n is None:
         return f"<td{k}>—</td>"
-    tip = html.escape(f"{n.kind}: {n.how}" if n.how else n.kind, quote=True)
-    return f'<td{k} class="k-{n.kind}" title="{tip}">{fmt(n.value)}{(" " + n.unit) if n.unit and n.value is not None else ""}</td>'
-
-
-def _href(j: cg.Judged, depth_from_hamsim: int = 0) -> str:
-    d = MEMBER_DIR if j.entry.restricted else PUBLIC_DIR
-    return f"{'../' * depth_from_hamsim}{d}/{j.entry.id}.html"
+    return f'<td{k} class="k-{n.kind}" title="{_tip(n)}">{fmt(n.value)}{(" " + n.unit) if n.unit and n.value is not None else ""}</td>'
 
 
 def _studio(j: cg.Judged) -> str:
-    """The entry's Studio page (its machine programme, animated), beside its own page."""
-    return f"{j.entry.id}.studio.html"
+    """The co-design's design page, from the section's index: the one page every link opens."""
+    return f"{MEMBER_DIR if j.entry.restricted else PUBLIC_DIR}/{j.entry.id}.studio.html"
 
 
-def _machine_line(j: cg.Judged) -> str:
+def _machine_name(j: cg.Judged) -> str:
     fam, name = j.entry.machine
-    t = j.number("t_round")
-    return (f"{html.escape(fam)} {html.escape(name)}" + (f", {fmt(t.value)} ms a syndrome round" if t else ""))
+    return f"{html.escape(fam)} {html.escape(name)}"
+
+
+def _statement(prog, key: str) -> str:
+    """A statement of a Hamiltonian program as it is written, across its continuation lines."""
+    lines = prog.text.split("\n")
+    start = prog.lines[key]
+    ends = sorted(v for v in prog.lines.values() if isinstance(v, int) and v > start)
+    return " ".join(lines[start - 1:(ends[0] - 1 if ends else len(lines))])
 
 
 # --------------------------------------------------------------------------- the index
 
-#: the columns every board shows, when some entry has them; every other number is on the entry's
-#: page, and any of them can be the board's last column, the one it is ranked by
+#: the columns every board shows, when some entry has them; any number an entry states can be
+#: the board's last column, the one it is ranked by
 SHOWN = ("ions", "data_ions", "layers_step", "trotter_err", "eps_run")
 
 
@@ -151,11 +162,27 @@ def _numbers(entries: list[cg.Judged]) -> list[cg.Number]:
 
 def _shown(n: cg.Number | None) -> str:
     if n is None or n.value is None:
-        return "\u2014"
+        return "—"
     return fmt(n.value) + (f" {n.unit}" if n.unit else "")
 
 
-def _board(inst: cg.Instance, entries: list[cg.Judged]) -> str:
+def _instance_head(inst: cg.Instance, formula: str) -> str:
+    """The Hamiltonian as its program writes it, and its facts as chips."""
+    h = inst.h
+    chips = [f"<b>{h.n}</b> spins", f"<b>{len(h.bonds)}</b> bonds", f"<b>{len(h.groups)}</b> Trotter groups",
+             f"J = {h.J:g}, Δ = {h.delta:g}"]
+    prog = inst.program
+    if prog is not None:
+        formula = hamlang.to_html(_statement(prog, "H"))
+        ev = prog.evolve
+        if ev:
+            chips.append(f"t = {ev['t']:g}, δt = {ev['dt']:g}, order {ev['order']}")
+    return (f'<div><h3>{html.escape(inst.title)}</h3><div class="hs-formula">{formula}</div>'
+            f'<div class="hs-chips" title="{html.escape(inst.about, quote=True)}">'
+            + "".join(f"<span>{c}</span>" for c in chips) + "</div></div>")
+
+
+def _board(inst: cg.Instance, entries: list[cg.Judged], formula: str = "") -> str:
     nums = _numbers(entries)
     rankable = [c for c in nums if c.better]
     cols = sorted((c for c in nums if c.id in SHOWN), key=lambda c: SHOWN.index(c.id))
@@ -174,81 +201,41 @@ def _board(inst: cg.Instance, entries: list[cg.Judged]) -> str:
         shown = html.escape(json.dumps({c.id: _shown(j.number(c.id)) for c in rankable}), quote=True)
         tag = '<span class="hs-tag">members</span>' if j.entry.restricted else ""
         code = j.number("code")
-        d = MEMBER_DIR if j.entry.restricted else PUBLIC_DIR
-        rows.append(f'<tr {data} data-shown="{shown}"><td>·</td><td class="hs-name"><a href="{_href(j)}">'
+        t, ts = j.number("t_round"), j.number("t_step")
+        what = ("open the design: its programs layer by layer, and "
+                + (f"one whole Trotter step on {_machine_name(j)}, {fmt(ts.value)} s" if ts else
+                   f"one syndrome round of the code on {_machine_name(j)}" + (f", {fmt(t.value)} ms" if t else "")))
+        rows.append(f'<tr {data} data-shown="{shown}"><td>·</td><td class="hs-name"><a href="{_studio(j)}" title="{what}">'
                     f'{html.escape(j.entry.title)}</a>{tag}<div class="hs-by">{html.escape(code.value if code else "")} · '
-                    f'{html.escape(j.entry.by)}</div><a class="hs-play" href="{d}/{_studio(j)}">▶ Watch it run on '
-                    f'{_machine_line(j)}</a></td>'
+                    f'{_machine_name(j)} · {html.escape(j.entry.by)}</div></td>'
                     + "".join(_num_cell(j.number(c.id), c.id) for c in cols) + "<td class=\"hs-rankv\"></td></tr>")
-    h = inst.h
-    facts = (f"{h.n} spins · {len(h.bonds)} bonds · {len(h.groups)} Trotter groups of "
-             f"{', '.join(str(len(g)) for g in h.groups)} bonds · J = {h.J:g}, Δ = {h.delta:g}")
-    return (f'<div class="hs-inst" id="{inst.id}"><h3>{html.escape(inst.title)}</h3>'
-            f'<p class="hs-facts">{facts}. {html.escape(inst.about)}</p>'
-            f'<div class="hs-rankby">Rank by <select data-hint="hamsim:rank" aria-label="rank by">{opts}</select></div>'
+    return (f'<div class="hs-inst" id="{inst.id}"><div class="hs-top">{_instance_head(inst, formula)}'
+            f'<div class="hs-rankby">Rank by <select data-hint="hamsim:rank" aria-label="rank by">{opts}</select></div></div>'
             f'<div class="tw"><table class="hs-lb"><thead><tr><th>#</th><th class="hs-name">Co-design</th>{head}'
             f'<th class="hs-rank"></th></tr></thead><tbody>{"".join(rows)}</tbody></table></div></div>')
 
 
 def index_body(cat: dict) -> str:
+    entries, insts = cat["entries"], cat["instances"]
+    codes = {j.number("code").value for j in entries if j.number("code")}
+    machines = {j.entry.machine for j in entries if j.entry.machine}
+    checks = sum(len(j.checks) for j in entries)
+    plural = lambda n, word: f"<b>{n}</b> {word}{'' if n == 1 else 's'}"
     b = [f"<h1>{TITLE}</h1>",
-         '<p class="sub">A <b>co-design</b> simulates one concrete Hamiltonian with an algorithm, a quantum '
-         'error-correcting code, the logical operations the code performs the algorithm with, and a QCCD '
-         'machine that runs them. Each one is judged layer by layer: the Hamiltonian and its Trotter groups, '
-         'the algorithm and its error, the logical program, the code and its operations, the syndrome circuit, '
-         'the compiled machine programme. An entry is listed only when every check passes. Pick the number '
-         'each board ranks by.</p>',
-         '<div class="hs-kinds"><span><b>concrete</b>computed from the entry\'s own texts</span>'
-         '<span class="k-composed"><b>composed</b>computed from concrete numbers by a stated formula</span>'
-         '<span><b class="k-quoted">quoted</b>a published figure, with its source</span>'
-         '<span>Hover a number for how it was made.</span></div>']
-    insts = cat["instances"]
+         f'<p class="hs-goal"><b>Goal</b>{GOAL}</p>',
+         '<div class="hs-chips" title="what is listed today; a co-design is listed only when every check of every layer passes">'
+         f'<span>{plural(len(insts), "Hamiltonian")}</span><span>{plural(len(entries), "co-design")}</span>'
+         f'<span>{plural(len(codes), "code")}</span><span>{plural(len(machines), "machine")}</span>'
+         f'<span><b>{checks}</b> checks, all pass</span></div>']
     for f in cat["forms"]:
-        b.append(f'<h2 id="{f.id}">{html.escape(f.title)}</h2><div class="hs-formula">{f.formula}</div>'
-                 f'<p class="sub">{html.escape(f.about)}</p>')
+        b.append(f'<h2 id="{f.id}" title="{html.escape(f.about, quote=True)}">{html.escape(f.title)}</h2>')
         for inst in (i for i in insts if i.form == f.id):
-            b.append(_board(inst, [j for j in cat["entries"] if j.instance.id == inst.id]))
-    b.append('<p class="sub">A new code, logical operation, Hamiltonian or machine joins as data and is '
-             'judged by the same checks. Submissions will open here.</p>')
-    return '<div class="hs">' + "\n".join(b) + "</div>"
-
-
-# --------------------------------------------------------------------------- an entry
-
-LAYERS = ["L0 Hamiltonian", "L1 algorithm", "L2 logical program", "L3 code", "L4 syndrome circuit",
-          "L5 machine"]
-
-
-def entry_body(j: cg.Judged) -> str:
-    e, inst = j.entry, j.instance
-    b = [f'<p class="hs-by"><a href="../">{TITLE}</a> · {html.escape(inst.title)}</p>',
-         f"<h1>{html.escape(e.title)}</h1>",
-         f'<p class="sub">{html.escape(e.by)}. Source: {e.source}.'
-         + (' <b>Unpublished: for members only.</b>' if e.restricted else "") + "</p>",
-         f'<p><a class="hs-play big" href="{_studio(j)}">▶ Watch it run: one syndrome round of the code on '
-         f'{_machine_line(j)}</a></p>',
-         f'<p class="sub">Algorithm: order-{e.order} product formula, dt = {e.dt:g}/J to t = {e.t:g}/J. '
-         f'{e.copies} copies of the Hamiltonian share {e.blocks} code blocks.</p>',
-         "<h2>The stack</h2>",
-         '<table class="hs-stack"><thead><tr><th>layer</th><th>this design</th><th>checks</th></tr></thead><tbody>']
-    for layer in LAYERS:
-        cs = [c for c in j.checks if c.layer == layer]
-        what = e.layers.get(layer, "")
-        if layer == "L5 machine" and not e.machine and not cs:
-            what = what or "not compiled yet"
-        if not cs and not what:
-            continue
-        checks = "<br>".join(f'<span class="{"hs-ok" if c.ok else "hs-no"}">{"✓" if c.ok else "✗"}</span> '
-                             f'{html.escape(c.claim)} <span class="hs-how">{html.escape(c.how)}</span>' for c in cs)
-        b.append(f"<tr><td>{layer}</td><td>{what}</td><td>{checks or '—'}</td></tr>")
-    b.append("</tbody></table><h2>The numbers</h2>"
-             '<table class="hs-stack"><thead><tr><th>number</th><th>value</th><th>kind</th><th>how</th></tr></thead><tbody>')
-    for n in j.numbers:
-        val = fmt(n.value) + (f" {n.unit}" if n.unit and n.value is not None else "")
-        b.append(f'<tr><td>{html.escape(n.title)}</td><td class="k-{n.kind}">{val}</td><td>{n.kind}</td>'
-                 f'<td class="hs-how">{html.escape(n.how)}</td></tr>')
-    b.append("</tbody></table>")
-    return '<div class="hs">' + "\n".join(b) + "</div>"
+            b.append(_board(inst, [j for j in entries if j.instance.id == inst.id], f.formula))
+    b.append('<p class="hs-legend"><b>Numbers.</b> <span title="computed from the entry\'s own texts">Upright: concrete.</span> '
+             '<span class="k-composed" title="computed from concrete numbers by a stated formula">Italic: composed.</span> '
+             '<span title="a published figure, with its source"><span class="k-quoted">Marked</span>: quoted.</span> '
+             'Hover a number for how it was made.</p>')
+    return '<div class="hs">' + "\n".join(x for x in b if x) + "</div>"
 
 
 # --------------------------------------------------------------------------- the build
@@ -256,8 +243,8 @@ def entry_body(j: cg.Judged) -> str:
 def _page(PAGE: str, STYLE: str, title: str, body: str) -> str:
     hints = ("<script>window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, "
              + json.dumps(HINTS) + ");</script>")
-    return PAGE.format(title=f"{title} - QCCD studio", style=STYLE, extra_css=CSS,
-                       body=body + hints + "<script>" + RANK_JS + "</script>")
+    return PAGE.replace("<main>", '<main class="wide">', 1).format(
+        title=f"{title} - QCCD studio", style=STYLE, extra_css=CSS, body=body + hints + "<script>" + RANK_JS + "</script>")
 
 
 def build_section(out, put) -> dict:
@@ -265,34 +252,52 @@ def build_section(out, put) -> dict:
     from ..site.build import PAGE, STYLE
     full = cg.catalogue(private=True)
     public = cg.catalogue(private=False)
+    # what a design page checks edited texts with: the worker and the languages' own sources
+    from pathlib import Path
+    from .lang import web
+    check = Path(out) / "hamsim" / "check"
+    check.mkdir(parents=True, exist_ok=True)
+    (check / "worker.js").write_text((Path(__file__).parent / "web" / "worker.js").read_text(encoding="utf-8"),
+                                     encoding="utf-8", newline="\n")
+    (check / "lang.json").write_text(json.dumps(web.bundle(), ensure_ascii=False, separators=(",", ":")),
+                                     encoding="utf-8", newline="\n")
     put("hamsim/index.html", _page(PAGE, STYLE, TITLE, index_body(full)), 1, "hamsim")
     put("hamsim/index.public.html", _page(PAGE, STYLE, TITLE, index_body(public)), 1, "hamsim")
     for j in full["entries"]:
-        d = MEMBER_DIR if j.entry.restricted else PUBLIC_DIR
-        put(f"hamsim/{d}/{j.entry.id}.html", _page(PAGE, STYLE, j.entry.title, entry_body(j)), 2, "hamsim")
-        put(f"hamsim/{d}/{_studio(j)}", studio_page(j, out), 2, "hamsim", app=True)
+        put(f"hamsim/{_studio(j)}", studio_page(j, out), 2, "hamsim", app=True)
     return {"entries": len(full["entries"]), "public": len(public["entries"]),
             "refused": [j.entry.id for j in full["refused"]]}
 
 
+#: the page checker's worker, from a design page (`build_section` writes it under hamsim/check/)
+CHECKER = "../check/worker.js"
+
+
 def studio_page(j: cg.Judged, out) -> str:
-    """The entry's Studio page: its code's syndrome round on its machine, by `render_html`, from
-    the point's compile.  A point whose work is gone is compiled again (seconds), and must agree
-    with its committed record, as a Goal 3 page must replay to its row."""
+    """The co-design's design page: what its machine runs (one whole Trotter step, or its code's
+    syndrome round), by `render_html`, from the point's compile, under its own programs as the
+    layers above the circuit -- read, edited and checked there.  A point whose work is gone is
+    compiled again (a round: seconds; a step: from its record's own plan, about ten minutes), and
+    must agree with its committed record, as a Goal 3 page must replay to its row."""
     from pathlib import Path
     from . import machine as mc
     fam, name = j.entry.machine
     private = bool(j.entry.restricted)
     work = mc.work_dir(name, private)
     rec = mc.record(name, private)
+    stack = cg.stack_of(j.entry, j.instance)
     if not (work / "result.json").exists():
-        mc.compile_point(j.entry.code, fam, name, work, private=private, rounds=rec["rounds"], basis=rec["basis"])
+        if j.entry.runs == "step":
+            mc.compile_step(stack, rec["plan"]["x"], work, private=private, plan=rec["plan"])
+        else:
+            mc.compile_point(j.entry.code, fam, name, work, private=private, rounds=rec["rounds"], basis=rec["basis"])
         rec = mc.record(name, private)
-    got = __import__("json").loads((work / "result.json").read_text(encoding="utf-8"))
+    got = json.loads((work / "result.json").read_text(encoding="utf-8"))
     if abs(got["T_ms"] - rec["T_ms"]) > 1e-6 * max(1.0, rec["T_ms"]) or got["rules_failed"] != rec["rules_failed"]:
         raise ValueError(f"{name}: the compile in {work} disagrees with its record")
     tmp = Path(out) / ".hamsim-render" / f"{j.entry.id}.html"
-    mc.render(work, tmp, title=j.entry.title, entry_href=f"{j.entry.id}.html")
+    mc.render(work, tmp, title=j.entry.title, index_href=f"../#{j.instance.id}", stack=stack,
+              check=CHECKER if stack is not None else None)
     text = tmp.read_text(encoding="utf-8")
     tmp.unlink()
     try:
@@ -305,10 +310,9 @@ def studio_page(j: cg.Judged, out) -> str:
 def index_entries() -> list[dict]:
     """The site search's entries: the section and its published co-designs only."""
     cat = cg.catalogue(private=False)
-    out = [{"t": TITLE, "d": "forms of Hamiltonian, concrete Hamiltonians, and a co-design leaderboard for each",
+    out = [{"t": TITLE, "d": "any Hamiltonian, compiled through five layers; a co-design leaderboard for each",
             "u": "hamsim/", "k": "page"}]
     out += [{"t": i.title, "d": f"{TITLE} · leaderboard", "u": f"hamsim/#{i.id}", "k": "task"}
             for i in cat["instances"]]
-    out += [{"t": j.entry.title, "d": f"{TITLE} · {j.instance.title}", "u": f"hamsim/{PUBLIC_DIR}/{j.entry.id}.html",
-             "k": "entry"} for j in cat["entries"]]
+    out += [{"t": j.entry.title, "d": f"{TITLE} · {j.instance.title}", "u": f"hamsim/{_studio(j)}", "k": "entry"} for j in cat["entries"]]
     return out

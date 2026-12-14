@@ -2,21 +2,23 @@
 
 The site is a build target that ARRANGES what exists: the studio page (`qccd studio`),
 the reference docs (`docs/*.md`), the boards `Codesign/scripts/bb_studio.py` already
-rendered for the five tasks, and a discussion page.  It writes plain HTML.  What it adds
+rendered for the five tasks, and a discussion page (`discuss.py`).  It writes plain HTML.  What it adds
 to a page is the 40 px navigation bar with its search box and the comment layer
 (`comments.html`): a signed-in reader pins a note to any spot of any page, and only
 signed-in readers see the notes -- and only an invited reader has an account at all.  The one process behind the site is that layer's API,
 `comments_api.py` (accounts, sessions and threads in SQLite, standard library only),
-reached through nginx at `/api/`; the only third-party script is giscus on /discuss/.
+reached through nginx at `/api/`; it keeps the discussions too.  No page loads a script of another
+site: the equations of a discussion are drawn by a copy of KaTeX the site serves itself.
 
-    site/                  the landing: one sentence, four tiles
+    site/                  the landing: one sentence, a tile for each part
     site/studio.html       the design tool; #learn opens the course, #learn=B2 a lesson,
                            #design the blank canvas
     site/learn/            the learning path: the course, the docs, then a real design
     site/design/           -> studio.html#design
     site/board/            the five tasks; board/<task>/ is the ranking page, and the
                            entry pages sit beside it exactly as bb_studio.py wrote them
-    site/discuss/          GitHub Discussions, embedded
+    site/discuss/          the discussions: anybody starts one, in Markdown with equations,
+                           figures, pages cited and designs that play (qccd/site/discuss.py)
     site/docs/<name>/      adl, tsir, rules, phys, rendered from docs/*.md
     site/physics/          the physics background, rendered from qccd/site/physics.md
     site/people/           who takes part, from qccd/site/people.py
@@ -57,8 +59,12 @@ MARKER = ".qccd-site"
 
 PARTS = (("learn", "Tutorial", "learn/", "the course, the reference docs, and worked examples"),
          ("design", "Design", "studio.html#design", "build a machine and program it, in the browser"),
-         ("board", "Leaderboard", "board/", "machines and compilers, ranked: speed and logical error rate"),
-         ("discuss", "Discuss", "discuss/", "rules, bugs and features, on GitHub Discussions"))
+         ("board", "Co-Design Research", "board/", "codes, machines and compilers, co-designed: the studies and the open "
+                                                   "benchmarks, ranked by speed and logical error rate"),
+         ("architecture", "Architecture", "architecture/", "a fault-tolerant QCCD computer at scale: what it is built "
+                                                           "from, what its designer decides, how a design is judged"),
+         ("discuss", "Discuss", "discuss/", "questions, designs, rules and bugs: threads with equations, figures and "
+                                            "designs that play"))
 
 #: The running example on the landing: one seed entry, embedded as the page it is, in
 #: embed mode (the page's own #embed) so only its stage and transport show.
@@ -696,9 +702,11 @@ def render_docs() -> dict[str, dict]:
 def landing(ts: list[dict]) -> str:
     n_all = sum(len(t["rows"]) for t in ts)
     n = sum(1 for t in ts for r in t["rows"] if r.get("status") == "ok" and _t(r) is not None)
+    # the page is every visitor's: it has no tile for a part that is for members (their bar has its link)
+    from . import access
     tiles = "".join(
         f'<a class="tile" href="{u}"><b>{label}</b><span>{blurb}</span></a>'
-        for key, label, u, blurb in PARTS)
+        for key, label, u, blurb in PARTS if access.guard_of(u) is None)
     # the running example: the clip of one seed entry, captioned from that entry's own row
     ex = EXAMPLE
     task = next((t for t in ts if t["id"] == ex["task"]), None)
@@ -768,14 +776,14 @@ def learn_page(parts: list[dict], less: list[dict], docs: dict, ts: list[dict]) 
     return PAGE.format(title="Tutorial - QCCD studio", style=STYLE, extra_css=progress.LEARN_CSS, body="\n".join(body))
 
 
-def board_index(ts: list[dict], goals: bool = True) -> str:
+def board_index(ts: list[dict]) -> str:
     """One row per task: the ranked designs as bars coloured by family, the fastest verified
     one in green, refused and rule-failing ones called out, and the numbers that matter.
 
     Each row also carries its QEC clock cycle -- the round it ranks with the classical
     feedback loop composed onto it -- and the boards are compared that way in one section
     at the end (`qec_cycle`)."""
-    from . import boards, cowork, leaderboard, qec_cycle
+    from . import boards, cowork, leaderboard, paper, qec_cycle
     rows_html, cycles = [], []
     _ids = leaderboard.board_ids()          # each board's release: the gate sets it takes
     # a memory board ranks by the logical error rate, not by the round's time: it is shown
@@ -832,9 +840,13 @@ def board_index(ts: list[dict], goals: bool = True) -> str:
               "".join(f'<span><i style="background:{c}"></i>{f}</span>' for f, c in FAMHEX.items()) +
               f'<span><i style="background:{GREY}"></i>a loop without docks, a line, rails, or two loops</span>'
               '<span><i style="background:#0b7a4b"></i>fastest verified</span></div>')
-    body = ("<h1>Leaderboard</h1>" + (boards.goals_section() + leaderboard.goal_table() if goals else "")
-            + boards.architecture_intro() +
-            '<section class="lb-sec" id="architecture"><h2>Architecture</h2>'
+    n_designs = sum(len(t["rows"]) for t in ts)
+    chips = [f"<span><b>{len(boards.GOALS)}</b> studies</span>"] + [
+        f"<span><b>{len(ts)}</b> architecture boards</span>", f"<span><b>{n_designs}</b> designs</span>",
+        '<a href="#architecture">Architectures</a>', '<a href="#compiler">Compilers</a>',
+        '<a href="noise/">The noise model</a>']
+    body = (boards.index_head(chips) + boards.goals_section(leaderboard.goal_table()) +
+            f'<section class="lb-sec" id="architecture">{boards.benchmark_head("architecture")}'
             "<p class=\"sub\">Machines, compiled by the reference compiler and judged by every "
             "<a href=\"../rules/#set-standard\">rule</a>. The three fastest verified designs per board; "
             "<a href=\"#memory\">memory boards</a> rank by logical error rate"
@@ -846,8 +858,8 @@ def board_index(ts: list[dict], goals: bool = True) -> str:
             cowork.board_section() + "</section>" +
             boards.compiler_section() + cowork.board_script()
             + leaderboard.script(t["id"] for t in ts if (t["seed_dir"] / "index.html").exists()))
-    return PAGE.format(title="Leaderboard - QCCD studio", style=STYLE,
-                       extra_css=qec_cycle.CSS + boards.CSS + boards.GOALS_CSS + leaderboard.CSS, body=body)
+    return PAGE.format(title=f"{boards.INDEX_TITLE} - QCCD studio", style=STYLE,
+                       extra_css=qec_cycle.CSS + boards.CSS + boards.GOALS_CSS + paper.CSS + leaderboard.CSS, body=body)
 
 
 CREDIT_CSS = """
@@ -964,32 +976,6 @@ this page &mdash; the record of having noticed the thing is the part worth keepi
     return PAGE.format(title="Credit - QCCD studio", style=STYLE, extra_css=CREDIT_CSS, body=body)
 
 
-def discuss_page() -> str:
-    cfg = json.loads((HERE / "giscus.json").read_text(encoding="utf-8"))
-    secs = []
-    for cat, meta in cfg["categories"].items():
-        blurb = meta.get("blurb", "")
-        if meta.get("id"):
-            widget = (f'<script src="https://giscus.app/client.js" data-repo="{cfg["repo"]}" '
-                      f'data-repo-id="{cfg["repo_id"]}" data-category="{cat}" data-category-id="{meta["id"]}" '
-                      f'data-mapping="specific" data-term="{cat.lower()}" data-strict="0" data-reactions-enabled="1" '
-                      f'data-emit-metadata="0" data-input-position="top" data-theme="light" data-lang="en" '
-                      f'crossorigin="anonymous" async></script>')
-        else:
-            widget = (f'<p class="note">This category is not shown on this page yet: '
-                      f'<a href="https://github.com/{cfg["repo"]}/discussions">discuss it on GitHub</a>.</p>')
-        secs.append(f'<h2 id="{cat.lower()}">{cat}</h2><p class="sub">{blurb}</p>{widget}')
-    body = ("<h1>Discuss</h1><p class=\"sub\">GitHub Discussions on the repository, embedded here with giscus. "
-            "A rule is one assertion in the <a href=\"../rules/#language\">rule language</a>; a new rule, or a "
-            "change to one, is proposed and discussed here, and the decision is a change to the catalogue of "
-            "rules.</p>"
-            "<p class=\"note\">To point at one spot instead: <b>sign in</b> from the bar, press <b>+ Comment</b>, and "
-            "click the word, figure or control you mean. The note stays pinned there for every signed-in reader, who "
-            "can reply under it. Only signed-in readers see comments, and accounts are by invitation: ask the site "
-            "admin for a link, follow it once, and the account is yours.</p>" + "".join(secs))
-    return PAGE.format(title="Discuss - QCCD studio", style=STYLE, extra_css="", body=body)
-
-
 def _verdict(v: dict, focus: str | None, expect: str | None, tag: str | None) -> tuple[str, str, str]:
     """(card class, tag text, verdict html) for one example."""
     f = v.get("focus")
@@ -1075,6 +1061,7 @@ def language_page(built: dict) -> str:
                     "carry them, pulse them, cool them. The <a href=\"../machine/\">Machine</a> page made the machine a "
                     "text, <var>M</var>, with sites, rails, loops, zones and prices. This page is the language in which "
                     "<var>M</var> is told what to do, one cycle at a time."),
+            learn.swap_box(1, "One statement is easy to underrate: the one that changes the order of the ions inside a trap. It moves ions, it is slow and it heats them, and two core rules lean on it."),
             learn.ask("Why does a hardware language need to exist at all? A quantum circuit already says what to compute.",
                       "Because a circuit says <i>what</i> and this machine needs <i>where and when</i>: which ion carries "
                       "which qubit, along which rails it travels, in which trap it meets its partner, when it is cooled. "
@@ -1674,6 +1661,7 @@ def physics_page(d: dict, runs: dict[str, dict] | None = None) -> str:
                        "need it to understand the studio: from one trapped ion to the noise model. Each section "
                        "says which rule it stands behind. The next page, <a href=\"../machine/\">Machine</a>, turns "
                        "the hardware into a text with a grammar, the object every later page is about.")
+               + learn.swap_box(1, "A trap holds its ions in a line, and the line has an order. Changing it is a transport move of its own, with a real time and a real heat, and every later page keeps count of it.")
                + learn.ask("Why does a quantum computer built from trapped ions need to <i>move</i> anything at all?",
                            "Because its two-qubit gate works only on ions sharing one trap, and a trap holds only a "
                            "short chain well. So any pair of qubits that must interact has to be brought together, and "
@@ -1700,7 +1688,7 @@ def physics_page(d: dict, runs: dict[str, dict] | None = None) -> str:
     ], "physics", more="The studio shows all of this as editable fields on the <a href=\"../studio.html#design\">Design "
                        "page</a> (the primitives, the heating rate, the species, the wiring), with a hover card on "
                        "each; the <a href=\"../docs/adl/\">architecture document</a> is the reference for how they are "
-                       "declared, and every entry on the <a href=\"../board/\">Leaderboard</a> is a full replay you can "
+                       "declared, and every entry of <a href=\"../board/\">Co-Design Research</a> is a full replay you can "
                        "step through.")
     # the device gallery two to a row (its drawings share one box, see `_figures`), one to a
     # row on a phone; this page's own rule, so no other page changes
@@ -1864,6 +1852,8 @@ def build(out: Path) -> int:
               for hid, text in certpage.HEADINGS]
     index.append({"t": "Compilation", "d": "QCCDCert: from OpenQASM to verified target code; Meaning, Legality, Time",
                   "u": "compilation/", "k": "page"})
+    index.append({"t": "Distributed Computation", "d": "Bell-pair distillation and a remote CNOT on two QCCDs",
+                  "u": "distributed/", "k": "page"})
     # every metric, requirement and noise channel, written in the evaluation language (qccd/site/evaluation.py)
     from . import evaluation
     index += evaluation.index_entries()
@@ -1886,12 +1876,12 @@ def build(out: Path) -> int:
     index += [{"t": p["title"], "d": (p.get("venue", "") + (" \u00b7 " if p.get("venue") else "") + (p.get("used") or ""))[:110],
                "u": f"publications/#{p['key']}", "k": "paper"} for p in PUBS]
     for t in ts:
-        index.append({"t": t["title"], "d": f"leaderboard · {len(t['rows'])} designs", "u": f"board/{t['id']}/", "k": "task"})
+        index.append({"t": t["title"], "d": f"architecture board · {len(t['rows'])} designs", "u": f"board/{t['id']}/", "k": "task"})
         for r in t["rows"]:
             if r.get("status") == "ok" and r.get("page"):
                 index.append({"t": r.get("short") or r["key"], "d": f"{t['title']} · {r.get('family', '')}",
                               "u": f"board/{t['id']}/{r['page']}", "k": "entry"})
-    # the Leaderboard's two sections: the memory boards, the compiler benchmark, the noise model
+    # Co-Design Research's pages: the memory boards, the compiler benchmark, the noise model
     from .boards import index_entries as board_index_entries
     index += board_index_entries()
     # the logical-gadget tool (qccd/gadget/site.py, docs/GADGETS.md)
@@ -1899,13 +1889,18 @@ def build(out: Path) -> int:
     index += gadget_index_entries()
     from ..hamsim.site import index_entries as hamsim_index_entries
     index += hamsim_index_entries()
+    # Break Crypto (qccd/crypto/site.py): the section, its schemes and keys, and the attacks compiled for it
+    from ..crypto.site import index_entries as crypto_index_entries
+    index += crypto_index_entries()
+    # Discuss: starting a discussion, and each kind of one (qccd/site/discuss.py)
+    from .discuss import index_entries as discuss_index_entries
+    index += discuss_index_entries()
     # the Debug page: any Studio page above, step by step, checked by rules (qccd/site/debugpage.py)
     from . import debugpage
     index += debugpage.index_entries()
     # the search box is on every page, a visitor's too: it does not list what a visitor may not open
     from . import access
-    guarded = access.MEMBERS + tuple(p for ps in access.GRANTED.values() for p in ps)
-    index = [e for e in index if not str(e.get("u", "")).startswith(guarded)]
+    index = [e for e in index if access.guard_of(str(e.get("u", ""))) is None]
     idx = json.dumps(index, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
 
     app_pages: list[tuple[str, str]] = []      # every Studio page written: what the Debug page can open
@@ -1937,11 +1932,12 @@ def build(out: Path) -> int:
     studio = out / "studio.html"
     qccd_main(["studio", "-o", str(studio)])
     from . import cowork, qec_cycle
+    from .discuss import studio_block as discuss_studio_block
     # the QEC-cycle panel rides in with the hash router: the studio itself is untouched,
     # and the panel reads the page's own priced round (qccd/site/qec_cycle.py); the Agent
     # button is the way from this page to a local co-design workspace (qccd/site/cowork.py)
     put("studio.html", studio.read_text(encoding="utf-8"), 0, None, app=True,
-        extra=qec_cycle.studio_block() + cowork.studio_block())
+        extra=qec_cycle.studio_block() + cowork.studio_block() + discuss_studio_block())
 
     # the compiled companion Part D steps through.  A lesson with `page:` set runs on a
     # COMPILED page, and says so; it links to this one by bare file name, beside the
@@ -1972,7 +1968,12 @@ def build(out: Path) -> int:
         1, "design")
     for name in DOC_NAMES:
         put(f"docs/{name}/index.html", doc_page(name, docs[name]), 2, "learn")
-    put("discuss/index.html", discuss_page(), 1, "discuss")
+    # Discuss: the page, the two scripts it runs, and the copy of KaTeX that draws its equations
+    from . import discuss
+    put("discuss/index.html", discuss.page(PAGE, STYLE), 1, "discuss")
+    for rel, blob in discuss.files():
+        (out / rel).parent.mkdir(parents=True, exist_ok=True)
+        (out / rel).write_bytes(blob)
     put("credit/index.html", credit_page(), 1, None)
     from . import leaderboard
     # where a person lets their own workspace submit to the leaderboard in their name
@@ -2028,6 +2029,8 @@ def build(out: Path) -> int:
     from . import certpage
     compiled = certpage.build_pages(out, put, poster)
     put("compilation/index.html", compilation_page(compiled), 1, "compilation")
+    from . import distributed
+    distributed.build_pages(out, put)
     print(f"  compilation  QCCDCert, {len(compiled)} studio examples, {len(architecture_runs)} architecture runs")
     put("evaluation/index.html", evaluation.page(PAGE, STYLE, device_svg=device_svg), 1, "evaluation")
     for rel, blob in evaluation.files():
@@ -2035,20 +2038,26 @@ def build(out: Path) -> int:
         (out / rel).write_bytes(blob)
     print("  evaluation   the metrics, the noise model and two Goal 1 entries, recomputed")
     from ..gadget.site import build_section as build_gadget_section
-    build_gadget_section(out, put)
+    gadgets = build_gadget_section(out, put)
     # Fault-tolerant Hamiltonian Simulation (qccd/hamsim/site.py, docs/hamsim.md): two index forms,
     # the member one with unpublished co-designs, chosen by the web server like the Leaderboard's
     from ..hamsim.site import build_section as build_hamsim_section
     hs = build_hamsim_section(out, put)
     print(f"  hamsim       {hs['entries']} co-designs ({hs['public']} published)"
           + (f", refused: {', '.join(hs['refused'])}" if hs["refused"] else ""))
+    # Break Crypto (qccd/crypto/site.py): a leaderboard for each key; a row whose record disagrees
+    # with the full-stack run just built stops the build
+    from ..crypto.site import build_section as build_crypto_section
+    bc = build_crypto_section(out, put, runs=gadgets.get("fullstack"), algs=gadgets.get("algorithms"))
+    print(f"  crypto       {bc['keys']} keys: {bc['compiled']} attacks compiled, {bc['projected']} projected, "
+          f"{bc['published']} published estimates")
     print(f"  language     {len(lang)} statements, rules {len(rules)} with {sum(len([w for w in ('pass', 'fail') if w in e]) for e in rules.values())} example pages")
 
-    # THE GOAL PAGES ARE FOR SIGNED-IN READERS (the user, 2026-11-10: unpublished).  The web
-    # server guards board/goal1/ and board/goal3/ and serves this index to a member; a
-    # visitor gets the same page without the two Goal sections (qccd/site/deploy/nginx-access.conf).
+    # CO-DESIGN RESEARCH IS FOR SIGNED-IN READERS (the user, 2026-11-10: the Goal pages are unpublished;
+    # 2026-12-12: "Only logged in User can see Co-Design Research").  The web server guards this index, the
+    # studies, each board's ranking, the compiler benchmark and the noise model, and answers a visitor with
+    # the sign-in page (qccd/site/access.py, qccd/site/deploy/nginx-access.conf).
     put("board/index.html", board_index(ts), 1, "board")
-    put("board/index.public.html", board_index(ts, goals=False), 1, "board")
     from . import boards as lb
     put("board/compiler/index.html", lb.compiler_page(PAGE, STYLE), 2, "board")
     put("board/noise/index.html", lb.noise_page(PAGE, STYLE), 2, "board")
@@ -2132,6 +2141,15 @@ def build(out: Path) -> int:
     if g3:
         put("board/goal3/index.html", g3, 2, "board")
         print("  goal3        the reference sweep and the official entries, code by code")
+        # every case's noise ladder, fetched by the page when a reader asks for it (goal3_ladder.py)
+        from . import goal3_ladder
+        lf = goal3_ladder.write_files(out / "board" / "goal3", goal3.codes())
+        print(f"  goal3 ladder {len(lf)} file(s): every case's noise ladder, and the ladder campaign's index")
+        # Goal 3 as tasks: the newest campaign's cases, read live from the official server
+        # (qccd/site/goal3_tasks.py, docs/goal3-tasks.md)
+        from . import goal3_tasks
+        put("board/goal3/tasks/index.html", goal3_tasks.page(PAGE, STYLE), 3, "board")
+        print("  goal3 tasks  the campaign's cases: claim a shard, submit a result, every record")
     # last, so it offers every Studio page the build wrote
     n_debug = debugpage.write(out, put, PAGE, STYLE, app_pages, index)
     print(f"  debug        {n_debug} programs to open, the rule language and its Python runtime")

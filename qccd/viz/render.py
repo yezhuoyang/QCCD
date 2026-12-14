@@ -143,11 +143,11 @@ def _json_number(v):
     return v
 
 
-def evaluation_view(arch: Architecture, prog: TSIR, model: CostModel) -> dict:
+def evaluation_view(arch: Architecture, prog: TSIR, model: CostModel, noise: str | None = None) -> dict:
     """THE EVALUATION, as a studio page carries it.
 
     The parse trees of what the page is judged by -- every board metric, the hardware budget
-    (`board.eval`) and the noise model of its clock, `qccd.evalset.for_page` -- for the
+    (`board.eval`) and the noise model of its clock or the named `noise`, `qccd.evalset.for_page` -- for the
     browser's interpreter (`js/evaluate.js`) to read after an edit, and the values the
     grader's interpreter (`qccd.evalset`) gives them on the shipped machine and programme, for
     the page to show until then and to check itself against.  A metric that cannot be computed
@@ -160,8 +160,8 @@ def evaluation_view(arch: Architecture, prog: TSIR, model: CostModel) -> dict:
 
     pol = getattr(model, "policy", None)
     table = getattr(pol, "table", None) or "qccdsim_jones"
-    ev = for_page(table)
-    block: dict = {"payload": payload(ev), "clock": table, "noise": noise_for_clock(table),
+    ev = for_page(table, noise)
+    block: dict = {"payload": payload(ev), "clock": table, "noise": noise or noise_for_clock(table),
                    "model": str(getattr(model, "name", "") or "corrected"),
                    "closed_loops": {lid: list(lp.nodes) for lid, lp in arch.device.loops.items()
                                     if lp.closed}}
@@ -345,6 +345,10 @@ def build_view_model(
                     [p.ion, _node_path(arch, p)] for p in instr.participants
                 ]
                 f["entails"] = list(arch.entails(instr.cls) if instr.cls else ())
+        elif instr.type == "swap":
+            # a physical swap (`qccd.verify.chains`): the pairs, and the two chain positions
+            # every pair exchanges -- the stage draws each pair passing round each other
+            f["pairs"] = [list(p) for p in instr.pairs]
         elif instr.type == "gate":
             f["pairs"] = [list(p) for p in iter_pairs(instr)]
             # `iter_pairs` yields nothing for a one-qubit gate, which is what every
@@ -367,9 +371,12 @@ def build_view_model(
             f["ions"] = list(instr.ions)
         if instr.gate:
             f["gate"] = instr.gate
+        # the chain positions the instruction states it reaches (`Instruction.at`)
+        if instr.at:
+            f["at"] = list(instr.at)
         meta = instr.meta or {}
         for key in ("batch", "check", "kind", "round", "group", "phase", "trigger",
-                    "hops", "window", "gate_swaps"):
+                    "hops", "window", "c2lr_merge", "c2lr_merged"):
             if key in meta:
                 f[key] = meta[key]
         if isinstance(meta.get("call"), int) and not isinstance(meta.get("call"), bool):
@@ -515,6 +522,9 @@ def build_view_model(
             "nodes": nodes,
             "segments": segments,
             "loops": loops,
+            # which loops close: the stage keeps the order inside every chain
+            # (`QCCD.chainFrames`), and a slot's two neighbours are read off its loop
+            "loops_closed": [lid for lid, lp in dev.loops.items() if lp.closed],
             "summary": dev.summary(),
             "hardware": hw_view,
             "zone_types": {k: dict(v) for k, v in arch.zone_types.items()},
@@ -607,6 +617,8 @@ def build_view_model(
             "shuttle": _pt("shuttle_segment"),
             "split": _pt("split"),
             "merge": _pt("merge"),
+            # a physical swap's heat, on each ion of every pair (`swap` frames)
+            "ion_swap": _pt("ion_swap"),
             "junction_by_degree": junction_q,
             "corner_hops": getattr(model, "corner_hops", 1),
             "junction_min_degree": min_degree,
@@ -723,7 +735,9 @@ _JS_DIR = Path(__file__).parent
 ENGINE_JS = ("js/transit.js", "js/edit.js", "engine.js", "js/evaluate.js")
 #: `tutorial.js` is data -- the course's lessons -- and it registers itself with the editor
 #: at its last line, so it must come after `editor.js` and needs nothing else.
-EDITOR_JS = ("js/editor.js", "js/tutorial.js")
+#: `noise.js` is the Noise mode (heat, Pauli channels, their formulas); it reads the editor's
+#: evaluation session and the page's own globals, so it comes after `editor.js`.
+EDITOR_JS = ("js/editor.js", "js/noise.js", "js/tutorial.js")
 #: THE 3-D STAGE, inlined only into a page that shows one (`render_html(stage3d=...)`):
 #: the vendored part of three.js (`tools/vendor_three.mjs`; 568 KB, which is why it is not
 #: in every page) and the stage itself, which reads the page's own globals and so comes
@@ -811,6 +825,38 @@ def link_stage3d(page: str, prefix: str) -> str:
                "document.body.setAttribute('data-3d-ready','1'); STAGE3D.wire();}</script>\n")
     i = page.rindex("</body>")
     return page[:i] + block + page[i:]
+
+
+#: THE LAYERS OF A CO-DESIGN, inlined only into a page that was given some
+#: (`render_html(layers=...)`): the Layers view of the Program pane -- the Hamiltonian, the
+#: logical circuit and the QEC protocols, a column each beside the gates and the hardware
+#: programme.  Like the 3-D stage it has a stamp of its own, `layers_stamp()`: changing these
+#: two files rebuilds the pages that carry layers and no others.
+LAYERS_JS = ("js/layers.js",)
+LAYERS_CSS = "js/layers.css"
+
+
+def layers_stamp() -> str:
+    """`page_stamp`, for the Layers view's two files.  A page that carries layers writes it
+    into `<meta name="qccd-page-layers">`; a page that does not has no such tag."""
+    h = hashlib.sha256()
+    for name in (LAYERS_CSS,) + LAYERS_JS:
+        h.update((_JS_DIR / name).read_bytes().replace(b"\r\n", b"\n"))
+    return h.hexdigest()[:16]
+
+
+def layers_assets() -> dict[str, str]:
+    """The Layers widget for a page that is not a design page (a co-design's own page shows
+    the same columns): {"css", "js"}, the texts `render_html(layers=...)` inlines.  The page
+    mounts it with `QCCDLayers.mount(element, layers)`."""
+    return {"css": (_JS_DIR / LAYERS_CSS).read_text(encoding="utf-8"),
+            "js": "".join((_JS_DIR / name).read_text(encoding="utf-8") for name in LAYERS_JS)}
+
+
+def _layers_block() -> str:
+    css = (_JS_DIR / LAYERS_CSS).read_text(encoding="utf-8")
+    return (f'<meta name="qccd-page-layers" content="{layers_stamp()}">\n<style>\n{css}</style>\n'
+            + _js_block(LAYERS_JS))
 
 
 def _js_block(names) -> str:
@@ -1163,13 +1209,82 @@ text-transform:uppercase;margin-right:4px}
    column or dock holding the pane doubles so each listing keeps a listing's width.
    Only the narrow regime still stacks them: two columns there would be under 200 px. */
 .row:not([data-layout="narrow"]) .progcol #paneP[data-view="both"],
-.row:not([data-layout="narrow"]) .dock #paneP.on[data-view="both"]{display:grid;
+.row:not([data-layout="narrow"]) .dock #paneP.on[data-view="both"],
+.row:not([data-layout="narrow"]) .progcol #paneP[data-view="noise"]:not([data-src="0"]),
+.row:not([data-layout="narrow"]) .dock #paneP.on[data-view="noise"]:not([data-src="0"]){display:grid;
   grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);
   column-gap:14px;row-gap:8px}
 .row:not([data-layout="narrow"]) #paneP[data-view="both"]>header{grid-column:1/-1}
 .row:not([data-layout="narrow"]) #paneP[data-view="both"] .pblock{grid-row:2;min-width:0}
+.row:not([data-layout="narrow"]) #paneP[data-view="noise"]>header{grid-column:1/-1}
+.row:not([data-layout="narrow"]) #paneP[data-view="noise"] .pblock{grid-row:2;min-width:0}
 .row:not([data-layout="narrow"]) .progcol[data-view="both"],
 .row:not([data-layout="narrow"]) .dock[data-view="both"]{width:min(760px,46vw)}
+/* THE NOISE MODE (js/noise.js): the Noise view of the Program column -- the noisy circuit, the
+   channel under the cursor explained -- and the timeline under the stage.  Off until asked for. */
+#paneP:not([data-view="noise"]) #pNoise{display:none}
+#paneP[data-view="noise"] #pHw{display:none}
+#paneP[data-view="noise"] .lst{min-height:80px}
+#pvnoise{display:none}
+body[data-noise="1"] #pvnoise{display:inline-block}
+.ln.nln{grid-template-columns:40px minmax(0,1fr);column-gap:8px;font:11.5px/22px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.nln .n{color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.nln .nzi{color:var(--muted)} .nln .nzi b{color:var(--navy);font-weight:600}
+.nln.cur{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.nln.nznow{background:color-mix(in srgb,#dc2626 7%,transparent)}
+.nln.sel{outline:1px solid #dc2626;outline-offset:-1px}
+.nzx{color:#dc2626;font-size:10px}
+.nzop{font-weight:700} .nz-x{color:#dc2626} .nz-y{color:#db2777} .nz-z{color:#7c3aed} .nz-d{color:#ea580c}
+.nzp{color:var(--ink)} .nzt{color:var(--ink)} .nzc{color:var(--muted);font-size:10.5px}
+.nwhy{flex:0 0 auto;max-height:44%;overflow:auto;border-top:1px solid var(--line);padding:8px 2px 2px;
+  font:12px/1.5 ui-sans-serif,system-ui,sans-serif;color:var(--ink)}
+.nwhy code,.nwhy .nzline,.nwhy .nzf{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}
+.nwhy .nzf{white-space:pre-wrap;word-break:break-word;background:var(--soft);border-radius:4px;padding:3px 6px;margin:3px 0}
+.nwhy .nzkv{display:inline-block;margin-right:10px;white-space:nowrap}
+.nwhy .nzdef{margin-top:2px} .nwhy .nzr{margin-top:3px} .nwhy .nzabout{margin-top:6px} .nwhy .nzsrc{margin-top:4px;font-size:11px}
+.ntime{flex:0 0 auto;display:none;border-top:1px solid var(--line);background:var(--panel);overflow:hidden;
+  font:11px ui-sans-serif,system-ui,sans-serif}
+body[data-noise="1"] .ntime{display:block}
+.ntime svg{display:block}
+.ntime .nzpad{padding:8px 12px}
+.ntime .nzwire{stroke:var(--muted);stroke-width:1}
+.ntime .nzlane{fill:var(--ink);text-anchor:end;font:600 11px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;cursor:pointer}
+.ntime .nzfocus{fill:#dc2626}
+.ntime .nzcol{fill:var(--muted);text-anchor:middle;font-size:9.5px}
+.ntime .nzcur{fill:color-mix(in srgb,var(--accent) 13%,transparent)}
+.ntime .nzcool{fill:rgba(56,189,248,.18);stroke:rgba(14,116,144,.5);stroke-dasharray:3 2}
+.ntime .nzidle{fill:url(#nzHatch);opacity:.75} .ntime .nzhatch{stroke:#9ca3af;stroke-width:1.6}
+.ntime .nzmove{fill:#ea8a2b} .ntime .nzjn{fill:var(--panel);stroke:#ea8a2b;stroke-width:1.5}
+.ntime .nzsub{fill:#c2610c;text-anchor:middle;font-size:9.5px}
+.ntime .nzswap{stroke:#ea8a2b;stroke-width:2.4;fill:none} .ntime .nzswapx{fill:#ea8a2b;text-anchor:middle;font-weight:700}
+.ntime .nzbox{fill:var(--panel);stroke:#3b6fb6;stroke-width:1.4} .ntime .nzvirt{stroke-dasharray:3 2}
+.ntime .nzboxt{fill:#3b6fb6;text-anchor:middle;font:600 9.5px ui-sans-serif,system-ui,sans-serif}
+.ntime .nzlink{stroke:#3b6fb6;stroke-width:2}
+.ntime .nzheat{fill:#ea8a2b} .ntime .nzheatt{fill:#c2610c;text-anchor:end;font-size:9.5px}
+.ntime .nzerr{text-anchor:middle;font-size:10px;font-weight:700}
+.ntime .nzlab{text-anchor:middle;font:700 10.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.ntime .nzlab.nz-x{fill:#dc2626} .ntime .nzlab.nz-y{fill:#db2777} .ntime .nzlab.nz-z{fill:#7c3aed} .ntime .nzlab.nz-d{fill:#ea580c}
+.ntime .nzerr.nz-x{fill:#dc2626} .ntime .nzerr.nz-y{fill:#db2777} .ntime .nzerr.nz-z{fill:#7c3aed} .ntime .nzerr.nz-d{fill:#ea580c}
+.ntime .nzaxis{stroke:var(--line)} .ntime .nzarea{fill:rgba(234,138,43,.14)} .ntime .nztrace{fill:none;stroke:#ea8a2b;stroke-width:2}
+.ntime .nzthr{stroke:#0e7490;stroke-dasharray:4 3} .ntime .nzthrt{fill:#0e7490;text-anchor:end;font-size:9.5px}
+.ntime .nzgate{fill:#dc2626} .ntime .nznote{fill:var(--muted);font-size:10px}
+.ntime .nzhit{fill:transparent;cursor:pointer}
+.ntime .nzhead{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;padding:4px 12px 0;font-size:11.5px;height:24px}
+/* the figures give way (an ellipsis) before the Follow menu and the scale do: those stay whole */
+.ntime .nzhead>b,.ntime .nzhead .nzlegend{flex:none}
+.ntime .nzhead [data-nz=info]{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ntime .nzhead .grow{flex:1 1 0;min-width:0}
+.ntime .nzfollow{flex:none;display:inline-flex;align-items:center;gap:4px;color:var(--muted)}
+.ntime .nzfollow select{font:inherit;font-size:11px;padding:0 2px;max-width:140px}
+.ntime .nzfollow b{color:#dc2626;font-weight:600;font-variant-numeric:tabular-nums}
+.ntime .nzkey{padding:1px 12px 0;font-size:11px;color:var(--muted);line-height:15px}
+.ntime .nzkey b{color:var(--ink);font-weight:600}
+.ntime .nzkey .ringk{display:inline-block;width:9px;height:9px;border-radius:50%;border:2px solid #ea580c;vertical-align:-1px;margin:0 2px}
+.nzlegend{position:relative;display:inline-block;flex:0 0 auto;width:130px;height:22px;vertical-align:middle}
+.nzramp{position:absolute;left:0;right:0;top:2px;height:8px;border-radius:3px;
+  background:linear-gradient(90deg,rgb(158,202,225) 0%,rgb(253,230,138) 20%,rgb(251,146,60) 45%,rgb(220,38,38) 70%,rgb(127,29,29) 100%)}
+.nzlegend>span{position:absolute;top:11px;transform:translateX(-50%);font-size:9.5px;color:var(--muted)}
+.nzlegend>span:first-of-type{transform:none} .nzlegend>span:last-of-type{transform:translateX(-100%)}
 /* THE EXECUTING INSTRUCTION, top-left of the stage, on every page: the hardware line and,
    when the page carries a circuit, the statement it discharges.  It replaced the grey
    "now" boxes above each listing, which squeezed the listings and said it twice. */
@@ -1193,6 +1308,23 @@ text-transform:uppercase;margin-right:4px}
   fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:0.35em;
   stroke-linejoin:round;pointer-events:none}
 #tQLab{display:inline-flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap}
+#gsLegend{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;white-space:nowrap;color:var(--ink)}
+#gsLegend i{display:inline-block;width:14px;height:9px;border-radius:5px;margin-left:4px}
+#gsLegend i.gs2{background:rgba(22,163,74,.45);border:1.5px solid #16a34a}
+#gsLegend i.gs1{background:rgba(37,99,235,.40);border:1.5px solid #2563eb}
+.tsz{display:inline-flex;align-items:center;gap:1px;white-space:nowrap}
+.tsz .tgl{padding:2px 6px;min-width:0} #tTxtFit{font-variant-numeric:tabular-nums;min-width:42px}
+/* THE NOISE MODE'S LABELS over the ions (js/noise.js): each ion's n-bar, and the noise channels
+   charged at the step on screen, written on the ion they hit -- the transport bar's "n̄" and
+   "noise events", shown while the mode is on */
+#nzLabels text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:600;
+  fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:0.32em;stroke-linejoin:round;pointer-events:none}
+#nzLabels .nb{fill:#0e7490} #nzLabels .nz-x{fill:#dc2626} #nzLabels .nz-y{fill:#db2777}
+#nzLabels .nz-z{fill:#7c3aed} #nzLabels .nz-d{fill:#ea580c} #nzLabels .more{fill:var(--muted)}
+#nzLabels .sel{font-weight:800;text-decoration:underline}
+#nzLabs{display:none;align-items:center;gap:8px;font-size:12px;white-space:nowrap}
+body[data-noise="1"] #nzLabs{display:inline-flex}
+#nzLabs label{display:inline-flex;align-items:center;gap:3px}
 /* what an instruction means, on hover over a listing row or the stage card */
 #opTip{position:fixed;z-index:95;max-width:460px;background:var(--panel);
   border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.16);
@@ -1294,6 +1426,9 @@ body[data-embed="1"] #eCount,body[data-embed="1"] #eProb{display:none!important}
 .ql.qh{background:color-mix(in srgb,var(--active) 26%,transparent)}
 .ql.qw{background:color-mix(in srgb,var(--active) 10%,transparent)}
 .ql.qz .a{color:var(--muted)}
+/* the Noise mode's channels under the statement they were charged for (js/noise.js) */
+.ql.nzq .n{font-size:10px} .ql.nzq .a{font-size:11px}
+.ql.nzq.nznow{background:color-mix(in srgb,#dc2626 7%,transparent)}
 .tab.off{display:none}
 /* THE COURSE IS THE TUTORIAL'S.  A design page -- a board entry, a compiled example, the
    blank canvas -- shows no Learn tab and never opens the Learn pane: the page is busy
@@ -1617,6 +1752,12 @@ ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
 background:var(--panel);color:var(--ink);max-width:150px;min-width:70px}
 .tgl{padding:3px 9px;font-size:11.5px;border-radius:6px}
 .tgl.on{background:var(--navy);border-color:var(--navy);color:#fff;font-weight:650}
+/* the Noisy mode's door: its own colour, so it reads as a mode you enter (js/noise.js) */
+.tgl.noisy{border:1.5px solid #ea580c;color:#c2410c;font-weight:650;
+  background:linear-gradient(90deg,color-mix(in srgb,#fde68a 45%,var(--panel)),color-mix(in srgb,#fca5a5 40%,var(--panel)))}
+.tgl.noisy::before{content:"\2716";margin-right:5px;font-size:10px;color:#dc2626}
+.tgl.noisy.on{background:linear-gradient(90deg,#ea580c,#dc2626);border-color:#dc2626;color:#fff}
+.tgl.noisy.on::before{color:#fff}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .seg button{border:0;border-radius:0;padding:3px 9px;font-size:11.5px}
 .seg button.on{background:var(--navy);color:#fff;font-weight:650}
@@ -2026,6 +2167,21 @@ textarea.src.out{min-height:120px;opacity:.85}
         <select id="mode" title="colour the marks by role or by heating" data-hint="colour">
         <option value="role" selected>role</option>
         <option value="heat">heating</option></select>
+        <!-- THE NOISY MODE (js/noise.js): ions coloured by n-bar, a ring on each ion a Pauli
+             channel hits, the noisy circuit with every channel's formula in the Program column and
+             the Source circuit, the labels over the ions and the lanes under the stage.  Off until
+             pressed (or #noise): by default the page is the page it always was (the user,
+             2026-12-01: "user only see all these noise when they enter noisy mode"), and the
+             button is its own colour so it reads as a mode you enter, not one more toggle. -->
+        <button class="tgl noisy" id="tNoise" aria-pressed="false" data-hint="noise"
+                title="enter the noisy mode: ions coloured by n-bar, every noise channel on the ion it hits, and the channels with their formulas beside the program and the circuit">Noisy mode</button>
+        <!-- what the Noise mode writes over each ion (js/noise.js): its n-bar, and the noise
+             channels charged on it at the step on screen.  Shown while the mode is on; both on
+             until unticked, remembered (`qccd.studio.noise.nbar`, `qccd.studio.noise.events`) -->
+        <span id="nzLabs"><label title="write each ion's n̄ above it"><input type="checkbox"
+               id="tNzBar" data-hint="noise:nbar">n̄</label><label
+               title="write each noise channel above the ion it hits, at the step it is charged"><input
+               type="checkbox" id="tNzEv" data-hint="noise:events">noise events</label></span>
         <!-- 3D: the same machine and programme as a stack of layers you can turn
              (`js/stage3d.js`).  Shown only on a page that carries the 3-D stage. -->
         <button class="tgl" id="t3d" aria-pressed="false" data-hint="stage3d"
@@ -2035,10 +2191,22 @@ textarea.src.out{min-height:120px;opacity:.85}
              embeds hide); the choice is remembered (`qccd.studio.hwlabels`). -->
         <button class="tgl on" id="tLabels" aria-pressed="true" data-hint="hwlabels"
                 title="the names a hardware program uses, beside every site, junction and ion">Labels</button>
+        <!-- THE GATE SITES (`setGateSites`): which sites can run a gate, in two colours -- a
+             two-qubit gate (and a single-qubit one), or a single-qubit gate only -- read from the
+             zone types' `gate` and `gate2`.  Off by default, remembered (`qccd.studio.gatesites`). -->
+        <button class="tgl" id="tGateSites" aria-pressed="false" data-hint="gatesites"
+                title="colour every site where a gate can run: green, two-qubit and single-qubit gates; blue, single-qubit gates only">Highlight gate sites</button>
+        <span id="gsLegend" style="display:none"><i class="gs2"></i><span id="gsN2"></span><i class="gs1"></i><span id="gsN1"></span></span>
         <!-- QUBIT LABELS: each ion's virtual qubit in the circuit's spelling (q45 -> q[45]),
              off by default, remembered (`qccd.studio.qlabels`) -->
         <label id="tQLab" title="write each ion's virtual qubit above it"><input
                type="checkbox" id="tQLabels" data-hint="qlabels">q labels</label>
+        <!-- THE LABELS' SIZE (`setLabelSize`): every name on the stage, fitted to the zoom by
+             default; smaller, back to fit, larger.  Remembered (`qccd.studio.textsize`). -->
+        <span class="tsz" id="tTxt"><button class="tgl" id="tTxtDn" data-hint="textsize"
+               title="smaller labels">A&minus;</button><button class="tgl" id="tTxtFit" data-hint="textsize"
+               title="labels at the drawing's own size, growing and shrinking with the zoom (click to go back to it)">100%</button><button
+               class="tgl" id="tTxtUp" data-hint="textsize" title="larger labels">A+</button></span>
       </div>
       <div class="ebar" id="ebar">
         <span class="etools" id="etools">
@@ -2073,6 +2241,10 @@ textarea.src.out{min-height:120px;opacity:.85}
       </div>
       <div class="track" id="track" title="timeline by operation class"></div>
       <div class="tl" id="tl" title="the program in order; click to seek"></div>
+      <!-- THE NOISE TIMELINE (the Noise mode): a few ions' lanes over the steps around the one
+           playing, with every operation, transport, idle window, cooling, Pauli channel and rise
+           in n-bar, and the first ion's n-bar against the gate threshold -->
+      <div class="ntime" id="nTime" data-hint="noise:timeline"></div>
       <details class="legendfold" id="legendFold"><summary>Legend</summary>
         <div class="legend" id="legend"></div></details>
     </div>
@@ -2105,6 +2277,7 @@ textarea.src.out{min-height:120px;opacity:.85}
               <button class="on" id="pvhw" data-view="hw" title="the hardware instructions">Hardware</button>
               <button id="pvgates" data-view="gates" title="the circuit statements">Gates</button>
               <button id="pvboth" data-view="both" title="both, side by side">Both</button>
+              <button id="pvnoise" data-view="noise" data-hint="progview:noise" title="the noisy circuit: every instruction with the Pauli channels charged before and after it">Noise</button>
             </span>
             <span class="grow"></span>
             <button class="grip" id="pPin" data-hint="progpin" aria-pressed="false"
@@ -2125,6 +2298,21 @@ textarea.src.out{min-height:120px;opacity:.85}
               <button class="chip off" id="pChip"></button>
             </div>
             <footer class="pf" id="pFoot"></footer>
+          </div>
+          <!-- THE NOISY CIRCUIT (the Noise mode): each instruction with the Pauli channels the
+               noise model charges before and after it, and the one under the cursor explained -->
+          <div class="pblock" id="pNoise">
+            <div class="ph"><h4>Noise</h4><span class="sub" id="nCount" data-hint="noise:count"></span>
+              <span class="grow"></span>
+              <button class="tgl on" id="nFollow" aria-pressed="true" data-hint="noise:follow"
+                      title="keep the executing instruction in view">Follow</button>
+            </div>
+            <div class="wrapl">
+              <div class="lst" id="nScroll">
+                <div class="pad" id="nPad"><div class="win" id="nWin"></div></div>
+              </div>
+            </div>
+            <div class="nwhy" id="nWhy" data-hint="noise:why"></div>
           </div>
           <div class="pblock" id="paneQ" data-off="1">
             <div class="ph"><h4>Source circuit</h4><span class="sub" id="qCount"></span>
@@ -2395,7 +2583,7 @@ const AXIS = {};
 
 // ---------- the static picture: built once, never rebuilt per frame ----------
 const SEGEL={}, SEGINFO={}, PAD_BY_SEG={}, PAD_BY_SITE={}, SITE_SPAN={},
-      SEG_BY_PAIR={}, NODEEL={}, CAPTXT={};
+      PAD_BY_JUNC={}, JUNC_SPAN={}, SEG_BY_PAIR={}, NODEEL={}, CAPTXT={};
 // what a layer of a machine built in layers is called: A, B, C, ... from the lowest
 const layerName = k => (k>=0 && k<26) ? String.fromCharCode(65+k) : 'L'+k;
 // A SEGMENT'S ROLE COLOUR IS DERIVED FROM ITS LABELS, here as in Python.  `D.roles`
@@ -2526,7 +2714,8 @@ function buildStatic(S){
   const gLoop=S.into.loop, gSeg=S.into.seg, gElec=S.into.elec, gNode=S.into.node;
   const SEGEL=S.reg.SEGEL, SEGINFO=S.reg.SEGINFO, PAD_BY_SEG=S.reg.PAD_BY_SEG,
         SEG_BY_PAIR=S.reg.SEG_BY_PAIR, NODEEL=S.reg.NODEEL, CAPTXT=S.reg.CAPTXT,
-        PAD_BY_SITE=S.reg.PAD_BY_SITE || {}, SITE_SPAN=S.reg.SITE_SPAN || {};
+        PAD_BY_SITE=S.reg.PAD_BY_SITE || {}, SITE_SPAN=S.reg.SITE_SPAN || {},
+        PAD_BY_JUNC=S.reg.PAD_BY_JUNC || {}, JUNC_SPAN=S.reg.JUNC_SPAN || {};
   const siteLen=c=>_siteLen(c,L), slots=c=>_slots(c);
   // --- loops: which segments form one closed orbit, and which way it is indexed -----
   const LOOPC=[C.anc, C.teal, C.accent, C.rotate_alt]; let li=0;
@@ -2665,6 +2854,25 @@ function buildStatic(S){
   // a `w_dc` drawn to scale there would either vanish or collide depending on the device.
   // The view that IS true to scale in both directions is the derived metal underlay,
   // which `qccd phys --html` puts under this same picture from the same technology.
+  // A JUNCTION'S OWN ELECTRODES.  `n_dc_pairs_junction` pairs along each of its axes, when
+  // the technology says (`qccd/arch/sizes.py`: 5 x 5 pairs on a 250 um WISE, Cyclone or
+  // Conveyor junction, from the team's sizes slide); absent, none, as before.  An axis is
+  // a direction its rails leave in, parallel rails being one axis: an X junction has two,
+  // an L-shaped corner two, a straight pass one.
+  const NJPAIR = clamp(0, Math.round(TECH.n_dc_pairs_junction||0), 9);
+  const juncAxes = {};
+  if(NJPAIR) for (const sg of A.segments){
+    if(sg.riser) continue;
+    const a=nodeById[sg.a], b=nodeById[sg.b]; if(!a||!b) continue;
+    for (const [n, o] of [[a, b], [b, a]]){
+      if(!(n.kind==='junction' || (n.cap||0)===0)) continue;
+      const dx=px(o)-px(n), dy=py(o)-py(n), h=Math.hypot(dx,dy); if(h<1e-9) continue;
+      let ux=dx/h, uy=dy/h; if(ux<-1e-12 || (Math.abs(ux)<1e-12 && uy<0)){ux=-ux;uy=-uy;}
+      const list = juncAxes[n.id] || (juncAxes[n.id]=[]);
+      // within ~10 degrees of one it has is the same axis
+      if(!list.some(c => Math.abs(c.ux*ux+c.uy*uy) > 0.985)) list.push({ux, uy});
+    }
+  }
   const sitePitch = {}, span = {};
   for (const n of A.nodes){
     const isJ = (n.kind==='junction' || (n.cap||0)===0);
@@ -2672,9 +2880,10 @@ function buildStatic(S){
     const nm = nmPerPx(ax.ux, ax.uy);
     const pit = nm>1e-12 ? PITCH_NM/nm : 0;
     sitePitch[n.id] = pit;
-    // a junction holds no ions and gets no control electrodes; it still keeps the rail
-    // tiling clear of its own square
-    const sp = isJ ? L.r_junc : NPAIR*pit/2;
+    // a junction holds no ions; it keeps the rail tiling clear of its own square, and of
+    // its own electrodes where the technology gives it some
+    const sp = isJ ? Math.max(L.r_junc, (juncAxes[n.id] ? NJPAIR*pit/2 : 0)) : NPAIR*pit/2;
+    if(isJ && juncAxes[n.id]) JUNC_SPAN[n.id] = sp;
     // NOT CLIPPED to fit between the neighbours.  A site's stack is `n_dc_pairs` at the
     // technology's pitch or it is not a measurement, and squeezing it to fit would draw a
     // pitch no process has and let a reader measure it.  When the stack does not fit --
@@ -2690,6 +2899,7 @@ function buildStatic(S){
   const railPlan = {};
   let nSitePairs = 0, nRailPairs = 0;
   for (const n of A.nodes) if(!(n.kind==='junction' || (n.cap||0)===0)) nSitePairs += NPAIR;
+  for (const id in juncAxes) nSitePairs += NJPAIR*juncAxes[id].length;
   for (const sg of A.segments){
     const I=SEGINFO[sg.id]; if(!I || I.len<1e-6) continue;
     const pit = PITCH_NM/Math.max(1e-12, nmPerPx(I.dx/I.len, I.dy/I.len));
@@ -2762,6 +2972,24 @@ function buildStatic(S){
     }
     list.pitch=pit;
     PAD_BY_SITE[n.id]=list;
+  }
+  // a junction's pairs: one stack along each axis, centred on it, at the same pitch a
+  // site's are.  `PAD_BY_JUNC[id]` is a list of stacks, each carrying its axis
+  if(tileSite && NJPAIR) for (const n of A.nodes){
+    const axes = juncAxes[n.id]; if(!axes) continue;
+    const x=px(n), y=py(n), stacks=[];
+    for (const ax of axes){
+      const nm = nmPerPx(ax.ux, ax.uy), pit = nm>1e-12 ? PITCH_NM/nm : 0;
+      if(!(pit>1e-6)) continue;
+      const list=[];
+      for(let i=0;i<NJPAIR;i++){
+        const o=(i-(NJPAIR-1)/2)*pit;
+        padPair(x+ax.ux*o, y+ax.uy*o, ax.ux, ax.uy, PAD_FRAC*pit, i, list);
+      }
+      list.pitch=pit; list.ax=ax;
+      stacks.push(list);
+    }
+    if(stacks.length) PAD_BY_JUNC[n.id]=stacks;
   }
   for (const sg of A.segments){
     const I=SEGINFO[sg.id], plan=railPlan[sg.id]; if(!I || !plan) continue;
@@ -2888,14 +3116,23 @@ let HWL = true;
 try { HWL = localStorage.getItem('qccd.studio.hwlabels') !== '0'; } catch(e) { HWL = true; }
 let HWL_SHOWN = null, HWL_LIVE = false;   // LIVE: the page has drawn once; until then nothing redraws
 let HWL_FS = 0;                            // the labels' size at the current zoom, in user units (0: not yet measured)
+let HWL_PX = 11;                           // the same size on screen, in css px: the qubit and noisy-mode labels read it
+// THE LABELS' SIZE, one setting for every name on the stage -- sites, junctions, ions, the
+// qubit labels and the noisy mode's n-bar and events (the user, 2026-12-01: "adjustable, and by
+// default always fit with the current view size").  Fit is the drawing's own size -- a fraction
+// of the lattice step (`hwlFont`), so a zoom scales a label exactly as it scales the machine --
+// and the reader's factor (A- / A+) multiplies it.  Remembered (`qccd.studio.textsize`).
+let TXT_MUL = 1;
+try { const v = parseFloat(localStorage.getItem('qccd.studio.textsize')); if(v > 0 && v <= 4) TXT_MUL = v; } catch(e) { TXT_MUL = 1; }
+const TXT_STEPS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 2.5, 3, 4];
 const HWT = {}, HWLG = {};                 // the label elements, and the geometry each is placed from
 // the labels' size in user units: a fraction of the lattice step, so a label sits between
 // its own bar's electrodes (to 0.40 g) and the next row's (from 0.60 g)
 const hwlFont = () => Math.min(12, Math.max(2.5, 0.18*L.g));
 const STAGE = {A, L, AXIS, role:ROLE, px, py, byId:nodeById,
                into:{loop:gLoop, seg:gSeg, elec:gElec, node:gNode},
-               reg:{SEGEL, SEGINFO, PAD_BY_SEG, PAD_BY_SITE, SITE_SPAN, SEG_BY_PAIR,
-                    NODEEL, CAPTXT, HWT, HWLG}};
+               reg:{SEGEL, SEGINFO, PAD_BY_SEG, PAD_BY_SITE, SITE_SPAN, PAD_BY_JUNC, JUNC_SPAN,
+                    SEG_BY_PAIR, NODEEL, CAPTXT, HWT, HWLG}};
 buildStatic(STAGE);
 
 // slot offsets, in px along the trap axis, for k ions resting on one site
@@ -2941,6 +3178,10 @@ function applyFrame(st, f) {
     for(const ion in both) st.q[ion]=(st.q[ion]||0)+mergeQ+splitQ;
     return;
   }
+  // A PHYSICAL SWAP heats each ion of every pair by the machine's `ion_swap` (`replay.py`)
+  if (f.type==='swap'){ const sq=PH.ion_swap ? PH.ion_swap.quanta : 0;
+    for(const [a,b] of (f.pairs||[])){ st.q[a]=(st.q[a]||0)+sq; st.q[b]=(st.q[b]||0)+sq; }
+    return; }
   if (f.type!=='simd') return;
   if (f.c2lr){
     // ONE WAVEFORM, every crystal on the device playing it: the movers (the device's
@@ -3115,25 +3356,61 @@ function pathsOf(f, prev){
   }
   return out;
 }
-// ---------- slot order, carried forward across frames ----------
-// Re-deriving the order inside each frame cannot satisfy both invariants at once: WITHIN
-// a frame the order must not change (or two ions cross straight through each other), and
-// ACROSS a boundary it must not change either (or an ion jumps a whole slot pitch). Both
-// were measured on the shipped deck program -- 40% of frames overlapping, or a 6.5 px
-// seam at every dock. So the order is computed ONCE, forward, exactly as a real trap
-// evolves: departures leave, arrivals join at the end they approach from, and everyone
-// already in the trap keeps their place.
-// The walk itself is `transit.js::slotOrder`; what stays here is turning frames into the
-// three plain tables it reads.
+// ---------- slot order: the programme's own order inside every chain ----------
+// WHERE AN ION STANDS IN ITS TRAP IS PART OF THE PROGRAMME (`qccd.verify.chains`): a broadcast
+// laser reaches one chain position a step (R34), and an ion leaves its chain only by the end
+// that faces the rail it leaves on (R42).  So the stage does not guess the order from the
+// drawing -- a guess once put a Cyclone laser on the middle ion of one trap and the end ion of
+// the next while the rules judged both the same position.  It keeps the order the rules judge:
+// the engine's `Chains`, walked over the frames as the replay walks the programme (an `init`
+// lists each chain from position 1, a `swap` exchanges two neighbours, a move leaves and
+// arrives by the ends its rails meet), and draws each trap with position 1 at the end it lies
+// toward.  Carried forward, never re-derived, so no mark jumps at a frame boundary;
+// `transit.js` interpolates every ion between its two slots.
+function chainView(){
+  const nodes={}, segments={}, loops={}, flat={}, closed={};
+  for(const lid of (A.loops_closed||[])) closed[lid]=true;
+  for(const n of A.nodes) nodes[n.id]={kind:n.kind, pos:[n.x, n.y]};
+  // a riser joins two panels of a layered machine: its two ends are one point of the device
+  for(const sg of A.segments){ segments[sg.id]={a:sg.a, b:sg.b}; if(sg.riser) flat[sg.id]=true; }
+  for(const lid in A.loops) loops[lid]={nodes:A.loops[lid], closed:!!closed[lid]};
+  const dev={nodes, segments, loops}, Q=globalThis.QCCD;
+  // which drawn end of each trap is position 1: its head direction, in the device's frame,
+  // taken through the stage's own projection and read along the trap's drawn axis
+  const heads=Q.chainHeads(dev, flat), first={};
+  for(const id in heads){ const n=nodeById[id], h=heads[id], ax=AXIS[id]; if(!n||!ax) continue;
+    const q={x:n.x+h[0], y:n.y+h[1]}, dx=px(q)-px(n), dy=py(q)-py(n);
+    first[id] = (dx*ax.ux + dy*ax.uy) > 0 ? 'end' : 'start'; }
+  return {chains: new Q.Chains(dev, Q.chainFrames(dev, flat)), first};
+}
+// the chains as the stage draws them: {place: [ion, ...]} from the trap's negative end
+function drawnChains(ch, first){
+  const out={};
+  for(const id in ch.order){ const L0=ch.order[id]; if(!L0.length || !nodeById[id]) continue;
+    const place=SITE_OF[id]||id, list=first[id]==='end' ? L0.slice().reverse() : L0.slice();
+    out[place] = out[place] ? out[place].concat(list) : list; }
+  return out;
+}
 function deriveSlots(frames){
   SLOTS.length = 0;
-  const steps=[];
+  const cv=chainView(), ch=cv.chains;
+  const rail=(a,b)=>{ const s=SPUR_CTX.pair[a+'>'+b]; return s===undefined ? null : s; };
   for(let i=0;i<frames.length;i++){
-    steps.push({before: before[i]||{}, pos: states[i].pos,
-                paths: pathsOf(frames[i]||{}, before[i]||{})});
+    const f=frames[i]||{};
+    if(f.type==='init') ch.start(f.place||{});
+    else if(f.type==='swap') ch.swap(f.pairs||[], f.at||[]);
+    else if(f.type==='simd'){
+      // each mover as the replay hands it to the chains: where it leaves, where it stops, and
+      // the rails it leaves and arrives by; a rotation's movers in ion order, as the engine
+      // lists them
+      const paths=pathsOf(f, before[i]||{}), mv=[];
+      const ions = f.moves ? f.moves.map(m=>m[0]) : Object.keys(paths).sort((a,b)=>a<b?-1:a>b?1:0);
+      for(const ion of ions){ const w=paths[ion]; if(!w || w.length<2) continue;
+        mv.push([ion, w[0], w[w.length-1], rail(w[0], w[1]), rail(w[w.length-2], w[w.length-1])]); }
+      ch.move(mv);
+    }
+    SLOTS[i]=drawnChains(ch, cv.first);
   }
-  const ord = TRANSIT.slotOrder(steps);
-  for(let i=0;i<ord.length;i++) SLOTS[i]=ord[i];
 }
 deriveStage(P.frames);
 
@@ -3181,12 +3458,21 @@ let PROGRAM_STALE = null;
 // ---------- draw ----------
 const MODE=document.getElementById('mode');
 const thr = PH.gate_threshold || 1;
-function heat(q){ if(!q) return C.cold;
-  const t=Math.min(1,Math.log10(1+q/thr)/2.2);
-  return `rgb(${Math.round(15+t*165)},${Math.round(118-t*83)},${Math.round(110-t*86)})`; }
+// THE HEAT MAP: cold blue, yellow at the gate threshold, orange, red at ten times it, dark red
+// at thirty -- on a log scale, as the Noise mode's legend (js/noise.js) draws it
+const HEAT_STOPS=[[0,[158,202,225]],[0.2,[253,230,138]],[0.45,[251,146,60]],[0.7,[220,38,38]],[1,[127,29,29]]];
+function heat(q){
+  const t=Math.min(1,Math.max(0,Math.log10(1+(q||0)/thr)/Math.log10(31)));
+  let k=1; while(k<HEAT_STOPS.length-1 && HEAT_STOPS[k][0]<t) k++;
+  const a=HEAT_STOPS[k-1], b=HEAT_STOPS[k], u=(t-a[0])/Math.max(1e-9,b[0]-a[0]);
+  return `rgb(${Math.round(a[1][0]+u*(b[1][0]-a[1][0]))},${Math.round(a[1][1]+u*(b[1][1]-a[1][1]))},${Math.round(a[1][2]+u*(b[1][2]-a[1][2]))})`; }
 
 function ionColour(ion, f, stt){
-  if (MODE.value === 'heat') return heat(stt.q[ion]||0);
+  // IN THE NOISE MODE, THE n-bar THE NOISE MODEL READS (the evaluation's replay, js/noise.js):
+  // the number written over the ion, plotted in the timeline and read by its gates' error
+  if (document.body.getAttribute('data-noise') === '1' && globalThis.NOISE){
+    const q = NOISE.nbar(ion); if(q !== null) return heat(q); }
+  if (MODE.value === 'heat' || document.body.getAttribute('data-noise') === '1') return heat(stt.q[ion]||0);
   const act = (f.pairs||[]).some(p => p[0]===ion || p[1]===ion);
   if (act) return f.check && f.check[0]==='Z' ? C.z : C.x;
   return C.data;
@@ -3216,11 +3502,13 @@ function ionMarks(ion){
         // (which the number inside it uses) would be white on white
         h: el('text',{'text-anchor':'middle','dominant-baseline':'central',
              fill:C.ink||'#1f2937','font-weight':700,'pointer-events':'none', display:'none',
-             stroke:'#ffffff','stroke-linejoin':'round','paint-order':'stroke'}) };
+             stroke:'#ffffff','stroke-linejoin':'round','paint-order':'stroke'}),
+        // the Noise mode's ring: a Pauli channel hits this ion at the step on screen
+        n: el('circle',{fill:'none','pointer-events':'none', display:'none'}) };
     p.t.textContent = ion.replace(/^[da]/,'');
     p.h.textContent = ion;
     gWell.append(p.w); gWell.append(p.s); gWell.append(p.k); gWell.append(p.l);
-    gIon.append(p.c); gTop.append(p.t); gTop.append(p.h);
+    gIon.append(p.c); gTop.append(p.n); gTop.append(p.t); gTop.append(p.h);
     IONP[ion]=p;
   }
   return p;
@@ -3274,7 +3562,7 @@ function clearTransients(){
 // programme and drawable on the current device.
 function drawInvalid(){
   clearTransients();
-  for(const ion in IONP){ const p=IONP[ion]; hide(p.w); hide(p.c); hide(p.t); hide(p.h); }
+  for(const ion in IONP){ const p=IONP[ion]; hide(p.w); hide(p.c); hide(p.t); hide(p.h); hide(p.n); }
   for(const c of HALO) hide(c);
   for(const id in CAPTXT) CAPTXT[id].textContent =
     '–/' + ((nodeById[id]||{}).cap ?? '?');
@@ -3332,9 +3620,10 @@ function draw(){
   const ordEnd=SLOTS[frame]||{}, ordStart=(frame>0?SLOTS[frame-1]:null)||{};
   // a C2LR step is drawn by its own rule (`transit.js`, part 5): swaps on two sides of their
   // junction, every crystal that keeps its leg shifting and coming back
+  // a physical swap is drawn as its pairs going round each other in their traps (part 6)
   const PL = TRANSIT.place({before: before[frame]||{}, pos: stt.pos, paths: paths,
                             t: t, rest: !(phase<1), ordStart: ordStart, ordEnd: ordEnd,
-                            c2lr: f.c2lr || null});
+                            c2lr: f.c2lr || null, swaps: f.type==='swap' ? (f.pairs||null) : null});
   const live=PL.live, flying=PL.flying;
   const over={};
   for(const ion in flying){
@@ -3399,6 +3688,22 @@ function draw(){
     if(da<=db && da<=(SITE_SPAN[q.a]||0) && PAD_BY_SITE[q.a]) site=q.a;
     else if(db<=(SITE_SPAN[q.b]||0) && PAD_BY_SITE[q.b]) site=q.b;
     if(site){ for(const pr of PAD_BY_SITE[site]) litPair(pr, true); continue; }
+    // crossing a junction that has electrodes of its own: the pair under the ion on the
+    // stack along its way, with its two neighbours ramping, as on a rail
+    let jn=null;
+    if(da<=db && da<=(JUNC_SPAN[q.a]||0) && PAD_BY_JUNC[q.a]) jn=q.a;
+    else if(db<=(JUNC_SPAN[q.b]||0) && PAD_BY_JUNC[q.b]) jn=q.b;
+    if(jn){
+      const n=nodeById[jn], ox=q.x-px(n), oy=q.y-py(n);
+      const other=nodeById[jn===q.a ? q.b : q.a];
+      const wx=px(other)-px(n), wy=py(other)-py(n), wh=Math.hypot(wx,wy)||1;
+      let st=PAD_BY_JUNC[jn][0], bs=-1;
+      for(const s of PAD_BY_JUNC[jn]){ const c=Math.abs(s.ax.ux*wx/wh+s.ax.uy*wy/wh); if(c>bs){bs=c; st=s;} }
+      const along=ox*st.ax.ux+oy*st.ax.uy, m=st.length;
+      const near=clamp(0, Math.round(along/(st.pitch||1)+(m-1)/2), m-1);
+      for(let i=Math.max(0,near-1); i<=Math.min(m-1, near+1); i++) litPair(st[i], i===near);
+      continue;
+    }
     const sid=SEG_BY_PAIR[q.a+'>'+q.b]; if(sid===undefined) continue;
     const list=PAD_BY_SEG[sid];
     if(!list || !list.length){
@@ -3441,7 +3746,7 @@ function draw(){
   // --- ions ----------------------------------------------------------------------
   const nMoving=Object.keys(flying).length;
   const wells = nMoving<=40;   // a 144-ion rigid rotation must not become one indigo slab
-  for(const ion in IONP){ if(!(ion in live)){const p=IONP[ion]; hide(p.w);hide(p.c);hide(p.t);hide(p.h);hide(p.s);hide(p.l);hide(p.k);} }
+  for(const ion in IONP){ if(!(ion in live)){const p=IONP[ion]; hide(p.w);hide(p.c);hide(p.t);hide(p.h);hide(p.s);hide(p.l);hide(p.k);hide(p.n);} }
   for(const ion in live){
     const pt=live[ion], p=ionMarks(ion);
     // WHO IS BEING ACTED ON.  `acts` carries every operand tuple; `pairs` is kept as the
@@ -3516,6 +3821,7 @@ function draw(){
     if(p.sw !== sw){ p.c.setAttribute('stroke-width', sw); p.sw = sw; }
     p.c.setAttribute('fill', ionColour(ion,f,stt));
     show(p.c);
+    if(globalThis.NOISE) NOISE.ring(ion, p.n, pt, r); else hide(p.n);
     // THE LASER, on the ion it is actually addressing.  The spot sits under the ion so
     // the ion stays the mark the eye finds, and the beam comes in from up and left at a
     // fixed angle -- it is a diagram of "a laser is pointed here", not a ray trace.  An
@@ -3595,6 +3901,8 @@ function draw(){
         + `${P.max_simd_classes} class per step, so nothing of a different class can join`
       : f.type==='gate'
         ? `${(f.pairs||[]).length} contact${(f.pairs||[]).length===1?'':'s'} in this batch`
+        : f.type==='swap' ? `physical swap: ${(f.pairs||[]).length} pair${(f.pairs||[]).length===1?'':'s'} of neighbours exchange places`
+          + ((f.at&&f.at.length)?` at positions ${f.at.join(' and ')} of every chain`:'')
         : f.type==='cool' ? 'global cooling: one operation, every ion'
         : f.type==='measure' ? 'readout' : (f.type==='reset'?'reset':'');
   // a refused statement stands on the stage, not only in the Write pane: an edit that
@@ -3605,6 +3913,8 @@ function draw(){
   slider.value=String(frame);
   syncCursor();
   paintQLabels();
+  paintGateSites(false);
+  if(globalThis.NOISE) NOISE.labels();
   // THE SAME FRAME, to the 3-D stage: where `TRANSIT.place` put every ion, as drawn above.
   // It computes no position of its own (`js/stage3d.js`).
   if(globalThis.STAGE3D) STAGE3D.frame(live, flying, f, stt);
@@ -3748,21 +4058,35 @@ function placeScaleBar(){
 const applyVB=()=>{
   svg.setAttribute('viewBox',`${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
   placeScaleBar();
-  hwlRefresh();
+  hwlRefresh();                  // the drawing's label size at this view box
+  if(!hwlRefresh.repainted) ionLabels();
 };
+// THE LABELS OVER THE IONS (the qubit labels, the Noise mode's n-bar and channels) are sized in
+// screen pixels and placed on their ion's head: a new view box rescales the drawing under them,
+// so every zoom and pan lays them out again.  They were laid out only when the label size
+// changed, which it does not while it sits at its 8 px floor, and a wheel zoom left every
+// n-bar label drifting off its ion at the old size (the user, 2026-12-04).
+function ionLabels(){
+  if(!HWL_LIVE) return;
+  paintQLabels();
+  if(globalThis.NOISE) NOISE.labels();
+}
 // HARDWARE LABELS, drawn or not: the reader's choice (`HWL`), and only while there is room
-// for them.  A label is drawn between 9 and 13 css px tall whatever the zoom: a four-site
-// register in a 360 px embed used to draw its names at 4 px and then hide them as
-// unreadable, so a reader who pressed Labels saw nothing happen (reader comment,
-// 2026-11-07).  It is hidden when the two nearest nodes stand closer on screen than 2.4
-// label heights, where the names would overlap (a 144-site ring at fit), and comes back
-// as you zoom in.  Called on every view change; it redraws only when the answer flips.
+// for them.  A label is the drawing's own size (`hwlFont`), so it grows and shrinks with the
+// zoom (the user, 2026-12-01), never under 8 css px -- a four-site register in a 360 px
+// embed once drew its names at 4 px and then hid them as unreadable, so a reader who
+// pressed Labels saw nothing happen (reader comment, 2026-11-07) -- times the reader's
+// factor (`TXT_MUL`).  It is hidden when the two nearest nodes stand closer on screen than
+// 2.4 fitted label heights, where the names would overlap (a 144-site ring at fit), and
+// comes back as you zoom in.  Called on every view change; it redraws only when the answer
+// flips.
 // Per-element `display`, never a class, so the harness reads what the browser shows.
 function hwlScale(){
   const r = svg.getBoundingClientRect ? svg.getBoundingClientRect() : null;
   const w = (r && r.width) || svg.clientWidth || L.W, h = (r && r.height) || svg.clientHeight || L.H;
   const k = Math.min(w/Math.max(1e-9, VB.w), h/Math.max(1e-9, VB.h));
-  return {k, px: Math.min(13, Math.max(9, hwlFont()*k))};   // css px per user unit; the label's css px
+  const fit = Math.max(8, hwlFont()*k);       // the drawing's own size on screen
+  return {k, fit, px: fit*TXT_MUL};           // css px per user unit; the label's css px
 }
 // the closest two nodes of the device, in user units: the room a label has
 function hwlGap(){
@@ -3774,7 +4098,7 @@ function hwlGap(){
 }
 function hwlLegible(){
   const s = hwlScale();
-  return hwlGap()*s.k >= 2.4*s.px;
+  return hwlGap()*s.k >= 2.4*s.fit;
 }
 // one label's size and place, for a size `fs` in user units: a junction's name sits below
 // and right of its square; a site's across the bar from its ions, past the electrodes, on
@@ -3795,9 +4119,15 @@ function hwlRefresh(force){
   // a resize during start-up can arrive before the view box exists (`VB` is declared
   // below its first callers); nothing is drawn yet then, and the initial call settles it
   let on, s;
+  hwlRefresh.repainted = false;
   try { s = hwlScale(); on = !!HWL && hwlLegible(); } catch(e) { return HWL_SHOWN; }
+  // the qubit and noisy-mode labels take the same size: redrawn when it changes
+  if(Math.abs(s.px - HWL_PX) > 0.05){
+    HWL_PX = s.px;
+    ionLabels(); hwlRefresh.repainted = HWL_LIVE;
+  }
   if(on){
-    // the labels follow the zoom: the same 9 to 13 css px at every view box
+    // the labels follow the zoom: the drawing's own size at every view box
     HWL_FS = s.px / s.k;
     for(const id in HWT){ const g = HWLG[id]; if(g) hwlPlace(HWT[id], g, HWL_FS); }
   }
@@ -3817,6 +4147,86 @@ function setHwLabels(on){
   return {on: HWL, shown: HWL_SHOWN};
 }
 document.getElementById('tLabels').onclick = () => setHwLabels();
+// the labels' size: `setLabelSize('+')` / `('-')` a step, `('fit')` the drawing's own, or a factor
+function setLabelSize(m){
+  if(m === '+' || m === '-'){
+    let i = 0; while(i < TXT_STEPS.length - 1 && TXT_STEPS[i] < TXT_MUL - 1e-9) i++;
+    if(m === '+') TXT_MUL = TXT_STEPS[Math.min(TXT_STEPS.length - 1, TXT_STEPS[i] > TXT_MUL + 1e-9 ? i : i + 1)];
+    else TXT_MUL = TXT_STEPS[Math.max(0, i - 1)];
+  } else if(m === undefined || m === null || m === 'fit') TXT_MUL = 1;
+  else { const v = Number(m); if(v > 0) TXT_MUL = Math.min(4, Math.max(0.5, v)); }
+  try { localStorage.setItem('qccd.studio.textsize', String(TXT_MUL)); } catch(e) { /* no store */ }
+  const b = document.getElementById('tTxtFit'); if(b) b.textContent = Math.round(100*TXT_MUL) + '%';
+  hwlRefresh(true);
+  if(!hwlRefresh.repainted) ionLabels();
+  return {scale: TXT_MUL, px: Math.round(10*HWL_PX)/10};
+}
+{
+  const dn = document.getElementById('tTxtDn'), up = document.getElementById('tTxtUp'), fit = document.getElementById('tTxtFit');
+  if(dn) dn.onclick = () => setLabelSize('-');
+  if(up) up.onclick = () => setLabelSize('+');
+  if(fit){ fit.onclick = () => setLabelSize('fit'); fit.textContent = Math.round(100*TXT_MUL) + '%'; }
+}
+
+// ---------- the gate sites: where a gate may run ----------
+// The user, 2026-12-02: one button that shows which sites can run a single-qubit gate and which a
+// two-qubit gate, in two colours.  Read from the zone types the machine declares (`gate`, and
+// `gate2` for a two-ion gate, which defaults to `gate`): on every family but Helios a zone that
+// gates gates both kinds; on a Conveyor only the docks gate; on Helios two of each leg's four
+// operation zones run a two-qubit gate.  Drawn under the sites (gHilite), so the machine's own
+// marks stay on top; repainted when the machine changes (an edit), from `draw`.
+let GATESITES = false;
+try { GATESITES = localStorage.getItem('qccd.studio.gatesites') === '1'; } catch(e) { GATESITES = false; }
+const gGate = el('g', {id:'gateSites'}); gHilite.appendChild(gGate);
+let GATESITES_KEY = null, GATESITES_N = {one:0, two:0};
+// 2: a two-qubit gate here (and a single-qubit one); 1: a single-qubit gate only; 0: no gate
+function gateKind(n){
+  if(!n || n.kind === 'junction') return 0;
+  const z = (A.zone_types || {})[n.zone];
+  if(!z || !z.gate) return 0;
+  return (z.gate2 === undefined || z.gate2 === null || z.gate2) ? 2 : 1;
+}
+function paintGateSites(force){
+  const key = GATESITES ? A.nodes.length + '|' + JSON.stringify(A.zone_types || {}) + '|' + L.g + '|' + L.sx + '|' + L.ox : '';
+  if(!force && key === GATESITES_KEY) return GATESITES_N;
+  GATESITES_KEY = key;
+  while(gGate.firstChild) gGate.removeChild(gGate.firstChild);
+  const lg = document.getElementById('gsLegend');
+  let one = 0, two = 0;
+  if(GATESITES){
+    for(const n of A.nodes){
+      const k = gateKind(n);
+      if(!k) continue;
+      if(k === 2) two++; else one++;
+      const x = px(n), y = py(n), ax = AXIS[n.id] || {ux:1, uy:0};
+      const len = siteLen(n.cap) + 1.6*L.site_t, h = 3.2*L.site_t, c = k === 2 ? '#16a34a' : '#2563eb';
+      gGate.appendChild(el('rect', {x:x-len/2, y:y-h/2, width:len, height:h, rx:h/2, fill:c, 'fill-opacity':0.30,
+        stroke:c, 'stroke-width':1.6*L.sw_node, 'data-gate':String(k), 'data-node':n.id,
+        transform:`rotate(${Math.atan2(ax.uy, ax.ux)*180/Math.PI} ${x} ${y})`}));
+    }
+  }
+  GATESITES_N = {one, two};
+  if(lg){
+    lg.style.display = GATESITES ? '' : 'none';
+    const a = document.getElementById('gsN2'), b = document.getElementById('gsN1');
+    if(a) a.textContent = two + ' two-qubit (and single-qubit)';
+    if(b) b.textContent = one + ' single-qubit only';
+  }
+  return GATESITES_N;
+}
+// the button's one verb: `setGateSites()` flips, `setGateSites(true|false)` sets
+function setGateSites(on){
+  GATESITES = on === undefined ? !GATESITES : !!on;
+  try { localStorage.setItem('qccd.studio.gatesites', GATESITES ? '1' : '0'); } catch(e) { /* no store */ }
+  const b = document.getElementById('tGateSites');
+  if(b){ b.className = 'tgl' + (GATESITES ? ' on' : ''); b.setAttribute('aria-pressed', GATESITES ? 'true' : 'false'); }
+  const n = paintGateSites(true);
+  return {on: GATESITES, two: n.two, one: n.one};
+}
+{
+  const b = document.getElementById('tGateSites');
+  if(b){ b.onclick = () => setGateSites(); if(GATESITES){ b.className = 'tgl on'; b.setAttribute('aria-pressed', 'true'); } }
+}
 placeScaleBar();
 hwlRefresh(true);
 // FIT never draws more than ~1.5 css px per user unit: a two-site canvas used to fill the
@@ -3920,6 +4330,7 @@ function sizeStage(){
   // though the viewBox has not moved
   placeScaleBar();
   hwlRefresh();                  // the box changed size: a label may now fit, or not
+  if(!hwlRefresh.repainted) ionLabels();     // and the ions' labels are rescaled with it
   if(was!==showLabels) draw();
 }
 // THE ZOOM ITSELF, callable without an Event -- the same rule the editor's gestures
@@ -4528,6 +4939,7 @@ function opText(f){
   if(!f) return '';
   if(f.shift) return 'rotate';
   if(f.moves || f.type==='simd') return 'transport';
+  if(f.type==='swap') return 'swap';
   if(f.type==='gate'){
     const g=f.gate||'', n=gateOps(f).length;
     if((g==='R'||g==='MS'||g==='RZZ') && f.params && f.params.length) return n>1?'broadcast':'pulse';
@@ -4572,6 +4984,13 @@ function argsHTML(f){
     }
     return out.join(', ')+(n>2?' <i class="mut">+'+(n-2)+'</i>':'');
   }
+  // the chain positions an instruction states it reaches (`at`), after its operands
+  const atTxt = (f.at && f.at.length) ? ' <i class="mut">at '+f.at.join(',')+'</i>' : '';
+  if(f.type==='swap'){
+    const n=(f.pairs||[]).length, show=(f.pairs||[]).slice(0,2);
+    return show.map(p=>ref('ion',p[0])+'&harr;'+ref('ion',p[1])).join(', ')
+      +(n>2?' <i class="mut">+'+(n-2)+'</i>':'')+atTxt;
+  }
   if(f.type==='gate'){
     const kw=opText(f), S=f.sites||[], at=i=>(S[i]||S[0]);
     const ops=gateOps(f).map((xs,i)=>[xs.map(q=>ref('ion',q)).join(','), at(i)]);
@@ -4581,7 +5000,7 @@ function argsHTML(f){
     if(kw==='pulse') txt=waveText(f,0)+' '+show[0][0]+(show[0][1]?' @'+ref('site',show[0][1]):'');
     else if(kw==='broadcast') txt=show.map((o,i)=>waveText(f,i)+' '+o[0]+(o[1]?'@'+ref('site',o[1]):'')).join(', ');
     else txt=waveText(f,0)+' '+show.map(o=>o[0]+(o[1]?' @'+ref('site',o[1]):'')).join(' / ');
-    return txt+(n>2?' <i class="mut">+'+(n-2)+'</i>':'');
+    return txt+(n>2?' <i class="mut">+'+(n-2)+'</i>':'')+atTxt;
   }
   if(f.type==='cool')
     return (f.broadcast?'':(f.ions||[]).slice(0,2).map(i=>ref('ion',i)).join(','))
@@ -4589,7 +5008,7 @@ function argsHTML(f){
   if(f.ions && f.ions.length){
     const n=f.ions.length;
     return f.ions.slice(0,2).map(i=>ref('ion',i)).join(',')
-      +(n>2?' <i class="mut">+'+(n-2)+'</i>':'');
+      +(n>2?' <i class="mut">+'+(n-2)+'</i>':'')+atTxt;
   }
   if(f.place){
     const ks=Object.keys(f.place);
@@ -4700,6 +5119,7 @@ function archRowFor(f){
   else if(f.type==='cool') key = 'primitive:cool';
   else if(f.type==='measure') key = 'primitive:measure';
   else if(f.type==='reset') key = 'primitive:reset';
+  else if(f.type==='swap') key = 'curve:ion_swap';
   if(key && ix[key] && ix[key].length){
     const r = AROW_OF_N[ix[key][0]];
     if(r!==undefined) return AVIEW.indexOf(r);
@@ -4819,6 +5239,7 @@ function archNowHTML(){
 // ---------- selection: one bus for the stage, both listings and the filter ----------
 function selectRef(kind, id){
   SEL = {kind:kind, id:id};
+  if(kind === 'ion' && globalThis.NOISE && NOISE.on()) NOISE.focus(id);
   ALIST.setSelection(archRowOf(kind, id));
   const hits = TOUCH[kind+':'+id];
   const chip=document.getElementById('pChip');
@@ -4930,9 +5351,10 @@ function syncCursor(force){
   if(QLIST){
     QMARK = qMarksFor(f);
     const ln = qFirstLine(QMARK);
-    QLIST.setCursor(ln>0 ? ln-1 : -1);      // setCursor always re-marks, so qRowCls runs
+    QLIST.setCursor(ln>0 ? qRowOfLine(ln) : -1);      // setCursor always re-marks, so qRowCls runs
   }
   paintStageNow(f);
+  if(globalThis.NOISE) NOISE.cursor();
   paintNotes();
   updateChip();
   const ph=document.getElementById('playhead');
@@ -4954,6 +5376,19 @@ function syncCursor(force){
 // ======================================================================
 const SRC = D.source || null;
 let QLIST = null, QMARK = null;
+// THE SOURCE LIST'S ROWS: one per line of the circuit -- or, in the Noise mode, each line
+// followed by the noise channels charged while the machine carries it out (js/noise.js).
+// null: row i is line i + 1; else rows[i] = -L for line L, or a channel's index, and
+// QROWAT[L] the row of line L.
+let QROWS = null, QROWAT = null;
+function qLineOfRow(row){ if(!QROWS) return row+1; const v=QROWS[row]; return v<0 ? -v : 0; }
+function qRowOfLine(L){ return QROWS ? (QROWAT ? QROWAT[L] : -1) : L-1; }
+function qRelist(rows, rowAt){
+  QROWS = rows || null; QROWAT = rows ? rowAt : null;
+  if(!QLIST) return;
+  QLIST.setCount(QROWS ? QROWS.length : SRC.lines.length);
+  syncCursor(true);
+}
 
 const QOP = {}, QOPLINE = {}, QINSTR = {}, FIDX = {};
 if(SRC){
@@ -5010,21 +5445,25 @@ function qNowHTML(f){
     + ' is the compiler&#39;s own bookkeeping</i>';
 }
 function qRowCls(row){
-  const L=row+1, k=(QMARK||{})[L];
+  if(QROWS && QROWS[row]>=0) return globalThis.NOISE ? NOISE.srcRowCls(QROWS[row]) : '';
+  const L=qLineOfRow(row), k=(QMARK||{})[L];
   return (k===2?' qh':(k===1?' qw':'')) + (QOPLINE[L]?'':' qz');
 }
 function renderSrcRow(r,row){
   const k=r._k;
-  k[0].textContent = String(row+1);
-  k[1].textContent = SRC.lines[row] || '';
-  const ops = QOPLINE[row+1];
+  if(QROWS && QROWS[row]>=0){ r._ref=null; if(globalThis.NOISE) NOISE.srcRow(r, QROWS[row]); return; }
+  const L=qLineOfRow(row);
+  k[0].textContent = String(L);
+  k[1].textContent = SRC.lines[L-1] || '';
+  const ops = QOPLINE[L];
   r._ref = ops ? {kind:'op', id:ops[0]} : null;
 }
 // Click a statement, land on the instruction that discharges it.  The inverse of the
 // cursor, and the direction a compiler bug is usually chased in: you know which gate
 // looks wrong, you want to see what the machine did about it.
 function pickSrc(row){
-  const ops = QOPLINE[row+1];
+  if(QROWS && QROWS[row]>=0){ if(globalThis.NOISE) NOISE.pickChannel(QROWS[row]); return; }
+  const ops = QOPLINE[qLineOfRow(row)];
   // `FIDX` indexes the shipped frames: no statement lands anywhere in an authored programme
   if(!ops || !circuitOf()) return;
   let best = -1;
@@ -5085,16 +5524,20 @@ function progPinToggle(on){
 // WHAT THE PANE SHOWS: the hardware programme, the circuit statements, or both stacked.
 // Without a source circuit there is nothing to switch and the switch is not shown.
 function setProgView(v){
-  if(!SRC) v = 'hw';
-  if(['hw','gates','both'].indexOf(v) < 0) v = 'hw';
+  // the Noise view exists while the Noise mode is on (js/noise.js), with a circuit or without
+  const noise = !!(globalThis.NOISE && NOISE.on());
+  if(v === 'noise' ? !noise : !SRC) v = 'hw';
+  if(['hw','gates','both','noise'].indexOf(v) < 0) v = 'hw';
   PROG_VIEW = v;
   const pp = document.getElementById('paneP');
-  if(pp) pp.setAttribute('data-view', v);
-  for(const k of ['hw','gates','both']){
+  if(pp){ pp.setAttribute('data-view', v); pp.setAttribute('data-src', SRC ? '1' : '0'); }
+  for(const k of ['hw','gates','both','noise']){
     const b = document.getElementById('pv'+k); if(b) b.className = v === k ? 'on' : '';
   }
-  const seg = document.getElementById('pView'); if(seg) seg.style.display = SRC ? '' : 'none';
-  try { localStorage.setItem('qccd.studio.progview', v); } catch (e) { /* no store */ }
+  for(const k of ['gates','both']){ const b = document.getElementById('pv'+k); if(b) b.style.display = SRC ? '' : 'none'; }
+  const seg = document.getElementById('pView'); if(seg) seg.style.display = (SRC || noise) ? '' : 'none';
+  // the Noise view is the mode's, never remembered as the page's view
+  if(v !== 'noise') try { localStorage.setItem('qccd.studio.progview', v); } catch (e) { /* no store */ }
   syncQ();
   if(syncProgWidth()) sizeStage(); else sizeLists();
   return v;
@@ -5104,7 +5547,8 @@ function setProgView(v){
 // Learn pane never opens twice as wide.  Returns whether the width changed, so the caller
 // refits the canvas beside it.
 function syncProgWidth(){
-  const both = PROG_VIEW === 'both' && !!SRC;
+  // the Noise view is wide too: its channels and their formulas, and the circuit beside them
+  const both = (PROG_VIEW === 'both' && !!SRC) || PROG_VIEW === 'noise';
   let changed = false;
   const mark = (el, on) => {
     if(!el) return;
@@ -5213,6 +5657,7 @@ function sizeLists(){
   if(!PLIST) return;
   PLIST.measure(); ALIST.measure(); PLIST.paint(true); ALIST.paint(true);
   if(QLIST){ QLIST.measure(); QLIST.paint(true); }
+  if(globalThis.NOISE && NOISE.on()) NOISE.resize();
 }
 
 // ---------- build ----------
@@ -5563,7 +6008,10 @@ function paintQLabels(){
   if(!qLabelsOn()){ if(QLAB_G) QLAB_G.setAttribute('display', 'none'); return; }
   if(!QLAB_G){ QLAB_G = document.createElementNS('http://www.w3.org/2000/svg', 'g'); QLAB_G.setAttribute('id', 'qLabels'); svgEl.appendChild(QLAB_G); }
   QLAB_G.removeAttribute('display');
-  const scale = (svgEl.clientWidth || 1000) / ((VB && VB.w) || 1000);     // css px per user unit
+  // css px per user unit, as the browser draws the view box (a letterboxed stage is scaled by
+  // its height, not its width)
+  const m = svgEl.getScreenCTM ? svgEl.getScreenCTM() : null;
+  const scale = (m && Math.abs(m.a)) || (svgEl.clientWidth || 1000) / ((VB && VB.w) || 1000);
   for(const ion in IONP){
     const c = IONP[ion].c; if(!c) continue;
     let t = QLAB[ion];
@@ -5571,7 +6019,7 @@ function paintQLabels(){
       t.textContent = /^q\d+$/.test(ion) ? ion.replace(/^q(\d+)$/, 'q[$1]') : ion; QLAB_G.appendChild(t); QLAB[ion] = t; }
     if(c.getAttribute('display') === 'none'){ t.setAttribute('display', 'none'); continue; }
     const cx = parseFloat(c.getAttribute('cx')), cy = parseFloat(c.getAttribute('cy')), r = parseFloat(c.getAttribute('r')) || 4;
-    const fs = Math.max(0.95 * r, 10 / scale);
+    const fs = HWL_PX / scale;                 // the labels' size (`setLabelSize`), following the zoom
     t.setAttribute('x', cx); t.setAttribute('y', cy - 1.15 * r - 0.25 * fs); t.setAttribute('font-size', fs); t.removeAttribute('display');
   }
 }
@@ -5661,11 +6109,13 @@ const OPS = {
   COOL:  { name: 'cool — remove motional quanta', what: 'Sympathetic cooling of the listed ions (or every ion, when broadcast). Transport heats an ion, so the cooling pass inserts one before the gates that need it. The first cool is the state preparation.', formal: 'cool;   cool q0,q1;', costk: 'gate' },
   RESET: { name: 'pump — prepare ions in |0⟩ (reset)', what: 'Re-initialises the listed ions, mid-circuit; an ancilla is reset before every check it serves.', formal: 'pump q153;', costk: 'gate' },
   MEAS:  { name: 'readout — read ions out (measure)', what: 'Projective readout of the listed ions into classical bits; the syndrome.', formal: 'readout q153 -> c0;', costk: 'gate' },
+  SWAP:  { name: 'swap — two neighbours of a chain exchange places (a physical swap)', what: 'The only way the order inside a trap changes where it stands. Each listed pair is two ions next to each other in one chain; the electrodes turn the pair about their middle and they trade places. One waveform, so every pair stands at the same two chain positions (at k,k+1) and the step lasts one swap however many traps play it. It costs time and heats both ions; it is no gate, and moves no qubit from one ion to another. A broadcast laser reaches one chain position a step, and an ion leaves its trap only by the end facing its rail, so the compiler swaps ions into place before they leave.', formal: 'swap q0,q1 at 2,3;', costk: 'swap' },
   BARRIER: { name: 'barrier — an explicit synchronisation', what: 'Costs nothing; marks a point everything before must finish by.', formal: 'barrier;', costk: '' }
 };
 function opCost(kind){
   try {
     if(kind === 'shuttle' && PH.shuttle) return 'one hop: ' + PH.shuttle.us + ' µs, +' + PH.shuttle.quanta + ' quanta; entering a junction: ' + Object.keys(PH.junction_by_degree || {}).map(d => { const j = PH.junction_by_degree[d]; return 'degree ' + d + ' ' + j.us + ' µs / +' + j.quanta; }).join(', ');
+    if(kind === 'swap' && PH.ion_swap) return 'one swap: ' + PH.ion_swap.us + ' µs, +' + PH.ion_swap.quanta + ' quanta on each ion of every pair';
     if(kind === 'splitmerge' && PH.split && PH.merge) return 'split ' + PH.split.us + ' µs / +' + PH.split.quanta + ' quanta, merge ' + PH.merge.us + ' µs / +' + PH.merge.quanta + ' quanta, plus the junction crossing of the rail node';
     if(kind === 'gate' && PH.scalars) return Object.keys(PH.scalars).filter(k => /gate|ms|beam|cool|measure|readout|reset|spam/i.test(k)).map(k => { const v = PH.scalars[k]; const t = (v && typeof v === 'object') ? [(v.us != null ? v.us + ' µs' : ''), (v.quanta != null ? '+' + v.quanta + ' quanta' : '')].filter(Boolean).join(' / ') : String(v); return k.replace(/_/g, ' ') + ' = ' + t; }).join(', ');
   } catch(e){}
@@ -5675,6 +6125,7 @@ function opKey(f){
   if(!f) return null;
   if(f.type === 'init') return 'INIT'; if(f.type === 'cool') return 'COOL'; if(f.type === 'reset') return 'RESET';
   if(f.type === 'measure') return 'MEAS'; if(f.type === 'barrier') return 'BARRIER';
+  if(f.type === 'swap') return 'SWAP';
   if(f.type === 'gate') return OPS[f.gate] ? f.gate : 'MS';
   if(f.type === 'simd'){ const c = String(f.cls || '');
     return { rotate_cw: 'ROT.CW', rotate_ccw: 'ROT.CCW', dock: 'DOCK', undock: 'UNDOCK', sort_merge: 'SORT.M', sort_split: 'SORT.S' }[c] || 'SHUT'; }
@@ -5801,6 +6252,7 @@ function fromHash(){
   const h = (location.hash || '').replace(/^#/, ''), parts = h.split('&'), dk = document.getElementById('dock');
   let m;
   if(parts.indexOf('embed') >= 0) embedMode(parts.indexOf('play') >= 0, parts.indexOf('go') >= 0);
+  if(parts.indexOf('noise') >= 0 && globalThis.NOISE && !NOISE.on()) NOISE.set(true);
   else if(h === 'design'){
     // the canvas, not the course: a lesson left open is folded away, the canvas untouched
     const pl = document.getElementById('paneL');
@@ -5864,6 +6316,8 @@ def render_html(
     notes: dict | None = None,
     stage3d: "str | bool" = "auto",
     reproduce: dict | None = None,
+    noise: str | None = None,
+    layers: dict | None = None,
 ) -> Path:
     """Write the self-contained page.  Returns the path written.
 
@@ -5883,12 +6337,25 @@ def render_html(
     without one shows no such button.  `stage3d` says whether
     the page carries the 3-D stage (`js/stage3d.js` and the vendored three.js, 0.6 MB):
     `"auto"` gives it to a machine built in layers and to no other, `"always"` and
-    `"never"` say so outright."""
+    `"never"` say so outright.  `noise` names the noise model the programme is judged by
+    (`qccd/evalset/library/<noise>.eval`), which the evaluation and the Noise mode read; the
+    default is the one of the model's clock (`qccd.evalset.noise_for_clock`).  `layers` are
+    the layers ABOVE the circuit, for a programme that was lowered through them (a
+    Hamiltonian, its logical circuit, the QEC protocols: `qccd.hamsim.lang.stack.payload`):
+    {layers: [{id, title, file, lines, notes, checks}], links, protocols, op_qec, here}.  The
+    page then has a Layers view in the Program pane -- every layer a full-height column
+    beside the gates and the hardware programme, linked line to line -- and opens on it.  With
+    `check` (the address of the texts' checker, a worker) the view also edits the texts and
+    checks them again in the page.  It needs `source`: the circuit is the layer that joins
+    them to the machine."""
+    if layers and not source:
+        raise ValueError("render_html(layers=...) needs source=: the circuit joins the layers to the machine")
     view = build_view_model(arch, prog, res, model, max_frames=max_frames,
                             kicker=kicker, headline=headline, lede=lede,
                             control=control, provenance=provenance,
                             template_stems=template_stems, metal=metal,
-                            source=source, tech=tech)
+                            source=source, tech=tech,
+                            **({"evaluation": evaluation_view(arch, prog, model, noise)} if noise else {}))
     view["open_pane"] = open_pane
     if ruleset:
         # absent unless given, so every other page is byte-identical to before
@@ -5897,6 +6364,8 @@ def render_html(
         view["notes"] = notes
     if reproduce and reproduce.get("href"):
         view["reproduce"] = {"href": str(reproduce["href"]), "name": str(reproduce.get("name") or "")}
+    if layers:
+        view["layers"] = layers
     # names come from the device and programme files, which can be anyone's (a leaderboard entry)
     html = _TEMPLATE.replace("__TITLE__", _escape_text(f"{arch.name} - {prog.name}"))
     html = html.replace("__STAMP__", page_stamp())
@@ -5906,7 +6375,11 @@ def render_html(
     html = html.replace("__DATA__", _escape_blob(blob))
     html = html.replace("__ENGINE__", _js_block(ENGINE_JS))
     html = html.replace("__EDITOR__", _js_block(EDITOR_JS))
-    html = html.replace("__STAGE3D__", _stage3d_block() if wants_stage3d(arch, stage3d) else "")
+    # the two optional parts, after everything every page has: a page without them is
+    # byte-identical to before they existed
+    html = html.replace("__STAGE3D__", "\n".join(
+        part for part in (_stage3d_block() if wants_stage3d(arch, stage3d) else "",
+                          _layers_block() if layers else "") if part))
     for bad in FORBIDDEN:
         if bad in html:
             at = html.index(bad)

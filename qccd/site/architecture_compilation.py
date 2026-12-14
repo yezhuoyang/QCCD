@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..api import Machine
-from ..arch import Architecture, load as load_arch
+from ..arch import Architecture, load as load_arch, sizes
 from ..cost.models import corrected_model
 from ..ir.source_map import build as build_source
 from ..ir.tsir import TSIR
@@ -195,6 +195,9 @@ def build_pages(out: Path, put: Callable, device_svg: Callable) -> list[dict]:
             rel = f"compilation/architecture/{kind}.html"
             render_html(
                 arch, prog, replay, model, out / rel,
+                # Helios is drawn to scale at 50 um a unit (qccd.arch.helios); measured at the
+                # default 464 um its 2.8 mm ring read as 26 mm
+                tech=sizes.technology("Helios") if kind == "helios" else None,
                 kicker=f"{kind.upper()} · COMPILED",
                 headline=f"{profile['title']} · {prog.name}",
                 lede=("A real circuit compiled by this architecture's router and judged by its own rule set."

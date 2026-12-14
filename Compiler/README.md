@@ -269,6 +269,35 @@ A round holds only gates on disjoint qubits, so each qubit keeps its gate order.
 * every rule passes, and R10 passes with the proved checker on grid9x9;
 * outputs the general router, rotation or the race track produced before are byte-identical.
 
+After split rounds comes the very last fallback, **pieces** (`Compile.run_pieces`, 2026-12-03).
+BB72's bivariate-bicycle round on a junction lattice moves 112 to 144 of its 144 ions in every
+layer. No placement, trap order or split routed it on any Goal 3 lattice, because no single
+prioritised plan carries such a layer. The pieces rung (`Route.plan_pieces`) is rung 4 of
+`Route.plan_layer`, and it is on only inside `run_pieces`. It routes such a layer as several
+plans, one after another:
+
+* in each piece, every mover holds its start until its turn, so it can always wait where it
+  is. A mover that finds no path waits for the next piece;
+* a piece that moves nobody means the ions left are walled in by full traps. Along each stuck
+  ion's way, one ion of every full trap steps aside into the nearest empty trap. It steps back
+  once every mover has arrived;
+* a layer is refused when making way moves nobody or 64 pieces do not finish it. It is refused
+  at once when a mover is bound for a trap that ions staying there already fill. An undock
+  bound for a home other ions now hold is the usual case, and the compiler keeps those ions
+  where they are, as before.
+
+`qccdc compile --pieces` goes straight to this rung. It runs the same call the full chain
+makes last, so it gives the same programme without the time the earlier rungs spend
+refusing. That time was up to an hour on BB72. Results:
+
+* BB72 compiles on all four Goal 3 lattices: grid10x9 in 243 s, 12x11 in 420 s, 13x13 in
+  722 s and 15x15 in 1258 s with `--pieces`;
+* every Grid rule passes on all four, and on grid10x9 with the RZZ gate set too. The
+  certificate checks out on all four (binding, transport, O1, order, O2). A round takes
+  474, 433, 404 and 387 ms;
+* the 27 other Goal 3 Grid programmes are byte-identical, the 7 that compile only through
+  split rounds included.
+
 #### The schedule is decided upstream; the compiler certifies it
 
 546 batches is what rigid rotation does with a layout it chose by stride and a binding the

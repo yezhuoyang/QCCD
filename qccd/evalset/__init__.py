@@ -192,11 +192,13 @@ def noise_for_clock(clock: str) -> str:
     return {"helios": "qccd-noise@3", "quantinuum": "qccd-noise@2"}.get(clock, "qccd-noise@1")
 
 
-def for_page(clock: str) -> "Evaluation":
-    """What a studio page evaluates: every board metric, the hardware budget, and the noise
-    model of its clock, all on the page's own clock."""
+def for_page(clock: str, noise: str | None = None) -> "Evaluation":
+    """What a studio page evaluates: every board metric, the hardware budget, and a noise model,
+    all on the page's own clock.  The noise model is `noise` when the page's programme is judged
+    by a named one (a Goal 3 release pins qccd-noise@5, the paper's table, on the same `helios`
+    clock as qccd-noise@3), else the one of its clock."""
     return load(f'evaluation "studio"\ntitle "What the studio reports"\ninclude "board"\n'
-                f'include "{noise_for_clock(clock)}"\nclock "{clock}"\n')
+                f'include "{noise or noise_for_clock(clock)}"\nclock "{clock}"\n')
 
 
 def names() -> list[str]:

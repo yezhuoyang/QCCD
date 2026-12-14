@@ -532,8 +532,6 @@ def _rules_stage(st: _Stage, release: TaskRelease, arch, prog, *, declared: Mapp
     The stage's verdict is the entry's set's; `ctx["rules"]` keeps how the entry stands to the
     board's, for `conformance`."""
     from ..cost.models import corrected_model
-    from ..ruleset import legacy_config
-    from ..ruleset import load as load_rules
     from ..verify import verify
     table = release.manifest["physics"].get("rank_table", "qccdsim_jones")
     # Every board's rule set is judged in the rule language too, with the circuit the certificate
@@ -541,9 +539,7 @@ def _rules_stage(st: _Stage, release: TaskRelease, arch, prog, *, declared: Mapp
     # are judged on every board (the user's call, 2026-11-07).  A release that declares its set (the
     # C2LR boards: `c2lr`) also gives the legacy verifier that set's parameters (C6's forms); one that
     # declares none keeps the verifier exactly as it always ran.
-    board_set = release.manifest.get("rules") or BOARD_RULES
-    rs = load_rules(str(board_set))
-    config = legacy_config(rs) if release.manifest.get("rules") else None
+    board_set, rs, config = board_rules(release)
     rep = verify(prog, arch, corrected_model(table), check_metrics=False,
                  **({"rule_config": config} if config is not None else {}))
     s = rep.rules.summary()
@@ -612,6 +608,55 @@ def _rules_stage(st: _Stage, release: TaskRelease, arch, prog, *, declared: Mapp
         st.done("passed", cov, **detail)
 
 
+def board_rules(release: TaskRelease):
+    """The board's rule set: its name, the set, and the parameters it gives the legacy verifier --
+    None for a release that declares no set, whose verifier runs exactly as it always ran."""
+    from ..ruleset import legacy_config
+    from ..ruleset import load as load_rules
+    board_set = release.manifest.get("rules") or BOARD_RULES
+    rs = load_rules(str(board_set))
+    return board_set, rs, (legacy_config(rs) if release.manifest.get("rules") else None)
+
+
+def _declared_set(declared: Mapping | None):
+    """The rule set a bundle's rules.json declares; DeclaredRulesError when it cannot be read."""
+    from ..ruleset.declared import RULES_KIND, DeclaredRulesError, load_declared
+    doc = declared if isinstance(declared, Mapping) else {}
+    text = doc.get("text")
+    if doc.get("kind") != RULES_KIND or doc.get("version") != 1 or not isinstance(text, str):
+        raise DeclaredRulesError("rules.json is not a qccd.rules v1 document with the rule set's text")
+    return load_declared(text)
+
+
+def entry_rules(release: TaskRelease, arch, prog, model, *, declared: Mapping | None = None,
+                cert: Mapping | None = None) -> dict:
+    """What an entry's page shows of its rules, judged as `_rules_stage` judges them: the set its
+    grade is the verdict of (the entry's own when the bundle declares one that reads, else the
+    board's), every rule of it in the rule language with the certificate's circuit -- so the rules
+    the legacy verifier does not have (R0, R24, R25, R34, R42, R44) are on the page as they are in
+    the grade -- and the parameters the board's set gives the legacy verifier (`config`)."""
+    from ..ruleset import check, legacy_config
+    from ..ruleset.declared import DeclaredRulesError
+    from ..ruleset.programme import programme_execution
+    _, rs, config = board_rules(release)
+    whose, rule_config = "the board's rule set", config
+    if declared is not None:
+        try:
+            rs = _declared_set(declared)
+            whose, rule_config = "the entry's own rule set", legacy_config(rs) or None
+        except DeclaredRulesError:
+            pass                       # its grade failed on that; the board's set is still judged
+    exe = programme_execution(prog, arch, model, circuit=_circuit_of(cert), check_metrics=False,
+                              rule_config=rule_config)
+    rep = check(rs, exe)
+    return {"config": config,
+            "view": {"ruleset": rs.name, "title": rs.title,
+                     "results": [r.to_json() for r in rep.results],
+                     "note": (f"This is {whose}, which the grade is judged by, checked when this page "
+                              "was drawn. The rules below are the ones this page checks again in "
+                              "your browser as it plays.")}}
+
+
 def _circuit_of(cert: Mapping | None):
     """The circuit a certificate names, for the rules about the circuit (R24, R25); None without one,
     or for one that cannot be read (the certificate stages say why)."""
@@ -631,15 +676,12 @@ def _declared_rules(st: _Stage, release: TaskRelease, arch, prog, declared: Mapp
     the certificate stages' to decide)."""
     from ..ruleset import FAILS, NOT_APPLICABLE, UNCHECKED, check, legacy_config, load
     from ..ruleset.compile import circuit_of_certificate
-    from ..ruleset.declared import RULES_KIND, DeclaredRulesError, changes, load_declared
+    from ..ruleset.declared import DeclaredRulesError, changes
     from ..ruleset.programme import programme_execution
     doc = declared if isinstance(declared, Mapping) else {}
-    text = doc.get("text")
     out: dict = {"name": str(doc.get("name") or "?")[:80], "title": str(doc.get("title") or "")[:200]}
     try:
-        if doc.get("kind") != RULES_KIND or doc.get("version") != 1 or not isinstance(text, str):
-            raise DeclaredRulesError("rules.json is not a qccd.rules v1 document with the rule set's text")
-        rs = load_declared(text)
+        rs = _declared_set(doc)
     except DeclaredRulesError as exc:
         st.diag("RULESET.INVALID", f"the entry's rule set cannot be read: {exc}", pointer="/rules/text")
         return {**out, "status": "failed", "coverage": "the rule set cannot be read", "rs": None}

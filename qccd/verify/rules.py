@@ -110,7 +110,7 @@ RULE_STATEMENTS: Mapping[str, str] = {
     "R11": "shuttling is unidirectional; a trap connects to <= 2 shuttling paths",
     "R12": "intra-trap parallelism = 1; inter-trap parallelism unconstrained",
     "R13": "2Q gate time degrades sharply above ~15 ions per trap",
-    "R14": "an ion must be at a trap edge to split; getting there costs a 3-CX swap",
+    "R14": "an ion splits only from the end of its chain that faces its rail; one further in is first brought there by physical swaps (swap: 200 us and 2 quanta on each ion)",
     "R15": "quanta compose with an interference term, not additively",
     "R16": "2Q gate error is a function of accumulated n-bar at gate time",
     "R17": "anomalous heating accrues with elapsed time whether or not an ion moves",
@@ -167,10 +167,10 @@ class CycleView:
     #: On a C2LR device, what this cycle did to the legs (`qccd.verify.c2lr.C2LRStep`),
     #: computed by the replay and never read from the programme; None on any other device.
     c2lr: object = None
-    #: On a WISE chip, whether this cycle is a swap step the replay found to be the device's own
-    #: pairs of its kind exchanging (`qccd.verify.replay.wise_swap_kind`); never read from the
-    #: programme.  False on any other device.
-    wise_swap: bool = False
+    #: What this cycle did to the order inside the chains and what it reached there
+    #: (`qccd.verify.chains.ChainStep`), kept by the replay from the programme's start; None
+    #: only for a view built by hand.
+    chain: object = None
 
     def gate_sites(self) -> tuple[str, ...]:
         """Where the gates of this instruction actually happen.
@@ -310,18 +310,15 @@ def device_exchange(v: CycleView) -> bool:
     """Is this cycle a C2LR swap-or-stay step, whose routes the replay derived from the
     machine's own matching?
 
-    R2, R3, R5 and R22 do not judge its crossings: in a swap two crystals cross one junction
-    and pass each other on its two rails BY DESIGN -- the shared junction waveform exchanges
-    the two wells nearest it (arXiv:2403.00756) -- and every crystal's motion differs from its
-    partner's.  The exemption is earned by where the routes come from, not by what the
-    programme calls its step: `CycleView.c2lr` is set by the replay alone, so the same
-    exchange written as plain moves, even under the class `swap_or_stay`, is judged in full.
-
-    A WISE swap step is the same exchange through a switched swap (arXiv:2305.12773 S5, S6):
-    `CycleView.wise_swap`, which the replay sets only where every move is one of the machine's
-    pairs of the step's kind."""
+    R2, R3 and R22 do not judge its crossings: the shared junction waveform moves every crystal
+    of the step at once (arXiv:2403.00756), and a crystal's motion differs from its partner's
+    by design.  The exemption is earned by where the routes come from, not by what the
+    programme calls its step: `CycleView.c2lr` is set by the replay alone, so the same step
+    written as plain moves, even under the class `swap_or_stay`, is judged in full.  R5 judges
+    it like any other step: two crystals that trade legs pass each other on a rail, which only a
+    swap instruction may do (R44; the project lead, 2026-12-03)."""
     step = v.c2lr
-    return (step is not None and bool(getattr(step, "exchange", False))) or bool(v.wise_swap)
+    return step is not None and bool(getattr(step, "exchange", False))
 
 
 def r2_junction_exclusive(v: CycleView) -> list[Violation]:
@@ -690,8 +687,7 @@ def r4b_intra_inter(v: CycleView) -> list[Violation]:
 
 
 def r5_no_exchange(v: CycleView) -> list[Violation]:
-    if device_exchange(v):
-        return []
+    # no machine is exempt (R44): two ions trade places only by a swap instruction
     seen: dict[str, set[tuple[str, str]]] = defaultdict(set)
     out = []
     for m in v.moves:
@@ -720,6 +716,21 @@ def r6_capability(v: CycleView) -> list[Violation]:
                 out.append(
                     Violation(
                         "R6", v.instr.id, f"gate at {site} whose zone type {zt!r} has gate=false"
+                    )
+                )
+        # a two-ion gate needs a zone that runs two-ion gates (`gate2`)
+        seen: dict[str, None] = {}
+        for a, b in iter_pairs(v.instr):
+            for ion in (a, b):
+                site = v.pos_before.get(ion)
+                if site is not None and site not in seen:
+                    seen[site] = None
+        for site in seen:
+            if arch.can(site, "gate") and not arch.can(site, "gate2"):
+                zt = arch.device.nodes[site].zone_type
+                out.append(
+                    Violation(
+                        "R6", v.instr.id, f"two-ion gate at {site} whose zone type {zt!r} has gate2=false"
                     )
                 )
     elif v.instr.type in ("measure", "reset"):
@@ -796,8 +807,12 @@ def r8_bijection(v: CycleView) -> list[Violation]:
             Violation("R8", v.instr.id, f"ion set changed outside load/unload (lost {lost}, new {made})")
         )
     once: Counter[str] = Counter(p.ion for p in v.instr.participants)
+    if v.instr.type == "swap":
+        once.update(i for pair in v.instr.pairs for i in pair)
     for ion, n in once.items():
-        if n > 1:
+        if n > 1 and v.instr.type == "swap":
+            out.append(Violation("R8", v.instr.id, f"ion {ion} is in {n} pairs of one swap"))
+        elif n > 1:
             out.append(
                 Violation(
                     "R8",
@@ -1656,25 +1671,27 @@ def r13_chain_length(v: CycleView, limit: int = 15) -> list[Violation]:
 
 
 def r14_split_at_edge(v: CycleView) -> list[Violation]:
-    """An ion must be at the end of its chain to split out of it.
+    """An ion splits out of its chain only from the end that faces the rail it leaves by.
 
-    With capacity <= 2 every ion is at an edge, so the hidden 3-CX swap is free; the
-    check exists so that raising capacity in a sweep does not silently stop paying it.
+    Read from the order inside the chains (`qccd.verify.chains`, kept by the replay): an ion
+    with a staying ion between it and that end needs physical swaps first, `swap`
+    instructions, and a programme that has none asks for something no trap can do.  A chain
+    of two is no exception: its far ion has the near one in the way.
     """
-    out = []
+    inside = set(v.chain.from_inside) if v.chain is not None else set()
+    out, seen = [], set()
     for m in v.moves:
-        if "split" not in m.entails:
+        if "split" not in m.entails or m.ion not in inside or m.ion in seen:
             continue
-        occ = v.occ_before.get(m.src, 0)
-        if occ > 2 and not v.instr.meta.get("gate_swaps"):
-            out.append(
-                Violation(
-                    "R14",
-                    v.instr.id,
-                    f"ion {m.ion} splits from a chain of {occ} at {m.src} with no "
-                    f"gate_swap accounted; R14 charges 3 CX to reach the edge",
-                )
+        seen.add(m.ion)
+        out.append(
+            Violation(
+                "R14",
+                v.instr.id,
+                f"ion {m.ion} splits from inside its chain at {m.src}: an ion stands between "
+                f"it and the end it leaves by, and no swap brought it there",
             )
+        )
     return out
 
 

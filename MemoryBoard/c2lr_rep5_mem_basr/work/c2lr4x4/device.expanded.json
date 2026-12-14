@@ -1162,7 +1162,7 @@
     {
      "id": "swap_or_stay",
      "type": "c2lr",
-     "note": "one swap-or-stay step: the template's direction bits, the device's matching"
+     "note": "one swap-or-stay step: the template's direction bits, the machine's matching"
     },
     {
      "id": "reorder_or_not",
@@ -1182,6 +1182,33 @@
   }
  },
  "primitives": {
+  "ion_swap": {
+   "curve": [
+    {
+     "us": 18.0,
+     "quanta": 1.0,
+     "table": "transport_excitation",
+     "source": "2605.25118"
+    },
+    {
+     "us": 20.0,
+     "quanta": 0.1,
+     "table": "transport_excitation",
+     "source": "2605.25118"
+    }
+   ]
+  },
+  "merge": {
+   "curve": [
+    {
+     "us": 40.0,
+     "quanta": 0.1,
+     "table": "transport_excitation",
+     "source": "2605.25118",
+     "label": "slow point; the platform's curve, not arXiv:2403.00756"
+    }
+   ]
+  },
   "shuttle_segment": {
    "curve": [
     {
@@ -1222,33 +1249,6 @@
      "table": "transport_excitation",
      "source": "2605.25118",
      "label": "slow point; the platform's curve, not arXiv:2403.00756"
-    }
-   ]
-  },
-  "merge": {
-   "curve": [
-    {
-     "us": 40.0,
-     "quanta": 0.1,
-     "table": "transport_excitation",
-     "source": "2605.25118",
-     "label": "slow point; the platform's curve, not arXiv:2403.00756"
-    }
-   ]
-  },
-  "ion_swap": {
-   "curve": [
-    {
-     "us": 18.0,
-     "quanta": 1.0,
-     "table": "transport_excitation",
-     "source": "2605.25118"
-    },
-    {
-     "us": 20.0,
-     "quanta": 0.1,
-     "table": "transport_excitation",
-     "source": "2605.25118"
     }
    ]
   },
@@ -1304,50 +1304,50 @@
     ]
    }
   },
+  "1q_gate": {
+   "fidelity": 0.999975,
+   "source": "2305.03828",
+   "us": 5
+  },
+  "cool": {
+   "broadcastable": true,
+   "note": "Doppler sheet beams cover the whole trap, so one cooling operation cools every ion: it costs schedule time but does not serialize per ion (R7c)",
+   "removes_quanta": "all",
+   "scope": "global",
+   "source": "2606.06455",
+   "us": 300
+  },
   "gate_swap": {
    "gates": 3,
    "note": "3 CX, distance-independent; R14's hidden cost of splitting off-edge",
    "source": "2510.23519"
   },
-  "ms_gate": {
-   "us": 25,
-   "fidelity_at_n0": 0.99816,
-   "error_vs_quanta": "linear:2.0e-3",
-   "error_vs_chain": "murali:2",
-   "chain_note": "G1: laser-intensity instability grows with chain length as A ~ N/ln N (Murali et al., ISCA 2020). The value is the reference chain length at which fidelity_at_n0 and error_vs_quanta were measured -- 2, from a two-ion gate zone.",
-   "max_quanta": 1.0,
-   "source": "2305.03828",
-   "note": "1.84e-3 two-qubit infidelity measured on H2 (2305.03828). max_quanta is R7's gate budget; PLAN \u00a70.4 puts it at 1-2 quanta, 1.0 is the strict end"
-  },
-  "1q_gate": {
-   "us": 5,
-   "fidelity": 0.999975,
-   "source": "2305.03828"
-  },
   "measure": {
-   "us": 120,
    "fidelity": 0.9984,
-   "source": "2305.03828"
+   "source": "2305.03828",
+   "us": 120
+  },
+  "ms_gate": {
+   "chain_note": "G1: laser-intensity instability grows with chain length as A ~ N/ln N (Murali et al., ISCA 2020). The value is the reference chain length at which fidelity_at_n0 and error_vs_quanta were measured -- 2, from a two-ion gate zone.",
+   "error_vs_chain": "murali:2",
+   "error_vs_quanta": "linear:2.0e-3",
+   "fidelity_at_n0": 0.99816,
+   "max_quanta": 1,
+   "note": "1.84e-3 two-qubit infidelity measured on H2 (2305.03828). max_quanta is R7's gate budget; PLAN \u00a70.4 puts it at 1-2 quanta, 1.0 is the strict end",
+   "source": "2305.03828",
+   "us": 25
   },
   "reset": {
-   "us": 50,
    "error": 0.005,
-   "source": "2510.23519"
-  },
-  "cool": {
-   "us": 300,
-   "removes_quanta": "all",
-   "broadcastable": true,
-   "scope": "global",
-   "source": "2606.06455",
-   "note": "Doppler sheet beams cover the whole trap, so one cooling operation cools every ion: it costs schedule time but does not serialize per ion (R7c)"
+   "source": "2510.23519",
+   "us": 50
   },
   "swap_or_stay": {
-   "us": 312.5,
-   "quanta_swap": 0.14,
-   "quanta_stay": 0.035,
    "com_mhz": 1.85,
-   "source": "arXiv:2403.00756 v2: us = 1/Gamma_swap, Gamma = 3.2 kHz at 3.0 m/s (Sec. V, p6); quanta derived (docs/c2lr.md section 6: Table II less the cooling residue, halved; Table III rates x 1/Gamma, the larger); COM held at 1.85 MHz (p4, C8)"
+   "quanta_stay": 0.035,
+   "quanta_swap": 0.14,
+   "source": "arXiv:2403.00756 v2: us = 1/Gamma_swap, Gamma = 3.2 kHz at 3.0 m/s (Sec. V, p6); quanta derived (docs/c2lr.md section 6: Table II less the cooling residue, halved; Table III rates x 1/Gamma, the larger); COM held at 1.85 MHz (p4, C8)",
+   "us": 312.5
   }
  },
  "heating": {
@@ -1356,20 +1356,20 @@
   "source": "2605.25118"
  },
  "species": {
-  "qubit": "Ba+",
-  "coolant": "Sr+",
-  "sympathetic": true,
-  "coolant_fraction": 0.5,
   "T_coh_s": 600,
-  "source": "2510.23519",
+  "coolant": "Sr+",
+  "coolant_fraction": 0.5,
   "pair": "Ba-Sr",
-  "pair_source": "arXiv:2403.00756 v2"
+  "pair_source": "arXiv:2403.00756 v2",
+  "qubit": "Ba+",
+  "source": "2510.23519",
+  "sympathetic": true
  },
  "budget": {
-  "max_dacs": 128,
-  "max_junctions": 200,
+  "junction_electrode_multiplier": 2,
   "max_area_mm2": 100,
-  "junction_electrode_multiplier": 2
+  "max_dacs": 128,
+  "max_junctions": 200
  },
  "node_caps": {
   "J0_0": {
@@ -1857,7 +1857,7 @@
   "swap_or_stay": {
    "id": "swap_or_stay",
    "type": "c2lr",
-   "note": "one swap-or-stay step: the template's direction bits, the device's matching"
+   "note": "one swap-or-stay step: the template's direction bits, the machine's matching"
   },
   "reorder_or_not": {
    "id": "reorder_or_not",
@@ -1921,5 +1921,5 @@
   "T3_2v.a": 0,
   "T3_2v.b": 0
  },
- "sha256": "0bb9a0a04760d0f90f022ccac4c090f13d253ac1e211041504ca960c54dae191"
+ "sha256": "49bc79d6f33b743734fcae9fad2bad2200efd589dcb979b64924e56e5cfb454b"
 }

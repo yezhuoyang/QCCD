@@ -15,8 +15,8 @@ transposition cannot be done by sliding two ions past each other; it is
     split   one of the two ions splits back out to slot i+1
 
 and *which* one splits out is the choice that realizes the transposition.  At capacity 2
-both ions are at a trap edge, so R14's hidden 3-CX swap costs nothing and no explicit
-intra-trap reordering is needed.
+both ions are at a trap edge, so no physical swap is needed before a split (R14, R42) and no
+explicit intra-trap reordering either.
 
 Two consequences, and they are the whole comparison:
 

@@ -1,4 +1,4 @@
-"""RSA-2048 at d = 11 as a page of the website: gadgets/rsa2048/ (docs/FULLSTACK_PLAN.md S9).
+"""RSA-2048 at d = 11 as a page of the website: crypto/rsa2048/ (docs/FULLSTACK_PLAN.md S9).
 
 The page gives the answer -- how long Gidney 2025, as FormalRV writes it, takes to factor RSA-2048
 on the stationary-tile QCCD machine at d = 11, and on how many ions -- what the number rests on,
@@ -12,7 +12,7 @@ of the prime, and a program's ions only once one of its gadgets is in view.
     pack(run, dst, logs, rest, made) the page's data from `tools/lattice_prime.py --frames` runs and
                                      `tools/lattice_programs.py`'s programs
     page(dst)                        the page's body, from the packed data
-    build(base, put, data)           gadgets/rsa2048/ into a site (the data copied beside it)
+    build(base, put, data)           crypto/rsa2048/ into a site (the data copied beside it)
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ import re
 import shutil
 from pathlib import Path
 
-__all__ = ["KEY", "ion_bytes", "title", "pack", "page", "build", "index_entry"]
+__all__ = ["KEY", "ion_bytes", "title", "pack", "page", "build"]
 
 KEY = "rsa2048"
 WEB = Path(__file__).resolve().parent / "web"
@@ -388,7 +388,7 @@ HINTS = {"rsa-play": ("Play", "plays the prime on the machine, step after step o
 
 
 def page(dst, gidney: dict | None = None) -> str:
-    """The page's body from packed data in `dst`; `gidney`, if given, gadgets/rsa2048/gidney/'s {years, ions} (`rsa_gidney.summary`)."""
+    """The page's body from packed data in `dst`; `gidney`, if given, crypto/rsa2048/gidney/'s {years, ions} (`rsa_gidney.summary`)."""
     meta = json.loads((Path(dst) / "meta.json").read_text(encoding="utf-8"))
     progs = json.loads((Path(dst) / "programs.json").read_text(encoding="utf-8"))
     prime = meta["prime_s"]
@@ -428,7 +428,7 @@ def page(dst, gidney: dict | None = None) -> str:
                       ("0.01", "10 ms a second"), ("0.1", "0.1 s a second"), ("1", "1 s a second"),
                       ("10", "10 s a second"), ("100", "100 s a second")))
     return f"""
-<p class="sub"><a href="../">Gadgets</a> &rsaquo; RSA-2048 at d = 11</p>
+<p class="sub"><a href="../#rsa-2048">Break Crypto</a> &rsaquo; RSA-2048 at d = 11</p>
 <h1>Factoring RSA-2048 at d = 11</h1>
 <p class="rsa-answer">{_years(total):.2f} years</p>
 <p>of machine time for Gidney's 2025 algorithm, as FormalRV writes it, on the stationary-tile QCCD
@@ -531,23 +531,23 @@ They run once, for seconds.</li>
 
 
 def build(base, put, data, gidney: dict | None = None) -> None:
-    """gadgets/rsa2048/ under the site section `base`, its data copied from `data` (`pack`)."""
+    """crypto/rsa2048/ under Break Crypto's folder `base`, its data copied from `data` (`pack`)."""
     from ..site.build import PAGE, STYLE
-    from .site import EXTRA_CSS, SECTION
+    from .site import CRYPTO, EXTRA_CSS
     where = Path(base) / KEY
     if (where / "data").exists():
         shutil.rmtree(where / "data")
     shutil.copytree(data, where / "data")
-    put(f"{SECTION}/{KEY}/index.html",
+    put(f"{CRYPTO}/{KEY}/index.html",
         PAGE.format(title="Factoring RSA-2048 at d = 11 - QCCD studio", style=STYLE,
-                    extra_css=EXTRA_CSS + CSS, body=page(data, gidney)), 2, SECTION)
+                    extra_css=EXTRA_CSS + CSS, body=page(data, gidney)), 2, CRYPTO)
 
 
 def standalone(out, data, index_json: str, gidney: dict | None = None) -> Path:
-    """Only gadgets/rsa2048/ (and its data) into the site directory `out`, wrapped as the site
+    """Only crypto/rsa2048/ (and its data) into the site directory `out`, wrapped as the site
     wraps its pages: for a deploy that rebuilds nothing else."""
     from ..site.build import FOOTER, with_nav
-    from .site import SECTION
+    from .site import CRYPTO
     idx = index_json.replace("</", "<\\/")
 
     def put(rel, page_, depth, active, app=False, extra=""):
@@ -556,12 +556,6 @@ def standalone(out, data, index_json: str, gidney: dict | None = None) -> Path:
         page_ = with_nav(page_, depth, active, idx, app=app, extra=extra)
         p.write_text(page_.replace("__FOOTER__", FOOTER).replace("__SITEROOT__", "../" * depth),
                      encoding="utf-8", newline="")
-    build(Path(out) / SECTION, put, data, gidney)
-    return Path(out) / SECTION / KEY / "index.html"
+    build(Path(out) / CRYPTO, put, data, gidney)
+    return Path(out) / CRYPTO / KEY / "index.html"
 
-
-def index_entry() -> dict:
-    return {"t": "Factoring RSA-2048 at d = 11", "d": "how long Gidney 2025's program takes on the "
-            "stationary-tile QCCD machine at d = 11 in our own compilation, and on how many ions: one prime "
-            "scheduled and checked whole, played step by step from the whole machine down to every ion",
-            "u": f"gadgets/{KEY}/", "k": "gadgets"}

@@ -7,44 +7,44 @@
       id: 'rules-static',
       title: 'Static & occupancy',
       blurb: 'What may exist or be occupied at an instant: setup, capacities of sites, rails and junctions, and the machine\u2019s topology and geometry.',
-      rules: ['R0', 'R1', 'R2', 'R3', 'R13', 'R18', 'R19', 'R20', 'R21', 'R23']
+      rules: ['R0', 'R1', 'R2', 'R3', 'R13', 'R18', 'R19', 'R20', 'R21', 'R23', 'R40']
     },
     {
       id: 'rules-transport',
       title: 'Transport & control',
-      blurb: 'How ions may move: declared movement classes, rail ordering, loop direction, split placement and the waveforms that can run together.',
-      rules: ['R4', 'R4b', 'R4d', 'R5', 'R11', 'R14', 'R22', 'R31', 'R35', 'R36', 'R37', 'R39']
+      blurb: 'How ions may move: declared movement classes, rail ordering, loop direction, split placement, the order inside a chain, ions never passing each other, and the waveforms that can run together.',
+      rules: ['R4', 'R4b', 'R4d', 'R5', 'R11', 'R14', 'R22', 'R31', 'R35', 'R36', 'R37', 'R39', 'R42', 'R44']
     },
     {
       id: 'rules-operation',
       title: 'Operations & timing',
       blurb: 'What may run at a site and when: capabilities, cooling and heating, gate serialization, circuit correctness, ordering and duration.',
       rules: ['R6', 'R6b', 'R7', 'R7b', 'R7c', 'R8', 'R9', 'R10', 'R12', 'R15', 'R16', 'R17',
-              'R24', 'R25', 'R26', 'R27', 'R29', 'R30', 'R32', 'R33', 'R34', 'R38']
+              'R24', 'R25', 'R26', 'R27', 'R29', 'R30', 'R32', 'R33', 'R34', 'R38', 'R41', 'R43']
     },
     {
       id: 'rules-c2lr',
       title: 'Swap-or-stay lattices (C2LR)',
       blurb: 'What a C2LR step may do: one direction bit per leg, one shared waveform, crystals ending at leg centres, and the control it takes. They judge only a C2LR machine.',
-      rules: ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10']
+      rules: ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11']
     },
     {
       id: 'rules-wise',
       title: 'Parallel switched swaps (WISE)',
-      blurb: 'What a WISE chip may do: one parity and one kind of operation across the chip in a step, a swap between a pair’s two zones, one gate at one angle in a layer, and a shim charge before every layer.',
-      rules: ['W1', 'W2', 'W4', 'W5', 'W10', 'W11']
+      blurb: 'What a WISE chip may do: one parity and one kind of operation across the chip in a step, one operation for each parity’s zones and a different one for their neighbours, a zone holding two ions only for a gate or a swap, one gate at one angle in a layer, and a shim charge before every layer.',
+      rules: ['W1', 'W2', 'W4', 'W10', 'W11', 'W12']
     },
     {
       id: 'rules-cyclone',
       title: 'Ring codesign (Cyclone)',
-      blurb: 'What a Cyclone ring may do: one closed ring, the data still, every ancilla one trap on in lockstep, at most 30 ions a trap, and the same number in every trap.',
-      rules: ['Y1', 'Y2', 'Y3', 'Y4', 'Y5']
+      blurb: 'What a Cyclone ring may do: one closed ring, the data still, every ancilla one trap on in lockstep, at most 30 ions a trap, the same number in every trap, and a trap for every ancilla.',
+      rules: ['Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6']
     },
     {
       id: 'rules-helios',
       title: 'Ring, cache and operation zones (Helios)',
-      blurb: 'What a Helios machine must be: one storage ring and one X junction, eight two-ion operation zones, logic only there, and a ring that turns under broadcast control.',
-      rules: ['HL1', 'HL2', 'HL3', 'HL4']
+      blurb: 'What a Helios machine must be and do: one storage ring and one X junction, eight two-ion operation zones, logic only there, a ring that turns under broadcast control, a pair a zone and sixteen ions a batch, and two-qubit gates only in zones 2 and 4 of each leg, on a pair cooled after it moved.',
+      rules: ['HL1', 'HL2', 'HL3', 'HL4', 'HS1', 'HS2', 'HS3', 'HS6', 'HS7', 'HS10', 'HS11', 'HS12', 'HS13']
     }
   ];
   var ARCHITECTURES = window.QCCD_RULE_PROFILES || [];

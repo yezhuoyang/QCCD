@@ -31,6 +31,19 @@
     qccd bench run --compiler DIR --board B [--device F]  ...or on one board's circuit (the C2LR boards)
     qccd bench suite | reports | show REPORT | init-compiler DIR
     qccd bench publish DIR --server URL      upload a compiler (a person confirms at this terminal)
+    qccd task list [--campaign C]           Goal 3's shared tasks: every case and its status
+    qccd task next [--repeat K] [--campaign C] [--gate-set ms|rzz] [--decoder pymatching|bposd|beam]
+                   [--decoder-config JSON] [--decoder-module f.py:make --decoder-name N --decoder-version V
+                    --decoder-description D --decoder-url U] [--decoder-args "..."]
+                                             claim the shard most needed, fetch the kit, run, submit
+    qccd task run CODE/POINT [--repeat K] [the same options]   one shard of that case
+    qccd task run --all [--gate-set ms|rzz] [the same options]  one shard of EVERY case: claimed at once,
+                                             each sampled, all submitted together
+    qccd task claim --all [--gate-set ms|rzz] | CODE/POINT ...  claim one shard of every case (or of those
+                                             named) at once, for running by hand; the seeds are kept
+    qccd task submit result.json [more files or folders] [--decoder-description D --decoder-url U]
+                                             results run by hand (python run.py --seed S --shots N --result F),
+                                             any number at once: a folder sends every result in it
     qccd trace [--session S] [--prompt P] [--full | --json | --open | --program | --check]
                                              what an agent did for a request, step by step; as a
                                              program (instructions with time, memory, effects)
@@ -61,7 +74,7 @@ GATE_SET_HELP = ("the native gate set the compiler lowers to: ms (R, VZ and the 
 
 COMMANDS = ("init", "studio", "web", "toolchain", "serve", "status", "stop", "agent", "mcp", "validate", "compile", "submit",
             "publish", "import", "export", "releases", "boards", "leaderboard", "trace", "ler", "bench", "login",
-            "logout", "grade", "review")
+            "logout", "grade", "review", "task")
 
 
 def _root(args) -> Path:
@@ -626,6 +639,97 @@ def cmd_login(a) -> int:
     return 1
 
 
+def cmd_task(a) -> int:
+    """Goal 3 as shared tasks (docs/goal3-tasks.md): no workspace needed, only `qccd login`."""
+    from . import goal3tasks as G
+    srv = a.server or None
+    try:
+        if a.action == "list":
+            st = G.campaign_status(a.campaign, srv)
+            if a.json:
+                print(json.dumps(st, indent=1))
+            else:
+                print("\n".join(G.status_lines(st)))
+            return 0
+        if a.action == "submit":
+            if not a.target:
+                print("qccd task submit: name the result file (result.json), or several, or a folder of them",
+                      file=sys.stderr)
+                return 2
+            if len(a.target) == 1 and Path(a.target[0]).is_file():
+                rec = G.submit_file(Path(a.target[0]), srv, description=a.decoder_description, url=a.decoder_url)
+                print(G.record_line(rec))
+                return 0 if rec["status"] == "accepted" else 1
+            out = G.submit_files(a.target, srv, description=a.decoder_description, url=a.decoder_url,
+                                 log=lambda m: print("  " + m))
+            return _task_batch_report(G, out["records"], out)
+        if a.action == "claim":
+            if not a.all and not a.target:
+                print("qccd task claim: --all (one shard of every case), or name the cases (<code>/<point> ...)",
+                      file=sys.stderr)
+                return 2
+            out = G.claim_all(a.campaign, srv, a.gate_set, None if a.all else a.target)
+            for c in out["claims"]:
+                print(f"claimed  {c['case']:28s} {c['gate_set']:4s} seed {c['seed']}  {c['shots']} shots  "
+                      f"kit {c['kit']['download']}")
+            for k in out["skipped"]:
+                print(f"skipped  {k['case']:28s} {k['code']}: {k['reason']}")
+            print(f"{len(out['claims'])} claimed in {out['gate_set']} of {out['campaign']}, {len(out['skipped'])} "
+                  f"skipped; yours for 24 hours. The seeds: {out['file']}\nIn each kit: python run.py --seed S "
+                  "--shots N --result result.json; then qccd task submit <the result files or their folder>")
+            return 0 if out["claims"] else 1
+        dargs = G.decoder_flags(a.decoder, a.decoder_config, a.decoder_module, a.decoder_name, a.decoder_version,
+                                a.decoder_args)
+        if a.all:
+            if a.action != "run" or a.target:
+                print("qccd task: --all goes with run (or claim), and names no case", file=sys.stderr)
+                return 2
+            out = G.do_all(a.campaign, srv, gate_set=a.gate_set, decoder_args=dargs,
+                           description=a.decoder_description, url=a.decoder_url, log=lambda m: print("  " + m))
+            for f in out["failed"]:
+                print(f"failed   {f['case']}  seed {f['seed']}: {f['reason'].splitlines()[0]}")
+            if out["submitted"] is None:
+                print("nothing was sampled, so nothing was submitted")
+                return 1
+            return _task_batch_report(G, out["submitted"]["records"], out["submitted"], bool(out["failed"]))
+        case = None
+        if a.action == "run":
+            if len(a.target) != 1 or a.target[0].count("/") != 1:
+                print("qccd task run: name the case as <code>/<point>, e.g. surface3/grid4x4 (or --all)",
+                      file=sys.stderr)
+                return 2
+            case = a.target[0]
+        bad = 0
+        for i in range(max(1, a.repeat)):
+            if a.repeat > 1:
+                print(f"-- shard {i + 1} of {a.repeat}")
+            out = G.do_one(a.campaign, case, srv, log=lambda m: print("  " + m), gate_set=a.gate_set,
+                           decoder_args=dargs, description=a.decoder_description, url=a.decoder_url)
+            print(G.record_line(out["record"]))
+            bad += out["record"]["status"] != "accepted"
+        return 1 if bad else 0
+    except G.TaskError as e:
+        print(f"qccd task {a.action}: {e}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("\nstopped (a claim you hold stays yours for 24 hours)", file=sys.stderr)
+        return 130
+
+
+def _task_batch_report(G, records: list, out: dict, failed: bool = False) -> int:
+    """One line per result of a batch, then the counts; 0 only when every result was accepted."""
+    for rec in records:
+        where = f"  ({rec['file']})" if rec.get("file") else ""
+        if rec["status"] in ("accepted", "rejected"):
+            print(G.record_line(rec).splitlines()[0] + where
+                  + ("" if rec["status"] == "accepted" else f"\n         why: {rec.get('reason')}"))
+        else:
+            print(f"{rec['status']:8s} {rec.get('case') or '?'}{where}\n         why: {rec.get('reason')}")
+    print(f"{out['accepted']} accepted, {out['rejected']} rejected, {out['error']} not taken, {out['not_submitted']} "
+          f"not submitted, of {out['results']}")
+    return 0 if out["accepted"] == out["results"] and not failed else 1
+
+
 def cmd_logout(a) -> int:
     from .account import Accounts, server_url
     out = Accounts((a.server or server_url()).rstrip("/")).sign_out()
@@ -1127,6 +1231,31 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "login":
             p.add_argument("--no-open", action="store_true", help="print the page to open instead of opening it")
             p.add_argument("--again", action="store_true", help="sign in anew even if signed in")
+    p = sub.add_parser("task", help="Goal 3's shared tasks: list the cases, take the next one (claim, fetch the kit, "
+                                    "run it, submit), run one case's shard, or submit a result run by hand")
+    p.add_argument("action", choices=["list", "next", "run", "claim", "submit"])
+    p.add_argument("target", nargs="*", default=[],
+                   help="run: the case, <code>/<point>; claim: cases; submit: result files, or folders of them")
+    p.add_argument("--all", action="store_true",
+                   help="run/claim: one shard of every case of the campaign in the gate set, claimed at once")
+    p.add_argument("--campaign", default=None, help="the campaign's id (default the leaderboard's newest with unfinished cases; a noise ladder, such as goal3-ladder@1, only when named)")
+    p.add_argument("--repeat", type=int, default=1, help="next/run: how many shards, one after another")
+    p.add_argument("--json", action="store_true", help="list: the whole status as JSON")
+    p.add_argument("--gate-set", default=None, choices=["ms", "rzz"],
+                   help="next/run: the circuit to sample, compiled to that native gate set (default ms)")
+    p.add_argument("--decoder", default=None, choices=["pymatching", "bposd", "beam"],
+                   help="next/run: a decoder run.py ships (default the case's own)")
+    p.add_argument("--decoder-config", default=None, metavar="JSON", help="next/run: the decoder's settings")
+    p.add_argument("--decoder-module", default=None, metavar="FILE.py:FACTORY",
+                   help="next/run: a decoder of your own (a file or module, and its factory)")
+    p.add_argument("--decoder-name", default=None, help="next/run: your decoder's name, as the result declares it")
+    p.add_argument("--decoder-version", default=None, help="next/run: your decoder's version")
+    p.add_argument("--decoder-description", default=None,
+                   help="what your decoder is, in a sentence or two (written into the result before upload)")
+    p.add_argument("--decoder-url", default=None, help="your decoder's code or paper (written into the result)")
+    p.add_argument("--decoder-args", default=None, metavar="'...'",
+                   help="next/run: further options passed to run.py as they are")
+    p.add_argument("--server", default=None, help=argparse.SUPPRESS)
     sub.add_parser("releases")
     sub.add_parser("boards", help="the leaderboards a design can be submitted to")
     p = sub.add_parser("trace", help="what an agent did for a request: calls, results, page actions")
@@ -1168,7 +1297,8 @@ def main(argv=None) -> int:
           "validate": cmd_validate, "compile": cmd_compile, "submit": cmd_submit, "publish": cmd_publish,
           "import": cmd_import, "export": cmd_export, "releases": cmd_releases, "boards": cmd_releases, "agent": cmd_agent, "mcp": cmd_mcp,
           "leaderboard": cmd_leaderboard, "trace": cmd_trace, "ler": cmd_ler, "bench": cmd_bench,
-          "login": cmd_login, "logout": cmd_logout, "grade": cmd_grade, "review": cmd_review}[a.cmd]
+          "login": cmd_login, "logout": cmd_logout, "grade": cmd_grade, "review": cmd_review,
+          "task": cmd_task}[a.cmd]
     from .core import WorkspaceError
     from .tasks import LOCK_NAME
     if a.cmd not in ("mcp", "serve"):

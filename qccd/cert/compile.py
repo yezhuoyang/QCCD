@@ -78,6 +78,15 @@ def _relative(path: Path, folder: Path) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
+def elaborate_rules(folder: Path, hardware: dict, rules: list[dict], tc: Toolchain, suffix="") -> str:
+    """Bind the designer's quantified rule program to this device using QCCDCert."""
+    tc.strict("hardware", {**hardware, "rules": []}, folder / "hardware.json")
+    tc.strict("rules", rules, folder / f"rules{suffix}.json")
+    effective = f"effective{suffix}.json"
+    tc.run("qccd-rules", "hardware.json", f"rules{suffix}.json", effective, cwd=folder)
+    return effective
+
+
 def compile_dir(folder: str | Path, hardware: dict, rules: list[dict], qasm: str, *,
                 flags: tuple[str, ...] = (), chain_ports: dict | None = None,
                 suffix: str = "", tc: Toolchain | None = None, profile: str | None = None,
@@ -103,12 +112,9 @@ def compile_dir(folder: str | Path, hardware: dict, rules: list[dict], qasm: str
         prof = (*prof, "--route-plan", "route-plan.json")
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    tc.strict("hardware", {**hardware, "rules": []}, folder / "hardware.json")
-    tc.strict("rules", rules, folder / f"rules{suffix}.json")
+    eff = elaborate_rules(folder, hardware, rules, tc, suffix)
     _write(folder / f"rules{suffix}.txt", "\n".join(rules_program(rules, hardware)) + "\n")
     _write(folder / "main.qasm", qasm)
-    eff = f"effective{suffix}.json"
-    tc.run("qccd-rules", "hardware.json", f"rules{suffix}.json", eff, cwd=folder)
     extra = ["--parallel-output", f"parallel{suffix}.json", *flags]
     if chain_ports is not None:
         declared = {"chains": chain_ports.get("chains"), "ports": chain_ports["ports"]}

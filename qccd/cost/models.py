@@ -60,6 +60,10 @@ QUANTA_COMPONENTS = ("shuttle", "junction", "split_merge", "gate", "anomalous")
 #: on those five (and the browser's mirror of them) stays byte for byte as it was.  The
 #: replay's books accept any channel, so a C2LR replay simply carries a sixth.
 C2LR_COMPONENT = "c2lr"
+#: The heat a physical swap deposits (a `swap` instruction: two neighbouring ions of a chain
+#: exchange places, `ion_swap`).  Outside `QUANTA_COMPONENTS` for the same reason as C2LR's: a
+#: programme with no swap reports exactly the five it always did.
+SWAP_COMPONENT = "swap"
 
 
 def _chain_reference(spec: Mapping[str, object], key: str) -> int | None:
@@ -214,6 +218,14 @@ class CostModel:
     def reset(self, arch: Architecture) -> Charge:
         return Charge()
 
+    def swap(self, arch: Architecture, n_pairs: int) -> Charge:
+        """One `swap` instruction: `n_pairs` pairs of neighbouring ions, one pair a trap, each
+        exchanging places -- a physical swap, priced by the `ion_swap` primitive.  One waveform,
+        so the step lasts one swap however many traps play it; the charge's quanta land on each
+        ion of every pair.  A model that prices no time counts one operation a pair and one
+        step."""
+        return Charge(cost=float(n_pairs), depth=1)
+
     # -- C2LR (docs/c2lr.md section 3) ---------------------------------------
 
     def c2lr_step(self, arch: Architecture, kind: str) -> tuple[Charge, Charge]:
@@ -225,11 +237,6 @@ class CostModel:
         each of them, not nothing.  A model that prices no time counts one routing operation
         per moving crystal and one step, as a hop is counted."""
         return Charge(cost=1.0, depth=1), Charge(depth=1)
-
-    def wise_step(self, arch: Architecture, kind: str) -> Charge:
-        """How long one WISE swap step lasts: the pairs exchange in one step, whose time is the
-        step's however many pairs exchange.  A model that prices no time counts one step."""
-        return Charge(cost=1.0, depth=1)
 
     def c2lr_gate(self, arch: Architecture) -> tuple[Charge, Charge]:
         """`(merge, split)` around a two-qubit gate on the two crystals of one leg: they sit
@@ -389,11 +396,16 @@ class CorrectedModel(CostModel):
         else:
             hops = 1
         us = shuttle.us * hops
+        declared = arch.primitives.scalars.get("shuttle_speed")
         if self.shuttle_speed_m_s:
             # 1 m/s is 1 um/us, so the time along the rail is its length in um over the
             # speed in m/s; the heating stays per hop, since excitation is time-dominated
             # but calibrated per pitch (see length_scaling above)
             us = float(seg.length) * self.pitch_um / float(self.shuttle_speed_m_s)
+        elif declared:
+            # the MACHINE says its speed (`qccd.arch.speed.at_speed`), and its segments their
+            # real lengths (`qccd.arch.sizes.with_lengths`): each rail its own time
+            us = float(seg.length) * float(declared["um_per_length"]) / float(declared["speed_m_s"])
         charge = Charge(
             cost=float(hops),
             depth=1,
@@ -506,14 +518,6 @@ class CorrectedModel(CostModel):
         return (Charge(cost=1.0, depth=1, us=us, quanta={C2LR_COMPONENT: moved}),
                 Charge(cost=0.0, depth=1, us=us, quanta={C2LR_COMPONENT: stayed}))
 
-    def wise_step(self, arch: Architecture, kind: str) -> Charge:
-        """How long a WISE swap step of `kind` (`h0` ... `vl1`) lasts: the machine's `wise_swap`
-        primitive, `us_by_kind` keyed by the kind's letter (`h`, `x`, `v`).  The step is its pairs'
-        exchange, so its rails and any junction between them are inside that time, as a C2LR
-        step's are.  Its heat is its routes', charged as any move's."""
-        spec = arch.primitives.scalar("wise_swap")
-        return Charge(cost=1.0, depth=1, us=float(spec["us_by_kind"][kind[0]]))
-
     def c2lr_gate(self, arch: Architecture) -> tuple[Charge, Charge]:
         """The device's own merge and split curves, at this model's operating point."""
         out = []
@@ -531,6 +535,14 @@ class CorrectedModel(CostModel):
 
     def reset(self, arch: Architecture) -> Charge:
         return Charge(cost=0.0, depth=1, us=float(arch.primitives.scalar("reset")["us"]))
+
+    def swap(self, arch: Architecture, n_pairs: int) -> Charge:
+        try:
+            p = self._point(arch, "ion_swap")
+        except KeyError:
+            raise KeyError(f"architecture {arch.name!r} prices no physical swap (`ion_swap`), "
+                           f"and a swap instruction needs one") from None
+        return Charge(cost=float(n_pairs), depth=1, us=p.us, quanta={SWAP_COMPONENT: p.quanta})
 
     def anomalous_per_us(self, arch: Architecture) -> float:
         if not self.include_anomalous:

@@ -14,6 +14,12 @@ which is every case at once:
     B holds two, the entered one    exit: it returns the way it came
       toward
 
+Two crystals never pass each other (R44, a core rule): a step whose two crystals are both shifted
+toward one junction, a swap, executes as the exchange rule says and R44 refuses it.  Crystals trade
+legs by an enter, a `swap` instruction in the leg they then share (a physical swap: the crystal
+that entered goes to the far end, the other comes to the junction's end and takes over the enter's
+record) and an exit of the other crystal (the project lead, 2026-12-03).
+
 A leg holding two crystals has one near each of its ends.  Only the crystal nearer the
 step's junction can be shifted toward it, and C1 allows the two only between an enter and the
 next exit OF THE SAME STEP TYPE: the crystal that entered is the one that leaves, by the
@@ -178,11 +184,32 @@ class C2LRTracker:
 
     # ------------------------------------------------------------------ steps
 
+    def swap(self, pairs) -> None:
+        """A `swap` instruction: each pair, two crystals sharing a leg, trade ends.  The one that
+        now stands at the end an enter came in by takes over that enter's record, so it is the one
+        C1 lets leave, by the step type of the enter (an exit after a swap completes the trade)."""
+        for a, b in pairs:
+            na, nb = self.near.get(a), self.near.get(b)
+            if na is not None or nb is not None:
+                self.near.pop(a, None)
+                self.near.pop(b, None)
+                if nb is not None:
+                    self.near[a] = nb
+                if na is not None:
+                    self.near[b] = na
+            if a in self.entered and b not in self.entered:
+                self.entered[b] = self.entered.pop(a)
+            elif b in self.entered and a not in self.entered:
+                self.entered[a] = self.entered.pop(b)
+
     def observe(self, before: Mapping[str, str], after: Mapping[str, str],
                 instr: Instruction | None = None) -> C2LRStep:
-        """A cycle that is not a C2LR template: an `init`, a plain move, a gate.  Ions that
-        moved carry no record from where they were; a leg that now holds two without an enter
-        is C1's to report, from the occupancies."""
+        """A cycle that is not a C2LR template: an `init`, a plain move, a gate, a swap.  Ions
+        that moved carry no record from where they were; a leg that now holds two without an
+        enter is C1's to report, from the occupancies.  A swap trades two crystals' ends
+        (`swap`)."""
+        if instr is not None and instr.type == "swap":
+            self.swap(instr.pairs)
         exc_before = self.excepted(before)
         moved = {i: before[i] for i in before if after.get(i) != before.get(i)}
         what = f"a plain {instr.cls or 'move'} step" if instr is not None else "re-placement"
@@ -337,6 +364,8 @@ def walk(prog: TSIR, arch) -> Iterator[tuple[Instruction, C2LRStep | None, dict[
             yield ins, None, dict(pos)
             continue
         if ins.type != "simd":
+            if ins.type == "swap" and trk is not None:
+                trk.swap(ins.pairs)        # who is near which end, and who may leave (C1)
             yield ins, None, dict(pos)
             continue
         tpl = ins.template or {}

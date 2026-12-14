@@ -257,7 +257,7 @@
     {
       "part": "J",
       "title": "Gadgets and fault-tolerant architecture",
-      "about": "Places as boxes with doors and promises; the machine's rules as propositions, and why parallel work is safe; designing a floorplan and its traffic; gates built from places and proved, including the T gadget that was not T; why a program of proved gates is the program it says; and Shor's algorithm, fault-tolerant, end to end.",
+      "about": "Places as boxes with doors and promises; the machine's rules as propositions, and why parallel work is safe; designing a floorplan and its traffic; gates built from places and proved, including the T gadget that was not T; and why a program of proved gates is the program it says.",
       "lessons": [
         {
           "id": "J1",
@@ -298,14 +298,6 @@
           "slug": "J5-composition",
           "source": "chapters/J5-composition.lean",
           "ids": "book:J5"
-        },
-        {
-          "id": "J6",
-          "title": "Shor's algorithm, fault-tolerant, end to end",
-          "status": "live",
-          "slug": "J6-shor",
-          "source": "chapters/J6-shor.lean",
-          "ids": "book:J6"
         }
       ]
     }

@@ -46,11 +46,11 @@ before the deck, back at the team's request (2026-11-23).  The team's comments o
 | family | machine | swept, per the deck | rule set | compiler |
 |---|---|---|---|---|
 | Grid | the default QCCD machine: a x b X-junctions with a trap on every rail between them, every ion shuttled by itself | a, b | `grid-deck` | qccdc (the released compiler), its general router, its laser steps split by chain position |
-| C2LR | Cx x Cy cells, an X-junction and two legs each, one crystal per leg, moved by swap-or-stay steps (Yb-Ba, the demonstrated diagonals) | Cx, Cy | `c2lr-deck` | the baseline C2LR router |
-| WISE | Cx x Cy cells, a junction zone and h gate zones each, sorted by parallel switched swaps (a pair exchanges in one step), one kind of operation across the chip in a step | h, Cx, Cy | `wise` | the baseline WISE router |
-| Cyclone | one ring of x traps of up to n ions, L-shaped junctions at its corners; data still, ancillas rotating in lockstep, each swapping its way to its trap's edge to leave; every trap holds the same number of ions (Y5), spare ions filling a trap that would be short | x, n <= 30 | `cyclone-deck` | the baseline Cyclone router |
-| Helios | Quantinuum Helios's published floorplan (arXiv:2511.05465): an 82-site storage ring that turns, one X junction, two caches and eight two-ion operation zones on two legs | fixed (one point; codes over its qubits get none) | `helios-deck` | the baseline Helios batch router |
-| Conveyor | data traps that stand still beside one or two conveyor loops that carry the ancillas; a loop turns as one (R39), and the ancillas hop into the traps they face to gate | data traps (one data qubit each, or two), loops | `conveyor-deck` | the baseline conveyor router |
+| C2LR | Cx x Cy cells, an X-junction and two legs each, one crystal per leg, moved by swap-or-stay steps (Yb-Ba, the demonstrated diagonals); two crystals trade legs by an enter, a `swap` instruction and an exit | Cx, Cy | `c2lr-deck` | the baseline C2LR router |
+| WISE | Cx x Cy cells, a junction zone and h gate zones each, sorted by parallel switched swaps (a pair trades its ions by a merge half, a `swap` instruction and a split half), one kind of operation across the chip in a step | h, Cx, Cy | `wise` | the baseline WISE router |
+| Cyclone | one ring of x traps of up to n ions, L-shaped junctions at its corners; data still, ancillas rotating in lockstep, each swapping its way to its trap's edge to leave; every trap holds the same number of ions (Y5), spare ions filling a trap that would be short; at least as many traps as ancillas (Y6) | x >= ancillas, n <= 30 | `cyclone-deck` | the baseline Cyclone router |
+| Helios | Quantinuum Helios's published floorplan (arXiv:2511.05465), to scale since 2026-12-02 (Ke Sun's slides "Helios Rules and Layout", H19-H20): an 82-site storage ring 2.8 mm across that turns, one X junction, and on each of two legs a cache of 8 sites, four two-ion operation zones at 750 um (the 2nd and 4th run two-qubit gates, H6) and 49 sites of leg storage, 15.3 mm in all | fixed (one point; codes over its qubits get none) | `helios-deck` | the baseline Helios batch router |
+| Conveyor | data traps that stand still beside one or two conveyor loops that carry the ancillas; a loop turns as one (R39) and turns its corners on bends, never on a trapping site (R40), and the ancillas hop into the traps they face to gate: gates run only in those traps (R41) | data traps (one data qubit each, or two), loops | `conveyor-deck` | the baseline conveyor router |
 
 Every family heats and cools by the same rule (R7) and time (3 ms), and in every family a laser step
 reaches one chain position (R34).
@@ -91,17 +91,112 @@ A size a compiler refuses, or that breaks a rule, is recorded with its reason an
 
 ## The shuttling speed
 
-The main figure prices a straight rail at a fixed time whatever its length: 5 us in the noise model's example
-clock, 10 us for a Cyclone move, half of WISE's t0, which on the 464 um trap pitch the pages are drawn in is 93, 46
-and 9 m/s.  [speed.py](speed.py) runs each family's lowest-error point with every rail carried at one speed, from 1
-to 35 m/s (`results/speed/<code>.jsonl`): a rail takes its length over the speed and heats as the speed's square
-(`qccd.arch.speed`, with its sources).  The Goal 3 page draws both panels against the speed.  Which speed the main
-figure should take is with the team ([DECK.md](DECK.md), reading 18).
+The main figure prices a rail at each family's own fixed time whatever its length: 5 us in the noise model's
+example clock, 10 us for a Cyclone move, half of WISE's t0, 400 us for a C2LR swap.  [speed.py](speed.py) runs each
+family's lowest-error point with every ion carried at one speed, from 1 to 35 m/s (`results/speed/<code>.jsonl`),
+over its machine's REAL distances: the team's table of sizes (slide of 2026-11-30, `qccd.arch.sizes`) gives each
+element's length, so a rail is 187.5 um from a C2LR or Grid trap to its junction, 150 um between WISE gate zones and
+200 um to a junction zone, 250 / 350 / 450 um between Cyclone traps of up to 5 / 15 / 30 ions, 250 um between
+Conveyor loop slots, 106 um a step round Helios's ring.  A rail takes its length over the speed and heats as the
+speed's square (`qccd.arch.speed`, with its sources); a C2LR swap is 750 um of travel and a WISE swap two halves of
+its path.  The rows priced at one 464 um pitch for every family are kept in `results/speed_one_pitch/`.  The Goal 3
+page no longer draws these rows (2026-12-04): its speed charts are the noise ladder's, on the paper's table (below).  Which speed the main figure should take is with the team
+([DECK.md](DECK.md), reading 18).
+
+The point pages draw each machine at its real size with its real DC electrodes (`sizes.drawn`): 9 pairs on a C2LR
+or Grid site at 37.5 um, 3 on a WISE gate zone, 5 / 7 / 9 on a Cyclone trap, 3 on a Conveyor site, and 5 x 5 on a
+WISE, Cyclone or Conveyor junction.  Helios publishes no electrode layout; since 2026-12-02 it is drawn to scale at
+50 um a unit from the slides' lengths (`qccd.arch.helios`), so its rails are priced as drawn: 106 um round the ring,
+835 um from the junction to the first cache site, 237.5 um between cache sites, 750 um between operation zones,
+1139 um across the gap to leg storage and 128.6 um between storage sites.
 
 ```
 python goals/goal3/speed.py --code surface5            # after the sweep: each family's best point, 1 to 35 m/s
 python goals/goal3/sweep.py --code surface5 --speed 4  # or a whole sweep at one speed (results/variants/speed4/)
 ```
+
+## The final run: a campaign of shared tasks
+
+The final run compiles every point once more on the paper's error model, exactly (qccd-physics@6,
+qccd-noise@6: Table II, Eqs. 1-2 and App. B; 4 m/s for every family, priced on each machine's real
+geometry by `qccd.arch.paper`, every operation its table time),
+with Cyclone's Y6 and, on every machine since 2026-12-03, R42 (an ion leaves its trap from the end of its chain:
+the in-chain swap, now a physical swap and an instruction of its own, `swap`) and R34 (a broadcast laser reaches one
+chain position a step), and the sampling
+is shared ([docs/goal3-tasks.md](../../docs/goal3-tasks.md)). Since 2026-12-04 Cyclone is swept over every even
+ring from a trap an ancilla up to a trap a data qubit, six sizes at most, level or not (`cyclone.traps_for`): with
+Y6, only rings whose traps divide the ancillas had left most codes one size; surface3, 5 and 7 now have two,
+color7 and hgp58 six (campaign `goal3-paper@6`, which leaves out the Helios cases of color5, color7 and surface5:
+their rows are prepared, but their kits were not built). The operator compiles, judges and fixes each
+case's noisy stim circuit without sampling it (`results/final/<code>.jsonl`, folders in `work_final/`), then
+builds one kit per case and the campaign's manifest ([campaign.py](campaign.py)):
+
+```
+python goals/goal3/sweep.py --code surface5 --prepare --workers 3              # 4 m/s (the paper's table) unless --speed
+python goals/goal3/campaign.py build --campaign goal3-paper@2 --work goals/goal3/work_final --out out/goal3/campaign
+```
+
+A kit is the case's reproduce zip; `python run.py --seed S --shots N --result result.json` in it samples one shard.
+
+## The noise ladder: the gap a uniform model leaves
+
+Resource estimates simulate a code's circuit under one probability p (1e-3 or 1e-4) on every location. [ladder.py](ladder.py)
+takes each family's fastest case of the final run from that uniform model to the paper's full error model, one factor at a time
+(`qccd.qec.noise_ladder`; the project lead, 2026-12-04: surface codes first, leakage folded as qccd-noise@6 folds it):
+
+1. **the logical circuit**: uniform p = 1e-3 and 1e-4 (reference lines), uniform at the Helios 2Q gate's p everywhere, then each
+   operation at its own table probability;
+2. **the compiled program, fixed**: native gates and SPAM with free, cold transport, then + gate leakage, + crosstalk, + idle
+   dephasing, + idle leakage, + background heating, and the shuttling factors last: shuttle time (rails at 4 m/s, junctions), split
+   / merge time, swap time, cooling time, junction heat, split / merge heat, swap heat. The last step is qccd-noise@6 exactly, and
+   `ladder.py` checks its SHA-256 against the campaign's. Noise channels are switched on `qccd-noise-ladder@1` (qccd-noise@6 with a
+   switch a channel); time and heat on the priced machine (`noise_ladder.machine_variant`);
+3. **leave one out**: the full model less each factor, the order-free view;
+4. **compiled again** (`ladder_off` in `sweep.device_doc`): transport that leaves no heat, and no heat at all, so the cooling
+   pass drops the coolings it no longer needs.
+
+On the fixed program the heat steps change nothing: the compiler cools before any gate whose ions exceed n-bar 1, and a split
+and a merge leave 2, so the heat a gate meets is about 1e-3 quanta and heat costs only the coolings (3 ms each). Compiled again
+with cold transport, the program cools far less often but its gates meet the background's heat, up to 0.95 quanta at 9.5e-4 a
+quantum, and on surface3 its rate rises. Helios's own HS7 (a pair cooled since it last moved) makes those recompiles break its rules.
+
+`ladder.py speed` compiles each case again at each speed on the paper's table (`pricing: paper` in `sweep.device_doc`: every rail
+its length over the speed, its heat the background's over its time) and samples the full model and free, cold transport.
+
+```
+python goals/goal3/ladder.py run   --code surface3 --max-errors 1000 --max-shots 50000000   # results/ladder/surface3.jsonl
+python goals/goal3/ladder.py speed --code surface3 --max-errors 1000 --max-shots 50000000   # results/ladder/speed/
+python goals/goal3/ladder.py topup --code surface7 --workers 10                             # the short circuits, pooled
+```
+
+**Every case, both gate sets, and as a campaign** (the user, 2026-12-05: every case of the leaderboard gets
+the ladder, as an open task). `ladder.py run --pick all --gate-set ms rzz` takes every case of the final
+run, at the release's budget (200 failing shots or 2e6 shots), on @6's own compiles where `--roots`
+holds them (it checks their SHA-256), each distinct circuit sampled once and its rows written as copies:
+
+```
+python goals/goal3/ladder.py run --code surface5 --pick all --gate-set ms rzz --roots ../QCCD-chain/goals/goal3/work_final --workers 8
+python goals/goal3/ladder_campaign.py build --of goal3-paper@6 --of-manifest goal3-paper@6.json     --campaign goal3-ladder@1 --seed-base 20261205 --out <dir>       # manifest.json, kits/ladder/..., index.json
+```
+
+surface3/5/7 and color3/5 are sampled here: every case, MS and RZZ, 32 steps each, the steps that do not
+compile kept as `compile_failed`. color7, bb72 and hgp58 decode with BP-OSD, about 20 minutes a sample on
+color7, so they run with `--prepare-only`: every step is compiled and recorded as a `prepared` row (its
+circuit's SHA-256 and time per round, no rate), and the shared campaign samples them. Their archive view
+stays sparse until the campaign's rates come in.
+
+`ladder_campaign.py` makes the noise ladder campaign (`kind: noise_ladder`, docs/goal3-tasks.md): a case
+for each distinct circuit of each case's steps, the logical circuit's steps once a code. Its
+`index.json` is kept in `results/ladder/campaign/`, and the Goal 3 page's Noise model menu reads it.
+
+`topup` samples each circuit still short of 1000 failing shots again, once per distinct circuit (a uniform step is one
+circuit for every family), in shards of the first sample's size with the seeds base + 1, base + 2, ... (at most 30 shards a
+circuit), and every row of the circuit carries the pooled estimate with its shards (`ler.shards`). On 2026-12-04 it brought
+surface5's uniform 1e-4 from 87 to 1107 failing shots (6e8 shots), surface7's program and +gate_leakage rows past 1000,
+and surface7's uniform 1e-4 from 4 to 124 (3e9 shots, the shard limit).
+
+The Goal 3 page draws both under "The gap a uniform noise model leaves" (`qccd/site/goal3_ladder.py`): first every code at once, whatever tab is open (a summary table of every gap, the gap against uniform 1e-4 and 1e-3, all of shuttling and 1 against 16 m/s as bars a family, every factor's leave-one-out weight as a heatmap, and each code's gap split into its factors on one scale), then the open code step by step. These are not published
+numbers: the published model is qccd-noise@6 and its campaign.
 
 ## The figure
 
@@ -157,6 +252,10 @@ python goals/goal3/pages.py --out <dir> --work goals/goal3/work [<other trees' w
   number here; changing one means sampling again.
 - **Cooling decides much of the time comparison.** Every family pays 3 ms for each batch of gates that needs it,
   Cyclone after every rotation.
+- **Chip-wide crosstalk decides the larger codes' error** (the noise ladder, 2026-12-04). qccd-noise@6 charges every measured ion's
+  7.2e-5 on every ion outside the measured batch, with no spatial dependence (App. B), so it grows with the ion count: at surface7
+  (97 ions) leaving it out lowers each family's rate 10 to 20 times, more than any other factor. The paper's table labels it a
+  modelling assumption; the question is with the noise-model team before the paper leans on it.
 - **The gate swap decides Cyclone's error.** At 3 x the two-qubit gate's error on every hop where a data ion stands
   in the way, it is most of Cyclone's budget, and every ring larger than the most compressed is past threshold on
   the larger codes ([DECK.md](DECK.md), reading 4). The paper's logical error rates suggest it does not charge

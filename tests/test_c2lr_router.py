@@ -156,6 +156,21 @@ def test_the_router_compiles_a_memory_board_and_every_check_holds(release, size,
     # only C2LR steps move anything, and only by the single diagonals
     steps = [i for i in prog.instructions if i.type == "simd"]
     assert steps and all(i.template and i.template.get("diagonal") for i in steps)
+    # no step passes two crystals (R44): a trade is an enter, a `swap` in the leg the two then share
+    # and an exit, and no swap is missing for the chain order (`chain_order.explicit` adds none)
+    from qccd.compile.chain_order import explicit
+    lang = check(load("c2lr"), programme_execution(prog, m.arch, corrected_model(), check_metrics=False))
+    assert next(r for r in lang.results if r.id == "R44").verdict != "fails"
+    pos, trade = {}, 0
+    from qccd.verify.c2lr import walk
+    for k, (ins, _step, now) in enumerate(walk(prog, m.arch)):
+        if ins.type == "swap":
+            (a, b), = ins.pairs
+            assert pos[a] == pos[b] and ins.at == (1, 2)
+            trade += 1
+        pos = now
+    assert trade == sum(i.type == "swap" for i in prog.instructions)
+    assert explicit(prog, cert, m.arch, model=corrected_model())[2]["swaps"] == 0
     _r10(certified, cert, m.arch, release.circuit_text(), tmp_path)
 
 
@@ -242,7 +257,7 @@ def test_the_noise_reads_the_c2lr_heat_and_the_merge_as_r7_does():
     want = seen[gate.instr.id]
     assert gate.nbar0.get("q0") == pytest.approx(want["q0"]) == pytest.approx(rep.result.max_gate_quanta_seen)
     c2lr = rep.result.per_ion_quanta["q0"]["c2lr"]
-    assert c2lr > 0 and gate.nbar0.get("q0") > 0.1 + 2 * 0.14 - 1e-9     # two moves, the merge
+    assert c2lr > 0 and gate.nbar0.get("q0") > 0.1 + 0.14 - 1e-9         # its enter since the cool, the merge
 
 
 @pytest.mark.parametrize("noise", ["qccd-noise@1", "qccd-noise@2"])
@@ -296,7 +311,7 @@ def test_the_grader_judges_a_release_by_the_rule_set_it_declares(tmp_path):
     assert "C8" in ALLOWED_PARTIAL
     m = Machine.c2lr_grid(3, 3)
     from test_c2lr import build, sos
-    cb = build([sos(checkerboard={"parity": 0, "pairing": "P1"}, toward=["q0", "q1"]),
+    cb = build([sos(checkerboard={"parity": 0, "pairing": "P1"}, toward=["q0"]),
                 dict(type="cool", broadcast=True)])
     for rules, status in ((None, "passed"), ("c2lr", "passed"), ("c2lr-demonstrated", "failed")):
         man = dict(REP5.manifest, **({"rules": rules} if rules else {}))

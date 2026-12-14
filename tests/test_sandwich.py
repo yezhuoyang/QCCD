@@ -74,15 +74,23 @@ def rules_failed(machine, prog, cert, table="qccdsim_jones") -> list[str]:
 
 # ------------------------------------------------------------------------------ the machine
 
-@pytest.mark.parametrize("layers, n_layers, risers, nodes", [(1, 1, 0, 28), (2, 2, 8, 24), (3, 3, 16, 24)])
+@pytest.mark.parametrize("layers, n_layers, risers, nodes", [(1, 1, 0, 32), (2, 2, 8, 32), (3, 3, 16, 32)])
 def test_one_graph_built_three_ways(layers, n_layers, risers, nodes):
     m = conveyor_sandwich(8, layers=layers)
     d = m.arch.device
+    # 8 data traps, 8 slots a loop and 4 bends a loop
     assert (len(d.layers), len(d.risers), len(d.nodes)) == (n_layers, risers, nodes)
     assert m.violations() == [], "every build is clean under R18-R21"
     roles = sandwich_roles(m.arch)
     assert roles["positions"] == 8 and len(roles["data"]) == 8
     assert [len(lp["slots"]) for lp in roles["loops"]] == [8, 8]
+    # every loop turns on four bends, never on a slot (R40), and only the data traps gate (R41)
+    for lp in roles["loops"]:
+        corners = d.corners(lp["id"])
+        assert len(corners) == 4 and all(d.is_bend(c) for c in corners)
+        assert list(d.loop_slots(lp["id"])) == lp["slots"]
+    gates = {n for n, v in d.nodes.items() if v.zone_type and m.arch.zone(v.zone_type).get("gate")}
+    assert gates == set(roles["data"])
     for lp in roles["loops"]:
         for k, slot in enumerate(lp["slots"]):
             assert d.segment_between(slot, roles["data"][k]) is not None, "slot k faces trap k"
@@ -124,6 +132,41 @@ def test_a_machine_that_is_not_a_sandwich_says_so():
 
 
 # ------------------------------------------------------------------------------ the router
+
+#: TWO_CHECKS, then a change of basis as a Z-then-X memory makes one: a Hadamard between two
+#: resets, which leads to no two-qubit gate
+BETWEEN_RESETS = TWO_CHECKS + """reset q[4];
+h q[4];
+reset q[4];
+h q[4];
+cx q[4],q[0];
+h q[4];
+measure q[4] -> c[0];
+"""
+
+
+@pytest.mark.parametrize("layers", [1, 3])
+def test_every_gate_plays_in_a_trap_even_one_that_meets_no_one(layers):
+    """A slot has no gate laser (R41): a one-qubit gate on an ancilla plays in the trap it visits
+    for its next two-qubit gate, or, when none follows (an `h` before a `reset`), in the trap it
+    faces, carried down for it alone."""
+    m = conveyor_sandwich(4, layers=layers)
+    prog, cert = compile_conveyor(BETWEEN_RESETS, m.arch, 4, name="between_resets")
+    assert rules_failed(m, prog, cert) == []
+    d = m.arch.device
+    on_loop = {n for lp in d.loops.values() for n in lp.nodes}
+    pos: dict[str, str] = {}
+    for ins in prog.instructions:
+        if ins.type == "init":
+            pos.update(ins.placement)
+        for p in ins.participants:
+            pos[p.ion] = p.dst
+        if ins.type == "gate":
+            ions = [i for pair in ins.pairs for i in pair] if ins.pairs else list(ins.ions)
+            assert not any(pos[i] in on_loop for i in ions), ins
+        if ins.type in ("measure", "reset"):
+            assert all(pos[i] in on_loop for i in ins.ions if i in ("q4", "q5")), "read out where it rides"
+
 
 @pytest.mark.parametrize("layers", [1, 2, 3])
 def test_a_programme_passes_the_standard_rules_on_every_build(layers):
@@ -196,7 +239,13 @@ def test_a_translation_of_the_bicycle_code_is_one_offset_or_two():
 def test_a_surface_code_round_is_four_gate_layers_whatever_its_distance(path, d):
     """Laid row by row with a spare trap a row, every check meets its corners at the bulk's
     four offsets, the boundary checks included: with the loops in step a round plays four
-    batches of two-qubit gates, so it needs four coolings."""
+    layers of two-qubit gates, so it needs four coolings.
+
+    Each layer is two MS steps since a laser step reaches one chain position (R34, a core rule
+    since 2026-12-03): the one-qubit pulses that dress one loop's gates reach the visiting
+    ancillas, the other loop's the data at the dock's other position, so they play in different
+    steps and the two loops' gates are ready one step apart.  Every MS step still reaches one
+    pattern: the ancilla beside its data qubit, in a dock of two."""
     qasm = path.read_text(encoding="utf-8")
     positions, data_at = lattice_rows(d, d)
     assert positions == d * (d + 1) + (d * (d + 1)) % 2
@@ -205,7 +254,8 @@ def test_a_surface_code_round_is_four_gate_layers_whatever_its_distance(path, d)
                                align="vote", wait=float("inf"))
     ms = [i for i in prog.instructions if i.type == "gate" and (i.meta or {}).get("kind") == "ms"]
     rounds = d                                   # the Z memory: d rounds
-    assert len(ms) == 4 * rounds, (len(ms), rounds)
+    assert len(ms) == 2 * 4 * rounds, (len(ms), rounds)
+    assert {tuple(i.at) for i in ms} == {(1, 2)}
 
 
 def test_a_boundary_check_has_a_window_and_a_bulk_check_has_none():

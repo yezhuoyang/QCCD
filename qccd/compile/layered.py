@@ -7,15 +7,21 @@ the order of a qubit's gates: `play` runs each op's pulses in the op's order, an
 ops on disjoint qubits.
 
 The certificate is the reference compiler's format (`Compiler/bridge/check_cert.py`).
+
+Where the order inside the chains is kept (`chains`, `qccd.verify.chains`), the programme states it:
+every transport step is preceded by the physical swaps that bring each leaving ion to the end it
+leaves by (`swap` instructions, one pair of positions a step, `chains.plan_rounds`), each participant
+says where it left and joined (`at`), and every pulse, readout and reset says the position it reaches.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Iterable, Mapping, Sequence
 
 from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET, ENTANGLERS, KIND as _KIND
 from ..ir.tsir import TSIR, Instruction
+from ..verify.chains import laser_operands, plan_rounds
 from .c2lr_router import SourceOp, pulse_claims, pulses
 
 __all__ = ["Emitter", "certificate"]
@@ -49,18 +55,39 @@ class Emitter:
         return pulses(op, ion, self.gate_set)
 
     def emit(self, **kw) -> Instruction:
+        """Write one instruction.  With the chain order kept, a transport step first gets the swaps
+        it needs and its positions, and a laser step the position it reaches."""
+        ch = self.chains
+        if ch is not None and kw.get("type") == "simd" and kw.get("participants"):
+            parts = tuple(kw["participants"])
+            moves = [(p.ion, p.src, p.dst, *ch.route_rails(p.src, p.dst, p.via)) for p in parts]
+            for step in plan_rounds(ch.exits(moves)):
+                self.emit(type="swap", pairs=tuple((a, b) for a, b, _ in step),
+                          at=(step[0][2], step[0][2] + 1),
+                          meta={"kind": "swap", **({"step": kw["meta"]["step"]}
+                                                   if "step" in (kw.get("meta") or {}) else {})})
+            got = ch.move(moves)["at"]
+            kw["participants"] = tuple(replace(p, at=got.get(p.ion)) for p in parts)
+            return self._add(Instruction(id=self.prog.next_id(), **kw))
         ins = Instruction(id=self.prog.next_id(), **kw)
+        if ch is not None:
+            if ins.type == "init":
+                ch.start(ins.placement)
+            elif ins.type == "swap":
+                bad = ch.swap(ins.pairs, ins.at)
+                if bad:
+                    raise ValueError(f"the compiler wrote a swap that is not one: {bad[0]}")
+            else:
+                pats = {ch.pattern(o) for o in laser_operands(ins)}
+                if len(pats) == 1 and None not in pats:
+                    ins = replace(ins, at=next(iter(pats))[1])
+        return self._add(ins)
+
+    def _add(self, ins: Instruction) -> Instruction:
         t = self.cycle[ins.id] = len(self.prog.instructions)
         for p in ins.participants:
             self.moves.append({"t": t, "ion": p.ion, "from": p.src, "to": p.dst, "via": list(p.via)})
             self.pos[p.ion] = p.dst
-        if self.chains is not None:
-            if ins.type == "init":
-                self.chains.start(ins.placement)
-            elif ins.type == "simd" and ins.participants:
-                self.chains.move([(p.ion, p.src, p.dst, *self.chains.route_rails(p.src, p.dst, p.via))
-                                  for p in ins.participants],
-                                 gate_swaps=bool((ins.meta or {}).get("gate_swaps")))
         self.prog.add(ins)
         return ins
 

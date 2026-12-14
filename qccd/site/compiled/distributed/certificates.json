@@ -1,0 +1,41 @@
+{
+  "ghz": {
+    "gates": 3,
+    "makespanNs": 9308461,
+    "theorem": "QCCD.Distributed.Circuit.compile_correct",
+    "run_sha256": "e597571a910fd6403ff5a20d740086cf76358c1a89dd8f3b86bae8de51d8e9fc",
+    "checker_sha256": "42647832d5013674007c8cf364bb57bf10e50543361e7dad26cd28b816404991",
+    "qccdcert": {
+      "compiler": "QCCDCert",
+      "sources_sha256": "f21f2ef780e580f8",
+      "files": 224,
+      "lean": "leanprover/lean4:v4.29.0-rc2"
+    }
+  },
+  "contention": {
+    "gates": 5,
+    "makespanNs": 9605612,
+    "theorem": "QCCD.Distributed.Circuit.compile_correct",
+    "run_sha256": "50060faf87651beca178b379a195454933c822848881829afe0958a5c9fef1bc",
+    "checker_sha256": "42647832d5013674007c8cf364bb57bf10e50543361e7dad26cd28b816404991",
+    "qccdcert": {
+      "compiler": "QCCDCert",
+      "sources_sha256": "f21f2ef780e580f8",
+      "files": 224,
+      "lean": "leanprover/lean4:v4.29.0-rc2"
+    }
+  },
+  "ghz32": {
+    "gates": 32,
+    "makespanNs": 30376109,
+    "theorem": "QCCD.Distributed.Circuit.compile_correct",
+    "run_sha256": "619831f1a7f9f753176f82b230451ce268deba2efe56f4cfb5e42656f4e407d8",
+    "checker_sha256": "42647832d5013674007c8cf364bb57bf10e50543361e7dad26cd28b816404991",
+    "qccdcert": {
+      "compiler": "QCCDCert",
+      "sources_sha256": "f21f2ef780e580f8",
+      "files": 224,
+      "lean": "leanprover/lean4:v4.29.0-rc2"
+    }
+  }
+}

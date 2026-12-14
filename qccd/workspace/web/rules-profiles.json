@@ -57,14 +57,14 @@
         {"label": "Split again", "detail": "no pair remains accidentally merged"}
       ]
     },
-    "rule_ids": ["W1", "W2", "W4", "W5", "W10", "W11"],
+    "rule_ids": ["W1", "W2", "W4", "W10", "W11", "W12"],
     "rule_label": "WISE-only rules",
     "changes": [
       {
         "kind": "Strengthen",
         "rules": ["R4", "R22"],
         "when": "for every WISE reconfiguration layer",
-        "reason": "W2 requires one parity, while W4 requires one operation kind across the chip. W5 says where a swap happens: between the pair's two zones, over the rail that joins them, with no trapping site of its own. W10 applies the same idea to gates, and W11 requires the shim charge before the layer."
+        "reason": "W2 requires one parity, while W4 requires one operation kind across the chip. W12 holds every zone, gate zone or junction zone, to its parity's one waveform set: the zones of one parity (a chessboard, junction zones included) play one operation in a step and nearest neighbours a different one, so no swap straight across a junction zone, whose two zones have one parity. A pair trades its two ions by a merge half, a swap instruction in the zone they then share and a split half: no step passes two ions (R44, a core rule). W10 applies the same idea to gates, and W11 requires the shim charge before the layer."
       },
       {
         "kind": "Not applicable",
@@ -81,7 +81,7 @@
     ],
     "verification": [
       "The generated WISE compiler output passes its complete rule set.",
-      "Mutations independently fail mixed parity (W2), mixed gate angles (W10), missing shim charge (W11), a pair left merged (W1), and two ions crossing outside a swap step (W5)."
+      "Mutations independently fail mixed parity (W2), mixed gate angles (W10), missing shim charge (W11), a pair left merged (W1), two ions trading zones in one step (R44 and R5), and a swap across a junction zone, whose two zones share a waveform set (W12)."
     ]
   },
   {
@@ -105,14 +105,14 @@
         {"label": "Repeat", "detail": "the next contact pattern arrives"}
       ]
     },
-    "rule_ids": ["Y1", "Y2", "Y3", "Y4", "Y5"],
+    "rule_ids": ["Y1", "Y2", "Y3", "Y4", "Y5", "Y6"],
     "rule_label": "Cyclone-only rules",
     "changes": [
       {
         "kind": "Add",
-        "rules": ["Y1", "Y2", "Y3", "Y4", "Y5", "R27"],
+        "rules": ["Y1", "Y2", "Y3", "Y4", "Y5", "Y6", "R27"],
         "when": "for the Cyclone ring",
-        "reason": "Y1-Y4 are the deck's ring, still-data, lockstep-rotation and 30-ions-a-trap rules; Y5 keeps the same number of ions in every trap, since one set of waveforms is broadcast to all of them (spare ions fill a trap that would be short); R27 is its one operation at a time in a trap."
+        "reason": "Y1-Y4 are the deck's ring, still-data, lockstep-rotation and 30-ions-a-trap rules; Y5 keeps the same number of ions in every trap, since one set of waveforms is broadcast to all of them (spare ions fill a trap that would be short); Y6 gives the ring at least as many traps as the code has ancillas; R27 is its one operation at a time in a trap. An ancilla inside its trap's chain is swapped to the chain's end before it leaves by the core rule R42, which every machine keeps."
       },
       {
         "kind": "Replace",
@@ -134,8 +134,8 @@
       }
     ],
     "verification": [
-      "The Cyclone compiler output passes Y1–Y5 and the deck's selected general rules.",
-      "Mutations catch moving data (Y2), leaving an ancilla behind (Y3), a non-ring floorplan (Y1), capacity 31 (Y4), and a trap one ion short (Y5)."
+      "The Cyclone compiler output passes Y1–Y6 and the deck's selected general rules.",
+      "Mutations catch moving data (Y2), leaving an ancilla behind (Y3), a non-ring floorplan (Y1), capacity 31 (Y4), a trap one ion short (Y5), and a ring with fewer traps than ancillas (Y6)."
     ]
   },
   {
@@ -183,14 +183,14 @@
   {
     "id": "helios",
     "title": "Quantinuum Helios",
-    "ruleset": "helios",
+    "ruleset": "helios-deck",
     "scope": "The published 98-qubit Helios QCCD: a rotatable storage ring feeds upper and lower cache, logic and leg-storage regions through one X junction.",
     "source": "Ransford et al., Helios, arXiv:2511.05465",
     "source_url": "https://arxiv.org/abs/2511.05465",
     "architecture": {
       "label": "helios_98 functional floorplan",
       "reference": "qccd.arch.helios.device_doc()",
-      "facts": ["98 Ba-137 qubits", "82-qubit rotatable storage ring + one X junction", "8 two-ion operation zones / 16-qubit batches"]
+      "facts": ["98 Ba-137 qubits", "82-qubit rotatable storage ring + one X junction", "8 two-ion operation zones / 16-qubit batches", "two-qubit gates only in zones 2 and 4 of each leg", "drawn to scale: 2.8 mm ring, 750 um zone pitch, 15.3 mm long"]
     },
     "visual": {
       "title": "One Helios logic batch",
@@ -201,7 +201,7 @@
         {"label": "Store / reload", "detail": "return results while preparing the next batch"}
       ]
     },
-    "rule_ids": ["HL1", "HL2", "HL3", "HL4", "R6", "R11", "R22"],
+    "rule_ids": ["HL1", "HL2", "HL3", "HL4", "HS1", "HS2", "HS3", "HS6", "HS7", "HS10", "HS11", "HS12", "HS13", "R6", "R11", "R22"],
     "rule_label": "Helios physical and transport rules",
     "changes": [
       {
@@ -209,6 +209,12 @@
         "rules": ["HL1", "HL2", "HL3", "HL4"],
         "when": "for a machine declaring the Helios functional floorplan",
         "reason": "These rules pin the published regions, 16-qubit operation batch, logic-zone abilities and bidirectional broadcast-controlled storage ring."
+      },
+      {
+        "kind": "Add",
+        "rules": ["HS1", "HS2", "HS3", "HS6", "HS7", "HS10", "HS11", "HS12", "HS13"],
+        "when": "for a Helios programme, from the team's slides (Ke Sun, Helios Rules and Layout, 2026-12-02)",
+        "reason": "Each is the slide's H rule of the same number: logic only in the eight operation zones, a pair a zone and sixteen ions a batch, cooling anywhere, two-qubit gates only in zones 2 and 4 of each leg and on a pair cooled after it last moved, pulses, preparation and readout in any of the eight, and a virtual Z. The slides' scheduling rules (H4, H5, H8, H9, H14-H18) describe how Helios runs a layer; the baseline router schedules differently, so they are not judged."
       },
       {
         "kind": "Keep",
@@ -219,7 +225,8 @@
     ],
     "verification": [
       "The Helios baseline compiler keeps the qubits in the storage ring, turns it to bring each operation's ions to the cache and into an operation zone, never moves one ion past another, emits a source certificate, and passes the Helios rule set.",
-      "Topology mutations catch a missing operation zone, an incorrect logic batch capacity, logic enabled in storage, and a missing ring direction."
+      "Topology mutations catch a missing operation zone, an incorrect logic batch capacity, logic enabled in storage, and a missing ring direction.",
+      "A two-qubit gate in zone 1 or 3 fails HS6 (and R6, through the zone's gate2); a programme with its coolings removed fails HS7."
     ]
   }
 ]

@@ -18,7 +18,7 @@ transport numbers beat it, and it only fills what the deck also lacks.
 | compilers | [`c2lr_router.py`](../../qccd/compile/c2lr_router.py), [`wise_router.py`](../../qccd/compile/wise_router.py), [`cyclone_router.py`](../../qccd/compile/cyclone_router.py) |
 | rule sets | [`c2lr-deck`](../../qccd/ruleset/library/c2lr-deck.rules), [`wise`](../../qccd/ruleset/library/wise.rules), [`cyclone-deck`](../../qccd/ruleset/library/cyclone-deck.rules), [`conveyor-deck`](../../qccd/ruleset/library/conveyor-deck.rules), [`grid-deck`](../../qccd/ruleset/library/grid-deck.rules) |
 | the shuttling speed | [`speed.py`](../../qccd/arch/speed.py) (the law), [`speed.py`](speed.py) (the runs) |
-| chain order, for R34 and the gate swap | [`chains.py`](../../qccd/verify/chains.py) |
+| chain order, for R34, R42 and the physical swap | [`chains.py`](../../qccd/verify/chains.py) |
 | the cost table on the Goal 3 page (F1) | [`goal3_costs.py`](../../qccd/site/goal3_costs.py) |
 | families and sizes | [`families.py`](families.py) |
 | tests, the deck's tables included | [`test_goal3_deck.py`](../../tests/test_goal3_deck.py) |
@@ -58,7 +58,7 @@ unchanged, since the C2LR boards judge by it.
 | S5 parallel axes | C3 |
 | S6 multi-well waveforms | inside the step's primitive; the checkerboard form is off, as the deck says it isn't needed |
 | S7 step shape | C4, C5, C7 |
-| S8 swap-or-stay | C6, and the R2, R3, R5, R22 exemption |
+| S8 swap-or-stay | C6, and the R2, R3, R22 exemption. **No swap in the step (the project lead, 2026-12-03):** two crystals both shifted toward one junction would pass each other on its rails, a physical swap hidden in a transport, so R44 (a core rule) and R5 refuse it. Two crystals trade legs by an enter, a `swap` instruction in the leg they then share (merge, swap, split: 360 us and 2 quanta each, the paper's table) and an exit of the other crystal by the enter's step type (C1) |
 | S9 constant frequency | C8, 1.4 MHz recorded on the primitive |
 | S10 reorder-or-not | the machine prices it (93 us); the router never reorders a crystal: it keeps each leg's order (`qccd.verify.chains`) and splits a layer's pulses by the position they address (R34, F2) |
 | **S11 enter and exit (open)** | the platform's existing reading: C1's enter-exit window, one crystal enters by a step and leaves by the same type, merge + MS + split between. Marked open, as the deck has it |
@@ -78,11 +78,11 @@ unchanged, since the C2LR boards judge by it.
 | deck | here |
 |---|---|
 | S1 zones and storage | W1, R1 (zone capacity 2) |
-| S2 zone parity | W2 |
+| S2 zone parity | W2; **W12** (Ke, Debug page, 2026-12-02): every zone, junction zones included, is odd or even on a chessboard, each parity's zones play one operation in a step and nearest neighbours a different one, so a step's pairs have their west zone of one parity in every row, and no swap runs straight across a junction zone. See reading 22 |
 | S3 one bit per zone | R22 as written: each half of a swap is one motion, so nothing needs relaxing |
 | S4 one operation kind per step | W4, R4b |
 | S5 switchable swap | W2: a step's pairs are one kind and one parity, the same pairing the machine derives |
-| S6 swap mechanism | **one step (F4):** the pair exchanges its ions in the step, priced by kind (`wise_swap`): t0 between neighbours, a junction step of C2LR's 400 us across a junction zone or between rows (F1). The replay calls it an exchange only where every move is the chip's own pair of that kind, so R2, R3, R5 and R22 leave the crossing alone as for a C2LR exchange |
+| S6 swap mechanism | **merge, swap, split (the project lead, 2026-12-03):** a pair trades its two ions by a merge half (one ion along its rails into its partner's zone, merge 80 us and 1 quantum), a `swap` instruction there (a physical swap, 200 us and 2 quanta each) and a split half (the other ion out, 80 us and 1 quantum), every cost the paper table's. No step passes two ions (R44, a core rule). Until then a pair exchanged its ions in one step (F4, `wise_swap`), the two crossing on the rail between the zones: a physical swap hidden in a transport, now gone with W5 |
 | S7 odd-even sort | an algorithm, so no rule. The router takes real steps from the same step types; the deck's worst case is reported beside it (`reconfiguration_ms`) |
 | S8 junction occupancy | R2, R23. See "Readings" |
 | S9 transport-assisted gates | R6, R6b, R12: a pair merges into one gate zone, gates, splits |
@@ -112,7 +112,7 @@ unchanged, since the C2LR boards judge by it.
 | S4 gates, then rotate | R4b, and the compiler's step |
 | S5 one operation per trap | R27, R12 |
 | **S6 two rotations per round** | **not followed (the project owner's decision, 2026-11-06):** Goal 3 keeps the circuit's gate order, so R25 rather than R26, and a round takes as many rotations as that order needs |
-| S7 swap before leaving, T3 | 3 CX of time on the split, every step (lockstep waits for the slowest trap); its error, 3 x the two-qubit gate's (F1), on the ancilla and the ion it changes places with (`gate_swap`) |
+| S7 swap before leaving, T3 | since 2026-12-03 a physical swap, an instruction of its own (`swap`, priced by `ion_swap`: 200 us and 2 quanta on each ion on the paper's table, no gate error), written before every rotation that needs it, one neighbour at a time, so an ancilla k places from its trap's end takes k swaps. Judged by the core rule **R42** on every machine (it was Cyclone's Y7 from 2026-12-01). Until 2026-12-01 it was 3 CX of time folded into the split, with the error of three two-qubit gates (F1, `gate_swap`, still in the frozen noise@3) |
 | S8 flexible trap count | any even x, every trap waiting for the busiest in lockstep |
 | S10 cooling | **heats and cools as the other two do (Q2):** the noise model's split, merge, rail and background heat, and the same 3 ms cooling by R7 |
 | HW1-HW7 | Y4 and `cyclone.census`, which reproduces the deck's three example columns |
@@ -132,9 +132,9 @@ answers to the first round's questions.
 | item | here |
 |---|---|
 | F1 the cost terms | a table on the Goal 3 page ([`goal3_costs.py`](../../qccd/site/goal3_costs.py)): every term of the error model, cooling, motion and transport, and each architecture's own, beside what the sweep charges, read from the physics, the noise model and the prices the sweep runs on. Values the feedback marks for the noise-model team to verify (split and merge heat 6, junction 3, WISE swap error ~5 x 10⁻³ and heat 12, the per-shuttle and per-junction errors, ion loss) are shown and marked, and the sweep keeps the noise model's own until they are verified (Q3) |
-| F2 a laser step addresses one chain position | **R34**, in all three rule sets. The replay does not keep the order inside a chain (#22), so it is kept beside it ([`chains.py`](../../qccd/verify/chains.py)), the same way for the compilers and the rules; nothing an older rule judges changes. Each compiler packs a layer by chain position: C2LR's when asked (`positions=True`, the boards keep their packing), WISE's by construction, Cyclone's by playing, at each instruction, the position most traps are ready for |
+| F2 a laser step addresses one chain position | **R34**, in all three rule sets. The replay does not keep the order inside a chain (#22), so it is kept beside it ([`chains.py`](../../qccd/verify/chains.py)), the same way for the compilers and the rules; nothing an older rule judges changes. Each compiler packs a layer by chain position: C2LR's and Conveyor's always (since 2026-12-03, when R34 became a core rule on every machine; the boards' packing by kind is gone), WISE's by construction, Cyclone's by playing, at each instruction, the position most traps are ready for |
 | F3 one C2LR junction type a step | already so: a step's template names one diagonal for every junction, C6 judges it, and `c2lr-demonstrated` refuses the checkerboard form. C6's text now says "the same diagonal at every junction" |
-| F4 a WISE swap is one step | done (S6 above): one exchange step, t0, not two half steps |
+| F4 a WISE swap is one step | done, then replaced (2026-12-03, S6 above): one exchange step passed the two ions on a rail and hid the physical swap's cost; a pair now trades by a merge half, a `swap` instruction and a split half |
 | F5 WISE is serial | an observation; no change |
 | Q1 three Cyclone rotations a round | fine with the circuit's order kept, as here |
 | Q2 should Cyclone pay for cooling | yes: the same rule (R7) and time (3 ms) for all three families, and Cyclone heats as the others do. The cooling pass now counts a gate's heat from the last cool it put in (`CoolingPolicy.lazy`) for all three, which matters most on Cyclone, whose traps gate in turn: one broadcast cool serves them all |
@@ -149,11 +149,20 @@ Six notes pinned on the Rules and Goal 3 pages, after the five families went up.
 | comment | here |
 |---|---|
 | Conveyor, BB code: "some of the data qubits on the outer side don't move while others are moving", and many sites on the ring stand empty | **Right, and it was every Conveyor point, not only BB72's.** The family was a loop with dock spurs compiled by the released qccdc, whose rotation mode declines a memory experiment (it cannot read out an ion that rides the loop), so its general router compiled all 26 points: ions shuttled one at a time along the loop, past ions standing on it (on BB72, 10,234 of 11,000 loop steps). No rule judged it: the machine declares a switch at every site, so R4d lets a site sit a step out. **Now:** the family is the planar conveyor of `qccd.arch.sandwich`, data traps that stand still beside one or two loops that carry the ancillas, under the conveyor router; a loop turns as one. **R39** says so, in `conveyor-deck`; the old points fail it (kept in `results/loop_by_general_router/`) |
-| Cyclone: "every trapping zone need to hold the same number of ions", ex. colour d=3 | **Y5**, in `cyclone-deck`. One set of waveforms is broadcast to every trap, so every trap holds the same number of data qubits and of ancillas after every step. Colour d=3's traps held 4 and 6. Where a code's qubits do not divide among the traps, spare ions fill them: a spare among the data stands still; a spare in an ancilla's place rotates with the ancillas and pays the same gate swap. The sweep takes rings whose trap count divides the ancillas where there are any, which need no rotating spare. BB72's 6- and 72-trap rings were level already; its 10, 16, 26 and 44-trap rings were not (`results/uneven_traps/`), and its level rings are 6, 12, 18, 24, 36 and 72 |
+| Cyclone: "every trapping zone need to hold the same number of ions", ex. colour d=3 | **Y5**, in `cyclone-deck`. One set of waveforms is broadcast to every trap, so every trap holds the same number of data qubits and of ancillas after every step. Colour d=3's traps held 4 and 6. Where a code's qubits do not divide among the traps, spare ions fill them: a spare among the data stands still; a spare in an ancilla's place rotates with the ancillas and pays the same gate swap. The sweep took rings whose trap count divides the ancillas where there are any, which need no rotating spare; since 2026-12-04 (with Y6) it takes every even ring in range, level or not, up to six (`cyclone.traps_for`). BB72's 6- and 72-trap rings were level already; its 10, 16, 26 and 44-trap rings were not (`results/uneven_traps/`), and its level rings are 6, 12, 18, 24, 36 and 72 |
 | Helios: "why is it preferable for ions to complete a full loop rather than shuttling back and forth through junctions? Does this help reduce error rates?" | It does not reduce error; it was the baseline router's choice, and a consequence of the 5 us rail. The router turned the ring the way that carried fewer ions across the X junction, whatever the distance: on colour d=3 its first fetch went 75 sites round rather than 7 back. At 5 us a rail and 120 us a crossing that is in fact quicker (375 us against 875). **Now** the turn is chosen by time at the machine's own prices, so at a shuttling speed of a few m/s it goes back and forth through the junction |
 | "Add default QCCD architecture" | **Grid**, a sixth family: the junction lattice of this website's boards, every ion shuttled by itself, compiled by the released qccdc, judged by `grid-deck` (the standard rules and R34). It was Goal 3's baseline before the deck (`results/pre_deck/`) |
-| WISE: "the ion-swapping is wrong: need to add one more trapping site in between every two trapping sites, mainly for ion swap. Or add one more rule that ions can swap in between trapping sites" | The second: **W5**, in `wise`. A swap is a switched swap between a pair's two zones, over the rail that joins them, with no site of its own; two ions cross on a rail only so. Until now only the exemptions in R2, R3 and R5 implied it. No program or number changes. A site between every two zones would be a different chip (2h - 1 sites a cell) and a recompile of every WISE point; see reading 19 |
+| WISE: "the ion-swapping is wrong: need to add one more trapping site in between every two trapping sites, mainly for ion swap. Or add one more rule that ions can swap in between trapping sites" | First the second (**W5**, a swap between a pair's two zones over the rail that joins them). **Since 2026-12-03 neither:** two ions never pass each other (R44, a core rule); a pair trades its ions inside one of its two zones, by a merge half, a `swap` instruction (a physical swap, priced as one) and a split half, so no extra site is needed and W5 is gone. Every WISE point was recompiled; see reading 19 |
 | "How is the shuttling speed counted? m/s?" | It was not. A rail cost a fixed time whatever its length: 5 us in the noise model's example clock, 10 us for a Cyclone move (deck T1), half of WISE's t0. On the 464 um trap pitch the pages are drawn in that is 93, 46 and 9 m/s. **Now** `qccd.arch.speed` prices a rail from a speed in m/s, and `speed.py` runs each family's best point at 1 to 35 m/s; the Goal 3 page draws it ("Against the shuttling speed"). The main figure keeps each family's own prices until the team picks a speed; see reading 18 |
+
+## The comments on the Debug page (Ke Sun, 2026-12-02)
+
+Two new rules for the Conveyor family, pinned on surface d=3's `conveyor10_1L`.
+
+| comment | here |
+|---|---|
+| "No trapping zones on the four corners of a ring" | **R40**, in `conveyor-deck`: no site stands on a corner of a loop, a node where the loop's rail turns (`corner(n)`, read off the loop's drawing as `Device.corners`). Every Conveyor point broke it: the inner loop turned on four of its own slots (on `conveyor10_1L`, L0S0, L0S4, L0S5 and L0S9; on colour d=3's `conveyor4_*`, all four of its slots), while the outer loop of a 2L point already turned on bare bends. **Now** `qccd.arch.sandwich` closes every loop round four bends one step beyond its end slots (the outer loop's a step further out, round the inner loop's), with a slot still facing every data trap. A turn round an end is now 1000 um where it was 500, so a round is longer: surface d=3 `conveyor10_1L` 24.18 -> 25.47 ms, `conveyor10_2L` 20.67 -> 22.45. Over the Conveyor points of surface d=3/5/7, colour d=3/5/7 and HGP58 (4 m/s, `sweep.py --prepare`) a round is 2 to 15% longer, the larger codes the most, all of them keeping every rule; one point is quicker, colour d=7's `conveyor38_2L` (392.4 -> 334.8 ms), where the router's own choice of placement changed. BB72 pays most, as its loops turn the most: 20 to 22% on two loops (best point `conveyor72_2L` 139.8 -> 167.6 ms) and 44% on one (`conveyor72_1L` 392.6 -> 565.7) |
+| "Gates run only in docks, never in the ring" | **R41**, in `conveyor-deck`: every ion a gate acts on (one-qubit, two-qubit, frame changes included) stands in a dock, a site off every loop, when it starts. The two-qubit gates already did; the one-qubit gates on ancillas did not: an X check's Hadamards played on its slot (on surface d=3, 96 gate operations a program). **Now** a loop's slots are zone `slot`, the data traps' zone less its gate laser (so the machine declares only the docks as gate sites, and R6 refuses a gate on a loop too), and the conveyor router carries an ancilla's one-qubit gates down with the two-qubit gate they lead to and plays them in the trap, the trailing ones before it ascends; one that leads to no two-qubit gate (BB72's `h` between two resets, where its memory turns from Z to X) is carried down by itself. Readout and reset still play where the ancilla rides. This half costs little: 0.06 ms a round on surface d=3 `conveyor10_1L` |
 
 ## Readings
 
@@ -232,10 +241,12 @@ Each is open unless it says it was answered.
     since the same paper finds coherent excitation above 6 m/s through a junction. A WISE swap between neighbours
     is two rails, as t0 is twice its half. No error is charged for a shuttle itself. Open: which speed the main
     figure should take, and whether a junction's time should scale too.
-19. **Where a WISE swap happens.** Between the pair's two zones, over the rail that joins them (W5), as the
-    feedback's F4 made it one step. The other reading the comment offers, a trapping site between every two
-    zones where the pair merges, turns and splits, would make a cell 2h - 1 sites and price a swap as a merge, a
-    crystal rotation and a split there; it changes every WISE program.
+19. **Where a WISE swap happens.** In one of the pair's two zones, by an explicit `swap` instruction (the
+    project lead, 2026-12-03): the merge half brings one ion into its partner's zone, the swap exchanges the
+    two there (200 us, 2 quanta each), and the split half takes the other out. Until then the pair exchanged its
+    ions in one step, the two crossing on the rail between the zones (F4, W5), which is a physical swap no
+    instruction showed or priced. The comment's other reading, a trapping site between every two zones, would
+    make a cell 2h - 1 sites; it is not needed, since a gate zone holds two ions for a gate already.
 20. **Cyclone's spare ions.** Y5 needs every trap to hold the same number; the deck does not say what fills a
     trap when a code's qubits do not divide. Here: spare ions, which are real ions (they heat, are cooled, and
     lengthen their chain), carry no qubit, and where they stand in an ancilla's place rotate and are gate-swapped
@@ -246,6 +257,16 @@ Each is open unless it says it was answered.
     memory experiment. Its loop slots carry lasers, so an ancilla is prepared and read out where it rides. A loop
     with dock spurs in which every ion that gates is docked is another conveyor; qccdc's rotation mode compiles
     it for a syndrome round but not for a memory, whose data are read out.
+22. **Crossing a junction zone under W12.** The zones either side of a junction zone have one parity, so a
+    swap straight across it (`x`) is two mirror motions from one waveform set, which W12 refuses. Ke's
+    rule counts the junction zone as a site of the row, which is the deck's S8 reading: an ion would cross
+    in two steps, standing in the junction zone between them. Here no ion rests on a junction zone (reading
+    9, R23), so a qubit changes cell through the two junction zones between rows instead, on one side (`vr`,
+    `vl`) or diagonally (`vd`, `va`, added for this): one junction step a crossing, as `x` was, but one kind
+    of the eight for each direction and row parity, where `x` served every row at once. On h = 3 chips that
+    costs the most. A chip of one row has no such path, and its compile is refused. Reading S8 the deck's
+    way (junction zones as sites, R23 dropped for WISE) would let a row's neighbour steps carry ions into
+    and out of junction zones with the rest, and is the team's call.
 
 ## Differences from the paper the deck may want to check
 

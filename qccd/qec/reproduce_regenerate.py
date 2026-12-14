@@ -37,9 +37,10 @@ def main() -> int:
         except (AttributeError, ValueError):
             pass
     try:
+        import stim  # noqa: F401  (the noise model writes stim's circuit)
         from qccd.qec import reproduce
     except ImportError as exc:
-        print(f"regenerate.py needs the QCCD package ({exc}).  Install it as README.md says:\n"
+        print(f"regenerate.py needs the QCCD package and stim ({exc}).  Install it as README.md says:\n"
               f"    {_pip()}", file=sys.stderr)
         return 2
     spec = json.loads((HERE / "experiment.json").read_text(encoding="utf-8"))
@@ -110,7 +111,7 @@ def main() -> int:
 def _pip() -> str:
     try:
         b = json.loads((HERE / "experiment.json").read_text(encoding="utf-8"))["built"]
-        return f'pip install "qccd @ git+{b["repository"]}@{b["commit"] or "main"}"'
+        return f'pip install -r requirements.txt "qccd @ git+{b["repository"]}@{b["commit"] or "main"}"'
     except Exception:  # noqa: BLE001
         return "pip install the qccd package from its public repository"
 

@@ -6,8 +6,10 @@ programmes on a 3 x 3 lattice of legs:
 
 * the matching is read off the device (a matching under every variation), and a device that
   is not a lattice of legs is refused, saying why;
-* the exchange rule: swap, stay, enter, move, exit -- and C1's two-crystal exception, which
-  only the crystal that entered may end, by the step type it entered by;
+* the exchange rule: stay, enter, move, exit -- and C1's two-crystal exception, which only the
+  crystal that entered may end, by the step type it entered by; a swap step (two crystals toward
+  one junction) executes as the rule says and R44 refuses it: two crystals trade legs by an enter,
+  a `swap` instruction in the leg they share and an exit (the project lead, 2026-12-03);
 * the price: one primitive per step however many crystals move, every crystal heated (the
   ones that stay by `quanta_stay`), merge + MS + split for a gate in one leg;
 * the exemption: the same exchange written as plain moves fails R2, R3, R5 and R22, the
@@ -63,13 +65,17 @@ def build(steps, place=None) -> TSIR:
     return prog
 
 
-#: swap, stay, enter + gate + exit, a move into an empty leg, and the cooling R7c asks for
+#: a trade, stay, enter + gate + exit, a move into an empty leg, and the cooling R7c asks for
+SWAP_IN_LEG = dict(type="swap", pairs=(("q0", "q1"),), at=(1, 2))
 TOUR = [
-    sos("WS", ["q0", "q1"]),                             # 1  swap at J1_1
-    sos("WS", ["q0"]),                                   # 2  q0 enters T0_1h, where q1 stayed
-    dict(type="gate", gate="MS", mode="intra", pairs=(("q0", "q1"),)),   # 3  in one leg
-    sos("WS", ["q0"]),                                   # 4  q0 exits the way it came
-    sos("WS", ["q2"]),                                   # 5  q2 moves into the empty T1_0v
+    sos("WS", ["q0"]),                                   # 1  q0 enters T1_1v, where q1 stays
+    SWAP_IN_LEG,                                         # 2  a physical swap there: q1 to J1_1's end
+    sos("WS", ["q1"]),                                   # 3  q1 exits into T0_1h: the two have traded
+    dict(type="cool", broadcast=True),                   # 4  the swap's heat, before the gate (R7)
+    sos("WS", ["q0"]),                                   # 5  q0 enters T0_1h, where q1 stayed
+    dict(type="gate", gate="MS", mode="intra", pairs=(("q0", "q1"),)),   # 6  in one leg
+    sos("WS", ["q0"]),                                   # 7  q0 exits the way it came
+    sos("WS", ["q2"]),                                   # 8  q2 moves into the empty T1_0v
     dict(type="cool", broadcast=True),
 ]
 
@@ -117,17 +123,35 @@ def test_a_device_that_is_not_a_c2lr_lattice_is_refused_with_its_reason():
 
 # ------------------------------------------------------------------------- the step
 
-def test_swap_stay_enter_gate_exit_and_move_pass_both_verifiers():
+def test_trade_stay_enter_gate_exit_and_move_pass_both_verifiers():
     prog = build(TOUR)
     assert validate_program(prog) == []
     for rs, cfg in (("c2lr", None), ("c2lr-demonstrated", {"c2lr_forms": ("diagonal",)})):
         old, new, rep, lang = both(prog, ruleset=rs, config=cfg)
         assert old == new == set(), (rs, rep.violations, lang.failed())
         assert {"C1", "C6", "R2", "R3", "R5", "R22"} <= set(rep.passed())
+        assert "R44" in {r.id for r in lang.results if r.verdict != FAILS}
     res = verify(prog, BA_SR.arch, corrected_model()).result
     assert res.final_positions == {"q0": "T1_1v", "q1": "T0_1h", "q2": "T1_0v",
                                    "q3": "T2_1v", "q4": "T0_0v"}
-    assert prog.templates() == {"swap_or_stay:WS": 4}
+    assert prog.templates() == {"swap_or_stay:WS": 5}
+
+
+def test_a_swap_step_executes_and_r44_refuses_it():
+    """Two crystals both shifted toward one junction exchange legs as the rule says, passing each
+    other on its two rails: a physical swap hidden in a transport, which R44 and R5 refuse.  The
+    trade by an enter, a swap and an exit ends where it does, and passes."""
+    step = build([sos("WS", ["q0", "q1"])])
+    old, new, rep, lang = both(step)
+    assert old == {"R5"} and new == {"R5", "R44"}, (rep.violations, lang.failed())
+    trade = build(TOUR[:3])
+    old, new, *_ = both(trade)
+    assert old == new == set()
+    final = lambda prog: verify(prog, BA_SR.arch, corrected_model()).result.final_positions  # noqa: E731
+    assert final(trade) == final(step) == {**PLACE, "q0": "T1_1v", "q1": "T0_1h"}
+    # without the swap, q1 is not at the junction's end of the leg, and C1 keeps it in
+    old, new, *_ = both(build([TOUR[0], TOUR[2]]))
+    assert "C1" in old and old == new
 
 
 def test_one_step_takes_the_primitives_time_and_heats_every_crystal():
@@ -135,17 +159,18 @@ def test_one_step_takes_the_primitives_time_and_heats_every_crystal():
     assert (spec["us"], spec["quanta_swap"], spec["quanta_stay"]) == (312.5, 0.14, 0.035)
     res = verify(build(TOUR), BA_SR.arch, corrected_model()).result
     steps = [c for c in res.cycles if c.type == "simd"]
-    assert [c.t1 - c.t0 for c in steps] == [312.5] * 4
+    assert [c.t1 - c.t0 for c in steps] == [312.5] * 5
     c2lr = {i: q.get("c2lr", 0.0) for i, q in res.per_ion_quanta.items()}
     sw, st = 0.14, 0.035
-    want = {"q0": 3 * sw + st, "q1": sw + 3 * st, "q2": sw + 3 * st, "q3": 4 * st, "q4": 4 * st}
+    want = {"q0": 3 * sw + 2 * st, "q1": sw + 4 * st, "q2": sw + 4 * st, "q3": 5 * st, "q4": 5 * st}
     assert c2lr == pytest.approx(want)                   # the stayers are not cold (C9)
     # nothing moving is still one waveform: its full time, and every crystal heated
     idle = verify(build([sos("WS", [])]), BA_SR.arch, corrected_model()).result
     assert idle.total_us == 312.5
     assert {i: q["c2lr"] for i, q in idle.per_ion_quanta.items()} == pytest.approx(
         {i: st for i in PLACE})
-    # Yb-Ba's step, and reorder-or-not, which the paper prices for Yb-Ba only
+    # Yb-Ba's step (a swap step: it executes, and R44 refuses it), and reorder-or-not, which the
+    # paper prices for Yb-Ba only
     yb = verify(build([sos("WS", ["q0", "q1"]),
                        dict(type="simd", cls="reorder_or_not", mode="inter",
                             template=reorder_or_not(["q3"]))]),
@@ -158,16 +183,24 @@ def test_one_step_takes_the_primitives_time_and_heats_every_crystal():
                            template=reorder_or_not(["q3"]))]), BA_SR.arch, corrected_model())
 
 
-def test_a_gate_in_one_leg_is_merge_ms_split_and_r7_sees_the_merge():
-    res = verify(build(TOUR), BA_SR.arch, corrected_model()).result
+def test_a_gate_or_a_swap_in_one_leg_is_merge_op_split_and_r7_sees_the_merge():
+    model = corrected_model()
+    res = verify(build(TOUR), BA_SR.arch, model).result
     gate = next(c for c in res.cycles if c.type == "gate")
     ms = float(BA_SR.arch.primitives.scalar("ms_gate")["us"])
     assert gate.t1 - gate.t0 == pytest.approx(40.0 + ms + 40.0)
-    assert res.per_ion_quanta["q0"]["split_merge"] == pytest.approx(0.2)
+    sw = model.swap(BA_SR.arch, 1)
+    swap = next(c for c in res.cycles if c.type == "swap")
+    assert swap.t1 - swap.t0 == pytest.approx(40.0 + sw.us + 40.0)
+    # the swap's merge and split, then the gate's
+    assert res.per_ion_quanta["q0"]["split_merge"] == pytest.approx(0.4)
+    assert res.per_ion_quanta["q1"]["split_merge"] == pytest.approx(0.4)
+    assert res.per_ion_quanta["q0"]["swap"] == pytest.approx(sw.quanta["swap"])
     assert res.per_ion_quanta["q3"].get("split_merge", 0.0) == 0.0
-    # q0 at the MS gate: two swap-or-stay moves, the anomalous heat of 625 us, and the merge
-    anomalous = BA_SR.arch.anomalous_rate() / 1000.0 * 625.0
-    assert res.max_gate_quanta_seen == pytest.approx(2 * 0.14 + anomalous + 0.1)
+    # q0 at the MS gate, cooled after the trade: its enter, the anomalous heat of one step, and the
+    # gate's merge
+    anomalous = BA_SR.arch.anomalous_rate() / 1000.0 * 312.5
+    assert res.max_gate_quanta_seen == pytest.approx(0.14 + anomalous + 0.1)
 
 
 # ------------------------------------------------------------------------- the exemption
@@ -183,12 +216,14 @@ def test_the_same_exchange_as_plain_moves_breaks_r2_r3_r5_r22(cls):
     full, and the class it borrows is C2's to refuse."""
     forged = build([dict(type="simd", cls=cls, mode="inter", participants=PLAIN_SWAP)])
     old, new, rep, _ = both(forged)
-    assert {"R2", "R3", "R5", "R22"} <= old and old == new
+    # R44 has no legacy twin (as R34 and R42 have none): the rule language alone says it
+    assert {"R2", "R3", "R5", "R22"} <= old and old | {"R44"} == new
     assert ("C2" in old) == (cls == "swap_or_stay") and ("R4" in old) == (cls == "shuttle")
     assert verify(forged, BA_SR.arch, corrected_model()).result.final_positions == \
         verify(build([sos("WS", ["q0", "q1"])]), BA_SR.arch, corrected_model()).result.final_positions
+    # the template's exemption covers R2, R3 and R22; since 2026-12-03 not R5, and never R44
     old, new, *_ = both(build([sos("WS", ["q0", "q1"])]))
-    assert old == new == set()
+    assert old == {"R5"} and new == {"R5", "R44"}
 
 
 # ------------------------------------------------------------------------- refusals
@@ -230,7 +265,7 @@ def test_a_bit_on_a_leg_with_no_partner_breaks_c6_and_the_crystal_stays():
 
 
 def test_the_checkerboard_is_assumed_and_c2lr_demonstrated_refuses_it():
-    step = sos(checkerboard={"parity": 0, "pairing": "P1"}, toward=["q0", "q1"])
+    step = sos(checkerboard={"parity": 0, "pairing": "P1"}, toward=["q0"])   # q0 enters T1_1v
     prog = build([step])
     old, new, rep, lang = both(prog)
     assert old == new == set()
@@ -248,7 +283,8 @@ def test_the_checkerboard_is_assumed_and_c2lr_demonstrated_refuses_it():
 
 # ------------------------------------------------------------------------- C1
 
-ENTER = [sos("WS", ["q0", "q1"]), sos("WS", ["q0"])]      # q0 shares T0_1h with q1
+ENTER = [sos("WS", ["q0"])]                               # q0 shares T0_1h with q1
+ENTER_PLACE = {**PLACE, "q0": "T1_1v", "q1": "T0_1h"}
 
 
 @pytest.mark.parametrize("last, broken", [
@@ -261,7 +297,7 @@ ENTER = [sos("WS", ["q0", "q1"]), sos("WS", ["q0"])]      # q0 shares T0_1h with
      {"C1", "C2"}),                                       # a plain move out
 ])
 def test_only_the_crystal_that_entered_may_exit_and_by_the_same_step_type(last, broken):
-    old, new, rep, lang = both(build(ENTER + [last]))
+    old, new, rep, lang = both(build(ENTER + [last], ENTER_PLACE))
     assert old == new == broken, (rep.violations, lang.failed())
 
 
@@ -271,12 +307,13 @@ def test_two_crystals_in_a_leg_without_an_enter_break_c1():
                         participants=(Participant("q2", "T0_0h", "T0_1h", ("T0_0h.a", "T0_0v.a",
                                                                          "T0_0v.b", "T0_1h.a")),))])
     old, new, rep, _ = both(plain)
-    assert "C1" in old and old == new
+    # its route runs through T0_0v, where q4 stands: it passes q4 (R44, the rule language's alone)
+    assert "C1" in old and old | {"R44"} == new
     # placed two to a leg from the start
     old, new, *_ = both(build([sos("WS", [])], {"q0": "T0_1h", "q1": "T0_1h"}))
     assert old == new == {"C1"}
     # a third crystal into a leg that holds two: C1, and the leg's capacity (R1)
-    third = build(ENTER + [sos("WS", ["q5"])], {**PLACE, "q5": "T1_1v"})
+    third = build(ENTER + [sos("WN", ["q5"])], {**ENTER_PLACE, "q5": "T1_0v"})
     old, new, *_ = both(third)
     assert {"C1", "R1"} <= old and old == new
 
@@ -320,17 +357,18 @@ def _cert(moves) -> dict:
             "map": {"0": "q0", "1": "q1"}, "init": dict(PLACE),
             "circuit_ops": [{"i": 0, "name": "cx", "qubits": [0, 1], "params": [], "line": 4}],
             "moves": moves, "rotations": [], "unrealised": [],
-            "gates": [{"dag": 0, "instr": 3, "t": 2, "site": "T0_1h", "ions": ["q0", "q1"],
+            "gates": [{"dag": 0, "instr": 6, "t": 5, "site": "T0_1h", "ions": ["q0", "q1"],
                        "pulses": ["MS(1.5708)@q0,q1"]}]}
 
 
-#: the tour's movers, written as plain moves at each step's time; the stayers write nothing
+#: the tour's movers, written as plain moves at each step's time; the stayers write nothing, and
+#: the swap, which moves nobody between traps, nothing
 TOUR_MOVES = [
     {"t": 0, "ion": "q0", "from": "T0_1h", "to": "T1_1v", "via": ["T0_1h.b", "T1_1v.a"]},
-    {"t": 0, "ion": "q1", "from": "T1_1v", "to": "T0_1h", "via": ["T1_1v.a", "T0_1h.b"]},
-    {"t": 1, "ion": "q0", "from": "T1_1v", "to": "T0_1h", "via": ["T1_1v.a", "T0_1h.b"]},
-    {"t": 3, "ion": "q0", "from": "T0_1h", "to": "T1_1v", "via": ["T0_1h.b", "T1_1v.a"]},
-    {"t": 4, "ion": "q2", "from": "T0_0h", "to": "T1_0v", "via": ["T0_0h.b", "T1_0v.a"]},
+    {"t": 2, "ion": "q1", "from": "T1_1v", "to": "T0_1h", "via": ["T1_1v.a", "T0_1h.b"]},
+    {"t": 4, "ion": "q0", "from": "T1_1v", "to": "T0_1h", "via": ["T1_1v.a", "T0_1h.b"]},
+    {"t": 6, "ion": "q0", "from": "T0_1h", "to": "T1_1v", "via": ["T0_1h.b", "T1_1v.a"]},
+    {"t": 7, "ion": "q2", "from": "T0_0h", "to": "T1_0v", "via": ["T0_0h.b", "T1_0v.a"]},
 ]
 
 
@@ -341,7 +379,7 @@ def test_the_certificate_writes_movers_as_plain_moves_and_the_check_expands_the_
     assert cc.check_o1(cert, BA_SR.arch) == []
     assert "only given the device" in cc.check_program_transport(cert, prog)[0]
     # a certificate that moves a crystal the step kept still, or drops a mover, disagrees
-    stayer = _cert(TOUR_MOVES + [{"t": 4, "ion": "q3", "from": "T2_1v", "to": "T1_1h"}])
+    stayer = _cert(TOUR_MOVES + [{"t": 7, "ion": "q3", "from": "T2_1v", "to": "T1_1h"}])
     assert any("q3" in p for p in cc.check_program_transport(stayer, prog, BA_SR.arch))
     dropped = _cert(TOUR_MOVES[:-1])
     assert any("q2" in p for p in cc.check_program_transport(dropped, prog, BA_SR.arch))
@@ -360,7 +398,7 @@ def _qcheck() -> Path | None:
     return None
 
 
-def test_the_proved_checker_accepts_a_swap_written_as_two_moves_at_one_time(tmp_path):
+def test_the_proved_checker_accepts_a_trade_written_as_its_moves(tmp_path):
     """No change to the Lean checker: it reads each move from the start-of-cycle state, and
     the hop table (`mk_qcheck_input.trap_hops`) already holds leg -> junction -> leg."""
     exe = _qcheck()
@@ -383,7 +421,7 @@ def test_the_proved_checker_accepts_a_swap_written_as_two_moves_at_one_time(tmp_
     # and it still refuses a gate witness the moves do not support (q0's enter left out)
     bad = tmp_path / "bad.json"
     bad.write_text(json.dumps(bridge("mk_qcheck_input").build(
-        _cert([m for m in TOUR_MOVES if m["t"] not in (1, 3)]), arch)))
+        _cert([m for m in TOUR_MOVES if m["t"] not in (4, 6)]), arch)))
     out = subprocess.run([str(exe), str(bad)], capture_output=True, text=True, timeout=300)
     assert "ACCEPTED" not in out.stdout
 
@@ -399,7 +437,7 @@ def test_the_text_form_listing_and_page_read_a_c2lr_programme():
     again = parse_program(program_text(prog))
     assert [i.template for i in again.instructions] == [i.template for i in prog.instructions]
     lines = disassemble(prog, BA_SR.arch).lines
-    assert lines[1].detail.startswith("swap-or-stay WS: toward q0, q1")
+    assert lines[1].detail.startswith("swap-or-stay WS: toward q0")
     assert lines[-1].detail == "reorder-or-not reorder: reverse q3"
     priced = disassemble(build(TOUR), BA_SR.arch, model=corrected_model()).lines
     assert [p.primitive for p in priced[1].opoints] == ["swap_or_stay"]
@@ -407,9 +445,9 @@ def test_the_text_form_listing_and_page_read_a_c2lr_programme():
     rep = verify(build(TOUR), BA_SR.arch, corrected_model())
     vm = build_view_model(BA_SR.arch, build(TOUR), rep.result, corrected_model(),
                           include_listing=False, include_control=False, provenance="off")
-    swap = next(f for f in vm["program"]["frames"] if f.get("c2lr"))
-    assert sorted(m[0] for m in swap["moves"]) == ["q0", "q1"]
-    assert swap["moves"][0][1] in (["T0_1h", "J1_1", "T1_1v"], ["T1_1v", "J1_1", "T0_1h"])
+    enter = next(f for f in vm["program"]["frames"] if f.get("c2lr"))
+    assert [m[0] for m in enter["moves"]] == ["q0"]
+    assert enter["moves"][0][1] == ["T0_1h", "J1_1", "T1_1v"]
 
 
 def test_the_control_panel_reads_a_c2lr_step_off_the_census():
@@ -420,14 +458,17 @@ def test_the_control_panel_reads_a_c2lr_step_off_the_census():
     got = [(r.type, r.driver, r.action) for r in trace.records]
     assert got == [("init", "idle", "init"),
                    ("simd", "transport", "swap_or_stay WS"),
+                   ("swap", "idle", "swap"),
+                   ("simd", "transport", "swap_or_stay WS"),
+                   ("cool", "optical", "COOL (broadcast)"),
                    ("simd", "transport", "swap_or_stay WS"),
                    ("gate", "optical", "MS"),
                    ("simd", "transport", "swap_or_stay WS"),
                    ("simd", "transport", "swap_or_stay WS"),
                    ("cool", "optical", "COOL (broadcast)")]
-    swap = trace.records[1]
-    assert swap.channels_engaged == swap.channels_total == 27
-    assert swap.sites_acting == 2 and swap.sites_held == 0 and swap.switch_elements_total == 0
-    assert swap.feasible is None                   # the C rules judge it, not R4d
+    enter = trace.records[1]
+    assert enter.channels_engaged == enter.channels_total == 27
+    assert enter.sites_acting == 1 and enter.sites_held == 0 and enter.switch_elements_total == 0
+    assert enter.feasible is None                  # the C rules judge it, not R4d
     assert not any("declares no control.channels" in n for n in trace.notes)
     assert any("27 shared analog signals" in n for n in trace.notes)

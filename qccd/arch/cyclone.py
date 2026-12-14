@@ -12,12 +12,13 @@ of sides' traps, so x is even.
 
 * the rail between two traps is the move, 10 us, and a corner is two rails, the move plus the
   degree-2 crossing, 10 us more (T1, T2);
-* a split is 80 us and carries the GateSwap that brings the ancilla to the trap's edge, 3 CX (S7,
-  T3).  A trap's ancillas leave in turn, so a rotation pays A x (s + t) where T5 prints s + A x t.
-  Every trap of a lockstep step waits for the slowest, so the step's time always carries it.  Its
-  error, 3 x the two-qubit gate's (the team's feedback F1), lands on the ancilla and the ion it
-  changes places with, where the chain order (`qccd.verify.chains`) says there is one: the noise
-  model's `gate_swap` channel;
+* a split is 80 us (T1).  An ancilla inside its trap's chain first reaches the end it leaves by
+  through physical swaps of neighbours (S7; rule R42), each a `swap` instruction priced by the
+  machine's `ion_swap` (200 us and 2 quanta in the paper's table, no gate error), one pair of
+  positions a step in every trap (`qccd.verify.chains`).  An ancilla that arrived at one end of a
+  chain of n ions and leaves by the other passes n - 1 ions.  Until 2026-12-03 the swap was a gate
+  swap (three CX, the deck's T3 and the team's feedback F1), priced inside every split and never
+  written: a swap now means a physical swap only (Ke Sun and the project lead);
 * a gate's time grows with the trap's capacity by the QCCDSim law the deck's T4 names.  The noise
   model's 70 us is its flat part: the law's 100 us at up to 12 ions is scaled to it.
 
@@ -25,8 +26,11 @@ of sides' traps, so x is even.
 Ke, 2026-11-23): one set of waveforms is broadcast to every trap, so each holds the same number of
 data qubits and the same number of ancillas.  Where a code's qubits do not divide among the traps,
 spare ions fill them (`spares`): a spare among the data stands still, and a spare in an ancilla's
-place rotates with the ancillas, paying the same gate swap to reach its trap's edge.  A sweep
-therefore prefers rings whose trap count divides the ancillas, which need no rotating spare.
+place rotates with the ancillas, swapped to its trap's end as an ancilla is.  Until 2026-12-04 a
+sweep took only rings whose trap count divides the ancillas, which need no rotating spare: with Y6
+that left most codes one ring.  Since then it takes every even ring in range, level or not, as the
+other families sweep their sizes (the user's question, 2026-12-04: "Why didn't we try different
+size cyclone, as other architectures?"); a ring that is not level pays its rotating spares.
 
 **Heat and cooling are the other families'** (the team's feedback Q2: S10's free cooling is a paper
 assumption, not hardware): the noise model's 2 quanta a split, 0.1 a rail and 3 quanta a second in
@@ -69,24 +73,22 @@ def spares(data: int, ancillas: int, x: int) -> tuple[int, int]:
 
 
 def traps_for(data: int, ancillas: int) -> list[tuple[int, int]]:
-    """The (x, n) a code is swept at: from the smallest ring whose traps stay within 30 ions up
-    to a trap for every ancilla, or for every data qubit if there are more of those, each at the
-    least n that fits (a larger n only slows the gates, T4).  Six rings at most, evenly spread
-    on a logarithmic scale, the two ends always among them.  Every trap holds n ions (Y5), so
-    the rings are those whose trap count divides the ancillas, which need no rotating spare;
-    a code with no such ring in range (an odd number of ancillas with no even divisor) takes any
-    even count, and its spares rotate."""
+    """The (x, n) a code is swept at: from the smallest ring with a trap for every ancilla (Y6)
+    whose traps stay within 30 ions up to a trap for every data qubit if there are more of those,
+    each at the least n that fits (a larger n only slows the gates, T4).  Six rings at most,
+    evenly spread on a logarithmic scale, the two ends always among them, from every even trap
+    count in range.  Every trap holds n ions (Y5): a ring whose trap count does not divide the
+    qubits fills its traps with spare ions (`spares`), and those in an ancilla's place rotate."""
     total = data + ancillas
     if total <= 0:
         return []
-    low = 2
+    low = max(2, ancillas + ancillas % 2)
     while not fits(data, ancillas, low, MAX_IONS_PER_TRAP):
         low += 2
     high = max(data, ancillas)
     high += high % 2
     high = max(high, low)
-    evens = list(range(low, high + 1, 2))
-    pool = [x for x in evens if ancillas and ancillas % x == 0] or evens
+    pool = list(range(low, high + 1, 2))
     lo, hi = pool[0], pool[-1]
     want = [lo * (hi / lo) ** (i / 5) for i in range(6)]
     xs = sorted({min(pool, key=lambda x: (abs(math.log(x / v)), x)) for v in want})
@@ -133,16 +135,17 @@ def primitives(base: Mapping, n: int) -> dict:
     table = point("split")["table"]
     split_q, merge_q, rail_q = (float(point(k)["quanta"]) for k in ("split", "merge", "shuttle_segment"))
     g = chain_gate_us(n, float(out["ms_gate"]["us"]))
-    swaps = 3
     out["ms_gate"]["us"] = g
     out["ms_gate"]["note"] = f"{out['ms_gate']['note']}. In a trap of {n}: deck T4's law, scaled to 70 us"
     noise = "Helios Nominal Noise Model Sec. 5"
-    out["split"] = {"curve": [{"us": SPLIT_US + swaps * g, "quanta": split_q, "table": table,
-                               "label": "split 80 us, carrying its ancilla's GateSwap, 3 CX; the noise model's split "
-                                        "heat",
-                               "source": f"{_DECK} T1, T3; S7; {noise}"}]}
+    # the split alone: the in-chain swap that brings an ancilla to its trap's end is a `swap`
+    # instruction of its own, priced by `ion_swap` (R42), never folded in here
+    out["split"] = {"curve": [{"us": SPLIT_US, "quanta": split_q, "table": table,
+                               "label": f"split, 80 us, {split_q:g} quanta; an ancilla is swapped to its "
+                                        f"chain's end first, by swap instructions (ion_swap)",
+                               "source": f"{_DECK} T1; {noise}"}]}
     out["merge"] = {"curve": [{"us": MERGE_US, "quanta": merge_q, "table": table,
-                               "label": "merge, 80 us; the noise model's heat (grouped with the split)",
+                               "label": f"merge, 80 us, {merge_q:g} quanta",
                                "source": f"{_DECK} T1; {noise}"}]}
     out["shuttle_segment"] = {"curve": [{"us": MOVE_US, "quanta": rail_q, "table": table,
                                          "label": "the move between traps, 10 us; a corner is two rails: "

@@ -1,0 +1,24 @@
+{
+ "id": "rsa2048-tiles",
+ "page": "crypto/rsa2048/",
+ "source": "the data of crypto/rsa2048/: meta.json, programs.json",
+ "machine": "stationary-tile QCCD machine, 65,913 tiles",
+ "d": 11,
+ "prime_s": 31433.618325,
+ "primes": 21640,
+ "rest_s": 68699.734982,
+ "ions": 18982944,
+ "ions_how": "every trap of the 65,913 tiles the program touches holds an ion, 288 a tile",
+ "logical_qubits": 1695,
+ "logical_how": "the registers' homes: a logical qubit each",
+ "t_per_prime": 4474680,
+ "t_per_ccz": 120,
+ "factories": 116,
+ "factories_how": "CCZ factories: 15-to-1 distillation, then 8 T states to a CCZ",
+ "gadgets": 282302296,
+ "programs": {
+  "compiled": 136,
+  "pass": 136
+ },
+ "checks": "136 of 136 programs pass every rule at d = 11; one prime scheduled and checked whole, 358 steps"
+}

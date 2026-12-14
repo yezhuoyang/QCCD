@@ -116,8 +116,7 @@ CATEGORIES: dict[str, dict] = {
         "stroke": "#9a3412", "fill": "#ffedd5",
         "job": "Eight noisy T gates in, one CCZ state out (8T -> CCZ on the [[8,3,2]] code), "
                "with three routing pairs that turn its Clifford fix-ups into measurement bases: "
-               "nine ions leave holding the |AutoCCZ> state one Toffoli of Gidney-Ekera's "
-               "Shor spends.",
+               "nine ions leave holding the |AutoCCZ> state one Toffoli gate spends.",
     },
     "rotation": {
         "title": "Rotation Source", "place": "Lens shop", "shape": "diamond", "glyph": "ROT",

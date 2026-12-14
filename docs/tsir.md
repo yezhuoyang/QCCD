@@ -44,8 +44,9 @@ red failure that means nothing.
 |---|---|---|
 | `init` | `placement`, `quanta` | must be the first instruction |
 | `simd` | `class`, `mode`, `template` or `participants`, `holds` | one transport cycle |
-| `gate` | `gate`, `pairs`, `sites` | many co-located pairs driven together |
-| `measure` / `reset` | `ions` | |
+| `gate` | `gate`, `pairs`, `sites`, `at` | many co-located pairs driven together |
+| `swap` | `pairs`, `at` | a physical swap: each pair, two neighbours of one chain, exchange places (below) |
+| `measure` / `reset` | `ions`, `at` | |
 | `cool` | `broadcast` or `ions` | global by default: one op cools every ion |
 | `barrier` | — | explicit synchronization, costs nothing |
 | `decode` | `ions` | call the decoder on those ions' outcomes; classical, costs no machine time |
@@ -62,6 +63,39 @@ red failure that means nothing.
 
 { "type": "gate", "id": 3, "gate": "CX", "mode": "intra",
   "pairs": [["d108", "a120"]], "sites": ["A120"] }
+```
+
+### The order inside a chain
+
+Where an ion stands in its trap is part of a programme's meaning (`qccd.verify.chains`, the one
+definition the compilers, the replay, the rules, the noise model and the page all keep): a
+broadcast laser reaches one chain position a step (R34), and an ion leaves its chain only from the
+end that faces the rail it leaves by (R42).  Position 1 is the end of a trap toward the previous
+node of the ring it is a slot of, or else the end with the smaller coordinate along its rails.  An
+`init` lists each site's ions from position 1; a move leaves by the end its first rail meets and
+arrives at the end its last rail meets, a train keeping its order; and only a **`swap`** changes the
+order in place.  A swap is a physical swap, never three two-ion gates: each of its `pairs` is two
+ions next to each other in one chain, and they exchange places, every pair at the same two
+positions `at: [k, k+1]` (one waveform, priced by the machine's `ion_swap`: 200 us and 2 quanta on
+each ion on the paper's table).  It is also the only way two ions trade places: no transport passes
+one ion by another (R44, a core rule since 2026-12-03) -- not two ions on one rail the opposite ways
+in a step, not a route through a trap where an ion stands.  Where the two stand in two wells of one
+trap (a C2LR leg holding two crystals, a WISE pair merged into one zone) the swap is merge, swap,
+split, so a WISE pair trades by a merge half, a swap and a split half, and two C2LR crystals by an
+enter, a swap and an exit.
+
+A programme states the positions it reaches, and R0 holds it to them: a pulse, readout or reset
+says the position(s) each operand stands at (`at`, the same in every trap it plays in), and a
+transport participant where it stood in the chain it leaves and where it stands in the one it
+joins (`"at": [left, joined]`).  The compilers write them; `qccd.compile.chain_order.explicit`
+writes them, and the swaps every leaving ion needs, into a programme from a compiler that keeps no
+order (qccdc).
+
+```jsonc
+{ "type": "swap", "id": 7, "pairs": [["a3", "d4"], ["a9", "d10"]], "at": [2, 3] }
+{ "type": "simd", "id": 8, "class": "rotate_cw", "mode": "inter",
+  "participants": [ { "ion": "a3", "from": "T1", "to": "T2", "via": ["E1"], "at": [3, 1] } ] }
+{ "type": "gate", "id": 9, "gate": "MS", "pairs": [["a3", "d12"]], "sites": ["T2"], "at": [1, 2] }
 ```
 
 ### Native pulses and the two gate sets
@@ -289,7 +323,7 @@ architecture fullstack_d3                    the floor, instanced
   road /door_bench1_in_a j0_6.s -> bench1.in_a chan9
   wire /wire_bench1_syn bench1.syn -> decoder.syn 5.0
 
-program shor15                               the program's own body
+program NAME                                 the program's own body
   block q0 126..134 ; born=1265.0 born_at=prep code=surface_d3 n=9 k=1
   ins 3 17 "zzy q0 q1" ; kind=call op=call blocks=["q0","q1"] gate=zzy
     call c0 89875.0 m0 zzy q0 q1 ; gid=153 ...      a composite gadget, called
@@ -315,9 +349,9 @@ leaf ppm_d3.ppm.ZZZ                          a leaf gadget: one op of one master
   that is exactly one block's ions is written as the block's name.
 - **Modular:** a leaf gadget is written once per master op, a composite once per context
   (the folded schedule's macro), and a call is one line. **Scalable:** FormalRV's
-  three-hour Shor is 827 files.
+  largest example, three hours on the machine, is 827 files.
 - **The same program:** `read_modules(write_modules(g)) == g`, exactly (`tests/test_modules.py`;
-  FormalRV's Shor too: 687,690 rows). `python -m qccd.gadget modules DIR` reads modules and
+  FormalRV's largest example too: 687,690 rows). `python -m qccd.gadget modules DIR` reads modules and
   checks what they say: every leaf module must be the library's characterized op, and the
   place checks must hold per view (and on the expansion when it is small).
 - A folded page writes its run to `hw/` beside it. The Stack's **Module** row cites the

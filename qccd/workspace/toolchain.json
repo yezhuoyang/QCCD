@@ -1,23 +1,23 @@
 {
   "qccdc_cli": {
-    "version": "9a761f289e00",
+    "version": "a4521c30406d",
     "source": {
       "repository": "https://github.com/yezhuoyang/QCCD",
-      "commit": "34aa9c9cf7b933023ed378c91f7387505b512a4e",
+      "commit": "c2a756925f3c11bbc78a95f569c1c40dc859d02f",
       "path": "Compiler/ocaml",
-      "tree": "9a761f289e00403dbdcff6866a5a1e02524951c2"
+      "tree": "a4521c30406da511892e12d20a4a458cfdbd3ddf"
     },
-    "build": "OCaml 5.3.0, yojson 2.2.2 (dune 3.19 on Windows, 3.23.1 on Linux): dune build bin/qccdc_cli.exe, from git archive of the commit; the Linux one is deploy/toolchain/Dockerfile.linux's ocaml stage in ocaml/opam:debian-12-ocaml-5.3, run with docker run (the build host has no buildx); no macOS build of this version yet (deploy/toolchain/README.md)",
+    "build": "OCaml 5.3.0, yojson 2.2.2 (dune 3.19.1 on Windows, 3.23.1 on Linux): dune build bin/qccdc_cli.exe, from git archive of the commit; the Linux one is deploy/toolchain/Dockerfile.linux's ocaml stage in ocaml/opam:debian-12-ocaml-5.3, run with docker run (the build host has no buildx); no macOS build of this version yet (deploy/toolchain/README.md)",
     "assets": {
       "windows-x86_64": {
-        "url": "https://qccd.academy/downloads/toolchain/qccdc/9a761f289e00/qccdc_cli-windows-x86_64.exe",
-        "bytes": 5760347,
-        "sha256": "8a752ebf9abf6616e69dca8925704ef58cb2f1b7824b1432c51cb454a1a5d4f1"
+        "url": "https://qccd.academy/downloads/toolchain/qccdc/a4521c30406d/qccdc_cli-windows-x86_64.exe",
+        "bytes": 6055454,
+        "sha256": "b4d64818b408014f515584d6d6596cafb347bcecb7ec112bb4a4baf870078019"
       },
       "linux-x86_64": {
-        "url": "https://qccd.academy/downloads/toolchain/qccdc/9a761f289e00/qccdc_cli-linux-x86_64",
-        "bytes": 5367520,
-        "sha256": "bda6bc938167fd01119bb2dd6dd46baaa70d89690329c9133b6801e5341da3a7"
+        "url": "https://qccd.academy/downloads/toolchain/qccdc/a4521c30406d/qccdc_cli-linux-x86_64",
+        "bytes": 5432008,
+        "sha256": "f614b6872af9383df1dd9855b09c68cbe226920a036f6c59cf42d5b921f2ddd3"
       }
     }
   },

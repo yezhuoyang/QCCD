@@ -1,0 +1,459 @@
+# Goal 3 as shared tasks
+
+Goal 3's numbers used to come from one person's computer: every point compiled, sampled and decoded
+in one sweep (`goals/goal3/sweep.py`), the slow part being the sampling. This document is the
+contract for running it as **tasks** that every signed-in collaborator can take, run locally (by
+hand or through their agent) and submit, with several submissions per case so that each published
+number is cross-checked.
+
+Decisions (the project lead, 2026-11-30):
+
+- **The final run** compiles every point once more on the paper's error model, exactly
+  (`qccd-physics@6`, `qccd-noise@6`, `qccd.arch.paper`; Table II, Eqs. 1-2 and App. B as of
+  2026-12-01; the user: "100% consistent with the paper"). Every operation takes the table's time
+  on every architecture (no WISE shim or residual drive, no Cyclone chain-length gate law); a gate
+  is preceded by a global cooling only if either ion's n-bar exceeds 1; an idle window runs from an
+  ion's last gate, measurement or reset to its next, a virtual frame change leaving it intact; a
+  standalone reset adds 3.5e-6 crosstalk on every ion outside its batch. A rail's
+  shuttle time is its real length divided by **4 m/s** for every family (the lengths are the
+  team's sizes slide, `qccd.arch.sizes`); every ion heats at the background's 29 quanta/s, at rest
+  or moving, so a shuttle's heat is kappa_lin d = Gamma_bg d / v (7.25 quanta/m); a junction
+  crossing adds 1 us and 4e-3 quanta; a split and a merge take 80 us and leave 1 quantum each;
+  an in-chain swap is a physical swap, 200 us and 2 quanta, with no gate error. Each family's own
+  steps are composed from those rows (a C2LR swap-or-stay is 750 um of travel and one crossing, a
+  WISE swap a merge, an in-chain swap, a split and its path, a Cyclone hop an in-chain swap, a
+  split, its rails and a merge), and the grader prices a design the same way. The run also has
+  Ke's Cyclone rule (**Y6: a Cyclone ring has at least as many traps as the code has ancilla
+  qubits**), Cyclone's in-chain swap judged (the deck's S7: added to `cyclone-deck` as Y7 on 2026-12-01, and since
+  2026-12-03 the core rule **R42, an ion leaves its chain from its end**, on every machine; a swap is a physical
+  swap, a `swap` instruction of its own, and a broadcast laser reaches one chain position a step, R34, on every
+  machine) and the Goal 3 compilers' broadcast packing, WISE's odd-even reconfiguration and C2LR's
+  one-axis gates (rule C11).
+- **Compiling is central**: the operator compiles every case, checks its rules and fixes its noisy
+  stim circuit. A case is published only when its program holds every rule of its family's set.
+- **Sampling is shared**: a task is "sample this case's fixed stim circuit with these seeds and
+  decode it with this decoder". It needs no QCCD code: stim, numpy and the decoder.
+- **Trust is a fixed kit plus a cross-check**: the server checks every result against the kit (the
+  stim circuit's SHA-256, the seed it issued, the decoder) and publishes a case only when at least
+  two different people's results agree.
+
+## Words
+
+- **campaign**: one fixed set of cases, e.g. `goal3-paper@2`. Its manifest never changes once
+  published; a new compile is a new campaign. A case it compiled to the same circuit as an earlier
+  campaign keeps that circuit's results (below, "A result belongs to its circuit").
+- **case**: one point of the sweep, `<code>/<point>`, e.g. `surface3/grid4x4`.
+- **shard**: one piece of a case's sampling: `shots` shots drawn with one `seed`.
+- **result**: what one shard's run produced, uploaded by one person.
+- **variant**: a case run with one gate set and one decoder. Results are pooled and cross-checked
+  only within a variant.
+
+## Variants: the gate set and the decoder are the participant's choice, declared (2026-11-30)
+
+The project lead: "The user should be able to set up their own decoder/basis gate set in the
+simulation, but they need to fill in a form to specify the decoder/basis gate they use. They are
+not allowed to change the circuit and noise model."
+
+- **Fixed, always**: the case's logical circuit (the release's QASM), the machine, the speed, and
+  the noise model (`qccd-noise@3` on `qccd-physics@3`). Nobody uploads a circuit or a noise model.
+- **Gate set (`ms` or `rzz`)**: it changes the compiled programme, so the operator compiles every
+  case in **both** sets and each case has one fixed stim circuit (and one kit) per gate set:
+  `gate_sets: {"ms": {stim_sha256, kit}, "rzz": {stim_sha256, kit}}` in the manifest. A gate set a
+  family cannot compile to is absent for that case (and said why: `gate_sets_refused`). A
+  participant picks the gate set when claiming; the result's `stim_sha256` must be that gate
+  set's circuit.
+- **Decoder: any**, declared. `run.py --decoder pymatching|bposd|beam` runs the three the project
+  ships (beam: IonQ's beam search, `QCCD_BEAM_DECODER`), each with settings on the command line;
+  a participant may instead decode the kit's `circuit.stim` with their own decoder. Either way
+  the result declares the decoder: `{name, version, config, description, url}` — `name` and
+  `version` required; a decoder the project does not ship also needs `description` (what it is,
+  one or two sentences) and `url` (code or paper). The website's submit form asks for these and
+  fills them from `result.json` when `run.py` wrote it.
+- **Variant key** = `(gate_set, decoder name, decoder version, canonical JSON of decoder config)`.
+  Status (pooling, disagreement, finished) is per variant: a variant is finished when it reaches
+  the target with at least two people agreeing.
+- **The leaderboard**: a case's point on Goal 3 is its **reference variant**: `ms` with the case's
+  default decoder (the manifest's `decoder`), as before. Every other variant is listed with the
+  case (gate set, decoder, its own rate, status, contributors), and the Goal 3 page has a selector
+  to draw the points of one gate set and one decoder instead. Nothing is ranked across variants
+  without saying so.
+- **Claims** name the gate set (`{case, gate_set}`; default `ms`); the decoder is declared only
+  when the result is submitted. Seeds stay one sequence per case, so no two shards of a case, in
+  any variant, share a seed.
+
+### Any decoder, reproducible by anyone (the project lead, 2026-11-30)
+
+"The leaderboard will show all this information: who submitted this simulation, with what gate
+set, what decoder. And our platform should also be able to produce the code (a zip file) with
+that user-specified decoder/gate set for others to verify. Our platform should support all
+different decoders, both gate sets."
+
+- **A decoder others can run.** A result whose decoder the project does not ship must carry the
+  decoder itself, in one of two forms, declared in `decoder.source`:
+  - `{"kind": "pip", "requirement": "somedecoder==1.2.3", "entry": "somedecoder.qccd:make"}` — a
+    published package and a factory in it; or
+  - `{"kind": "file", "filename": "my_decoder.py", "entry": "my_decoder:make", "sha256": "...",
+     "text": "<the file, at most 1 MB>"}` — one Python file, uploaded with the result.
+  The factory takes the experiment's `stim.DetectorErrorModel` and returns a callable mapping a
+  `numpy` bool array of detection events, shape `(shots, detectors)`, to the predicted
+  observable flips, shape `(shots, observables)`. A decoder object with sinter's
+  `compile_for_dem` interface is accepted too (`run.py` adapts it). The shipped decoders
+  (pymatching, bposd, beam) need no source: `run.py` has them.
+- **run.py** runs a custom decoder with `--decoder-module <file.py or module>:<factory>`
+  (and `--decoder-name/--decoder-version` for the declaration); the result then carries
+  `decoder.source` with the file's text (or the pip requirement) so the server can keep it.
+- **The server keeps the source** (never runs it), deduplicated by sha256, and **builds a
+  reproduction zip per variant**: `GET /v1/campaigns/<cid>/cases/<code>/<point>/variants/<vid>.zip`
+  = that gate set's kit + (for a custom decoder) the decoder file or a requirements line + a
+  `REPRODUCE.md` naming who submitted the variant's results and the exact command for each of
+  their seeds, e.g. `python run.py --seed S --shots N --decoder-module my_decoder.py:make --result r.json`.
+  `<vid>` is a short stable id of the variant key. The zip says, first line of REPRODUCE.md, that a
+  custom decoder is code written by the named person: read it before running it.
+- **The leaderboard shows, for every result**: who submitted it, when, the gate set, the decoder
+  (name, version, settings; a custom one links its source and description), seed, shots, errors,
+  and its verdict; and for every variant a **Download and reproduce** button for that variant's zip.
+
+## The campaign manifest (`qccd.goal3_campaign.v1`)
+
+Written by the operator after the final compile (`goals/goal3/campaign.py build`), served at
+`GET /official/v1/campaigns/<cid>` and loaded into the server by
+`python -m qccd.official.service add-campaign <manifest.json>`.
+
+```json
+{
+  "schema": "qccd.goal3_campaign.v1",
+  "id": "goal3-paper@2",
+  "title": "Goal 3, final run: the paper's table, every family at 4 m/s",
+  "created": "2026-12-01",
+  "source": {"repository": "https://github.com/yezhuoyang/QCCD", "commit": "<sha>"},
+  "model": {"noise": "qccd-noise@3", "physics": "qccd-physics@3", "speed_m_s": 4.0, "gate_set": "ms"},
+  "seed_base": 20261201,
+  "cases": [
+    {"id": "surface3/grid4x4", "code": "surface3", "family": "Grid", "point": "grid4x4",
+     "release": "goal3_surface3_mem@1", "rounds": 3, "ions": 17,
+     "T_round_ms": 38.2, "rule_set": "grid-deck", "rules_failed": [],
+     "decoder": {"name": "pymatching", "label": "Minimum-weight perfect matching (pymatching 2.4.0)", "config": {}},
+     "stim_sha256": "<64 hex>", "kit": {"url": "kits/surface3/grid4x4.zip", "sha256": "<64 hex>", "bytes": 123456},
+     "target": {"errors": 200, "max_shots": 2000000, "shard_shots": 100000, "min_contributors": 2}}
+  ]
+}
+```
+
+`kit.url` is relative to the Goal 3 page (`/board/goal3/`).
+
+### The target is a count of logical errors (2026-12-12)
+
+A rate's 95% interval is as wide as its logical errors are few, whatever the shots: about
+1.96/sqrt(F) of the rate either way. So a rate is compared with another only once it rests on
+`COMPARE_ERRORS` = 400 logical errors, where the interval is within 10% of the rate
+(`qccd/qec/precision.py`, the one number the campaign builder, the Goal 3 page and `run.py` share).
+Campaigns up to `goal3-paper@6` stopped at 200 (within 14%), which could not separate designs a
+quarter apart.
+
+`campaign.py build` therefore writes `target.errors` = 400. With `--rates` (the pooled rates of an
+earlier campaign of the same cases, a file or `GET /v1/campaigns/<cid>/rates`) each case's shard is
+sized by the case's own rate: `shard_shots` is the shots expected to count `SHARD_ERRORS` = 200
+logical errors, so two people's shards finish a case, and `max_shots` is `HEADROOM` = 5 times the
+shots 400 errors are expected to take (never under the release's own ceiling), so the ceiling is a
+safety stop and not the way a case finishes. A shard is at most 100 of the table's shards for
+matching and 5 for BP-OSD, so it stays minutes of sampling. The target then also records
+`shard_errors` and `rate_estimate`. A case with no rate yet (under 10 pooled errors) keeps the table's shard and the
+release's ceiling.
+
+`campaign.py retarget --from <old manifest> --campaign <new id> --kits <dir> --out <dir>
+--seed-base <its own>` makes such a campaign from an existing one without compiling: every kit is
+made again with the current `run.py`, the new name and the new target, every other file byte for
+byte (`qccd.qec.reproduce.retarget`; each kit is first checked against the old manifest's SHA-256,
+and `--fetch <server>` downloads a missing one). Every circuit keeps its SHA-256, so the server
+pools the results already accepted, and the manifest records `retargeted: {from, ...}`.
+
+**On production since 2026-12-12** (the project lead: "we should set ±10% as the goal"): `goal3-paper@7`
+is `goal3-paper@6` retargeted this way (seed base 20261212; 231 cases, each sized by its pooled rate), and
+`goal3-paper@6` is closed. Of `@6`'s 134 finished cases, 62 held 400 pooled errors and stay finished; 72
+(203 to 384 errors) are unfinished again until they hold 400. The noise ladder is `goal3-ladder@3`, of
+`goal3-paper@7` (since 2026-12-13; seed base 20261214; 2,584 cases: the uniform baselines, the full model
+with one factor off, and the two recompiles). It replaced `goal3-ladder@2` (3,997 cases, 1,413 of them
+steps of the fixed order described under "Experiment 2" below), which like `goal3-ladder@1` before it
+never had a claim and is closed. The Tasks page states the criterion above its cases (`#finished`): enough data, two
+people, agreement, and the goal of 400 logical errors.
+
+### Kinds: the leaderboard's campaign and its noise ladder (2026-12-05)
+
+A manifest's `kind` is `goal3` (the default: the leaderboard's own, each case at the graded noise model)
+or `noise_ladder`, which names the campaign it takes apart in `of` and gives each case a `ladder`:
+`{point, base_case, steps, labels, kind, on, off}`. A ladder case is a circuit of one of `of`'s cases
+under a step of Goal 3's noise ladder (`qccd.qec.noise_ladder`: the uniform model, the native gates,
+one factor added at a time, the full model without one factor, compiled again). Steps that come to the
+same circuit in both gate sets are one case (`steps` lists them, the case's id is
+`<code>/<point>@<first step>`); a step that IS the base case's circuit is no case at all, since `of`
+samples it. The logical circuit's steps (uniform p, `circuit_helios`) are one case a code,
+`<code>/logical@<step>`, MS only. `goals/goal3/ladder_campaign.py build` writes it from the ladder's
+compiles, with lean kits (`kits/ladder/<code>/<point>@<step>/<gs>.zip`) and an index (code, point,
+gate set, step -> case) that the Goal 3 page reads. Each case's target is the precision standard's (400
+pooled logical errors, two people); its shard and ceiling are sized by the rate the ladder measured on
+the case's MS circuit when that counted ten errors or more (`ladder_campaign.case_target`), and are the
+table's and the release's otherwise.
+
+The default `GET /v1/campaigns` lists only `goal3`, so the board, the Tasks page and `qccd task` keep
+taking the leaderboard's campaign: a ladder is taken only when named (`?campaign=goal3-ladder@1` on
+the Tasks page; `qccd task next --campaign goal3-ladder@1`).
+Its cases are claimed, sampled, submitted and judged as any campaign's.
+
+### Experiments and levels on the Tasks page (2026-12-12)
+
+The Tasks page is the study's joint-contribution page. Each open campaign is one experiment of the
+study, named by the page from the campaign's kind (`goal3_tasks.EXPERIMENTS`), not by the campaign's
+own title: Experiment 1 (`goal3`, the paper's RQ1) is every architecture under the full error model,
+Experiment 2 (`noise_ladder`, RQ2) is what each part of the noise model does to each architecture.
+Both are cards at the top of the page, each with its count of finished cases; closed campaigns are in
+a list under them.
+
+**The main progress bar** (the project lead, 2026-12-13: "A main progress bar at top: How many
+percentage data points have been completed") is the first thing on this page and on the study page,
+under the title: the finished cases of every open campaign over all their cases, as a percentage, a
+count and a bar. A data point is one case: a code on an architecture point under one noise model. On
+the study page a line an experiment follows, each a link to that experiment's cases; here the cards
+are that breakdown. It is drawn by `overall()` of the shared reader (`SHARED_JS`) from
+`GET /v1/campaigns?kind=all`, and on the study page it is read again whenever a campaign's numbers
+change. With no open campaign there is no bar.
+
+Experiment 2 is taken in levels, coarse to fine (`goal3_ladder.levels()`; every step of the
+ladder is on exactly one):
+
+| level | steps | what it answers |
+|---|---|---|
+| 1 Uniform baselines | the logical circuit's steps | the model a resource estimate takes, as the reference |
+| 2 One factor at a time | the full model less one factor (`-gate_leakage` ... `-swap_heat`), and `-transport` | what each factor, and shuttling as a whole, costs each architecture |
+| 3 Compiled again | `cold_transport`, `no_heat` | what a fixed program cannot show |
+
+The full model itself (`full`) is the leaderboard's circuit, so it is a case of Experiment 1 and not
+of this one. There is no level of factors switched on in a fixed order: that design (before
+2026-12-12) is gone from `noise_ladder.steps()`, and `goal3-ladder@3` has none of its cases.
+
+A case stands for every step that comes to its circuit, so its level is its lowest step's. A level
+filters the page's cases. The levels are filled in order: **Take the next task** claims, by name, the
+neediest unfinished case (fewest people, then fewest shots, one code after another) of the level shown,
+or with every level shown of the lowest level that still has one; **Claim a level** names that level's
+unfinished cases to `POST .../claims` (`cases`, 500 at most a request). The choice is the page's: the
+server's own choice for a claim without a case, which `qccd task next` takes, goes by the manifest's order.
+
+## The kit (a zip per case)
+
+It is the case's **Download and reproduce** zip (`qccd/qec/reproduce.py`), built from the final
+compile, plus the campaign's identity in `experiment.json` (`"campaign"`, `"case"`, `"target"`):
+`README.md`, `circuit.qasm`, `machine.arch.json`, `hardware_program.tsir.json`, `circuit.stim`,
+`detectors.json`, `experiment.json`, `run.py`, `regenerate.py`, `requirements.txt`. `run.py` gains:
+
+```
+python run.py --seed S --shots N --result result.json
+```
+
+which samples exactly `N` shots of `circuit.stim`, decodes them with the case's decoder and writes
+a **result**. Without `--result` it runs the published budget and gives a verdict.
+
+**The sampler is sinter** (2026-12-12): `run.py` samples and decodes on every core with
+`sinter.collect` (`--workers W` for fewer), the shipped decoders and a participant's decoder file
+alike. sinter draws from the operating system's entropy, so a shard is a fresh, independent sample
+and its seed is the shard's number on the server, which keeps two people from being handed the same
+shard; the result says so (`"sampler": {"name": "sinter", "seeded": false, ...}`). `--serial` draws
+from the one sampler seeded with `S`, in one process, as every result before this date was drawn:
+the same counts every time on one stim version and one kind of computer, and what runs when sinter
+is not installed. Without `--result`, `--errors F` goes on until `F` logical errors (`--shots N` for
+the room), `--serial` reproduces the published seed exactly, and a run that agrees with the published
+rate on fewer than 400 logical errors is called INCONCLUSIVE, not reproduced.
+
+## A result (`qccd.goal3_result.v1`)
+
+```json
+{
+  "schema": "qccd.goal3_result.v1",
+  "campaign": "goal3-paper@2", "case": "surface3/grid4x4",
+  "stim_sha256": "<the sha256 of the circuit.stim it sampled>",
+  "seed": 20261201000123, "shots": 100000, "errors": 9,
+  "gate_set": "ms",
+  "decoder": {"name": "pymatching", "version": "2.4.0", "config": {},
+              "description": "(required when the project does not ship this decoder)",
+              "url": "(required when the project does not ship this decoder)"},
+  "versions": {"python": "3.14.0", "stim": "1.15.0", "numpy": "2.4.4", "pymatching": "2.4.0", "sinter": "1.15.0"},
+  "sampler": {"name": "sinter", "version": "1.15.0", "workers": 16, "seeded": false},
+  "seconds": 41.3, "platform": "Windows-11-AMD64"
+}
+```
+
+`sampler` (from 2026-12-12; a result without it was drawn by the seeded sampler) is what drew the
+shots: `sinter` on so many processes, or `stim`, one process seeded with `seed`.
+
+Errors are logical failures of the experiment (any observable flipped), counted per shot, exactly
+as `qccd.qec.decode.estimate_ler` counts them.
+
+## The server (`qccd/official`, new tables and endpoints)
+
+Who may write: a person signed in on qccd.academy, either through a workspace key (the existing
+`Authorization: Bearer <key>` of an account) or from the browser with a grant of purpose `tasks`
+(`POST /api/leaderboard/grant {purpose: "tasks"}` on the site, sent as `{"grant": ...}`). Reading
+is open like the leaderboards.
+
+| endpoint | what |
+|---|---|
+| `GET /v1/campaigns` | the leaderboard's campaigns (`kind` `goal3`), with counts of finished / unfinished / disputed cases; `?kind=noise_ladder` lists the noise ladders instead, `?kind=all` every campaign |
+| `GET /v1/campaigns/<cid>/rates` | every case's pooled rate per gate set, the variant with the case's own decoder: `{case: {gs: [shots, errors, per_round, lo, hi, [contributors], status]}}` |
+| `GET /v1/campaigns/<cid>` | the manifest, and every case's status (below) |
+| `GET /v1/campaigns/<cid>/cases/<code>/<point>` | one case: its status and EVERY result, accepted or not, as the record |
+| `POST /v1/campaigns/<cid>/claim` `{case?}` | a shard for the caller: `{case, seed, shots, kit, expires}`; without `case`, the unfinished case that most needs one (fewest contributors, then fewest shots), never one the caller already holds an open claim on |
+| `POST /v1/campaigns/<cid>/results` `{result}` | upload one result; the answer is the stored record, `accepted` or `rejected` with the reason |
+| `POST /v1/campaigns/<cid>/claims` `{gate_set?, cases?}` | one shard of every case in the gate set (default `ms`), or of the cases named: `{campaign, gate_set, claims: [...], skipped: [{case, code, reason}]}` |
+| `POST /v1/campaigns/<cid>/results/batch` `{results, sources?}` | many results at once: `{results, accepted, rejected, error, not_submitted, records: [...]}` |
+
+A **claim** reserves one seed for one person for 24 hours. Seeds are `seed_base * 1000000 + n`
+for the case's `n`-th shard, so no two shards share a seed. Campaigns built on one day share a seed
+base, so a claim passes over any seed another campaign already issued on the same circuit. A result
+is **accepted** only when:
+its campaign and case exist; its `stim_sha256` is the case's; its seed was claimed by the
+uploader and is not already used, nor drawn on the same circuit by an accepted result of another
+campaign; its `shots` equal the claim's; `0 <= errors <= shots`; its decoder name is the case's.
+Everything else is **rejected** and still listed, with why.
+
+**A result belongs to its circuit** (2026-12-04, after Jack's 21 surface3 results on
+`goal3-paper@5` vanished from the board when `@6` replaced it, although `@6` compiled every surface3
+case to the same circuits). A case's status in a campaign pools the accepted results of every
+campaign whose same case has the same circuit in the result's gate set (the same `stim_sha256`);
+each result names the campaign it was submitted to, and the case lists those campaigns
+(`campaigns`). Closing or replacing a campaign therefore hides no result that still holds. A case
+whose circuit changed starts again; its old results stay with their own campaign, readable there.
+One circuit never pools one draw twice: a second accepted result with a seed already drawn on it
+is not counted. A variant's reproduction zip comes with the kit of another campaign of the same
+circuit when the operator has pruned the campaign's own kits.
+
+**Many at once** (2026-12-05: "there are 231 cases for each gate set; it would be easier to submit all
+results at once"). `claims` takes a campaign's every case in one request: without `cases`, each case
+that has the gate set and on which the caller holds no open claim in it (the others are listed under
+`skipped`, `gate_set_unavailable` or `already_claimed`); with `cases`, those named (at most 500). Each
+claim is `claim`'s own, with its checks and limits. `results/batch` takes at most 500 results; each is
+checked and kept as `results` checks and keeps one, and each record carries the result's `index`. A
+result the server cannot take at all is listed as `error` with why, and the rest go on. A decoder of
+the person's own travels once: `sources` maps a file's SHA-256 to its text, and a result whose
+decoder source names that SHA-256 without a text takes it from there. Per person: 500 open claims
+at once, enough for one shard of every case in both gate sets; reaching it stops a batch of claims,
+and the cases left are listed (`rate_limited`). Claims and results a day are not limited (the project
+lead, 2026-12-12: "There shouldn't be such a limit"; until then 1,000 of each a day).
+
+A case's **status** pools its accepted results: `shots`, `errors`, the rate per shot and per
+round (`qccd.qec.decode.per_round`) with Wilson's 95% interval, the contributors (account names)
+and each result's agreement with the rest. A result **disagrees** when its own 95% interval
+does not overlap the interval of all the other accepted results pooled (once those hold at
+least 50 errors or the case's `max_shots`/10 shots). The case is:
+
+- `finished` when pooled errors reach `target.errors` or pooled shots reach `target.max_shots`,
+  at least `target.min_contributors` different people contributed, and no result disagrees;
+- `disputed` when any result disagrees (the operator looks; nothing is deleted);
+- `unfinished` otherwise.
+
+## Doing a task
+
+By hand, on the website (Goal 3 → Tasks): pick a case marked Unfinished (or press **Take the next
+task**), press **Claim a shard**, download the kit, run the command the page shows
+(`python run.py --seed ... --shots ... --result result.json`), then **Submit results** with
+`result.json`. The page shows the record at once.
+
+Many at once, on the website: choose a gate set and press **Claim every case**; the page asks first,
+then claims one shard of every case in that gate set in one request. The batch stays on the page
+(in this browser) with two downloads: its claims file and `run_all.py`
+(`qccd/site/goal3_run_all.py`, Python's standard library only). In a folder holding both,
+`python run_all.py claims-<gate set>-<time>.json [--jobs J] [-- run.py's options]` downloads each
+case's kit from the official server, checks its SHA-256, runs every shard with its own seed and
+writes each result into `results/`; run again, it skips the shards already done. **Submit results**
+then takes every file at once: the page checks each (a file that is not a result, or a result of
+another campaign, is refused there with why), fills in what run.py may leave out (the gate set of
+the claim, a shipped decoder's version), asks once what a decoder of your own is and where it lives
+when the results do not say, sends them together (`results/batch`, 500 to a request), and lists
+what the server said of each, the ones not accepted first.
+
+With the command line (signed in with `qccd login`):
+
+```
+qccd task list                       # the campaign's cases and their status
+qccd task next [--repeat K]          # claim the case that most needs a shard, download, run, submit
+qccd task run <code>/<point>         # one shard of that case
+qccd task submit result.json         # a result run by hand
+qccd task run --all [--gate-set rzz] # one shard of every case: claimed at once, each run, all submitted together
+qccd task claim --all [--gate-set rzz]   # the claims alone, kept under ~/.qccd/tasks/claims
+qccd task submit <files or folders>  # results run by hand, any number at once
+```
+
+With an agent in the workspace (`qccd_task_next`), you need not sign in first. The task runs as
+a job. If this computer is not signed in, or qccd.academy no longer accepts its key, the job waits
+for you (up to 15 minutes). Its card in the Studio's chat has **Sign in to qccd.academy**: it opens
+the site, where you press **Allow**. The task then starts by itself, and the card follows it to the
+record. The Leaderboard panel's Sign in and `qccd login` work the same way. Only you can sign in;
+the agent cannot.
+
+## The leaderboard
+
+Goal 3's charts and tables read the newest open campaign, which pools every result of its
+circuits, whichever campaign it was submitted to: every point's rate is the pooled rate, drawn solid
+when `finished` and hollow (with its progress) otherwise; every point's card names its
+contributors, its shots and errors, and links its record. The old single-computer numbers stay
+on the page only as an archive.
+
+**A rate is ranked once it is precise** (2026-12-12). A point with fewer than 400 logical errors is
+preliminary: its interval is dashed, its table cell says how far it is ("preliminary: ±13%, 232 of
+400 errors"), and it is not named its family's best while another point of the family meets the
+standard. A line under the charts counts the points that do.
+
+**The noise model is the reader's choice** (the user, 2026-12-05: "The user can choose what are the
+realism of noise model in Leaderboard"), **one factor at a time, in no order** (the user, 2026-12-12:
+"we only allow one feature at a time, instead of accumulating features. And then the most important
+one is full feature. So no accumulated order now"). The Noise model panel has one choice: the full
+model, qccd-noise@6, graded and shown by default; or the full model with exactly one factor switched
+off (twelve choices in four groups: gates and readout, idling, shuttling time, shuttling heat; gate
+errors and preparation, reset and readout are never off); or the full model with all of shuttling
+off, the one group it offers, because that is the paper's own question. Every rate, ranking, chart
+and table is redrawn under the choice. Each choice is a circuit of its own, sampled on its own, for
+every case (`noise_ladder.leave_one_out()`), so none is without runs and no rate is worked out from
+another run's.
+
+Beside the full model, in the same list, is **Uniform noise** (the project lead, 2026-12-13: "Please
+also add 1. Uniform noise"): the model a resource estimate takes, one error probability on every
+operation of the code's logical circuit and no shuttling. Its card carries the probability as four
+chips (0.001, 0.0001, the Helios two-qubit gate's, or each operation's own table probability), and
+picking a chip picks the card. These are the uniform baselines of Experiment 2 (level 1), so the
+model sees no machine and every architecture gets the same rate. The two cases compiled again without
+heat are the list's last choices. Until this change the uniform models and the recompiles were behind
+a second row of "kinds" above the list; that row is gone, and the panel is one choice.
+
+Why a factor is switched off the full model and not on alone: time and heat are not error channels.
+Time costs through idle dephasing, idle leakage and background heating, and heat at the two-ion
+gate. So a program charged only its gate and readout errors plus one shuttling factor is the same
+circuit as without that factor, byte for byte
+(`tests/test_noise_ladder.py::test_a_shuttling_factor_alone_is_the_circuit_without_it`): seven of the
+twelve factors would show nothing alone. Off the full model each factor shows where it acts, and the
+view needs no order.
+
+History, so nobody rebuilds it: the panel was a set of check boxes until 2026-12-12 (a ticked set
+outside the sampled ones said "Not sampled"; the fourteen factors give 4,096 sets a program, each
+needing its own run, about 50,000 runs of ten minutes to six hours for the BP-OSD codes alone); then,
+for a few hours, the factors switched on in a fixed order, a step a factor (commit 828e96ab). Those
+steps were then taken out everywhere (2026-12-13, the project lead: "Yes" to rebuilding the campaign
+without them): `noise_ladder.steps()` ends at `full`, the results files keep the sample of every
+circuit a remaining run has (the last step's row is now `full`), and `goal3-ladder@3` replaced
+`goal3-ladder@2`. Section 2 has no chart of an order: its charts are the gap against the
+uniform model, each factor's multiplier (the full model over the full model without it), and the
+shuttling speed.
+
+The models that are not the hardware model on the fixed program (a uniform model on the logical
+circuit, a case compiled again without heat) are a second and third kind, chosen above. Beside a
+campaign the rates are the noise campaign's (`/rates`), pooled from everyone's results, with its
+status, contributors, kit and Submit link per point; a run that is a case's own circuit shows the
+leaderboard campaign's number, and a case nobody has sampled in the noise campaign yet shows the same
+circuit's rate as one computer sampled it. In the archive they are each case's runs as one computer
+sampled them (`board/goal3/ladder/<code>.json`). Times per round stay the real ones: the panel
+changes the noise, not the machine. Section 2's full-size view has a case picker, so the analysis
+drawn for the fastest of each family can be drawn for any case.
+
+**One person's results in a colour of their own** (the user, 2026-12-05: "Yuewen is using RZZ gate set
+with Leakage error, please use different color to show his results"; by person, whatever is
+submitted). `PEOPLE` in `qccd/site/goal3_tasks.py` names them by account name, with a colour and a
+note. On Goal 3 a point whose pooled results are all that person's is drawn in the colour, and a point
+pooled with other people's wears a ring of it; wherever contributors are listed (a point's card, the
+tables, the Tasks page) a dot of the colour stands beside the name, which keeps the text's colour; a
+key line says what the colour means.

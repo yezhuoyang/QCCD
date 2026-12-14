@@ -16,10 +16,13 @@ family is data here, a generator and a rule for which sizes to try for a code; i
 * Cyclone -- one ring of x traps of up to n ions, data still and ancillas rotating in lockstep
              (arXiv:2511.15910): choose the code, sweep x and n <= 30, keep the rest at the paper's
              defaults.  Goal 3's circuits keep one ancilla per check, so a ring holds N + m ions and
-             not the paper's N + m/2.
+             not the paper's N + m/2.  Since the final run (2026-11-30) a ring has at least as many
+             traps as the code has ancillas (Ke's rule Y6), so x >= m (`cyclone.traps_for`).
 
 * Helios  -- Quantinuum Helios's published floorplan (arXiv:2511.05465): one 82-site storage ring
-             that turns, one X junction, upper and lower caches and eight two-ion operation zones.
+             that turns, one X junction, upper and lower caches and eight two-ion operation zones,
+             of which the 2nd and 4th of each leg run two-qubit gates, and leg storage; drawn to scale
+             since 2026-12-02 (Ke Sun's slides "Helios Rules and Layout", H6, H19, H20; HS1-HS13).
              The floorplan is fixed (rules HL1, HL2), so a code has one point, or none where its
              qubits do not fit the machine's 98 (the baseline router takes 81: see CAVEATS).
              Added 2026-11-19 from the Rules page's profiles.
@@ -31,7 +34,13 @@ family is data here, a generator and a rule for which sizes to try for a code; i
              compiled by qccdc's general router, whose rotation mode declines a memory experiment
              (it cannot read out an ion that rides the loop): ions were shuttled one at a time
              along the loop past ions standing on it, which is not a conveyor (the team's comment,
-             Ke, 2026-11-20).  Those rows are in results/loop_by_general_router/.
+             Ke, 2026-11-20).  Those rows are in results/loop_by_general_router/.  Since 2026-12-02 a
+             loop turns its corners on bends, not on slots (R40), and its slots have no gate laser:
+             gates run only in the data traps (R41; Ke Sun's two rules from the Debug page).
+             Since 2026-12-03 a gate runs only in a full dock (R43, Ke Sun, Debug page): a data trap holds
+             its data and exactly one visitor, so it is sized for one visitor however many loops pass it
+             (it was sized for one a loop, and so was never full when a gate ran), and spare ions fill the
+             traps a code's data do not fill, as Cyclone's do (Y5).
 
 * Grid    -- the default QCCD machine: a lattice of X-junctions with a trap on every rail between
              them, every ion shuttled by itself through the junctions, as in QCCDSim
@@ -52,8 +61,8 @@ RULES = {"Grid": "grid-deck",           # this website's standard rules and F2's
          "C2LR": "c2lr-deck",           # the deck's S1-S10 (checkerboard "isn't needed", S6) and F2's R34
          "WISE": "wise",
          "Cyclone": "cyclone-deck",
-         "Helios": "helios-deck",          # helios (the published floorplan, HL1-HL4) and F2's R34
-         "Conveyor": "conveyor-deck"}      # conveyor (the standard rules) and F2's R34
+         "Helios": "helios-deck",          # helios (HL1-HL4), F2's R34 and Ke's slides (HS1-HS13)
+         "Conveyor": "conveyor-deck"}      # conveyor (the standard rules), F2's R34, R39, R40 and R41
 #: which compiler a family's points come from
 COMPILERS = {"Grid": "qccdc (the released compiler), its general router",
              "C2LR": "the baseline C2LR router", "WISE": "the baseline WISE router",
@@ -70,13 +79,15 @@ CAVEATS = {
     "Cyclone": "keeps the circuit's gate order, so a round takes about 3 rotations where the paper takes 2 "
                "(fine with a fixed order, feedback Q1); it heats and cools as the other two do (Q2)",
     "Helios": "a baseline batch router, not Quantinuum's real-time compiler: up to sixteen qubits a batch in the "
-              "eight zones, every qubit home on the ring between batches, so it holds 81 qubits (one ring site "
-              "kept free to turn), not the machine's 98, and refuses surface d=7's 97; a round's time is mostly "
-              "the one junction (a qubit crosses it at least twice a batch, 100 us a crossing) and the zones' splits "
-              "and merges; prices are the noise model's, as for the others, where the Helios paper gives none",
+              "eight zones, at most four pairs as only four zones run a two-qubit gate (H6), every qubit home on "
+              "the ring between batches, so it holds 81 qubits (one ring site kept free to turn), not the "
+              "machine's 98, and refuses surface d=7's 97; it carries one ion at a time, so a round's time is "
+              "mostly ions carried along the legs (5.2 mm to a far zone, 1.3 ms at 4 m/s) and the ring's turns, "
+              "where Helios shifts whole legs at once (H17) and sorts the next batch while one cools (H5)",
     "Conveyor": "a baseline router: the loops take turns, and a trap plays one gate at a time; not one of the "
-                "deck's architectures, so its prices are the noise model's defaults; its loop slots carry lasers, "
-                "so an ancilla is prepared and read out where it rides",
+                "deck's architectures, so its prices are the noise model's defaults; its loop slots have readout and "
+                "reset lasers but no gate laser, so an ancilla is prepared and read out where it rides and plays "
+                "its one-qubit gates in the trap it visits",
 }
 #: the plot's order and each family's colour (its best point; every other point is grey)
 COLOURS = {"Grid": "#72B7B2", "C2LR": "#54A24B", "WISE": "#F58518", "Cyclone": "#B279A2", "Helios": "#4C78A8",
@@ -131,8 +142,9 @@ def points_for(family: str, meta: dict) -> list[dict]:
         if n > HELIOS_QUBITS:
             return []
         return [{"family": family, "name": "helios98", "generator": "helios", "params": {},
-                 "about": "Quantinuum Helios: an 82-site storage ring, one X junction, two caches and eight "
-                          "two-ion operation zones"}]
+                 "about": "Quantinuum Helios, to scale: an 82-site storage ring, one X junction, two caches "
+                          "of 8 sites, eight two-ion operation zones (four of them two-qubit zones) and leg "
+                          "storage of 49 sites a leg"}]
     if family == "Conveyor":
         import math
         pts = []
@@ -146,7 +158,8 @@ def points_for(family: str, meta: dict) -> list[dict]:
                 if any(p["name"] == name for p in pts):
                     continue
                 pts.append({"family": family, "name": name, "generator": "conveyor",
-                            "params": {"traps": traps, "loops": loops, "capacity": math.ceil(data / traps) + loops},
+                            # its data and one visitor (R43: a gate runs only in a full dock); spares fill a short trap
+                            "params": {"traps": traps, "loops": loops, "capacity": math.ceil(data / traps) + 1},
                             "about": f"Conveyor: {traps} data traps of {math.ceil(data / traps)} data qubit(s) beside "
                                      f"{loops} conveyor loop{'s' if loops > 1 else ''} of {traps} slots that "
                                      f"carr{'y' if loops > 1 else 'ies'} the ancillas"})

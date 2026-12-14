@@ -288,6 +288,10 @@ class Technology:
     #: rule field -> why that minimum does not apply to THIS technology.  The only way a
     #: number below a minimum loads at all, and it has to be written down to be used.
     waivers: Mapping[str, str] = field(default_factory=dict)
+    #: how many pairs of DC electrodes a junction carries along each of its axes.  Optional;
+    #: absent means none is drawn, which is what every page did before a technology said
+    #: (`qccd.arch.sizes`: 5 x 5 pairs on a WISE, Cyclone or Conveyor junction).
+    n_dc_pairs_junction: Count | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "dims", dict(self.dims))
@@ -298,6 +302,8 @@ class Technology:
             object.__setattr__(self, "n_dc_pairs_count", DEFAULT_N_DC_PAIRS)
         if not isinstance(self.n_dc_pairs_count, Count):
             raise TypeError("Technology.n_dc_pairs_count must be a Count")
+        if self.n_dc_pairs_junction is not None and not isinstance(self.n_dc_pairs_junction, Count):
+            raise TypeError("Technology.n_dc_pairs_junction must be a Count")
         # `g_rf` is the one rule whose dimension this file did not used to have.  A
         # technology written before it is read as clearing RF by the DC gap -- which is
         # what the builder did do -- rather than being refused for a field that did not
@@ -367,6 +373,11 @@ class Technology:
     def n_dc_pairs(self) -> int:
         """Pairs of DC electrodes every trapping site must have beneath it."""
         return self.n_dc_pairs_count.n
+
+    @property
+    def n_junction_pairs(self) -> int:
+        """Pairs of DC electrodes a junction carries along each of its axes (0: not drawn)."""
+        return 0 if self.n_dc_pairs_junction is None else self.n_dc_pairs_junction.n
 
     @property
     def g_rf(self) -> int:
@@ -505,6 +516,8 @@ class Technology:
             "dims": {k: v.to_json() for k, v in sorted(self.dims.items())},
             "layers": [lay.to_json() for lay in self.layers],
             **({"waivers": dict(sorted(self.waivers.items()))} if self.waivers else {}),
+            **({"n_dc_pairs_junction": self.n_dc_pairs_junction.to_json()}
+               if self.n_dc_pairs_junction is not None else {}),
         }
 
     @classmethod
@@ -513,7 +526,7 @@ class Technology:
                  "dims", "layers"}
         #: written after `known` was closed, so absent is legal and means the documented
         #: default -- an older .tech.json still loads, and says what it said before
-        optional = {"n_dc_pairs", "waivers"}
+        optional = {"n_dc_pairs", "waivers", "n_dc_pairs_junction"}
         unknown = set(doc) - known - optional
         if unknown:
             raise KeyError(
@@ -533,6 +546,8 @@ class Technology:
             n_dc_pairs_count=(Count.from_json(doc["n_dc_pairs"])
                               if "n_dc_pairs" in doc else None),
             waivers=dict(doc.get("waivers") or {}),
+            n_dc_pairs_junction=(Count.from_json(doc["n_dc_pairs_junction"])
+                                 if "n_dc_pairs_junction" in doc else None),
         )
 
 

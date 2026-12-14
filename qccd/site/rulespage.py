@@ -23,7 +23,7 @@ from . import learn
 SETS = (
     ("standard", "This website's machine"),
     ("qccdsim", "QCCDSim"),
-    ("qccdsim-physical", "QCCDSim, physical gate swap"),
+    ("qccdsim-physical", "QCCDSim, its gate swap carried out"),
     ("qccdsim-gateset", "QCCDSim, gates as a set"),
     ("cyclone", "Cyclone"),
     ("jones", "Surface-code QCCD"),
@@ -225,6 +225,7 @@ def page(built: dict, examples_by_rule: dict, PAGE: str, STYLE: str, papers_by_s
              'ever having heard of it.',
          ], lead='The <a href="../language/">Language</a> page gave you the statements a programme is made of. '
                  'This page is what a programme may and may not do with them.'),
+         learn.swap_box(1, 'Two core rules are about the order of the ions inside a trap, and both lean on one statement, the physical swap.'),
          learn.ask('Who decides whether a programme could really run on the hardware: the compiler that wrote it, '
                    'or someone else?',
                    'Someone else. The compiler is a heuristic that may be wrong; the rules are a short text that '

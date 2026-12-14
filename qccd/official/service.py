@@ -28,6 +28,11 @@ Trust boundaries, stated as code:
 * REPORTS are append-only: a regrade under a new evaluator policy adds a report and marks
   the old one superseded; the old one is kept.  A leaderboard is always for one
   (task release, evaluator policy) pair.
+* GOAL 3 TASKS (campaigns.py, docs/goal3-tasks.md): the operator loads a campaign's manifest
+  (`add-campaign`), which never changes after; people claim shards (a seed each) and upload
+  the results they sampled with the case's kit.  Every result is kept, accepted or rejected
+  with why; a case is published only when two people's results agree.  Kits are served from
+  the operator's kits directory (`QCCD_OFFICIAL_KITS`) only when they hash to the manifest's.
 """
 
 from __future__ import annotations
@@ -47,7 +52,9 @@ from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET
 from ..workspace.bundle import BundleError, extract_archive
 from ..workspace.jsonsafe import digest
 from ..workspace.tasks import TaskRelease
+from .campaigns import MAX_BATCH_BODY, MAX_CLAIMS_BODY, MAX_RESULT_BODY, CampaignsMixin
 from .db import Database
+from .errors import OfficialError  # noqa: F401  (one class however the service starts)
 
 #: the benchmark suites of the Compiler board, next to the task releases of the Architecture board
 SUITES_DEFAULT = str(Path(__file__).resolve().parents[1] / "bench" / "suites")
@@ -61,13 +68,6 @@ except ImportError:  # pragma: no cover
 __all__ = ["OfficialService", "OfficialError", "create_app"]
 
 MAX_ARCHIVE = 64 * 1024 * 1024
-
-
-class OfficialError(Exception):
-    def __init__(self, code: str, message: str, status: int = 400):
-        super().__init__(message)
-        self.code = code
-        self.status = status
 
 
 def _now() -> float:
@@ -92,14 +92,18 @@ def _gate_set(report: dict) -> str:
     return str(report.get("gate_set") or DEFAULT_GATE_SET)
 
 
-class OfficialService:
+class OfficialService(CampaignsMixin):
     def __init__(self, db_url: str, releases_dir: Path, artifacts_dir: Path, *,
-                 evaluator_policy: str | None = None, suites_dir: Path | None = None):
+                 evaluator_policy: str | None = None, suites_dir: Path | None = None,
+                 kits_dir: Path | None = None):
         from ..workspace import EVALUATOR_VERSION
         self.db = Database(db_url)
         self.releases_dir = Path(releases_dir)
         self.artifacts = Path(artifacts_dir)
         self.artifacts.mkdir(parents=True, exist_ok=True)
+        # Goal 3's kits, as the operator puts them: <kits>/<campaign>/<code>/<point>.zip
+        self.kits_dir = Path(kits_dir if kits_dir is not None else
+                             os.environ.get("QCCD_OFFICIAL_KITS") or self.artifacts / "kits")
         self.evaluator_policy = evaluator_policy or f"reference-{EVALUATOR_VERSION}"
         self.releases: dict = {}
         for d in sorted(self.releases_dir.iterdir()):
@@ -467,7 +471,7 @@ class OfficialService:
                 "title": rel.title, "track": rel.manifest.get("track"),
                 "rank_by": key, "better": better, "metrics": metrics, "rows": rows,
                 "rules": view, "board_rules": rel.manifest.get("rules") or "standard",
-                "gate_sets": list(rel.gate_sets),
+                "gate_sets": [] if self.is_suite(task) else list(rel.gate_sets),
                 "counts": {"board": sum(1 for r in every if r["conformance"]["board"]), "all": len(every)}}
 
     def _ranked_rows(self, task: str) -> tuple[list, dict]:
@@ -522,8 +526,10 @@ class OfficialService:
     GOALS = {"goal1": {"title": "The best QEC design under 200 ions", "noise": "qccd-noise@2", "max_ions": 200,
                        "rank_by": "ler_per_round_per_logical", "better": "low",
                        "unit": "per round per logical qubit"},
-             "goal3": {"title": "One code at a time, every architecture", "noise": "qccd-noise@2",
-                       "rank_by": "ler_per_round", "better": "low", "unit": "per round"}}
+             # Goal 3's releases name the goal; its noise is its current releases' (2026-12-01: the
+             # paper's table, qccd-noise@5), so it does not select them
+             "goal3": {"title": "One code at a time, every architecture", "noise": "qccd-noise@6",
+                       "select_by_noise": False, "rank_by": "ler_per_round", "better": "low", "unit": "per round"}}
 
     #: a goal's measures of size, from the experiment each entry ran: (name, better, unit)
     GOAL_SIZE_MEASURES = (("logical_qubits", "high", "logical qubits"), ("ions", "low", "ions"),
@@ -537,7 +543,8 @@ class OfficialService:
         (`list_boards`)."""
         g = self.GOALS[goal]
         rels = [r for r in self.releases.values()
-                if not self.is_suite(r.id) and (r.manifest.get("qec") or {}).get("noise") == g["noise"]
+                if not self.is_suite(r.id)
+                and (not g.get("select_by_noise", True) or (r.manifest.get("qec") or {}).get("noise") == g["noise"])
                 and r.manifest.get("goal", "goal1") == goal and r.manifest.get("track") not in self.TRACKS]
         newest: dict = {}
         for r in rels:
@@ -666,7 +673,8 @@ class OfficialService:
 
     def _goal3_board(self, rules: str | None = None) -> dict:
         """Goal 3, code by code: each release's public eligible entries with the family their
-        device declares, the time per round (`T_quantinuum` over every round the program runs:
+        device declares, the time per round (the release's ranked time -- `T_helios` on releases 2,
+        `T_quantinuum` on releases 1 -- over every round the program runs:
         a Z-then-X memory runs its rounds twice) and the logical error rate per round.  An entry
         that does not keep its board's rules is listed only when `rules` is "all"."""
         g = self.GOALS["goal3"]
@@ -676,13 +684,15 @@ class OfficialService:
             spec = rel.detectors()
             rounds = int(spec.get("rounds") or 1) * (2 if str(spec.get("code", "")).endswith("_seq") else 1)
             rows, _ = self._ranked_rows(rel.id)
+            table = (rel.manifest.get("physics") or {}).get("rank_table", "quantinuum")
+            tkey = {"quantinuum": "T_quantinuum", "qccdsim_jones": "T_jones"}.get(table, f"T_{table}")
             keeps = [r for r in rows if (r.get("conformance") or {}).get("board", True)]
             counts["board"] += len(keeps)
             counts["all"] += len(rows)
             entries = []
             for r in (rows if view == "all" else keeps):
                 fam, dev = self._entry_family(r["id"])
-                T = r["metrics"].get("T_quantinuum")
+                T = r["metrics"].get(tkey)
                 entries.append({"id": r["id"], "by": r["by"], "display_name": r["display_name"],
                                 "created_at": r["created_at"], "family": fam, "device": dev,
                                 "T_round_ms": T / rounds if isinstance(T, (int, float)) else None,
@@ -945,9 +955,12 @@ def create_app(svc: OfficialService):
             return err(e)
 
     # ---- signing in with a qccd.academy account (accounts.py)
-    async def small_json(request: Request) -> dict:
+    async def small_json(request: Request, limit: int = 8192) -> dict:
+        cl = request.headers.get("content-length")
+        if cl and cl.isdigit() and int(cl) > limit:
+            raise OfficialError("too_large", "request body too large", 413)
         raw = await request.body()
-        if len(raw) > 8192:
+        if len(raw) > limit:
             raise OfficialError("too_large", "request body too large", 413)
         try:
             b = json.loads(raw.decode("utf-8")) if raw else {}
@@ -1032,6 +1045,115 @@ def create_app(svc: OfficialService):
         except OfficialError as e:
             return err(e)
 
+    # ---- Goal 3 as shared tasks (campaigns.py, docs/goal3-tasks.md): reading is open; claiming and
+    # submitting need an account key, an operator token, or the site's grant of purpose "tasks"
+    def task_person(request: Request, body: dict) -> dict:
+        auth = request.headers.get("authorization", "")
+        token = auth[7:] if auth.startswith("Bearer ") else None
+        return svc.task_person(token, request.client.host if request.client else None, body.get("grant"))
+
+    @app.get("/v1/campaigns")
+    async def campaigns(request: Request):
+        try:
+            return svc.campaigns(request.query_params.get("kind") or "goal3")
+        except OfficialError as e:
+            return err(e)
+
+    @app.get("/v1/campaigns/{cid}/rates")
+    async def campaign_rates(cid: str):
+        try:
+            return svc.rates(cid)
+        except OfficialError as e:
+            return err(e)
+
+    @app.get("/v1/campaigns/{cid}")
+    async def campaign(cid: str):
+        try:
+            return svc.campaign(cid)
+        except OfficialError as e:
+            return err(e)
+
+    @app.get("/v1/campaigns/{cid}/cases/{code}/{point}")
+    async def campaign_case(cid: str, code: str, point: str):
+        try:
+            return svc.case_record(cid, f"{code}/{point}")
+        except OfficialError as e:
+            return err(e)
+
+    @app.get("/v1/campaigns/{cid}/results")
+    async def campaign_results(cid: str, request: Request):
+        try:
+            lim = request.query_params.get("limit") or "500"
+            return svc.campaign_results(cid, int(lim) if lim.isdigit() else 500)
+        except OfficialError as e:
+            return err(e)
+
+    @app.get("/v1/campaigns/{cid}/kits/{code}/{point}.zip")
+    async def campaign_kit(cid: str, code: str, point: str, request: Request):
+        try:
+            gs = request.query_params.get("gate_set") or DEFAULT_GATE_SET
+            return FileResponse(svc.kit_path(cid, f"{code}/{point}", gs), media_type="application/zip",
+                                filename=f"{code}-{point}-{gs}.zip", headers=DOWNLOAD_HEADERS)
+        except OfficialError as e:
+            return err(e)
+
+    @app.get("/v1/campaigns/{cid}/cases/{code}/{point}/variants/{vid}.zip")
+    async def campaign_variant_zip(cid: str, code: str, point: str, vid: str):
+        try:
+            return FileResponse(svc.variant_zip(cid, f"{code}/{point}", vid), media_type="application/zip",
+                                filename=f"{code}-{point}-{vid}.zip", headers=DOWNLOAD_HEADERS)
+        except OfficialError as e:
+            return err(e)
+
+    @app.get("/v1/decoder-sources/{sha}")
+    async def decoder_source(sha: str):
+        try:
+            return JSONResponse(svc.decoder_source(sha), headers={"X-Content-Type-Options": "nosniff"})
+        except OfficialError as e:
+            return err(e)
+
+    @app.post("/v1/campaigns/{cid}/claim")
+    async def campaign_claim(cid: str, request: Request):
+        try:
+            b = await small_json(request)
+            case, gs = b.get("case"), b.get("gate_set")
+            if case is not None and not isinstance(case, str):
+                raise OfficialError("bad_request", "case must be <code>/<point>", 400)
+            if gs is not None and not isinstance(gs, str):
+                raise OfficialError("bad_request", "gate_set must be ms or rzz", 400)
+            return svc.claim_task(cid, task_person(request, b), case or None, gs or None)
+        except OfficialError as e:
+            return err(e)
+
+    @app.post("/v1/campaigns/{cid}/claims")
+    async def campaign_claims(cid: str, request: Request):
+        """One shard of every case in a gate set, or of the cases named: {gate_set?, cases?}."""
+        try:
+            b = await small_json(request, MAX_CLAIMS_BODY)
+            gs = b.get("gate_set")
+            if gs is not None and not isinstance(gs, str):
+                raise OfficialError("bad_request", "gate_set must be ms or rzz", 400)
+            return svc.claim_tasks(cid, task_person(request, b), gs or None, b.get("cases"))
+        except OfficialError as e:
+            return err(e)
+
+    @app.post("/v1/campaigns/{cid}/results")
+    async def campaign_result(cid: str, request: Request):
+        try:
+            b = await small_json(request, MAX_RESULT_BODY)    # a custom decoder's file rides along
+            return svc.submit_result(cid, task_person(request, b), b.get("result"))
+        except OfficialError as e:
+            return err(e)
+
+    @app.post("/v1/campaigns/{cid}/results/batch")
+    async def campaign_results_batch(cid: str, request: Request):
+        """Many results at once: {results: [...], sources?: {sha256: a decoder file's text}}."""
+        try:
+            b = await small_json(request, MAX_BATCH_BODY)
+            return svc.submit_results(cid, task_person(request, b), b.get("results"), b.get("sources"))
+        except OfficialError as e:
+            return err(e)
+
     return app
 
 
@@ -1040,13 +1162,15 @@ def main(argv=None) -> int:
     import uvicorn
     ap = argparse.ArgumentParser(prog="python -m qccd.official.service")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for n in ("serve", "add-uploader", "regrade", "thin-provenance"):
+    for n in ("serve", "add-uploader", "regrade", "thin-provenance", "add-campaign", "close-campaign"):
         p = sub.add_parser(n)
         p.add_argument("--db", default=os.environ.get("QCCD_OFFICIAL_DB", "sqlite:///official/official.db"))
         p.add_argument("--releases", default=os.environ.get("QCCD_OFFICIAL_RELEASES",
                                                               str(Path(__file__).resolve().parents[1] / "workspace" / "releases")))
         p.add_argument("--artifacts", default=os.environ.get("QCCD_OFFICIAL_ARTIFACTS", "official/artifacts"))
         p.add_argument("--suites", default=os.environ.get("QCCD_OFFICIAL_SUITES", SUITES_DEFAULT))
+        p.add_argument("--kits", default=os.environ.get("QCCD_OFFICIAL_KITS") or None,
+                       help="Goal 3's kits: <kits>/<campaign>/<code>/<point>.zip (default <artifacts>/kits)")
         if n == "serve":
             p.add_argument("--host", default="127.0.0.1")
             p.add_argument("--port", type=int, default=8300)
@@ -1055,11 +1179,36 @@ def main(argv=None) -> int:
             p.add_argument("--quota", type=int, default=50)
         if n == "regrade":
             p.add_argument("task")
+        if n == "add-campaign":
+            p.add_argument("manifest", help="a Goal 3 campaign manifest (qccd.goal3_campaign.v1)")
+        if n == "close-campaign":
+            p.add_argument("campaign", help="the campaign's id")
+            p.add_argument("--reason", required=True, help="why, as every reader of the campaign sees it")
         if n == "thin-provenance":
             p.add_argument("--apply", action="store_true",
                            help="store the thinned bundles and queue them to be graded again (default: list them)")
     a = ap.parse_args(argv)
-    svc = OfficialService(a.db, Path(a.releases), Path(a.artifacts), suites_dir=Path(a.suites))
+    svc = OfficialService(a.db, Path(a.releases), Path(a.artifacts), suites_dir=Path(a.suites),
+                          kits_dir=Path(a.kits) if a.kits else None)
+    if a.cmd == "add-campaign":
+        try:
+            doc = json.loads(Path(a.manifest).read_text(encoding="utf-8"))
+            out = svc.add_campaign(doc)
+        except (OSError, ValueError) as e:
+            print(f"refused: {a.manifest} is not a readable JSON file ({e})")
+            return 2
+        except OfficialError as e:
+            print(f"refused ({e.code}): {e}")
+            return 1
+        print(json.dumps({**out, "kits_dir": str(svc.kits_dir), "kits_missing": svc.missing_kits(doc["id"])}))
+        return 0
+    if a.cmd == "close-campaign":
+        try:
+            print(json.dumps(svc.close_campaign(a.campaign, a.reason)))
+        except OfficialError as e:
+            print(f"refused ({e.code}): {e}")
+            return 1
+        return 0
     if a.cmd == "add-uploader":
         print(svc.create_uploader(a.name, a.quota))
         return 0

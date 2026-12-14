@@ -160,7 +160,7 @@ def test_nothing_in_a_zip_says_whose_disk_it_was_built_on(memory_zip, time_zip):
 
 
 def test_the_sampling_script_uses_no_qccd_code():
-    """`run.py` is self-contained: the standard library, stim, numpy and the decoder's package."""
+    """`run.py` is self-contained: the standard library, stim, numpy, sinter and the decoder's package."""
     tree = ast.parse((ROOT / "qccd" / "qec" / "reproduce_run.py").read_text(encoding="utf-8"))
     mods = set()
     for node in ast.walk(tree):
@@ -169,14 +169,16 @@ def test_the_sampling_script_uses_no_qccd_code():
         elif isinstance(node, ast.ImportFrom):
             assert node.level == 0, "no relative import"
             mods.add((node.module or "").split(".")[0])
-    assert mods <= {"__future__", "argparse", "json", "math", "sys", "time", "pathlib", "importlib",
-                    "numpy", "stim", "pymatching", "ldpc", "scipy"}, mods
+    assert mods <= {"__future__", "argparse", "hashlib", "json", "math", "os", "platform", "sys", "time", "pathlib",
+                    "importlib", "numpy", "stim", "sinter", "pymatching", "ldpc", "scipy"}, mods
 
 
 # ------------------------------------------------------------------ run.py against estimate_ler
 
 def test_run_py_counts_what_estimate_ler_counts(memory_zip, tmp_path):
-    """The same circuit, seed and budget on the same machine: identical errors and shots."""
+    """The same circuit, seed and budget on the same machine: identical errors and shots, from the one
+    seeded sampler (`--serial`).  Without it sinter draws a fresh sample on every core, compared by its
+    interval."""
     import stim
     from qccd.qec.decode import estimate_ler
     point, _, _, folder = memory_zip
@@ -186,22 +188,32 @@ def test_run_py_counts_what_estimate_ler_counts(memory_zip, tmp_path):
                        max_shots=s["max_shots"], max_errors=s["max_errors"], batch=s["batch"], seed=s["seed"],
                        rounds=spec["experiment"]["rounds"])
     out = tmp_path / "got.json"
-    r = _run(folder / "run.py", "--quiet", "--json", str(out))
+    r = _run(folder / "run.py", "--quiet", "--serial", "--json", str(out))
     assert r.returncode == 0, r.stdout + r.stderr
     got = json.loads(out.read_text(encoding="utf-8"))
     assert (got["errors"], got["shots"], got["stopped"]) == (est.errors, est.shots, est.stopped)
+    assert got["sampler"]["name"] == "stim" and got["seed"] == s["seed"]
     for k in ("ler", "lo", "hi", "per_round", "per_round_lo", "per_round_hi"):
         assert got[k] == getattr(est, k), k
-    assert "Minimum-weight perfect matching (pymatching)" in r.stdout
+    assert "Minimum-weight perfect matching (pymatching" in r.stdout      # the label names the version
     assert "REPRODUCED" in r.stdout and "NOT REPRODUCED" not in r.stdout
     # this point's published counts come out exactly on the machine class they were made on;
     # anywhere, they are inside the interval
     assert got["verdict"] in ("identical", "consistent")
-    # a quick run is compared by its interval, never called identical
-    quick = _run(folder / "run.py", "--quiet", "--shots", "20000", "--json", str(out))
+    # a quick run is compared by its interval, never called identical; on few logical errors the
+    # interval is too wide to say much, and the run says so
+    quick = _run(folder / "run.py", "--quiet", "--serial", "--shots", "20000", "--json", str(out))
     assert quick.returncode == 0, quick.stdout + quick.stderr
     q = json.loads(out.read_text(encoding="utf-8"))
-    assert q["shots"] == 20000 and q["verdict"] == "consistent"
+    assert q["shots"] == 20000 and q["errors"] < q["compare_errors"] and not q["comparable"]
+    assert q["verdict"] == "inconclusive" and "INCONCLUSIVE" in quick.stdout
+    # the default sampler is sinter: every core, a fresh sample, never called identical
+    if pytest.importorskip("sinter"):
+        par = _run(folder / "run.py", "--quiet", "--workers", "2", "--json", str(out))
+        assert par.returncode == 0, par.stdout + par.stderr
+        g = json.loads(out.read_text(encoding="utf-8"))
+        assert g["sampler"]["name"] == "sinter" and g["sampler"]["workers"] == 2 and g["seed"] is None
+        assert g["errors"] >= s["max_errors"] and g["verdict"] == "consistent"
 
 
 def test_run_py_decodes_with_bp_osd_as_estimate_ler_does(tmp_path):
@@ -229,7 +241,7 @@ def test_run_py_decodes_with_bp_osd_as_estimate_ler_does(tmp_path):
                                              "osd_method": "osd_cs", "osd_order": 7, "bp_max_iter": 30}
     assert "ldpc==" in (folder / "requirements.txt").read_text(encoding="utf-8")
     out = tmp_path / "got.json"
-    r = _run(folder / "run.py", "--quiet", "--json", str(out))
+    r = _run(folder / "run.py", "--quiet", "--serial", "--json", str(out))
     assert r.returncode == 0, r.stdout + r.stderr
     got = json.loads(out.read_text(encoding="utf-8"))
     assert (got["errors"], got["shots"], got["stopped"]) == (est.errors, est.shots, est.stopped)
@@ -251,7 +263,7 @@ def test_bp_osd_without_a_cap_iterates_as_estimate_ler_does(tmp_path):
     data, _ = R.build(replace(base, budget=budget, ler=est.to_json()))
     folder = _unzip(data, tmp_path / "z")
     out = tmp_path / "got.json"
-    r = _run(folder / "run.py", "--quiet", "--json", str(out))
+    r = _run(folder / "run.py", "--quiet", "--serial", "--json", str(out))
     assert r.returncode == 0, r.stdout + r.stderr
     got = json.loads(out.read_text(encoding="utf-8"))
     assert (got["errors"], got["shots"]) == (est.errors, est.shots) and got["verdict"] == "identical"
@@ -575,8 +587,8 @@ def test_goal_3_links_every_built_point_and_names_each_code_s_decoder():
         assert by[f"goal3_{code}_mem"]["decoder"] == "BP-OSD (ldpc: product-sum BP, 30 iterations; OSD-CS order 7)"
     page = goal3.page(build.PAGE, build.STYLE)
     # a button, open where the reader looks: under each family's best below the charts, and on every point
-    assert '<details id="g3-reproduce" open><summary>Every point: download and reproduce</summary>' in page
-    assert '<details id="g3-best" open>' in page and "tr.appendChild(namedDl(fl))" in page
+    assert '<h3 id="every-point">' in page and '<details id="g3-reproduce" open>' in page
+    assert '<h3 id="best">' in page and "tr.appendChild(namedDl(fl))" in page
     assert 'id="g3-zips"' in page and "H('a', 'g3-dl')" in page and "'Download and reproduce'" in page
     assert "'Decoded by ' + c.decoder" in page, "the tooltip of a point"
     assert "'Every rate of this code is decoded by ' + c.decoder" in page, "under each family's best"

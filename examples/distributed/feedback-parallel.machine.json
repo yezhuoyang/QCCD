@@ -1,0 +1,543 @@
+{
+  "capacity": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "endpoints": [
+    {
+      "architecture": {
+        "budget": {
+          "junction_electrode_multiplier": 2,
+          "max_area_mm2": 100,
+          "max_dacs": 128,
+          "max_junctions": 200
+        },
+        "control": {
+          "channels": {
+            "differential": 2,
+            "grouping": "broadcast",
+            "roles": {
+              "junction": 4,
+              "linear_h": 6,
+              "linear_v": 6
+            },
+            "switch_per_site": true
+          },
+          "classes": {
+            "count": 18,
+            "extra": [
+              {
+                "delta": 1,
+                "id": "rotate_cw",
+                "note": "the single movement template rigid rotation needs (PLAN \u00a71)",
+                "orbit": "L0",
+                "type": "shift"
+              },
+              {
+                "delta": -1,
+                "id": "rotate_ccw",
+                "orbit": "L0",
+                "type": "shift"
+              },
+              {
+                "direction": "inward",
+                "entails": [
+                  "split",
+                  "merge"
+                ],
+                "id": "dock",
+                "note": "lifts one ion out of the rail's potential and inserts it into the dock trap: split at the source, merge at the destination. A conveyor-belt rotation entails neither -- the whole chain moves with the potential (2305.03828)",
+                "orbit": "spurs",
+                "type": "shift"
+              },
+              {
+                "direction": "outward",
+                "entails": [
+                  "split",
+                  "merge"
+                ],
+                "id": "undock",
+                "orbit": "spurs",
+                "type": "shift"
+              },
+              {
+                "delta": -1,
+                "entails": [
+                  "merge"
+                ],
+                "id": "sort_merge",
+                "note": "one ion of the pair joins the neighbouring chain",
+                "orbit": "L0",
+                "type": "shift"
+              },
+              {
+                "delta": 1,
+                "entails": [
+                  "split"
+                ],
+                "id": "sort_split",
+                "note": "the other splits back out; which one realizes the transposition",
+                "orbit": "L0",
+                "type": "shift"
+              },
+              {
+                "id": "shuttle",
+                "note": "one ion, one trap to the next; the lowest common denominator move",
+                "orbit": "any",
+                "type": "shift"
+              }
+            ],
+            "generator": "x_junction_grid",
+            "note": "12 directional shifts + 6 directional swaps (JT-SIMD, 2504.17886)"
+          },
+          "intra_inter_exclusive": true,
+          "max_simd_classes_per_cycle": 1,
+          "model": "simd_classes",
+          "optical": {
+            "addressing": "global_beam",
+            "per_zone_switch": true
+          },
+          "wiring": {
+            "compensation_electrodes_per_trap": 8,
+            "dacs_dynamic": 100,
+            "electrodes_per_junction": 48,
+            "electrodes_per_trap": 24,
+            "scheme": "wise",
+            "shim_per_dac": 100
+          }
+        },
+        "description": "Two port arms meet at a T-junction. The stem carries the shared storage and gate sites.",
+        "geometry": {
+          "generator": "explicit",
+          "nodes": [
+            {
+              "id": "J",
+              "kind": "junction",
+              "pos": [
+                0,
+                0
+              ]
+            },
+            {
+              "capacity": 2,
+              "id": "West",
+              "kind": "site",
+              "labels": [
+                "trap"
+              ],
+              "pos": [
+                -1,
+                0
+              ],
+              "zone_type": "trap"
+            },
+            {
+              "capacity": 2,
+              "id": "East",
+              "kind": "site",
+              "labels": [
+                "trap"
+              ],
+              "pos": [
+                1,
+                0
+              ],
+              "zone_type": "trap"
+            },
+            {
+              "capacity": 2,
+              "id": "Store",
+              "kind": "site",
+              "labels": [
+                "trap"
+              ],
+              "pos": [
+                0,
+                1
+              ],
+              "zone_type": "trap"
+            },
+            {
+              "capacity": 2,
+              "id": "Gate",
+              "kind": "site",
+              "labels": [
+                "trap"
+              ],
+              "pos": [
+                0,
+                2
+              ],
+              "zone_type": "trap"
+            }
+          ],
+          "segments": [
+            {
+              "capacity": 1,
+              "ends": [
+                "West",
+                "J"
+              ],
+              "id": "E0",
+              "labels": [
+                "rail"
+              ],
+              "length": 1
+            },
+            {
+              "capacity": 1,
+              "ends": [
+                "East",
+                "J"
+              ],
+              "id": "E1",
+              "labels": [
+                "rail"
+              ],
+              "length": 1
+            },
+            {
+              "capacity": 1,
+              "ends": [
+                "J",
+                "Store"
+              ],
+              "id": "E2",
+              "labels": [
+                "rail"
+              ],
+              "length": 1
+            },
+            {
+              "capacity": 1,
+              "ends": [
+                "Store",
+                "Gate"
+              ],
+              "id": "E3",
+              "labels": [
+                "rail"
+              ],
+              "length": 1
+            }
+          ]
+        },
+        "heating": {
+          "anomalous_rate_quanta_per_ms": 0.05,
+          "note": "R17: ndot = S_E(w) e^2 / 4 m hbar w, accruing whether or not the ion moves. Device-specific and unmeasured for the target trap -- q_heating_rate_measurement",
+          "source": "2605.25118"
+        },
+        "name": "T-junction",
+        "primitives": {
+          "1q_gate": {
+            "fidelity": 0.999975,
+            "source": "2305.03828",
+            "us": 5
+          },
+          "cool": {
+            "broadcastable": true,
+            "note": "Doppler sheet beams cover the whole trap, so one cooling operation cools every ion: it costs schedule time but does not serialize per ion (R7c)",
+            "removes_quanta": "all",
+            "scope": "global",
+            "source": "2606.06455",
+            "us": 300
+          },
+          "gate_swap": {
+            "gates": 3,
+            "note": "3 CX, distance-independent; R14's hidden cost of splitting off-edge",
+            "source": "2510.23519"
+          },
+          "ion_swap": {
+            "curve": [
+              {
+                "quanta": 1.0,
+                "source": "2605.25118",
+                "table": "transport_excitation",
+                "us": 18.0
+              },
+              {
+                "quanta": 0.1,
+                "source": "2605.25118",
+                "table": "transport_excitation",
+                "us": 20.0
+              }
+            ]
+          },
+          "junction_cross": {
+            "curve_by_degree": {
+              "2": [
+                {
+                  "label": "L-junction; superseded by R18, a bend is not a junction",
+                  "quanta": 0.5,
+                  "source": "2511.15910",
+                  "table": "cyclone",
+                  "us": 10.0
+                }
+              ],
+              "3": [
+                {
+                  "label": "t10-t11 junction entry/exit",
+                  "quanta": 3.0,
+                  "source": "2510.23519",
+                  "table": "qccdsim_jones",
+                  "us": 100.0
+                },
+                {
+                  "label": "degree-3 junction crossing; quanta borrowed from Jones",
+                  "quanta": 3.0,
+                  "source": "2511.15910",
+                  "table": "cyclone",
+                  "us": 100.0
+                },
+                {
+                  "label": "~200 us one-way measured: 85 round trips in ~34 ms",
+                  "quanta": 3.0,
+                  "source": "1210.3655",
+                  "table": "measured",
+                  "us": 200.0
+                }
+              ],
+              "4": [
+                {
+                  "label": "X-junction crossing; quanta borrowed from Jones",
+                  "quanta": 3.0,
+                  "source": "2511.15910",
+                  "table": "cyclone",
+                  "us": 120.0
+                },
+                {
+                  "label": "Jones gives no degree-4 figure; Cyclone's is carried over",
+                  "quanta": 3.0,
+                  "source": "2511.15910",
+                  "table": "qccdsim_jones",
+                  "us": 120.0
+                }
+              ]
+            }
+          },
+          "measure": {
+            "fidelity": 0.9984,
+            "source": "2305.03828",
+            "us": 120
+          },
+          "merge": {
+            "curve": [
+              {
+                "quanta": 6.0,
+                "source": "2510.23519",
+                "table": "qccdsim_jones",
+                "us": 80.0
+              },
+              {
+                "quanta": 6.0,
+                "source": "2511.15910",
+                "table": "cyclone",
+                "us": 80.0
+              },
+              {
+                "quanta": 1.0,
+                "source": "2605.25118",
+                "table": "transport_excitation",
+                "us": 30.0
+              },
+              {
+                "quanta": 0.1,
+                "source": "2605.25118",
+                "table": "transport_excitation",
+                "us": 40.0
+              }
+            ]
+          },
+          "ms_gate": {
+            "chain_note": "G1: laser-intensity instability grows with chain length as A ~ N/ln N (Murali et al., ISCA 2020). The value is the reference chain length at which fidelity_at_n0 and error_vs_quanta were measured -- 2, from a two-ion gate zone.",
+            "error_vs_chain": "murali:2",
+            "error_vs_quanta": "linear:2.0e-3",
+            "fidelity_at_n0": 0.99816,
+            "max_quanta": 1.0,
+            "note": "1.84e-3 two-qubit infidelity measured on H2 (2305.03828). max_quanta is R7's gate budget; PLAN \u00a70.4 puts it at 1-2 quanta, 1.0 is the strict end",
+            "source": "2305.03828",
+            "us": 25
+          },
+          "reset": {
+            "error": 0.005,
+            "source": "2510.23519",
+            "us": 50
+          },
+          "shuttle_segment": {
+            "curve": [
+              {
+                "label": "t7 ion shuttling, one segment",
+                "quanta": 0.1,
+                "source": "2510.23519",
+                "table": "qccdsim_jones",
+                "us": 5.0
+              },
+              {
+                "label": "move, one shuttling zone; quanta borrowed from Jones",
+                "quanta": 0.1,
+                "source": "2511.15910",
+                "table": "cyclone",
+                "us": 10.0
+              },
+              {
+                "label": "single-ion transport, fast operating point",
+                "quanta": 1.0,
+                "source": "2605.25118",
+                "table": "transport_excitation",
+                "us": 12.0
+              },
+              {
+                "label": "single-ion transport, slow operating point",
+                "quanta": 0.1,
+                "source": "2605.25118",
+                "table": "transport_excitation",
+                "us": 14.0
+              }
+            ]
+          },
+          "split": {
+            "curve": [
+              {
+                "label": "t8-t9 split and merge -- 60x a shuttle in heating",
+                "quanta": 6.0,
+                "source": "2510.23519",
+                "table": "qccdsim_jones",
+                "us": 80.0
+              },
+              {
+                "label": "split; quanta borrowed from Jones (Cyclone charges none)",
+                "quanta": 6.0,
+                "source": "2511.15910",
+                "table": "cyclone",
+                "us": 80.0
+              },
+              {
+                "label": "fast split, n~1",
+                "quanta": 1.0,
+                "source": "2605.25118",
+                "table": "transport_excitation",
+                "us": 30.0
+              },
+              {
+                "label": "slow split, n~0.1",
+                "quanta": 0.1,
+                "source": "2605.25118",
+                "table": "transport_excitation",
+                "us": 40.0
+              }
+            ]
+          }
+        },
+        "schema_version": "0.3",
+        "species": {
+          "T_coh_s": 600,
+          "coolant": "Sr+",
+          "coolant_fraction": 0.5,
+          "qubit": "Ba+",
+          "source": "2510.23519",
+          "sympathetic": true
+        },
+        "zone_types": {
+          "data": {
+            "capacity": 2,
+            "cool": true,
+            "gate": false,
+            "spam": false
+          },
+          "load": {
+            "capacity": 8,
+            "cool": true,
+            "gate": false,
+            "photoionization": true,
+            "spam": true
+          },
+          "trap": {
+            "capacity": 2,
+            "cool": true,
+            "gate": true,
+            "note": "general-purpose trap: gate, measure and cool all available",
+            "spam": true
+          }
+        }
+      },
+      "gate": "Gate",
+      "ports": [
+        "West",
+        "East"
+      ],
+      "storage": "Store"
+    },
+    {
+      "architecture": "ring6d",
+      "gate": "A0",
+      "ports": [
+        "A3"
+      ],
+      "storage": "S2"
+    },
+    {
+      "architecture": "race8",
+      "gate": "S0",
+      "ports": [
+        "S2",
+        "S4",
+        "S6"
+      ],
+      "storage": "S1"
+    },
+    {
+      "architecture": "chain4",
+      "gate": "C0",
+      "ports": [
+        "C2"
+      ],
+      "storage": "C1"
+    }
+  ],
+  "factoryLanes": [
+    [
+      0,
+      1
+    ],
+    [
+      0
+    ],
+    [
+      0,
+      1,
+      2
+    ],
+    [
+      0
+    ]
+  ],
+  "homes": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "links": [
+    {
+      "a": 0,
+      "b": 1,
+      "channel": 0
+    },
+    {
+      "a": 2,
+      "b": 3,
+      "channel": 1
+    }
+  ],
+  "localCxNs": 550000,
+  "remoteCxNs": 1602000,
+  "singleNs": 10000,
+  "slots": [
+    2,
+    1,
+    3,
+    1
+  ]
+}

@@ -48,7 +48,11 @@ def schedule_hardware(dev) -> Hardware:
     abilities: dict[Site, frozenset[str]] = {}
     for s, d in dev.sites.items():
         if "abilities" in d:
-            abilities[Site(s)] = frozenset(d["abilities"])
+            ab = set(d["abilities"])
+            # a site that gates runs two-ion gates too unless it says otherwise (R6's gate2)
+            if "gate" in ab and d.get("gate2", True):
+                ab.add("gate2")
+            abilities[Site(s)] = frozenset(ab)
     rails_at: dict[Site, list[Rail]] = defaultdict(list)
     for sid, (a, b) in dev.segments.items():
         rails_at[Site(a)].append(Rail(sid))

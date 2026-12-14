@@ -53,6 +53,15 @@ _C2LR_AXIS = {"W": [1.0, 0.0], "E": [1.0, 0.0], "N": [0.0, 1.0], "S": [0.0, 1.0]
 #: small: a scenario that needs a device to state it is a scenario that will be read as a
 #: fact about that device rather than about the rule.
 SCENARIOS: dict[str, dict] = {
+    # a physical swap: two neighbours of one trap exchange slots where they stand, each going
+    # round the other on its own side (part 6 of transit.js's header); the third stays put
+    "physical_swap": {
+        "nodes": _line(1),
+        "orders": [{"N0": ["a", "b", "c"]}, {"N0": ["b", "a", "c"]}],
+        "steps": [{"before": {"a": "N0", "b": "N0", "c": "N0"}, "pos": {"a": "N0", "b": "N0", "c": "N0"}},
+                  {"before": {"a": "N0", "b": "N0", "c": "N0"}, "pos": {"a": "N0", "b": "N0", "c": "N0"},
+                   "swaps": [["a", "b"]]}],
+    },
     # an ion joining a resident in a two-slot trap
     "arrive": {
         "nodes": _line(2),
@@ -283,7 +292,7 @@ def _python(scn: dict) -> dict:
         rail=scn.get("rail", 0.0),
     ))
     steps = [Step(before=s["before"], pos=s["pos"], paths=s.get("paths") or {},
-                  c2lr=s.get("c2lr"))
+                  c2lr=s.get("c2lr"), swaps=s.get("swaps") or ())
              for s in scn["steps"]]
     order = scn.get("orders") or T.slot_order(steps)
     frames = []

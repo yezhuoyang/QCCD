@@ -1,7 +1,7 @@
 {
  "id": "swap",
- "title": "swap",
- "note": "three CNOTs in a row, so three two-ion pulses at one trap",
+ "title": "swap (the circuit's gate)",
+ "note": "the circuit's SWAP gate exchanges two qubits' states: three CNOTs in a row, so three two-ion pulses at one trap. It is not the machine's swap statement, which moves the ions themselves (a physical swap, 200 \u00b5s)",
  "compiler": "1 layers, 6 transport cycles, 12 beams, 3 MS, 0 virtual-Z, 23 instructions",
  "device": "ring6d",
  "device_about": "the six-site ring with two dock spurs",
@@ -13,6 +13,12 @@
  ],
  "regime": "conveyor",
  "n_qubits": 2,
- "compile_seconds": 0.04,
- "check_seconds": 1.2
+ "chain_order": {
+  "swaps": 0,
+  "swapped": 0,
+  "splits": 0,
+  "unswappable": 0
+ },
+ "compile_seconds": 0.02,
+ "check_seconds": 1.1
 }

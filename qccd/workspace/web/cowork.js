@@ -1611,6 +1611,29 @@ function publicationCard(it) {
     h('div', { cls: 'qcl-card-s', text: pubLine(it) }),
     h('div', { cls: 'qcl-row' }, pubActions(it).concat([PAGE ? null : btn('Leaderboard', function () { openBoard(it.board_id); }, 'qcl-link')]))]);
 }
+// a Goal 3 task the agent started: it waits here for the person to sign in (only they can), then
+// follows itself from the claim to the server's record
+function taskCard(it) {
+  var busy = it.status === 'queued' || it.status === 'running', ok = it.status === 'succeeded';
+  var s = it.signin, line, acts = [];
+  if (busy && s && s.signed_in) line = 'Signed in as ' + (s.name || 'you') + ': starting the task…';
+  else if (busy && s && s.pending) {
+    line = 'Waiting for you to press Allow on qccd.academy (the page shows ' + s.pending.code + '). The task starts by itself once you do.';
+    acts.push(btn('Open the page again', function () { window.open(s.pending.verify_url, '_blank', 'noopener'); }, 'qcl-link'));
+  } else if (busy && s) {
+    line = 'Goal 3 results are credited to your qccd.academy account, and this computer is not signed in. ' +
+           'Sign in once (press Allow on qccd.academy); the task then starts by itself.';
+    acts.push(btn('Sign in to qccd.academy', signIn, 'pri', 'opens qccd.academy: sign in there and press Allow; your password never passes through this computer'));
+  } else line = busy ? (it.progress || 'waiting for a worker') + '…' : (it.summary || it.status);
+  if (busy) acts.push(btn('Cancel', function () {
+    api('POST', '/api/jobs/' + encodeURIComponent(it.job_id) + '/cancel', {}).then(function () { loadConvSoon(); });
+  }, 'qcl-link'));
+  return h('div', { cls: 'qcl-card task ' + (ok ? 'ok' : busy ? 'busy' : 'bad'), 'data-job': it.job_id }, [
+    h('div', { cls: 'qcl-card-t', text: 'Goal 3 task' }),
+    h('div', { cls: 'qcl-card-s', text: line }),
+    (it.lines || []).length ? h('div', { cls: 'qcl-card-s qcl-mono', text: it.lines.join('\n') }) : null,
+    acts.length ? h('div', { cls: 'qcl-row' }, acts) : null]);
+}
 
 // ------------------------------------------------------------------ chat (the default view)
 //
@@ -2421,6 +2444,7 @@ function convItem(it, lastWho) {
   }
   if (it.type === 'submission') return submissionCard(it);
   if (it.type === 'publication') return publicationCard(it);
+  if (it.type === 'task') return taskCard(it);
   if (it.type === 'compare') {
     return h('div', { cls: 'qcl-card cmp' }, [h('div', { cls: 'qcl-card-t', text: 'Side by side' }),
       it.verdict ? h('div', { cls: 'qcl-card-s', text: it.verdict }) : null,

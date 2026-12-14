@@ -128,6 +128,354 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Deployed** 2026-12-13 04:33 UTC, `qccd-official:6f373b2`, on the maintainer's word ("There shouldn't be such a
+limit"; "Yes"): no daily limit on Goal 3 task claims or results (`6f373b2f`, PR #51). A contributor sampling one
+shard after another had been refused the 1,001st claim in 24 hours; the 500 open claims a person may hold stay.
+Derived from `qccd-official:938be89` on the droplet, COPY of `qccd/official/campaigns.py` from `6f373b2f` only (LF,
+its git hash the commit's blob; the live image's file was `938be896`'s, so nothing else changed); image
+`sha256:1a58e4647b75`; no page the service draws changed (no redraw). Rehearsal in `/root/qccd-6f373b2` on a copy of
+the database: old and new images give the 1,552 cases of the seven board campaigns the same status; the account at
+1,000 claims in 24 hours is refused a claim by `938be89` (`rate_limited`) and granted one by `6f373b2`. Live: the
+queue was empty; the four containers on `6f373b2`; health and 49 leaderboards 200; both open campaigns' counts as
+before; a kit downloads; an unsigned claim answers 401; that account's next claim was granted. Database before:
+`/root/qccd-6f373b2/official-before-6f373b2.db`. Rollback: `*.bak-938be89`.
+
+**Deployed** 2026-12-12 21:29 UTC, `qccd-official:938be89`, on the maintainer's word: a reproduction zip built
+from a kit whose `run.py` samples with sinter by default (the kits of `goal3-paper@7` and `goal3-ladder@2`) names
+`--serial` in each seed's command, so the command draws that seed's own shots as the earlier `run.py` did; a
+result that says sinter sampled it is marked `(sinter)` and its command draws a fresh sample. Derived from
+`qccd-official:f8a87f0` on the droplet, COPY of `qccd/official/campaigns.py` from `938be896` only; no page the
+service draws changed (no redraw). Rehearsal in `/root/qccd-938be89`: old and new images on a copy of the
+database give every case the same status; 203 reproduction zips built again, each command naming `--serial`
+exactly when its kit takes it; every leaderboard answers. The three cached zips `f8a87f0` had built from the new
+kits were removed (`stalezips.py`). Rollback: `*.bak-f8a87f0`.
+
+**Legacy files deleted** 2026-12-12, on the maintainer's word ("you must delete all Legacy files"): every kit
+of a closed campaign that no accepted result needs (`/root/qccd-prune`: `plan.py`, `rehearse.sh`, `prune.py`;
+`goal3-paper@6`, `@5` and `goal3-ladder@1` keep only their manifest, since `goal3-paper@7` holds a kit of each of
+their circuits and `_kit_of_circuit` then builds a result's zip from it; `goal3-paper@3` keeps 23 kits and
+`goal3-6ms@1` one), the 53 images older than `fef2a8c` and the Docker build cache, and the old copies of site
+pages in `/root` and `/root/qccd-site-backups` (`legacy.sh`, `legacy.list`). **Only `f8a87f0` and `fef2a8c` remain
+to roll back to**: the `*.bak-<tag>` files of older images name images that are gone. Disk 99% to 61%.
+
+**Site** 2026-12-13 02:27 UTC: `board/goal3/index.html` and `board/goal3/tasks/index.html` from `bd1a03c7`, for the
+maintainer's request ("Please also add 1. Uniform noise 2. A main progress bar at top: How many percentage data
+points have been completed"). The noise panel is one list with Uniform noise beside the full model; both pages
+open with the main progress bar, read from `GET /v1/campaigns?kind=all`. Built with the live pages' own search
+index: the home page, the Co-Design Research index and every noise file came out byte-identical to the live
+ones, so the upload is these two pages. Installed `qccd:qccd 644`; the visitor still gets 401. Backup
+`/root/qccd-site-backups/before-uniform-bar-20261213.tgz`; upload in `/root/qccd-uniform-bar`.
+
+**Campaign `goal3-ladder@3`** loaded 2026-12-13 02:09 UTC, on the maintainer's word (the noise experiment is
+"only ... one feature at a time, instead of accumulating features"; the full model with one factor off: "Yes!!!";
+the campaign rebuilt without the step-by-step cases: "Yes"), and `goal3-ladder@2` closed. Built by
+`ladder_campaign.py build` at `f7e7d7b2` (seed base 20261214): 2,584 cases, which are `@2`'s 3,997 less the 1,413
+that only switched the factors on in a fixed order; every case is a circuit `@2` had, with the same target (2,122
+under the same id, the rest named by a step that is still run). 5,082 kits, hard-linked into the site's
+`board/goal3/kits/ladder/` in place of `@2`'s; `@2` never had a claim or a result, so its 7,908 kits were deleted
+(990 MB; its `manifest.json` stays). Site, same minute: the study page (it names `goal3-ladder@3`), the Tasks
+page (three levels), the six sampled codes' case files (the run of every factor is `full`) and
+`board/goal3/ladder/campaign.json`; the panel's own pages (Full model, or the full model with one factor off) went
+in at 01:31 UTC. Backup `/root/qccd-site-backups/before-ladder3-20261213.tgz`. Rehearsal and the database before:
+`/root/qccd-ladder3` (the live image on a database copy: every kit present, the default listing and
+`goal3-paper@7`'s statuses unchanged, a claim and an accepted result in MS and RZZ for a case of each of the eight
+codes, a claim on closed `@2` refused, every leaderboard answers).
+
+**Campaigns `goal3-paper@7` and `goal3-ladder@2`** loaded 2026-12-12 20:39 and 21:07 UTC, on the maintainer's
+word ("we should set ±10% as the goal"), and `goal3-paper@6` and `goal3-ladder@1` closed. `@7` is `@6` made again
+by `goals/goal3/campaign.py retarget` (the same 231 circuits, so every accepted result pools; target 400 logical
+errors a case, shards sized by each case's pooled rate; seed base 20261212): 62 cases stay finished, 72 are
+unfinished again (203 to 384 errors), 2 disputed as before. `goal3-ladder@2` is the ladder of `@7` built by
+`ladder_campaign.py build` at `f298c132` (the 3,997 cases and circuits of `goal3-ladder@1`, which never had a
+claim; target 400, 2,254 cases sized by the rate the ladder measured; seed base 20261213). A site kit under
+`board/goal3/kits/` is a hard link to the open campaign's kit in `/opt/qccd-official/kits/<id>/`. Rehearsals on
+database copies and the databases before each change: `/root/qccd-paper7`, `/root/qccd-ladder2`.
+
+**Campaign loaded** 2026-12-01 12:05 UTC: `goal3-6ms@1` (manifest SHA-256 `003ccb06fc3ac7a0`), 218 cases
+(surface3 21, color3 21, surface5 28, color5 31, surface7 30, color7 29, hgp58 30, bb72 28), each in ms and
+rzz: 436 kits, compiled at `6069f761` (6 m/s, `qccd-physics@4`, `qccd-noise@5`), every case's rules hold.
+Not cases: surface7 helios98 (97 qubits, 82 ring sites) and bb72's four Grid sizes (unroutable, as in the
+archive). Kits under `/opt/qccd-official/kits/goal3-6ms@1/` and the site's `board/goal3/kits/`;
+`kits_missing` empty; all 436 hashes checked against the manifest. Checked before loading: a surface3 ms
+kit and a bb72 rzz kit from a fresh venv (run.py, bposd, regenerate.py: REPRODUCED), and claim, kit
+download, run, submit, pooling of two people, an rzz variant, a forged result rejected and kept, and a
+variant zip, on a throwaway container of the same image (removed).
+
+**Site** 2026-12-05 04:46 UTC: `board/goal3/index.html` and `board/goal3/tasks/index.html` from `fef2a8c6`, for the
+maintainer's request ("their are 231 cases for each gatesets. would be easier to provide a way to submit all result at
+once"; "Yuewen is using RZZ gate set with Leakage error, please use different color to show his results"). The Tasks
+page gets Claim every case, a batch box with its claims file and `run_all.py`, and Submit results for many files; both
+pages draw Yuewen's results in orange (`PEOPLE` in `qccd/site/goal3_tasks.py`). Built as `put()` writes them with the
+live pages' own search index; from `405358a8` that build was byte-identical to both live pages, so the upload differs
+by this change alone. Installed `qccd:qccd 644`; the visitor still gets 401. Backup
+`/root/qccd-site-backups/site-before-g3batch-20261205.tgz`.
+
+**Deployed** 2026-12-05 04:38 UTC, `qccd-official:fef2a8c`, for the same request: **Goal 3 many at once**
+(`fef2a8c6`). `POST /v1/campaigns/<cid>/claims` claims one shard of every case in a gate set, `POST
+/v1/campaigns/<cid>/results/batch` takes up to 500 results, each item `claim_task`'s or `submit_result`'s own; the
+per-person limits rise to 500 open claims and 1,000 claims and 1,000 results a day. Derived from `f455573` with
+`qccd/official/campaigns.py` and `service.py` from `fef2a8c6` and nothing else (COPY on the droplet, LF files whose git
+hashes are the commit's blobs; `service.py` differs from the image's by the two routes alone, the image's older files
+being CRLF); image `sha256:cafb49b99e42`. No page the service draws changed (no redraw). Rehearsed in throwaway
+containers of both images on a copy of the production database (removed after): every case of every campaign
+identical; a batch claims all 231 cases of `@6` in ms and in rzz, none on a seed another campaign issued, and a second
+batch passes over the held ones; a batch of three is checked one by one (accepted, rejected for another circuit, an
+error for a non-object); a surface3/grid4x4 result sent in a batch pools with Jack's `@5` result exactly as one sent
+alone does; 49 leaderboards answer. Live: the queue was empty; the four containers on `fef2a8c`; health and 49
+leaderboards 200; unsigned `claim`, `claims` and `results/batch` answer 401; a kit downloads without signing in (what
+`run_all.py` needs). Scripts and logs in `/root/qccd-fef2a8c`. Rollback: `*.bak-f455573`.
+
+**Site** 2026-12-05 04:05 UTC, on the maintainer's word ("yes push"): the landing page `index.html` alone, its footer
+naming Apache-2.0 instead of MIT (`b9aa82af`); the one line that changed. Backup
+`/root/qccd-site-backups/site-before-apache-landing-20261205.tgz`.
+
+**Site** 2026-12-05 03:52 UTC, on the maintainer's word: `board/goal3/index.html` from `9c66e808`, whose board reads the
+campaign again every minute while it is in view (and at once when it comes back into view), drawing again only when a
+number changed and not while a reader holds a point. Built as the site build's `put()` writes it, with the live page's
+own search index: from `da79d5c1` (before the change) that build was byte-identical to the live page, so the upload
+differs from it by the refresh alone. Installed `qccd:qccd 644`; the visitor still gets 401. Backup
+`/root/qccd-site-backups/site-before-goal3-refresh-20261205.tgz`.
+
+**Deployed** 2026-12-05 03:37 UTC, `qccd-official:f455573`, on the maintainer's word ("make sure all users can see the
+updated LER leaderboard as soon as a user submits"): **a Goal 3 result belongs to its circuit** (`f4555730`). Jack's 21
+accepted surface3 results were on `goal3-paper@5` and vanished from the board when `@6` replaced it, although `@6`
+compiled every surface3 case to the same circuit. A case's status in a campaign now pools every campaign whose same
+case has the same `stim_sha256` in the result's gate set, each result naming its campaign (the case's `campaigns`);
+a claim skips seeds another campaign issued on the same circuit (`@4`, `@5` and `@6` share seed base 20261204, so the
+first `@6` claim on a surface3 case would have issued Jack's seed again), and a result repeating an accepted draw of
+its circuit is refused. **Give every new campaign a seed base of its own.** Derived from `705cdf9` with
+`qccd/official/campaigns.py` from `f4555730` and nothing else (COPY on the droplet; the file with LF endings, its git
+hash the commit's blob); image `sha256:113b418667e9`. No page changed (stamp `8f4c49a3aa50b4a7`, no redraw). Rehearsed
+in throwaway containers of both images on a copy of the production database (removed after): only cases with results
+of the same circuit in another campaign change -- on `@6` the 21 surface3 cases (Jack, from `@5`) and four bb72 cases
+(Ke Sun, from `@3`, whose circuits `@4` to `@6` kept); every other case of every campaign is identical; no draw pooled
+twice; fresh claims on `@6` skip the taken seeds; a variant zip builds; 49 leaderboards answer; `/v1/campaigns` takes
+0.37 s (was 0.27 s). Live: the queue was empty; the four containers on `f455573`; health and 49 leaderboards 200; `@6`
+open with 21 of its 22 surface3 cases showing Jack's results from `@5`; an unsigned claim answers 401. Scripts and logs
+in `/root/qccd-f455573` (`rehearse.sh`, `compare.log`, `newchecks.log`, `live.sh`, `live.log`). Rollback: `*.bak-705cdf9`.
+
+**Campaign `goal3-paper@6`** loaded 2026-12-04 18:50 UTC, on the maintainer's word, and `goal3-paper@5` closed
+(no container restarted): 218 of `@5`'s 221 cases and the 13 Cyclone rings that `a3b9de9f` sweeps (every even
+ring from a trap an ancilla up to a trap a data qubit, not only those whose traps divide the ancillas): surface3
+`cyclone10_n2`, surface5 `cyclone26_n2`, surface7 `cyclone50_n2`, color7 `cyclone20/24/28/32_n3` and
+`cyclone38_n2`, hgp58 `cyclone44/48/50/54_n3` and `cyclone58_n2`. 231 cases, each in ms and rzz: 462 kits
+(438 MB), built from `a3b9de9f`, manifest file SHA-256 `1c69b249be2659ad` (the service records
+`89de68173b944ae7`). **Not in `@6`: Helios on color5, color7 and surface5.** Their rows are prepared, but their
+kits were not built: the build machine's memory was held by other long jobs (a color7 Helios kit takes ~38 min,
+and its page draw took 16.5 GB), and the maintainer chose to open `@6` without them; `@5` closed with that
+reason. Adding them back is a new campaign id. The image stays `705cdf9`. Checked before loading: all 462 kit
+hashes against the manifest, and every kit names `goal3-paper@6`; a color7/cyclone38_n2 rzz kit from a fresh venv
+with QCCD from GitHub at `a3b9de9f` (run.py with bposd, regenerate.py: REPRODUCED, stim identical, 4,270 `swap`
+lines); claim, kit download, run, submit, pooling of two people, an rzz variant, a forged result rejected and
+kept, and a variant zip, on a throwaway container (removed), with hgp58/cyclone58_n2. Live: `/v1/campaigns` lists
+`@6` open (231) and `@5`, `@4`, `@3`, `@2`, `goal3-6ms@1` closed; the cyclone58_n2 kit downloads; an unsigned
+claim answers 401. Site: `board/goal3/kits/` holds `@6`'s 462 zips, the service's own files (`@5`'s moved to
+`/root/goal3-paper5-site-kits-20261204`). Scripts and logs in `/root/qccd-705cdf9` (`load6.sh`, `smoke6.log`,
+`live6.log`, `kits_nz.log`); `VERSION.bak-paper5` is `VERSION` before this line was added.
+
+**Site** 2026-12-04 18:05 UTC, from `a3b9de9f`: the noise mode of `70984487` (each ion's n̄ on its head at
+every zoom, pan and window size; the timeline follows the hottest ion, or the one chosen) on every page the build
+draws. 431 changed files at stamp `8cd234497296e57d`: the board entries, the language, rules, machine, physics and
+compilation examples, `studio.html`, `micro_grid9x9.html`, the `layers/` copies, `debug/qccd-py.zip` and the
+boards' reproduce zips. Also `board/goal3/index.html` with the 13 new Cyclone rings' pages, and 232 of the 234
+Goal 3 point pages (`board/goal3/p/`, the 13 new ones included). Not redrawn: color7 and surface5 Helios, which
+keep the earlier template. Before uploading: the public Debug catalogue equal to live's (424 rows), no gadgets or
+Reproduce subpages, and the unpublished words counted the same as live in each of the 279 public text files and
+in `debug/qccd-py.zip`. After: all 663 files byte-identical live, and a public board page in headless Chrome
+put every label within 0.3 px of its ion's head at seven views, none overlapping. Backup
+`/root/qccd-site-backups/site-before-noise-cyclone-20261204.tgz`.
+
+**Closed campaigns' kits pruned** 2026-12-04, on the maintainer's word (the droplet's disk was 96% full; 88%
+after): in `/opt/qccd-official/kits/`, `goal3-paper@2` and `@4` keep only their `manifest.json`, and
+`goal3-6ms@1` and `goal3-paper@3` keep their manifest and the 28 kits that accepted results are built from (a
+variant's reproduction zip is made from its kit on request, and `kit_path` is read before the cached zip):
+Ke Sun's 27 bb72 ms results on `@3` and one surface3 ms result on `goal3-6ms@1`. All 28 still download (200);
+a pruned kit answers 404 `no_kit`. Script `/root/qccd-705cdf9/kitprune.sh` (`kits_keep.txt`). Also removed:
+the closed campaigns' site kit copies (`/root/goal3-paper*-site-kits-*`), the upload tarballs
+`/root/goal3-paper2.tar` and `goal3-paper3.tar`, and the November site uploads `/root/site-up-11*`.
+
+**Site** 2026-12-04 12:02 UTC, from `36d6d27c`: the public Debug page (`debug/index.html`, `config.json`,
+`inpage.js`, `qccd-py.zip`) names no Goal 3 point and nothing under `layers/` (it listed 217 Goal 3 points
+and 18 layered pages); their rows are `board/goal3/debug-programs.json` (members) and
+`layers/debug-programs.json` (`layers`), which answer 401 to a visitor. `board/goal3/index.html` without the
+27 archive pages `pages.json` dropped (their page files stay on the server, linked from nowhere). Backup
+`/root/qccd-site-backups/site-before-debug-guarded-20261204.tgz`.
+
+**Campaign `goal3-paper@5`** loaded 2026-12-04 07:43 UTC, on the maintainer's word, and `goal3-paper@4` closed
+(no container restarted): `@4`'s 217 cases and bb72's four Grid points, which compile since qccdc
+`a4521c30406d` routes a layer that no single plan carries in pieces (`ce983b65`; the rows are
+`goals/goal3/results/final/bb72.jsonl`). 221 cases, each in ms and rzz: 442 kits (517 MB), built from
+`ce983b65`, manifest SHA-256 `cf124d16dec5a40f`; every case's rules hold. The image stays `705cdf9`. Checked
+before loading: all 442 kit hashes against the manifest; a bb72/grid10x9 ms kit from a fresh venv with QCCD
+from GitHub at `ce983b65` (run.py with bposd, regenerate.py: REPRODUCED, grid-deck's 31 rules hold, stim
+identical, 9,024 `swap` lines); claim, kit download, run, submit, pooling of two people, an rzz variant, a
+forged result rejected and kept, and a variant zip, on a throwaway container (removed). Live: `/v1/campaigns`
+lists `@5` open (221) and `@4`, `@3`, `@2`, `goal3-6ms@1` closed; the grid10x9 kit downloads; an unsigned claim
+answers 401. Site: `board/goal3/index.html` and the four bb72 Grid point pages from the `ce983b65` build (backup
+`/root/qccd-site-backups/site-before-bb72grid-20261204.tgz`), `board/goal3/kits/` holds `@5`'s 442 zips (`@4`'s
+moved to `/root/goal3-paper4-site-kits-20261204`). `debug/` was not uploaded: the public Debug page already
+lists Goal 3's points, which waits for the maintainer. Scripts and logs in `/root/qccd-705cdf9` (`load5.sh`,
+`smoke5.log`, `live5.log`, `site_grid.log`). `VERSION.bak-paper4` is `VERSION` before this line was added. No
+command reopens a closed campaign (`add-campaign` of the same manifest changes nothing): going back to `@4`'s
+cases would be a new campaign id, from `@4`'s kits, which stay in `/opt/qccd-official/kits/goal3-paper@4/`.
+
+**Regraded** 2026-12-04 03:08-08:26 UTC, on the maintainer's word, right after the switch to `705cdf9`:
+`regrade` of every task queued 86 jobs (14 tasks), all succeeded; still 85 ineligible and one eligible (the rzz
+rep9 smoke `os_3dc12022c95973c4`), as on 2026-12-03. `worker redraw` 08:26-09:07 UTC: 86 drawn, 0 failed, every
+page at stamp `8f4c49a3aa50b4a7`. **The gap of 2026-12-03 is closed**: each page's Rules pane now shows the set
+its grade judged (84 `standard`, 2 `two-layer` as declared), and on all 86 the failing rules equal the current
+report's rules stage (R34 and R42 on 56, R34 alone on 17, R34 and R7 on 10, R25 and R34 on 2); only the rep9
+smoke shows nothing failing. Scripts and logs in `/root/qccd-705cdf9` (`regrade.sh`, `redraw.sh`,
+`redraw.log`, `pagecheck2.sh`).
+
+**Deployed** 2026-12-04 03:08 UTC, `qccd-official:705cdf9`, campaign **`goal3-paper@4`** loaded and
+`goal3-paper@3` closed: a physical swap is an instruction of its own on WISE and C2LR (WISE: merge half,
+`swap at (1,2)`, split half; C2LR: a `swap` only where two crystals trade legs), and no transport carries one
+ion past another (R44, judged from the replay); an entry page judges with the rule set its grade judged
+(`f987e6ab`, `ruleset=`); the visitor's Leaderboard lists no Goal 3 board (`705cdf94`). Derived from
+`0385083`, COPY of `qccd/`, `arch/`, `Compiler/bridge` from git archive `705cdf94` (1247 files checked, 0
+differ); image `sha256:06160344668c`. Page stamp `8f4c49a3aa50b4a7`. Census in `/root/qccd-705cdf9`: a fresh
+GHZ entry from the new toolchain is eligible; three stored entries graded again keep their stored verdicts; the
+rules stage over the 86 stored submissions fails 85 (R34 all 85, R42 56, R7 10, R25 2, and R20/R21 on the two
+two-layer entries by the board's set, which their declared set drops), none trips R44, the rep9 smoke alone
+passes. `goal3-paper@4`: the final run compiled again with the swaps, 217 cases (the same as `@3`), each in ms
+and rzz (434 kits, 494 MB), built from `705cdf94`, manifest SHA-256 `ca4bad0af4ba66b5`, seed base 20261204;
+every case's rules hold. Checked before loading: all 434 kit hashes; a color3 C2LR rzz kit from a fresh venv
+with QCCD from GitHub at `705cdf94` (run.py with bposd, regenerate.py: REPRODUCED, c2lr-deck's 41 rules hold);
+claim, kit download, run, submit, pooling of two people, an rzz variant, a forged result rejected and kept, and
+a variant zip, on a throwaway container (removed). Live: `@4` open, `@3` closed with its reason, a kit
+downloads, an unsigned claim answers 401, the leaderboards of ghz4, rep9, suite and goal3_surface3_mem answer
+200. Static site from `705cdf94` the same hour: 724 files (every board page at the new stamp, the Goal 3 pages,
+the Leaderboard, the Reproduce document pages; backup `/root/qccd-site-backups/site-before-r44-20261204.tgz`),
+site kits `@4`'s 434 zips (`@3`'s moved to `/root/goal3-paper3-site-kits-20261204`). Rollback:
+`*.bak-0385083`.
+
+**Regraded** 2026-12-03 18:32-23:25 UTC, on the maintainer's word: `regrade` of every task queued 86 jobs, all
+succeeded; 85 submissions are now ineligible (the rules stage fails R34, as the `fa0f02f` census found) and one
+stays eligible (the rzz rep9 smoke `os_3dc12022c95973c4`). The ten Goal 1 boards went from 51 public rows to 0.
+`worker redraw` 23:25-23:44 UTC: 86 drawn, 0 failed, at page stamp `a747ccd81e76da05`. Scripts and logs in
+`/root/qccd-0385083` (`regrade.sh`, `redraw.sh`). **Gap found after the redraw** (qccd-de): an entry page judges its
+programme with `verify` alone (`qccd/official/pages.py` `render_entry_page` passes no rule set), so a redrawn page
+shows R34/R42 holding while its entry's report fails them; the fix is to pass the declared set as `ruleset=`, then
+rebuild the image and redraw again.
+
+**Site** 2026-12-03, after the hotfix: the 11 Reproduce document pages (`/reproduce/method/` with its physical-swap
+section, and the paper pages) uploaded from the `fa0f02fb` build; backup
+`/root/qccd-site-backups/site-before-chain-order-repro-docs-20261203.tgz`.
+
+**Hotfix** 2026-12-03 18:19 UTC, `qccd-official:0385083`: `/v1/leaderboard/suite@1` answered 500 since `5cb88a61`
+(a compiler suite's release has no gate sets); a compiler board's leaderboard now answers `gate_sets: []`. Derived
+from `fa0f02f` with `qccd/official/service.py` from `0385083d` and nothing else (COPY on the droplet,
+`/root/qccd-0385083/hotfix.sh`). Every leaderboard answers 200 after it. Rollback: `*.bak-fa0f02f`.
+
+**Deployed** 2026-12-03 17:54 UTC, `qccd-official:fa0f02f`, campaign **`goal3-paper@3`** loaded and `goal3-paper@2`
+closed: chain order is hardware -- parallel lasers hit one chain position in every site (R34), ions leave a chain
+from its end (R42), `swap` is an instruction with its positions -- and qccd-de's R43 (a conveyor gate starts in a
+full dock). Derived from `4f8ebdc`, COPY of `qccd/`, `arch/`, `Compiler/bridge` from git archive `fa0f02fb`
+(1247 files checked in the image, 0 differ). Page stamp `a747ccd81e76da05`. Census in `/root/qccd-fa0f02f`: a
+fresh GHZ entry from the new toolchain is eligible; the rules stage over the 86 stored submissions now FAILS 85
+(R34 all 85, R42 56 of them; 73 passed under `4f8ebdc`, 12 already failed older rules; none trips R43; the rzz
+rep9 smoke `os_3dc12022c95973c4` alone still passes), identical to the trial image `e3835bd`'s census. **The
+stored submissions are not regraded and `worker redraw` was not run**: a redrawn entry page judges its programme
+by today's rules, so 85 pages would show R34/R42 failing beside an eligible leaderboard row. Both wait for the
+maintainer's decision. `goal3-paper@3`: the final run compiled again under these rules, 217 cases (Grid 27, C2LR
+59, WISE 84, Cyclone 15, Helios 5, Conveyor 27, the same cases as `@2`), each in ms and rzz (434 kits, 459 MB),
+manifest from `fa0f02fb` (SHA-256 `73802d818a9494c8`), seed base 20261203; every case's rules hold; the rows are
+`goals/goal3/results/final/`. Checked before loading: all 434 kit hashes against the manifest; a color3 Cyclone
+kit from a fresh venv with QCCD from GitHub at `fa0f02fb` (run.py with bposd, and regenerate.py: REPRODUCED, 28
+rules, stim identical); claim, kit download, run, submit, pooling of two people, an rzz variant, a forged result
+rejected and kept, and a variant zip, on a throwaway container of the image (removed). Live: `/v1/campaigns`
+lists `@3` open and `@2` closed with its reason, a kit downloads, an unsigned claim answers 401. Kits at
+`/opt/qccd-official/kits/goal3-paper@3/` and on the site at `board/goal3/kits/` (`@2`'s site kits moved to
+`/root/goal3-paper2-site-kits-20261203`). The static site was deployed from `fa0f02fb` the same hour (backup
+`/root/qccd-site-backups/site-before-chain-order-20261203.tgz`). Rollback: `*.bak-4f8ebdc`.
+
+**Deployed** 2026-12-03 06:18 UTC, `qccd-official:4f8ebdc`, and campaign **`goal3-paper@2`** loaded: Goal 3's
+final run on the paper's error model, 217 cases (Grid 27, C2LR 59, WISE 84, Cyclone 15, Helios 5, Conveyor 27),
+each in ms and rzz (434 kits, 443 MB), manifest built from `3f50c357` (the commit the kits name), seed base
+20261202. The image is `3f50c35` plus `qccd/official/service.py` from `4f8ebdc0` (the goal3 entry names
+qccd-noise@6). Kits at `/opt/qccd-official/kits/goal3-paper@2/` and on the site at `board/goal3/kits/` (the
+6 m/s kits moved to `/root/goal3-6ms-site-kits-20261202`; the service keeps its copy for the closed campaign).
+Checked before loading: every programme judged by its family's set at `3f50c357` (434, no change); all 434 kit
+hashes against the manifest; a color3 Cyclone kit from a fresh venv with QCCD from GitHub at `3f50c357`
+(run.py, and regenerate.py: REPRODUCED, 28 rules, stim identical); claim, kit download, run, submit, pooling of
+two people, an rzz variant, a forged result rejected and kept, and a variant zip, on a throwaway container of
+the image (removed). Live: `/v1/campaigns` lists it open, a kit downloads, an unsigned claim answers 401.
+Rollback: `*.bak-3f50c35`.
+
+**Deployed** 2026-12-03 04:18 UTC, `qccd-official:3f50c35`: Goal 3 on the paper@2 model -- releases
+`goal3_*_mem@3` (bb72 `@4`) on qccd-noise@6 + qccd-physics@6, and Ke's 12-02 rules (gate2 zones, W12 and the WISE
+router, R40/R41 Conveyor, Helios to scale with its HS rules, R6 reads gate2), from `3f50c357` (qccd-3e's merge).
+Derived from `cbaeb24`, COPY of `qccd/`, `arch/`, `Compiler/bridge`. Census in `/root/qccd-3f50c35`: the rules
+stage over every stored submission identical; full grades of a GHZ entry, the rzz rep9 smoke and a Goal 3
+surface3 entry identical; the goal3 board picks releases @3 / bb72 @4 on noise@6 (was @2 / @3 on noise@5).
+`worker redraw` drew all 86 entry pages (0 failed) at page stamp `59af13a2227ff036`. Rollback: `*.bak-cbaeb24`.
+
+**Deployed** 2026-12-01 23:24 UTC, `qccd-official:cbaeb24`: the Noise mode on every design page, and the
+evaluation's run joined to the programme by the instruction itself. `build_run` had keyed the replay's cycles
+and heat probe by `instr.id`, and Goal 3's Grid programmes reuse ids 0..41, so a later instruction's time
+and heat landed on an earlier step (on the d=3 Grid point the idle dephasing came out 0.0133 instead of
+0.0107). Also carries `397f761a` (cyclone-deck with Y7), whose own image `qccd-official:397f761` was censused
+but never switched. Derived from `qccd-official:dd1d8c5` on the droplet: COPY of `qccd/`, `arch/` and
+`Compiler/bridge` from the git archive of `cbaeb249` (1213 files == image). Census in `/root/qccd-cbaeb24`
+(`noise_census.py`: every stored submission's noisy circuit sha256, noise budget and `metrics.eval` values,
+under both images): 86 of 86 identical, none with repeated instruction ids, so nothing to regrade; full
+grades of the GHZ entry, the rzz rep9 smoke and a Goal 3 surface3 entry equal `397f761`'s. `worker redraw`
+drew all 86 entry pages (0 failed, 16 min) at page stamp `a12f192b260d051b`; a public entry page carries the
+Noise button. Rollback: `*.bak-dd1d8c5`.
+
+**Deployed** 2026-12-01 19:47 UTC, `qccd-official:dd1d8c5`: one `OfficialError` however the api starts. The
+api runs as `python -m qccd.official.service serve`, so its handlers live in `__main__`, and `campaigns.py`'s
+`from .service import OfficialError` loaded a second class the handlers did not catch: every refusal from the
+campaign code (sign in, closed campaign, unknown case, bad input) had answered a bare 500 since campaigns
+shipped. The class now lives in `qccd/official/errors.py`. Derived from `qccd-official:7a8932c`, COPY of the
+three files from `dd1d8c50`. Checked live: an unsigned claim answers 401 `unauthorized`, an unknown campaign
+404. Rollback: `*.bak-7a8932c`.
+
+**Deployed** 2026-12-01 19:39 UTC, `qccd-official:7a8932c`: Goal 3 on the paper's table. `qccd.arch.paper` and
+`qccd-physics@5` (4 m/s on each rail's real length, background heating 29 quanta/s on every ion, junction
+1 µs and 4e-3 quanta, split/merge 80 µs and 1 quantum, in-chain swap 200 µs and 2, each family's steps
+composed from those rows); Goal 3 releases 2 (bb72: 3) on `qccd-noise@5` and the `helios` table with
+`"pricing": "paper"`, so the grader measures a design's geometry and ignores the lengths it declares; the
+Goal 3 board picks its releases by goal, not by noise, and ranks by the release's table (`T_helios`); the
+`close-campaign` command (campaigns gain `closed_at`, `closed_reason`; a closed campaign refuses claims with
+409 `campaign_closed` and keeps its record). Derived from `qccd-official:a1fb32a`, COPY only (`qccd/`, `arch/`,
+`Compiler/bridge` from the git archive of `7a8932c1`; 9 layers). Census in `/root/qccd-7a8932c`: the rules
+stage over every stored submission identical; full grades of a GHZ entry, the rzz rep9 smoke and a Goal 3
+surface3 entry identical but for their seconds; on a copy of the database WITH its WAL (the first copy
+without it showed no campaign tables) the two columns are added, every row count kept, closing is idempotent
+and a claim then answers 409. After the switch `goal3-6ms@1` was closed with `close-campaign` ("Replaced by
+goal3-paper@1 ...") and the nginx stopgap that had refused its claims (in `/etc/nginx/snippets/qccd-official.conf`,
+backup `.bak-20261201-stopgap-removed`) was removed. Rollback: `*.bak-a1fb32a`.
+
+**Deployed** 2026-12-01 01:09 UTC, `qccd-official:a1fb32a`: the studio template at page stamp
+`b10bbae93fbc0574` (junction electrodes drawn), real element sizes (`qccd.arch.sizes`), and
+`qccd-physics@4` + `qccd-noise@5`, the paper's Helios-based table Goal 3's campaign `goal3-6ms@1` compiles
+on at 6 m/s. **Flattened**: the chain of images derived FROM one another had reached Docker's layer limit
+(`ce643a1` held 123 layers; the build stopped with "max depth exceeded"), so `Dockerfile.derive` copies
+`ce643a1`'s whole filesystem into one layer (`FROM scratch`, `COPY --from=prod / /`) and declares its config
+again; the image has 5 layers. Checked: the config (user, env, cmd, workdir, entrypoint) equals
+`ce643a1`'s, and outside `qccd/`, `arch/` and `Compiler/bridge` all 14,088 entries under /opt /usr /etc
+/bin /lib /sbin /var /root /home have the same mode, owner, size and SHA-256 but the per-container
+`/etc/hostname` and `/etc/hosts`; `qccd/`, `arch/` and `Compiler/bridge` are the git archive of `a1fb32a6`
+(1176 files == image). Census in `/root/qccd-a1fb32a` against `ce643a1`: the rules stage over every stored
+submission identical; full grades of a GHZ entry, the rzz rep9 smoke and a Goal 3 surface3 entry identical
+but for their seconds. `worker redraw` drew all 86 entry pages (0 failed), every one at the new stamp.
+Rollback: `*.bak-ce643a1`. The next derive can go FROM this image again (5 layers).
+
+**Deployed** 2026-11-30 23:42 UTC, `qccd-official:ce643a1`: Goal 3 shared tasks (section "Goal 3 tasks"
+below: campaigns, claims, results with a declared gate set and decoder, variants, kits and reproduction
+zips), and the Goal 3 compilers' broadcast packing, WISE odd-even reconfiguration and C2LR one-axis gates
+with rule C11 in `c2lr-deck`. Derived from `qccd-official:4440ec7` on the droplet, COPY only (`qccd/`,
+`arch/`, `Compiler/bridge` from the git archive of `ce643a14`, 1173 files == image); qccdc `9a761f289e00`,
+qcheck, runtime and wheels unchanged. The compose file gains the api's kits folder (`QCCD_OFFICIAL_KITS=/kits`,
+`./kits:/kits:ro`); the live file was patched in place and now equals this directory's. Census in
+`/root/qccd-ce643a1`: the rules stage over every stored submission identical in both images; full grades of
+a GHZ entry, the rzz rep9 smoke and a Goal 3 surface3 entry identical but for their seconds; on a copy of the
+database the five task tables are created and every existing table is unchanged (schema and row counts).
+No regrade, no redraw (no page changed). The site's accounts service gained the grant purpose `tasks` the
+same day (`/home/qccd/comments_api.py`, backup `.bak-cfa19d9`). Rollback: `*.bak-4440ec7`.
+
 **Deployed** 2026-11-26 04:33 UTC, `qccd-official:4440ec7`: every design page names its gate set (a
 Gate set counter in the head, the set on the Hardware program line), and every leaderboard surface
 and reproduce zip names every entry's gate set, MS too. Derived from `qccd-official:9ac563f` on the
@@ -701,6 +1049,92 @@ after use.
 **Data** lives in Docker volumes: `qccd-official_data` (the SQLite database),
 `qccd-official_artifacts` (uploaded archives, by digest) and `qccd-official_spool` (jobs in
 flight). They are not backed up yet.
+
+## Goal 3 tasks
+
+Goal 3's final numbers are sampled by many people (docs/goal3-tasks.md is the contract;
+`qccd/official/campaigns.py` the server side, `qccd/workspace/goal3tasks.py` the client). The
+operator compiles every case centrally, in each gate set the family can compile to, and writes
+a campaign manifest (`qccd.goal3_campaign.v1`) with one stim circuit and one kit (a zip) per
+case and gate set (`gate_sets: {ms: {stim_sha256, kit}, rzz: {...}}`, and `gate_sets_refused`
+saying why one is missing). Signed-in people claim shards in a gate set, run a kit's
+`python run.py --seed S --shots N --result result.json` on their own computer with any decoder
+they declare, and upload the result. The server keeps five tables, created on start if missing
+(nothing existing changes): `campaigns` (the manifest as loaded), `campaign_cases` (each case
+and how many seeds it has issued, one sequence across gate sets), `task_claims` (with their
+gate set), `task_results` (every upload, accepted or rejected with why, with its gate set,
+decoder and variant) and `decoder_sources` (a custom decoder's file or pip requirement, kept by
+SHA-256 and never run).
+
+A **variant** is (gate set, decoder name, version, canonical config) -- plus, for a decoder the
+project does not ship, its source's SHA-256 -- and is pooled, judged and finished on its own.
+A case's **reference** variant is ms with the manifest's decoder, the same name and config at any
+version; the case's status is the reference variant with the most shots.
+
+| endpoint | who |
+|---|---|
+| `GET /official/v1/campaigns`, `/v1/campaigns/<cid>`, `/v1/campaigns/<cid>/cases/<code>/<point>`, `/v1/campaigns/<cid>/results` | anyone: the campaigns with counts; the manifest and every case's status with its variants; one case with EVERY result (the record: who, when, gate set, decoder, seed, shots, errors, verdict); every result of the campaign, newest first |
+| `GET /official/v1/campaigns/<cid>/kits/<code>/<point>.zip?gate_set=ms` | anyone: the case's kit in that gate set, served only when its SHA-256 is the manifest's |
+| `GET /official/v1/campaigns/<cid>/cases/<code>/<point>/variants/<vid>.zip` | anyone: a variant's reproduction zip (its gate set's kit, a custom decoder's file or `decoder-requirements.txt`, and `REPRODUCE.md`: whose code it is, who submitted which seed, the command for each), built once and kept under `<artifacts>/variant_zips/` |
+| `GET /official/v1/decoder-sources/<sha256>` | anyone: a custom decoder's source as uploaded |
+| `POST /official/v1/campaigns/<cid>/claim` `{case?, gate_set?}`, `/results` `{result}`, and many at once: `/claims` `{gate_set?, cases?}`, `/results/batch` `{results, sources?}` (docs/goal3-tasks.md, Many at once) | a person's key (`qccd login`), the site's grant of purpose `tasks` in the body (the Tasks page), or an operator token (`add-uploader`, credited to its name) |
+
+Limits per person: 500 open claims, room for one shard of every case in both gate sets
+(`QCCD_TASK_MAX_OPEN_CLAIMS`; 20 until 2026-12-05). Claims and results a day are not limited since
+2026-12-12 (until then 1,000 of each in any 24 hours, `QCCD_TASK_CLAIMS_PER_DAY` and
+`QCCD_TASK_RESULTS_PER_DAY`, which the service no longer reads). A result body is at most 3 MB (a
+custom decoder's file, at most 1 MB, rides along; nginx allows 64 MB); a batch holds at most 500
+cases or results, its body at most about 11 MB. A
+claim reserves its seed for 24 hours; a seed is never issued twice, so a late result is still
+accepted.
+
+**Loading a campaign.** The api reads kits from `/kits`, which `docker-compose.prod.yml` binds
+read-only from `/opt/qccd-official/kits/` (`QCCD_OFFICIAL_KITS`; without it, `<artifacts>/kits`).
+A kit goes at `kits/<campaign>/<its kit.url without the leading kits/>` -- the Goal 3 page's own
+`kits/` folder, copied under the campaign's id -- with the manifest beside them:
+
+```bash
+cd /opt/qccd-official
+mkdir -p kits/goal3-4ms@1 && tar -x -C kits/goal3-4ms@1 -f <kits.tar>      # <code>/<point>*.zip + manifest.json
+docker compose -f docker-compose.prod.yml run --rm api \
+    python -m qccd.official.service add-campaign /kits/goal3-4ms@1/manifest.json
+```
+
+It prints the campaign, its number of cases and `kits_missing` (`<case> <gate set>` of every kit
+not there yet: the claim still names the manifest's `kit.url` on the Goal 3 page, which a client
+tries next). The command refuses a manifest that breaks the schema (an unknown gate set, a case
+without ms, a gate set both offered and refused, two kits at one URL), a case whose
+`rules_failed` is not empty, `min_contributors` below 2, and any change to a campaign already
+loaded: a new compile is a new campaign id. Loading the same manifest again changes nothing. A
+kit replaced by a file with another hash is refused to every downloader (409 `kit_mismatch`)
+until the right one is back.
+
+**Closing a campaign.** When a campaign's model is replaced (as `goal3-6ms@1` was by `goal3-paper@1` on
+2026-12-01), close it; it takes no new claims (409 `campaign_closed`, with the reason), a seed already
+claimed still takes its result, and its record stays readable. Every reader (`/v1/campaigns`, the Goal 3
+page, `qccd tasks`) shows that it is closed and why, and picks the newest open campaign instead. Closing
+again changes nothing.
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T api     python -m qccd.official.service close-campaign <cid> --reason "<why, at most 1000 characters>"
+```
+
+**Reading a disputed case.** `GET /official/v1/campaigns/<cid>/cases/<code>/<point>` lists the
+case's `variants` (each with its status, rate, contributors, `disagreeing` and `zip`) and every
+result with `status`, `reasons`, `by`, `at`, `gate_set`, `decoder`, `variant`, `seed`, `shots`,
+`errors`, the uploaded JSON (versions, platform, seconds) and, for accepted ones, `agreement`:
+`agrees`, `disagrees` (its own 95% interval misses the interval of all the others of its variant
+pooled) or `untested` (those hold fewer than 50 errors and fewer than max_shots/10 shots).
+Compare the disagreeing results' `versions` and `platform` with the rest, and rerun their seeds
+from the variant's zip (`REPRODUCE.md` has each command): stim's samples are reproducible for one
+seed, one stim version and one machine architecture. Nothing is deleted; a result found wrong is
+answered by a new campaign or by the operator's note, never by an edit. A custom decoder's code
+is the participant's: read it before running it.
+
+**The site's grant.** The browser's Tasks page asks the accounts service for a grant of purpose
+`tasks` (`POST /api/leaderboard/grant {purpose: "tasks"}`, `qccd/site/comments_api.py`). Deploy
+that file to the site and restart `qccd-comments` before the page goes live; until then the
+site answers 400 for that purpose, and the command line (account keys) works regardless.
 
 ## Roles and limits
 

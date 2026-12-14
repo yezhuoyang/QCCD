@@ -1,0 +1,91 @@
+{
+  "capacity": [
+    1,
+    1,
+    1
+  ],
+  "endpoints": [
+    {
+      "architecture": "race8",
+      "gate": "S0",
+      "storage": "S1",
+      "ports": [
+        "S2",
+        "S4",
+        "S6"
+      ],
+      "residentSites": [
+        "S2",
+        "S4",
+        "S6"
+      ]
+    },
+    {
+      "architecture": "chain4",
+      "gate": "C0",
+      "storage": "C1",
+      "ports": [
+        "C3"
+      ]
+    },
+    {
+      "architecture": "chain4",
+      "gate": "C0",
+      "storage": "C1",
+      "ports": [
+        "C3"
+      ]
+    }
+  ],
+  "factoryLanes": [
+    [
+      0,
+      0,
+      1
+    ],
+    [
+      0
+    ],
+    [
+      0
+    ]
+  ],
+  "homes": [
+    0,
+    1,
+    2
+  ],
+  "links": [
+    {
+      "a": 0,
+      "b": 1,
+      "channel": 0
+    },
+    {
+      "a": 0,
+      "b": 2,
+      "channel": 1
+    }
+  ],
+  "localCxNs": 550000,
+  "remoteCxNs": 1602000,
+  "singleNs": 10000,
+  "slots": [
+    3,
+    1,
+    1
+  ],
+  "reservedWorkPorts": [
+    [
+      1,
+      2
+    ],
+    [
+      0
+    ],
+    [
+      0
+    ]
+  ],
+  "factoryPortPolicy": "lane-aware"
+}

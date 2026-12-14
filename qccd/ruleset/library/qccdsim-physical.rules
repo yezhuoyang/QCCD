@@ -1,6 +1,6 @@
 ruleset "qccdsim-physical";
-title "QCCDSim's rules, with a physical gate swap";
-about "QCCDSim's rules, except that a reorder before a split is a real gate swap: the end ion's state moves to where the departing ion stood, instead of the departing ion being lifted out in place.";
+title "QCCDSim's rules, with its gate swap carried out";
+about "QCCDSim's rules, except that a reorder before a split is carried out as the paper's gate swap (three two-ion gates that exchange two qubits' states): the end ion's state moves to where the departing ion stood, instead of the departing ion being lifted out in place. The gate swap is the paper's model; in this website's own language a swap is always a physical swap, two ions trading places (R42).";
 
 include "qccdsim";
 param chain_order = "physical";

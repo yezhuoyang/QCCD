@@ -492,8 +492,15 @@ function syncArch() {
     if (drawn.riser[sid]) srec.riser = true;
     segments.push(srec);
   }
-  for (lid in dev.loops) if (has(dev.loops, lid)) loops[lid] = dev.loops[lid].nodes.slice();
+  var closed = [];
+  for (lid in dev.loops) if (has(dev.loops, lid)) {
+    loops[lid] = dev.loops[lid].nodes.slice();
+    if (dev.loops[lid].closed) closed.push(lid);
+  }
   A.nodes = nodes; A.segments = segments; A.loops = loops;
+  // which loops close: the order inside the chains (`QCCD.chainFrames`) reads a slot's two
+  // neighbours off its loop, and an open loop's two ends are no slot
+  A.loops_closed = closed;
   A.zone_types = STATE.zone_types;
   // THE NAME TOO: a device from a gallery card is named after what made it, and the
   // price line, the export header and the recompile hint all read `A.name` -- which
@@ -516,8 +523,8 @@ function clearGroup(g) {
 
 function rebuildStatic() {
   clearGroup(gLoop); clearGroup(gSeg); clearGroup(gElec); clearGroup(gNode);
-  var maps = [SEGEL, SEGINFO, PAD_BY_SEG, PAD_BY_SITE, SITE_SPAN, SEG_BY_PAIR,
-              NODEEL, CAPTXT, HWT];
+  var maps = [SEGEL, SEGINFO, PAD_BY_SEG, PAD_BY_SITE, SITE_SPAN, PAD_BY_JUNC, JUNC_SPAN,
+              SEG_BY_PAIR, NODEEL, CAPTXT, HWT];
   for (var m = 0; m < maps.length; m++) {
     for (var k in maps[m]) if (has(maps[m], k)) delete maps[m][k];
   }
@@ -1942,6 +1949,9 @@ function liveMove(nid, x, y) {
   // well that stayed behind while its site moved would be the clearest possible way to
   // say the wrong thing about what holds an ion
   movePadRun(PAD_BY_SITE[nid], nx, ny, (rec && rec.ax) || AXIS[nid] || { ux: 1, uy: 0 });
+  // a junction's stacks travel with it the same way, each along its own axis
+  var jst = PAD_BY_JUNC[nid] || [];
+  for (var s = 0; s < jst.length; s++) movePadRun(jst[s], nx, ny, jst[s].ax);
   for (var i = 0; i < A.segments.length; i++) {
     var sg = A.segments[i];
     if (sg.a !== nid && sg.b !== nid) continue;
@@ -4667,6 +4677,17 @@ var HINTS = {
   's3gap': { t: 'Layer spacing', d: 'How far apart the layers are drawn. It is not to scale: on the chip the layers are far closer than they are wide, and a riser drawn that short could not be seen.' },
   's3only': { t: 'Show', d: 'Pick one layer to see it at full strength, the others faint. Use it when one layer hides another.' },
   's3png': { t: 'PNG', d: 'Save the picture as it is now, for a figure.' },
+  'noise': { t: 'Noisy mode', d: 'Off by default: the page is the plain design page until you enter the noisy mode. In it, watch the heat and the noise while the program plays. Every ion is coloured by n̄, the motional quanta it has gathered since it was last cooled (cold blue, yellow at the gate threshold, red at ten times it). A ring round an ion means a noise channel hits it at the step on screen (red X, violet Z dashed, orange depolarizing; thicker is likelier), and with “noise events” ticked the channel itself is written over the ion, e.g. DEPOLARIZE1(2.07e-5) gate_1q; “n̄” writes each ion’s n̄ there. The Program column shows the noisy circuit: every instruction with the channels (✖) the noise model charges before and after it, each with its formula; the Source circuit shows the same channels under the statement they were charged for. Click a ✖ line in either to see it on its ion. Under the stage, a few ions’ lanes show their operations, transport, idle windows, cooling and every channel. Every number is the page’s noise model’s, read as the grader reads it.' },
+  'progview:noise': { t: 'Noise view', d: 'The program as the noisy circuit is written: each instruction, with the Pauli channels charged before it (an idle window’s dephasing) and after it (the gate’s own error). Click a channel to see its formula. Shown while the Noise mode is on.' },
+  'noise:count': { t: 'Channels', d: 'How many Pauli channels the noise model writes into this program, and the faults they add up to: the expected number of errors in one run, the sum of every channel’s probability (a two-ion depolarizing channel counts once, a one-ion channel once per ion).' },
+  'noise:follow': { t: 'Follow', d: 'Keep the executing instruction and its channels in view as the program plays.' },
+  'noise:why': { t: 'Why this probability', d: 'The channel under the cursor: the Stim line it writes, the noise model’s formula for its probability, every value the formula read here (the parameters, the ion’s n̄, how long it waited), the result, and the paper the number comes from.' },
+  'gatesites': { t: 'Highlight gate sites', d: 'Colour every site where a gate can run, read from the machine’s zone types: green where a two-qubit gate can run (and a single-qubit one), blue where only a single-qubit gate can. Sites left uncoloured run no gate (storage, a loop, a junction). On most machines a site that gates runs both kinds; on a Conveyor only the docks gate; on Helios two of each leg’s four operation zones run a two-qubit gate. Remembered.' },
+  'textsize': { t: 'Label size', d: 'The size of every name on the machine: sites, junctions, ions, the q labels and the noisy mode’s n̄ and noise events. By default (100%) a label is the drawing’s own size, so it grows and shrinks as you zoom in and out; A− and A+ make every label smaller or larger from there, and the percentage puts them back. Remembered.' },
+  'noise:nbar': { t: 'n̄ over the ions', d: 'While the Noise mode is on, write each ion’s n̄ on its head, at every zoom: the motional quanta it has gathered since it was last cooled, as the noise model reads it after the step on screen. Ions close together stack their labels a line or two up, each over its own ion; an ion with another right above it has its label on its left. Where the stage is too small for them all, the hottest ions’ come first and the rest come back as you zoom in. The ion’s colour is the same number on the heat scale. Remembered.' },
+  'noise:events': { t: 'Noise events over the ions', d: 'While the Noise mode is on, write every noise channel charged at the step on screen above the ion it hits: the Stim error, its probability and the noise model’s name for it, e.g. DEPOLARIZE1(2.07e-5) gate_1q (the three likeliest per ion). These are the ✖ lines of the Program and Source circuit columns. Remembered.' },
+  'noise:timeline': { t: 'Noise timeline', d: 'A few ions’ lanes over the instructions around the one playing, one column each (not to scale): boxes are gates and readouts, orange bars transport, hatching an idle window, blue cooling, ✖ a Pauli channel (red X, violet Z, orange depolarizing) and ▲ a rise in n̄. Below, the followed ion’s n̄ against the gate threshold, with a dot where a two-ion gate reads it. It follows the hottest ion at the step on screen unless you choose one: the Follow menu, an ion’s name here, or an ion on the stage. Click a column to go to it.' },
+  'noise:follow': { t: 'Follow', d: 'The ion the noise timeline follows: its lane on top and its n̄ curve below. By default the hottest ion at the step on screen (the highest n̄, the heat a two-ion gate is charged for), so the lane moves to whichever ion is hottest as the steps play; choose an ion to keep it, or “the hottest ion” to go back.' },
   'colour': { t: 'Colour by', d: '\u201crole\u201d colours an ion by what it is doing; \u201cheating\u201d colours it by how hot it has become \u2014 a hot ion gates badly.' },
   'snap':   { t: 'Snap', d: 'Off (the default): a part lands exactly where you drop it, at any coordinate. On: it lands on the lattice; hold alt to place it freely anyway, shift for quarter steps. Marks never overlap: a drag stops against the next mark and slides along it.' },
   'hwlabels': { t: 'Hardware labels', d: 'The names a hardware program is written in, on the picture: every trapping site and junction (S0, J0) and every ion (d0, a0) carries its name beside it, so p.shuttle("d0", ["S0", "J0", "A0"]) reads straight off the canvas. On by default; this button hides them, and the choice is remembered. On a big machine they step aside while too small to read, and come back as you zoom in.' },
@@ -5255,6 +5276,8 @@ var CHECKS = {
     return { ok: !missing.length, why: 'not measured', have: missing.join(', '), facts: {} };
   },
   cooled: function () { for (var i = 0; i < P.frames.length; i++) if (P.frames[i].type === 'cool') return { ok: true, facts: { coolFrame: i } }; return { ok: false, why: 'no cooling', facts: {} }; },
+  // a physical swap (`swap a,b at k,k+1;`): the one statement that reorders a chain in place (R42)
+  swapped: function () { for (var i = 0; i < P.frames.length; i++) if (P.frames[i].type === 'swap') return { ok: true, facts: { swapFrame: i } }; return { ok: false, why: 'no swap', facts: {} }; },
   lowered: function () {
     var errs = lowerErrors();
     if (PARSE_ERRS.length) return { ok: false, why: 'the programme does not parse', have: PARSE_ERRS[0].message, facts: {} };
@@ -8441,7 +8464,7 @@ function elementAvatar(type, opt) {
   var into = { loop: el('g', {}), seg: el('g', {}), elec: el('g', {}), node: el('g', {}),
                pin: el('g', {}) };
   var reg = { SEGEL: {}, SEGINFO: {}, PAD_BY_SEG: {}, PAD_BY_SITE: {}, SITE_SPAN: {},
-              SEG_BY_PAIR: {}, NODEEL: {}, CAPTXT: {} };
+              PAD_BY_JUNC: {}, JUNC_SPAN: {}, SEG_BY_PAIR: {}, NODEEL: {}, CAPTXT: {} };
 
   // >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> THE ONE CALL <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
   buildStatic({ A: { nodes: nodes, segments: segments, loops: D0.loops },
@@ -11431,11 +11454,14 @@ function evaluationBlock() {
 // requirement and every budget line, to the parity test's tolerance.  On demand (a replay
 // of the whole programme, and one per extra clock), from the Report or a harness.
 function evaluateEverything() { EVAL_FULL = true; renderReport(); return evaluationView(); }
-function evaluationCheck() {
-  var ev = D.evaluation, pl = evalPayload();
-  if (!ev || !pl || !ev.values || !STATE || !Q.evaluation || !evalShipped()) return null;
-  // a page that carries only the first instructions cannot re-derive the whole programme's
-  if (P.truncated) return (EVAL_CHECK = { ok: null, truncated: true, n: 0, lines: 0, diffs: [] });
+// THE SHIPPED PROGRAMME'S EVALUATION, in the browser: the page's own model on its own clock over
+// the frames it shipped with.  The self-check reads its page; the Noise mode (js/noise.js) reads
+// every channel it books.  Made once a visit, on demand -- it replays the whole programme.
+var SHIPPED_SESSION = null;
+function shippedSession() {
+  var pl = evalPayload();
+  if (!pl || !STATE || !Q.evaluation) return null;
+  if (SHIPPED_SESSION) return SHIPPED_SESSION;
   var dev = STATE.device, classes = {};
   var extra = ((STATE.control.classes || {}).extra) || [];
   for (var i = 0; i < extra.length; i++) classes[extra[i].id] = extra[i];
@@ -11450,8 +11476,23 @@ function evaluationCheck() {
     policy: PH.policy || { table: 'qccdsim_jones', objective: 'fastest' },
     c2lr: c2lrOf(dev), bends: Q.bendsOf(dev) });
   model._pair = Q.pairIndex(dev);
-  var page = Q.evaluation.session(pl, SHIPPED_FRAMES || P.frames, A.loops, model, classes, dev, evalState(),
-                                  { closedLoops: closedLoopsOf(dev), mk: clockModel }).page();
+  SHIPPED_SESSION = Q.evaluation.session(pl, SHIPPED_FRAMES || P.frames, A.loops, model, classes, dev, evalState(),
+                                         { closedLoops: closedLoopsOf(dev), mk: clockModel });
+  return SHIPPED_SESSION;
+}
+// THE NOISE MODE'S EVALUATION: the page as it is now -- after an edit the live one (`EVAL`), else
+// the shipped programme's.  null on a page with no evaluation, or no programme priced.
+function noiseSession() {
+  if (!evalPayload() || !STATE || !Q.evaluation) return null;
+  if (!evalShipped()) return EVAL || null;
+  return shippedSession();
+}
+function evaluationCheck() {
+  var ev = D.evaluation, pl = evalPayload();
+  if (!ev || !pl || !ev.values || !STATE || !Q.evaluation || !evalShipped()) return null;
+  // a page that carries only the first instructions cannot re-derive the whole programme's
+  if (P.truncated) return (EVAL_CHECK = { ok: null, truncated: true, n: 0, lines: 0, diffs: [] });
+  var page = shippedSession().page();
   var close = function (a, b) {
     if (typeof a === 'number' && typeof b === 'number') return a === b || Math.abs(a - b) <= 1e-9 * Math.max(Math.abs(a), Math.abs(b)) + 1e-14;
     if (typeof b === 'string' && typeof a === 'number') return String(a).toLowerCase().indexOf(b.toLowerCase()) >= 0;
@@ -11629,6 +11670,17 @@ var API = {
   formal: formal, formalWhy: formalWhy, evaluationView: evaluationView,
   evaluationCheck: evaluationCheck, evaluateEverything: evaluateEverything,
   evaluation: function () { return EVAL; },
+  noiseSession: noiseSession,
+  // THE NOISE MODE (js/noise.js, loaded after this file): the verbs live there
+  noiseMode: function (on) { return globalThis.NOISE ? globalThis.NOISE.set(on) : null; },
+  noiseState: function () { return globalThis.NOISE ? globalThis.NOISE.state() : null; },
+  noiseFocus: function (ion) { return globalThis.NOISE ? globalThis.NOISE.focus(ion) : null; },
+  noiseAt: function (step) { return globalThis.NOISE ? globalThis.NOISE.bookingsAt(step) : []; },
+  noiseLabels: function (o) { return globalThis.NOISE ? globalThis.NOISE.setLabels(o) : null; },
+  // the size of every name on the stage (the template's `setLabelSize`)
+  labelSize: function (m) { return typeof setLabelSize === 'function' ? setLabelSize(m) : null; },
+  // where a gate may run (the template's `setGateSites`)
+  gateSites: function (on) { return typeof setGateSites === 'function' ? setGateSites(on) : null; },
   refusedLine: refusedLine,
   testDrivePlan: testDrivePlan, testDrive: testDrive, pressTestDrive: pressTestDrive,
   programToTsir: programToTsir, exportPair: exportPair,

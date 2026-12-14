@@ -85,13 +85,18 @@ def translate(arch, model, wave_list: list[dict], *, name: str | None = None) ->
     traps = [n for n in dev.sites()]
     # a junction that is also a trap (three rails meeting at a site) is a site already
     junctions = [nid for nid in dev.junction_nodes if not dev.nodes[nid].is_site]
-    site_ids = [n.id for n in traps] + list(junctions)
+    # A rotation crosses the bare bends between slots. QCCDCert reserves those
+    # sites in the path's via list just as it does for a shuttle through a junction.
+    bends = sorted({nid for loop in dev.loops.values() if loop.closed for nid in loop.nodes
+                    if dev.is_bend(nid) and not dev.nodes[nid].is_site})
+    transit = junctions + bends
+    site_ids = [n.id for n in traps] + transit
     index = {nid: i for i, nid in enumerate(site_ids)}
     # rule R2: a node where three or more rails meet holds at most one ion at any instant, even
     # when it is a trap -- in the hardware program that is its capacity, which the core checks enforce
     sites = [{"name": n.id, "capacity": 1 if dev.is_junction(n.id) else int(n.capacity), "operations": []}
              for n in traps]
-    sites += [{"name": j, "capacity": 1, "operations": []} for j in junctions]
+    sites += [{"name": j, "capacity": 1, "operations": []} for j in transit]
 
     # paths: walk from each trap through non-trap nodes to the first trap reached
     paths, durations, segs_of, nodes_of = [], [], [], []
@@ -153,20 +158,24 @@ def translate(arch, model, wave_list: list[dict], *, name: str | None = None) ->
         ch = 1 + k
         loop_channels[lid] = ch
         shares.append({"channel": ch, "mandatory": True})
-        n = len(slots)
         steps = []
-        for i in range(n):
-            a, b = slots[i], slots[(i + 1) % n]
-            seg = dev.segment_between(a, b)
-            steps.append((a, b, seg.id, model.move(arch, seg, a, b, entails=[]).us))
-        d = _us(max(us for *_, us in steps))
-        for delta, wave, order in ((1, 0, steps), (-1, 1, [(b, a, sid, us) for a, b, sid, us in steps])):
-            for a, b, sid, _ in order:
+        for src in slots:
+            nodes = list(dev.slot_walk(lid, src, 1))
+            segments = [dev.segment_between(a, b) for a, b in zip(nodes, nodes[1:])]
+            hops = list(zip(segments, nodes, nodes[1:]))
+            forward = sum(model.move(arch, seg, a, b, entails=[]).us for seg, a, b in hops)
+            backward = sum(model.move(arch, seg, b, a, entails=[]).us for seg, a, b in hops)
+            steps.append((nodes, [seg.id for seg in segments], max(forward, backward)))
+        d = _us(max(us for _, _, us in steps))
+        for delta, wave in ((1, 0), (-1, 1)):
+            for nodes, segs, _ in steps:
+                walk, rails = (nodes, segs) if delta == 1 else (nodes[::-1], segs[::-1])
                 rotations[len(paths)] = (lid, delta)
-                paths.append({"src": index[a], "dst": index[b], "via": [], "channel": ch, "waveform": wave})
+                paths.append({"src": index[walk[0]], "dst": index[walk[-1]],
+                              "via": [index[x] for x in walk[1:-1]], "channel": ch, "waveform": wave})
                 durations.append(d)
-                segs_of.append([sid])
-                nodes_of.append([a, b])
+                segs_of.append(rails)
+                nodes_of.append(walk)
                 motions.append([f"{lid}{'+' if delta > 0 else '-'}1"])
 
     zone = lambda n: arch.zone_types.get(n.zone_type or "", {})  # noqa: E731
@@ -201,8 +210,9 @@ def translate(arch, model, wave_list: list[dict], *, name: str | None = None) ->
                               "opticalChannels": sorted({global_ch, *optical.values()}),
                               "geometry": {"sites": sites, "paths": paths, "broadcasts": shares},
                               "calibrations": cals, "broadcasts": profiles}}}
+    bend_note = f" and {len(bends)} loop bends" if bends else ""
     notes = [
-        f"{len(traps)} traps and {len(junctions)} junctions become {len(sites)} sites; "
+        f"{len(traps)} traps and {len(junctions)} junctions{bend_note} become {len(sites)} sites; "
         f"{len(paths)} paths join traps through junctions, all on one shared transport channel "
         f"with {len(waves_of)} waveforms, one per motion.",
         f"Durations are whole microseconds from the machine's cost model ({model.name}): "
@@ -215,6 +225,6 @@ def translate(arch, model, wave_list: list[dict], *, name: str | None = None) ->
     if loop_channels:
         notes.append(f"{len(loop_channels)} closed loop(s) ({', '.join(loop_channels)}) each drive their ions on one "
                      f"mandatory transport channel: a rotation moves every ion on the loop one slot, in one event.")
-    rest = [index[n.id] for n in traps if dev.is_junction(n.id)] + [index[j] for j in junctions]
+    rest = [index[n.id] for n in traps if dev.is_junction(n.id)] + [index[j] for j in transit]
     return Translation(hw, site_ids, segs_of, nodes_of, notes, rotations=rotations,
                        loop_channels=loop_channels, rest=rest)

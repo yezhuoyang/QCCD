@@ -1,9 +1,9 @@
 # The one process behind qccd.academy
 
 The site is static files under `/var/www/qccd.academy` (see `docs/WEBSITE_PLAN.md` §10).
-Accounts and comments are the one thing that cannot be static: `../comments_api.py`, a
+Accounts, comments and the discussions of the Discuss page are the one thing that cannot be static: `../comments_api.py`, a
 standard-library Python server on `127.0.0.1:8200`, proxied by nginx at `/api/`, storing
-users, sessions and threads in SQLite.  This directory holds what the server needs.
+users, sessions, threads, discussions and the figures they hold in SQLite.  This directory holds what the server needs.
 
 | file | goes to | does |
 |---|---|---|
@@ -11,6 +11,7 @@ users, sessions and threads in SQLite.  This directory holds what the server nee
 | `qccd-comments.service` | `/etc/systemd/system/` | runs it as user `qccd`, database `/var/lib/qccd/comments.db` |
 | `nginx-api.conf` | `/etc/nginx/snippets/qccd-api.conf` | `include snippets/qccd-api.conf;` inside the HTTPS server block of `sites-available/qccd.academy` |
 | `mail.env.example` | `/etc/qccd/mail.env` | the SMTP relay the invitation mail goes out through (optional) |
+| `nginx-rsa-pages.conf` | `/etc/nginx/snippets/qccd-rsa-pages.conf` | serves the RSA-2048 pages' program pages (`crypto/rsa2048/data/pages/`, stored gzipped) and sends the attack pages' old `gadgets/` addresses to `crypto/` |
 
 First install, as root on the droplet:
 
@@ -95,6 +96,43 @@ droplet, not a link to `sites-available`: an include added to the other one does
 What this does not hide: the code of a public page. Every Studio page carries the engine, which
 reads a machine built in layers, and the hidden 3D switch; only the files that draw in 3-D, and
 the pages above, are kept back. And the repository is public.
+
+## Discussions
+
+The Discuss page (`../discuss.py`) is static; what is written on it is kept by the same service.
+Anybody reads. Who writes is the unit's `--discuss`:
+
+| flag | who starts a discussion and replies |
+|---|---|
+| `--discuss anyone` (the unit as shipped) | anybody: a visitor gives a name, and the browser keeps a key that lets them edit and delete what they wrote |
+| `--discuss members` (the default without the flag) | signed-in readers only |
+
+A visitor is slowed per address far sooner than a member (a few posts in ten minutes, a few
+dozen a day), a form filled in by a script is refused, and with `--discuss-notify` each new
+discussion is mailed to the admins. An admin deletes, pins and closes from the page, signed in,
+or from the command line:
+
+```sh
+sudo -u qccd python3 /home/qccd/comments_api.py discussions --db /var/lib/qccd/comments.db
+sudo -u qccd python3 /home/qccd/comments_api.py discussions --db /var/lib/qccd/comments.db --delete 12
+```
+
+A post is Markdown and stays text: the page builds what it shows from a parse tree, never from
+markup. A figure is a PNG, JPEG, GIF or WebP of at most 2 MiB (what it is comes from its bytes;
+an SVG is refused), a design is the Studio's own snapshot of at most 512 KiB; both live in the
+database, are served under a policy that runs nothing, and together take at most
+`--discuss-store-mb` (300). A file no post names is dropped two weeks after it was uploaded.
+`nginx-api.conf` lets an upload through (`/api/discuss/upload`, 3 MB) and lets a file keep the
+service's own cache header (`/api/discuss/file/`): **install the new snippet and reload nginx
+when the service is updated**, or figures are refused at 128 k.
+
+Equations are drawn by KaTeX, which the build copies to `static/katex/<version>/`: the page
+asks no other site for anything.
+
+A design a writer uploads is somebody else's file to whoever reads the post. The Design page
+that plays it is framed sandboxed, apart from the reader's session, and is handed the design in
+a message; the listener for that message is part of `studio.html`, so **`studio.html` is
+deployed together with `discuss/`**.
 
 Every later deploy is `.github/workflows/site.yml`: it rsyncs the site and
 `comments_api.py` as `qccd` and restarts the unit through that one sudo rule.  The

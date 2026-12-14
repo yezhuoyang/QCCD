@@ -4,7 +4,7 @@ The device is `qccd.arch.wise`'s.  Gate layers and reconfiguration layers altern
 Each layer of the circuit plays as
 
   1. its one-qubit gates, readouts and resets where the qubits stand, one kind to a layer;
-  2. a reconfiguration: its shim charge, then swap steps until each two-qubit gate's qubits stand
+  2. a reconfiguration: its shim charge, then sort steps until each two-qubit gate's qubits stand
      in two neighbouring gate zones;
   3. the gates' first pulses; the merge of each pair into one well, one parity at a time; the
      MS pulse; the split; the gates' last pulses.
@@ -13,10 +13,23 @@ THE GATES ARE NEVER REORDERED.  The ops go into layers in program order, so an o
 delayed and ops in one layer share no qubit; only a run of readouts reads out together
 (`c2lr_router.layers_reading_together`).
 
-A swap step is one kind of pair and one parity across the whole chip (S4, S5), and the kinds are
-`qccd.arch.wise.ctl_classes`'.  The two ions of each pair in it exchange zones in that one step
-(the team's feedback F4), not one moving in and the other out.  The paper's odd-even sort reaches any arrangement in at most
-2m + kn steps (S7).  This router takes a real schedule from the same steps rather than that worst
+A sort step is one kind of pair and one parity across the whole chip (S4, S5), and the kinds are
+`qccd.arch.wise.ctl_classes`', each pairing an odd zone with an even one on the chip's chessboard
+(W12: the odd zones share one waveform set and the even ones another).  So a step within the cells
+pairs, in every row at once, each zone of one parity with its east neighbour, and a pair's merge
+half and split half are one step each for the whole chip; a qubit crosses into the next cell of its
+row through the junction zones between rows (`vd`, `va`), never straight across one junction zone
+(`x`), whose two zones have the same parity.
+
+THE TWO IONS OF A PAIR NEVER PASS EACH OTHER (R44; the project lead, 2026-12-03).  A pair trades
+them by a merge half (one ion moves into its partner's zone), a physical swap (a `swap`
+instruction: 200 us and 2 quanta on each ion in the paper's table) and a split half (the other
+moves out): `_Build.step`.  The chain order is kept as the programme is written
+(`qccd.verify.chains`), so the swap is the one the split needs, written by the emitter as every
+compiler's chain-keeping emitter writes it (`qccd.compile.layered.Emitter`), and every laser step
+states the chain position it reaches (R34).  The router weighs each kind by what trading one of its
+pairs costs on this machine (`exchange_us`).  The paper's odd-even sort reaches any arrangement in
+at most 2m + kn sort steps (S7).  This router takes a real schedule from the same steps rather than that worst
 case: at each step, the kind whose swaps bring the layer's qubits closest per unit of time.  Only
 the qubits of the layer's gates have somewhere to be, and any other qubit may be displaced.  When
 no swap helps, one qubit goes one zone further along its shortest path, displacing what stands
@@ -39,10 +52,11 @@ from ..arch import Architecture
 from ..arch.wise import Edge, NotWise, Zones
 from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET, ENTANGLER, ENTANGLERS, resolve as resolve_gate_set
 from ..ir.tsir import TSIR, Participant
+from ..verify.chains import Chains
 from .c2lr_router import GATES_2Q, U3, Refused, RouteError, SourceOp, _parse, layers_reading_together
 from .layered import Emitter, certificate
 
-__all__ = ["compile_wise", "compile_with_router", "COMPILER_NAME"]
+__all__ = ["compile_wise", "compile_with_router", "exchange_us", "COMPILER_NAME"]
 
 COMPILER_NAME = "wise-router (baseline)"
 
@@ -110,25 +124,34 @@ class _Build:
         self.at = {s: i for i, s in self.em.pos.items()}
         self.limit = 60 * len(self.z.sites) + 2000
 
-    # -- a swap step: every active pair exchanges its two ions, in one step (feedback F4)
+    # -- a sort step: every active pair moves its ions one zone, never through each other (R44)
 
     def step(self, kind: str, edges: Sequence[Edge]) -> None:
-        parts = []
+        """Every pair of `edges` (one kind, one parity) moves its ions to the other zone of the pair.
+        A pair holding one ion moves it into its empty partner.  A pair holding two trades them: the
+        merge half brings the ion in `v` into `u`, the emitter writes the `swap` that brings the ion
+        of `u` to the end it leaves by, and the split half takes it out into `v`.  Each half is one
+        step for the whole chip; the swaps between them are one instruction (both ions of every pair
+        stand at positions 1 and 2 of their zone)."""
+        merge, split = [], []
         for e in edges:
             x, y = self.at.get(e.u), self.at.get(e.v)
             if y is not None:
-                parts.append(Participant(y, e.v, e.u, via=e.in_))
+                merge.append(Participant(y, e.v, e.u, via=e.in_))
             if x is not None:
-                parts.append(Participant(x, e.u, e.v, via=e.out))
-        if parts:
-            self.em.emit(type="simd", cls=f"wise_{kind}", mode="inter", participants=tuple(parts),
-                         meta={"kind": "swap_step", "pair_kind": kind})
+                split.append(Participant(x, e.u, e.v, via=e.out))
+        if merge:
+            self.em.emit(type="simd", cls=f"wise_{kind}_a", mode="inter", participants=tuple(merge),
+                         meta={"kind": "sort_merge", "pair_kind": kind, "half": "a"})
+        if split:
+            self.em.emit(type="simd", cls=f"wise_{kind}_b", mode="inter", participants=tuple(split),
+                         meta={"kind": "sort_split", "pair_kind": kind, "half": "b"})
         self.at = {s: i for i, s in self.em.pos.items()}
 
     # -- a reconfiguration
 
     def route(self, want: Mapping[str, str]) -> None:
-        """Swap steps until each ion of `want` stands in its zone."""
+        """Sort steps until each ion of `want` stands in its zone."""
         z = self.z
         pos = self.em.pos
         settled = all(pos[i] == s for i, s in want.items())
@@ -136,23 +159,36 @@ class _Build:
             return
         self.settle()
         steps = 0
+        # Odd-even transposition, as WISE sorts (S7): every ion gets a target -- the layer's qubits
+        # their zones, every other ion the nearest zone nobody needs -- and a step swaps EVERY pair
+        # of its kind and parity that is out of order, all at once.  "Out of order" is a pair whose
+        # swap lowers the sum of the squared distances to the targets: on a line that is exactly
+        # odd-even transposition's test (the left ion's target lies right of the right ion's), and
+        # since every step lowers that sum, the steps can never go round in a circle.  The kind
+        # taken is the one that lowers it most per unit of time.  Where no pair of any kind is out
+        # of order before the layer's qubits are home, `_finish` takes them the rest of the way.
+        # (Until 2026-11-30 only the layer's qubits had targets, so a qubit that had to pass one
+        # already home stalled the sort and `_finish` moved one qubit a step: 5,435 of surface
+        # d=5's 5,880 swap steps on wise_h5_4x3 -- Ke's "the compiler might not make full use of
+        # parallel operations for WISE".)
+        target = self._targets(want)
         while not all(pos[i] == s for i, s in want.items()):
             steps += 1
             if steps > self.limit:
-                raise Refused(f"unroutable: {steps} swap steps and {sum(pos[i] != s for i, s in want.items())} "
+                raise Refused(f"unroutable: {steps} sort steps and {sum(pos[i] != s for i, s in want.items())} "
                               f"qubit(s) still not home")
             best = None
-            for kind, edges in sorted(z.edges.items()):
+            for kind, edges in sorted(z.drivable.items()):
                 active, gain = [], 0
                 for e in edges:
                     x, y = self.at.get(e.u), self.at.get(e.v)
                     if x is None and y is None:
                         continue
                     g = 0
-                    if x in want:
-                        g += z.dist[e.u][want[x]] - z.dist[e.v][want[x]]
-                    if y in want:
-                        g += z.dist[e.v][want[y]] - z.dist[e.u][want[y]]
+                    for ion, here, there in ((x, e.u, e.v), (y, e.v, e.u)):
+                        if ion is not None:
+                            t = target[ion]
+                            g += z.dist[here][t] ** 2 - z.dist[there][t] ** 2
                     if g > 0:
                         active.append(e)
                         gain += g
@@ -163,6 +199,31 @@ class _Build:
                 self._finish(want)
                 return
             self.step(best[1], best[2])
+
+    def _targets(self, want: Mapping[str, str]) -> dict[str, str]:
+        """Every ion's zone at the end of the reconfiguration: the layer's qubits their own; an
+        ion standing in a zone no qubit of the layer needs stays; one that stands in the way goes
+        to the nearest zone left free (nearest first, then by name, so the programme is the same
+        every time)."""
+        z, pos = self.z, self.em.pos
+        target = dict(want)
+        taken = set(want.values())
+        moved = []
+        for ion in sorted(pos):
+            if ion in target:
+                continue
+            if pos[ion] not in taken:
+                target[ion] = pos[ion]
+                taken.add(pos[ion])
+            else:
+                moved.append(ion)
+        free = [s for s in z.sites if s not in taken]
+        cands = sorted((z.dist[pos[ion]][s], ion, s) for ion in moved for s in free)
+        for _, ion, s in cands:
+            if ion not in target and s not in taken:
+                target[ion] = s
+                taken.add(s)
+        return target
 
     def _finish(self, want: Mapping[str, str]) -> None:
         """What greedy steps leave: one qubit at a time goes all the way home, keeping its turn
@@ -179,11 +240,40 @@ class _Build:
             while pos[mover] != want[mover]:
                 steps += 1
                 if steps > self.limit:
-                    raise Refused(f"unroutable: {steps} swap steps and "
+                    raise Refused(f"unroutable: {steps} sort steps and "
                                   f"{sum(pos[i] != s for i, s in want.items())} qubit(s) still not home")
                 home = {want[i] for i in want if i != mover and pos[i] == want[i]}
                 nxt = self._next_hop(pos[mover], want[mover], home)
-                self.step(*self._edge(pos[mover], nxt))
+                kind, edges = self._edge(pos[mover], nxt)
+                self.step(kind, edges + self._alongside(kind, edges[0], want, mover))
+
+    def _alongside(self, kind: str, taken: Edge, want: Mapping[str, str], mover: str) -> list[Edge]:
+        """The other pairs of `kind` that can swap in the mover's step: every pair where a qubit
+        not yet home gets one zone nearer home and nothing else loses -- no qubit of the layer
+        moves away from home, none already home is disturbed.  The step is one kind and one
+        parity across the chip (W2), so whatever else of that kind helps rides along for free
+        (2026-11-30: the mover used to go alone, one pair a step, which is most of what made the
+        WISE animations look sequential)."""
+        z = self.z
+        out: list[Edge] = []
+        for e in z.drivable[kind]:
+            if e is taken:
+                continue
+            x, y = self.at.get(e.u), self.at.get(e.v)
+            if x is None and y is None or mover in (x, y):
+                continue
+            ok, gain = True, 0
+            for ion, here, there in ((x, e.u, e.v), (y, e.v, e.u)):
+                if ion is None or ion not in want:
+                    continue
+                d = z.dist[there][want[ion]] - z.dist[here][want[ion]]
+                if d >= 0:
+                    ok = False
+                    break
+                gain -= d
+            if ok and gain > 0:
+                out.append(e)
+        return out
 
     def _next_hop(self, here: str, goal: str, home: set[str]) -> str:
         """The first hop of a shortest path that avoids `home`, or of a shortest path if none does."""
@@ -201,7 +291,7 @@ class _Build:
         return next(y for y in self.z.nbrs[here] if d[y] == d[here] - 1)
 
     def _edge(self, a: str, b: str) -> tuple[str, list[Edge]]:
-        for kind, edges in sorted(self.z.edges.items()):
+        for kind, edges in sorted(self.z.drivable.items()):
             for e in edges:
                 if {e.u, e.v} == {a, b}:
                     return kind, [e]
@@ -221,10 +311,23 @@ class _Build:
             self.em.play(ops, self.ion)
 
     def assign(self, ops: Sequence[SourceOp]) -> tuple[list[tuple[SourceOp, Edge]], list[SourceOp]]:
-        """Each gate its pair of neighbouring zones, the nearest first; those that find none wait."""
+        """Each gate its pair of neighbouring zones, the nearest first; those that find none wait.
+        The pairs are all of one parity where that seats as many gates for no more than one hop more
+        a gate, so the layer merges in one step and splits in one (W12: one parity's zones play one
+        operation, so pairs of both parities merge in two steps)."""
+        mixed = self._assign(ops, self.z.slots)
+        best = mixed
+        for kind in ("h0", "h1"):
+            one = self._assign(ops, [e for e in self.z.slots if e.kind == kind])
+            if len(one[0]) == len(mixed[0]) and one[2] <= mixed[2] + len(ops) and (best is mixed or one[2] < best[2]):
+                best = one
+        return best[0], best[1]
+
+    def _assign(self, ops: Sequence[SourceOp], slots: Sequence[Edge]) -> tuple[list[tuple[SourceOp, Edge]], list[SourceOp], int]:
         z, pos, ion = self.z, self.em.pos, self.ion
         used: set[str] = set()
         got, later = [], []
+        total = 0
 
         def price(op: SourceOp, e: Edge) -> tuple[int, int]:
             a, b = pos[ion[op.qubits[0]]], pos[ion[op.qubits[1]]]
@@ -233,7 +336,7 @@ class _Build:
         order = sorted(ops, key=lambda o: (z.dist[pos[ion[o.qubits[0]]]][pos[ion[o.qubits[1]]]], o.i))
         for op in order:
             best = None
-            for e in z.slots:
+            for e in slots:
                 if e.u in used or e.v in used:
                     continue
                 c = price(op, e)
@@ -244,7 +347,8 @@ class _Build:
                 continue
             used |= {best[1].u, best[1].v}
             got.append((op, best[1]))
-        return got, sorted(later, key=lambda o: o.i)
+            total += best[0][0]
+        return got, sorted(later, key=lambda o: o.i), total
 
     def two_qubit(self, ops: Sequence[SourceOp]) -> None:
         pending = list(ops)
@@ -288,15 +392,47 @@ class _Build:
             pending = later
 
 
+def exchange_us(z: Zones, arch: Architecture, model) -> dict[str, float]:
+    """kind -> how long trading the two ions of one of its pairs takes on `arch` under `model`: the
+    merge half (the ion of `v` along its route into `u`, with the merge), the swap, and the split
+    half (the other ion splitting off and along its route into `v`), each priced as the replay
+    prices it (`CostModel.move`, `CostModel.swap`)."""
+    from ..cost.models import Charge
+    dev = arch.device
+    swap_us = model.swap(arch, 1).us
+    out: dict[str, float] = {}
+    for kind, edges in z.edges.items():
+        e = edges[0]
+
+        def half(src: str, rails: Sequence[str], dst: str, entail: str) -> float:
+            sids = list(rails) or [dev.segment_between(src, dst).id]
+            node, c = src, Charge()
+            for i, sid in enumerate(sids):
+                seg = dev.segments[sid]
+                nxt = seg.other(node)
+                c = c.then(model.move(arch, seg, node, nxt, entails=(entail,) if i == 0 else ()))
+                node = nxt
+            return c.us
+
+        out[kind] = half(e.v, e.in_, e.u, "merge") + swap_us + half(e.u, e.out, e.v, "split")
+    return out
+
+
 def compile_wise(qasm_text: str, arch: Architecture, *, name: str = "circuit", seed: int = 0,
-                 gate_set: str = DEFAULT_GATE_SET) -> tuple[TSIR, dict]:
+                 gate_set: str = DEFAULT_GATE_SET, model=None) -> tuple[TSIR, dict]:
     """`(programme, certificate)` for `qasm_text` on the chip `arch`, uncooled.  `gate_set` is the
-    native gate set the gates are lowered to (`qccd.ir.gate_sets`: "ms", the default, or "rzz")."""
+    native gate set the gates are lowered to (`qccd.ir.gate_sets`: "ms", the default, or "rzz").
+    `model` prices the sort steps the router weighs (`exchange_us`; default the Helios table's)."""
+    from ..cost.models import corrected_model
     gate_set = resolve_gate_set(gate_set)
     try:
         z = Zones(arch)
     except NotWise as exc:
         raise Refused(str(exc)) from None
+    z.prices = exchange_us(z, arch, model if model is not None else corrected_model("helios"))
+    if not z.routable:
+        raise Refused(f"{arch.name}: the steps two waveform sets can play (W12) do not join every gate zone; "
+                      "a chip of one row crosses a junction zone only by an x swap, whose two zones have one parity")
     n, ops, _ = _parse(qasm_text)
     plan = layers_reading_together(ops)
     at = place(z, n, plan, seed=seed)
@@ -304,7 +440,9 @@ def compile_wise(qasm_text: str, arch: Architecture, *, name: str = "circuit", s
     placement = {ion[q]: at[q] for q in range(n)}
     prog = TSIR(name=name, arch_spec=f"arch/{arch.name}.arch.json",
                 meta={"compiler": COMPILER_NAME, "qubit_map": {str(q): ion[q] for q in range(n)}})
-    em = Emitter(prog, dict(placement), one_kind=True, gate_set=gate_set)
+    # the order inside every zone kept as the programme is written: the swap a pair's split half
+    # needs is written before it, and every laser step states its chain position (R34, R42, R44)
+    em = Emitter(prog, dict(placement), one_kind=True, gate_set=gate_set, chains=Chains(arch.device))
     em.emit(type="init", placement=dict(placement), quanta={i: 0.0 for i in placement},
             meta={"compiler": COMPILER_NAME, "circuit": name, "arch": arch.name})
     em.emit(type="cool", broadcast=True, meta={"kind": "state_prep"})
@@ -321,9 +459,11 @@ def compile_wise(qasm_text: str, arch: Architecture, *, name: str = "circuit", s
 
 
 def compile_with_router(qasm_text: str, arch_path, workdir, *, table: str = "helios",
-                        name: str = "circuit", gate_set: str = DEFAULT_GATE_SET) -> tuple[Path, Path]:
+                        name: str = "circuit", gate_set: str = DEFAULT_GATE_SET,
+                        pack: bool = True) -> tuple[Path, Path]:
     """`compile_with_qccdc`'s outputs from this router; returns (final programme, certificate).
-    `gate_set`: the native gate set ("ms", the default, or "rzz")."""
+    `gate_set`: the native gate set ("ms", the default, or "rzz").  `pack` runs broadcast packing
+    (`qccd.compile.broadcast_pack`, one angle a step: W10) on the certified programme."""
     from ..compile.cooling import CoolingPolicy, insert_cooling
     from ..cost.models import corrected_model
     t0 = time.time()
@@ -337,7 +477,12 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, table: str = "hel
                          str(work / "device.expanded.json")], capture_output=True, text=True)
     if ex.returncode:
         raise RouteError(f"export_arch failed: {(ex.stdout + ex.stderr)[-400:]}")
-    prog, cert = compile_wise(qasm_text, arch, name=name, gate_set=gate_set)
+    prog, cert = compile_wise(qasm_text, arch, name=name, gate_set=gate_set, model=corrected_model(table))
+    if pack:
+        # as few laser steps as the rules allow: same operation, same position, one step
+        from .broadcast_pack import pack as pack_broadcasts
+        prog, cert, _ = pack_broadcasts(prog, cert, arch, same_angle=True,
+                                        model=corrected_model(table))
     prog.save(str(work / "prog.tsir.json"), indent=None)
     (work / "prog.qcert.json").write_text(json.dumps(cert), encoding="utf-8")
     # one broadcast cool before a batch over the budget, counted from the last cool (R7, the

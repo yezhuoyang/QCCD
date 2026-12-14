@@ -44,6 +44,7 @@ for (let k = 0; k < S.steps.length; k++) {
   for (let s = 0; s <= NS; s++) {
     const PL = T.place({
       before: st.before, pos: st.pos, paths: st.paths || {}, c2lr: st.c2lr || null,
+      swaps: st.swaps || null,
       t: s / NS, rest: false,
       ordStart: k > 0 ? ord[k - 1] : {}, ordEnd: ord[k],
     });

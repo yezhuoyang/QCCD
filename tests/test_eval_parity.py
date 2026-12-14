@@ -40,7 +40,7 @@ def _model_opts(model, vm) -> dict:
             "anomalous_per_ms": float(vm["physics"].get("anomalous_per_ms", 0.0))}
 
 
-def _case(name: str, arch, prog, clock: str, model=None) -> dict:
+def _case(name: str, arch, prog, clock: str, model=None, noise: str | None = None) -> dict:
     from qccd.cost import corrected_model
     from qccd.evalset import for_page
     from qccd.evalset.ast_json import payload
@@ -52,7 +52,7 @@ def _case(name: str, arch, prog, clock: str, model=None) -> dict:
     model = model or corrected_model(clock)
     res = replay(prog, arch, model, check_rules=False)
     vm = build_view_model(arch, prog, res, model, evaluation=False)
-    ev = for_page(clock)
+    ev = for_page(clock, noise)
     # a page priced by another model (`deck`) is evaluated on the replay it shows
     run = ev.run(prog, arch, cost_model=model)
     e = ev.evaluator(run)
@@ -99,6 +99,19 @@ def _cases() -> list[dict]:
             # depth, which the browser once read in its place (8,808 against 5,444)
             from qccd.cost import deck_model
             out.append(_case(f"{device}:{kind}:deck", arch, prog, "qccdsim_jones", deck_model()))
+    # Goal 3's Helios clock and its noise model (qccd-noise@3): a Cyclone programme that pays for
+    # gate swaps, which the browser derives from the chain order as Python does, and a WISE one
+    # whose layers drive the residual channel
+    import gzip
+    for key in ("cyclone8_n3", "wise_h3_3x3", "c2lr5x4", "conveyor10_2L", "grid5x4"):
+        fx = ROOT / "tests" / "fixtures" / "noise"
+        a = json.loads(gzip.open(fx / f"{key}.arch.json.gz", "rt", encoding="utf-8").read())
+        t = gzip.open(fx / f"{key}.tsir.json.gz", "rt", encoding="utf-8").read()
+        out.append(_case(f"goal3:{key}", Architecture.from_json(a), load_program(json.loads(t)), "helios"))
+        # and the paper's error model (qccd-noise@6), which a Goal 3 page names: an idle window that a
+        # frame change does not end (`idle`), and standalone-reset crosstalk (`after_measure`)
+        out.append(_case(f"goal3:{key}:noise@6", Architecture.from_json(a), load_program(json.loads(t)), "helios",
+                         noise="qccd-noise@6"))
     try:
         from qccd.site.evaluation import _small_programmes
     except ImportError:

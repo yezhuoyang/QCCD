@@ -17,6 +17,7 @@ gives back `p` exactly (`tests/test_tsir_text.py` holds every leaf program to it
     63 gate H p0 @A45                       ; op=ppm round=0
     88 measure p0                           ; op=ppm round=0 checks=["P0"]
     10 cool d0 d1 d2 p0                     (`cool` alone is the broadcast cool)
+    12 swap a0:d1 a3:d4 ; .at=[2,3]         a physical swap: each pair, two neighbours of one chain
     reset / barrier / decode <ions>
 
 A line starts with the instruction's id: it is an identity, not a position (`TSIR.id_seq`),
@@ -24,8 +25,10 @@ and the page cites it (`#65`).  After `;`, `key=value` is the instruction's meta
 with a leading dot is one of its own fields where it differs from what the line implies
 (`.mode=inter`, `.arity=-` for none, `.t0=12.5`, `.holds=[...]`).  A value is a bare word
 or JSON.  Simd moves: `~LOOP ±k` is the rigid rotation template, otherwise one
-`ion:from->to[via,...]` per participant.  Gates: `a:b` is a pair, a bare ion one of a
-batch of single-qubit gates (`arity=1`).
+`ion:from->to[via,...]` per participant, and `=k,j` after it where the participant states
+the chain positions it leaves and joins.  Gates: `a:b` is a pair, a bare ion one of a
+batch of single-qubit gates (`arity=1`).  A swap's pairs are `a:b`.  The chain positions an
+instruction states it reaches (`at`) are the field `.at`.
 """
 from __future__ import annotations
 
@@ -111,7 +114,12 @@ def instruction_text(ins: Instruction) -> str:
             if tpl is not None:
                 notes.append(f".template={_val(dict(tpl))}")
             for p in ins.participants:
-                head.append(f"{p.ion}:{p.src}->{p.dst}" + (f"[{','.join(p.via)}]" if p.via else ""))
+                head.append(f"{p.ion}:{p.src}->{p.dst}" + (f"[{','.join(p.via)}]" if p.via else "")
+                            + (f"={p.at[0]},{p.at[1]}" if p.at is not None else ""))
+    elif t == "swap":
+        head += [f"{a}:{b}" for a, b in ins.pairs]
+        if ins.ions:
+            notes.append(f".ions={_val(list(ins.ions))}")
     elif t == "gate":
         head.append(ins.gate or "-")
         if ins.pairs:
@@ -159,6 +167,8 @@ def instruction_text(ins: Instruction) -> str:
         notes.append(f".placement={_val(dict(ins.placement))}")
     if t not in ("gate",) and ins.sites:
         notes.append(f".sites={_val(list(ins.sites))}")
+    if ins.at:
+        notes.append(f".at={_val(list(ins.at))}")
     for k, v in (ins.meta or {}).items():
         if not _BARE.fullmatch(k) or k.startswith("."):
             raise TextError(f"instruction {ins.id}: a metadata key {k!r} cannot be written")
@@ -200,11 +210,14 @@ def parse_instruction(line: str) -> Instruction:
         else:
             parts = []
             for p in rest[1:]:
-                m = re.fullmatch(r"([^:]+):(.+?)->([^\[]+)(?:\[(.*)\])?", p)
+                m = re.fullmatch(r"([^:]+):(.+?)->([^\[=]+)(?:\[([^\]]*)\])?(?:=(\d+),(\d+))?", p)
                 if not m:
                     raise TextError(f"instruction {iid}: participant {p!r}")
-                parts.append(Participant(m[1], m[2], m[3], tuple(x for x in (m[4] or "").split(",") if x)))
+                parts.append(Participant(m[1], m[2], m[3], tuple(x for x in (m[4] or "").split(",") if x),
+                                         (int(m[5]), int(m[6])) if m[5] is not None else None))
             kw["participants"] = tuple(parts)
+    elif t == "swap":
+        kw["pairs"] = tuple(tuple(x.split(":", 1)) for x in rest)
     elif t == "gate":
         kw["gate"] = None if rest[0] == "-" else rest[0]
         kw["mode"] = _DEFAULT_MODE["gate"]
@@ -223,6 +236,8 @@ def parse_instruction(line: str) -> Instruction:
     for k, v in fields.items():
         if k == "holds" or k == "sites" or k == "ions":
             kw[k] = tuple(v or ())
+        elif k == "at":
+            kw[k] = tuple(int(x) for x in (v or ()))
         elif k == "params":
             kw[k] = tuple(tuple(float(x) for x in p) for p in (v or ()))
         else:

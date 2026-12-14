@@ -1,0 +1,18 @@
+{
+  "routing": "bridge",
+  "capacity": [1, 1, 1, 1, 1, 1], "homes": [0, 1, 2, 3, 4, 5], "slots": [1, 1, 1, 1, 1, 1],
+  "links": [
+    {"a": 0, "b": 4, "channel": 0}, {"a": 1, "b": 4, "channel": 1},
+    {"a": 2, "b": 4, "channel": 0}, {"a": 3, "b": 4, "channel": 1},
+    {"a": 2, "b": 5, "channel": 2}, {"a": 3, "b": 5, "channel": 3}
+  ],
+  "singleNs": 10000, "localCxNs": 550000, "remoteCxNs": 1602000,
+  "endpoints": [
+    {"architecture": "chain4", "gate": "C0", "storage": "C1", "ports": ["C2"]},
+    {"architecture": "chain4", "gate": "C0", "storage": "C1", "ports": ["C2"]},
+    {"architecture": "chain4", "gate": "C0", "storage": "C1", "ports": ["C2"]},
+    {"architecture": "chain4", "gate": "C0", "storage": "C1", "ports": ["C2"]},
+    {"architecture": "chain4", "gate": "C0", "storage": "C1", "ports": ["C2"]},
+    {"architecture": "chain4", "gate": "C0", "storage": "C1", "ports": ["C2"]}
+  ]
+}

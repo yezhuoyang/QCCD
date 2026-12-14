@@ -60,7 +60,7 @@
   },
   "evaluation": {
    "name": "qccd-noise@2",
-   "digest": "sha256:a63c72a823b1e2ec60cb9f5eb57cffb0cb7f56f1a8b26222275bfbc57cfbda9a"
+   "digest": "sha256:d6aad0e7ce19849445db838a5f21ff23a52539f41c313c8ed8ebcb03f0008b1f"
   }
  },
  "check": {
@@ -74,20 +74,30 @@
   "random_observables": []
  },
  "ler": {
-  "ler": 0.0007846153846153846,
-  "lo": 0.0007121107922717554,
-  "hi": 0.0008644957507120576,
-  "shots": 520000,
-  "errors": 408,
-  "per_round": 0.0002616068937373317,
-  "per_round_lo": 0.00023742663103432093,
-  "per_round_hi": 0.0002882483293534799,
+  "ler": 0.0010552631578947369,
+  "lo": 0.0009569540111214715,
+  "hi": 0.0011636599693243541,
+  "shots": 380000,
+  "errors": 401,
+  "per_round": 0.0003518781897022816,
+  "per_round_lo": 0.0003190864757234291,
+  "per_round_hi": 0.0003880372098417073,
   "rounds": 3,
   "decoder": "pymatching",
-  "seconds": 0.545,
+  "seconds": 0.178,
   "seed": 20261021,
   "stim_version": "1.15.0",
-  "stopped": "max_errors"
+  "stopped": "max_errors",
+  "decoder_config": {
+   "decoder": "pymatching",
+   "library": "pymatching",
+   "version": "2.3.1",
+   "method": "minimum-weight perfect matching",
+   "error_model": "stim detector error model, errors decomposed into graph-like pieces",
+   "label": "Minimum-weight perfect matching (pymatching 2.3.1)"
+  },
+  "decode_seconds": 0.094,
+  "unsolved": 0
  },
  "budget": {
   "ms_base": 0.11375999999999387,
@@ -96,11 +106,11 @@
   "gate_1q": 0.02009989312593219,
   "measure": 6.600000000189787e-05,
   "reset": 0.033000000000000015,
-  "memory": 0.036954525200000046,
-  "memory_coherent": 0.0027151214694920134,
+  "memory": 0.06538180619999993,
+  "memory_coherent": 0.008304740067902466,
   "crosstalk": 0.0075600000000000025,
-  "crosstalk_global": 0.01778327659574468,
-  "total": 0.2387788163911647
+  "crosstalk_global": 0.0347536170212766,
+  "total": 0.28976605641510694
  },
  "stats": {
   "n_ms": 144,
@@ -108,13 +118,13 @@
   "n_vz": 57,
   "n_measure": 48,
   "n_reset": 32,
-  "n_cool": 22,
+  "n_cool": 51,
   "n_readout_appended": 18,
-  "n_instructions": 642,
+  "n_instructions": 1364,
   "nbar_max": 0.0,
   "nbar_mean_at_ms": 0.0,
   "chain_max": 4,
-  "t_us": 138472.0,
+  "t_us": 244307.0,
   "t_readout_us": 120.0,
   "ions": 34,
   "qubits": 34,
@@ -127,7 +137,7 @@
  },
  "tools": {
   "stim": "1.15.0",
-  "pymatching": "2.4.0",
+  "pymatching": "2.3.1",
   "ldpc": "2.4.1"
  }
 }

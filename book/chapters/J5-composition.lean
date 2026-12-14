@@ -7,25 +7,45 @@ import QCCDC.Cert.Sound
 lesson I5 helps (one theorem put together from the lemmas of its parts). Here you prove the theorem that lets the site check
 a fault-tolerant program in parts.*
 
-Shor's algorithm for 15, compiled for the site's machine, is 157 instructions after its gates
-expand -- 15 magic states, 29 π/4 gadgets, 44 lattice surgeries -- and dozens of measured bits
-decide what runs. No simulation of the whole thing branch by branch would ever finish. The
-site signs it off in parts instead -- the compositional sign-off:
+The example program `s_gate` is two S gates on a block prepared in `|+̄⟩`, read out in X:
+
+```
+prep q0 X
+s    q0
+se   q0 1
+s    q0
+decode q0
+read q0 X -> m
+decode q0
+```
+
+Two S gates make a Z, and Z turns `|+⟩` into `|−⟩`, so `m` must be 1 on every run. On the
+machine neither `s` is one operation. Each is the S̄ gadget of lesson J4: a `|Ȳ⟩` block injected
+at the pharmacy, a `Z̄Z̄` lattice surgery at the bridge, an X readout of that block, and a `Z̄`
+kept in the classical memory when the two outcomes differ. The schedule that runs these seven
+instructions on the town has 1,186 events, and each gadget measures two random bits on the way:
+four cases for each, sixteen for the two, under a program whose one answer never varies.
+
+The site signs a program off in one of two ways. **End to end**: the whole schedule is
+flattened into one circuit over its ions and compared with the program. For `s_gate` that
+circuit has 74 ions, 480 CNOTs and 185 measurements, and the Verification panel of the design
+page (top right) shows the relation the check found on it, `m=X̄[q0] = 1`, ticked:
+
+{{gadget algorithms/s_gate}}
+
+A program whose guards read many measured bits has too many branches for that -- the
+end-to-end check takes them one by one, 64 at most. Such a program is signed off **in parts**
+instead -- the compositional sign-off:
 
 1. every op the schedule runs is a verified place op (G9);
 2. every gate the program calls is its contract, in every branch (lesson J4 did `t` and `s`);
 3. the floorplan and the schedule obey every machine rule (lesson J2);
 4. the program, **every call counted as its contract**, computes what it should.
 
-The design page of Shor's algorithm shows these parts, each ticked, in its Verification panel
-(top right):
-
-{{gadget algorithms/shor15}}
-
-Step 4 simulates a few logical qubits instead of hundreds of ions. This lesson proves the
-theorem that makes it sound: if every gate's body computes its contract, then running a program
-whose calls are expanded into bodies is the same as running it with each call replaced by its
-contract -- and the same holds for guarded calls.
+Step 4 simulates logical qubits, not ions: for `s_gate`, one qubit and one case. This lesson
+proves the theorem that makes it sound: if every gate's body computes its contract, then running
+a program whose calls are expanded into bodies is the same as running it with each call replaced
+by its contract -- and the same holds for guarded calls.
 
 We prove it for any kind of state `σ`, with each instruction a function on states. (The site's
 logical semantics also branches on measurements; the argument is the same, branch by branch.)
@@ -202,8 +222,11 @@ theorem the_contract_check_is_needed {σ : Type} (body : Nat → List (σ → σ
 contract checker proves the hypothesis gate by gate (lesson J4 did it for `t` and `s` by hand),
 and a gate whose body calls other gates is itself checked with those calls as contracts --
 induction on the order the gates are defined, the same argument one level up. Exercise 7 is
-why the contract checker cannot be skipped. For Shor the semantics step returns, exactly, the
-probabilities of the three phase bits: `m1 = 0`, and `(m2, m3)` uniform -- lesson J6.
+why the contract checker cannot be skipped. For `s_gate` the semantics step returns one case,
+`m = 1` with probability 1: with each `s` counted as S, the program is `S·S|+⟩` read in X. That
+is the answer the end-to-end sign-off found on the ions, reached on one logical qubit. For
+lesson J4's `t_gate`, whose S̄ gadget is guarded (`if m: s q0`), it returns four cases, the
+values of its two measured bits `(k, m)`, each with probability 1/4.
 
 The other half -- that the *hardware* runs each call's body as written -- is not about logic:
 it is the machine rules (lesson J2) holding on the schedule, every op a verified place op, and

@@ -62,6 +62,13 @@
 //      arrival and a departure, and the slot order already puts the entering crystal in
 //      the well at the end it came in by.
 //
+//   6. A PHYSICAL SWAP IS TWO IONS GOING ROUND EACH OTHER IN THEIR TRAP.  A `swap`
+//      instruction exchanges two neighbours of one chain (`qccd.verify.chains`): neither
+//      leaves its trap, so neither is a mover, and their slots change places.  `step.swaps`
+//      names the pairs, and each is drawn as a pass -- each ion stepping to its own side of
+//      the bar, past the other, and back -- rather than as two marks gliding through each
+//      other along the axis.
+//
 // Nothing here knows about frames, instructions, SVG or canvas.  A `step` is four plain
 // objects -- where everything was, where everything ends up, the node path of each ion that
 // moves, and the two slot orders -- and `place` answers with a position per ion.
@@ -533,6 +540,14 @@
       (endsAt[e1] || (endsAt[e1] = [])).push(ion1);
     }
 
+    // -- a physical swap (part 6): two neighbours of one trap exchange slots where they stand
+    var swaps = step.swaps || [];
+    for (var sw = 0; sw < swaps.length; sw++) {
+      var sa = swaps[sw][0], sb = swaps[sw][1];
+      if (pos[sa] === undefined || pos[sb] === undefined || self.site(pos[sa]) !== self.site(pos[sb])) continue;
+      add(sa, sb, "swap", pos[sa]);
+    }
+
     for (var ion in paths) {
       var path = paths[ion];
       if (!path || path.length < 2) continue;
@@ -658,6 +673,7 @@
   //   step.paths    {ion: [node, ...]} for movers step.t       0..1 through the step
   //   step.ordStart {node: [ion, ...]}            step.ordEnd  {node: [ion, ...]}
   //   step.rest     true to pin everything to its end state (the studio's `phase === 1`)
+  //   step.swaps    [[ion, ion], ...] the pairs a physical swap exchanges in place (part 6)
   //
   // Returns `{live, flying, occStart, occEnd, passes}`:
   //   live[ion]     {x, y, fly, tt, pitchA, pitchB, swap, tight}  for a mover
@@ -684,7 +700,8 @@
       (this._prepCache = (typeof WeakMap === "function") ? new WeakMap() : null);
     var m = cache ? (step.pos && cache.get(step.pos)) : this._memo;
     if (m && m.before === step.before && m.pos === step.pos && m.paths === step.paths &&
-        m.ordStart === step.ordStart && m.ordEnd === step.ordEnd && m.c2lr === step.c2lr) return m;
+        m.ordStart === step.ordStart && m.ordEnd === step.ordEnd && m.c2lr === step.c2lr &&
+        m.swaps === step.swaps) return m;
     var self = this;
     var pos = step.pos || {}, paths = step.paths || {};
     var ordStart = step.ordStart || {}, ordEnd = step.ordEnd || {};
@@ -752,7 +769,7 @@
 
     var rec = {
       before: step.before, pos: step.pos, paths: step.paths,
-      ordStart: step.ordStart, ordEnd: step.ordEnd, c2lr: step.c2lr,
+      ordStart: step.ordStart, ordEnd: step.ordEnd, c2lr: step.c2lr, swaps: step.swaps,
       xc: _c2lrExchanges(self, step),
       srcOf: srcOf, dstOf: dstOf, occS: occS, occ: occ, A: A, B: B,
       pass: self.passes(step, { start: rS, end: rE }),
@@ -966,8 +983,9 @@
     for (var pp2 = 0; pp2 < pass.pairs.length; pp2++) {
       var ia = pass.pairs[pp2][0], ib = pass.pairs[pp2][1], at2 = pass.pairs[pp2][3];
       var ma = base[ia], mb = base[ib];
-      // a pass takes an ion in flight; `rest` pins everybody and nobody gets past anybody
-      if (!ma || !mb || !(ma.fly || mb.fly)) continue;
+      // a pass takes an ion in flight, or two swapping places in their trap (part 6); `rest`
+      // pins everybody and nobody gets past anybody
+      if (!ma || !mb || !(ma.fly || mb.fly || pass.pairs[pp2][2] === "swap")) continue;
       // PER PAIR, on the WIDER of the two traps.  A mark is 0.44 of its own slot pitch,
       // so the room two of them need is set by the bigger one; measuring only the
       // mover's trap let an ion slip past a neighbour standing in a roomier one and be

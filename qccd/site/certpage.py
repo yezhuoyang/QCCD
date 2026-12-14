@@ -338,6 +338,7 @@ def body(rows: list[dict], device_svg: Callable) -> str:
 
     # ------------------------------------------------------------------ 1 question
     W('<h2 id="question">1. What must a compiler know?</h2>')
+    W(learn.swap_box(1, "Every compiler here keeps the order of every chain and writes a swap wherever an ion must reach its chain's end; for a compiler that keeps no order, <code>chain_order.explicit</code> writes them. Each swap is checked and priced like any other instruction."))
     W(learn.ask("What must a designer write down so that a compiler can decide whether target code may run on a machine?",
                 "Where the ions are before, during and after each instruction, and when it runs. QCCDCert asks for exactly "
                 "that, in three programs, and gives every operating rule one form: an assertion about one instruction."))

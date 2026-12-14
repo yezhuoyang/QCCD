@@ -1,0 +1,9 @@
+{
+  "capacity": [1, 1], "homes": [0, 1], "slots": [1, 3],
+  "links": [{"a": 0, "b": 1, "channel": 0}],
+  "singleNs": 10000, "localCxNs": 550000, "remoteCxNs": 1602000,
+  "endpoints": [
+    {"architecture": "ring6d", "gate": "A0", "storage": "S2", "ports": ["A3"]},
+    {"architecture": "race8", "gate": "S0", "storage": "S1", "ports": ["S2", "S4", "S6"]}
+  ]
+}

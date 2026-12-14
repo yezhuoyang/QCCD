@@ -7,6 +7,7 @@ from __future__ import annotations
 from .collab import CollabMixin
 from .core import WorkspaceCore, WorkspaceError, new_id
 from .exports import ExportsMixin
+from .goal3tasks import TasksMixin
 from .publications import PublicationsMixin
 from .qecjobs import QecMixin
 from .results import ResultsMixin
@@ -16,7 +17,7 @@ from .runs import RunsMixin
 __all__ = ["Workspace", "WorkspaceError", "new_id"]
 
 
-class Workspace(CollabMixin, ResultsMixin, RunsMixin, QecMixin, ReviewsMixin, PublicationsMixin, ExportsMixin,
+class Workspace(CollabMixin, ResultsMixin, RunsMixin, QecMixin, ReviewsMixin, PublicationsMixin, ExportsMixin, TasksMixin,
                 WorkspaceCore):
     """The application layer every door (Studio, MCP, CLI, file import) calls."""
 

@@ -317,6 +317,10 @@ def build_run(prog, arch, clock: str = "qccdsim_jones", *, experiment=None, qasm
                     ion_ix[ion] = len(ion_order)
                     ion_order.append(ion)
     tables = _move_tables(arch)
+    # KEYED BY THE INSTRUCTION ITSELF, never by its id: the replay hands each view and probe
+    # the programme's own instruction objects, and an id is not unique in every programme --
+    # Goal 3's Grid programmes reuse 0..41 -- so an id key merged a later instruction's
+    # cycles and heat into an earlier one's step (2026-12-01)
     cyc: dict[int, _Cycles] = {}
     starts: dict[int, Heat] = {}
     # On a C2LR device a gate on the two crystals of one leg is merge, MS, split, and the
@@ -336,9 +340,9 @@ def build_run(prog, arch, clock: str = "qccdsim_jones", *, experiment=None, qasm
         return d
 
     def on_cycle(v) -> None:
-        c = cyc.get(v.instr.id)
+        c = cyc.get(id(v.instr))
         if c is None:
-            c = cyc[v.instr.id] = _Cycles(keep(v.pos_before, "pos"), keep(v.occ_before, "occ"))
+            c = cyc[id(v.instr)] = _Cycles(keep(v.pos_before, "pos"), keep(v.occ_before, "occ"))
         c.pos1, c.occ1 = keep(v.pos_after, "pos"), keep(v.occ_after, "occ")
         c.durs.append(float(v.duration_us))
         c.moves.extend(v.moves)
@@ -351,11 +355,11 @@ def build_run(prog, arch, clock: str = "qccdsim_jones", *, experiment=None, qasm
         else:
             c.depth += 1
             if on_c2lr and v.instr.type == "gate":
-                c2lr_gates[v.instr.id] = Heat(ion_ix, [float(v.quanta.get(i, 0.0)) for i in ion_order])
+                c2lr_gates[id(v.instr)] = Heat(ion_ix, [float(v.quanta.get(i, 0.0)) for i in ion_order])
 
     def probe(instr, current) -> None:
-        if instr.id not in starts:
-            starts[instr.id] = Heat(ion_ix, [float(current.get(i, 0.0)) for i in ion_order])
+        if id(instr) not in starts:
+            starts[id(instr)] = Heat(ion_ix, [float(current.get(i, 0.0)) for i in ion_order])
 
     verification = None
     if rules:
@@ -384,20 +388,16 @@ def build_run(prog, arch, clock: str = "qccdsim_jones", *, experiment=None, qasm
     def same(d: dict, prev: dict) -> dict:
         return prev if d == prev else d
 
-    # the order inside every chain (`qccd.verify.chains`): whom a gate swap acts on
-    from ..verify.chains import Chains
-    chains = Chains(arch.device)
     t = 0.0
     for k, ins in enumerate(prog.instructions):
         st = Step(k, ins, ins.type)
-        c = cyc.pop(ins.id, None)
-        start = starts.pop(ins.id, {})
-        if ins.id in c2lr_gates:
-            start = c2lr_gates.pop(ins.id)
+        c = cyc.pop(id(ins), None)
+        start = starts.pop(id(ins), {})
+        if id(ins) in c2lr_gates:
+            start = c2lr_gates.pop(id(ins))
         st.nbar0 = last_nbar = same(start, last_nbar)
         st.t0 = t
         if ins.type == "init":
-            chains.start(ins.placement)
             pos, occ = dict(pos), dict(occ)      # the steps before keep theirs
             for ion, node in ins.placement.items():
                 if ion not in ions:
@@ -439,19 +439,17 @@ def build_run(prog, arch, clock: str = "qccdsim_jones", *, experiment=None, qasm
             by_ion: dict[str, list] = {}
             for m in st.moves:
                 by_ion.setdefault(m.ion, []).append(m)
-            # a step that pays for gate swaps (the Cyclone deck's S7) swaps each ion that leaves
-            # from inside its chain with the ion at the end it leaves by: a `gate_swap` on the two,
-            # before the moves (the team's feedback F1: three two-ion gates)
-            moved = chains.move([(ion, ms[0].src, ms[-1].dst, ms[0].seg.id, ms[-1].seg.id)
-                                 for ion, ms in by_ion.items()],
-                                gate_swaps=bool((ins.meta or {}).get("gate_swaps")))
-            for ion, partner in moved["swaps"]:
-                ops.append(Op(len(ops), st, "gate_swap", (ion, partner), st.pos0.get(ion), "SWAP"))
-                st.ops.append(ops[-1])
             for ion, ms in by_ion.items():
                 path = [ms[0].src] + [m.dst for m in ms]
                 ops.append(Op(len(ops), st, "move", (ion,), None, ins.cls, (), "Z", path))
                 ops[-1].entails = tuple(c.entails.get(ion, ())) if c is not None else ()
+                st.ops.append(ops[-1])
+        elif ins.type == "swap":
+            # a physical swap (`qccd.verify.chains`): two neighbours of one chain exchange places.
+            # Transport, not a qubit operation: it costs time, which the idle channels charge, and
+            # heat, which the next two-ion gate charges
+            for a, b in ins.pairs:
+                ops.append(Op(len(ops), st, "swap", (a, b), st.pos0.get(a)))
                 st.ops.append(ops[-1])
         elif ins.type == "gate":
             for kind, who, params in _gate_ops(ins):

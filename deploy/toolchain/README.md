@@ -125,3 +125,10 @@ compile and no MS is left in any program.
 The same day it was replaced by `9a761f289e00`, from `34aa9c9`: the same compiler source, with
 `Compiler/ocaml/ocamlenv.sh` cleaned of one machine's folder as 57d187b promised for the next release
 (the Linux binary is byte-identical to `8bd2adf9f1f3`'s; the Windows one differs only by its build path).
+
+Compiler `a4521c30406d`, from `c2a7569`, 2026-12-04 (Windows and Linux): `qccdc compile`'s last fallback,
+**pieces**, after split rounds, and `compile --pieces`, which runs it alone (`Compiler/README.md`). BB72 now compiles on
+all four Goal 3 lattices, grid10x9 to grid15x15, and every Grid rule passes. The other 27 Goal 3 Grid programmes are
+byte-identical to `9a761f289e00`'s build of the same points. The Windows binary passes `tests/test_workspace_runs.py`
+and `tests/test_workspace_grading.py`. The Linux one parses and compiles a Bell circuit in stock `debian:12-slim`
+and `ubuntu:22.04`.

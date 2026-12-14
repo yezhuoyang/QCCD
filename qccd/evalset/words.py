@@ -281,7 +281,10 @@ for _nm, _sig, _kinds, _txt in (
         ("resets", "resets", ("reset",), "Every reset of an ion to |0⟩."),
         ("coolings", "coolings", ("cool",), "Every cooling operation."),
         ("moves", "moves", ("move",), "Every transport of one ion in one step, from where it stood to where it stops."),
-        ("gate_swaps", "gate_swaps", ("gate_swap",), "Every gate swap a step pays for (the Cyclone deck's S7): the ion leaving its chain from inside it and the ion at the end it leaves by, which change places by three two-ion gates."),
+        ("swaps", "swaps", ("swap",), "Every physical swap: one per pair of a swap step, two neighbouring ions of one chain exchanging places. Transport, not a qubit operation."),
+        # read by qccd-noise@3 (frozen with its releases): a gate swap paid inside a Cyclone step.
+        # No programme has one since 2026-12-03 -- a swap is a physical swap, an instruction of its own
+        ("gate_swaps", "gate_swaps", ("gate_swap",), "Every gate swap a step pays for inside its moves: none since 2026-12-03, when a swap became a physical swap and an instruction of its own (`swaps`). Kept so that the noise texts that name it still read."),
         ("preparations", "preparations", ("prepare",), "The preparation of every ion in |0⟩ before the first step: one operation.")):
     word(_sig, "a set of operations", _txt, "execution", domain=True, name=_nm)(_kind_domain(*_kinds))
 
@@ -311,7 +314,7 @@ def _ions(c: Ctx):
 
 
 @word("kind(x)", "a name", "What operation x is (\"gate2\", \"gate1\", \"measure\", \"reset\", "
-      "\"cool\", \"move\", \"gate_swap\", \"prepare\"), or what instruction step x is (\"init\", \"simd\", \"gate\", "
+      "\"cool\", \"move\", \"swap\", \"prepare\"), or what instruction step x is (\"init\", \"simd\", \"swap\", \"gate\", "
       "\"measure\", \"reset\", \"cool\", \"barrier\", and \"readout\" for the appended readout).",
       "execution")
 def _kind(c: Ctx, x):
@@ -553,6 +556,57 @@ def _waited(c: Ctx, i, o):
         return out
     tab = c.once("waited", table)
     return tab.get((i, o.step.index, o.step.kind), 0.0)
+
+
+def _physical(x) -> bool:
+    """An operation on the qubit that is not a virtual frame change (`VZ`, 0 us, no pulse)."""
+    return x.kind in OPERATED and not (x.kind == "gate1" and x.gate == "VZ")
+
+
+def _physical_table(c: Ctx) -> tuple[dict, dict]:
+    """For every (ion, step) where a physical operation reaches the ion: how long it has been idle
+    since its last physical one, and what that one was (its kind, or None at the start)."""
+    def table():
+        idle: dict[tuple, float] = {}
+        prev: dict[tuple, str | None] = {}
+        acc: dict[str, float] = {ion: 0.0 for ion in c.run.ions}
+        last: dict[str, str | None] = {ion: None for ion in c.run.ions}
+        for st in c.run.all_steps:
+            phys = [x for x in st.ops if _physical(x)]
+            for x in phys:
+                for ion in x.ions:
+                    idle[(ion, st.index, st.kind)] = acc.get(ion, 0.0)
+                    prev[(ion, st.index, st.kind)] = last.get(ion)
+            ops_ = {ion for x in phys for ion in x.ions} if st.kind != "readout" else set()
+            for ion in acc:
+                if ion in ops_:
+                    acc[ion] = 0.0
+                elif st.in_programme and st.duration > 0:
+                    acc[ion] += st.duration
+            for x in phys:
+                for ion in x.ions:
+                    if ion in ops_:
+                        last[ion] = x.kind
+        return idle, prev
+    return c.once("physical_table", table)
+
+
+@word("idle(i, o)", "microseconds", "How long ion i has been idle, when operation o starts, since a "
+      "physical operation last reached it (or since the start): a gate, a measurement or a reset, "
+      "but not a virtual frame change (VZ), which leaves the window intact.  Through transport, "
+      "cooling and everything done to other ions the window goes on.", "state")
+def _idle(c: Ctx, i, o):
+    o = _op(o, "idle")
+    return _physical_table(c)[0].get((i, o.step.index, o.step.kind), 0.0)
+
+
+@word("after_measure(i, x)", "a truth value", "Whether the physical operation that reached ion i "
+      "before step x (or operation x) was a measurement: a reset that follows its ion's measurement "
+      "is the second half of a combined measurement and reset; one that does not is a standalone "
+      "reset.", "state")
+def _after_measure(c: Ctx, i, x):
+    st = _step(x, "after_measure")
+    return _physical_table(c)[1].get((i, st.index, st.kind)) == "measure"
 
 
 # ============================================================================ the device's laws

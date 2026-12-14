@@ -1,0 +1,247 @@
+/* THE LAYERS OF A CO-DESIGN (js/layers.js): the Hamiltonian, the logical circuit and the QEC
+   protocols, each in a full-height column of its own beside the circuit and the machine
+   programme: the Layers view of a design page's Program pane. */
+.ly{display:flex;flex-direction:column;gap:6px;min-height:0;min-width:0;flex:1 1 0;position:relative;
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+  --ly-line:var(--line,#e2e1dc);--ly-soft:var(--soft,#f5f4f0);--ly-muted:var(--muted,#6f6e69);
+  --ly-ink:var(--ink,#1b1b19);--ly-head:var(--navy,#1d2b4a);
+  --ly-panel:var(--panel,#fff)}
+.ly-bar{display:flex;gap:4px;align-items:center;flex-wrap:wrap;font-size:11px}
+.ly-bar button{font:inherit;font-size:11px;padding:1px 8px;border:1px solid var(--ly-line);border-radius:6px;
+  background:var(--ly-panel);color:var(--ly-muted);cursor:pointer}
+.ly-bar button.on{color:var(--ly-head);border-color:var(--ly-head);background:var(--ly-soft);font-weight:600}
+.ly-bar .ly-to{color:var(--ly-muted);user-select:none}
+.ly-bar .ly-grow{flex:1}
+.ly-note{color:var(--ly-muted);font-size:11.5px;line-height:1.45;margin:0}
+.ly-note b{color:var(--ly-ink);font-weight:600}
+.ly-cols{display:flex;flex:1 1 0;min-height:0;overflow-x:auto;border:1px solid var(--ly-line);border-radius:7px;
+  background:var(--ly-panel)}
+/* a column is never squeezed: with no room for its columns the row scrolls sideways (MIN in layers.js) */
+.ly-col{flex:1 1 0;min-width:180px;display:flex;flex-direction:column;border-right:1px solid var(--ly-line);position:relative}
+.ly-col:last-child{border-right:0}
+.ly-col[hidden]{display:none}
+.ly-col>header{display:flex;gap:8px;align-items:baseline;padding:5px 6px 5px 9px;border-bottom:1px solid var(--ly-line);
+  white-space:nowrap;min-width:0;overflow:hidden}
+.ly-col>header h4{flex:0 1 auto;min-width:3em;overflow:hidden;text-overflow:ellipsis;font-family:inherit;margin:0;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--ly-head)}
+.ly-file{color:var(--ly-muted);font-size:10.5px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  overflow:hidden;text-overflow:ellipsis;flex:1 1 0;min-width:0}
+.ly-chk{flex:none;font:inherit;font-size:10.5px;border:1px solid var(--ly-line);border-radius:9px;padding:0 7px;cursor:pointer;
+  background:var(--ly-panel);color:#1f7a3a}
+.ly-chk.bad{color:#b3261e;border-color:#e3b4b0;background:#fdf3f2}
+.ly-x{flex:none;border:0;background:none;padding:0 3px;color:var(--ly-muted);cursor:pointer;font-size:13px;line-height:1}
+.ly-x:hover{color:var(--ly-head)}
+.ly-checks{border-bottom:1px solid var(--ly-line);background:var(--ly-soft);font-size:11.5px;line-height:1.4;
+  max-height:38%;overflow:auto;padding:4px 0}
+.ly-checks[hidden]{display:none}
+.ly-check{display:grid;grid-template-columns:1.4em minmax(0,1fr);padding:2px 9px;cursor:pointer}
+.ly-check:hover{background:var(--ly-panel)}
+.ly-check .ok{color:#1f7a3a;font-weight:700}.ly-check .no{color:#b3261e;font-weight:700}
+.ly-check small{display:block;color:var(--ly-muted);font-size:10.5px}
+.ly-lines{flex:1 1 0;min-height:0;overflow:auto;position:relative;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.55;padding:2px 0 10px}
+.ly-ln{display:grid;grid-template-columns:2.9em 1em minmax(0,1fr);padding:0 8px 0 0;cursor:pointer}
+.ly-ln>.ly-no{color:var(--ly-muted);text-align:right;padding-right:6px;user-select:none;font-size:10.5px}
+.ly-ln>.ly-mk{font-size:9px;color:#1f7a3a;user-select:none;text-align:center}
+.ly-ln.ly-bad>.ly-mk{color:#b3261e;font-weight:700;font-size:11px}
+.ly-ln .ly-tx{white-space:pre-wrap;overflow-wrap:anywhere}
+.ly.ly-nowrap .ly-ln .ly-tx{white-space:pre;overflow-wrap:normal}
+.ly.ly-nowrap .ly-lines>.ly-ln{width:max-content;min-width:100%}
+.ly-ln:hover{background:var(--ly-soft)}
+.ly-ln.ly-plain{cursor:default}
+.ly-ln.ly-bad{background:#fdf3f2}
+/* a click and what it is linked to are blue; the executing instruction is the Studio's amber */
+.ly-tag{font:600 9.5px/1 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.03em;color:#0f7b6c;
+  border:1px solid #9fd3ca;border-radius:8px;padding:1px 6px;margin-left:8px;white-space:nowrap;vertical-align:1px}
+.ly-ln.ly-span{background:rgba(42,120,214,.06)}
+.ly-ln.ly-link{background:rgba(42,120,214,.13);box-shadow:inset 3px 0 #7fb0ea}
+.ly-ln.ly-sel{background:rgba(42,120,214,.22);box-shadow:inset 3px 0 #2a78d6}
+.ly-ln.ly-cur{background:#fdf0c8;box-shadow:inset 3px 0 #e0a100}
+.ly-ln.ly-cur.ly-sel,.ly-ln.ly-cur.ly-link{box-shadow:inset 3px 0 #e0a100,inset 6px 0 #2a78d6}
+/* editing: a layer's text in a box, its line numbers beside it */
+.ly-bar .ly-status{color:var(--ly-muted);font-size:11.5px;margin-right:4px}
+.ly-bar .ly-status.bad{color:#b3261e}
+.ly-bar .ly-run,.ly-bar .ly-edit.on{color:#fff;background:var(--ly-head);border-color:var(--ly-head);font-weight:600}
+.ly-bar button:disabled{opacity:.5;cursor:default}
+.ly-lines[hidden]{display:none}
+.ly-ed{flex:1 1 0;min-height:0;display:flex;background:#fffdf7}
+.ly-gut{width:2.9em;padding:4px 6px 0 0;overflow:hidden;text-align:right;color:var(--ly-muted);user-select:none;
+  font:10.5px/17.825px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.ly-gut .bad{color:#fff;background:#b3261e;border-radius:3px;padding:0 3px;margin-left:4px}
+.ly-text{flex:1 1 0;min-width:0;border:0;outline:0;resize:none;margin:0;padding:4px 8px 12px 6px;background:transparent;color:var(--ly-ink);
+  font:11.5px/17.825px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre;overflow:auto;tab-size:4}
+.ly-text:focus{box-shadow:inset 2px 0 #2a78d6}
+/* THE WORDS, in every layer as in the hardware listing.  The word that names a step is a tag in
+   its kind's colour -- a gate, a rotation, a move, a preparation, a measurement, a round of
+   error correction: the hardware listing's own colours where it has the kind -- and a word of
+   the grammar is coloured text.  Each highlighted word has a card. */
+.ly-tg{display:inline-block;text-indent:0;padding:0 5px;border-radius:4px;color:#fff;font-weight:700;font-size:9.5px;
+  line-height:15px;letter-spacing:.02em;white-space:nowrap;vertical-align:1px}
+.ly-k-gate{background:var(--x,#0f766e)}
+.ly-k-rot{background:#b45309}
+.ly-k-move{background:var(--anc,#4338ca)}
+.ly-k-prep{background:var(--neutral,#98a2b3)}
+.ly-k-meas{background:var(--data,#475467)}
+.ly-k-ec{background:#7c5bfa}
+.ly-t-com{color:#8a8985;font-style:italic}
+.ly-t-kw{color:#6d28d9;font-weight:700}
+.ly-t-kind{color:#b0540c;font-weight:700}
+.ly-t-num{color:#a8611a}
+.ly-t-str{color:#1f7a3a}
+.ly-t-tex{color:#6d28d9;font-weight:700}
+.ly-t-sym{color:#8a8985}
+.ly-t-pauli{color:#0b5cad;font-weight:700}
+.ly [data-w]{cursor:pointer}
+.ly [data-w]:hover{text-decoration:underline dotted;text-underline-offset:2px}
+.ly .ly-tg[data-w]:hover{text-decoration:none;box-shadow:0 0 0 2px rgba(24,34,48,.28)}
+/* the Hamiltonian is read as math (Edit shows its text) */
+.ly-lines.ly-math .ly-tx{font-family:ui-serif,Georgia,"Times New Roman",serif;font-size:14.5px;line-height:1.75;color:var(--ly-ink);font-variant-numeric:lining-nums}
+.ly-lines.ly-math .ly-no,.ly-lines.ly-math .ly-mk{line-height:25px}
+.ly-lines.ly-math sub,.ly-lines.ly-math sup{font-size:.72em;line-height:0}
+.ly-lines.ly-math .ly-m-sum{font-size:1.4em;line-height:1;vertical-align:-.08em;color:#6d28d9}
+.ly-lines.ly-math .ly-t-kw{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}
+.ly-lines.ly-math .ly-t-num{color:var(--ly-ink)}
+.ly-lines.ly-math .ly-t-com{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:11.5px}
+.ly-lines.ly-math .ly-t-pauli{font-style:normal}
+/* UNDER A LAYER'S TEXT: the Hamiltonian written out on its lattice, and the evolution circuit as
+   a flow of blocks.  A row and a block light as the lines they stand for do: blue for a click and
+   what it is linked to, the Studio's amber for what the animation is executing. */
+.ly-under{display:flex;flex-direction:column;gap:14px;padding:12px 9px 6px;
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:11.5px;line-height:1.45;color:var(--ly-ink)}
+.ly.ly-nowrap .ly-under{position:sticky;left:0}
+.ly-sec>h5{margin:0 0 6px;padding-top:9px;border-top:1px solid var(--ly-line);font:700 10.5px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;
+  letter-spacing:.07em;text-transform:uppercase;color:var(--ly-head)}
+.ly-sec>h5{cursor:pointer;user-select:none}
+.ly-sec>h5 .ly-sec-t::before{content:"\25BE";display:inline-block;width:1.1em;color:var(--ly-muted)}
+.ly-sec.ly-shut>h5 .ly-sec-t::before{content:"\25B8"}
+.ly-sec.ly-shut>:not(h5),.ly-sec.ly-shut>h5 small{display:none}
+.ly-sec>h5:hover .ly-sec-t{text-decoration:underline dotted;text-underline-offset:2px}
+.ly-sec>h5 small{display:block;padding-left:1.25em;margin-top:2px;font-weight:400;font-size:11px;letter-spacing:0;text-transform:none;color:var(--ly-muted)}
+/* a long Hamiltonian scrolls in its own box, so the circuit under it stays in reach */
+.ly-terms{font-family:ui-serif,Georgia,"Times New Roman",serif;font-size:14px;line-height:1.7;font-variant-numeric:lining-nums;
+  max-height:15.5em;overflow:auto}
+.ly-term{display:flex;gap:.35em;padding:0 5px;border-radius:5px;cursor:pointer}
+.ly-term.ly-plain{cursor:default}
+.ly-term-op{flex:none;width:2.5em;text-align:right;color:var(--ly-muted);white-space:nowrap}
+.ly-term-tx{flex:1 1 0;min-width:0}
+.ly-under sub{font-size:.72em;line-height:0}
+.ly-under .ly-t-pauli{font-style:normal}
+.ly-term:not(.ly-plain):hover{background:var(--ly-soft)}
+.ly-term.ly-link{background:rgba(42,120,214,.13)}
+.ly-term.ly-sel{background:rgba(42,120,214,.22);box-shadow:inset 3px 0 #2a78d6}
+/* THE EVOLUTION CIRCUIT, LEFT TO RIGHT: a cell for each block, the wires drawn through every cell.
+   A cell is a line above the wires, the wires with what stands on them, and a line below.  As
+   written it is one line that scrolls sideways, its wire names staying in view.  flowFit adds
+   `ly-rows` where the column is wide enough for rows that read as a circuit, and `ly-g` where
+   there is room to draw every block gate by gate.  A box stands on the wires it acts on. */
+.ly-fx{display:flex;flex-wrap:nowrap;overflow-x:auto;align-items:flex-start;padding:13px 0 9px;scrollbar-width:thin}
+.ly-fx.ly-rows{flex-wrap:wrap;overflow-x:visible;row-gap:16px}
+.ly-fc{flex:none;display:flex;flex-direction:column;min-width:6px}
+.ly-fj{flex:none;display:flex;align-items:flex-start}
+.ly-fw{position:relative;display:flex;align-items:flex-start;padding:0 4px}
+.ly-hw{position:absolute;left:0;right:0;height:2px;margin-top:-1px;background:#cfcdc6;z-index:0}
+.ly-fl{position:sticky;left:0;z-index:3;background:var(--ly-panel)}
+.ly-fl>.ly-fw{flex-direction:column;padding:0 5px 0 0}
+.ly-fh{position:relative;z-index:1;display:flex;align-items:center;height:30px}
+.ly-fh>span{padding:0 6px;border:1px solid #cfcdc6;border-radius:9px;background:var(--ly-panel);white-space:nowrap;
+  font:600 10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ly-head)}
+.ly-fz>.ly-fw{width:12px;padding:0}
+.ly-fz .ly-hw::after{content:"";position:absolute;right:-1px;top:-3px;border:4px solid transparent;border-left:6px solid #cfcdc6;border-right:0}
+.ly-fhd,.ly-fcap,.ly-fb-g{display:none}
+.ly-fb-c{display:contents}
+.ly-fb{position:relative;z-index:1;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  min-width:20px;padding:0 5px;border:1px solid #c9c7c0;border-top:3px solid var(--ly-k,#98a2b3);border-radius:5px;
+  background:var(--ly-panel);cursor:pointer;line-height:1.15;white-space:nowrap}
+.ly-fk-gate{--ly-k:var(--x,#0f766e)}.ly-fk-rot{--ly-k:#b45309}.ly-fk-move{--ly-k:var(--anc,#4338ca)}
+.ly-fk-prep{--ly-k:var(--neutral,#98a2b3)}.ly-fk-meas{--ly-k:var(--data,#475467)}.ly-fk-ec{--ly-k:#7c5bfa}
+.ly-fb-s{font:700 13px/1.15 ui-serif,Georgia,"Times New Roman",serif}
+.ly-fb:not(.ly-fk-rot) .ly-fb-s{font:700 10px/1.15 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ly-k,#475467)}
+.ly-fb.ly-fk-prep .ly-fb-s{color:var(--ly-muted)}
+.ly-fb-u{font-size:9.5px;color:var(--ly-muted);font-variant-numeric:lining-nums}
+.ly-fb:not(.ly-tall){flex-direction:row;align-items:baseline;gap:3px;padding-top:3px}
+/* drawn gate by gate: the block is a frame the wires show through, its instructions in columns
+   (a row of the column's grid is a wire), its name above the wires and its terms below */
+:where(.ly-fx.ly-g) .ly-fb:not(.ly-nog){flex-direction:row;align-items:flex-start;justify-content:flex-start;gap:3px;padding:0 4px;
+  border:1px solid color-mix(in srgb,var(--ly-k,#98a2b3) 55%,transparent);background:color-mix(in srgb,var(--ly-k,#98a2b3) 8%,transparent)}
+.ly-fx.ly-g .ly-fb:not(.ly-nog)>.ly-fb-c{display:none}
+.ly-fx.ly-g .ly-fb:not(.ly-nog)>.ly-fb-g{display:flex;gap:3px;margin-top:-4px}
+.ly-fg-c{display:grid;justify-items:center;align-items:center}
+.ly-fb-g .ly-tg{line-height:1.5}
+.ly-fg1{display:flex;align-items:center;gap:1px}
+.ly-fg-n{padding:0 1px;border-radius:3px;background:var(--ly-panel);font:600 8.5px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ly-muted)}
+.ly-fg2{position:relative;align-self:stretch;display:flex;flex-direction:column;justify-content:space-between;align-items:center}
+.ly-fg2.ly-up{flex-direction:column-reverse}
+.ly-fg2::before{content:"";position:absolute;left:50%;top:15px;bottom:15px;width:2px;margin-left:-1px;background:#667085}
+.ly-fg2>span{position:relative;display:flex;align-items:center;justify-content:center;height:30px}
+.ly-fg-dot{width:8px;height:8px;border-radius:50%;background:#667085}
+.ly-fx.ly-g .ly-fhd{display:block;width:0;min-width:100%;height:16px;box-sizing:border-box;padding:0 2px;overflow:hidden;white-space:nowrap;
+  text-overflow:ellipsis;text-align:center;font:700 12px/15px ui-serif,Georgia,"Times New Roman",serif}
+.ly-fhd i{margin-left:5px;font:400 10px/15px system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ly-muted);font-variant-numeric:lining-nums}
+.ly-fx.ly-g .ly-fcap{display:block;width:0;min-width:100%;box-sizing:border-box;padding:3px 2px 0;text-align:center;overflow-wrap:anywhere;
+  font:12px/1.45 ui-serif,Georgia,"Times New Roman",serif;font-variant-numeric:lining-nums}
+.ly-fcap small{font:10px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ly-muted);white-space:nowrap}
+/* a round of error correction on several wires is a slim box, its name read upward */
+.ly-fb.ly-tall.ly-fk-ec{padding:0 3px}
+.ly-fb.ly-tall.ly-fk-ec .ly-fb-s{writing-mode:vertical-rl;transform:rotate(180deg);font-size:9px;letter-spacing:.02em}
+.ly-fb.ly-here::after{content:"";position:absolute;right:-4px;top:-7px;width:6px;height:6px;border-radius:50%;background:#0f7b6c;
+  border:1.5px solid var(--ly-panel)}
+.ly-fb:hover{background:var(--ly-soft)}
+.ly-fb.ly-link{background:#e4eefb;border-color:#7fb0ea;border-top-color:var(--ly-k,#98a2b3)}
+.ly-fb.ly-sel{background:#cfe1f8;border-color:#2a78d6;border-top-color:var(--ly-k,#98a2b3)}
+.ly-fb.ly-cur{background:#fdf0c8;border-color:#e0a100;border-top-color:#e0a100;box-shadow:0 0 0 2px rgba(224,161,0,.3)}
+.ly-fb.ly-cur.ly-sel,.ly-fb.ly-cur.ly-link{box-shadow:0 0 0 2px rgba(224,161,0,.3),inset 0 -3px #2a78d6}
+/* a frame keeps its wires in sight whatever it is marked with */
+.ly-fx.ly-g .ly-fb:not(.ly-nog):hover{background:color-mix(in srgb,var(--ly-k,#98a2b3) 17%,transparent)}
+.ly-fx.ly-g .ly-fb.ly-link:not(.ly-nog){background:rgba(42,120,214,.09)}
+.ly-fx.ly-g .ly-fb.ly-sel:not(.ly-nog){background:rgba(42,120,214,.17)}
+.ly-fx.ly-g .ly-fb.ly-cur:not(.ly-nog){background:rgba(224,161,0,.24)}
+/* a repeat: brackets around its blocks, the count after the closing one */
+.ly-fo,.ly-fe{cursor:pointer}
+.ly-fo>.ly-fw,.ly-fe>.ly-fw{align-items:stretch;padding:0 2px}
+.ly-fbr{position:relative;z-index:1;width:5px;margin:-4px 0;border:2px solid var(--ly-head);border-right:0;border-radius:3px 0 0 3px}
+.ly-fe .ly-fbr{border:2px solid var(--ly-head);border-left:0;border-radius:0 3px 3px 0}
+.ly-fx-n{position:relative;z-index:1;align-self:flex-start;margin:-9px 0 0 2px;padding:0 2px;background:var(--ly-panel);
+  font:700 11px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ly-head);white-space:nowrap}
+.ly-fo.ly-sel .ly-fbr,.ly-fe.ly-sel .ly-fbr,.ly-fo:hover .ly-fbr,.ly-fe:hover .ly-fbr{border-color:#2a78d6}
+.ly-fe.ly-sel .ly-fx-n,.ly-fe:hover .ly-fx-n{color:#2a78d6}
+/* under the circuit: the block pointed at, or clicked */
+.ly-fd{margin-top:10px;min-height:66px;padding:5px 8px 6px;border:1px solid var(--ly-line);border-left:4px solid var(--ly-k,var(--ly-line));
+  border-radius:6px;background:var(--ly-panel)}
+.ly-fd-0{color:var(--ly-muted)}
+.ly-fn-h{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}
+.ly-fn-h b{font-weight:600}
+.ly-fn-h .ly-tag{margin-left:0}
+.ly-fn-a{color:var(--ly-muted);font-family:ui-serif,Georgia,"Times New Roman",serif;font-size:12.5px;font-variant-numeric:lining-nums}
+.ly-fn-m{font-family:ui-serif,Georgia,"Times New Roman",serif;font-size:13px;line-height:1.55;font-variant-numeric:lining-nums}
+.ly-fn-m small{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:10.5px;color:var(--ly-muted)}
+.ly-fn-n{color:var(--ly-muted);font-size:11px}
+.ly-fn-steps{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}
+/* a word's card: the hardware instruction's card */
+.ly-tip{position:fixed;z-index:95;display:none;max-width:460px;background:var(--panel,#fff);border:1px solid var(--line,#e2e1dc);
+  border-radius:8px;box-shadow:0 8px 28px rgba(0,0,0,.16);padding:8px 11px;
+  font:12.5px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink,#1b1b19);pointer-events:none}
+.ly-tip.pin{box-shadow:0 8px 28px rgba(0,0,0,.16),0 0 0 2px #2a78d6}
+.ly-tip .ly-tg,.ly-tip .ly-tipw{display:inline-block;font:700 11px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  border-radius:4px;padding:1px 6px;margin-right:6px;vertical-align:1px;letter-spacing:0}
+.ly-tip .ly-tipw{background:#ede9fe;color:#6d28d9}
+.ly-tip b.n{font-size:13px}
+.ly-tip .what{margin:4px 0 2px}
+.ly-tip code{display:block;background:var(--soft,#f5f4f0);border-radius:5px;padding:4px 7px;margin:4px 0;
+  font:11.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap}
+/* every boundary drags: between two columns, and (on a design page) the left edge of the panel
+   that holds the view, where that panel's own grip is on every other view */
+.ly-edge{position:absolute;left:-4px;top:0;bottom:0;width:7px;cursor:col-resize;z-index:6}
+.ly-edge:hover,.ly-edge.on{background:rgba(152,162,179,.45)}
+.ly-pane-edge{left:-4px;width:8px;z-index:31;touch-action:none}
+.ly-pane-edge:hover,.ly-pane-edge.on{background:color-mix(in srgb,var(--accent,#2a78d6) 25%,transparent)}
+.row[data-ly-hold="prog"]>.edgegrip[data-grip="prog"],.row[data-ly-hold="dock"]>.edgegrip[data-grip="dock"]{display:none!important}
+body.ly-dragx,body.ly-dragx *{cursor:col-resize!important;user-select:none}
+/* on a design page: the Layers view of the Program pane */
+#pLayers{display:none}
+#paneP[data-view="layers"]>#paneQ,#paneP[data-view="layers"]>#pHw,#paneP[data-view="layers"]>#pNoise{display:none}
+#paneP[data-view="layers"] #pLayers{display:flex}
+.row:not([data-layout="narrow"]) .progcol[data-view="layers"],
+.row:not([data-layout="narrow"]) .dock[data-view="layers"]{width:var(--ly-w,min(1040px,64vw))}
+.ly-cols>#pHw,.ly-cols>#paneQ{padding:5px 6px 4px 9px;gap:6px;display:flex}
+/* a block the step holds but this page does not animate: compiled, past the frames drawn */
+.ly-fb.ly-far{opacity:.5;border-style:dashed}
+.ly-fb.ly-part{border-style:dashed}

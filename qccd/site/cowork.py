@@ -351,13 +351,15 @@ def board_section() -> str:
 
 def board_script() -> str:
     """The script that reads the official server: the machine boards in the website's own order (the
-    releases carry it), and each compiler suite's ranking into the Compiler section (#qo-compiler)."""
+    releases carry it), and each compiler suite's ranking into the Compiler section (#qo-compiler).
+    The page it is on is for members, so it lists every board, a study's own included."""
     import json
     try:
         from ..workspace.tasks import list_boards
-        order = [b.id for b in list_boards()]
+        boards = list_boards()
     except Exception:                      # the workspace package is optional for a site build
-        order = []
+        boards = []
+    order = [b.id for b in boards]
     js = BOARD_JS.replace("var API = '/official/v1';",
                           "var API = '/official/v1', ORDER = " + json.dumps(order) + ";")
     return f"<script>{js}</script>\n"

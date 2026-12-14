@@ -1,0 +1,8 @@
+% Heisenberg XXX ring, N = 6
+\lattice{ring}{6}
+J = 1, \quad \Delta = 1
+H = J \sum_{\langle i,j \rangle} \bigl(
+        X_i X_j
+      + Y_i Y_j
+      + \Delta\, Z_i Z_j \bigr)
+\evolve{t = 1, \delta t = 0.01, order = 1}

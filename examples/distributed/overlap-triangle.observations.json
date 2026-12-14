@@ -1,0 +1,9 @@
+[
+  {"tickNs": 300000, "completedServices": [], "observed": []},
+  {"tickNs": 1050001, "completedServices": [], "observed": []},
+  {
+    "tickNs": 4006000,
+    "completedServices": [[0, 1950000]],
+    "observed": [["herald/0", false], ["m1/0", false], ["m2/0", false]]
+  }
+]

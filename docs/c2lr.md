@@ -66,11 +66,20 @@ B goes to A. That one rule covers every case:
 
 | A | B | result |
 |---|---|---|
-| toward | toward | **swap** |
+| toward | toward | **swap**: executed as the rule says, and refused (R44, R5): the two pass each other |
 | away | away | **stay** (both) |
 | toward | away, B holds a crystal | **enter**: A's crystal joins B's (B holds two, C1) |
 | toward | B empty | **move**: A's crystal to B |
 | -- | B holds two, the entered one toward | **exit**: it returns to A |
+
+**Trading legs.** Two crystals never pass each other (R44, a core rule since 2026-12-03, the
+project lead): a step that shifts both toward one junction would exchange them on its rails, a
+physical swap hidden in a transport. They trade legs by three instructions instead: an **enter**
+(A toward, B away), a **`swap`** instruction in the leg they then share,
+`{"type": "swap", "pairs": [["a", "b"]], "at": [1, 2]}`, which brings B to the junction's end and
+A to the far one (B takes over the enter's record, `C2LRTracker.swap`), and an **exit** of B by
+the enter's diagonal into the leg A left (C1). The swap is priced as a gate in a leg is: merge,
+swap, split (80 + 200 + 80 µs; 1 + 2 + 1 quanta on each crystal, the paper's table, `ion_swap`).
 
 In the TSIR a step is one `simd` instruction with a template, as a rotation is today:
 
@@ -84,8 +93,8 @@ and the assumed form names `"checkerboard": {"parity": 0, "pairing": "P1"}` inst
 
 The replay expands it from the **device**, never from the programme: the junctions in play, the
 pairs and each mover's route (leg -> junction -> partner leg) are computed from the geometry and
-the variation, and the programme supplies only the bits. That is what lets the rules below exempt a
-swap without a programme being able to claim the exemption for anything else.
+the variation, and the programme supplies only the bits. That is what lets the rules below exempt the
+step's crossings (R2, R3, R22) without a programme being able to claim the exemption for anything else.
 
 **reorder-or-not** is `{"kind": "reorder_or_not", "reverse": [ions]}`: a 180-degree rotation of
 the listed crystals' wells; positions are unchanged.
@@ -118,9 +127,9 @@ plus C1-C10). In a C2LR step:
 | C9 | every crystal is heated by every waveform (the replay's charge) |
 | C10 | control is the fixed shared signals plus one input and one switch per leg (the wiring census) |
 
-R2, R3, R5 and R22 are exempt for a swap-or-stay step **because** its routes are the device's
-matching (two crystals cross one junction in a swap, and a swap is an exchange on the two rails
-by design). R4 still requires the step's class to be declared. Checkerboard steps carry the
+R2, R3 and R22 are exempt for a swap-or-stay step **because** its routes are the device's
+matching. R5 and R44 are not: a step that swaps two crystals passes them on the junction's two rails,
+and both refuse it (since 2026-12-03; until then R5 was exempt too). R4 still requires the step's class to be declared. Checkerboard steps carry the
 `assumed` mark into the report; the rule set `c2lr-demonstrated` refuses them (C6).
 
 ## 5. The certificate
@@ -183,11 +192,12 @@ Where this design left a choice open, phase 1 made it as follows (code in `qccd/
   time is the primitive's even with no mover; its cost is one per mover. reorder-or-not heats
   every crystal by `quanta` (or `quanta_reverse` / `quanta_stay` if given). A gate on two
   crystals of one leg is merge + MS + split; the merge's heat lands before the gate's n-bar is
-  read, so R7 and R16 see what the MS gate sees. The device's merge and split curves carry the
+  read, so R7 and R16 see what the MS gate sees. A `swap` on two crystals of one leg is likewise
+  merge + swap + split. The device's merge and split curves carry the
   40 µs / 0.1 q point only, so every operating-point policy reads it.
-- **The exemption** is R2's crossing half, R3, R5 and R22 on a template step, keyed on the
+- **The exemption** is R2's crossing half, R3 and R22 on a template step, keyed on the
   replay's own `CycleView.c2lr` (`qccd.verify.rules.device_exchange`); in the rule language,
-  `exchange(t)` / `exchange(a)` in R2, R3, R5 and R22.
+  `exchange(t)` / `exchange(a)` in R2, R3 and R22. R5 and R44 judge every step.
 - **C rules.** C1 (occupancy and exits), C2 (a C2LR-class step with its own routes), C5 (every
   resting crystal in a leg), C6, C7 and C10 (the document's census) decide; C3, C4 and C9 hold by
   construction and are checked; C8 is recorded from the primitive's `com_mhz`. They judge C2LR
@@ -241,7 +251,8 @@ the full corpus).
   program order -- an op joins the layer of the op before it or a later one, never an earlier
   one -- so nothing is reordered, commuting CNOTs included. A layer plays its one-qubit gates,
   readouts and resets where the crystals stand, then its two-qubit gates: parallel swap-or-stay
-  steps (each the diagonal that brings the pairs closest), an ENTER per diagonal its pairs use
+  steps (each the diagonal that brings the pairs closest; two crystals trade legs by an enter, a
+  `swap` and an exit, never in one step), an ENTER per diagonal its pairs use
   (one crystal of each pair toward), the pulses (MS between them: merge + MS + split), and the
   EXIT by the same diagonal. Placement is annealed so each gate's crystals start in paired legs
   and each layer pairs under as few diagonals as can be. Only the four single diagonals are
@@ -298,8 +309,8 @@ Those are circuit normalization, dependency analysis, initial placement, interac
 placement, transport synthesis, native gate lowering and broadcast packing. The physical
 stages, cooling and the semantic checks then run on top. qccdc's own stages are re-checked by
 `qccdc check-stages`, which replays each motion from its written routes. A swap-or-stay step
-has none: the device's matching chooses them. Its exchanges are also the opposing junction
-transits a plain move may not make. So the router's programmes need a checker of their own.
+has none: the device's matching chooses them, and its crossings are exempt from rules a plain
+move answers to (R2, R3, R22). So the router's programmes need a checker of their own.
 
 - **The router records its stages and claims nothing.**
   - `compile_c2lr(stages=...)` and `compile_with_stages(work)` write `prog.stages.json`, in the
@@ -352,7 +363,8 @@ entry changes.
 1. Core (Python): device detection and pairing, the two templates in the replay, pricing,
    C1-C10, the `c2lr` rule sets, the certificate correspondence, a C2LR grid device. Tests:
    a hand-written step judged both ways, a swap that would break R2/R3/R5/R22 as plain moves and
-   passes as a template, a forged template refused, stayer heating, enter/gate/exit.
+   passed as a template (since 2026-12-03 it fails R44 and R5 as a template too, and a trade is
+   enter/swap/exit), a forged template refused, stayer heating, enter/gate/exit.
 2. Browser: engine.js twin of the expansion and the price (parity tests), the animation (paired
    crystals exchanging at the junction, stayers out and back).
 3. Boards and bench: the C2LR releases, `qccd bench run --compiler` accepting the new steps, the

@@ -228,9 +228,10 @@ def test_the_compiled_examples_get_the_verifiers_verdicts():
 
 
 def _c2lr_matrix():
-    """C2LR programmes on a 3 x 3 lattice (docs/c2lr.md): a swap, an enter + gate + exit, the
-    same swap as plain moves, an exit by another diagonal, a bit on an edge leg, and a
-    checkerboard step -- each judged under `c2lr` and `c2lr-demonstrated`."""
+    """C2LR programmes on a 3 x 3 lattice (docs/c2lr.md): a swap step, the same trade by an enter, a
+    `swap` instruction and an exit, an enter + gate + exit, the swap as plain moves, an exit by
+    another diagonal, a bit on an edge leg, and a checkerboard step -- each judged under `c2lr` and
+    `c2lr-demonstrated`."""
     from qccd.ir.tsir import TSIR, Instruction, Participant, swap_or_stay
     place = {"q0": "T0_1h", "q1": "T1_1v", "q4": "T0_0v"}
 
@@ -243,11 +244,12 @@ def _c2lr_matrix():
     gate = dict(type="gate", gate="MS", mode="intra", pairs=(("q0", "q1"),))
     cases = {
         "swap": [sos("WS", ["q0", "q1"])],
+        "trade": [sos("WS", ["q0"]), dict(type="swap", pairs=(("q0", "q1"),), at=(1, 2)), sos("WS", ["q1"])],
         "enter gate exit": [sos("WS", ["q0"]), gate, sos("WS", ["q0"]), dict(type="cool", broadcast=True)],
         "plain swap": [plain],
         "exit by another diagonal": [sos("WS", ["q0"]), sos("WN", ["q0"])],
         "edge leg": [sos("WS", ["q4"])],
-        "checkerboard": [sos(checkerboard={"parity": 0, "pairing": "P1"}, toward=["q0", "q1"])],
+        "checkerboard": [sos(checkerboard={"parity": 0, "pairing": "P1"}, toward=["q0"])],
     }
     for name, steps in cases.items():
         prog = TSIR(name, "c2lr3x3")
@@ -266,9 +268,11 @@ def test_c2lr_programmes_get_the_verifiers_verdicts(rs, forms):
         old = set(verify(prog, m.arch, corrected_model(), rule_config=cfg).rules.failed())
         new = set(check(load(rs), programme_execution(prog, m.arch, corrected_model(),
                                                      rule_config=cfg)).failed())
-        assert new == old, (name, old, new)
-        seen |= old
-    assert {"R2", "R3", "R5", "R22", "C1", "C2", "C6"} <= seen
+        # R44 (ions never pass each other, a core rule) is the rule language's alone, as R34 and
+        # R42 are: the two crystals of a swap step, or of the same swap as plain moves, pass
+        assert new - {"R44"} == old and ("R44" in new) == (name in ("swap", "plain swap")), (name, old, new)
+        seen |= new
+    assert {"R2", "R3", "R5", "R22", "R44", "C1", "C2", "C6"} <= seen
 
 
 def test_capacity_and_its_counterexample():

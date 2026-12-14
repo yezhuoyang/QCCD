@@ -165,7 +165,8 @@ def _zone(ctx: Ctx, s):
 
 
 @term("can(s, a)", "true or false", "Whether site s is equipped for ability a: \"gate\" (a laser "
-      "gate), \"spam\" (preparation and measurement) or \"cool\" (cooling).", "hardware",
+      "gate), \"gate2\" (a two-ion gate: a zone that gates runs both kinds unless its zone type "
+      "says gate2 false), \"spam\" (preparation and measurement) or \"cool\" (cooling).", "hardware",
       schedule="A paper's machine that declares no abilities is taken to allow everything; its "
                "own rules then say where each operation may run.")
 def _can(ctx: Ctx, s, a):
@@ -379,7 +380,10 @@ def _coolings(ctx: Ctx, k=None):
 
 
 @term("swaps", "a set of operations", "Every reordering of two ions inside one chain.",
-      "execution", domain=True)
+      "execution", domain=True,
+      programme="One operation per pair of a swap instruction: two neighbouring ions of one chain "
+                "exchange places (a physical swap).",
+      schedule="Each swap the paper records.")
 def _swaps(ctx: Ctx, k=None):
     return _ops(ctx, ("swap",), k)
 
@@ -549,6 +553,22 @@ def _motion(ctx: Ctx, o):
     return _op(o, "motion").facts.get("motion")
 
 
+@term("axis(o)", "a name", "The axis transport operation o leaves its site along: \"horizontal\" "
+      "when its first rail runs more west-east than north-south, else \"vertical\"; none if it does "
+      "not move.  On a C2LR machine the horizontal legs and the vertical legs are driven apart "
+      "(C3), so it says which of the two broadcasts carries o.", "execution", kinds=("programme",),
+      programme="Read off the machine's drawing: the first two places of o's path.")
+def _axis(ctx: Ctx, o):
+    o = _op(o, "axis")
+    path = getattr(o, "path", None) or ()
+    if len(path) < 2:
+        return None
+    dev = ctx.hw.arch.device
+    a, b = dev.nodes[path[0].id].pos, dev.nodes[path[1].id].pos
+    dx, dy = abs(b[0] - a[0]), abs((b[1] if len(b) > 1 else 0.0) - (a[1] if len(a) > 1 else 0.0))
+    return "horizontal" if dx >= dy else "vertical"
+
+
 @term("same_broadcast(a, b)", "true or false", "Whether transport operations a and b are "
       "driven by one broadcast. Each layer of a machine built in layers has a broadcast of "
       "its own, so this is whether a and b move in a layer they share; an ion on a riser "
@@ -682,15 +702,15 @@ def _drivable(ctx: Ctx, k):
 
 
 @term("exchange(x)", "true or false", "Whether x -- a step, an instant, an operation or a hop -- "
-      "belongs to a C2LR swap-or-stay step, whose crystals exchange through the junctions by "
-      "the machine's matching, or to a WISE swap step, whose every move the replay found to be "
-      "one of the machine's pairs of the step's kind.  Either is established by the replay from the "
-      "machine, never read from the programme, so a programme cannot claim this for a move it "
-      "wrote itself.", "execution",
+      "belongs to a C2LR swap-or-stay step, whose crystals cross the junctions into partner legs by "
+      "the machine's matching.  It is established by the replay from the machine, never read from "
+      "the programme, so a programme cannot claim this for a move it wrote itself.  No step trades "
+      "two ions (R44): a WISE pair trades by two halves and a swap instruction, and has no exchange "
+      "step since 2026-12-03.", "execution",
       programme="An instant is the one during such a step; an operation or hop is one of its "
                 "moves.",
-      schedule="Never: a paper's timed schedule has no swap-or-stay steps, so R2, R3, R5 and "
-               "R22 judge all of it.")
+      schedule="Never: a paper's timed schedule has no swap-or-stay steps, so R2, R3 and R22 "
+               "judge all of it.")
 def _exchange(ctx: Ctx, x):
     if ctx.exe.kind != "programme":
         return False
@@ -762,17 +782,38 @@ def _heats_every(ctx: Ctx, k):
 
 
 @term("swap_paid(o)", "true or false", "Whether the reordering that brings split o's ion to the "
-      "end of its chain was paid for.", "execution",
-      programme="The step records the gate swaps it pays.",
+      "end of its chain was paid for inside the split.", "execution",
+      programme="Never: a programme reorders a chain only with swap instructions of its own, before "
+                "the split, which then finds its ion at the end.",
       schedule="The split carries a reorder the paper's model charges.")
 def _swap_paid(ctx: Ctx, o):
     return bool(_op(o, "swap_paid").facts.get("swap_paid"))
 
 
+@term("from_inside(o)", "true or false", "Whether transport operation o carries its ion out of its "
+      "chain from inside it: a staying ion stood between it and the end facing the rail it leaves "
+      "by, and no swap brought it to that end first.  Read from the order inside every chain, kept "
+      "from the start (`qccd.verify.chains`: an init lists each chain from position 1, an ion "
+      "joins a chain at the end it comes in by, and only a swap reorders one).",
+      "execution", kinds=("programme",))
+def _from_inside(ctx: Ctx, o):
+    return bool(_op(o, "from_inside").facts.get("from_inside"))
+
+
+@term("passes(o)", "true or false", "Whether transport operation o carries its ion past another "
+      "ion: along one of its rails another ion travels the other way in the same step, or its route "
+      "runs through a trap where an ion stands.  On a rail an ion rides the RF null, a single line, so "
+      "two ions cannot pass there; through a trap an ion would have to pass the chain standing in it.  "
+      "Ions trade places only by a swap instruction (`qccd.verify.chains.passing`).",
+      "execution", kinds=("programme",))
+def _passes(ctx: Ctx, o):
+    return bool(_op(o, "passes").facts.get("passes"))
+
+
 @term("at_chain_end(o)", "true or false", "Whether split o takes the ion at the end of its chain "
       "that faces the rail it leaves by.", "execution",
-      programme="A programme does not record the order inside a chain, so only a chain of at "
-                "most two ions is known to have every ion at an end.",
+      programme="Read from the order inside every chain, kept from the start: the ion stood at that "
+                "end, or only ions leaving with it stood between them.",
       schedule="Read from the chain order, tracked event by event as the paper's model does.")
 def _at_chain_end(ctx: Ctx, o):
     o = _op(o, "at_chain_end")

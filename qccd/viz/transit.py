@@ -110,6 +110,9 @@ class Step:
     #: a C2LR swap-or-stay step's `c2lr` frame field (`shift`: crystal -> [junction, +1
     #: toward | -1 away]), or None -- see part 5 of the JS twin's header
     c2lr: Mapping | None = None
+    #: the pairs a physical swap exchanges in place, each `(ion, ion)` -- part 6 of the JS
+    #: twin's header: two neighbours of one trap drawn going round each other
+    swaps: Sequence[Sequence[str]] = ()
 
 
 @dataclass
@@ -448,6 +451,11 @@ class Transit:
             if walk and len(walk) > 1:
                 ends_at.setdefault(self._site(walk[-1]), []).append(ion)
 
+        # a physical swap (part 6 of the JS twin): two neighbours exchange slots in place
+        for sa, sb in step.swaps:
+            if sa in step.pos and sb in step.pos and self._site(step.pos[sa]) == self._site(step.pos[sb]):
+                add(sa, sb, "swap", step.pos[sa])
+
         for ion, walk in step.paths.items():
             if not walk or len(walk) < 2:
                 continue
@@ -670,9 +678,9 @@ class Transit:
         raw: dict[str, float] = {}
         cause: dict[str, str] = {}
         meet: dict[str, str] = {}
-        for a, b, _, at2 in pas["pairs"]:
+        for a, b, kind, at2 in pas["pairs"]:
             ma, mb = base.get(a), base.get(b)
-            if ma is None or mb is None or not (ma["fly"] or mb["fly"]):
+            if ma is None or mb is None or not (ma["fly"] or mb["fly"] or kind == "swap"):
                 continue
             clear = clear_of(max(ma["pa"], ma["pb"], mb["pa"], mb["pb"]))
             if "ends" in ma and "ends" in mb:

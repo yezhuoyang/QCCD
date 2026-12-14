@@ -506,6 +506,32 @@ MODELS: dict[str, NoiseModel] = {"qccd-noise@1": NoiseModel(), "qccd-noise@2": N
 from .noise_at4 import NoiseModel4, NoiseAt4Config
 MODELS["qccd-noise@4"] = NoiseModel4()
 
+#: The paper's Helios-based table (2026-11-30), Goal 3's final campaign: qccd-noise@3's channels
+#: without the gate swap's (the table's in-chain swap is physical, qccd-physics@4), its text
+#: qccd/evalset/library/qccd-noise@5.eval
+MODELS["qccd-noise@5"] = NoiseModel3(id="qccd-noise@5")
+
+#: The paper's error model exactly (Table II, Eqs. 1-2, App. B; 2026-12-01): qccd-noise@5 with an idle
+#: window a virtual frame change does not end, standalone-reset crosstalk, and no residual drive; its
+#: text qccd/evalset/library/qccd-noise@6.eval
+MODELS["qccd-noise@6"] = NoiseModel3(id="qccd-noise@6")
+
+
+@dataclass(frozen=True)
+class NoiseLadder(NoiseModel3):
+    """qccd-noise@6 with a switch on every channel (qccd/evalset/library/qccd-noise-ladder@1.eval), for
+    Goal 3's noise ladder (`qccd.qec.noise_ladder`).  `switches` is ((parameter, value), ...): what
+    differs from every switch on, which is qccd-noise@6 exactly.  Never a published model."""
+
+    id: str = "qccd-noise-ladder@1"
+    switches: tuple = ()
+
+    def eval_parameters(self) -> dict:
+        return dict(self.switches)
+
+
+MODELS["qccd-noise-ladder@1"] = NoiseLadder()
+
 
 #: Which text a model's knobs set, knob by knob: (NoiseModel field, the text's parameter).
 _KNOBS = (("scale", "scale"), ("heating", "heating"), ("chain", "chain"), ("idle", "idle"),

@@ -785,6 +785,8 @@ class CollabMixin:
                     return self._submission_card(at, submit_job=j)
                 if j["kind"] == "evaluate" and self.store.one("SELECT id FROM submissions WHERE job_id=?", (ref,)):
                     return None                      # the submission's card follows its grade
+                if j["kind"] == "task":
+                    return self._task_card(at, ref, j)
                 return {"type": "job", "job_id": ref, "kind": j["kind"], "status": j["status"],
                         "summary": res.get("summary"), "at": at}
             if kind == "compare":
@@ -810,6 +812,21 @@ class CollabMixin:
         except Exception:
             return None
         return None
+
+    def _task_card(self, at, ref: str, j: Mapping) -> dict:
+        """A Goal 3 task job (goal3tasks.py), from its claim to the server's record.  While it waits
+        for the person to sign in, the card carries what its Sign in needs: who is signed in, and a
+        sign-in already waiting on qccd.academy (its code and page), never the key."""
+        res, prog = j.get("result") or {}, j.get("progress") or {}
+        active = j["status"] in ("queued", "running")
+        card = {"type": "task", "job_id": ref, "status": j["status"], "at": at,
+                "summary": res.get("summary") or j.get("error"), "lines": list(res.get("lines") or [])[:10],
+                "progress": prog.get("message") if active else None}
+        if active and prog.get("stage") == "signin":
+            st = self._accounts().status()
+            card["signin"] = {"signed_in": bool(st.get("signed_in")), "name": st.get("name"),
+                              "pending": st.get("signin")}
+        return card
 
     def _submission_card(self, at, *, submit_job: Mapping | None = None, sub_id: str | None = None) -> dict:
         """One card that follows a submission from its compile to the grade's verdict.  The verdict

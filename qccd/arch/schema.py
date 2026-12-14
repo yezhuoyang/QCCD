@@ -56,6 +56,8 @@ _ZONE_TYPE = {
     "props": {
         "capacity": {"type": "integer", "min": 0},
         "gate": {"type": "boolean"},
+        # two-ion gates too; absent, the zone's `gate` (Helios: 4 of its 8 operation zones)
+        "gate2": {"type": "boolean"},
         "spam": {"type": "boolean"},
         "cool": {"type": "boolean"},
         "photoionization": {"type": "boolean"},
@@ -419,6 +421,8 @@ def export_consumers() -> dict:
         # -- zone types (closed in the schema, but the READERS are not in the schema) ---
         F("zone_types.*.capacity", "integer", 1, "qccd.verify.rules.r1_capacity"),
         F("zone_types.*.gate", "boolean", False, "qccd.verify.rules.r6_capability"),
+        # two-ion gates here too; absent, the zone's `gate` (a zone that gates gates both kinds)
+        F("zone_types.*.gate2", "boolean", None, "qccd.verify.rules.r6_capability"),
         F("zone_types.*.spam", "boolean", False, "qccd.verify.rules.r6_capability"),
         F("zone_types.*.cool", "boolean", False, "qccd.verify.rules.r6_capability"),
         F("zone_types.*.photoionization", "boolean", False, None),
@@ -464,8 +468,10 @@ def export_consumers() -> dict:
         F("primitives.<name>.quanta", "number", None,
           "qccd.cost.models.CorrectedModel.c2lr_step (reorder_or_not)"),
         F("primitives.<name>.com_mhz", "number", None, "qccd.verify (C8, recorded)"),
-        F("primitives.<name>.us_by_kind", "any", None,
-          "qccd.cost.models.CorrectedModel.wise_step (wise_swap)"),
+        F("primitives.<name>.speed_m_s", "number", None,
+          "qccd.cost.models.CorrectedModel.move (shuttle_speed)"),
+        F("primitives.<name>.um_per_length", "number", None,
+          "qccd.cost.models.CorrectedModel.move (shuttle_speed)"),
         F("control.max_simd_classes_per_cycle", "integer", 1,
           "qccd.verify.rules.r4_simd_classes"),
         F("control.intra_inter_exclusive", "boolean", False, None),

@@ -1,11 +1,11 @@
 {
  "program": "circuit+cooling",
- "instructions": 21,
+ "instructions": 23,
  "arch": "grid2x3",
  "model": "corrected",
- "total_cost": 15.0,
- "total_steps": 27,
- "runtime_us": 1790.0,
+ "total_cost": 16.0,
+ "total_steps": 29,
+ "runtime_us": 1928.0,
  "contacts": 3,
  "templates": {
   "class:shuttle": 3

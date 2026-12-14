@@ -1,0 +1,142 @@
+{
+ "allowed_transformations": [
+  "insert:cool"
+ ],
+ "circuit": {
+  "digest": "sha256:96be1b0794ec38ef9a3f4c53b31507824b8f96011f15805257542903925331e6",
+  "file": "circuit.qasm"
+ },
+ "description": "Five rounds of the [[19,1,5]] 6.6.6 colour code as a Z memory, read out in the program; every ion reset; then five rounds as an X memory, read out by the grader (28 ions: 19 data, 9 ancillas, reset and reused every round). The circuit is the off-the-hook schedule with one auxiliary per plaquette (circuit distance 4, arXiv:2603.28852). Goal 3 fixes this code and compares architectures by the time per round and the logical error rate per round (a round fails when either memory does) under the paper's Helios-based table (qccd-noise@5, qccd-physics@5): every rail measured from the machine's geometry and carried at 4 m/s, every family's own steps built from the table's rows.",
+ "design_variables": [
+  "geometry",
+  "zone_types",
+  "control",
+  "name",
+  "description"
+ ],
+ "evaluator": {
+  "contract": "1",
+  "name": "qccd-reference-evaluator"
+ },
+ "goal": "goal3",
+ "kind": "qccd.task_release",
+ "limits": {
+  "compile_timeout_s": 600,
+  "lean_timeout_s": 1800,
+  "max_bundle_bytes": 67108864,
+  "max_instructions": 500000,
+  "max_nodes": 2000
+ },
+ "metrics": [
+  {
+   "about": "replayed time under corrected_model('helios'), the paper's table",
+   "better": "low",
+   "name": "T_helios",
+   "unit": "ms"
+  },
+  {
+   "about": "hardware instructions in the final program",
+   "better": "low",
+   "name": "instructions",
+   "unit": "count"
+  },
+  {
+   "about": "qccd.cost.hardware.hardware_report(arch).dacs",
+   "better": "low",
+   "name": "dacs",
+   "unit": "count"
+  },
+  {
+   "about": "mean ions moved per simd instruction",
+   "better": "high",
+   "name": "ions_per_instruction",
+   "unit": "ions"
+  },
+  {
+   "about": "logical error rate per syndrome round, 1-(1-LER)^(1/rounds), under the release's noise model",
+   "better": "low",
+   "name": "ler_per_round",
+   "unit": "per round"
+  },
+  {
+   "about": "logical error rate of the whole memory experiment (Monte Carlo, fixed seed, 95% interval in the report)",
+   "better": "low",
+   "name": "ler",
+   "unit": "per experiment"
+  },
+  {
+   "about": "logical error rate per round divided by the logical qubits the experiment tests (qccd.qec.experiments.logical_qubits): what Goal 1 ranks every code by",
+   "better": "low",
+   "name": "ler_per_round_per_logical",
+   "unit": "per round per logical qubit"
+  }
+ ],
+ "numerical_policy": {
+  "compare": "rel_or_abs",
+  "float_abs_tol": 1e-12,
+  "float_rel_tol": 1e-09,
+  "time_unit": "ms"
+ },
+ "order": 24,
+ "physics": {
+  "digest": "sha256:0dbdeef33ebf8a9230bfcb08e1b169698643f7cbf3e433322a51255001e1f18b",
+  "file": "physics.json",
+  "fixed_blocks": [
+   "primitives",
+   "heating",
+   "species",
+   "budget"
+  ],
+  "model": "corrected",
+  "pricing": "paper",
+  "rank_table": "helios",
+  "tables": [
+   "helios"
+  ]
+ },
+ "qec": {
+  "detectors": {
+   "digest": "sha256:9f52e8e0705b42140525e9da3d64c990b0b8d3cb9715c545309ad8b2aeb77efb",
+   "file": "detectors.json"
+  },
+  "experiment": "color5seq_r5",
+  "ler": {
+   "batch": 10000,
+   "bp_max_iter": 30,
+   "decoder": "bposd",
+   "max_errors": 200,
+   "max_shots": 2000000,
+   "seed": 20261029
+  },
+  "logical_qubits": 1,
+  "n_ions": 28,
+  "noise": "qccd-noise@5"
+ },
+ "rank_by": "ler_per_round",
+ "release": "2",
+ "required_checks": [
+  "bundle",
+  "device",
+  "physics_lock",
+  "program",
+  "rules",
+  "certificate_binding",
+  "lean_certificate",
+  "semantics",
+  "correspondence",
+  "metrics",
+  "ler"
+ ],
+ "starter": {
+  "generator": "grid",
+  "name": "grid6x5",
+  "params": {
+   "a": 6,
+   "b": 5
+  }
+ },
+ "task": "goal3_color5_mem",
+ "title": "Goal 3: 6.6.6 colour code, distance 5",
+ "track": "codesign-artifact",
+ "version": 1
+}

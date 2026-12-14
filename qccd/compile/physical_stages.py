@@ -272,11 +272,21 @@ def schedule_serial(bound: TSIR) -> TSIR:
     return out
 
 
-def check_schedule(bound: TSIR, timed: TSIR, arch: Architecture, model: CostModel) -> dict:
+def check_schedule(bound: TSIR, timed: TSIR, arch: Architecture, model: CostModel, *, native_target=None) -> dict:
     diagnostics = list(check_binding(bound, timed, arch, model)["diagnostics"])
     unchanged_binding = lambda i: replace(i, t0=None, t1=None).to_json()
     if [unchanged_binding(i) for i in bound] != [unchanged_binding(i) for i in timed]:
         diagnostics.append(_diag("binding_changed", "scheduling may change timestamps only"))
+    device_durations = {}
+    if native_target is not None:
+        from ..cert.frames import Device
+
+        device = Device(native_target["design"])
+        raw = native_target["execution"]["instructions"]
+        ids = [i.id for i in bound if i.type not in ("init", "cool")]
+        if ids != list(range(1, len(raw)+1)):
+            diagnostics.append(_diag("native_lane_mismatch", "timed program differs from the device instruction sequence"))
+        device_durations = {i: device.duration(op) for i, op in enumerate(raw, start=1)}
     # The serial backend checks a stronger condition than resource exclusion:
     # every interval follows its predecessor, including barriers and zero-time
     # decoder events. Consequently all per-resource dependencies are preserved.
@@ -285,7 +295,7 @@ def check_schedule(bound: TSIR, timed: TSIR, arch: Architecture, model: CostMode
         try:
             start = _finite(instruction.t0, "start time")
             end = _finite(instruction.t1, "end time")
-            duration = _finite((instruction.operating_point or {}).get("duration_us"),
+            duration = _finite(device_durations.get(instruction.id, (instruction.operating_point or {}).get("duration_us")),
                                "bound duration")
             if end < start or not math.isclose(end - start, duration,
                                                rel_tol=1e-10, abs_tol=1e-6):
@@ -329,7 +339,7 @@ def _cooling_diagnostics(instruction: Instruction, pos: Mapping, arch: Architect
     return problems
 
 
-def analyze_thermal(timed: TSIR, arch: Architecture, model: CostModel) -> dict:
+def analyze_thermal(timed: TSIR, arch: Architecture, model: CostModel, *, native_target=None) -> dict:
     """Stage 10: integrate elapsed heat on actual times and check gate-entry R7.
 
     The declared cooling primitive resets named ions at its *completion*. All
@@ -337,7 +347,7 @@ def analyze_thermal(timed: TSIR, arch: Architecture, model: CostModel) -> dict:
     heat is deposited at completion; no intermediate observation is permitted
     inside a SIMD instruction. This is the existing discrete physical model.
     """
-    schedule_check = check_schedule(timed, timed, arch, model)
+    schedule_check = check_schedule(timed, timed, arch, model, native_target=native_target)
     if not schedule_check["ok"]:
         return {"check": _checked(schedule_check["diagnostics"], ["schedule precondition"],
                                   method="physical_stages.analyze_thermal",

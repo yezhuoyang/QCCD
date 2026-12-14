@@ -19,7 +19,9 @@ layer share no qubit, which is parallelism, not reordering.
 One layer is played as
   1. its one-qubit gates, measurements and resets, where the crystals are;
   2. its two-qubit gates: route each pair's crystals into two legs that pair at a junction
-     (parallel swap-or-stay steps, each the variation that brings the pairs closest);
+     (parallel swap-or-stay steps, each the variation that brings the pairs closest; two
+     crystals trade legs by an enter, a `swap` instruction in the leg they share and an exit,
+     never by passing each other -- R44, `_Build.shift`);
      ENTER -- one crystal of each pair shifted toward the junction, the other away, so it
      joins its partner's leg (C1's two-crystal exception); the pulses, MS between them
      (the replay prices merge + MS + split); EXIT -- the same variation, the same crystal
@@ -103,32 +105,40 @@ class SourceOp:
     line: int
     #: the classical bits a measurement writes, numbered across the `creg`s in declaration order
     clbits: tuple[int, ...] = ()
+    #: a parameterised gate's numbers: the angle of an `rz`
+    params: tuple[float, ...] = ()
 
     def to_json(self) -> dict:
-        return {"i": self.i, "name": self.name, "qubits": list(self.qubits), "params": [],
+        return {"i": self.i, "name": self.name, "qubits": list(self.qubits), "params": list(self.params),
                 "line": self.line}
 
     def stage_json(self) -> dict:
         """The op as the native stages' evidence names it (`qccd.compile.c2lr_stages`)."""
         return {"i": self.i, "name": self.name, "qubits": list(self.qubits),
-                "clbits": list(self.clbits), "params": []}
+                "clbits": list(self.clbits), "params": list(self.params)}
 
 
 _DECL = re.compile(r"^(qreg|creg)\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]$")
 _MEASURE = re.compile(r"^measure\s+(.+?)\s*->\s*(.+)$")
 _ARG = re.compile(r"^([A-Za-z_]\w*)\s*(?:\[\s*(\d+)\s*\])?$")
+_RZ = re.compile(r"^rz\s*\(\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*\)\s+(.+)$")
 
 
-def parse_qasm(text: str) -> tuple[int, list[SourceOp]]:
+def parse_qasm(text: str, *, rz: bool = False) -> tuple[int, list[SourceOp]]:
     """`(qubits, ops)` of an OpenQASM 2.0 circuit in the supported set: `qreg`/`creg`, the
     gates of `U3` and `GATES_2Q`, `measure`, `reset`, `barrier`.  Qubits are numbered in
     declaration order, which is how the certificate's map is written; classical bits too.
-    Raises `Refused`, naming the statement, for anything else."""
-    return _parse(text)[:2]
+    Raises `Refused`, naming the statement, for anything else.
+
+    `rz=True` also reads `rz(angle)`, the angle a number in radians (a Trotter step's small
+    rotation).  Only a router that lowers every one-qubit gate through `pulses` asks for it (the
+    Cyclone router does): the others pick their one-qubit gates by name, and refuse it."""
+    return _parse(text, rz=rz)[:2]
 
 
-def _parse(text: str) -> tuple[int, list[SourceOp], int]:
+def _parse(text: str, *, rz: bool = False) -> tuple[int, list[SourceOp], int]:
     """`parse_qasm`, and how many classical bits the circuit declares."""
+    also = ", rz(angle) with a number" if rz else ""
     regs: dict[str, dict[str, tuple[int, int]]] = {"qreg": {}, "creg": {}}
     count = {"qreg": 0, "creg": 0}
     ops: list[SourceOp] = []
@@ -171,10 +181,16 @@ def _parse(text: str) -> tuple[int, list[SourceOp], int]:
                 for q, c in zip(qs, cs):
                     ops.append(SourceOp(len(ops), "measure", (q,), lineno, (c,)))
                 continue
+            m = _RZ.match(stmt) if rz else None
+            if m:
+                # a rotation about Z by any angle: on the machine a frame change, no pulse
+                for q in qubits(m.group(2), lineno):
+                    ops.append(SourceOp(len(ops), "rz", (q,), lineno, (), (float(m.group(1)),)))
+                continue
             head, _, rest = stmt.partition(" ")
             if "(" in head:
                 raise Refused(f"line {lineno}: the parameterised gate {head!r} is not in the "
-                              f"router's set ({', '.join(list(U3) + list(GATES_2Q))})")
+                              f"router's set ({', '.join(list(U3) + list(GATES_2Q))}{also})")
             qs = qubits(rest, lineno) if rest.strip() else []
             if head == "barrier":
                 ops.append(SourceOp(len(ops), "barrier", tuple(qs), lineno))
@@ -187,7 +203,7 @@ def _parse(text: str) -> tuple[int, list[SourceOp], int]:
                 ops.append(SourceOp(len(ops), head, tuple(qs), lineno))
             else:
                 raise Refused(f"line {lineno}: {stmt!r} is not in the router's set (gates "
-                              f"{', '.join(list(U3) + list(GATES_2Q))}, measure, reset, barrier)")
+                              f"{', '.join(list(U3) + list(GATES_2Q))}{also}, measure, reset, barrier)")
     return count["qreg"], ops, count["creg"]
 
 
@@ -195,8 +211,8 @@ def pulses(op: SourceOp, ion: Mapping[int, str],
            gate_set: str = DEFAULT_GATE_SET) -> list[tuple[str, tuple[str, ...], tuple]]:
     """The native pulses of one gate in `gate_set`, in time order: `(gate, operands, params)`.
 
-    A one-qubit gate is the same in both sets: one beam and one frame change.  A two-qubit gate
-    is one entangling pulse, dressed for the set:
+    A one-qubit gate is the same in both sets: one beam and one frame change; `rz(angle)` is the
+    frame change alone, by its angle.  A two-qubit gate is one entangling pulse, dressed for the set:
 
         ms    cx(c, t) = R c, MS c t, R c, R t, R c                  (qccdc's `cx_decomp`)
               cz(c, t) = H t, cx(c, t), H t
@@ -210,6 +226,8 @@ def pulses(op: SourceOp, ion: Mapping[int, str],
     to its gate's unitary, up to a global phase, by `tests/test_gate_set.py`.  A frame change is
     priced by the machine (`qccd.ir.gate_sets`): free on one that declares it so, three pulses on
     one that does not."""
+    if op.name == "rz":
+        return [("VZ", (ion[op.qubits[0]],), (float(op.params[0]),))]
     if op.name in U3:
         theta, phi, lam = U3[op.name]
         q = ion[op.qubits[0]]
@@ -361,6 +379,10 @@ class Lattice:
             raise Refused(f"legs {bad[:3]} cannot gate or measure; this router gates and reads "
                           f"out a crystal where it stands")
 
+    def horizontal(self, leg: str) -> bool:
+        """Does `leg` run west-east?"""
+        return set(self.geo.ends[leg].values()) <= {"W", "E"}
+
     def _bfs(self, src: str) -> dict[str, int]:
         out = {src: 0}
         todo = deque([src])
@@ -486,17 +508,20 @@ class _Build:
     gates: list[dict] = field(default_factory=list)
     #: the native stages' records, when asked for (`compile_c2lr(stages=...)`)
     stages: list[dict] | None = None
-    #: pack a layer's pulses by the chain position they address (R34), keeping the order inside
-    #: every leg (`qccd.verify.chains`); off for the C2LR boards
-    positions: bool = False
     #: the native gate set the gates are lowered to (`qccd.ir.gate_sets`)
     gate_set: str = DEFAULT_GATE_SET
+    #: a gate's crystal enters its partner's leg from a horizontal leg, always: every crystal an
+    #: enter or exit step moves then makes one and the same motion (rule C11); off for the C2LR
+    #: boards, which enter with the first operand
+    one_axis: bool = False
 
     def __post_init__(self) -> None:
         from ..verify.c2lr import C2LRTracker
         from ..verify.chains import Chains
         self.trk = C2LRTracker(self.arch)
-        self.chains = Chains(self.arch.device) if self.positions else None
+        # the order inside every leg (`qccd.verify.chains`): a layer's pulses are packed by the
+        # chain position they address, as every machine's lasers are (R34, a core rule)
+        self.chains = Chains(self.arch.device)
         self.at = {leg: ion for ion, leg in self.pos.items()}
         self.cycle: dict[int, int] = {}          # instruction id -> its cycle (its position)
         self._steps: list[dict] = []             # the steps since the last stage record
@@ -565,6 +590,10 @@ class _Build:
             for ion, leg in after.items():
                 self.at.setdefault(leg, ion)
         else:
+            if ins.type == "swap" and self.chains is not None:
+                broken = self.chains.swap(ins.pairs, ins.at)
+                if broken:
+                    raise RouteError(f"instruction {ins.id}: {broken[0]}")
             self.trk.observe(self.pos, self.pos, ins)
         self.prog.add(ins)
         return ins
@@ -610,8 +639,7 @@ class _Build:
 
     def _by_position(self, by_gate: Mapping[str, list]):
         """Each gate kind's pulses in the order R, VZ, the entangling pulse, one instruction per
-        chain position they address when `positions` is on (R34), the first in the circuit
-        first.  A frame change addresses none.  A pulse of a kind unknown here is a fault of the
+        chain position they address (R34), the first in the circuit first.  A frame change addresses none.  A pulse of a kind unknown here is a fault of the
         lowering and is said, never left out of the programme."""
         order = ("R", "VZ") + ENTANGLERS
         unknown = sorted(set(by_gate) - set(order))
@@ -621,7 +649,7 @@ class _Build:
             group = by_gate.get(gate)
             if not group:
                 continue
-            if self.chains is None or gate == "VZ":
+            if gate == "VZ":
                 yield gate, group
                 continue
             parts: dict = {}
@@ -631,11 +659,10 @@ class _Build:
                 yield gate, part
 
     def readout(self, kind: str, group: Sequence[SourceOp], ion: Mapping[int, str]) -> None:
-        """A layer's readouts or resets, one instruction per chain position when `positions` is on."""
+        """A layer's readouts or resets, one instruction per chain position (R34)."""
         parts: dict = {}
         for o in group:
-            pat = self.chains.pattern([ion[o.qubits[0]]]) if self.chains is not None else None
-            parts.setdefault(pat, []).append(o)
+            parts.setdefault(self.chains.pattern([ion[o.qubits[0]]]), []).append(o)
         for part in sorted(parts.values(), key=lambda g: g[0].i):
             self.emit(type=kind, ions=tuple(ion[o.qubits[0]] for o in part),
                       meta={"kind": "readout" if kind == "measure" else "reset", "op": [o.i for o in part]})
@@ -645,10 +672,11 @@ class _Build:
     def gap(self, pairs: Sequence[tuple[str, str]], pos: Mapping[str, str]) -> int:
         return sum(self.lat.dist[pos[a]][pos[b]] - 1 for a, b in pairs)
 
-    def best_step(self, pairs: Sequence[tuple[str, str]]) -> tuple[int, str, list[str]] | None:
-        """The one swap-or-stay step that brings the pairs closest: for each diagonal, the
-        swaps (and moves into empty legs) taken greedily while each still helps.  Only legs
-        holding a crystal of a pair are considered; every other crystal stays."""
+    def best_step(self, pairs: Sequence[tuple[str, str]]) -> tuple[int, str, list[frozenset]] | None:
+        """The one diagonal's worth of motion that brings the pairs closest: for each diagonal,
+        the pairs of legs whose crystals trade (and the moves into empty legs) taken greedily
+        while each still helps.  Only legs holding a crystal of a pair are considered; every
+        other crystal stays.  `shift` plays the edges chosen."""
         mine = {i for p in pairs for i in p}
         base = self.gap(pairs, self.pos)
         best = None
@@ -685,9 +713,31 @@ class _Build:
                 chosen.append(e)
             gain = base - self.gap(pairs, pos)
             if chosen and gain > 0 and (best is None or gain > best[0]):
-                toward = sorted(self.at[leg] for e in chosen for leg in e if leg in self.at)
-                best = (gain, d, toward)
+                best = (gain, d, chosen)
         return best
+
+    def shift(self, diagonal: str, edges: Sequence[frozenset], kind: str) -> None:
+        """Play the edges (pairs of legs under `diagonal`): a crystal alone at an edge moves into
+        the empty leg, in one swap-or-stay step; two crystals trade legs WITHOUT PASSING EACH
+        OTHER (R44): one enters the other's leg in that step, a `swap` instruction exchanges the
+        two in the leg they share (a physical swap, priced merge + swap + split), and the other
+        exits by the enter's step type into the leg left empty (C1).  The crystal that enters is
+        the horizontal one when every enter is (`one_axis`), else the one in the first leg."""
+        toward, trades = [], []
+        for e in edges:
+            x, y = sorted(e)
+            a, b = self.at.get(x), self.at.get(y)
+            if a is not None and b is not None:
+                if self.one_axis and not self.lat.horizontal(x):
+                    a, b = b, a
+                toward.append(a)
+                trades.append((a, b))
+            elif a is not None or b is not None:
+                toward.append(a if a is not None else b)
+        self.step(diagonal, toward, kind)
+        if trades:
+            self.emit(type="swap", pairs=tuple(sorted(trades)), at=(1, 2), meta={"kind": "swap"})
+            self.step(diagonal, [b for _, b in trades], kind)
 
     def route(self, pairs: Sequence[tuple[str, str]]) -> None:
         """Parallel steps while one helps; each strictly lowers the total gap, so it ends."""
@@ -695,15 +745,15 @@ class _Build:
             got = self.best_step(pairs)
             if got is None:
                 return
-            self.step(got[1], got[2], "route")
+            self.shift(got[1], got[2], "route")
 
     def route_one(self, a: str, b: str) -> None:
-        """One pair alone, along a shortest path: `a` swaps (or moves) one leg at a time
+        """One pair alone, along a shortest path: `a` trades (or moves) one leg at a time
         until it stands beside `b`, which never moves.  Always arrives."""
         path = self.lat.path(self.pos[a], self.pos[b])
         for x, y in zip(path, path[1:-1]):
-            toward = [a] + ([self.at[y]] if y in self.at else [])
-            self.step(self.lat.edge[frozenset((x, y))], toward, "route")
+            e = frozenset((x, y))
+            self.shift(self.lat.edge[e], [e], "route")
 
     def gate_pairs(self, ops: Sequence[SourceOp], ion: Mapping[int, str]) -> None:
         """Enter, the pulses, exit: per diagonal one enter step (the first operand of each
@@ -712,6 +762,10 @@ class _Build:
         groups: dict[str, list[str]] = {}
         for op in ops:
             a, b = ion[op.qubits[0]], ion[op.qubits[1]]
+            if self.one_axis and not self.lat.horizontal(self.pos[a]):
+                # a diagonal pairs a horizontal leg with a vertical one: the horizontal crystal
+                # enters, so every crystal of the step moves the same way (C11)
+                a, b = b, a
             groups.setdefault(self.lat.edge[frozenset((self.pos[a], self.pos[b]))], []).append(a)
         for d in sorted(groups, key=DIAGONALS.index):
             self.step(d, groups[d], "enter")
@@ -735,18 +789,19 @@ class _Build:
 
 def compile_c2lr(qasm_text: str, arch: Architecture, *, name: str = "circuit",
                  seed: int = 0, stages: list[dict] | None = None,
-                 reads_together: bool = False, positions: bool = False,
-                 gate_set: str = DEFAULT_GATE_SET) -> tuple[TSIR, dict]:
+                 reads_together: bool = False,
+                 gate_set: str = DEFAULT_GATE_SET, one_axis: bool = False) -> tuple[TSIR, dict]:
     """`(programme, certificate)` for `qasm_text` on the C2LR device `arch`, uncooled: the
     certified programme (`compile_with_router` inserts the cooling).  Raises `Refused` for a
     pair it cannot compile, `RouteError` if what it built does not replay cleanly.  A list
     passed as `stages` receives the native stages' evidence (`write_stages` saves it).
     `reads_together` lays the ops out by `layers_reading_together`, as Goal 3's compilers do;
-    the C2LR boards keep `layers`.  `positions` packs each layer's pulses, readouts and resets by
-    the chain position they address (R34), as Goal 3's do; the C2LR boards pack them by kind.
+    the C2LR boards keep `layers`.  Each layer's pulses, readouts and resets are packed by the chain
+    position they address (R34, a core rule since 2026-12-03: one laser step, one position).
     `gate_set` is the native set the gates are lowered to (`qccd.ir.gate_sets`: "ms", the default,
     or "rzz"); a programme in another set than the default says so in its `meta` and in its
-    certificate's claims."""
+    certificate's claims.  `one_axis` enters every gate's crystal from its horizontal leg, so an
+    enter or exit step moves every crystal the same way (C11), as Goal 3's do."""
     gate_set = resolve_gate_set(gate_set)
     if not is_c2lr(arch):
         raise Refused(f"{arch.name} does not declare C2LR control; this router plays only "
@@ -761,7 +816,7 @@ def compile_c2lr(qasm_text: str, arch: Architecture, *, name: str = "circuit",
                 meta={"compiler": COMPILER_NAME, "qubit_map": {str(q): ion[q] for q in range(n)}})
     if gate_set != DEFAULT_GATE_SET:
         prog.meta["gate_set"] = gate_set
-    b = _Build(arch, lat, prog, dict(placement), stages=stages, positions=positions, gate_set=gate_set)
+    b = _Build(arch, lat, prog, dict(placement), stages=stages, gate_set=gate_set, one_axis=one_axis)
     # the router's normalization is the parse: every op it accepts is one it lowers itself
     circuit = {"n_qubits": n, "n_clbits": n_clbits, "ops": [o.stage_json() for o in ops]}
     b.record("circuit_normalization", circuit, circuit,
@@ -833,16 +888,19 @@ def compile_with_stages(work, *, name: str = "circuit", gate_set: str = DEFAULT_
 
 
 def compile_with_router(qasm_text: str, arch_path, workdir, *, table: str = "qccdsim_jones",
-                        name: str = "circuit", reads_together: bool = False, positions: bool = False,
-                        lazy_cooling: bool = False, gate_set: str = DEFAULT_GATE_SET) -> tuple[Path, Path]:
+                        name: str = "circuit", reads_together: bool = False,
+                        lazy_cooling: bool = False, gate_set: str = DEFAULT_GATE_SET,
+                        pack: bool = False, one_axis: bool = False) -> tuple[Path, Path]:
     """`compile_with_qccdc`'s outputs, from this router: `prog.tsir.json` (certified),
     `prog.qcert.json`, `prog.cooled.tsir.json` (the cooling pass at `table`, the final
     programme), `device.expanded.json`, `circuit.qasm` and `compile.json` in `workdir`.
     Returns (final programme, certificate).  The final programme is checked against every
-    rule before it is returned.  `positions` is `compile_c2lr`'s; `lazy_cooling` counts each gate's
+    rule before it is returned.  `lazy_cooling` counts each gate's
     heat from the last cool (`CoolingPolicy.lazy`), as Goal 3's compilers do.  `gate_set` is the
     native gate set the gates are lowered to ("ms", the default, or "rzz": `qccd.ir.gate_sets`);
-    `compile.json` names it when it is not the default."""
+    `compile.json` names it when it is not the default.  `pack` runs broadcast packing
+    (`qccd.compile.broadcast_pack`) on the certified programme, and `one_axis` is
+    `compile_c2lr`'s, both as Goal 3 does; the C2LR boards keep the programmes they were ranked on."""
     import subprocess
     import time
 
@@ -862,8 +920,12 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, table: str = "qcc
     if ex.returncode:
         raise RouteError(f"export_arch failed: {(ex.stdout + ex.stderr)[-400:]}")
     gate_set = resolve_gate_set(gate_set)
-    prog, cert = compile_c2lr(qasm_text, arch, name=name, reads_together=reads_together, positions=positions,
-                              gate_set=gate_set)
+    prog, cert = compile_c2lr(qasm_text, arch, name=name, reads_together=reads_together,
+                              gate_set=gate_set, one_axis=one_axis)
+    if pack:
+        # as few laser steps as the rules allow: same operation, same position, one step
+        from .broadcast_pack import pack as pack_broadcasts
+        prog, cert, _ = pack_broadcasts(prog, cert, arch, model=corrected_model(table))
     prog.save(str(work / "prog.tsir.json"), indent=None)
     (work / "prog.qcert.json").write_text(json.dumps(cert), encoding="utf-8")
     model = corrected_model(table)

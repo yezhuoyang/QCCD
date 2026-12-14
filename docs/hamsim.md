@@ -15,6 +15,11 @@ parts by a stated formula) or *quoted* (a published figure, with its source) —
 
 ## The layers
 
+Since 2026-12-09 an entry writes its Hamiltonian, its logical circuit and its code's protocols as
+program texts, and is judged from them: [the four programs](hamsim-languages.md) is the reference
+for the languages, their checks and the command line. An entry that has not written them is
+judged from its Python encoding, as the table below describes.
+
 | layer | what it holds | held by | checked by | gives |
 |---|---|---|---|---|
 | L0 Hamiltonian | terms, lattice, symmetry | `qccd/hamsim/hamiltonian.py` `Hamiltonian` | exact matrix for small n (`matrix`) | n, bonds, groups |
@@ -90,14 +95,16 @@ the metric they choose (the chart's own metric picker, `CHART_SCRIPT`):
 | Trotter error at time t | concrete (exact, small n) or composed (bound) |
 | STAR acceptance, expected repeat-until-success rounds | concrete (exact formulas) |
 | logical error per rotation | quoted (published fit) until a noise simulation replaces it |
-| time per syndrome round, per Trotter step | concrete once compiled (L5), composed per step |
+| time per Trotter step | concrete where the entry's machine runs the whole step (L5, `runs="step"`) |
+| time per syndrome round | concrete where the entry's machine runs one block's round |
 | logical error per step | composed |
 
 **L7.** The section is a catalogue: forms, then concrete Hamiltonians, then entries. A form
 is shown only when it has at least one checked entry. An entry's numbers are recomputed when
-the site is built (`tests/test_hamsim_site.py` recomputes them too). Each entry's design page,
-once it has a compiled programme, is written by `render_html` with `source=`, as every design
-page is.
+the site is built (`tests/test_hamsim_site.py` recomputes them too). The section has two kinds
+of page and no other: the leaderboard, and each entry's design page, written by `render_html`
+with `source=`, as every design page is. Every link of the leaderboard opens the design page;
+the entry's programs are read, edited and checked there (its Layers view).
 
 **Unpublished work.** Readers who are not signed in get `hamsim/index.public.html`, which
 lists only published co-designs. An unpublished design is built from a private folder that is

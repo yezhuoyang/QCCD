@@ -36,7 +36,8 @@ def test_every_form_shown_has_a_checked_entry(public):
 
 def test_an_entry_that_fails_a_check_is_refused_and_its_board_hidden(monkeypatch):
     """Put both spins of every bond in one block: no layer is transversal any more."""
-    broken = dataclasses.replace(cg.ENTRIES[0], id="broken", instance="xxx-ring-6",
+    # (an entry without program texts is judged from its Python encoding, as before they existed)
+    broken = dataclasses.replace(cg.ENTRIES[0], id="broken", instance="xxx-ring-6", lq=None, qec=None,
                                  encoding=lambda c, s: (0, 3 * c + s // 2))
     lonely = cg.Instance("lonely", "heisenberg", "only a broken entry", lambda: cg.hm.heisenberg_ring(4))
     lonely_entry = dataclasses.replace(broken, id="broken-lonely", instance="lonely")
@@ -108,8 +109,8 @@ def test_the_board_ranks_by_every_rankable_number(public):
 
 
 def test_every_listed_entry_runs_on_a_machine_with_its_page(public):
-    """Every result opens its animation: a compiled record that passes its family's rules, and a
-    link to its Studio page from the board and from its own page."""
+    """Every result opens its animation: a compiled record that passes its family's rules, and
+    the board's link to its design page."""
     from qccd.hamsim import machine as mc
     body = site.index_body(public)
     for j in public["entries"]:
@@ -117,9 +118,11 @@ def test_every_listed_entry_runs_on_a_machine_with_its_page(public):
         rec = mc.record(name, private=False)
         assert rec and rec["family"] == fam and not rec["rules_failed"]
         assert any(c.layer == "L5 machine" and c.ok for c in j.checks)
-        assert j.number("t_round").value == rec["T_ms"] / rec["rounds"]
+        if j.entry.runs == "step":
+            assert rec["what"] == "step" and j.number("t_step").value == rec["T_ms"] / 1000.0 and j.number("t_round") is None
+        else:
+            assert j.number("t_round").value == rec["T_ms"] / rec["rounds"]
         assert f'href="{site.PUBLIC_DIR}/{j.entry.id}.studio.html"' in body
-        assert f'href="{j.entry.id}.studio.html"' in site.entry_body(j)
 
 
 def test_an_entry_without_a_compiled_machine_is_not_listed(monkeypatch):

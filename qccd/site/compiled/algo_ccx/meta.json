@@ -13,6 +13,12 @@
  ],
  "regime": "broadcast-free",
  "n_qubits": 3,
- "compile_seconds": 0.05,
- "check_seconds": 1.6
+ "chain_order": {
+  "swaps": 3,
+  "swapped": 3,
+  "splits": 2,
+  "unswappable": 0
+ },
+ "compile_seconds": 0.03,
+ "check_seconds": 1.2
 }

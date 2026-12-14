@@ -7,7 +7,7 @@ name = "qccd"
 version = "0.9.0"
 description = "Trapped-ion QCCD architecture/algorithm co-design: the toolchain, the studio, and local-first agent-native workspaces"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = { text = "Apache-2.0" }
 # The toolchain is standard-library Python; the co-design service and MCP adapter are an extra.
 dependencies = []
 
@@ -23,7 +23,7 @@ agent = [
   "stim>=1.14", "qiskit>=2.0", "numpy>=1.26",
   # the logical error rate (qccd/qec): matching for surface/repetition codes, BP-OSD for
   # the rest
-  "pymatching>=2.2", "ldpc>=2.3",
+  "pymatching>=2.2", "ldpc>=2.3", "sinter>=1.14",
 ]
 official = ["fastapi==0.135.3", "uvicorn==0.43.0", "psycopg[binary]>=3.2,<3.3"]
 
@@ -35,10 +35,11 @@ include = ["qccd*"]
 
 [tool.setuptools.package-data]
 "qccd.workspace" = ["web/*", "skill/**/*", "releases/**/*", "releases/.gitattributes", "toolchain.json"]
-"qccd.viz" = ["*.js", "js/*.js", "js/*.json", "vendor/*"]
+"qccd.viz" = ["*.js", "js/*.js", "js/*.css", "js/*.json", "vendor/*"]
 "qccd.debug" = ["guide.md"]
 "qccd.review" = ["image/*"]
-"qccd.site" = ["debug/*"]
+"qccd.site" = ["debug/*", "compiled/*.arch.json", "compiled/cx/circuit.qasm", "compiled/distributed-cnot.json", "compiled/distributed/*.json", "compiled/distributed/*.qasm", "compiled/distributed/*.zip", "compiled/distributed/*.png"]
+"qccd.distributed" = ["lean/*.lean", "lean/compact/*.lean", "lean/serial/*.lean"]
 "qccd.bench" = ["suites/**/*", "suites/.gitattributes"]
 "qccd.ruleset" = ["library/*.rules"]
 "qccd.evalset" = ["library/*.eval", "examples/*"]

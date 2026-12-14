@@ -1,0 +1,9 @@
+{
+  "homes": [0, 1, 0],
+  "capacity": [2, 1],
+  "slots": [1, 1],
+  "links": [{"a": 0, "b": 1, "channel": 0}],
+  "singleNs": 10000,
+  "localCxNs": 550000,
+  "remoteCxNs": 1602000
+}

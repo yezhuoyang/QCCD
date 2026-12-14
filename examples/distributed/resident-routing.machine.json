@@ -1,0 +1,12 @@
+{
+  "capacity": [1, 1], "homes": [0, 1], "slots": [1, 1],
+  "endpointRouting": "place-and-route",
+  "links": [{"a": 0, "b": 1, "channel": 0}],
+  "singleNs": 10000, "localCxNs": 550000, "remoteCxNs": 1602000,
+  "endpoints": [
+    {"architecture": "chain4", "gate": "C0", "storage": "C2", "ports": ["C3"],
+     "residentSites": ["C1", "C0"]},
+    {"architecture": "ring6d", "gate": "A0", "storage": "S2", "ports": ["A3"],
+     "residentSites": ["A0", "S1"]}
+  ]
+}

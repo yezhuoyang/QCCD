@@ -205,7 +205,7 @@ def test_the_page_states_the_answer_and_declares_its_controls(tmp_path):
 
 
 def _gidney_data(tmp_path):
-    """gadgets/rsa2048/gidney/'s data, made up: two windows, a merge, a cultivated |T>, a cold access."""
+    """crypto/rsa2048/gidney/'s data, made up: two windows, a merge, a cultivated |T>, a cold access."""
     d = tmp_path / "gdata"
     d.mkdir()
     steps = [{"label": "gLoop1, window 1 of 2", "part": "gLoop1", "t0": 0.0, "span": 120.0, "lead": 0, "gadgets": 3, "programs": [0, 1],
@@ -230,7 +230,7 @@ def _gidney_data(tmp_path):
 
 
 def test_gidneys_compilation_page_states_its_answer_and_what_is_composed(tmp_path):
-    """gadgets/rsa2048/gidney/: the program's own time (not primes times a prime), the ions hot and cold, what is composed, the comparison
+    """crypto/rsa2048/gidney/: the program's own time (not primes times a prime), the ions hot and cold, what is composed, the comparison
     with our own compilation, and every control declared for an agent."""
     from qccd.gadget import rsa_gidney
     body = rsa_gidney.page(_gidney_data(tmp_path), ours={"years": 21.56, "ions": 18_982_944})
@@ -254,7 +254,7 @@ def test_our_page_links_gidneys_compilation_once_it_exists(tmp_path):
 
 def test_gidneys_page_links_each_programs_design_page_and_says_which_have_none(tmp_path):
     """A program up to `PAGE_IONS` ions has a design page of the one template (`tools/gidney_surgery.py pages`) and the table and the player
-    link it as gadgets/rsa2048/ does; a bigger one has none, and its row says why."""
+    link it as crypto/rsa2048/ does; a bigger one has none, and its row says why."""
     from qccd.gadget import rsa_gidney
     d = _gidney_data(tmp_path)
     progs = json.loads((d / "programs.json").read_text(encoding="utf-8"))
@@ -268,7 +268,7 @@ def test_gidneys_page_links_each_programs_design_page_and_says_which_have_none(t
     rsa_gidney.build(tmp_path / "site", lambda rel, page, depth, active, app=False, extra="": pages.update({rel: page}), d)
     got = json.loads((tmp_path / "site" / rsa_gidney.KEY / "data" / "programs.json").read_text(encoding="utf-8"))
     assert [p["page"] for p in got] == [True, False, False, False]
-    body = pages["gadgets/rsa2048/gidney/index.html"]
+    body = pages["crypto/rsa2048/gidney/index.html"]
     assert 'href="data/pages/aa.html"' in body and 'href="data/pages/dd.html"' not in body
     assert "no design page: 9,000 ions" in body and rsa_gidney.PAGE_IONS == 5600
     assert rsa.title(big) == "a Z̄Z̄ merge of 2 patches through a corridor of 2 tiles"

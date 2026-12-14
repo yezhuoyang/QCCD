@@ -9,7 +9,9 @@
 * the site's Leaderboard keeps the Goal 3 boards off its Goal 1 table and memory-board cards, and
   board/goal3/ carries every code;
 * board/goal3/'s table of rules judges each submission by its own rule set: every compiled point by
-  its family's (goals/goal3/rules.json), and each column exactly that set's rules.
+  its family's (goals/goal3/rules.json), and each column exactly that set's rules;
+* a lattice compile that runs out of time tries compile's last rung alone (`mode="pieces"`), and
+  nothing else does.
 """
 
 from __future__ import annotations
@@ -43,7 +45,8 @@ def test_goal_3_releases_are_the_codes_z_then_x_memories():
     for code in CODES:
         rel = find_release(boards.release_id(code))
         exp = boards.experiment(code)
-        assert rel.manifest["goal"] == "goal3" and rel.manifest["qec"]["noise"] == "qccd-noise@2"
+        assert rel.manifest["goal"] == "goal3" and rel.manifest["qec"]["noise"] == "qccd-noise@6"
+        assert rel.manifest["physics"]["pricing"] == "paper" and rel.manifest["physics"]["rank_table"] == "helios"
         assert rel.circuit_text() == exp.qasm, f"{code}: the release is not what boards.py builds"
         spec = rel.detectors()
         assert (spec["basis"], spec["rounds"], spec["code"]) == ("XZ", exp.rounds, exp.code)
@@ -69,6 +72,9 @@ def test_goal_3_releases_stay_off_goal_1(svc):
     # each code's newest release; an older one keeps its board but is not on the goal
     assert g3 == {boards.release_id(c) for c in CODES} and not g1 & g3
     assert "goal3_bb72_mem@1" in svc.releases and "goal3_bb72_mem@1" not in g3
+    # releases 3 (bb72: 4) are the paper@2 model (noise@6); older releases keep their boards, off the goal
+    assert "goal3_surface3_mem@1" in svc.releases and "goal3_surface3_mem@1" not in g3
+    assert {svc.releases[i].manifest["qec"]["noise"] for i in g3} == {"qccd-noise@6"}
     # Goal 1 is every noise@2 memory that names no goal, as before Goal 3 existed
     assert g1 == {r.id for r in svc.releases.values() if not svc.is_suite(r.id)
                   and (r.manifest.get("qec") or {}).get("noise") == "qccd-noise@2" and "goal" not in r.manifest}
@@ -116,7 +122,7 @@ def test_bb72_release_2_is_release_1_with_the_junction_starter():
 def test_the_goal_3_board_gives_family_time_per_round_and_ler(svc, monkeypatch):
     def rows(task):
         return ([{"id": f"os_{task[:14]}", "display_name": "d", "by": "Ada", "created_at": 0, "rank_value": 2e-4,
-                  "metrics": {"T_quantinuum": 120.0, "ler_per_round": 2e-4},
+                  "metrics": {"T_helios": 120.0, "ler_per_round": 2e-4},
                   "ler": {"per_round": 2e-4, "per_round_lo": 1e-4, "per_round_hi": 3e-4}}], {})
     monkeypatch.setattr(svc, "_ranked_rows", rows)
     monkeypatch.setattr(svc, "_entry_family", lambda sid: ("Cyclone", "cyclone24_n2"))
@@ -124,7 +130,7 @@ def test_the_goal_3_board_gives_family_time_per_round_and_ler(svc, monkeypatch):
     assert g["goal"] == "goal3" and g["families"] == ["Grid", "C2LR", "WISE", "Cyclone", "Helios", "Conveyor", "Other"]
     import boards
     assert [r["id"] for r in g["releases"]] == [boards.release_id(c) for c in CODES]
-    s5 = next(r for r in g["releases"] if r["id"] == "goal3_surface5_mem@1")
+    s5 = next(r for r in g["releases"] if r["id"] == "goal3_surface5_mem@3")
     assert s5["rounds"] == 10 and s5["ions"] == 49          # five rounds of Z, then five of X
     e = s5["entries"][0]
     assert e["family"] == "Cyclone" and e["device"] == "cyclone24_n2" and e["by"] == "Ada"
@@ -144,7 +150,48 @@ def test_the_site_keeps_goal_3_boards_together():
     assert [c["task"] for c in d["codes"]] == [f"goal3_{c}_mem" for c in CODES]
     from qccd.site import build
     page = goal3.page(build.PAGE, build.STYLE)
-    assert "Goal 3: one code at a time" in page and "/official/v1" in page
+    # the study's title is its paper's, and the page is in the paper's order, a section an id
+    from qccd.site import paper
+    assert f"<h1>{paper.TITLE}</h1>" in page and "/official/v1" in page
+    # the page's own words speak of the study, not of "Goal 3" (the user, 2026-12-12): its head, its link to
+    # the joint-contribution tasks and its cost tables.  A rule set's name is the rule set's.
+    assert "(Goal 3)" not in page and "help finish Goal 3" not in page and "Goal 3 charges" not in page
+    assert "<b>Goal 3:</b>" not in page and '&middot; Goal 3</p>' not in page
+    assert '<a href="tasks/">Joint-contribution tasks &rarr;</a>' in page and "This study charges" in page
+    assert any(k == "Goal 3" and title == paper.TITLE for k, title, _, _, _ in lb.GOALS)
+    at = [page.index(f'<h2 id="{sid}" data-n="{n}">') for n, sid in enumerate(paper.REF, 1)]
+    assert at == sorted(at)
+    for sid in ("noise", "charts", "best", "gap-size", "gap-origin", "gap-code", "architectures", "precision", "every-point"):
+        assert f'<h3 id="{sid}">' in page, sid
+    # every place the paper's map sends a reader to on this page is there
+    import re
+    for _ref, _what, links in paper.MAP:
+        for _t, u in links:
+            if u.startswith(paper.G3 + "#"):
+                assert re.search(rf'id="{re.escape(u.split("#")[1])}"', page), u
+    # the noise model is one choice: the full model (the default), uniform noise (the user, 2026-12-13: "Please
+    # also add 1. Uniform noise"; its probabilities are chips inside its card), the full model with exactly one
+    # factor switched off or with all of shuttling off, or the case compiled again.  Nothing is accumulated and
+    # nothing has an order (the user, 2026-12-12), no box can be ticked on its own, and every choice is a run
+    # every case has; there is no second row of kinds to find a model under
+    from qccd.qec import noise_ladder as L
+    assert 'id="g3-noise"' not in page and 'type="checkbox" data-f="' not in page and 'name="g3-nz-step"' not in page
+    assert 'name="g3-nz-p" value="full" data-hint="goal3:full" checked' in page
+    for f in L.FACTORS[2:]:
+        assert f'name="g3-nz-p" value="-{f.key}" data-f="{f.key}"' in page, f.key
+    assert 'name="g3-nz-p" value="-transport"' in page
+    assert 'name="g3-nz-p" value="uniform" data-hint="goal3:uniform"><span><b>Uniform noise</b>' in page
+    uniform = [s.key for s in L.steps() if s.track != "program"]
+    assert re.findall(r'name="g3-nz-u" value="([^"]+)" data-hint="goal3:uniform-p"', page) == uniform and len(uniform) == 4
+    for s in L.recompiles():
+        assert f'name="g3-nz-p" value="{s.key}" data-hint="goal3:recompile"' in page, s.key
+    assert page.count('name="g3-nz-p"') == 2 + (len(L.FACTORS) - 2) + 1 + len(L.recompiles()) and page.count(" checked>") == 2
+    assert "Noise model: the full model, uniform noise, and one factor at a time" in page and "Not sampled" not in page
+    # the main progress bar stands above the research questions, empty until the server answers
+    assert page.index('id="g3-progress" hidden') < page.index('class="g3-rq"') and "C.overall(" in page
+    for gone in ("g3-nz-more", "g3-nz-less", "Walk the ladder", "one factor more", "data-model=", "g3-nz-kind", "goal3:noisekind",
+                 "g3-nz-opts", 'name="g3-nz-r"'):
+        assert gone not in page, gone
     for c in CODES:
         assert f'data-task="goal3_{c}_mem"' in page
 
@@ -200,3 +247,34 @@ def test_board_goal3_judges_each_submission_by_its_own_rule_set():
     assert not [(code, fam, p) for code, c in judged["codes"].items() for fam, d in c.items()
                 for p, v in d["points"].items() if {"R25", "R26"} & set(v.get("fails", {}))]
 
+
+@pytest.mark.parametrize("first, then, ends", [
+    ("timeout", "refused", "Refused"),              # out of time: the pieces rung alone, which refuses here
+    ("timeout", "pieces_unsupported", "timeout"),   # a binary without the rung: the timeout stands
+    ("refused", None, "Refused"),                   # a refusal already came after that rung: no second call
+    ("crash", None, "crash"),
+])
+def test_a_lattice_compile_out_of_time_tries_the_pieces_rung_alone(first, then, ends, monkeypatch, tmp_path):
+    """BB72's lattice points spent the sweep's hour on the rungs before the pieces rung
+    (2026-12-03): out of time, the sweep runs that rung alone (`compile --pieces`), with an hour
+    of its own -- the call compile itself makes there."""
+    import types
+
+    import qccd.qec as qec
+    import sweep
+    from qccd.compile.c2lr_router import Refused
+
+    modes = []
+
+    def fake(qasm, arch, work, **kw):
+        modes.append(kw.get("mode", "auto"))
+        raise qec.CompileFailed(first if len(modes) == 1 else then, "said")
+
+    monkeypatch.setattr(qec, "compile_with_qccdc", fake)
+    with pytest.raises(Exception) as got:
+        sweep.conveyor_compile(types.SimpleNamespace(qasm="OPENQASM 2.0;"), tmp_path / "d.json", tmp_path)
+    assert modes == (["auto", "pieces"] if first == "timeout" else ["auto"])
+    if ends == "Refused":
+        assert isinstance(got.value, Refused)
+    else:
+        assert isinstance(got.value, qec.CompileFailed) and got.value.kind == ends

@@ -751,11 +751,17 @@ class Architecture:
             raise KeyError(f"architecture declares no zone type {zone_type!r}") from None
 
     def can(self, node_id: str, capability: str) -> bool:
-        """R6: does the node's zone type carry `capability` ('gate'|'spam'|'cool')?"""
+        """R6: does the node's zone type carry `capability` ('gate'|'gate2'|'spam'|'cool')?
+
+        'gate2' is a two-ion gate: a zone that gates at all gates both kinds unless it says
+        `gate2: false` (Helios: only four of its eight operation zones run a two-qubit gate)."""
         node = self.device.nodes[node_id]
         if node.zone_type is None:
             return False
-        return bool(self.zone(node.zone_type).get(capability, False))
+        z = self.zone(node.zone_type)
+        if capability == "gate2":
+            return bool(z.get("gate", False)) and bool(z.get("gate2", z.get("gate", False)))
+        return bool(z.get(capability, False))
 
     def anomalous_rate(self) -> float:
         """R17 background heating, quanta per millisecond of elapsed time."""

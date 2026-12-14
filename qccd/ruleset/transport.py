@@ -43,8 +43,8 @@ def _wise_pairs(ctx: Ctx) -> dict[tuple[str, str], set[tuple[str, str]]]:
 
 
 def _half(cls: str | None) -> tuple[str, str] | None:
-    parts = str(cls or "").split("_")
-    return (parts[1], parts[2]) if len(parts) == 3 and parts[0] == "wise" and parts[2] in "ab" else None
+    from ..arch.wise import half_of
+    return half_of(cls)
 
 
 @term("wise_device()", "true or false", "Whether the machine is a WISE chip: its drawing says so, as "
@@ -65,13 +65,18 @@ def _helios_device(ctx: Ctx):
     return _params(ctx).get("family") == "helios"
 
 
+#: Helios's operation zones: one zone type before the slides (2026-12-02), then single- and
+#: two-qubit zones (H6)
+HELIOS_LOGIC = ("operation", "operation_1q", "operation_2q")
+
+
 def _helios_regions(ctx: Ctx) -> tuple[list[Site], list[Site], list[Site], list[Site]]:
     by_zone = {
         zone: [s for s in ctx.hw.sites if ctx.hw.zone.get(s) == zone]
-        for zone in ("ring_storage", "cache", "operation", "leg_storage")
+        for zone in ("ring_storage", "cache", "leg_storage")
     }
-    return (by_zone["ring_storage"], by_zone["cache"], by_zone["operation"],
-            by_zone["leg_storage"])
+    operation = [s for s in ctx.hw.sites if ctx.hw.zone.get(s) in HELIOS_LOGIC]
+    return (by_zone["ring_storage"], by_zone["cache"], operation, by_zone["leg_storage"])
 
 
 @term("helios_topology()", "true or false", "Whether the machine has the published Helios "
@@ -84,7 +89,7 @@ def _helios_topology(ctx: Ctx):
     if (params.get("qubits"), params.get("ring_storage_qubits"),
             params.get("operation_zones")) != (98, 82, 8):
         return False
-    if len(ring) != 82 or len(cache) != 2 or len(operation) != 8 or not legs:
+    if len(ring) != 82 or len(cache) < 2 or len(operation) != 8 or not legs:
         return False
     if len(loops) != 1 or not set(ring).issubset(set(loops[0])):
         return False
@@ -122,29 +127,93 @@ def _helios_ring_control(ctx: Ctx):
             and classes.get("helios_rotate_ccw", {}).get("delta") == -1)
 
 
-@term("one_parity(k)", "true or false", "Whether WISE step k plays one kind of pair at one parity: "
-      "its class names them, and each of its moves is one of the machine's pairs of that kind.  A "
-      "swap step's pairs each exchange their two ions, or move one into an empty partner, and no "
-      "zone is in two of them; a gate's merge or split half moves one way, and no zone takes part "
-      "twice.", "execution", kinds=("programme",))
+def _helios_legs(ctx: Ctx) -> list[list[Site]]:
+    """Each leg's operation zones, from the junction outwards (by the rails between them)."""
+    dev = ctx.hw.arch.device
+    operation = set(_helios_regions(ctx)[2])
+    junctions = list(ctx.hw.junctions)
+    if len(junctions) != 1:
+        return []
+    legs = []
+    x0 = junctions[0].id
+    for sid in dev.incidence[x0]:
+        seg = dev.segments[sid]
+        if seg.loop is not None:
+            continue                                   # a rail of the ring, not a leg
+        here, prev, zones = seg.other(x0), x0, []
+        while True:
+            if Site(here) in operation:
+                zones.append(Site(here))
+            nxt = [dev.segments[x].other(here) for x in dev.incidence[here]]
+            nxt = [n for n in nxt if n != prev]
+            if len(nxt) != 1:
+                break
+            prev, here = here, nxt[0]
+        legs.append(zones)
+    return legs
+
+
+@term("helios_two_qubit_zones()", "true or false", "Whether exactly four of Helios's operation "
+      "zones run a two-qubit gate, the 2nd and 4th of each leg counted from the junction, and the "
+      "other four only single-qubit gates, preparation and measurement.", "hardware")
+def _helios_two_qubit_zones(ctx: Ctx):
+    legs = _helios_legs(ctx)
+    if len(legs) != 2 or any(len(z) != 4 for z in legs):
+        return False
+    gate2 = lambda s: "gate2" in ctx.hw.abilities.get(s, ())         # noqa: E731
+    return all([gate2(s) for s in zones] == [False, True, False, True] for zones in legs)
+
+
+@term("helios_logic_ions(t)", "a number", "How many ions stand in Helios's operation zones at "
+      "instant t: the batch being processed.", "time", kinds=("programme",))
+def _helios_logic_ions(ctx: Ctx, t):
+    from .vocabulary import _instant
+    k = _instant(ctx, t, "helios_logic_ions")
+    operation = ctx.once("helios_logic", lambda: _helios_regions(ctx)[2])
+    return sum(ctx.exe.occupancy.at(s, k) for s in operation)
+
+
+@term("cooled_since_moved(i, t)", "true or false", "Whether ion i has been cooled since it last "
+      "moved, by instant t: a cooling that reached it began no earlier than its last transport "
+      "ended, and ended by t.", "time", kinds=("programme",))
+def _cooled_since_moved(ctx: Ctx, i, t):
+    import bisect
+    from .model import TRANSPORT_KINDS
+    from .vocabulary import _instant
+
+    def make():
+        moved: dict = {}
+        cooled: dict = {}
+        for o in ctx.exe.ops_of(TRANSPORT_KINDS):
+            for ion in o.ions:
+                moved.setdefault(ion, []).append(o.end)
+        for o in ctx.exe.ops_of(("cool",)):
+            for ion in o.ions:
+                cooled.setdefault(ion, []).append((o.end, o.start))
+        for v in moved.values():
+            v.sort()
+        for v in cooled.values():
+            v.sort()
+        return moved, cooled
+    moved, cooled = ctx.once("cooled_since_moved", make)
+    k = _instant(ctx, t, "cooled_since_moved")
+    ends = moved.get(i, [])
+    j = bisect.bisect_right(ends, k)
+    last = ends[j - 1] if j else -1
+    # the coolings that ended by t: is one of them begun at or after the last move's end?
+    cs = cooled.get(i, [])
+    upto = bisect.bisect_right(cs, (k, float("inf")))
+    return any(start >= last for _, start in cs[:upto])
+
+
+@term("one_parity(k)", "true or false", "Whether WISE step k plays one kind of pair at one parity, "
+      "one way: its class names the kind and a half (the merge half `a`, one ion of a pair moving into "
+      "its partner's zone, or the split half `b`, one moving out), and each of its moves is one of the "
+      "machine's pairs of that kind taken that way, no zone taking part twice.  Two ions of a pair "
+      "trade zones only by a merge half, a swap instruction and a split half (R44).", "execution",
+      kinds=("programme",))
 def _one_parity(ctx: Ctx, k):
-    from ..arch.wise import swap_kind
     ins = _step(ctx, k, "one_parity")["instruction"]
-    kind = swap_kind(ins.cls)
-    if kind is not None:
-        allowed = {frozenset(m) for m in _wise_pairs(ctx).get((kind, "a"), set())}
-        used: dict[frozenset, list] = {}
-        for p in ins.participants:
-            e = frozenset((p.src, p.dst))
-            if e not in allowed:
-                return False
-            used.setdefault(e, []).append(p)
-        zones: set[str] = set()
-        for e, ps in used.items():
-            if len(ps) > 2 or (len(ps) == 2 and (ps[0].src != ps[1].dst or ps[0].ion == ps[1].ion)) or zones & e:
-                return False
-            zones |= e
-        return True
     key = _half(ins.cls)
     if key is None:
         return False
@@ -157,19 +226,6 @@ def _one_parity(ctx: Ctx, k):
     return True
 
 
-@term("swaps_between_zones(k)", "true or false", "Whether every two ions that pass each other in "
-      "WISE step k do so as a switched swap: the step is a swap step, and the two are one of the "
-      "machine's pairs of its kind exchanging zones.  A step in which no two ions cross holds it.",
-      "execution", kinds=("programme",))
-def _swaps_between(ctx: Ctx, k):
-    from ..arch.wise import swap_kind
-    ins = _step(ctx, k, "swaps_between_zones")["instruction"]
-    moves = {(p.src, p.dst) for p in ins.participants}
-    if not any((b, a) in moves for a, b in moves):
-        return True
-    return swap_kind(ins.cls) is not None and bool(_one_parity(ctx, k))
-
-
 @term("one_kind(k)", "true or false", "Whether step k is one kind of operation across the chip: a "
       "gate step's physical pulses all the same gate at the same angle.  A frame change is not a "
       "pulse.", "execution", kinds=("programme",))
@@ -180,41 +236,119 @@ def _one_kind(ctx: Ctx, k):
     return len({tuple(p) for p in (ins.params or ())}) <= 1
 
 
+def _wise_edges(ctx: Ctx) -> dict[frozenset, object]:
+    """{a pair's two zones: its `Edge`} for every pair of the machine, whatever its kind: W2 judges
+    the kind a step names, W12 what its pairs play."""
+    def make():
+        from ..arch.wise import Zones
+        return {frozenset((e.u, e.v)): e for es in Zones(ctx.hw.arch).edges.values() for e in es}
+    return ctx.once("wise_edges", make)
+
+
+def _heading(a: str, b: str) -> str:
+    """The compass heading from zone a to the next zone b on its path: east is a larger column,
+    south a larger row."""
+    from ..arch.wise import zone_at
+    (ra, ca), (rb, cb) = zone_at(a), zone_at(b)
+    return "E" if cb > ca else "W" if cb < ca else "S" if rb > ra else "N"
+
+
+def wise_operations(ctx: Ctx, k) -> dict[str, tuple] | None:
+    """What each zone of WISE transport step k plays, from the pairs its moves use: zone -> its
+    operation.  A pair the step uses plays both its ends, whether one ion moves or two: a gate zone
+    plays (gate zone, the step's class, the headings of the path to its partner), a junction zone on
+    the way (junction zone, the step's class, the two arms the path joins there).  A zone in no
+    pair holds still and is not in the map.  None where a move is no pair of the machine, or a
+    zone would play two operations, or the step names no WISE class."""
+    ins = _step(ctx, k, "wise_operations")["instruction"]
+    if _half(ins.cls) is None:
+        return None
+    pairs = _wise_edges(ctx)
+    out: dict[str, tuple] = {}
+    for p in ins.participants:
+        e = pairs.get(frozenset((p.src, p.dst)))
+        if e is None:
+            return None
+        path = (e.u, *e.mid, e.v)
+        heads = [_heading(a, b) for a, b in zip(path, path[1:])]
+        back = {"E": "W", "W": "E", "N": "S", "S": "N"}
+        got = {e.u: ("gate zone", ins.cls, "".join(heads)),
+               e.v: ("gate zone", ins.cls, "".join(back[h] for h in reversed(heads)))}
+        for i, j in enumerate(e.mid, start=1):
+            got[j] = ("junction zone", ins.cls, "".join(sorted((back[heads[i - 1]], heads[i]))))
+        for zone, op in got.items():
+            if out.setdefault(zone, op) != op:
+                return None
+    return out
+
+
+@term("one_operation_per_parity(k)", "true or false", "Whether WISE transport step k can be played by "
+      "the chip's two shared waveform sets: every zone that takes part plays its parity's one operation "
+      "-- every odd gate zone the same motion, every odd junction zone the same turn, and likewise the "
+      "even ones -- and no two nearest neighbours (along a row or a junction column, or between rows) "
+      "that both take part play the same.  A zone's operation is its pair's end: the step's class and "
+      "the headings to its partner, or the two arms a junction zone joins.  Zones that hold still take "
+      "no part.", "execution", kinds=("programme",))
+def _one_operation_per_parity(ctx: Ctx, k):
+    from ..arch.wise import parity, zone_at
+    ops = wise_operations(ctx, k)
+    if ops is None:
+        return False
+    per: dict[tuple, set] = {}
+    for zone, op in ops.items():
+        per.setdefault((parity(zone), op[0]), set()).add(op)
+    if any(len(v) > 1 for v in per.values()):
+        return False
+    at = {zone_at(z): op for z, op in ops.items()}
+    return not any(at.get((r + dr, c + dc)) == op for (r, c), op in at.items() for dr, dc in ((0, 1), (1, 0)))
+
+
 @term("pairs_only_to_gate_or_split(k)", "true or false", "Whether, once step k is over, a zone that "
-      "holds two ions is on its way to a gate or a split: step k is a gate's merge or split half (one "
-      "parity merging or splitting while another waits), their two-ion gate, or their cooling, and "
-      "any other step, a swap step included, leaves every zone holding one.", "execution",
-      kinds=("programme",))
+      "holds two ions is on its way to a gate or a swap and then a split: step k is a pair's merge or "
+      "split half (one parity merging or splitting while another waits), their two-ion gate, their "
+      "swap instruction, or their cooling, and any other step leaves every zone holding one.",
+      "execution", kinds=("programme",))
 def _pairs_only(ctx: Ctx, k):
     st = _step(ctx, k, "pairs_only_to_gate_or_split")
     if not st["holds_two"]:
         return True
     ins = st["instruction"]
-    return _half(ins.cls) is not None or ins.type == "cool" or (ins.type == "gate" and ins.gate in ENTANGLERS)
+    return (_half(ins.cls) is not None or ins.type in ("cool", "swap")
+            or (ins.type == "gate" and ins.gate in ENTANGLERS))
 
 
-@term("shim_opens(k)", "true or false", "Whether swap step k, if it opens a reconfiguration, comes "
-      "straight after the layer that charges its shims: a step with no pulse, an identity.  A step "
-      "that merges for a gate is that gate's layer, and carries its charge in the gate's price.",
-      "execution", kinds=("programme",))
+@term("shim_opens(k)", "true or false", "Whether step k, if it opens a reconfiguration, comes "
+      "straight after the layer that charges its shims: a step with no pulse, an identity.  A "
+      "reconfiguration is the merge halves, swap instructions and split halves that sort the qubits "
+      "for a layer's gates; a step that merges for a gate is that gate's layer, and carries its charge "
+      "in the gate's price.", "execution", kinds=("programme",))
 def _shim_opens(ctx: Ctx, k):
     steps = ctx.exe.steps
-    if (_step(ctx, k, "shim_opens")["instruction"].meta or {}).get("kind") != "swap_step":
+    if (_step(ctx, k, "shim_opens")["instruction"].meta or {}).get("kind") not in RECONFIGURE:
         return True
     for j in range(k.id - 1, -1, -1):
         ins = steps[j]["instruction"]
         if ins.type == "cool":          # the cooling pass may stand between them
             continue
-        return (ins.meta or {}).get("kind") in ("swap_step", "shim_charge")
+        return ins.type == "swap" or (ins.meta or {}).get("kind") in RECONFIGURE + ("shim_charge",)
     return False
 
 
+#: the steps of a WISE reconfiguration, as the WISE router names them: the
+#: merge half and the split half around each layer of swaps
+RECONFIGURE = ("sort_merge", "sort_split")
+
+
 @term("shims_in_every_layer()", "true or false", "Whether every layer's price on this machine carries "
-      "its shim charge: the time of 128 shims at 3 us each, before the pulse.", "hardware")
+      "its shim charge: the time of 128 shims at 3 us each, before the pulse -- or, on a machine whose "
+      "physics sets the charge itself (`wise_layer`: the paper's table, qccd-physics@6, charges none), "
+      "that charge.", "hardware")
 def _shims(ctx: Ctx):
     from ..arch.wise import SHIM_US
     prim = ctx.hw.arch.primitives.scalars
-    return all(float(prim[p]["us"]) >= SHIM_US for p in ("1q_gate", "ms_gate", "measure", "reset"))
+    layer = prim.get("wise_layer") if hasattr(prim, "get") else None
+    need = float(layer["us"]) if layer and layer.get("us") is not None else SHIM_US
+    return all(float(prim[p]["us"]) >= need for p in ("1q_gate", "ms_gate", "measure", "reset"))
 
 
 @term("ring_device()", "true or false", "Whether the machine is one closed ring: every site on the "
@@ -244,15 +378,18 @@ def _data_stays(ctx: Ctx, k):
 @term("lockstep(k)", "true or false", "Whether Cyclone step k is part of a rotation in lockstep: "
       "the unbroken run of transport steps it belongs to moves every ancilla the same number of times, "
       "each time one trap on round the ring in the same direction.  A trap's ancillas leave in turn, "
-      "so a rotation may take several steps, and a run may hold several rotations.", "execution", kinds=("programme",))
+      "so a rotation may take several steps, and a run may hold several rotations.  The physical swaps "
+      "that bring each ancilla to its trap's end between those steps are part of the run.", "execution",
+      kinds=("programme",))
 def _lockstep(ctx: Ctx, k):
     _step(ctx, k, "lockstep")
     steps = ctx.exe.steps
+    run = ("simd", "swap")
     lo = k.id
-    while lo > 0 and steps[lo - 1]["type"] == "simd":
+    while lo > 0 and steps[lo - 1]["type"] in run:
         lo -= 1
     hi = k.id
-    while hi + 1 < len(steps) and steps[hi + 1]["type"] == "simd":
+    while hi + 1 < len(steps) and steps[hi + 1]["type"] in run:
         hi += 1
     arch = ctx.hw.arch
     lid = next(iter(arch.device.loops))
@@ -260,6 +397,8 @@ def _lockstep(ctx: Ctx, k):
     nxt = {s: slots[(i + 1) % len(slots)] for i, s in enumerate(slots)}
     moved: list[str] = []
     for j in range(lo, hi + 1):
+        if steps[j]["type"] != "simd":
+            continue
         for p in steps[j]["instruction"].participants:
             if nxt.get(p.src) != p.dst:
                 return False
@@ -315,6 +454,28 @@ def _loop_turns_whole(ctx: Ctx, k):
     return ctx.once("loop_turns_whole", make)[k.id]
 
 
+@term("corner(n)", "true or false", "Whether node n is a corner of a named loop: a node of the loop where "
+      "its rail turns, the way in and the way out pointing different ways as drawn.  A bare junction "
+      "there is a bend an ion is carried round; a site there is a trap on the turn.", "hardware")
+def _corner(ctx: Ctx, n):
+    def make() -> frozenset:
+        dev = getattr(ctx.hw.arch, "device", None)
+        if dev is None:
+            raise NotApplicable("corner needs the machine's drawing, and this execution carries none")
+        return frozenset(Site(c) for lid in dev.loops for c in dev.corners(lid))
+    return n in ctx.once("loop_corners", make)
+
+
+@term("docks", "a set of sites", "The sites off every named loop: on a conveyor, the traps and docks "
+      "beside its loops, where an ion stands still while a loop turns.  A slot of a loop is none.",
+      "hardware", domain=True)
+def _docks(ctx: Ctx):
+    def make() -> list:
+        on = {s for slots in ctx.hw.loops.values() for s in slots}
+        return [s for s in ctx.hw.sites if s not in on]
+    return ctx.once("docks", make)
+
+
 @term("traps_level(k)", "true or false", "Whether every trap of the ring holds the same number of "
       "ions once step k is over: counted from where the programme puts its ions at the start and "
       "every move since.", "execution", kinds=("programme",))
@@ -335,6 +496,22 @@ def _traps_level(ctx: Ctx, k):
             out.append(len({held[s] for s in sites}) <= 1)
         return out
     return ctx.once("traps_level", make)[k.id]
+
+
+@term("trap_for_every_ancilla()", "true or false", "Whether the ring has at least as many traps as "
+      "the code has ancilla qubits: the programme's ions that are neither its data nor the spares "
+      "that level the traps (`program_meta`'s data_ions and spare_ions).", "execution",
+      kinds=("programme",))
+def _trap_for_every_ancilla(ctx: Ctx):
+    ctx.need("programme", "ancillas")
+    spare = set((ctx.exe.facts.get("program_meta") or {}).get("spare_ions") or ())
+    ancillas = {i.id for i in ctx.exe.ions} - _data(ctx) - spare
+    dev = ctx.hw.arch.device
+    if dev.loops:
+        traps = len(list(dev.loop_slots(next(iter(dev.loops)))))
+    else:
+        traps = sum(1 for s in ctx.hw.sites if isinstance(s, Site))
+    return traps >= len(ancillas)
 
 
 @term("laser(o)", "true or false", "Whether operation o needs a laser to reach its ions: a pulse, a "

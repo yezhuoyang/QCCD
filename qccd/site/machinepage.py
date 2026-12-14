@@ -494,6 +494,7 @@ def page(PAGE: str, STYLE: str, built: dict) -> str:
     ], lead="The <a href=\"../physics/\">Physics</a> page said what a trapped-ion machine can do and named the "
             "five words its map is drawn in: site, segment, junction, loop, zone type. This page makes those words "
             "formal, so that the next three pages can speak about one well-defined object."))
+    w(learn.swap_box(1, "The machine declares what a physical swap costs (its <code>ion_swap</code> primitive), and a programme pays that price for every swap it writes."))
     w(learn.ask("A programme says <code>transport d0:S0-&gt;A0[dock];</code>. What has to exist before that line means anything?",
                 "A machine: a text that says S0 and A0 are sites, that one rail joins them, how many ions each "
                 "holds, what crossing that rail costs in time and heat, and which movement class may carry an ion "

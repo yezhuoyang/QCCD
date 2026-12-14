@@ -202,6 +202,15 @@ function collector(frames, dev) {
         }
         ops.push(op); st.ops.push(op);
       }
+    } else if (f.type === 'swap') {
+      // a physical swap (`qccd.verify.chains`): two neighbours of one chain exchange places --
+      // transport, not a qubit operation: its time the idle channels charge, its heat the next
+      // two-ion gate
+      var sp = f.pairs || [];
+      for (var si = 0; si < sp.length; si++) {
+        var so = new Op(ops.length, st, 'swap', [sp[si][0], sp[si][1]], nodeAt(st.pos0, sp[si][0]));
+        ops.push(so); st.ops.push(so);
+      }
     } else if (f.type === 'gate') {
       var go = gateOps(f);
       for (var gi = 0; gi < go.length; gi++) {
@@ -352,6 +361,9 @@ word('coolings', kinds(['cool']), true);
 word('moves', kinds(['move']), true);
 word('preparations', kinds(['prepare']), true);
 word('qubit_operations', kinds(['gate1', 'gate2', 'measure', 'reset']), true);
+word('swaps', kinds(['swap']), true);
+// read by qccd-noise@3 (frozen with its releases): none since swaps became instructions of their own
+word('gate_swaps', kinds(['gate_swap']), true);
 word('hops', function (c) {
   if (c.run._hops) return c.run._hops;
   var out = [];
@@ -475,6 +487,43 @@ word('waited', function (c, i, o) {
   }
   var key = i + '|' + o.step.index + '|' + o.step.kind;
   return own(c.run._waited, key) ? c.run._waited[key] : 0.0;
+});
+// qccd/evalset/words.py's _physical_table: per (ion, step) a physical operation reaches, the time
+// since the ion's last physical one and that one's kind.  A frame change (VZ) is not physical.
+function physicalTable(run) {
+  if (run._physical) return run._physical;
+  var acc = {}, last = {}, idle = {}, prev = {};
+  run.ions.forEach(function (ion) { acc[ion] = 0.0; last[ion] = null; });
+  var all = [run.prepare].concat(run.steps);
+  for (var s = 0; s < all.length; s++) {
+    var st = all[s], ops = {}, phys = [];
+    for (var k = 0; k < st.ops.length; k++) {
+      var x = st.ops[k];
+      if (own(OPERATED, x.kind) && !(x.kind === 'gate1' && x.gate === 'VZ')) phys.push(x);
+    }
+    for (var a = 0; a < phys.length; a++) for (var j = 0; j < phys[a].ions.length; j++) {
+      var ion = phys[a].ions[j], key = ion + '|' + st.index + '|' + st.kind;
+      idle[key] = own(acc, ion) ? acc[ion] : 0.0;
+      prev[key] = own(last, ion) ? last[ion] : null;
+      if (st.kind !== 'readout') ops[ion] = 1;
+    }
+    for (var ion2 in acc) if (own(acc, ion2)) {
+      if (own(ops, ion2)) acc[ion2] = 0.0;
+      else if (st.inProgramme && st.dt > 0) acc[ion2] += st.dt;
+    }
+    for (var b = 0; b < phys.length; b++) for (var m = 0; m < phys[b].ions.length; m++)
+      if (own(ops, phys[b].ions[m])) last[phys[b].ions[m]] = phys[b].kind;
+  }
+  return (run._physical = { idle: idle, prev: prev });
+}
+word('idle', function (c, i, o) {
+  o = op_(o, 'idle');
+  var key = i + '|' + o.step.index + '|' + o.step.kind, t = physicalTable(c.run).idle;
+  return own(t, key) ? t[key] : 0.0;
+});
+word('after_measure', function (c, i, x) {
+  var st = step_(x, 'after_measure'), key = i + '|' + st.index + '|' + st.kind, t = physicalTable(c.run).prev;
+  return own(t, key) && t[key] === 'measure';
 });
 word('deposited', function (c, comp) { return Number((c.run.priced.comp || {})[comp] || 0); });
 
@@ -912,7 +961,7 @@ function session(payload, frames, loops, model, classes, dev, state, opts) {
     return page;
   }
   return { value: value, requirements: requirements, page: all, payload: payload,
-           run: function () { return ev().run; } };
+           run: function () { return ev().run; }, evaluator: function () { return ev(); } };
 }
 
 // Everything the studio reports, from one evaluation payload: every metric (or why it cannot
@@ -921,8 +970,165 @@ function evaluatePage(payload, frames, loops, model, classes, dev, state, opts) 
   return session(payload, frames, loops, model, classes, dev, state, opts).page();
 }
 
+// ------------------------------------------------------------------ the noise, place by place
+//
+// EVERY PAULI CHANNEL THE NOISE MODEL WRITES, where it writes it: one booking per binding of a
+// channel whose probability is above zero and whose targets are not empty -- exactly the places
+// `noiseBudget` adds up (and `emit_circuit` writes into the Stim circuit), kept one by one so
+// the page can show each beside the step it belongs to.  A booking is
+//   {ch: channel index, step: the step's index (-1 the preparation), p, targets: [ion],
+//    env: the binding, lines: [[budget line, expected faults]]}
+// and the step is the one the channel's first variable names (an operation's, a step's, an
+// instant's or a hop's).  `opts.limit` stops the walk after so many bookings (`truncated`).
+function stepOfValue(v) {
+  if (v instanceof Step) return v;
+  if (v instanceof Op) return v.step;
+  if (v instanceof Instant) return v.step;
+  if (v instanceof Hop) return v.op ? v.op.step : null;
+  return null;
+}
+function noiseBookings(e, channels, opts) {
+  opts = opts || {};
+  var limit = opts.limit || Infinity, list = [], truncated = false;
+  channels.forEach(function (ch, ci) {
+    if (truncated) return;
+    var first = ch.binders.length && ch.binders[0][0].length ? ch.binders[0][0][0] : null;
+    e.eachBinding(ch.binders, ch.where, {}, function (b) {
+      var p = e.term(ch.prob, b);
+      if (p === null || p === undefined || !(p > 0)) return false;
+      var tg = e.term(ch.targets, b);
+      var targets = typeof tg === 'string' ? [tg] : (tg instanceof Set ? Array.from(tg) : (tg ? Array.from(tg) : []));
+      if (!targets.length) return false;
+      var amount = ch.op === 'DEPOLARIZE2' ? p : p * targets.length, lines;
+      if (!ch.counted.length) lines = [[ch.name, amount]];
+      else if (ch.counted.length === 1 && !ch.counted[0][1]) lines = [[ch.counted[0][0], amount]];
+      else {
+        var terms = ch.counted.map(function (c) { return Number(e.term(c[1], b)); });
+        var whole = terms.reduce(function (a, x) { return a + x; }, 0);
+        lines = ch.counted.map(function (c, j) { return [c[0], whole ? amount * terms[j] / whole : 0]; });
+      }
+      var st = first ? stepOfValue(b[first]) : null;
+      list.push({ ch: ci, step: st ? st.index : -1, p: p, targets: targets, env: Object.assign({}, b), lines: lines });
+      if (list.length >= limit) { truncated = true; return true; }
+      return false;
+    });
+  });
+  // in the programme's order: by step, then a channel charged before its operation first, then the text's order
+  var when = function (k) { return channels[k.ch].when === 'before' ? 0 : 1; };
+  list.forEach(function (k, i) { k.i = i; });
+  list.sort(function (a, b) { return a.step - b.step || when(a) - when(b) || a.ch - b.ch || a.i - b.i; });
+  return { list: list, truncated: truncated };
+}
+
+// THE TEXT OF A TERM, as the Evaluation page prints it, and the values it reads.  `formulaText`
+// writes a parse tree back as the language reads; `formulaInputs` lists every name and call in
+// it with its value under a binding -- parameters, defines (with their own bodies, one level
+// down each), words -- so a page can print "p = <formula>, where scale = 1, gate_nbar(g) = 3.1".
+var MATH_WORDS = { min: 1, max: 1, exp: 1, ln: 1, pow: 1, sqrt: 1, sin: 1, abs: 1, ceil: 1, pi: 1, size: 1, count: 1 };
+var PREC = { or: 1, implies: 1, and: 2, '=': 3, '!=': 3, '<': 3, '<=': 3, '>': 3, '>=': 3, 'in': 3, notin: 3, '+': 4, '-': 4, '*': 5, '/': 5 };
+var OPTXT = { '*': '×', notin: 'not in', '!=': '≠', '<=': '≤', '>=': '≥' };
+function numText(v) {
+  if (typeof v !== 'number') return String(v);
+  if (Number.isInteger(v)) return String(v);
+  var a = Math.abs(v);
+  if (a !== 0 && (a < 1e-3 || a >= 1e5)) return v.toExponential(2).replace('e+', 'e');
+  return String(Number(v.toPrecision(4)));
+}
+function bindersText(bs) {
+  return bs.map(function (b) { return b[0].join(', ') + ':' + formulaText(b[1]); }).join(', ');
+}
+// `ASCII`: the operators as the language spells them (`*`, `!=`, `<=`), which the parser reads
+// back (`formulaSource`); the page prints the typeset ones.  A number is printed exactly as it
+// was written, always: rounding it would show a formula that is not the model's.
+var ASCII = false;
+function formulaSource(n) { ASCII = true; try { return formulaText(n); } finally { ASCII = false; } }
+function formulaText(n, outer) {
+  if (!n) return '';
+  switch (n[0]) {
+    case 'n': return String(n[1]);
+    case 's': return JSON.stringify(n[1]);
+    case 'c': return n[1] === null ? 'none' : String(n[1]);
+    case 'v': return n[1];
+    case 'f': return n[1] + '(' + n[2].map(function (a) { return formulaText(a); }).join(', ') + ')';
+    case '!': return 'not ' + formulaText(n[1], 6);
+    case '{': return '{' + n[1].map(function (a) { return formulaText(a); }).join(', ') + '}';
+    case '?':
+      var t = 'if ' + formulaText(n[1]) + ' then ' + formulaText(n[2]) + ' else ' + formulaText(n[3]);
+      return outer ? '(' + t + ')' : t;
+    case 'g':
+      var body = formulaText(n[2]) + ' for ' + bindersText(n[3]) + (n[4] ? ' where ' + formulaText(n[4]) : '');
+      if (n[1] === 'set') return '{' + body + '}';
+      if (n[1] === 'count') return 'count(' + bindersText(n[3]) + (n[4] ? ' where ' + formulaText(n[4]) : '') + ')';
+      return n[1] + '(' + body + ')';
+    case 'q':
+      var q = (n[1] === 'all' ? 'forall ' : 'exists ') + bindersText(n[2]) + (n[3] ? ' where ' + formulaText(n[3]) : '') + '. ' + formulaText(n[4]);
+      return outer ? '(' + q + ')' : q;
+    case 'b':
+      var p = PREC[n[1]] || 3;
+      // a right operand of the same precedence keeps its brackets: a - (b - c), a / (b / c)
+      var s = formulaText(n[2], p) + ' ' + (ASCII ? (n[1] === 'notin' ? 'not in' : n[1]) : (OPTXT[n[1]] || n[1])) + ' ' + formulaText(n[3], p + 0.5);
+      return outer && outer > p ? '(' + s + ')' : s;
+  }
+  return '?';
+}
+function valueText(v) {
+  if (v === null || v === undefined) return 'none';
+  if (typeof v === 'number') return numText(v);
+  if (typeof v === 'boolean' || typeof v === 'string') return String(v);
+  if (v instanceof Op || v instanceof Step) return v.label();
+  if (v instanceof Instant) return v.edge + ' of ' + v.step.label();
+  if (v instanceof Set || Array.isArray(v)) {
+    var a = Array.from(v);
+    return '{' + a.slice(0, 6).map(valueText).join(', ') + (a.length > 6 ? ', … ' + a.length + ' in all' : '') + '}';
+  }
+  return String(v);
+}
+function formulaInputs(e, node, env, depth) {
+  var out = [], seen = {};
+  depth = depth === undefined ? 2 : depth;
+  function add(text, v, body) {
+    if (own(seen, text)) return;
+    seen[text] = 1;
+    out.push({ text: text, value: v, valueText: valueText(v), body: body || null });
+  }
+  function walk(n, en, d) {
+    if (!n || typeof n !== 'object') return;
+    switch (n[0]) {
+      case 'v':
+        if (own(en, n[1])) { if (d === depth) add(n[1], en[n[1]]); return; }
+        if (e.known(n[1])) {
+          var df = own(e.defines, n[1]) ? e.defines[n[1]] : null;
+          add(n[1], e.value(n[1]), df ? formulaText(df.body) : null);
+        }
+        return;
+      case 'f':
+        n[2].forEach(function (a) { walk(a, en, d); });
+        if (own(MATH_WORDS, n[1])) return;
+        var text = formulaText(n), v;
+        try { v = e.term(n, en); } catch (err) { v = null; }
+        var dd = own(e.defines, n[1]) ? e.defines[n[1]] : null;
+        add(text, v, dd ? n[1] + '(' + dd.args.join(', ') + ') = ' + formulaText(dd.body) : null);
+        if (dd && d > 0) {
+          var inner = {};
+          dd.args.forEach(function (a, i) { try { inner[a] = e.term(n[2][i], en); } catch (err) { inner[a] = null; } });
+          walk(dd.body, inner, d - 1);
+        }
+        return;
+      case 'g': case 'q': return;   // an aggregate is read whole: its value is the call around it
+      case 'b': walk(n[2], en, d); walk(n[3], en, d); return;
+      case '!': walk(n[1], en, d); return;
+      case '?': walk(n[1], en, d); walk(n[2], en, d); walk(n[3], en, d); return;
+      case '{': n[1].forEach(function (a) { walk(a, en, d); }); return;
+    }
+  }
+  walk(node, env, depth);
+  return out;
+}
+
 var API = { buildRun: buildRun, collector: collector, deviceRun: deviceRun, Evaluator: Evaluator, session: session,
-            evaluatePage: evaluatePage, noiseBudget: noiseBudget, WORDS: W };
+            evaluatePage: evaluatePage, noiseBudget: noiseBudget, noiseBookings: noiseBookings,
+            formulaText: formulaText, formulaSource: formulaSource, formulaInputs: formulaInputs, valueText: valueText, numText: numText,
+            WORDS: W };
 if (Q) Q.evaluation = API;
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();

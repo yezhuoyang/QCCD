@@ -294,6 +294,16 @@ def compile_point(out: Path, code_key: str, dev: dict, qasm: Path) -> dict:
         return {**row, "status": "refused",
                 "reason": f"{len(unreal)} circuit ops unrealised: the router emitted a partial programme "
                           f"(ops {unreal[:6]}{'...' if len(unreal) > 6 else ''})"}
+    # qccdc keeps no order inside a chain: the physical swaps each leaving ion needs (R42), one chain
+    # position a laser step (R34) and every position stated, written in place as compile_with_qccdc does
+    from qccd.compile.chain_order import explicit
+    from qccd.cost.models import corrected_model
+    cert_p = Path(str(prefix) + ".qcert.json")
+    ordered, cert_doc, row["chain_order"] = explicit(
+        TSIR.load(str(tsir)), json.loads(cert_p.read_text(encoding="utf-8")), load(str(arch_p)),
+        model=corrected_model())
+    ordered.save(str(tsir), indent=None)
+    cert_p.write_text(json.dumps(cert_doc), encoding="utf-8")
     cooled = Path(str(prefix) + ".cooled.tsir.json")
     sh([sys.executable, BRIDGE / "insert_cooling.py", tsir, "--arch", arch_p, "-o", cooled])
     # committed beside the board: no checkout path in its provenance

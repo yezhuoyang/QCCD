@@ -673,7 +673,8 @@ let plan_one (a : Arch.t) (t : Traps.t) (d : Traps.dists) (li : _) (c : sigctx)
 
 (* `targets` gives, for each ion that must move, where it must end up.  Every other ion
    stands still and is an obstacle.  Returns the cycles, in order. *)
-let plan_with (a : Arch.t) (t : Traps.t) (d : Traps.dists) ~(pos : (string, string) Hashtbl.t)
+let plan_with ?(hold = false) ?deferred (a : Arch.t) (t : Traps.t) (d : Traps.dists)
+    ~(pos : (string, string) Hashtbl.t)
     ~(targets : (string * string) list) ~(horizon : int) ~(ordered : (string * string) list)
     ~(uniform : bool) ~(strict : bool) : layer_plan =
   let li = loop_index a in
@@ -696,8 +697,23 @@ let plan_with (a : Arch.t) (t : Traps.t) (d : Traps.dists) ~(pos : (string, stri
         | Some k when resting -> Hashtbl.replace r.frozen k ()
         | _ -> ())
       pos;
-  (* the movers occupy their start at t=0 *)
-  List.iter (fun (ion, _) -> bump r.occ (Hashtbl.find pos ion, 0) 1) targets;
+  (* The movers occupy their start at t=0.  With `hold`, each holds its start for the whole
+     plan until its own turn comes (below), as an ion that is not moving does.
+
+     Without it, an ion planned early may route THROUGH the trap of a mover planned later,
+     at t=1, as though that mover had already gone; when the later mover's turn comes it
+     can neither stay where it is nor leave, and A* gives up after one or two states.  On a
+     bivariate-bicycle round on a junction lattice (BB72: 144 ions, 112 of them moving in
+     its first layer) every priority order, placement and trap order failed that way
+     (2026-12-03).  Holding the starts means every mover can at least wait where it is; the
+     price is that an early ion may not pass through a full trap whose ions leave later,
+     which is why only `plan_pieces` holds them, where an ion that finds no path waits for
+     the next piece (`deferred`). *)
+  List.iter
+    (fun (ion, _) ->
+      if hold then reserve_static r (Hashtbl.find pos ion) 0
+      else bump r.occ (Hashtbl.find pos ion, 0) 1)
+    targets;
 
   let per_ion = Hashtbl.create 16 in
   List.iter
@@ -708,18 +724,26 @@ let plan_with (a : Arch.t) (t : Traps.t) (d : Traps.dists) ~(pos : (string, stri
            so the static loop skipped it, and with no path to commit it reserved nothing
            -- leaving its trap invisible and letting later ions pile in past capacity.
            That is how three ions ended up in a capacity-2 trap. *)
-        reserve_static r goal 0;
+        if not hold then reserve_static r goal 0;   (* held already, for the whole plan *)
         Hashtbl.replace per_ion ion ([], 0)
       end
-      else
-        match plan_one a t d li ctx r ~ion ~src ~goal with
-        | Some (hops, arrive) ->
+      else begin
+        (* held until now: from t=1 on, the path committed below says where it is *)
+        if hold then for tt = 1 to r.horizon do bump r.occ (src, tt) (-1) done;
+        match (plan_one a t d li ctx r ~ion ~src ~goal, deferred) with
+        | Some (hops, arrive), _ ->
           Hashtbl.replace per_ion ion (hops, arrive)
-        | None ->
+        | None, Some later when hold ->
+          (* `deferred` (`plan_pieces`): it stays where it is for this whole plan, held as
+             it was until its turn, and goes in a later piece *)
+          for tt = 1 to r.horizon do bump r.occ (src, tt) 1 done;
+          later := (ion, goal) :: !later
+        | None, _ ->
           raise
             (Unroutable
                (Printf.sprintf "%s cannot reach %s from %s within %d cycles" ion goal src
-                  horizon)))
+                  horizon))
+      end)
     ordered;
 
   (* Lay the hops out at THEIR OWN cycle.  A hop departing at layer-local time t0 goes in
@@ -919,7 +943,321 @@ let plan_orders (a : Arch.t) (t : Traps.t) (d : Traps.dists) ~(pos : (string, st
     | Some m -> raise (Unroutable m)
     | None -> raise (Unroutable "no priority order produced a plan"))
 
-(* Three ways to plan a layer, hardest constraint first.
+(* Leavers before arrivals: `order` with every ion put after the movers that leave its goal
+   (a depth-first topological order; a cycle of traps, each waiting on the next, is broken
+   where the order meets it).  With the starts held (`plan_with ~hold`) an ion can park
+   only where nobody yet unplanned still stands, so a trap's leavers must be planned before
+   its arrivals. *)
+let vacate_first ~(pos : (string, string) Hashtbl.t) (targets : (string * string) list) order =
+  let leavers = Hashtbl.create 64 in
+  List.iter
+    (fun (i, g) ->
+      let s = Hashtbl.find pos i in
+      if s <> g then Hashtbl.add leavers s (i, g))
+    targets;
+  let state = Hashtbl.create 64 and out = ref [] in
+  let rec visit ((i, g) as tg) =
+    if not (Hashtbl.mem state i) then begin
+      Hashtbl.replace state i ();
+      List.iter (fun ((j, _) as y) -> if j <> i then visit y) (Hashtbl.find_all leavers g);
+      out := tg :: !out
+    end
+  in
+  List.iter visit order;
+  List.rev !out
+
+(* A layer in PIECES, one after another in time -- the last rung, for a layer no single
+   prioritised plan can carry.  Measured on BB72's bivariate-bicycle round on a junction
+   lattice (2026-12-03): 112 to 144 of its 144 ions move in every layer, and no priority
+   order, placement or rotation routed the first.
+
+   Each piece is one prioritised plan in which every mover holds its start until its turn
+   (`plan_with ~hold`), so that it can always wait where it is.  A mover that finds no path
+   is not a failure but DEFERRED: it stays where it is for the whole piece, an obstacle like
+   any idle ion, and the next piece starts where this one ended with the deferred ions
+   alone to move.  Of the four priority orders each piece keeps the one that defers fewest
+   ions, then the one with fewest cycles.
+
+   A piece that moves nobody, even with the horizon doubled, means the ions left are WALLED
+   IN: on a lattice a full trap is a wall, and the walls are ions that do not move this
+   layer -- idle ones, and pairs already at their meeting trap.  So the next piece MAKES
+   WAY first: along each stuck ion's way to its goal crossing the fewest full traps, one ion
+   of every full trap steps aside into the nearest empty trap it can reach.  It goes back
+   once every mover has arrived, and not before: stepping back while the ion it made way
+   for is still stuck walls that ion in again.  Every ion steps back, idle or not: an
+   operand already at its meeting trap is not among the targets (nothing has to move it),
+   and its gate needs it there -- an idle ion left where it stepped aside was a gate's
+   operand missing (2026-12-03).  A wall made of stuck ions alone is left for them to
+   clear.  If making way moves nobody either, or the layer runs past `max_pieces`, the
+   layer is refused -- and at once if a mover is bound for a trap that ions staying there
+   already fill, which no piece can change (`never`).
+
+   The plan handed back is the pieces' cycles end to end, with every target's final trap
+   as its arrival, which is what `Stages.check_transport` replays; every other ion ends the
+   layer where it began it. *)
+let plan_pieces (a : Arch.t) (t : Traps.t) (d : Traps.dists)
+    ~(pos : (string, string) Hashtbl.t) ~(targets : (string * string) list) ~(horizon : int)
+    ~(uniform : bool) ~(strict : bool) : layer_plan =
+  let max_pieces = 64 in
+  let start = pos in
+  let pos = Hashtbl.copy pos in
+  let movers left = List.filter (fun (i, g) -> Hashtbl.find pos i <> g) left in
+  let reach (i, g) = match Traps.dist d (Hashtbl.find pos i) g with Some x -> x | None -> 0 in
+  let piece ?(first = []) left h =
+    let by cmp = List.sort cmp left in
+    let lead o = first @ List.filter (fun x -> not (List.mem x first)) o in
+    let orders =
+      [
+        by (fun x y -> compare (reach y) (reach x));
+        by (fun x y -> compare (reach x) (reach y));
+        left;
+        List.rev left;
+      ]
+    in
+    List.fold_left
+      (fun best order ->
+        let later = ref [] in
+        match
+          plan_with ~hold:true ~deferred:later a t d ~pos ~targets:left ~horizon:h
+            ~ordered:(vacate_first ~pos left (lead order)) ~uniform ~strict
+        with
+        | p -> (
+          let k = List.length !later and n = List.length p.cycles in
+          match best with
+          | Some (bk, bn, _, _) when bk < k || (bk = k && bn <= n) -> best
+          | _ -> Some (k, n, p, List.rev !later))
+        | exception Unroutable _ -> best)
+      None orders
+  in
+  (* where every ion that stepped aside came from: it goes back there once every mover is
+     where it is going, and not before -- stepping back while the ion it made way for is
+     still stuck walls that ion in again, and the two would take turns until `max_pieces` *)
+  let home = Hashtbl.create 64 in
+  (* Who steps aside for the ions in `left`, and to where: [ion, refuge].
+
+     For each stuck ion, its way to its goal crossing the fewest full traps; for each full
+     trap on it, one ion that is neither stuck nor has stepped aside already this layer (or
+     two ions would take turns stepping aside for each other), bound for the nearest empty
+     trap it can reach.  It reaches it through traps with room and no stuck ion's goal: a
+     goal fills up, and a refuge behind one is a pocket the ion could not leave to go back.
+     A wall with no such ion or no such refuge is a trap the way must go round: the way is
+     sought again without it, up to `tries` times. *)
+  let make_way left =
+    let tries = 6 in
+    let occ = Hashtbl.create 256 and at = Hashtbl.create 256 in
+    Hashtbl.iter
+      (fun i s ->
+        bump occ s 1;
+        Hashtbl.add at s i)
+      pos;
+    let full s = count occ s >= Arch.eff_capacity a s in
+    let is_tied_site s = Hashtbl.mem (tied_of a) s in
+    let stuck = Hashtbl.create 64 and wanted = Hashtbl.create 64 in
+    List.iter
+      (fun (i, g) ->
+        Hashtbl.replace stuck i ();
+        Hashtbl.replace wanted g ())
+      left;
+    (* the way from `src` to `goal` that crosses the fewest full traps and none of `round`
+       (Dijkstra, a full trap other than the goal costing one), as the traps on it *)
+    let way round src goal =
+      let module Q = Set.Make (struct
+        type t = int * string
+
+        let compare = compare
+      end) in
+      let best = Hashtbl.create 256 and parent = Hashtbl.create 256 in
+      Hashtbl.replace best src 0;
+      let q = ref (Q.singleton (0, src)) and found = ref false in
+      while (not !found) && not (Q.is_empty !q) do
+        let ((c, s) as top) = Q.min_elt !q in
+        q := Q.remove top !q;
+        if s = goal then found := true
+        else if c = Hashtbl.find best s then
+          List.iter
+            (fun (h : Traps.hop) ->
+              if not (Hashtbl.mem round h.dst) then begin
+                let c' = c + if h.dst <> goal && full h.dst then 1 else 0 in
+                match Hashtbl.find_opt best h.dst with
+                | Some b when b <= c' -> ()
+                | _ ->
+                  Hashtbl.replace best h.dst c';
+                  Hashtbl.replace parent h.dst s;
+                  q := Q.add (c', h.dst) !q
+              end)
+            (Traps.neighbours t s)
+      done;
+      if not !found then None
+      else
+        let rec back s acc =
+          if s = src then acc else back (Hashtbl.find parent s) (s :: acc)
+        in
+        Some (back goal [])
+    in
+    let on_way = Hashtbl.create 256 and taken = Hashtbl.create 64 in
+    let refuge w =
+      let seen = Hashtbl.create 64 and q = Queue.create () and found = ref None in
+      Hashtbl.replace seen w ();
+      Queue.add w q;
+      while !found = None && not (Queue.is_empty q) do
+        let s = Queue.pop q in
+        List.iter
+          (fun (h : Traps.hop) ->
+            let x = h.dst in
+            if !found = None && not (Hashtbl.mem seen x) && not (Hashtbl.mem wanted x) then begin
+              Hashtbl.replace seen x ();
+              if
+                count occ x = 0 && Arch.eff_capacity a x >= 1
+                && (not (Hashtbl.mem on_way x)) && (not (Hashtbl.mem taken x))
+                && not (is_tied_site x)
+              then found := Some x
+              else if not (full x) then Queue.add x q
+            end)
+          (Traps.neighbours t s)
+      done;
+      !found
+    in
+    let movable w =
+      List.find_opt
+        (fun i -> (not (Hashtbl.mem stuck i)) && not (Hashtbl.mem home i))
+        (Hashtbl.find_all at w)
+    in
+    (* the evictions that clear one stuck ion's way, committed only if every wall on it
+       clears; else the first wall that does not is gone round *)
+    let clear (i, g) =
+      let round = Hashtbl.create 8 in
+      let rec attempt k =
+        if k <= 0 then []
+        else
+          match way round (Hashtbl.find pos i) g with
+          | None -> []
+          | Some path ->
+            List.iter (fun s -> Hashtbl.replace on_way s ()) path;
+            let rec walls acc = function
+              | [] -> Ok (List.rev acc)
+              | s :: rest when s = g || not (full s) -> walls acc rest
+              | s :: rest -> (
+                match movable s with
+                | Some e when not (List.mem_assoc e acc) -> (
+                  match refuge s with
+                  | Some r ->
+                    Hashtbl.replace taken r ();
+                    walls ((e, r) :: acc) rest
+                  | None -> Error (s, acc))
+                | _ -> Error (s, acc))
+            in
+            match walls [] path with
+            | Ok evict -> evict
+            | Error (s, acc) ->
+              List.iter (fun (_, r) -> Hashtbl.remove taken r) acc;
+              List.iter (fun x -> Hashtbl.remove on_way x) path;
+              Hashtbl.replace round s ();
+              attempt (k - 1)
+      in
+      attempt tries
+    in
+    List.concat_map clear left
+  in
+  let rec go left h cycles slots n_pieces =
+    let left = movers left in
+    let debug = Sys.getenv_opt "QCCDC_DEBUG" <> None in
+    let refuse why =
+      raise
+        (Unroutable
+           (Printf.sprintf "%d of %d movers find no path in piece %d, within %d cycles%s"
+              (List.length left) (List.length targets) (n_pieces + 1) h why))
+    in
+    let advance (p : layer_plan) =
+      List.iter (fun (i, s) -> Hashtbl.replace pos i s) p.arrivals
+    in
+    let back =
+      if left <> [] then []
+      else
+        Hashtbl.fold (fun i w acc -> if Hashtbl.find pos i <> w then (i, w) :: acc else acc) home []
+        |> List.sort compare
+    in
+    (* the movers that can never park: their goal is full of ions that stay where they are,
+       or of movers that can never leave it (a fixpoint).  Nothing a piece or a step aside
+       does changes that, so the layer is refused at once rather than after every piece has
+       tried -- an undock bound for a home other ions have since filled is the usual one, and
+       its caller keeps the ions where they are (2026-12-03) *)
+    let never =
+      let moving = Hashtbl.create 64 in
+      List.iter (fun (i, g) -> Hashtbl.replace moving i g) left;
+      let stays = Hashtbl.create 64 in
+      let rec fix () =
+        let grew = ref false in
+        List.iter
+          (fun (i, g) ->
+            if not (Hashtbl.mem stays i) then begin
+              let held =
+                Hashtbl.fold
+                  (fun j s n ->
+                    if s = g && ((not (Hashtbl.mem moving j)) || Hashtbl.mem stays j) then n + 1
+                    else n)
+                  pos 0
+              in
+              if held >= Arch.eff_capacity a g then begin
+                Hashtbl.replace stays i ();
+                grew := true
+              end
+            end)
+          left;
+        if !grew then fix ()
+      in
+      fix ();
+      Hashtbl.length stays
+    in
+    if never > 0 then
+      refuse (Printf.sprintf ", %d of them bound for a trap full of ions that stay" never)
+    else if left = [] && back = [] then begin
+      if debug then
+        Printf.eprintf "  [route] layer planned in %d pieces, %d cycles (%d movers)\n" n_pieces
+          (List.fold_left (fun acc c -> acc + List.length c) 0 cycles)
+          (List.length (List.filter (fun (i, g) -> Hashtbl.find start i <> g) targets));
+      {
+        cycles = List.concat (List.rev cycles);
+        arrivals = List.map (fun (i, _) -> (i, Hashtbl.find pos i)) targets;
+        slots;
+      }
+    end
+    else if left = [] then go back horizon cycles slots n_pieces
+    else if n_pieces >= max_pieces then refuse (Printf.sprintf " (%d pieces)" max_pieces)
+    else
+      match piece left h with
+      | Some (k, _, p, later) when k < List.length left ->
+        advance p;
+        go later horizon (p.cycles :: cycles) (slots + p.slots) (n_pieces + 1)
+      | _ when h = horizon -> go left (2 * h) cycles slots n_pieces
+      | _ -> (
+        let evict = make_way left in
+        if evict = [] then refuse ", and nothing walling them in can step aside"
+        else
+          let ts = evict @ left in
+          match piece ~first:evict ts h with
+          | Some (k, _, p, later) when k < List.length ts ->
+            List.iter
+              (fun (i, _) ->
+                if not (Hashtbl.mem home i) then Hashtbl.replace home i (Hashtbl.find pos i))
+              evict;
+            advance p;
+            if debug then
+              Printf.eprintf "  [route] piece %d makes way: %d of %d ions step aside for %d\n"
+                (n_pieces + 1)
+                (List.length (List.filter (fun (i, _) -> not (List.mem_assoc i later)) evict))
+                (List.length evict) (List.length left);
+            go
+              (List.filter (fun (i, _) -> not (List.mem_assoc i evict)) later)
+              horizon (p.cycles :: cycles) (slots + p.slots) (n_pieces + 1)
+          | _ -> refuse ", and making way moved nobody")
+  in
+  go targets horizon [] 0 0
+
+(* Rung 4 of `plan_layer`, routing a layer in pieces, is on only while this is set: by
+   `Compile.run_pieces` and nothing else. *)
+let pieces = ref false
+
+(* Four ways to plan a layer, hardest constraint first.
 
    Locking one waveform per cycle costs cycles -- an ion whose hop plays a different
    waveform from the one this slot already carries waits for the next -- and on a lattice
@@ -934,9 +1272,16 @@ let plan_orders (a : Arch.t) (t : Traps.t) (d : Traps.dists) ~(pos : (string, st
         cannot be ordered legally is rejected here and another priority order is tried
      3. the lock off and the residue tolerated, which is what this router did before R22
 
+     4. in pieces (`plan_pieces`), in place of rung 3, and only when `pieces` is set: by
+        `Compile.run_pieces`, `qccdc compile`'s very last fallback, after the split rung
+
    Rungs 1 and 2 both guarantee R1 on the emitted cycles, because `plan_with ~strict`
    replays them.  Rung 3 exists so that a layer no arrangement can make both uniform and
-   legal still produces a programme -- reported by the verifier rather than lost.
+   legal still produces a programme -- reported by the verifier rather than lost.  Rung 4
+   is strict too, every piece of it, so where it is on a tolerated residue is not needed.
+   It is off unless asked for: a circuit that compiled before compiles to the same program,
+   and seven Goal 3 lattice points (surface7 and hgp58) compile today only through the
+   split rung, which a layer routed in pieces earlier would pre-empt (2026-12-03).
 
    The horizon is raised ON DEMAND rather than set high to begin with: the A* state space
    is (traps x horizon), so a horizon sized for the worst layer would be paid by every
@@ -959,8 +1304,15 @@ let plan_layer ?(tolerate = true) (a : Arch.t) (t : Traps.t) (d : Traps.dists)
 " rung
         (List.length targets) m
   in
+  let in_pieces m =
+    fell_back 4 m;
+    let lock = control_model a <> "direct" in
+    plan_pieces a t d ~pos ~targets ~horizon ~uniform:lock ~strict:lock
+  in
   if control_model a = "direct" then
-    try_rung ~uniform:false ~strict:false ~doublings:0
+    match try_rung ~uniform:false ~strict:false ~doublings:0 with
+    | p -> p
+    | exception Unroutable m when !pieces -> in_pieces m
   else
     match try_rung ~uniform:true ~strict:true ~doublings:1 with
     | p -> p
@@ -968,6 +1320,7 @@ let plan_layer ?(tolerate = true) (a : Arch.t) (t : Traps.t) (d : Traps.dists)
       fell_back 2 m1;
       match try_rung ~uniform:false ~strict:true ~doublings:1 with
       | p -> p
+      | exception Unroutable m2 when !pieces -> in_pieces m2
       | exception Unroutable m2 ->
         (* `~tolerate:false` (the compiler's split rung): a caller that can route fewer ions
            instead would rather be told than handed a plan the verifier rejects *)

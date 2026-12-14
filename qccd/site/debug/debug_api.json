@@ -153,14 +153,14 @@
   },
   "rules_at": {
    "kind": "run",
-   "does": "every rule at a step: how many cases it judges there and how many of them fail (a rule whose cases name no moment, a corner or a rail, judges them at every step); shows the Why tab at that step",
+   "does": "every rule at a step: how many cases it judges there and how many of them fail (a rule whose cases name no moment, a corner or a rail, judges them at every step); shows it in This step, at that step",
    "args": {
     "step": "the step (from 1; default: the step shown)"
    }
   },
   "inspect": {
    "kind": "run",
-   "does": "one rule at a step, case by case, failing first and then the closest to failing: each case's variables, the places it names, the value of every part of the rule (both sides of each comparison, the room left) and a gauge of the number against its limit; shows the same cases in the Why tab and the gauges on the picture",
+   "does": "one rule at a step, case by case, failing first and then the closest to failing: each case's variables, the places it names, the value of every part of the rule (both sides of each comparison, the room left) and a gauge of the number against its limit; shows the same cases in This step and the gauges on the picture",
    "args": {
     "rule": "a rule id from check or review (or one of your assertions)",
     "step": "the step (from 1; default: the step shown)"
@@ -168,7 +168,7 @@
   },
   "closest": {
    "kind": "run",
-   "does": "of every case a rule judges in the whole program, the one that holds with the least room (the hottest gate under the heat budget, the fullest site under its capacity), with its step; shown under the rule in the Why tab",
+   "does": "of every case a rule judges in the whole program, the one that holds with the least room (the hottest gate under the heat budget, the fullest site under its capacity), with its step; shown under the rule in This step",
    "args": {
     "rule": "a rule id",
     "go": "true to go to that case's step as well"
@@ -176,7 +176,7 @@
   },
   "guide": {
    "kind": "read",
-   "does": "the review guide's row for a rule: what its failure usually means and what to change -- the words the panel shows the person beside the failure (opened in the Why tab)",
+   "does": "the review guide's row for a rule: what its failure usually means and what to change -- the words the panel shows the person beside the failure (opened in This step)",
    "args": {
     "rule": "a rule id (R7, C3, F4, ...), or 'budget' for the machine stage's budget"
    }
