@@ -35,6 +35,7 @@ import json
 import re
 import os
 import shutil
+import subprocess
 from pathlib import Path
 
 from .compile_examples import OUT as COMPILED
@@ -2017,6 +2018,16 @@ def build(out: Path) -> int:
             (out / rel).parent.mkdir(parents=True, exist_ok=True)
             (out / rel).write_bytes(blob)
     put("publications/index.html", publications_page(), 1, "publications")
+    # every commit's update log, newest first (qccd/history): for members, like Co-Design Research
+    from . import history as update_history
+    try:
+        updates = update_history.hlog.history()
+    except (OSError, subprocess.CalledProcessError) as e:     # no git, or no repository: say so, build the rest
+        print(f"  history      skipped: no git history here ({e})")
+    else:
+        put("history/index.html", update_history.page(PAGE, STYLE, REPO, updates), 1, "history")
+        (out / "history" / "updates.json").write_text(update_history.data(updates), encoding="utf-8", newline="\n")
+        print(f"  history      {len(updates)} updates, {sum(e['source'] == 'log' for e in updates)} logged in their commit")
     lang, rules = build_examples(out, put)
     put("language/index.html", language_page(lang), 1, "language")
     from . import architecture_compilation

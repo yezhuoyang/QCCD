@@ -1,0 +1,33 @@
+# The keywords an update log may name (the `Keywords:` line of a commit message).
+#
+# One keyword a line, then " | " and what it covers.  An update names one to three of them.
+# A new keyword is allowed: add its line here in the same commit, so the Update History
+# page can list it with the others.  Lines starting with # are comments.
+Studio | the design tool: the editor, the design pages and their animation, the Program column, sketch mode
+Machines | machine architectures and their generators: traps, junctions, rails, rings, grids, Helios, layers
+Compiler | the compiler (qccdc) and its routers, schedulers and passes; gate order, gate sets, C2LR
+QCCDCert | the verified compiler core: certificates, the instruction syntax, the checker's contract
+Formal verification | Lean proofs, the proved checker, qcheck, R10 and other proofs about programs
+Rules | the hardware rules and the rule language: R-rules, rule sets, the Rules page
+Noise model | noise channels, noise@N, logical error rates, stim simulation, decoders' error inputs
+Physics & timing | the physical model: gate and transport times, heating and cooling, physics@N, real trap sizes
+Evaluation | metrics, the evaluation language and the Evaluation page
+QEC codes | error-correcting codes and their circuits: surface, colour, BB, repetition codes; decoders
+Leaderboard | the boards, entries, submissions, rankings, Goal 1 and Co-Design Research's index
+Goal 3 | the Goal 3 study: its families, sweeps, campaigns, tasks, deck and pages
+Co-design studies | design studies and sweeps outside Goal 3: hill climbs, BB results, the Codesign notes
+Gadgets & full stack | logical gadgets, the gadget town, the full-stack layers under FormalRV
+Break Crypto | Shor, RSA-2048, Gidney's compilation and the Break Crypto section
+Hamiltonian Simulation | the Fault-tolerant Hamiltonian Simulation section and its co-designs
+Distributed Computation | distributed computation across machines: Bell pairs, links, remote gates
+Reproduce | reproducing the literature: the timed checker, the papers' runs and the Reproduce section
+Tutorial | the Learn course, its lessons and pages, the Lean lessons, progress and badges
+Debug | the Debug page: stepping, watching and checking a program
+Agents & workspace | the workspace, the Studio's agent, MCP tools, Codex, chats, traces, the agent interface
+Official service | the grader service, its images, bundles and regrades
+Website | the website's pages, bar, search, layout, comments and its build
+Accounts & access | sign-in, invitations, members, permissions and what each reader may see
+Deploy | deploying the website and the services, and the deploy records
+Toolchain release | qccdc releases and downloads for each platform
+Docs | READMEs, plans, papers and other documents
+Tests & tooling | the test suite, harnesses and developer tools

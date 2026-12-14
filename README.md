@@ -165,6 +165,17 @@ The nine reference architectures, all from published designs, are in
 
 Contributions welcome — see [qccd/README.md](qccd/README.md#tests).
 
+Every commit ends with a three-line update log, shown on the website's Update History page:
+
+```
+Keywords: Noise model, Physics & timing
+Why: <the motivation, one short sentence>
+What: <what changed, one short sentence>
+```
+
+The keywords come from [qccd/history/keywords.txt](qccd/history/keywords.txt). Turn on the check
+once per clone with `git config core.hooksPath .githooks`; CI runs the same check on every push.
+
 ## License
 
 [Apache License 2.0](LICENSE); see [NOTICE](NOTICE). Earlier versions were released under the MIT

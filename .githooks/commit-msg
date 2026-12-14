@@ -1,0 +1,13 @@
+#!/bin/sh
+# Every commit ends with a short update log (Keywords / Why / What): qccd/history/log.py,
+# CLAUDE.md "Update log".  Installed once per clone:  git config core.hooksPath .githooks
+gitdir=$(git rev-parse --git-dir)
+[ -f "$gitdir/MERGE_HEAD" ] && exit 0          # a merge adds no change of its own
+root=$(git rev-parse --show-toplevel)
+for py in python3 python py; do
+  if command -v "$py" >/dev/null 2>&1 && "$py" -c 'import sys; sys.exit(sys.version_info < (3, 8))' >/dev/null 2>&1; then
+    exec "$py" "$root/qccd/history/log.py" check-msg "$1"
+  fi
+done
+echo "commit-msg: no Python 3 found to check the update log (qccd/history/log.py)" >&2
+exit 1

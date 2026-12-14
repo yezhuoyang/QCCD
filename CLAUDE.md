@@ -26,3 +26,33 @@ from a short, shrinking list of add-ons), and on the return of the removed overl
 
 Editing `qccd/viz/render.py` or the JS it inlines changes the page stamp, so every built page
 must be rebuilt (see `tests/test_board_engine.py`).
+
+## Update log: every commit, written for people
+
+Every commit ends with a short update log, the last paragraph of its message, next to any
+`Co-Authored-By` line. The website's Update History page (`history/`) lists them, so that, for
+example, every change ever made to the noise model can be found under one keyword.
+
+```
+Keywords: Noise model, Physics & timing
+Why: Price what a schedule does, not only its gates, with cited numbers and channels stim can sample
+What: Adds qccd-noise@2 (idle and transport dephasing, n-bar floor, readout crosstalk, reset error)
+```
+
+(the log of 1e409b25, written afterwards). Field by field:
+
+- **Keywords**: one to three from `qccd/history/keywords.txt`, spelled as there. A new keyword
+  is allowed: add its line to that file in the same commit.
+- **Why** and **What**: one short sentence each (200 characters at most), for a reader who
+  doesn't know the code. Why is the motivation: the problem, who asked, the goal. What is the
+  change, not the files.
+- **Contributor**: the person, never an AI agent. The commit's author is used, so an agent
+  committing under the user's git name writes nothing. Write `Contributor: <name>` only when the
+  author is not the person (an agent's own identity, a bot, a commit made for someone else).
+- **Time** is the commit's author date.
+
+The `commit-msg` hook (`.githooks/commit-msg`, on with `git config core.hooksPath .githooks`)
+refuses a commit without a valid log. `python qccd/history/log.py check` (run by CI on every
+push) fails on any commit made after the rule that has no log. A commit already pushed without
+one gets a line in `qccd/history/backfill.jsonl` instead (`"late": true`). Merge commits, and
+`fixup!`/`squash!` commits, need none.

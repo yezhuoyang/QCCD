@@ -1,0 +1,22 @@
+# Every commit carries a short update log (Keywords / Why / What, qccd/history/log.py), so the
+# website's Update History page can say what changed, why, when and who.  The commit-msg hook
+# (.githooks/commit-msg) refuses a commit without one; this check catches a commit made where
+# the hook was not installed.  A commit already pushed without its log gets a line in
+# qccd/history/backfill.jsonl.
+name: update-log
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python qccd/history/log.py check

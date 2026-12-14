@@ -17,7 +17,8 @@ reader it is not for: hiding a link is a courtesy, never the guard.
                          can see Co-Design Research"); a board's entry pages stay open, because
                          the home page, the tutorial and Debug play them as examples;
                          and the unpublished co-designs of Fault-tolerant Hamiltonian
-                         Simulation (`hamsim/m/`, and the member form of `hamsim/`'s index)
+                         Simulation (`hamsim/m/`, and the member form of `hamsim/`'s index);
+                         the Update History (`history/`), whose logs name unpublished work
     for `layers`         everything compiled onto a machine built in layers: `layers/`, which
                          holds the pages, their numbers, and the boards that rank such entries
 
@@ -36,7 +37,7 @@ from __future__ import annotations
 import re
 
 #: guarded prefixes, by what guards them: the web server's snippet says the same
-MEMBERS = ("static/3d/", "board/goal1/", "board/goal3/", "board/compiler/", "board/noise/", "hamsim/m/")
+MEMBERS = ("static/3d/", "board/goal1/", "board/goal3/", "board/compiler/", "board/noise/", "hamsim/m/", "history/")
 GRANTED = {"layers": ("layers/",)}
 #: Co-Design Research's pages that are an index: the section's own (`board/`) and each board's ranking
 #: (`board/<id>/`).  For members, like the prefixes above; what else is under a board's folder (its entry

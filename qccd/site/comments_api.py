@@ -206,6 +206,9 @@ PERM_LINKS = {
 MEMBER_LINKS = [
     {"title": "Co-Design Research", "href": "/board/", "part": "board", "bar": "reproduce",
      "note": "the studies, their results and the tasks to help sample them"},
+    # no place in the bar: a line of the Learn menu (comments.html)
+    {"title": "Update History", "href": "/history/", "part": "history",
+     "note": "every change to the project: what, why, when and who"},
 ]
 
 SCHEMA = """
