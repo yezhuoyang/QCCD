@@ -8,7 +8,8 @@ person by adding a dict; groups are rendered in the order of GROUPS, and a perso
 leads and funders, then the places the project's contributors are based.
 
 Photos: John's is his own; Jens Palsberg's is from his UCLA Samueli profile, Hartmut Häffner's
-and Ke Sun's from the Häffner group's members page (ions.berkeley.edu/members).
+and Ke Sun's from the Häffner group's members page (ions.berkeley.edu/members);
+Alexander Knapen's photo and bio (his own words, 2026-12-14) from him and his homepage (aknapen.github.io).
 """
 
 from __future__ import annotations
@@ -91,10 +92,11 @@ PEOPLE: list[dict] = [
         "role": "Contributor",
         "affiliation": "University of Michigan",
         "group": "team",
-        "about": "Reads the Compilation and Reproduce pages line by line and asks what each term "
-                 "means: which checks ran, how capacity and fidelity are defined, and what the "
-                 "instructions look like written out in full.",
-        "links": {},
+        "about": "Alexander Knapen is a third-year PhD student at the University of Michigan. His research "
+                 "focuses on hardware accelerators for quantum error correction decoding and classical "
+                 "resource modeling for fault-tolerant quantum computing.",
+        "links": {"Homepage": "https://aknapen.github.io/"},
+        "photo": "alexander-knapen.jpg",
     },
     {
         "name": "Yuewen",
