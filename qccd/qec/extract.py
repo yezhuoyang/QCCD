@@ -164,6 +164,12 @@ def _explainer(nm: NoiseModel):
             if helios_text:
                 return f"measure: {n} spectator ion(s) across the chip disturbed with p = {p:.3g} each"
             return f"measure in a shared trap: {n} other ion(s) disturbed with p = {p:.3g} each"
+        if name == "crosstalk_near":
+            return (f"measure: {n} unmeasured ion(s) in a measured ion's trap are disturbed with "
+                    f"p = {p:.3g} each (nearest-ion crosstalk)")
+        if name == "crosstalk_far":
+            return (f"measure: the {n} unmeasured ion(s) in every other trap are disturbed with "
+                    f"p = {p:.3g} each (global crosstalk)")
         if name in ("crosstalk_global", "crosstalk_reset"):
             k = env.get("k")
             kind = getattr(k, "kind", "measure")

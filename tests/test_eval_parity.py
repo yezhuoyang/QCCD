@@ -112,6 +112,10 @@ def _cases() -> list[dict]:
         # frame change does not end (`idle`), and standalone-reset crosstalk (`after_measure`)
         out.append(_case(f"goal3:{key}:noise@6", Architecture.from_json(a), load_program(json.loads(t)), "helios",
                          noise="qccd-noise@6"))
+        # and qccd-noise@7, whose measurement crosstalk asks where every ion stands (`near`, `far`:
+        # an unmeasured ion in a measured ion's trap, and every other one)
+        out.append(_case(f"goal3:{key}:noise@7", Architecture.from_json(a), load_program(json.loads(t)), "helios",
+                         noise="qccd-noise@7"))
     try:
         from qccd.site.evaluation import _small_programmes
     except ImportError:

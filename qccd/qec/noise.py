@@ -516,6 +516,12 @@ MODELS["qccd-noise@5"] = NoiseModel3(id="qccd-noise@5")
 #: text qccd/evalset/library/qccd-noise@6.eval
 MODELS["qccd-noise@6"] = NoiseModel3(id="qccd-noise@6")
 
+#: qccd-noise@6 with the measurement crosstalk by distance (the paper's rule of 2026-12-14): after a
+#: measurement step an unmeasured ion gets one channel, the nearest-ion rate if a measured ion shares its
+#: trapping site (DEPOLARIZE1 3.15e-4), the global rate otherwise (6.45e-5), whatever the number of ions
+#: measured; its text qccd/evalset/library/qccd-noise@7.eval
+MODELS["qccd-noise@7"] = NoiseModel3(id="qccd-noise@7")
+
 
 @dataclass(frozen=True)
 class NoiseLadder(NoiseModel3):
