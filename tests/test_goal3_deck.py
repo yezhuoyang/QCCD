@@ -1025,22 +1025,34 @@ def test_a_physical_swap_is_an_op_on_the_two_ions_it_exchanges(cyclone_prog, wis
     assert all(o.step.pos0[o.ions[0]] == o.step.pos0[o.ions[1]] for o in wswaps)
 
 
-def test_the_cost_table_reads_what_the_sweep_runs_on():
+def test_the_cost_table_reads_what_the_sweep_runs_on(monkeypatch):
     from qccd.site import goal3_costs
     n = goal3_costs._numbers()
     assert n["us_cool"] == PHYS["primitives"]["cool"]["us"] == 3000
     assert (n["split_q"], n["merge_q"], n["rail_q"], n["junction_q"]) == (1.0, 1.0, 0.0, 0.004)
     assert n["anomalous_per_s"] == pytest.approx(29.0) and n["junction_us"] == 1.0
     import sweep
-    assert (goal3_costs.PHYSICS_ID, goal3_costs.NOISE_ID, goal3_costs.SPEED_M_S) == \
-        (sweep.PHYSICS_ID, sweep.NOISE, sweep.FINAL_SPEED)
+    assert (goal3_costs.PHYSICS_ID, goal3_costs.SPEED_M_S) == (sweep.PHYSICS_ID, sweep.FINAL_SPEED)
+    # the page names the model of the points it shows: the loaded campaign's (qccd-noise@6), until a
+    # campaign on releases 4 (sweep.NOISE, qccd-noise@7) is the one on the page
+    assert goal3_costs.NOISE_ID in ("qccd-noise@6", sweep.NOISE)
     assert n["c2lr_us"] == 750 / 4 and (n["c2lr_swap_q"], n["c2lr_stay_q"]) == (0.004, 0.0)
     assert (n["reorder_us"], n["reorder_q"]) == (200.0, 2.0)
     # a pair trades by two halves, each its path and junction zones, around merge, swap and split (R44)
     assert (n["wise_h"], n["wise_x"], n["wise_v"]) == (360 + 2 * 150 / 4, 360 + 2 * (400 / 4 + 1), 360 + 2 * (650 / 4 + 2))
     assert n["r_2q"] == pytest.approx(5.39e-4) and n["leak_transport_per_s"] == pytest.approx(4.0e-4 / 55e-3)
     html = goal3_costs.section()
-    assert html.count("<table") == 3 and goal3_costs.PENDING in html and "chip-wide" in html
+    assert html.count("<table") == 3 and goal3_costs.PENDING in html
+    # the crosstalk row is the named model's: chip-wide (qccd-noise@6) ...
+    if goal3_costs.NOISE_ID == "qccd-noise@6":
+        assert n["p_crosstalk"] == 7.2e-5 and "chip-wide" in html and "by distance" not in html
+    # ... or by distance (qccd-noise@7, releases 4): the two rates and their Stim arguments
+    monkeypatch.setattr(goal3_costs, "NOISE_ID", "qccd-noise@7")
+    n7, html7 = goal3_costs._numbers(), goal3_costs.section()
+    assert (n7["r_crosstalk_near"], n7["r_crosstalk_far"]) == (2.1e-4, 4.3e-5) and "p_crosstalk" not in n7
+    assert "3.15 × 10⁻⁴" in html7 and "6.45 × 10⁻⁵" in html7 and "by distance" in html7 and "chip-wide" not in html7
+    assert "(qccd-noise@7)" in html7 and {k: v for k, v in n7.items() if "crosstalk" not in k} == \
+        {k: v for k, v in n.items() if "crosstalk" not in k}
     # the paper's error model (qccd-physics@6): every operation its table time, cooled above n-bar = 1
     assert (n["us_1q"], n["us_ms"], n["budget"], n["p_reset_crosstalk"]) == (5.0, 70.0, 0.95, 3.5e-6)
     assert "standalone-reset crosstalk" in html and "does not end it" in html
@@ -1152,7 +1164,7 @@ def test_the_final_campaign_runs_on_the_paper_s_table():
     import sweep
     from qccd.arch import paper
     from qccd.evalset import load
-    assert (sweep.PHYSICS_ID, sweep.NOISE, sweep.FINAL_SPEED) == ("qccd-physics@6", "qccd-noise@6", 4.0)
+    assert (sweep.PHYSICS_ID, sweep.NOISE, sweep.FINAL_SPEED) == ("qccd-physics@6", "qccd-noise@7", 4.0)
     assert (paper.PHYSICS_ID, paper.SPEED_M_S) == (sweep.PHYSICS_ID, sweep.FINAL_SPEED)
     p = sweep.physics()["primitives"]
     pt = lambda k: p[k]["curve"][0]                                          # noqa: E731
@@ -1170,14 +1182,20 @@ def test_the_final_campaign_runs_on_the_paper_s_table():
     assert "gate_swap" not in p
     ev = load(sweep.NOISE)
     par = {k: float(eval(ev.param_text[k], {}, {})) for k in ("r_1q", "r_2q", "leak_1q", "leak_2q", "leak_fold",
-                                                              "p_reset", "p_readout", "p_crosstalk", "slope",
+                                                              "p_reset", "p_readout", "r_crosstalk_near",
+                                                              "r_crosstalk_far", "slope",
                                                               "leak_transport_per_s")}
     assert 1.5 * par["r_1q"] == pytest.approx(2.07e-5) and 1.25 * par["r_2q"] == pytest.approx(6.7375e-4)
     assert par["leak_fold"] * par["leak_1q"] == pytest.approx(8.4e-6)
     assert par["leak_fold"] * par["leak_2q"] / 2 == pytest.approx(9.0e-5)
     assert par["leak_fold"] * par["leak_transport_per_s"] * 55e-3 == pytest.approx(3.0e-4)
-    assert (par["p_readout"], par["p_reset"], par["p_crosstalk"], par["slope"]) == (4.3e-4, 5e-5, 7.2e-5, 9.5e-4)
+    assert (par["p_readout"], par["p_reset"], par["slope"]) == (4.3e-4, 5e-5, 9.5e-4)
+    # measurement crosstalk by distance (the paper's rule of 2026-12-14): 2.1e-4 in a measured ion's trap,
+    # 4.3e-5 elsewhere, which is Helios' 4.8e-5 average with its three neighbours taken out
+    assert (par["r_crosstalk_near"], par["r_crosstalk_far"]) == (2.1e-4, 4.3e-5)
+    assert (3 * par["r_crosstalk_near"] + 94 * par["r_crosstalk_far"]) / 97 == pytest.approx(4.8e-5, rel=5e-3)
     names = [c.name for c in ev.channels]
+    assert "crosstalk" not in names and {"crosstalk_near", "crosstalk_far"} <= set(names)
     assert "gate_swap" not in names and "gate_swap_leakage" not in names, "the in-chain swap has no gate error"
     # App. B: no residual drive; a standalone reset's crosstalk, 3.5e-6 a spectator; Sec. Error model: a
     # virtual frame change does not end an idle window; Fig. 3: cool when either ion exceeds n-bar = 1

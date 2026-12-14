@@ -256,6 +256,15 @@ python goals/goal3/pages.py --out <dir> --work goals/goal3/work [<other trees' w
   7.2e-5 on every ion outside the measured batch, with no spatial dependence (App. B), so it grows with the ion count: at surface7
   (97 ions) leaving it out lowers each family's rate 10 to 20 times, more than any other factor. The paper's table labels it a
   modelling assumption; the question is with the noise-model team before the paper leans on it.
+  **Answered 2026-12-14 (Ke Sun): crosstalk by distance, qccd-noise@7.** After a measurement step every unmeasured ion is
+  disturbed once: at the nearest-ion rate 2.1e-4 if a measured ion shares its trapping site, at the global rate 4.3e-5 otherwise
+  (Helios' 4.8e-5 average is (3 x 2.1e-4 + 94 x 4.3e-5) / 97), whatever the number of ions the step reads out; in the circuit,
+  DEPOLARIZE1 3.15e-4 and 6.45e-5. Releases 4 (BB72: 5) pin it ([boards.py](boards.py)); everything else is releases 3's, a
+  measurement at 150 us and a reset at 20 us included (adopted values, `primitives.measure.us` and `primitives.reset.us` of
+  qccd-physics@6). On the d = 3 surface code the crosstalk budget moves by +12% on Cyclone (which reads out one ion a step,
+  in shared traps), -20% on Grid, -51% on Conveyor and -79% on WISE and C2LR (which read out in batches). The campaigns
+  loaded before it, and the noise ladder (`qccd-noise-ladder@1`), are on qccd-noise@6 and stay there: a new campaign
+  samples releases 4.
 - **The gate swap decides Cyclone's error.** At 3 x the two-qubit gate's error on every hop where a data ion stands
   in the way, it is most of Cyclone's budget, and every ring larger than the most compressed is past threshold on
   the larger codes ([DECK.md](DECK.md), reading 4). The paper's logical error rates suggest it does not charge

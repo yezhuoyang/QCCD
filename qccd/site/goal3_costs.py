@@ -2,8 +2,9 @@
 architecture's own terms (the team's feedback F1, Ke, 2026-11-07).
 
 Each row is the term as the feedback writes it, and beside it what the Goal 3 sweep charges.  The
-"This study charges" figures are read from what the sweep runs on -- qccd-physics@6 and qccd-noise@6's
-parameters (the paper's error model, Table II and App. B, as of 2026-12-01), and each family's steps as `qccd.arch.paper` composes them -- so the
+"This study charges" figures are read from what the points on the page ran on -- qccd-physics@6 and the
+parameters of NOISE_ID's text (the paper's error model, Table II and App. B, as of 2026-12-01), and each
+family's steps as `qccd.arch.paper` composes them -- so the
 table cannot say one thing while the points do another.  Where the feedback marks a value for the
 noise-model team to verify, the sweep keeps the noise model's own (its slide 6, Q3).
 """
@@ -18,7 +19,11 @@ __all__ = ["section"]
 
 _ROOT = Path(__file__).resolve().parents[2]
 PENDING = "to be verified by the noise-model team"
-#: what Goal 3's sweep runs on (goals/goal3/sweep.py PHYSICS_ID, NOISE, FINAL_SPEED; a test holds them equal)
+#: what the points this page shows ran on: the physics and the speed are the sweep's (goals/goal3/sweep.py
+#: PHYSICS_ID, FINAL_SPEED; a test holds them equal), and the noise model is the LOADED CAMPAIGN's.  The
+#: campaigns sampled so far ran on qccd-noise@6.  Releases 4 (2026-12-14) pin qccd-noise@7, the same model
+#: with measurement crosstalk by distance (sweep.py NOISE): set NOISE_ID to it in the change that puts a
+#: campaign on those releases on the page, and not before -- the table below writes either model's row.
 PHYSICS_ID, NOISE_ID, SPEED_M_S = "qccd-physics@6", "qccd-noise@6", 4.0
 
 
@@ -72,8 +77,11 @@ def _numbers() -> dict:
     curve = lambda k: p[k]["curve"][0]                       # noqa: E731
     ev = load(NOISE_ID)
     par = {k: _arith(ev.param_text[k]) for k in ("r_1q", "r_2q", "leak_1q", "leak_2q", "leak_fold",
-                                                 "p_reset", "p_readout", "p_crosstalk", "p_reset_crosstalk", "t_lin", "t_g",
+                                                 "p_reset", "p_readout", "p_reset_crosstalk", "t_lin", "t_g",
                                                  "slope", "leak_transport_per_s")}
+    # measurement crosstalk: one chip-wide rate (qccd-noise@6), or two by distance (qccd-noise@7)
+    par.update({k: _arith(ev.param_text[k]) for k in ("p_crosstalk", "r_crosstalk_near", "r_crosstalk_far")
+                if k in ev.param_text})
     comp = phys.get("composition")
     c2 = paper.primitives(p, "C2LR", composition=comp)
     step, reorder = c2["swap_or_stay"], c2["reorder_or_not"]
@@ -112,6 +120,23 @@ def _table(head: list[str], rows: list[list[str]], caption: str = "") -> str:
     return f'{cap}<div class="tw"><table class="g3-costs"><tr>{th}</tr>{body}</table></div>'
 
 
+def _crosstalk_row(n: dict) -> list[str]:
+    """The measurement-crosstalk row of the model the page names: chip-wide (qccd-noise@6), or by
+    distance (qccd-noise@7)."""
+    if "r_crosstalk_near" in n:
+        return ["measurement crosstalk", "—",
+                f"r = {_g(n['r_crosstalk_near'])} on an ion in a measured ion&rsquo;s trap, {_g(n['r_crosstalk_far'])} "
+                f"on every other → DEPOLARIZE1, p = {_g(1.5 * n['r_crosstalk_near'])} and "
+                f"{_g(1.5 * n['r_crosstalk_far'])} (the same for MR)", "—",
+                "by distance: after a measurement step every unmeasured ion is disturbed once, at the nearest-ion "
+                "rate if a measured ion shares its trap and at the global rate otherwise, however many ions the "
+                "step reads out; charged at the measurement and not again at its reset (the paper&rsquo;s rule of "
+                "2026-12-14; Helios&rsquo; 4.8 × 10⁻⁵ average is (3 × near + 94 × far) / 97)"]
+    return ["measurement crosstalk", "—", f"{_g(n['p_crosstalk'])} a spectator, DEPOLARIZE1 (the same for MR)", "—",
+            "chip-wide: every ion outside the measured batch, once for each ion read out with it, charged at the "
+            "measurement and not again at its reset (the paper, App. B)"]
+
+
 def section() -> str:
     """The `<details>` block for board/goal3/: three tables and what they mean."""
     n = _numbers()
@@ -133,9 +158,7 @@ def section() -> str:
         ["preparation, reset", f"{_g(n['us_reset'])} µs", f"{_g(n['p_reset'])}: R, then X_ERROR", "—", "as written"],
         ["readout", f"{_g(n['us_measure'])} µs", f"{_g(n['p_readout'])}, symmetric (M or MR)", "below 10⁻⁴ a shot",
          "as written"],
-        ["measurement crosstalk", "—", f"{_g(n['p_crosstalk'])} a spectator, DEPOLARIZE1 (the same for MR)", "—",
-         "chip-wide: every ion outside the measured batch, once for each ion read out with it, charged at the "
-         "measurement and not again at its reset (the paper, App. B)"],
+        _crosstalk_row(n),
         ["standalone-reset crosstalk", "—", "—", "—",
          f"{_g(n['p_reset_crosstalk'])} from each ion reset without its own measurement before it, DEPOLARIZE1 on "
          "every ion outside the reset batch (the paper, App. B)"],

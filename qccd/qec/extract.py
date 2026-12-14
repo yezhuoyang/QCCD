@@ -164,12 +164,24 @@ def _explainer(nm: NoiseModel):
             if helios_text:
                 return f"measure: {n} spectator ion(s) across the chip disturbed with p = {p:.3g} each"
             return f"measure in a shared trap: {n} other ion(s) disturbed with p = {p:.3g} each"
-        if name == "crosstalk_near":
-            return (f"measure: {n} unmeasured ion(s) in a measured ion's trap are disturbed with "
-                    f"p = {p:.3g} each (nearest-ion crosstalk)")
-        if name == "crosstalk_far":
-            return (f"measure: the {n} unmeasured ion(s) in every other trap are disturbed with "
-                    f"p = {p:.3g} each (global crosstalk)")
+        if name in ("crosstalk_near", "crosstalk_far"):
+            # the rule's own question, answered ion by ion: which measured ion stands in its trap
+            from ..evalset.model import OPERATED
+            k = env.get("k")
+            pos = getattr(k, "pos0", {}) or {}
+            measured = list(dict.fromkeys(i for o in getattr(k, "ops", ()) if o.kind in OPERATED for i in o.ions))
+            read = f"measure {' '.join(measured)}" if len(measured) <= 6 else f"measure {len(measured)} ions"
+            if name == "crosstalk_far":
+                return (f"{read}: the {n} unmeasured ion(s) in traps where no ion is measured are each "
+                        f"disturbed once with p = {p:.3g} (global crosstalk)")
+            beside: dict = {}
+            for j in measured:
+                beside.setdefault(pos.get(j), []).append(j)
+            said = [f"{i} shares {pos.get(i)} with {' '.join(beside.get(pos.get(i), ['?']))}"
+                    for i in sorted(targets, key=lambda x: (len(str(x)), str(x)))]
+            more = f"; and {len(said) - 6} more" if len(said) > 6 else ""
+            return (f"{read}: {'; '.join(said[:6])}{more} -> each disturbed once with p = {p:.3g} "
+                    f"(nearest-ion crosstalk)")
         if name in ("crosstalk_global", "crosstalk_reset"):
             k = env.get("k")
             kind = getattr(k, "kind", "measure")

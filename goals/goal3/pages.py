@@ -135,7 +135,8 @@ def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000
                 notes=B.study_notes({"key": row["point"], "claim": claim}, [], numbers,
                                     f"../../#{rel.manifest['task']}"),
                 reproduce=reproduce_link(row),
-                # the noise model the row was judged by (qccd-noise@6 for the final run: the paper's
+                # the noise model the row was judged by (qccd-noise@7 on releases 4, qccd-noise@6 on the
+                # final run's releases 3: the paper's
                 # table); without it the page would read its clock's, qccd-noise@3
                 noise=row.get("noise"))
     if row["status"] == "ok":

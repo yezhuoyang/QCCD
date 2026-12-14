@@ -63,19 +63,35 @@ if str(ROOT) not in sys.path:
 sys.path.insert(0, str(HERE))
 
 TABLE = "helios"
-#: the noise model and physics of the final campaign: the paper's error model exactly (Table II, Eqs. 1-2, App. B; 2026-12-01)
-NOISE = "qccd-noise@6"
+#: the noise model and physics of the current releases: the paper's error model (Table II, Eqs. 1-2, App. B;
+#: 2026-12-01) with its measurement crosstalk by distance (qccd-noise@7, 2026-12-14; releases 3 ran on qccd-noise@6)
+NOISE = "qccd-noise@7"
 #: the final run's shuttling speed, in m/s (docs/goal3-tasks.md): every family's straight rails
 FINAL_SPEED = 4.0
 PHYSICS_ID = "qccd-physics@6"
 PHYSICS = ROOT / "qccd" / "workspace" / "physics" / f"{PHYSICS_ID}.json"
 
 
-def release(code: str):
-    """The code's current Goal 3 release (`boards.py`): its circuit, detectors and LER budget."""
+def release(code: str, noise: str | None = None):
+    """The code's current Goal 3 release (`boards.py`): its circuit, detectors and LER budget.
+
+    With `noise`, the code's newest release that pins that noise model: a study of an earlier model
+    (the noise ladder takes qccd-noise@6 apart, the model its campaign sampled) reads the release
+    that campaign ran on, not today's."""
     from boards import release_id
-    from qccd.workspace.tasks import find_release
-    return find_release(release_id(code))
+    from qccd.workspace.tasks import ReleaseError, find_release
+    rel = find_release(release_id(code))
+    if noise is None or rel.manifest["qec"]["noise"] == noise:
+        return rel
+    task, n = rel.id.split("@")
+    for k in range(int(n) - 1, 0, -1):
+        try:
+            older = find_release(f"{task}@{k}")
+        except ReleaseError:
+            continue
+        if older.manifest["qec"]["noise"] == noise:
+            return older
+    raise ValueError(f"{code}: no Goal 3 release pins {noise}")
 
 
 def load_exp(rel):
@@ -273,16 +289,18 @@ def conveyor_compile(exp, arch_p: Path, work: Path, gate_set: str | None = None)
     return final, cert
 
 
-def grade(code: str, point: dict, work_root: str, prepare: bool = False) -> dict:
+def grade(code: str, point: dict, work_root: str, prepare: bool = False, noise: str | None = None) -> dict:
     """One point: compile, rules, metrics, LER.  Never raises: a failure is a row.
 
     `prepare` stops before the LER: the noisy stim circuit is written to the point's folder
-    (`prepare_stim`) and the row is `prepared`."""
+    (`prepare_stim`) and the row is `prepared`.  `noise` is the model the point is judged by, and
+    the release is the code's that pins it (`release`): NOISE and the current release by default."""
+    noise = noise or NOISE
     from families import COMPILERS, RULES
     from qccd.compile.c2lr_router import Refused
     from qccd.qec import evaluate_memory
-    rel = release(code)
-    row = {"code": code, "release": rel.id, "noise": NOISE, "physics": PHYSICS_ID, "family": point["family"],
+    rel = release(code, noise)
+    row = {"code": code, "release": rel.id, "noise": noise, "physics": PHYSICS_ID, "family": point["family"],
            "point": point["name"], "generator": point["generator"], "params": point["params"],
            "deck": point.get("deck") or {}, "compiler": COMPILERS[point["family"]],
            "rule_set": RULES[point["family"]],
@@ -356,7 +374,7 @@ def grade(code: str, point: dict, work_root: str, prepare: bool = False) -> dict
         if point.get("ler_batch"):
             # the same seed and stop; only the batch is smaller, so a rate near 1 stops after one small batch
             budget["batch"] = point["ler_batch"]
-        lr = evaluate_memory(str(cooled), str(arch_p), exp, noise_id=NOISE, cert=cert,
+        lr = evaluate_memory(str(cooled), str(arch_p), exp, noise_id=noise, cert=cert,
                              ler_budget={k: v for k, v in budget.items() if k != "seed"},
                              seed=budget.get("seed"))
         (work / "ler_report.json").write_text(json.dumps(lr, indent=1), encoding="utf-8")
@@ -383,7 +401,7 @@ def prepare_stim(row: dict, rel, exp, cooled: Path, arch_p: Path, cert: dict, wo
 
     from qccd.qec import noiseless_check
     from qccd.qec.reproduce import noisy_stim
-    text, ex = noisy_stim(str(cooled), str(arch_p), rel.circuit_text(), rel.detectors(), NOISE, cert)
+    text, ex = noisy_stim(str(cooled), str(arch_p), rel.circuit_text(), rel.detectors(), row["noise"], cert)
     data = text.encode("utf-8")
     (work / "circuit.stim").write_bytes(data)
     chk = noiseless_check(ex.circuit)

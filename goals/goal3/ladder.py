@@ -90,6 +90,13 @@ COMPILE_FILES = ("circuit.qasm", "circuit.stim", "compile.json", "device.arch.js
                  "prog.cooled.tsir.json", "prog.qcert.json", "prog.tsir.json")
 
 
+def _full_noise() -> str:
+    """The published model the ladder takes apart (qccd-noise@6): its compiles, its release and its
+    campaign are that model's, whatever Goal 3's current releases pin."""
+    from qccd.qec.noise_ladder import FULL_NOISE
+    return FULL_NOISE
+
+
 def _compiled(code: str, point: dict, work_root: Path, want_sha: str | None,
               roots: tuple = ()) -> tuple[Path, dict]:
     """The case's compile folder, compiled by the sweep if it is not there yet, and its grade row.  With
@@ -111,7 +118,7 @@ def _compiled(code: str, point: dict, work_root: Path, want_sha: str | None,
                     shutil.copy2(src / name, work / name)
             meta.write_text(json.dumps({"status": "prepared", "copied_from": str(src)}, indent=1), encoding="utf-8")
     if not (work / "circuit.stim").exists() or not meta.exists():
-        row = sweep.grade(code, point, str(work_root), prepare=True)
+        row = sweep.grade(code, point, str(work_root), prepare=True, noise=_full_noise())
         meta.parent.mkdir(parents=True, exist_ok=True)
         meta.write_text(json.dumps(row, indent=1, default=str), encoding="utf-8")
     row = json.loads(meta.read_text(encoding="utf-8"))
@@ -149,7 +156,7 @@ def prepare_case(code: str, row: dict, work_root: str, roots: tuple = (), recomp
     from qccd.qec.experiments import MemoryExperiment
     point = point_of(row)
     work, grade = _compiled(code, point, Path(work_root), (row.get("stim") or {}).get("sha256"), roots)
-    rel = sweep.release(code)
+    rel = sweep.release(code, _full_noise())
     qasm, det = rel.circuit_text(), rel.detectors()
     exp = MemoryExperiment.from_spec(det, qasm)
     rounds = sweep.rounds_run(exp)
@@ -232,7 +239,7 @@ def _done(path: Path, key) -> set:
 
 def _budget(code: str, a) -> dict:
     import sweep
-    rel = sweep.release(code)
+    rel = sweep.release(code, _full_noise())
     b = dict(rel.manifest["qec"].get("ler") or {})
     b["max_shots"] = a.max_shots or b.get("max_shots", 2_000_000)
     b["max_errors"] = a.max_errors or b.get("max_errors", 200)
@@ -362,7 +369,7 @@ def speed_case(code: str, row: dict, v: float, work_root: str) -> list[dict]:
         work, grade = _compiled(code, point, root, row["stim"]["sha256"] if abs(v - 4.0) < 1e-9 else None)
     except RuntimeError as exc:
         return [{**base, "step": "full", "status": "compile_failed", "why": str(exc)[:400]}]
-    rel = sweep.release(code)
+    rel = sweep.release(code, _full_noise())
     exp = MemoryExperiment.from_spec(rel.detectors(), rel.circuit_text())
     rounds = sweep.rounds_run(exp)
     base.update(release=rel.id, rounds=rounds, T_round_ms=grade.get("T_round_ms"), cools=grade.get("cools"),

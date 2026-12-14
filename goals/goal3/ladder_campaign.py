@@ -262,7 +262,8 @@ def build(a) -> int:
                    if not any(k[0] == c["point"] and k[1] == g for k in rows)]
         if missing:
             raise SystemExit(f"{code}: no ladder yet for {len(missing)} case(s), e.g. {missing[:3]}: run ladder.py first")
-        rel = sweep.release(code)
+        from qccd.qec.noise_ladder import FULL_NOISE
+        rel = sweep.release(code, FULL_NOISE)
         budget = dict(rel.manifest["qec"].get("ler") or {})
         from qccd.qec.decode import _installed
         decoder = R.decoder_config({"tools": {d: _installed(d) for d in ("pymatching", "ldpc")}}, budget)

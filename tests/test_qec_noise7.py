@@ -186,6 +186,36 @@ def test_one_channel_for_each_unmeasured_ion_whatever_the_batch(frozen):
     assert [p for _o, p, _t in old] == pytest.approx([7.2e-5 * len(m) for m, n, f in rule if (n | f)], rel=1e-12)
 
 
+def test_the_circuit_says_why_each_ion_is_near(frozen):
+    """Debugging the model: the line the noisy circuit carries for a measurement names, for every
+    ion charged the nearest-ion rate, the trap it stands in and the measured ion it shares it with."""
+    _name, ex, run = frozen
+    by_id = {st.instr.id: st for st in run.steps if st.kind == "measure"}
+    rule = {st.index: r for st, r in zip([st for st in run.steps if st.kind == "measure"], _rule(run))}
+    seen = 0
+    for tr in ex[SEVEN].trace:
+        if tr["type"] != "measure":
+            continue
+        st = by_id[tr["id"]]
+        measured, near, far = rule[st.index]
+        said_near = [w for w in tr["why"] if "nearest-ion crosstalk" in w]
+        said_far = [w for w in tr["why"] if "global crosstalk" in w]
+        assert len(said_near) == (1 if near else 0) and len(said_far) == (1 if far else 0), tr["why"]
+        if far:
+            assert f"the {len(far)} unmeasured ion(s) in traps where no ion is measured" in said_far[0]
+            assert "p = 6.45e-05" in said_far[0]
+        if near:
+            seen += 1
+            assert "p = 0.000315" in said_near[0]
+            for i in near:
+                # the measured ions of its trap, in the order the step reads them out
+                order = [j for o in st.ops if o.kind == "measure" for j in o.ions]
+                beside = [j for j in order if st.pos0[j] == st.pos0[i]]
+                assert beside and set(beside) <= measured
+                assert f"{i} shares {st.pos0[i]} with {' '.join(beside)}" in said_near[0], (i, said_near[0])
+    assert seen, "the fixture never measures in a shared trap"
+
+
 # ------------------------------------------------------------------ Goal 3's machines
 
 

@@ -463,3 +463,103 @@ def test_the_timeline_follows_the_hottest_ion_or_the_one_chosen(page, tmp_path):
     assert verb[0] == {"follow": "q0", "ion": "q0"} and verb[1]["follow"] == "hottest" and verb[2]["follow"] == "hottest" and verb[3] == "hottest", verb
     bad = [x for x in (res.get("logs") or {}).get("a", []) if x.startswith("EXC") or x.startswith("error")]
     assert not bad, bad
+
+
+def test_the_noisy_mode_answers_the_crosstalk_question_ion_by_ion(tmp_path):
+    """qccd-noise@7 can be debugged on the page (the user, 2026-12-14): on a real Goal 3 program, at
+    every measurement step the mode books the nearest-ion channel on exactly the unmeasured ions that
+    stand in a measured ion's trap and the global one on every other unmeasured ion -- the rule,
+    recomputed here from the replay -- writes each over its ion, and explains the one picked."""
+    if not _chrome():
+        pytest.skip("no Chrome")
+    from qccd.arch import Architecture, paper
+    from qccd.cost import corrected_model
+    from qccd.evalset import for_page
+    from qccd.qec.extract import load_program
+    from qccd.verify import replay
+    from qccd.viz.render import render_html
+
+    fx = TESTS / "fixtures" / "noise"
+    a = json.loads(gzip.open(fx / "grid5x4.arch.json.gz", "rt", encoding="utf-8").read())
+    t = json.loads(gzip.open(fx / "grid5x4.tsir.json.gz", "rt", encoding="utf-8").read())
+    arch, prog, model = Architecture.from_json(paper.machine(a)), load_program(t), corrected_model("helios")
+    path = tmp_path / "grid5x4.html"
+    # the fixture is the compiled program alone: no circuit comes with it
+    render_html(arch, prog, replay(prog, arch, model, check_rules=False), model, path, source=None,
+                noise="qccd-noise@7", headline="grid5x4 under qccd-noise@7")
+
+    # the rule, from the replay: step -> (measured, near, far)
+    run = for_page("helios", "qccd-noise@7").run(prog, arch, cost_model=model)
+    want = {}
+    for st in run.steps:
+        if st.kind != "measure":
+            continue
+        measured = {i for o in st.ops if o.kind == "measure" for i in o.ions}
+        sites = {st.pos0[i] for i in measured}
+        rest = set(run.ions) - measured
+        near = {i for i in rest if st.pos0.get(i) in sites}
+        want[st.index] = (sorted(measured), sorted(near), sorted(rest - near))
+    assert sum(1 for _m, n, _f in want.values() if n) >= 5, "the fixture rarely measures in a shared trap"
+
+    probe = (
+        "(async () => { const out = {}; const wait = t => new Promise(r => setTimeout(r, t));"
+        " const s = EDITOR.noiseMode(true); out.state = {on: s.on, error: s.error, noise: s.noise, lines: Object.keys(s.lines)};"
+        " out.steps = {};"
+        " for (let f = 0; f < P.frames.length; f++) { if (P.frames[f].type !== 'measure') continue;"
+        "   const x = {near: [], far: [], pn: null, pf: null, other: 0};"
+        "   for (const b of EDITOR.noiseAt(f)) {"
+        "     if (b.channel === 'crosstalk_near') { x.near = x.near.concat(b.targets); x.pn = b.p; x.formula = b.formula; x.inputs = b.inputs; }"
+        "     else if (b.channel === 'crosstalk_far') { x.far = x.far.concat(b.targets); x.pf = b.p; }"
+        "     else if (/crosstalk/.test(b.channel)) x.other++; }"
+        "   out.steps[f] = x; }"
+        # a step with an ion beside a measured one, on screen, its channels written over the ions
+        " let g = -1; for (const f in out.steps) if (out.steps[f].near.length) { g = +f; break; }"
+        " out.g = g; seek(g); draw(); EDITOR.noiseLabels({nbar: false, events: true}); await wait(300);"
+        " out.labels = [...document.querySelectorAll('#nzLabels text')].filter(t => t.getAttribute('display') !== 'none').map(t => t.textContent).join(' | ');"
+        # the near channel picked, as a click on its row picks it: the box explains it
+        " let v = -1; for (let i = 0; ; i++) { const b = NOISE.booking(i); if (!b) break; if (b.step === g && b.channel === 'crosstalk_near') { v = i; break; } }"
+        " out.v = v; NOISE.pickChannel(v); await wait(200);"
+        " out.why = document.getElementById('nWhy').innerText;"
+        " EDITOR.noiseMode(false); return JSON.stringify(out); })()")
+    spec = tmp_path / "spec.json"
+    spec.write_text(json.dumps({"chrome": _chrome(), "pages": {"a": path.resolve().as_uri()}, "steps": [
+        {"page": "a", "wait": "!!window.EDITOR && !!window.NOISE && EDITOR.ready && EDITOR.ready()", "timeout": 60000, "stopOnFail": True},
+        {"sleep": 400},
+        {"page": "a", "eval": probe}]}), encoding="utf-8")
+    r = subprocess.run([node, str(TESTS / "workspace_browser.mjs"), str(spec)], capture_output=True, timeout=400, cwd=ROOT)
+    res = json.loads(r.stdout.decode("utf-8") or "{}")
+    st = res.get("steps", [])
+    assert len(st) == 3 and st[0]["ok"] and st[2].get("value"), json.dumps(res)[:3000]
+    got = json.loads(st[2]["value"])
+    s = got["state"]
+    assert s["on"] and not s["error"] and s["noise"] == "qccd-noise@7"
+    assert {"crosstalk_near", "crosstalk_far", "reset_crosstalk"} <= set(s["lines"]) and "crosstalk" not in s["lines"]
+
+    # every measurement step: the page's bookings are the rule's ions, at the rule's two probabilities
+    nat = lambda xs: sorted(xs, key=lambda i: (len(i), i))                  # noqa: E731
+    assert sorted(int(f) for f in got["steps"]) == sorted(want)
+    for f, x in got["steps"].items():
+        _measured, near, far = want[int(f)]
+        assert nat(x["near"]) == nat(near) and nat(x["far"]) == nat(far), (f, x, want[int(f)])
+        assert not x["other"], f"step {f}: a crosstalk channel that is not the rule's"
+        assert x["pf"] == pytest.approx(6.45e-5, rel=1e-12)
+        if near:
+            assert x["pn"] == pytest.approx(3.15e-4, rel=1e-12)
+
+    # on the stage: the near channel over each ion beside a measured one, the far one over the others
+    measured, near, far = want[got["g"]]
+    for i in near:
+        assert f"{i}: DEPOLARIZE1(3.15e-4) crosstalk_near" in got["labels"], (i, got["labels"])
+    for i in measured:
+        assert f"{i}: DEPOLARIZE1(3.15e-4)" not in got["labels"] and f"{i}: DEPOLARIZE1(6.45e-5)" not in got["labels"]
+    assert "crosstalk_far" in got["labels"]
+
+    # the box: the channel, its line, the formula with the values it read, and the rule in words
+    why = got["why"]
+    assert got["v"] >= 0 and why.startswith("crosstalk_near") and f"step {got['g'] + 1}" in why
+    assert "DEPOLARIZE1(3.15e-4) " + " ".join(nat(near)) in why
+    assert "r_crosstalk_near" in why and "2.10e-4" in why and "shares its trapping site with a measured ion" in why
+    step = got["steps"][str(got["g"])]
+    assert "r_crosstalk_near" in step["formula"] and ["r_crosstalk_near", "2.10e-4"] in step["inputs"]
+    bad = [x for x in (res.get("logs") or {}).get("a", []) if x.startswith("EXC") or x.startswith("error")]
+    assert not bad, bad

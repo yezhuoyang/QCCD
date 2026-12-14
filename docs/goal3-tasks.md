@@ -6,6 +6,18 @@ contract for running it as **tasks** that every signed-in collaborator can take,
 hand or through their agent) and submit, with several submissions per case so that each published
 number is cross-checked.
 
+**Releases 4 (BB72: 5), 2026-12-14: measurement crosstalk by distance.** The current Goal 3 releases
+pin `qccd-noise@7`: the paper's error model below with one channel changed (Ke Sun, 2026-12-14). After
+a measurement step every unmeasured ion is disturbed once, at the nearest-ion rate 2.1e-4 if a
+measured ion shares its trapping site and at the global rate 4.3e-5 otherwise, whatever the number of
+ions read out (qccd-noise@6 charged 7.2e-5 on every ion outside the batch for each ion read out).
+A measurement takes 150 us and a reset 20 us, as before (adopted values). The circuit, the detectors,
+the physics and the LER budget are releases 3's. Every campaign loaded before it ran on
+`qccd-noise@6` and keeps its results; a case's noisy circuit changes with the model, so its results
+do not pool into a campaign on releases 4. To see the channel at work, open a point's page, enter the
+Noisy mode and go to a measurement: the ions beside a measured ion carry `crosstalk_near`, every
+other unmeasured ion `crosstalk_far`.
+
 Decisions (the project lead, 2026-11-30):
 
 - **The final run** compiles every point once more on the paper's error model, exactly

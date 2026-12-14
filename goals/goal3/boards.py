@@ -13,11 +13,16 @@ and the grader's two numbers are the ones the Goal 3 figure plots:
 
 Releases 1 (bb72: 1 and 2) took Goal 1's physics, noise model and metrics (qccd-physics@2,
 qccd-noise@2, the `quantinuum` table).  Releases 2 (bb72: 3, 2026-12-01) took qccd-physics@5 and
-qccd-noise@5.  The current releases (3; bb72: 4, 2026-12-01) are the paper's error model exactly
+qccd-noise@5.  Releases 3 (bb72: 4, 2026-12-01) are the paper's error model exactly
 (Table II, Eqs. 1-2, App. B; the user: "100% consistent with the paper"): qccd-physics@6 and
 qccd-noise@6 on the `helios` table, and `"pricing": "paper"`, so the grader prices a design as the
 final run's sweep does -- each rail measured from the design's geometry and carried at 4 m/s, each
 family's steps composed from the table's rows and nothing else (`qccd.arch.paper`).
+The current releases (4; bb72: 5, 2026-12-14) are releases 3 with the paper's new measurement
+crosstalk, qccd-noise@7: after a measurement step an unmeasured ion is disturbed once, at the
+nearest-ion rate (2.1e-4) if a measured ion shares its trapping site and at the global rate (4.3e-5)
+otherwise (Ke Sun, 2026-12-14).  The physics is the same document: a measurement takes 150 us and a
+reset 20 us (adopted values; `primitives.measure.us` and `primitives.reset.us` of qccd-physics@6).
 The circuit, detectors and LER budget are release 1's, byte for byte.
 The LER budget is the sweep's (sweep.py BUDGET) without its time limit: every colour point of the
 sweep stopped on its error count, and a time limit would make the estimate depend on the
@@ -48,10 +53,15 @@ _BPOSD = {"decoder": "bposd", "max_shots": 2_000_000, "max_errors": 200, "batch"
           "bp_max_iter": 30}
 _LONG = {"compile_timeout_s": 3600, "lean_timeout_s": 3600}
 _ROUNDS = {3: "Three", 5: "Five", 6: "Six", 7: "Seven", 10: "Ten", 12: "Twelve"}
+#: the noise model the current releases pin (sweep.py NOISE; a test holds the two and the manifests equal)
+NOISE = "qccd-noise@7"
 _NOISE = ("Goal 3 fixes this code and compares architectures by the time per round and the logical error "
           "rate per round (a round fails when either memory does) under the paper's error model "
-          "(qccd-noise@6, qccd-physics@6): every rail measured from the machine's geometry and carried at "
-          "4 m/s, every family's own steps built from the table's rows, every operation its table time.")
+          f"({NOISE}, qccd-physics@6): every rail measured from the machine's geometry and carried at "
+          "4 m/s, every family's own steps built from the table's rows, every operation its table time "
+          "(a measurement 150 us, a reset 20 us). After a measurement step every unmeasured ion is "
+          "disturbed once: at the nearest-ion rate 2.1e-4 if a measured ion shares its trap, at the "
+          "global rate 4.3e-5 otherwise.")
 #: the time a round is ranked by: the replay on the paper's `helios` table
 METRICS_G3 = [{"name": "T_helios", "unit": "ms", "better": "low",
                "about": "replayed time under corrected_model('helios'), the paper's table"}] + METRICS_2[1:]
@@ -77,14 +87,14 @@ _BB72_START = {"generator": "ring", "name": "conveyor96_96d_j",
 #: code, release, order on the Leaderboard, starter (the sweep's lowest-LER grid as (a, b), or a
 #: device), limits
 RELEASES = [
-    ("surface3", "3", 20, (5, 5), None),
-    ("surface5", "3", 21, (9, 8), None),
-    ("surface7", "3", 22, (10, 9), _LONG),
-    ("color3", "3", 23, (4, 3), None),
-    ("color5", "3", 24, (6, 5), None),
-    ("color7", "3", 25, (9, 8), _LONG),
-    ("bb72", "4", 26, _BB72_START, _LONG),
-    ("hgp58", "3", 27, (12, 12), _LONG),
+    ("surface3", "4", 20, (5, 5), None),
+    ("surface5", "4", 21, (9, 8), None),
+    ("surface7", "4", 22, (10, 9), _LONG),
+    ("color3", "4", 23, (4, 3), None),
+    ("color5", "4", 24, (6, 5), None),
+    ("color7", "4", 25, (9, 8), _LONG),
+    ("bb72", "5", 26, _BB72_START, _LONG),
+    ("hgp58", "4", 27, (12, 12), _LONG),
 ]
 
 
@@ -139,7 +149,7 @@ def main() -> int:
                           starter=start if isinstance(start, dict) else
                           {"generator": "grid", "name": f"grid{start[0]}x{start[1]}", "params": {"a": start[0], "b": start[1]}},
                           order=order, rank_table="helios", tables=["helios"], limits=limits, pricing="paper",
-                          qec={"experiment": exp.name, "detectors": exp.spec(), "noise": "qccd-noise@6",
+                          qec={"experiment": exp.name, "detectors": exp.spec(), "noise": NOISE,
                                "ler": budget, "logical_qubits": exp.logical_qubits,
                                "n_ions": exp.n_data + exp.n_ancilla},
                           goal="goal3")

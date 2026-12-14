@@ -49,9 +49,13 @@ from dataclasses import dataclass
 from typing import Iterable, Mapping, Sequence
 
 __all__ = ["Factor", "FACTORS", "Step", "steps", "leave_one_out", "recompiles", "machine_variant", "noise_model",
-           "uniform_circuit", "table_probabilities", "UNIFORM_P", "LADDER_NOISE", "TRANSPORT"]
+           "uniform_circuit", "table_probabilities", "UNIFORM_P", "LADDER_NOISE", "FULL_NOISE", "TRANSPORT"]
 
 LADDER_NOISE = "qccd-noise-ladder@1"
+#: the published model the ladder's last step is, byte for byte, and whose campaign it is compared with.
+#: Goal 3's current releases pin qccd-noise@7 (crosstalk by distance, 2026-12-14); the ladder still
+#: takes qccd-noise@6 apart, on the releases that pin it, until a ladder text is written for the new model
+FULL_NOISE = "qccd-noise@6"
 
 #: the uniform probabilities a resource estimate takes, drawn as reference lines
 UNIFORM_P = (1e-3, 1e-4)
