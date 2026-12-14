@@ -12,6 +12,7 @@ and Ke Sun's from the Häffner group's members page (ions.berkeley.edu/members);
 Alexander Knapen's photo and bio (his own words, 2026-12-14) from him and his homepage (aknapen.github.io).
 Zhenzhong (Jack) Xing's photo and bio (his own words) from him, 2026-12-14.
 Keyi's photo and text from John, 2026-12-14 (the photo cropped square at his head and shoulders).
+Bingran You's bio from John (lightly edited), his photo from his homepage (bingran.ai), cropped to head and shoulders, 2026-12-14.
 """
 
 from __future__ import annotations
@@ -130,6 +131,16 @@ PEOPLE: list[dict] = [
                  "over four billion shots, under both the MS and RZZ gate sets.",
         "links": {},
         "photo": "keyi.jpg",
+    },
+    {
+        "name": "Bingran You",
+        "role": "Contributor",
+        "affiliation": "University of California, Berkeley",
+        "group": "team",
+        "about": "Bingran You builds reliable AI systems and runs trapped-ion experiments in atomic, "
+                 "molecular and optical physics.",
+        "links": {"Homepage": "https://bingran.ai/"},
+        "photo": "bingran-you.jpg",
     },
 ]
 
