@@ -13,6 +13,7 @@ Alexander Knapen's photo and bio (his own words, 2026-12-14) from him and his ho
 Zhenzhong (Jack) Xing's photo and bio (his own words) from him, 2026-12-14.
 Keyi's photo and text from John, 2026-12-14 (the photo cropped square at his head and shoulders).
 Bingran You's bio from John (lightly edited), his photo from his homepage (bingran.ai), cropped to head and shoulders, 2026-12-14.
+Yuewen Hou's photo from John, cropped square at his head and shoulders, 2026-12-14.
 """
 
 from __future__ import annotations
@@ -110,6 +111,7 @@ PEOPLE: list[dict] = [
                  "focuses on quantum error correction, classical simulation of quantum programs, "
                  "and quantum algorithms.",
         "links": {},
+        "photo": "yuewen-hou.jpg",
     },
     {
         "name": "Jack",
