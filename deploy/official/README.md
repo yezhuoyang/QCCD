@@ -128,6 +128,28 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Deployed** 2026-12-15 05:03 UTC, `qccd-official:e02c3f8`, on the maintainer's report ("Why progress bar
+disappear?"): the list of campaigns answers in about a second. The study's progress bar is drawn from
+`GET /v1/campaigns?kind=all`, and the list computed every case of every campaign from every accepted result on
+each request: 19 s on production (240,000 results, the api container's half CPU), longer while results were being
+submitted, and the bar stays hidden until the answer comes. It was not the new campaign: `goal3-paper@8` added 231
+cases without a result to 15,638. The list now keeps each case's status with the number and the newest time of its
+case id's accepted results and computes a case again only when they changed (`e02c3f8d`; an index
+`task_results_pooled` on `(case_id, status, created_at)` serves the count, made on start and harmless to an older
+image). Derived from `qccd-official:40844f8` on the droplet, COPY of `qccd/official/campaigns.py` and
+`qccd/official/db.py` only (LF, each the commit's blob; every file of `/opt/qccd` hashed in both images: those two
+differ); image `sha256:139e63eebebf`. Rehearsal in `/root/qccd-e02c3f8`, the live and the new image each on its own
+copy of the database under the api container's limits (256 MB, half a CPU): the list of the 12 campaigns and 15,869
+cases is the live image's word for word, 20 s the first time after a start and 0.4 s after; with 1, 30 and 300
+accepted results arriving on `goal3-ladder@4` it says what a computation from nothing says (0.5 s for the first
+two; 300 at once take the one pass over the campaign, 16 s). More memory does not help the live image (768 MB:
+19 s), so the limits stay. Live: the list took 19.1 s before the switch and 18.7 s, 1.2 s and 0.9 s after; every
+campaign's counts as before; the four containers on `e02c3f8`; health and 57 leaderboards 200; a kit downloads;
+an unsigned claim answers 401; no error in the api log. The bar draws on the study page and on the Tasks page
+(Chrome against the live server). After a restart the first reading of the list is the slow one. Other answers
+are computed as before: one campaign with its cases (`GET /v1/campaigns/<id>`) and a claim still read every
+accepted result of the campaign. Rollback: `*.bak-40844f8`.
+
 **Site** 2026-12-15 02:57 UTC, with the campaign below: `board/goal3/index.html` and the 231 point pages of
 `goal3-paper@8`'s cases (`board/goal3/p/<code>/<point>.html.gz`), from `edddf3ab` and the commit that carries this
 record. The point pages are `goals/goal3/pages.py` on the campaign's own programs with `qccd-noise@7`, so a
