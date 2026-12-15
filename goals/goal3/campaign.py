@@ -42,6 +42,23 @@ SHA-256, so the server pools its accepted results into the new campaign.  The ki
 `--kits` (`kits/<code>/<point>/<gate set>.zip`, each checked against the old manifest's SHA-256) and,
 with `--fetch`, the missing ones are downloaded from the official server first.
 
+`renoise` makes the rows and work folders of a campaign on a NEW NOISE MODEL from an existing
+campaign's kits, without compiling anything (the noise model does not change a program; 2026-12-14,
+qccd-noise@7 on releases 4):
+
+    python goals/goal3/campaign.py renoise --from goal3-paper@7.json --kits <dir> --work <root>
+                                           --results-out goals/goal3/results/noise7 [--code ...] [--workers 1]
+
+For every case and gate set of the old manifest it checks the kit against the manifest's SHA-256,
+unpacks the kit's circuit, machine, program and certificate into `<root>/<code>/<point>/<gate set>/`
+under the sweep's file names, proves the folder is the compile the old campaign sampled (the old
+noise model writes the kit's `circuit.stim` again, byte for byte: `--no-roundtrip` skips it), then
+writes the circuit under the code's current release and its noise model (`sweep.release`,
+`sweep.NOISE`) as `sweep.py --prepare` does, noiseless check included.  Each case's row is the old
+row with its `release`, `noise`, `stim` and `budget` new and `renoised_from` naming the campaign and
+circuit it came from; `build --results <results-out> --work <root>` then makes the kits and the
+manifest.  A case's circuit is new, so its results do not pool with the old campaign's.
+
 A work folder is the case's only if its `circuit.stim` is the row's (the SHA-256 the sweep wrote),
 and the kit's `circuit.stim`, written again from the program, must be the same bytes: a folder that
 holds another compile of the point is passed over for the next root.  The manifest is written only
@@ -453,6 +470,108 @@ def cmd_retarget(a) -> int:
     return 0
 
 
+#: a kit's files, and the names the sweep gives them in a point's work folder
+KIT_TO_WORK = {"circuit.qasm": "circuit.qasm", "machine.arch.json": "device.arch.json",
+               "hardware_program.tsir.json": "prog.cooled.tsir.json", "certificate.qcert.json": "prog.qcert.json"}
+
+
+def renoise_one(row: dict, part: dict, kit: str, work_root: str, campaign: str, roundtrip: bool) -> dict:
+    """One gate set of one case: its kit unpacked as a work folder, proved to be the old campaign's
+    compile, and its circuit written under the current release's noise model.  Returns the new row."""
+    import sweep
+    from qccd.qec.reproduce import noisy_stim
+    from qccd.workspace.tasks import find_release
+    t0 = time.time()
+    gs = row.get("gate_set") or "ms"
+    who = f"{row['code']}/{row['point']} {gs}"
+    data = Path(kit).read_bytes()
+    if sha256_hex(data) != part["kit"]["sha256"]:
+        raise RuntimeError(f"{who}: the kit is not the manifest's ({sha256_hex(data)[:12]} for {part['kit']['sha256'][:12]})")
+    work = Path(work_root) / row["code"] / row["point"] / gs
+    work.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        names = set(z.namelist())
+        for src, dst in KIT_TO_WORK.items():
+            if src in names:
+                (work / dst).write_bytes(z.read(src))
+            elif src != "certificate.qcert.json":
+                raise RuntimeError(f"{who}: the kit has no {src}")
+        old_stim = z.read("circuit.stim")
+    if sha256_hex(old_stim) != part["stim_sha256"] or part["stim_sha256"] != row["stim"]["sha256"]:
+        raise RuntimeError(f"{who}: the kit's circuit.stim is not the manifest's and the row's")
+    cooled, arch_p, cert_p = work / "prog.cooled.tsir.json", work / "device.arch.json", work / "prog.qcert.json"
+    cert = json.loads(cert_p.read_text(encoding="utf-8")) if cert_p.is_file() else None
+    old_rel = find_release(row["release"])
+    if roundtrip:
+        text, _ex = noisy_stim(str(cooled), str(arch_p), old_rel.circuit_text(), old_rel.detectors(), row["noise"], cert)
+        if text.encode("utf-8") != old_stim:
+            raise RuntimeError(f"{who}: {row['noise']} does not write the kit's circuit.stim from its program again "
+                               f"({sha256_hex(text.encode('utf-8'))[:12]} for {part['stim_sha256'][:12]})")
+    rel = sweep.release(row["code"])
+    if rel.circuit_text() != old_rel.circuit_text() or rel.detectors() != old_rel.detectors():
+        raise RuntimeError(f"{who}: {rel.id} is not {old_rel.id}'s experiment: the program must be compiled again")
+    if (work / "circuit.qasm").read_text(encoding="utf-8") != rel.circuit_text():
+        raise RuntimeError(f"{who}: the kit's circuit.qasm is not {rel.id}'s")
+    new = {k: v for k, v in row.items() if k not in ("stim", "budget", "seconds", "status", "why")}
+    new.update(release=rel.id, noise=sweep.NOISE,
+               renoised_from={"campaign": campaign, "release": row["release"], "noise": row["noise"],
+                              "stim_sha256": part["stim_sha256"], "roundtrip": bool(roundtrip)})
+    return sweep.prepare_stim(new, rel, sweep.load_exp(rel), cooled, arch_p, cert, work, t0)
+
+
+def cmd_renoise(a) -> int:
+    """Rows and work folders for a campaign on the current releases, from an existing campaign's kits."""
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+    old = json.loads(Path(a.source).read_text(encoding="utf-8"))
+    if old.get("schema") != SCHEMA or old.get("kind", "goal3") != "goal3":
+        raise SystemExit(f"{a.source} is not a Goal 3 campaign's manifest ({SCHEMA})")
+    out = Path(a.results_out)
+    out.mkdir(parents=True, exist_ok=True)
+    codes = a.code or sorted({c["code"] for c in old["cases"]})
+    todo, done = [], {}
+    for code in codes:
+        by = {(r["point"], r.get("gate_set") or "ms"): r for r in rows(a.results, code)}
+        have = {(r["point"], r.get("gate_set") or "ms"): r for r in rows(out, code)}
+        for c in old["cases"]:
+            if c["code"] != code:
+                continue
+            for gs, part in c["gate_sets"].items():
+                row = by.get((c["point"], gs))
+                if row is None or (row.get("stim") or {}).get("sha256") != part["stim_sha256"]:
+                    raise SystemExit(f"{c['id']} {gs}: {a.results} has no row of the circuit {part['stim_sha256'][:12]}")
+                got = have.get((c["point"], gs))
+                if got and (got.get("renoised_from") or {}).get("stim_sha256") == part["stim_sha256"] \
+                        and got.get("status") == "prepared":
+                    done[(code, c["point"], gs)] = got            # a resumed run: this one is written
+                    continue
+                kit = Path(a.kits) / part["kit"]["url"].removeprefix("kits/")
+                todo.append((row, part, str(kit)))
+    print(f"{len(done)} already written, {len(todo)} to do", flush=True)
+    failed, t0 = [], time.time()
+    one_each = {"max_tasks_per_child": 1} if sys.version_info >= (3, 11) else {}
+    with ProcessPoolExecutor(max_workers=a.workers, **one_each) as ex:
+        futs = {ex.submit(renoise_one, r, part, kit, str(a.work), old["id"], not a.no_roundtrip): r
+                for r, part, kit in todo}
+        for f in as_completed(futs):
+            r = futs[f]
+            gs = r.get("gate_set") or "ms"
+            try:
+                new = f.result()
+            except Exception as exc:  # noqa: BLE001 -- a case that cannot be written is reported
+                failed.append(f"{r['code']}/{r['point']} {gs}")
+                print(f"{r['code']:9s} {r['point']:24s} {gs:4s} NOT WRITTEN: {type(exc).__name__}: {exc}"[:500], flush=True)
+                continue
+            with (out / f"{r['code']}.jsonl").open("a", encoding="utf-8", newline="\n") as fh:
+                fh.write(json.dumps(new, default=str) + "\n")
+            if new.get("status") != "prepared":
+                failed.append(f"{r['code']}/{r['point']} {gs} ({new.get('status')})")
+            print(f"{r['code']:9s} {r['point']:24s} {gs:4s} {new.get('status'):9s} stim {new['stim']['sha256'][:12]} "
+                  f"(was {r['stim']['sha256'][:12]})  {new['seconds']} s", flush=True)
+    print(f"{len(todo) - len(failed)} of {len(todo)} written in {time.time() - t0:.0f} s"
+          + (f"; FAILED: {'; '.join(failed)}" if failed else ""), flush=True)
+    return 1 if failed else 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -482,8 +601,19 @@ def main(argv=None) -> int:
     r.add_argument("--fetch", default=None, help="the official server to download a missing kit from")
     r.add_argument("--title", default=None)
     r.add_argument("--created", default=None)
+    n = sub.add_parser("renoise", help="rows and work folders for a campaign on the current releases' noise "
+                                       "model, from an existing campaign's kits: nothing compiled")
+    n.add_argument("--from", dest="source", type=Path, required=True, help="the existing campaign's manifest")
+    n.add_argument("--kits", type=Path, required=True, help="the existing campaign's kits: the folder holding <code>/")
+    n.add_argument("--work", type=Path, required=True, help="the work root to unpack into: <code>/<point>/<gate set>/")
+    n.add_argument("--results", type=Path, default=HERE / "results" / "final", help="the existing campaign's rows")
+    n.add_argument("--results-out", type=Path, required=True, help="where the new rows go: <code>.jsonl")
+    n.add_argument("--code", nargs="*", default=[])
+    n.add_argument("--workers", type=int, default=1)
+    n.add_argument("--no-roundtrip", action="store_true",
+                   help="do not prove each folder by writing the old campaign's circuit again")
     a = ap.parse_args(argv)
-    return cmd_retarget(a) if a.cmd == "retarget" else cmd_build(a)
+    return {"retarget": cmd_retarget, "renoise": cmd_renoise}.get(a.cmd, cmd_build)(a)
 
 
 if __name__ == "__main__":

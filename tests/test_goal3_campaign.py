@@ -476,6 +476,81 @@ def test_retarget_makes_a_new_campaign_of_the_same_compile(built, tmp_path):
                        "--out", str(tmp_path / "n2"), "--seed-base", "20261212"])
 
 
+def test_renoise_writes_the_new_model_s_circuit_from_the_old_campaign_s_kits(built, tmp_path):
+    """`campaign.py renoise`: a campaign compiled under qccd-noise@6 gives, from its kits alone, the rows and
+    work folders of the same programs under the current release's model: each circuit is the one a fresh
+    compile under that model writes, and a campaign builds from them."""
+    import campaign
+    import sweep
+    rows7, _work, _out, _m = built
+    old_noise = "qccd-noise@6"
+    assert sweep.NOISE != old_noise
+    work6, res6, out6 = tmp_path / "work6", tmp_path / "res6", tmp_path / "out6"
+    rows6 = {g: sweep.grade("surface3", {**POINT, "speed_m_s": sweep.FINAL_SPEED, "gate_set": g}, str(work6),
+                            prepare=True, noise=old_noise) for g in ("ms", "rzz")}
+    assert all(r["status"] == "prepared" and r["noise"] == old_noise for r in rows6.values()), rows6
+    assert {r["release"] for r in rows6.values()} == {sweep.release("surface3", old_noise).id}
+    res6.mkdir()
+    (res6 / "surface3.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows6.values()), encoding="utf-8")
+    assert campaign.main(["build", "--campaign", "goal3-old@1", "--work", str(work6), "--out", str(out6),
+                          "--results", str(res6), "--created", "2026-12-12"]) == 0
+    old = json.loads((out6 / "goal3-old@1.json").read_text(encoding="utf-8"))
+    assert old["model"]["noise"] == old_noise
+
+    work, res = tmp_path / "work", tmp_path / "rows"
+    args = ["renoise", "--from", str(out6 / "goal3-old@1.json"), "--kits", str(out6 / "kits"), "--work", str(work),
+            "--results", str(res6), "--results-out", str(res), "--workers", "1"]
+    assert campaign.main(args) == 0
+    got = {r["gate_set"]: r for r in campaign.rows(res, "surface3")}
+    assert set(got) == {"ms", "rzz"}
+    for g, r in got.items():
+        was, fresh = rows6[g], rows7[g]
+        assert (r["status"], r["noise"], r["release"]) == ("prepared", sweep.NOISE, sweep.release("surface3").id)
+        assert r["renoised_from"] == {"campaign": "goal3-old@1", "release": was["release"], "noise": old_noise,
+                                      "stim_sha256": was["stim"]["sha256"], "roundtrip": True}
+        # the circuit a compile under the new model writes, and not the old campaign's
+        assert r["stim"]["sha256"] == fresh["stim"]["sha256"] != was["stim"]["sha256"]
+        assert r["budget"] == fresh["budget"]
+        # nothing about the program changed
+        same = ("code", "family", "point", "gate_set", "ions", "T_round_ms", "rules_failed", "decoder", "rounds")
+        assert {k: r.get(k) for k in same} == {k: was.get(k) for k in same}
+        folder = work / "surface3" / POINT["name"] / g
+        assert hashlib.sha256((folder / "circuit.stim").read_bytes()).hexdigest() == r["stim"]["sha256"]
+    # a second run has nothing to do, and the rows stand
+    before = (res / "surface3.jsonl").read_bytes()
+    assert campaign.main(args) == 0 and (res / "surface3.jsonl").read_bytes() == before
+
+    # the new campaign builds from the re-noised folders, on the new model
+    out = tmp_path / "out"
+    assert campaign.main(["build", "--campaign", "goal3-new@1", "--work", str(work), "--out", str(out),
+                          "--results", str(res), "--created", "2026-12-14"]) == 0
+    m = json.loads((out / "goal3-new@1.json").read_text(encoding="utf-8"))
+    assert m["model"]["noise"] == sweep.NOISE and m["model"] != old["model"]
+    [c], [c6] = m["cases"], old["cases"]
+    assert c["release"] == sweep.release("surface3").id
+    for g, part in c["gate_sets"].items():
+        assert part["stim_sha256"] == got[g]["stim"]["sha256"] != c6["gate_sets"][g]["stim_sha256"]
+        z, z6 = (zipfile.ZipFile(o / p["kit"]["url"]) for o, p in ((out, part), (out6, c6["gate_sets"][g])))
+        for name in ("circuit.qasm", "machine.arch.json", "hardware_program.tsir.json", "certificate.qcert.json",
+                     "detectors.json"):
+            assert z.read(name) == z6.read(name), name
+        assert json.loads(z.read("experiment.json"))["noise"]["id"] == sweep.NOISE
+
+    # a kit that is not the old manifest's is refused, and so is a row of another circuit
+    bad = tmp_path / "bad"
+    for g, part in c6["gate_sets"].items():
+        f = bad / part["kit"]["url"]
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes((out6 / part["kit"]["url"]).read_bytes() + b"x")
+    assert campaign.main(["renoise", "--from", str(out6 / "goal3-old@1.json"), "--kits", str(bad / "kits"), "--work",
+                          str(tmp_path / "w2"), "--results", str(res6), "--results-out", str(tmp_path / "r2"),
+                          "--workers", "1"]) != 0
+    with pytest.raises(SystemExit, match="has no row of the circuit"):
+        campaign.main(["renoise", "--from", str(out6 / "goal3-old@1.json"), "--kits", str(out6 / "kits"), "--work",
+                       str(tmp_path / "w3"), "--results", str(res), "--results-out", str(tmp_path / "r3"),
+                       "--workers", "1"])
+
+
 def test_a_rail_at_4_m_s_takes_its_own_length():
     """Every rail at 4 m/s takes its real length (the team's sizes slide, `qccd.arch.sizes`): a Grid
     trap to its junction is half a 375 um cell, 187.5 um / 4 m/s = 46.875 us; a Cyclone trap of up to
