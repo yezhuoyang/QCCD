@@ -14,6 +14,7 @@ Zhenzhong (Jack) Xing's photo and bio (his own words) from him, 2026-12-14.
 Keyi's photo and text from John, 2026-12-14 (the photo cropped square at his head and shoulders).
 Bingran You's bio from John (lightly edited), his photo from his homepage (bingran.ai), cropped to head and shoulders, 2026-12-14.
 Yuewen Hou's photo from John, cropped square at his head and shoulders, 2026-12-14.
+Zhuangzhuang Chen's photo from John, cropped square at his head and shoulders, 2026-12-15.
 """
 
 from __future__ import annotations
@@ -80,6 +81,7 @@ PEOPLE: list[dict] = [
                  "found that the CNOT exercise in B2 asks for a merge no single waveform can perform, "
                  "and that the compiler lesson's companion page was never published.",
         "links": {},
+        "photo": "zhuangzhuang-chen.jpg",
     },
     {
         "name": "Jaewon",
