@@ -128,6 +128,53 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Campaign `goal3-ladder@4`** loaded 2026-12-13 22:43 UTC, on the maintainer's word ("This should also be part of
+joint contribution and progress bar"), and `goal3-ladder@3` closed. Built by `ladder_campaign.py build` at
+`7aa8c213` (seed base 20261215, `--of-rates` from `goal3-paper@7`'s pooled rates): 3,508 cases, which are `@3`'s
+2,584 with the same circuits, targets and steps (so every accepted result of `@3` counts here) and 924
+shuttling-speed cases, each of `goal3-paper@7`'s 231 machines compiled again with its rails at 1, 2, 8 and 16 m/s
+(MS only, RZZ refused; a shard is sized by its base case's pooled rate to about 200 logical errors). 6,006 kits in
+`/opt/qccd-official/kits/goal3-ladder@4/` (863 MB), hard-linked into the site's `board/goal3/kits/ladder/` in place
+of `@3`'s links; `@3`'s kits stay, because its accepted results were sampled from them. Site, same minute:
+`board/goal3/index.html` (it names `goal3-ladder@4`, and the speed section counts its speed cases) and
+`board/goal3/ladder/campaign.json`; the Tasks page and the case files were already the built ones. At the close
+`@3` had open claims: 16 of the operator's, stale, and 17 of another contributor's, in flight. A close stops new
+claims only, and a result for a seed already claimed is still taken. Backup
+`/root/qccd-site-backups/before-ladder4-20261213.tgz`. Rehearsal and the database before: `/root/qccd-ladder4`
+(the live image `eb49d87` on a database copy: the seed base unused, every `@3` case in `@4` with the same circuits,
+targets and steps, 924 speed cases, MS only, every kit's SHA-256 checked, the add idempotent, the default listing
+and `goal3-paper@7` unchanged, `@3`'s statuses the same in `@4` before and after `@3` closes, a claim on closed `@3`
+refused, a claim and an accepted result at the sized shard for a speed case of each code, every leaderboard
+answers). The bar went from 35.3% (993 of 2,815 cases finished) to 26.6% (996 of 3,739): the 924 new cases are
+not sampled yet.
+
+**Site** 2026-12-13 14:55 UTC: the study's section on the shuttling speed, on the maintainer's word ("This should
+also be part of joint contribution and progress bar. You should also clearly show the Plot of the sweep!!!"):
+`board/goal3/index.html` (section 3, "The shuttling speed": every code's rate or time per round against the speed,
+each case compiled again at 1, 2, 8 and 16 m/s; the noise panel's speed choices), `board/goal3/tasks/index.html`
+(level 4, not offered while the noise campaign has no speed case) and the surface codes' case files (their old
+speed part dropped: the speed is in the page), from `37e85f13` (branch `speed-sweep-campaign`) with the speed
+compiles made so far (surface d=3 and d=5, colour d=3 and d=5 whole, surface d=7 in part), read from a snapshot
+cut at whole lines. Built with the live pages' search index: the noise campaign's index and the colour codes' case
+files came out byte-identical to the live ones. The noise campaign that samples the speed cases comes next.
+Installed `qccd:qccd 644`; the visitor still gets 401. Backup `/root/qccd-site-backups/before-speed-page-20261213.tgz`
+(the six older backups of these pages deleted); upload in `/root/qccd-speed-page`.
+
+**Deployed** 2026-12-13 07:42 UTC, `qccd-official:eb49d87`, and **Site** the same minute, on the maintainer's word
+("But you should also show the progress change if only one person make submission!"): `GET /v1/campaigns` gives
+each campaign `reached`, its unfinished cases whose results reached the target, and the study's bar draws them
+lighter after the finished cases, with their own count (`eb49d87b`, branch `study-bar-one-person`). Derived from
+`qccd-official:6f373b2` on the droplet, COPY of `qccd/official/campaigns.py` from `eb49d87b` only (LF, its git hash
+the commit's blob; the live image's file was `6f373b2f`'s); image `sha256:7dc588409270`; no page the service draws
+changed (no redraw). Rehearsal in `/root/qccd-eb49d87` on a copy of the database, every campaign (`kind=all`): the
+12,130 cases of the ten campaigns keep their status and every count is the same; the old image gives no `reached`,
+the new one gives each campaign its unfinished cases whose target is reached (`goal3-ladder@3` 1,428, `goal3-paper@7`
+0). Live: the queue was empty; the four containers on `eb49d87`; health and 49 leaderboards 200; a kit downloads; an
+unsigned claim answers 401; the open campaigns' counts as before, with `reached`. Rollback: `*.bak-6f373b2`.
+Site: `board/goal3/index.html` and `board/goal3/tasks/index.html` from `eb49d87b`, built with the live pages' own
+search index (the same build from `321f97d7` gave both live pages byte for byte); installed `qccd:qccd 644`; the
+visitor still gets 401. Backup `/root/qccd-site-backups/before-bar-one-person-20261213.tgz`.
+
 **Deployed** 2026-12-13 04:33 UTC, `qccd-official:6f373b2`, on the maintainer's word ("There shouldn't be such a
 limit"; "Yes"): no daily limit on Goal 3 task claims or results (`6f373b2f`, PR #51). A contributor sampling one
 shard after another had been refused the 1,001st claim in 24 hours; the 500 open claims a person may hold stay.
@@ -1073,7 +1120,7 @@ version; the case's status is the reference variant with the most shots.
 
 | endpoint | who |
 |---|---|
-| `GET /official/v1/campaigns`, `/v1/campaigns/<cid>`, `/v1/campaigns/<cid>/cases/<code>/<point>`, `/v1/campaigns/<cid>/results` | anyone: the campaigns with counts; the manifest and every case's status with its variants; one case with EVERY result (the record: who, when, gate set, decoder, seed, shots, errors, verdict); every result of the campaign, newest first |
+| `GET /official/v1/campaigns`, `/v1/campaigns/<cid>`, `/v1/campaigns/<cid>/cases/<code>/<point>`, `/v1/campaigns/<cid>/results` | anyone: the campaigns with counts (and `reached`: unfinished cases whose results reached the target, waiting only for more people); the manifest and every case's status with its variants; one case with EVERY result (the record: who, when, gate set, decoder, seed, shots, errors, verdict); every result of the campaign, newest first |
 | `GET /official/v1/campaigns/<cid>/kits/<code>/<point>.zip?gate_set=ms` | anyone: the case's kit in that gate set, served only when its SHA-256 is the manifest's |
 | `GET /official/v1/campaigns/<cid>/cases/<code>/<point>/variants/<vid>.zip` | anyone: a variant's reproduction zip (its gate set's kit, a custom decoder's file or `decoder-requirements.txt`, and `REPRODUCE.md`: whose code it is, who submitted which seed, the command for each), built once and kept under `<artifacts>/variant_zips/` |
 | `GET /official/v1/decoder-sources/<sha256>` | anyone: a custom decoder's source as uploaded |

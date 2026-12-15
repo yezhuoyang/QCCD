@@ -229,6 +229,15 @@ are that breakdown. It is drawn by `overall()` of the shared reader (`SHARED_JS`
 `GET /v1/campaigns?kind=all`, and on the study page it is read again whenever a campaign's numbers
 change. With no open campaign there is no bar.
 
+The bar also shows one person's work (the project lead, 2026-12-13: "you should also show the progress
+change if only one person make submission"). A case whose pooled results reached the target from one
+person is not finished, since a case needs two people who agree, but it is drawn after the finished
+ones in a lighter shade, with its own line under the percentage ("+46% have reached their target from
+one person and wait only for a second: 1,290"). The same count stands in each experiment's line and on
+each experiment's card ("waiting for a second person"). It is the campaign's `reached` in
+`GET /v1/campaigns`: its unfinished cases whose results reached the target. A page reading a server
+without it draws the finished cases alone.
+
 Experiment 2 is taken in levels, coarse to fine (`goal3_ladder.levels()`; every step of the
 ladder is on exactly one):
 
@@ -237,9 +246,10 @@ ladder is on exactly one):
 | 1 Uniform baselines | the logical circuit's steps | the model a resource estimate takes, as the reference |
 | 2 One factor at a time | the full model less one factor (`-gate_leakage` ... `-swap_heat`), and `-transport` | what each factor, and shuttling as a whole, costs each architecture |
 | 3 Compiled again | `cold_transport`, `no_heat` | what a fixed program cannot show |
+| 4 The shuttling speed | `speed_1`, `speed_2`, `speed_8`, `speed_16` | what the rails' speed does to each architecture's round and rate |
 
 The full model itself (`full`) is the leaderboard's circuit, so it is a case of Experiment 1 and not
-of this one. There is no level of factors switched on in a fixed order: that design (before
+of this one; it is also the shuttling speed at the study's own 4 m/s. There is no level of factors switched on in a fixed order: that design (before
 2026-12-12) is gone from `noise_ladder.steps()`, and `goal3-ladder@3` has none of its cases.
 
 A case stands for every step that comes to its circuit, so its level is its lowest step's. A level
@@ -248,6 +258,30 @@ neediest unfinished case (fewest people, then fewest shots, one code after anoth
 or with every level shown of the lowest level that still has one; **Claim a level** names that level's
 unfinished cases to `POST .../claims` (`cases`, 500 at most a request). The choice is the page's: the
 server's own choice for a claim without a case, which `qccd task next` takes, goes by the manifest's order.
+A level the campaign has no case of (a campaign built before the level existed) is not offered.
+
+**The shuttling speed** (level 4; the project lead, 2026-12-13: the sweep through shuttling speeds,
+for every code and architecture, "should also be part of joint contribution and progress bar. You
+should also clearly show the Plot of the sweep"). Every case of Experiment 1 is compiled again with
+its rails run at 1, 2, 8 and 16 m/s (`noise_ladder.speeds()`, `ladder.py run --steps speed_1 ...`),
+each rail its own length over the speed, and judged by the full model on that machine. The program
+changes with the speed because the cooling pass reads the heat, so each speed is a circuit of its own
+and a case of the noise campaign, MS only (RZZ is refused with the reason). At 4 m/s the run is
+Experiment 1's own case. The ladder compiles the speed cases but does not sample them, so their shards
+are sized by the base case's pooled rate at 4 m/s (`ladder_campaign.py build --of-rates`, the base
+campaign's `/rates`): the same program on the same machine, so a shard counts about `SHARD_ERRORS` and
+a case takes a shard or two from each person, not dozens of small ones that the agreement test, run
+after every shard, would sooner or later flag. A base case with no pooled rate keeps the table's shard. The study page draws the sweep in a section of its own, **The shuttling
+speed** (`#speed`, `goal3_ladder.SPEED_SECTION`): every code's logical error rate per round, or its
+time per round, against the speed, a line a family (its best case at 4 m/s); a code opened shows every
+case it was compiled for and a table of every case at every speed. The rates are the noise
+campaign's pooled ones (`/rates`) and, at 4 m/s, Experiment 1's; where nobody has sampled a case in the
+campaign yet, a rate one computer sampled stands in (the ladder's own row, or the first speed study's,
+`results/ladder/speed/<code>.jsonl`, when its circuit is the same byte for byte). The times per round
+are each compile's own, in the page (`goal3_ladder.speed_data`). The noise panel offers each speed as
+one more choice, with each case's own time per round at that speed. The first speed study (surface
+codes only, each family's fastest point, 2026-12-04) is drawn there no more: Section 2's speed plot and
+its "1 m/s against 16 m/s" bars are gone.
 
 ## The kit (a zip per case)
 
@@ -307,7 +341,7 @@ is open like the leaderboards.
 
 | endpoint | what |
 |---|---|
-| `GET /v1/campaigns` | the leaderboard's campaigns (`kind` `goal3`), with counts of finished / unfinished / disputed cases; `?kind=noise_ladder` lists the noise ladders instead, `?kind=all` every campaign |
+| `GET /v1/campaigns` | the leaderboard's campaigns (`kind` `goal3`), with counts of finished / unfinished / disputed cases and `reached`, the unfinished cases whose results reached the target and wait only for more people; `?kind=noise_ladder` lists the noise ladders instead, `?kind=all` every campaign |
 | `GET /v1/campaigns/<cid>/rates` | every case's pooled rate per gate set, the variant with the case's own decoder: `{case: {gs: [shots, errors, per_round, lo, hi, [contributors], status]}}` |
 | `GET /v1/campaigns/<cid>` | the manifest, and every case's status (below) |
 | `GET /v1/campaigns/<cid>/cases/<code>/<point>` | one case: its status and EVERY result, accepted or not, as the record |

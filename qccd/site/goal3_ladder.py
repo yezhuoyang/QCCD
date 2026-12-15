@@ -9,8 +9,10 @@ code) or for one code at full size, with its cases and its table:
   (p = 1e-3 and 1e-4);
 * one factor at a time: how much each factor multiplies the full model's rate, from the full model with
   that one factor switched off.  No order: the factors are never accumulated (the user, 2026-12-12);
-* the shuttling speed (`results/ladder/speed/<code>.jsonl`): each case compiled again at each speed,
-  under the full model and with free, cold transport, and its time per round.
+
+The shuttling speed has a section of its own (`SPEED_SECTION`, `speed_data`): every case of every code
+compiled again with its rails at 1, 2, 8 and 16 m/s besides the study's 4 m/s, sampled under the full model
+by the noise campaign, each code's logical error rate and time per round against the speed.
 
 The section is part of the Goal 3 page's script (`SCRIPT` in goal3.py inlines `JS` and calls
 `ladder(c)` when a code is drawn), so it uses the page's own chart helpers and tooltip.
@@ -21,7 +23,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-__all__ = ["data", "case_file", "write_files", "SECTION", "JS", "CSS"]
+__all__ = ["data", "case_file", "write_files", "speed_axis", "speed_data", "SECTION", "SPEED_SECTION", "JS", "CSS"]
 
 GOAL = Path(__file__).resolve().parents[2] / "goals" / "goal3"
 RESULTS = GOAL / "results" / "ladder"
@@ -90,9 +92,6 @@ def data(code: str, fams: list[str]) -> dict | None:
            "factors": [{"k": f.key, "lab": f.label, "about": f.about, "tr": f.transport} for f in L.FACTORS],
            "fams": out_f, "rounds": next(iter(rows))["rounds"],
            "decoder": (next(iter(rows)).get("ladder_budget") or {}).get("decoder", "")}
-    sp = _speed(code, fams)
-    if sp:
-        out["speed"] = sp
     return out
 
 
@@ -104,8 +103,8 @@ def sampled(code: str) -> bool:
 def case_file(code: str) -> dict | None:
     """Every case of the code's noise runs, both gate sets, for the page to fetch when a reader asks
     (board/goal3/ladder/<code>.json): `cases["<point>|<gate set>"] = {f, T, r: {run: rate}, x}` over the
-    runs the page shows (`shown`; `full` is the full model's key), and `sp["<point>|<gate set>"]`, the
-    shuttling speed's rows where that case was compiled at every speed."""
+    runs the page shows (`shown`; `full` is the full model's key).  The shuttling speed's runs are in the
+    page itself (`speed_data`)."""
     steps, full = shown()
     keys = {s.key for s in steps}
     every = [r for r in _rows(RESULTS / f"{code}.jsonl") if r.get("step") in keys]
@@ -120,16 +119,8 @@ def case_file(code: str) -> dict | None:
             c["x"].pop(r["step"], None)
         elif r.get("status") == "compile_failed":
             c["x"][r["step"]] = (r.get("why") or "").split(": ", 1)[-1][:200]
-    sp: dict = {}
-    srows = [r for r in _rows(RESULTS / "speed" / f"{code}.jsonl") if r.get("status") == "ok"]
-    vs = sorted({float(r["speed_m_s"]) for r in srows})
-    for r in srows:
-        k = f"{r['point']}|{r.get('gate_set') or 'ms'}"
-        e = sp.setdefault(k, {"full": [None] * len(vs), "free": [None] * len(vs)})
-        e["full" if r["step"] == "full" else "free"][vs.index(float(r["speed_m_s"]))] = _rate(r)
     rounds = next((r["rounds"] for r in every if r.get("rounds")), None)
-    return {"code": code, "rounds": rounds, "full": full, "cases": cases,
-            **({"speed": {"v": [int(v) if v.is_integer() else v for v in vs], "cases": sp}} if sp else {})}
+    return {"code": code, "rounds": rounds, "full": full, "cases": cases}
 
 
 #: the ladder campaign's index (ladder_campaign.py build): (code, point, gate set, step) -> its case
@@ -182,9 +173,9 @@ def menu() -> dict:
     readout errors and one shuttling factor is the program with only its gate and readout errors, byte
     for byte (`tests/test_noise_ladder.py`).
 
-    `factors` are the model's factors, for the table of the error model; `uniform` and `recompile` are
-    the models that are not the hardware model on the fixed program: the logical circuit's, and the cases
-    compiled again."""
+    `factors` are the model's factors, for the table of the error model; `uniform`, `recompile` and `speed`
+    are the models that are not the hardware model on the fixed program: the logical circuit's, the cases
+    compiled again without heat, and the cases compiled again at another shuttling speed."""
     from ..qec import noise_ladder as L
     by = {f.key: f for f in L.FACTORS}
     off = []
@@ -201,7 +192,8 @@ def menu() -> dict:
                           "lab": "Full model with free, cold transport: every shuttling factor off"},
             "factors": [{"k": f.key, "lab": f.label, "about": f.about, "g": _group(f)} for f in L.FACTORS],
             "uniform": [[s.key, s.label] for s in L.steps() if s.track != "program"],
-            "recompile": [[s.key, s.label] for s in L.recompiles()]}
+            "recompile": [[s.key, s.label] for s in L.recompiles()],
+            "speed": [[s.key, f"{s.speed_m_s:g} m/s"] for s in L.speeds()]}
 
 
 def levels() -> list[dict]:
@@ -212,6 +204,8 @@ def levels() -> list[dict]:
         1  the uniform baselines: the logical circuit under a resource estimate's model
         2  one factor at a time: the full model with one factor switched off, and with all of shuttling off
         3  compiled again: the counterfactuals a fixed program cannot show
+        4  the shuttling speed: every case compiled again with its rails at another speed (the project lead,
+           2026-12-13: the speed sweep "should also be part of joint contribution and progress bar")
 
     Each level is {n, title, about, steps}: `steps` are the ladder's step keys, each on one level.  A case
     of the campaign stands for every step that comes to its circuit, so its level is its lowest step's."""
@@ -230,6 +224,10 @@ def levels() -> list[dict]:
         {"n": 3, "title": "Compiled again", "steps": [s.key for s in L.recompiles()],
          "about": "What a fixed program cannot show: each case compiled again on a machine whose transport leaves "
                   "no heat, and on one with no heat at all."},
+        {"n": 4, "title": "The shuttling speed", "steps": [s.key for s in L.speeds()],
+         "about": "Each case compiled again with its rails run at " + ", ".join(f"{s.speed_m_s:g}" for s in L.speeds()[:-1])
+                  + f" and {L.speeds()[-1].speed_m_s:g} m/s instead of the study’s {L.STUDY_SPEED:g} m/s, under the full model. The program changes "
+                  "with the speed, because the cooling pass reads the heat. Experiment 1 is the study’s own speed."},
     ]
 
 
@@ -240,23 +238,67 @@ def campaign_id() -> str | None:
     return json.loads(CAMPAIGN_INDEX.read_text(encoding="utf-8")).get("campaign")
 
 
-def _speed(code: str, fams: list[str]) -> dict | None:
-    rows = [r for r in _rows(RESULTS / "speed" / f"{code}.jsonl") if r.get("status") == "ok"]
-    if not rows:
+def _num(v: float):
+    return int(v) if float(v).is_integer() else v
+
+
+def speed_axis() -> dict:
+    """The speeds the sweep draws, slowest first (`v`, m/s), the study's own (`study`), and the ladder's step
+    at each (`keys`; None at the study's speed, where the run is the case's own circuit, Experiment 1's)."""
+    from ..qec import noise_ladder as L
+    v = sorted({*L.SPEEDS, L.STUDY_SPEED})
+    keys = {s.speed_m_s: s.key for s in L.speeds()}
+    return {"v": [_num(x) for x in v], "study": _num(L.STUDY_SPEED), "keys": [keys.get(x) for x in v]}
+
+
+def _rate_at(r: dict, rounds: int | None) -> list:
+    """[per round, 95% low, 95% high, failing shots, shots] of a row, per round over `rounds`: the page's own
+    rounds (the code's d, as every campaign counts them), where the ladder's row counts both memories' (2d)."""
+    from ..qec.decode import per_round
+    ler = r.get("ler") or {}
+    if not rounds or not all(isinstance(ler.get(k), (int, float)) for k in ("ler", "lo", "hi")):
+        return _rate(r)[:5]
+    return [per_round(ler["ler"], rounds), per_round(ler["lo"], rounds), per_round(ler["hi"], rounds),
+            ler.get("errors"), ler.get("shots")]
+
+
+def speed_data(code: str, rounds: int | None = None) -> dict | None:
+    """The shuttling speed's sweep of one code, for the page's speed section and its noise panel: every MS case
+    compiled at each speed of `speed_axis`, `{"pts": {point: {f, T, r, x}}}`, or None before the code is
+    compiled at the other speeds.
+
+    `T[j]` is the time per round of the case's compile at speed j (at the study's speed, its own program's).
+    `r[j]` is a rate sampled on one computer, when there is one: [per round over `rounds` (the page's, the
+    code's d), 95% low, 95% high, failing shots, shots], from the ladder's own row, or from the first speed study's (results/ladder/speed/<code>.jsonl)
+    when its circuit is the same byte for byte.  The page takes the noise campaign's pooled rate first and
+    this only where nobody has sampled the case there.  `x[j]` is why a case did not compile at speed j."""
+    ax = speed_axis()
+    v = [float(x) for x in ax["v"]]
+    full = shown()[1]
+    at = {k: j for j, k in enumerate(ax["keys"]) if k}
+    at[full] = v.index(float(ax["study"]))
+    last: dict = {}
+    for r in _rows(RESULTS / f"{code}.jsonl"):           # the last row of a (case, step) wins
+        if (r.get("gate_set") or "ms") == "ms" and r.get("step") in at:
+            last[(r["point"], r["step"])] = r
+    if not any(step != full for _, step in last):
         return None
-    vs = sorted({float(r["speed_m_s"]) for r in rows})
-    by: dict = {}
-    for r in rows:
-        by.setdefault(r["family"], {}).setdefault(r["point"], {})[(float(r["speed_m_s"]), r["step"])] = r
-    out = {}
-    for fam in fams:
-        if fam not in by:
+    old = {r["stim_sha256"]: r for r in _rows(RESULTS / "speed" / f"{code}.jsonl")
+           if r.get("status") == "ok" and r.get("stim_sha256") and r.get("ler")}
+    pts: dict = {}
+    for (point, step), r in last.items():
+        j = at[step]
+        e = pts.setdefault(point, {"f": r["family"], "T": [None] * len(v), "r": [None] * len(v)})
+        if r.get("status") == "compile_failed":
+            e.setdefault("x", {})[str(j)] = (r.get("why") or "").split(": ", 1)[-1][:200]
             continue
-        point, mine = max(by[fam].items(), key=lambda kv: len(kv[1]))
-        out[fam] = {"n": point,
-                    "full": [_rate(mine[(v, "full")]) if (v, "full") in mine else None for v in vs],
-                    "free": [_rate(mine[(v, "-transport")]) if (v, "-transport") in mine else None for v in vs]}
-    return {"v": [int(v) if v.is_integer() else v for v in vs], "fams": out} if out else None
+        t = r.get("T_round_ms")
+        if isinstance(t, (int, float)):
+            e["T"][j] = round(t, 4)
+        got = r if r.get("status") == "ok" and r.get("ler") else old.get(r.get("stim_sha256"))
+        if got:
+            e["r"][j] = _rate_at(got, rounds)
+    return {"pts": {p: pts[p] for p in sorted(pts)}}
 
 
 CSS = """
@@ -295,6 +337,11 @@ CSS = """
 .g3 .g3l-pick select{font:inherit;max-width:100%}
 .g3 #g3-lad-case-note{color:var(--ink2);margin-left:6px}
 .g3 table.g3l-sum td.n{white-space:nowrap}
+.g3-panel .ln.thin{stroke-width:1.1;opacity:.42}
+.g3 .g3-spd-st{font:14px/1.55 var(--sans);color:var(--ink);margin:4px 0 10px}
+.g3 .g3-spd-st b{font-weight:600}
+.g3 table.g3-spd-t td.n small{display:block}
+.g3 table.g3-spd-t td.n.no{color:var(--ink2)}
 """
 
 
@@ -314,7 +361,6 @@ SECTION = (
     '<p class="g3-lead">What each factor multiplies the full model&rsquo;s rate by, every code side by side. Pick '
     "a code for its cases, its table and its charts at full size.</p>"
     '<div class="g3l-pickrow" id="g3-lad-codes" role="group" aria-label="Code"></div>'
-    '<div class="g3l-pickrow" id="g3-lad-plots" role="group" aria-label="Plot"></div>'
     '<div id="g3-lad-all"><div id="g3-lad-all-key"></div><div class="g3-panels g3l-multi" id="g3-lad-multi"></div>'
     '<p class="g3r-why" id="g3-lad-all-note"></p></div>'
     '<p class="g3l-none" id="g3-lad-none" hidden></p>'
@@ -323,9 +369,7 @@ SECTION = (
     '<span id="g3-lad-case-note"></span></p>'
     '<p class="g3l-head" id="g3-lad-head"></p>'
     '<div class="g3-panels" id="g3-lad"></div><div class="g3-key" id="g3-lad-key"></div>'
-    '<details><summary>Every run as a table</summary><div id="g3-lad-table"></div></details>'
-    '<div id="g3-lad-speedbox" hidden><div class="g3-panels" id="g3-lad-speed"></div>'
-    '<div class="g3-key" id="g3-lad-speed-key"></div></div></div>'
+    '<details><summary>Every run as a table</summary><div id="g3-lad-table"></div></details></div>'
     "<details><summary>How these runs are made</summary>"
     "<p><b>The logical circuit.</b> The code&rsquo;s own CNOT circuit, each operation scheduled "
     "as soon as its qubits are free. Under the uniform model every gate, readout, reset and idle qubit in a layer "
@@ -361,9 +405,9 @@ SECTION = (
     "transport heat forces keep the gates cold. Helios cools after every move by its own rule (HS7, a pair "
     "cooled since it last moved), whatever the heat, so its programs compiled this way break that rule and are "
     "not sampled.</p>"
-    "<p><b>What is held fixed.</b> The program is fixed, including the coolings it compiled with. The speed "
-    "charts are the exception: there each case is compiled again at each speed, because the cooling pass reads "
-    "the heat. Leakage is folded into depolarizing noise, as the graded model folds it (App. B). The "
+    "<p><b>What is held fixed.</b> The program is fixed, including the coolings it compiled with (the "
+    '<a href="#speed">shuttling speed</a> compiles each case again at each speed, because the cooling pass reads '
+    "the heat). Leakage is folded into depolarizing noise, as the graded model folds it (App. B). The "
     "table&rsquo;s leakage with repump, skipped gates and random readout would need a leakage simulator, and "
     "is not in these runs.</p>"
     "<p><b>Sampling.</b> Each run is sampled with the release&rsquo;s decoder and seed, until 1000 shots fail "
@@ -373,6 +417,43 @@ SECTION = (
     "A run with no failing shot is drawn hollow, at its 95% upper bound; a uniform rate with under 20 failing "
     "shots enters a gap by its upper bound, as a lower bound on the gap (&ge;).</p>"
     "</details></section>"
+)
+
+
+#: the study page's section on the shuttling speed, under its heading (goal3.py): every code's logical error
+#: rate and time per round against the speed, every case compiled again at each speed (`speed_data`), its
+#: rates pooled by the noise campaign
+SPEED_SECTION = (
+    '<div id="g3-speed">'
+    '<p class="g3-lead">How fast must the ions move? Every architecture point of every code is compiled again with '
+    "its rails run at 1, 2, 8 and 16 m/s, besides the study&rsquo;s 4 m/s, and sampled under the full model. A "
+    "faster rail shortens the round, so every ion idles less. Each speed is a program of its own, because the "
+    "cooling pass reads the heat.</p>"
+    '<p class="g3-spd-st" id="g3-spd-st" aria-live="polite"></p>'
+    '<div class="g3l-pickrow" id="g3-spd-codes" role="group" aria-label="Code"></div>'
+    '<div class="g3l-pickrow" id="g3-spd-what" role="group" aria-label="Plot"></div>'
+    '<div id="g3-spd-key"></div>'
+    '<div class="g3-panels" id="g3-spd"></div>'
+    '<p class="g3r-why" id="g3-spd-note"></p>'
+    '<div id="g3-spd-sum"></div>'
+    '<details id="g3-spd-tbox"><summary>Every case at every speed, as a table</summary><div id="g3-spd-table"></div></details>'
+    "<details><summary>How the speed runs are made</summary>"
+    "<p><b>The machine.</b> Each rail takes its own length over the speed: 187.5 &micro;m from a C2LR or Grid trap "
+    "to its junction, 150 &micro;m between two WISE gate zones and 200 &micro;m to a junction zone, 250 to 450 "
+    "&micro;m between Cyclone traps, 106 &micro;m a step round Helios&rsquo;s ring. Junction crossings, splits, "
+    "merges and swaps keep their own sources&rsquo; times. In the paper&rsquo;s table a shuttle&rsquo;s heat is "
+    "the background&rsquo;s over its time (&kappa;<sub>lin</sub>d = &Gamma;<sub>bg</sub>d/v), so a faster rail is "
+    "never hotter here. Measured shuttles heat more at high speed (0.36 quanta at 35 m/s, Sterk et al. 2022), "
+    "which the table does not model.</p>"
+    "<p><b>The program.</b> Each case is compiled again at each speed, with the same compiler and rules as at "
+    "4 m/s. The cooling pass reads the heat, so the coolings change with the speed. Each program is judged by "
+    "the full model on its own machine. At 4 m/s the case is the study&rsquo;s own (Experiment 1). The speed "
+    "cases are compiled to the MS gate set.</p>"
+    "<p><b>Sampling.</b> Every speed case is a case of the noise campaign, sampled by everyone the way Experiment "
+    "1&rsquo;s cases are, until its pooled results hold the precision standard&rsquo;s logical errors from two "
+    "people. Before that, a hollow mark is preliminary. Where nobody has sampled a case in the campaign yet, its "
+    "rate is the one a single computer sampled, when there is one.</p>"
+    "</details></div>"
 )
 
 
@@ -419,6 +500,10 @@ JS = r"""
       else svg.appendChild(E('text', {x: x(j), y: Hh - B + 15, 'text-anchor': 'middle'}, String(o.xlab ? o.xlab[j] : v)));
     });
     if (o.xtitle) svg.appendChild(E('text', {x: L + (W - L - R) / 2, y: Hh - B + 33, 'text-anchor': 'middle'}, o.xtitle));
+    if (o.vline) {                                       // one x marked: the study's own speed
+      svg.appendChild(E('line', {x1: x(o.vline.j), x2: x(o.vline.j), y1: T, y2: Hh - B, 'class': 'refl'}));
+      svg.appendChild(E('text', {x: x(o.vline.j) + 4, y: T + 10, 'class': 'refl-l'}, o.vline.label));
+    }
     (o.refs || []).forEach(function(r){
       svg.appendChild(E('line', {x1: L, x2: W - R, y1: y(r.v), y2: y(r.v), 'class': 'refl'}));
       svg.appendChild(o.refRight ? E('text', {x: W - R + 6, y: y(r.v) + 3.5, 'class': 'refl-l'}, r.label)
@@ -428,12 +513,13 @@ JS = r"""
     var ends = [], named = o.series.filter(function(s){ return s.name; }).length;
     o.series.forEach(function(s, si){
       var ps = [], dx = o.dots ? (si - (o.series.length - 1) / 2) * Math.min(7, (x(1) - x(0)) * 0.7 / o.series.length) : 0;
-      s.vals.forEach(function(v, j){ var u = val(v); if (u > 0) ps.push([x(j) + dx, y(u), o.raw || v[3] > 0]); });
+      // a mark is solid unless the series says otherwise (s.solid), or its rate has no failing shot
+      s.vals.forEach(function(v, j){ var u = val(v); if (u > 0) ps.push([x(j) + dx, y(u), s.solid ? !!s.solid[j] : o.raw || v[3] > 0]); });
       if (ps.length > 1 && !o.dots) svg.appendChild(E('path', {d: 'M' + ps.map(function(p){ return p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join('L'),
-        'class': 'ln' + (s.dash ? ' dash' : ''), stroke: s.col}));
-      ps.forEach(function(p){ svg.appendChild(p[2]
-        ? E('circle', {cx: p[0], cy: p[1], r: 4.5, fill: s.col, 'class': 'mk'})
-        : E('circle', {cx: p[0], cy: p[1], r: 4, fill: '#fff', stroke: s.col, 'stroke-width': 2})); });
+        'class': 'ln' + (s.dash ? ' dash' : '') + (s.thin ? ' thin' : ''), stroke: s.col}));
+      ps.forEach(function(p){ var rr = s.thin ? 0.55 : 1; svg.appendChild(p[2]
+        ? E('circle', {cx: p[0], cy: p[1], r: 4.5 * rr, fill: s.col, 'class': 'mk', opacity: s.thin ? 0.55 : 1})
+        : E('circle', {cx: p[0], cy: p[1], r: 4 * rr, fill: '#fff', stroke: s.col, 'stroke-width': s.thin ? 1.2 : 2, opacity: s.thin ? 0.55 : 1})); });
       if (o.endLabels && s.name && ps.length) ends.push({x: ps[ps.length - 1][0] + 9, y: ps[ps.length - 1][1] + 4, t: s.name});
     });
     // the series' names at their ends, pushed apart so none overlaps another
@@ -476,16 +562,12 @@ JS = r"""
     if (kind === 'sh') { var d = ladRate(r['-transport']);
       return a > 0 && d > 0 ? {v: a / d, tip: ['full model ' + ladTxt(r[full]) + ' a round',
         'the same program, transport free and cold: ' + ladTxt(r['-transport'])]} : null; }
-    if (kind === 'v') { var S = Lr.speed, sf = S && S.fams[f]; if (!sf) return null;
-      var n = S.v.length - 1, s0 = ladRate(sf.full[0]), s1 = ladRate(sf.full[n]);
-      return s0 > 0 && s1 > 0 ? {v: s0 / s1, tip: ['at ' + S.v[0] + ' m/s: ' + ladTxt(sf.full[0]) + ' a round',
-        'at ' + S.v[n] + ' m/s: ' + ladTxt(sf.full[n]) + ' a round', 'each speed compiled again']} : null; }
     var o = ladRate(r[kind]);                // a leave-one-out step
     return a > 0 && o > 0 ? {v: a / o, tip: ['full model ' + ladTxt(r[full]) + ' a round', 'without it: ' + ladTxt(r[kind])]} : null;
   }
   // 1. grouped bars: for every code with a ladder, one bar a family: one of the gaps above
   function gapBars(host, kind, title, ylab){
-    var codes = ladCodes().filter(function(c){ return kind !== 'v' || c.ladder.speed; });
+    var codes = ladCodes();
     var W = 760, Hh = 290, L = 62, R = 14, T = 26, B = 46, cells = [];
     codes.forEach(function(c, ci){ D.families.forEach(function(f){ var g = gapOf(c, f, kind);
       if (g && g.v > 0 && isFinite(g.v)) cells.push({ci: ci, c: c, f: f, g: g, v: g.v, n: c.ladder.fams[f].n}); }); });
@@ -542,7 +624,7 @@ JS = r"""
   function gapSummary(host){
     var codes = ladCodes(); if (!codes.length) return;
     var cols = [['u4', 'against uniform p = 10⁻⁴'], ['u3', 'against uniform p = 10⁻³'], ['sh', 'all of shuttling (time and heat)'],
-                ['v', 'shuttling at 1 m/s against 16 m/s'], ['-crosstalk', 'readout and reset crosstalk']];
+                ['-crosstalk', 'readout and reset crosstalk']];
     var tw = H('div', 'tw'), t = H('table', 'g3l-sum'), hd = H('tr');
     hd.appendChild(H('th', null, 'code'));
     cols.forEach(function(k){ hd.appendChild(H('th', null, k[1])); }); hd.appendChild(H('th', null, 'the largest single factor'));
@@ -566,7 +648,7 @@ JS = r"""
     tw.appendChild(t); host.appendChild(tw);
     host.appendChild(H('p', 'g3r-why', 'Each cell is the range over the families’ fastest machines: the full model’s logical error rate per round '
       + 'divided by the other one’s. The uniform columns divide by the uniform estimate; shuttling, by the same program with transport free and cold; '
-      + 'the speed, the full model at 1 m/s by the full model at 16 m/s, each compiled again; a factor, by the full model without that factor. '
+      + 'a factor, by the full model without that factor. The shuttling speed is the next section’s. '
       + '≥: the uniform rate has under 20 failing shots, so its 95% upper bound is used.'));
   }
   // the heatmap's diverging scale on log10 of a multiplier: grey at ×1, red where a factor raises the rate, blue where it lowers it
@@ -647,7 +729,6 @@ JS = r"""
     gapBars(bars, 'u4', 'Gap factor: the full model’s rate over the uniform p = 10⁻⁴ estimate', 'full model ÷ uniform estimate');
     gapBars(bars, 'u3', 'Gap factor: the full model’s rate over the uniform p = 10⁻³ estimate', 'full model ÷ uniform estimate');
     gapBars(bars, 'sh', 'What shuttling multiplies the rate by: the full model over the same program with free, cold transport', '× the logical error rate');
-    gapBars(bars, 'v', 'What slow shuttling costs: the full model at 1 m/s over the full model at 16 m/s, each compiled again', '× the logical error rate');
     famKey(bars, 'Each family’s fastest machine, a bar a family. A paler bar is a lower bound: its uniform rate has under 20 failing shots.');
     gapHeat(heat);
   }
@@ -661,10 +742,8 @@ JS = r"""
     if (!key || !F || !F.cases[key] || !c.ladder) return null;
     var x = F.cases[key], k = key.split('|'), fam = {};
     fam[x.f] = {n: k[0] + (k[1] !== 'ms' ? ' (' + k[1].toUpperCase() + ')' : ''), gs: k[1], T: x.T, r: x.r, x: x.x};
-    var sp = F.speed && F.speed.cases[key], spd = null;
-    if (sp) { spd = {v: F.speed.v, fams: {}}; spd.fams[x.f] = {n: fam[x.f].n, full: sp.full, free: sp.free}; }
     return {steps: c.ladder.steps, full: c.ladder.full, factors: c.ladder.factors, fams: fam, rounds: F.rounds || c.ladder.rounds,
-            decoder: c.ladder.decoder, speed: spd, one: true};
+            decoder: c.ladder.decoder, one: true};
   }
   function ladPicker(c){
     var sel = document.getElementById('g3-lad-case'), note = document.getElementById('g3-lad-case-note'), F = LADF[c.code];
@@ -687,8 +766,7 @@ JS = r"""
     sel.onchange = function(){ LCASE[c.code] = sel.value; ladShow(); };
   }
   // ---- every code, one factor at a time: one small panel a code ('all'), or one code at full size
-  var LSEL = 'all', LPLOT = 'factor';
-  var LPLOTS = [['factor', 'One factor at a time'], ['speed', 'The shuttling speed']];
+  var LSEL = 'all';
   var LAD_REC = {cold_transport: 'transport heat (compiled again)', no_heat: 'all heat (compiled again)'};
   function ladFac(Lr){ var fac = {}; Lr.factors.forEach(function(f){ fac[f.k] = f; }); return fac; }
   function ladLooLab(s, fac){ return s.k === '-transport' ? 'all of shuttling' : LAD_REC[s.k] || fac[s.k.slice(1)].lab; }
@@ -710,15 +788,13 @@ JS = r"""
       .then(function(){ if (D.codes[cur].code === c.code) draw(cur); else if (LSEL === c.code) ladShow(); });
   }
   function ladShow(){
-    var codes = document.getElementById('g3-lad-codes'), plots = document.getElementById('g3-lad-plots'),
+    var codes = document.getElementById('g3-lad-codes'),
         all = document.getElementById('g3-lad-all'), one = document.getElementById('g3-lad-code'),
         none = document.getElementById('g3-lad-none');
     ladPickRow(codes, 'Code', [['all', 'All codes']].concat(D.codes.map(function(c){
       return [c.code, c.short, c.ladder ? '' : ladWhyNot(c)]; })), LSEL, 'goal3:ladcode', function(k){ LSEL = k; ladShow(); });
-    plots.hidden = LSEL !== 'all'; all.hidden = LSEL !== 'all';
-    if (LSEL === 'all') {
-      ladPickRow(plots, 'Plot', LPLOTS, LPLOT, 'goal3:ladplot', function(k){ LPLOT = k; ladShow(); });
-      one.hidden = true; none.hidden = true; ladMulti(); return; }
+    all.hidden = LSEL !== 'all';
+    if (LSEL === 'all') { one.hidden = true; none.hidden = true; ladMulti(); return; }
     var c = D.codes.filter(function(x){ return x.code === LSEL; })[0];
     ladNeed(c); ladOne(c);
   }
@@ -740,33 +816,6 @@ JS = r"""
     [keyEl, host, note].forEach(function(el){ el.textContent = ''; });
     var codes = ladCodes(); if (!codes.length) return;
     var Lr0 = codes[0].ladder, fac = ladFac(Lr0), SM = {W: 374, H: 270, L: 66, R: 10};
-    if (LPLOT === 'speed') {
-      var sc = codes.filter(function(c){ return c.ladder.speed; });
-      famKey(keyEl, 'Solid: the full model. Dashed: the same compile with free, cold transport. Each speed is a new compile.');
-      sc.forEach(function(c){
-        var S = c.ladder.speed, sf = D.families.filter(function(f){ return S.fams[f]; });
-        var box = ladChart(host, {title: c.short + ': logical error rate', W: SM.W, H: SM.H, L: SM.L, R: SM.R,
-          ylab: 'logical error rate per round', xs: S.v, xlog: true, xlab: S.v.map(String), xtitle: 'shuttling speed along a rail, m/s',
-          series: [].concat.apply([], sf.map(function(f){ return [{name: f, col: D.series[f], vals: S.fams[f].full},
-                                                                 {name: '', col: D.series[f], vals: S.fams[f].free, dash: true}]; })),
-          tip: function(j){ tip.appendChild(H('b', null, c.short + ' · ' + S.v[j] + ' m/s'));
-            sf.forEach(function(f){ var a = S.fams[f].full[j], b = S.fams[f].free[j];
-              tip.appendChild(ladRow(f + ', ' + S.fams[f].n, D.series[f], ladTxt(a) + (a && b ? '  shuttling ' + ladX(a, b) : ''))); });
-            tip.appendChild(H('div', 'm', 'full model; “shuttling ×” is the full model over free, cold transport at this speed')); }});
-        ladOpen(box, c);
-        ladChart(host, {title: c.short + ': time per syndrome round', W: SM.W, H: SM.H, L: SM.L, R: SM.R, raw: true,
-          ylab: 'ms per round', xs: S.v, xlog: true, xlab: S.v.map(String), xtitle: 'shuttling speed along a rail, m/s',
-          fmt: function(v){ return String(+v.toPrecision(3)); },
-          series: sf.map(function(f){ return {name: f, col: D.series[f], vals: S.fams[f].full.map(function(r){ return r && r[5]; })}; }),
-          tip: function(j){ tip.appendChild(H('b', null, c.short + ' · ' + S.v[j] + ' m/s'));
-            sf.forEach(function(f){ var r = S.fams[f].full[j];
-              tip.appendChild(ladRow(f + ', ' + S.fams[f].n, D.series[f], r && r[5] ? ms(r[5]) + ' ms' : 'not run')); }); }});
-      });
-      var rest = D.codes.filter(function(c){ return sc.indexOf(c) < 0; }).map(function(c){ return c.short; });
-      note.textContent = 'A row a code: its logical error rate and its time per round, at each speed. Each panel has its own scale. '
-        + (rest.length ? 'Not compiled at other speeds: ' + rest.join(', ') + '.' : '');
-      return;
-    }
     // one factor at a time: the full model's rate over its rate with that factor off, a dot a family
     var rows = Lr0.steps.filter(function(s){ return s.kind === 'loo'; });
     var trIdx = rows.map(function(s, j){ return ladLooTr(s, fac) ? j : -1; }).filter(function(j){ return j >= 0; });
@@ -802,11 +851,8 @@ JS = r"""
     none.textContent = Lr ? '' : ladWhyNot(c) + (D.ladder_campaign ? ' Once sampled, its rates show in the Noise model panel of section 1 '
       + '(open this code there and switch a factor off).' : '') + ' Sampled: ' + ladCodes().map(function(x){ return x.short; }).join(', ') + '.';
     var host = document.getElementById('g3-lad'), key = document.getElementById('g3-lad-key'),
-        tb = document.getElementById('g3-lad-table'), head = document.getElementById('g3-lad-head'),
-        sbox = document.getElementById('g3-lad-speedbox'), shost = document.getElementById('g3-lad-speed'),
-        skey = document.getElementById('g3-lad-speed-key');
-    [host, key, tb, head, shost, skey].forEach(function(el){ el.textContent = ''; });
-    sbox.hidden = true;
+        tb = document.getElementById('g3-lad-table'), head = document.getElementById('g3-lad-head');
+    [host, key, tb, head].forEach(function(el){ el.textContent = ''; });
     if (!Lr) return;
     var fams = D.families.filter(function(f){ return Lr.fams[f]; });
     var refs = Lr.steps.filter(function(s){ return s.tr !== 'program'; }),
@@ -894,29 +940,193 @@ JS = r"""
     tw.appendChild(t); tb.appendChild(tw);
     tb.appendChild(H('p', 'g3r-why', 'Every rate is per round over ' + Lr.rounds + ' rounds, decoded by ' + (Lr.decoder || 'the release’s decoder') +
       '; under each rate, its 95% interval and failing shots, the change, and the time per round of the program as that model prices it.'));
-    // 4. the shuttling speed
-    var S = Lr.speed; if (!S) return;
-    sbox.hidden = false;
-    var sf = fams.filter(function(f){ return S.fams[f]; });
-    var vlab = S.v.map(String);
-    ladChart(shost, {title: 'Logical error rate per round against the shuttling speed: full model (solid), free and cold transport (dashed)',
-      ylab: 'logical error rate per round', xs: S.v, xlog: true, xlab: vlab, xtitle: 'shuttling speed along a rail, m/s', R: 90, endLabels: true,
-      series: [].concat.apply([], sf.map(function(f){ return [{name: f, col: D.series[f], vals: S.fams[f].full},
-                                                             {name: '', col: D.series[f], vals: S.fams[f].free, dash: true}]; })),
-      tip: function(j){ tip.appendChild(H('b', null, S.v[j] + ' m/s'));
-        sf.forEach(function(f){ var a = S.fams[f].full[j], b = S.fams[f].free[j];
-          tip.appendChild(ladRow(f, D.series[f], ladTxt(a) + (a && b ? '  shuttling ' + ladX(a, b) : ''))); });
-        tip.appendChild(H('div', 'm', 'full model; “shuttling ×” is the full model over free, cold transport at this speed')); }});
-    ladChart(shost, {title: 'Time per syndrome round against the shuttling speed', ylab: 'ms per round', raw: true, H: 260,
-      xs: S.v, xlog: true, xlab: vlab, xtitle: 'shuttling speed along a rail, m/s', R: 90, endLabels: true,
-      fmt: function(v){ return String(+v.toPrecision(3)); },
-      series: sf.map(function(f){ return {name: f, col: D.series[f], vals: S.fams[f].full.map(function(r){ return r && r[5]; })}; }),
-      tip: function(j){ tip.appendChild(H('b', null, S.v[j] + ' m/s'));
-        sf.forEach(function(f){ var r = S.fams[f].full[j]; tip.appendChild(ladRow(f, D.series[f], r && r[5] ? ms(r[5]) + ' ms' : 'not run')); }); }});
-    sf.forEach(function(f){ var s = H('span'), sw = E('svg', {width: 12, height: 12}); sw.appendChild(E('circle', {cx: 6, cy: 6, r: 5, fill: D.series[f]}));
-      s.appendChild(sw); s.appendChild(document.createTextNode(f + ': ' + S.fams[f].n)); skey.appendChild(s); });
-    skey.appendChild(H('span', null, 'Each speed is a new compile: the cooling pass reads the heat, so the program changes with the speed. '
-      + 'In the paper’s table a shuttle’s heat is the background’s over its time (κ_lin = Γ_bg / v), so a faster shuttle is never '
-      + 'hotter here; measured shuttles heat more at high speed (0.36 quanta at 35 m/s, Sterk et al.), which the table does not model.'));
+  }
+
+  // ---- the shuttling speed (SPEED_SECTION): every case of every code compiled again at each speed of D.speed.v
+  // and sampled under the full model.  At the study's own speed (D.speed.study) a case is Experiment 1's, and its
+  // rate is that campaign's; at the others it is the noise campaign's case (its index, LADX, names it), pooled
+  // from everyone (LADR).  Where nobody has sampled a case there yet, a rate one computer sampled stands in.
+  var SPC = 'all', SPW = 'l', SPWANT = false;
+  function spdJ(k){ return D.speed && k ? D.speed.keys.indexOf(k) : -1; }    // a speed step's place on the axis
+  // every MS case of a code at every speed: {f, n, T: [ms a round], r: [[per round, lo, hi, failing shots, shots]],
+  // st: [its state in the campaign], one: [true where the rate is one computer's], x: {j: why it did not compile}}
+  function spdPts(c){
+    var A = D.speed, S = c.speed; if (!A || !S) return [];
+    var js = A.v.indexOf(A.study), cm = camp(), base = {};
+    var X = cm && LADX && LADX.codes ? LADX.codes[c.code] : null, R = cm && LADR ? LADR.rates : null;
+    if (cm) (CAMP.by[c.code] || []).forEach(function(k){ var v = C.variants(k)[0]; if (v && (v.gate_set || 'ms') === 'ms') base[k.point] = {k: k, st: v.st}; });
+    else (c.points || []).forEach(function(p){ base[p.n] = {p: p}; });
+    return Object.keys(S.pts).map(function(n){
+      var P = S.pts[n], q = {f: P.f, n: n, T: P.T.slice(), r: [], st: [], one: [], x: P.x || {}};
+      A.v.forEach(function(_, j){
+        var r = null, st = null, one = false, b = j === js ? base[n] : null;
+        if (b && b.st) { if (b.st.shots) { r = [b.st.pr, b.st.lo, b.st.hi, b.st.errors, b.st.shots]; st = b.st.state; }
+          if (q.T[j] == null) q.T[j] = b.k.T_round_ms; }
+        else if (b && b.p) { if (b.p.sh) { r = [b.p.l, b.p.lo, b.p.hi, b.p.e, b.p.sh]; one = true; } if (q.T[j] == null) q.T[j] = b.p.t; }
+        else if (X && j !== js) { var ix = ((X.points || {})[n] || {}).ms, id = ix ? ix[A.keys[j]] : null;
+          var rr = id && R && R[id] && R[id].ms; if (rr && rr[0]) { r = [rr[2], rr[3], rr[4], rr[1], rr[0]]; st = rr[6]; } }
+        if (!r && P.r[j]) { r = P.r[j]; one = true; }
+        q.r.push(r); q.st.push(st); q.one.push(one);
+      });
+      return q;
+    });
+  }
+  function spdVal(p, j, w){ return w === 't' ? p.T[j] : ladRate(p.r[j]); }
+  function spdFirm(r){ return !!r && r[3] >= STD; }
+  function spdFams(ps){ var have = {}; ps.forEach(function(p){ have[p.f] = 1; });
+    return D.families.filter(function(f){ return have[f]; }).concat(Object.keys(have).filter(function(f){ return D.families.indexOf(f) < 0; })); }
+  // a family's best case at the study's speed: its lowest rate ('l') or its shortest round ('t')
+  function spdBest(ps, f, w){
+    var js = D.speed.v.indexOf(D.speed.study), best = null;
+    ps.forEach(function(p){ var v = spdVal(p, js, w); if (p.f === f && v > 0 && (!best || v < best.v)) best = {p: p, v: v}; });
+    return best ? best.p : null; }
+  function spdCol(f){ return D.series[f] || GREY; }
+  function spdTxt(p, j, w){
+    if (p.x[String(j)]) return 'not compiled: breaks ' + p.x[String(j)];
+    if (w === 't') return p.T[j] != null ? ms(p.T[j]) + ' ms a round' : 'not compiled yet';
+    var r = p.r[j];
+    if (!r) return p.T[j] != null ? 'not sampled yet' : 'not compiled yet';
+    return ladTxt(r) + ' · ' + Number(r[3]).toLocaleString() + ' logical errors' + (p.one[j] ? ', one computer' : p.st[j] ? ', ' + WORD[p.st[j]].toLowerCase() : '');
+  }
+  function spdSeries(p, w, name, thin){
+    return {name: name, col: spdCol(p.f), thin: thin, vals: w === 't' ? p.T : p.r, solid: w === 't' ? null : p.r.map(spdFirm)}; }
+  function spdOpts(w, o){
+    var A = D.speed, base = {raw: w === 't', xs: A.v, xlog: true, xlab: A.v.map(String), xtitle: 'shuttling speed along a rail, m/s',
+      ylab: w === 't' ? 'ms per round' : 'logical error rate per round', vline: {j: A.v.indexOf(A.study), label: 'the study'},
+      fmt: w === 't' ? function(v){ return String(+v.toPrecision(3)); } : null};
+    for (var k in o) base[k] = o[k]; return base; }
+  // the campaign's speed cases: how many are finished, for everyone
+  function spdStatus(el){
+    el.textContent = '';
+    var A = D.speed, X = camp() && LADX && LADX.codes, R = camp() && LADR ? LADR.rates : null;
+    if (!X) { el.textContent = camp() && LADC ? (LADX === false ? 'Loading the noise campaign’s rates…' : '')
+      : 'The rates here are one computer’s, where it sampled a case; the noise campaign samples every case for everyone.'; return; }
+    var ids = {}, keys = A.keys.filter(Boolean);
+    Object.keys(X).forEach(function(code){ var pts = X[code].points || {};
+      Object.keys(pts).forEach(function(n){ var ix = pts[n].ms || {}; keys.forEach(function(k){ if (ix[k] && ix[k] !== 'base') ids[ix[k]] = 1; }); }); });
+    var all = Object.keys(ids);
+    if (!all.length) { el.textContent = 'The noise campaign ' + LADC + ' has no speed cases yet: the rates at other speeds are one computer’s, where it sampled a case.'; return; }
+    var k = {finished: 0, disputed: 0, some: 0};
+    all.forEach(function(id){ var r = R && R[id] && R[id].ms; if (!r) return;
+      if (r[0]) k.some++; if (r[6] === 'finished') k.finished++; else if (r[6] === 'disputed') k.disputed++; });
+    el.appendChild(H('b', null, k.finished + ' of ' + all.length + ' speed cases finished'));
+    el.appendChild(document.createTextNode(' in the noise campaign ' + LADC + ', pooled from everyone’s results; ' + k.some
+      + ' have results so far' + (k.disputed ? ', ' + k.disputed + ' disputed' : '') + '. '));
+    var a = H('a', null, 'Sample a speed case →'); a.href = 'tasks/?campaign=' + encodeURIComponent(LADC); a.setAttribute('data-hint', 'goal3:spdtask');
+    el.appendChild(a);
+  }
+  function spdKey(host, fams, one){
+    var key = H('div', 'g3-key');
+    fams.forEach(function(f){ var s = H('span'), sw = E('svg', {width: 12, height: 12});
+      sw.appendChild(E('rect', {x: 1, y: 1, width: 10, height: 10, rx: 2, fill: spdCol(f)})); s.appendChild(sw);
+      s.appendChild(document.createTextNode(f)); key.appendChild(s); });
+    var hol = H('span'), hs = E('svg', {width: 12, height: 12}); hs.appendChild(E('circle', {cx: 6, cy: 6, r: 4, fill: '#fff', stroke: GREY, 'stroke-width': 2}));
+    hol.appendChild(hs); hol.appendChild(document.createTextNode('preliminary: under ' + STD + ' logical errors')); key.appendChild(hol);
+    key.appendChild(H('span', null, one ? 'Bold: each family’s best case at ' + D.speed.study + ' m/s, named at its end; thin: every other case.'
+      : 'One line a family: its best case at ' + D.speed.study + ' m/s, the study’s speed (the dashed line).'));
+    host.appendChild(key);
+  }
+  // every code side by side: one panel a code, a line a family (its best case)
+  function spdAll(host, w){
+    var codes = D.codes.filter(function(c){ return c.speed; }), seen = {};
+    codes.forEach(function(c){
+      var ps = spdPts(c), best = spdFams(ps).map(function(f){ return [f, spdBest(ps, f, w)]; }).filter(function(x){ return x[1]; });
+      best.forEach(function(x){ seen[x[0]] = 1; });
+      var box = ladChart(host, spdOpts(w, {title: c.short, W: 374, H: 270, L: 66, R: 10,
+        series: best.map(function(x){ return spdSeries(x[1], w, x[0]); }),
+        tip: function(j){ tip.appendChild(H('b', null, c.short + ' · ' + D.speed.v[j] + ' m/s' + (D.speed.v[j] === D.speed.study ? ' (the study’s speed)' : '')));
+          best.forEach(function(x){ tip.appendChild(ladRow(x[0] + ', ' + x[1].n, spdCol(x[0]), spdTxt(x[1], j, w))); }); }}));
+      var b = H('button', 'g3l-open', 'Every case →'); b.type = 'button'; b.setAttribute('data-hint', 'goal3:spdopen');
+      b.addEventListener('click', function(){ SPC = c.code; speed(); document.getElementById('speed').scrollIntoView(); });
+      box.querySelector('h3').appendChild(b);
+    });
+    return D.families.filter(function(f){ return seen[f]; });
+  }
+  // what the slowest rail costs against the fastest, each code: the range over its families' best cases
+  function spdSum(host){
+    var A = D.speed, lo = 0, hi = A.v.length - 1, codes = D.codes.filter(function(c){ return c.speed; });
+    var tw = H('div', 'tw'), t = H('table', 'g3l-sum'), hd = H('tr');
+    ['code', 'time per round, ' + A.v[lo] + ' m/s over ' + A.v[hi] + ' m/s', 'logical error rate, ' + A.v[lo] + ' m/s over ' + A.v[hi] + ' m/s',
+     'the lowest rate at ' + A.v[hi] + ' m/s'].forEach(function(x){ hd.appendChild(H('th', null, x)); });
+    t.appendChild(hd);
+    codes.forEach(function(c){
+      var ps = spdPts(c), fams = spdFams(ps), tr = H('tr');
+      tr.appendChild(H('td', null, c.short));
+      ['t', 'l'].forEach(function(w){
+        var xs = fams.map(function(f){ var p = spdBest(ps, f, w), a = p && spdVal(p, lo, w), b = p && spdVal(p, hi, w);
+          return a > 0 && b > 0 ? {v: a / b, f: f} : null; }).filter(Boolean);
+        var td = H('td', 'n', xs.length ? gapRange(xs) : 'not sampled yet');
+        if (xs.length > 1) td.appendChild(H('small', 'iv', 'largest: ' + xs.reduce(function(p, q){ return q.v > p.v ? q : p; }).f));
+        tr.appendChild(td); });
+      var top = null; ps.forEach(function(p){ var v = spdVal(p, hi, 'l'); if (v > 0 && (!top || v < top.v)) top = {v: v, p: p}; });
+      var td = H('td', 'n', top ? sci(top.v) : 'not sampled yet'); if (top) td.appendChild(H('small', 'iv', top.p.f + ', ' + top.p.n));
+      tr.appendChild(td); t.appendChild(tr);
+    });
+    tw.appendChild(t); host.appendChild(tw);
+    host.appendChild(H('p', 'g3r-why', 'Each ratio is the range over the families’ best cases at ' + A.study + ' m/s: the value at '
+      + A.v[lo] + ' m/s divided by the value at ' + A.v[hi] + ' m/s, each speed its own compile. Above ×1, the slow rail costs that much more.'));
+  }
+  // one code: both charts at full size, every case a line, and every case at every speed as a table
+  function spdOne(host, c, keyEl, tb){
+    var A = D.speed, ps = spdPts(c), fams = spdFams(ps);
+    spdKey(keyEl, fams, true);
+    ['l', 't'].forEach(function(w){
+      var best = {}, ser = [];
+      fams.forEach(function(f){ var b = spdBest(ps, f, w); if (b) best[f] = b; });
+      ps.forEach(function(p){ if (best[p.f] !== p) ser.push(spdSeries(p, w, '', true)); });
+      fams.forEach(function(f){ if (best[f]) ser.push(spdSeries(best[f], w, f + ' ' + best[f].n)); });
+      ladChart(host, spdOpts(w, {title: (w === 't' ? 'Time per syndrome round' : 'Logical error rate per round') + ' against the shuttling speed: '
+          + c.short + ', every case', W: 760, H: 360, R: 160, endLabels: true, series: ser,
+        tip: function(j){ tip.appendChild(H('b', null, c.short + ' · ' + A.v[j] + ' m/s' + (A.v[j] === A.study ? ' (the study’s speed)' : '')));
+          fams.forEach(function(f){
+            var vs = ps.filter(function(p){ return p.f === f; }).map(function(p){ return spdVal(p, j, w); }).filter(function(v){ return v > 0; });
+            tip.appendChild(ladRow(f + (best[f] ? ', ' + best[f].n : ''), spdCol(f), best[f] ? spdTxt(best[f], j, w) : '–'));
+            if (vs.length > 1) { var mn = Math.min.apply(null, vs), mx = Math.max.apply(null, vs);
+              tip.appendChild(H('div', 'm', vs.length + ' cases: ' + (w === 't' ? ms(mn) + ' to ' + ms(mx) + ' ms' : sci(mn) + ' to ' + sci(mx)))); } }); }}));
+    });
+    var tw = H('div', 'tw'), t = H('table', 'g3-spd-t'), hd = H('tr');
+    hd.appendChild(H('th', null, 'case'));
+    A.v.forEach(function(v){ hd.appendChild(H('th', null, v + ' m/s' + (v === A.study ? ' (the study)' : ''))); });
+    t.appendChild(hd);
+    fams.forEach(function(f){
+      ps.filter(function(p){ return p.f === f; }).sort(function(a, b){ return (spdVal(a, A.v.indexOf(A.study), 't') || 1e9) - (spdVal(b, A.v.indexOf(A.study), 't') || 1e9); })
+        .forEach(function(p){
+          var tr = H('tr'); tr.appendChild(H('td', null, f + ' · ' + p.n));
+          A.v.forEach(function(_, j){ var r = p.r[j], td = H('td', 'n' + (r ? '' : ' no'), r ? ladTxt(r) : spdTxt(p, j, 'l'));
+            if (r && r[3] > 0) td.appendChild(H('small', 'iv', sci(r[1]) + ' to ' + sci(r[2]) + ' · ' + r[3] + '/' + Number(r[4]).toLocaleString()
+              + (p.one[j] ? ' · one computer' : p.st[j] ? ' · ' + WORD[p.st[j]].toLowerCase() : '')));
+            if (p.T[j] != null) td.appendChild(H('small', 'iv', ms(p.T[j]) + ' ms a round'));
+            tr.appendChild(td); });
+          t.appendChild(tr); });
+    });
+    tw.appendChild(t); tb.appendChild(tw);
+  }
+  function speed(){
+    var el = function(id){ return document.getElementById(id); }, st = el('g3-spd-st'); if (!st) return;
+    var codesEl = el('g3-spd-codes'), what = el('g3-spd-what'), keyEl = el('g3-spd-key'), host = el('g3-spd'),
+        note = el('g3-spd-note'), sum = el('g3-spd-sum'), tbox = el('g3-spd-tbox'), tb = el('g3-spd-table');
+    [keyEl, host, note, sum, tb].forEach(function(x){ x.textContent = ''; });
+    spdStatus(st);
+    var have = D.codes.filter(function(c){ return c.speed; });
+    if (!D.speed || !have.length) { note.textContent = 'No code has been compiled at the other speeds yet.';
+      codesEl.hidden = what.hidden = tbox.hidden = true; return; }
+    codesEl.hidden = false;
+    ladPickRow(codesEl, 'Code', [['all', 'All codes']].concat(D.codes.map(function(c){
+      return [c.code, c.short, c.speed ? '' : 'Not compiled at the other speeds yet.']; })), SPC, 'goal3:spdcode', function(k){ SPC = k; speed(); });
+    var c = SPC === 'all' ? null : D.codes.filter(function(x){ return x.code === SPC; })[0];
+    what.hidden = !!c; tbox.hidden = !c;
+    host.className = 'g3-panels' + (c ? '' : ' g3l-multi');
+    if (!c) {
+      ladPickRow(what, 'Plot', [['l', 'Logical error rate'], ['t', 'Time per round']], SPW, 'goal3:spdplot', function(k){ SPW = k; speed(); });
+      var fams = spdAll(host, SPW);
+      spdKey(keyEl, fams, false);
+      note.textContent = 'Every panel has its own scale. “Every case →” opens a code with every case it was compiled for, and every case at every speed as a table. '
+        + (have.length < D.codes.length ? 'Not compiled at the other speeds yet: ' + D.codes.filter(function(x){ return !x.speed; }).map(function(x){ return x.short; }).join(', ') + '.' : '');
+      spdSum(sum);
+      return;
+    }
+    if (!c.speed) { note.textContent = c.short + ' has not been compiled at the other speeds yet.'; tbox.hidden = true; return; }
+    spdOne(host, c, keyEl, tb);
+    note.textContent = 'Each line is one case: one architecture point, compiled again at each speed. Hover a speed for every family’s best case and the range over its cases.';
   }
 """

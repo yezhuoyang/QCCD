@@ -167,6 +167,8 @@ def data() -> dict | None:
                       # board/goal3/ladder/<code>.json (the noise menu fetches it): none for a code compiled only
                       "ladrun": (goal3_ladder.RESULTS / f"{code}.jsonl").exists(),
                       "ladfile": goal3_ladder.sampled(code),
+                      # every case compiled again at each shuttling speed (goal3_ladder.speed_data): the speed section
+                      **({"speed": sp} if (sp := goal3_ladder.speed_data(code, spec.get("rounds"))) else {}),
                       **({"tried": {**tried["codes"][code], "gs": (rows.get((tried["codes"][code].get("family"),
                                                                          tried["codes"][code].get("point"))) or {})
                                     .get("gate_set", "ms")}} if code in tried.get("codes", {}) else {}),
@@ -177,6 +179,8 @@ def data() -> dict | None:
            # the noise panel: the full model and the full model with one factor off, and the campaign
            # that samples them for everyone
            "noise": goal3_ladder.menu(), "ladder_campaign": goal3_ladder.campaign_id(),
+           # the shuttling speeds the speed section draws, and the ladder's step at each
+           "speed": goal3_ladder.speed_axis(),
            # the logical errors a rate rests on before it is compared (qccd.qec.precision)
            "compare_errors": COMPARE_ERRORS}
     if judged:
@@ -359,8 +363,12 @@ main>ol.g3-toc small{color:var(--ink3,#8a8892);margin-left:6px;white-space:nowra
 .g3p-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0 0 8px}
 .g3p-h b{font:700 26px/1 var(--sans);color:var(--head);font-variant-numeric:tabular-nums}
 .g3p-h a{margin-left:auto;font-weight:600;white-space:nowrap}
-.g3p-bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden}
-.g3p-bar i{display:block;height:100%;min-width:4px;border-radius:6px;background:var(--accent)}
+.g3p-bar{display:flex;height:12px;border-radius:6px;background:var(--line);overflow:hidden}
+.g3p-bar i{display:block;flex:none;height:100%;min-width:4px;border-radius:6px;background:var(--accent)}
+.g3p-bar i:not(:last-child){border-top-right-radius:0;border-bottom-right-radius:0}
+.g3p-bar i.w{min-width:0;border-radius:0 6px 6px 0;opacity:.38}
+.g3p-w{margin-top:-2px}
+.g3p-w b{font-size:19px;color:var(--accent);opacity:.75}
 .g3p-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-items:baseline;margin:10px 0 0;font-size:13px}
 .g3p-row .n{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink2)}
 .g3p-row .g3p-bar{grid-column:1/-1;height:6px}
@@ -447,11 +455,12 @@ SCRIPT = r"""
   // says which probability); the full model with one factor off ('-<factor>'; '-transport': all of shuttling),
   // in no order; or the case compiled again without heat (the run's key).  The panel offers these and nothing
   // else, so every choice has runs.
-  var NZ = D.noise || {off: [], factors: [], uniform: [], recompile: [], groups: []};
+  var NZ = D.noise || {off: [], factors: [], uniform: [], recompile: [], speed: [], groups: []};
   var NP = 'full', NU = (NZ.uniform[0] || [''])[0];
   function nLabel(k){ var out = k;
     [NZ.full, NZ.shuttling].concat(NZ.off || []).forEach(function(m){ if (m && m.k === k) out = m.lab; });
     NZ.uniform.concat(NZ.recompile).forEach(function(x){ if (x[0] === k) out = x[1]; });
+    (NZ.speed || []).forEach(function(x){ if (x[0] === k) out = 'The full model, the rails at ' + x[1] + ' (compiled again)'; });
     return out; }
   function nSync(){ NSEL = NP === 'uniform' ? NU : NP; }
   // the logical errors a rate rests on before it is compared with another (qccd.qec.precision)
@@ -460,13 +469,20 @@ SCRIPT = r"""
   function prec(p){ return p.e > 0 ? 1.96 / Math.sqrt(p.e) : null; }
   function precTxt(p){ var v = prec(p); return v == null ? '' : '±' + Math.round(100 * v) + '% of the rate, ' + Number(p.e).toLocaleString() + ' logical errors'; }
   function nLogical(k){ return /^uniform_|^circuit_helios$/.test(k); }
+  // a rate per round over `from` rounds as one over `to` (the ladder's rows count both memories' rounds, 2d; the
+  // page and every campaign count d): the same shots' failure rate, compounded over the other count
+  function reRound(r, from, to){
+    if (!r || !from || !to || from === to) return r;
+    var f = function(v){ return v == null ? v : 1 - Math.pow(1 - (1 - Math.pow(1 - v, from)), 1 / to); };
+    var q = r.slice(); q[0] = f(r[0]); q[1] = f(r[1]); q[2] = f(r[2]); return q; }
   function ladJSON(u){ return fetch(u, {headers: {'Accept': 'application/json'}}).then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
   // what the menu needs for this code, each fetched once; the page is drawn again when it comes
   function ladLoad(c){
     var need = [];
     if (c.ladfile && LADF[c.code] === undefined) { LADF[c.code] = null;
       need.push(ladJSON('ladder/' + c.code + '.json').then(function(j){ LADF[c.code] = j; }, function(){ LADF[c.code] = false; })); }
-    if (NSEL !== 'full' && LADC && CAMP && LADX === null) { LADX = false;
+    // the noise campaign's index and rates: for a noise run picked here, or for the speed section once it is in view
+    if ((NSEL !== 'full' || SPWANT) && LADC && CAMP && LADX === null) { LADX = false;
       need.push(ladJSON('ladder/campaign.json').then(function(j){ LADX = j; }, function(){}));
       need.push(C.getJSON(API + '/campaigns/' + encodeURIComponent(LADC) + '/rates').then(function(j){ LADR = j; }, function(){})); }
     if (need.length) Promise.all(need).then(function(){ draw(cur); });
@@ -477,14 +493,18 @@ SCRIPT = r"""
     var F = LADF[c.code];
     if (camp()) {
       var X = LADX && LADX.codes && LADX.codes[c.code], R = LADR && LADR.rates;
+      // a speed's run: its own compile, so its own time per round (the speed section's data), MS only
+      var sj = spdJ(NSEL), sp = sj >= 0 && c.speed ? c.speed.pts : null;
       return campPts(c).map(function(p){
         var gs = p.gs || 'ms', id = !X ? null : nLogical(NSEL) ? X.uniform[NSEL] : (((X.points || {})[p.n] || {})[gs] || {})[NSEL];
         if (id === 'base') return p;
         var q = {}; for (var k in p) q[k] = p[k];
+        if (sj >= 0) q.t = sp && gs === 'ms' && sp[p.n] ? sp[p.n].T[sj] : null;
         var r = id && R && R[id] && R[id][nLogical(NSEL) ? 'ms' : gs];
         // nobody has sampled this run in the noise campaign yet: the same circuit's rate as one computer
-        // sampled it (the archive's file), marked as that
-        var a = (!r || !r[0]) && F && F.cases[p.n + '|' + gs] ? F.cases[p.n + '|' + gs].r[NSEL] : null;
+        // sampled it (the archive's file, or the speed section's), marked as that
+        var a = (!r || !r[0]) && F && F.cases[p.n + '|' + gs] ? reRound(F.cases[p.n + '|' + gs].r[NSEL], F.rounds, c.rounds) : null;
+        if (!a && (!r || !r[0]) && sp && gs === 'ms' && sp[p.n]) a = sp[p.n].r[sj];
         if (a) { q.l = a[3] > 0 ? a[0] : null; q.lo = a[1]; q.hi = a[2]; q.e = a[3]; q.sh = a[4]; q.cs = null; q.one = true;
           q.tk = null; q.z = id ? 'kits/ladder/' + id + '/' + (nLogical(NSEL) ? 'ms' : gs) + '.zip' : null; return q; }
         q.l = r && r[0] ? r[2] : null; q.lo = r ? r[3] : null; q.hi = r ? r[4] : null;
@@ -496,10 +516,19 @@ SCRIPT = r"""
         return q;
       });
     }
+    var out = [], sj = spdJ(NSEL);
+    if (sj >= 0) {                        // a speed's run, as one computer sampled it, in the speed section's data
+      Object.keys((c.speed || {}).pts || {}).forEach(function(n){
+        var P = c.speed.pts[n], r = P.r[sj], sz = (c.sizes || {})[n];
+        out.push({f: P.f, n: n, s: sz != null ? sz : 0, t: P.T[sj], l: r && r[3] > 0 ? r[0] : null, lo: r ? r[1] : null,
+                  hi: r ? r[2] : null, e: r ? r[3] : null, sh: r ? r[4] : null, u: (c.pages || {})[n] || null, ref: true, gs: 'ms',
+                  lad: true, why: (P.x || {})[String(sj)]});
+      });
+      return out;
+    }
     if (!F) return [];
-    var out = [];
     Object.keys(F.cases).forEach(function(key){
-      var k = key.split('|'), x = F.cases[key], r = x.r[NSEL];
+      var k = key.split('|'), x = F.cases[key], r = reRound(x.r[NSEL], F.rounds, c.rounds);
       if (k[1] !== 'ms') return;
       var sz = (c.sizes || {})[k[0]];
       out.push({f: x.f, n: k[0], s: sz != null ? sz : 0, t: x.T, l: r && r[3] > 0 ? r[0] : null, lo: r ? r[1] : null,
@@ -970,6 +999,14 @@ __LADDER_JS__
     var note = H('small'); now.appendChild(note);
     if (NSEL === 'full') { note.textContent = 'The model every case is graded by. Pick uniform noise to see what a resource estimate would say, or switch one factor off to see what it costs each architecture.'; return; }
     var F = LADF[c.code];
+    if (spdJ(NSEL) >= 0) {
+      if (!c.speed) { note.textContent = 'This code has not been compiled at the other speeds yet.'; return; }
+      note.textContent = (camp() && LADC
+        ? 'Each rate is pooled from everyone’s results in the noise campaign ' + LADC + '; a case nobody has sampled there yet shows the rate one computer sampled, where there is one. '
+        : 'Each rate is the one one computer sampled, where there is one. ')
+        + 'Each case is compiled again at this speed, so its time per round is that compile’s. MS only. The section “The shuttling speed” draws every speed at once.';
+      return;
+    }
     if (!c.ladrun) { note.textContent = 'The noise runs have not been made for this code yet.'; return; }
     var cm = camp() && LADC;
     if (!cm && !c.ladfile) { note.textContent = 'This code’s noise runs are compiled but were not sampled on one computer (its decoder is too slow there)' +
@@ -997,6 +1034,7 @@ __LADDER_JS__
     panel(pan, c, 'l', 'Logical error rate per round (Z and X memories)');
     stdLine(c);
     ladder(c);
+    speed();
     secondDecoder(c);
     var tb = document.getElementById('g3-table'); tb.textContent = ''; table(tb, c);
     var zl = document.getElementById('g3-zips'); zl.textContent = ''; zips(zl, c);
@@ -1039,6 +1077,12 @@ __LADDER_JS__
   var vsel = document.getElementById('g3-variant');
   vsel.onchange = function(){ VSEL = vsel.value; draw(cur); };
   // the noise panel's controls: the one choice, and uniform noise's probability (picking one picks uniform noise)
+  // the speed section reads the noise campaign once a reader comes near it
+  (function(){ var el = document.getElementById('g3-speed'); if (!el) return;
+    var go = function(){ if (SPWANT) return; SPWANT = true; draw(cur); };
+    if (!('IntersectionObserver' in window)) { go(); return; }
+    new IntersectionObserver(function(es, ob){ if (es.some(function(e){ return e.isIntersecting; })) { ob.disconnect(); go(); } },
+                             {rootMargin: '600px'}).observe(el); })();
   var nbox = document.getElementById('g3-noise-l');
   nbox.addEventListener('change', function(ev){
     var t = ev.target;
@@ -1144,7 +1188,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
 
     N = d["noise"]
     sections = (("results", "Time per round and logical error rate"), ("gap", "What a uniform noise model misses"),
-                ("model", "The error model"), ("methods", "Architectures, codes and rules"),
+                ("speed", "The shuttling speed"), ("model", "The error model"), ("methods", "Architectures, codes and rules"),
                 ("reproduce", "Reproduce a point"), ("contribute", "Take part"))
     toc = "".join(f'<li><a href="#{sid}">{_e(t)}</a>'
                   + (f'<small>{_e(paper.REF[sid].removeprefix("Paper "))}</small>' if paper.REF.get(sid) else "") + "</li>"
@@ -1169,6 +1213,8 @@ def page(PAGE: str, STYLE: str) -> str | None:
                   for i, (k, lab) in enumerate(N["uniform"]))
     again = "".join(f'<label><input type="radio" name="g3-nz-p" value="{_e(k)}" data-hint="goal3:recompile">'
                     f"<span>{_e(lab)}</span></label>" for k, lab in N["recompile"])
+    fast = "".join(f'<label><input type="radio" name="g3-nz-p" value="{_e(k)}" data-hint="goal3:speed">'
+                   f"<span>{_e(lab)}</span></label>" for k, lab in N["speed"])
     noise_panel = (
         '<div class="g3-nz" id="g3-noise-l" hidden>'
         '<p class="g3-nz-say">The full model charges every factor; uniform noise is what a resource estimate '
@@ -1189,6 +1235,8 @@ def page(PAGE: str, STYLE: str) -> str | None:
         f'value="{_e(sh["k"])}" data-hint="goal3:shuttling"><span><b>{_e(sh["name"])}</b>'
         "<small>Its seven factors off together: transport takes no time and leaves no heat.</small></span></label>"
         f'<fieldset class="re"><legend>Or compiled again without heat</legend>{again}</fieldset>'
+        f'<fieldset class="re"><legend>Or compiled again with the rails at another speed (the study: '
+        f'{goal3_costs.SPEED_M_S:g} m/s)</legend>{fast}</fieldset>'
         '<p class="g3-nz-now" id="g3-nz-now" aria-live="polite"></p></div>')
     gname = dict(N["groups"])
     factor_rows = "".join(f'<tr><td>{_e(f["lab"])}</td><td class="g">{_e(gname[f["g"]])}</td><td>{_e(f["about"])}</td></tr>'
@@ -1245,8 +1293,10 @@ def page(PAGE: str, STYLE: str) -> str | None:
         '<div id="g3-dec"></div></details>'
         # ---------------------------------------------------------------- 2 the gap a uniform model leaves
         + goal3_ladder.SECTION.replace("__GAP_REF__", _e(paper.REF["gap"]))
-        # ---------------------------------------------------------------- 3 the error model
-        + h2("model", 3, "The error model") +
+        # ---------------------------------------------------------------- 3 the shuttling speed
+        + h2("speed", 3, "The shuttling speed") + goal3_ladder.SPEED_SECTION
+        # ---------------------------------------------------------------- 4 the error model
+        + h2("model", 4, "The error model") +
         f'<p class="g3-lead">Every point runs under the Helios-based model {_e(goal3_costs.NOISE_ID)} on '
         f'{_e(goal3_costs.PHYSICS_ID)}, rails at {goal3_costs.SPEED_M_S:g} m/s. The <a href="#noise">noise panel</a> '
         "shows it whole, and with one of these factors switched off at a time (gate errors and preparation, "
@@ -1260,7 +1310,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
         "A laser step reaches one chain position, in every family. A memory is the code&rsquo;s Z memory and then "
         "its X memory on the same ions, d rounds each, so a round fails when either memory does.</p></details>"
         # ---------------------------------------------------------------- 4 architectures, codes, rules
-        + h2("methods", 4, "Architectures, codes and rules") +
+        + h2("methods", 5, "Architectures, codes and rules") +
         '<h3 id="architectures">The six architecture families</h3>'
         f'<div class="tw"><table><tr><th>family</th><th>the machine</th><th>swept</th></tr>{fams}</table></div>'
         f'<details><summary>What the starred families cannot show yet</summary><ul>{cav}</ul></details>'
@@ -1289,7 +1339,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
         "below the table); – not one of its rules. Each rule and each set is written out on the "
         '<a href="../../rules/">Rules</a> page.</small></p></details>'
         # ---------------------------------------------------------------- 5 reproduce
-        + h2("reproduce", 5, "Reproduce a point") +
+        + h2("reproduce", 6, "Reproduce a point") +
         '<p class="g3-lead">Every point has a kit: one zip with its circuit, machine, hardware program, the noisy '
         "stim circuit its rate was sampled from, and two Python scripts.</p>"
         '<div class="tw"><table class="g3-fac"><tr><th>command</th><th></th><th>what it does</th></tr>'
@@ -1326,7 +1376,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
         '<details id="g3-reproduce" open><summary>Every point of this code</summary>'
         '<div id="g3-zips"></div></details>'
         # ---------------------------------------------------------------- 6 take part
-        + h2("contribute", 6, "Take part") +
+        + h2("contribute", 7, "Take part") +
         # shown once the official server lists a campaign (docs/goal3-tasks.md)
         '<p class="g3-tasks" id="g3-tasks" hidden><a href="tasks/">Joint-contribution tasks &rarr;</a> '
         "Take a case of either experiment (every architecture under the full error model, or the noise model "
@@ -1371,14 +1421,22 @@ HINTS = {"goal3:code": {"t": "Code", "d": "Show the two charts of this fixed QEC
          "goal3:recompile": {"t": "Compiled again without heat",
                              "d": "The case compiled again for a machine whose transport leaves no heat, or that has no "
                                   "heat at all, so it cools less: what a fixed program cannot show."},
+         "goal3:speed": {"t": "Another shuttling speed",
+                         "d": "Every case compiled again with its rails run at this speed instead of the study's, under the "
+                              "full model: the charts then show each case's own time per round and rate at that speed (MS)."},
          "goal3:ladcode": {"t": "Code", "d": "The noise model one factor at a time: every code side by side, or one "
-                                             "code at full size with its cases, its table and its shuttling speed."},
-         "goal3:ladplot": {"t": "Plot", "d": "What the panels of every code show: what each factor multiplies the full model's rate by, "
-                                             "or the logical error rate and the time per round against the shuttling speed."},
+                                             "code at full size with its cases and its table."},
+         "goal3:spdcode": {"t": "Code", "d": "The shuttling speed: every code side by side, a line a family, or one code "
+                                             "with every case it was compiled for and every case at every speed as a table."},
+         "goal3:spdplot": {"t": "Plot", "d": "What every code's panel shows against the shuttling speed: the logical error "
+                                             "rate per round, or the time per syndrome round."},
+         "goal3:spdopen": {"t": "Every case", "d": "Open this code's shuttling speed with every case, not only each "
+                                                   "family's best."},
+         "goal3:spdtask": {"t": "Sample a speed case", "d": "The joint-contribution tasks page, open on the noise campaign: "
+                                                           "its level 4 is the shuttling speed."},
          "goal3:ladopen": {"t": "Full size", "d": "Open this code at full size, with its cases and its table."},
          "goal3:ladcase": {"t": "Case", "d": "Take apart one case of this code, in either gate set: what each factor "
-                                             "multiplies its rate by, every run as a table and, where it "
-                                             "was compiled at every speed, the shuttling speed. The default draws each "
+                                             "multiplies its rate by, and every run as a table. The default draws each "
                                              "family's fastest MS case together."},
          "goal3:archive": {"t": "Show the archive (one computer, 2026-11)",
                            "d": "Draw the reference sweep's rates, each point sampled once on one computer, instead of "

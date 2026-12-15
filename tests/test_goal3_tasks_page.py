@@ -486,6 +486,23 @@ def test_signed_out_and_server_down(world, tmp_path):
     assert not [p for p in world.posts if p[0].startswith("/official/")]
 
 
+#: the main progress bar drawn from a made-up campaign list: two open campaigns whose cases one person's
+#: results took to the target (`reached`), one closed; and a list from a server that has no such count
+ONE_PERSON = (
+    "(function(){ var C = window.QCCD_G3C, h = document.createElement('div'); document.body.appendChild(h);"
+    " C.overall(h, {campaigns: ["
+    "  {id: 'goal3-x@1', kind: 'goal3', cases: 200, counts: {finished: 150, unfinished: 40, disputed: 10}, reached: 30},"
+    "  {id: 'goal3-ladder@9', kind: 'noise_ladder', cases: 800, counts: {finished: 0, unfinished: 800, disputed: 0}, reached: 400},"
+    "  {id: 'goal3-old@1', kind: 'goal3', closed: true, cases: 5, counts: {finished: 5}, reached: 5}]}, 'tasks/');"
+    " var bars = [].map.call(h.querySelectorAll('[role=progressbar]'), function(b){ return [b.getAttribute('aria-valuenow'),"
+    "  b.getAttribute('aria-valuemax'), [].map.call(b.children, function(i){ return (i.className ? i.className + ' ' : '') + i.style.width; }),"
+    "  b.getAttribute('aria-valuetext')]; }), text = h.innerText.replace(/\\s+/g, ' ');"
+    " C.overall(h, {campaigns: [{id: 'goal3-x@1', kind: 'goal3', cases: 4, counts: {finished: 1, unfinished: 3, disputed: 0}}]}, null);"
+    " var b = h.querySelector('[role=progressbar]'), plain = [b.firstChild.style.width, b.children.length, b.getAttribute('aria-valuetext')];"
+    " if (h.querySelector('.g3p-w')) plain.push('a second line');"
+    " h.remove(); return JSON.stringify({text: text, bars: bars, plain: plain}); })()")
+
+
 @needs_chrome
 def test_goal3_reads_the_campaign(world, tmp_path):
     shots = _shots(tmp_path)
@@ -526,6 +543,7 @@ def test_goal3_reads_the_campaign(world, tmp_path):
         {"page": "b", "wait": "document.querySelectorAll('#g3-panels svg').length === 2", "timeout": 30000},
         {"page": "b", "sleep": 1500},
         {"page": "b", "eval": marks},                                                                             # 11
+        {"page": "a", "eval": ONE_PERSON},                                                                        # 13
     ]
     out = _drive(tmp_path, {"a": world.base + "/board/goal3/#goal3_surface3_mem"}, steps)
     m = _val(out, 1)
@@ -554,6 +572,20 @@ def test_goal3_reads_the_campaign(world, tmp_path):
     assert not n["tasks"] and not n["key"] and n["camp"] is None and n["hollow"] == 0 and "status, contributors" not in n["heads"], n
     assert n["prog"] is None, n["prog"]                   # and no bar: there is nothing to finish
     assert n["solid"] == a["solid"]
+    # the cases one person's results took to the target show on the bar, lighter, with their own count (the
+    # project lead, 2026-12-13: "you should also show the progress change if only one person make submission")
+    o = _val(out, 13)
+    assert o["text"].startswith("15% of the study’s data points are finished: 150 of 1,000 Take a case → "
+                                "+43% have reached their target from one person and wait only for a second: 430 "), o
+    assert "150 of 200 · 75% · 30 waiting for a second person" in o["text"], o
+    assert "0 of 800 · 0% · 400 waiting for a second person" in o["text"], o
+    assert "The lighter part of the bar is the cases that reached their target from one person" in o["text"], o
+    assert "10 are disputed." in o["text"], o
+    assert o["bars"] == [["150", "1000", ["15%", "w 43%"], "150 finished, 430 more waiting for a second person"],
+                         ["150", "200", ["75%", "w 15%"], "150 finished, 30 more waiting for a second person"],
+                         ["0", "800", ["0%", "w 50%"], "0 finished, 400 more waiting for a second person"]], o["bars"]
+    # a server without the count (or nothing reached): one stretch, no second line
+    assert o["plain"] == ["25%", 1, None], o["plain"]
 
 
 @needs_chrome
@@ -1003,23 +1035,26 @@ def test_the_tasks_page_lists_every_experiment_and_the_closed_runs():
     assert "noise model" in goal3_tasks.EXPERIMENTS["noise_ladder"]["name"]
 
 
-def test_the_noise_experiment_has_three_levels_and_every_step_is_on_one():
+def test_the_noise_experiment_has_four_levels_and_every_step_is_on_one():
     """The user, 2026-12-12: the "Hierarchical analysis of what each part of noise model affect each
     architecture" is part of the joint-contribution task.  The levels go coarse to fine and every step of the
     ladder is on exactly one.  Level 2 is one factor at a time (the user, the same day: "we only allow one
     feature at a time, instead of accumulating features"): the full model with one factor off, and with all
-    of shuttling off.  No step switches the factors on in an order."""
+    of shuttling off.  No step switches the factors on in an order.  Level 4 is the shuttling speed (the
+    project lead, 2026-12-13: the speed sweep "should also be part of joint contribution and progress bar")."""
     from qccd.qec import noise_ladder as L
     from qccd.site import goal3_ladder, goal3_tasks
     lv = goal3_ladder.levels()
-    assert [x["n"] for x in lv] == [1, 2, 3] and all(x["title"] and x["about"] and x["steps"] for x in lv)
-    every = [s.key for s in L.steps() if s.kind != "full"] + [s.key for s in L.leave_one_out()] + [s.key for s in L.recompiles()]
+    assert [x["n"] for x in lv] == [1, 2, 3, 4] and all(x["title"] and x["about"] and x["steps"] for x in lv)
+    every = ([s.key for s in L.steps() if s.kind != "full"] + [s.key for s in L.leave_one_out()] + [s.key for s in L.recompiles()]
+             + [s.key for s in L.speeds()])
     on = [s for x in lv for s in x["steps"]]
     assert sorted(on) == sorted(every) and len(set(on)) == len(on)
     assert lv[0]["steps"] == [s.key for s in L.steps() if s.track != "program"]
     assert lv[1]["steps"] == [s.key for s in L.leave_one_out()] and lv[1]["steps"][-1] == "-transport"
     assert lv[1]["title"] == "One factor at a time" and all(k.startswith("-") for k in lv[1]["steps"])
     assert lv[2]["steps"] == ["cold_transport", "no_heat"]
+    assert lv[3]["title"] == "The shuttling speed" and lv[3]["steps"] == ["speed_1", "speed_2", "speed_8", "speed_16"]
     # the full model is no case of the noise experiment (Experiment 1 samples it), so it is on no level
     assert "full" not in on and not any(k.startswith("+") or k == "program" for k in on)
     assert goal3_tasks._levels() == lv
@@ -1028,6 +1063,8 @@ def test_the_noise_experiment_has_three_levels_and_every_step_is_on_one():
     for said in ("function levelOf(k)", "function needy(gs, lv)", "function workLevel(gs)", "claimNext(nx)",
                  "{gate_set: gs, cases: ids}", "'goal3tasks:level'", "'goal3tasks:experiment'"):
         assert said in s, said
+    # a campaign built before a level (goal3-ladder@3 has no speed case) is not offered that level
+    assert "if (L.n && !mine.length) return;" in s
 
 
 def _ladder_manifest() -> dict:

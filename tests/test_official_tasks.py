@@ -192,6 +192,7 @@ def test_a_campaign_is_checked_loaded_once_and_never_changed(svc, tmp_path):
 def test_every_get_route_is_open(client):
     r = client.get("/v1/campaigns").json()["campaigns"]
     assert r[0]["id"] == "goal3-test@1" and r[0]["counts"] == {"finished": 0, "unfinished": 2, "disputed": 0}
+    assert r[0]["reached"] == 0
     c = client.get("/v1/campaigns/goal3-test@1").json()
     assert c["manifest"] == MANIFEST and [x["status"] for x in c["cases"]] == ["unfinished", "unfinished"]
     assert [x["gate_sets"] for x in c["cases"]] == [["ms", "rzz"], ["ms"]]
@@ -323,6 +324,10 @@ def test_pooling_is_per_variant_and_the_reference_is_ms_with_the_cases_decoder(s
     one = client.get(url).json()
     assert one["errors"] == 124 and one["shots"] == 400 and one["progress"]["target_reached"]
     assert one["status"] == "unfinished" and one["contributors"] == ["Ada Lovelace"]   # one person is not enough
+    # but the campaign's list counts it as reached, so a study's bar can show one person's work (the project
+    # lead, 2026-12-13: "you should also show the progress change if only one person make submission")
+    camp = client.get("/v1/campaigns").json()["campaigns"][0]
+    assert camp["counts"] == {"finished": 0, "unfinished": 2, "disputed": 0} and camp["reached"] == 1
     # Bob decodes with BP-OSD: another variant, which does not finish Ada's
     other = {"name": "bposd", "version": "2.4.1", "config": {"osd_order": 7}}
     rec = submit(client, bob, result(claim(client, bob, "surface3/grid4x4"), errors=29, decoder=other))
@@ -355,7 +360,7 @@ def test_pooling_is_per_variant_and_the_reference_is_ms_with_the_cases_decoder(s
     assert claim(client, bob, "surface3/grid4x4")["case"] == "surface3/grid4x4"
     assert claim(client, ada)["case"] == "bb72/ring6"
     camp = client.get("/v1/campaigns").json()["campaigns"][0]
-    assert camp["counts"] == {"finished": 1, "unfinished": 1, "disputed": 0}
+    assert camp["counts"] == {"finished": 1, "unfinished": 1, "disputed": 0} and camp["reached"] == 0   # finished now
 
 
 def test_a_result_that_disagrees_makes_its_variant_disputed_and_nothing_is_deleted(svc, client):
@@ -367,7 +372,8 @@ def test_a_result_that_disagrees_makes_its_variant_disputed_and_nothing_is_delet
     one = client.get("/v1/campaigns/goal3-test@1/cases/bb72/ring6").json()
     assert one["status"] == "disputed" and set(one["disagreeing"]) == {a["id"], b["id"]}
     assert len(one["results"]) == 2 and one["errors"] == 100
-    assert client.get("/v1/campaigns").json()["campaigns"][0]["counts"]["disputed"] == 1
+    camp = client.get("/v1/campaigns").json()["campaigns"][0]
+    assert camp["counts"]["disputed"] == 1 and camp["reached"] == 0          # a disputed case is never "reached"
     # a result in another variant is judged only against its own variant
     c = submit(client, bob, result(claim(client, bob, "bb72/ring6"), errors=0,
                                    decoder={"name": "beam", "version": "1", "config": {"beam_width": 8}}))

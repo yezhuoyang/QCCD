@@ -35,6 +35,7 @@ G3 = "board/goal3/"
 REF = {
     "results": "Paper §III-D · Fig. 4, Table III",
     "gap": "Paper §III-D · Tables IV and V",
+    "speed": "",
     "model": "Paper §III-B · Table I, Fig. 3, App. B",
     "methods": "Paper §III-A, §III-C · Fig. 2, Table II, App. A and C",
     "reproduce": "Paper App. D and E",
@@ -72,7 +73,8 @@ MAP = (
     ("§III-D · Table IV", "The full model against a uniform noise model",
      (("The size of the gap, every code", G3 + "#gap-size"),)),
     ("§III-D · Table V", "The gap attributed factor by factor; transport costs time, not heat",
-     (("Where the gap comes from", G3 + "#gap-origin"), ("Every code, one factor at a time, and the shuttling speed", G3 + "#gap-code"),
+     (("Where the gap comes from", G3 + "#gap-origin"), ("Every code, one factor at a time", G3 + "#gap-code"),
+      ("The shuttling speed, every code and architecture", G3 + "#speed"),
       ("The charts under the full model, or with one factor off", G3 + "#noise"))),
     ("§IV", "Agent-assisted design review",
      (("Agentic Design", "agentic/"), ("Debug", "debug/"))),
