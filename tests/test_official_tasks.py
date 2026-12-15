@@ -573,6 +573,74 @@ def test_a_result_shows_in_every_campaign_that_compiled_its_circuit(svc, client,
         assert ("campaign `goal3-test@2`'s" in md) == (cid == "goal3-test@1")
 
 
+def test_the_list_of_campaigns_computes_a_case_again_only_when_its_results_changed(svc, client, monkeypatch):
+    """2026-12-15: the study's progress bar is drawn from GET /v1/campaigns?kind=all, which computed every
+    case of every campaign from every accepted result on each request: 24 s on production with 240,000
+    results, and the bar stayed hidden while a page waited.  The list now keeps each case's status with
+    the number and the newest time of its case id's accepted results, and computes it again only when
+    they changed.  At every step here it must say what a computation from nothing says."""
+    from qccd.official import campaigns as C
+    ada, bob = key(svc), key(svc, sub="8", name="Bob Babbage")
+    svc.add_campaign(copy.deepcopy(MANIFEST2))          # shares surface3/grid4x4's MS circuit with goal3-test@1
+
+    def from_nothing():
+        out = {}
+        for c in svc.db.all("SELECT id FROM campaigns"):
+            st = [x for _, x in svc._statuses(c["id"])]
+            counts = {"finished": 0, "unfinished": 0, "disputed": 0}
+            for x in st:
+                counts[x["status"]] += 1
+            out[c["id"]] = (len(st), counts,
+                            sum(x["status"] == "unfinished" and bool(x["progress"]["target_reached"]) for x in st))
+        return out
+
+    computed = []
+    real = svc._case_status
+    monkeypatch.setattr(svc, "_case_status", lambda cid, spec, *a: (computed.append((cid, spec["id"])), real(cid, spec, *a))[1])
+
+    def listed():
+        del computed[:]
+        got = {c["id"]: (c["cases"], c["counts"], c["reached"])
+               for c in client.get("/v1/campaigns?kind=all").json()["campaigns"]}
+        mine = sorted(computed)
+        assert got == from_nothing(), got
+        return got, mine
+
+    got, mine = listed()                                                    # the first reading computes every case
+    assert len(mine) == 4 and got["goal3-test@1"][1] == {"finished": 0, "unfinished": 2, "disputed": 0}
+    assert listed()[1] == []                                                # nothing changed: nothing computed
+    # Ada reaches the target alone on the shared circuit: both campaigns' case, and no other, is computed again
+    for e in [30, 28, 35, 31]:
+        submit(client, ada, result(claim(client, ada, "surface3/grid4x4"), errors=e))
+    got, mine = listed()
+    assert mine == [("goal3-test@1", "surface3/grid4x4"), ("goal3-test@2", "surface3/grid4x4")]
+    assert got["goal3-test@1"][2] == 1 and got["goal3-test@2"][2] == 1      # reached, waiting for a second person
+    assert listed()[1] == []
+    # a result submitted to the other campaign counts in both
+    submit_to(client, "goal3-test@2", bob, result(claim_in(client, "goal3-test@2", bob, "surface3/grid4x4"), errors=30))
+    got, mine = listed()
+    assert len(mine) == 2 and got["goal3-test@1"][1]["finished"] == 1 and got["goal3-test@2"][1]["finished"] == 1
+    # a case of one campaign only (its circuit differs in the other), disputed by a result that cannot be
+    a = submit(client, ada, result(claim(client, ada, "bb72/ring6"), errors=100))
+    b = submit(client, bob, result(claim(client, bob, "bb72/ring6"), errors=0))
+    assert (a["status"], b["agreement"]) == ("accepted", "disagrees")
+    got, mine = listed()
+    assert got["goal3-test@1"][1] == {"finished": 1, "unfinished": 0, "disputed": 1}
+    assert got["goal3-test@2"][1] == {"finished": 1, "unfinished": 1, "disputed": 0}
+    assert ("goal3-test@1", "bb72/ring6") in mine and ("goal3-test@1", "surface3/grid4x4") not in mine
+    # a rejected result changes nothing, and nothing is computed
+    bad = submit(client, ada, result(claim(client, ada, "surface3/grid4x4"), stim_sha256="0" * 64))
+    assert bad["status"] == "rejected" and listed()[1] == []
+    # many changed cases at once are computed in one pass over the campaign, with the same answer
+    monkeypatch.setattr(C, "SUMMARY_ONE_BY_ONE", 0)
+    submit(client, ada, result(claim(client, ada, "surface3/grid4x4", gate_set="rzz"), errors=3))
+    got, mine = listed()
+    assert ("goal3-test@1", "bb72/ring6") in mine                           # the whole campaign this time
+    # a service started on the same database (a restart) says the same from nothing
+    again = OfficialService(svc.db.url, RELEASES_DIR, svc.artifacts, kits_dir=svc.kits_dir)
+    assert {c["id"]: (c["cases"], c["counts"], c["reached"]) for c in again.campaigns("all")["campaigns"]} == got
+
+
 def test_one_circuit_never_draws_one_seed_twice_across_campaigns(svc, client):
     """Campaigns built on one day share a seed base (goal3-paper@4, @5 and @6 all have 20261204), and
     each campaign's shard count starts at 0: the first @6 claim on a surface3 case would have handed

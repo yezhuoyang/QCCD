@@ -71,6 +71,9 @@ SCHEMA = [
     "CREATE INDEX IF NOT EXISTS task_claims_person ON task_claims (person, created_at)",
     "CREATE INDEX IF NOT EXISTS task_results_case ON task_results (campaign, case_id, created_at)",
     "CREATE INDEX IF NOT EXISTS task_results_person ON task_results (person, created_at)",
+    # a case id's accepted results whatever campaign they were submitted to (one circuit pools across
+    # campaigns): what the list of campaigns counts to know which cases changed
+    "CREATE INDEX IF NOT EXISTS task_results_pooled ON task_results (case_id, status, created_at)",
 ]
 
 #: columns added after a table was first deployed: (table, column, type).  An existing database

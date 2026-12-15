@@ -104,6 +104,9 @@ MAX_OPEN_CLAIMS = int(os.environ.get("QCCD_TASK_MAX_OPEN_CLAIMS", "500"))
 MAX_BATCH = 500
 #: when the rest of a variant's results are enough to judge one result against
 AGREE_MIN_ERRORS = 50
+#: the list of campaigns computes a case again only when its accepted results changed (`_summary`): up to
+#: this many changed cases of a campaign one by one, more than that the whole campaign in one pass
+SUMMARY_ONE_BY_ONE = 40
 AGREE_MIN_SHOTS_FRACTION = 10
 SEED_STRIDE = 1_000_000
 #: a custom decoder's file, and the upload that carries it (JSON escaping can double a text)
@@ -605,6 +608,42 @@ class CampaignsMixin:
             out.append((spec, self._case_status(cid, spec, acc.get(c["case_id"], []), int(c["shards"]))))
         return out
 
+    def _summary(self, cid: str) -> tuple:
+        """(cases, counts of each status, reached) of a campaign: what the list of campaigns says of it.
+
+        A case's status is a function of the accepted results on record for its case id (in whatever
+        campaign: the same circuit pools) and of manifests, which never change.  Results are only ever
+        added.  So each case's status is kept with the number of accepted results of its case id and the
+        newest one's time, read in one grouped query, and computed again only when those two changed:
+        the list is asked for by every open page, and computing every case of every campaign from every
+        result took seconds once the campaigns held hundreds of thousands of results.  The stamp is read
+        before the results, so a result that arrives in between is seen by the next call."""
+        kept = self.__dict__.setdefault("_summary_cache", {}).setdefault(cid, {})
+        stamps = {r["case_id"]: (int(r["n"]), r["m"]) for r in self.db.all(
+            "SELECT case_id, COUNT(*) AS n, MAX(created_at) AS m FROM task_results WHERE status='accepted' AND "
+            "case_id IN (SELECT case_id FROM campaign_cases WHERE campaign=?) GROUP BY case_id", (cid,))}
+        ids = [r["case_id"] for r in self.db.all(
+            "SELECT case_id FROM campaign_cases WHERE campaign=? ORDER BY position", (cid,))]
+        stale = [i for i in ids if i not in kept or kept[i][0] != stamps.get(i, (0, None))]
+
+        def keep(case_id: str, s: dict) -> None:
+            kept[case_id] = (stamps.get(case_id, (0, None)), s["status"],
+                             s["status"] == "unfinished" and bool(s["progress"]["target_reached"]))
+
+        if len(stale) > SUMMARY_ONE_BY_ONE:
+            for spec, s in self._statuses(cid):
+                keep(spec["id"], s)
+        else:
+            for case_id in stale:
+                c = self._case(cid, case_id)
+                keep(case_id, self._case_status(cid, c["spec"], self._accepted(cid, case_id).get(case_id, []), 0))
+        counts = {"finished": 0, "unfinished": 0, "disputed": 0}
+        reached = 0
+        for i in ids:
+            counts[kept[i][1]] += 1
+            reached += kept[i][2]
+        return len(ids), counts, reached
+
     def _kind(self, cid: str) -> tuple:
         """(kind, of) of a campaign, read once (a manifest never changes once loaded)."""
         cache = self.__dict__.setdefault("_kind_cache", {})
@@ -627,14 +666,9 @@ class CampaignsMixin:
             k, of = self._kind(row["id"])
             if kind != "all" and k != kind:
                 continue
-            counts = {"finished": 0, "unfinished": 0, "disputed": 0}
-            reached = 0
-            st = self._statuses(row["id"])
-            for _, s in st:
-                counts[s["status"]] += 1
-                reached += s["status"] == "unfinished" and bool(s["progress"]["target_reached"])
+            cases, counts, reached = self._summary(row["id"])
             out.append({"id": row["id"], "title": row["title"], "created_at": row["created_at"],
-                        "manifest_sha256": row["manifest_sha256"], "cases": len(st), "counts": counts,
+                        "manifest_sha256": row["manifest_sha256"], "cases": cases, "counts": counts,
                         "reached": reached, "kind": k, **({"of": of} if of else {}), **self._closed(row)})
         return {"campaigns": out}
 
