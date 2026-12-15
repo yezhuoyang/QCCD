@@ -14,7 +14,7 @@ Zhenzhong (Jack) Xing's photo and bio (his own words) from him, 2026-12-14.
 Keyi's photo and text from John, 2026-12-14 (the photo cropped square at his head and shoulders).
 Bingran You's bio from John (lightly edited), his photo from his homepage (bingran.ai), cropped to head and shoulders, 2026-12-14.
 Yuewen Hou's photo from John, cropped square at his head and shoulders, 2026-12-14.
-Zhuangzhuang Chen's photo from John, cropped square at his head and shoulders, 2026-12-15.
+Zhuangzhuang Chen's photo and bio from John, 2026-12-15 (the photo cropped square at his head and shoulders).
 """
 
 from __future__ import annotations
@@ -75,11 +75,14 @@ PEOPLE: list[dict] = [
     {
         "name": "Zhuangzhuang Chen",
         "role": "Team member",
-        "affiliation": "",
+        "affiliation": "University of Arizona",
         "group": "team",
-        "about": "Works through the studio's course as a first reader and reports what does not hold: "
-                 "found that the CNOT exercise in B2 asks for a merge no single waveform can perform, "
-                 "and that the compiler lesson's companion page was never published.",
+        "about": "Zhuangzhuang Chen is a PhD candidate at the University of Arizona, specializing in quantum "
+                 "error correction and fault-tolerant quantum computing. His research focuses on logical "
+                 "circuit synthesis for stabilizer codes, fault-tolerant logical operations, and "
+                 "circuit-level error correction. He is particularly interested in bridging mathematical "
+                 "foundations, quantum algorithms, and practical hardware constraints to enable scalable "
+                 "fault-tolerant quantum computing.",
         "links": {},
         "photo": "zhuangzhuang-chen.jpg",
     },
