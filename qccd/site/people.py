@@ -88,7 +88,7 @@ PEOPLE: list[dict] = [
     },
     {
         "name": "Jaewon",
-        "role": "Contributor",
+        "role": "Team member",
         "affiliation": "University of California, Berkeley",
         "group": "team",
         "about": "Reran our schedules for the Jones et al. layouts and found that they did not keep "
@@ -98,7 +98,7 @@ PEOPLE: list[dict] = [
     },
     {
         "name": "Alex",
-        "role": "Contributor",
+        "role": "Team member",
         "affiliation": "University of Michigan",
         "group": "team",
         "about": "Alexander Knapen is a third-year PhD student at the University of Michigan. His research "
@@ -109,7 +109,7 @@ PEOPLE: list[dict] = [
     },
     {
         "name": "Yuewen",
-        "role": "Contributor",
+        "role": "Team member",
         "affiliation": "University of Michigan",
         "group": "team",
         "about": "Yuewen Hou is a third-year Ph.D. student at the University of Michigan. His research "
@@ -120,7 +120,7 @@ PEOPLE: list[dict] = [
     },
     {
         "name": "Jack",
-        "role": "Contributor",
+        "role": "Team member",
         "affiliation": "Cornell University",
         "group": "team",
         "about": "Zhenzhong (Jack) Xing is a Ph.D. candidate at Cornell University. His research focuses "
@@ -130,7 +130,7 @@ PEOPLE: list[dict] = [
     },
     {
         "name": "Keyi (殷柯轶)",
-        "role": "Contributor",
+        "role": "Team member",
         "affiliation": "University of California, San Diego",
         "group": "team",
         "about": "Suggested improvements to the compiler and proposed QEC codes to add to the benchmark "
@@ -141,7 +141,7 @@ PEOPLE: list[dict] = [
     },
     {
         "name": "Bingran You",
-        "role": "Contributor",
+        "role": "Team member",
         "affiliation": "University of California, Berkeley",
         "group": "team",
         "about": "Bingran You builds reliable AI systems and runs trapped-ion experiments in atomic, "
