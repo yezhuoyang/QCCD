@@ -551,6 +551,35 @@ def test_renoise_writes_the_new_model_s_circuit_from_the_old_campaign_s_kits(bui
                        "--workers", "1"])
 
 
+def test_the_noise7_rows_are_the_final_run_s_programs_under_the_new_model():
+    """`results/noise7/` (goal3-paper@8, 2026-12-14): every row is a row of `results/final/` (goal3-paper@7) with
+    its release, noise model, circuit and budget new and its program untouched, and says which circuit it was
+    proved against."""
+    import campaign
+    import sweep
+    new_dir, old_dir = GOAL / "results" / "noise7", GOAL / "results" / "final"
+    codes = sorted(f.stem for f in new_dir.glob("*.jsonl"))
+    assert codes == ["bb72", "color3", "color5", "color7", "hgp58", "surface3", "surface5", "surface7"]
+    n, seen = 0, {}
+    for code in codes:
+        old = {(r["point"], r.get("gate_set") or "ms"): r for r in campaign.rows(old_dir, code)}
+        rel = sweep.release(code)
+        for r in campaign.rows(new_dir, code):
+            was = old[(r["point"], r.get("gate_set") or "ms")]
+            n += 1
+            assert (r["status"], r["noise"], r["release"]) == ("prepared", sweep.NOISE, rel.id), r["point"]
+            assert r["renoised_from"] == {"campaign": "goal3-paper@7", "release": was["release"], "noise": "qccd-noise@6",
+                                          "stim_sha256": was["stim"]["sha256"], "roundtrip": True}
+            assert r["stim"]["sha256"] != was["stim"]["sha256"]
+            # cases that shared a circuit still share one, and no others do
+            assert seen.setdefault(was["stim"]["sha256"], r["stim"]["sha256"]) == r["stim"]["sha256"], r["point"]
+            assert (r["stim"]["detectors"], r["stim"]["observables"]) == (was["stim"]["detectors"], was["stim"]["observables"])
+            # the program: nothing compiled again
+            keep = set(was) - {"release", "noise", "stim", "budget", "seconds", "status", "why"}
+            assert {k: r.get(k) for k in keep} == {k: was[k] for k in keep}, r["point"]
+    assert n == 462 and len(set(seen.values())) == len(seen)
+
+
 def test_a_rail_at_4_m_s_takes_its_own_length():
     """Every rail at 4 m/s takes its real length (the team's sizes slide, `qccd.arch.sizes`): a Grid
     trap to its junction is half a 375 um cell, 187.5 um / 4 m/s = 46.875 us; a Cyclone trap of up to

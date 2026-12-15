@@ -189,6 +189,25 @@ steps of the fixed order described under "Experiment 2" below), which like `goal
 never had a claim and is closed. The Tasks page states the criterion above its cases (`#finished`): enough data, two
 people, agreement, and the goal of 400 logical errors.
 
+**On production since 2026-12-15**: `goal3-paper@8`, the same 231 cases and compiled programs under releases 4
+(BB72: 5) and `qccd-noise@7` (seed base 20261216), and `goal3-paper@7` is closed. A new noise model writes a new
+circuit for every case, so nothing pools from `@7`: every case starts with no shots, each shard sized by the
+case's pooled rate in `@7`. The campaign was made from `@7`'s kits without compiling anything again:
+
+```
+python goals/goal3/campaign.py renoise --from <@7's manifest.json> --kits <the folder that holds its <code>/> \
+    --work <work dir> --results-out <rows dir>
+python goals/goal3/campaign.py build --campaign goal3-paper@8 --work <work dir> --out <out dir> --results <rows dir> \
+    --rates <@7's pooled rates> --seed-base 20261216
+```
+
+`renoise` takes each kit's program, machine and detectors, first writes the old model's circuit again and requires
+the kit's own bytes, then writes the circuit under the current releases' model; its rows are in
+`goals/goal3/results/noise7/`. `goal3-paper@7` keeps its results, rates and kits, and the noise ladder
+`goal3-ladder@4` (3,508 cases, `qccd-noise@6`) still takes `goal3-paper@7` apart: the study page draws the noise
+runs and the speed runs beside `@7`'s cases and says which model each is under. A ladder under `qccd-noise@7`
+has not been built.
+
 ### Kinds: the leaderboard's campaign and its noise ladder (2026-12-05)
 
 A manifest's `kind` is `goal3` (the default: the leaderboard's own, each case at the graded noise model)

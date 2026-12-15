@@ -567,6 +567,9 @@ def test_goal3_reads_the_campaign(world, tmp_path):
     # the archive: the reference sweep as it was, every point solid, no campaign columns
     assert a["hollow"] == 0 and a["rings"] == 0 and a["solid"] > 10 and "status, contributors" not in a["heads"], a
     assert "Showing the archive" in a["camp"] and not a["key"]
+    # ... and it names the model it was sampled under, which is not the campaign's
+    assert "on one computer in 2026-11 under qccd-noise@3, before the campaign" in a["camp"], a["camp"]
+    assert "(which is under qccd-noise@7)." in a["camp"], a["camp"]
     n = _val(out, 12)
     # no campaign: today's page
     assert not n["tasks"] and not n["key"] and n["camp"] is None and n["hollow"] == 0 and "status, contributors" not in n["heads"], n

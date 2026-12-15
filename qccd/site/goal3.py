@@ -114,6 +114,7 @@ def data() -> dict | None:
     tf = GOAL / "results" / "decoders.json"
     tried = json.loads(tf.read_text(encoding="utf-8")) if tf.exists() else {}
     codes = []
+    sampled_under: set = set()
     for b in rels:
         task = b.manifest["task"]
         code = task.removeprefix("goal3_").removesuffix("_mem")
@@ -124,6 +125,7 @@ def data() -> dict | None:
             if ln.strip():
                 r = json.loads(ln)
                 rows[(r["family"], r["point"])] = r        # the last line of a point wins
+        sampled_under |= {r["noise"] for r in rows.values() if isinstance(r.get("noise"), str)}
         counts = {fam: {"tried": 0, "failed": 0} for fam in fams}
         pts, failed = [], []
         mine = pages.get(code, {})
@@ -174,6 +176,7 @@ def data() -> dict | None:
                                     .get("gate_set", "ms")}} if code in tried.get("codes", {}) else {}),
                       **({"rules": _code_rules(code, b.manifest.get("rules") or "standard", judged)}
                          if judged and code in judged["codes"] else {})})
+    archive_noise = next(iter(sampled_under)) if len(sampled_under) == 1 else None
     out = {"families": fams, "caveats": caveats, "codes": codes, "tried_about": tried.get("about", ""),
            "series": {f: SERIES[i % len(SERIES)] for i, f in enumerate(fams)},
            # the noise panel: the full model and the full model with one factor off, and the campaign
@@ -183,6 +186,8 @@ def data() -> dict | None:
            # board's own campaign is under.  They part when the board moves to a new noise model first
            "ladder_of": goal3_ladder.campaign_of(), "ladder_noise": goal3_ladder.ladder_noise(),
            "noise_id": goal3_ladder.graded_noise(),
+           # the model the reference sweep (the archive) was sampled under, when its rows name one
+           "archive_noise": archive_noise,
            # the shuttling speeds the speed section draws, and the ladder's step at each
            "speed": goal3_ladder.speed_axis(),
            # the logical errors a rate rests on before it is compared (qccd.qec.precision)
@@ -1000,7 +1005,9 @@ __LADDER_JS__
       b.appendChild(swatch(col, false)); b.appendChild(document.createTextNode(nm + '’s pooled with others’'));
       kp.appendChild(a); kp.appendChild(document.createTextNode(' ')); kp.appendChild(b); });
     txt.textContent = ARCH
-      ? 'Showing the archive: the reference sweep, every point sampled once on one computer in 2026-11, before the campaign ' + CAMP.id + '.'
+      ? 'Showing the archive: the reference sweep, every point sampled once on one computer in 2026-11' +
+        (D.archive_noise && D.archive_noise !== D.noise_id ? ' under ' + D.archive_noise : '') + ', before the campaign ' + CAMP.id +
+        (D.archive_noise && D.archive_noise !== D.noise_id ? ' (which is under ' + D.noise_id + ')' : '') + '.'
       : 'Every rate is pooled from everyone’s results in the joint-contribution campaign, ' +
         (VSEL === 'ref' ? 'each case’s reference variant' : 'the variant ' + sel.options[sel.selectedIndex].text) + ': ' + mine.length + ' cases of this code, ' +
         k.finished + ' finished, ' + k.unfinished + ' unfinished, ' + k.disputed + ' disputed; ' + np + (np === 1 ? ' person' : ' people') + ' contributing.';

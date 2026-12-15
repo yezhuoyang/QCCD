@@ -263,8 +263,10 @@ python goals/goal3/pages.py --out <dir> --work goals/goal3/work [<other trees' w
   measurement at 150 us and a reset at 20 us included (adopted values, `primitives.measure.us` and `primitives.reset.us` of
   qccd-physics@6). On the d = 3 surface code the crosstalk budget moves by +12% on Cyclone (which reads out one ion a step,
   in shared traps), -20% on Grid, -51% on Conveyor and -79% on WISE and C2LR (which read out in batches). The campaigns
-  loaded before it, and the noise ladder (`qccd-noise-ladder@1`), are on qccd-noise@6 and stay there: a new campaign
-  samples releases 4.
+  loaded before it, and the noise ladder (`qccd-noise-ladder@1`), are on qccd-noise@6 and stay there. The campaign
+  `goal3-paper@8` (2026-12-15) samples releases 4: `goal3-paper@7`'s 231 programs with every circuit written again
+  (`campaign.py renoise`; its rows, which carry no rate yet, are in [results/noise7/](results/noise7/)), and every
+  point's page ([pages.py](pages.py)) is drawn under qccd-noise@7.
 - **The gate swap decides Cyclone's error.** At 3 x the two-qubit gate's error on every hop where a data ion stands
   in the way, it is most of Cyclone's budget, and every ring larger than the most compressed is past threshold on
   the larger codes ([DECK.md](DECK.md), reading 4). The paper's logical error rates suggest it does not charge

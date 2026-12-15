@@ -128,6 +128,58 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Site** 2026-12-15 02:57 UTC, with the campaign below: `board/goal3/index.html` and the 231 point pages of
+`goal3-paper@8`'s cases (`board/goal3/p/<code>/<point>.html.gz`), from `edddf3ab` and the commit that carries this
+record. The point pages are `goals/goal3/pages.py` on the campaign's own programs with `qccd-noise@7`, so a
+page's Noise mode books `crosstalk_near` (3.15e-4) and `crosstalk_far` (6.45e-5) at each measurement step; the
+study page names `qccd-noise@7` as the graded model and its crosstalk row is the new rule. The noise campaign
+`goal3-ladder@4` stays on `qccd-noise@6`, of `goal3-paper@7`: the page draws the noise runs and the speed runs
+beside `goal3-paper@7`'s cases (read from the server, closed campaigns answer) and says so above them. The archive
+toggle names its own model (`qccd-noise@3`). Built with the live page's search index, against the live page as it
+was (md5 checked on the droplet before the install); the Tasks page and the noise campaign's index came out
+byte-identical to the live ones and were not sent. Checked before the install, in Chrome against the live server:
+the study page (surface d=3 and BB72: every case of `goal3-paper@8` unfinished with no shots, the noise run
+"without crosstalk" with `goal3-ladder@4`'s rates and the note) and two point pages' Noise mode. Installed
+`qccd:qccd 644`; the visitor still gets 401. The site holds 168 older point pages that no campaign case names
+(earlier sweeps' sizes, three Helios points): they are as they were. Backup
+`/root/qccd-site-backups/before-noise7-20261215.tar` (the study page, the Tasks page and every point page).
+
+**Campaign `goal3-paper@8`** loaded 2026-12-15 02:50 UTC, on the maintainer's word (2026-12-14, on releases 4:
+"Push + grader + campaign"), and `goal3-paper@7` closed. The same 231 cases and compiled programs as
+`goal3-paper@7`, in both gate sets, every circuit written again under releases 4 (BB72: 5) and `qccd-noise@7`:
+`goals/goal3/campaign.py renoise` reads each of `@7`'s kits, first writes its `qccd-noise@6` circuit again and
+requires the kit's own bytes (462 of 462), then writes the `qccd-noise@7` one; `build` at `edddf3ab` made the 462
+kits (seed base 20261216; a target of 400 logical errors a case; a shard sized by the case's pooled rate in
+`goal3-paper@7`, which the new model moves a little, so the estimate is only that). Nothing was compiled again and
+nothing was sampled: every circuit is new to the server, so every case starts with no shots, and sampling them
+is the contributors' work. Kits in `/opt/qccd-official/kits/goal3-paper@8/` (423 MB, every SHA-256 checked after
+the upload), hard-linked into the site's `board/goal3/kits/` in place of `@7`'s links (the same paths); `@7`'s
+kits stay, because its accepted results were sampled from them. At the close `goal3-paper@7` stood at 224
+finished and 7 disputed, with 13 claims without a result, all expired more than twelve hours before; its results,
+rates and kits stay readable, and the 7 disputes stay as they are. Rehearsal and the database before:
+`/root/qccd-paper8` (the live image `40844f8` on a database copy, 42 checks: the model, the same cases with the
+same gate sets, ions, times, rounds, decoders and rule sets as `@7`, releases that pin `qccd-noise@7`, the seed
+base unused, no circuit shared with a loaded campaign, every kit's hash, circuit and model, the add idempotent,
+`@7`'s and `goal3-ladder@4`'s statuses unchanged by the add and by the close, a claim on closed `@7` refused,
+`goal3-ladder@4` still takes a claim and a result, a claim and an accepted result for a case of each code in both
+gate sets, a claim of every case, every leaderboard answers). `VERSION.bak-paper7` is `VERSION` before the line.
+
+**Deployed** 2026-12-15 00:33 UTC, `qccd-official:40844f8`, on the same word: the Goal 3 boards are releases 4
+(BB72: 5) under `qccd-noise@7`, measurement crosstalk by distance (Ke Sun, 2026-12-14: after a measurement step an
+unmeasured ion in a measured ion's trapping site takes 2.1e-4, any other 4.3e-5, once per step; as DEPOLARIZE1
+3.15e-4 and 6.45e-5). Derived from `qccd-official:eb49d87` on the droplet, COPY of 36 files: the model's text
+`qccd/evalset/library/qccd-noise@7.eval`, the eight release folders, `qccd/qec/extract.py` and
+`qccd/official/service.py` as `40844f81` has them (LF, each the commit's blob), and `qccd/qec/noise.py` as the
+live image had it with the six lines that register the model; image `sha256:e3e29593116d`. Rehearsal in
+`/root/qccd-40844f8` on a copy of the database, old image against new: the 15,638 cases of the eleven campaigns
+keep their status and every count; the tasks go from 49 to 57, the eight added being the new releases with empty
+boards; no leaderboard changes. The image writes the `qccd-noise@7` circuit of 104 kits: 96 are the operator's
+byte for byte, and 8 (all surface d=7) differ in one to seven idle probabilities at the fourteenth significant
+digit (Linux against Windows arithmetic; the live image differed in the same way under `qccd-noise@6`). So a kit's
+`regenerate.py` may stop at that digit on another platform, while `run.py` samples the kit's own circuit, whose
+SHA-256 is what the server pools by. Live: the four containers on `40844f8`; health and 57 leaderboards 200; a
+kit downloads; an unsigned claim answers 401; every campaign's counts as before. Rollback: `*.bak-eb49d87`.
+
 **Campaign `goal3-ladder@4`** loaded 2026-12-13 22:43 UTC, on the maintainer's word ("This should also be part of
 joint contribution and progress bar"), and `goal3-ladder@3` closed. Built by `ladder_campaign.py build` at
 `7aa8c213` (seed base 20261215, `--of-rates` from `goal3-paper@7`'s pooled rates): 3,508 cases, which are `@3`'s
