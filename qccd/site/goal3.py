@@ -179,6 +179,10 @@ def data() -> dict | None:
            # the noise panel: the full model and the full model with one factor off, and the campaign
            # that samples them for everyone
            "noise": goal3_ladder.menu(), "ladder_campaign": goal3_ladder.campaign_id(),
+           # the campaign the noise campaign takes apart and the model its runs are under; the model the
+           # board's own campaign is under.  They part when the board moves to a new noise model first
+           "ladder_of": goal3_ladder.campaign_of(), "ladder_noise": goal3_ladder.ladder_noise(),
+           "noise_id": goal3_ladder.graded_noise(),
            # the shuttling speeds the speed section draws, and the ladder's step at each
            "speed": goal3_ladder.speed_axis(),
            # the logical errors a rate rests on before it is compared (qccd.qec.precision)
@@ -451,6 +455,13 @@ SCRIPT = r"""
   // one computer) or, beside a campaign, from the noise campaign everyone samples (its index maps a case's run
   // to the case that samples it; 'base' where the run IS the case's own circuit, whose rate is the campaign's)
   var NSEL = 'full', LADF = {}, LADX = null, LADR = null, LADC = D.ladder_campaign;
+  // the campaign the noise campaign takes apart (D.ladder_of, its index's `of`).  It is the board's own until
+  // the board's campaign moves to another noise model: then it is the earlier one, closed, and the noise runs
+  // and the speed runs stand beside ITS cases (their own model's full run), not beside the board's.
+  // LADB: null not asked for yet, false asked for, else that campaign as take() keeps one
+  var LADOF = D.ladder_of || null, LADB = null;
+  function ladApart(){ return !!(LADOF && CAMP && LADOF !== CAMP.id); }
+  function ladBase(){ return ladApart() ? (LADB || null) : CAMP; }
   // the noise panel (goal3_ladder.menu), one choice NP: the full model ('full'); uniform noise ('uniform', NU
   // says which probability); the full model with one factor off ('-<factor>'; '-transport': all of shuttling),
   // in no order; or the case compiled again without heat (the run's key).  The panel offers these and nothing
@@ -485,6 +496,10 @@ SCRIPT = r"""
     if ((NSEL !== 'full' || SPWANT) && LADC && CAMP && LADX === null) { LADX = false;
       need.push(ladJSON('ladder/campaign.json').then(function(j){ LADX = j; }, function(){}));
       need.push(C.getJSON(API + '/campaigns/' + encodeURIComponent(LADC) + '/rates').then(function(j){ LADR = j; }, function(){})); }
+    if ((NSEL !== 'full' || SPWANT) && LADC && ladApart() && LADB === null) { LADB = false;
+      need.push(C.load(API, LADOF).then(function(m){ if (!m || !(m.cases || []).length) return;
+        m.by = {}; m.cases.forEach(function(k){ var code = k.code || String(k.id).split('/')[0]; (m.by[code] = m.by[code] || []).push(k); });
+        LADB = m; }, function(){})); }
     if (need.length) Promise.all(need).then(function(){ draw(cur); });
   }
   // the points under a noise run: the campaign's cases with the noise campaign's pooled rates, or (the
@@ -495,7 +510,8 @@ SCRIPT = r"""
       var X = LADX && LADX.codes && LADX.codes[c.code], R = LADR && LADR.rates;
       // a speed's run: its own compile, so its own time per round (the speed section's data), MS only
       var sj = spdJ(NSEL), sp = sj >= 0 && c.speed ? c.speed.pts : null;
-      return campPts(c).map(function(p){
+      var B = ladBase(); if (!B) return [];                     // the base campaign is still being read
+      return campPts(c, B).map(function(p){
         var gs = p.gs || 'ms', id = !X ? null : nLogical(NSEL) ? X.uniform[NSEL] : (((X.points || {})[p.n] || {})[gs] || {})[NSEL];
         if (id === 'base') return p;
         var q = {}; for (var k in p) q[k] = p[k];
@@ -540,16 +556,18 @@ SCRIPT = r"""
   function gsOf(k, g){ if (k.gate_sets) return k.gate_sets[g] || null; return g === 'ms' ? {stim_sha256: k.stim_sha256, kit: k.kit} : null; }
   function variantOf(k){ var vs = C.variants(k);
     return VSEL === 'ref' ? vs[0] : vs.filter(function(v){ return v.key === VSEL; })[0] || null; }
-  function campPts(c){
-    var out = [];
-    (CAMP.by[c.code] || []).forEach(function(k){
+  function campPts(c, M){
+    var out = [], own = !M || M === CAMP, tasks = own ? 'tasks/#' : 'tasks/?campaign=' + encodeURIComponent(M.id) + '#';
+    ((M || CAMP).by[c.code] || []).forEach(function(k){
       var v = variantOf(k); if (!v) return;                        // a case nobody ran in this variant
       var s = v.st, sz = (c.sizes || {})[k.point], g = gsOf(k, v.gate_set) || gsOf(k, 'ms');
       out.push({f: k.family || 'Other', n: k.point || k.id, s: sz != null ? sz : (k.ions || 0), t: k.T_round_ms,
                 // a click opens the point's animation (the user, 2026-12-02); the case's task is its Submit link
                 l: s.pr, lo: s.lo, hi: s.hi, e: s.shots ? s.errors : null, sh: s.shots,
-                u: (c.pages || {})[k.point] || 'tasks/#' + k.id, tk: 'tasks/#' + k.id,
-                z: v.zip ? C.served(API, v.zip) : g.kit.url,
+                u: (c.pages || {})[k.point] || tasks + k.id, tk: tasks + k.id, cid: own ? null : M.id,
+                // the board's own kits are beside this page; another campaign's are the official server's
+                z: v.zip ? C.served(API, v.zip) : own ? g.kit.url : API + '/campaigns/' + encodeURIComponent(M.id) + '/kits/' +
+                  encodeURIComponent(k.code || String(k.id).split('/')[0]) + '/' + encodeURIComponent(k.point) + '.zip?gate_set=' + encodeURIComponent(v.gate_set || 'ms'),
                 zn: '', ref: true, cs: s, gs: v.gate_set, dec: C.decLabel(v.decoder, false), custom: !C.shipped(v.decoder.name),
                 decset: v.decoder.config && Object.keys(v.decoder.config).length ? C.canon(v.decoder.config) : '',
                 vref: v.reference});
@@ -999,9 +1017,13 @@ __LADDER_JS__
     var note = H('small'); now.appendChild(note);
     if (NSEL === 'full') { note.textContent = 'The model every case is graded by. Pick uniform noise to see what a resource estimate would say, or switch one factor off to see what it costs each architecture.'; return; }
     var F = LADF[c.code];
+    // the noise runs' own model, when the board's campaign has moved on to another
+    var apart = camp() && LADC && ladApart() ? 'These runs are under ' + D.ladder_noise + ', the model of the campaign ' + LADOF +
+      ', and stand beside its cases; the campaign ' + CAMP.id + ' (the full model above) is under ' + D.noise_id + '. ' : '';
+    if (apart && !LADB) { note.textContent = 'Reading the campaign ' + LADOF + ', whose cases these runs stand beside…'; return; }
     if (spdJ(NSEL) >= 0) {
       if (!c.speed) { note.textContent = 'This code has not been compiled at the other speeds yet.'; return; }
-      note.textContent = (camp() && LADC
+      note.textContent = apart + (camp() && LADC
         ? 'Each rate is pooled from everyone’s results in the noise campaign ' + LADC + '; a case nobody has sampled there yet shows the rate one computer sampled, where there is one. '
         : 'Each rate is the one one computer sampled, where there is one. ')
         + 'Each case is compiled again at this speed, so its time per round is that compile’s. MS only. The section “The shuttling speed” draws every speed at once.';
@@ -1012,8 +1034,8 @@ __LADDER_JS__
     if (!cm && !c.ladfile) { note.textContent = 'This code’s noise runs are compiled but were not sampled on one computer (its decoder is too slow there)' +
       (LADC ? ': the noise campaign ' + LADC + ' samples them, and their rates show here with “Show the archive” unticked.' : '.'); return; }
     if (cm ? LADX === null : (F === null || F === undefined)) { note.textContent = 'Loading every case’s noise runs…'; return; }
-    note.textContent = (camp() && LADC
-      ? 'Each rate is pooled from everyone’s results in the noise campaign ' + LADC + ' (where a run is the case’s own circuit, the campaign ' + CAMP.id + '’s); '
+    note.textContent = apart + (camp() && LADC
+      ? 'Each rate is pooled from everyone’s results in the noise campaign ' + LADC + ' (where a run is the case’s own circuit, the campaign ' + ((ladBase() || CAMP).id) + '’s); '
         + 'a case nobody has sampled there yet shows the same circuit’s rate as one computer sampled it. '
       : 'Each rate is this model on the campaign’s compile, sampled on one computer (the archive): MS only. ')
       + (nLogical(NSEL) ? 'This model sees only the logical circuit, so every architecture gets the same rate: it cannot rank them. ' : '')

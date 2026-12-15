@@ -20,11 +20,12 @@ __all__ = ["section"]
 _ROOT = Path(__file__).resolve().parents[2]
 PENDING = "to be verified by the noise-model team"
 #: what the points this page shows ran on: the physics and the speed are the sweep's (goals/goal3/sweep.py
-#: PHYSICS_ID, FINAL_SPEED; a test holds them equal), and the noise model is the LOADED CAMPAIGN's.  The
-#: campaigns sampled so far ran on qccd-noise@6.  Releases 4 (2026-12-14) pin qccd-noise@7, the same model
-#: with measurement crosstalk by distance (sweep.py NOISE): set NOISE_ID to it in the change that puts a
-#: campaign on those releases on the page, and not before -- the table below writes either model's row.
-PHYSICS_ID, NOISE_ID, SPEED_M_S = "qccd-physics@6", "qccd-noise@6", 4.0
+#: PHYSICS_ID, FINAL_SPEED; a test holds them equal), and the noise model is the LOADED CAMPAIGN's: since
+#: goal3-paper@8 (2026-12-14) qccd-noise@7, on releases 4 -- qccd-noise@6 with the measurement crosstalk by
+#: distance (sweep.py NOISE).  The campaigns up to goal3-paper@7 ran on qccd-noise@6, and so do the noise
+#: runs and the speed runs until their campaign is made again (qccd.qec.noise_ladder.FULL_NOISE): the page
+#: names that model beside them (goal3.py, ladApart).  The table below writes either model's row.
+PHYSICS_ID, NOISE_ID, SPEED_M_S = "qccd-physics@6", "qccd-noise@7", 4.0
 
 
 def _e(s: str) -> str:

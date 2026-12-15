@@ -155,12 +155,24 @@ def _group(f) -> str:
     return "idle" if f.key in ("idle_dephasing", "idle_leakage", "background_heat") else "gate"
 
 
+def graded_noise() -> str:
+    """The model the board's campaign is graded under (the page's cost table names it)."""
+    from . import goal3_costs
+    return goal3_costs.NOISE_ID
+
+
+def ladder_noise() -> str:
+    """The model the noise runs and the speed runs are under: the one the ladder takes apart."""
+    from ..qec.noise_ladder import FULL_NOISE
+    return FULL_NOISE
+
+
 def menu() -> dict:
     """The noise panel (goal3.py): the full model, and one factor at a time against it, in no order (the
     user, 2026-12-12: "we only allow one feature at a time, instead of accumulating features. And then
     the most important one is full feature").
 
-    `full` is the full model (qccd-noise@6, the graded one): the panel's first choice and its default.
+    `full` is the full model (the graded one, `graded_noise`): the panel's first choice and its default.
     `off` are the others, a choice a factor: the full model with exactly that factor switched off
     ({k, f, name, about, g, lab}: the run's key in every case's ladder, the factor, its name and its row of
     the paper's table, its group of `groups`, and the model's name).  `shuttling` is the one choice that
@@ -185,7 +197,7 @@ def menu() -> dict:
         f = by[s.key[1:]]
         off.append({"k": s.key, "f": f.key, "name": f.label, "about": f.about, "g": _group(f), "lab": s.label})
     return {"groups": [list(g) for g in FACTOR_GROUPS],
-            "full": {"k": "full", "lab": "The full model: every factor (qccd-noise@6, the graded model)"},
+            "full": {"k": "full", "lab": f"The full model: every factor ({graded_noise()}, the graded model)"},
             "off": off,
             "shuttling": {"k": "-transport", "name": "All of shuttling",
                           "about": "every shuttling factor at once: transport takes no time and leaves no heat",
@@ -236,6 +248,14 @@ def campaign_id() -> str | None:
     if not CAMPAIGN_INDEX.exists():
         return None
     return json.loads(CAMPAIGN_INDEX.read_text(encoding="utf-8")).get("campaign")
+
+
+def campaign_of() -> str | None:
+    """The campaign the ladder campaign takes apart (its index's `of`): the one whose cases its runs stand
+    beside.  The board's own campaign, until the board moves to a new noise model before the ladder does."""
+    if not CAMPAIGN_INDEX.exists():
+        return None
+    return json.loads(CAMPAIGN_INDEX.read_text(encoding="utf-8")).get("of")
 
 
 def _num(v: float):
@@ -954,7 +974,10 @@ JS = r"""
     var A = D.speed, S = c.speed; if (!A || !S) return [];
     var js = A.v.indexOf(A.study), cm = camp(), base = {};
     var X = cm && LADX && LADX.codes ? LADX.codes[c.code] : null, R = cm && LADR ? LADR.rates : null;
-    if (cm) (CAMP.by[c.code] || []).forEach(function(k){ var v = C.variants(k)[0]; if (v && (v.gate_set || 'ms') === 'ms') base[k.point] = {k: k, st: v.st}; });
+    // the study's speed: the cases of the campaign the noise campaign takes apart (ladBase: the board's own,
+    // or the earlier one once the board is on another noise model; none while that one is being read)
+    var LB = cm ? ladBase() : null;
+    if (cm) ((LB || {by: {}}).by[c.code] || []).forEach(function(k){ var v = C.variants(k)[0]; if (v && (v.gate_set || 'ms') === 'ms') base[k.point] = {k: k, st: v.st}; });
     else (c.points || []).forEach(function(p){ base[p.n] = {p: p}; });
     return Object.keys(S.pts).map(function(n){
       var P = S.pts[n], q = {f: P.f, n: n, T: P.T.slice(), r: [], st: [], one: [], x: P.x || {}};

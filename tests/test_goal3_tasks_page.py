@@ -35,7 +35,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 import pytest
 
@@ -586,6 +586,87 @@ def test_goal3_reads_the_campaign(world, tmp_path):
                          ["0", "800", ["0%", "w 50%"], "0 finished, 400 more waiting for a second person"]], o["bars"]
     # a server without the count (or nothing reached): one stretch, no second line
     assert o["plain"] == ["25%", 1, None], o["plain"]
+
+
+@needs_chrome
+def test_the_noise_runs_stand_beside_the_campaign_they_take_apart(world, tmp_path, monkeypatch):
+    """The board's campaign moved to a new noise model before the noise campaign did (2026-12-14, qccd-noise@7).
+    The full model then draws the new campaign's cases, and a noise run draws the cases of the campaign it
+    takes apart: where a run is a case's own circuit, that campaign's pooled rate, not the new campaign's."""
+    from qccd.site import build, goal3, goal3_ladder
+    svc, lad_id, new_id = world.svc, "goal3-ladder-t@1", "goal3-next@1"
+    # the noise campaign of the first campaign: grid4x4 without crosstalk is a circuit of its own
+    lc = copy.deepcopy(SPEC["surface3/grid4x4"])
+    sha, kit = "ab" * 32, {"url": "kits/surface3/grid4x4+-crosstalk.zip", "sha256": "cd" * 32, "bytes": 1234}
+    lc.update(id="surface3/grid4x4+-crosstalk", point="grid4x4+-crosstalk", stim_sha256=sha, kit=kit,
+              gate_sets={"ms": {"stim_sha256": sha, "kit": kit}}, ladder={"steps": ["-crosstalk"]})
+    lc.pop("gate_sets_refused", None)
+    lad = {**{k: v for k, v in MANIFEST.items() if k != "cases"}, "id": lad_id, "kind": "noise_ladder", "of": CID,
+           "title": "The noise campaign", "seed_base": MANIFEST["seed_base"] + 7, "cases": [lc]}
+    svc.add_campaign(copy.deepcopy(lad))
+    c = svc.claim_task(lad_id, PEOPLE["alan"], lc["id"])
+    rec = svc.submit_result(lad_id, PEOPLE["alan"], {**_result("surface3/grid4x4", c["seed"], c["shots"], 17),
+                                                     "campaign": lad_id, "case": lc["id"], "stim_sha256": sha})
+    assert rec["status"] == "accepted", rec
+    # the board's next campaign: the same cases, every circuit another (a new noise model), nothing sampled yet
+    nxt = copy.deepcopy(MANIFEST)
+    nxt.update(id=new_id, title="The next campaign", created="2026-12-14", seed_base=MANIFEST["seed_base"] + 9,
+               model={**MANIFEST["model"], "noise": "qccd-noise@7"})
+    for k in nxt["cases"]:
+        for part in [k, *k.get("gate_sets", {}).values()]:
+            if part.get("stim_sha256"):
+                part["stim_sha256"] = part["stim_sha256"][:-2] + ("00" if part["stim_sha256"][-2:] != "00" else "11")
+    time.sleep(1.1)                                   # the newer campaign, by the second it was loaded in
+    svc.add_campaign(copy.deepcopy(nxt))
+    assert svc.close_campaign(CID, "the board's campaign is now " + new_id)["closed"]
+    index = {"campaign": lad_id, "of": CID,
+             "codes": {"surface3": {"uniform": {}, "points": {"grid4x4": {"ms": {"-crosstalk": lc["id"]}},
+                                                             "c2lr4x4": {"ms": {"-crosstalk": "base"}}}}}}
+    f = tmp_path / "index.json"
+    f.write_text(json.dumps(index), encoding="utf-8")
+    monkeypatch.setattr(goal3_ladder, "CAMPAIGN_INDEX", f)
+    g3 = goal3.page(build.PAGE, build.STYLE)
+    assert f'"ladder_of":"{CID}"' in g3 and '"ladder_noise":"qccd-noise@6"' in g3 and '"noise_id":"qccd-noise@7"' in g3
+    world.pages = {**world.pages, "/board/goal3/": _site_page(g3, 2), "/board/goal3/ladder/campaign.json": json.dumps(index)}
+    look = ("JSON.stringify({now: document.getElementById('g3-nz-now').innerText.replace(/\\s+/g, ' '),"
+            " rows: [].map.call(document.querySelectorAll('#g3-table tr'), function(t){ return t.innerText.replace(/\\s+/g, ' '); }),"
+            " links: [].map.call(document.querySelectorAll('#g3-table a'), function(a){ return a.getAttribute('href'); }),"
+            " zips: [].map.call(document.querySelectorAll('#g3-zips a'), function(a){ return a.getAttribute('href'); })})")
+    steps = [
+        {"wait": "!document.getElementById('g3-tasks').hidden && document.querySelectorAll('#g3-panels svg').length === 2",
+         "timeout": 30000, "stopOnFail": True},                                                                   # 0
+        {"eval": look},                                                                                           # 1
+        {"eval": "document.querySelector('input[name=g3-nz-p][value=\"-crosstalk\"]').click(); 1"},               # 2
+        {"wait": "/Each rate is pooled/.test(document.getElementById('g3-nz-now').innerText)", "timeout": 30000,
+         "stopOnFail": True},                                                                                     # 3
+        {"eval": look},                                                                                           # 4
+        {"shot": str(_shots(tmp_path) / "goal3_noise_runs_base.png"), "full": 2400},                              # 5
+    ]
+    out = _drive(tmp_path, {"a": world.base + "/board/goal3/#goal3_surface3_mem"}, steps)
+
+    def row(m, point):
+        got = [r for r in m["rows"] if r.startswith(point + " ") or (" " + point + " ") in (" " + r)]
+        assert got, (point, m["rows"])
+        return got[0]
+    full = _val(out, 1)
+    # the full model: the new campaign's cases, which nobody has sampled
+    assert "The full model: every factor (qccd-noise@7, the graded model)" in full["now"], full["now"]
+    assert all("Lovelace" not in r and "Turing" not in r for r in full["rows"]), full["rows"]
+    assert "Unfinished" in row(full, "grid4x4") and "Unfinished" in row(full, "c2lr4x4")
+    off = _val(out, 4)
+    assert (f"These runs are under qccd-noise@6, the model of the campaign {CID}, and stand beside its cases; the "
+            f"campaign {new_id} (the full model above) is under qccd-noise@7.") in off["now"], off["now"]
+    assert f"(where a run is the case’s own circuit, the campaign {CID}’s)" in off["now"], off["now"]
+    # c2lr4x4 without crosstalk is its own circuit: the first campaign's pooled result (Ada's 41 errors), with
+    # its task on that campaign; grid4x4's is the noise campaign's case, which only Alan sampled
+    assert "Ada Lovelace" in row(off, "c2lr4x4") and "Ada Lovelace" not in row(off, "grid4x4"), off["rows"]
+    assert "Alan Turing" in row(off, "grid4x4"), off["rows"]
+    assert any(h and h.startswith("tasks/?campaign=" + quote(CID, safe="")) and h.endswith("#surface3/c2lr4x4")
+               for h in off["links"]), off["links"]
+    assert any(h and h.startswith("tasks/?campaign=" + quote(lad_id, safe="")) for h in off["links"]), off["links"]
+    # its download is that campaign's (the zip of its pooled results), and the board's own kits are beside the page
+    assert any(z.startswith(f"/official/v1/campaigns/{CID}/cases/surface3/c2lr4x4/variants/") for z in off["zips"]), off["zips"]
+    assert "kits/surface3/c2lr4x4.zip" in full["zips"], full["zips"]
 
 
 @needs_chrome
