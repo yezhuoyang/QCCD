@@ -838,6 +838,28 @@ Evaluator.prototype.quant = function (n, env) {
 
 // ------------------------------------------------------------------ what a page shows
 
+// The noise operations a channel may write, as `qccd.evalset.syntax.NOISE_OPS` has them: the
+// names of their probabilities, in stim's order, and whether they act on a pair.
+var NOISE_OPS = {
+  X_ERROR: { args: ['p'], pair: false },
+  Y_ERROR: { args: ['p'], pair: false },
+  Z_ERROR: { args: ['p'], pair: false },
+  DEPOLARIZE1: { args: ['p'], pair: false },
+  DEPOLARIZE2: { args: ['p'], pair: true },
+  PAULI_CHANNEL_1: { args: ['p_X', 'p_Y', 'p_Z'], pair: false },
+  PAULI_CHANNEL_2: { args: ['p_IX', 'p_IY', 'p_IZ', 'p_XI', 'p_XX', 'p_XY', 'p_XZ', 'p_YI', 'p_YX', 'p_YY', 'p_YZ',
+                            'p_ZI', 'p_ZX', 'p_ZY', 'p_ZZ'], pair: true }
+};
+// a binding's probabilities, or null where the channel writes nothing (as `interp._placed`)
+function probsAt(e, ch, b) {
+  var ps = ch.probs.map(function (t) { return e.term(t, b); });
+  if (ps.some(function (p) { return p === null || p === undefined; }) || ps.every(function (p) { return !(p > 0); })) return null;
+  if (ps.some(function (p) { return p < 0; })) throw new EvalErr('channel ' + ch.name + ': ' + ch.op + ' has a negative probability among positive ones');
+  return ps;
+}
+function sumOf(ps) { var s = 0; for (var i = 0; i < ps.length; i++) s += ps[i]; return s; }
+function faultsOf(ch, ps, n) { return NOISE_OPS[ch.op].pair ? sumOf(ps) : sumOf(ps) * n; }
+
 function noiseBudget(e, channels) {
   var out = {}, order = [];
   channels.forEach(function (ch) {
@@ -846,12 +868,12 @@ function noiseBudget(e, channels) {
   });
   channels.forEach(function (ch) {
     e.eachBinding(ch.binders, ch.where, {}, function (b) {
-      var p = e.term(ch.prob, b);
-      if (p === null || p === undefined || !(p > 0)) return false;
+      var ps = probsAt(e, ch, b);
+      if (!ps) return false;
       var tg = e.term(ch.targets, b);
       var n = typeof tg === 'string' ? 1 : (tg instanceof Set ? tg.size : (tg ? tg.length : 0));
       if (!n) return false;
-      var amount = ch.op === 'DEPOLARIZE2' ? p : p * n, line;
+      var amount = faultsOf(ch, ps, n), line;
       if (!ch.counted.length) { line = out[ch.name]; line.faults += amount; line.places += 1; return false; }
       if (ch.counted.length === 1 && !ch.counted[0][1]) { line = out[ch.counted[0][0]]; line.faults += amount; line.places += 1; return false; }
       var terms = ch.counted.map(function (c) { return Number(e.term(c[1], b)); });
@@ -994,12 +1016,12 @@ function noiseBookings(e, channels, opts) {
     if (truncated) return;
     var first = ch.binders.length && ch.binders[0][0].length ? ch.binders[0][0][0] : null;
     e.eachBinding(ch.binders, ch.where, {}, function (b) {
-      var p = e.term(ch.prob, b);
-      if (p === null || p === undefined || !(p > 0)) return false;
+      var ps = probsAt(e, ch, b);
+      if (!ps) return false;
       var tg = e.term(ch.targets, b);
       var targets = typeof tg === 'string' ? [tg] : (tg instanceof Set ? Array.from(tg) : (tg ? Array.from(tg) : []));
       if (!targets.length) return false;
-      var amount = ch.op === 'DEPOLARIZE2' ? p : p * targets.length, lines;
+      var amount = faultsOf(ch, ps, targets.length), lines;
       if (!ch.counted.length) lines = [[ch.name, amount]];
       else if (ch.counted.length === 1 && !ch.counted[0][1]) lines = [[ch.counted[0][0], amount]];
       else {
@@ -1008,7 +1030,7 @@ function noiseBookings(e, channels, opts) {
         lines = ch.counted.map(function (c, j) { return [c[0], whole ? amount * terms[j] / whole : 0]; });
       }
       var st = first ? stepOfValue(b[first]) : null;
-      list.push({ ch: ci, step: st ? st.index : -1, p: p, targets: targets, env: Object.assign({}, b), lines: lines });
+      list.push({ ch: ci, step: st ? st.index : -1, p: sumOf(ps), probs: ps, targets: targets, env: Object.assign({}, b), lines: lines });
       if (list.length >= limit) { truncated = true; return true; }
       return false;
     });
@@ -1126,7 +1148,7 @@ function formulaInputs(e, node, env, depth) {
 }
 
 var API = { buildRun: buildRun, collector: collector, deviceRun: deviceRun, Evaluator: Evaluator, session: session,
-            evaluatePage: evaluatePage, noiseBudget: noiseBudget, noiseBookings: noiseBookings,
+            evaluatePage: evaluatePage, noiseBudget: noiseBudget, noiseBookings: noiseBookings, NOISE_OPS: NOISE_OPS,
             formulaText: formulaText, formulaSource: formulaSource, formulaInputs: formulaInputs, valueText: valueText, numText: numText,
             WORDS: W };
 if (Q) Q.evaluation = API;

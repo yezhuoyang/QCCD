@@ -88,8 +88,8 @@ def test_the_formula_the_mode_prints_is_the_models(cases, booked):
     for c in cases:
         r = booked[c["name"]]
         for ch in c["payload"]["channels"]:
-            text = r["formulas"][ch["name"]]
-            assert json.loads(json.dumps(as_json(parse_term(text)))) == ch["prob"], (c["name"], ch["name"], text)
+            texts = r["formulas"][ch["name"]]
+            assert json.loads(json.dumps([as_json(parse_term(t)) for t in texts])) == ch["probs"], (c["name"], ch["name"], texts)
             seen += 1
     assert seen >= 30
 

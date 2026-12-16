@@ -116,6 +116,11 @@ def _cases() -> list[dict]:
         # an unmeasured ion in a measured ion's trap, and every other one)
         out.append(_case(f"goal3:{key}:noise@7", Architecture.from_json(a), load_program(json.loads(t)), "helios",
                          noise="qccd-noise@7"))
+    # channels of several probabilities (PAULI_CHANNEL_1, PAULI_CHANNEL_2), booked by their sum
+    a = json.loads(gzip.open(fx / "grid5x4.arch.json.gz", "rt", encoding="utf-8").read())
+    t = gzip.open(fx / "grid5x4.tsir.json.gz", "rt", encoding="utf-8").read()
+    out.append(_case("goal3:grid5x4:noise_ops", Architecture.from_json(a), load_program(json.loads(t)), "helios",
+                     noise=str(ROOT / "tests" / "fixtures" / "noise_ops.eval")))
     try:
         from qccd.site.evaluation import _small_programmes
     except ImportError:

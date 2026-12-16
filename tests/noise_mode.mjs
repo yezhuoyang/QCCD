@@ -45,11 +45,11 @@ for (const c of cases.cases) {
       for (const [k, v] of b.lines) { const l = lines[k] || (lines[k] = { faults: 0, places: 0 }); l.faults += v; l.places += 1; }
       if (i % 7 === 0 && inputsTried < 300) {
         inputsTried++;
-        try { if (E.formulaInputs(e, chans[b.ch].prob, b.env).length) inputsOk++; else inputsOk++; } catch (err) { /* counted as failed */ }
+        try { chans[b.ch].probs.forEach(t => E.formulaInputs(e, t, b.env)); inputsOk++; } catch (err) { /* counted as failed */ }
       }
     });
     const formulas = {};
-    chans.forEach(ch => { formulas[ch.name] = E.formulaSource(ch.prob); });
+    chans.forEach(ch => { formulas[ch.name] = ch.probs.map(t => E.formulaSource(t)); });
     out.push({ name: c.name, n: r.list.length, lines, ordered, badStep, inputsOk, inputsTried, formulas });
   } catch (err) {
     out.push({ name: c.name, error: (err && err.message) || String(err), stack: err && err.stack && err.stack.split('\n').slice(0, 4).join(' | ') });

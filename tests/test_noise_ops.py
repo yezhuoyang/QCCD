@@ -12,6 +12,7 @@ probabilities, in stim's order, and whether it acts on a pair.  Held here:
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -107,3 +108,12 @@ def test_none_or_zero_writes_nothing_and_a_negative_among_positives_is_refused(s
     assert circ.budget["unknown"] == circ.budget["off"] == 0.0
     with pytest.raises(EvalError, match="channel bad: PAULI_CHANNEL_1 has a negative probability"):
         _circuit(surface3, 'channel bad "Bad"\n  after r:resets.\n    PAULI_CHANNEL_1(0.1, -0.05, 0) on ions(r);\n', tmp_path)
+
+
+def test_the_pages_table_is_this_one():
+    """The page's interpreter (qccd/viz/js/evaluate.js) keeps its own copy of the table."""
+    js = (ROOT / "qccd" / "viz" / "js" / "evaluate.js").read_text(encoding="utf-8")
+    block = re.search(r"var NOISE_OPS = \{(.*?)\n\};", js, re.S).group(1)
+    page = {m[1]: (tuple(re.findall(r"'(\w+)'", m[2])), m[3] == "true")
+            for m in re.finditer(r"(\w+): \{ args: \[([^\]]*)\], pair: (true|false) \}", block)}
+    assert page == {k: (v.args, v.pair) for k, v in NOISE_OPS.items()}

@@ -1234,7 +1234,7 @@ body[data-noise="1"] #pvnoise{display:inline-block}
 .nln.nznow{background:color-mix(in srgb,#dc2626 7%,transparent)}
 .nln.sel{outline:1px solid #dc2626;outline-offset:-1px}
 .nzx{color:#dc2626;font-size:10px}
-.nzop{font-weight:700} .nz-x{color:#dc2626} .nz-y{color:#db2777} .nz-z{color:#7c3aed} .nz-d{color:#ea580c}
+.nzop{font-weight:700} .nz-x{color:#dc2626} .nz-y{color:#db2777} .nz-z{color:#7c3aed} .nz-d{color:#ea580c} .nz-pc{color:#2563eb}
 .nzp{color:var(--ink)} .nzt{color:var(--ink)} .nzc{color:var(--muted);font-size:10.5px}
 .nwhy{flex:0 0 auto;max-height:44%;overflow:auto;border-top:1px solid var(--line);padding:8px 2px 2px;
   font:12px/1.5 ui-sans-serif,system-ui,sans-serif;color:var(--ink)}
@@ -1263,8 +1263,8 @@ body[data-noise="1"] .ntime{display:block}
 .ntime .nzheat{fill:#ea8a2b} .ntime .nzheatt{fill:#c2610c;text-anchor:end;font-size:9.5px}
 .ntime .nzerr{text-anchor:middle;font-size:10px;font-weight:700}
 .ntime .nzlab{text-anchor:middle;font:700 10.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.ntime .nzlab.nz-x{fill:#dc2626} .ntime .nzlab.nz-y{fill:#db2777} .ntime .nzlab.nz-z{fill:#7c3aed} .ntime .nzlab.nz-d{fill:#ea580c}
-.ntime .nzerr.nz-x{fill:#dc2626} .ntime .nzerr.nz-y{fill:#db2777} .ntime .nzerr.nz-z{fill:#7c3aed} .ntime .nzerr.nz-d{fill:#ea580c}
+.ntime .nzlab.nz-x{fill:#dc2626} .ntime .nzlab.nz-y{fill:#db2777} .ntime .nzlab.nz-z{fill:#7c3aed} .ntime .nzlab.nz-d{fill:#ea580c} .ntime .nzlab.nz-pc{fill:#2563eb}
+.ntime .nzerr.nz-x{fill:#dc2626} .ntime .nzerr.nz-y{fill:#db2777} .ntime .nzerr.nz-z{fill:#7c3aed} .ntime .nzerr.nz-d{fill:#ea580c} .ntime .nzerr.nz-pc{fill:#2563eb}
 .ntime .nzaxis{stroke:var(--line)} .ntime .nzarea{fill:rgba(234,138,43,.14)} .ntime .nztrace{fill:none;stroke:#ea8a2b;stroke-width:2}
 .ntime .nzthr{stroke:#0e7490;stroke-dasharray:4 3} .ntime .nzthrt{fill:#0e7490;text-anchor:end;font-size:9.5px}
 .ntime .nzgate{fill:#dc2626} .ntime .nznote{fill:var(--muted);font-size:10px}
@@ -1320,7 +1320,7 @@ body[data-noise="1"] .ntime{display:block}
 #nzLabels text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-weight:600;
   fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:0.32em;stroke-linejoin:round;pointer-events:none}
 #nzLabels .nb{fill:#0e7490} #nzLabels .nz-x{fill:#dc2626} #nzLabels .nz-y{fill:#db2777}
-#nzLabels .nz-z{fill:#7c3aed} #nzLabels .nz-d{fill:#ea580c} #nzLabels .more{fill:var(--muted)}
+#nzLabels .nz-z{fill:#7c3aed} #nzLabels .nz-d{fill:#ea580c} #nzLabels .nz-pc{fill:#2563eb} #nzLabels .more{fill:var(--muted)}
 #nzLabels .sel{font-weight:800;text-decoration:underline}
 #nzLabs{display:none;align-items:center;gap:8px;font-size:12px;white-space:nowrap}
 body[data-noise="1"] #nzLabs{display:inline-flex}
