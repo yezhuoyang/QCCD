@@ -52,15 +52,17 @@ class ExtractionError(ValueError):
 class Extraction:
     """The noisy circuit, where its noise came from, and what the replay saw."""
 
-    circuit: Any                                  # stim.Circuit
+    #: the stim.Circuit the decoder reads: the noise text's circuit, any leak folded into
+    #: depolarization (`qccd.qec.leakage.fold`)
+    circuit: Any
     budget: dict[str, float]
     stats: dict[str, Any]
     params: dict[str, Any] = field(default_factory=dict)
     qubit_map: dict[int, str] = field(default_factory=dict)
-    #: the stim text as it was written, line by line, and which lines each hardware
-    #: instruction produced: `{"id", "type", "a", "b", "dt_us", "why"}` with `lines[a:b]`
-    #: that instruction's operations and noise, and `why` the numbers each noise line was
-    #: priced from.  `id` is None for the preparation, the appended readout and the detector
+    #: the text as it was written (Clifft's when the noise text leaks), line by line, and which
+    #: lines each hardware instruction produced: `{"id", "type", "a", "b", "dt_us", "why"}`
+    #: with `lines[a:b]` that instruction's operations and noise, and `why` the numbers each
+    #: noise line was priced from.  `id` is None for the preparation, the appended readout and the detector
     #: declarations.  `origin[i]` names what wrote line i: "translation", a channel of the
     #: noise text, or "detectors".
     lines: list[str] = field(default_factory=list)
@@ -68,6 +70,8 @@ class Extraction:
     origin: list[str] = field(default_factory=list)
     #: the noise text that wrote the circuit: its name and digest
     evaluation: dict[str, str] = field(default_factory=dict)
+    #: what Clifft samples when the noise text leaks (`qccd.qec.leakage.LeakageCircuit`), else None
+    leakage: Any = None
 
 
 # ------------------------------------------------------------------ inputs
@@ -333,9 +337,7 @@ def extract(prog, arch, exp_or_spec, qasm: str | None = None, *,
     chains = [int(o.step.occ0.get(o.site, 2) or 2) for o in ms]
     n_1q = sum(1 for o in ops if o.kind == "gate1" and o.gate not in ("VZ", "I"))
     readout = run.readout.ops if run.readout is not None else []
-    import stim
-
-    circuit = stim.Circuit("\n".join(circ.lines))
+    circuit = circ.stim()
     stats = {
         "n_ms": len(ms),
         "n_1q": n_1q,
@@ -363,4 +365,5 @@ def extract(prog, arch, exp_or_spec, qasm: str | None = None, *,
     }
     return Extraction(circuit=circuit, budget=budget, stats=stats, params=params,
                       qubit_map=dict(run.qubit_map), lines=list(circ.lines), trace=trace,
-                      origin=list(circ.origin), evaluation={"name": ev.name, "digest": ev.digest()})
+                      origin=list(circ.origin), evaluation={"name": ev.name, "digest": ev.digest()},
+                      leakage=circ.leakage())

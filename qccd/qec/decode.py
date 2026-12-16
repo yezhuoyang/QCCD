@@ -30,6 +30,10 @@ description for a stored row that kept only the decoder's name and its budget.
 `seed` fixes stim's sampler.  Stim documents its samples as reproducible for one seed,
 one stim version and one machine architecture, so a report records the stim version; an
 official number is computed on the server and a local one is an estimate.
+
+A circuit with leakage (`leakage`, a `qccd.qec.leakage.LeakageCircuit`) is sampled by Clifft
+instead, shot by shot, and decoded against the same prior: the DEM of `circuit`, its leaks
+folded.  The estimate then records the clifft version too.
 """
 
 from __future__ import annotations
@@ -95,9 +99,15 @@ class LerEstimate:
     # out of rounds); they are counted by what the decoder returned.  BP-OSD and matching
     # always return a correction that does.
     unsolved: int = 0
+    # the clifft version that sampled the shots, when the circuit leaks; empty when stim did,
+    # and then left out of the row, which reads as every row stored before leakage did
+    clifft_version: str = ""
 
     def to_json(self) -> dict:
-        return asdict(self)
+        d = asdict(self)
+        if not d["clifft_version"]:
+            del d["clifft_version"]
+        return d
 
 
 def wilson(errors: int, shots: int, z: float = _Z95) -> tuple[float, float]:
@@ -453,7 +463,7 @@ def estimate_ler(circuit, *, decoder: str = "auto", max_shots: int = 1_000_000,
                  bp_max_iter: int | None = None, beam_width: int | None = None,
                  beam_max_rounds: int | None = None, beam_initial_iters: int | None = None,
                  beam_iters_per_round: int | None = None,
-                 beam_num_results: int | None = None) -> LerEstimate:
+                 beam_num_results: int | None = None, leakage=None, threads: int = 1) -> LerEstimate:
     """Sample `circuit`, decode, and count shots where ANY observable is predicted wrong.
 
     `bp_max_iter` caps BP-OSD's belief propagation (default: the detector count, at least 100).
@@ -462,7 +472,10 @@ def estimate_ler(circuit, *, decoder: str = "auto", max_shots: int = 1_000_000,
 
     `decoder="beam"` is IonQ's beam search (docs/decoders.md); `beam_width` (default 8) and
     the other `beam_*` settings default to the paper's for that width (`beam_settings`), and
-    belong to that decoder alone.  The estimate's `decoder_config` records what ran."""
+    belong to that decoder alone.  The estimate's `decoder_config` records what ran.
+
+    `leakage` samples the shots with Clifft on `threads` workers (a count: the machine's own
+    count can be far more cores than the job holds); `circuit` stays the decoder's prior."""
     import numpy as np
     import stim
 
@@ -489,6 +502,10 @@ def estimate_ler(circuit, *, decoder: str = "auto", max_shots: int = 1_000_000,
         _beam_library()                 # asked for and not installed: say so before sampling
     config: dict = {}
     spent = {"decode": 0.0, "unsolved": 0}
+    clifft_version = ""
+    if leakage is not None:
+        from .leakage import version as clifft_installed
+        clifft_version = clifft_installed() or ""
 
     def result(errors: int, shots: int, stopped: str, lo=None, hi=None) -> LerEstimate:
         ler = errors / shots if shots else 0.0
@@ -501,7 +518,7 @@ def estimate_ler(circuit, *, decoder: str = "auto", max_shots: int = 1_000_000,
                            seconds=round(time.time() - t0, 3), seed=seed,
                            stim_version=stim.__version__, stopped=stopped,
                            decoder_config=config, decode_seconds=round(spent["decode"], 3),
-                           unsolved=spent["unsolved"])
+                           unsolved=spent["unsolved"], clifft_version=clifft_version)
 
     if dem.num_errors == 0:
         # no error mechanism reaches any detector or observable: the rate is exactly 0
@@ -526,12 +543,18 @@ def estimate_ler(circuit, *, decoder: str = "auto", max_shots: int = 1_000_000,
         decode = dec.decode_batch
         config = dec.config()
 
-    sampler = circuit.compile_detector_sampler(seed=seed)
+    if leakage is not None:
+        draw = leakage.sampler(seed=seed, threads=threads)
+    else:
+        sampler = circuit.compile_detector_sampler(seed=seed)
+
+        def draw(k: int):
+            return sampler.sample(k, separate_observables=True)
     shots = errors = 0
     stopped = "max_shots"
     while shots < max_shots:
         k = min(batch, max_shots - shots)
-        det, obs = sampler.sample(k, separate_observables=True)
+        det, obs = draw(k)
         t1 = time.perf_counter()
         pred = decode(det)
         spent["decode"] += time.perf_counter() - t1

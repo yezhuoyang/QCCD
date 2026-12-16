@@ -58,7 +58,7 @@ REPORT_KIND = "qccd.ler_report"
 
 _REPO = Path(__file__).resolve().parents[2]
 _LER_BUDGET_KEYS = ("decoder", "max_shots", "max_errors", "batch", "time_limit_s", "bp_max_iter",
-                    *BEAM_KEYS)
+                    "threads", *BEAM_KEYS)
 
 
 def tool_versions() -> dict[str, str | None]:
@@ -81,8 +81,9 @@ def evaluate_memory(prog, arch, exp: MemoryExperiment, *, noise_id: str = "qccd-
     """Extract, check, and (if the check passes) estimate the LER.  JSON-safe report.
 
     `ler_budget` passes sampling limits through to `estimate_ler` (`decoder`,
-    `max_shots`, `max_errors`, `batch`, `time_limit_s`, `bp_max_iter`, and the beam
-    decoder's `beam_width` and other `beam_*` settings).  The report's `ler.decoder_config`
+    `max_shots`, `max_errors`, `batch`, `time_limit_s`, `bp_max_iter`, `threads` for Clifft's
+    sampler when the noise model leaks, and the beam decoder's `beam_width` and other `beam_*`
+    settings).  The report's `ler.decoder_config`
     says what decoded it.  `noise` evaluates under an
     unpublished model (a sweep); a report then names that model's id with its settings.
     """
@@ -118,6 +119,9 @@ def evaluate_memory(prog, arch, exp: MemoryExperiment, *, noise_id: str = "qccd-
     report["budget"] = {k: float(v) for k, v in ex.budget.items()}
     report["budget"]["total"] = float(sum(ex.budget.values()))
     report["stats"] = ex.stats
+    if ex.leakage is not None:
+        from .leakage import version as clifft_version
+        report["tools"]["clifft"] = clifft_version()
     chk = noiseless_check(ex.circuit)
     report["check"] = {"stage": "noiseless", **chk.to_json()}
     if chk.ok:
@@ -125,7 +129,7 @@ def evaluate_memory(prog, arch, exp: MemoryExperiment, *, noise_id: str = "qccd-
         # code is matchable at all (`MemoryExperiment.matchable`), so it decides first
         if budget_kw.get("decoder", "auto") == "auto" and not exp.matchable:
             budget_kw["decoder"] = "bposd"
-        est = estimate_ler(ex.circuit, rounds=exp.rounds, seed=seed, **budget_kw)
+        est = estimate_ler(ex.circuit, rounds=exp.rounds, seed=seed, leakage=ex.leakage, **budget_kw)
         report["ler"] = est.to_json()
     return report
 

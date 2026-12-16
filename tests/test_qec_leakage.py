@@ -286,3 +286,42 @@ def test_noise8_at_scale_0_leaks_nothing(surface3):
     c = ev.circuit(ev.run(prog, arch, experiment=exp, cert=cert))
     assert c.leakage() is None and not any(ln.startswith("LEAKAGE") for ln in c.lines)
     assert sum(c.budget.values()) == 0.0
+
+
+# ------------------------------------------------------------------ extraction and the LER
+
+
+def test_the_extraction_carries_clifft_text_the_decoders_prior_and_what_to_sample(surface3):
+    from qccd.qec.extract import extract
+
+    prog, arch, exp, cert = surface3["inputs"]
+    ex7 = extract(prog, arch, exp, noise=SEVEN, cert=cert)
+    ex8 = extract(prog, arch, exp, noise=EIGHT, cert=cert)
+    assert ex7.leakage is None
+    assert ex8.leakage is not None and ex8.leakage.text == "\n".join(ex8.lines)
+    assert str(ex8.circuit) == str(stim.Circuit(fold(ex8.lines)))
+    assert (ex8.circuit.num_detectors, ex8.circuit.num_observables) == \
+           (ex7.circuit.num_detectors, ex7.circuit.num_observables)
+    # the trace still points into the written lines
+    tr = next(t for t in ex8.trace if t["type"] == "cool" and any(
+        o == "repump" for o in ex8.origin[t["a"]:t["b"]]))
+    assert any(ln.startswith("LEVEL_TRANSITION[") for ln in ex8.lines[tr["a"]:tr["b"]])
+
+
+def test_a_leaking_model_is_sampled_by_clifft_and_decoded_against_the_folded_prior(surface3):
+    from qccd.qec import evaluate_memory
+    from qccd.qec.leakage import version
+
+    prog, arch, exp, cert = surface3["inputs"]
+    budget = {"max_shots": 300, "batch": 100, "max_errors": 10_000, "threads": 1}
+    rep8 = evaluate_memory(prog, arch, exp, noise_id=EIGHT, cert=cert, ler_budget=budget, seed=5)
+    assert rep8["check"]["ok"], rep8["check"]
+    ler = rep8["ler"]
+    assert ler["shots"] == 300 and ler["clifft_version"] == version() == "0.14.0"
+    assert rep8["tools"]["clifft"] == "0.14.0"
+    assert 0.0 <= ler["ler"] < 0.2
+    again = evaluate_memory(prog, arch, exp, noise_id=EIGHT, cert=cert, ler_budget=budget, seed=5)
+    assert again["ler"]["errors"] == ler["errors"], "one seed, one sample"
+    # a model that does not leak is sampled by stim, and its report reads as before
+    rep7 = evaluate_memory(prog, arch, exp, noise_id=SEVEN, cert=cert, ler_budget=budget, seed=5)
+    assert "clifft_version" not in rep7["ler"] and "clifft" not in rep7["tools"]
