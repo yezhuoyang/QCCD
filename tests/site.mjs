@@ -252,7 +252,7 @@ const walkthrough = [
   ['board/index.html', '06_board'], ['docs/rules/index.html', '09_docs_rules'], ['discuss/index.html', '10_discuss'],
   ['language/index.html', '11_language'], ['rules/index.html', '12_rules'],
   ['compilation/index.html', '13_compilation'],
-  ['physics/index.html', '15_physics'], ['people/index.html', '16_people'], ['publications/index.html', '17_publications'],
+  ['physics/index.html', '15_physics'], ['people/index.html', '16_people'], ['publications/index.html', '17_publications'], ['videos/index.html', '17b_videos'],
 ];
 const firstBoard = pages.find(p => /^board\/[^/]+\/index\.html$/.test(p));
 if (firstBoard) walkthrough.push([firstBoard, '07_board_task']);

@@ -23,6 +23,7 @@ site: the equations of a discussion are drawn by a copy of KaTeX the site serves
     site/physics/          the physics background, rendered from qccd/site/physics.md
     site/people/           who takes part, from qccd/site/people.py
     site/publications/     the papers the site is built on, from qccd/site/publications.py
+    site/videos/           the project's videos, from qccd/site/videos.py
 
 A task is `tasks/<id>/task.json`; its `seed` names the directory whose `manifest.json`
 and pages are the board's rows today (`BBResults/studio`, `SmallCode/<code>`).
@@ -46,6 +47,7 @@ from .examples import (GRAMMAR, IR_TABLE, RULES, VERBS, build_example, cards_phr
                        rule_meta, text_of)
 from .md import Renderer, hints, slug
 from . import prose
+from . import videos
 from .people import GROUPS as PEOPLE_GROUPS, INSTITUTIONS, JOIN, PEOPLE
 from .publications import GROUPS as PUB_GROUPS, PUBS, SOFTWARE
 
@@ -728,7 +730,8 @@ def landing(ts: list[dict]) -> str:
             .replace("__TILES__", tiles).replace("__N__", f"{n_all} designs on {len(ts)} tasks, {n} run their round")
             .replace("__EXAMPLE_PAGE__", page + "#step=2").replace("__EXAMPLE_URL__", url)
             .replace("__EXAMPLE_CAPTION__", cap).replace("__EXAMPLE_ALT__", html.escape(ex["what"]))
-            .replace("__FOOTER__", FOOTER_BLOCK))
+            .replace("__VIDEO__", videos.home_block()).replace("__VIDEO_CSS__", videos.CSS + videos.HOME_CSS)
+            .replace("__VIDEO_JS__", videos.JS).replace("__FOOTER__", FOOTER_BLOCK))
 
 
 def learn_page(parts: list[dict], less: list[dict], docs: dict, ts: list[dict]) -> str:
@@ -1709,7 +1712,7 @@ def render_physics() -> dict:
 
 
 def physics_page(d: dict, runs: dict[str, dict] | None = None) -> str:
-    opening = (learn.strip("physics")
+    opening = (learn.strip("physics") + "<!--video-->"
                + learn.summary([
                    "<b>The trap and the qubit.</b> How an oscillating field holds a charged atom, which two states of "
                    "it are the qubit, and the one number that says how hot an ion is: n&#772;, the motional quanta.",
@@ -1757,9 +1760,10 @@ def physics_page(d: dict, runs: dict[str, dict] | None = None) -> str:
     # row on a phone; this page's own rule, so no other page changes
     css = (".gallery{grid-template-columns:repeat(2,minmax(0,1fr))}"
            "@media (max-width:640px){.gallery{grid-template-columns:minmax(0,1fr)}}"
-           + learn.LAYOUT_CSS)
+           + videos.PHYSICS_CSS + learn.LAYOUT_CSS)
     return PAGE.format(title=f'{html.escape(d["title"])} - QCCD studio', style=STYLE, extra_css=css,
-                       body=learn.apply(body, "physics/", 1))
+                       body=learn.apply(body, "physics/", 1).replace("<!--video-->", videos.physics_block())
+                            + videos.JS)      # put in after the glossary pass, whose first mentions are the text's
 
 
 def people_page() -> str:
@@ -1935,6 +1939,7 @@ def build(out: Path) -> int:
     if reproduce_enabled():
         from .reproduce import index_entries as reproduce_index_entries
         index += reproduce_index_entries()
+    index += videos.index_entries()
     index.append({"t": "Publications", "d": "the papers this website is built on, and how to cite it", "u": "publications/", "k": "page"})
     index += [{"t": p["title"], "d": (p.get("venue", "") + (" \u00b7 " if p.get("venue") else "") + (p.get("used") or ""))[:110],
                "u": f"publications/#{p['key']}", "k": "paper"} for p in PUBS]
@@ -2082,6 +2087,8 @@ def build(out: Path) -> int:
             (out / rel).parent.mkdir(parents=True, exist_ok=True)
             (out / rel).write_bytes(blob)
     put("publications/index.html", publications_page(), 1, "publications")
+    put("videos/index.html", PAGE.format(title="Videos - QCCD studio", style=STYLE, extra_css=videos.PAGE_CSS,
+                                         body=videos.body()), 1, "videos")
     # every commit's update log, newest first (qccd/history): for members, like Co-Design Research
     from . import history as update_history
     try:
