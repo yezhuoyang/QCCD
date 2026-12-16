@@ -1,9 +1,8 @@
 """A folded schedule: a gate is scheduled once per context, and every call of it reuses that.
-docs/FULLSTACK_PLAN.md, slice S5b.
 
-A program FormalRV compiles keeps its gadgets and loops; lowered (`qccd.fullstack.qec2alg`)
-it is a `.alg` whose gates are FormalRV's gadget bodies, and a Shor at small width already
-makes half a million instructions once expanded.  Nothing here expands.  A gate call is a
+A large program keeps its gadgets and loops: it is a `.alg` whose gates are gadget bodies
+called by name, and at small width it already makes half a million instructions once
+expanded.  Nothing here expands.  A gate call is a
 **macro**:
 
 * **homes.**  Every block a call is passed lives in one memory (its home) for its whole

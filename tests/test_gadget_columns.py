@@ -33,7 +33,6 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "qccd" / "gadget" / "web"
-FIX = ROOT / "tests" / "fixtures" / "fullstack"
 NODE = shutil.which("node")
 from chrome_path import CHROME  # noqa: E402
 
@@ -64,14 +63,10 @@ def page(tmp_path_factory):
 
 @requires_node
 def test_every_line_of_every_language_reads_as_written_and_every_marked_word_is_explained(page):
-    files = [("prog", p) for p in sorted((ROOT / "examples" / "fullstack").rglob("*.prog")) if p.is_file()]
-    files += [("prog", p) for p in sorted((FIX / "dj" / "Examples").rglob("*.prog")) if p.is_file()]
-    files += [("qppm", p) for p in sorted(FIX.glob("*/*.qppm"))]
-    files += [("qec", p) for p in sorted(FIX.glob("*/*.qec"))]
-    files += [("sys", p) for p in sorted(FIX.glob("*/*.sysprog"))]
-    files += [("alg", p) for p in sorted((ROOT / "examples" / "gadgets" / "algorithms").glob("*.alg"))]
+    files = [("alg", p) for p in sorted((ROOT / "examples" / "gadgets" / "algorithms").glob("*.alg"))]
+    files += [("alg", ROOT / "tests" / "fixtures" / "folded_program.alg")]
     files += [("tsir", p) for p in sorted((page / "hw" / "leaf").glob("*.js"))]
-    assert {k for k, _ in files} == {"prog", "qppm", "qec", "sys", "alg", "tsir"}
+    assert {k for k, _ in files} == {"alg", "tsir"}
     r = _langs(*files)
     assert r["changed"] == [], r["changed"][:5]
     assert r["unnoted"] == [], r["unnoted"][:5]
@@ -82,10 +77,6 @@ def test_every_line_of_every_language_reads_as_written_and_every_marked_word_is_
     for key, f in r["files"].items():
         for w, n in f["tags"].items():
             tagged.setdefault(key.split(":")[0], set()).add(w)
-    assert {"CX", "H", "measure"} <= tagged["prog"]
-    assert {"prepare", "measure", "frame"} <= tagged["qppm"]
-    assert {"alloc", "merge", "split", "extract", "decode", "frame"} <= tagged["qec"]
-    assert {"request_ancilla", "route", "CNOT", "measure", "decode_syndrome", "pauli_frame_update"} <= tagged["sys"]
     assert {"prep", "cx", "read", "decode"} <= tagged["alg"]
     assert {"simd", "gate_", "cool", "init"} <= tagged["tsir"]
 

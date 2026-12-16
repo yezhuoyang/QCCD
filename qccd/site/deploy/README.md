@@ -11,7 +11,7 @@ users, sessions, threads, discussions and the figures they hold in SQLite.  This
 | `qccd-comments.service` | `/etc/systemd/system/` | runs it as user `qccd`, database `/var/lib/qccd/comments.db` |
 | `nginx-api.conf` | `/etc/nginx/snippets/qccd-api.conf` | `include snippets/qccd-api.conf;` inside the HTTPS server block of `sites-available/qccd.academy` |
 | `mail.env.example` | `/etc/qccd/mail.env` | the SMTP relay the invitation mail goes out through (optional) |
-| `nginx-rsa-pages.conf` | `/etc/nginx/snippets/qccd-rsa-pages.conf` | serves the RSA-2048 pages' program pages (`crypto/rsa2048/data/pages/`, stored gzipped) and sends the attack pages' old `gadgets/` addresses to `crypto/` |
+| `nginx-rsa-pages.conf` | `/etc/nginx/snippets/qccd-rsa-pages.conf` | sends every address of the Shor and RSA-2048 pages, removed 2026-12-16, to the Break Crypto page, and the two other full-stack runs to Architecture Design |
 
 First install, as root on the droplet:
 

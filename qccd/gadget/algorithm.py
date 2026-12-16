@@ -36,8 +36,8 @@ one d = 3 surface-code logical qubit.
 
 Any instruction may end in `@ name` to pin it to one instance of the design, and
 
-    floorplan "shor"            names the machine the program runs on (default: the town)
-                                (examples/gadgets/floorplans/shor.floor)
+    floorplan "fullstack"       names the machine the program runs on (default: the town)
+                                (examples/gadgets/floorplans/fullstack.floor)
 
 **Gates.**  A program may define gates from instructions and call them like instructions
 (docs/ARCHITECTURE.md §6):

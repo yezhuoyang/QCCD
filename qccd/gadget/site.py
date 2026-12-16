@@ -2,21 +2,16 @@
 
 The section's theme is ARCHITECTURE: how a fault-tolerant QCCD computer is laid out at scale --
 a floorplan of verified places joined by roads, junctions and wires -- what a designer decides,
-and how one design is judged against another.  The full stack (docs/FULLSTACK_PLAN.md: a program
-in FormalRV's language down to the ions) is the evidence the page shows for a design.
+and how one design is judged against another.  The evidence the page shows for a design is a
+logical algorithm scheduled on it, ion by ion, and signed off against its ideal circuit.
 
     architecture/              the section's front page (HOME): the machine, what it is built from,
                                what a designer decides, how a design is judged, designs measured
     gadgets/                   -> architecture/ (the address the front page had until 2026-12-12)
-    gadgets/fullstack/<key>/   one run: the design tool with the Stack, every layer at every instant
     gadgets/places/            the verified places, category by category, and what was checked
     gadgets/algorithms/        Logical Algorithm: the town, and algorithms verified end to end
     gadgets/algorithms/<name>/ the design tool running one algorithm on the town
     gadgets/studio/            the full studio page for every op a build uses
-    crypto/rsa2048/            RSA-2048 at d = 11: one prime on the patch lattice, played step by step
-    crypto/rsa2048/gidney/     the same program as Gidney compiles it (FormalRV's listing by lattice surgery), played window by window
-    crypto/fullstack/<key>/    a run that is an attack (CRYPTO_RUNS), and crypto/algorithms/<name>/ (CRYPTO_ALGS):
-                               made here, published in Break Crypto (`section_of`)
     gadgets/showcase/          beta at scale: 96 BB [[72,12,6]] blocks, 9,720 ions (hardware only)
     gadgets/demo/              beta: every realised LogicQ instruction, one refusal
     gadgets/plan/              docs/GADGETS.md, rendered like the site's other reference docs
@@ -57,50 +52,6 @@ ALGORITHMS = ROOT / "examples" / "gadgets" / "algorithms"
 
 #: the beta showcase: 8 rows of 6 pairs of tiles
 SHOWCASE = (8, 6)
-
-#: THE FULL STACK's runs (docs/FULLSTACK_PLAN.md S2-S7c): each a program in FormalRV's language,
-#: through every layer to the machine's ions.  `prog` is a path in this repository or, when it
-#: starts "FormalRV/", in the pinned FormalRV clone (`qccd.fullstack.formalrv`); a `big` run is
-#: left out of a quick build (`python -m qccd.gadget site --fullstack small`).
-FULLSTACK = (
-    {"key": "cnot", "title": "One logical CNOT", "prog": "examples/fullstack/cnot.prog",
-     "specialize": {"n": "2"}, "machine": "examples/fullstack/s1.machine",
-     "sysspec": "examples/fullstack/cnot.sysspec",
-     "about": "CX(0, 1): the smallest program that goes through every layer"},
-    {"key": "dj", "title": "Deutsch–Jozsa", "prog": "FormalRV/Examples/DJ/DJ.prog",
-     "specialize": {"n": "1", "a": "1"},
-     "about": "FormalRV's own example: loops, a branch, and an oracle that is a gadget called by name"},
-    {"key": "shor15", "title": "Shor's algorithm for 15", "prog": "examples/fullstack/shor15.prog",
-     "specialize": {"n": "7"},
-     "about": "the order of 7 mod 15, written in FormalRV's language: two Toffolis and a "
-              "semiclassical inverse QFT, with 15 T states"},
-    {"key": "shor", "title": "FormalRV's Shor example", "prog": "FormalRV/Examples/Shor/Shor.prog",
-     # its witness: N = 3, a = 2 (a⁻¹ = 2), 3 bits, m = 4 exponent bits, 19 records
-     "specialize": {"m": "4", "bits": "3", "N": "3", "a": "2", "ainv": "2", "rec": "19"},
-     "fold": True, "floorplan": "fullstack_wide", "inputs": {6: 1}, "big": True,
-     "about": "FormalRV's own Shor, unmodified, at its witness N = 3, a = 2, on a machine with 32 "
-              "memories; every gate is scheduled once per context and called"},
-)
-
-#: The runs and the algorithm that are attacks on a public key.  They are built here, at the
-#: addresses they have always had, and they are Break Crypto's (qccd/crypto): its leaderboards
-#: open them, the bar marks them as its pages, and no page of this section lists or names them.
-CRYPTO_RUNS = ("shor15", "shor")
-CRYPTO_ALGS = ("shor15",)
-CRYPTO = "crypto"
-
-
-def section_of(kind: str, key: str) -> str:
-    """The site section the run (`kind` "fullstack") or the algorithm ("algorithms") `key` is
-    published in: Break Crypto's for an attack, this one for every other."""
-    return CRYPTO if key in (CRYPTO_RUNS if kind == "fullstack" else CRYPTO_ALGS) else SECTION
-
-
-def part_of(sect: str) -> str:
-    """The place of the bar a page written under the folder `sect` is marked as: Architecture Design
-    for this section's own pages, Break Crypto for an attack's."""
-    return HOME if sect == SECTION else sect
-
 
 #: the section's name: in the bar's Research menu, on its front page and in every page's line of where it is
 #: (the user, 2026-12-14: "Architecture" is "Architecture Design", a place under Research)
@@ -145,18 +96,12 @@ def _algorithm_titles() -> list[tuple[str, str]]:
 
 
 def index_entries() -> list[dict]:
-    """What the site's search finds in this section.  The attacks (CRYPTO_RUNS, CRYPTO_ALGS, the
-    RSA-2048 pages) are found under Break Crypto, by its own rows."""
+    """What the site's search finds in this section."""
     rows = [
         {"t": f"{TITLE}: a fault-tolerant QCCD computer at scale", "d": "a floorplan of "
          "verified places joined by roads, junctions and wires: what a designer decides, how a "
          "design is judged, and designs measured", "u": f"{HOME}/", "k": "page"},
-        {"t": "The full stack: a program down to ions", "d": "FormalRV programs through "
-         "Pauli-product measurements, QEC, gadgets and the hardware program to ions, every layer "
-         "linked and checked", "u": f"{HOME}/#layers", "k": "page"},
     ]
-    rows += [{"t": f"{r['title']} (full stack)", "d": r["about"], "u": f"{SECTION}/fullstack/{r['key']}/",
-              "k": "gadgets"} for r in FULLSTACK if r["key"] not in CRYPTO_RUNS]
     rows += [
         {"t": "Logical gadgets: verified places", "d": "syndrome extraction, preparation, "
          "readout, transversal CNOT, lattice surgery, magic-state factory and injection, each "
@@ -182,8 +127,6 @@ def index_entries() -> list[dict]:
                  "decision wire, worst-case reservation, and a sign-off per branch",
                  "u": f"{SECTION}/places/#classical", "k": "gadgets"})
     for stem, title in _algorithm_titles():
-        if stem in CRYPTO_ALGS:
-            continue
         rows.append({"t": title, "d": "a logical algorithm on verified gadgets, signed off end "
                      "to end", "u": f"{SECTION}/algorithms/{stem}/", "k": "gadgets"})
     if PLAN.exists():
@@ -193,12 +136,8 @@ def index_entries() -> list[dict]:
     return rows
 
 
-def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print,
-                  fullstack: str = "all", rsa=None, rsa_gidney=None) -> dict:
-    """Write `gadgets/` under the site directory `out` through the site's `put`, and the attacks
-    it makes under `crypto/`.  `fullstack`: "all" runs every program of FULLSTACK, "small" leaves
-    out the big ones, "none" none.  `rsa`: the packed data of crypto/rsa2048/ (`rsa.pack`), or
-    None for no such page; `rsa_gidney`, of crypto/rsa2048/gidney/ (`tools/gidney_surgery.py page`)."""
+def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print) -> dict:
+    """Write `architecture/` and `gadgets/` under the site directory `out` through the site's `put`."""
     from ..site.build import PAGE, STYLE
     from .floorplan import FLOORPLANS_DIR, load_file
     from .library import LeafLibrary
@@ -208,34 +147,16 @@ def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print,
     studio = base / "studio"
     leaves = LeafLibrary(cache_dir, log=log)
 
-    # -- the full stack: FormalRV programs, every layer, on the machine ----------------------
-    stack = _build_fullstack(base, put, leaves=leaves, studio=studio, cache_dir=cache_dir, log=log,
-                             which=fullstack)
-    rsa_meta = gidney = None
-    if rsa_gidney:
-        from . import rsa_gidney as G
-        gidney = G.summary(rsa_gidney)
-    if rsa:
-        from . import rsa as R
-        R.build(Path(out) / CRYPTO, put, rsa, gidney)
-        rsa_meta = json.loads((Path(rsa) / "meta.json").read_text(encoding="utf-8"))
-    if rsa_gidney:
-        ours = None
-        if rsa_meta:
-            ours = {"years": (rsa_meta["primes"] * rsa_meta["prime_s"] + (rsa_meta.get("rest") or {}).get("s", 0)) / (365.25 * 86400),
-                    "ions": rsa_meta["use"]["ions"]}
-        G.build(Path(out) / CRYPTO, put, rsa_gidney, ours)
     machines = {name: load_file(FLOORPLANS_DIR / f"{name}.floor", leaves)[0]
                 for name in ("fullstack", "fullstack_wide")}
 
     # -- Logical Algorithm: every example, on the town, signed off ---------------------------
     algs = {}
     for f in sorted(ALGORITHMS.glob("*.alg")):
-        sect = section_of("algorithms", f.stem)
-        where = Path(out) / sect / "algorithms" / f.stem
+        where = base / "algorithms" / f.stem
         res = build_algorithm(f, out_dir=where, leaves=leaves, studio_dir=studio, log=log)
         page = (where / "index.html").read_text(encoding="utf-8")
-        put(f"{sect}/algorithms/{f.stem}/index.html", page, 3, part_of(sect), app=True)
+        put(f"{SECTION}/algorithms/{f.stem}/index.html", page, 3, HOME, app=True)
         algs[f.stem] = res
 
     # -- the beta builds, at the addresses they have always had ------------------------------
@@ -261,22 +182,19 @@ def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print,
             put(f"{SECTION}/studio/{page_path.name}", page, 2, HOME, app=True)
 
     town_lib = next(iter(algs.values()))["library"] if algs else None
-    # what this section's own pages list: every run and algorithm but the attacks
-    own_stack = {k: v for k, v in stack.items() if k not in CRYPTO_RUNS}
-    own_algs = {k: v for k, v in algs.items() if k not in CRYPTO_ALGS}
     put(f"{HOME}/index.html",
         PAGE.format(title=f"{TITLE} - QCCD studio", style=STYLE, extra_css=EXTRA_CSS,
-                    body=_landing(own_stack, machines, town_lib, own_algs, beta)), 1, HOME)
+                    body=_landing(machines, town_lib, algs, beta)), 1, HOME)
     # the address the front page had: a link kept from before lands on the page it is now
     put(f"{SECTION}/index.html", moved_page(PAGE, STYLE), 1, HOME)
     put(f"{SECTION}/places/index.html",
         PAGE.format(title=f"{TITLE}: the places - QCCD studio", style=STYLE, extra_css=EXTRA_CSS,
-                    body=_places_page(town_lib, own_algs, beta, studio, more=machines.values(), watch=algs)),
+                    body=_places_page(town_lib, algs, beta, studio, more=machines.values(), watch=algs)),
         2, HOME)
-    if own_algs:
+    if algs:
         put(f"{SECTION}/algorithms/index.html",
             PAGE.format(title="Logical Algorithm - QCCD studio", style=STYLE, extra_css=EXTRA_CSS,
-                        body=_algorithms_page(town_lib, own_algs)), 2, HOME)
+                        body=_algorithms_page(town_lib, algs)), 2, HOME)
     if PLAN.exists():
         body, heads = _render_plan()
         toc = "".join(f'<li><a href="#{sid}">{text}</a></li>' for lvl, sid, text in heads if lvl == 2)
@@ -285,60 +203,9 @@ def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print,
                         body=f'{_crumb("the design document")}<ul class="toc">{toc}</ul>{body}'),
             2, HOME)
     n_studio = len(list(studio.glob("*.html"))) if studio.exists() else 0
-    log(f"  gadgets      {len(stack)} full-stack runs, {len(algs)} verified algorithms, beta "
+    log(f"  gadgets      {len(algs)} verified algorithms, beta "
         f"showcase {beta['showcase']['stats']['ions']} ions, {n_studio} studio pages")
-    return {"fullstack": stack, "algorithms": algs, "beta": beta}
-
-
-def _build_fullstack(base: Path, put, *, leaves, studio: Path, cache_dir, log, which: str) -> dict:
-    """Every run of FULLSTACK into `fullstack/<key>/` of its section (`section_of`; `base` is
-    this section's folder, Break Crypto's is beside it): FormalRV's stages at its pinned
-    commit, QCCD's lowering and links, the schedule on the machine and every check, and the
-    page with its Stack.  The stages' own files are made in a scratch folder, not published."""
-    import shutil
-    import tempfile
-    from ..fullstack import formalrv, town
-
-    runs: dict = {}
-    if which == "none":
-        return runs
-    try:
-        formalrv.check_pin()
-    except formalrv.ToolchainError as e:
-        log(f"  full stack   skipped: {e}")
-        return runs
-    for spec in FULLSTACK:
-        if spec.get("big") and which != "all":
-            continue
-        prog = (formalrv.root() / spec["prog"] if spec["prog"].startswith("FormalRV/")
-                else ROOT / spec["prog"])
-        sect = section_of("fullstack", spec["key"])
-        where = base.parent / sect / "fullstack" / spec["key"]
-        work = Path(tempfile.mkdtemp(prefix=f"qccd-fullstack-{spec['key']}-"))
-        try:
-            res = town.run(prog, out=work, specialize=spec.get("specialize"),
-                           machine=ROOT / spec["machine"] if spec.get("machine") else None,
-                           sysspec=ROOT / spec["sysspec"] if spec.get("sysspec") else None,
-                           title=spec["title"], fold=spec.get("fold", False),
-                           floorplan=spec.get("floorplan", "fullstack"), inputs=spec.get("inputs"),
-                           leaves=leaves, cache_dir=cache_dir, studio_dir=studio, site_dir=where)
-        finally:
-            shutil.rmtree(work, ignore_errors=True)
-        page = (where / "index.html").read_text(encoding="utf-8")
-        put(f"{sect}/fullstack/{spec['key']}/index.html", page, 3, part_of(sect), app=True)
-        runs[spec["key"]] = {**spec, "result": res}
-        c = res["concrete"]
-        log(f"  full stack   {spec['key']}: {c['instructions']:,} instructions, "
-            f"{_fmt_time(c['makespan_ms'])} on the machine, built in {res['total_s']} s")
-    return runs
-
-
-def stack_ok(res: dict) -> bool:
-    """A full-stack run holds: what it computes is the .prog's, nothing refused, every check."""
-    ck = res["checks"]
-    return bool(res["contract"].get("passed") and not res["concrete"]["refused"]
-                and not ck["places"].get("failed") and not (ck.get("machine_rules") or {}).get("failed")
-                and not ck.get("composition_problems"))
+    return {"algorithms": algs, "beta": beta}
 
 
 EXTRA_CSS = """
@@ -501,9 +368,8 @@ def _all_masters(libs) -> list:
 
 
 def _places_page(lib, algs: dict, beta: dict, studio: Path, more=(), watch: dict | None = None) -> str:
-    """The places every machine is built from (the town and the full stack's machines, `more`),
-    category by category, and how each is checked (this was the section's landing before the
-    full stack became its theme)."""
+    """The places every machine is built from (the town and the larger machines, `more`),
+    category by category, and how each is checked."""
     from .svg import design_svg, icon
 
     pool = _all_masters([lib, *more])
@@ -562,8 +428,7 @@ def _places_page(lib, algs: dict, beta: dict, studio: Path, more=(), watch: dict
                 links = []
                 if use:
                     stem, path, t = use
-                    home = "../" if stem not in CRYPTO_ALGS else f"../../{CRYPTO}/"   # an attack plays in Break Crypto
-                    links.append(f'<a href="{home}algorithms/{stem}/#p={path}&amp;t={int(t)}">watch</a>')
+                    links.append(f'<a href="../algorithms/{stem}/#p={path}&amp;t={int(t)}">watch</a>')
                 if (studio / f"{m.name}.{op.name}.html").exists():
                     links.append(f'<a href="../studio/{m.name}.{op.name}.html">studio</a>')
                 rules = len(op.rules.get("passed", []))
@@ -712,36 +577,6 @@ def _fmt_time(ms: float) -> str:
     return f"{ms / 3_600_000:.2f} h"
 
 
-def _computes(sem: dict) -> str:
-    """What a run's gadget program was shown to compute, against its .prog."""
-    if sem.get("passed") and sem.get("kind") == "distribution":
-        return (f"the <code>.prog</code>'s results with their probabilities, and result by result "
-                f"its state (fidelity {sem['worst_state_fidelity']:g})")
-    if sem.get("passed") and sem.get("kind") == "outcome":
-        return f"<code>{html.escape(sem['spec'])}</code> in every branch"
-    if sem.get("passed"):
-        return f"exactly {html.escape(sem['contract'])} in all {sem['branches']} branches"
-    return f'<span class="bad">not shown: {html.escape(str(sem.get("why") or "failed"))}</span>'
-
-
-def _stack_row(run: dict, prefix: str = "") -> str:
-    r = run["result"]
-    c, ck = r["concrete"], r["checks"]
-    mr = ck.get("machine_rules")
-    if mr:
-        checks = f"{ck['places']['passed']} place checks, {mr['passed']}/{mr['total']} machine rules"
-    else:
-        checks = (f"{ck['places']['passed']} place checks in each of {ck.get('views') or 0:,} views, "
-                  f"and their composition")
-    return (f'<tr><td><a href="{prefix}fullstack/{run["key"]}/"><b>{html.escape(run["title"])}</b></a><br>'
-            f'<span class="muted">{html.escape(run["about"])}</span></td>'
-            f'<td>{r["linked"]:,} of {r["qec_statements"]:,}</td>'
-            f'<td>{c["instructions"]:,}</td>'
-            f'<td>{_fmt_time(c["makespan_ms"])}</td>'
-            f'<td>{_computes(r["contract"])}</td>'
-            f'<td>{_pill(stack_ok(r))} {checks}</td></tr>')
-
-
 def _counts(lib) -> dict:
     from collections import Counter
     top = lib[lib.top]
@@ -806,7 +641,7 @@ def _algo_rows(algs: dict) -> str:
     return "".join(rows)
 
 
-def _landing(runs: dict, machines: dict, town_lib, algs: dict, beta: dict) -> str:
+def _landing(machines: dict, town_lib, algs: dict, beta: dict) -> str:
     """Architecture Design, the section's front page: what a fault-tolerant QCCD computer is built from
     at scale, what its designer decides, how a design is judged, and the designs measured here."""
     from .checks import ION_LOSS_QUANTA
@@ -953,55 +788,6 @@ def _landing(runs: dict, machines: dict, town_lib, algs: dict, beta: dict) -> st
 
     # ---- designs, measured -----------------------------------------------------------------
     body.append('<h2 id="designs">Designs, measured</h2>')
-    if runs:
-        body.append(
-            "<p>Each program below is written in FormalRV's language, compiled by FormalRV's own "
-            "compiler to operations on code blocks, lowered to place instructions, and scheduled "
-            "on the machine above.</p>"
-            '<div class="tw"><table class="runs"><thead><tr><th>program</th>'
-            '<th><code>.qec</code> lines linked</th><th>place instructions</th>'
-            "<th>machine time</th><th>computes, against the <code>.prog</code></th><th>checks</th>"
-            "</tr></thead><tbody>" + "".join(_stack_row(r, sub) for r in runs.values())
-            + "</tbody></table></div>")
-        cx = (runs.get("cnot") or {}).get("result") or {}
-        ab = cx.get("abstract") or {}
-        if ab.get("runtime_ns"):
-            body.append(
-                f'<p class="muted" style="font-size:13px">What the architecture costs: FormalRV\'s '
-                f'own VM puts the CNOT at {ab["runtime_ns"] / 1e6:.1f} ms on its abstract machine, '
-                f'where every qubit is virtual; here it takes '
-                f'{_fmt_time(cx["concrete"]["makespan_ms"])}, with every ion moved.</p>')
-    else:
-        body.append('<p class="muted">No full-stack run was built with this page: the FormalRV '
-                    "toolchain was not available.</p>")
-    body.append(
-        "<p>Open a run. Its page plays the program on the machine, ion by ion. Pause anywhere and "
-        "the <b>Stack</b> above the program names what is happening at that instant, one line per "
-        "layer, each with its file and line. Click a line of any layer to jump to the first "
-        "instruction that carries it.</p>"
-        '<h3 id="layers">The layers a run is checked through</h3><ol class="steps">'
-        "<li><b>The algorithm</b> (<code>.prog</code>), in FormalRV's language, with its "
-        "specification: gates, loops, controlled gadgets, and the input its specification "
-        "assumes.</li>"
-        "<li><b>Pauli-product measurements</b> (<code>.qppm</code>) and <b>operations on code "
-        "blocks</b> (<code>.qec</code>, the distance-3 surface code), made by FormalRV's own "
-        "compiler at a pinned commit, unchanged. Every <code>.qec</code> statement is linked to "
-        "the <code>.qppm</code> statement it comes from, and that to its <code>.prog</code> line.</li>"
-        "<li><b>The place program</b>: the <code>.qec</code> is lowered to instructions of the "
-        "machine's places: prepare a block, measure a Pauli product at a bench, take a magic "
-        "state from a factory or a rotation source, read out, decode. It is checked against the "
-        "<code>.prog</code>: the same operation in every branch, or the same results with the "
-        "same probabilities and, result by result, the same state.</li>"
-        "<li><b>The schedule</b>: blocks travel between places and rest in memories that keep "
-        "correcting them, and the machine's rules judge the schedule. A program too large to "
-        "unroll is scheduled one gate at a time, once per context in which it is called, and "
-        "checked view by view and as a composition.</li>"
-        "<li><b>The hardware program</b>: every instruction belongs to one place's verified "
-        "operation or to one road's carry, compiled with its whole bundle onto its conveyor. "
-        "Every one passes the same hardware rules. Machines that share DACs or a laser take "
-        "turns.</li>"
-        "<li><b>The ions</b>: the page draws each one where that program puts it, at the time on "
-        "screen.</li></ol>")
     if algs:
         body.append(
             '<h3 id="algorithms">Logical algorithms on a town of places</h3>'
@@ -1188,7 +974,7 @@ def _algorithms_page(lib, algs: dict) -> str:
 
 
 def standalone(out: Path, index_json: str | None = None, *, cache_dir="out/gadgets/cache",
-               log=print, fullstack: str = "all", rsa=None, rsa_gidney=None) -> dict:
+               log=print) -> dict:
     """Build only this section into `out/gadgets/`, wrapped exactly as the site wraps it.
 
     `index_json` is the search index every page carries; give the live site's (plus
@@ -1207,7 +993,7 @@ def standalone(out: Path, index_json: str | None = None, *, cache_dir="out/gadge
         page = page.replace("__FOOTER__", FOOTER).replace("__SITEROOT__", "../" * depth)
         p.write_text(page, encoding="utf-8", newline="")
 
-    return build_section(out, put, cache_dir=cache_dir, log=log, fullstack=fullstack, rsa=rsa, rsa_gidney=rsa_gidney)
+    return build_section(out, put, cache_dir=cache_dir, log=log)
 
 
 # -- figures ---------------------------------------------------------------------------------

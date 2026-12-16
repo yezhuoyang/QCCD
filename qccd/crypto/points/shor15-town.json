@@ -1,7 +1,6 @@
 {
  "id": "shor15-town",
- "page": "crypto/algorithms/shor15/",
- "source": "the algorithm shor15 of the gadgets section's build",
+ "source": "the record of the last build before the compiler and its pages were removed, 2026-12-16",
  "title": "Shor's algorithm for 15, as gadget instructions on the town",
  "machine": "the town floorplan the program names",
  "d": 3,

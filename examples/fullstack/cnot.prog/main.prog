@@ -1,3 +1,0 @@
-program[q: n]:
-  CX(0, 1)
-

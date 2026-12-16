@@ -47,7 +47,7 @@ def _symbolic(alg) -> dict | None:
 def compositional_sign_off(alg, gir: dict, rules: dict, *, flat: dict | None = None,
                            outcomes: list[str] | None = None, semantics: dict | None = None) -> dict:
     """`semantics`, when given, is a verdict the caller decided against the program's own
-    source (a program lowered from FormalRV is checked against its `.prog`: qccd/fullstack); it
+    source (a program lowered from another language is checked against that language's text); it
     replaces the semantics part, labelled as such."""
     used = {i.kind for i in alg.instructions}
     called = {c["gate"] for c in alg.calls}

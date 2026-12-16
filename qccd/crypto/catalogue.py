@@ -6,7 +6,9 @@ learning with errors).  A **key** fixes the scheme's size: the thing an attack h
 
     compiled    a co-design made here: the attack's program lowered to a QCCD machine and checked.
                 Its numbers come from a record (`points/<id>.json`) written from the build it
-                names, and its link opens the page that plays it on the machine.
+                names.  The compiler those builds came from and the pages that played them were
+                removed on 2026-12-16 (the attacks are to be compiled again from scratch): a
+                compiled row is the record of its last build and opens no page (`RETIRED`).
     projected   no program compiled yet: a published gate count run at the rate a machine compiled
                 here consumes magic states, and only on a machine with a home for every logical
                 qubit the count needs.  Every number of the row is composed or quoted.
@@ -31,6 +33,10 @@ POINTS = HERE / "points"
 KINDS = ("concrete", "composed", "quoted")
 ROW_KINDS = ("compiled", "projected", "published")
 YEAR_S = 365.25 * 86400
+#: what the page says about its compiled rows while no compiler stands behind them
+RETIRED = ("The compiled rows are the records of builds made up to December 2026. The pages that played "
+           "them on their machines were removed on 16 December 2026, and the attacks are being compiled "
+           "again from scratch: until then a compiled or projected row opens no page.")
 #: Bitcoin's target time between blocks: what an attack on a transaction in flight has to beat
 BLOCK_S = 600
 
@@ -80,7 +86,7 @@ class Row:
     kind: str                       # compiled | projected | published
     title: str
     by: str                         # the line under the title: code, machine, source
-    page: str                       # compiled: from the site root; published: the paper; projected: the machine it borrows
+    page: str                       # published: the paper; compiled and projected: none (`RETIRED`)
     numbers: list[Number] = field(default_factory=list)
     checks: str = ""                # what was checked, for a compiled row
     hardware: str = "QCCD"
@@ -261,7 +267,7 @@ def _town_numbers(rec: dict) -> list[Number]:
     ]
 
 
-def _projected(rid: str, key: str, title: str, src: dict, machine: dict, machine_row: Row) -> Row:
+def _projected(rid: str, key: str, title: str, src: dict, machine: dict) -> Row:
     """A published gate count at a compiled machine's magic-state rate.  Refuses a count whose
     logical qubits the machine has no home for."""
     if src["lq"] > machine["logical_qubits"]:
@@ -276,7 +282,7 @@ def _projected(rid: str, key: str, title: str, src: dict, machine: dict, machine
     ions = machine["ions"]
     return Row(rid, key, "projected", title,
                f"surface code, d = {machine['d']} · {machine['machine']} · projected from {src['cite']}",
-               machine_row.page,
+               "",
                [Number("t_break", "Expected time to break one key", t, "composed", "low", how_t, "≤ " + fmt_time(t)),
                 Number("ions", "Physical qubits", ions, "composed", "low",
                        f"the machine as built for RSA-2048, unchanged: {machine['logical_qubits']:,} homes for "
@@ -328,10 +334,10 @@ def rows() -> list[Row]:
     out = [
         Row("rsa2048-gidney", "rsa-2048", "compiled", "Gidney's compilation: lattice surgery, cultivation, cold storage",
             f"surface code, d = {gid['d']} · {gid['machine']} · FormalRV's listing as written",
-            gid["page"], _rsa_numbers(gid), gid["checks"]),
+            "", _rsa_numbers(gid), gid["checks"]),
         Row("rsa2048-tiles", "rsa-2048", "compiled", "Our own compilation: 116 distilling factories, laid out for time",
             f"surface code, d = {tiles['d']} · {tiles['machine']} · our floorplan and corridors",
-            tiles["page"], _rsa_numbers(tiles), tiles["checks"]),
+            "", _rsa_numbers(tiles), tiles["checks"]),
         _published("rsa2048-gidney25", "rsa-2048", "Gidney 2025, on a superconducting grid",
                    "surface code, d = 25 · 1 µs cycle, 10 µs reaction, 0.1 % gate error · the paper's estimate",
                    "https://arxiv.org/abs/2505.15917", "superconducting", t=7 * 86400, t_shown="< 1 week",
@@ -342,13 +348,13 @@ def rows() -> list[Row]:
                    qubits=20_000_000, q_shown="20 million", cite="Gidney and Ekerå 2021, arXiv:1905.09749"),
         Row("shor15", "factor-15", "compiled", s15["title"],
             f"surface code, d = {s15['d']} · {s15['machine']} · written in FormalRV's language",
-            s15["page"], _run_numbers(s15), s15["checks"]),
+            "", _run_numbers(s15), s15["checks"]),
         Row("shor15-town", "factor-15", "compiled", town["title"],
             f"surface code, d = {town['d']} · {town['machine']} · written directly as gadget instructions",
-            town["page"], _town_numbers(town), town["checks"]),
+            "", _town_numbers(town), town["checks"]),
         Row("shor-formalrv", "shor-witness", "compiled", sfr["title"],
             f"surface code, d = {sfr['d']} · {sfr['machine']} · FormalRV's own program",
-            sfr["page"], _run_numbers(sfr), sfr["checks"]),
+            "", _run_numbers(sfr), sfr["checks"]),
         _published("p256-litinski23", "p-256", "Litinski 2023: 50 million Toffoli gates",
                    "a logical count · no QCCD compilation",
                    "https://arxiv.org/abs/2306.08585", "any", lq=3000, lq_shown="3,000 (memory)", toffoli=50_000_000,
@@ -360,12 +366,11 @@ def rows() -> list[Row]:
                    "a logical count · no QCCD compilation",
                    "https://arxiv.org/abs/1706.06752", "any", lq=2330, cite="Roetteler et al. 2017, arXiv:1706.06752"),
     ]
-    tiles_row = out[1]
     out += [
         _projected("secp256k1-fast-tiles", "secp256k1", "The 70-million-Toffoli circuit on the RSA-2048 tile machine",
-                   COUNTS["secp256k1-fast"], tiles, tiles_row),
+                   COUNTS["secp256k1-fast"], tiles),
         _projected("secp256k1-narrow-tiles", "secp256k1", "The 1,200-qubit circuit on the RSA-2048 tile machine",
-                   COUNTS["secp256k1-narrow"], tiles, tiles_row),
+                   COUNTS["secp256k1-narrow"], tiles),
         _published("secp256k1-google26", "secp256k1", "Babbush et al. 2026, on a superconducting grid",
                    "surface code · 0.1 % gate error, planar connectivity · the paper's estimate",
                    "https://arxiv.org/abs/2603.28846", "superconducting", t=3600, t_shown="minutes",

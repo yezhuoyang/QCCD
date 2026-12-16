@@ -20,7 +20,6 @@ from qccd.gadget.algorithm import AlgorithmError, parse_algorithm, parse_algorit
 from qccd.gadget.logic.contract import (check_gate, check_gates, check_pi4, program_outcomes)
 
 ROOT = Path(__file__).resolve().parents[1]
-SHOR = ROOT / "examples" / "gadgets" / "algorithms" / "shor15.alg"
 
 
 @pytest.mark.parametrize("kind, U, corr", [("s", "S", "Z̄ when 0 ⊕"), ("sx", "SX", "X̄ when 1 ⊕")])
@@ -114,15 +113,3 @@ def test_a_gate_that_cannot_be_read_says_why(src, why):
         parse_algorithm(src, "bad")
 
 
-def test_shor_finds_the_order_of_7_modulo_15():
-    alg = parse_algorithm_file(SHOR)
-    r = program_outcomes(alg, outcomes=["m1", "m2", "m3"])
-    # the phase is 0.m3 m2 m1 = s/4: m1 is always 0, and s = 2 m3 + m2 is uniform
-    assert r["distribution"] == {(0, a, b): 0.25 for a in (0, 1) for b in (0, 1)}
-    # an odd s gives the order 4, and the factors
-    from math import gcd
-    assert {gcd(7 ** 2 - 1, 15), gcd(7 ** 2 + 1, 15)} == {3, 5}
-    # every gate it calls is proved
-    assert all(r["passed"] for r in check_gates(alg))
-    kinds = [i.kind for i in alg.instructions]
-    assert kinds.count("inject") == 15 and kinds.count("read") == 18

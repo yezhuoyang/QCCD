@@ -1,7 +1,6 @@
 {
  "id": "shor15",
- "page": "crypto/fullstack/shor15/",
- "source": "the full-stack run shor15 of the gadgets section's build",
+ "source": "the record of the last build before the compiler and its pages were removed, 2026-12-16",
  "title": "Shor's algorithm for 15",
  "about": "the order of 7 mod 15, written in FormalRV's language: two Toffolis and a semiclassical inverse QFT, with 15 T states",
  "machine": "a town of 21 places, 63 junctions and 121 roads",

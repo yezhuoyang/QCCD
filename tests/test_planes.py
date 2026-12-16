@@ -7,8 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from qccd.fullstack import layers
-
 REPO = Path(__file__).resolve().parents[1]
 CACHE = REPO / "out" / "gadgets" / "cache"
 ALGS = REPO / "examples" / "gadgets" / "algorithms"
@@ -89,18 +87,16 @@ def test_h2_catches_devices_that_did_not_take_turns(leaves):
 
 
 def test_a_folded_run_on_shared_planes_holds_per_view_and_by_composition(leaves):
-    """Shor-15 folded on the full-stack floor with every road on one bus and every memory on
+    """A folded program on the wide floor with every road on one bus and every memory on
     one plane: the gates' plane footprints keep their calls apart, a resting block's refresh
     rounds each take their turn, and every check holds -- per view, by composition, expanded."""
-    from qccd.fullstack import qec2alg
     from qccd.gadget.fold import check_composition, check_folded, expand, parse_folded, schedule_folded
     from qccd.gadget.judge import judge_schedule
     from qccd.gadget.place_checks import check_places
-    src = qec2alg.lower(layers.read(REPO / "tests" / "fixtures" / "fullstack" / "shor15" / "shor15.qec",
-                                    "qec")).text
+    src = (REPO / "tests" / "fixtures" / "folded_program.alg").read_text(encoding="utf-8")
     lib, fp = _town(leaves, "plane bus dacs roads\nplane mems dacs memory\n", floor="fullstack")
     keep = {}
-    g = schedule_folded(parse_folded(src, name="shor15"), lib, leaves, keep=keep)
+    g = schedule_folded(parse_folded(src, name="folded"), lib, leaves, keep=keep)
     assert check_folded(g, lib, leaves)["failed"] == []
     assert check_composition(g, keep["folder"]) == []
     x = expand(g)

@@ -8,29 +8,27 @@ from pathlib import Path
 
 import pytest
 
-from qccd.fullstack import layers
-
 REPO = Path(__file__).resolve().parents[1]
 CACHE = REPO / "out" / "gadgets" / "cache"
-SHOR = REPO / "tests" / "fixtures" / "fullstack" / "shor15"
+#: a folded program of the town's places: gates called by name, guarded corrections, 15 magic states
+FOLDED = REPO / "tests" / "fixtures" / "folded_program.alg"
 
 
 @pytest.fixture(scope="module")
-def shor15():
-    from qccd.fullstack import qec2alg
+def folded():
     from qccd.gadget.floorplan import FLOORPLANS_DIR, load_file
     from qccd.gadget.fold import parse_folded, schedule_folded
     from qccd.gadget.library import LeafLibrary
     leaves = LeafLibrary(CACHE, log=None)
-    alg = parse_folded(qec2alg.lower(layers.read(SHOR / "shor15.qec", "qec")).text, name="shor15")
+    alg = parse_folded(FOLDED.read_text(encoding="utf-8"), name="folded")
     lib, _ = load_file(FLOORPLANS_DIR / "fullstack.floor", leaves)
     return schedule_folded(alg, lib, leaves), lib, leaves
 
 
-def test_a_folded_run_and_its_modules_are_the_same_program(shor15, tmp_path):
+def test_a_folded_run_and_its_modules_are_the_same_program(folded, tmp_path):
     from qccd.gadget.fold import check_folded
     from qccd.gadget.modules import modules_text, parse_modules, read_modules, write_modules
-    g, lib, leaves = shor15
+    g, lib, leaves = folded
     want = json.loads(json.dumps(g))
     w = write_modules(g, tmp_path / "hw", leaves=leaves)
     assert {"program.tsir", "leaf/msf15.tsir", "source/rm15.circ"} <= set(w["files"])
@@ -63,9 +61,9 @@ def test_a_folded_run_and_its_modules_are_the_same_program(shor15, tmp_path):
         assert "Users" not in (tmp_path / "hw" / f).read_text(encoding="utf-8"), f
 
 
-def test_a_row_names_its_gadget_and_its_ions_by_what_they_are(shor15, tmp_path):
+def test_a_row_names_its_gadget_and_its_ions_by_what_they_are(folded, tmp_path):
     from qccd.gadget.modules import read_modules, write_modules
-    g, lib, leaves = shor15
+    g, lib, leaves = folded
     w = write_modules(g, tmp_path / "hw", leaves=leaves)
     mid = next(iter(g["macros"]))
     text = (tmp_path / "hw" / "gadget" / f"{mid}.tsir").read_text(encoding="utf-8")
@@ -83,9 +81,9 @@ def test_a_row_names_its_gadget_and_its_ions_by_what_they_are(shor15, tmp_path):
     assert (tmp_path / "hw" / file).read_text(encoding="utf-8").splitlines()[n - 1].strip().startswith("run 0 ")
 
 
-def test_the_reader_refuses_what_the_architecture_does_not_allow(shor15):
+def test_the_reader_refuses_what_the_architecture_does_not_allow(folded):
     from qccd.gadget.modules import ModuleError, modules_text, parse_modules
-    g, lib, leaves = shor15
+    g, lib, leaves = folded
     text = modules_text(g)
     # a place runs only its own master's ops
     row = re.search(r"^    run \d+ \S+ \S+ (ppm_d3\.\S+) @(\w+)", text, re.M)

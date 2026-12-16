@@ -1,14 +1,12 @@
-"""The website's Break Crypto section: one page, and the pages it opens.
+"""The website's Break Crypto section: one page.
 
     crypto/index.html    the headline, one attack drawn layer by layer, every row on one chart, a
                          leaderboard for each key of each scheme, and the layers under every attack
 
-A row of a leaderboard opens the page that plays it on the machine (a compiled row), the machine it
-borrows (a projected one) or its paper (a published one).  The attack pages (Shor's algorithm on
-the town and through the full stack, the two RSA-2048 pages) are built by the gadget section and
-written under `crypto/` (`qccd.gadget.site.section_of`): they are this section's pages, and only
-its leaderboards and its search rows open them.  The gadget section
-itself (the full stack, the places) is listed under this section in the bar.
+A published row of a leaderboard opens its paper.  A compiled or projected row opens nothing: the
+compiler those rows came from and the pages that played them (Shor's algorithm on the town and
+through the full stack, the two RSA-2048 pages) were removed on 2026-12-16, to be made again from
+scratch, and the page says so (`catalogue.RETIRED`).  The rows keep the records of their last build.
 
 The leaderboards are drawn and ranked as the Hamiltonian Simulation page's are (its table, its
 ranking script, its number kinds): `qccd.hamsim.site` is the one place those are written.
@@ -20,7 +18,7 @@ import json
 from pathlib import Path
 
 from ..hamsim import site as hs
-from . import catalogue as cg, diagram as dg, records
+from . import catalogue as cg, diagram as dg
 
 TITLE = "Break Crypto"
 HEADLINE = "Accurately assess the power and limitation of QCCD to break public-key encryption schemes"
@@ -152,16 +150,9 @@ def _numbers(rows: list[cg.Row]) -> list[cg.Number]:
     return out
 
 
-def _link(r: cg.Row) -> str:
-    return r.page if r.kind == "published" else ROOT_MARK + r.page
-
-
 _TAG = {"compiled": ("compiled", "compiled onto a QCCD machine here, and checked"),
         "projected": ("projected", "no program compiled yet: a published gate count at the rate a machine compiled here consumes magic states"),
         "published": ("published", "a published estimate, quoted with its source")}
-_OPENS = {"compiled": "open the page that plays this attack on its machine",
-          "projected": "open the machine this projection borrows",
-          "published": "open the paper"}
 
 
 def _board(key: cg.Key, rows: list[cg.Row]) -> str:
@@ -187,10 +178,11 @@ def _board(key: cg.Key, rows: list[cg.Row]) -> str:
         shown = html.escape(json.dumps({c.id: _shown(r.number(c.id)) for c in rankable}, ensure_ascii=False), quote=True)
         word, why = _TAG[r.kind]
         tag = f'<span class="hs-tag bc-{r.kind}" title="{html.escape(why, quote=True)}">{word}</span>'
-        ext = ' rel="noopener"' if r.kind == "published" else ""
+        name = (f'<a href="{html.escape(r.page, quote=True)}" title="open the paper" rel="noopener">{html.escape(r.title)}</a>'
+                if r.kind == "published" else f"<b>{html.escape(r.title)}</b>")
         checks = f'<div class="hs-by bc-checks">✓ {html.escape(r.checks)}</div>' if r.checks else ""
         body.append(f'<tr id="row-{r.id}" class="bc-row-{r.kind}" {data} data-shown="{shown}"><td>·</td><td class="hs-name">'
-                    f'<a href="{html.escape(_link(r), quote=True)}" title="{_OPENS[r.kind]}"{ext}>{html.escape(r.title)}</a>{tag}'
+                    f'{name}{tag}'
                     f'<div class="hs-by">{html.escape(r.by)}</div>{checks}</td>'
                     + "".join(_cell(r.number(c.id), c.id) for c in cols) + '<td class="hs-rankv"></td></tr>')
     note = f'<p class="bc-open">{html.escape(key.open)}</p>' if key.open else ""
@@ -217,8 +209,6 @@ def _layers() -> str:
     rows = [
         ("architecture/", "Architecture Design", "the machine an attack runs on: a floorplan of verified places, roads and a control "
          "floor, what its designer decides, and how a design is judged"),
-        ("architecture/#layers", "The full stack", "a program from the language it is written in to the ions that run it: every "
-         "layer a program, every line linked to the line it comes from, every layer checked"),
         ("gadgets/places/", "The places", "every logical gadget the machines are built from, each verified as hardware and as logic"),
         ("gadgets/algorithms/", "Logical Algorithm", "programs written directly as gadget instructions, each signed off end to end"),
         ("gadgets/plan/", "The design", "how a machine of places, roads and junctions is built and judged: heat, the machine's rules, shared planes"),
@@ -279,7 +269,8 @@ def index_body(cat: dict) -> str:
          _verdicts(cat),
          dg.steps(cat),
          f'<p class="bc-cap"><b>One attack, layer by layer:</b> RSA-2048 in {html.escape(few.title.split(":")[0])}, '
-         f'the compiled row with the fewest ions. A card opens its layer.</p>']
+         f'the compiled row with the fewest ions.</p>',
+         f'<p class="bc-open">{html.escape(cg.RETIRED)}</p>']
     pts = dg.points(cat, scale_point())
     sc = next((p for p in pts if p["id"] == "hamsim"), None)
     cap = ('<p class="bc-cap"><b>Reading it.</b> A mark is a row of a leaderboard below; click it to go there. '
@@ -309,7 +300,8 @@ def index_body(cat: dict) -> str:
     b.append('<p class="hs-legend"><b>Numbers.</b> <span title="read from a compiled, checked build">Upright: concrete.</span> '
              '<span class="k-composed" title="computed from concrete and quoted numbers by a stated formula">Italic: composed.</span> '
              '<span title="a published figure, with its source"><span class="k-quoted">Marked</span>: quoted.</span> '
-             'Hover a number for how it was made. <b>Rows.</b> Compiled: lowered to a QCCD machine here and checked. '
+             'Hover a number for how it was made. <b>Rows.</b> Compiled: lowered to a QCCD machine here and checked, '
+             'as recorded at its last build. '
              'Projected: a published gate count at a compiled machine\'s rate. Published: an estimate for other hardware, for scale.</p>')
     return ('<div class="hs bc">' + "\n".join(x for x in b if x) + "</div>").replace(ROOT_MARK, "../")
 
@@ -322,14 +314,9 @@ def _page(PAGE: str, STYLE: str, body: str) -> str:
         body=body + hints + "<script>" + hs.RANK_JS + TIP_JS + "</script>")
 
 
-def build_section(out, put, runs: dict | None = None, algs: dict | None = None) -> dict:
-    """Write the section with the site's `put`.  `runs`, `algs`: the full-stack runs and the
-    algorithms the gadgets section built in this build, if it did; a record that disagrees with
-    one stops the build."""
+def build_section(out, put) -> dict:
+    """Write the section with the site's `put`."""
     from ..site.build import PAGE, STYLE
-    bad = records.agree(runs or {}, algs or {})
-    if bad:
-        raise ValueError("Break Crypto: a leaderboard row no longer says what its page does:\n  " + "\n  ".join(bad))
     cat = cg.catalogue()
     put(f"{SECTION}/index.html", _page(PAGE, STYLE, index_body(cat)), 1, SECTION)
     s = cg.summary(cat)
@@ -360,15 +347,11 @@ def standalone_index(path) -> None:
 
 
 def index_entries() -> list[dict]:
-    """The site search's entries: the section, its schemes, its keys and its compiled rows."""
+    """The site search's entries: the section, its schemes and its keys."""
     cat = cg.catalogue()
     out = [{"t": TITLE, "d": "how long a QCCD machine takes to break RSA, elliptic curves and Bitcoin, and on how "
             "many ions: a leaderboard for each key", "u": f"{SECTION}/", "k": "page"}]
     out += [{"t": f"{s.title}: {s.problem}", "d": f"{TITLE} · scheme", "u": f"{SECTION}/#{s.id}", "k": "doc"}
             for s in cat["schemes"]]
     out += [{"t": k.title, "d": f"{TITLE} · leaderboard", "u": f"{SECTION}/#{k.id}", "k": "task"} for k in cat["keys"]]
-    # the attacks compiled here: their pages are this section's, wherever they are kept
-    keys = {k.id: k.title for k in cat["keys"]}
-    out += [{"t": r.title, "d": f"{TITLE} · {keys[r.key]}", "u": r.page, "k": "entry"}
-            for r in cat["rows"] if r.kind == "compiled"]
     return out

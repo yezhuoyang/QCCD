@@ -1,5 +1,4 @@
-"""A logical product measured by a cat state on the stationary-tile machine: the listing's `route` made concrete
-(docs/FULLSTACK_PLAN.md, slice S10 step 3).
+"""A logical product measured by a cat state on the stationary-tile machine: the listing's `route` made concrete.
 
 FormalRV's Gidney 2025 listing measures a logical product by repetitions of this: `cat` ions in a GHZ state (a
 binary tree of CNOTs from the first), each coupled to its share of the operator's data ions in turn (CZ on a Z̄'s,

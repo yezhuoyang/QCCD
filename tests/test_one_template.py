@@ -42,8 +42,6 @@ GONE = ("pNow qNow bbtools bbrow bbnow bbnotes bbpill bbreopen bblab bbtip bbqla
 #: test fails when a file not listed here does it, and when a listed file no longer does (delete
 #: its line): fold an add-on into the template as a `render_html` parameter instead of growing this.
 ADDONS = {
-    "qccd/fullstack/web/stack.css": "the full stack's Stack view: a fourth view of the Program pane",
-    "qccd/fullstack/web/stack.js": "the full stack's Stack view: a fourth view of the Program pane",
     "qccd/site/debugpage.py": "the site's Debug button, put in the transport bar",
     "qccd/workspace/compare_page.py": "the workspace's framed run view hides the Program column",
     "qccd/workspace/run_eval.py": "the workspace's live run view hides the rail's sections",

@@ -1,8 +1,8 @@
 """TSIR modules: a program on a given architecture, in which every hardware instruction says
-which gadget it belongs to.  docs/tsir.md, "Modules"; docs/FULLSTACK_PLAN.md, slice S6.
+which gadget it belongs to.  docs/tsir.md, "Modules".
 
 TSIR is one concurrent cycle of one device per instruction.  A whole run is too large to be
-one TSIR program (FormalRV's Shor is 577,245 logical instructions and three hours), and most
+one TSIR program (a large one is 577,245 logical instructions and three hours), and most
 of it repeats.  The modules say it once:
 
     architecture fullstack_d3                   the floor, instanced
@@ -10,7 +10,7 @@ of it repeats.  The modules say it once:
       road /door_bench1_in_a j0_6.s -> bench1.in_a chan9   a channel; its gadget is chan9.carry
       wire /wire_bench1_syn bench1.syn -> decoder.syn 5.0  a classical wire, latency (µs)
 
-    program shor15                              the program's own body
+    program NAME                                the program's own body
     gadget m3 ctl_maj_3                         one composite gadget: a gate, in one context
       ins 7 3 "ppm Z arg0 Z arg1 Z l3 -> o4" ; kind=ppm op=ppm.ZZZ ...   a logical instruction
         run 45 88000.0 88640.0 ppm_d3.ppm.ZZZ @bench1 p0:126 d0:1000000000 ...

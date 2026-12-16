@@ -68,24 +68,6 @@ def test_with_the_routing_links_crossed_formalrvs_toffoli_fails():
     assert not r["passed"] and r["worst_fidelity"] < 0.5
 
 
-def test_an_autoccz_instruction_runs_on_a_machine_with_a_ccz_factory(leaves, tmp_path):
-    from qccd.fullstack.machine import write_floorplan
-    from qccd.fullstack.scale.compile import compile_template
-    from qccd.fullstack.scale.program import Template
-    fp = tmp_path / "district_ccz.floor"
-    write_floorplan(leaves, fp, wide={"memories": 16, "benches": 2, "factories": 2, "ccz": 1, "rotations": 2})
-    lines = (["autoccz " + " ".join(f"l{i}" for i in range(9))] + [f"read l{i} X -> o{i}" for i in range(9)]
-             + ["decode " + " ".join(f"l{i}" for i in range(9)), "if o0: z p0"])
-    t = Template("autoccz_smoke", tuple(lines), tuple([0] * len(lines)), 1, 9, 9, 0)
-    c = compile_template(t, fp, leaves)
-    assert c["checks"]["failed"] == [], c["checks"]
-    assert {"G1", "G5", "G9", "G11", "H1", "H2"} <= set(c["checks"]["passed"])
-    g = c["gir"]
-    ops = {e[4] for e in g["events"]} | {e[4] for m in g["macros"].values() for e in m["events"]}
-    assert "produce" in ops and "inject" in ops
-    assert c["span_us"] > 0
-
-
 def test_the_autoccz_state_is_nine_sites_ccz_and_three_linked_pairs():
     from qccd.gadget.leaves.ccz import autoccz_vector, read_outputs, PROTOCOLS, SOURCE
     v = autoccz_vector()

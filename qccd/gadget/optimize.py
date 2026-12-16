@@ -9,8 +9,8 @@ schedule's own, and a candidate that refuses an instruction or breaks a machine 
 candidate.  The result is an ordinary floorplan file, to be read, judged (F1-F9) and edited
 by hand like any other.
 
-    python -m qccd.gadget optimize examples/gadgets/algorithms/shor15.alg \\
-        --floorplan examples/gadgets/floorplans/shor.floor --budget 40 -o better.floor
+    python -m qccd.gadget optimize examples/gadgets/algorithms/magic_teleport.alg \\
+        --floorplan examples/gadgets/floorplans/fullstack.floor --budget 40 -o better.floor
 
 The objective is `traffic` (ion-sites shuttled), `makespan`, or `both` (their product, so a
 change must pay in one what it costs in the other).  The search is a seeded hill climb over

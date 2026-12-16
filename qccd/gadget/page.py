@@ -96,7 +96,7 @@ def render_page(path, *, lib, gir, checks, leaf_files: dict, studio_pages: dict 
         "geometry": dict(GEOMETRY),
     }
     if stack:
-        # a program lowered from FormalRV (qccd/fullstack): the layers above it, linked
+        # a program lowered from another language: the layers above it, linked
         data["stack"] = stack
     if macro_files:
         # a folded run (GIR 0.3, qccd/gadget/fold.py): each macro in a file of its own,

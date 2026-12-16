@@ -2,8 +2,7 @@
 
 ## Design pages: one template, no overlays
 
-Every page that shows a programme on a machine (a board entry, a Goal point, an RSA-2048
-program, a gadget, an official entry, a book or compilation example, the workspace studio) is
+Every page that shows a programme on a machine (a board entry, a Goal point, a gadget, an official entry, a book or compilation example, the workspace studio) is
 written by `qccd.viz.render.render_html` and by nothing else.
 
 - **Never patch a page after `render_html` writes it.** No CSS or JS that restyles,

@@ -31,7 +31,7 @@ from qccd.ruleset.machine import machine_execution
 ROOT = Path(__file__).resolve().parents[1]
 ALGS = ROOT / "examples" / "gadgets" / "algorithms"
 TOWN = ROOT / "examples" / "gadgets" / "floorplans" / "town.floor"
-#: the examples that run on the town (Shor names its own floorplan: test_gadget_shor.py)
+#: the examples that run on the town
 EXAMPLES = sorted(f for f in ALGS.glob("*.alg")
                   if "\nfloorplan " not in "\n" + f.read_text(encoding="utf-8"))
 

@@ -12,8 +12,7 @@ with the device's fidelities replaced by each scenario's (everything not replace
   best    the best published number for each operation, each from its own experiment
           (qccd/workspace/physics/qccd-physics-best.json): the smooth gate, 1Q 1.5e-7
           (arXiv:2412.04421), SPAM 7e-6 (arXiv:2409.05805, heralded) as the reset error; memory,
-          readout crosstalk and the cooling floor stay Helios's.  At s = 1/2 it is the Shor
-          machine's noise (`qccd.fullstack.scale.machine`)
+          readout crosstalk and the cooling floor stay Helios's
 
 `s` multiplies every probability of a scenario (`NoiseModel2.scale`): a scenario too clean to
 sample at large d is also measured at s = 2, 4, and every scenario is fitted as
@@ -53,7 +52,7 @@ RUNS = [  # (scenario, s, distances)
     ("helios", 0.5, (3, 5, 7)),
     ("gate2q", 1.0, (3, 5, 7)),
     ("gate2q", 2.0, (3, 5, 7)),
-    ("best", 0.5, (3, 5)),          # the Shor machine's noise (qccd.fullstack.scale.machine)
+    ("best", 0.5, (3, 5)),          # every best published error, halved
     ("best", 1.0, (3, 5)),
     ("best", 2.0, (3, 5, 7)),
     ("best", 4.0, (3, 5, 7, 9)),

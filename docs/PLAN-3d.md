@@ -157,10 +157,10 @@ A short search, not a literature review; the knowledge graph should take these i
   1,336 of its 1,747 quanta (`docs/PLAN.md` §0.1, §0.4). Junction heating is 76% of the summed
   gate error (`qccd/README.md`).
 - For Shor at the gadget level: not on the critical path. Roads are 2 to 8% of a compiled
-  template's critical path, "so better roads would not pay" (`docs/FULLSTACK_PLAN.md:731`), and
+  template's critical path, "so better roads would not pay" (the full-stack plan, removed 2026-12-16), and
   cutting Shor-15's traffic by 36% moved its makespan from 11.16 s to 11.04 s
   (`docs/ARCHITECTURE.md` §7). Roads are busy, though: in the one concrete 32-bit adder some road
-  or junction is in use 57% of the time (`FULLSTACK_PLAN.md:852`).
+  or junction is in use 57% of the time (the same plan).
 
 So the first place a second layer can be shown to pay is a qLDPC syndrome round at the device
 level, and that is what phase 5 measures. Storeys for floorplans come after, and only if that

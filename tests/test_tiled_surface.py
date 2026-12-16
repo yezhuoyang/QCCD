@@ -23,8 +23,7 @@ Held here:
   distance d; tiled, every rule and R10;
 * an injection (`injection`) encodes whatever state its corner holds (stim's flows), at circuit
   distance 1 as an injection must; tiled, every rule and R10;
-* the Shor machine (`qccd.fullstack.scale.machine`): a round at its distance on its physics
-  (qccd-physics-best) passes every rule and R10;
+* qccd-physics-best is qccd-physics@2 but for three cited fidelities;
 * it refuses a circuit that is not a rotated surface patch's, saying why.
 """
 
@@ -308,19 +307,9 @@ def test_gidneys_y_basis_memory_is_played_on_the_tiled_grid(tmp_path):
     _r10(prog, cert, a, exp.qasm, tmp_path)
 
 
-def test_the_shor_machines_round_holds_at_its_distance_on_its_physics(tmp_path):
-    """`qccd.fullstack.scale.machine`: a syndrome round at the machine's distance on
-    qccd-physics-best passes every rule and R10; that physics is qccd-physics@2 but for the
-    fidelities of the two-qubit gate, the one-ion pulse and the reset, each with its source."""
-    from qccd.fullstack.scale import machine as M
-    d = M.DISTANCE
-    exp = rotated_surface(d, 1)
-    a = M.device(d)
-    prog, cert, _ = compile_tiled(exp.qasm, d, arch=a)
-    model = corrected_model("quantinuum")
-    rep = verify(insert_cooling(prog, a, model).program, a, model, check_metrics=False)
-    assert rep.rules.summary().get("failed") == [], rep.rules.violations[:3]
-    _r10(prog, cert, a, exp.qasm, tmp_path)
+def test_the_best_physics_is_physics2_but_for_three_cited_fidelities():
+    """qccd-physics-best (`PHYSICS["best"]`) is qccd-physics@2 but for the fidelities of the
+    two-qubit gate, the one-ion pulse and the reset, each with its source."""
     phys = Path(__file__).resolve().parents[1] / "qccd" / "workspace" / "physics"
     best, ref = (json.loads((phys / f).read_text(encoding="utf-8"))["primitives"]
                  for f in ("qccd-physics-best.json", "qccd-physics@2.json"))

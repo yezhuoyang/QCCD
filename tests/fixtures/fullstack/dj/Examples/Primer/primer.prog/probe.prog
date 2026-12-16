@@ -1,3 +1,0 @@
-gadget probe[q: 2]():
-  CX(0, 1)
-

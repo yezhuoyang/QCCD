@@ -108,17 +108,18 @@ def pic_ions() -> str:
 
 def steps(cat: dict) -> str:
     """One attack through every layer, with its own numbers: the compiled RSA-2048 row with the
-    fewest ions.  Each card opens the page of its layer."""
+    fewest ions.  A card goes to that row; the machine's card opens the places it is built from."""
     r = cg.summary(cat)["fewest"]
     rec = cg.record(r.id)
     toff, t, ions = r.number("toffoli"), r.number("t_run"), r.number("ions")
+    row = f"#row-{r.id}"
     cards = [
         ("#rsa-2048", "key", "RSA-2048", "2,048-bit modulus", pic_key(), "attack it"),
-        ("__ROOT__" + r.page, "algorithm", "Gidney 2025", f"{toff.shown} Toffoli gates a run", pic_algorithm(), "write it"),
-        ("__ROOT__architecture/#layers", "program", f"{rec['primes']:,} primes", f"{cg.fmt_count(rec['gadgets'])} gadgets each", pic_program(), "protect it"),
-        ("__ROOT__" + r.page, "code", f"surface code, d = {rec['d']}", f"{rec['logical_qubits']:,} logical qubits", pic_code(), "lay it out"),
+        (row, "algorithm", "Gidney 2025", f"{toff.shown} Toffoli gates a run", pic_algorithm(), "write it"),
+        (row, "program", f"{rec['primes']:,} primes", f"{cg.fmt_count(rec['gadgets'])} gadgets each", pic_program(), "protect it"),
+        (row, "code", f"surface code, d = {rec['d']}", f"{rec['logical_qubits']:,} logical qubits", pic_code(), "lay it out"),
         ("__ROOT__gadgets/places/", "machine", f"{rec['factories']} factory slots", rec["machine"].split(", ")[-1], pic_machine(), "run it"),
-        ("__ROOT__" + r.page, "ions", f"{ions.value:,} ions", f"{t.shown} a run", pic_ions(), ""),
+        (row, "ions", f"{ions.value:,} ions", f"{t.shown} a run", pic_ions(), ""),
     ]
     out = []
     for i, (href, layer, title, fig, pic, verb) in enumerate(cards):

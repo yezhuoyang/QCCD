@@ -826,23 +826,18 @@ slate. Change the palette in `theme.py` and both tools move together.
   shows the selected instance (ports, ops with status badges and notes), channel, port,
   instruction, or ion — and **follows an ion** across the whole program.
 - **Programs, a column each.** Every program of the run stands in a full-height column of
-  its own between the stage and the inspector: on a full-stack run FormalRV's `.prog`,
-  `.qppm` and `.qec`, then the gadget program; on every page the **Module** (the TSIR module
+  its own between the stage and the inspector: the gadget program, the **Module** (the TSIR module
   the running row is written in, on a folded run) and the **Hardware** program (the leaf's
   TSIR, its instruction running now lit; a run that is not folded writes each leaf's TSIR
   text as `hw/leaf/<master>.js` for it). The bar above them picks which stand there (a
-  full-stack run opens on its three layers and the Hardware program under them, the gadget
-  program a button away; any other page on the program alone), and **Wrap** wraps long
-  lines under their own first word. A FormalRV layer shows what runs: its specification
-  (`main.spec.prog`, a `spec NAME:` block) is left out, the other lines keeping their
-  numbers. Each column opens as wide as its lines are long (the logical program narrow, the
+  page opens on the program alone), and **Wrap** wraps long
+  lines under their own first word. Each column opens as wide as its lines are long (the logical program narrow, the
   QEC operations and the hardware wide), and **every boundary drags**: between two columns
   (the two share their room), between the stage and the columns (all of them, in
   proportion), each side panel's edge, the timeline's, and the boundary between two sections
   of a side panel; a double click puts one back, and the page remembers them. Each column
   lights the line running now and keeps it in view, its head naming where that line is
-  written and badging how it is linked to the layer below; clicking a line of a FormalRV
-  layer jumps to the first instruction it carries. The words of every language are coloured by what they do and explained on hover
+  written. The words of every language are coloured by what they do and explained on hover
   (`web/langs.js`): a statement's word is a tag, as the studio draws a hardware instruction,
   and the same kind has the same colour in every column -- a preparation cyan, a
   Pauli-product measurement (`measure` in the `.qppm`, `merge` in the `.qec`, `ppm` in the

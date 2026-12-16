@@ -225,40 +225,18 @@ roads -- is reported with every schedule, and is what a floorplan is designed to
 seeded hill climb over the floorplans the town builder makes (which places stand in which row,
 in what order), every candidate *scheduled* -- its traffic and makespan are the schedule's own,
 and a candidate that refuses an instruction or breaks a machine rule is not one. The best is
-written as an ordinary floorplan. From `shor.floor`, 150 candidates (160 s) found
-`shor_traffic.floor`: Shor moves 199,580 ion-sites there against 313,727 (36% fewer, refresh
-rounds included), every rule holding and the compositional sign-off unchanged; the makespan
-hardly moves (11.16 → 11.04 s), because Shor's critical path is lattice surgery, not travel.
-(Re-measured 2026-10-20 under split/merge charged for what a move does; the search was run
-under the earlier pricing, and its floorplan is still the better one.)
+written as an ordinary floorplan. On the order-finding example this document used until
+2026-12-16, 150 candidates (160 s) cut the traffic by 36% with every rule holding, and the
+makespan hardly moved (11.16 → 11.04 s): its critical path was lattice surgery, not travel.
 
 ---
 
-## 8 · Shor
+## 8 · Programs too large to flatten
 
-`shor15.alg`: order finding for N = 15, a = 7, with one control block recycled three times
-(Kitaev's iterative phase estimation, the form Monz et al. ran on trapped ions, Science
-351:1068, 2016), the work register in four blocks, the semiclassical inverse QFT as
-classically controlled S̄† and T̄† corrections, and every Toffoli as seven T gates from the
-factories. Its expected output: the first bit is 0 and the last two are uniform, so the
-phase is s/4 and the order is 4, and gcd(7² ± 1, 15) = 3, 5.
-
-It runs on `examples/gadgets/floorplans/shor.floor`: six memories, three bridges (every T gate
-and every π/4 gadget is a surgery: 44 of them), one workshop, two readouts, one preparation
-place, two factories beside two pharmacies, two depots, the control floor; three rows between
-four streets. The town could not run it: three passive zones neither hold five resting blocks
-nor keep them alive for seconds.
-
-| | |
-|---|---|
-| instructions | 157 written (after `standard` expands) + 32 refresh rounds |
-| magic states / π/4 gadgets / surgeries | 15 / 29 / 44 |
-| events, carries | 27,559, 3,736 (a junction passes one ion at a time: GADGETS.md §4.1) |
-| makespan | 11.11 s |
-| traffic | 325,888 ion-sites; 26,386 junction passes, one ion each; longest wait on a road 0.23 s; hottest ion n̄ = 204 (limit 510) |
-| machine rules | F1–F9, G1–G14, H1 (every road's own program, GADGETS.md §4.2) and H2 (shared planes, §4.3) hold; nothing refused |
-| flat sign-off | does not apply: 11 outcomes a guard reads are corrected by frames that are products of bits |
-| compositional sign-off | passed: places (G9), gadgets (S̄, √X̄), gates (sdg, h, t, tdg, ccx, cswap), composition (23 rules), semantics m1 = 0, (m2, m3) uniform |
+The order-finding example that stood here (`shor15.alg`, on a floorplan of its own) was removed on
+2026-12-16 with the full stack and the RSA-2048 pages: Shor's algorithm is to be compiled again
+from scratch. What it introduced stays in the tool: corrected memories (`mem_d3`), refresh rounds
+(`refresh.py`), and the compositional sign-off.
 
 **The compositional sign-off** (`qccd/gadget/logic/compose.py`) is the claim for programs
 too large to flatten, in five parts, each a check that ran: every op is a verified place op
@@ -268,10 +246,6 @@ calls as contracts, has exactly the outcome distribution reported. What it does 
 establish: that the classical memory evaluates frames that are products of bits correctly at
 run time (it is a classical program the logical check models as the Paulis it applies), and
 logical error rates (distance is counted, noise is not sampled).
-
-```bash
-python -m qccd.gadget algorithm examples/gadgets/algorithms/shor15.alg   # its floorplan is named in it
-```
 
 ---
 
@@ -283,6 +257,6 @@ python -m qccd.gadget algorithm examples/gadgets/algorithms/shor15.alg   # its f
 | A2 | floorplan language, `town.floor`, F1–F9 | ✅ `qccd/gadget/floorplan.py`; the town round-trips exactly; seven broken floorplans each fail their rule |
 | A3 | parallel scheduler, G12–G14, traffic | ✅ `city.py` `parallel=True`; every example passes F1–F9 and G1–G14 and signs off; `magic_teleport` 817 → 508 ms (2026-10-20 pricing) |
 | A4 | gate definitions, nested guards, `sx`/`h`/`t`/`tdg`/`ccx`/`cswap`, contracts | ✅ `algorithm.py`, `gates/standard.alg`, `logic/contract.py`; every gate proved; the shipped T gadget was wrong, fixed |
-| A5 | `shor15.alg` on a Shor floorplan, compositional sign-off, logical check | ✅ `shor.floor`, `mem_d3`, `refresh.py`, `logic/compose.py`; 23 rules hold, compositional sign-off passed |
+| A5 | a program too large to flatten: compositional sign-off, logical check | ✅ `mem_d3`, `refresh.py`, `logic/compose.py`; 23 rules held and the compositional sign-off passed on the order-finding example (removed 2026-12-16) |
 | A6 | the design page: floorplans, traffic, parallel lanes | ✅ the page shows the 23 rules (each opening to its assertion), the compositional sign-off, a traffic panel and the floorplan's text; the editor exports `.floor`; `optimize` searches floorplans for traffic |
 | A7 | the tutorial's gadget parts | Part J, five Lean lessons (`book/chapters/J1`–`J5`), 40 exercises, each checked natively; their running examples are `magic_teleport`, `t_gate` and `s_gate` on the town (the sixth lesson, on `shor15`, was removed 2026-12-10: Shor is kept on the Break Crypto page only); publishing is the tutorial maintainer's |

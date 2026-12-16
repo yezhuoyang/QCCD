@@ -1,5 +1,4 @@
 """`python -m qccd.crypto show`    the leaderboards, as text
-`python -m qccd.crypto record --tiles DIR --gidney DIR`    rewrite the RSA-2048 records from the pages' data
 `python -m qccd.crypto page OUT.html`    the section's index alone, without the site's bar (to look at)
 """
 from __future__ import annotations
@@ -7,7 +6,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from . import catalogue as cg, records
+from . import catalogue as cg
 
 
 def _show() -> None:
@@ -26,9 +25,6 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m qccd.crypto", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("show")
-    rc = sub.add_parser("record")
-    rc.add_argument("--tiles", help="the data of crypto/rsa2048/ (meta.json, programs.json)")
-    rc.add_argument("--gidney", help="the data of crypto/rsa2048/gidney/ (meta.json, programs.json, layout.json)")
     pg = sub.add_parser("page")
     pg.add_argument("out")
     a = ap.parse_args(argv)
@@ -36,9 +32,6 @@ def main(argv=None) -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     if a.cmd == "show":
         _show()
-    elif a.cmd == "record":
-        for p in records.rewrite(tiles=a.tiles, gidney=a.gidney):
-            print(p)
     else:
         from . import site
         site.standalone_index(a.out)

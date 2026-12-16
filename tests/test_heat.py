@@ -7,11 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from qccd.fullstack import layers
-
 REPO = Path(__file__).resolve().parents[1]
 CACHE = REPO / "out" / "gadgets" / "cache"
-SHOR = REPO / "tests" / "fixtures" / "fullstack" / "shor15"
+#: a folded program of the town's places: gates called by name, guarded corrections, 15 magic states
+FOLDED = REPO / "tests" / "fixtures" / "folded_program.alg"
 
 
 @pytest.fixture(scope="module")
@@ -47,16 +46,15 @@ def test_an_op_carries_or_cools_what_an_ion_arrives_with(town):
 
 
 def test_heat_is_followed_across_the_town_and_kept_under_the_limit(town):
-    """Shor-15 on the full-stack town: ions arrive at places far hotter than an op alone
+    """A folded program on the town: ions arrive at places far hotter than an op alone
     assumes (they cross a junction at every door), and the scheduler keeps every one under
     the ion-loss limit -- routing the coolest way and sending used ions to a depot they can
     reach.  Place check G6 and machine rule G6 both read the followed heat."""
-    from qccd.fullstack import qec2alg
     from qccd.gadget.fold import expand, parse_folded, schedule_folded
     from qccd.gadget.heat import follow
     from qccd.gadget.place_checks import check_places
     lib, leaves = town
-    alg = parse_folded(qec2alg.lower(layers.read(SHOR / "shor15.qec", "qec")).text, name="shor15")
+    alg = parse_folded(FOLDED.read_text(encoding="utf-8"), name="folded")
     x = expand(schedule_folded(alg, lib, leaves))
     r = follow(x, lib, leaves)
     m = r["metrics"]

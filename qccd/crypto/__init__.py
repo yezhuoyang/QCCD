@@ -1,10 +1,10 @@
 """Break Crypto: what a QCCD machine can and cannot do against public-key encryption.
 
     catalogue   the schemes, the keys, and every row of every leaderboard, each number with its kind
-    points/     the records the compiled rows are read from
+    points/     the records the compiled rows are read from: each the last build of a compiler
+                that was removed on 2026-12-16, kept until the attacks are compiled again
     diagram     the page's drawings
     site        the section of the website (crypto/)
 
-`python -m qccd.crypto show` prints the leaderboards; `record` rewrites the records from the
-builds they come from.
+`python -m qccd.crypto show` prints the leaderboards.
 """
