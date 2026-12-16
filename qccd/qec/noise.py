@@ -522,6 +522,13 @@ MODELS["qccd-noise@6"] = NoiseModel3(id="qccd-noise@6")
 #: measured; its text qccd/evalset/library/qccd-noise@7.eval
 MODELS["qccd-noise@7"] = NoiseModel3(id="qccd-noise@7")
 
+#: qccd-noise@7 with leakage sampled, not folded (2026-12-16): a leaked ion skips its gates and noise,
+#: reads out at random and is repumped by the cooling before its next gate, and the partner of a gate it
+#: skips gets 4 p2Q / 15 per Pauli.  Clifft samples it (`qccd.qec.leakage`); the decoder's prior is the
+#: circuit folded, qccd-noise@7's but for the idle windows a repump splits.  Its text
+#: qccd/evalset/library/qccd-noise@8.eval
+MODELS["qccd-noise@8"] = NoiseModel3(id="qccd-noise@8")
+
 
 @dataclass(frozen=True)
 class NoiseLadder(NoiseModel3):

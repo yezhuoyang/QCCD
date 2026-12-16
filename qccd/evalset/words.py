@@ -609,6 +609,76 @@ def _after_measure(c: Ctx, i, x):
     return _physical_table(c)[1].get((i, st.index, st.kind)) == "measure"
 
 
+def _gate_pulse(x) -> bool:
+    """A physical gate: a two-ion gate, or a one-ion pulse that is neither a frame change nor
+    the identity."""
+    return x.kind == "gate2" or (x.kind == "gate1" and x.gate not in ("VZ", "I"))
+
+
+def _repump_table(c: Ctx) -> tuple[dict, dict, dict]:
+    """(repumped, window, repump_window): the ions each cooling op repumps, by op index; for every
+    (ion, step) a physical operation reaches, the ion's leak window, as `_physical_table` keys
+    `idle`; and for every (ion, cooling op) that repumps it, the window up to the cooling's end."""
+    def table():
+        steps = c.run.all_steps
+        repumped: dict[int, tuple] = {}
+        upcoming: dict[str, str] = {}          # each ion's next gate or cooling, walking back
+        for st in reversed(steps):
+            for x in st.ops:
+                if x.kind == "cool":
+                    repumped[x.index] = tuple(i for i in x.ions if upcoming.get(i) == "gate")
+                    for i in x.ions:
+                        upcoming[i] = "cool"
+                elif _gate_pulse(x):
+                    for i in x.ions:
+                        upcoming[i] = "gate"
+        window: dict[tuple, float] = {}
+        at_repump: dict[tuple, float] = {}
+        acc: dict[str, float] = {ion: 0.0 for ion in c.run.ions}
+        for st in steps:
+            phys = [x for x in st.ops if _physical(x)]
+            for x in phys:
+                for ion in x.ions:
+                    window[(ion, st.index, st.kind)] = acc.get(ion, 0.0)
+            ops_ = {ion for x in phys for ion in x.ions} if st.kind != "readout" else set()
+            for ion in acc:
+                if ion in ops_:
+                    acc[ion] = 0.0
+                elif st.in_programme and st.duration > 0:
+                    acc[ion] += st.duration
+            for x in st.ops:
+                if x.kind == "cool":
+                    for ion in repumped[x.index]:
+                        at_repump[(ion, x.index)] = acc.get(ion, 0.0)
+                        acc[ion] = 0.0
+        return repumped, window, at_repump
+    return c.once("repump_table", table)
+
+
+@word("repumped(c)", "a set of ions", "The ions cooling operation c repumps, in its order: those it cools that take "
+      "a physical gate (a two-ion gate, or a one-ion pulse other than VZ and I) after it and before "
+      "the next cooling that covers them.  A leaked ion is brought back to the qubit by the "
+      "repumping laser of the cooling that prepares it for a gate.", "execution")
+def _repumped(c: Ctx, x):
+    o = _op(x, "repumped")
+    if o.kind != "cool":
+        raise WordError(f"repumped needs a cooling operation, got {_show(o)}")
+    return _repump_table(c)[0].get(o.index, ())
+
+
+@word("leak_window(i, x)", "microseconds", "The part of ion i's idle window in which a leak can be "
+      "cleared by no repump: for an operation x on the qubit, the time since a physical operation "
+      "or a repump last reached i, up to the start of x; for a cooling x that repumps i, the time "
+      "since then up to the end of x.  Without a repump it is idle(i, x); a repump splits the "
+      "window in two, whose sum is the idle window.", "state")
+def _leak_window(c: Ctx, i, x):
+    o = _op(x, "leak_window")
+    _, window, at_repump = _repump_table(c)
+    if o.kind == "cool":
+        return at_repump.get((i, o.index), 0.0)
+    return window.get((i, o.step.index, o.step.kind), 0.0)
+
+
 # ============================================================================ the device's laws
 
 def _prim(c: Ctx, p: str) -> dict:

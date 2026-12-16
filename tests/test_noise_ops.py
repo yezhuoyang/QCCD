@@ -59,10 +59,12 @@ def test_a_wrong_number_of_probabilities_is_refused_with_the_line(op, n):
         load(f'evaluation "x"\nchannel c "C"\n  after g:two_qubit_gates.\n    {op}({args}) on ions(g);\n')
 
 
-def test_the_table_is_stims():
-    assert {k: (len(v.args), v.pair) for k, v in NOISE_OPS.items()} == {
-        "X_ERROR": (1, False), "Y_ERROR": (1, False), "Z_ERROR": (1, False), "DEPOLARIZE1": (1, False),
-        "DEPOLARIZE2": (1, True), "PAULI_CHANNEL_1": (3, False), "PAULI_CHANNEL_2": (15, True)}
+def test_the_table_is_stims_and_cliffts():
+    assert {k: (len(v.args), v.pair, v.conditional) for k, v in NOISE_OPS.items()} == {
+        "X_ERROR": (1, False, False), "Y_ERROR": (1, False, False), "Z_ERROR": (1, False, False),
+        "DEPOLARIZE1": (1, False, False), "DEPOLARIZE2": (1, True, False),
+        "PAULI_CHANNEL_1": (3, False, False), "PAULI_CHANNEL_2": (15, True, False),
+        "LEAKAGE": (1, False, False), "LEAKAGE_PARTNER": (3, True, True), "REPUMP": (2, False, True)}
     assert NOISE_OPS["PAULI_CHANNEL_2"].args[0] == "p_IX" and NOISE_OPS["PAULI_CHANNEL_2"].args[-1] == "p_ZZ"
 
 
@@ -114,6 +116,6 @@ def test_the_pages_table_is_this_one():
     """The page's interpreter (qccd/viz/js/evaluate.js) keeps its own copy of the table."""
     js = (ROOT / "qccd" / "viz" / "js" / "evaluate.js").read_text(encoding="utf-8")
     block = re.search(r"var NOISE_OPS = \{(.*?)\n\};", js, re.S).group(1)
-    page = {m[1]: (tuple(re.findall(r"'(\w+)'", m[2])), m[3] == "true")
-            for m in re.finditer(r"(\w+): \{ args: \[([^\]]*)\], pair: (true|false) \}", block)}
-    assert page == {k: (v.args, v.pair) for k, v in NOISE_OPS.items()}
+    page = {m[1]: (tuple(re.findall(r"'(\w+)'", m[2])), m[3] == "true", m[4] == "true")
+            for m in re.finditer(r"(\w+): \{ args: \[([^\]]*)\], pair: (true|false)(?:, conditional: (true))? \}", block)}
+    assert page == {k: (v.args, v.pair, v.conditional) for k, v in NOISE_OPS.items()}

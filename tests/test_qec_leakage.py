@@ -105,3 +105,184 @@ def test_threads_are_counted_never_auto():
     a = c.sampler(seed=3, threads=1)
     b = c.sampler(seed=3, threads=2)
     assert (a(200)[0] == b(200)[0]).all()
+
+
+# ------------------------------------------------------------------ qccd-noise@8 on a programme
+
+import json  # noqa: E402
+import re  # noqa: E402
+from dataclasses import replace  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+SEVEN, EIGHT = "qccd-noise@7", "qccd-noise@8"
+FROZEN = Path(__file__).resolve().parent / "fixtures" / "noise_at3"
+#: @8's channels that leak, partner or repump; the rest are @7's
+LEAKY = {"idle_leakage", "idle_leakage_repump", "ms_partner", "ms_leakage", "gate_1q_leakage", "repump"}
+FOLDED = {"idle_leakage", "ms_leakage", "gate_1q_leakage"}
+
+
+@pytest.fixture(scope="module")
+def surface3():
+    from qccd.arch import Architecture
+    from qccd.ir.tsir import TSIR
+    from qccd.qec.experiments import MemoryExperiment
+    from qccd.qec.noise import evaluation
+
+    row = json.loads((FROZEN / "surface3.json").read_text())
+    arch = Architecture.from_json(json.loads((FROZEN / "device.json").read_text()))
+    prog = TSIR.from_json(row["program"])
+    exp = MemoryExperiment.from_spec(row["experiment"], row["qasm"])
+    out = {}
+    for n in (SEVEN, EIGHT):
+        ev = evaluation(n)
+        run = ev.run(prog, arch, experiment=exp, cert=row["certificate"])
+        out[n] = (ev, run, ev.circuit(run))
+    out["inputs"] = (prog, arch, exp, row["certificate"])
+    return out
+
+
+def _pulse(o) -> bool:
+    return o.kind == "gate2" or (o.kind == "gate1" and o.gate not in ("VZ", "I"))
+
+
+def _physical(o) -> bool:
+    return o.kind in ("gate1", "gate2", "measure", "reset") and not (o.kind == "gate1" and o.gate == "VZ")
+
+
+def test_a_cooling_repumps_exactly_the_ions_it_prepares_for_a_gate(surface3):
+    ev, run, _c = surface3[EIGHT]
+    e = ev.evaluator(run)
+    ops = [o for st in run.all_steps for o in st.ops]
+    coolings = [o for o in ops if o.kind == "cool"]
+    assert coolings, "the fixture never cools"
+    seen = 0
+    for k, c in enumerate(ops):
+        if c.kind != "cool":
+            continue
+        want = []
+        for i in c.ions:
+            nxt = next((o for o in ops[k + 1:] if i in o.ions and (_pulse(o) or o.kind == "cool")), None)
+            if nxt is not None and nxt.kind != "cool":
+                want.append(i)
+        assert list(e.term_call("repumped", c)) == want
+        seen += bool(want)
+    assert seen, "no cooling of the fixture repumps an ion"
+
+
+def test_a_repump_splits_the_leak_window_and_the_pieces_add_up_to_the_idle_window(surface3):
+    ev, run, _c = surface3[EIGHT]
+    e = ev.evaluator(run)
+    repumps_of = {c.index: set(e.term_call("repumped", c)) for st in run.all_steps for c in st.ops
+                  if c.kind == "cool"}
+    since: dict[str, list] = {i: [] for i in run.ions}     # the repumps since i's last physical op
+    split = whole = 0
+    for st in run.all_steps:
+        for o in st.ops:
+            if o.kind == "cool":
+                for i in repumps_of[o.index]:
+                    since[i].append(o)
+            if not _physical(o):
+                continue
+            for i in o.ions:
+                pieces = e.term_call("leak_window", i, o) + sum(e.term_call("leak_window", i, c)
+                                                                 for c in since[i])
+                assert pieces == pytest.approx(e.term_call("idle", i, o), rel=1e-12, abs=1e-9)
+                if since[i]:
+                    split += 1
+                else:
+                    whole += 1
+                    assert e.term_call("leak_window", i, o) == e.term_call("idle", i, o)
+        if st.kind != "readout":
+            for o in st.ops:
+                if _physical(o):
+                    for i in o.ions:
+                        since[i] = []
+    assert split and whole
+
+
+def _lines(c, keep):
+    return [(o, ln) for o, ln in zip(c.origin, c.lines) if keep(o)]
+
+
+def test_every_channel_but_leakage_writes_noise7s_lines(surface3):
+    c7, c8 = surface3[SEVEN][2], surface3[EIGHT][2]
+    assert _lines(c8, lambda o: o not in LEAKY) == _lines(c7, lambda o: o not in FOLDED)
+    assert {k: v for k, v in c8.budget.items() if k not in LEAKY} == \
+           {k: v for k, v in c7.budget.items() if k not in FOLDED}
+    # a leak is booked as itself, where @7 booked its depolarizing 3/4 of it; the repump's split
+    # is booked under the idle window's own line, so the totals are @7's
+    for k in FOLDED:
+        assert c8.budget[k] == pytest.approx(c7.budget[k] * 4 / 3, rel=1e-12), k
+    assert c8.budget["ms_partner"] == c8.budget["repump"] == 0.0
+
+
+def test_folded_it_is_noise7s_circuit_but_for_the_split_windows(surface3):
+    c7, c8 = surface3[SEVEN][2], surface3[EIGHT][2]
+    s7, s8 = c7.stim(), c8.stim()
+    assert (s8.num_detectors, s8.num_observables) == (s7.num_detectors, s7.num_observables)
+    num = re.compile(r"\(([^)]*)\)")
+
+    def shape(text):
+        return [num.sub("()", ln) for ln in text]
+
+    def probs(text):
+        return [float(x) for ln in text for x in (num.search(ln).group(1).split(",") if "(" in ln else ())]
+
+    keep8 = [ln for o, ln in zip(c8.origin, c8.lines) if o not in ("idle_leakage", "idle_leakage_repump")]
+    keep7 = [ln for o, ln in zip(c7.origin, c7.lines) if o != "idle_leakage"]
+    f8, f7 = fold(keep8).splitlines(), fold(keep7).splitlines()
+    assert shape(f8) == shape(f7)
+    assert probs(f8) == pytest.approx(probs(f7), rel=1e-12)
+    # and the idle windows' leakage, folded, is @7's in total
+    idle8 = sum(probs(fold([ln for o, ln in zip(c8.origin, c8.lines)
+                            if o in ("idle_leakage", "idle_leakage_repump")]).splitlines()))
+    idle7 = sum(probs([ln for o, ln in zip(c7.origin, c7.lines) if o == "idle_leakage"]))
+    assert idle8 == pytest.approx(idle7, rel=1e-9)
+
+
+def test_the_partner_gets_four_fifteenths_of_the_gates_own_probability_per_pauli(surface3):
+    c8 = surface3[EIGHT][2]
+    pairs = 0
+    for k, (o, ln) in enumerate(zip(c8.origin, c8.lines)):
+        if o != "ms_partner":
+            continue
+        gate = c8.lines[k - 1]
+        assert c8.origin[k - 1] == "ms" and gate.startswith("DEPOLARIZE2(")
+        p = float(gate[gate.index("(") + 1:gate.index(")")])
+        a, b = gate.split(")")[1].split()
+        m = re.fullmatch(r"LEAKAGE_INTERACTION\(([^,]+), ([^,]+), ([^,]+), 0\.0\) (\d+) (\d+) (\d+) (\d+)", ln)
+        assert m, ln
+        assert [float(m.group(j)) for j in (1, 2, 3)] == pytest.approx([4 * p / 15] * 3, rel=1e-12)
+        assert m.group(4, 5, 6, 7) == (a, b, b, a)
+        assert c8.origin[k + 1] == "ms_leakage", "the gate's own leak comes after its partner noise"
+        pairs += 1
+    assert pairs == sum(1 for o in c8.origin if o == "ms")
+
+
+def test_a_repump_comes_after_the_leak_it_clears_and_reaches_the_ions_the_cooling_repumps(surface3):
+    ev, run, c8 = surface3[EIGHT]
+    e = ev.evaluator(run)
+    qubit = c8.qubit_of_ion
+    cools = [o for st in run.all_steps for o in st.ops if o.kind == "cool"]
+    want = [sorted(qubit[i] for i in e.term_call("repumped", c)) for c in cools]
+    got = [ln for o, ln in zip(c8.origin, c8.lines) if o == "repump"]
+    assert [[int(x) for x in ln.split()[1:]] for ln in got] == [w for w in want if w]
+    # one matrix, both branches of the repump
+    assert {ln.split()[0] for ln in got} == {"LEVEL_TRANSITION[repump_0]"}
+    assert c8.transitions == REPUMP
+    # the window's leak is charged first, then the repump
+    for k, o in enumerate(c8.origin):
+        if o == "idle_leakage_repump":
+            assert c8.origin[k + 1] in ("idle_leakage_repump", "repump")
+    lc = c8.leakage()
+    assert lc is not None and lc.transitions == c8.transitions
+
+
+def test_noise8_at_scale_0_leaks_nothing(surface3):
+    from qccd.qec.noise import MODELS, evaluation
+
+    prog, arch, exp, cert = surface3["inputs"]
+    ev = evaluation(replace(MODELS[EIGHT], scale=0.0))
+    c = ev.circuit(ev.run(prog, arch, experiment=exp, cert=cert))
+    assert c.leakage() is None and not any(ln.startswith("LEAKAGE") for ln in c.lines)
+    assert sum(c.budget.values()) == 0.0

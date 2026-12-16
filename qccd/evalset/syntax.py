@@ -39,7 +39,7 @@ Grammar (EBNF, extending the rule language's; `#` or `//` starts a comment):
                 NOISE "(" expr { "," expr } ")" "on" expr [ "counted" "as" budget ] ;
     budget    = NAME | NAME "=" expr { "," NAME "=" expr } ;
     NOISE     = "X_ERROR" | "Y_ERROR" | "Z_ERROR" | "DEPOLARIZE1" | "DEPOLARIZE2"
-              | "PAULI_CHANNEL_1" | "PAULI_CHANNEL_2" ;
+              | "PAULI_CHANNEL_1" | "PAULI_CHANNEL_2" | "LEAKAGE" | "LEAKAGE_PARTNER" | "REPUMP" ;
     primary   = ... the rule language's primaries ...
               | "if" formula "then" expr "else" expr ;
 
@@ -51,6 +51,12 @@ faults -- the sum of its probabilities, per ion (per pair for DEPOLARIZE2 and PA
 are booked under the channel's name, or under `counted as` a key; with several `key = term` they are shared out in proportion to the terms.  A metric
 with a `clock` of its own is evaluated on a replay under that operating-point table.  The
 earlier form (`require E1 "..." formula`, `after g in D:`, no `;`) is still read.
+
+The leakage operations are Clifft's, not Stim's (`qccd.qec.leakage`): LEAKAGE(p) takes each ion
+out of the qubit with probability p; LEAKAGE_PARTNER(px, py, pz), on the two ions of a gate, puts
+X, Y and Z with those probabilities on the computational one when the other is leaked (the gate is
+skipped); REPUMP(p0, p1) returns a leaked ion to |0> with p0, to |1> with p1.  The last two act
+only on an ion already leaked, so they book no faults.
 `qccd.evalset.interp` gives every item its meaning.
 """
 
@@ -72,15 +78,19 @@ class EvalSyntaxError(RuleSyntaxError):
 
 @dataclass(frozen=True)
 class NoiseOp:
-    """A noise operation a channel may write, by its stim name: the probabilities it takes, in
-    stim's order, and whether it acts on a pair (exactly two ions, in the order written)."""
+    """A noise operation a channel may write, by its stim (or Clifft) name: the probabilities it
+    takes, in stim's order, whether it acts on a pair (exactly two ions, in the order written), and
+    whether it acts only on an ion already leaked (`conditional`: the leak booked its faults)."""
 
     name: str
     args: tuple[str, ...]
     pair: bool = False
+    conditional: bool = False
 
     def faults(self, probs: tuple[float, ...], n: int) -> float:
         """Expected faults of one line on `n` ions: the probabilities' sum, per ion or per pair."""
+        if self.conditional:
+            return 0.0
         p = sum(probs)
         return p if self.pair else p * n
 
@@ -89,8 +99,27 @@ class NoiseOp:
         c.append(self.name, qubits, probs[0] if len(probs) == 1 else list(probs))
 
 
+class _LeakagePartner(NoiseOp):
+    def write(self, c, qubits: list[int], probs: tuple[float, ...]) -> None:
+        """Both directions on one line: Clifft reads the pairs left to right and fires only where
+        the first ion is leaked and the second computational."""
+        a, b = qubits
+        c.append("LEAKAGE_INTERACTION", [a, b, b, a], [*probs, 0.0])
+
+
+class _Repump(NoiseOp):
+    def write(self, c, qubits: list[int], probs: tuple[float, ...]) -> None:
+        """A LEVEL_TRANSITION naming its matrix in `c.transitions`, one name per matrix."""
+        from ..qec.leakage import repump_matrix
+
+        m = repump_matrix(*probs)
+        name = next((k for k, v in c.transitions.items() if v == m), f"repump_{len(c.transitions)}")
+        c.transitions[name] = m
+        c.append(f"LEVEL_TRANSITION[{name}]", qubits)
+
+
 _PAIRS = tuple(a + b for a in "IXYZ" for b in "IXYZ")[1:]
-#: The noise operations a channel may write: stim's Pauli channels, by name.
+#: The noise operations a channel may write: stim's Pauli channels and Clifft's leakage, by name.
 NOISE_OPS: dict[str, NoiseOp] = {op.name: op for op in (
     NoiseOp("X_ERROR", ("p",)),
     NoiseOp("Y_ERROR", ("p",)),
@@ -99,6 +128,9 @@ NOISE_OPS: dict[str, NoiseOp] = {op.name: op for op in (
     NoiseOp("DEPOLARIZE2", ("p",), pair=True),
     NoiseOp("PAULI_CHANNEL_1", ("p_X", "p_Y", "p_Z")),
     NoiseOp("PAULI_CHANNEL_2", tuple(f"p_{ab}" for ab in _PAIRS), pair=True),
+    NoiseOp("LEAKAGE", ("p",)),
+    _LeakagePartner("LEAKAGE_PARTNER", ("p_X", "p_Y", "p_Z"), pair=True, conditional=True),
+    _Repump("REPUMP", ("p_0", "p_1"), conditional=True),
 )}
 #: Words that begin an item when they start a line.  They are names to the rule language's
 #: tokenizer, so a formula ends where one of them begins a line.

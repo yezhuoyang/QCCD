@@ -116,6 +116,10 @@ def _cases() -> list[dict]:
         # an unmeasured ion in a measured ion's trap, and every other one)
         out.append(_case(f"goal3:{key}:noise@7", Architecture.from_json(a), load_program(json.loads(t)), "helios",
                          noise="qccd-noise@7"))
+        # and qccd-noise@8, whose leakage asks which ions a cooling repumps (`repumped`) and splits an
+        # idle window there (`leak_window`); its partner and repump channels book no faults
+        out.append(_case(f"goal3:{key}:noise@8", Architecture.from_json(a), load_program(json.loads(t)), "helios",
+                         noise="qccd-noise@8"))
     # channels of several probabilities (PAULI_CHANNEL_1, PAULI_CHANNEL_2), booked by their sum
     a = json.loads(gzip.open(fx / "grid5x4.arch.json.gz", "rt", encoding="utf-8").read())
     t = gzip.open(fx / "grid5x4.tsir.json.gz", "rt", encoding="utf-8").read()

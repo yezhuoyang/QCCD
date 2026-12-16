@@ -21,6 +21,9 @@ detectors.  Inside one step:
 A channel whose probability is 0, or whose ions are none, writes nothing.  Ions keep their
 qubits through every move, so a transport or a cooling translates to nothing on the qubits:
 it reaches the circuit only through the noise its duration and its heat put there.
+
+The leakage operations are written in Clifft's words (`syntax.NOISE_OPS`); `Circuit.stim()` folds
+them back into Stim's, and `Circuit.leakage()` is what Clifft samples.
 """
 
 from __future__ import annotations
@@ -566,7 +569,10 @@ def noise_budget(evaluator: Evaluator, channels: list[Channel]) -> dict[str, dic
 
 @dataclass
 class Circuit:
-    """The noisy circuit, where every line came from, and its expected faults per channel."""
+    """The noisy circuit, where every line came from, and its expected faults per channel.
+
+    `lines` is the text as written: Stim's, or Clifft's when the noise text leaks
+    (`qccd.qec.leakage`); `transitions` names the repump matrices its LEVEL_TRANSITION lines use."""
 
     lines: list[str]
     budget: dict[str, float]
@@ -575,10 +581,21 @@ class Circuit:
     origin: list[str] = field(default_factory=list)
     qubit_of_ion: dict[str, int] = field(default_factory=dict)
     measurements: int = 0
+    transitions: dict = field(default_factory=dict)
 
     def stim(self):
+        """The Stim circuit: the decoder's prior, every leak folded into depolarization."""
         import stim
-        return stim.Circuit("\n".join(self.lines))
+
+        from ..qec.leakage import fold
+        return stim.Circuit(fold(self.lines))
+
+    def leakage(self):
+        """What Clifft samples (`qccd.qec.leakage.LeakageCircuit`), or None when nothing leaks."""
+        from ..qec.leakage import LeakageCircuit, has_leakage
+        if not has_leakage(self.lines):
+            return None
+        return LeakageCircuit("\n".join(self.lines), dict(self.transitions))
 
 
 def emit_circuit(evaluator: Evaluator, channels: list[Channel], explain=None) -> Circuit:
@@ -704,4 +721,4 @@ def emit_circuit(evaluator: Evaluator, channels: list[Channel], explain=None) ->
     trace.append({"step": None, "label": "the detectors", "a": a, "b": len(c.lines),
                   "why": ["the experiment's detectors and observables, over the measurement records"]})
     return Circuit(lines=list(c.lines), budget=budget, trace=trace, qubit_of_ion=dict(sq),
-                   measurements=n_meas, origin=origin)
+                   measurements=n_meas, origin=origin, transitions=dict(c.transitions))
