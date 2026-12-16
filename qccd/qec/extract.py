@@ -143,8 +143,9 @@ def _explainer(nm: NoiseModel):
     from .noise import NoiseModel3
     helios_text = isinstance(nm, NoiseModel3)
 
-    def explain(ch, p: float, targets, env: dict, ev) -> str | None:
+    def explain(ch, probs: tuple[float, ...], targets, env: dict, ev) -> str | None:
         name = ch.name
+        p = probs[0]
         n = len(targets)
         if name == "ms":
             g = env["g"]
@@ -199,7 +200,7 @@ def _explainer(nm: NoiseModel):
             k = env.get("k")
             dt = getattr(k, "duration", 0.0)
             return f"takes {dt:.4g} us: every ion dephases with p = {p:.3g} ((1 - exp(-dt/T2)) / 2)"
-        return f"{ch.title}: {ch.op}({p:.3g}) on {n} ion(s)"
+        return f"{ch.title}: {ch.op}({', '.join(f'{x:.3g}' for x in probs)}) on {n} ion(s)"
 
     return explain
 

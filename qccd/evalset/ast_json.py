@@ -69,7 +69,7 @@ def payload(ev) -> dict:
         "channels": [{"name": c.name, "title": c.title, "when": c.when,
                       "about": c.about, "source": c.source,
                       "binders": [[list(b.names), node(b.domain)] for b in c.binders],
-                      "where": node(c.where), "op": c.op, "prob": node(c.prob),
+                      "where": node(c.where), "op": c.op, "probs": [node(t) for t in c.probs],
                       "targets": node(c.targets),
                       "counted": [[k, node(t)] for k, t in c.counted]} for c in ev.channels],
     }

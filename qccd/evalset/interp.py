@@ -32,7 +32,7 @@ from typing import Any, Iterator, Mapping
 
 from ..ruleset.syntax import BinOp, Binder, Call, Const, Gen, Name, Node, Not, Num, Quant, SetLit, Str
 from .model import Instant, Op, Run, Step, build_run
-from .syntax import Channel, Define, If, Metric, Requirement, show
+from .syntax import NOISE_OPS, Channel, Define, If, Metric, Requirement, show
 from .words import WORDS, Absent, Ctx, Hop, WordError
 
 __all__ = ["Evaluator", "EvalError", "Circuit", "emit_circuit", "TRANSLATION"]
@@ -514,6 +514,33 @@ TRANSLATION = (
 )
 
 
+def _placed(evaluator: Evaluator, ch: Channel, e: dict) -> tuple[tuple[float, ...], list] | None:
+    """What one binding of a channel writes: its probabilities and its ions; None when it writes
+    nothing (a probability that is None, every one 0 or less, or no ion)."""
+    ps = [evaluator.term(t, e) for t in ch.probs]
+    if any(p is None for p in ps) or all(p <= 0 for p in ps):
+        return None
+    if any(p < 0 for p in ps):
+        raise EvalError(f"channel {ch.name}: {ch.op} has a negative probability among positive "
+                        f"ones ({', '.join(f'{float(p):.3g}' for p in ps)})")
+    tg = evaluator.fresh(ch.targets, e)
+    targets = [tg] if isinstance(tg, str) else list(tg or ())
+    if not targets:
+        return None
+    return tuple(float(p) for p in ps), targets
+
+
+def _shares(evaluator: Evaluator, ch: Channel, amount: float, e: dict) -> list[tuple[str, float]]:
+    """A channel's expected faults under its budget line(s) (`counted as`)."""
+    if not ch.counted:
+        return [(ch.name, amount)]
+    if len(ch.counted) == 1 and ch.counted[0][1] is None:
+        return [(ch.counted[0][0], amount)]
+    terms = [float(evaluator.term(t, e)) for _, t in ch.counted]
+    whole = sum(terms)
+    return [(k, amount * t / whole if whole else 0.0) for (k, _), t in zip(ch.counted, terms)]
+
+
 def noise_budget(evaluator: Evaluator, channels: list[Channel]) -> dict[str, dict]:
     """Each budget line's expected number of faults, and how many places it writes, without
     writing the circuit: what a page with no memory experiment (the Design page) can still say
@@ -527,23 +554,11 @@ def noise_budget(evaluator: Evaluator, channels: list[Channel]) -> dict[str, dic
                 out[key]["channels"].append(ch.name)
     for ch in channels:
         for e in evaluator.bindings(ch.binders, ch.where, {}):
-            p = evaluator.term(ch.prob, e)
-            if p is None or p <= 0:
+            placed = _placed(evaluator, ch, e)
+            if placed is None:
                 continue
-            tg = evaluator.fresh(ch.targets, e)
-            targets = [tg] if isinstance(tg, str) else list(tg or ())
-            if not targets:
-                continue
-            amount = float(p) if ch.op == "DEPOLARIZE2" else float(p) * len(targets)
-            if not ch.counted:
-                lines = [(ch.name, amount)]
-            elif len(ch.counted) == 1 and ch.counted[0][1] is None:
-                lines = [(ch.counted[0][0], amount)]
-            else:
-                terms = [float(evaluator.term(t, e)) for _, t in ch.counted]
-                whole = sum(terms)
-                lines = [(k, amount * t / whole if whole else 0.0) for (k, _), t in zip(ch.counted, terms)]
-            for key, v in lines:
+            probs, targets = placed
+            for key, v in _shares(evaluator, ch, NOISE_OPS[ch.op].faults(probs, len(targets)), e):
                 out[key]["faults"] += v
                 out[key]["places"] += 1
     return out
@@ -568,7 +583,7 @@ class Circuit:
 
 def emit_circuit(evaluator: Evaluator, channels: list[Channel], explain=None) -> Circuit:
     """Write the run's noisy circuit (see the module docstring for the order).  `explain(channel,
-    p, ions, binding, evaluator)` words why a noise line is there; by default its channel says."""
+    probs, ions, binding, evaluator)` words why a noise line is there; by default its channel says."""
     from ..qec.stimtext import StimText, declare
 
     run = evaluator.run
@@ -599,14 +614,10 @@ def emit_circuit(evaluator: Evaluator, channels: list[Channel], explain=None) ->
     for ci, ch in enumerate(channels):
         for e in evaluator.bindings(ch.binders, ch.where, {}):
             anchor = e[ch.binders[0].names[0]]
-            p = evaluator.term(ch.prob, e)
-            if p is None or p <= 0:
+            placed = _placed(evaluator, ch, e)
+            if placed is None:
                 continue
-            tg = evaluator.fresh(ch.targets, e)
-            targets = [tg] if isinstance(tg, str) else list(tg or ())
-            if not targets:
-                continue
-            item = (ci, ch, float(p), targets, e)
+            item = (ci, ch, *placed, e)
             if isinstance(anchor, Op):
                 (op_before if ch.when == "before" else op_after)[anchor.index].append(item)
             elif isinstance(anchor, Step):
@@ -627,32 +638,21 @@ def emit_circuit(evaluator: Evaluator, channels: list[Channel], explain=None) ->
     count: dict[int, int] = defaultdict(int)
     n_meas = 0
 
-    def book(ch, amount: float, e: dict) -> None:
-        """The channel's expected faults, under its budget line(s) (`counted as`)."""
-        if not ch.counted:
-            budget[ch.name] += amount
-        elif len(ch.counted) == 1 and ch.counted[0][1] is None:
-            budget[ch.counted[0][0]] += amount
-        else:
-            terms = [float(evaluator.term(t, e)) for _, t in ch.counted]
-            whole = sum(terms)
-            for (key, _), t in zip(ch.counted, terms):
-                budget[key] += amount * t / whole if whole else 0.0
-
     def write(items, why: list[str]) -> None:
-        for _, ch, p, targets, e in items:
-            qs = sorted(sq[i] for i in targets)
-            if ch.op == "DEPOLARIZE2":
+        for _, ch, probs, targets, e in items:
+            op = NOISE_OPS[ch.op]
+            if op.pair:
                 qs = [sq[i] for i in targets]
                 if len(qs) != 2:
-                    raise EvalError(f"channel {ch.name}: DEPOLARIZE2 on {len(qs)} ion(s)")
-                book(ch, p, e)
+                    raise EvalError(f"channel {ch.name}: {ch.op} on {len(qs)} ion(s)")
             else:
-                book(ch, p * len(qs), e)
-            c.append(ch.op, qs, p)
+                qs = sorted(sq[i] for i in targets)
+            for key, v in _shares(evaluator, ch, op.faults(probs, len(qs)), e):
+                budget[key] += v
+            op.write(c, qs, probs)
             origin.append(ch.name)
-            said = explain(ch, p, targets, e, evaluator) if explain else None
-            why.append(said or f"{ch.name}: {ch.op}({p:.3g}) on {len(qs)} ion(s)")
+            said = explain(ch, probs, targets, e, evaluator) if explain else None
+            why.append(said or f"{ch.name}: {ch.op}({', '.join(f'{p:.3g}' for p in probs)}) on {len(qs)} ion(s)")
 
     for st in run.all_steps:
         a = len(c.lines)
