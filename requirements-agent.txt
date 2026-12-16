@@ -19,5 +19,8 @@ numpy==2.4.4
 # numpy 2.5.3, scipy 1.18.1 (Python 3.13, macOS).  ldpc pulls in sinter and scipy.
 pymatching==2.4.0
 ldpc==2.4.1
+# Leakage sampled shot by shot (qccd/qec/leakage.py, qccd-noise@8): Clifft's online execution
+# of leaked, skipped and repumped ions.  Tested 2026-12-16 (Python 3.12, Linux); needs 3.12+.
+clifft==0.14.0
 # Official service in a deployment (qccd/official/db.py): PostgreSQL driver.
 # psycopg[binary]==3.2.*  -- installed by deploy/official/Dockerfile; not needed for SQLite/dev
