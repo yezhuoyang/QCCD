@@ -579,6 +579,8 @@ def _vs(a, b, rel=1e-9) -> str:
 def files() -> list[tuple[str, bytes]]:
     """What the page links to: the shipped evaluations, and each example entry's circuit."""
     from ..evalset import LIBRARY
+    from ..qec.leakage import fold
+
     out = [(f"evaluation/{p.name}", p.read_bytes()) for p in sorted(LIBRARY.glob("*.eval"))]
     for sid in ("os_30293bca0826939b", "os_4c75a8b07249aea2"):
         try:
@@ -586,7 +588,7 @@ def files() -> list[tuple[str, bytes]]:
         except Exception:  # noqa: BLE001 -- a build without the QEC tools links no circuit
             e = None
         if e:
-            out.append((f"evaluation/{sid}.stim", ("\n".join(e["r"].circuit.lines) + "\n").encode("utf-8")))
+            out.append((f"evaluation/{sid}.stim", (fold(e["r"].circuit.lines) + "\n").encode("utf-8")))
     return out
 
 
