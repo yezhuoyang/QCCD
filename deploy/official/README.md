@@ -128,6 +128,52 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Site** 2026-12-16 05:18 UTC, with the campaign below: `board/goal3/index.html` and the 231 point pages of
+`goal3-paper@9`'s cases, from `7409da70` and the commit that carries this record. The study page names
+`qccd-physics@7` as the graded table, its cost table reads "readout 120 µs" and "preparation, reset 10 µs", its
+codes are releases 5 (BB72: 6), and the note above the noise runs says which table each side is on (the noise
+campaign `qccd-physics@6`, a readout 150 µs and a reset 20 µs). Each point page is `goals/goal3/pages.py` on the
+campaign's own program and re-priced machine: its machine listing reads `measure ... us 120` and `reset ... us 10`,
+and its lede gives the shorter round. Built with the live page's search index against the live page as it was (39
+differences, all of them the table's id, the two durations, the release ids and the new note; md5 checked on the
+droplet before the install); the Tasks page and the noise campaign's files came out byte-identical to the live
+ones and were not sent. Installed `qccd:qccd 644`; the visitor still gets 401. The three Helios pages that no
+campaign case names (color5, color7, surface5) are as they were. Backup
+`/root/qccd-site-backups/before-physics7-20261216.tar` (455 MB: the study page, the Tasks page and every point page).
+
+**Campaign `goal3-paper@9`** loaded 2026-12-16 04:58 UTC, on the maintainer's word (2026-12-15: "Full rollout
+now", after Ke Sun: a measurement takes 120 us and a reset 10 us, the paper's values), and `goal3-paper@8` closed.
+The same 231 cases and compiled programs as `goal3-paper@8`, in both gate sets, under releases 5 (BB72: 6):
+`goals/goal3/campaign.py renoise` reads each of `@8`'s kits, first writes its circuit again from the kit's own
+machine and requires the kit's bytes (462 of 462), then prices the machine by `qccd-physics@7`, times the program
+and judges it by its rules again (462 pass) and writes the circuit; `build` at `7409da70` made the 462 kits (seed
+base 20261217; a target of 400 logical errors a case; shards sized by each case's pooled rate in `goal3-paper@7`).
+Every round is shorter, by 0.01% to 0.84%. Nothing was compiled again and nothing was sampled. Kits in
+`/opt/qccd-official/kits/goal3-paper@9/` (423 MB, every SHA-256 checked after the upload), hard-linked into the
+site's `board/goal3/kits/` in place of `@8`'s links (the same paths); `@8`'s kits stay. At the close
+`goal3-paper@8` stood at 231 unfinished, 60 of them with shots from 60 claims, none without a result; its results
+and rates stay readable. Rehearsal and the database before: `/root/qccd-paper9` (the live image `7409da7` on a
+database copy, 44 checks: as for `@8`, and each case's round shorter than in `@8` by under 2%, the releases at
+120 us and 10 us where `@8`'s carried 150 us and 20 us, every kit's machine at the two durations and passed by
+the grader's physics test under its release). The first `close-campaign`, run inside the api container as before,
+was killed with the container (exit 137: the api's 256 MB limit, of which the service held 226 MB since the list
+of campaigns keeps every case's status); the container restarted by itself in a second, and the close was run
+again from a container of its own (`docker compose run --rm api ... close-campaign`), which is the way to run it
+from now on. `VERSION.bak-paper8` is `VERSION` before the line.
+
+**Deployed** 2026-12-16 00:33 UTC, `qccd-official:7409da7`, on the same word: the Goal 3 boards are releases 5
+(BB72: 6) on `qccd-physics@7`, the paper's table with a measurement of 120 us and a reset of 10 us
+(`qccd-physics@6` had 150 us and 20 us). Derived from `qccd-official:e02c3f8` on the droplet, COPY of 34 files:
+`qccd/workspace/physics/qccd-physics@7.json`, the eight release folders and `qccd/arch/paper.py` as `7409da70` has
+them (LF, each the commit's blob); image `sha256:436dae0e595c`. Rehearsal in `/root/qccd-7409da7` on a copy of
+the database, old image against new: the 15,869 cases of the twelve campaigns keep their status and every count;
+the tasks go from 57 to 65, the eight added being the new releases with empty boards; no leaderboard changes.
+On 84 of `goal3-paper@8`'s kits the image prices each machine as the operator did (the grader's physics test
+passes the re-priced machine under releases 5 and refuses the old one) and writes its circuit: 82 are the
+operator's byte for byte, and 2 (surface d=5) differ in one idle probability at the fourteenth significant digit
+(Linux against Windows arithmetic, as before). Live: the four containers on `7409da7`; health and 65 leaderboards
+200; a kit downloads; an unsigned claim answers 401; every campaign's counts as before. Rollback: `*.bak-e02c3f8`.
+
 **Deployed** 2026-12-15 05:03 UTC, `qccd-official:e02c3f8`, on the maintainer's report ("Why progress bar
 disappear?"): the list of campaigns answers in about a second. The study's progress bar is drawn from
 `GET /v1/campaigns?kind=all`, and the list computed every case of every campaign from every accepted result on

@@ -619,6 +619,54 @@ def test_the_noise7_rows_are_the_final_run_s_programs_under_the_new_model():
     assert n == 462 and len(set(seen.values())) == len(seen)
 
 
+def test_the_physics7_rows_are_the_same_programs_timed_by_the_new_table():
+    """`results/physics7/` (goal3-paper@9, 2026-12-15): every row is a row of `results/noise7/` (goal3-paper@8) with
+    its program untouched and its machine priced by qccd-physics@7 (a measurement 120 us, a reset 10 us, where
+    qccd-physics@6 had 150 us and 20 us): the round is shorter, by under 1%, so the idle budget and the circuit are
+    new, and the row says which circuit, table and round it came from.  The noise model is the same qccd-noise@7."""
+    import campaign
+    import sweep
+    from qccd.workspace.tasks import find_release
+    new_dir, old_dir = GOAL / "results" / "physics7", GOAL / "results" / "noise7"
+    codes = sorted(f.stem for f in new_dir.glob("*.jsonl"))
+    assert codes == ["bb72", "color3", "color5", "color7", "hgp58", "surface3", "surface5", "surface7"]
+    n, seen, cut = 0, {}, []
+    for code in codes:
+        old = {(r["point"], r.get("gate_set") or "ms"): r for r in campaign.rows(old_dir, code)}
+        [rel_id] = {r["release"] for r in campaign.rows(new_dir, code)}
+        rel = find_release(rel_id)
+        assert (rel.manifest["qec"]["noise"], sweep.physics_id(rel)) == ("qccd-noise@7", "qccd-physics@7")
+        prim = rel.physics()["primitives"]
+        assert (prim["measure"]["us"], prim["reset"]["us"]) == (120, 10)
+        assert [(r["point"], r.get("gate_set") or "ms") for r in campaign.rows(new_dir, code)] == list(old)
+        for r in campaign.rows(new_dir, code):
+            was = old[(r["point"], r.get("gate_set") or "ms")]
+            n += 1
+            assert (r["status"], r["noise"], r["physics"]) == ("prepared", "qccd-noise@7", "qccd-physics@7"), r["point"]
+            assert r["renoised_from"] == {"campaign": "goal3-paper@8", "release": was["release"], "noise": "qccd-noise@7",
+                                          "stim_sha256": was["stim"]["sha256"], "roundtrip": True,
+                                          "physics": "qccd-physics@6", "T_round_ms": was["T_round_ms"]}
+            assert not r["rules_failed"] and r["stim"]["sha256"] != was["stim"]["sha256"]
+            # cases that shared a circuit still share one, and no others do
+            assert seen.setdefault(was["stim"]["sha256"], r["stim"]["sha256"]) == r["stim"]["sha256"], r["point"]
+            assert (r["stim"]["detectors"], r["stim"]["observables"]) == (was["stim"]["detectors"], was["stim"]["observables"])
+            # the round: shorter, and by what the measurements and resets on its critical path save
+            assert 0.99 * was["T_round_ms"] < r["T_round_ms"] < was["T_round_ms"], r["point"]
+            assert r["T_ms"] < was["T_ms"] and r["metrics"]["T_helios"] < was["metrics"]["T_helios"]
+            cut.append(1 - r["T_round_ms"] / was["T_round_ms"])
+            # what a readout or a reset costs in error is the same; only what waits on them idles less
+            assert {k: r["budget"][k] for k in ("measure", "reset", "ms_base")} == \
+                   {k: was["budget"][k] for k in ("measure", "reset", "ms_base")}
+            assert r["budget"]["idle_dephasing"] < was["budget"]["idle_dephasing"]
+            # the program: nothing compiled again
+            keep = set(was) - {"release", "physics", "stim", "budget", "seconds", "renoised_from", "T_round_ms", "T_ms"}
+            assert {k: r.get(k) for k in keep - {"metrics"}} == {k: was[k] for k in keep - {"metrics"}}, r["point"]
+            assert {k: v for k, v in r["metrics"].items() if k != "T_helios"} == \
+                   {k: v for k, v in was["metrics"].items() if k != "T_helios"}
+    assert n == 462 and len(set(seen.values())) == len(seen) == 456
+    assert 0.00005 < min(cut) and max(cut) < 0.009
+
+
 def test_a_rail_at_4_m_s_takes_its_own_length():
     """Every rail at 4 m/s takes its real length (the team's sizes slide, `qccd.arch.sizes`): a Grid
     trap to its junction is half a 375 um cell, 187.5 um / 4 m/s = 46.875 us; a Cyclone trap of up to

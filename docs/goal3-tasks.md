@@ -13,7 +13,7 @@ earlier). Nothing else changes: the circuit, the detectors, the noise model (`qc
 LER budget are releases 4's. A shorter readout and reset shorten a round and every idle window that
 holds one, so each case's noisy circuit is new and its results do not pool with a campaign on releases
 4. The compiled programs stay: `campaign.py renoise` prices each kit's machine again by the new table
-(only `primitives.measure.us` and `primitives.reset.us` change on any of the six families), then times
+(only the `measure` and `reset` rows change on any of the six families: their `us` and their notes), then times
 the program and judges it by its rules again, as a compile does, and writes the circuit; a kit whose
 machine is not its release's pricing of itself is refused. The two durations are on the study page
 (the cost table's "readout" and "preparation, reset" rows) and in every point's machine
@@ -222,6 +222,18 @@ the kit's own bytes, then writes the circuit under the current releases' model; 
 `goal3-ladder@4` (3,508 cases, `qccd-noise@6`) still takes `goal3-paper@7` apart: the study page draws the noise
 runs and the speed runs beside `@7`'s cases and says which model each is under. A ladder under `qccd-noise@7`
 has not been built.
+
+**On production since 2026-12-16**: `goal3-paper@9`, the same 231 cases and compiled programs once more, under
+releases 5 (BB72: 6): `qccd-noise@7` on `qccd-physics@7`, a measurement at 120 us and a reset at 10 us (seed base
+20261217), and `goal3-paper@8` is closed. Every round is shorter, by 0.01% to 0.84%, so every circuit is new
+and nothing pools from `@8`: every case starts with no shots (the shards are still sized by the case's pooled rate
+in `@7`). `@8` was open for a day; the 60 of its cases that had shots keep them, with their rates, on record.
+Made from `@8`'s kits by the same two commands (`renoise --from <@8's manifest.json>`, `build --campaign
+goal3-paper@9 --seed-base 20261217`): `renoise` first writes each kit's circuit again from its own machine and
+requires the kit's bytes, then prices the machine by the releases' table, times the program and judges it by its
+rules again, and writes the new circuit. Its rows are in `goals/goal3/results/physics7/`, each beside the row
+of `results/noise7/` it came from (`renoised_from` names the circuit, the table and the round it had). The noise
+ladder `goal3-ladder@4` stays on `qccd-noise@6` and `qccd-physics@6`, and the study page says so above its runs.
 
 ### Kinds: the leaderboard's campaign and its noise ladder (2026-12-05)
 

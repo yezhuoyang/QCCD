@@ -59,6 +59,12 @@ row with its `release`, `noise`, `stim` and `budget` new and `renoised_from` nam
 circuit it came from; `build --results <results-out> --work <root>` then makes the kits and the
 manifest.  A case's circuit is new, so its results do not pool with the old campaign's.
 
+When the release's physics table is not the old release's (2026-12-15: qccd-physics@7 on releases 5,
+rows in goals/goal3/results/physics7), the kit's machine is priced again by it (`paper.machine`; a
+machine that is not the old table's pricing of itself is refused), and the program is timed and judged
+by its rules again as a compile does: the row's `physics`, `T_round_ms`, `T_ms` and `metrics` are new
+too, and `renoised_from` names the old table and the round it gave.
+
 A work folder is the case's only if its `circuit.stim` is the row's (the SHA-256 the sweep wrote),
 and the kit's `circuit.stim`, written again from the program, must be the same bytes: a folder that
 holds another compile of the point is passed over for the next root.  The manifest is written only

@@ -270,7 +270,9 @@ python goals/goal3/pages.py --out <dir> --work goals/goal3/work [<other trees' w
   **2026-12-15 (Ke Sun): a measurement takes 120 us and a reset 10 us, the paper's values.** They are qccd-physics@7, which
   releases 5 (BB72: 6) carry; qccd-physics@6 and the releases that carry it keep 150 us and 20 us. The programs are the
   same ones once more: `campaign.py renoise` prices each kit's machine by the new table, times and judges its program
-  again and writes its circuit, and compiles nothing.
+  again and writes its circuit, and compiles nothing. The campaign `goal3-paper@9` (2026-12-16) samples them and
+  `goal3-paper@8` is closed; the rows are in [results/physics7/](results/physics7/), every round 0.01% to 0.84%
+  shorter than its row of results/noise7/, and every point's page is drawn again on the new table.
 - **The gate swap decides Cyclone's error.** At 3 x the two-qubit gate's error on every hop where a data ion stands
   in the way, it is most of Cyclone's budget, and every ring larger than the most compressed is past threshold on
   the larger codes ([DECK.md](DECK.md), reading 4). The paper's logical error rates suggest it does not charge
