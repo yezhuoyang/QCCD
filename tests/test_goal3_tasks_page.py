@@ -657,8 +657,9 @@ def test_the_noise_runs_stand_beside_the_campaign_they_take_apart(world, tmp_pat
     assert all("Lovelace" not in r and "Turing" not in r for r in full["rows"]), full["rows"]
     assert "Unfinished" in row(full, "grid4x4") and "Unfinished" in row(full, "c2lr4x4")
     off = _val(out, 4)
-    assert (f"These runs are under qccd-noise@6, the model of the campaign {CID}, and stand beside its cases; the "
-            f"campaign {new_id} (the full model above) is under qccd-noise@7.") in off["now"], off["now"]
+    assert (f"These runs are under qccd-noise@6 on qccd-physics@6 (a readout 150 µs, a reset 20 µs), the model of "
+            f"the campaign {CID}, and stand beside its cases; the campaign {new_id} (the full model above) is under "
+            f"qccd-noise@7 on qccd-physics@7 (a readout 120 µs, a reset 10 µs).") in off["now"], off["now"]
     assert f"(where a run is the case’s own circuit, the campaign {CID}’s)" in off["now"], off["now"]
     # c2lr4x4 without crosstalk is its own circuit: the first campaign's pooled result (Ada's 41 errors), with
     # its task on that campaign; grid4x4's is the noise campaign's case, which only Alan sampled

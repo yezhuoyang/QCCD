@@ -6,12 +6,27 @@ contract for running it as **tasks** that every signed-in collaborator can take,
 hand or through their agent) and submit, with several submissions per case so that each published
 number is cross-checked.
 
-**Releases 4 (BB72: 5), 2026-12-14: measurement crosstalk by distance.** The current Goal 3 releases
+**Releases 5 (BB72: 6), 2026-12-15: a measurement takes 120 us, a reset 10 us.** The current Goal 3
+releases carry `qccd-physics@7`: the paper's table with these two durations (Ke Sun, 2026-12-15: the
+paper's values; `qccd-physics@6`, which releases 3 and 4 carry, had 150 us and 20 us, adopted a day
+earlier). Nothing else changes: the circuit, the detectors, the noise model (`qccd-noise@7`) and the
+LER budget are releases 4's. A shorter readout and reset shorten a round and every idle window that
+holds one, so each case's noisy circuit is new and its results do not pool with a campaign on releases
+4. The compiled programs stay: `campaign.py renoise` prices each kit's machine again by the new table
+(only `primitives.measure.us` and `primitives.reset.us` change on any of the six families), then times
+the program and judges it by its rules again, as a compile does, and writes the circuit; a kit whose
+machine is not its release's pricing of itself is refused. The two durations are on the study page
+(the cost table's "readout" and "preparation, reset" rows) and in every point's machine
+(`machine.arch.json` of its kit, `primitives.measure.us` and `primitives.reset.us`). The Fault-tolerant
+Hamiltonian Simulation section stays on `qccd-physics@6` (`qccd.hamsim.machine.PHYSICS_ID`), the table
+its records were compiled on.
+
+**Releases 4 (BB72: 5), 2026-12-14: measurement crosstalk by distance.** Goal 3's releases 4 and later
 pin `qccd-noise@7`: the paper's error model below with one channel changed (Ke Sun, 2026-12-14). After
 a measurement step every unmeasured ion is disturbed once, at the nearest-ion rate 2.1e-4 if a
 measured ion shares its trapping site and at the global rate 4.3e-5 otherwise, whatever the number of
 ions read out (qccd-noise@6 charged 7.2e-5 on every ion outside the batch for each ion read out).
-A measurement takes 150 us and a reset 20 us, as before (adopted values). The circuit, the detectors,
+On releases 4 a measurement takes 150 us and a reset 20 us, as before (adopted values). The circuit, the detectors,
 the physics and the LER budget are releases 3's. Every campaign loaded before it ran on
 `qccd-noise@6` and keeps its results; a case's noisy circuit changes with the model, so its results
 do not pool into a campaign on releases 4. To see the channel at work, open a point's page, enter the

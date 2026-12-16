@@ -102,7 +102,7 @@ def test_prepare_compiles_both_gate_sets_judges_and_samples_nothing(built):
     rows, work, _out, _m = built
     for g, row in rows.items():
         assert row["gate_set"] == g and row["speed_m_s"] == 4.0 and row["noise"] == "qccd-noise@7"
-        assert row["physics"] == "qccd-physics@6"
+        assert row["physics"] == "qccd-physics@7"
         assert row["rules_failed"] == [] and "ler" not in row
         folder = work / "surface3" / "cyclone8_n3" / g
         assert not (folder / "ler_report.json").exists()
@@ -122,12 +122,12 @@ def test_the_manifest_is_the_contract_s(built):
     assert m["title"] == "Goal 3, final run: the paper's table, every family at 4 m/s"
     assert m["created"] == "2026-12-01" and m["seed_base"] == 20261201
     assert m["source"]["repository"] == "https://github.com/yezhuoyang/QCCD"
-    assert m["model"] == {"noise": "qccd-noise@7", "physics": "qccd-physics@6", "speed_m_s": 4.0, "gate_set": "ms",
+    assert m["model"] == {"noise": "qccd-noise@7", "physics": "qccd-physics@7", "speed_m_s": 4.0, "gate_set": "ms",
                           "gate_sets": ["ms", "rzz"]}
     [c] = m["cases"]
     assert set(c) == CASE_KEYS and "gate_sets_refused" not in c
     assert (c["id"], c["code"], c["family"], c["point"]) == ("surface3/cyclone8_n3", "surface3", "Cyclone", "cyclone8_n3")
-    assert c["release"] == "goal3_surface3_mem@4" and c["rounds"] == 3 and c["ions"] == 17
+    assert c["release"] == "goal3_surface3_mem@5" and c["rounds"] == 3 and c["ions"] == 17
     assert c["rule_set"] == "cyclone-deck" and c["rules_failed"] == []
     from importlib import metadata
     assert c["decoder"] == {"name": "pymatching", "config": {},
@@ -477,9 +477,10 @@ def test_retarget_makes_a_new_campaign_of_the_same_compile(built, tmp_path):
 
 
 def test_renoise_writes_the_new_model_s_circuit_from_the_old_campaign_s_kits(built, tmp_path):
-    """`campaign.py renoise`: a campaign compiled under qccd-noise@6 gives, from its kits alone, the rows and
-    work folders of the same programs under the current release's model: each circuit is the one a fresh
-    compile under that model writes, and a campaign builds from them."""
+    """`campaign.py renoise`: a campaign compiled under qccd-noise@6 on qccd-physics@6 gives, from its kits
+    alone, the rows and work folders of the same programs under the current release's model and physics: the
+    machine is priced again by the new table, the program timed and judged again on it, and each circuit is
+    the one a fresh compile under that release writes; a campaign builds from them."""
     import campaign
     import sweep
     rows7, _work, _out, _m = built
@@ -490,6 +491,9 @@ def test_renoise_writes_the_new_model_s_circuit_from_the_old_campaign_s_kits(bui
                             prepare=True, noise=old_noise) for g in ("ms", "rzz")}
     assert all(r["status"] == "prepared" and r["noise"] == old_noise for r in rows6.values()), rows6
     assert {r["release"] for r in rows6.values()} == {sweep.release("surface3", old_noise).id}
+    # a point judged by an earlier release is priced by that release's physics, and says so
+    old_physics = "qccd-physics@6"
+    assert {r["physics"] for r in rows6.values()} == {old_physics} != {sweep.PHYSICS_ID}
     res6.mkdir()
     (res6 / "surface3.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows6.values()), encoding="utf-8")
     assert campaign.main(["build", "--campaign", "goal3-old@1", "--work", str(work6), "--out", str(out6),
@@ -507,13 +511,20 @@ def test_renoise_writes_the_new_model_s_circuit_from_the_old_campaign_s_kits(bui
         was, fresh = rows6[g], rows7[g]
         assert (r["status"], r["noise"], r["release"]) == ("prepared", sweep.NOISE, sweep.release("surface3").id)
         assert r["renoised_from"] == {"campaign": "goal3-old@1", "release": was["release"], "noise": old_noise,
-                                      "stim_sha256": was["stim"]["sha256"], "roundtrip": True}
-        # the circuit a compile under the new model writes, and not the old campaign's
+                                      "stim_sha256": was["stim"]["sha256"], "roundtrip": True,
+                                      "physics": old_physics, "T_round_ms": was["T_round_ms"]}
+        # the circuit a compile under the new release writes, and not the old campaign's
         assert r["stim"]["sha256"] == fresh["stim"]["sha256"] != was["stim"]["sha256"]
-        assert r["budget"] == fresh["budget"]
+        assert r["budget"] == fresh["budget"] and r["physics"] == sweep.PHYSICS_ID
         # nothing about the program changed
-        same = ("code", "family", "point", "gate_set", "ions", "T_round_ms", "rules_failed", "decoder", "rounds")
+        same = ("code", "family", "point", "gate_set", "ions", "rules_failed", "decoder", "rounds", "instructions",
+                "transport_steps", "cools")
         assert {k: r.get(k) for k in same} == {k: was.get(k) for k in same}
+        # its times are the new table's: every number a fresh compile reports, in the same order of fields
+        timed = ("T_ms", "T_round_ms", "metrics", "rules_skipped")
+        assert {k: r.get(k) for k in timed} == {k: fresh.get(k) for k in timed}
+        assert r["T_round_ms"] < was["T_round_ms"]              # a shorter readout and reset
+        assert [k for k in r if k != "renoised_from"] == [k for k in fresh]
         folder = work / "surface3" / POINT["name"] / g
         assert hashlib.sha256((folder / "circuit.stim").read_bytes()).hexdigest() == r["stim"]["sha256"]
     # a second run has nothing to do, and the rows stand
@@ -531,9 +542,15 @@ def test_renoise_writes_the_new_model_s_circuit_from_the_old_campaign_s_kits(bui
     for g, part in c["gate_sets"].items():
         assert part["stim_sha256"] == got[g]["stim"]["sha256"] != c6["gate_sets"][g]["stim_sha256"]
         z, z6 = (zipfile.ZipFile(o / p["kit"]["url"]) for o, p in ((out, part), (out6, c6["gate_sets"][g])))
-        for name in ("circuit.qasm", "machine.arch.json", "hardware_program.tsir.json", "certificate.qcert.json",
-                     "detectors.json"):
+        for name in ("circuit.qasm", "hardware_program.tsir.json", "certificate.qcert.json", "detectors.json"):
             assert z.read(name) == z6.read(name), name
+        # the machine is the old kit's with the new table's two durations and nothing else
+        mach, mach6 = (json.loads(k.read("machine.arch.json")) for k in (z, z6))
+        assert (mach6["primitives"]["measure"]["us"], mach6["primitives"]["reset"]["us"]) == (150, 20)
+        assert (mach["primitives"]["measure"]["us"], mach["primitives"]["reset"]["us"]) == (120, 10)
+        for k in ("measure", "reset"):
+            mach6["primitives"][k] = mach["primitives"][k]
+        assert mach == mach6
         assert json.loads(z.read("experiment.json"))["noise"]["id"] == sweep.NOISE
 
     # a kit that is not the old manifest's is refused, and so is a row of another circuit
@@ -550,24 +567,46 @@ def test_renoise_writes_the_new_model_s_circuit_from_the_old_campaign_s_kits(bui
                        str(tmp_path / "w3"), "--results", str(res), "--results-out", str(tmp_path / "r3"),
                        "--workers", "1"])
 
+    # a kit whose machine is not its release's pricing of itself (here a cooling of 1 us more) cannot be priced
+    # again under the new physics: refused, to be compiled again
+    import io
+    part = c6["gate_sets"]["ms"]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(out6 / part["kit"]["url"]) as src, zipfile.ZipFile(buf, "w") as odd:
+        for name in src.namelist():
+            data = src.read(name)
+            if name == "machine.arch.json":
+                doc = json.loads(data)
+                doc["primitives"]["cool"]["us"] += 1
+                data = json.dumps(doc).encode("utf-8")
+            odd.writestr(name, data)
+    kit = tmp_path / "odd.zip"
+    kit.write_bytes(buf.getvalue())
+    part = {**part, "kit": {**part["kit"], "sha256": hashlib.sha256(buf.getvalue()).hexdigest()}}
+    with pytest.raises(RuntimeError, match="pricing of itself"):
+        campaign.renoise_one(rows6["ms"], part, str(kit), str(tmp_path / "w4"), "goal3-old@1", False)
+
 
 def test_the_noise7_rows_are_the_final_run_s_programs_under_the_new_model():
     """`results/noise7/` (goal3-paper@8, 2026-12-14): every row is a row of `results/final/` (goal3-paper@7) with
     its release, noise model, circuit and budget new and its program untouched, and says which circuit it was
-    proved against."""
+    proved against.  Its release is the one that put qccd-noise@7 on qccd-physics@6 (releases 4; BB72's 5)."""
     import campaign
     import sweep
+    from qccd.workspace.tasks import find_release
     new_dir, old_dir = GOAL / "results" / "noise7", GOAL / "results" / "final"
     codes = sorted(f.stem for f in new_dir.glob("*.jsonl"))
     assert codes == ["bb72", "color3", "color5", "color7", "hgp58", "surface3", "surface5", "surface7"]
     n, seen = 0, {}
     for code in codes:
         old = {(r["point"], r.get("gate_set") or "ms"): r for r in campaign.rows(old_dir, code)}
-        rel = sweep.release(code)
+        [rel_id] = {r["release"] for r in campaign.rows(new_dir, code)}
+        rel = find_release(rel_id)
+        assert (rel.manifest["qec"]["noise"], sweep.physics_id(rel)) == ("qccd-noise@7", "qccd-physics@6")
         for r in campaign.rows(new_dir, code):
             was = old[(r["point"], r.get("gate_set") or "ms")]
             n += 1
-            assert (r["status"], r["noise"], r["release"]) == ("prepared", sweep.NOISE, rel.id), r["point"]
+            assert (r["status"], r["noise"], r["physics"]) == ("prepared", "qccd-noise@7", "qccd-physics@6"), r["point"]
             assert r["renoised_from"] == {"campaign": "goal3-paper@7", "release": was["release"], "noise": "qccd-noise@6",
                                           "stim_sha256": was["stim"]["sha256"], "roundtrip": True}
             assert r["stim"]["sha256"] != was["stim"]["sha256"]

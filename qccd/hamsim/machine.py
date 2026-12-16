@@ -62,6 +62,13 @@ def save_record(res: dict, private: bool) -> Path:
     return f
 
 
+#: the physics document every entry's machine is priced by: the one the section's records were compiled on
+#: (a readout 150 us, a reset 20 us).  Goal 3 moved to qccd-physics@7 on 2026-12-15 (120 us and 10 us); the
+#: section follows when its entries are compiled again, and until then a page built today times a programme
+#: as its record does
+PHYSICS_ID = "qccd-physics@6"
+
+
 def _goal3():
     """Goal 3's sweep and family tables, the one definition of a family's machine and compiler."""
     for p in (ROOT, ROOT / "Codesign" / "scripts", GOAL3):
@@ -94,7 +101,7 @@ def compile_point(code, family: str, name: str, work: Path | None = None, *, pri
     work.mkdir(parents=True, exist_ok=True)
     (work / "circuit.qasm").write_text(exp.qasm, encoding="utf-8")
     arch_p = work / "device.arch.json"
-    arch_p.write_text(json.dumps(sweep.device_doc(pt, exp), indent=1), encoding="utf-8")
+    arch_p.write_text(json.dumps(sweep.device_doc(pt, exp, sweep.physics(PHYSICS_ID)), indent=1), encoding="utf-8")
     t0 = time.time()
     sweep.compile_point(pt, exp, arch_p, work)
     seconds = round(time.time() - t0, 1)
@@ -154,7 +161,7 @@ def compile_step(st, x: int, work: Path | None = None, *, private: bool = False,
     work = work or work_dir(pt["name"], private)
     work.mkdir(parents=True, exist_ok=True)
     arch_p = work / "device.arch.json"
-    arch_p.write_text(json.dumps(sweep.device_doc(pt, None), indent=1), encoding="utf-8")
+    arch_p.write_text(json.dumps(sweep.device_doc(pt, None, sweep.physics(PHYSICS_ID)), indent=1), encoding="utf-8")
     router_plan, n_still = ring.router_plan(sc)
     t0 = time.time()
     cyclone_router.compile_with_router(sc.qasm, arch_p, work, n_data=n_still, table=TABLE, plan=router_plan)

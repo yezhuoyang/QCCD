@@ -608,8 +608,8 @@ def test_wise_prices_are_the_deck_s(wise_prog):
     assert uniq(lambda i: i.gate == "R") == {385.0}
     assert uniq(lambda i: i.gate == "MS") == {454.0}
     assert uniq(lambda i: i.gate == "VZ") == {0.0}
-    assert uniq(lambda i: i.type == "measure") == {150.0 + 384}
-    assert uniq(lambda i: i.type == "reset") == {20.0 + 384}
+    assert uniq(lambda i: i.type == "measure") == {120.0 + 384}       # the table's readout and reset (qccd-physics@7)
+    assert uniq(lambda i: i.type == "reset") == {10.0 + 384}
     assert uniq(lambda i: i.type == "cool") == {3000.0}
     # T1: a merge or split half between neighbours is t0 / 2; a pair trades its ions by a merge half, a
     # physical swap at the machine's in-chain price and a split half (R44: no step passes two ions)
@@ -1033,6 +1033,11 @@ def test_the_cost_table_reads_what_the_sweep_runs_on(monkeypatch):
     assert n["anomalous_per_s"] == pytest.approx(29.0) and n["junction_us"] == 1.0
     import sweep
     assert (goal3_costs.PHYSICS_ID, goal3_costs.SPEED_M_S) == (sweep.PHYSICS_ID, sweep.FINAL_SPEED)
+    # the noise runs' physics is the one the releases that pin their model carry
+    from qccd.qec.noise_ladder import FULL_NOISE
+    assert goal3_costs.LADDER_PHYSICS_ID == sweep.physics_id(sweep.release("surface3", FULL_NOISE))
+    assert goal3_costs.durations(goal3_costs.LADDER_PHYSICS_ID) == {"id": "qccd-physics@6", "us_measure": 150, "us_reset": 20}
+    assert goal3_costs.durations(goal3_costs.PHYSICS_ID) == {"id": "qccd-physics@7", "us_measure": 120, "us_reset": 10}
     # the page names the model of the points it shows: the loaded campaign's (qccd-noise@6), until a
     # campaign on releases 4 (sweep.NOISE, qccd-noise@7) is the one on the page
     assert goal3_costs.NOISE_ID in ("qccd-noise@6", sweep.NOISE)
@@ -1164,12 +1169,12 @@ def test_the_final_campaign_runs_on_the_paper_s_table():
     import sweep
     from qccd.arch import paper
     from qccd.evalset import load
-    assert (sweep.PHYSICS_ID, sweep.NOISE, sweep.FINAL_SPEED) == ("qccd-physics@6", "qccd-noise@7", 4.0)
+    assert (sweep.PHYSICS_ID, sweep.NOISE, sweep.FINAL_SPEED) == ("qccd-physics@7", "qccd-noise@7", 4.0)
     assert (paper.PHYSICS_ID, paper.SPEED_M_S) == (sweep.PHYSICS_ID, sweep.FINAL_SPEED)
     p = sweep.physics()["primitives"]
     pt = lambda k: p[k]["curve"][0]                                          # noqa: E731
     assert (p["1q_gate"]["us"], p["ms_gate"]["us"], p["measure"]["us"], p["reset"]["us"], p["cool"]["us"]) == \
-        (5, 70, 150, 20, 3000)
+        (5, 70, 120, 10, 3000)                         # qccd-physics@7: a readout 120 us, a reset 10 us
     assert (pt("split")["us"], pt("split")["quanta"], pt("merge")["us"], pt("merge")["quanta"]) == (80, 1, 80, 1)
     assert (pt("ion_swap")["us"], pt("ion_swap")["quanta"]) == (200, 2)
     # a linear shuttle: d / 4 m/s, and kappa_lin d = Gamma_bg d / v, which is the background's heat over its time
@@ -1224,7 +1229,7 @@ def test_the_final_campaign_runs_on_the_paper_s_table():
     wpt = {"family": "WISE", "name": "wise_h3_3x3", "generator": "wise", "params": {"h": 3, "cx": 3, "cy": 3},
            "speed_m_s": 4.0}
     wp = sweep.device_doc(wpt, exp)["primitives"]
-    assert (wp["1q_gate"]["us"], wp["ms_gate"]["us"], wp["measure"]["us"], wp["reset"]["us"]) == (5, 70, 150, 20)
+    assert (wp["1q_gate"]["us"], wp["ms_gate"]["us"], wp["measure"]["us"], wp["reset"]["us"]) == (5, 70, 120, 10)
     assert wp["1q_gate"]["residual_inactive"] == 0
     # any other speed keeps the speed law
     at6 = sweep.device_doc({**point, "speed_m_s": 6.0}, exp)["primitives"]

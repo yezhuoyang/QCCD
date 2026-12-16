@@ -54,6 +54,39 @@ def test_goal_3_releases_are_the_codes_z_then_x_memories():
         assert "time_limit_s" not in rel.manifest["qec"]["ler"]     # a time limit is machine-dependent
 
 
+def test_releases_5_are_releases_4_with_the_two_new_durations_and_nothing_else():
+    """qccd-physics@7 (Ke Sun, 2026-12-15) changes two numbers of the paper's table: a measurement takes
+    120 us for 150 and a reset 10 us for 20.  The circuit, the detectors, the noise model, the LER
+    budget, every limit and every other number of the physics are the release before's."""
+    import boards
+    import sweep
+    assert json.loads(boards.PHYSICS.read_text(encoding="utf-8")) == sweep.physics()
+    assert boards.PHYSICS.name == f"{sweep.PHYSICS_ID}.json"
+
+    def flat(d, path=""):
+        if isinstance(d, dict):
+            return {k2: v for k, x in d.items() for k2, v in flat(x, f"{path}/{k}").items()}
+        return {path: d}
+    for code in CODES:
+        new = find_release(boards.release_id(code))
+        old = find_release(f"{boards.task_id(code)}@{int(new.manifest['release']) - 1}")
+        assert old.manifest["qec"]["noise"] == new.manifest["qec"]["noise"] == sweep.NOISE == "qccd-noise@7"
+        assert new.circuit_text() == old.circuit_text() and new.detectors() == old.detectors()
+        assert new.physics() == sweep.physics()
+        a, b = flat(old.physics()), flat(new.physics())
+        assert {k for k in set(a) | set(b) if a.get(k) != b.get(k)} == {
+            "/about", "/primitives/measure/us", "/primitives/measure/note", "/primitives/reset/us",
+            "/primitives/reset/note"}, code
+        assert (a["/primitives/measure/us"], a["/primitives/reset/us"]) == (150, 20)
+        assert (b["/primitives/measure/us"], b["/primitives/reset/us"]) == (120, 10)
+        m, n = json.loads(json.dumps(old.manifest)), json.loads(json.dumps(new.manifest))
+        for x in (m, n):
+            x.pop("release"), x.pop("description"), x["physics"].pop("digest")
+        assert m == n, code
+        assert "a measurement 120 us, a reset 10 us" in new.manifest["description"]
+        assert "qccd-physics@7" in new.manifest["description"]
+
+
 def test_releases_4_are_releases_3_with_the_new_crosstalk_and_nothing_else():
     """qccd-noise@7 changes one channel of the error model: the circuit, the detectors, the physics
     (a measurement 150 us, a reset 20 us), the LER budget and every limit are the release before's."""
@@ -61,7 +94,8 @@ def test_releases_4_are_releases_3_with_the_new_crosstalk_and_nothing_else():
     import sweep
     assert sweep.NOISE == boards.NOISE
     for code in CODES:
-        new = find_release(boards.release_id(code))
+        cur = int(find_release(boards.release_id(code)).manifest["release"])
+        new = find_release(f"{boards.task_id(code)}@{cur - 1}")
         n = int(new.manifest["release"])
         old = find_release(f"{boards.task_id(code)}@{n - 1}")
         assert (old.manifest["qec"]["noise"], new.manifest["qec"]["noise"]) == ("qccd-noise@6", "qccd-noise@7")
@@ -94,7 +128,8 @@ def test_goal_3_releases_stay_off_goal_1(svc):
     # each code's newest release; an older one keeps its board but is not on the goal
     assert g3 == {boards.release_id(c) for c in CODES} and not g1 & g3
     assert "goal3_bb72_mem@1" in svc.releases and "goal3_bb72_mem@1" not in g3
-    # releases 4 (bb72: 5) are the paper's model with crosstalk by distance (noise@7); older releases keep
+    # releases 5 (bb72: 6) are the paper's model with crosstalk by distance (noise@7) and its two new
+    # durations (physics@7); older releases keep
     # their boards, off the goal
     assert "goal3_surface3_mem@1" in svc.releases and "goal3_surface3_mem@1" not in g3
     assert "goal3_surface3_mem@3" in svc.releases and "goal3_surface3_mem@3" not in g3
@@ -154,7 +189,7 @@ def test_the_goal_3_board_gives_family_time_per_round_and_ler(svc, monkeypatch):
     assert g["goal"] == "goal3" and g["families"] == ["Grid", "C2LR", "WISE", "Cyclone", "Helios", "Conveyor", "Other"]
     import boards
     assert [r["id"] for r in g["releases"]] == [boards.release_id(c) for c in CODES]
-    s5 = next(r for r in g["releases"] if r["id"] == "goal3_surface5_mem@4")
+    s5 = next(r for r in g["releases"] if r["id"] == "goal3_surface5_mem@5")
     assert s5["rounds"] == 10 and s5["ions"] == 49          # five rounds of Z, then five of X
     e = s5["entries"][0]
     assert e["family"] == "Cyclone" and e["device"] == "cyclone24_n2" and e["by"] == "Ada"

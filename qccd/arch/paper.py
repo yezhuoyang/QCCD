@@ -15,7 +15,8 @@ global cooling         3 ms                         to the cooled state
 =====================  ===========================  =======================================
 
 with the gates, readout, reset and the idle channels in `qccd-noise@6`.  The numbers live in
-`qccd/workspace/physics/qccd-physics@6.json`; this module only composes them.  (qccd-physics@5 and
+`qccd/workspace/physics/qccd-physics@7.json` (qccd-physics@6 with a readout of 120 us for 150 and a
+reset of 10 us for 20, 2026-12-15); this module only composes them.  (qccd-physics@5 and
 qccd-noise@5, which release 2 pins, are composed as they were: see `primitives`' `composition`.)
 
 **Background heating is the shuttle's heat.**  kappa_lin = Gamma_bg / v says a shuttle heats an
@@ -68,7 +69,7 @@ from typing import Mapping
 __all__ = ["PHYSICS_ID", "PRICING", "SPEED_M_S", "physics", "family_of", "params_of", "lengths_um", "primitives",
            "machine", "SOURCE"]
 
-PHYSICS_ID = "qccd-physics@6"
+PHYSICS_ID = "qccd-physics@7"
 #: what a release's physics says to be priced this way (`qccd.workspace.tasks.scored_device`)
 PRICING = "paper"
 SPEED_M_S = 4.0
@@ -197,7 +198,7 @@ def machine(doc: Mapping, family: str | None = None, params: Mapping | None = No
     """`doc` priced by the table: its segments their real lengths in um, the speed declared, the
     family's steps composed, and the table's heating, species and budget.
 
-    `family` defaults to `family_of(doc)`; `physics_doc` to qccd-physics@6."""
+    `family` defaults to `family_of(doc)`; `physics_doc` to today's table (PHYSICS_ID)."""
     ph = copy.deepcopy(dict(physics_doc or physics()))
     fam = family if family is not None else family_of(doc)
     p = params_of(doc, fam) if (fam is not None and params is None) else dict(params or {})

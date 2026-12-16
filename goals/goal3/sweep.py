@@ -49,6 +49,7 @@ a gate set, `work_final/<code>/<point>/<gate_set>/`, keeps the compile and `circ
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import sys
 import time
@@ -68,7 +69,9 @@ TABLE = "helios"
 NOISE = "qccd-noise@7"
 #: the final run's shuttling speed, in m/s (docs/goal3-tasks.md): every family's straight rails
 FINAL_SPEED = 4.0
-PHYSICS_ID = "qccd-physics@6"
+#: qccd-physics@7 (2026-12-15): the paper's table with a measurement of 120 us and a reset of 10 us;
+#: qccd-physics@6, which releases 3 and 4 pin, had 150 us and 20 us and is otherwise the same document
+PHYSICS_ID = "qccd-physics@7"
 PHYSICS = ROOT / "qccd" / "workspace" / "physics" / f"{PHYSICS_ID}.json"
 
 
@@ -104,15 +107,31 @@ def rounds_run(exp) -> int:
     return exp.rounds * (2 if exp.code.endswith("_seq") else 1)
 
 
-def physics() -> dict:
-    return json.loads(PHYSICS.read_text(encoding="utf-8"))
+def physics(physics_id: str | None = None) -> dict:
+    """Today's physics document (PHYSICS_ID), or the published one of that id."""
+    return json.loads(PHYSICS.with_name(f"{physics_id or PHYSICS_ID}.json").read_text(encoding="utf-8"))
 
 
-def device_doc(point: dict, exp) -> dict:
-    """The family's device at this size, on the Helios nominal physics with the deck's prices."""
+def physics_id(rel) -> str:
+    """Which physics document a release carries (`qccd/workspace/physics/`): a row names the document its
+    machine was priced by, which is its release's and not always today's (the noise ladder's releases
+    pin qccd-physics@6).  A release whose copy is no published document is named by its digest."""
+    doc = rel.physics()
+    files = sorted(PHYSICS.parent.glob("qccd-physics@*.json"), key=lambda f: -int(f.stem.split("@")[1]))
+    for f in files:
+        if json.loads(f.read_text(encoding="utf-8")) == doc:
+            return f.stem
+    return str(rel.manifest["physics"]["digest"])
+
+
+def device_doc(point: dict, exp, phys: dict | None = None) -> dict:
+    """The family's device at this size, on the Helios nominal physics with the deck's prices.
+
+    `phys` is the physics document it is priced by: a release's own (`grade` passes its release's, so a
+    point judged by an earlier release keeps that release's times), today's (PHYSICS_ID) by default."""
     from qccd.api import Machine
     from qccd.arch import c2lr, cyclone, wise
-    phys = physics()
+    phys = copy.deepcopy(phys) if phys is not None else physics()
     p = point["params"]
     heating = phys["heating"]
     if point["generator"] == "grid":
@@ -300,7 +319,7 @@ def grade(code: str, point: dict, work_root: str, prepare: bool = False, noise: 
     from qccd.compile.c2lr_router import Refused
     from qccd.qec import evaluate_memory
     rel = release(code, noise)
-    row = {"code": code, "release": rel.id, "noise": noise, "physics": PHYSICS_ID, "family": point["family"],
+    row = {"code": code, "release": rel.id, "noise": noise, "physics": physics_id(rel), "family": point["family"],
            "point": point["name"], "generator": point["generator"], "params": point["params"],
            "deck": point.get("deck") or {}, "compiler": COMPILERS[point["family"]],
            "rule_set": RULES[point["family"]],
@@ -318,7 +337,7 @@ def grade(code: str, point: dict, work_root: str, prepare: bool = False, noise: 
         row["basis"] = exp.basis
         row["census"] = census(point, exp)
         arch_p = work / "device.arch.json"
-        doc = device_doc(point, exp)
+        doc = device_doc(point, exp, rel.physics())
         if point.get("speed_m_s") is not None:
             # the rails the speed priced, each at its real length (qccd.arch.sizes): the family's most
             # common rail and its time, and every distinct length the machine has
@@ -336,34 +355,8 @@ def grade(code: str, point: dict, work_root: str, prepare: bool = False, noise: 
             return {**row, "status": "refused", "why": str(exc)[:400], "seconds": round(time.time() - t0, 1)}
         row["compile_seconds"] = round(time.time() - t0, 1)
         row["compiler_mode"] = json.loads((work / "compile.json").read_text(encoding="utf-8")).get("mode")
-        from qccd.arch import load
-        from qccd.cost.models import corrected_model
-        from qccd.ir.tsir import TSIR
-        from qccd.ruleset import FAILS, HOLDS, check, legacy_config
-        from qccd.ruleset import load as load_rules
-        from qccd.ruleset.compile import circuit_of_certificate
-        from qccd.ruleset.programme import programme_execution
-        from qccd.workspace.metrics import compute_metrics
-        arch = load(str(arch_p))
-        prog = TSIR.load(str(cooled))
         cert = json.loads(cert_p.read_text(encoding="utf-8"))
-        rs = load_rules(RULES[point["family"]])
-        exe = programme_execution(prog, arch, corrected_model(TABLE), circuit=circuit_of_certificate(cert),
-                                  rule_config=legacy_config(rs) or None, check_metrics=False)
-        rep = check(rs, exe)
-        T = max(exe.instant_time) / 1000.0
-        row["rules_failed"] = sorted(x.id for x in rep.results if x.verdict == FAILS)
-        row["rules_skipped"] = sorted(x.id for x in rep.results if x.verdict not in (HOLDS, FAILS))
-        if row["rules_failed"]:
-            row["why"] = "; ".join(f"{x.id}: {x.count} times" for x in rep.results if x.verdict == FAILS)[:400]
-        values, _ = compute_metrics(arch, prog, {"rank_table": TABLE, "tables": [TABLE]})
-        row["metrics"] = {k: v for k, v in values.items() if isinstance(v, (int, float, str, bool)) or v is None}
-        del exe, rep                    # gigabytes on a long programme, and sampling takes minutes
-        row["T_ms"] = T
-        row["T_round_ms"] = T / rounds_run(exp)
-        row["cools"] = sum(i.type == "cool" for i in prog.instructions)
-        row["instructions"] = len(prog.instructions)
-        row["transport_steps"] = sum(i.type == "simd" for i in prog.instructions)
+        row.update(replayed(point["family"], exp, arch_p, cooled, cert))
         if row["rules_failed"]:
             # a program that breaks a rule is not a design: the figure never plots it, so its
             # LER is not sampled
@@ -392,6 +385,43 @@ def grade(code: str, point: dict, work_root: str, prepare: bool = False, noise: 
                    trace=traceback.format_exc()[-1200:].replace(str(ROOT), "."))
     row["seconds"] = round(time.time() - t0, 1)
     return row
+
+
+def replayed(family: str, exp, arch_p: Path, cooled: Path, cert: dict) -> dict:
+    """What a replay of a compiled program on its machine says of it, as a row's fields in a row's
+    order: the rules it breaks (and why), its metrics, its time and its time per round, its counts.
+    The machine file is the priced one (`device.arch.json`), so the same program on the same machine
+    under another physics document is timed and judged again by this and nothing else
+    (`campaign.py renoise`)."""
+    from families import RULES
+    from qccd.arch import load
+    from qccd.cost.models import corrected_model
+    from qccd.ir.tsir import TSIR
+    from qccd.ruleset import FAILS, HOLDS, check, legacy_config
+    from qccd.ruleset import load as load_rules
+    from qccd.ruleset.compile import circuit_of_certificate
+    from qccd.ruleset.programme import programme_execution
+    from qccd.workspace.metrics import compute_metrics
+    arch = load(str(arch_p))
+    prog = TSIR.load(str(cooled))
+    rs = load_rules(RULES[family])
+    exe = programme_execution(prog, arch, corrected_model(TABLE), circuit=circuit_of_certificate(cert),
+                              rule_config=legacy_config(rs) or None, check_metrics=False)
+    rep = check(rs, exe)
+    T = max(exe.instant_time) / 1000.0
+    out: dict = {"rules_failed": sorted(x.id for x in rep.results if x.verdict == FAILS),
+                 "rules_skipped": sorted(x.id for x in rep.results if x.verdict not in (HOLDS, FAILS))}
+    if out["rules_failed"]:
+        out["why"] = "; ".join(f"{x.id}: {x.count} times" for x in rep.results if x.verdict == FAILS)[:400]
+    del exe, rep                        # gigabytes on a long programme, and sampling takes minutes
+    values, _ = compute_metrics(arch, prog, {"rank_table": TABLE, "tables": [TABLE]})
+    out["metrics"] = {k: v for k, v in values.items() if isinstance(v, (int, float, str, bool)) or v is None}
+    out["T_ms"] = T
+    out["T_round_ms"] = T / rounds_run(exp)
+    out["cools"] = sum(i.type == "cool" for i in prog.instructions)
+    out["instructions"] = len(prog.instructions)
+    out["transport_steps"] = sum(i.type == "simd" for i in prog.instructions)
+    return out
 
 
 def prepare_stim(row: dict, rel, exp, cooled: Path, arch_p: Path, cert: dict, work: Path, t0: float) -> dict:

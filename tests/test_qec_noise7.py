@@ -11,7 +11,8 @@ Held here:
 
 * the text is qccd-noise@6 word for word but for that channel, and so is the circuit it writes;
 * the crosstalk lines are the rule, recomputed from the replay without the evaluation language;
-* a measurement takes 150 us and a reset 20 us on Goal 3's machines, and one document says so.
+* a measurement and a reset take the physics document's times on Goal 3's machines (120 us and 10 us
+  since qccd-physics@7, 2026-12-15; 150 us and 20 us before), and one document says so.
 """
 
 from __future__ import annotations
@@ -228,9 +229,9 @@ def test_goal3_programs_pay_the_rule_and_the_adopted_times(key):
     arch, prog = _goal3(key)
     ev = for_page("helios", SEVEN)
     run = ev.run(prog, arch, cost_model=corrected_model("helios"))
-    # a measurement takes 150 us and a reset 20 us, however many ions the step takes at once
-    assert {round(st.duration, 9) for st in run.steps if st.kind == "measure"} == {150.0}
-    assert {round(st.duration, 9) for st in run.steps if st.kind == "reset"} == {20.0}
+    # a measurement takes 120 us and a reset 10 us, however many ions the step takes at once
+    assert {round(st.duration, 9) for st in run.steps if st.kind == "measure"} == {120.0}
+    assert {round(st.duration, 9) for st in run.steps if st.kind == "reset"} == {10.0}
     rule = _rule(run)
     b = noise_budget(ev.evaluator(run), ev.channels)
     assert b["crosstalk_near"]["faults"] == pytest.approx(D_NEAR * sum(len(n) for _m, n, _f in rule), abs=1e-15)
@@ -245,8 +246,8 @@ def test_one_document_holds_the_two_durations():
 
     doc = json.loads((ROOT / "qccd" / "workspace" / "physics" / f"{paper.PHYSICS_ID}.json").read_text(encoding="utf-8"))
     prim = doc["primitives"]
-    assert (prim["measure"]["us"], prim["reset"]["us"]) == (150, 20)
+    assert (paper.PHYSICS_ID, prim["measure"]["us"], prim["reset"]["us"]) == ("qccd-physics@7", 120, 10)
     # every family's machine takes the two as they are: no architecture adds to them
     for family in ("WISE", "Cyclone", "C2LR", "Grid", "Conveyor", "Helios"):
         got = paper.primitives(prim, family, {"n": 3}, doc.get("composition"))
-        assert (got["measure"]["us"], got["reset"]["us"]) == (150, 20), family
+        assert (got["measure"]["us"], got["reset"]["us"]) == (120, 10), family

@@ -25,7 +25,17 @@ PENDING = "to be verified by the noise-model team"
 #: distance (sweep.py NOISE).  The campaigns up to goal3-paper@7 ran on qccd-noise@6, and so do the noise
 #: runs and the speed runs until their campaign is made again (qccd.qec.noise_ladder.FULL_NOISE): the page
 #: names that model beside them (goal3.py, ladApart).  The table below writes either model's row.
-PHYSICS_ID, NOISE_ID, SPEED_M_S = "qccd-physics@6", "qccd-noise@7", 4.0
+#: Since goal3-paper@9 (2026-12-15) the physics is qccd-physics@7: a measurement 120 us, a reset 10 us.
+PHYSICS_ID, NOISE_ID, SPEED_M_S = "qccd-physics@7", "qccd-noise@7", 4.0
+#: the physics the noise runs and the speed runs were compiled on (the releases that pin their model,
+#: qccd-noise@6, carry it; a test holds them equal): a measurement 150 us, a reset 20 us
+LADDER_PHYSICS_ID = "qccd-physics@6"
+
+
+def durations(physics_id: str) -> dict:
+    """A physics document's id with its readout and reset times, for the page to name beside a model."""
+    p = json.loads((_ROOT / f"qccd/workspace/physics/{physics_id}.json").read_text(encoding="utf-8"))["primitives"]
+    return {"id": physics_id, "us_measure": p["measure"]["us"], "us_reset": p["reset"]["us"]}
 
 
 def _e(s: str) -> str:

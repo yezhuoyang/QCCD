@@ -477,7 +477,9 @@ KIT_TO_WORK = {"circuit.qasm": "circuit.qasm", "machine.arch.json": "device.arch
 
 def renoise_one(row: dict, part: dict, kit: str, work_root: str, campaign: str, roundtrip: bool) -> dict:
     """One gate set of one case: its kit unpacked as a work folder, proved to be the old campaign's
-    compile, and its circuit written under the current release's noise model.  Returns the new row."""
+    compile, and its circuit written under the current release's noise model.  Returns the new row.
+    When the current release carries another physics document as well, the kit's machine is priced
+    again under it and the program timed and judged by the rules again; nothing is compiled."""
     import sweep
     from qccd.qec.reproduce import noisy_stim
     from qccd.workspace.tasks import find_release
@@ -516,7 +518,25 @@ def renoise_one(row: dict, part: dict, kit: str, work_root: str, campaign: str, 
     new.update(release=rel.id, noise=sweep.NOISE,
                renoised_from={"campaign": campaign, "release": row["release"], "noise": row["noise"],
                               "stim_sha256": part["stim_sha256"], "roundtrip": bool(roundtrip)})
-    return sweep.prepare_stim(new, rel, sweep.load_exp(rel), cooled, arch_p, cert, work, t0)
+    exp = sweep.load_exp(rel)
+    if rel.physics() != old_rel.physics():
+        # another physics document: the same program on the same machine, priced again.  The kit's
+        # machine must be the old release's pricing of itself (so that pricing it is all that made it),
+        # and the program is then timed and judged by the rules again, as a compile's is
+        from qccd.arch import paper
+        if cert is None:
+            raise RuntimeError(f"{who}: the kit has no certificate, so its program cannot be judged again")
+        doc = json.loads(arch_p.read_text(encoding="utf-8"))
+        if paper.machine(doc, physics_doc=old_rel.physics()) != doc:
+            raise RuntimeError(f"{who}: the kit's machine is not {old_rel.id}'s pricing of itself: it cannot be "
+                               f"priced again, the point must be compiled again")
+        arch_p.write_text(json.dumps(paper.machine(doc, physics_doc=rel.physics()), indent=1), encoding="utf-8")
+        new["renoised_from"]["physics"] = row.get("physics")
+        new["renoised_from"]["T_round_ms"] = row.get("T_round_ms")
+        new.update(physics=sweep.physics_id(rel), **sweep.replayed(row["family"], exp, arch_p, cooled, cert))
+        if new["rules_failed"]:
+            return {**new, "status": "rules_failed", "seconds": round(time.time() - t0, 1)}
+    return sweep.prepare_stim(new, rel, exp, cooled, arch_p, cert, work, t0)
 
 
 def cmd_renoise(a) -> int:

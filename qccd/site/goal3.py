@@ -108,7 +108,7 @@ def data() -> dict | None:
     zf = GOAL / "bundles.json"
     zips = json.loads(zf.read_text(encoding="utf-8")) if zf.exists() else {}
     from ..qec.reproduce import decoder_label
-    from . import goal3_ladder
+    from . import goal3_costs, goal3_ladder
     judged = _judged()
     # the same shots decoded a second way (goals/goal3/results/decoders.json), where it was tried
     tf = GOAL / "results" / "decoders.json"
@@ -186,6 +186,9 @@ def data() -> dict | None:
            # board's own campaign is under.  They part when the board moves to a new noise model first
            "ladder_of": goal3_ladder.campaign_of(), "ladder_noise": goal3_ladder.ladder_noise(),
            "noise_id": goal3_ladder.graded_noise(),
+           # the physics each of the two is on, with its readout and reset times: they part as the models do
+           "physics": goal3_costs.durations(goal3_costs.PHYSICS_ID),
+           "ladder_physics": goal3_costs.durations(goal3_costs.LADDER_PHYSICS_ID),
            # the model the reference sweep (the archive) was sampled under, when its rows name one
            "archive_noise": archive_noise,
            # the shuttling speeds the speed section draws, and the ladder's step at each
@@ -1025,8 +1028,12 @@ __LADDER_JS__
     if (NSEL === 'full') { note.textContent = 'The model every case is graded by. Pick uniform noise to see what a resource estimate would say, or switch one factor off to see what it costs each architecture.'; return; }
     var F = LADF[c.code];
     // the noise runs' own model, when the board's campaign has moved on to another
-    var apart = camp() && LADC && ladApart() ? 'These runs are under ' + D.ladder_noise + ', the model of the campaign ' + LADOF +
-      ', and stand beside its cases; the campaign ' + CAMP.id + ' (the full model above) is under ' + D.noise_id + '. ' : '';
+    // ... and its readout and reset times, when the two campaigns' physics differ
+    var onPhys = function(p){ return D.physics && D.ladder_physics && D.physics.id !== D.ladder_physics.id
+      ? ' on ' + p.id + ' (a readout ' + p.us_measure + ' µs, a reset ' + p.us_reset + ' µs)' : ''; };
+    var apart = camp() && LADC && ladApart() ? 'These runs are under ' + D.ladder_noise + onPhys(D.ladder_physics) +
+      ', the model of the campaign ' + LADOF + ', and stand beside its cases; the campaign ' + CAMP.id +
+      ' (the full model above) is under ' + D.noise_id + onPhys(D.physics) + '. ' : '';
     if (apart && !LADB) { note.textContent = 'Reading the campaign ' + LADOF + ', whose cases these runs stand beside…'; return; }
     if (spdJ(NSEL) >= 0) {
       if (!c.speed) { note.textContent = 'This code has not been compiled at the other speeds yet.'; return; }
