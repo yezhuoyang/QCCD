@@ -87,7 +87,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 5707267,
+  "bytes": 5723274,
   "over_budget": [],
   "sites": 144,
   "junctions": 77,
@@ -220,7 +220,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 5706056,
+  "bytes": 5722063,
   "over_budget": [],
   "sites": 144,
   "junctions": 77,
@@ -353,7 +353,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 9738664,
+  "bytes": 9754674,
   "over_budget": [],
   "sites": 72,
   "junctions": 0,
@@ -419,7 +419,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1976609,
+  "bytes": 1992616,
   "r10": null,
   "over_budget": [],
   "sites": 168,
@@ -447,7 +447,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1966456,
+  "bytes": 1982463,
   "r10": null,
   "over_budget": [],
   "sites": 144,
@@ -475,7 +475,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1895003,
+  "bytes": 1911010,
   "r10": null,
   "over_budget": [],
   "sites": 40,
@@ -503,7 +503,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 2045378,
+  "bytes": 2061385,
   "r10": null,
   "over_budget": [],
   "sites": 288,
@@ -531,7 +531,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1909375,
+  "bytes": 1925382,
   "r10": null,
   "over_budget": [
    "dacs 1728 > max_dacs 128"
@@ -561,7 +561,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1867620,
+  "bytes": 1883627,
   "r10": null,
   "over_budget": [],
   "sites": 2,
@@ -589,7 +589,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1900394,
+  "bytes": 1916401,
   "r10": null,
   "over_budget": [],
   "sites": 32,
@@ -620,7 +620,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1922201,
+  "bytes": 1938208,
   "r10": null,
   "over_budget": [
    "dacs 1280 > max_dacs 128"
@@ -650,7 +650,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1939068,
+  "bytes": 1955075,
   "r10": null,
   "over_budget": [
    "dacs 1680 > max_dacs 128"
@@ -680,7 +680,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1935398,
+  "bytes": 1951405,
   "r10": null,
   "over_budget": [
    "dacs 1600 > max_dacs 128"
@@ -713,7 +713,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1947059,
+  "bytes": 1963066,
   "r10": null,
   "over_budget": [
    "dacs 1280 > max_dacs 128"
