@@ -323,6 +323,7 @@ def intro(d: dict) -> str:
         best = who(ra) if who(ra) == who(rb) else f"{who(ra)}; halved: {who(rb)}"
         rows.append(f'<tr><td><a href="#{esc(h["id"])}">{esc(h["title"])}</a></td><td class="l" style="white-space:nowrap">{best}</td><td class="hs-tot k-composed">{num(a)}</td><td class="l">{src(ba, sa)}</td>'
                     f'<td class="hs-tot k-composed">{num(b)}</td><td class="l">{src(bb, sb)}</td></tr>')
+    caution = f'<p class="hs-ans">{esc(d["caution"])}</p>' if d.get("caution") else ""
     word = lambda n, w: f"<span><b>{n}</b> {w}{'' if n == 1 else 's'}</span>"
     return (f'<p class="hs-eq"><b>Total error</b> = compilation + logical rotations + logical memory. It bounds how far the result of the whole simulation, '
             f'measured on two neighboring sites, can be from the exact one. The goal is at most {d["goal"]:g} at time <i>t</i> = 1/<i>J</i>, on a machine of at most {d["max_ions"]:,} ions, cooling ions included.</p>'
@@ -330,27 +331,34 @@ def intro(d: dict) -> str:
             f'<span title="these results are not published yet">members only</span></div>'
             f'<div class="hs-inst" id="best"><h3>The best co-design for each Hamiltonian</h3><div class="tw"><table class="hs-lb hs-sum"><thead><tr><th>Hamiltonian</th><th class="l">Best co-design</th>'
             f'<th title="{esc(RATES[0][2])}">Total error, reported rates</th><th class="l">Largest source</th><th title="{esc(RATES[1][2])}">Total error, halved rates</th><th class="l">Largest source</th></tr></thead>'
-            f'<tbody>{"".join(rows)}</tbody></table></div></div><div class="hs-key">{key}</div>')
+            f'<tbody>{"".join(rows)}</tbody></table></div>{caution}</div><div class="hs-key">{key}</div>')
+
+
+def studied(h: dict) -> dict:
+    """The co-design of a Hamiltonian that was analyzed in full (the tagged row); without one, the best at the reported rates."""
+    rows = [r for r in h["rows"] if total(r, 0) is not None]
+    return min([r for r in rows if r.get("tag")] or rows, key=lambda r: total(r, 0))
 
 
 def ledger(d: dict) -> str:
-    """Every ion and every logical qubit of the best co-design of each Hamiltonian, by purpose, and how to check a row."""
+    """Every ion and every logical qubit of the co-design of each Hamiltonian that was analyzed in full, by purpose, and how to check a row."""
     rows = []
     for h in hamiltonians(d):
-        r = min((r for r in h["rows"] if total(r, 0) is not None), key=lambda r: total(r, 0))
+        r = studied(h)
         u = use(r, 0)
         n = f'{r["sites"]} ({r["spins"]})' if r["sites"] != r["spins"] else str(r["spins"])
         rows.append(f'<tr><td><a href="#{esc(h["id"])}">{esc(h["title"])}</a></td><td>{n}</td><td>{r["copies"]}</td><td class="hs-b">{u["data"]}</td><td>{u["star"]}</td>'
                     f'<td class="hs-b">{u["lq_data"]}</td><td>{u["lq_star"]}</td>'
                     + "".join(f'<td{" class=hs-b" if k.endswith("code") else ""}>{u[k]:,}</td>' for k in ("data_code", "data_anc", "star_code", "star_anc"))
                     + f'<td class="hs-b">{u["cooling"]:,}</td><td class="hs-b"><b>{u["ions"]:,}</b></td></tr>')
-    r = min((r for r in hamiltonians(d)[0]["rows"] if total(r, 0) is not None), key=lambda r: total(r, 0))
+    r = studied(hamiltonians(d)[0])
+    which = ", ".join(sorted({f'{x["code"]} on {x["machine"]}' for x in map(studied, hamiltonians(d))}))
     u, b = use(r, 0), r["block"]
     check = (f'Check the first row: {r["copies"]} copies × {r["spins"]} spins = {u["lq_data"]} logical qubits = {u["data"]} data blocks × {b["k"]}; '
              f'({u["data"]} + {u["star"]}) blocks × ({b["code"]} code ions + {b["ancilla"]} ancillas + {b["cooling"]} cooling ions) = {u["ions"]:,} ions.')
     answers = "".join(f'<p class="hs-ans"><b>{esc(x["q"])}</b> {esc(x["a"])}</p>' for x in d.get("answers", []))
     return ('<div class="hs-inst" id="ions"><h3>How the ions are used</h3>'
-            '<p class="hs-ans">The best co-design of each Hamiltonian at the reported rates. <b>Data blocks</b> hold the spins. <b>Star blocks</b> prepare the resource states that inject the rotations.</p>'
+            f'<p class="hs-ans">One co-design for each Hamiltonian, the one we analyzed in full: {esc(which)}. <b>Data blocks</b> hold the spins. <b>Star blocks</b> prepare the resource states that inject the rotations.</p>'
             '<div class="tw"><table class="hs-lb hs-sum hs-led"><thead><tr><th rowspan="2">Hamiltonian</th><th rowspan="2" title="lattice sites; in parentheses the spins after the encoding">Sites (spins)</th>'
             '<th rowspan="2" title="independent copies of the system that run at once">Copies</th><th colspan="2" class="hs-b">Blocks</th><th colspan="2" class="hs-b">Logical qubits</th>'
             '<th colspan="2" class="hs-b">Ions, data blocks</th><th colspan="2" class="hs-b">Ions, Star blocks</th><th rowspan="2" class="hs-b" title="the ions that cool the others, of all blocks">Cooling ions</th><th rowspan="2" class="hs-b">All ions</th></tr>'

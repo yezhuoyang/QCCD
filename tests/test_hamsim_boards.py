@@ -96,3 +96,13 @@ def test_data_that_breaks_a_rule_is_refused(tmp_path, breakage, why):
 
 def test_the_public_index_has_no_total_error_board():
     assert "hs-res" not in site.index_body(cg.catalogue(private=False))
+
+
+def test_the_ion_table_shows_the_design_analyzed_in_full():
+    """A tagged row is the one the ion table lists, although another co-design ranks above it; a caution stands under the summary."""
+    d = copy.deepcopy(DATA)
+    h = bd.hamiltonians(d)[0]
+    last = max((r for r in h["rows"] if bd.total(r, 0) is not None), key=lambda r: bd.total(r, 0))
+    last["tag"] = "searched"
+    assert bd.studied(h) is last
+    assert "cannot be ranked" in bd.intro(d | {"caution": "Two codes cannot be ranked yet."})
