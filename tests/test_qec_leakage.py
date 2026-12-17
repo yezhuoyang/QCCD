@@ -107,6 +107,30 @@ def test_threads_are_counted_never_auto():
     assert (a(200)[0] == b(200)[0]).all()
 
 
+def test_an_estimate_samples_on_every_core_it_may_use_by_default_and_gets_the_same_shots():
+    from qccd.qec.decode import estimate_ler
+    from qccd.qec.leakage import cores
+
+    assert cores() >= 1
+    text = ("R 0 1 2\nLEAKAGE(0.05) 0 2\nX_ERROR(0.02) 1\nCX 0 1 2 1\nM 0 1 2\n"
+            "DETECTOR rec[-3] rec[-2]\nDETECTOR rec[-2] rec[-1]\nOBSERVABLE_INCLUDE(0) rec[-3]")
+    leak, prior = LeakageCircuit(text, {}), stim.Circuit(fold(text))
+    budget = {"max_shots": 3000, "batch": 1000, "max_errors": 10 ** 6, "seed": 11}
+    one = estimate_ler(prior, leakage=leak, threads=1, **budget)
+    every = estimate_ler(prior, leakage=leak, **budget)
+    assert (one.shots, one.errors) == (every.shots, every.errors) and one.errors > 0
+
+
+def test_the_noiseless_reference_takes_out_every_noise_operation_a_channel_can_write():
+    from qccd.evalset.syntax import NOISE_OPS, NoiseOp
+    from qccd.qec.leakage import NOISE
+
+    assert {op.name for op in NOISE_OPS.values() if type(op) is NoiseOp} <= NOISE
+    text = "R 0 1\nPAULI_CHANNEL_1(0.1, 0.1, 0.1) 0\nPAULI_CHANNEL_2(" + ", ".join(["0.01"] * 15) + \
+           ") 0 1\nM 0 1"
+    assert noiseless(text) == "R 0 1\nM 0 1"
+
+
 # ------------------------------------------------------------------ qccd-noise@8 on a programme
 
 import json  # noqa: E402

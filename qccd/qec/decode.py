@@ -463,7 +463,8 @@ def estimate_ler(circuit, *, decoder: str = "auto", max_shots: int = 1_000_000,
                  bp_max_iter: int | None = None, beam_width: int | None = None,
                  beam_max_rounds: int | None = None, beam_initial_iters: int | None = None,
                  beam_iters_per_round: int | None = None,
-                 beam_num_results: int | None = None, leakage=None, threads: int = 1) -> LerEstimate:
+                 beam_num_results: int | None = None, leakage=None,
+                 threads: int | None = None) -> LerEstimate:
     """Sample `circuit`, decode, and count shots where ANY observable is predicted wrong.
 
     `bp_max_iter` caps BP-OSD's belief propagation (default: the detector count, at least 100).
@@ -474,8 +475,10 @@ def estimate_ler(circuit, *, decoder: str = "auto", max_shots: int = 1_000_000,
     the other `beam_*` settings default to the paper's for that width (`beam_settings`), and
     belong to that decoder alone.  The estimate's `decoder_config` records what ran.
 
-    `leakage` samples the shots with Clifft on `threads` workers (a count: the machine's own
-    count can be far more cores than the job holds); `circuit` stays the decoder's prior."""
+    `leakage` samples the shots with Clifft on `threads` workers; `circuit` stays the decoder's
+    prior.  Clifft runs a shot several hundred times slower than stim, so `threads` defaults to
+    the cores this process may run on (`leakage.cores`: its affinity, not the machine's count,
+    which can be far more cores than the job holds).  The shots do not depend on the count."""
     import numpy as np
     import stim
 
@@ -544,7 +547,8 @@ def estimate_ler(circuit, *, decoder: str = "auto", max_shots: int = 1_000_000,
         config = dec.config()
 
     if leakage is not None:
-        draw = leakage.sampler(seed=seed, threads=threads)
+        from .leakage import cores
+        draw = leakage.sampler(seed=seed, threads=cores() if threads is None else threads)
     else:
         sampler = circuit.compile_detector_sampler(seed=seed)
 

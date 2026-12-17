@@ -24,10 +24,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, Iterable, Mapping
 
-__all__ = ["LeakageCircuit", "fold", "noiseless", "has_leakage", "repump_matrix", "version", "NOISE"]
+__all__ = ["LeakageCircuit", "fold", "noiseless", "has_leakage", "repump_matrix", "version", "cores",
+           "NOISE"]
 
-#: every operation that is noise, in the texts emit_circuit writes
+#: every operation that is noise, in the texts emit_circuit writes: the stim names of the noise-operation
+#: table (`qccd.evalset.syntax.NOISE_OPS`), and the Clifft lines its partner and repump entries write
 NOISE = frozenset({"X_ERROR", "Y_ERROR", "Z_ERROR", "DEPOLARIZE1", "DEPOLARIZE2",
+                   "PAULI_CHANNEL_1", "PAULI_CHANNEL_2",
                    "LEAKAGE", "LEAKAGE_INTERACTION", "LEVEL_TRANSITION"})
 
 # Clifft's levels, in its order (`noncomp.Level`): g, e, leak_g, leak_e, lost
@@ -138,6 +141,17 @@ class LeakageCircuit:
                     np.asarray(r.observables, dtype=bool) ^ ref_obs)
 
         return draw
+
+
+def cores() -> int:
+    """The cores this process may run on: its affinity (a container's or a job's share) where the
+    system reports one, else the machine's count."""
+    import os
+
+    n = os.process_cpu_count() if hasattr(os, "process_cpu_count") else None
+    if n is None and hasattr(os, "sched_getaffinity"):
+        n = len(os.sched_getaffinity(0))
+    return max(1, n or os.cpu_count() or 1)
 
 
 def version() -> str | None:
