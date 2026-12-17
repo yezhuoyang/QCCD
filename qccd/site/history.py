@@ -62,7 +62,7 @@ JS = r"""
     var words = q.value.toLowerCase().split(/\s+/).filter(Boolean), w = who.value, ks = Object.keys(picked), n = 0;
     items.forEach(function(el){
       var mine = el.getAttribute('data-k').split('|'), hay = el.textContent.toLowerCase();
-      var ok = (!w || el.getAttribute('data-c') === w)
+      var ok = (!w || el.getAttribute('data-c').split('|').indexOf(w) >= 0)
         && ks.every(function(k){ return mine.indexOf(k) >= 0; })
         && words.every(function(x){ return hay.indexOf(x) >= 0; });
       el.hidden = !ok; if(ok) n++;
@@ -98,7 +98,7 @@ def _card(e: dict, repo: str) -> str:
                   for k in e["keywords"])
     why = f'<p class="why"><b>Why</b> {html.escape(e["why"])}</p>' if e["why"] else ""
     return (f'<article class="hist-u" id="u-{e["commit"][:10]}" data-k="{html.escape("|".join(e["keywords"]))}" '
-            f'data-c="{html.escape(e["contributor"])}" data-src="{e["source"]}">'
+            f'data-c="{html.escape("|".join(hlog.contributors(e["contributor"])))}" data-src="{e["source"]}">'
             f'<div class="hd"><span class="who">{html.escape(e["contributor"])}</span>'
             f'<time datetime="{t.isoformat()}">{t:%H:%M} UTC</time>{kws}'
             f'<a class="c" href="{repo}/commit/{e["commit"]}" title="{html.escape(e["subject"])}">{e["commit"][:8]}</a></div>'
@@ -109,7 +109,8 @@ def page(PAGE: str, STYLE: str, repo: str, entries: list[dict] | None = None) ->
     entries = hlog.history() if entries is None else entries
     known = hlog.load_keywords()
     counts = Counter(k for e in entries for k in e["keywords"])
-    people = Counter(e["contributor"] for e in entries)
+    # a joint contribution counts for each of its people, and the filter finds it under each
+    people = Counter(p for e in entries for p in hlog.contributors(e["contributor"]))
     chips = "".join(f'<button type="button" data-k="{html.escape(k)}" aria-pressed="false" title="{html.escape(about)}">'
                     f'{html.escape(k)}<i>{counts[k]}</i></button>' for k, about in known.items() if counts[k])
     options = "".join(f'<option value="{html.escape(p)}">{html.escape(p)} ({n})</option>' for p, n in people.most_common())

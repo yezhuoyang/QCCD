@@ -64,6 +64,24 @@ def test_an_agent_author_names_its_person():
     assert hlog.log_of(msg, "claude[bot]", hlog.load_keywords())["contributor"] == "Jane Doe"
 
 
+def test_a_joint_contribution_names_every_person_and_is_found_under_each():
+    """The user, 2026-12-16 ("joint contribution"): one update by two people is listed under each of them."""
+    msg = GOOD.replace("Co-Authored-By", "Contributor: Yuewen Hou, johnye\nCo-Authored-By")
+    assert hlog.problems(msg, "claude[bot]") == []
+    e = hlog.log_of(msg, "claude[bot]", hlog.load_keywords())
+    assert e["contributor"] == "Yuewen Hou, John Ye" and hlog.contributors(e["contributor"]) == ["Yuewen Hou", "John Ye"]
+    assert hlog.contributors("Jane Doe and John Roe") == ["Jane Doe", "John Roe"] == hlog.contributors("Jane Doe & John Roe")
+    assert hlog.contributors("Alexander Brand") == ["Alexander Brand"]
+    assert any("AI agent" in x for x in hlog.problems(msg.replace("johnye", "Claude"), "Jane Doe"))
+    PAGE = "<html><head><title>{title}</title><style>{style}{extra_css}</style></head><body><main>{body}</main></body></html>"
+    entries = [{"commit": "a" * 40, "time": "2026-12-16T10:00:00+00:00", "subject": "s", "source": "msg", **e},
+               {"commit": "b" * 40, "time": "2026-12-16T09:00:00+00:00", "subject": "s", "source": "msg",
+                **{**e, "contributor": "John Ye"}}]
+    page = hpage.page(PAGE, "", "https://github.com/x/y", entries)
+    assert 'data-c="Yuewen Hou|John Ye"' in page and "Yuewen Hou, John Ye</span>" in page
+    assert ">John Ye (2)</option>" in page and ">Yuewen Hou (1)</option>" in page
+
+
 def test_keywords_are_matched_whatever_their_case():
     msg = GOOD.replace("Noise model, Physics & timing", "noise MODEL")
     assert hlog.log_of(msg, "Jane", hlog.load_keywords())["keywords"] == ["Noise model"]

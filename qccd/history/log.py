@@ -6,11 +6,13 @@ A commit's message ends with its log, as git trailers in the last paragraph:
     Why: Price what a schedule does, not only its gates, with cited numbers and channels stim can sample
     What: Adds qccd-noise@2 (idle and transport dephasing, n-bar floor, readout crosstalk, reset error)
     Contributor: Jane Doe            (only when the commit's author is not the person)
+    Contributor: Jane Doe, John Roe  (a joint contribution: every person, comma-separated)
 
 `Keywords` names one to three of `keywords.txt` (a new keyword is added there in the same
 commit).  `Why` and `What` are one short sentence each.  The contributor is a PERSON: the
 commit's author by default, never an AI agent; a commit an agent made in its own name says
-who it worked for with `Contributor:`.  The time is the commit's author date.
+who it worked for with `Contributor:`.  A joint contribution names every person, comma-separated
+(the page lists the update under each).  The time is the commit's author date.
 
 Commits from before the rule have their log in `backfill.jsonl`, keyed by the full hash;
 a commit pushed without its log gets a line there too ("late").  The Update History page
@@ -59,7 +61,8 @@ HOWTO = f"""Every commit ends with a short update log, the last paragraph of its
 {TEMPLATE}
 
 Add "Contributor: <name>" only when the commit's author is not the person behind the change
-(an AI agent is never the contributor: name the human who used it).  The keywords are listed in
+(an AI agent is never the contributor: name the human who used it); a joint contribution names
+every person, comma-separated ("Contributor: Jane Doe, John Roe").  The keywords are listed in
 qccd/history/keywords.txt (a new one is added there in the same commit).  The log is shown on
 the website's Update History page.  See CLAUDE.md, "Update log"."""
 
@@ -114,8 +117,15 @@ def trailers(message: str) -> dict[str, str]:
     return out
 
 
+def contributors(name: str) -> list[str]:
+    """The people a contributor field names: one, or several for a joint contribution ("A, B", "A and B")."""
+    parts = re.split(r",|;|&|\band\b", name or "")
+    return [NAMES.get(p.strip(), p.strip()) for p in parts if p.strip()]
+
+
 def contributor_name(name: str) -> str:
-    return NAMES.get(name.strip(), name.strip())
+    """The field as the page shows it: each person's name, comma-separated."""
+    return ", ".join(contributors(name))
 
 
 def is_agent(name: str) -> bool:
@@ -142,8 +152,8 @@ def problems(message: str, author: str = "", known: dict[str, str] | None = None
         if f in t and len(t[f]) > MAX_TEXT:
             out.append(f"{f}: keep it to one short sentence ({len(t[f])} characters, at most {MAX_TEXT})")
     who = t.get("Contributor") or author
-    if "Contributor" in t and is_agent(t["Contributor"]):
-        out.append(f"Contributor: '{t['Contributor']}' is an AI agent or a bot; name the person who used it")
+    if "Contributor" in t and any(is_agent(p) for p in contributors(t["Contributor"])):
+        out.append(f"Contributor: '{t['Contributor']}' names an AI agent or a bot; name the person who used it")
     elif author and is_agent(author) and "Contributor" not in t:
         out.append(f"the author '{author}' is an AI agent or a bot: add 'Contributor: <the person>'")
     elif not who.strip():
