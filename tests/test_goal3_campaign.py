@@ -498,6 +498,9 @@ def test_a_target_is_a_count_of_logical_errors_and_a_shard_is_sized_by_the_case_
     # a leaking case (qccd-noise@8, sampled by Clifft) has shards of half the errors, so that a shard stays minutes
     assert campaign.LEAK_SHARD_ERRORS == 100
     assert campaign.target(rows["ms"], rate=2e-4) == {**t, "shard_shots": 500_000, "shard_errors": 100}
+    # ... and at most ten of the table's shards, not a hundred: a rare error does not make an hours-long shard
+    assert campaign.target(stim_row, rate=1e-5)["shard_shots"] == 10_000_000
+    assert campaign.target(rows["ms"], rate=1e-5)["shard_shots"] == 1_000_000 == 10 * campaign.SHARD_SHOTS["surface3"]
     # a rate high enough that the release's ceiling is more than enough: the ceiling stays the release's
     hot = campaign.target(stim_row, rate=0.02)
     assert (hot["shard_shots"], hot["max_shots"]) == (10_000, 2_000_000)
@@ -537,8 +540,9 @@ def test_retarget_makes_a_new_campaign_of_the_same_compile(built, tmp_path):
     assert (got["id"], got["seed_base"], got["created"]) == ("goal3-paper@3", 20261212, "2026-12-12")
     assert got["retargeted"]["from"] == "goal3-paper@2" and got["model"] == m["model"]
     [c], [was] = got["cases"], m["cases"]
-    assert c["target"] == {"errors": 400, "min_contributors": 2, "shard_shots": 1_000_000, "max_shots": 10_000_000,
-                           "shard_errors": 200, "rate_estimate": 2e-4}
+    # the case leaks (qccd-noise@8): its shard counts LEAK_SHARD_ERRORS, as `build` sizes it
+    assert c["target"] == {"errors": 400, "min_contributors": 2, "shard_shots": 500_000, "max_shots": 10_000_000,
+                           "shard_errors": 100, "rate_estimate": 2e-4}
     assert {k: v for k, v in c.items() if k not in ("target", "gate_sets", "kit")} == \
            {k: v for k, v in was.items() if k not in ("target", "gate_sets", "kit")}
     for g, part in c["gate_sets"].items():
@@ -758,6 +762,40 @@ def test_the_physics7_rows_are_the_same_programs_timed_by_the_new_table():
                    {k: v for k, v in was["metrics"].items() if k != "T_helios"}
     assert n == 462 and len(set(seen.values())) == len(seen) == 456
     assert 0.00005 < min(cut) and max(cut) < 0.009
+
+
+def test_the_noise8_rows_are_the_same_programs_under_leakage_sampled():
+    """`results/noise8/` (goal3-paper@10, 2026-12-16, Yuewen Hou and John Ye): every row is a row of
+    `results/physics7/` (goal3-paper@9) with its program, machine and times untouched, written under qccd-noise@8 on
+    releases 6 (BB72: 7): a new circuit.stim (the decoder's prior) and a circuit.clifft beside it, which Clifft
+    samples; the row says which circuit it came from.  The physics is the same qccd-physics@7."""
+    import campaign
+    from qccd.workspace.tasks import find_release
+    new_dir, old_dir = GOAL / "results" / "noise8", GOAL / "results" / "physics7"
+    codes = sorted(f.stem for f in new_dir.glob("*.jsonl"))
+    assert codes == ["bb72", "color3", "color5", "color7", "hgp58", "surface3", "surface5", "surface7"]
+    n, seen, leaks = 0, {}, set()
+    for code in codes:
+        old = {(r["point"], r.get("gate_set") or "ms"): r for r in campaign.rows(old_dir, code)}
+        [rel_id] = {r["release"] for r in campaign.rows(new_dir, code)}
+        assert rel_id == f"goal3_{code}_mem@{7 if code == 'bb72' else 6}"
+        assert find_release(rel_id).manifest["qec"]["noise"] == "qccd-noise@8"
+        assert sorted((r["point"], r.get("gate_set") or "ms") for r in campaign.rows(new_dir, code)) == sorted(old)
+        for r in campaign.rows(new_dir, code):
+            was = old[(r["point"], r.get("gate_set") or "ms")]
+            n += 1
+            assert (r["status"], r["noise"], r["physics"]) == ("prepared", "qccd-noise@8", "qccd-physics@7"), r["point"]
+            assert r["renoised_from"] == {"campaign": "goal3-paper@9", "release": was["release"], "noise": "qccd-noise@7",
+                                          "stim_sha256": was["stim"]["sha256"], "roundtrip": True}
+            assert r["stim"]["sha256"] != was["stim"]["sha256"] and r["clifft"]["bytes"] > r["stim"]["bytes"] // 2
+            leaks.add(r["clifft"]["sha256"])
+            # cases that shared a circuit still share one, and no others do
+            assert seen.setdefault(was["stim"]["sha256"], r["stim"]["sha256"]) == r["stim"]["sha256"], r["point"]
+            assert (r["stim"]["detectors"], r["stim"]["observables"]) == (was["stim"]["detectors"], was["stim"]["observables"])
+            # the program, the machine and its times: nothing compiled, priced or timed again
+            keep = set(was) - {"release", "noise", "stim", "clifft", "budget", "seconds", "renoised_from"}
+            assert {k: r.get(k) for k in keep} == {k: was[k] for k in keep}, r["point"]
+    assert n == 462 and len(set(seen.values())) == len(seen) == len(leaks) == 456
 
 
 def test_a_rail_at_4_m_s_takes_its_own_length():

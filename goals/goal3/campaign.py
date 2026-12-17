@@ -168,13 +168,15 @@ def target(row: dict, rate: float | None = None) -> dict:
 def sized_target(code: str, max_shots: int, batch: int, decoder: str, rate: float | None,
                  leaks: bool = False) -> dict:
     """`target`'s numbers from a case's code, its release's shot ceiling and batch, and its rate; a case whose
-    noise model `leaks` (sampled by Clifft) has shards of LEAK_SHARD_ERRORS errors."""
+    noise model `leaks` (sampled by Clifft) has shards of LEAK_SHARD_ERRORS errors, and at most LEAK_SHARD_GROWTH
+    of the table's shards."""
     from qccd.qec.precision import COMPARE_ERRORS, HEADROOM, SHARD_ERRORS, shots_for
     out = {"errors": COMPARE_ERRORS, "min_contributors": MIN_CONTRIBUTORS}
     table = SHARD_SHOTS.get(code) or SHARD_SHOTS_BY_DECODER.get(decoder, 10_000)
     if rate and rate > 0:
         # a shard stays minutes of sampling: at most so many of the table's shards, which sinter's cores absorb
-        most = max(batch, (table * SHARD_GROWTH.get(decoder, 5) // batch) * batch)
+        grow = (LEAK_SHARD_GROWTH if leaks else SHARD_GROWTH).get(decoder, 5)
+        most = max(batch, (table * grow // batch) * batch)
         per = LEAK_SHARD_ERRORS if leaks else SHARD_ERRORS
         out["shard_shots"] = min(shots_for(per, rate, batch), most)
         out["max_shots"] = max(max_shots, HEADROOM * shots_for(COMPARE_ERRORS, rate, batch))
@@ -190,6 +192,10 @@ def sized_target(code: str, max_shots: int, batch: int, decoder: str, rate: floa
 #: how many of the table's shards a rate-sized shard may be, by decoder: matching decodes a million shots in
 #: seconds, BP-OSD does not, and a case with a low rate then takes more shards, not longer ones
 SHARD_GROWTH = {"pymatching": 100, "bposd": 5}
+#: the same for a case whose noise model leaks: Clifft draws a shot 50 to 100 times slower than stim, so a matching
+#: case's shard is at most ten of the table's (a surface code's a million shots, some 15 minutes on 12 cores at
+#: distance 7), not a hundred; BP-OSD's decoding is the slow part either way
+LEAK_SHARD_GROWTH = {"pymatching": 10, "bposd": 5}
 
 #: an earlier campaign's pooled rate is taken as a case's expected rate from this many logical errors
 RATE_MIN_ERRORS = 10
@@ -471,7 +477,8 @@ def cmd_retarget(a) -> int:
                     raise SystemExit(f"{c['id']} {gs}: the kit's circuit.stim is not the manifest's")
             if tgt is None:
                 samp = exp["sampling"]
-                tgt = sized_target(c["code"], int(samp["max_shots"]), int(samp["batch"]), exp["decoder"]["name"], rate)
+                tgt = sized_target(c["code"], int(samp["max_shots"]), int(samp["batch"]), exp["decoder"]["name"], rate,
+                                   leaks=bool(v.get("clifft_sha256")))
             new, _rec = retarget(data, campaign=a.campaign, target=tgt, note=kit_note(a.campaign))
             with zipfile.ZipFile(io.BytesIO(new)) as z:
                 if sha256_hex(z.read("circuit.stim")) != v["stim_sha256"]:
