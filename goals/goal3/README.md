@@ -273,6 +273,15 @@ python goals/goal3/pages.py --out <dir> --work goals/goal3/work [<other trees' w
   again and writes its circuit, and compiles nothing. The campaign `goal3-paper@9` (2026-12-16) samples them and
   `goal3-paper@8` is closed; the rows are in [results/physics7/](results/physics7/), every round 0.01% to 0.84%
   shorter than its row of results/noise7/, and every point's page is drawn again on the new table.
+  **2026-12-16 (Yuewen Hou and John Ye): leakage is simulated, qccd-noise@8.** A leaked ion skips its gates and
+  disturbs its gate partner, reads out at random and is repumped by the cooling before its next gate; Stim cannot
+  hold it, so Clifft 0.14.0 samples each point's `circuit.clifft` and the decoder's prior (`circuit.stim`) folds
+  every leak into depolarization as qccd-noise@7 did. Releases 6 (BB72: 7) pin it, on the same qccd-physics@7. The
+  programs, machines and times are goal3-paper@9's: `campaign.py renoise` wrote every circuit again, compiling and
+  timing nothing; the campaign `goal3-paper@10` samples them, `goal3-paper@9` is closed, the rows are in
+  [results/noise8/](results/noise8/), and every point's page is drawn under qccd-noise@8. A shard of a leaking case
+  counts 100 logical errors and is at most ten of its code's table shards (BP-OSD: five): Clifft draws a shot tens of
+  times slower than Stim.
 - **The gate swap decides Cyclone's error.** At 3 x the two-qubit gate's error on every hop where a data ion stands
   in the way, it is most of Cyclone's budget, and every ring larger than the most compressed is past threshold on
   the larger codes ([DECK.md](DECK.md), reading 4). The paper's logical error rates suggest it does not charge

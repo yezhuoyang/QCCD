@@ -128,6 +128,56 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Site** 2026-12-17 15:35 UTC, with the campaign below: `board/goal3/index.html`, `board/goal3/tasks/index.html`
+and the 231 point pages of `goal3-paper@10`'s cases, from `a219f930` and the commit that carries this record. The
+study page names `qccd-noise@8` as the graded model, its noise table says what is sampled (a leak, by Clifft) and what
+the decoder's prior folds into depolarization, its kit section names `circuit.clifft` and its codes are releases 6
+(BB72: 7). The Tasks page says a leaking case needs Clifft on Python 3.12 or newer. Each point page is
+`goals/goal3/pages.py` on the case's program and machine under the new model: its lede says "judged by
+qccd-noise@8". Built with the live pages' search index against the live pages as they were (14 differences on the
+study page and 3 on the Tasks page, all of them the model's name, the leakage rows, the kit text and the release ids;
+both md5s checked on the droplet before the install); the noise campaign's files were not sent. Installed
+`qccd:qccd 644`; the visitor still gets 401. The other 168 point pages under `board/goal3/p/`, of points no case of the
+campaign names (the three Helios pages and the earlier sweeps' points), are as they were. Backup
+`/root/qccd-site-backups/before-noise8-20261217.tar` (455 MB).
+
+**Campaign `goal3-paper@10`** loaded 2026-12-17 12:22 UTC, on the same word, and `goal3-paper@9` closed. The same
+231 cases and compiled programs as `goal3-paper@9`, in both gate sets, under releases 6 (BB72: 7) and `qccd-noise@8`:
+`goals/goal3/campaign.py renoise` read each of `@9`'s kits, wrote its circuit again from the kit's own machine and
+required the kit's bytes (462 of 462), then wrote `circuit.stim` (the decoder's prior) and `circuit.clifft` (what is
+sampled) under the new model; `build` at `a219f930` made the 462 kits (seed base 20261218; a target of 400 logical
+errors a case; shards of 100 errors sized by each case's pooled rate in `goal3-paper@9` where it had 10 or more,
+else in `@7`, at most ten table shards, so from 10,000 to 1,000,000 shots). Nothing was compiled, priced or timed
+again, and nothing was sampled. Kits in `/opt/qccd-official/kits/goal3-paper@10/` (497 MB, every SHA-256 checked
+after the upload), hard-linked into the site's `board/goal3/kits/` in place of `@9`'s links (the same paths); `@9`'s
+kits stay. At the close `goal3-paper@9` stood at 120 unfinished and 111 disputed of 231 cases, every one with shots,
+and 16 claims without a result: a close refuses only new claims, so those results are still taken; its results and
+rates stay readable. Rehearsal and the database before: `/root/qccd-paper10` (the live image `2e22655` on a database
+copy, 62 checks: as for `@9`, and every gate set names its `circuit.clifft`, every kit holds the manifest's two
+circuits and passes the grader's physics test under its release, and for one case of each code in each gate set a
+Stim-sampled result and one of another `circuit.clifft` are refused while the kit's own Clifft result is taken).
+`close-campaign` ran from a container of its own (`docker compose run --rm api`). `VERSION.bak-paper9` is `VERSION`
+before the line.
+
+**Deployed** 2026-12-17 06:25 UTC, `qccd-official:2e22655`, on the maintainer's word (2026-12-16: "Please enforce
+new noise model in goal3! (joint contribution)", after merging Yuewen Hou's PR #54): the Goal 3 boards are releases
+6 (BB72: 7) under `qccd-noise@8`, which is `qccd-noise@7` with its leakage sampled by Clifft 0.14.0 rather than folded
+into depolarization. The service takes a shard of a leaking case (one whose gate set names a `clifft_sha256`) only
+from Clifft, of that case's `circuit.clifft`, and a case is a circuit by both files, so a Stim-sampled shard never
+pools into it. Derived from `qccd-official:7409da7` on the droplet, COPY only: the 87 files under `qccd/` that
+`2e226552` adds or changes since `7409da70` (each the commit's blob, LF; the files it deletes, the Shor code, stay in
+the image, unused) and clifft 0.14.0 unpacked into site-packages (PyPI's cp312-abi3 manylinux_2_28 wheel: `clifft/`,
+`clifft.libs/`, its dist-info; Python 3.14 loads it, and its one requirement, numpy, is there); image
+`sha256:b0ffae1b7c45`, 41 layers. The studio template changed with PR #54 (`evaluate.js`, `noise.js`); the 93 stored
+submissions keep their pages as drawn (none is under a model that leaks), not redrawn. Rehearsal in
+`/root/qccd-2e22655` on a copy of the database, old image against new: the 16,100 cases of the 13 campaigns keep
+their status and every count, the 65 leaderboards their rows; the new image adds the eight boards, empty, and names
+`qccd-noise@8` as Goal 3's model. In a container held to one CPU, as the grader is, clifft imports, `cores()` is 1 (the
+cgroup quota, not the droplet's two), and one surface-3 kit's `circuit.clifft` drawn by the kit's `run.py` and by
+`qccd.qec.leakage` with one seed gives the same 2,000 shots, identical to the operator's on Windows (about 200 us a
+shot on one core). Live: the four containers on `2e22655`; health and 73 leaderboards 200; a kit downloads; an
+unsigned claim answers 401; every campaign's counts as before. Rollback: `*.bak-7409da7`.
+
 **Site** 2026-12-16 05:18 UTC, with the campaign below: `board/goal3/index.html` and the 231 point pages of
 `goal3-paper@9`'s cases, from `7409da70` and the commit that carries this record. The study page names
 `qccd-physics@7` as the graded table, its cost table reads "readout 120 µs" and "preparation, reset 10 µs", its

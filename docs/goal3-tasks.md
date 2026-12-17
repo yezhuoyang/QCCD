@@ -249,6 +249,17 @@ rules again, and writes the new circuit. Its rows are in `goals/goal3/results/ph
 of `results/noise7/` it came from (`renoised_from` names the circuit, the table and the round it had). The noise
 ladder `goal3-ladder@4` stays on `qccd-noise@6` and `qccd-physics@6`, and the study page says so above its runs.
 
+**On production since 2026-12-17**: `goal3-paper@10`, the same 231 cases and compiled programs under releases 6
+(BB72: 7): `qccd-noise@8`, the model of `@9` with leakage sampled by Clifft (Yuewen Hou's model, PR #54), on
+`qccd-physics@7` (seed base 20261218), and `goal3-paper@9` is closed. Every circuit is new (the decoder's
+`circuit.stim` folds a leak into a depolarization, and `circuit.clifft` is the circuit Clifft samples), so nothing
+pools from `@9`: every case starts with no shots, each shard sized by the case's pooled rate in `@9` where it had
+10 logical errors or more and in `@7` otherwise. Clifft takes a shot tens of times longer than Stim, so a
+leaking case's shard grows at most 10 times the table's (BB-OSD: 5) and stops at 100 logical errors: a shard is a
+million shots at most and minutes of work. Made from `@9`'s kits by the same two commands (`renoise --from <@9's
+manifest.json>`, `build --campaign goal3-paper@10 --seed-base 20261218`); the rows are in
+`goals/goal3/results/noise8/`, each naming the `@9` kit circuit it came from (`renoised_from`).
+
 ### Kinds: the leaderboard's campaign and its noise ladder (2026-12-05)
 
 A manifest's `kind` is `goal3` (the default: the leaderboard's own, each case at the graded noise model)
