@@ -12,12 +12,15 @@ holds what the number was made from and the scripts that make it again:
     certificate.qcert.json       the compiler's certificate, when the entry has one
     detectors.json               the experiment's detectors and observables on the circuit's bits
     circuit.stim                 the noisy stim circuit: the board's noise model applied to the
-                                 hardware program, with the detectors and observables
+                                 hardware program, with the detectors and observables (when the
+                                 model leaks, the decoder's prior: every leak folded into depolarization)
+    circuit.clifft               only when the noise model leaks (qccd-noise@8): the noisy circuit in
+                                 Clifft's dialect, which is what is sampled (`qccd.qec.leakage`)
     experiment.json              machine-readable: board, noise model, decoder and every parameter,
                                  seed, budget, stopping rule, the published result, tool versions
-    run.py                       self-contained (stim, sinter, numpy, the decoder): samples
-                                 `circuit.stim` on every core, decodes, and says whether the
-                                 published rate is reproduced
+    run.py                       self-contained (stim, sinter, numpy, the decoder; Clifft when the
+                                 model leaks): samples `circuit.stim` (or `circuit.clifft`) on every
+                                 core, decodes, and says whether the published rate is reproduced
     regenerate.py                with the qccd package: replays the program on the machine (time,
                                  rule verdicts) and rebuilds `circuit.stim` from the program
     requirements.txt             the tested versions
@@ -65,7 +68,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-__all__ = ["Point", "build", "write", "board_point", "write_board", "replay", "noisy_stim",
+__all__ = ["Point", "build", "write", "board_point", "write_board", "replay", "noisy_stim", "clifft_text",
            "decoder_config", "decoder_label", "decoder_labels", "decoder_run_config", "link", "zip_name",
            "LABEL", "REPO_URL", "ReproduceError"]
 
@@ -81,7 +84,7 @@ FOLDER = "reproduce"
 #: the versions the scripts were tested with (2026-11-23, Python 3.14, Windows); a point's own
 #: record of the tools its published number was made with takes precedence
 TESTED = {"stim": "1.15.0", "sinter": "1.15.0", "numpy": "2.4.4", "pymatching": "2.4.0", "ldpc": "2.4.1",
-          "scipy": "1.17.1"}
+          "scipy": "1.17.1", "clifft": "0.14.0"}
 
 #: a release's operating-point table -> the tag its time is published under (`T_<tag>`)
 TABLE_TAGS = {"qccdsim_jones": "jones", "transport_excitation": "transport"}
@@ -369,13 +372,22 @@ def noisy_stim(program, machine, qasm: str, detectors: Mapping, noise: str, cert
     <noise>.eval`) writes the circuit: every gate, measurement and reset as its stabilizer
     operation on the ions it names, every channel's Pauli noise where its clause says, then the
     experiment's detectors and observables (`detectors`, a `qccd.detectors` document over the
-    bits of `qasm`).  `text` is exactly what `circuit.stim` holds."""
+    bits of `qasm`).  `text` is exactly what `circuit.stim` holds: when the noise model leaks
+    (qccd-noise@8), the decoder's prior, every leak folded into depolarization, and `circuit.clifft`
+    holds what is sampled (`clifft_text(extraction)`)."""
     from .experiments import MemoryExperiment
     from .extract import extract
+    from .leakage import fold
 
     exp = MemoryExperiment.from_spec(detectors, qasm)
     ex = extract(program, machine, exp, noise=noise, cert=certificate)
-    return "\n".join(ex.lines) + "\n", ex
+    return fold(ex.lines) + "\n", ex
+
+
+def clifft_text(ex) -> str | None:
+    """What `circuit.clifft` holds for an extraction whose noise model leaks: the circuit as the noise
+    text wrote it, in Clifft's dialect; None when nothing leaks (the zip then has no such file)."""
+    return None if ex.leakage is None else ex.leakage.text + "\n"
 
 
 def _rounds_run(exp) -> int:
@@ -499,6 +511,10 @@ def build(point: Point) -> tuple[bytes, dict]:
                                  f"rounds, the release's experiment has {exp.rounds}")
         members["detectors.json"] = json.dumps(spec, indent=1, sort_keys=True) + "\n"
         members["circuit.stim"] = stim_text
+        leak_text = clifft_text(ex)
+        if leak_text is not None:
+            from .leakage import kit_record
+            members["circuit.clifft"] = leak_text
         if point.campaign is not None and not ler.get("tools"):
             # a kit has no sample of its own yet: its decoder is named with the version it is built beside
             from .decode import _installed
@@ -518,6 +534,9 @@ def build(point: Point) -> tuple[bytes, dict]:
             "decoder": dec,
             "sampling": _sampling(budget),
         })
+        if leak_text is not None:
+            record["leakage"] = kit_record(ex.leakage)
+            record["sampling"]["parallel"] = _CLIFFT_PARALLEL
     else:
         record["experiment"] = None
         record["why_no_noise_experiment"] = point.no_ler_reason or (
@@ -564,8 +583,14 @@ def build(point: Point) -> tuple[bytes, dict]:
 
 #: a zip's members, in the order they are written
 _ORDER = ("README.md", "circuit.qasm", "machine.arch.json", "hardware_program.tsir.json",
-          "hardware_program.txt", "certificate.qcert.json", "detectors.json", "circuit.stim",
+          "hardware_program.txt", "certificate.qcert.json", "detectors.json", "circuit.stim", "circuit.clifft",
           "experiment.json", "run.py", "regenerate.py", "requirements.txt")
+
+#: how run.py samples a leaking circuit by default (`_sampling`'s "parallel", for a zip with circuit.clifft)
+_CLIFFT_PARALLEL = ("the noise model leaks, so run.py samples circuit.clifft with Clifft (online execution) on "
+                    "every core, from the recorded seed, until the budget's logical errors or shots: Clifft's "
+                    "shots do not depend on the thread count, so the seeded run is the published one; "
+                    "circuit.stim, the leaks folded, is only the decoder's prior")
 
 
 def _zip(members: Mapping[str, str], what: str) -> bytes:
@@ -608,6 +633,8 @@ def retarget(kit: bytes, *, campaign: str, target: Mapping, note: str = "") -> t
     old = record["sampling"]
     record["sampling"] = {**old, **_sampling({k: old[k] for k in ("seed", "max_shots", "max_errors", "batch",
                                                                    "time_limit_s") if k in old})}
+    if record.get("leakage"):
+        record["sampling"]["parallel"] = _CLIFFT_PARALLEL
     record["campaign"], record["target"] = str(campaign), dict(target)
     record["requirements"] = {**TESTED, **{k: v for k, v in (record.get("requirements") or {}).items() if v}}
     record["rekit"] = {"from": was, "repository": REPO_URL, "commit": source_commit(),
@@ -648,9 +675,13 @@ def _requirements(record: dict) -> str:
                 f"# was built from:   {pip}\n"
                 f"qccd @ git+{REPO_URL}@{record['built']['commit'] or 'main'}\n")
     dec = record["decoder"]["name"]
+    leak = record.get("leakage")
     lines = ["# What run.py needs: the versions the published number was made and tested with.",
-             "# (Python 3.11 or newer for these exact versions; tested on Python 3.14.)",
+             ("# (Python 3.12 or newer: Clifft, which samples circuit.clifft, needs it; tested on 3.12 and 3.14.)"
+              if leak else "# (Python 3.11 or newer for these exact versions; tested on Python 3.14.)"),
              f"stim=={t['stim']}", f"sinter=={t['sinter']}", f"numpy=={t['numpy']}"]
+    if leak:
+        lines.append(f"clifft=={leak.get('version') or t.get('clifft') or TESTED['clifft']}")
     if dec == "pymatching":
         lines.append(f"pymatching=={t['pymatching']}")
     else:
@@ -667,6 +698,7 @@ def _fmt(x) -> str:
 def _readme(point: Point, r: dict) -> str:
     ler, t, b = r["published"]["ler"], r["published"]["time"], r["built"]
     noisy = r.get("experiment") is not None             # a stim circuit and run.py, sampled or not
+    leak = r.get("leakage")                             # the model leaks: circuit.clifft is what is sampled
     kit = r.get("campaign")
     commit = b["commit"] or "main"
     # with run.py's requirements, so that this step works on its own in a fresh environment
@@ -734,10 +766,22 @@ def _readme(point: Point, r: dict) -> str:
         L += [point.note, ""]
 
     L += ["## Set up", "",
-          "Unzip into an empty folder and open a terminal there. Python 3.11 or newer.", "",
+          "Unzip into an empty folder and open a terminal there. Python "
+          + ("3.12 or newer (Clifft needs it)." if leak else "3.11 or newer."), "",
           "```", "python -m venv .venv",
           ".venv\\Scripts\\activate          # Windows",
           "source .venv/bin/activate       # Linux, macOS", "```", ""]
+    if leak:
+        L += ["## This noise model leaks", "",
+              f"`{r['noise']['id']}` lets an ion leak out of the qubit: a leaked ion skips its gates and its noise, "
+              "the partner of a gate it skips is disturbed instead, it reads out at random, and a reset or the "
+              "repump of a cooling before a gate brings it back. stim cannot simulate that, so **`run.py` samples "
+              f"`circuit.clifft` with Clifft {leak.get('version') or ''}** (`{leak['module']}`, {leak['execution']} "
+              "execution) on every core, from the seed it is given, and never with sinter. `circuit.stim` is the "
+              "same circuit with every leak folded into depolarization: the decoder's prior, which is all a "
+              "decoder reads. Clifft simulates a shot far more slowly than stim, so a run takes longer; its shots "
+              "do not depend on the number of threads (`--workers`). `experiment.json`'s `leakage` records the "
+              "repump matrices, the readout of a leaked ion and how the shots are seeded.", ""]
     if kit:
         L += ["## 1. Run a shard of the campaign", "",
               "`run.py` needs no QCCD code: it samples `circuit.stim` with stim and sinter and decodes with "
@@ -745,13 +789,20 @@ def _readme(point: Point, r: dict) -> str:
               "Goal 3 page or with `qccd task next`, then run", "",
               "```", "pip install -r requirements.txt",
               "python run.py --seed SEED --shots SHOTS --result result.json", "```", "",
-              "It draws exactly `SHOTS` shots with sinter, on every core (`--workers W` for fewer), decodes every "
-              "one, and writes `result.json` (`qccd.goal3_result.v1`): the campaign, the case, the SHA-256 of the "
-              "`circuit.stim` it read, the seed, the shots, the logical errors, the decoder, the sampler and the "
-              "versions it ran with. Submit that file. sinter draws from the operating system's entropy, so the "
-              "seed is the shard's number and a second run is another sample of the same distribution. "
-              "`--serial` draws the shots from stim's one sampler seeded with `SEED`, in one process: the same "
-              "seed and shots then give the same counts with the same versions on the same kind of machine.", "",
+              ("It draws exactly `SHOTS` shots of `circuit.clifft` with Clifft seeded with `SEED`, on every core "
+               "(`--workers W` for fewer), decodes every one against `circuit.stim`'s error model, and writes "
+               "`result.json` (`qccd.goal3_result.v1`): the campaign, the case, the SHA-256 of `circuit.stim` and "
+               "of `circuit.clifft`, the seed, the shots, the logical errors, the decoder, the sampler and the "
+               "versions it ran with. Submit that file. The same seed and shots give the same counts with the "
+               "same versions, whatever the number of threads; the server takes a shard of this case only when "
+               "Clifft sampled it." if leak else
+               "It draws exactly `SHOTS` shots with sinter, on every core (`--workers W` for fewer), decodes every "
+               "one, and writes `result.json` (`qccd.goal3_result.v1`): the campaign, the case, the SHA-256 of the "
+               "`circuit.stim` it read, the seed, the shots, the logical errors, the decoder, the sampler and the "
+               "versions it ran with. Submit that file. sinter draws from the operating system's entropy, so the "
+               "seed is the shard's number and a second run is another sample of the same distribution. "
+               "`--serial` draws the shots from stim's one sampler seeded with `SEED`, in one process: the same "
+               "seed and shots then give the same counts with the same versions on the same kind of machine."), "",
               "A shard is sized to count about as many logical errors as make its own interval narrow, and a "
               "case is finished by its pooled logical errors, not its shots. " + r["sampling"]["precision"], "",
               "The circuit and the noise are fixed; the decoder is yours to choose, and the result declares it. "
@@ -763,7 +814,7 @@ def _readme(point: Point, r: dict) -> str:
               "`regenerate.py` uses the QCCD package, from the public repository at the commit this zip was "
               "built from. It replays `hardware_program.tsir.json` on `machine.arch.json` (the time, the rule "
               "verdicts), then lets the noise model write the stim circuit again and checks that it is "
-              "`circuit.stim`, character for character.", "",
+              "`circuit.stim`" + (" (and `circuit.clifft`)" if leak else "") + ", character for character.", "",
               "```", pip_qccd, "python regenerate.py", "```", ""]
     elif ler is not None:
         L += ["## 1. Reproduce the logical error rate", "",
@@ -784,8 +835,8 @@ def _readme(point: Point, r: dict) -> str:
               "`regenerate.py` uses the QCCD package, from the public repository at the commit this zip was "
               "built from. It replays `hardware_program.tsir.json` on `machine.arch.json` (the time, the rule "
               "verdicts), then lets the noise model write the stim circuit again from the program, the machine, "
-              "`circuit.qasm` and `detectors.json`, and checks that it is `circuit.stim`, character for "
-              "character.", "",
+              "`circuit.qasm` and `detectors.json`, and checks that it is `circuit.stim`"
+              + (" (and `circuit.clifft`)" if leak else "") + ", character for character.", "",
               "```", pip_qccd, "python regenerate.py", "```", "",
               "## What must match", "",
               "- **Exactly:** the replayed time, the rule verdicts, and the stim circuit (`regenerate.py` says "
@@ -826,12 +877,19 @@ def _readme(point: Point, r: dict) -> str:
                  "operation |")
     if noisy:
         L += ["| `detectors.json` | the experiment's detectors and observables, over the circuit's classical bits |",
-              "| `circuit.stim` | the noisy stim circuit that is sampled: the hardware program under the noise model, "
-              "with the detectors and observables |"]
+              ("| `circuit.stim` | the decoder's prior: the noisy circuit with every leak folded into "
+               "depolarization, with the detectors and observables |" if leak else
+               "| `circuit.stim` | the noisy stim circuit that is sampled: the hardware program under the noise "
+               "model, with the detectors and observables |")]
+        if leak:
+            L.append("| `circuit.clifft` | the noisy circuit that is sampled, in Clifft's dialect: the hardware program "
+                     "under the noise model, its leaks, skipped gates and repumps included |")
     L += ["| `experiment.json` | everything above, machine-readable, with each file's SHA-256 |"]
     if noisy:
-        L.append("| `run.py` | samples and decodes `circuit.stim` (stim, sinter, numpy, the decoder; no QCCD "
-                 "code) |")
+        L.append("| `run.py` | samples and decodes " + ("`circuit.clifft` (Clifft, stim, numpy, the decoder; no QCCD "
+                                                        "code) |" if leak else
+                                                        "`circuit.stim` (stim, sinter, numpy, the decoder; no QCCD "
+                                                        "code) |"))
     L += ["| `regenerate.py` | replays the program" + (" and rebuilds `circuit.stim`" if noisy else "")
           + " with the QCCD package |",
           "| `requirements.txt` | the tested versions |", "",

@@ -42,7 +42,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
  && rm -rf /var/lib/apt/lists/*
 RUN pip wheel --no-cache-dir --wheel-dir /wheels fastapi==0.135.3 starlette==1.0.0 uvicorn==0.43.0 \
     pydantic==2.13.5 "psycopg[binary]>=3.2,<3.3" stim==1.15.0 qiskit==2.3.1 numpy==2.4.4 \
-    pymatching==2.4.0 ldpc==2.4.1
+    pymatching==2.4.0 ldpc==2.4.1 clifft==0.14.0
 
 # ---- 4. the runtime ----------------------------------------------------------------------
 FROM python:3.14-slim
@@ -50,7 +50,7 @@ RUN useradd --create-home --uid 10001 qccd
 RUN --mount=type=bind,from=wheels,source=/wheels,target=/wheels \
     pip install --no-cache-dir --no-index --find-links=/wheels fastapi==0.135.3 starlette==1.0.0 \
     uvicorn==0.43.0 pydantic==2.13.5 "psycopg[binary]>=3.2,<3.3" stim==1.15.0 qiskit==2.3.1 numpy==2.4.4 \
-    pymatching==2.4.0 ldpc==2.4.1
+    pymatching==2.4.0 ldpc==2.4.1 clifft==0.14.0
 WORKDIR /opt/qccd
 COPY qccd/ ./qccd/
 COPY arch/ ./arch/

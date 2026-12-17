@@ -39,12 +39,14 @@ pytest.importorskip("pymatching")
 
 KIT_FILES = ["README.md", "circuit.qasm", "machine.arch.json", "hardware_program.tsir.json",
              "hardware_program.txt", "certificate.qcert.json", "detectors.json", "circuit.stim",
-             "experiment.json", "run.py", "regenerate.py", "requirements.txt"]
+             "circuit.clifft", "experiment.json", "run.py", "regenerate.py", "requirements.txt"]
 CASE_KEYS = {"id", "code", "family", "point", "release", "rounds", "ions", "T_round_ms", "rail_um", "rail_us",
-             "rule_set", "rules_failed", "decoder", "stim_sha256", "kit", "target", "gate_sets"}
-GATE_SET_KEYS = {"stim_sha256", "kit", "T_round_ms", "rail_um", "rail_us"}
+             "rule_set", "rules_failed", "decoder", "stim_sha256", "clifft_sha256", "kit", "target", "gate_sets"}
+GATE_SET_KEYS = {"stim_sha256", "clifft_sha256", "kit", "T_round_ms", "rail_um", "rail_us"}
 RESULT_KEYS = {"schema", "campaign", "case", "stim_sha256", "seed", "shots", "errors", "gate_set", "decoder",
                "versions", "seconds", "platform", "sampler"}
+#: a leaking case's shard (qccd-noise@8) names the circuit Clifft sampled as well
+LEAK_RESULT_KEYS = RESULT_KEYS | {"clifft_sha256"}
 POINT = {"family": "Cyclone", "name": "cyclone8_n3", "generator": "cyclone", "params": {"x": 8, "n": 3},
          "deck": {"x": 8, "n": 3}, "about": "Cyclone: a ring of 8 traps of up to 3 ions"}
 CUSTOM = '''"""A custom decoder for the test: PyMatching, wrapped, as a factory and as a sinter-style object."""
@@ -101,7 +103,7 @@ def built(tmp_path_factory):
 def test_prepare_compiles_both_gate_sets_judges_and_samples_nothing(built):
     rows, work, _out, _m = built
     for g, row in rows.items():
-        assert row["gate_set"] == g and row["speed_m_s"] == 4.0 and row["noise"] == "qccd-noise@7"
+        assert row["gate_set"] == g and row["speed_m_s"] == 4.0 and row["noise"] == "qccd-noise@8"
         assert row["physics"] == "qccd-physics@7"
         assert row["rules_failed"] == [] and "ler" not in row
         folder = work / "surface3" / "cyclone8_n3" / g
@@ -109,6 +111,10 @@ def test_prepare_compiles_both_gate_sets_judges_and_samples_nothing(built):
         assert row["T_round_ms"] == row["T_ms"] / 6          # a Z then an X memory of 3 rounds each
         stim = (folder / "circuit.stim").read_bytes()
         assert row["stim"]["sha256"] == hashlib.sha256(stim).hexdigest() and row["stim"]["bytes"] == len(stim)
+        # qccd-noise@8 leaks: circuit.stim is the decoder's prior, circuit.clifft the circuit Clifft samples
+        leak = (folder / "circuit.clifft").read_bytes()
+        assert row["clifft"] == {"sha256": hashlib.sha256(leak).hexdigest(), "bytes": len(leak)}
+        assert b"LEAKAGE" in leak and b"LEAKAGE" not in stim
         assert row["ler_budget"]["max_errors"] == 200 and row["ler_budget"]["max_shots"] == 2_000_000
     assert rows["ms"]["stim"]["sha256"] != rows["rzz"]["stim"]["sha256"]
 
@@ -122,12 +128,12 @@ def test_the_manifest_is_the_contract_s(built):
     assert m["title"] == "Goal 3, final run: the paper's table, every family at 4 m/s"
     assert m["created"] == "2026-12-01" and m["seed_base"] == 20261201
     assert m["source"]["repository"] == "https://github.com/yezhuoyang/QCCD"
-    assert m["model"] == {"noise": "qccd-noise@7", "physics": "qccd-physics@7", "speed_m_s": 4.0, "gate_set": "ms",
+    assert m["model"] == {"noise": "qccd-noise@8", "physics": "qccd-physics@7", "speed_m_s": 4.0, "gate_set": "ms",
                           "gate_sets": ["ms", "rzz"]}
     [c] = m["cases"]
     assert set(c) == CASE_KEYS and "gate_sets_refused" not in c
     assert (c["id"], c["code"], c["family"], c["point"]) == ("surface3/cyclone8_n3", "surface3", "Cyclone", "cyclone8_n3")
-    assert c["release"] == "goal3_surface3_mem@5" and c["rounds"] == 3 and c["ions"] == 17
+    assert c["release"] == "goal3_surface3_mem@6" and c["rounds"] == 3 and c["ions"] == 17
     assert c["rule_set"] == "cyclone-deck" and c["rules_failed"] == []
     from importlib import metadata
     assert c["decoder"] == {"name": "pymatching", "config": {},
@@ -142,11 +148,14 @@ def test_the_manifest_is_the_contract_s(built):
         # the circuit's digest is the kit's circuit.stim bytes, which are the prepared circuit's
         stim = zipfile.ZipFile(io.BytesIO(data)).read("circuit.stim")
         assert part["stim_sha256"] == hashlib.sha256(stim).hexdigest() == rows[g]["stim"]["sha256"]
+        leak = zipfile.ZipFile(io.BytesIO(data)).read("circuit.clifft")
+        assert part["clifft_sha256"] == hashlib.sha256(leak).hexdigest() == rows[g]["clifft"]["sha256"]
         # a Cyclone trap of up to 5 ions is 250 um (the sizes slide): 62.5 us at 4 m/s
         assert (part["T_round_ms"], part["rail_um"], part["rail_us"]) == (rows[g]["T_round_ms"], 250.0, pytest.approx(250.0 / 4.0, abs=1e-6))
     # the case's own circuit and kit are the reference variant's, ms
     assert {k: c[k] for k in GATE_SET_KEYS} == c["gate_sets"]["ms"]
     assert c["gate_sets"]["ms"]["stim_sha256"] != c["gate_sets"]["rzz"]["stim_sha256"]
+    assert c["gate_sets"]["ms"]["clifft_sha256"] != c["gate_sets"]["rzz"]["clifft_sha256"]
 
 
 def test_the_kits_are_the_reproduce_zips_with_the_campaign_s_identity(built):
@@ -159,8 +168,10 @@ def test_the_kits_are_the_reproduce_zips_with_the_campaign_s_identity(built):
         assert (exp["campaign"], exp["case"], exp["target"]) == ("goal3-paper@2", "surface3/cyclone8_n3", c["target"])
         assert exp["gate_set"]["name"] == g
         assert exp["reproduces"] == "ler" and exp["published"]["ler"] is None
-        assert exp["noise"]["id"] == "qccd-noise@7" and exp["decoder"]["name"] == "pymatching"
+        assert exp["noise"]["id"] == "qccd-noise@8" and exp["decoder"]["name"] == "pymatching"
         assert exp["files"]["circuit.stim"]["sha256"] == "sha256:" + part["stim_sha256"]
+        assert exp["files"]["circuit.clifft"]["sha256"] == "sha256:" + part["clifft_sha256"]
+        assert exp["leakage"]["sampler"] == "clifft" and exp["leakage"]["execution"] == "online"
         readme = z.read("README.md").decode("utf-8")
         assert "python run.py --seed SEED --shots SHOTS --result result.json" in readme and "goal3-paper@2" in readme
 
@@ -235,6 +246,32 @@ def kit(built, tmp_path_factory):
     return folder, case
 
 
+@pytest.fixture(scope="module")
+def kit7(tmp_path_factory):
+    """A kit of the same point under qccd-noise@7 (release 5), which does not leak: its circuit.stim is what
+    is sampled, by sinter or by stim's seeded sampler."""
+    import campaign
+    import sweep
+    tmp = tmp_path_factory.mktemp("campaign7")
+    work, results, out = tmp / "work", tmp / "results", tmp / "out"
+    row = sweep.grade("surface3", {**POINT, "speed_m_s": sweep.FINAL_SPEED, "gate_set": "ms"}, str(work),
+                      prepare=True, noise="qccd-noise@7")
+    assert row["status"] == "prepared" and "clifft" not in row, row
+    results.mkdir()
+    (results / "surface3.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+    # its rzz program is not compiled here: the manifest is written without it
+    campaign.main(["build", "--campaign", "goal3-paper@2", "--work", str(work), "--out", str(out),
+                   "--results", str(results), "--created", "2026-12-01", "--allow-missing"])
+    m = json.loads((out / "goal3-paper@2.json").read_text(encoding="utf-8"))
+    [case] = m["cases"]
+    assert "clifft_sha256" not in case and "clifft_sha256" not in case["gate_sets"]["ms"]
+    folder = tmp / "kit"
+    with zipfile.ZipFile(out / case["kit"]["url"]) as z:
+        assert z.namelist() == [f for f in KIT_FILES if f != "circuit.clifft"]
+        z.extractall(folder)
+    return folder, case
+
+
 def _shard(folder: Path, name: str, *args: str, seed: int = 20261201000007, shots: int = 3000,
            serial: bool = True) -> dict:
     """One shard: from the one seeded sampler (`--serial`, the same counts every time), or by sinter."""
@@ -251,35 +288,62 @@ def _counts(r: dict) -> tuple:
 def test_run_py_result_is_the_contract_s_and_deterministic(kit):
     folder, case = kit
     a, b = _shard(folder, "a.json"), _shard(folder, "b.json")
-    assert set(a) == RESULT_KEYS
+    assert set(a) == LEAK_RESULT_KEYS
     assert a["schema"] == "qccd.goal3_result.v1"
     assert (a["campaign"], a["case"], a["seed"], a["shots"]) == ("goal3-paper@2", "surface3/cyclone8_n3",
                                                                  20261201000007, 3000)
     assert a["gate_set"] == "rzz" and a["stim_sha256"] == case["gate_sets"]["rzz"]["stim_sha256"]
     from importlib import metadata
     assert a["decoder"] == {"name": "pymatching", "version": metadata.version("pymatching"), "config": {}}
-    assert set(a["versions"]) == {"python", "stim", "numpy", "pymatching"} and all(a["versions"].values())
-    assert a["sampler"] == {"name": "stim", "version": metadata.version("stim"), "workers": 1, "seeded": True}
+    assert set(a["versions"]) == {"python", "stim", "numpy", "pymatching", "clifft"} and all(a["versions"].values())
+    # qccd-noise@8 leaks: Clifft samples the kit's circuit.clifft, seeded, on threads that do not change a shot
+    assert a["clifft_sha256"] == case["gate_sets"]["rzz"]["clifft_sha256"]
+    drew = dict(a["sampler"])
+    assert drew.pop("workers") >= 1
+    assert drew == {"name": "clifft", "version": metadata.version("clifft"), "seeded": True, "execution": "online"}
     assert 0 <= a["errors"] <= a["shots"] and a["seconds"] >= 0 and a["platform"]
     assert _counts(a) == _counts(b)
     # naming the case's own decoder is the same run
     assert _counts(_shard(folder, "c.json", "--decoder", "pymatching")) == _counts(a)
+    # without --serial a leaking kit is still Clifft's, never sinter's, and the threads do not change the shots
+    one = _shard(folder, "d.json", "--workers", "1")
+    par = _shard(folder, "e.json", serial=False)
+    assert (one["sampler"]["name"], one["sampler"]["workers"], par["sampler"]["name"]) == ("clifft", 1, "clifft")
+    assert _counts(one) == _counts(par) == _counts(a)
 
 
-def test_sinter_draws_the_shard_s_shots_on_several_processes(kit, tmp_path):
+def test_a_leaking_shard_counts_what_the_project_s_clifft_sampler_counts(kit, tmp_path):
+    """run.py samples circuit.clifft with no QCCD code; on the same seed and batches its shots are
+    `qccd.qec.leakage`'s, which `estimate_ler(..., leakage=)` draws: the same logical errors."""
+    import stim
+    from qccd.qec.decode import estimate_ler
+    from qccd.qec.leakage import LeakageCircuit
+    folder, _case = kit
+    spec = json.loads((folder / "experiment.json").read_text(encoding="utf-8"))
+    lc = LeakageCircuit(text=(folder / "circuit.clifft").read_text(encoding="utf-8"),
+                        transitions={k: tuple(map(tuple, m)) for k, m in spec["leakage"]["transitions"].items()})
+    shots = spec["sampling"]["batch"] + 1234
+    got = _shard(folder, str(tmp_path / "r.json"), seed=11, shots=shots)
+    est = estimate_ler(stim.Circuit((folder / "circuit.stim").read_text(encoding="utf-8")), decoder="pymatching",
+                       max_shots=shots, max_errors=shots + 1, batch=spec["sampling"]["batch"], seed=11, leakage=lc)
+    assert (got["shots"], got["errors"]) == (est.shots, est.errors) == (shots, est.errors)
+
+
+def test_sinter_draws_the_shard_s_shots_on_several_processes(kit7, tmp_path):
     """Without --serial the shard is sinter's: exactly the shots asked for, on the worker processes, a
     fresh sample (the seed is the shard's number), the result naming sinter; its count agrees with the
     seeded one within their intervals.  A participant's decoder file goes to the workers as well."""
     pytest.importorskip("sinter")
     from importlib import metadata
     from qccd.qec.reproduce_run import wilson
-    folder, case = kit
+    folder, case = kit7
     ref = _shard(folder, str(tmp_path / "ref.json"), shots=40_000)
+    assert ref["sampler"]["name"] == "stim" and "clifft_sha256" not in ref
     got = _shard(folder, str(tmp_path / "s.json"), shots=40_000, serial=False)
     assert set(got) == RESULT_KEYS and got["shots"] == 40_000 and got["seed"] == ref["seed"]
     assert got["sampler"] == {"name": "sinter", "version": metadata.version("sinter"), "workers": 2, "seeded": False}
     assert got["versions"]["sinter"] == metadata.version("sinter")
-    assert got["stim_sha256"] == case["gate_sets"]["rzz"]["stim_sha256"]
+    assert got["stim_sha256"] == case["gate_sets"]["ms"]["stim_sha256"]
     (lo, hi), (rlo, rhi) = wilson(got["errors"], got["shots"]), wilson(ref["errors"], ref["shots"])
     assert lo <= rhi and rlo <= hi, (got["errors"], ref["errors"])
     f = tmp_path / "my_decoder.py"
@@ -291,11 +355,11 @@ def test_sinter_draws_the_shard_s_shots_on_several_processes(kit, tmp_path):
     assert olo <= rhi and rlo <= ohi, (own["errors"], ref["errors"])
 
 
-def test_a_shard_counts_what_estimate_ler_counts(kit, tmp_path):
+def test_a_shard_counts_what_estimate_ler_counts(kit7, tmp_path):
     """Exactly N shots in the kit's batches, no stop on errors: estimate_ler with no error cap."""
     import stim
     from qccd.qec.decode import estimate_ler
-    folder, _case = kit
+    folder, _case = kit7
     spec = json.loads((folder / "experiment.json").read_text(encoding="utf-8"))
     # more shots than one batch, and a number that is not a whole number of batches
     shots = spec["sampling"]["batch"] + 1234
@@ -319,12 +383,15 @@ def test_another_shipped_decoder_declares_exactly_what_it_ran(kit, tmp_path):
     assert a["decoder"] == {"name": "bposd", "version": metadata.version("ldpc"),
                             "config": {"bp_method": "product_sum", "osd_method": "osd_cs", "osd_order": 7,
                                        "bp_max_iter": 20}}
-    assert set(a["versions"]) == {"python", "stim", "numpy", "ldpc", "scipy"}
+    assert set(a["versions"]) == {"python", "stim", "numpy", "ldpc", "scipy", "clifft"}
     assert _counts(a) == _counts(b)
     spec = json.loads((folder / "experiment.json").read_text(encoding="utf-8"))
+    from qccd.qec.leakage import LeakageCircuit
+    lc = LeakageCircuit(text=(folder / "circuit.clifft").read_text(encoding="utf-8"),
+                        transitions={k: tuple(map(tuple, m)) for k, m in spec["leakage"]["transitions"].items()})
     est = estimate_ler(stim.Circuit((folder / "circuit.stim").read_text(encoding="utf-8")), decoder="bposd",
                        bp_max_iter=20, max_shots=2000, max_errors=2001, batch=spec["sampling"]["batch"],
-                       seed=20261201000007)
+                       seed=20261201000007, leakage=lc)
     assert a["errors"] == est.errors
     other = _shard(folder, str(tmp_path / "o.json"), "--decoder", "bposd", "--osd-order", "2", "--bp-method",
                    "minimum_sum", shots=2000)
@@ -353,6 +420,28 @@ def test_a_participant_s_own_decoder_is_run_and_carried(kit, tmp_path):
     assert d["source"] == {"kind": "file", "filename": "my_decoder.py", "entry": "my_decoder:make",
                            "sha256": hashlib.sha256(data).hexdigest(), "text": data.decode("utf-8")}
     assert sinter["decoder"]["source"]["entry"] == "my_decoder:sinter_style"
+
+
+def test_regenerate_py_rebuilds_both_circuits_of_a_leaking_kit(kit, tmp_path):
+    """regenerate.py writes circuit.stim (the decoder's prior) and circuit.clifft (what Clifft samples) from the
+    program again and requires both; a changed circuit.clifft is NOT REPRODUCED."""
+    import shutil
+    folder, _case = kit
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    env["PYTHONPATH"] = str(ROOT)
+
+    def regen(f: Path) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(f / "regenerate.py")], cwd=str(f), env=env, capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", timeout=900)
+    r = regen(folder)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "identical to circuit.stim" in r.stdout and "identical to circuit.clifft" in r.stdout, r.stdout
+    odd = tmp_path / "odd"
+    shutil.copytree(folder, odd)
+    text = (odd / "circuit.clifft").read_text(encoding="utf-8")
+    (odd / "circuit.clifft").write_text(text + "TICK\n", encoding="utf-8")       # one line more
+    r = regen(odd)
+    assert r.returncode == 1 and "DIFFERENT from circuit.clifft" in r.stdout and "NOT REPRODUCED" in r.stdout, r.stdout
 
 
 def test_run_py_says_what_is_wrong_with_a_decoder(kit, tmp_path):
@@ -385,7 +474,7 @@ def test_run_py_without_result_is_the_reproduce_run_and_result_needs_its_shard(k
     r = _run(folder / "run.py", "--errors", "60", "--serial", "--quiet", "--json", str(tmp_path / "e.json"))
     assert r.returncode == 0, r.stdout + r.stderr
     e = json.loads((tmp_path / "e.json").read_text(encoding="utf-8"))
-    assert e["errors"] >= 60 and not e["comparable"] and e["sampler"]["name"] == "stim"
+    assert e["errors"] >= 60 and not e["comparable"] and e["sampler"]["name"] == "clifft"
     assert e["precision"] == pytest.approx(half_width(e["errors"]), rel=0.05)
     both = _run(folder / "run.py", "--seed", "1", "--shots", "100", "--errors", "5", "--result", str(tmp_path / "x.json"))
     assert both.returncode != 0 and "--errors" in both.stderr and not (tmp_path / "x.json").exists()
@@ -402,11 +491,15 @@ def test_a_target_is_a_count_of_logical_errors_and_a_shard_is_sized_by_the_case_
     rows, _work, _out, m = built
     assert (COMPARE_ERRORS, SHARD_ERRORS, HEADROOM) == (400, 200, 5)
     assert campaign.target(rows["ms"]) == m["cases"][0]["target"]
-    t = campaign.target(rows["ms"], rate=2e-4)
+    stim_row = {k: v for k, v in rows["ms"].items() if k != "clifft"}
+    t = campaign.target(stim_row, rate=2e-4)
     assert t == {"errors": 400, "min_contributors": 2, "shard_shots": 1_000_000, "max_shots": 10_000_000,
                  "shard_errors": 200, "rate_estimate": 2e-4}
+    # a leaking case (qccd-noise@8, sampled by Clifft) has shards of half the errors, so that a shard stays minutes
+    assert campaign.LEAK_SHARD_ERRORS == 100
+    assert campaign.target(rows["ms"], rate=2e-4) == {**t, "shard_shots": 500_000, "shard_errors": 100}
     # a rate high enough that the release's ceiling is more than enough: the ceiling stays the release's
-    hot = campaign.target(rows["ms"], rate=0.02)
+    hot = campaign.target(stim_row, rate=0.02)
     assert (hot["shard_shots"], hot["max_shots"]) == (10_000, 2_000_000)
     # the server takes a target with the two extra keys
     doc = json.loads(json.dumps(m))

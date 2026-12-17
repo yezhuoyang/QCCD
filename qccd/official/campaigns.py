@@ -251,6 +251,11 @@ def check_manifest(m) -> dict:
                 w = f"{where}, gate set {gs}"
                 need(isinstance(v, dict) and isinstance(v.get("stim_sha256"), str)
                      and _HEX64.fullmatch(v["stim_sha256"]), f"{w}: stim_sha256 must be 64 lowercase hex digits")
+                # a noise model that leaks: the circuit Clifft samples (circuit.clifft); circuit.stim is then
+                # only the decoder's prior
+                need(v.get("clifft_sha256") is None or (isinstance(v["clifft_sha256"], str)
+                                                        and _HEX64.fullmatch(v["clifft_sha256"])),
+                     f"{w}: clifft_sha256, when given, must be 64 lowercase hex digits")
                 _check_kit(v.get("kit"), w, need)
             ms = gsets[DEFAULT_GATE_SET]
             need(c.get("stim_sha256") in (None, ms["stim_sha256"]) and c.get("kit") in (None, ms["kit"]),
@@ -474,15 +479,17 @@ class CampaignsMixin:
         return {**row, "spec": json.loads(row["spec"])}
 
     def _circuits(self) -> dict:
-        """(campaign, case) -> {gate set: stim_sha256} for every loaded campaign.  A manifest never
-        changes once loaded (add_campaign writes a campaign and its cases in one transaction), so this
-        is read again only when the set of campaigns changes."""
+        """(campaign, case) -> {gate set: (stim_sha256, clifft_sha256 or None)} for every loaded campaign:
+        a circuit is what was SAMPLED, so a leaking case (sampled by Clifft from circuit.clifft) is never
+        the circuit of a case sampled by stim, even where its folded circuit.stim is the same bytes.  A
+        manifest never changes once loaded (add_campaign writes a campaign and its cases in one
+        transaction), so this is read again only when the set of campaigns changes."""
         ids = tuple(sorted(r["id"] for r in self.db.all("SELECT id FROM campaigns")))
         cached = self.__dict__.get("_circuit_cache")
         if cached is None or cached[0] != ids:
             m = {}
             for r in self.db.all("SELECT campaign, case_id, spec FROM campaign_cases"):
-                m[(r["campaign"], r["case_id"])] = {g: v["stim_sha256"]
+                m[(r["campaign"], r["case_id"])] = {g: (v["stim_sha256"], v.get("clifft_sha256"))
                                                     for g, v in case_gate_sets(json.loads(r["spec"])).items()}
             cached = (ids, m)
             self.__dict__["_circuit_cache"] = cached
@@ -1041,6 +1048,7 @@ class CampaignsMixin:
                 "shots": shots, "expires": now + CLAIM_TTL_S, "by": person["name"],
                 "kit": {**v["kit"], "download": f"/v1/campaigns/{camp['id']}/kits/{c['case_id']}.zip?gate_set={gs}"},
                 "decoder": spec["decoder"], "stim_sha256": v["stim_sha256"],
+                **({"clifft_sha256": v["clifft_sha256"], "sampler": "clifft"} if v.get("clifft_sha256") else {}),
                 "command": f"python run.py --seed {base + n} --shots {shots} --result result.json"}
 
     def claim_tasks(self, cid: str, person: dict, gate_set: str | None = None, cases=None) -> dict:
@@ -1122,6 +1130,15 @@ class CampaignsMixin:
                     reasons.append(self._no_gate_set(spec, gs))
                 elif result.get("stim_sha256") != v["stim_sha256"]:
                     reasons.append(f"its stim_sha256 is not the case's {gs} circuit: it sampled another circuit")
+                elif v.get("clifft_sha256"):
+                    # the case's noise model leaks: only Clifft, sampling the kit's circuit.clifft, draws it
+                    drew = result.get("sampler") if isinstance(result.get("sampler"), dict) else {}
+                    if result.get("clifft_sha256") != v["clifft_sha256"]:
+                        reasons.append(f"its clifft_sha256 is not the case's {gs} circuit.clifft: this case's noise "
+                                       "model leaks, and a shard must sample circuit.clifft (the kit's run.py does)")
+                    elif drew.get("name") != "clifft":
+                        reasons.append("it was not sampled by Clifft: this case's noise model leaks, which stim and "
+                                       "sinter cannot simulate (the kit's run.py samples circuit.clifft with Clifft)")
         claim = None
         if not _is_int(seed) or not 0 <= seed < 2 ** 63:
             reasons.append("its seed is not a seed this server issues")

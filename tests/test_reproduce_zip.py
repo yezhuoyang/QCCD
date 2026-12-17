@@ -160,7 +160,8 @@ def test_nothing_in_a_zip_says_whose_disk_it_was_built_on(memory_zip, time_zip):
 
 
 def test_the_sampling_script_uses_no_qccd_code():
-    """`run.py` is self-contained: the standard library, stim, numpy, sinter and the decoder's package."""
+    """`run.py` is self-contained: the standard library, stim, numpy, sinter, clifft (a kit whose noise model
+    leaks) and the decoder's package."""
     tree = ast.parse((ROOT / "qccd" / "qec" / "reproduce_run.py").read_text(encoding="utf-8"))
     mods = set()
     for node in ast.walk(tree):
@@ -170,7 +171,7 @@ def test_the_sampling_script_uses_no_qccd_code():
             assert node.level == 0, "no relative import"
             mods.add((node.module or "").split(".")[0])
     assert mods <= {"__future__", "argparse", "hashlib", "json", "math", "os", "platform", "sys", "time", "pathlib",
-                    "importlib", "numpy", "stim", "sinter", "pymatching", "ldpc", "scipy"}, mods
+                    "importlib", "numpy", "stim", "sinter", "clifft", "pymatching", "ldpc", "scipy"}, mods
 
 
 # ------------------------------------------------------------------ run.py against estimate_ler

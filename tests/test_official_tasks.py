@@ -854,3 +854,45 @@ def test_a_ladder_manifest_names_what_it_takes_apart_and_each_case_its_steps():
     with pytest.raises(C.ManifestError, match="ladder"):
         C.check_manifest(bad)
     assert C.check_manifest(copy.deepcopy(MANIFEST)).get("kind", "goal3") == "goal3"
+
+
+# ---------------------------------------------------------------------- a noise model that leaks (qccd-noise@8)
+
+LEAK = "c" * 64
+MANIFEST3 = {**copy.deepcopy(MANIFEST), "id": "goal3-test@3", "title": "Goal 3, leakage sampled",
+             "model": {**MANIFEST["model"], "noise": "qccd-noise@8"},
+             "cases": [{**copy.deepcopy(A), "clifft_sha256": LEAK, "gate_sets": {
+                 "ms": {"stim_sha256": STIM_A, "clifft_sha256": LEAK, "kit": kit("kits/surface3/grid4x4.zip")}}}]}
+
+
+def test_a_leaking_case_takes_only_clifft_s_shards_of_its_circuit_clifft_and_pools_apart(svc, client):
+    """qccd-noise@8 (2026-12-16): a case whose kit carries circuit.clifft is sampled by Clifft, and its
+    circuit.stim is only the decoder's prior.  The claim says so; a result must name the circuit.clifft it
+    sampled and Clifft as its sampler; and a case is a circuit by both files, so a Stim-sampled shard of the
+    same circuit.stim never pools into it."""
+    ada = key(svc)
+    assert submit(client, ada, result(claim(client, ada, "surface3/grid4x4"), errors=60))["status"] == "accepted"
+    bad = copy.deepcopy(MANIFEST3)
+    bad["cases"][0]["gate_sets"]["ms"]["clifft_sha256"] = "C" * 64
+    with pytest.raises(C.ManifestError, match="clifft_sha256"):
+        C.check_manifest(bad)
+    svc.add_campaign(copy.deepcopy(MANIFEST3))
+    url = "/v1/campaigns/goal3-test@3/cases/surface3/grid4x4"
+    assert client.get(url).json()["shots"] == 0                     # the same circuit.stim, another circuit
+    c = claim_in(client, "goal3-test@3", ada, "surface3/grid4x4")
+    assert (c["stim_sha256"], c["clifft_sha256"], c["sampler"]) == (STIM_A, LEAK, "clifft")
+    clifft = {"name": "clifft", "version": "0.14.0", "workers": 4, "seeded": True, "execution": "online"}
+    wrong = [(result(c), "clifft_sha256"),
+             (result(c, clifft_sha256="d" * 64, sampler=clifft), "clifft_sha256"),
+             (result(c, clifft_sha256=LEAK, sampler={"name": "sinter", "version": "1.15.0", "workers": 4,
+                                                      "seeded": False}), "not sampled by Clifft"),
+             (result(c, clifft_sha256=LEAK), "not sampled by Clifft")]
+    for res, why in wrong:
+        rec = submit_to(client, "goal3-test@3", ada, res)
+        assert rec["status"] == "rejected" and why in rec["reason"], (why, rec["reason"])
+    rec = submit_to(client, "goal3-test@3", ada, result(c, clifft_sha256=LEAK, sampler=clifft, errors=7))
+    assert rec["status"] == "accepted", rec
+    one = client.get(url).json()
+    assert (one["shots"], one["errors"], one["campaigns"]) == (100, 7, ["goal3-test@3"])
+    # and the Stim-sampled case keeps its own
+    assert client.get("/v1/campaigns/goal3-test@1/cases/surface3/grid4x4").json()["errors"] == 60

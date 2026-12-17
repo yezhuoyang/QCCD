@@ -6,6 +6,20 @@ contract for running it as **tasks** that every signed-in collaborator can take,
 hand or through their agent) and submit, with several submissions per case so that each published
 number is cross-checked.
 
+**Releases 6 (BB72: 7), 2026-12-16: leakage is sampled (`qccd-noise@8`, Yuewen Hou and John Ye).** The
+current Goal 3 releases pin `qccd-noise@8`: `qccd-noise@7` with its leakage simulated rather than folded into
+depolarization. An ion that leaks leaves the qubit: a gate it takes part in is skipped and disturbs its
+computational partner, its readout is 0 or 1 at random, and the cooling before its next gate repumps it (to |0>
+with 0.78, to |1> with 0.10, otherwise it stays leaked). Stim cannot simulate a leaked ion, so every kit
+carries two circuits: `circuit.clifft`, which **Clifft** 0.14.0 (`clifft.noncomp`, online execution) samples,
+and `circuit.stim`, the decoder's prior, with every leak folded as before. `run.py` samples `circuit.clifft`
+with Clifft on every core (`--workers W` for fewer), seeded with the shard's seed, so the same seed gives the
+same shots on any number of threads; sinter never samples a leaking case, and the server refuses a shard of
+one that Clifft did not draw or that names another `circuit.clifft` (`clifft_sha256`). A contributor needs
+**Python 3.12 or newer** and `pip install clifft==0.14.0` (in the kit's `requirements.txt`). Clifft draws a
+shot 50 to 100 times slower than Stim, so a leaking case's shard counts 100 logical errors, not 200. The
+circuit, the detectors, the physics (`qccd-physics@7`) and the LER budget are releases 5's.
+
 **Releases 5 (BB72: 6), 2026-12-15: a measurement takes 120 us, a reset 10 us.** The current Goal 3
 releases carry `qccd-physics@7`: the paper's table with these two durations (Ke Sun, 2026-12-15: the
 paper's values; `qccd-physics@6`, which releases 3 and 4 carry, had 150 us and 20 us, adopted a day
@@ -354,6 +368,14 @@ is not installed. Without `--result`, `--errors F` goes on until `F` logical err
 the room), `--serial` reproduces the published seed exactly, and a run that agrees with the published
 rate on fewer than 400 logical errors is called INCONCLUSIVE, not reproduced.
 
+**A leaking case is Clifft's** (2026-12-16, `qccd-noise@8`): when `experiment.json` has a `leakage` record,
+`run.py` samples `circuit.clifft` with Clifft as that record says (its levels, repump matrices, classifier and
+execution), XORs each shot with the noiseless circuit's parities so that it reads as Stim's detector sampler
+reports, and decodes it with the case's decoder on `circuit.stim`. Every batch takes its own seed from
+`numpy.random.default_rng(S)`, as `qccd.qec.leakage` does, so the counts are the project's for the same seed
+and batches, on any number of threads. The result names the circuit it sampled (`"clifft_sha256"`) and the
+sampler (`{"name": "clifft", "version": "0.14.0", "workers": 16, "seeded": true, "execution": "online"}`).
+
 ## A result (`qccd.goal3_result.v1`)
 
 ```json
@@ -373,7 +395,8 @@ rate on fewer than 400 logical errors is called INCONCLUSIVE, not reproduced.
 ```
 
 `sampler` (from 2026-12-12; a result without it was drawn by the seeded sampler) is what drew the
-shots: `sinter` on so many processes, or `stim`, one process seeded with `seed`.
+shots: `sinter` on so many processes, `stim`, one process seeded with `seed`, or (a leaking case, with
+`clifft_sha256` beside `stim_sha256`) `clifft` on so many threads, seeded with `seed`.
 
 Errors are logical failures of the experiment (any observable flipped), counted per shot, exactly
 as `qccd.qec.decode.estimate_ler` counts them.

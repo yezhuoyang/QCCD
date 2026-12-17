@@ -1039,25 +1039,31 @@ def test_the_cost_table_reads_what_the_sweep_runs_on(monkeypatch):
     assert goal3_costs.durations(goal3_costs.LADDER_PHYSICS_ID) == {"id": "qccd-physics@6", "us_measure": 150, "us_reset": 20}
     assert goal3_costs.durations(goal3_costs.PHYSICS_ID) == {"id": "qccd-physics@7", "us_measure": 120, "us_reset": 10}
     # the page names the model of the points it shows: the loaded campaign's (qccd-noise@6), until a
-    # campaign on releases 4 (sweep.NOISE, qccd-noise@7) is the one on the page
+    # campaign on releases 6 (sweep.NOISE, qccd-noise@8) is the one on the page
     assert goal3_costs.NOISE_ID in ("qccd-noise@6", sweep.NOISE)
     assert n["c2lr_us"] == 750 / 4 and (n["c2lr_swap_q"], n["c2lr_stay_q"]) == (0.004, 0.0)
     assert (n["reorder_us"], n["reorder_q"]) == (200.0, 2.0)
     # a pair trades by two halves, each its path and junction zones, around merge, swap and split (R44)
     assert (n["wise_h"], n["wise_x"], n["wise_v"]) == (360 + 2 * 150 / 4, 360 + 2 * (400 / 4 + 1), 360 + 2 * (650 / 4 + 2))
-    assert n["r_2q"] == pytest.approx(5.39e-4) and n["leak_transport_per_s"] == pytest.approx(4.0e-4 / 55e-3)
+    assert n["r_2q"] == pytest.approx(5.39e-4)
+    # qccd-noise@8 samples the leakage: the idle rate, and the repump inside the cooling
+    assert n["leak_idle_per_s"] == pytest.approx(4.0e-4 / 55e-3) and "leak_fold" not in n
     html = goal3_costs.section()
     assert html.count("<table") == 3 and goal3_costs.PENDING in html
     # the crosstalk row is the named model's: chip-wide (qccd-noise@6) ...
     if goal3_costs.NOISE_ID == "qccd-noise@6":
         assert n["p_crosstalk"] == 7.2e-5 and "chip-wide" in html and "by distance" not in html
-    # ... or by distance (qccd-noise@7, releases 4): the two rates and their Stim arguments
+    # ... or by distance (qccd-noise@7, @8): the two rates and their Stim arguments
+    assert "Clifft" in html and "repump" in html and "a gate with a leaked ion" in html and "an ion → DEPOLARIZE1" not in html
     monkeypatch.setattr(goal3_costs, "NOISE_ID", "qccd-noise@7")
     n7, html7 = goal3_costs._numbers(), goal3_costs.section()
+    # qccd-noise@7 folds its leakage into depolarization, at the transport-layer rate
+    assert n7["leak_fold"] == 0.75 and n7["leak_transport_per_s"] == pytest.approx(4.0e-4 / 55e-3)
+    assert "an ion → DEPOLARIZE1" in html7 and "repump" not in html7
     assert (n7["r_crosstalk_near"], n7["r_crosstalk_far"]) == (2.1e-4, 4.3e-5) and "p_crosstalk" not in n7
     assert "3.15 × 10⁻⁴" in html7 and "6.45 × 10⁻⁵" in html7 and "by distance" in html7 and "chip-wide" not in html7
-    assert "(qccd-noise@7)" in html7 and {k: v for k, v in n7.items() if "crosstalk" not in k} == \
-        {k: v for k, v in n.items() if "crosstalk" not in k}
+    other = lambda d: {k: v for k, v in d.items() if "crosstalk" not in k and not k.startswith(("leak", "repump"))}  # noqa: E731
+    assert "(qccd-noise@7)" in html7 and other(n7) == other(n)
     # the paper's error model (qccd-physics@6): every operation its table time, cooled above n-bar = 1
     assert (n["us_1q"], n["us_ms"], n["budget"], n["p_reset_crosstalk"]) == (5.0, 70.0, 0.95, 3.5e-6)
     assert "standalone-reset crosstalk" in html and "does not end it" in html
@@ -1169,7 +1175,7 @@ def test_the_final_campaign_runs_on_the_paper_s_table():
     import sweep
     from qccd.arch import paper
     from qccd.evalset import load
-    assert (sweep.PHYSICS_ID, sweep.NOISE, sweep.FINAL_SPEED) == ("qccd-physics@7", "qccd-noise@7", 4.0)
+    assert (sweep.PHYSICS_ID, sweep.NOISE, sweep.FINAL_SPEED) == ("qccd-physics@7", "qccd-noise@8", 4.0)
     assert (paper.PHYSICS_ID, paper.SPEED_M_S) == (sweep.PHYSICS_ID, sweep.FINAL_SPEED)
     p = sweep.physics()["primitives"]
     pt = lambda k: p[k]["curve"][0]                                          # noqa: E731
@@ -1186,14 +1192,16 @@ def test_the_final_campaign_runs_on_the_paper_s_table():
         {"3": (1.0, 0.004), "4": (1.0, 0.004)}
     assert "gate_swap" not in p
     ev = load(sweep.NOISE)
-    par = {k: float(eval(ev.param_text[k], {}, {})) for k in ("r_1q", "r_2q", "leak_1q", "leak_2q", "leak_fold",
+    par = {k: float(eval(ev.param_text[k], {}, {})) for k in ("r_1q", "r_2q", "leak_1q", "leak_2q",
                                                               "p_reset", "p_readout", "r_crosstalk_near",
-                                                              "r_crosstalk_far", "slope",
-                                                              "leak_transport_per_s")}
+                                                              "r_crosstalk_far", "slope", "leak_idle_per_s")}
     assert 1.5 * par["r_1q"] == pytest.approx(2.07e-5) and 1.25 * par["r_2q"] == pytest.approx(6.7375e-4)
-    assert par["leak_fold"] * par["leak_1q"] == pytest.approx(8.4e-6)
-    assert par["leak_fold"] * par["leak_2q"] / 2 == pytest.approx(9.0e-5)
-    assert par["leak_fold"] * par["leak_transport_per_s"] * 55e-3 == pytest.approx(3.0e-4)
+    # qccd-noise@8 samples the paper's leakage (Clifft); the decoder's prior folds a leak into DEPOLARIZE1(3p/4),
+    # which is qccd-noise@7's leak_fold of 0.75: the paper's rows as before
+    assert "leak_fold" not in ev.param_text and float(load("qccd-noise@7").param_text["leak_fold"]) == 0.75
+    assert 0.75 * par["leak_1q"] == pytest.approx(8.4e-6)
+    assert 0.75 * par["leak_2q"] / 2 == pytest.approx(9.0e-5)
+    assert 0.75 * par["leak_idle_per_s"] * 55e-3 == pytest.approx(3.0e-4)
     assert (par["p_readout"], par["p_reset"], par["slope"]) == (4.3e-4, 5e-5, 9.5e-4)
     # measurement crosstalk by distance (the paper's rule of 2026-12-14): 2.1e-4 in a measured ion's trap,
     # 4.3e-5 elsewhere, which is Helios' 4.8e-5 average with its three neighbours taken out

@@ -45,13 +45,34 @@ def test_goal_3_releases_are_the_codes_z_then_x_memories():
     for code in CODES:
         rel = find_release(boards.release_id(code))
         exp = boards.experiment(code)
-        assert rel.manifest["goal"] == "goal3" and rel.manifest["qec"]["noise"] == boards.NOISE == "qccd-noise@7"
+        assert rel.manifest["goal"] == "goal3" and rel.manifest["qec"]["noise"] == boards.NOISE == "qccd-noise@8"
         assert rel.manifest["physics"]["pricing"] == "paper" and rel.manifest["physics"]["rank_table"] == "helios"
         assert rel.circuit_text() == exp.qasm, f"{code}: the release is not what boards.py builds"
         spec = rel.detectors()
         assert (spec["basis"], spec["rounds"], spec["code"]) == ("XZ", exp.rounds, exp.code)
         assert rel.manifest["qec"]["n_ions"] == exp.n_data + exp.n_ancilla
         assert "time_limit_s" not in rel.manifest["qec"]["ler"]     # a time limit is machine-dependent
+
+
+def test_releases_6_are_releases_5_under_qccd_noise_8_and_nothing_else():
+    """qccd-noise@8 (Yuewen Hou and John Ye, 2026-12-16) samples the leakage qccd-noise@7 folded: the
+    circuit, the detectors, the physics (qccd-physics@7), the LER budget and every limit are the release
+    before's; only the noise model, the number and the words differ."""
+    import boards
+    import sweep
+    assert sweep.NOISE == boards.NOISE == "qccd-noise@8"
+    for code in CODES:
+        new = find_release(boards.release_id(code))
+        old = find_release(f"{boards.task_id(code)}@{int(new.manifest['release']) - 1}")
+        assert (old.manifest["qec"]["noise"], new.manifest["qec"]["noise"]) == ("qccd-noise@7", "qccd-noise@8")
+        assert new.circuit_text() == old.circuit_text() and new.detectors() == old.detectors()
+        assert new.physics() == old.physics() == sweep.physics()
+        a, b = json.loads(json.dumps(old.manifest)), json.loads(json.dumps(new.manifest))
+        for m in (a, b):
+            m.pop("release"), m.pop("description"), m["qec"].pop("noise")
+        assert a == b, code
+        d = new.manifest["description"]
+        assert "qccd-noise@8" in d and "leak" in d and "Clifft" in d and "qccd-physics@7" in d
 
 
 def test_releases_5_are_releases_4_with_the_two_new_durations_and_nothing_else():
@@ -68,9 +89,10 @@ def test_releases_5_are_releases_4_with_the_two_new_durations_and_nothing_else()
             return {k2: v for k, x in d.items() for k2, v in flat(x, f"{path}/{k}").items()}
         return {path: d}
     for code in CODES:
-        new = find_release(boards.release_id(code))
-        old = find_release(f"{boards.task_id(code)}@{int(new.manifest['release']) - 1}")
-        assert old.manifest["qec"]["noise"] == new.manifest["qec"]["noise"] == sweep.NOISE == "qccd-noise@7"
+        cur = int(find_release(boards.release_id(code)).manifest["release"])
+        new = find_release(f"{boards.task_id(code)}@{cur - 1}")
+        old = find_release(f"{boards.task_id(code)}@{cur - 2}")
+        assert old.manifest["qec"]["noise"] == new.manifest["qec"]["noise"] == "qccd-noise@7"
         assert new.circuit_text() == old.circuit_text() and new.detectors() == old.detectors()
         assert new.physics() == sweep.physics()
         a, b = flat(old.physics()), flat(new.physics())
@@ -95,7 +117,7 @@ def test_releases_4_are_releases_3_with_the_new_crosstalk_and_nothing_else():
     assert sweep.NOISE == boards.NOISE
     for code in CODES:
         cur = int(find_release(boards.release_id(code)).manifest["release"])
-        new = find_release(f"{boards.task_id(code)}@{cur - 1}")
+        new = find_release(f"{boards.task_id(code)}@{cur - 2}")
         n = int(new.manifest["release"])
         old = find_release(f"{boards.task_id(code)}@{n - 1}")
         assert (old.manifest["qec"]["noise"], new.manifest["qec"]["noise"]) == ("qccd-noise@6", "qccd-noise@7")
@@ -128,12 +150,11 @@ def test_goal_3_releases_stay_off_goal_1(svc):
     # each code's newest release; an older one keeps its board but is not on the goal
     assert g3 == {boards.release_id(c) for c in CODES} and not g1 & g3
     assert "goal3_bb72_mem@1" in svc.releases and "goal3_bb72_mem@1" not in g3
-    # releases 5 (bb72: 6) are the paper's model with crosstalk by distance (noise@7) and its two new
-    # durations (physics@7); older releases keep
-    # their boards, off the goal
+    # releases 6 (bb72: 7) are the paper's model with crosstalk by distance and its leakage sampled
+    # (noise@8) on its two new durations (physics@7); older releases keep their boards, off the goal
     assert "goal3_surface3_mem@1" in svc.releases and "goal3_surface3_mem@1" not in g3
     assert "goal3_surface3_mem@3" in svc.releases and "goal3_surface3_mem@3" not in g3
-    assert {svc.releases[i].manifest["qec"]["noise"] for i in g3} == {"qccd-noise@7"} == {svc.GOALS["goal3"]["noise"]}
+    assert {svc.releases[i].manifest["qec"]["noise"] for i in g3} == {"qccd-noise@8"} == {svc.GOALS["goal3"]["noise"]}
     # Goal 1 is every noise@2 memory that names no goal, as before Goal 3 existed
     assert g1 == {r.id for r in svc.releases.values() if not svc.is_suite(r.id)
                   and (r.manifest.get("qec") or {}).get("noise") == "qccd-noise@2" and "goal" not in r.manifest}
@@ -189,7 +210,7 @@ def test_the_goal_3_board_gives_family_time_per_round_and_ler(svc, monkeypatch):
     assert g["goal"] == "goal3" and g["families"] == ["Grid", "C2LR", "WISE", "Cyclone", "Helios", "Conveyor", "Other"]
     import boards
     assert [r["id"] for r in g["releases"]] == [boards.release_id(c) for c in CODES]
-    s5 = next(r for r in g["releases"] if r["id"] == "goal3_surface5_mem@5")
+    s5 = next(r for r in g["releases"] if r["id"] == boards.release_id("surface5"))
     assert s5["rounds"] == 10 and s5["ions"] == 49          # five rounds of Z, then five of X
     e = s5["entries"][0]
     assert e["family"] == "Cyclone" and e["device"] == "cyclone24_n2" and e["by"] == "Ada"

@@ -17,7 +17,7 @@
     python run.py --seed S --shots N --result result.json --decoder-module my_decoder.py:make
                   --decoder-name mine --decoder-version 0.1 --decoder-description "..." --decoder-url URL
                                   the same shard decoded by your own decoder (see DECODERS below)
-    --workers W                   sinter's worker processes (default: every core)
+    --workers W                   sinter's worker processes, or Clifft's threads (default: every core)
 
 This script needs no part of the QCCD project.  It reads the two files beside it,
 
@@ -28,6 +28,18 @@ This script needs no part of the QCCD project.  It reads the two files beside it
 
 and needs stim, numpy, sinter and the decoder's package (pymatching, or ldpc with scipy):
 `pip install -r requirements.txt` installs the versions the published number was made with.
+
+A NOISE MODEL THAT LEAKS (experiment.json has `leakage`; qccd-noise@8): a third file,
+
+    circuit.clifft     the noisy circuit in Clifft's dialect: ions leak, skip their gates and noise,
+                       disturb the partners of the gates they skip, read out at random and are
+                       repumped; circuit.stim is then this circuit with every leak folded into
+                       depolarization, the decoder's prior, and is never sampled
+
+is what is sampled, by Clifft (`clifft.noncomp`, Python 3.12 or newer), on every core, always from a
+seed: the shots do not depend on the number of threads, so every run is the seeded run.  The
+detectors and observables are reported against the noiseless circuit's, as stim reports them, and the
+draws are the project's (`qccd/qec/leakage.py`): numpy's default_rng(seed) gives each batch its seed.
 
 WHAT IS RUN (the same procedure as the project's `qccd/qec/decode.py::estimate_ler`):
 
@@ -306,7 +318,7 @@ def versions() -> dict:
     from importlib import metadata
 
     out = {}
-    for dist in ("stim", "sinter", "pymatching", "ldpc", "numpy", "scipy"):
+    for dist in ("stim", "sinter", "pymatching", "ldpc", "numpy", "scipy", "clifft"):
         try:
             out[dist] = metadata.version(dist)
         except metadata.PackageNotFoundError:
@@ -488,8 +500,64 @@ def sample_sinter(circuit, dem, kit: KitDecoder, *, workers: int, max_shots: int
     return int(errors), int(shots)
 
 
-def sampler_record(use_sinter: bool, workers: int) -> dict:
-    """What drew the shots, for a result: sinter on so many processes, or stim's one seeded sampler."""
+# ------------------------------------------------------------------ the leakage sampler (Clifft)
+
+def _op(line: str) -> str:
+    """A line's operation, as qccd/qec/leakage.py reads it."""
+    s = line.lstrip()
+    end = len(s)
+    for ch in "([ ":
+        k = s.find(ch)
+        if k != -1:
+            end = min(end, k)
+    return s[:end]
+
+
+def clifft_sampler(folder: Path, leak: dict, *, seed: int | None, threads: int):
+    """`draw(k) -> (detectors, observables)`: k shots of `folder`'s circuit.clifft drawn by Clifft as
+    experiment.json's `leakage` says, each against the noiseless circuit's parities (Clifft reports raw
+    ones), so that they read as stim's detector sampler reports them.  Every batch takes its own seed
+    from numpy.random.default_rng(seed), as the project's sampler does: the same seed and the same
+    batches give the same shots, whatever `threads`."""
+    import numpy as np
+
+    try:
+        from clifft import noncomp
+    except ImportError:
+        raise SystemExit("this case's noise model leaks, and run.py samples circuit.clifft with Clifft, which is not "
+                         f"installed: pip install clifft=={leak.get('version') or ''} (Python 3.12 or newer)")
+    have = installed("clifft")
+    if leak.get("version") and have != leak["version"]:
+        print(f"note: Clifft {have} is installed; the kit was made with {leak['version']} "
+              "(requirements.txt), whose semantics the noise model's leakage is", file=sys.stderr)
+    text = (folder / "circuit.clifft").read_text(encoding="utf-8").replace("\r\n", "\n")
+    model = noncomp.Model(transitions={k: [list(r) for r in m] for k, m in leak["transitions"].items()},
+                          classifier=noncomp.Classifier([list(r) for r in leak["classifier"]]))
+    noisy = set(leak["noise_operations"])
+    quiet = "\n".join(ln for ln in text.splitlines() if _op(ln) not in noisy)
+    r = noncomp.compile(quiet, model, execution=leak["execution"]).sample(4, seed=0)
+    det, obs = np.asarray(r.detectors, dtype=bool), np.asarray(r.observables, dtype=bool)
+    if (det != det[:1]).any() or (obs != obs[:1]).any():
+        raise SystemExit("the noiseless circuit's detectors or observables are not deterministic: not this kit's")
+    ref_det, ref_obs = det[0], obs[0]
+    prog = noncomp.compile(text, model, execution=leak["execution"])
+    seeds = np.random.default_rng(seed)
+
+    def draw(k: int):
+        s = int(seeds.integers(2 ** 63)) if seed is not None else None
+        out = prog.sample(int(k), seed=s, threads=max(1, int(threads)))
+        return (np.asarray(out.detectors, dtype=bool) ^ ref_det,
+                np.asarray(out.observables, dtype=bool) ^ ref_obs)
+
+    return draw
+
+
+def sampler_record(use_sinter: bool, workers: int, leak: dict | None = None) -> dict:
+    """What drew the shots, for a result: sinter on so many processes, Clifft on so many threads (a
+    leaking circuit), or stim's one seeded sampler."""
+    if leak:
+        return {"name": "clifft", "version": installed("clifft"), "workers": int(workers), "seeded": True,
+                "execution": leak.get("execution")}
     if use_sinter:
         return {"name": "sinter", "version": installed("sinter"), "workers": int(workers), "seeded": False}
     return {"name": "stim", "version": installed("stim"), "workers": 1, "seeded": True}
@@ -520,6 +588,7 @@ def shard(folder: Path = HERE, *, seed: int, shots: int, progress=None, choice: 
         raise SystemExit(f"--shots must be positive, not {shots}")
     raw = (folder / "circuit.stim").read_bytes()
     circuit = stim.Circuit(raw.decode("utf-8"))
+    leak = spec.get("leakage") or None
     dec, samp = spec["decoder"], spec["sampling"]
     name, par = dec["name"], dec.get("parameters") or {}
     batch = int(samp["batch"])
@@ -535,7 +604,8 @@ def shard(folder: Path = HERE, *, seed: int, shots: int, progress=None, choice: 
             par = {}
 
     t0 = time.time()
-    use_sinter = sinter is not None and not serial and not (custom and not choice.get("module"))
+    # a leaking circuit is Clifft's to sample, from the shard's seed, never sinter's
+    use_sinter = sinter is not None and not serial and not (custom and not choice.get("module")) and not leak
     workers = workers or workers_default()
     if custom:
         if circuit.num_observables == 0:
@@ -554,10 +624,16 @@ def shard(folder: Path = HERE, *, seed: int, shots: int, progress=None, choice: 
         if drawn != shots:
             raise SystemExit(f"sinter drew {drawn:,} shots, not the shard's {shots:,}: run again with --serial")
     else:
-        sampler = circuit.compile_detector_sampler(seed=int(seed))
+        if leak:
+            draw = clifft_sampler(folder, leak, seed=int(seed), threads=workers)
+        else:
+            sampler = circuit.compile_detector_sampler(seed=int(seed))
+
+            def draw(k: int):
+                return sampler.sample(k, separate_observables=True)
         while drawn < shots:
             k = min(batch, shots - drawn)
-            det, obs = sampler.sample(k, separate_observables=True)
+            det, obs = draw(k)
             errors += int(np.count_nonzero(np.any(decode(det) != obs, axis=1)))
             drawn += k
             if progress:
@@ -581,9 +657,15 @@ def shard(folder: Path = HERE, *, seed: int, shots: int, progress=None, choice: 
         declared = {"name": name, "version": commit or "unknown", "config": dict(par)}
         used = ()
     gs = spec.get("gate_set") or {}
-    drew = sampler_record(use_sinter and decode is not None, workers)
+    drew = sampler_record(use_sinter and decode is not None, workers, leak)
+    if leak:
+        # the circuit that was sampled; circuit.stim was the decoder's prior
+        used = (*used, "clifft")
     return {"schema": "qccd.goal3_result.v1", "campaign": spec["campaign"], "case": spec["case"],
-            "stim_sha256": hashlib.sha256(raw).hexdigest(), "seed": int(seed), "shots": int(shots),
+            "stim_sha256": hashlib.sha256(raw).hexdigest(),
+            **({"clifft_sha256": hashlib.sha256((folder / "circuit.clifft").read_bytes()).hexdigest()}
+               if leak else {}),
+            "seed": int(seed), "shots": int(shots),
             "errors": int(errors), "gate_set": gs.get("name") or "ms", "decoder": declared, "sampler": drew,
             "versions": {"python": platform.python_version(), "stim": have.get("stim"), "numpy": have.get("numpy"),
                          **({"sinter": have.get("sinter")} if drew["name"] == "sinter" else {}),
@@ -608,6 +690,7 @@ def run(folder: Path = HERE, *, shots: int | None = None, seed: int | None = Non
 
     spec = json.loads((folder / "experiment.json").read_text(encoding="utf-8"))
     circuit = stim.Circuit.from_file(str(folder / "circuit.stim"))
+    leak = spec.get("leakage") or None
     dec, samp, pub = spec["decoder"], spec["sampling"], (spec.get("published") or {}).get("ler") or {}
     name, par = dec["name"], dec.get("parameters") or {}
     rounds = int(spec["experiment"]["rounds"])
@@ -615,7 +698,8 @@ def run(folder: Path = HERE, *, shots: int | None = None, seed: int | None = Non
     use_seed = samp["seed"] if seed is None else seed
     if serial is None:
         serial = sinter is None or seed is not None
-    use_sinter = not serial and sinter is not None
+    # a leaking circuit is Clifft's to sample, always from a seed, on every core
+    use_sinter = not serial and sinter is not None and not leak
     # the published budget, drawn as published: only then can the counts be the published ones
     full = shots is None and seed is None and errors is None
     if pub.get("stopped") == "time_limit" and pub.get("shots"):
@@ -641,10 +725,16 @@ def run(folder: Path = HERE, *, shots: int | None = None, seed: int | None = Non
         if n_errors >= max_errors:
             stopped = "max_errors"
     else:
-        sampler = circuit.compile_detector_sampler(seed=use_seed)
+        if leak:
+            draw = clifft_sampler(folder, leak, seed=use_seed, threads=workers)
+        else:
+            sampler = circuit.compile_detector_sampler(seed=use_seed)
+
+            def draw(k: int):
+                return sampler.sample(k, separate_observables=True)
         while n_shots < max_shots:
             k = min(batch, max_shots - n_shots)
-            det, obs = sampler.sample(k, separate_observables=True)
+            det, obs = draw(k)
             pred = decode(det)
             n_errors += int(np.count_nonzero(np.any(pred != obs, axis=1)))
             n_shots += k
@@ -656,7 +746,7 @@ def run(folder: Path = HERE, *, shots: int | None = None, seed: int | None = Non
 
     ler = n_errors / n_shots if n_shots else 0.0
     lo, hi = (0.0, 0.0) if stopped == "exact" else wilson(n_errors, n_shots)
-    drew = sampler_record(use_sinter and decode is not None, workers)
+    drew = sampler_record(use_sinter and decode is not None, workers, leak)
     out = {"errors": n_errors, "shots": n_shots, "ler": ler, "lo": lo, "hi": hi,
            "per_round": per_round(ler, rounds), "per_round_lo": per_round(lo, rounds),
            "per_round_hi": per_round(hi, rounds), "rounds": rounds, "decoder": name,
@@ -794,7 +884,8 @@ def main(argv=None) -> int:
 
     if a.workers is not None and a.workers < 1:
         ap.error("--workers is a positive number of processes")
-    if sinter is None and not a.serial and not a.quiet:
+    leaks = bool(json.loads((HERE / "experiment.json").read_text(encoding="utf-8")).get("leakage"))
+    if sinter is None and not a.serial and not a.quiet and not leaks:
         print("sinter is not installed (pip install -r requirements.txt): sampling in one process, as --serial does",
               file=sys.stderr, flush=True)
 
@@ -807,7 +898,8 @@ def main(argv=None) -> int:
                     workers=a.workers)
         Path(a.result).write_text(json.dumps(got, indent=1) + "\n", encoding="utf-8")
         s = got["sampler"]
-        how = f"sinter, {s['workers']} workers" if s["name"] == "sinter" else "the seeded sampler"
+        how = (f"sinter, {s['workers']} workers" if s["name"] == "sinter" else
+               f"Clifft {s['version']}, {s['workers']} threads" if s["name"] == "clifft" else "the seeded sampler")
         print(f"{got['campaign']}  {got['case']} ({got['gate_set']}, {got['decoder']['name']}): {got['errors']} "
               f"logical errors in {got['shots']:,} shots (seed {got['seed']}, {how}, {got['seconds']:.1f} s)")
         pr = precision(got["errors"], got["shots"])
@@ -815,7 +907,8 @@ def main(argv=None) -> int:
                               "no logical error yet: only an upper bound")
               + (f"; {COMPARE_ERRORS} logical errors pooled make a rate comparable (within 10%)"
                  if got["errors"] < COMPARE_ERRORS else ""))
-        print(f"result    {a.result}  (circuit.stim sha256 {got['stim_sha256'][:16]}...)")
+        print(f"result    {a.result}  (circuit.stim sha256 {got['stim_sha256'][:16]}..."
+              + (f", circuit.clifft sha256 {got['clifft_sha256'][:16]}..." if got.get("clifft_sha256") else "") + ")")
         return 0
 
     spec = json.loads((HERE / "experiment.json").read_text(encoding="utf-8"))
@@ -839,6 +932,9 @@ def main(argv=None) -> int:
     s = got["sampler"]
     print("sampler   " + (f"sinter {s['version']} on {s['workers']} processes: a fresh sample each run, compared "
                           "by its interval (--serial draws the published seed)" if s["name"] == "sinter" else
+                          f"Clifft {s['version']} ({s.get('execution')}) on {s['workers']} threads, seed {got['seed']}: "
+                          "circuit.clifft, the leaks sampled; circuit.stim is the decoder's prior"
+                          if s["name"] == "clifft" else
                           f"stim's seeded sampler, one process, seed {got['seed']}"))
     print(f"this run  {got['errors']} logical errors in {got['shots']:,} shots  (stopped: {got['stopped']}, "
           f"{got['seconds']:.1f} s)")

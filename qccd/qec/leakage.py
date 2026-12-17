@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from typing import Callable, Iterable, Mapping
 
 __all__ = ["LeakageCircuit", "fold", "noiseless", "has_leakage", "repump_matrix", "version", "cores",
-           "NOISE"]
+           "kit_record", "NOISE", "CLASSIFIER", "EXECUTION", "LEVELS"]
 
 #: every operation that is noise, in the texts emit_circuit writes: the stim names of the noise-operation
 #: table (`qccd.evalset.syntax.NOISE_OPS`), and the Clifft lines its partner and repump entries write
@@ -35,6 +35,13 @@ NOISE = frozenset({"X_ERROR", "Y_ERROR", "Z_ERROR", "DEPOLARIZE1", "DEPOLARIZE2"
 
 # Clifft's levels, in its order (`noncomp.Level`): g, e, leak_g, leak_e, lost
 _G, _E, _LEAK_G, _LEAK_E, _LOST = range(5)
+LEVELS = ("g", "e", "leak_g", "leak_e", "lost")
+#: what a measurement reads from each level, as Clifft's classifier rows (P(0 | level), P(1 | level)): a
+#: leaked or lost ion reads 0 or 1 at random, in any basis, with no herald
+CLASSIFIER = ((1.0, 0.0, 0.5, 0.5, 0.5), (0.0, 1.0, 0.5, 0.5, 0.5))
+#: Clifft's execution: runtime Clifford coordinates, one shot at a time (`noncomp.compile`); the fixed
+#: plan refuses a named transition, and trajectories are no faster
+EXECUTION = "online"
 
 
 def _op(line: str) -> str:
@@ -102,14 +109,13 @@ class LeakageCircuit:
     def model(self):
         from clifft import noncomp
 
-        # a leaked ion reads 0 or 1 at random, in any basis, with no herald
         return noncomp.Model(transitions={k: [list(r) for r in m] for k, m in self.transitions.items()},
-                             classifier=noncomp.Classifier([[1, 0, .5, .5, .5], [0, 1, .5, .5, .5]]))
+                             classifier=noncomp.Classifier([list(r) for r in CLASSIFIER]))
 
     def program(self, text: str | None = None):
         from clifft import noncomp
 
-        return noncomp.compile(self.text if text is None else text, self.model(), execution="online")
+        return noncomp.compile(self.text if text is None else text, self.model(), execution=EXECUTION)
 
     def reference(self, shots: int = 4):
         """The noiseless detector and observable parities.  Clifft reports raw parities, where
@@ -143,6 +149,26 @@ class LeakageCircuit:
         return draw
 
 
+def kit_record(lc: LeakageCircuit) -> dict:
+    """What a reproduce zip's `run.py` needs to sample `circuit.clifft` as this module does, with no QCCD
+    code: the sampler and its version, the execution, the levels, the repump matrices its LEVEL_TRANSITION
+    lines name, the classifier, the operations the noiseless reference leaves out, and how the shots are
+    seeded and referenced."""
+    return {"sampler": "clifft", "version": version(), "module": "clifft.noncomp", "execution": EXECUTION,
+            "levels": list(LEVELS),
+            "transitions": {k: [list(r) for r in m] for k, m in sorted(lc.transitions.items())},
+            "classifier": [list(r) for r in CLASSIFIER],
+            "noise_operations": sorted(NOISE),
+            "reference": "Clifft reports raw parities: each shot's detectors and observables are XORed with "
+                         "the noiseless circuit's (circuit.clifft without its noise_operations lines, 4 shots, "
+                         "seed 0, which must agree), as stim's detector sampler reports them",
+            "seeding": "the sampler's seed S seeds numpy.random.default_rng(S); each batch of `batch` shots is "
+                       "drawn with the seed rng.integers(2**63) and any number of threads (Clifft's online shots "
+                       "do not depend on the thread count)",
+            "decoder_prior": "circuit.stim: this circuit with every LEAKAGE(p) folded into DEPOLARIZE1(3p/4) "
+                             "and its LEAKAGE_INTERACTION and LEVEL_TRANSITION lines dropped"}
+
+
 def cores() -> int:
     """The cores this process may run on: its affinity (a container's or a job's share) where the
     system reports one, else the machine's count."""
@@ -151,7 +177,16 @@ def cores() -> int:
     n = os.process_cpu_count() if hasattr(os, "process_cpu_count") else None
     if n is None and hasattr(os, "sched_getaffinity"):
         n = len(os.sched_getaffinity(0))
-    return max(1, n or os.cpu_count() or 1)
+    n = n or os.cpu_count() or 1
+    # a container's CPU quota (cgroup v2 `cpu.max`, docker's `cpus:`), which the affinity does not show:
+    # the official grader runs with one CPU on a many-core server
+    try:
+        quota, period = open("/sys/fs/cgroup/cpu.max", encoding="ascii").read().split()[:2]
+        if quota != "max":
+            n = min(n, max(1, int(int(quota) // int(period))))
+    except (OSError, ValueError):
+        pass
+    return max(1, n)
 
 
 def version() -> str | None:

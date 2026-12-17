@@ -1377,9 +1377,12 @@ def page(PAGE: str, STYLE: str) -> str | None:
         # ---------------------------------------------------------------- 5 reproduce
         + h2("reproduce", 6, "Reproduce a point") +
         '<p class="g3-lead">Every point has a kit: one zip with its circuit, machine, hardware program, the noisy '
-        "stim circuit its rate was sampled from, and two Python scripts.</p>"
+        "stim circuit its rate was sampled from, and two Python scripts. Under a noise model that leaks "
+        "(<code>qccd-noise@8</code>) the kit also holds <code>circuit.clifft</code>, the circuit Clifft samples, and "
+        "the stim circuit is the decoder&rsquo;s prior, every leak folded into depolarization.</p>"
         '<div class="tw"><table class="g3-fac"><tr><th>command</th><th></th><th>what it does</th></tr>'
-        "<tr><td><code>python run.py</code></td><td class=\"g\">sinter, every core</td><td>samples and decodes the "
+        "<tr><td><code>python run.py</code></td><td class=\"g\">sinter, every core (Clifft when the model "
+        "leaks)</td><td>samples and decodes the "
         "stim circuit again with the point&rsquo;s budget and decoder: a fresh sample, compared with the published "
         "rate by its 95% interval</td></tr>"
         f"<tr><td><code>python run.py --errors {COMPARE_ERRORS}</code></td><td class=\"g\">sinter</td><td>goes on "
@@ -1387,7 +1390,8 @@ def page(PAGE: str, STYLE: str) -> str | None:
         "<tr><td><code>python run.py --serial</code></td><td class=\"g\">one process, seeded</td><td>draws the "
         "published seed: the same errors in the same shots, with the same versions on the same kind of computer</td></tr>"
         "<tr><td><code>python regenerate.py</code></td><td class=\"g\">needs qccd</td><td>replays the program and "
-        "rebuilds the stim circuit; the time and the circuit come out exactly</td></tr></table></div>"
+        "rebuilds the stim circuit (and <code>circuit.clifft</code>); the time and the circuits come out "
+        "exactly</td></tr></table></div>"
         '<p class="g3-std" id="g3-kit-age"><b>Kits built before 2026-12-12</b> (the campaigns up to '
         "<code>goal3-paper@6</code> and the archive&rsquo;s zips) carry the earlier <code>run.py</code>: it draws "
         "the published seed in one process, which is what <code>--serial</code> does now, stops at the kit&rsquo;s "

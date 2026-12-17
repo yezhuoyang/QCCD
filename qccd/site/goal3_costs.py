@@ -26,7 +26,10 @@ PENDING = "to be verified by the noise-model team"
 #: runs and the speed runs until their campaign is made again (qccd.qec.noise_ladder.FULL_NOISE): the page
 #: names that model beside them (goal3.py, ladApart).  The table below writes either model's row.
 #: Since goal3-paper@9 (2026-12-15) the physics is qccd-physics@7: a measurement 120 us, a reset 10 us.
-PHYSICS_ID, NOISE_ID, SPEED_M_S = "qccd-physics@7", "qccd-noise@7", 4.0
+#: Since goal3-paper@10 (2026-12-16) the noise model is qccd-noise@8, on releases 6: qccd-noise@7 with its
+#: leakage sampled by Clifft, not folded (a leaked ion skips its gates, disturbs its gate partner, reads out at
+#: random and is repumped by the cooling before its next gate).
+PHYSICS_ID, NOISE_ID, SPEED_M_S = "qccd-physics@7", "qccd-noise@8", 4.0
 #: the physics the noise runs and the speed runs were compiled on (the releases that pin their model,
 #: qccd-noise@6, carry it; a test holds them equal): a measurement 150 us, a reset 20 us
 LADDER_PHYSICS_ID = "qccd-physics@6"
@@ -87,9 +90,12 @@ def _numbers() -> dict:
     p = phys["primitives"]
     curve = lambda k: p[k]["curve"][0]                       # noqa: E731
     ev = load(NOISE_ID)
-    par = {k: _arith(ev.param_text[k]) for k in ("r_1q", "r_2q", "leak_1q", "leak_2q", "leak_fold",
+    par = {k: _arith(ev.param_text[k]) for k in ("r_1q", "r_2q", "leak_1q", "leak_2q",
                                                  "p_reset", "p_readout", "p_reset_crosstalk", "t_lin", "t_g",
-                                                 "slope", "leak_transport_per_s")}
+                                                 "slope")}
+    # leakage: folded into depolarization (qccd-noise@6, @7), or sampled with its repump (qccd-noise@8)
+    par.update({k: _arith(ev.param_text[k]) for k in ("leak_fold", "leak_transport_per_s", "leak_idle_per_s",
+                                                      "repump_0", "repump_1") if k in ev.param_text})
     # measurement crosstalk: one chip-wide rate (qccd-noise@6), or two by distance (qccd-noise@7)
     par.update({k: _arith(ev.param_text[k]) for k in ("p_crosstalk", "r_crosstalk_near", "r_crosstalk_far")
                 if k in ev.param_text})
@@ -148,6 +154,43 @@ def _crosstalk_row(n: dict) -> list[str]:
             "measurement and not again at its reset (the paper, App. B)"]
 
 
+def _leakage_rows(n: dict) -> list[list[str]]:
+    """The leakage rows of the model the page names: folded into depolarization (qccd-noise@6, @7), or
+    sampled, with the partner of a skipped gate, the leaked readout and the repump (qccd-noise@8)."""
+    if "leak_fold" in n:
+        return [
+            ["one-qubit leakage", "—", f"{_g(n['leak_1q'])} an ion → DEPOLARIZE1, p = {_g(n['leak_fold'] * n['leak_1q'])}",
+             "—", "as written"],
+            ["two-qubit leakage", "—", f"{_g(n['leak_2q'])} a pair → DEPOLARIZE1, p = "
+             f"{_g(n['leak_fold'] * n['leak_2q'] / 2)} on each", "—", "as written"],
+        ]
+    return [
+        ["one-qubit leakage", "—", f"{_g(n['leak_1q'])} an ion, after a physical pulse", "—",
+         "sampled: the ion leaves the qubit (Clifft&rsquo;s LEAKAGE); the decoder&rsquo;s prior folds it into "
+         f"DEPOLARIZE1, p = {_g(0.75 * n['leak_1q'])}"],
+        ["two-qubit leakage", "—", f"{_g(n['leak_2q'])} a pair, halved: {_g(n['leak_2q'] / 2)} on each ion", "—",
+         f"sampled on each ion; folded in the decoder&rsquo;s prior as DEPOLARIZE1, p = {_g(0.75 * n['leak_2q'] / 2)}"],
+        ["a gate with a leaked ion", "—", "—", "—",
+         "the gate is skipped and its computational partner takes X, Y and Z each with 4 p₂Q / 15, p₂Q the "
+         "gate&rsquo;s own DEPOLARIZE2 probability with its heat; a leak never spreads (a model assumption)"],
+        ["readout of a leaked ion", "—", "—", "—", "0 or 1 at random, in any basis, with no herald; a reset "
+         "restores the ion (a model assumption)"],
+        ["repump", "inside the cooling", "—", "—",
+         f"the cooling before an ion&rsquo;s next gate returns a leaked ion to |0⟩ with {_g(n['repump_0'])}, to |1⟩ "
+         f"with {_g(n['repump_1'])}, and leaves it leaked with {_g(1 - n['repump_0'] - n['repump_1'])} (Helios-1&rsquo;s "
+         "three repump cycles, Lavasani et al., arXiv:2610.24077); not an error, so never scaled"],
+    ]
+
+
+def _idle_leakage_row(n: dict) -> list[str]:
+    if "leak_fold" in n:
+        return ["idle leakage", "the idle window", "the transport-layer rate × 0.75", "—",
+                "0.75 × 4.0 × 10⁻⁴ an ion per 55 ms (the paper's table: 3.0 × 10⁻⁴ t / 55 ms), over the same window"]
+    return ["idle leakage", "the idle window", f"{_g(n['leak_idle_per_s'] * 55e-3)} an ion per 55 ms", "—",
+            "sampled over the same window, split at a repump so that the repump can clear what leaked before it; "
+            "folded in the decoder&rsquo;s prior as DEPOLARIZE1, 0.75 × the rate"]
+
+
 def section() -> str:
     """The `<details>` block for board/goal3/: three tables and what they mean."""
     n = _numbers()
@@ -162,10 +205,7 @@ def section() -> str:
          f"p = {_g(p2)}: the r without cooling dephasing, since cooling counts in the idle window"],
         ["two-qubit heating penalty", "—", f"+{_g(n['slope'])} per quantum of gate-mode n̄ above 0.05, inside "
          "DEPOLARIZE2", "—", "as written"],
-        ["one-qubit leakage", "—", f"{_g(n['leak_1q'])} an ion → DEPOLARIZE1, p = {_g(n['leak_fold'] * n['leak_1q'])}",
-         "—", "as written"],
-        ["two-qubit leakage", "—", f"{_g(n['leak_2q'])} a pair → DEPOLARIZE1, p = "
-         f"{_g(n['leak_fold'] * n['leak_2q'] / 2)} on each", "—", "as written"],
+        *_leakage_rows(n),
         ["preparation, reset", f"{_g(n['us_reset'])} µs", f"{_g(n['p_reset'])}: R, then X_ERROR", "—", "as written"],
         ["readout", f"{_g(n['us_measure'])} µs", f"{_g(n['p_readout'])}, symmetric (M or MR)", "below 10⁻⁴ a shot",
          "as written"],
@@ -177,8 +217,7 @@ def section() -> str:
          f"T_lin = {n['t_lin']:.0f} s, T_g = {n['t_g']:.2f} s", "below 10⁻⁶ an hour",
          "as written, once over each window, from an ion's last gate, measurement or reset to its next; a "
          "virtual frame change (VZ) does not end it (the paper, Sec. Error model)"],
-        ["idle leakage", "the idle window", "the transport-layer rate × 0.75", "—",
-         f"0.75 × 4.0 × 10⁻⁴ an ion per 55 ms (the paper's table: 3.0 × 10⁻⁴ t / 55 ms), over the same window"],
+        _idle_leakage_row(n),
     ]
     motion = [
         ["ground-state cooling", f"{_g(n['us_cool'] / 1000)} ms (Helios)", "the gate mode back to 0.05",

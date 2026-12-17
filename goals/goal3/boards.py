@@ -23,9 +23,14 @@ crosstalk, qccd-noise@7: after a measurement step an unmeasured ion is disturbed
 nearest-ion rate (2.1e-4) if a measured ion shares its trapping site and at the global rate (4.3e-5)
 otherwise (Ke Sun, 2026-12-14).  The physics is the same document: a measurement takes 150 us and a
 reset 20 us (adopted values; `primitives.measure.us` and `primitives.reset.us` of qccd-physics@6).
-Releases 4 (bb72: 5) ran on that.  The current releases (5; bb72: 6, 2026-12-15) are releases 4 on
+Releases 4 (bb72: 5) ran on that.  Releases 5 (bb72: 6, 2026-12-15) are releases 4 on
 qccd-physics@7, the same table with the paper's two new durations: a measurement takes 120 us and a
-reset 10 us (Ke Sun, 2026-12-15).  Nothing else differs: the noise model is still qccd-noise@7.
+reset 10 us (Ke Sun, 2026-12-15); the noise model was still qccd-noise@7.  The current releases (6;
+bb72: 7, 2026-12-16) are releases 5 under qccd-noise@8 (Yuewen Hou and John Ye, 2026-12-16): leakage
+is sampled, not folded.  A leaked ion skips its gates and its noise, the partner of a gate it skips
+takes X, Y and Z each with 4 p2Q / 15, it reads out at random, and the cooling before its next gate
+repumps it (to |0> 0.78, |1> 0.10, leaked 0.12).  Clifft samples it (`qccd.qec.leakage`); the
+decoder's prior is the circuit with every leak folded into depolarization, as qccd-noise@7 wrote it.
 The circuit, detectors and LER budget are release 1's, byte for byte.
 The LER budget is the sweep's (sweep.py BUDGET) without its time limit: every colour point of the
 sweep stopped on its error count, and a time limit would make the estimate depend on the
@@ -57,14 +62,17 @@ _BPOSD = {"decoder": "bposd", "max_shots": 2_000_000, "max_errors": 200, "batch"
 _LONG = {"compile_timeout_s": 3600, "lean_timeout_s": 3600}
 _ROUNDS = {3: "Three", 5: "Five", 6: "Six", 7: "Seven", 10: "Ten", 12: "Twelve"}
 #: the noise model the current releases pin (sweep.py NOISE; a test holds the two and the manifests equal)
-NOISE = "qccd-noise@7"
+NOISE = "qccd-noise@8"
 _NOISE = ("Goal 3 fixes this code and compares architectures by the time per round and the logical error "
           "rate per round (a round fails when either memory does) under the paper's error model "
           f"({NOISE}, qccd-physics@7): every rail measured from the machine's geometry and carried at "
           "4 m/s, every family's own steps built from the table's rows, every operation its table time "
           "(a measurement 120 us, a reset 10 us). After a measurement step every unmeasured ion is "
           "disturbed once: at the nearest-ion rate 2.1e-4 if a measured ion shares its trap, at the "
-          "global rate 4.3e-5 otherwise.")
+          "global rate 4.3e-5 otherwise. An ion can leak (1.2e-4 per ion after a two-ion gate, 1.12e-5 after "
+          "a pulse, 4.0e-4 per 55 ms idle): a leaked ion skips its gates and noise, the partner of a gate it "
+          "skips is disturbed instead, it reads out at random, and the cooling before its next gate "
+          "repumps it. The leaks are sampled with Clifft; the decoder's prior folds them into depolarization.")
 #: the time a round is ranked by: the replay on the paper's `helios` table
 METRICS_G3 = [{"name": "T_helios", "unit": "ms", "better": "low",
                "about": "replayed time under corrected_model('helios'), the paper's table"}] + METRICS_2[1:]
@@ -91,14 +99,14 @@ _BB72_START = {"generator": "ring", "name": "conveyor96_96d_j",
 #: code, release, order on the Leaderboard, starter (the sweep's lowest-LER grid as (a, b), or a
 #: device), limits
 RELEASES = [
-    ("surface3", "5", 20, (5, 5), None),
-    ("surface5", "5", 21, (9, 8), None),
-    ("surface7", "5", 22, (10, 9), _LONG),
-    ("color3", "5", 23, (4, 3), None),
-    ("color5", "5", 24, (6, 5), None),
-    ("color7", "5", 25, (9, 8), _LONG),
-    ("bb72", "6", 26, _BB72_START, _LONG),
-    ("hgp58", "5", 27, (12, 12), _LONG),
+    ("surface3", "6", 20, (5, 5), None),
+    ("surface5", "6", 21, (9, 8), None),
+    ("surface7", "6", 22, (10, 9), _LONG),
+    ("color3", "6", 23, (4, 3), None),
+    ("color5", "6", 24, (6, 5), None),
+    ("color7", "6", 25, (9, 8), _LONG),
+    ("bb72", "7", 26, _BB72_START, _LONG),
+    ("hgp58", "6", 27, (12, 12), _LONG),
 ]
 
 

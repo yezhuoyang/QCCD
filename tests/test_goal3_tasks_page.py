@@ -569,7 +569,7 @@ def test_goal3_reads_the_campaign(world, tmp_path):
     assert "Showing the archive" in a["camp"] and not a["key"]
     # ... and it names the model it was sampled under, which is not the campaign's
     assert "on one computer in 2026-11 under qccd-noise@3, before the campaign" in a["camp"], a["camp"]
-    assert "(which is under qccd-noise@7)." in a["camp"], a["camp"]
+    assert "(which is under qccd-noise@8)." in a["camp"], a["camp"]
     n = _val(out, 12)
     # no campaign: today's page
     assert not n["tasks"] and not n["key"] and n["camp"] is None and n["hollow"] == 0 and "status, contributors" not in n["heads"], n
@@ -614,7 +614,7 @@ def test_the_noise_runs_stand_beside_the_campaign_they_take_apart(world, tmp_pat
     # the board's next campaign: the same cases, every circuit another (a new noise model), nothing sampled yet
     nxt = copy.deepcopy(MANIFEST)
     nxt.update(id=new_id, title="The next campaign", created="2026-12-14", seed_base=MANIFEST["seed_base"] + 9,
-               model={**MANIFEST["model"], "noise": "qccd-noise@7"})
+               model={**MANIFEST["model"], "noise": "qccd-noise@8"})
     for k in nxt["cases"]:
         for part in [k, *k.get("gate_sets", {}).values()]:
             if part.get("stim_sha256"):
@@ -629,7 +629,7 @@ def test_the_noise_runs_stand_beside_the_campaign_they_take_apart(world, tmp_pat
     f.write_text(json.dumps(index), encoding="utf-8")
     monkeypatch.setattr(goal3_ladder, "CAMPAIGN_INDEX", f)
     g3 = goal3.page(build.PAGE, build.STYLE)
-    assert f'"ladder_of":"{CID}"' in g3 and '"ladder_noise":"qccd-noise@6"' in g3 and '"noise_id":"qccd-noise@7"' in g3
+    assert f'"ladder_of":"{CID}"' in g3 and '"ladder_noise":"qccd-noise@6"' in g3 and '"noise_id":"qccd-noise@8"' in g3
     world.pages = {**world.pages, "/board/goal3/": _site_page(g3, 2), "/board/goal3/ladder/campaign.json": json.dumps(index)}
     look = ("JSON.stringify({now: document.getElementById('g3-nz-now').innerText.replace(/\\s+/g, ' '),"
             " rows: [].map.call(document.querySelectorAll('#g3-table tr'), function(t){ return t.innerText.replace(/\\s+/g, ' '); }),"
@@ -653,13 +653,13 @@ def test_the_noise_runs_stand_beside_the_campaign_they_take_apart(world, tmp_pat
         return got[0]
     full = _val(out, 1)
     # the full model: the new campaign's cases, which nobody has sampled
-    assert "The full model: every factor (qccd-noise@7, the graded model)" in full["now"], full["now"]
+    assert "The full model: every factor (qccd-noise@8, the graded model)" in full["now"], full["now"]
     assert all("Lovelace" not in r and "Turing" not in r for r in full["rows"]), full["rows"]
     assert "Unfinished" in row(full, "grid4x4") and "Unfinished" in row(full, "c2lr4x4")
     off = _val(out, 4)
     assert (f"These runs are under qccd-noise@6 on qccd-physics@6 (a readout 150 µs, a reset 20 µs), the model of "
             f"the campaign {CID}, and stand beside its cases; the campaign {new_id} (the full model above) is under "
-            f"qccd-noise@7 on qccd-physics@7 (a readout 120 µs, a reset 10 µs).") in off["now"], off["now"]
+            f"qccd-noise@8 on qccd-physics@7 (a readout 120 µs, a reset 10 µs).") in off["now"], off["now"]
     assert f"(where a run is the case’s own circuit, the campaign {CID}’s)" in off["now"], off["now"]
     # c2lr4x4 without crosstalk is its own circuit: the first campaign's pooled result (Ada's 41 errors), with
     # its task on that campaign; grid4x4's is the noise campaign's case, which only Alan sampled

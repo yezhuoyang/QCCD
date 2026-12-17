@@ -59,6 +59,12 @@ row with its `release`, `noise`, `stim` and `budget` new and `renoised_from` nam
 circuit it came from; `build --results <results-out> --work <root>` then makes the kits and the
 manifest.  A case's circuit is new, so its results do not pool with the old campaign's.
 
+When the noise model leaks (2026-12-16: qccd-noise@8 on releases 6, rows in goals/goal3/results/noise8), the
+work folder also gets `circuit.clifft`, the circuit Clifft samples, and the row its SHA-256 (`clifft`): the
+kit carries it, the manifest names it per gate set (`clifft_sha256`), and the server takes a shard of
+such a case only from Clifft (`qccd.official.campaigns`).  Its `circuit.stim` is the decoder's prior, every
+leak folded into depolarization.  A leaking case's shard counts LEAK_SHARD_ERRORS logical errors.
+
 When the release's physics table is not the old release's (2026-12-15: qccd-physics@7 on releases 5,
 rows in goals/goal3/results/physics7), the kit's machine is priced again by it (`paper.machine`; a
 machine that is not the old table's pricing of itself is refused), and the program is timed and judged
@@ -141,6 +147,11 @@ def shard_shots(code: str, budget: dict) -> int:
     return min(n, int(budget["max_shots"]))
 
 
+#: a leaking case's shard counts half the logical errors (qccd-noise@8): Clifft draws a shot 50 to 100 times
+#: more slowly than stim, so a shard stays minutes of sampling (a distance-7 surface shard about ten on 12 cores)
+LEAK_SHARD_ERRORS = 100
+
+
 def target(row: dict, rate: float | None = None) -> dict:
     """The case's sampling target: `COMPARE_ERRORS` pooled logical errors from at least two people.
 
@@ -150,20 +161,24 @@ def target(row: dict, rate: float | None = None) -> dict:
     shard is the table's and the ceiling the release's."""
     from qccd.qec.reproduce import _sampling
     b = dict(row["ler_budget"])
-    return sized_target(row["code"], int(b["max_shots"]), int(_sampling(b)["batch"]), str(b.get("decoder")), rate)
+    return sized_target(row["code"], int(b["max_shots"]), int(_sampling(b)["batch"]), str(b.get("decoder")), rate,
+                        leaks=bool(row.get("clifft")))
 
 
-def sized_target(code: str, max_shots: int, batch: int, decoder: str, rate: float | None) -> dict:
-    """`target`'s numbers from a case's code, its release's shot ceiling and batch, and its rate."""
+def sized_target(code: str, max_shots: int, batch: int, decoder: str, rate: float | None,
+                 leaks: bool = False) -> dict:
+    """`target`'s numbers from a case's code, its release's shot ceiling and batch, and its rate; a case whose
+    noise model `leaks` (sampled by Clifft) has shards of LEAK_SHARD_ERRORS errors."""
     from qccd.qec.precision import COMPARE_ERRORS, HEADROOM, SHARD_ERRORS, shots_for
     out = {"errors": COMPARE_ERRORS, "min_contributors": MIN_CONTRIBUTORS}
     table = SHARD_SHOTS.get(code) or SHARD_SHOTS_BY_DECODER.get(decoder, 10_000)
     if rate and rate > 0:
         # a shard stays minutes of sampling: at most so many of the table's shards, which sinter's cores absorb
         most = max(batch, (table * SHARD_GROWTH.get(decoder, 5) // batch) * batch)
-        out["shard_shots"] = min(shots_for(SHARD_ERRORS, rate, batch), most)
+        per = LEAK_SHARD_ERRORS if leaks else SHARD_ERRORS
+        out["shard_shots"] = min(shots_for(per, rate, batch), most)
         out["max_shots"] = max(max_shots, HEADROOM * shots_for(COMPARE_ERRORS, rate, batch))
-        out["shard_errors"] = SHARD_ERRORS
+        out["shard_errors"] = per
         out["rate_estimate"] = float(f"{rate:.4g}")
     else:
         n = max(batch, (table // batch) * batch)
@@ -251,11 +266,18 @@ def build_kit(row: dict, roots: list[str], out: str, campaign: str, rate: float 
     data, info = build(point_of(row, work, campaign, rate))
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         stim_bytes = z.read("circuit.stim")
+        clifft_bytes = z.read("circuit.clifft") if "circuit.clifft" in z.namelist() else None
         exp = json.loads(z.read("experiment.json"))
     stim_sha = sha256_hex(stim_bytes)
     if stim_sha != row["stim"]["sha256"]:
         raise RuntimeError(f"{row['code']}/{row['point']}: the kit's circuit.stim ({stim_sha[:12]}) is not the "
                            f"prepared one ({row['stim']['sha256'][:12]})")
+    # a leaking noise model: the circuit Clifft samples must be the prepared one too
+    want_l = (row.get("clifft") or {}).get("sha256")
+    clifft_sha = sha256_hex(clifft_bytes) if clifft_bytes is not None else None
+    if clifft_sha != want_l:
+        raise RuntimeError(f"{row['code']}/{row['point']}: the kit's circuit.clifft ({(clifft_sha or 'none')[:12]}) "
+                           f"is not the prepared one ({(want_l or 'none')[:12]})")
     gs = row.get("gate_set") or "ms"
     if exp["gate_set"]["name"] != gs:
         raise RuntimeError(f"{row['code']}/{row['point']}: the {gs} row's program is in {exp['gate_set']['name']}")
@@ -270,7 +292,7 @@ def build_kit(row: dict, roots: list[str], out: str, campaign: str, rate: float 
         "rule_set": row["rule_set"], "rules_failed": list(row.get("rules_failed") or []),
         "decoder": {"name": dec["name"], "label": dec["label"], "config": decoder_run_config(dec)},
         "target": exp["target"],
-        "gate_sets": {gs: {"stim_sha256": stim_sha,
+        "gate_sets": {gs: {"stim_sha256": stim_sha, **({"clifft_sha256": clifft_sha} if clifft_sha else {}),
                            "kit": {"url": url, "sha256": sha256_hex(data), "bytes": len(data)},
                            "T_round_ms": row["T_round_ms"], "rail_um": row.get("rail_um"),
                            "rail_us": row.get("rail_us")}},
@@ -292,6 +314,8 @@ def case_entry(parts: list[dict], refused: dict) -> dict | None:
     ms = by["ms"]
     case = {k: v for k, v in ms.items() if k != "gate_sets"}
     case.update({k: ms["gate_sets"]["ms"][k] for k in ("stim_sha256", "kit", "T_round_ms", "rail_um", "rail_us")})
+    if ms["gate_sets"]["ms"].get("clifft_sha256"):
+        case["clifft_sha256"] = ms["gate_sets"]["ms"]["clifft_sha256"]
     case["gate_sets"] = {gs: by[gs]["gate_sets"][gs] for gs in GATE_SETS if gs in by}
     if refused:
         case["gate_sets_refused"] = dict(sorted(refused.items()))
@@ -520,7 +544,7 @@ def renoise_one(row: dict, part: dict, kit: str, work_root: str, campaign: str, 
         raise RuntimeError(f"{who}: {rel.id} is not {old_rel.id}'s experiment: the program must be compiled again")
     if (work / "circuit.qasm").read_text(encoding="utf-8") != rel.circuit_text():
         raise RuntimeError(f"{who}: the kit's circuit.qasm is not {rel.id}'s")
-    new = {k: v for k, v in row.items() if k not in ("stim", "budget", "seconds", "status", "why")}
+    new = {k: v for k, v in row.items() if k not in ("stim", "clifft", "budget", "seconds", "status", "why")}
     new.update(release=rel.id, noise=sweep.NOISE,
                renoised_from={"campaign": campaign, "release": row["release"], "noise": row["noise"],
                               "stim_sha256": part["stim_sha256"], "roundtrip": bool(roundtrip)})

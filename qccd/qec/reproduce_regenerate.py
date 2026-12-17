@@ -101,6 +101,18 @@ def main() -> int:
             at = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
             print(f"          first difference at line {at + 1}:\n            rebuilt : "
                   f"{a[at] if at < len(a) else '(end)'}\n            in zip  : {b[at] if at < len(b) else '(end)'}")
+        # a noise model that leaks: the circuit Clifft samples, written by the same extraction
+        leak = reproduce.clifft_text(ex)
+        zipped = HERE / "circuit.clifft"
+        if leak is not None or zipped.is_file():
+            have_l = zipped.read_text(encoding="utf-8").replace("\r\n", "\n") if zipped.is_file() else None
+            same_l = leak == have_l
+            ok &= same_l
+            print(f"clifft    {len(leak.splitlines()) if leak else 0} lines, the leaks sampled"
+                  + ("   identical to circuit.clifft" if same_l else
+                     "   DIFFERENT from circuit.clifft" if have_l is not None and leak is not None else
+                     "   the zip has no circuit.clifft" if have_l is None else
+                     "   the noise model no longer leaks, the zip has circuit.clifft"))
     else:
         print("stim      none: this board ranks by time, so the replay above is the whole reproduction")
     print("verdict   " + ("REPRODUCED: everything computed is identical." if ok else

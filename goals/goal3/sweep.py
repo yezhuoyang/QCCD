@@ -66,7 +66,8 @@ sys.path.insert(0, str(HERE))
 TABLE = "helios"
 #: the noise model and physics of the current releases: the paper's error model (Table II, Eqs. 1-2, App. B;
 #: 2026-12-01) with its measurement crosstalk by distance (qccd-noise@7, 2026-12-14; releases 3 ran on qccd-noise@6)
-NOISE = "qccd-noise@7"
+#: and its leakage sampled with Clifft (qccd-noise@8, 2026-12-16, releases 6; releases 4 and 5 ran on qccd-noise@7)
+NOISE = "qccd-noise@8"
 #: the final run's shuttling speed, in m/s (docs/goal3-tasks.md): every family's straight rails
 FINAL_SPEED = 4.0
 #: qccd-physics@7 (2026-12-15): the paper's table with a measurement of 120 us and a reset of 10 us;
@@ -430,15 +431,25 @@ def prepare_stim(row: dict, rel, exp, cooled: Path, arch_p: Path, cert: dict, wo
     import hashlib
 
     from qccd.qec import noiseless_check
-    from qccd.qec.reproduce import noisy_stim
+    from qccd.qec.reproduce import clifft_text, noisy_stim
     text, ex = noisy_stim(str(cooled), str(arch_p), rel.circuit_text(), rel.detectors(), row["noise"], cert)
     data = text.encode("utf-8")
     (work / "circuit.stim").write_bytes(data)
+    # a noise model that leaks (qccd-noise@8): circuit.stim is the decoder's prior, circuit.clifft is sampled
+    leak = clifft_text(ex)
+    row.pop("clifft", None)
+    if leak is not None:
+        ldata = leak.encode("utf-8")
+        (work / "circuit.clifft").write_bytes(ldata)
+    else:
+        (work / "circuit.clifft").unlink(missing_ok=True)
     chk = noiseless_check(ex.circuit)
     row["ler_budget"] = dict(rel.manifest["qec"].get("ler") or {})
     row["stim"] = {"sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data),
                    "detectors": ex.stats.get("detectors"), "observables": ex.stats.get("observables"),
                    "noise_digest": ex.evaluation.get("digest")}
+    if leak is not None:
+        row["clifft"] = {"sha256": hashlib.sha256(ldata).hexdigest(), "bytes": len(ldata)}
     row["budget"] = {k: round(float(v), 6) for k, v in ex.budget.items()}
     if not chk.ok:
         return {**row, "status": "not_the_experiment", "why": str(chk.to_json())[:400],

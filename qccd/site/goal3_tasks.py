@@ -501,7 +501,8 @@ SCRIPT = r"""
       var ol = H('ol'), li1 = H('li'), a = H('a', null, 'Download kit');
       a.href = c.kit || '#'; a.setAttribute('download', '');
       li1.appendChild(a); li1.appendChild(document.createTextNode(' (' + c.case + ', ' + gsName(gs) + (c.bytes ? ', ' + Math.round(c.bytes / 1024) + ' kB' : '') +
-        ') and unzip it. It needs Python with stim, numpy and the decoder its requirements.txt names.'));
+        ') and unzip it. It needs Python with stim, numpy and the decoder its requirements.txt names; a case whose ' +
+        'noise model leaks (qccd-noise@8) also needs Clifft, on Python 3.12 or newer (requirements.txt names it).'));
       ol.appendChild(li1);
       var li2 = H('li', null, 'In the kit’s folder, run:'), row = H('div', 'g3t-cmd'), pre = H('pre'),
           cmd = c.command || 'python run.py --seed ' + c.seed + ' --shots ' + c.shots + ' --result result.json';
@@ -1633,7 +1634,8 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
         "for 24 hours: a seed nobody else has, and a number of shots.</li>"
         "<li><b>Download kit</b>, unzip it, and run the command the page shows in its folder: "
         "<code>python run.py --seed S --shots N --result result.json</code>. It needs Python with stim, numpy and "
-        "the case&rsquo;s decoder (the kit&rsquo;s <code>requirements.txt</code>); no QCCD code. Any decoder will do: "
+        "the case&rsquo;s decoder (the kit&rsquo;s <code>requirements.txt</code>; a case whose noise model leaks, "
+        "<code>qccd-noise@8</code>, also Clifft, on Python 3.12 or newer); no QCCD code. Any decoder will do: "
         "<code>--decoder pymatching</code>, <code>bposd</code> or <code>beam</code>, or your own with "
         "<code>--decoder-module</code>. The circuit and the noise model are the task&rsquo;s and never change.</li>"
         "<li>Press <b>Submit results</b> and choose the <code>result.json</code> it wrote. The page shows its "
