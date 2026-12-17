@@ -24,6 +24,9 @@ agent = [
   # the logical error rate (qccd/qec): matching for surface/repetition codes, BP-OSD for
   # the rest
   "pymatching>=2.2", "ldpc>=2.3", "sinter>=1.14",
+  # leakage sampled shot by shot (qccd/qec/leakage.py, qccd-noise@8); an exact pin, the
+  # model's semantics are this release's
+  "clifft==0.14.0; python_version >= '3.12'",
 ]
 official = ["fastapi==0.135.3", "uvicorn==0.43.0", "psycopg[binary]>=3.2,<3.3"]
 

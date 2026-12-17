@@ -36,20 +36,27 @@ Grammar (EBNF, extending the rule language's; `#` or `//` starts a comment):
     assertion = "assert" ID STRING { "about" STRING | "source" STRING } ":" formula ;
     channel   = "channel" NAME STRING { "about" STRING | "source" STRING }
                 ( "before" | "after" ) binders [ "where" formula ] "."
-                NOISE "(" expr ")" "on" expr [ "counted" "as" budget ] ;
+                NOISE "(" expr { "," expr } ")" "on" expr [ "counted" "as" budget ] ;
     budget    = NAME | NAME "=" expr { "," NAME "=" expr } ;
-    NOISE     = "X_ERROR" | "Y_ERROR" | "Z_ERROR" | "DEPOLARIZE1" | "DEPOLARIZE2" ;
+    NOISE     = "X_ERROR" | "Y_ERROR" | "Z_ERROR" | "DEPOLARIZE1" | "DEPOLARIZE2"
+              | "PAULI_CHANNEL_1" | "PAULI_CHANNEL_2" | "LEAKAGE" | "LEAKAGE_PARTNER" | "REPUMP" ;
     primary   = ... the rule language's primaries ...
               | "if" formula "then" expr "else" expr ;
 
 A `define` names a term, with or without arguments; it may use earlier params, defines and
 metrics, never itself.  A `channel` is read as: at every binding of its variables that
-satisfies `where`, put the noise operation with that probability on those ions, just
-before (or just after) what the binding names.  Its expected faults -- the probability, per
-ion (per pair for DEPOLARIZE2) -- are booked under the channel's name, or under `counted as`
-a key; with several `key = term` they are shared out in proportion to the terms.  A metric
+satisfies `where`, put the noise operation with those probabilities (as many as `NOISE_OPS`
+says it takes) on those ions, just before (or just after) what the binding names.  Its expected
+faults -- the sum of its probabilities, per ion (per pair for DEPOLARIZE2 and PAULI_CHANNEL_2) --
+are booked under the channel's name, or under `counted as` a key; with several `key = term` they are shared out in proportion to the terms.  A metric
 with a `clock` of its own is evaluated on a replay under that operating-point table.  The
 earlier form (`require E1 "..." formula`, `after g in D:`, no `;`) is still read.
+
+The leakage operations are Clifft's, not Stim's (`qccd.qec.leakage`): LEAKAGE(p) takes each ion
+out of the qubit with probability p; LEAKAGE_PARTNER(px, py, pz), on the two ions of a gate, puts
+X, Y and Z with those probabilities on the computational one when the other is leaked (the gate is
+skipped); REPUMP(p0, p1) returns a leaked ion to |0> with p0, to |1> with p1.  The last two act
+only on an ion already leaked, so they book no faults.
 `qccd.evalset.interp` gives every item its meaning.
 """
 
@@ -62,15 +69,69 @@ from ..ruleset.syntax import (
 )
 
 __all__ = ["EvalSyntaxError", "If", "Define", "Metric", "Requirement", "Channel",
-           "EvaluationSource", "parse", "parse_term", "show", "NOISE_OPS", "ITEM_NAMES"]
+           "EvaluationSource", "parse", "parse_term", "show", "NoiseOp", "NOISE_OPS", "ITEM_NAMES"]
 
 
 class EvalSyntaxError(RuleSyntaxError):
     """An evaluation that does not parse; the message names the line and what was expected."""
 
 
-#: The noise operations a channel may write: stim's Pauli channels, by their stim names.
-NOISE_OPS = ("X_ERROR", "Y_ERROR", "Z_ERROR", "DEPOLARIZE1", "DEPOLARIZE2")
+@dataclass(frozen=True)
+class NoiseOp:
+    """A noise operation a channel may write, by its stim (or Clifft) name: the probabilities it
+    takes, in stim's order, whether it acts on a pair (exactly two ions, in the order written), and
+    whether it acts only on an ion already leaked (`conditional`: the leak booked its faults)."""
+
+    name: str
+    args: tuple[str, ...]
+    pair: bool = False
+    conditional: bool = False
+
+    def faults(self, probs: tuple[float, ...], n: int) -> float:
+        """Expected faults of one line on `n` ions: the probabilities' sum, per ion or per pair."""
+        if self.conditional:
+            return 0.0
+        p = sum(probs)
+        return p if self.pair else p * n
+
+    def write(self, c, qubits: list[int], probs: tuple[float, ...]) -> None:
+        """Its line in the circuit `c` (a `qccd.qec.stimtext.StimText`)."""
+        c.append(self.name, qubits, probs[0] if len(probs) == 1 else list(probs))
+
+
+class _LeakagePartner(NoiseOp):
+    def write(self, c, qubits: list[int], probs: tuple[float, ...]) -> None:
+        """Both directions on one line: Clifft reads the pairs left to right and fires only where
+        the first ion is leaked and the second computational."""
+        a, b = qubits
+        c.append("LEAKAGE_INTERACTION", [a, b, b, a], [*probs, 0.0])
+
+
+class _Repump(NoiseOp):
+    def write(self, c, qubits: list[int], probs: tuple[float, ...]) -> None:
+        """A LEVEL_TRANSITION naming its matrix in `c.transitions`, one name per matrix."""
+        from ..qec.leakage import repump_matrix
+
+        m = repump_matrix(*probs)
+        name = next((k for k, v in c.transitions.items() if v == m), f"repump_{len(c.transitions)}")
+        c.transitions[name] = m
+        c.append(f"LEVEL_TRANSITION[{name}]", qubits)
+
+
+_PAIRS = tuple(a + b for a in "IXYZ" for b in "IXYZ")[1:]
+#: The noise operations a channel may write: stim's Pauli channels and Clifft's leakage, by name.
+NOISE_OPS: dict[str, NoiseOp] = {op.name: op for op in (
+    NoiseOp("X_ERROR", ("p",)),
+    NoiseOp("Y_ERROR", ("p",)),
+    NoiseOp("Z_ERROR", ("p",)),
+    NoiseOp("DEPOLARIZE1", ("p",)),
+    NoiseOp("DEPOLARIZE2", ("p",), pair=True),
+    NoiseOp("PAULI_CHANNEL_1", ("p_X", "p_Y", "p_Z")),
+    NoiseOp("PAULI_CHANNEL_2", tuple(f"p_{ab}" for ab in _PAIRS), pair=True),
+    NoiseOp("LEAKAGE", ("p",)),
+    _LeakagePartner("LEAKAGE_PARTNER", ("p_X", "p_Y", "p_Z"), pair=True, conditional=True),
+    _Repump("REPUMP", ("p_0", "p_1"), conditional=True),
+)}
 #: Words that begin an item when they start a line.  They are names to the rule language's
 #: tokenizer, so a formula ends where one of them begins a line.
 ITEM_NAMES = frozenset({"evaluation", "title", "about", "include", "clock", "rules", "rank",
@@ -130,8 +191,8 @@ class Channel:
     when: str                 # "before" | "after"
     binders: tuple[Binder, ...]
     where: Node | None
-    op: str                   # one of NOISE_OPS
-    prob: Node
+    op: str                   # a key of NOISE_OPS
+    probs: tuple[Node, ...]   # as many as the op takes
     targets: Node
     about: str = ""
     source: str = ""
@@ -343,7 +404,7 @@ class _EvalParser(_Parser):
         line = self.next().line
         name = self.ident()
         title = self.string()
-        c = Channel(name, title, "after", (), None, "", Const(0), Const(None), line=line)
+        c = Channel(name, title, "after", (), None, "", (), Const(None), line=line)
         self._notes(c)
         a = self.i
         if self.at_name("before") or self.at_name("after"):
@@ -360,10 +421,19 @@ class _EvalParser(_Parser):
             self.expect(".", f"before channel {name}'s noise")
         if self.tok.kind != "name" or self.tok.text not in NOISE_OPS:
             self.fail(f"channel {name}: expected a noise operation ({', '.join(NOISE_OPS)})")
+        op = NOISE_OPS[self.tok.text]
         c.op = self.next().text
         self.expect("(", f"after {c.op}")
-        c.prob = self.formula()
-        self.expect(")", f"to close {c.op}'s probability")
+        probs = [self.formula()]
+        while self.at(","):
+            self.next()
+            probs.append(self.formula())
+        k = len(op.args)
+        if len(probs) != k:
+            self.fail(f"channel {name}: {c.op} takes {k} probabilit{'y' if k == 1 else 'ies'}, "
+                      f"got {len(probs)}")
+        self.expect(")", f"to close {c.op}'s probabilities")
+        c.probs = tuple(probs)
         self.expect_name("on", f"after {c.op}(...)")
         c.targets = self.sum()
         if self.at_name("counted"):

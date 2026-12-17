@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 
 def _num(v) -> str:
@@ -51,8 +52,13 @@ def main(argv=None) -> int:
         from .bundle import evaluate_bundle
         r = evaluate_bundle(a.bundle, a.eval, sample=a.sample)
         if a.stim:
+            from ..qec.leakage import fold
             with open(a.stim, "w", encoding="utf-8", newline="\n") as fh:
-                fh.write("\n".join(r.circuit.lines) + "\n")
+                fh.write(fold(r.circuit.lines) + "\n")
+            if r.circuit.leakage() is not None:
+                # Stim cannot read a leak: the .stim is the decoder's prior, the .clifft what is sampled
+                with open(Path(a.stim).with_suffix(".clifft"), "w", encoding="utf-8", newline="\n") as fh:
+                    fh.write("\n".join(r.circuit.lines) + "\n")
         if a.json:
             out = {k: v for k, v in r.metrics.items()}
             out["requirements"] = r.requirements

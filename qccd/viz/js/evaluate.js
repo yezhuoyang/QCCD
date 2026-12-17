@@ -525,6 +525,58 @@ word('after_measure', function (c, i, x) {
   var st = step_(x, 'after_measure'), key = i + '|' + st.index + '|' + st.kind, t = physicalTable(c.run).prev;
   return own(t, key) && t[key] === 'measure';
 });
+// qccd/evalset/words.py's _repump_table: the ions each cooling op repumps (those it cools whose next
+// gate pulse comes before their next cooling), and every leak window, split at a repump.
+function repumpTable(run) {
+  if (run._repump) return run._repump;
+  var all = [run.prepare].concat(run.steps), repumped = {}, upcoming = {}, s, k, j;
+  var pulse = function (x) { return x.kind === 'gate2' || (x.kind === 'gate1' && x.gate !== 'VZ' && x.gate !== 'I'); };
+  for (s = all.length - 1; s >= 0; s--) for (k = 0; k < all[s].ops.length; k++) {
+    var x = all[s].ops[k];
+    if (x.kind === 'cool') {
+      repumped[x.index] = x.ions.filter(function (i) { return upcoming[i] === 'gate'; });
+      for (j = 0; j < x.ions.length; j++) upcoming[x.ions[j]] = 'cool';
+    } else if (pulse(x)) for (j = 0; j < x.ions.length; j++) upcoming[x.ions[j]] = 'gate';
+  }
+  var acc = {}, window = {}, atRepump = {};
+  run.ions.forEach(function (ion) { acc[ion] = 0.0; });
+  for (s = 0; s < all.length; s++) {
+    var st = all[s], ops = {}, phys = [];
+    for (k = 0; k < st.ops.length; k++) {
+      var y = st.ops[k];
+      if (own(OPERATED, y.kind) && !(y.kind === 'gate1' && y.gate === 'VZ')) phys.push(y);
+    }
+    for (k = 0; k < phys.length; k++) for (j = 0; j < phys[k].ions.length; j++) {
+      var ion = phys[k].ions[j];
+      window[ion + '|' + st.index + '|' + st.kind] = own(acc, ion) ? acc[ion] : 0.0;
+      if (st.kind !== 'readout') ops[ion] = 1;
+    }
+    for (var ion2 in acc) if (own(acc, ion2)) {
+      if (own(ops, ion2)) acc[ion2] = 0.0;
+      else if (st.inProgramme && st.dt > 0) acc[ion2] += st.dt;
+    }
+    for (k = 0; k < st.ops.length; k++) if (st.ops[k].kind === 'cool') {
+      var rp = repumped[st.ops[k].index];
+      for (j = 0; j < rp.length; j++) {
+        atRepump[rp[j] + '|' + st.ops[k].index] = own(acc, rp[j]) ? acc[rp[j]] : 0.0;
+        acc[rp[j]] = 0.0;
+      }
+    }
+  }
+  return (run._repump = { repumped: repumped, window: window, atRepump: atRepump });
+}
+word('repumped', function (c, x) {
+  var o = op_(x, 'repumped');
+  if (o.kind !== 'cool') throw new EvalErr('repumped needs a cooling operation');
+  var r = repumpTable(c.run).repumped;
+  return own(r, o.index) ? r[o.index] : [];
+});
+word('leak_window', function (c, i, x) {
+  var o = op_(x, 'leak_window'), t = repumpTable(c.run), key;
+  if (o.kind === 'cool') { key = i + '|' + o.index; return own(t.atRepump, key) ? t.atRepump[key] : 0.0; }
+  key = i + '|' + o.step.index + '|' + o.step.kind;
+  return own(t.window, key) ? t.window[key] : 0.0;
+});
 word('deposited', function (c, comp) { return Number((c.run.priced.comp || {})[comp] || 0); });
 
 word('primitive', function (c, p, f) {
@@ -838,6 +890,35 @@ Evaluator.prototype.quant = function (n, env) {
 
 // ------------------------------------------------------------------ what a page shows
 
+// The noise operations a channel may write, as `qccd.evalset.syntax.NOISE_OPS` has them: the
+// names of their probabilities, in stim's order, whether they act on a pair, and whether they act
+// only on an ion already leaked (`conditional`: the leak booked their faults).
+var NOISE_OPS = {
+  X_ERROR: { args: ['p'], pair: false },
+  Y_ERROR: { args: ['p'], pair: false },
+  Z_ERROR: { args: ['p'], pair: false },
+  DEPOLARIZE1: { args: ['p'], pair: false },
+  DEPOLARIZE2: { args: ['p'], pair: true },
+  PAULI_CHANNEL_1: { args: ['p_X', 'p_Y', 'p_Z'], pair: false },
+  PAULI_CHANNEL_2: { args: ['p_IX', 'p_IY', 'p_IZ', 'p_XI', 'p_XX', 'p_XY', 'p_XZ', 'p_YI', 'p_YX', 'p_YY', 'p_YZ',
+                            'p_ZI', 'p_ZX', 'p_ZY', 'p_ZZ'], pair: true },
+  LEAKAGE: { args: ['p'], pair: false },
+  LEAKAGE_PARTNER: { args: ['p_X', 'p_Y', 'p_Z'], pair: true, conditional: true },
+  REPUMP: { args: ['p_0', 'p_1'], pair: false, conditional: true }
+};
+// a binding's probabilities, or null where the channel writes nothing (as `interp._placed`)
+function probsAt(e, ch, b) {
+  var ps = ch.probs.map(function (t) { return e.term(t, b); });
+  if (ps.some(function (p) { return p === null || p === undefined; }) || ps.every(function (p) { return !(p > 0); })) return null;
+  if (ps.some(function (p) { return p < 0; })) throw new EvalErr('channel ' + ch.name + ': ' + ch.op + ' has a negative probability among positive ones');
+  return ps;
+}
+function sumOf(ps) { var s = 0; for (var i = 0; i < ps.length; i++) s += ps[i]; return s; }
+function faultsOf(ch, ps, n) {
+  var op = NOISE_OPS[ch.op];
+  return op.conditional ? 0 : (op.pair ? sumOf(ps) : sumOf(ps) * n);
+}
+
 function noiseBudget(e, channels) {
   var out = {}, order = [];
   channels.forEach(function (ch) {
@@ -846,12 +927,12 @@ function noiseBudget(e, channels) {
   });
   channels.forEach(function (ch) {
     e.eachBinding(ch.binders, ch.where, {}, function (b) {
-      var p = e.term(ch.prob, b);
-      if (p === null || p === undefined || !(p > 0)) return false;
+      var ps = probsAt(e, ch, b);
+      if (!ps) return false;
       var tg = e.term(ch.targets, b);
       var n = typeof tg === 'string' ? 1 : (tg instanceof Set ? tg.size : (tg ? tg.length : 0));
       if (!n) return false;
-      var amount = ch.op === 'DEPOLARIZE2' ? p : p * n, line;
+      var amount = faultsOf(ch, ps, n), line;
       if (!ch.counted.length) { line = out[ch.name]; line.faults += amount; line.places += 1; return false; }
       if (ch.counted.length === 1 && !ch.counted[0][1]) { line = out[ch.counted[0][0]]; line.faults += amount; line.places += 1; return false; }
       var terms = ch.counted.map(function (c) { return Number(e.term(c[1], b)); });
@@ -994,12 +1075,12 @@ function noiseBookings(e, channels, opts) {
     if (truncated) return;
     var first = ch.binders.length && ch.binders[0][0].length ? ch.binders[0][0][0] : null;
     e.eachBinding(ch.binders, ch.where, {}, function (b) {
-      var p = e.term(ch.prob, b);
-      if (p === null || p === undefined || !(p > 0)) return false;
+      var ps = probsAt(e, ch, b);
+      if (!ps) return false;
       var tg = e.term(ch.targets, b);
       var targets = typeof tg === 'string' ? [tg] : (tg instanceof Set ? Array.from(tg) : (tg ? Array.from(tg) : []));
       if (!targets.length) return false;
-      var amount = ch.op === 'DEPOLARIZE2' ? p : p * targets.length, lines;
+      var amount = faultsOf(ch, ps, targets.length), lines;
       if (!ch.counted.length) lines = [[ch.name, amount]];
       else if (ch.counted.length === 1 && !ch.counted[0][1]) lines = [[ch.counted[0][0], amount]];
       else {
@@ -1008,7 +1089,7 @@ function noiseBookings(e, channels, opts) {
         lines = ch.counted.map(function (c, j) { return [c[0], whole ? amount * terms[j] / whole : 0]; });
       }
       var st = first ? stepOfValue(b[first]) : null;
-      list.push({ ch: ci, step: st ? st.index : -1, p: p, targets: targets, env: Object.assign({}, b), lines: lines });
+      list.push({ ch: ci, step: st ? st.index : -1, p: sumOf(ps), probs: ps, targets: targets, env: Object.assign({}, b), lines: lines });
       if (list.length >= limit) { truncated = true; return true; }
       return false;
     });
@@ -1126,7 +1207,7 @@ function formulaInputs(e, node, env, depth) {
 }
 
 var API = { buildRun: buildRun, collector: collector, deviceRun: deviceRun, Evaluator: Evaluator, session: session,
-            evaluatePage: evaluatePage, noiseBudget: noiseBudget, noiseBookings: noiseBookings,
+            evaluatePage: evaluatePage, noiseBudget: noiseBudget, noiseBookings: noiseBookings, NOISE_OPS: NOISE_OPS,
             formulaText: formulaText, formulaSource: formulaSource, formulaInputs: formulaInputs, valueText: valueText, numText: numText,
             WORDS: W };
 if (Q) Q.evaluation = API;

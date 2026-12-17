@@ -100,7 +100,7 @@ def evaluate_bundle(path, evaluation: str = "goal1", *, sample: bool = False,
         budget = {k: v for k, v in (q.get("ler") or {}).items() if k != "seed"}
         if budget.get("decoder", "auto") == "auto" and not exp.matchable:
             budget["decoder"] = "bposd"
-        out.sample = estimate_ler(out.circuit.stim(), rounds=exp.rounds,
+        out.sample = estimate_ler(out.circuit.stim(), rounds=exp.rounds, leakage=out.circuit.leakage(),
                                   seed=(q.get("ler") or {}).get("seed") if seed is None else seed,
                                   **budget)
     out.metrics = ev.metrics(run, sample=out.sample, checks=checks)

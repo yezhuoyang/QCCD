@@ -164,9 +164,21 @@ function amountOf(b) { var t = 0; for (var i = 0; i < b.lines.length; i++) t += 
 
 // ------------------------------------------------------------------ a channel, explained
 
-var OPCLS = { X_ERROR: 'x', Y_ERROR: 'y', Z_ERROR: 'z', DEPOLARIZE1: 'd', DEPOLARIZE2: 'd' };
-function opHTML(ch, p) {
-  return '<b class="nzop nz-' + (OPCLS[ch.op] || 'd') + '">' + esc(ch.op) + '</b>(<span class="nzp">' + esc(nt(p)) + '</span>)';
+var OPCLS = { X_ERROR: 'x', Y_ERROR: 'y', Z_ERROR: 'z', DEPOLARIZE1: 'd', DEPOLARIZE2: 'd',
+              PAULI_CHANNEL_1: 'pc', PAULI_CHANNEL_2: 'pc' };
+function opHTML(ch, ps) {
+  return '<b class="nzop nz-' + (OPCLS[ch.op] || 'd') + '">' + esc(ch.op) + '</b>(' +
+         ps.map(function (p) { return '<span class="nzp">' + esc(nt(p)) + '</span>'; }).join(', ') + ')';
+}
+function callText(ch, ps) { return ch.op + '(' + ps.map(nt).join(', ') + ')'; }
+// what each probability is called: `p` alone, else the operation's names for them
+function probLabels(ch) { return ch.probs.length === 1 ? ['p'] : EV.NOISE_OPS[ch.op].args; }
+function inputsOf(e, ch, env) {
+  var seen = Object.create(null), out = [];
+  ch.probs.forEach(function (t) {
+    EV.formulaInputs(e, t, env).forEach(function (x) { if (!seen[x.text]) { seen[x.text] = 1; out.push(x); } });
+  });
+  return out;
 }
 function targetsText(t) {
   return t.length <= 6 ? t.join(' ') : t.slice(0, 5).join(' ') + ' … ' + t.length + ' ions';
@@ -176,12 +188,15 @@ function targetsText(t) {
 // what it models and where the number comes from.
 function explain(b) {
   var d = NZ.data, ch = chans()[b.ch], inputs = [];
-  try { inputs = EV.formulaInputs(d.e, ch.prob, b.env); } catch (err) { inputs = []; }
+  try { inputs = inputsOf(d.e, ch, b.env); } catch (err) { inputs = []; }
   var stepTxt = b.step < 0 ? 'the preparation' : 'step ' + (b.step + 1);
   var h = '<div class="nzh"><b>' + esc(ch.name) + '</b> <span class="mut">' + esc(ch.title || '') + ' &middot; ' +
           esc(ch.when === 'before' ? 'charged before' : 'charged after') + ' its operation, ' + stepTxt + '</span></div>';
-  h += '<div class="nzline">' + opHTML(ch, b.p) + ' ' + esc(b.targets.join(' ')) + '</div>';
-  h += '<div class="nzf"><span class="mut">p =</span> ' + esc(EV.formulaText(ch.prob)) + '</div>';
+  h += '<div class="nzline">' + opHTML(ch, b.probs) + ' ' + esc(b.targets.join(' ')) + '</div>';
+  var labels = probLabels(ch);
+  ch.probs.forEach(function (t, i) {
+    h += '<div class="nzf"><span class="mut">' + esc(labels[i]) + ' =</span> ' + esc(EV.formulaText(t)) + '</div>';
+  });
   var vals = inputs.filter(function (x) { return !x.body || x.text.indexOf('(') < 0; });
   var defs = inputs.filter(function (x) { return x.body && x.text.indexOf('(') >= 0; });
   if (vals.length) {
@@ -193,7 +208,7 @@ function explain(b) {
     h += '<div class="nzv nzdef"><code>' + esc(x.text) + '</code> = <b>' + esc(x.valueText) + '</b> <span class="mut">— ' +
          esc(x.body) + '</span></div>';
   });
-  h += '<div class="nzr"><span class="mut">=</span> <b>' + esc(nt(b.p)) + '</b> <span class="mut">&middot; expected faults ' +
+  h += '<div class="nzr"><span class="mut">=</span> <b>' + esc(b.probs.map(nt).join(', ')) + '</b> <span class="mut">&middot; expected faults ' +
        esc(nt(amountOf(b))) + (b.lines.length > 1 || b.lines[0][0] !== ch.name
          ? ' (' + b.lines.map(function (l) { return esc(l[0]) + ' ' + esc(nt(l[1])); }).join(', ') + ')' : '') + '</span></div>';
   if (ch.about) h += '<div class="nzabout">' + esc(ch.about) + '</div>';
@@ -221,7 +236,7 @@ function renderRow(r, row) {
   }
   var b = d.list[v], ch = chans()[b.ch];
   k[0].innerHTML = '<span class="nzx" title="' + esc(XTIP) + '">✖</span>';
-  k[1].innerHTML = opHTML(ch, b.p) + ' <span class="nzt">' + esc(targetsText(b.targets)) + '</span> <span class="nzc">' + esc(ch.name) + '</span>';
+  k[1].innerHTML = opHTML(ch, b.probs) + ' <span class="nzt">' + esc(targetsText(b.targets)) + '</span> <span class="nzc">' + esc(ch.name) + '</span>';
 }
 var XTIP = 'a noise channel: the line the noisy (Stim) circuit gets here -- the error, its probability, the ions it hits ' +
            'and the noise model\'s name for it. Click it for its formula; it is written over those ions on the machine.';
@@ -231,7 +246,7 @@ function srcRow(r, v) {
   if (!b) { k[0].textContent = ''; k[1].textContent = ''; return; }
   var ch = chans()[b.ch];
   k[0].innerHTML = '<span class="nzx" title="' + esc(XTIP) + '">✖</span>';
-  k[1].innerHTML = '  ' + opHTML(ch, b.p) + ' <span class="nzt">' + esc(targetsText(b.targets)) + '</span> <span class="nzc">' + esc(ch.name) +
+  k[1].innerHTML = '  ' + opHTML(ch, b.probs) + ' <span class="nzt">' + esc(targetsText(b.targets)) + '</span> <span class="nzc">' + esc(ch.name) +
                    ' · ' + (b.step < 0 ? 'preparation' : 'step ' + (b.step + 1)) + '</span>';
 }
 function srcRowCls(v) {
@@ -368,7 +383,7 @@ function labLines(f) {
     var ch = chans()[b.ch], mine = b === selB;
     if (!ev && !mine) return;
     b.targets.forEach(function (ion) {
-      (out[ion] || (out[ion] = [])).push({ t: ch.op + '(' + nt(b.p) + ') ' + ch.name, c: 'nz-' + (OPCLS[ch.op] || 'd') + (mine ? ' sel' : ''), p: mine ? 2 : b.p });
+      (out[ion] || (out[ion] = [])).push({ t: callText(ch, b.probs) + ' ' + ch.name, c: 'nz-' + (OPCLS[ch.op] || 'd') + (mine ? ' sel' : ''), p: mine ? 2 : b.p });
     });
   });
   for (var ion in out) out[ion].sort(function (x, y) { return y.p - x.p; });
@@ -797,7 +812,7 @@ function tlSVG(W) {
         li = ions.indexOf(ion);
         if (li < 0) return;
         var x = X(j) + (ch.when === 'before' ? 5 : cw - 5), y = Y(li) - 12;
-        h.push('<text class="nzerr nz-' + (OPCLS[ch.op] || 'd') + '" x="' + px2(x) + '" y="' + (y + 4) + '">✖<title>' + esc(ch.op + '(' + nt(bk.p) + ') — ' + ch.name + ', ' + (ch.when === 'before' ? 'before' : 'after') + ' step ' + (j + 1)) + '</title></text>');
+        h.push('<text class="nzerr nz-' + (OPCLS[ch.op] || 'd') + '" x="' + px2(x) + '" y="' + (y + 4) + '">✖<title>' + esc(callText(ch, bk.probs) + ' — ' + ch.name + ', ' + (ch.when === 'before' ? 'before' : 'after') + ' step ' + (j + 1)) + '</title></text>');
       });
     });
   }
@@ -927,7 +942,7 @@ function booking(v) {
   var d = NZ.on ? data() : null, b = d && d.list[v];
   if (!b) return null;
   var ch = chans()[b.ch];
-  return { step: b.step, p: b.p, channel: ch.name, op: ch.op, targets: b.targets.slice(), when: ch.when };
+  return { step: b.step, p: b.p, probs: b.probs.slice(), channel: ch.name, op: ch.op, targets: b.targets.slice(), when: ch.when };
 }
 // what an agent or a test reads: the mode, and the step on screen with every channel charged there
 function state() {
@@ -951,9 +966,9 @@ function bookingsAt(step) {
   var s = step === undefined || step === null ? frame : Number(step);
   return at(s).map(function (b) {
     var ch = chans()[b.ch], ins = [];
-    try { ins = EV.formulaInputs(NZ.data.e, ch.prob, b.env); } catch (err) { ins = []; }
-    return { channel: ch.name, op: ch.op, p: b.p, targets: b.targets.slice(), when: ch.when, step: b.step,
-             formula: EV.formulaText(ch.prob), inputs: ins.map(function (x) { return [x.text, x.valueText]; }),
+    try { ins = inputsOf(NZ.data.e, ch, b.env); } catch (err) { ins = []; }
+    return { channel: ch.name, op: ch.op, p: b.p, probs: b.probs.slice(), targets: b.targets.slice(), when: ch.when, step: b.step,
+             formula: ch.probs.map(function (t) { return EV.formulaText(t); }).join(', '), inputs: ins.map(function (x) { return [x.text, x.valueText]; }),
              expected_faults: amountOf(b), lines: b.lines.map(function (l) { return l.slice(); }), source: ch.source || '' };
   });
 }

@@ -20,6 +20,8 @@ __all__ = ["StimText", "declare"]
 class StimText:
     def __init__(self) -> None:
         self.lines: list[str] = []
+        #: the matrices Clifft's LEVEL_TRANSITION[name] lines name (`qccd.qec.leakage`)
+        self.transitions: dict[str, tuple[tuple[float, ...], ...]] = {}
 
     def append(self, name: str, targets: Iterable, arg=None) -> None:
         t = " ".join(str(int(x)) for x in targets)

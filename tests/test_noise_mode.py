@@ -88,8 +88,8 @@ def test_the_formula_the_mode_prints_is_the_models(cases, booked):
     for c in cases:
         r = booked[c["name"]]
         for ch in c["payload"]["channels"]:
-            text = r["formulas"][ch["name"]]
-            assert json.loads(json.dumps(as_json(parse_term(text)))) == ch["prob"], (c["name"], ch["name"], text)
+            texts = r["formulas"][ch["name"]]
+            assert json.loads(json.dumps([as_json(parse_term(t)) for t in texts])) == ch["probs"], (c["name"], ch["name"], texts)
             seen += 1
     assert seen >= 30
 
@@ -106,7 +106,7 @@ def page(tmp_path_factory):
     from qccd.arch import Architecture
     from qccd.cost import corrected_model
     from qccd.evalset import for_page
-    from qccd.evalset.interp import noise_budget
+    from qccd.evalset.interp import _placed, noise_budget
     from qccd.qec.extract import load_program
     from qccd.verify import replay
     from qccd.viz.render import render_html
@@ -124,11 +124,7 @@ def page(tmp_path_factory):
     n = 0
     for ch in ev.channels:
         for b in e.bindings(ch.binders, ch.where, {}):
-            p = e.term(ch.prob, b)
-            if p is None or p <= 0:
-                continue
-            tg = e.fresh(ch.targets, b)
-            if [tg] if isinstance(tg, str) else list(tg or ()):
+            if _placed(e, ch, b) is not None:
                 n += 1
     return out, bud, n
 

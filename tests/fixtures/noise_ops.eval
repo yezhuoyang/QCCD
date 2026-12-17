@@ -1,0 +1,15 @@
+# qccd-noise@7 and two channels of several probabilities, for the page's interpreter
+# (tests/test_eval_parity.py, tests/test_noise_mode.py): PAULI_CHANNEL_1 after every one-ion
+# gate (its last probability 0 on a frame change), PAULI_CHANNEL_2 after every two-ion gate.
+evaluation "noise_ops"
+include "qccd-noise@7"
+
+channel pauli_1q "A one-ion Pauli channel"
+  after g:single_qubit_gates.
+    PAULI_CHANNEL_1(1e-5, 2e-5, if gate(g) = "VZ" then 0 else 3e-5) on ions(g);
+
+channel pauli_2q "A two-ion Pauli channel"
+  after g:two_qubit_gates.
+    PAULI_CHANNEL_2(1e-6, 2e-6, 3e-6, 4e-6, 5e-6, 6e-6, 7e-6, 8e-6, 9e-6, 1e-5, 1.1e-5, 1.2e-5,
+                    1.3e-5, 1.4e-5, 1.5e-5) on ions(g)
+      counted as pauli_a = 1, pauli_b = 2;
