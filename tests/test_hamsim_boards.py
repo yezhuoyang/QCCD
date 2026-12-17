@@ -1,0 +1,86 @@
+"""The total-error leaderboards (qccd/hamsim/boards.py): a section for each class of Hamiltonians, a
+leaderboard for each Hamiltonian, ranked by the total error, with the share of every source.  On made-up
+numbers: the real ones are unpublished and never in the repository."""
+from __future__ import annotations
+
+import copy
+import json
+import re
+
+import pytest
+
+from qccd.hamsim import boards as bd, catalogue as cg, site
+
+
+def _row(code, machine, one, half, ions=4000, **k):
+    return {"code": code, "machine": machine, "page": f"m/{code}-{machine}.studio.html", "sites": 72, "spins": 72, "ions": ions,
+            "seconds": [100.0, 9000.0], "steps": [20, 80], "p_L": [{"v": 1.2e-7, "mark": "*", "how": "composed: scaled"}] * 2,
+            "parts": [one, half], **k}
+
+
+DATA = {"goal": 0.01, "max_ions": 6000, "classes": [
+    {"id": "ising", "title": "Ising models", "about": "ZZ and a field.", "hamiltonians": [
+        {"id": "ising-ring", "title": "Ising ring", "formula": "H", "params": ["<i>h</i> = <i>J</i>"], "rows": [
+            _row("[[B]]", "machine 2", [2.0, .1, .5, .1], [.1, .01, .05, .01]),
+            _row("[[A]]", "machine 1", [.006, .006, .026, .002], [.001, .003, .001, .0002]),
+            *(_row(f"[[C{i}]]", "machine 1", [.1 * i, .1, .1, .1], None) for i in range(1, 10))]}]},
+    {"id": "heisenberg", "title": "Heisenberg models", "about": "XX, YY and ZZ.", "hamiltonians": [
+        {"id": "heis", "title": "Heisenberg ring", "formula": "H", "params": [], "rows": [_row("[[A]]", "machine 1", [.1, .1, .1, .1], [.01, .01, .01, .01])]}]}]}
+
+
+@pytest.fixture(scope="module")
+def body():
+    return site.index_body(cg.catalogue(private=False), DATA)
+
+
+def test_every_class_is_a_section_and_every_hamiltonian_a_leaderboard(body):
+    for c in DATA["classes"]:
+        at = body.index(f'<h2 id="{c["id"]}">')
+        for h in c["hamiltonians"]:
+            assert body.index(f'class="hs-inst hs-res" id="{h["id"]}"') > at
+            assert f'<a href="#{h["id"]}">' in body
+    assert body.count("<h2 ") == len(DATA["classes"])            # the published class joins the new one of its name
+
+
+def test_rows_are_ranked_by_the_total_error(body):
+    box = body[body.index('id="ising-ring"'):body.index('<h2 id="heisenberg"')]
+    totals = [float(x) for x in re.findall(r'data-total-one="([\d.e-]+)"', box)]
+    assert len(totals) == 11 and totals == sorted(totals)
+    assert box.count("class=extra") == len(totals) - bd.TOP and "Show all 11" in box
+
+
+def test_the_shares_add_to_a_hundred_and_every_source_is_named(body):
+    for txt in re.findall(r'<div class="hs-pct">(.*?)</div>', body):
+        assert sum(int(x) for x in re.findall(r"<b>(\d+)%</b>", txt)) == 100
+    for s in bd.SOURCES:
+        assert s[1] in body
+    assert bd.percents([1, 1, 1, 0]) == [34, 33, 33, 0]
+
+
+def test_the_goal_is_marked_only_where_it_is_met(body):
+    box = body[body.index('id="ising-ring"'):body.index('<h2 id="heisenberg"')]
+    assert box.count("meets the goal") == 1                      # [[A]] at the halved rates
+
+
+def test_every_row_opens_a_design_page(body):
+    links = re.findall(r'<td class="hs-name"><a href="([^"]+)"', body)
+    assert len(links) >= 12 and all(x.endswith(".studio.html") for x in links)
+
+
+def test_every_control_is_declared(body):
+    used = set(re.findall(r'data-hint="([\w:-]+)"', body))
+    assert set(bd.HINTS) <= used <= set(bd.HINTS) | set(site.HINTS)
+
+
+@pytest.mark.parametrize("breakage, why", [(lambda r: r.pop("page"), "no design page"), (lambda r: r.update(ions=6001), "needs 6001 ions"),
+                                           (lambda r: r["parts"][0].pop(), "the sources of error")])
+def test_data_that_breaks_a_rule_is_refused(tmp_path, breakage, why):
+    d = copy.deepcopy(DATA)
+    breakage(d["classes"][0]["hamiltonians"][0]["rows"][0])
+    (tmp_path / "b.json").write_text(json.dumps(d), encoding="utf-8")
+    with pytest.raises(ValueError, match=why):
+        bd.load(tmp_path / "b.json")
+
+
+def test_the_public_index_has_no_total_error_board():
+    assert "hs-res" not in site.index_body(cg.catalogue(private=False))

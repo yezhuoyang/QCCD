@@ -11,7 +11,9 @@ A co-design is four programs: a Hamiltonian (.ham), a logical circuit (.lq), the
 (.qec) and the circuit a machine was compiled from (docs/hamsim-languages.md).  Every link of a
 leaderboard opens the co-design's design page, where the texts are read, edited and checked (the
 Layers view, `render_html(layers=...)`).  Each leaderboard ranks by the metric its reader picks.
-Every number says whether it is concrete, composed or quoted, and how it was made.  The web server
+Every number says whether it is concrete, composed or quoted, and how it was made.  Where the
+section has total errors (`boards.py`), they lead: a section for each class of Hamiltonians, a
+leaderboard for each Hamiltonian, ranked by the total error of the whole simulation.  The web server
 picks the index form (qccd/site/deploy/nginx-access.conf); `qccd/site/access.py` lists the guarded
 path.
 """
@@ -21,7 +23,7 @@ import html
 import json
 import math
 
-from . import catalogue as cg
+from . import boards as bd, catalogue as cg
 from .lang import ham as hamlang
 
 TITLE = "Fault-tolerant Hamiltonian Simulation"
@@ -215,22 +217,34 @@ def _board(inst: cg.Instance, entries: list[cg.Judged], formula: str = "") -> st
             f'<th class="hs-rank"></th></tr></thead><tbody>{"".join(rows)}</tbody></table></div></div>')
 
 
-def index_body(cat: dict) -> str:
+def index_body(cat: dict, boards: dict | None = None) -> str:
+    """The section's index.  `boards` (`boards.load`) are the total-error leaderboards: they lead, class by class, and
+    a design without a total error is listed after its class's."""
     entries, insts = cat["entries"], cat["instances"]
-    codes = {j.number("code").value for j in entries if j.number("code")}
-    machines = {j.entry.machine for j in entries if j.entry.machine}
-    checks = sum(len(j.checks) for j in entries)
-    plural = lambda n, word: f"<b>{n}</b> {word}{'' if n == 1 else 's'}"
-    b = [f"<h1>{TITLE}</h1>",
-         f'<p class="hs-goal"><b>Goal</b>{GOAL}</p>',
-         '<div class="hs-chips" title="what is listed today; a co-design is listed only when every check of every layer passes">'
-         f'<span>{plural(len(insts), "Hamiltonian")}</span><span>{plural(len(entries), "co-design")}</span>'
-         f'<span>{plural(len(codes), "code")}</span><span>{plural(len(machines), "machine")}</span>'
-         f'<span><b>{checks}</b> checks, all pass</span></div>']
+    b = [f"<h1>{TITLE}</h1>", f'<p class="hs-goal"><b>Goal</b>{GOAL}</p>']
+    old = {f.id: "\n".join(_board(i, [j for j in entries if j.instance.id == i.id], f.formula) for i in insts if i.form == f.id)
+           for f in cat["forms"]}
+    if boards:
+        b.append(bd.intro(boards))
+        for c in boards["classes"]:
+            b.append(f'<h2 id="{c["id"]}">{html.escape(c["title"])}</h2><p class="sub">{html.escape(c["about"])}</p>')
+            b += [bd.board(h, boards) for h in c["hamiltonians"]]
+            if old.get(c["id"]):
+                b.append('<p class="hs-old">Earlier designs of this class, with a program for every layer. Their total error is not composed yet.</p>'
+                         + old.pop(c["id"]))
+        b.append(bd.legend(boards))
+    else:
+        codes = {j.number("code").value for j in entries if j.number("code")}
+        machines = {j.entry.machine for j in entries if j.entry.machine}
+        checks = sum(len(j.checks) for j in entries)
+        plural = lambda n, word: f"<b>{n}</b> {word}{'' if n == 1 else 's'}"
+        b.append('<div class="hs-chips" title="what is listed today; a co-design is listed only when every check of every layer passes">'
+                 f'<span>{plural(len(insts), "Hamiltonian")}</span><span>{plural(len(entries), "co-design")}</span>'
+                 f'<span>{plural(len(codes), "code")}</span><span>{plural(len(machines), "machine")}</span>'
+                 f'<span><b>{checks}</b> checks, all pass</span></div>')
     for f in cat["forms"]:
-        b.append(f'<h2 id="{f.id}" title="{html.escape(f.about, quote=True)}">{html.escape(f.title)}</h2>')
-        for inst in (i for i in insts if i.form == f.id):
-            b.append(_board(inst, [j for j in entries if j.instance.id == inst.id], f.formula))
+        if f.id in old:
+            b.append(f'<h2 id="{f.id}" title="{html.escape(f.about, quote=True)}">{html.escape(f.title)}</h2>' + old[f.id])
     b.append('<p class="hs-legend"><b>Numbers.</b> <span title="computed from the entry\'s own texts">Upright: concrete.</span> '
              '<span class="k-composed" title="computed from concrete numbers by a stated formula">Italic: composed.</span> '
              '<span title="a published figure, with its source"><span class="k-quoted">Marked</span>: quoted.</span> '
@@ -240,11 +254,16 @@ def index_body(cat: dict) -> str:
 
 # --------------------------------------------------------------------------- the build
 
+#: the total-error leaderboards' data and their design pages, as `render_html` wrote them: unpublished today, so both
+#: are read from the private folder when it is there
+BOARDS, BOARD_PAGES = cg.PRIVATE.parent / "boards.json", cg.PRIVATE.parent / "pages"
+
+
 def _page(PAGE: str, STYLE: str, title: str, body: str) -> str:
     hints = ("<script>window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, "
-             + json.dumps(HINTS) + ");</script>")
+             + json.dumps(HINTS | bd.HINTS) + ");</script>")
     return PAGE.replace("<main>", '<main class="wide">', 1).format(
-        title=f"{title} - QCCD studio", style=STYLE, extra_css=CSS, body=body + hints + "<script>" + RANK_JS + "</script>")
+        title=f"{title} - QCCD studio", style=STYLE, extra_css=CSS + bd.CSS, body=body + hints + "<script>" + RANK_JS + bd.JS + "</script>")
 
 
 def build_section(out, put) -> dict:
@@ -261,10 +280,13 @@ def build_section(out, put) -> dict:
                                      encoding="utf-8", newline="\n")
     (check / "lang.json").write_text(json.dumps(web.bundle(), ensure_ascii=False, separators=(",", ":")),
                                      encoding="utf-8", newline="\n")
-    put("hamsim/index.html", _page(PAGE, STYLE, TITLE, index_body(full)), 1, "hamsim")
+    boards = bd.load(BOARDS)
+    put("hamsim/index.html", _page(PAGE, STYLE, TITLE, index_body(full, boards)), 1, "hamsim")
     put("hamsim/index.public.html", _page(PAGE, STYLE, TITLE, index_body(public)), 1, "hamsim")
     for j in full["entries"]:
         put(f"hamsim/{_studio(j)}", studio_page(j, out), 2, "hamsim", app=True)
+    for page in sorted({r["page"] for h in bd.hamiltonians(boards) for r in h["rows"]}) if boards else ():
+        put(f"hamsim/{page}", (BOARD_PAGES / Path(page).name.replace(".studio.html", ".html")).read_text(encoding="utf-8"), 2, "hamsim", app=True)
     return {"entries": len(full["entries"]), "public": len(public["entries"]),
             "refused": [j.entry.id for j in full["refused"]]}
 
