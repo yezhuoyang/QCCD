@@ -12,8 +12,9 @@ import pytest
 from qccd.hamsim import boards as bd, catalogue as cg, site
 
 
-def _row(code, machine, one, half, ions=4000, **k):
-    return {"code": code, "machine": machine, "page": f"m/{code}-{machine}.studio.html", "sites": 72, "spins": 72, "ions": ions,
+def _row(code, machine, one, half, **k):
+    return {"code": code, "machine": machine, "page": f"m/{code}-{machine}.studio.html", "sites": 72, "spins": 72, "copies": 2,
+            "block": {"code": 30, "ancilla": 20, "cooling": 40, "k": 6}, "blocks": [[24, 12], [24, 24]],
             "seconds": [100.0, 9000.0], "steps": [20, 80], "p_L": [{"v": 1.2e-7, "mark": "*", "how": "composed: scaled"}] * 2,
             "parts": [one, half], **k}
 
@@ -62,6 +63,16 @@ def test_the_goal_is_marked_only_where_it_is_met(body):
     assert box.count("meets the goal") == 1                      # [[A]] at the halved rates
 
 
+def test_the_ions_and_the_logical_qubits_are_split_by_purpose(body):
+    box = body[body.index('id="ising-ring"'):body.index('<h2 id="heisenberg"')]
+    assert "216<small>144 + 72</small>" in box and "3,240<small>2,160 + 1,080</small>" in box
+    assert "288<small>144 + 144</small>" in box                  # more Star blocks at the halved rates
+    led = body[body.index('id="ions"'):body.index('<h2 id="ising"')]
+    for row in re.findall(r"<tbody>(.*?)</tbody>", led)[0].split("</tr>")[:-1]:
+        _, _, _, data, star, spins, inject, *ions, whole = [int(x.replace(",", "")) for x in re.findall(r"<td[^>]*>(?:<a[^>]*>)?(?:<b>)?([\d,]+|\D[^<]*)<", row.replace("Ising ring", "0").replace("Heisenberg ring", "0"))]
+        assert sum(ions) == whole == (data + star) * 90 and spins + inject == (data + star) * 6
+
+
 def test_every_row_opens_a_design_page(body):
     links = re.findall(r'<td class="hs-name"><a href="([^"]+)"', body)
     assert len(links) >= 12 and all(x.endswith(".studio.html") for x in links)
@@ -72,7 +83,8 @@ def test_every_control_is_declared(body):
     assert set(bd.HINTS) <= used <= set(bd.HINTS) | set(site.HINTS)
 
 
-@pytest.mark.parametrize("breakage, why", [(lambda r: r.pop("page"), "no design page"), (lambda r: r.update(ions=6001), "needs 6001 ions"),
+@pytest.mark.parametrize("breakage, why", [(lambda r: r.pop("page"), "no design page"), (lambda r: r["blocks"][0].__setitem__(1, 43), "needs 6030 ions"),
+                                           (lambda r: r.update(spins=71), "144 logical qubits hold 2 copies of 71 spins"),
                                            (lambda r: r["parts"][0].pop(), "the sources of error")])
 def test_data_that_breaks_a_rule_is_refused(tmp_path, breakage, why):
     d = copy.deepcopy(DATA)

@@ -225,7 +225,7 @@ def index_body(cat: dict, boards: dict | None = None) -> str:
     old = {f.id: "\n".join(_board(i, [j for j in entries if j.instance.id == i.id], f.formula) for i in insts if i.form == f.id)
            for f in cat["forms"]}
     if boards:
-        b.append(bd.intro(boards))
+        b += [bd.intro(boards), bd.ledger(boards)]
         for c in boards["classes"]:
             b.append(f'<h2 id="{c["id"]}">{html.escape(c["title"])}</h2><p class="sub">{html.escape(c["about"])}</p>')
             b += [bd.board(h, boards) for h in c["hamiltonians"]]

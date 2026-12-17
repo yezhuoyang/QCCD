@@ -14,10 +14,13 @@ so the file lives in the private folder and only the members' index shows these 
 
     {"goal": 0.01, "max_ions": 6000,
      "classes": [{"id", "title", "about", "hamiltonians": [{"id", "title", "formula", "params", "rows": [
-        {"code", "machine", "page", "tag", "spins", "sites", "ions", "seconds": [one, half], "steps": [one, half],
+        {"code", "machine", "page", "tag", "spins", "sites", "copies", "block": {"code", "ancilla", "cooling", "k"},
+         "blocks": [[data, star], [data, star]], "seconds": [one, half], "steps": [one, half],
          "p_L": [{"v", "how", "mark"}, ...], "parts": [[comp, rot, wait, clifford], ...]}]}]}]}
 
-Lists of two are the two noise levels (`RATES`).
+Lists of two are the two noise levels (`RATES`).  The ions and the logical qubits are never written down: they follow
+from the blocks (`use`), so every row can be checked by hand.  A *data* block holds the spins; a *Star* block prepares
+the resource states that inject the rotations.  `max_ions` limits every ion of the machine, the cooling ions included.  `answers`, a list of {"q", "a"}, stands under the table of the ions.
 """
 from __future__ import annotations
 
@@ -73,9 +76,14 @@ CSS = """
 .hs .hs-more{font:13px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;margin-top:10px;border:1px solid #d9d8d3;background:#fff;border-radius:6px;padding:5px 12px;cursor:pointer;color:#0b0b0b}
 .hs .hs-pct b{color:#0b0b0b;font-weight:600}
 .hs .hs-src .hs-pct.names{color:#52514e;font-weight:400}
-.hs .hs-res,.hs #best,.hs h2{scroll-margin-top:64px}
+.hs .hs-res,.hs #best,.hs #ions,.hs h2{scroll-margin-top:64px}
 .hs .hs-res:not(.all) tr.extra{display:none}
 .hs table.hs-sum td:first-child,.hs table.hs-sum th:first-child,.hs table.hs-sum .l{text-align:left;white-space:normal}
+.hs table.hs-lb small{display:block;font-size:11px;color:#6b6a66;font-weight:400;white-space:nowrap}
+.hs table.hs-led th,.hs table.hs-led td{min-width:0!important;padding:6px 7px}
+.hs table.hs-led td:first-child{min-width:190px!important}
+.hs table.hs-led .hs-b{border-left:1px solid #e6e5e0}
+.hs .hs-ans{font:14px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;color:#3a3936;margin:8px 0 0;max-width:980px}
 .hs .hs-old{font:13px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#52514e;margin:20px 0 -6px}
 """
 
@@ -134,13 +142,29 @@ def load(path: Path) -> dict | None:
                 raise ValueError(f"{h['id']}: {r['code']} on {r['machine']} has no design page")
             if len(r["parts"]) != len(RATES) or any(p is not None and (len(p) != len(SOURCES) or min(p) < 0) for p in r["parts"]):
                 raise ValueError(f"{h['id']}: {r['code']} on {r['machine']}: the sources of error are {[s[0] for s in SOURCES]}")
-            if r["ions"] > d["max_ions"]:
-                raise ValueError(f"{h['id']}: {r['code']} on {r['machine']} needs {r['ions']} ions")
+            for i in range(len(RATES)):
+                if r["parts"][i] is None:
+                    continue
+                u = use(r, i)
+                if u["ions"] > d["max_ions"]:
+                    raise ValueError(f"{h['id']}: {r['code']} on {r['machine']} needs {u['ions']} ions")
+                if u["lq_data"] != r["spins"] * r["copies"]:
+                    raise ValueError(f"{h['id']}: {r['code']} on {r['machine']}: {u['lq_data']} logical qubits hold {r['copies']} copies of {r['spins']} spins")
     return d
 
 
 def hamiltonians(d: dict) -> list[dict]:
     return [h for c in d["classes"] for h in c["hamiltonians"]]
+
+
+def use(r: dict, i: int) -> dict:
+    """What the blocks of a row are for: logical qubits and ions, of the data blocks and of the Star blocks."""
+    (data, star), b = r["blocks"][i], r["block"]
+    size = b["code"] + b["ancilla"] + b["cooling"]
+    return {"data": data, "star": star, "lq_data": data * b["k"], "lq_star": star * b["k"], "lq": (data + star) * b["k"],
+            "ions_data": data * size, "ions_star": star * size, "ions": (data + star) * size,
+            "data_code": data * b["code"], "data_anc": data * b["ancilla"], "star_code": star * b["code"], "star_anc": star * b["ancilla"],
+            "cooling": (data + star) * b["cooling"]}
 
 
 def total(r: dict, i: int) -> float | None:
@@ -226,22 +250,36 @@ def _seg() -> str:
 
 
 def _row(r: dict, goal: float, place: int) -> str:
-    data = {"ions": r["ions"]}
+    data = {}
     for i, (rid, *_) in enumerate(RATES):
         if r["parts"][i] is None:
             continue
         c, o, w, k = r["parts"][i]
-        data |= {f"total-{rid}": c + o + w + k, f"comp-{rid}": c, f"rot-{rid}": o, f"mem-{rid}": w + k, f"seconds-{rid}": r["seconds"][i]}
+        data |= {f"total-{rid}": c + o + w + k, f"comp-{rid}": c, f"rot-{rid}": o, f"mem-{rid}": w + k, f"seconds-{rid}": r["seconds"][i],
+                 f"ions-{rid}": use(r, i)["ions"]}
     attrs = " ".join(f'data-{k}="{v!r}"' for k, v in data.items())
     size = f'{r["sites"]} ({r["spins"]})' if r["sites"] != r["spins"] else str(r["spins"])
     pl = _both(lambda i: "—" if r["p_L"][i] is None else f'<span title="{esc(r["p_L"][i]["how"])}">{"&lt;" if r["p_L"][i]["mark"] == "<" else ""}'
                f'{sci(r["p_L"][i]["v"])}{"*" if r["p_L"][i]["mark"] == "*" else ""}</span>')
     time = _both(lambda i: "—" if r["parts"][i] is None else f'<span title="composed: {r["steps"][i]} Trotter steps, the expected wait for every resource state included">{clock(r["seconds"][i])}</span>')
+    def qubits(i):
+        if r["parts"][i] is None:
+            return "—"
+        u, k = use(r, i), r["block"]["k"]
+        tip = f'{u["data"]} data blocks x {k} = {u["lq_data"]} logical qubits hold {r["copies"]} x {r["spins"]} spins; {u["star"]} Star blocks x {k} = {u["lq_star"]} inject the rotations'
+        return f'<span title="{esc(tip)}">{u["lq"]}<small>{u["lq_data"]} + {u["lq_star"]}</small></span>'
+
+    def ions(i):
+        if r["parts"][i] is None:
+            return "—"
+        u, b = use(r, i), r["block"]
+        tip = f'{u["data"]} data blocks + {u["star"]} Star blocks, each of {b["code"]} code ions + {b["ancilla"]} ancillas + {b["cooling"]} cooling ions'
+        return f'<span title="{esc(tip)}">{u["ions"]:,}<small>{u["ions_data"]:,} + {u["ions_star"]:,}</small></span>'
     tag = f'<span class="hs-tag" title="{esc(r["about"])}">{esc(r["tag"])}</span>' if r.get("tag") else ""
     return (f'<tr {attrs}{" class=extra" if place > TOP else ""}><td>{place}</td><td class="hs-name"><a href="{esc(r["page"])}" '
             f'title="open the design: one round of error correction of this code, animated on this machine">{esc(r["code"])} on {esc(r["machine"])}</a>{tag}</td>'
             f'<td class="hs-tot k-composed">{_total_cell(r, goal)}</td><td class="hs-src">{_shares(r)}</td>'
-            f'<td>{size}</td><td>{r["ions"]:,}</td><td class="k-composed">{pl}</td><td class="k-composed">{time}</td></tr>')
+            f'<td>{size}</td><td class="hs-use">{_both(qubits)}</td><td class="hs-use">{_both(ions)}</td><td class="k-composed">{pl}</td><td class="k-composed">{time}</td></tr>')
 
 
 def board(h: dict, d: dict) -> str:
@@ -257,7 +295,8 @@ def board(h: dict, d: dict) -> str:
             f'<div class="tw"><table class="hs-lb"><thead><tr><th>#</th><th class="hs-name">Co-design</th>'
             f'<th title="composed: the sum of the four sources">Total error</th><th class="hs-src">Where the error comes from{names}</th>'
             f'<th{" title=" + chr(34) + "lattice sites, and in parentheses the spins after the encoding" + chr(34) if sites else ""}>{"Sites (spins)" if sites else "Spins"}</th>'
-            f'<th title="every ion of the machine: data and ancillas of all blocks">Ions</th>'
+            f'<th class="hs-use" title="of all blocks; below: those that hold the spins + those of the Star blocks, which inject the rotations">Logical qubits<small>data + Star</small></th>'
+            f'<th class="hs-use" title="every ion of the machine: code ions, ancillas and cooling ions of all blocks; below: data blocks + Star blocks">Ions<small>data + Star</small></th>'
             f'<th title="logical error of one logical qubit in one round of error correction">Logical error rate</th><th>Time per shot</th></tr></thead>'
             f'<tbody>{"".join(_row(r, d["goal"], i + 1) for i, r in enumerate(rows))}</tbody></table></div>{more}</div>')
 
@@ -286,12 +325,37 @@ def intro(d: dict) -> str:
                     f'<td class="hs-tot k-composed">{num(b)}</td><td class="l">{src(bb, sb)}</td></tr>')
     word = lambda n, w: f"<span><b>{n}</b> {w}{'' if n == 1 else 's'}</span>"
     return (f'<p class="hs-eq"><b>Total error</b> = compilation + logical rotations + logical memory. It bounds how far the result of the whole simulation, '
-            f'measured on two neighboring sites, can be from the exact one. The goal is at most {d["goal"]:g} at time <i>t</i> = 1/<i>J</i>, on a machine of at most {d["max_ions"]:,} ions.</p>'
+            f'measured on two neighboring sites, can be from the exact one. The goal is at most {d["goal"]:g} at time <i>t</i> = 1/<i>J</i>, on a machine of at most {d["max_ions"]:,} ions, cooling ions included.</p>'
             f'<div class="hs-chips">{word(len(d["classes"]), "class").replace("classs", "classes")}{word(len(hs), "Hamiltonian")}{word(len(codes), "code")}{word(len(machines), "machine")}'
             f'<span title="these results are not published yet">members only</span></div>'
             f'<div class="hs-inst" id="best"><h3>The best co-design for each Hamiltonian</h3><div class="tw"><table class="hs-lb hs-sum"><thead><tr><th>Hamiltonian</th><th class="l">Best co-design</th>'
             f'<th title="{esc(RATES[0][2])}">Total error, reported rates</th><th class="l">Largest source</th><th title="{esc(RATES[1][2])}">Total error, halved rates</th><th class="l">Largest source</th></tr></thead>'
             f'<tbody>{"".join(rows)}</tbody></table></div></div><div class="hs-key">{key}</div>')
+
+
+def ledger(d: dict) -> str:
+    """Every ion and every logical qubit of the best co-design of each Hamiltonian, by purpose, and how to check a row."""
+    rows = []
+    for h in hamiltonians(d):
+        r = min((r for r in h["rows"] if total(r, 0) is not None), key=lambda r: total(r, 0))
+        u = use(r, 0)
+        n = f'{r["sites"]} ({r["spins"]})' if r["sites"] != r["spins"] else str(r["spins"])
+        rows.append(f'<tr><td><a href="#{esc(h["id"])}">{esc(h["title"])}</a></td><td>{n}</td><td>{r["copies"]}</td><td class="hs-b">{u["data"]}</td><td>{u["star"]}</td>'
+                    f'<td class="hs-b">{u["lq_data"]}</td><td>{u["lq_star"]}</td>'
+                    + "".join(f'<td{" class=hs-b" if k.endswith("code") else ""}>{u[k]:,}</td>' for k in ("data_code", "data_anc", "star_code", "star_anc"))
+                    + f'<td class="hs-b">{u["cooling"]:,}</td><td class="hs-b"><b>{u["ions"]:,}</b></td></tr>')
+    r = min((r for r in hamiltonians(d)[0]["rows"] if total(r, 0) is not None), key=lambda r: total(r, 0))
+    u, b = use(r, 0), r["block"]
+    check = (f'Check the first row: {r["copies"]} copies × {r["spins"]} spins = {u["lq_data"]} logical qubits = {u["data"]} data blocks × {b["k"]}; '
+             f'({u["data"]} + {u["star"]}) blocks × ({b["code"]} code ions + {b["ancilla"]} ancillas + {b["cooling"]} cooling ions) = {u["ions"]:,} ions.')
+    answers = "".join(f'<p class="hs-ans"><b>{esc(x["q"])}</b> {esc(x["a"])}</p>' for x in d.get("answers", []))
+    return ('<div class="hs-inst" id="ions"><h3>How the ions are used</h3>'
+            '<p class="hs-ans">The best co-design of each Hamiltonian at the reported rates. <b>Data blocks</b> hold the spins. <b>Star blocks</b> prepare the resource states that inject the rotations.</p>'
+            '<div class="tw"><table class="hs-lb hs-sum hs-led"><thead><tr><th rowspan="2">Hamiltonian</th><th rowspan="2" title="lattice sites; in parentheses the spins after the encoding">Sites (spins)</th>'
+            '<th rowspan="2" title="independent copies of the system that run at once">Copies</th><th colspan="2" class="hs-b">Blocks</th><th colspan="2" class="hs-b">Logical qubits</th>'
+            '<th colspan="2" class="hs-b">Ions, data blocks</th><th colspan="2" class="hs-b">Ions, Star blocks</th><th rowspan="2" class="hs-b" title="the ions that cool the others, of all blocks">Cooling ions</th><th rowspan="2" class="hs-b">All ions</th></tr>'
+            '<tr><th class="hs-b">data</th><th>Star</th><th class="hs-b">spins</th><th>Star</th><th class="hs-b">code</th><th>ancilla</th><th class="hs-b">code</th><th>ancilla</th></tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table></div><p class="hs-ans">{check}</p>{answers}</div>')
 
 
 def legend(d: dict) -> str:
