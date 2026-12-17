@@ -1101,6 +1101,96 @@ function noiseBookings(e, channels, opts) {
   return { list: list, truncated: truncated };
 }
 
+// THE CHANCE EACH ION IS LEAKED, step by step, from the bookings `noiseBookings` lists (a noise
+// model whose channels write LEAKAGE: qccd-noise@8).  Exact, ion by ion: a leak never passes to
+// another ion (`LEAKAGE_PARTNER` disturbs the partner's qubit, not its level), so each ion's leak is
+// its own chain, and in the bookings' order
+//   LEAKAGE(p) on an ion           L <- L + (1 - L) p     (a leaked ion stays leaked)
+//   REPUMP(p_0, p_1) on an ion     L <- L (1 - p_0 - p_1) (back to |0> or |1>; the rest stays)
+//   a reset of the ion             L <- 0
+// with every ion unleaked at the preparation, and a step's resets between the channels charged
+// before its operations and those charged after.  Each leakage, repump or partner booking gets
+// `leak`, the chance each of its targets is leaked just before it: a partner's channel acts only
+// when the other ion of its pair is leaked, a repump only on a leaked ion.  `after(step)` is every
+// ion's chance after the step (-1: the preparation), `walk(a, b, fn)` calls fn(step, L) after each
+// step of [a, b).  null when no channel leaks.
+var LEAK_KIND = { LEAKAGE: 1, REPUMP: 2, LEAKAGE_PARTNER: 3 };
+function leakTrack(run, list, channels) {
+  var kind = channels.map(function (ch) { return LEAK_KIND[ch.op] || 0; });
+  if (kind.indexOf(1) < 0) return null;
+  var nI = run.ions.length, F = run.steps.length, K = 32, idx = run.ionIdx;
+  var from = new Int32Array(F + 2), to = new Int32Array(F + 2);   // the bookings of ix = step + 1
+  var i = 0, ix;
+  for (ix = 0; ix <= F; ix++) {
+    from[ix] = i;
+    while (i < list.length && list[i].step + 1 === ix) i++;
+    to[ix] = i;
+  }
+  var resets = function (ix2) {
+    if (ix2 < 1) return null;
+    var ops = run.steps[ix2 - 1].ops, out = null;
+    for (var k = 0; k < ops.length; k++) if (ops[k].kind === 'reset') (out || (out = [])).push.apply(out, ops[k].ions);
+    return out;
+  };
+  // one booking on L; `mark` keeps the chance before it on the booking
+  var one = function (L, b, mark) {
+    var kd = kind[b.ch];
+    if (!kd) return;
+    var t = b.targets, before = mark ? new Float64Array(t.length) : null;
+    for (var j = 0; j < t.length; j++) {
+      var a = idx.get(t[j]);
+      if (a === undefined) continue;
+      if (before) before[j] = L[a];
+      if (kd === 1) L[a] += (1 - L[a]) * b.probs[0];
+      else if (kd === 2) L[a] *= Math.max(0, 1 - b.probs[0] - b.probs[1]);
+    }
+    if (before) b.leak = before;
+  };
+  var apply = function (L, ix2, mark) {
+    var a = from[ix2], z = to[ix2], q, before = function (b) { return channels[b.ch].when === 'before'; };
+    for (q = a; q < z && before(list[q]); q++) one(L, list[q], mark);
+    var rs = resets(ix2);
+    if (rs) for (var r = 0; r < rs.length; r++) { var ai = idx.get(rs[r]); if (ai !== undefined) L[ai] = 0; }
+    for (; q < z; q++) one(L, list[q], mark);
+  };
+  // the walk, once: every booking marked, and every K-th step's chances kept
+  var L = new Float64Array(nI), keep = [];
+  for (ix = 0; ix <= F; ix++) {
+    apply(L, ix, true);
+    if (ix % K === 0) keep.push(L.slice());
+  }
+  var last = { ix: -1, L: null };
+  function after(step) {
+    var want = Math.max(0, Math.min(F, step + 1));
+    if (last.ix === want) return last.L;
+    var c = Math.floor(want / K), s, x;
+    if (last.ix >= c * K && last.ix < want) { s = last.L.slice(); x = last.ix; }
+    else { s = keep[c].slice(); x = c * K; }
+    for (x = x + 1; x <= want; x++) apply(s, x, false);
+    last = { ix: want, L: s };
+    return s;
+  }
+  function walk(a, b, fn) {
+    if (b <= a) return;
+    var s = after(a - 1).slice();
+    for (var st = a; st < b; st++) { apply(s, st + 1, false); fn(st, s); }
+  }
+  function total(step) { var s = after(step), t = 0; for (var k = 0; k < s.length; k++) t += s[k]; return t; }
+  return { after: after, walk: walk, total: total, ions: run.ions, index: idx, kind: kind };
+}
+// what a leakage booking does to the qubits, as a chance: a leak happens with p on each ion; a
+// partner's Pauli error only if the other ion of its pair is leaked (its pair's chances, added: both
+// leaked at once is second order); a repump acts on a leaked ion only.  For the marks on the machine
+// and their order: a conditional channel weighed by the chance it acts at all.
+function leakWeight(b, ch) {
+  var kd = LEAK_KIND[ch.op] || 0, lk = b.leak;
+  if (!kd || !lk) return b.p;
+  if (kd === 1) return b.p;
+  var s = 0;
+  for (var j = 0; j < lk.length; j++) s += lk[j];
+  return s * b.p;
+}
+
 // THE TEXT OF A TERM, as the Evaluation page prints it, and the values it reads.  `formulaText`
 // writes a parse tree back as the language reads; `formulaInputs` lists every name and call in
 // it with its value under a binding -- parameters, defines (with their own bodies, one level
@@ -1208,6 +1298,7 @@ function formulaInputs(e, node, env, depth) {
 
 var API = { buildRun: buildRun, collector: collector, deviceRun: deviceRun, Evaluator: Evaluator, session: session,
             evaluatePage: evaluatePage, noiseBudget: noiseBudget, noiseBookings: noiseBookings, NOISE_OPS: NOISE_OPS,
+            leakTrack: leakTrack, leakWeight: leakWeight,
             formulaText: formulaText, formulaSource: formulaSource, formulaInputs: formulaInputs, valueText: valueText, numText: numText,
             WORDS: W };
 if (Q) Q.evaluation = API;

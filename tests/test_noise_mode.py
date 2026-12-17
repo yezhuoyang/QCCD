@@ -78,7 +78,84 @@ def test_every_channel_the_mode_books_is_a_place_of_the_graders_budget(cases, bo
         extra = set(r["lines"]) - set(c["py"]["budget"])
         if extra:
             problems.append(f"{c['name']}: the mode books lines the grader has not: {sorted(extra)}")
+        # the chance each ion is leaked: followed exactly where the model leaks, and nowhere else
+        lk = r.get("leak")
+        leaks = any(ch["op"] == "LEAKAGE" for ch in c["payload"]["channels"])
+        if leaks != (lk is not None):
+            problems.append(f"{c['name']}: the model {'leaks' if leaks else 'does not leak'}, the mode's track is {lk}")
+        elif lk is not None:
+            if lk["unmarked"] or lk["outside"] or lk["mismatch"] or not lk["repumps"] or not 0 < lk["total"]:
+                problems.append(f"{c['name']}: leak track {dict((k, v) for k, v in lk.items() if k != 'snaps')}")
     assert not problems, "\n".join(problems[:30])
+    assert any(r.get("leak") for r in booked.values()), "no case leaks"
+
+
+def test_the_leak_the_mode_follows_is_the_sampled_circuits():
+    """A noise model that leaks (qccd-noise@8, the user, 2026-12-17: "make sure leakage error is
+    debuggable in Noise mode"): the chance the Noise mode gives for each ion being leaked is the
+    chance the circuit Clifft samples gives.  On a kit of goal3-paper@10 (surface-3 on c2lr5x4: its
+    machine, program, certificate, circuit and detectors, and the circuit.clifft it shipped), the
+    grader writes circuit.clifft again, byte for byte; read line by line -- LEAKAGE(p) adds
+    (1 - L) p, a repump's LEVEL_TRANSITION keeps 1 - p_0 - p_1 of L, a reset clears it -- it gives
+    every ion's chance after every repump, and the page's interpreter gives the same numbers,
+    repump by repump (the kit's run also appends the readout, so the end is not compared)."""
+    import re
+    import zipfile
+    import test_eval_parity as T
+    from qccd.arch import Architecture
+    from qccd.arch.schema import export_schema
+    from qccd.qec import reproduce
+    from qccd.qec.extract import load_program
+    from test_engine_parity import DEFAULT_TEMPLATE, _template_cases
+
+    with zipfile.ZipFile(TESTS / "fixtures" / "noise" / "leak_surface3_c2lr5x4.zip") as z:
+        kit = {n: z.read(n).decode("utf-8") for n in z.namelist()}
+    machine, program = json.loads(kit["machine.arch.json"]), json.loads(kit["hardware_program.tsir.json"])
+    _, ex = reproduce.noisy_stim(program, machine, kit["circuit.qasm"], json.loads(kit["detectors.json"]),
+                                 "qccd-noise@8", json.loads(kit["certificate.qcert.json"]))
+    text = reproduce.clifft_text(ex)
+    assert text == kit["circuit.clifft"], "the grader no longer writes the kit's circuit.clifft"
+
+    L: dict[int, float] = {}
+    snaps = []
+    for ln in text.splitlines():
+        if not ln.strip():
+            continue
+        head, *rest = ln.split()
+        m = re.match(r"([A-Z_0-9]+)(?:\[([^\]]*)\])?(?:\(([^)]*)\))?", head)
+        op, tag, args = m.group(1), m.group(2), m.group(3)
+        qs = [int(x) for x in rest if x.isdigit()]
+        if op == "LEAKAGE":
+            for q in qs:
+                L[q] = L.get(q, 0.0) + (1 - L.get(q, 0.0)) * float(args)
+        elif op == "LEVEL_TRANSITION":
+            T_ = ex.leakage.transitions[tag]
+            for q in qs:
+                L[q] = L.get(q, 0.0) * (1 - T_[0][2] - T_[1][2])
+            snaps.append({ex.qubit_map[q]: v for q, v in L.items()})
+        elif op in ("R", "RX", "RY", "MR", "MRX", "MRY"):
+            for q in qs:
+                L[q] = 0.0
+    assert len(snaps) > 10 and max(max(s.values()) for s in snaps) > 1e-5
+
+    case = T._case("kit", Architecture.from_json(machine), load_program(program), "helios", noise="qccd-noise@8")
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "cases.json"
+        f.write_text(json.dumps({"schema_blob": export_schema(), "templates": _template_cases(),
+                                 "template_default": DEFAULT_TEMPLATE, "cases": [case]}, default=str), encoding="utf-8")
+        run = subprocess.run([node, str(TESTS / "noise_mode.mjs"), str(f)], capture_output=True, text=True,
+                             timeout=600, cwd=str(ROOT))
+    assert run.returncode == 0, run.stdout[-2000:] + run.stderr[-3000:]
+    r = json.loads(run.stdout.strip().splitlines()[-1])["results"][0]
+    assert "error" not in r, r
+    lk = r["leak"]
+    assert lk and not lk["unmarked"] and not lk["outside"] and not lk["mismatch"], {k: v for k, v in lk.items() if k != "snaps"}
+    assert len(lk["snaps"]) == len(snaps), (len(lk["snaps"]), len(snaps))
+    for i, (py, js) in enumerate(zip(snaps, lk["snaps"])):
+        for ion in set(py) | set(js):
+            a, b = py.get(ion, 0.0), js.get(ion, 0.0)
+            assert _close(a, b), f"repump {i}, {ion}: the circuit gives {a}, the mode {b}"
 
 
 def test_the_formula_the_mode_prints_is_the_models(cases, booked):
@@ -140,6 +217,7 @@ def test_the_noise_mode_on_a_page(page, tmp_path):
         " out.before = {view: PROG_VIEW, mode: document.getElementById('mode').value, noise: document.body.getAttribute('data-noise'),"
         "   time: getComputedStyle(document.getElementById('nTime')).display};"
         " const s = EDITOR.noiseMode(true); out.state = s;"
+        " out.leakBox = getComputedStyle(document.getElementById('tNzLk').parentNode).display;"
         " out.on = {view: PROG_VIEW, mode: document.getElementById('mode').value, time: getComputedStyle(document.getElementById('nTime')).display,"
         "   seg: getComputedStyle(document.getElementById('pvnoise')).display};"
         " const g = " + first_gate + "; seek(g); out.gate = g;"
@@ -172,6 +250,8 @@ def test_the_noise_mode_on_a_page(page, tmp_path):
     assert got["before"]["noise"] in (None, "0") and got["before"]["time"] == "none" and got["before"]["view"] != "noise"
     s = got["state"]
     assert s["on"] and not s["error"] and s["noise"] == "qccd-noise@3"
+    # a model that does not leak: no leak to follow, and no "leaked" box
+    assert s["leak"] is None and got["leakBox"] == "none", (s["leak"], got["leakBox"])
     # the same channels, and the same expected faults, as the grader's budget
     assert s["channels"] == n, (s["channels"], n)
     assert _close(s["expected_faults"], sum(v["faults"] for v in bud.values())), (s["expected_faults"], bud)
@@ -247,7 +327,8 @@ def test_the_noise_mode_ties_the_listings_to_the_machine(tmp_path):
     got = json.loads(st[3]["value"])
     s = got["state"]
     assert s["on"] and not s["error"] and s["noise"] == "qccd-noise@6" and s["channels"] > 0
-    assert got["labels0"] == {"nbar": True, "events": True}
+    # every label on by default (the leak chance too, written only where the model leaks)
+    assert got["labels0"] == {"nbar": True, "events": True, "leak": True}
     # the Source circuit: every line, every channel, each under the statement its step carries out
     src = got["src"]
     assert src["lines"] == len(SP.QASM.splitlines()) and src["rows"] == src["lines"] + s["channels"], src
@@ -557,5 +638,87 @@ def test_the_noisy_mode_answers_the_crosstalk_question_ion_by_ion(tmp_path):
     assert "r_crosstalk_near" in why and "2.10e-4" in why and "shares its trapping site with a measured ion" in why
     step = got["steps"][str(got["g"])]
     assert "r_crosstalk_near" in step["formula"] and ["r_crosstalk_near", "2.10e-4"] in step["inputs"]
+    bad = [x for x in (res.get("logs") or {}).get("a", []) if x.startswith("EXC") or x.startswith("error")]
+    assert not bad, bad
+
+
+def test_the_noisy_mode_follows_each_ions_leak(tmp_path):
+    """qccd-noise@8 can be debugged on the page (the user, 2026-12-17: "make sure leakage error is
+    debuggable in Noise mode"), on the goal3-paper@10 kit of the test above: the transport bar's
+    "leaked" box appears, each ion's label carries L, the chance it is leaked after the step on
+    screen; at a cooling that repumps, the repump is listed (↺) and explained with each ion's chance
+    before and after it (0.12 of it stays), weighed by the chance it acts at all, and books no fault;
+    a leak is explained as Clifft samples it and as the decoder's prior folds it; the timeline draws
+    the followed ion's L under its n-bar, and the head the ions expected leaked."""
+    if not _chrome():
+        pytest.skip("no Chrome")
+    import zipfile
+    from qccd.arch import Architecture
+    from qccd.cost import corrected_model
+    from qccd.qec.extract import load_program
+    from qccd.verify import replay
+    from qccd.viz.render import render_html
+
+    with zipfile.ZipFile(TESTS / "fixtures" / "noise" / "leak_surface3_c2lr5x4.zip") as z:
+        arch = Architecture.from_json(json.loads(z.read("machine.arch.json")))
+        prog = load_program(json.loads(z.read("hardware_program.tsir.json")))
+    model = corrected_model("helios")
+    path = tmp_path / "c2lr5x4.html"
+    render_html(arch, prog, replay(prog, arch, model, check_rules=False), model, path, source=None,
+                noise="qccd-noise@8", headline="c2lr5x4 under qccd-noise@8")
+    probe = r"""(() => { const out = {};
+     out.boxOff = getComputedStyle(document.getElementById('tNzLk').parentNode).display;
+     out.state = EDITOR.noiseMode(true);
+     out.boxOn = getComputedStyle(document.getElementById('tNzLk').parentNode).display;
+     let rp = [];
+     for (let i = 0; i < P.frames.length && rp.length < 3; i++) if (EDITOR.noiseAt(i).some(x => x.op === 'REPUMP')) rp.push(i);
+     seek(rp[2]); out.step = rp[2];
+     out.at = EDITOR.noiseAt();
+     out.leak = EDITOR.noiseState().leak;
+     out.labels = [...document.querySelectorAll('#nzLabels text')].filter(t => t.getAttribute('display') !== 'none').map(t => t.textContent);
+     out.head = (document.querySelector('#nTime .nzhead') || {}).innerText || '';
+     out.key = (document.querySelector('#nTime .nzkey') || {}).innerText || '';
+     out.lane = [...document.querySelectorAll('#nTime .nzleakt')].length;
+     const r = [...document.querySelectorAll('#nWin .nln')].find(x => /REPUMP/.test(x.innerText));
+     out.repRow = r ? r.innerText : ''; if (r) r.click();
+     out.whyRepump = document.getElementById('nWhy').innerText;
+     const k = [...document.querySelectorAll('#nWin .nln')].find(x => /LEAKAGE\(/.test(x.innerText));
+     if (k) k.click();
+     out.whyLeak = document.getElementById('nWhy').innerText;
+     EDITOR.noiseLabels({leak: false}); out.labelsOff = [...document.querySelectorAll('#nzLabels text')].filter(t => t.getAttribute('display') !== 'none').map(t => t.textContent);
+     EDITOR.noiseLabels({leak: true});
+     return JSON.stringify(out); })()"""
+    spec = tmp_path / "spec.json"
+    spec.write_text(json.dumps({"chrome": _chrome(), "pages": {"a": path.resolve().as_uri()}, "steps": [
+        {"page": "a", "wait": "!!window.EDITOR && !!window.NOISE && EDITOR.ready && EDITOR.ready()", "timeout": 60000, "stopOnFail": True},
+        {"sleep": 400},
+        {"page": "a", "eval": probe}]}), encoding="utf-8")
+    r = subprocess.run([node, str(TESTS / "workspace_browser.mjs"), str(spec)], capture_output=True, timeout=300, cwd=ROOT)
+    res = json.loads(r.stdout.decode("utf-8") or "{}")
+    st = res.get("steps", [])
+    assert len(st) == 3 and st[0]["ok"] and st[2].get("value"), json.dumps(res)[:3000]
+    got = json.loads(st[2]["value"])
+    assert got["boxOff"] == "none" and got["boxOn"] != "none", got
+    assert got["state"]["noise"] == "qccd-noise@8" and got["state"]["labels"]["leak"] is True
+    # after the step on screen: some ions may be leaked, the likeliest first, the expectation their sum
+    lk = got["leak"]
+    assert lk and lk["expected_leaked"] > 1e-5 and lk["likeliest"], lk
+    ps = [v for _, v in lk["likeliest"]]
+    assert ps == sorted(ps, reverse=True) and ps[0] <= lk["expected_leaked"]
+    # each ion's own label (its n-bar first), not the channels written above it
+    own = lambda ts: [t for t in ts if t.startswith("n\u0304")]
+    assert any(" L " in t for t in own(got["labels"])) and not any(" L " in t for t in own(got["labelsOff"])), (got["labels"], got["labelsOff"])
+    # the repump: each ion's chance before it, the chance it acts (0.88 of it), and no fault booked
+    rep = [b for b in got["at"] if b["op"] == "REPUMP"]
+    assert rep, got["at"]
+    for b in rep:
+        assert b["expected_faults"] == 0 and len(b["leaked_before"]) == len(b["targets"])
+        assert _close(b["acts"], sum(b["leaked_before"]) * (b["probs"][0] + b["probs"][1]))
+    leaks = [b for b in got["at"] if b["op"] == "LEAKAGE"]
+    assert leaks and all(b["leaked_before"] and b["acts"] == b["p"] for b in leaks), leaks[:2]
+    assert got["repRow"].startswith("↺") and "acts on a leaked ion only" in got["whyRepump"] and "→" in got["whyRepump"]
+    assert "stays leaked with 0.12" in got["whyRepump"], got["whyRepump"]
+    assert "Sampled by Clifft" in got["whyLeak"] and "DEPOLARIZE1(" in got["whyLeak"] and "before → after" in got["whyLeak"], got["whyLeak"]
+    assert got["lane"] == 1 and "leaked now" in got["head"] and "a repump" in got["key"], (got["lane"], got["head"], got["key"])
     bad = [x for x in (res.get("logs") or {}).get("a", []) if x.startswith("EXC") or x.startswith("error")]
     assert not bad, bad

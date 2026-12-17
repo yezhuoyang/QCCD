@@ -25,6 +25,14 @@
 //     their operations, transport, idle windows, cooling, every Pauli channel and every rise in
 //     n-bar -- and the first ion's n-bar against the gate threshold.
 //
+// A NOISE MODEL THAT LEAKS (qccd-noise@8: LEAKAGE, REPUMP, LEAKAGE_PARTNER; the user, 2026-12-17:
+// "make sure leakage error is debuggable in Noise mode").  A leak is not a Pauli error, a repump
+// and a partner's error act only on a leak, so the mode tells them apart: their own colours, the
+// chance each ion is leaked after the step on screen (`EV.leakTrack`, exact ion by ion, and the
+// chance the sampled circuit, circuit.clifft, gives: tests/test_noise_mode.py) written over the
+// ion ("L"), in every leakage channel's explanation and as a lane under the timeline's n-bar; and
+// a conditional channel weighed on the machine by the chance it acts at all.
+//
 // The mode is off until asked for (the Noise button, `#noise`, `EDITOR.noiseMode`): a design
 // page stays quiet unless the reader asks (the user's rule, 2026-10-21).  It reads the page as
 // it is now: after an edit, the live evaluation; else the shipped programme's, made once.
@@ -98,9 +106,13 @@ function compute(force) {
   }
   var rowOfB = new Int32Array(n).fill(-1);
   for (var ri = 0; ri < rows.length; ri++) if (rows[ri] >= 0) rowOfB[rows[ri]] = ri;
+  // the chance each ion is leaked, when the model leaks (a programme cut short has no track: the
+  // chances past the cut would be wrong)
+  var leak = null;
+  if (!r.truncated) { try { leak = EV.leakTrack(run, list, chans()); } catch (err) { leak = null; } }
   NZ.data = { e: e, run: run, list: list, first: first, last: last, per: per, cum: cum,
               lines: lines, lineStep: lineStep, rows: rows, rowOf: rowOf, rowOfB: rowOfB, truncated: r.truncated,
-              total: acc, ms: Date.now() - t0, aligned: F === P.frames.length, src: undefined };
+              total: acc, ms: Date.now() - t0, aligned: F === P.frames.length, src: undefined, leak: leak };
   NZ.ringAt = -1; NZ.tlAt = -2; NZ.labAt = -1;
   return NZ.data;
 }
@@ -165,7 +177,29 @@ function amountOf(b) { var t = 0; for (var i = 0; i < b.lines.length; i++) t += 
 // ------------------------------------------------------------------ a channel, explained
 
 var OPCLS = { X_ERROR: 'x', Y_ERROR: 'y', Z_ERROR: 'z', DEPOLARIZE1: 'd', DEPOLARIZE2: 'd',
-              PAULI_CHANNEL_1: 'pc', PAULI_CHANNEL_2: 'pc' };
+              PAULI_CHANNEL_1: 'pc', PAULI_CHANNEL_2: 'pc', LEAKAGE: 'lk', LEAKAGE_PARTNER: 'lp', REPUMP: 'rp' };
+// THE LEAKAGE CHANNELS: a leak (magenta), a repump (green, it undoes a leak), and the partner of a
+// leaked ion (amber, an error only when the other ion is leaked)
+function leakOp(ch) { return ch.op === 'LEAKAGE' || ch.op === 'REPUMP' || ch.op === 'LEAKAGE_PARTNER'; }
+function conditional(ch) { var o = EV.NOISE_OPS[ch.op]; return !!(o && o.conditional); }
+// how likely a channel is to do anything: its probability, or for a repump or a partner's error
+// that probability times the chance its ion (its pair) is leaked just before it
+function weightOf(b) { return EV.leakWeight(b, chans()[b.ch]); }
+function leakText(v) { return v > 0 ? (v < 1e-3 ? v.toExponential(1).replace('e+', 'e') : String(Number(v.toPrecision(2)))) : '0'; }
+// a leakage channel on one of its ions, in a few words: what the ion's leak chance does
+function leakNote(b, ch, ion) {
+  var lk = b.leak, j = b.targets.indexOf(ion);
+  if (!lk || j < 0) return '';
+  var L0 = lk[j];
+  if (ch.op === 'LEAKAGE') return ' · L ' + leakText(L0) + ' → ' + leakText(L0 + (1 - L0) * b.probs[0]);
+  if (ch.op === 'REPUMP') return ' · L ' + leakText(L0) + ' → ' + leakText(L0 * Math.max(0, 1 - b.probs[0] - b.probs[1]));
+  if (ch.op === 'LEAKAGE_PARTNER') {
+    var o = [];
+    for (var k = 0; k < b.targets.length; k++) if (k !== j) o.push(b.targets[k] + ' leaked ' + leakText(lk[k]));
+    return o.length ? ' · if ' + o.join(', ') : '';
+  }
+  return '';
+}
 function opHTML(ch, ps) {
   return '<b class="nzop nz-' + (OPCLS[ch.op] || 'd') + '">' + esc(ch.op) + '</b>(' +
          ps.map(function (p) { return '<span class="nzp">' + esc(nt(p)) + '</span>'; }).join(', ') + ')';
@@ -211,9 +245,42 @@ function explain(b) {
   h += '<div class="nzr"><span class="mut">=</span> <b>' + esc(b.probs.map(nt).join(', ')) + '</b> <span class="mut">&middot; expected faults ' +
        esc(nt(amountOf(b))) + (b.lines.length > 1 || b.lines[0][0] !== ch.name
          ? ' (' + b.lines.map(function (l) { return esc(l[0]) + ' ' + esc(nt(l[1])); }).join(', ') + ')' : '') + '</span></div>';
+  if (leakOp(ch)) h += leakHTML(b, ch);
   if (ch.about) h += '<div class="nzabout">' + esc(ch.about) + '</div>';
   if (ch.source) h += '<div class="nzsrc mut">source: ' + esc(ch.source) + '</div>';
   return h;
+}
+// WHAT A LEAKAGE CHANNEL DOES HERE: the chance each of its ions is leaked before it and after it,
+// what is sampled, and what the decoder's prior writes in its place
+function leakHTML(b, ch) {
+  var lk = b.leak, t = b.targets, n = Math.min(t.length, 6), h = '<div class="nzleak">', j;
+  if (!lk) return h + '<span class="mut">the chance each ion is leaked is not followed here (the programme was cut short)</span></div>';
+  var row = function (ion, a, z) {
+    return '<span class="nzkv"><code>' + esc(ion) + '</code> leaked <b>' + esc(leakText(a)) + '</b>' + (z === undefined ? '' : ' → <b>' + esc(leakText(z)) + '</b>') + '</span>';
+  };
+  if (ch.op === 'LEAKAGE') {
+    h += '<div><span class="mut">the chance the ion is out of the qubit, before → after:</span> ';
+    for (j = 0; j < n; j++) h += row(t[j], lk[j], lk[j] + (1 - lk[j]) * b.probs[0]) + ' ';
+    h += (t.length > n ? '<span class="mut">… ' + t.length + ' ions</span>' : '') + '</div>';
+    h += '<div class="mut">Sampled by Clifft (circuit.clifft): a leaked ion takes no gate and no noise, its gate partner is disturbed ' +
+         'instead, and it reads 0 or 1 at random until a reset or a repump. The decoder\'s prior (circuit.stim) writes ' +
+         '<b class="nz-d">DEPOLARIZE1</b>(' + esc(nt(Math.min(0.75, 0.75 * b.probs[0]))) + ') here instead: the expected faults above are that fold.</div>';
+  } else if (ch.op === 'REPUMP') {
+    var stay = Math.max(0, 1 - b.probs[0] - b.probs[1]);
+    h += '<div><span class="mut">acts on a leaked ion only: to |0⟩ with ' + esc(nt(b.probs[0])) + ', to |1⟩ with ' + esc(nt(b.probs[1])) +
+         ', stays leaked with ' + esc(nt(stay)) + '. Before → after:</span> ';
+    for (j = 0; j < n; j++) h += row(t[j], lk[j], lk[j] * stay) + ' ';
+    h += (t.length > n ? '<span class="mut">… ' + t.length + ' ions</span>' : '') + '</div>';
+    h += '<div class="mut">Expected faults 0: the leaks it clears were counted when they happened.</div>';
+  } else {
+    var s = 0;
+    for (j = 0; j < t.length; j++) s += lk[j];
+    h += '<div><span class="mut">only if one ion of the pair is leaked (the gate is then skipped and the other ion takes X, Y or Z):</span> ';
+    for (j = 0; j < n; j++) h += row(t[j], lk[j]) + ' ';
+    h += '</div><div class="mut">so an error here with about <b>' + esc(nt(s * b.p)) + '</b> (' + esc(leakText(s)) + ' × ' + esc(nt(b.p)) +
+         '). Expected faults 0: the decoder\'s prior has no such line, the leak\'s own fold stands for it.</div>';
+  }
+  return h + '</div>';
 }
 
 // ------------------------------------------------------------------ the Program column's view
@@ -235,9 +302,12 @@ function renderRow(r, row) {
     return;
   }
   var b = d.list[v], ch = chans()[b.ch];
-  k[0].innerHTML = '<span class="nzx" title="' + esc(XTIP) + '">✖</span>';
-  k[1].innerHTML = opHTML(ch, b.probs) + ' <span class="nzt">' + esc(targetsText(b.targets)) + '</span> <span class="nzc">' + esc(ch.name) + '</span>';
+  k[0].innerHTML = '<span class="nzx" title="' + esc(XTIP) + '">' + glyph(ch) + '</span>';
+  k[1].innerHTML = opHTML(ch, b.probs) + ' <span class="nzt">' + esc(targetsText(b.targets)) + '</span> <span class="nzc">' + esc(ch.name) + '</span>' +
+                   (leakOp(ch) && b.leak && b.targets.length === 1 ? '<span class="nzc nz-' + OPCLS[ch.op] + '">' + esc(leakNote(b, ch, b.targets[0])) + '</span>' : '');
 }
+// a channel's mark in the lists and on the timeline: a repump undoes a leak
+function glyph(ch) { return ch.op === 'REPUMP' ? '↺' : '✖'; }
 var XTIP = 'a noise channel: the line the noisy (Stim) circuit gets here -- the error, its probability, the ions it hits ' +
            'and the noise model\'s name for it. Click it for its formula; it is written over those ions on the machine.';
 // a channel's row in the Source circuit (the template's `renderSrcRow` hands it here)
@@ -245,7 +315,7 @@ function srcRow(r, v) {
   var d = NZ.data, k = r._k, b = d && d.list[v];
   if (!b) { k[0].textContent = ''; k[1].textContent = ''; return; }
   var ch = chans()[b.ch];
-  k[0].innerHTML = '<span class="nzx" title="' + esc(XTIP) + '">✖</span>';
+  k[0].innerHTML = '<span class="nzx" title="' + esc(XTIP) + '">' + glyph(ch) + '</span>';
   k[1].innerHTML = '  ' + opHTML(ch, b.probs) + ' <span class="nzt">' + esc(targetsText(b.targets)) + '</span> <span class="nzc">' + esc(ch.name) +
                    ' · ' + (b.step < 0 ? 'preparation' : 'step ' + (b.step + 1)) + '</span>';
 }
@@ -328,7 +398,7 @@ function ringsAt(f) {
   if (NZ.ringAt === f && NZ.ring) return NZ.ring;
   var out = {};
   at(f).forEach(function (b) {
-    var op = chans()[b.ch].op, a = b.p;
+    var op = chans()[b.ch].op, a = weightOf(b);
     b.targets.forEach(function (ion) {
       var o = out[ion] || (out[ion] = { p: 0, top: 0, op: op, n: 0 });
       o.p += a; o.n++;
@@ -338,17 +408,17 @@ function ringsAt(f) {
   NZ.ringAt = f; NZ.ring = out;
   return out;
 }
-var RINGCOL = { x: '#dc2626', y: '#db2777', z: '#7c3aed', d: '#ea580c' };
+var RINGCOL = { x: '#dc2626', y: '#db2777', z: '#7c3aed', d: '#ea580c', pc: '#2563eb', lk: '#c026d3', lp: '#b45309', rp: '#15803d' };
 function ring(ion, c, pt, r) {
   if (!c) return;
   var o = NZ.on && NZ.data ? ringsAt(frame)[ion] : null;
-  if (!o) { c.setAttribute('display', 'none'); return; }
+  if (!o || !(o.p > 0)) { c.setAttribute('display', 'none'); return; }
   var w = Math.max(1.1, Math.min(4.2, 0.55 * (Math.log10(o.p) + 8)));
   c.setAttribute('cx', pt.x); c.setAttribute('cy', pt.y);
   c.setAttribute('r', r + 1.6 + w);
   c.setAttribute('stroke', RINGCOL[OPCLS[o.op] || 'd']);
   c.setAttribute('stroke-width', w);
-  c.setAttribute('stroke-dasharray', o.op === 'Z_ERROR' ? '3 2' : 'none');
+  c.setAttribute('stroke-dasharray', o.op === 'Z_ERROR' ? '3 2' : (o.op === 'REPUMP' || o.op === 'LEAKAGE_PARTNER') ? '1.5 2' : 'none');
   c.removeAttribute('display');
 }
 // THE n-bar THE NOISE MODEL READS, of one ion after the step on screen: the evaluation's replay
@@ -365,12 +435,13 @@ function nbar(ion) {
 // THE LABELS OVER THE IONS: n-bar, and the step's channels on the ion they hit (largest first,
 // three at most); the channel picked in a list is written however the boxes are set.  Above
 // whatever the template already writes there (the hardware and the qubit labels).
+var LABBOX = { nbar: 'tNzBar', events: 'tNzEv', leak: 'tNzLk' };
 function labOn(k) {
   try { var v = localStorage.getItem('qccd.studio.noise.' + k); return v === null ? true : v === '1'; } catch (e) { return true; }
 }
 function labSet(k, on) {
   try { localStorage.setItem('qccd.studio.noise.' + k, on ? '1' : '0'); } catch (e) { /* no store */ }
-  var cb = document.getElementById(k === 'nbar' ? 'tNzBar' : 'tNzEv');
+  var cb = document.getElementById(LABBOX[k]);
   if (cb) cb.checked = !!on;
 }
 var LABG = null, LABP = [], SVGNS = 'http://www.w3.org/2000/svg';
@@ -382,8 +453,10 @@ function labLines(f) {
   at(f).forEach(function (b) {
     var ch = chans()[b.ch], mine = b === selB;
     if (!ev && !mine) return;
+    var wt = weightOf(b), lop = leakOp(ch);
     b.targets.forEach(function (ion) {
-      (out[ion] || (out[ion] = [])).push({ t: callText(ch, b.probs) + ' ' + ch.name, c: 'nz-' + (OPCLS[ch.op] || 'd') + (mine ? ' sel' : ''), p: mine ? 2 : b.p });
+      (out[ion] || (out[ion] = [])).push({ t: callText(ch, b.probs) + ' ' + ch.name + (lop ? leakNote(b, ch, ion) : ''),
+                                           c: 'nz-' + (OPCLS[ch.op] || 'd') + (mine ? ' sel' : ''), p: mine ? 2 : wt });
     });
   });
   for (var ion in out) out[ion].sort(function (x, y) { return y.p - x.p; });
@@ -392,6 +465,15 @@ function labLines(f) {
 }
 function nbarShort(q) { return q ? String(Number(q.toPrecision(2))) : '0'; }
 function nbarText(q) { return 'n̄ ' + nbarShort(q); }
+// an ion's label: its n-bar, and when the model leaks, the chance it is leaked (`L`); `short`: the
+// numbers alone
+function labParts(m, short) {
+  var out = [];
+  if (m.q !== null) out.push(['nb', short ? nbarShort(m.q) : nbarText(m.q)]);
+  if (m.lk) out.push(['lk', (short ? '' : 'L ') + leakText(m.lk)]);
+  return out;
+}
+function labTxt(m, short) { return labParts(m, short).map(function (x) { return x[1]; }).join(' '); }
 // THE n-bar ON EVERY ION'S HEAD (the user, 2026-12-04: "the n label must appear exactly on top of
 // the head of each ion, no matter how we scale the window").  One label an ion, centred on its
 // mark, its foot just above the head: above the ring a channel draws round it, and above the name
@@ -433,9 +515,9 @@ function headTop(ion, p, cx, cy, r) {
 function paintLabels() {
   var svgEl = document.getElementById('svg');
   if (!svgEl || !document.createElementNS || typeof IONP === 'undefined') return;
-  var d = NZ.on ? data() : null, nb = !!d && labOn('nbar');
-  var lines = d ? labLines(frame) : {};
-  if (!d || (!nb && !Object.keys(lines).length)) { if (LABG) LABG.setAttribute('display', 'none'); return; }
+  var d = NZ.on ? data() : null, nb = !!d && labOn('nbar'), lkOn = !!d && !!d.leak && d.aligned && labOn('leak');
+  var lines = d ? labLines(frame) : {}, LK = lkOn ? d.leak.after(frame) : null;
+  if (!d || (!nb && !lkOn && !Object.keys(lines).length)) { if (LABG) LABG.setAttribute('display', 'none'); return; }
   if (!LABG) { LABG = document.createElementNS(SVGNS, 'g'); LABG.setAttribute('id', 'nzLabels'); svgEl.appendChild(LABG); }
   else if (LABG !== svgEl.lastChild) svgEl.appendChild(LABG);
   LABG.removeAttribute('display');
@@ -450,7 +532,12 @@ function paintLabels() {
   }
   // THE n-bar, one label an ion, on its head
   var lab = [], used = {};
-  marks.forEach(function (m) { m.top = m.head; m.q = nb ? nbar(m.ion) : null; if (m.q !== null) lab.push(m); });
+  marks.forEach(function (m) {
+    m.top = m.head; m.q = nb ? nbar(m.ion) : null;
+    var ai = LK ? d.run.ionIdx.get(m.ion) : undefined;
+    m.lk = ai !== undefined && LK[ai] > 0 ? LK[ai] : 0;
+    if (m.q !== null || m.lk) lab.push(m);
+  });
   var EM = function (n) { return 0.62 * n + 0.35; };           // a label's width, in font sizes, for n characters
   var MINF = NB_MIN_PX / scale;
   // ROWS: ions on one line across (a chain lying down), left to right, cut into CLUSTERS where two
@@ -464,7 +551,7 @@ function paintLabels() {
     row.sort(function (a, b) { return a.x - b.x; });
     var cl = null;
     row.forEach(function (m, i) {
-      var reach = i ? (EM(nbarText(m.q).length) + EM(nbarText(row[i - 1].q).length)) / 2 * fs + 0.2 * fs : 0;
+      var reach = i ? (EM(labTxt(m).length) + EM(labTxt(row[i - 1]).length)) / 2 * fs + 0.2 * fs : 0;
       if (!cl || m.x - row[i - 1].x > reach) { cl = []; clusters.push(cl); }
       cl.push(m);
     });
@@ -476,9 +563,9 @@ function paintLabels() {
   // comes back as the stage grows), so no two labels ever write over each other
   function stack(cl, f, short, last) {
     var lines = [], order = cl.slice();
-    if (last) order.sort(function (a, b) { return b.q - a.q || a.x - b.x; });
+    if (last) order.sort(function (a, b) { return (b.q || 0) - (a.q || 0) || b.lk - a.lk || a.x - b.x; });
     for (var i = 0; i < order.length; i++) {
-      var m = order[i], txt = short ? nbarShort(m.q) : nbarText(m.q), w = EM(txt.length) * f, lv = -1, l, k;
+      var m = order[i], txt = labTxt(m, short), w = EM(txt.length) * f, lv = -1, l, k;
       var lo = m.x - w / 2 - 0.08 * f, hi = m.x + w / 2 + 0.08 * f;
       for (l = 0; l < NB_LINES && lv < 0; l++) {
         var on = lines[l] || [];
@@ -486,7 +573,7 @@ function paintLabels() {
         if (k === on.length) lv = l;
       }
       if (lv < 0) { if (!last) return false; m.lv = -1; continue; }
-      (lines[lv] || (lines[lv] = [])).push([lo, hi]); m.lv = lv; m.txt = txt; m.f = f;
+      (lines[lv] || (lines[lv] = [])).push([lo, hi]); m.lv = lv; m.txt = txt; m.short = short; m.f = f;
     }
     return true;
   }
@@ -504,7 +591,7 @@ function paintLabels() {
   var put = [];
   lab.forEach(function (m) {
     if (m.lv < 0) return;                        // no room on this stage, at this zoom
-    var f = m.f, txt = m.txt, x = m.x, y = m.foot - 0.22 * f - m.lv * 1.08 * f, side = false;
+    var f = m.f, txt = m.txt, short = m.short, x = m.x, y = m.foot - 0.22 * f - m.lv * 1.08 * f, side = false;
     // AN ION STACKED RIGHT OVER IT (a chain upright): the label between the two if it fits there
     // at the reader's size, more or less; else beside its head, on the left (the trap's own name
     // is written on its right)
@@ -518,16 +605,16 @@ function paintLabels() {
       if (gap >= 1.1 * 0.8 * f) f = Math.min(f, gap / 1.1), y = m.foot - 0.22 * f;
       else {
         var ring = IONP[m.ion].n, rr = shown(ring) ? Math.max(m.r, parseFloat(ring.getAttribute('r')) || 0) : m.r;
-        f = m.f; txt = nbarText(m.q); side = true; x = m.x - rr - 0.3 * f; y = m.y + 0.33 * f;
+        f = m.f; txt = labTxt(m); short = false; side = true; x = m.x - rr - 0.3 * f; y = m.y + 0.33 * f;
       }
     }
     var w = EM(txt.length) * f;
-    put.push({ m: m, f: f, txt: txt, x: x, y: y, side: side,
+    put.push({ m: m, f: f, txt: txt, short: short, x: x, y: y, side: side,
                box: [side ? x - w : x - w / 2, y - 0.78 * f, side ? x : x + w / 2, y + 0.06 * f] });
   });
   // never two labels over each other, nor over an ion: the hottest first, and one that would
   // land on a label already drawn waits for more room (a larger stage, a closer zoom)
-  put.sort(function (a, b) { return b.m.q - a.m.q || a.x - b.x; });
+  put.sort(function (a, b) { return (b.m.q || 0) - (a.m.q || 0) || b.m.lk - a.m.lk || a.x - b.x; });
   var kept = [];
   put.forEach(function (P) {
     var B = P.box;
@@ -545,7 +632,17 @@ function paintLabels() {
     var m = P.m, t = NBT[m.ion];
     if (!t) { t = document.createElementNS(SVGNS, 'text'); t.setAttribute('class', 'nb'); t.setAttribute('data-ion', m.ion); NBT[m.ion] = t; }
     if (t.parentNode !== LABG) LABG.insertBefore(t, LABG.firstChild);
-    if (t.textContent !== P.txt) t.textContent = P.txt;
+    if (t._key !== P.txt) {
+      // the n-bar in its colour, the leak chance in the leak's
+      t._key = P.txt;
+      while (t.firstChild) t.removeChild(t.firstChild);
+      labParts(m, P.short).forEach(function (x, k) {
+        var ts = document.createElementNS(SVGNS, 'tspan');
+        ts.setAttribute('class', x[0]);
+        ts.textContent = (k ? ' ' : '') + x[1];
+        t.appendChild(ts);
+      });
+    }
     t.setAttribute('text-anchor', P.side ? 'end' : 'middle');
     t.setAttribute('x', P.x); t.setAttribute('y', P.y); t.setAttribute('font-size', P.f);
     t.removeAttribute('display');
@@ -627,7 +724,7 @@ function paintLabels() {
   for (var z = placed.length; z < LABP.length; z++) LABP[z].setAttribute('display', 'none');
 }
 function wireLabels() {
-  [['nbar', 'tNzBar'], ['events', 'tNzEv']].forEach(function (kv) {
+  [['nbar', 'tNzBar'], ['events', 'tNzEv'], ['leak', 'tNzLk']].forEach(function (kv) {
     var cb = document.getElementById(kv[1]);
     if (!cb) return;
     cb.checked = labOn(kv[0]);
@@ -639,10 +736,11 @@ function labels(o) {
   if (o && typeof o === 'object') {
     if (o.nbar !== undefined) labSet('nbar', !!o.nbar);
     if (o.events !== undefined) labSet('events', !!o.events);
+    if (o.leak !== undefined) labSet('leak', !!o.leak);
     NZ.labAt = -1;
     if (typeof draw === 'function') draw();
   }
-  return { nbar: labOn('nbar'), events: labOn('events') };
+  return { nbar: labOn('nbar'), events: labOn('events'), leak: labOn('leak') };
 }
 
 function heatLegend() {
@@ -670,7 +768,8 @@ function infoHTML() {
   return '<span class="mut">step ' + (frame + 1) + ':</span> ' + (here.length
     ? '<b>' + here.length + '</b> channel' + (here.length === 1 ? '' : 's') + ' <b>' + esc(nt(sum)) + '</b>'
     : 'no channel') + ' <span class="mut">&middot; so far</span> <b>' + esc(nt(so)) + '</b> <span class="mut">/ ' + esc(nt(d.total)) +
-    ' expected faults' + (d.truncated ? ' (first ' + d.list.length.toLocaleString() + ' channels)' : '') + '</span>';
+    ' expected faults' + (d.truncated ? ' (first ' + d.list.length.toLocaleString() + ' channels)' : '') + '</span>' +
+    (d.leak && d.aligned ? ' <span class="mut">&middot; leaked now</span> <b class="nz-lk">' + esc(leakText(d.leak.total(frame))) + '</b> <span class="mut">ions expected</span>' : '');
 }
 // THE FOLLOW MENU: the hottest ion (the default), or any ion of the programme, by name
 function natural(a, b) { return a.localeCompare(b, undefined, { numeric: true }); }
@@ -691,7 +790,10 @@ function keyHTML() {
   return '<div class="nzkey"><b>On the machine:</b> an ion\'s colour is its n̄ (the scale, right) · ' +
     '<span class="ringk"></span>a ring = a noise channel hits that ion at this step ' +
     '(<span class="nz-x">red X</span>, <span class="nz-z">violet Z, dashed</span>, <span class="nz-d">orange depolarizing</span>; thicker = likelier) · ' +
-    '<b>✖</b> = one noise channel, a line of the noisy circuit: click one in a list to see it written over its ion, with its formula</div>';
+    '<b>✖</b> = one noise channel, a line of the noisy circuit: click one in a list to see it written over its ion, with its formula' +
+    (NZ.data && NZ.data.leak ? ' · <b>leakage</b>: <span class="nz-lk">magenta ✖ a leak</span>, <span class="nz-rp">green ↺ a repump</span>, ' +
+      '<span class="nz-lp">amber ✖ the partner of a leaked ion</span> (dotted rings: they act only on a leak); ' +
+      '<span class="nz-lk">L</span> = the chance the ion is out of the qubit now' : '') + '</div>';
 }
 
 // ------------------------------------------------------------------ the timeline
@@ -746,7 +848,8 @@ function tlSVG(W) {
   var tight = shortWindow();
   LANES = tight ? 2 : 3; PLOT_H = tight ? 30 : 46; TOP = tight ? 28 : 34; LANE_H = tight ? 25 : 28;
   var ions = laneIons(run, a, b), focus = ions[0];
-  var H = TOP + ions.length * LANE_H + 14 + PLOT_H + (tight ? 8 : 26);
+  var LK_H = d.leak && d.aligned && focus !== undefined ? (tight ? 18 : 24) : 0;
+  var H = TOP + ions.length * LANE_H + 14 + PLOT_H + LK_H + (tight ? 8 : 26);
   var X = function (j) { return LEFT + (j - a) * cw; }, Y = function (li) { return TOP + li * LANE_H + LANE_H / 2; };
   var h = ['<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">',
            '<defs><pattern id="nzHatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
@@ -812,7 +915,7 @@ function tlSVG(W) {
         li = ions.indexOf(ion);
         if (li < 0) return;
         var x = X(j) + (ch.when === 'before' ? 5 : cw - 5), y = Y(li) - 12;
-        h.push('<text class="nzerr nz-' + (OPCLS[ch.op] || 'd') + '" x="' + px2(x) + '" y="' + (y + 4) + '">✖<title>' + esc(callText(ch, bk.probs) + ' — ' + ch.name + ', ' + (ch.when === 'before' ? 'before' : 'after') + ' step ' + (j + 1)) + '</title></text>');
+        h.push('<text class="nzerr nz-' + (OPCLS[ch.op] || 'd') + '" x="' + px2(x) + '" y="' + (y + 4) + '">' + glyph(ch) + '<title>' + esc(callText(ch, bk.probs) + ' — ' + ch.name + ', ' + (ch.when === 'before' ? 'before' : 'after') + ' step ' + (j + 1) + (leakOp(ch) ? leakNote(bk, ch, ion) : '')) + '</title></text>');
       });
     });
   }
@@ -842,6 +945,18 @@ function tlSVG(W) {
     h.push('<line class="nzthr" x1="' + LEFT + '" y1="' + px2(Yv(thr())) + '" x2="' + (W - 10) + '" y2="' + px2(Yv(thr())) + '"/>' +
            '<text class="nzthrt" x="' + (W - 12) + '" y="' + px2(Yv(thr()) - 3) + '">gate threshold: n̄ ' + esc(nt(thr())) + ' gathered since cooled</text>');
     h.push('<text class="nzlane" x="' + (LEFT - 6) + '" y="' + (y0 + 12) + '">n̄ ' + esc(focus) + '</text>');
+    // THE CHANCE IT IS LEAKED, under its n-bar: a step line over the window, on its own scale
+    if (LK_H) {
+      var ly0 = y1 + 4, ly1 = ly0 + LK_H - 6, lv = [], lmax = 0;
+      d.leak.walk(a, b, function (st3, s3) { var v3 = s3[ai2]; lv.push(v3); if (v3 > lmax) lmax = v3; });
+      var LYv = function (v) { return ly1 - (lmax > 0 ? v / lmax : 0) * (ly1 - ly0); }, lp = [], prevL = a > 0 ? d.leak.after(a - 1)[ai2] : 0;
+      for (j = a; j < b; j++) { lp.push(px2(X(j)) + ',' + px2(LYv(prevL))); prevL = lv[j - a]; lp.push(px2(X(j)) + ',' + px2(LYv(prevL)), px2(X(j) + cw) + ',' + px2(LYv(prevL))); }
+      h.push('<line class="nzaxis" x1="' + LEFT + '" y1="' + ly1 + '" x2="' + (W - 10) + '" y2="' + ly1 + '"/>' +
+             '<polyline class="nzleakt" points="' + lp.join(' ') + '"/>' +
+             '<text class="nzlane nz-lk" x="' + (LEFT - 6) + '" y="' + (ly1 - 1) + '">L ' + esc(focus) + '</text>' +
+             '<text class="nzthrt nz-lk" x="' + (W - 12) + '" y="' + (ly0 + 6) + '">leaked: ' + esc(leakText(frame >= a && frame < b ? lv[frame - a] : d.leak.after(frame)[ai2])) +
+             ' now, up to ' + esc(leakText(lmax)) + ' here</text>');
+    }
     // where a two-ion gate reads it
     for (j = a; j < b; j++) {
       run.steps[j].ops.forEach(function (o) {
@@ -851,14 +966,22 @@ function tlSVG(W) {
                esc((o.gate || 'MS') + ' reads n̄ = ' + nt(run.steps[j].nbar0[ai2]) + (bk ? '; p₂Q = ' + nt(bk.p) : '')) + '</title></circle>');
       });
     }
-    if (!tight) h.push('<text class="nznote" x="' + LEFT + '" y="' + (y1 + 16) + '">✖ Pauli channel (red X, violet Z, orange depolarizing) · ▲ n̄ rises · orange bar: transport · hatched: idle · blue: cooling · one column per instruction, not to scale</text>');
+    if (!tight) h.push('<text class="nznote" x="' + LEFT + '" y="' + (y1 + LK_H + 16) + '">✖ Pauli channel (red X, violet Z, orange depolarizing' +
+                       (LK_H ? '; magenta a leak, green ↺ a repump, amber the partner of a leaked ion' : '') +
+                       ') · ▲ n̄ rises · orange bar: transport · hatched: idle · blue: cooling · one column per instruction, not to scale</text>');
   }
   // the click targets last, on top
   for (j = a; j < b; j++) h.push('<rect class="nzhit" data-step="' + j + '" x="' + px2(X(j)) + '" y="0" width="' + px2(cw) + '" height="' + (H - (tight ? 4 : 22)) + '"/>');
   h.push('</svg>');
   return { svg: h.join(''), a: a, b: b, ions: ions, height: H };
 }
+// the "leaked" box of the transport bar: only on a page whose noise model leaks
+function leakBox() {
+  var cb = document.getElementById('tNzLk'), l = cb && cb.parentNode;
+  if (l && l.style) l.style.display = NZ.data && NZ.data.leak ? '' : 'none';
+}
 function paintTimeline(force) {
+  leakBox();
   var box = document.getElementById('nTime');
   if (!box) return null;
   if (!NZ.on || !NZ.data) { box.innerHTML = NZ.on ? headHTML() : ''; NZ.tlHead = null; return null; }
@@ -957,6 +1080,13 @@ function state() {
   out.timeline = NZ.tl ? { from: NZ.tl.a, to: NZ.tl.b, ions: NZ.tl.ions } : null;
   out.focus = NZ.tl && NZ.tl.ions.length ? NZ.tl.ions[0] : NZ.focus;
   out.follow = NZ.focus || 'hottest';
+  // a model that leaks: the ions expected out of the qubit after the step on screen, and the likeliest
+  if (d.leak && d.aligned) {
+    var Lf = d.leak.after(frame), top = [];
+    d.run.ions.forEach(function (ion, i) { if (Lf[i] > 0) top.push([ion, Lf[i]]); });
+    top.sort(function (x, y) { return y[1] - x[1]; });
+    out.leak = { expected_leaked: d.leak.total(frame), likeliest: top.slice(0, 5) };
+  } else out.leak = null;
   return out;
 }
 // every channel charged at a step (the one on screen by default), each with its formula and the
@@ -969,7 +1099,10 @@ function bookingsAt(step) {
     try { ins = inputsOf(NZ.data.e, ch, b.env); } catch (err) { ins = []; }
     return { channel: ch.name, op: ch.op, p: b.p, probs: b.probs.slice(), targets: b.targets.slice(), when: ch.when, step: b.step,
              formula: ch.probs.map(function (t) { return EV.formulaText(t); }).join(', '), inputs: ins.map(function (x) { return [x.text, x.valueText]; }),
-             expected_faults: amountOf(b), lines: b.lines.map(function (l) { return l.slice(); }), source: ch.source || '' };
+             expected_faults: amountOf(b), lines: b.lines.map(function (l) { return l.slice(); }), source: ch.source || '',
+             // a leakage channel: each target's chance of being leaked just before it, and (a repump,
+             // a partner's error) the chance it acts at all
+             leaked_before: b.leak ? Array.from(b.leak) : null, acts: leakOp(ch) ? weightOf(b) : b.p };
   });
 }
 

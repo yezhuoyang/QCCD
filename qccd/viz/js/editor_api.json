@@ -1248,7 +1248,7 @@
   "noiseState": {
    "use": "agent",
    "kind": "read",
-   "does": "the Noise mode: on, the noise model, how many channels it books and their expected faults (in all, by budget line, and so far at the step on screen), the timeline's ions, the ion it follows (focus) and how (follow: an ion's name or 'hottest')"
+   "does": "the Noise mode: on, the noise model, how many channels it books and their expected faults (in all, by budget line, and so far at the step on screen), the timeline's ions, the ion it follows (focus) and how (follow: an ion's name or 'hottest'); under a noise model that leaks, leak: {expected_leaked, likeliest: [[ion, chance]]} after the step on screen (else null)"
   },
   "noiseFocus": {
    "use": "agent",
@@ -1259,8 +1259,8 @@
   "noiseLabels": {
    "use": "agent",
    "kind": "view",
-   "does": "what the Noise mode writes over each ion: its n-bar (nbar) and the noise channels charged on it at the step on screen (events); both on by default, remembered; returns what is shown",
-   "args": "o?: {nbar?: boolean, events?: boolean}"
+   "does": "what the Noise mode writes over each ion: its n-bar (nbar), the noise channels charged on it at the step on screen (events) and, under a noise model that leaks, the chance it is leaked (leak); all on by default, remembered; returns what is shown",
+   "args": "o?: {nbar?: boolean, events?: boolean, leak?: boolean}"
   },
   "gateSites": {
    "use": "agent",
@@ -1277,7 +1277,7 @@
   "noiseAt": {
    "use": "agent",
    "kind": "read",
-   "does": "every Pauli channel charged at a step (the one on screen by default), each with its probability, targets, formula, the values the formula read and its source; turns the Noise mode on",
+   "does": "every noise channel charged at a step (the one on screen by default), each with its probability, targets, formula, the values the formula read and its source; a leakage channel also with leaked_before (each target's chance of being leaked just before it) and acts (a repump's or a leaked ion's partner's chance of acting at all); turns the Noise mode on",
    "args": "step?: number (0-based)"
   }
  }

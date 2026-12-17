@@ -1235,6 +1235,7 @@ body[data-noise="1"] #pvnoise{display:inline-block}
 .nln.sel{outline:1px solid #dc2626;outline-offset:-1px}
 .nzx{color:#dc2626;font-size:10px}
 .nzop{font-weight:700} .nz-x{color:#dc2626} .nz-y{color:#db2777} .nz-z{color:#7c3aed} .nz-d{color:#ea580c} .nz-pc{color:#2563eb}
+.nz-lk{color:#c026d3} .nz-lp{color:#b45309} .nz-rp{color:#15803d}
 .nzp{color:var(--ink)} .nzt{color:var(--ink)} .nzc{color:var(--muted);font-size:10.5px}
 .nwhy{flex:0 0 auto;max-height:44%;overflow:auto;border-top:1px solid var(--line);padding:8px 2px 2px;
   font:12px/1.5 ui-sans-serif,system-ui,sans-serif;color:var(--ink)}
@@ -1242,6 +1243,8 @@ body[data-noise="1"] #pvnoise{display:inline-block}
 .nwhy .nzf{white-space:pre-wrap;word-break:break-word;background:var(--soft);border-radius:4px;padding:3px 6px;margin:3px 0}
 .nwhy .nzkv{display:inline-block;margin-right:10px;white-space:nowrap}
 .nwhy .nzdef{margin-top:2px} .nwhy .nzr{margin-top:3px} .nwhy .nzabout{margin-top:6px} .nwhy .nzsrc{margin-top:4px;font-size:11px}
+.nwhy .nzleak{margin-top:5px;padding:3px 6px;border-left:3px solid #c026d3;background:color-mix(in srgb,#c026d3 6%,transparent)}
+.nwhy .nzleak>div+div{margin-top:2px}
 .ntime{flex:0 0 auto;display:none;border-top:1px solid var(--line);background:var(--panel);overflow:hidden;
   font:11px ui-sans-serif,system-ui,sans-serif}
 body[data-noise="1"] .ntime{display:block}
@@ -1264,7 +1267,10 @@ body[data-noise="1"] .ntime{display:block}
 .ntime .nzerr{text-anchor:middle;font-size:10px;font-weight:700}
 .ntime .nzlab{text-anchor:middle;font:700 10.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .ntime .nzlab.nz-x{fill:#dc2626} .ntime .nzlab.nz-y{fill:#db2777} .ntime .nzlab.nz-z{fill:#7c3aed} .ntime .nzlab.nz-d{fill:#ea580c} .ntime .nzlab.nz-pc{fill:#2563eb}
+.ntime .nzlab.nz-lk{fill:#c026d3} .ntime .nzlab.nz-lp{fill:#b45309} .ntime .nzlab.nz-rp{fill:#15803d}
 .ntime .nzerr.nz-x{fill:#dc2626} .ntime .nzerr.nz-y{fill:#db2777} .ntime .nzerr.nz-z{fill:#7c3aed} .ntime .nzerr.nz-d{fill:#ea580c} .ntime .nzerr.nz-pc{fill:#2563eb}
+.ntime .nzerr.nz-lk{fill:#c026d3} .ntime .nzerr.nz-lp{fill:#b45309} .ntime .nzerr.nz-rp{fill:#15803d}
+.ntime .nzleakt{fill:none;stroke:#c026d3;stroke-width:1.6} .ntime .nzlane.nz-lk,.ntime .nzthrt.nz-lk{fill:#c026d3}
 .ntime .nzaxis{stroke:var(--line)} .ntime .nzarea{fill:rgba(234,138,43,.14)} .ntime .nztrace{fill:none;stroke:#ea8a2b;stroke-width:2}
 .ntime .nzthr{stroke:#0e7490;stroke-dasharray:4 3} .ntime .nzthrt{fill:#0e7490;text-anchor:end;font-size:9.5px}
 .ntime .nzgate{fill:#dc2626} .ntime .nznote{fill:var(--muted);font-size:10px}
@@ -1321,6 +1327,7 @@ body[data-noise="1"] .ntime{display:block}
   fill:var(--ink);paint-order:stroke;stroke:var(--panel);stroke-width:0.32em;stroke-linejoin:round;pointer-events:none}
 #nzLabels .nb{fill:#0e7490} #nzLabels .nz-x{fill:#dc2626} #nzLabels .nz-y{fill:#db2777}
 #nzLabels .nz-z{fill:#7c3aed} #nzLabels .nz-d{fill:#ea580c} #nzLabels .nz-pc{fill:#2563eb} #nzLabels .more{fill:var(--muted)}
+#nzLabels .lk,#nzLabels .nz-lk{fill:#c026d3} #nzLabels .nz-lp{fill:#b45309} #nzLabels .nz-rp{fill:#15803d}
 #nzLabels .sel{font-weight:800;text-decoration:underline}
 #nzLabs{display:none;align-items:center;gap:8px;font-size:12px;white-space:nowrap}
 body[data-noise="1"] #nzLabs{display:inline-flex}
@@ -2175,13 +2182,16 @@ textarea.src.out{min-height:120px;opacity:.85}
              button is its own colour so it reads as a mode you enter, not one more toggle. -->
         <button class="tgl noisy" id="tNoise" aria-pressed="false" data-hint="noise"
                 title="enter the noisy mode: ions coloured by n-bar, every noise channel on the ion it hits, and the channels with their formulas beside the program and the circuit">Noisy mode</button>
-        <!-- what the Noise mode writes over each ion (js/noise.js): its n-bar, and the noise
-             channels charged on it at the step on screen.  Shown while the mode is on; both on
-             until unticked, remembered (`qccd.studio.noise.nbar`, `qccd.studio.noise.events`) -->
+        <!-- what the Noise mode writes over each ion (js/noise.js): its n-bar, the noise
+             channels charged on it at the step on screen, and under a noise model that leaks the
+             chance it is leaked (the box is shown only there).  Shown while the mode is on; on
+             until unticked, remembered (`qccd.studio.noise.nbar`, `.events`, `.leak`) -->
         <span id="nzLabs"><label title="write each ion's n̄ above it"><input type="checkbox"
                id="tNzBar" data-hint="noise:nbar">n̄</label><label
                title="write each noise channel above the ion it hits, at the step it is charged"><input
-               type="checkbox" id="tNzEv" data-hint="noise:events">noise events</label></span>
+               type="checkbox" id="tNzEv" data-hint="noise:events">noise events</label><label
+               title="write over each ion the chance it is leaked out of the qubit, after the step on screen"
+               style="display:none"><input type="checkbox" id="tNzLk" data-hint="noise:leak">leaked</label></span>
         <!-- 3D: the same machine and programme as a stack of layers you can turn
              (`js/stage3d.js`).  Shown only on a page that carries the 3-D stage. -->
         <button class="tgl" id="t3d" aria-pressed="false" data-hint="stage3d"

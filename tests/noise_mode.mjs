@@ -50,7 +50,32 @@ for (const c of cases.cases) {
     });
     const formulas = {};
     chans.forEach(ch => { formulas[ch.name] = ch.probs.map(t => E.formulaSource(t)); });
-    out.push({ name: c.name, n: r.list.length, lines, ordered, badStep, inputsOk, inputsTried, formulas });
+    // the chance each ion is leaked (a model that leaks): every leakage booking marked with its
+    // ions' chances, each a probability; at every repump, the chances after its step (what
+    // tests/test_noise_mode.py holds to the sampled circuit); and after() agreeing with the walk
+    let leak = null;
+    const t = E.leakTrack(e.run, r.list, chans);
+    if (t) {
+      const kinds = new Set(['LEAKAGE', 'REPUMP', 'LEAKAGE_PARTNER']);
+      let unmarked = 0, outside = 0, mismatch = 0;
+      const rp = new Set(), snaps = [], at = {};
+      r.list.forEach(b => {
+        const op = chans[b.ch].op;
+        if (!kinds.has(op)) return;
+        if (!b.leak) unmarked++; else for (const v of b.leak) if (!(v >= 0 && v <= 1)) outside++;
+        if (op === 'REPUMP') rp.add(b.step);
+      });
+      t.walk(0, F, (st, s) => {
+        if (rp.has(st)) { const o = {}; e.run.ions.forEach((ion, i) => { o[ion] = s[i]; }); snaps.push(o); }
+        if (st % 13 === 0 || st === F - 1) at[st] = Array.from(s);
+      });
+      for (const k of Object.keys(at).map(Number).reverse()) {
+        const a = t.after(k);
+        for (let i = 0; i < a.length; i++) if (a[i] !== at[k][i]) mismatch++;
+      }
+      leak = { unmarked, outside, mismatch, snaps, repumps: rp.size, total: t.total(F - 1) };
+    }
+    out.push({ name: c.name, n: r.list.length, lines, ordered, badStep, inputsOk, inputsTried, formulas, leak });
   } catch (err) {
     out.push({ name: c.name, error: (err && err.message) || String(err), stack: err && err.stack && err.stack.split('\n').slice(0, 4).join(' | ') });
   }
