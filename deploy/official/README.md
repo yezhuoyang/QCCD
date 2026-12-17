@@ -128,6 +128,15 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Site** 2026-12-17 21:20 UTC: the same 231 point pages of `goal3-paper@10`'s cases drawn again from `b7f9559e`, at
+page stamp `8cb5735927881310`, so that their Noise mode follows each ion's leak (the chance it is leaked now, a
+repump and a leaked ion's partner told apart from an error, and a leak lane under the timeline). Same programs, same
+machines, same model: each lede still says "judged by qccd-noise@8"; only the inlined page code changed, and the sizes in
+`goals/goal3/pages.json` with it. Every path checked to exist on the site and every page checked for the stamp, the
+model and the leak code before the install; installed `qccd:qccd 644`; the visitor still gets 401. The study page,
+the Tasks page and the other 168 point pages are as they were. Backup
+`/root/qccd-site-backups/before-noiseleak-20261217.tar` (236 MB).
+
 **Site** 2026-12-17 15:35 UTC, with the campaign below: `board/goal3/index.html`, `board/goal3/tasks/index.html`
 and the 231 point pages of `goal3-paper@10`'s cases, from `a219f930` and the commit that carries this record. The
 study page names `qccd-noise@8` as the graded model, its noise table says what is sampled (a leak, by Clifft) and what
