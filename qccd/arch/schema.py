@@ -472,6 +472,8 @@ def export_consumers() -> dict:
           "qccd.cost.models.CorrectedModel.move (shuttle_speed)"),
         F("primitives.<name>.um_per_length", "number", None,
           "qccd.cost.models.CorrectedModel.move (shuttle_speed)"),
+        F("primitives.<name>.junction_adds_time", "boolean", False,
+          "qccd.cost.models.CorrectedModel.move (shuttle_speed)"),
         F("control.max_simd_classes_per_cycle", "integer", 1,
           "qccd.verify.rules.r4_simd_classes"),
         F("control.intra_inter_exclusive", "boolean", False, None),

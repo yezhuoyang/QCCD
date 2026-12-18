@@ -713,16 +713,28 @@ def _pricing_cases() -> list[dict]:
         ("grid9x9", "walk", corrected_model()),
         ("h2_racetrack", "rotate", corrected_model()),
         ("deck_unit_cell", "walk", corrected_model()),
+        # qccd-physics@8's `junction_adds_time` (the paper's table: a crossing adds its 1 us to the rail's):
+        # a grid walk crosses a junction at every rail, its speed declared, so each move is priced both ways
+        ("grid9x9", "walk", corrected_model(), {"speed_m_s": 4.0, "um_per_length": 100.0}),
+        ("grid9x9", "walk", corrected_model(), {"speed_m_s": 4.0, "um_per_length": 100.0,
+                                                 "junction_adds_time": True}),
     ]
-    for device, kind, model in combos:
+    for device, kind, model, *speed in combos:
         if kind == "deck" and not HAVE_DECK:
             continue
         arch = load(ARCH_DIR / f"{device}.arch.json")
+        if speed:
+            doc = json.loads((ARCH_DIR / f"{device}.arch.json").read_text(encoding="utf-8"))
+            doc["primitives"]["shuttle_speed"] = dict(speed[0])
+            from qccd.arch import Architecture
+            arch = Architecture.from_json(doc)
         prog = build_prog(arch, kind, 4) if kind == "walk" else build_prog(arch, kind)
         res = replay(prog, arch, model, check_rules=False)
         vm = build_view_model(arch, prog, res, model)
         out.append({
-            "name": f"price:{device}:{kind}:{model.name}",
+            "name": f"price:{device}:{kind}:{model.name}"
+                    + ("".join(f":{k}" for k in sorted(speed[0]) if k == "junction_adds_time") + ":speed"
+                       if speed else ""),
             "calls": _calls_of(arch),
             "frames": vm["program"]["frames"],
             "loops": vm["arch"]["loops"],

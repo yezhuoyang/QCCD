@@ -896,3 +896,55 @@ def test_a_leaking_case_takes_only_clifft_s_shards_of_its_circuit_clifft_and_poo
     assert (one["shots"], one["errors"], one["campaigns"]) == (100, 7, ["goal3-test@3"])
     # and the Stim-sampled case keeps its own
     assert client.get("/v1/campaigns/goal3-test@1/cases/surface3/grid4x4").json()["errors"] == 60
+
+
+# ---------------------------------------------------------------------- one test a case (2026-12-17)
+
+def test_many_agreeing_shards_of_one_case_are_one_test_and_not_disputed_by_chance():
+    """goal3-paper@10 disputed 54 of 231 cases, all one contributor's: up to 33 shards of a case, each tested
+    against the rest at 95%, so some shard of an agreeing case "disagreed" by chance alone.  One test a case
+    (Pearson's chi-square over binned results, family-wise 0.1%) disputes a case of agreeing shards about
+    once in a thousand, and still finds the one shard that does not agree."""
+    import random
+    rnd = random.Random(20261217)
+    target = {"errors": 200, "max_shots": 2_000_000, "shard_shots": 10_000, "min_contributors": 2}
+    spec = {"target": target, "rounds": 3}
+
+    def shard(i, rate, person="keyi"):
+        return {"id": f"r{i}", "person": person, "by": person, "shots": 10_000,
+                "errors": sum(rnd.random() < rate for _ in range(10_000))}
+    agreeing = [shard(i, 2e-3) for i in range(33)]
+    st = C.pool(spec, agreeing)
+    assert st["status"] != "disputed" and st["disagreeing"] == []
+    h = st["homogeneity"]
+    assert h["alpha"] == C.DISPUTE_ALPHA == 1e-3 and h["p"] > C.DISPUTE_ALPHA and h["df"] == h["bins"] - 1
+    assert set(st["agreement"].values()) == {"agrees"}
+    # one shard sampled at three times the rate is found, and only it
+    bad = agreeing[:32] + [{**shard(32, 6e-3), "id": "bad"}]
+    st = C.pool(spec, bad)
+    assert st["status"] == "disputed" and st["disagreeing"] == ["bad"]
+    assert st["agreement"]["bad"] == "disagrees" and st["agreement"]["r0"] == "agrees"
+    # the statistic is the textbook one, and its tail the chi-square's
+    assert C.chi2_sf(10.828, 1) == pytest.approx(1e-3, rel=1e-3)
+    assert C.chi2_sf(3.841, 1) == pytest.approx(0.05, rel=1e-3)
+    assert C.chi2_sf(43.773, 30) == pytest.approx(0.05, rel=1e-3)
+
+
+def test_a_batch_of_every_case_passes_over_one_that_waits_for_another_person(svc, client):
+    """A case that has reached its target with a person's results waits only for another person: a batch, or
+    the next task, gives that person no more of its shards (one contributor had claimed every case again and
+    again, 33 shards of one).  Named alone, the case still takes the claim (another decoder)."""
+    ada, bob = key(svc), key(svc, sub="8", name="Bob Babbage")
+    for e in [30, 28, 35, 31]:                                   # target 100 errors: Ada alone reaches 124
+        submit(client, ada, result(claim(client, ada, "surface3/grid4x4"), errors=e))
+    got = claims(client, ada)
+    assert [c["case"] for c in got["claims"]] == ["bb72/ring6"]
+    assert [(s["case"], s["code"]) for s in got["skipped"]] == [("surface3/grid4x4", "reached_from_you")]
+    # holding bb72/ring6 already, the next task has nothing for Ada; for Bob it is the case that waits for him
+    r = client.post("/v1/campaigns/goal3-test@1/claim", headers=ada, json={})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "nothing_to_claim"
+    assert [c["case"] for c in claims(client, bob)["claims"]] == ["surface3/grid4x4", "bb72/ring6"]
+    # a batch naming it passes over it too; named alone, it is Ada's to claim (for another decoder, say)
+    got = claims(client, ada, cases=["surface3/grid4x4"])
+    assert got["claims"] == [] and got["skipped"][0]["code"] == "reached_from_you"
+    assert claim(client, ada, "surface3/grid4x4")["case"] == "surface3/grid4x4"

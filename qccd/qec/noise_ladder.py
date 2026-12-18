@@ -4,7 +4,8 @@ full model with one factor switched off at a time, on one fixed program.
 A resource estimate typically simulates its code's logical circuit under ONE probability p (1e-3 or
 1e-4) on every gate, readout, reset and idle location, and reads the logical error rate off that.  A
 trapped-ion QCCD machine runs a different program -- native gates, transport, cooling -- and every
-row of the paper's timing and noise table (qccd-physics@6, qccd-noise@6) adds error on top.  The
+row of the paper's timing and noise table (qccd-physics@8, qccd-noise@9 since 2026-12-17; qccd-physics@6 and
+qccd-noise@6 before) adds error on top.  The
 ladder says how far apart the two are, and what each row costs, case by case:
 
 Track A, the logical circuit alone (`uniform_circuit`):
@@ -14,11 +15,11 @@ Track A, the logical circuit alone (`uniform_circuit`):
     circuit_helios               each operation its own table probability (1Q, 2Q, readout, reset), no idle
 
 Track B, the case's compiled program on its machine, the SAME program in every run: the noise
-channels are switched on qccd-noise-ladder@1 (qccd-noise@6 with a switch a channel), and what the
+channels are switched on qccd-noise-ladder@2 (qccd-noise@9 with a switch a channel), and what the
 channels cannot switch -- how long a step takes and how much heat it leaves -- is switched on the
 priced machine (`machine_variant`).
 
-    full            every factor on (`steps`): qccd-noise@6 exactly, the published model, byte for byte
+    full            every factor on (`steps`): qccd-noise@9 exactly, the published model, byte for byte
                     (`tests/test_noise_ladder.py`)
     -<factor>       the full model with that one factor off (`leave_one_out`), a run a factor
     -transport      the full model with every shuttling factor off: free, cold transport
@@ -30,11 +31,12 @@ idle leakage and background heating; heat at the two-ion gate), so over gate and
 a shuttling factor alone gives the circuit without it, byte for byte.  An earlier design switched the
 factors on in a fixed order, one more a step; it is gone (git history has it and its runs).
 
-What shuttling costs is its time (rails and junctions at 4 m/s, split / merge, in-chain swaps, the
-cooling it makes necessary), each idling every other ion, and its heat (junction crossings, split /
-merge, swaps), which the two-ion gate pays through Eq. 2.  A linear shuttle has no heat row of its
-own: kappa_lin d = Gamma_bg d / v is the background's heat over the shuttle's time, so it goes with
-"shuttle time".
+What shuttling costs is its time (rails at 4 m/s, a junction crossing's 1 us on top, split / merge, in-chain
+swaps, the cooling it makes necessary), each idling every other ion, and its heat (junction crossings, split /
+merge, swaps), which the two-ion gate pays through Eq. 2, the mean of its two ions'.  A linear shuttle has no
+heat row of its own: kappa_lin d = Gamma_bg d / v is the background's heat over the shuttle's time, so it goes
+with "shuttle time".  Over a split, merge, swap or junction crossing the moving ion carries the table's heat
+and no background besides (qccd-physics@8): with the background off, those rows carry the table's heat whole.
 
 The shuttling speed (`speeds`; the project lead, 2026-12-13: the sweep through shuttling speeds, for every
 code and architecture, "should also be part of joint contribution and progress bar"): the full model on the
@@ -42,9 +44,10 @@ case compiled again with its rails run at 1, 2, 8 or 16 m/s instead of the study
 rail its real length over the speed and its heat the background's over its time.  The program changes with
 the speed (the cooling pass reads the heat), so these are new compiles, like `recompiles`.
 
-Leakage is folded into depolarizing channels, as qccd-noise@6 folds it (App. B's leakage
-approximation): the table's LEAKAGE channels with repump, skipped gates and random readout need a
-leakage simulator, which this ladder does not have (the project lead, 2026-12-04: folded for now).
+Leakage is SAMPLED, as qccd-noise@9 samples it (2026-12-17, the maintainer: "sampled by Clifft"): a step's
+circuit is written twice, `circuit.stim` (the decoder's prior, every leak folded into depolarization) and
+`circuit.clifft` (what Clifft samples, with its leaks, the partner of a skipped gate and the repump).
+qccd-noise-ladder@1 (over qccd-noise@6, 2026-12-04 to 2026-12-17) folded every leak.
 """
 
 from __future__ import annotations
@@ -58,11 +61,10 @@ __all__ = ["Factor", "FACTORS", "Step", "steps", "leave_one_out", "recompiles", 
            "noise_model", "uniform_circuit", "table_probabilities", "UNIFORM_P", "SPEEDS", "STUDY_SPEED",
            "LADDER_NOISE", "FULL_NOISE", "TRANSPORT"]
 
-LADDER_NOISE = "qccd-noise-ladder@1"
-#: the published model the ladder's last step is, byte for byte, and whose campaign it is compared with.
-#: Goal 3's current releases pin qccd-noise@7 (crosstalk by distance, 2026-12-14); the ladder still
-#: takes qccd-noise@6 apart, on the releases that pin it, until a ladder text is written for the new model
-FULL_NOISE = "qccd-noise@6"
+LADDER_NOISE = "qccd-noise-ladder@2"
+#: the published model the ladder's full step is, byte for byte, and whose campaign it is compared with:
+#: Goal 3's current releases' (releases 7, BB72: 8; 2026-12-17).  qccd-noise-ladder@1 took qccd-noise@6 apart
+FULL_NOISE = "qccd-noise@9"
 
 #: the uniform probabilities a resource estimate takes, drawn as reference lines
 UNIFORM_P = (1e-3, 1e-4)
@@ -94,22 +96,25 @@ class Factor:
 #: write nothing; off, a "machine" factor's steps take no time or leave no heat.
 FACTORS: tuple[Factor, ...] = (
     Factor("gates", "Gate errors", "noise", ("on_gates",),
-           "one-ion pulse DEPOLARIZE1 2.07e-5; cooled two-ion gate DEPOLARIZE2 6.74e-4 (Table II)"),
+           "one-ion pulse DEPOLARIZE1 2.07e-5; cooled two-ion gate DEPOLARIZE2 6.74e-4, on the partner of a "
+           "leaked ion 4/15 of it per Pauli (Table I)"),
     Factor("spam", "Preparation, reset and readout", "noise", ("on_spam",),
-           "reset X_ERROR 5e-5, readout flip 4.3e-4 (Table II, SPAM)"),
+           "reset X_ERROR 5e-5, readout flip 4.3e-4 (Table I, SPAM)"),
     Factor("gate_leakage", "Gate leakage", "noise", ("on_gate_leakage",),
-           "1Q 1.12e-5 and 2Q 1.2e-4 per target, folded to DEPOLARIZE1 3L/4 (Table II, App. B)"),
-    Factor("crosstalk", "Readout and reset crosstalk", "noise", ("on_crosstalk", "on_reset_crosstalk"),
-           "DEPOLARIZE1 7.2e-5 per measured ion on every spectator, 3.5e-6 per standalone reset (Table II, App. B)"),
+           "1Q 1.12e-5 and 2Q 1.2e-4 per ion, sampled by Clifft (Table I)"),
+    Factor("crosstalk", "Measurement crosstalk", "noise", ("on_crosstalk",),
+           "once per measurement step: DEPOLARIZE1 3.15e-4 on an unmeasured ion in a measured ion's trap, "
+           "6.45e-5 on every other (Table I)"),
     Factor("idle_dephasing", "Idle dephasing", "noise", ("on_idle_dephasing",),
            "Z_ERROR p_Z(t) over each idle window, Eq. 1 (T_lin 183 s, T_g 3.79 s)"),
     Factor("idle_leakage", "Idle leakage", "noise", ("on_idle_leakage",),
-           "4.0e-4 per 55 ms of idling, folded (Table II)"),
+           "4.0e-4 per 55 ms of idling, sampled by Clifft; the cooling before a gate repumps (Table I)"),
     Factor("background_heat", "Background heating", "machine", (),
-           "every ion gains 29 quanta/s, at rest or moving; the two-ion gate pays 9.5e-4 a quantum (Eq. 2)"),
+           "every ion gains 29 quanta/s, but over a split, merge, swap or junction crossing, whose heat is the "
+           "whole; the two-ion gate pays 9.5e-4 a quantum of its two ions' mean (Eq. 2)"),
     Factor("shuttle_time", "Shuttle time", "machine", (),
-           "rails at 4 m/s over their real lengths, junction crossings 1 us: the other ions idle meanwhile, "
-           "and the moving ion heats at Gamma_bg (kappa_lin d)", transport=True),
+           "rails at 4 m/s over their real lengths, a junction crossing 1 us on top: the other ions idle "
+           "meanwhile, and the moving ion heats at Gamma_bg (kappa_lin d)", transport=True),
     Factor("split_merge_time", "Split / merge time", "machine", (), "80 us each", transport=True),
     Factor("swap_time", "In-chain swap time", "machine", (), "200 us each", transport=True),
     Factor("cool_time", "Cooling time", "machine", (),
@@ -146,10 +151,10 @@ class Step:
 
 
 def table_probabilities() -> dict:
-    """The table's own probability per operation, as qccd-noise@6 computes them: 1Q 3r/2, 2Q 5r/4,
-    readout, reset."""
+    """The table's own probability per operation, as the full model (`FULL_NOISE`) computes them: 1Q 3r/2,
+    2Q 5r/4, readout, reset."""
     from ..evalset import load
-    ev = load("qccd-noise@6")
+    ev = load(FULL_NOISE)
     v = {k: _num(ev.param_text[k]) for k in ("r_1q", "r_2q", "p_readout", "p_reset")}
     return {"p1": 1.5 * v["r_1q"], "p2": 1.25 * v["r_2q"], "pm": v["p_readout"], "pr": v["p_reset"], "pidle": None}
 
@@ -171,7 +176,7 @@ def steps() -> list[Step]:
                     p={"p1": p2, "p2": p2, "pm": p2, "pr": p2, "pidle": p2}))
     out.append(Step("circuit_helios", "Each operation its own table probability, on the logical circuit", "uniform",
                     p=tp))
-    out.append(Step("full", "The full model: every factor (qccd-noise@6)", "program",
+    out.append(Step("full", f"The full model: every factor ({FULL_NOISE})", "program",
                     on=tuple(f.key for f in FACTORS), kind="full"))
     return out
 
@@ -211,14 +216,14 @@ def speeds() -> list[Step]:
 
 
 def noise_model(on: Iterable[str]):
-    """qccd-noise-ladder@1 with the noise factors not in `on` switched off."""
+    """The ladder's text (`LADDER_NOISE`) with the noise factors not in `on` switched off."""
     from .noise import NoiseLadder
     on = set(on)
     unknown = on - set(_BY_KEY)
     if unknown:
         raise KeyError(f"no factor(s) {sorted(unknown)}")
     off = [(p, False) for f in FACTORS if f.kind == "noise" and f.key not in on for p in f.params]
-    return NoiseLadder(switches=tuple(sorted(off)))
+    return NoiseLadder(id=LADDER_NOISE, switches=tuple(sorted(off)))
 
 
 def _curve(prims: dict, key: str) -> list[dict]:
@@ -232,11 +237,17 @@ def _curve(prims: dict, key: str) -> list[dict]:
     return []
 
 
-def machine_variant(doc: Mapping, on: Iterable[str]) -> dict:
+def machine_variant(doc: Mapping, on: Iterable[str], physics: Mapping | None = None) -> dict:
     """A priced machine (`qccd.arch.paper.machine`'s) with the machine factors not in `on` switched off:
     their steps take no time, or leave no heat.  Every family's steps are priced by the same keys
     (`shuttle_segment` with `shuttle_speed`, `junction_cross`, `split`, `merge`, `ion_swap`, `cool`,
-    and C2LR's / Grid's `swap_or_stay` and `reorder_or_not`), so one rule serves all six."""
+    and C2LR's / Grid's `swap_or_stay` and `reorder_or_not`), so one rule serves all six.
+
+    `physics` is the physics document the machine was priced by.  When it prices the transport rows net of
+    the background (`composition.transport_heat_net_of_background`, qccd-physics@8: the replay accrues the
+    background on every ion, so a split, merge, swap or crossing carries the table's heat less the background
+    over its time), switching the background off gives those rows back the background they were netted of:
+    the moving ion then carries the table's heat whole, and nothing else."""
     on = set(on)
     out = copy.deepcopy(dict(doc))
     pr = out["primitives"]
@@ -245,6 +256,24 @@ def machine_variant(doc: Mapping, on: Iterable[str]) -> dict:
         for k in keys:
             for pt in _curve(pr, k):
                 pt[field] = 0.0
+
+    netted = bool(((physics or {}).get("composition") or {}).get("transport_heat_net_of_background"))
+    if netted and "background_heat" not in on:
+        rate = float((out.get("heating") or {}).get("anomalous_rate_quanta_per_ms") or 0.0) / 1000.0
+        for k in ("split", "merge", "ion_swap", "junction_cross"):
+            for pt in _curve(pr, k):
+                pt["quanta"] = float(pt["quanta"]) + rate * float(pt["us"])
+        if "swap_or_stay" in pr:
+            # its heat is one junction crossing's, netted over the crossing's time (`paper.primitives`)
+            jus = (float(_curve(pr, "junction_cross")[0]["us"])
+                   if (pr.get("shuttle_speed") or {}).get("junction_adds_time") and _curve(pr, "junction_cross")
+                   else 0.0)
+            for f in ("quanta_swap", "quanta_stay"):
+                if float(pr["swap_or_stay"].get(f, 0.0)) > 0:
+                    pr["swap_or_stay"][f] = float(pr["swap_or_stay"][f]) + rate * jus
+        if "reorder_or_not" in pr and float(pr["reorder_or_not"].get("quanta_reverse", 0.0)) > 0:
+            pr["reorder_or_not"]["quanta_reverse"] = (float(pr["reorder_or_not"]["quanta_reverse"])
+                                                      + rate * float(pr["reorder_or_not"]["us"]))
 
     if "shuttle_time" not in on:
         if isinstance(pr.get("shuttle_speed"), dict):
@@ -264,6 +293,7 @@ def machine_variant(doc: Mapping, on: Iterable[str]) -> dict:
         zero(("junction_cross",), "quanta")
         if "swap_or_stay" in pr:
             pr["swap_or_stay"]["quanta_swap"] = 0.0
+            pr["swap_or_stay"]["quanta_stay"] = 0.0         # qccd-physics@8: a crystal that stays pays it too
     if "split_merge_heat" not in on:
         zero(("split", "merge"), "quanta")
     if "swap_heat" not in on:

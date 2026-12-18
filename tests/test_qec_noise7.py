@@ -246,7 +246,8 @@ def test_one_document_holds_the_two_durations():
 
     doc = json.loads((ROOT / "qccd" / "workspace" / "physics" / f"{paper.PHYSICS_ID}.json").read_text(encoding="utf-8"))
     prim = doc["primitives"]
-    assert (paper.PHYSICS_ID, prim["measure"]["us"], prim["reset"]["us"]) == ("qccd-physics@7", 120, 10)
+    # qccd-physics@7 set them; qccd-physics@8 (2026-12-17) keeps them
+    assert (paper.PHYSICS_ID, prim["measure"]["us"], prim["reset"]["us"]) == ("qccd-physics@8", 120, 10)
     # every family's machine takes the two as they are: no architecture adds to them
     for family in ("WISE", "Cyclone", "C2LR", "Grid", "Conveyor", "Helios"):
         got = paper.primitives(prim, family, {"n": 3}, doc.get("composition"))

@@ -414,9 +414,17 @@ class CorrectedModel(CostModel):
         )
         jp = self.junction_point(arch, arch.device.degree(dst))
         if jp is not None:
-            charge = charge.overlapping(
-                Charge(cost=1.0, depth=1, us=jp.us, quanta={"junction": jp.quanta})
-            )
+            jc = Charge(cost=1.0, depth=1, us=jp.us, quanta={"junction": jp.quanta})
+            if declared and declared.get("junction_adds_time"):
+                # the machine's speed says a crossing ADDS its time to the rail's (the paper's table,
+                # 2026-12-17: "each junction crossing adds 1 us"; qccd-physics@8): one step, as when the
+                # two overlap, but both durations elapse
+                charge = Charge(cost=charge.cost + jc.cost, depth=max(charge.depth, jc.depth),
+                                us=charge.us + jc.us,
+                                quanta={k: charge.quanta.get(k, 0.0) + jc.quanta.get(k, 0.0)
+                                        for k in {*charge.quanta, *jc.quanta}})
+            else:
+                charge = charge.overlapping(jc)
         # `entails` is charged once per MOVE, not once per segment: the replay passes
         # it only on the first segment of a multi-segment route, because one dock is one
         # split plus one merge however long the spur is

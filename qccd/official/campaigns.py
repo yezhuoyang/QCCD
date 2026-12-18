@@ -16,12 +16,16 @@ holds exactly one decoder.  Everything is pooled per variant:
 
     rate        errors / shots, with Wilson's 95% interval (qccd.qec.decode.wilson)
     per round   1 - (1 - rate)^(1/rounds) (qccd.qec.decode.per_round), the interval likewise
-    agreement   a result DISAGREES when its own 95% interval does not overlap the interval of
-                every other accepted result of its variant pooled -- tested once those others
-                hold at least 50 errors or a tenth of the case's max_shots
+    agreement   ONE test a variant (2026-12-17; until then each result's 95% interval against the rest's,
+                which disputed a case of 33 agreeing shards by chance alone): Pearson's chi-square
+                test of homogeneity over every accepted result, binned so that each bin expects 5
+                errors, at a family-wise false-alarm rate of 0.1% -- tested once the results hold
+                at least 50 errors or a tenth of the case's max_shots (`homogeneity`).  When it
+                rejects, the bins that differ from the rest (Bonferroni) are the results that
+                DISAGREE
     status      finished   the target is reached (errors or max_shots), at least
                            min_contributors different people contributed, and none disagrees
-                disputed   some result disagrees (the operator looks; nothing is deleted)
+                disputed   the test rejects (the operator looks; nothing is deleted)
                 unfinished otherwise
 
 The case's REFERENCE variant -- its point on Goal 3 -- is ms with the manifest's decoder: the same
@@ -73,6 +77,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import secrets
@@ -102,8 +107,13 @@ CLAIM_TTL_S = 24 * 3600
 MAX_OPEN_CLAIMS = int(os.environ.get("QCCD_TASK_MAX_OPEN_CLAIMS", "500"))
 #: at most this many cases or results in one batch request
 MAX_BATCH = 500
-#: when the rest of a variant's results are enough to judge one result against
+#: when a variant's results are enough to judge whether they agree
 AGREE_MIN_ERRORS = 50
+#: the family-wise false-alarm rate of a case's homogeneity test (`homogeneity`): a case of agreeing
+#: results is disputed by chance once in a thousand (the project lead, 2026-12-17)
+DISPUTE_ALPHA = 1e-3
+#: a bin of results expects at least this many errors, and as many successes, at the pooled rate
+BIN_MIN_EXPECTED = 5
 #: the list of campaigns computes a case again only when its accepted results changed (`_summary`): up to
 #: this many changed cases of a campaign one by one, more than that the whole campaign in one pass
 SUMMARY_ONE_BY_ONE = 40
@@ -293,27 +303,130 @@ def _interval(errors: int, shots: int, rounds: int) -> dict:
             "per_round_lo": per_round(lo, rounds), "per_round_hi": per_round(hi, rounds)}
 
 
+def _gammq(a: float, x: float) -> float:
+    """The regularized upper incomplete gamma function Q(a, x) (Numerical Recipes 6.2: the series below
+    a + 1, the continued fraction above)."""
+    if x <= 0:
+        return 1.0
+    gln = math.lgamma(a)
+    if x < a + 1:
+        ap, s = a, 1.0 / a
+        d = s
+        for _ in range(10_000):
+            ap += 1
+            d *= x / ap
+            s += d
+            if abs(d) < abs(s) * 1e-15:
+                break
+        return max(0.0, 1.0 - s * math.exp(-x + a * math.log(x) - gln))
+    tiny = 1e-300
+    b = x + 1 - a
+    c, d = 1 / tiny, 1 / b
+    h = d
+    for i in range(1, 10_000):
+        an = -i * (i - a)
+        b += 2
+        d = an * d + b
+        d = tiny if abs(d) < tiny else d
+        c = b + an / c
+        c = tiny if abs(c) < tiny else c
+        d = 1 / d
+        h *= d * c
+        if abs(d * c - 1) < 1e-15:
+            break
+    return min(1.0, math.exp(-x + a * math.log(x) - gln) * h)
+
+
+def chi2_sf(x: float, df: int) -> float:
+    """P(X >= x) for X chi-square with `df` degrees of freedom."""
+    return _gammq(df / 2.0, x / 2.0) if df > 0 else 1.0
+
+
+def _two_sided(z: float) -> float:
+    return math.erfc(abs(z) / math.sqrt(2.0))
+
+
+def homogeneity(results: list) -> dict | None:
+    """ONE test of whether a variant's accepted results share one error rate (the project lead, 2026-12-17:
+    the disputes of goal3-paper@10 were one contributor's 33 shards of a case each tested against the rest at
+    95%, so a case was disputed by chance alone).  Pearson's chi-square test of homogeneity over BINS of
+    results: each person's results, in the order they came, are binned until a bin expects at least
+    BIN_MIN_EXPECTED errors and failures at the pooled rate (Cochran's rule; a person's remainder joins
+    their last bin, and a person whose whole share expects fewer is one bin), so that a shard of a few
+    errors cannot carry the statistic.  The bins depend on the shots and the pooled rate, never on which
+    shard holds the errors.  The case is disputed when p < DISPUTE_ALPHA, a family-wise rate over all its
+    results.  Then a bin disagrees when its own two-proportion test against the rest has p below
+    DISPUTE_ALPHA / bins (Bonferroni), or, if none does, the bin farthest from the rest.  None when there
+    are fewer than two bins or no error at all."""
+    shots = sum(r["shots"] for r in results)
+    errors = sum(r["errors"] for r in results)
+    if not shots or errors == 0 or errors == shots:
+        return None
+    rate = errors / shots
+    need = BIN_MIN_EXPECTED / min(rate, 1 - rate)     # shots for a bin to expect enough of both outcomes
+    bins: list = []
+    order: list = []
+    by: dict = {}
+    for r in results:
+        if r["person"] not in by:
+            order.append(r["person"])
+        by.setdefault(r["person"], []).append(r)
+    for p in order:
+        mine: list = []
+        cur: list = []
+        for r in by[p]:
+            cur.append(r)
+            if sum(x["shots"] for x in cur) >= need:
+                mine.append(cur)
+                cur = []
+        if cur:
+            if mine:
+                mine[-1] += cur
+            else:
+                mine.append(cur)
+        bins += mine
+    if len(bins) < 2:
+        return None
+    stat = 0.0
+    sizes = []
+    for b in bins:
+        n, e = sum(r["shots"] for r in b), sum(r["errors"] for r in b)
+        sizes.append((n, e))
+        stat += (e - n * rate) ** 2 / (n * rate * (1 - rate))
+    df = len(bins) - 1
+    p = chi2_sf(stat, df)
+    out = {"test": "chi-square homogeneity over bins of results", "bins": len(bins), "chi2": round(stat, 6),
+           "df": df, "p": p, "alpha": DISPUTE_ALPHA, "disputed": p < DISPUTE_ALPHA, "disagreeing": []}
+    if out["disputed"]:
+        zs = []
+        for b, (n, e) in zip(bins, sizes):
+            n_o, e_o = shots - n, errors - e
+            pp = (e + e_o) / (n + n_o)
+            se = math.sqrt(pp * (1 - pp) * (1 / n + 1 / n_o))
+            zs.append(((e / n - e_o / n_o) / se) if se > 0 else 0.0)
+        flagged = [i for i, z in enumerate(zs) if _two_sided(z) < DISPUTE_ALPHA / len(bins)]
+        if not flagged:
+            flagged = [max(range(len(bins)), key=lambda i: abs(zs[i]))]
+        out["disagreeing"] = [r["id"] for i in flagged for r in bins[i]]
+    return out
+
+
 def pool(case: dict, results: list) -> dict:
     """A variant's status from its ACCEPTED results (each {id, person, by, shots, errors}): the
-    pooled rates with their intervals, the contributors, each result's agreement with the rest,
-    and finished / disputed / unfinished."""
-    from ..qec.decode import wilson
+    pooled rates with their intervals, the contributors, each result's agreement with the rest
+    (`homogeneity`: one test over all of them), and finished / disputed / unfinished."""
     t, rounds = case["target"], int(case["rounds"])
     shots = sum(r["shots"] for r in results)
     errors = sum(r["errors"] for r in results)
     agreement, disagree = {}, []
-    for r in results:
-        s_o, e_o = shots - r["shots"], errors - r["errors"]
-        if e_o < AGREE_MIN_ERRORS and s_o * AGREE_MIN_SHOTS_FRACTION < t["max_shots"]:
-            agreement[r["id"]] = "untested"
-            continue
-        lo, hi = wilson(r["errors"], r["shots"])
-        olo, ohi = wilson(e_o, s_o)
-        if hi < olo or lo > ohi:
-            agreement[r["id"]] = "disagrees"
-            disagree.append(r["id"])
-        else:
-            agreement[r["id"]] = "agrees"
+    # tested once the results hold enough to judge (AGREE_MIN_ERRORS errors, or a tenth of max_shots)
+    enough = errors >= AGREE_MIN_ERRORS or shots * AGREE_MIN_SHOTS_FRACTION >= t["max_shots"]
+    test = homogeneity(results) if enough and len(results) > 1 else None
+    if test is None:
+        agreement = {r["id"]: "untested" for r in results}
+    else:
+        disagree = list(test["disagreeing"])
+        agreement = {r["id"]: ("disagrees" if r["id"] in disagree else "agrees") for r in results}
     people, names = [], []
     for r in results:
         if r["person"] not in people:
@@ -325,6 +438,7 @@ def pool(case: dict, results: list) -> dict:
     return {"status": status, "shots": shots, "errors": errors, "rate": _interval(errors, shots, rounds),
             "rounds": rounds, "contributors": names, "accepted": len(results), "agreement": agreement,
             "disagreeing": disagree, "target": t,
+            **({"homogeneity": {k: v for k, v in test.items() if k != "disagreeing"}} if test else {}),
             "progress": {"errors": errors / t["errors"], "shots": shots / t["max_shots"],
                          "contributors": len(people), "target_reached": reached}}
 
@@ -958,12 +1072,30 @@ class CampaignsMixin:
 
     # ------------------------------------------------------------------ claims
 
+    @staticmethod
+    def _lead(spec: dict, accepted: list, gs: str) -> list:
+        """The case's results in its own decoder's variant in gate set `gs` (any version) with the most
+        shots: what a claim judges the case by."""
+        own = [r for r in accepted if r["gate_set"] == gs and r["decoder"]["name"] == spec["decoder"]["name"]
+               and _canon(r["decoder"]["config"]) == _canon(spec["decoder"].get("config") or {})]
+        by: dict = {}
+        for r in own:
+            by.setdefault(r["vid"], []).append(r)
+        return max(by.values(), key=lambda rs: sum(r["shots"] for r in rs), default=[])
+
     def claim_task(self, cid: str, person: dict, case_id: str | None = None,
-                   gate_set: str | None = None) -> dict:
+                   gate_set: str | None = None, known: dict | None = None, waiting_ok: bool = True) -> dict:
         """A shard for this person in a gate set (default ms): one seed of a case, reserved for 24
         hours.  Without a case, the unfinished case that most needs one in that gate set -- judged by
         its variant with the case's own decoder -- the fewest contributors, then the fewest shots (each
-        counting the claims still open on it), never one the person already holds an open claim on."""
+        counting the claims still open on it), never one the person already holds an open claim on.
+
+        Never a shard, picked for the person, of a case that has reached its target (errors or max_shots)
+        with this person among its contributors: what it waits for is another person, and more of the same
+        person's shards only add tests (the project lead, 2026-12-17; one contributor had sampled 33 shards
+        of one case, claiming every case again and again).  A case named alone takes the claim all the same
+        (for another decoder, say), unless `waiting_ok` is False: a batch (`claim_tasks`) passes that.
+        `known` is `_accepted(cid)`, when a batch has it already."""
         gs = gate_set or DEFAULT_GATE_SET
         if gs not in GATE_SETS:
             raise OfficialError("bad_request", f"gate_set must be one of {', '.join(GATE_SETS)}", 400)
@@ -981,6 +1113,14 @@ class CampaignsMixin:
             c = self._case(camp["id"], case_id)
             if gs not in case_gate_sets(c["spec"]):
                 raise OfficialError("gate_set_unavailable", self._no_gate_set(c["spec"], gs), 409)
+            if not waiting_ok:
+                acc = known if known is not None else self._accepted(camp["id"], c["case_id"])
+                lead = self._lead(c["spec"], acc.get(c["case_id"], []), gs)
+                st = pool(c["spec"], lead)
+                waits = st["progress"]["target_reached"] and person["id"] in {r["person"] for r in lead}
+            if not waiting_ok and waits:
+                raise OfficialError("reached_from_you", f"{c['case_id']} has reached its target in {gs} with your "
+                                    "results among them: it waits for another person's", 409)
         else:
             mine = {r["case_id"] for r in self.db.all(
                 "SELECT case_id FROM task_claims WHERE campaign=? AND person=? AND used_at IS NULL AND expires_at>?",
@@ -1000,16 +1140,12 @@ class CampaignsMixin:
                 if gs not in case_gate_sets(spec) or cid_ in mine:
                     continue
                 # the case's own decoder in this gate set (any version): the variant with the most shots
-                own = [r for r in acc.get(cid_, []) if r["gate_set"] == gs and r["decoder"]["name"] ==
-                       spec["decoder"]["name"] and _canon(r["decoder"]["config"]) ==
-                       _canon(spec["decoder"].get("config") or {})]
-                by: dict = {}
-                for r in own:
-                    by.setdefault(r["vid"], []).append(r)
-                lead = max(by.values(), key=lambda rs: sum(r["shots"] for r in rs), default=[])
+                lead = self._lead(spec, acc.get(cid_, []), gs)
                 st = pool(spec, lead)
                 if st["status"] != "unfinished":
                     continue
+                if st["progress"]["target_reached"] and person["id"] in {r["person"] for r in lead}:
+                    continue                    # it waits for another person's results, not more of these
                 p = pending.get(cid_, {"people": set(), "shots": 0})
                 people = {r["person"] for r in lead} | p["people"]
                 key = (len(people), st["shots"] + p["shots"], pos)
@@ -1088,9 +1224,11 @@ class CampaignsMixin:
                 raise OfficialError("too_large", f"at most {MAX_BATCH} cases in one batch", 413)
             todo = list(dict.fromkeys(cases))
         claims: list = []
+        # a batch, of every case or of the cases named, passes over those that wait only for another person
+        acc = self._accepted(camp["id"])
         for i, case in enumerate(todo):
             try:
-                claims.append(self.claim_task(camp["id"], person, case, gs))
+                claims.append(self.claim_task(camp["id"], person, case, gs, known=acc, waiting_ok=False))
             except OfficialError as e:
                 if e.code in ("rate_limited", "campaign_closed"):
                     skipped += [{"case": c, "code": e.code, "reason": str(e)} for c in todo[i:]]

@@ -161,10 +161,47 @@ def graded_noise() -> str:
     return goal3_costs.NOISE_ID
 
 
+#: the model and table of a noise campaign whose index names none: every one before 2026-12-17
+#: (goal3-ladder@1 to @4) ran on qccd-noise@6, its leakage folded, on qccd-physics@6
+LEGACY_LADDER = {"noise": "qccd-noise@6", "physics": "qccd-physics@6"}
+
+
+def _index() -> dict | None:
+    try:
+        return json.loads(CAMPAIGN_INDEX.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
 def ladder_noise() -> str:
-    """The model the noise runs and the speed runs are under: the one the ladder takes apart."""
-    from ..qec.noise_ladder import FULL_NOISE
-    return FULL_NOISE
+    """The model the noise runs and the speed runs are under: the one the ladder takes apart, as the noise
+    campaign's index names it (an index that names none is from before 2026-12-17: `LEGACY_LADDER`).  With
+    no noise campaign, the model a new one is built on."""
+    idx = _index()
+    if idx is None:
+        from ..qec.noise_ladder import FULL_NOISE
+        return FULL_NOISE
+    return idx.get("noise") or LEGACY_LADDER["noise"]
+
+
+def ladder_physics() -> str:
+    """The physics table the noise runs are on, as `ladder_noise` finds their model."""
+    idx = _index()
+    if idx is None:
+        from . import goal3_costs
+        return goal3_costs.LADDER_PHYSICS_ID
+    return idx.get("physics") or LEGACY_LADDER["physics"]
+
+
+def leakage_note() -> str:
+    """What the runs do with a leak: sampled (a model that leaks, qccd-noise@8 on) or folded (qccd-noise@6)."""
+    from ..evalset import load
+    if "LEAKAGE" in load(ladder_noise()).text():                   # a LEAKAGE channel: Clifft samples it
+        return ("Leakage is sampled with Clifft, as the graded model samples it: a leaked ion skips its gates, its "
+                "gate partner is disturbed instead, it reads out at random, and the cooling before its next gate "
+                "repumps it. The decoder&rsquo;s prior folds each leak into depolarizing noise.")
+    return ("Leakage is folded into depolarizing noise (" + ladder_noise() + ", App. B). The table&rsquo;s leakage "
+            "with repump, skipped gates and random readout is sampled by the graded model, not in these runs.")
 
 
 def menu() -> dict:
@@ -427,9 +464,7 @@ SECTION = (
     "not sampled.</p>"
     "<p><b>What is held fixed.</b> The program is fixed, including the coolings it compiled with (the "
     '<a href="#speed">shuttling speed</a> compiles each case again at each speed, because the cooling pass reads '
-    "the heat). Leakage is folded into depolarizing noise, as the graded model folds it (App. B). The "
-    "table&rsquo;s leakage with repump, skipped gates and random readout would need a leakage simulator, and "
-    "is not in these runs.</p>"
+    "the heat). __LEAKAGE__</p>"
     "<p><b>Sampling.</b> Each run is sampled with the release&rsquo;s decoder and seed, until 1000 shots fail "
     "or the shot budget runs out. A circuit still short of 1000 was sampled again in more batches with fresh seeds, "
     "once per distinct circuit, and the batches pooled: by up to 3 &times; 10<sup>9</sup> shots, so the uniform "
@@ -644,7 +679,7 @@ JS = r"""
   function gapSummary(host){
     var codes = ladCodes(); if (!codes.length) return;
     var cols = [['u4', 'against uniform p = 10⁻⁴'], ['u3', 'against uniform p = 10⁻³'], ['sh', 'all of shuttling (time and heat)'],
-                ['-crosstalk', 'readout and reset crosstalk']];
+                ['-crosstalk', 'measurement crosstalk']];
     var tw = H('div', 'tw'), t = H('table', 'g3l-sum'), hd = H('tr');
     hd.appendChild(H('th', null, 'code'));
     cols.forEach(function(k){ hd.appendChild(H('th', null, k[1])); }); hd.appendChild(H('th', null, 'the largest single factor'));

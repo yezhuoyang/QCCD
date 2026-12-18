@@ -25,12 +25,17 @@ otherwise (Ke Sun, 2026-12-14).  The physics is the same document: a measurement
 reset 20 us (adopted values; `primitives.measure.us` and `primitives.reset.us` of qccd-physics@6).
 Releases 4 (bb72: 5) ran on that.  Releases 5 (bb72: 6, 2026-12-15) are releases 4 on
 qccd-physics@7, the same table with the paper's two new durations: a measurement takes 120 us and a
-reset 10 us (Ke Sun, 2026-12-15); the noise model was still qccd-noise@7.  The current releases (6;
-bb72: 7, 2026-12-16) are releases 5 under qccd-noise@8 (Yuewen Hou and John Ye, 2026-12-16): leakage
+reset 10 us (Ke Sun, 2026-12-15); the noise model was still qccd-noise@7.  Releases 6 (bb72: 7,
+2026-12-16) are releases 5 under qccd-noise@8 (Yuewen Hou and John Ye, 2026-12-16): leakage
 is sampled, not folded.  A leaked ion skips its gates and its noise, the partner of a gate it skips
 takes X, Y and Z each with 4 p2Q / 15, it reads out at random, and the cooling before its next gate
 repumps it (to |0> 0.78, |1> 0.10, leaked 0.12).  Clifft samples it (`qccd.qec.leakage`); the
 decoder's prior is the circuit with every leak folded into depolarization, as qccd-noise@7 wrote it.
+The current releases (7; bb72: 8, 2026-12-17) are the paper's error model as Ke Sun's draft writes it
+(Table I and App. B, 2026-12-17): qccd-noise@9 charges a two-ion gate for the MEAN of its two ions'
+n-bar and has no standalone-reset crosstalk; qccd-physics@8 charges no background heating on top of a
+split, merge, in-chain swap or junction crossing (its own heat is the whole), adds a crossing's 1 us to
+its rails' time, and heats a staying C2LR crystal as a swapping one.
 The circuit, detectors and LER budget are release 1's, byte for byte.
 The LER budget is the sweep's (sweep.py BUDGET) without its time limit: every colour point of the
 sweep stopped on its error count, and a time limit would make the estimate depend on the
@@ -62,12 +67,15 @@ _BPOSD = {"decoder": "bposd", "max_shots": 2_000_000, "max_errors": 200, "batch"
 _LONG = {"compile_timeout_s": 3600, "lean_timeout_s": 3600}
 _ROUNDS = {3: "Three", 5: "Five", 6: "Six", 7: "Seven", 10: "Ten", 12: "Twelve"}
 #: the noise model the current releases pin (sweep.py NOISE; a test holds the two and the manifests equal)
-NOISE = "qccd-noise@8"
+NOISE = "qccd-noise@9"
 _NOISE = ("Goal 3 fixes this code and compares architectures by the time per round and the logical error "
           "rate per round (a round fails when either memory does) under the paper's error model "
-          f"({NOISE}, qccd-physics@7): every rail measured from the machine's geometry and carried at "
+          f"({NOISE}, qccd-physics@8): every rail measured from the machine's geometry and carried at "
           "4 m/s, every family's own steps built from the table's rows, every operation its table time "
-          "(a measurement 120 us, a reset 10 us). After a measurement step every unmeasured ion is "
+          "(a measurement 120 us, a reset 10 us, a junction crossing 1 us on top of its rails). Every ion "
+          "heats at 29 quanta/s except over a split, merge, swap or junction crossing, whose own heat is "
+          "the whole; a two-ion gate pays 9.5e-4 a quantum of the mean of its two ions' heat. After a "
+          "measurement step every unmeasured ion is "
           "disturbed once: at the nearest-ion rate 2.1e-4 if a measured ion shares its trap, at the "
           "global rate 4.3e-5 otherwise. An ion can leak (1.2e-4 per ion after a two-ion gate, 1.12e-5 after "
           "a pulse, 4.0e-4 per 55 ms idle): a leaked ion skips its gates and noise, the partner of a gate it "
@@ -77,7 +85,7 @@ _NOISE = ("Goal 3 fixes this code and compares architectures by the time per rou
 METRICS_G3 = [{"name": "T_helios", "unit": "ms", "better": "low",
                "about": "replayed time under corrected_model('helios'), the paper's table"}] + METRICS_2[1:]
 #: the physics document the current releases carry (sweep.py PHYSICS_ID; a test holds them equal)
-PHYSICS = ROOT / "qccd" / "workspace" / "physics" / "qccd-physics@7.json"
+PHYSICS = ROOT / "qccd" / "workspace" / "physics" / "qccd-physics@8.json"
 _SCHEDULE = {
     "surface": "the hook-safe N-Z schedule (circuit distance {d})",
     "color": "the off-the-hook schedule with one auxiliary per plaquette (circuit distance {cd}, "
@@ -99,14 +107,14 @@ _BB72_START = {"generator": "ring", "name": "conveyor96_96d_j",
 #: code, release, order on the Leaderboard, starter (the sweep's lowest-LER grid as (a, b), or a
 #: device), limits
 RELEASES = [
-    ("surface3", "6", 20, (5, 5), None),
-    ("surface5", "6", 21, (9, 8), None),
-    ("surface7", "6", 22, (10, 9), _LONG),
-    ("color3", "6", 23, (4, 3), None),
-    ("color5", "6", 24, (6, 5), None),
-    ("color7", "6", 25, (9, 8), _LONG),
-    ("bb72", "7", 26, _BB72_START, _LONG),
-    ("hgp58", "6", 27, (12, 12), _LONG),
+    ("surface3", "7", 20, (5, 5), None),
+    ("surface5", "7", 21, (9, 8), None),
+    ("surface7", "7", 22, (10, 9), _LONG),
+    ("color3", "7", 23, (4, 3), None),
+    ("color5", "7", 24, (6, 5), None),
+    ("color7", "7", 25, (9, 8), _LONG),
+    ("bb72", "8", 26, _BB72_START, _LONG),
+    ("hgp58", "7", 27, (12, 12), _LONG),
 ]
 
 

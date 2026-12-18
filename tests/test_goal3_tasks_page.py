@@ -123,7 +123,8 @@ def _result(case: str, seed: int, shots: int, errors: int, **over) -> dict:
 
 def _seed(svc) -> None:
     """The campaign's history: grid4x4 finished by three people, c2lr4x4 with one accepted and one
-    rejected upload, cyclone2_n9 disputed (Alan's shard lies outside everyone else's interval)."""
+    rejected upload, cyclone2_n9 disputed (Alan's shard is far from everyone else's: the case's one test of
+    agreement, at a family-wise 0.1%, rejects)."""
     def run(who, case, errors, **over):
         c = svc.claim_task(CID, PEOPLE[who], case)
         rec = svc.submit_result(CID, PEOPLE[who], _result(case, c["seed"], c["shots"], errors, **over))
@@ -132,7 +133,7 @@ def _seed(svc) -> None:
         run(who, "surface3/grid4x4", e)
     run("ada", "surface3/c2lr4x4", 41)
     run("grace", "surface3/c2lr4x4", 12, stim_sha256="f" * 64)
-    for who, e in (("ada", 380), ("grace", 392), ("ada", 385), ("grace", 383), ("alan", 300)):
+    for who, e in (("ada", 380), ("grace", 392), ("ada", 385), ("grace", 383), ("alan", 250)):
         run(who, "surface3/cyclone2_n9", e)
     got = {c["id"]: c["status"] for c in svc.campaign(CID)["cases"]}
     assert got == {"surface3/grid4x4": "finished", "surface3/c2lr4x4": "unfinished",
@@ -569,7 +570,7 @@ def test_goal3_reads_the_campaign(world, tmp_path):
     assert "Showing the archive" in a["camp"] and not a["key"]
     # ... and it names the model it was sampled under, which is not the campaign's
     assert "on one computer in 2026-11 under qccd-noise@3, before the campaign" in a["camp"], a["camp"]
-    assert "(which is under qccd-noise@8)." in a["camp"], a["camp"]
+    assert "(which is under qccd-noise@9)." in a["camp"], a["camp"]
     n = _val(out, 12)
     # no campaign: today's page
     assert not n["tasks"] and not n["key"] and n["camp"] is None and n["hollow"] == 0 and "status, contributors" not in n["heads"], n
@@ -629,7 +630,15 @@ def test_the_noise_runs_stand_beside_the_campaign_they_take_apart(world, tmp_pat
     f.write_text(json.dumps(index), encoding="utf-8")
     monkeypatch.setattr(goal3_ladder, "CAMPAIGN_INDEX", f)
     g3 = goal3.page(build.PAGE, build.STYLE)
-    assert f'"ladder_of":"{CID}"' in g3 and '"ladder_noise":"qccd-noise@6"' in g3 and '"noise_id":"qccd-noise@8"' in g3
+    assert f'"ladder_of":"{CID}"' in g3 and '"ladder_noise":"qccd-noise@6"' in g3 and '"noise_id":"qccd-noise@9"' in g3
+    # an index that names its model (goal3-ladder@5 on) is taken at its word
+    named = tmp_path / "named.json"
+    named.write_text(json.dumps({**index, "noise": "qccd-noise@9", "physics": "qccd-physics@8"}), encoding="utf-8")
+    monkeypatch.setattr(goal3_ladder, "CAMPAIGN_INDEX", named)
+    assert (goal3_ladder.ladder_noise(), goal3_ladder.ladder_physics()) == ("qccd-noise@9", "qccd-physics@8")
+    assert goal3_ladder.leakage_note().startswith("Leakage is sampled with Clifft")
+    monkeypatch.setattr(goal3_ladder, "CAMPAIGN_INDEX", f)
+    assert goal3_ladder.leakage_note().startswith("Leakage is folded into depolarizing noise (qccd-noise@6")
     world.pages = {**world.pages, "/board/goal3/": _site_page(g3, 2), "/board/goal3/ladder/campaign.json": json.dumps(index)}
     look = ("JSON.stringify({now: document.getElementById('g3-nz-now').innerText.replace(/\\s+/g, ' '),"
             " rows: [].map.call(document.querySelectorAll('#g3-table tr'), function(t){ return t.innerText.replace(/\\s+/g, ' '); }),"
@@ -653,13 +662,14 @@ def test_the_noise_runs_stand_beside_the_campaign_they_take_apart(world, tmp_pat
         return got[0]
     full = _val(out, 1)
     # the full model: the new campaign's cases, which nobody has sampled
-    assert "The full model: every factor (qccd-noise@8, the graded model)" in full["now"], full["now"]
+    assert "The full model: every factor (qccd-noise@9, the graded model)" in full["now"], full["now"]
     assert all("Lovelace" not in r and "Turing" not in r for r in full["rows"]), full["rows"]
     assert "Unfinished" in row(full, "grid4x4") and "Unfinished" in row(full, "c2lr4x4")
     off = _val(out, 4)
+    # an index that names no model is from before 2026-12-17: qccd-noise@6 on qccd-physics@6
     assert (f"These runs are under qccd-noise@6 on qccd-physics@6 (a readout 150 µs, a reset 20 µs), the model of "
             f"the campaign {CID}, and stand beside its cases; the campaign {new_id} (the full model above) is under "
-            f"qccd-noise@8 on qccd-physics@7 (a readout 120 µs, a reset 10 µs).") in off["now"], off["now"]
+            f"qccd-noise@9 on qccd-physics@8 (a readout 120 µs, a reset 10 µs).") in off["now"], off["now"]
     assert f"(where a run is the case’s own circuit, the campaign {CID}’s)" in off["now"], off["now"]
     # c2lr4x4 without crosstalk is its own circuit: the first campaign's pooled result (Ada's 41 errors), with
     # its task on that campaign; grid4x4's is the noise campaign's case, which only Alan sampled
@@ -733,17 +743,16 @@ def test_claim_every_case_then_submit_the_batch_at_once(world, tmp_path):
     what run.py may leave out is filled in, a decoder of your own is described once for all, the batch goes in
     one request with its decoder file carried once, and the page lists what the server said of each."""
     from qccd.site import goal3_tasks
-    # Ada's next seed in each case (one sequence per case: _seed claimed 5, 2, 5 and no shards)
-    want = {"surface3/grid4x4": BASE + 5, "surface3/c2lr4x4": BASE + 2, "surface3/cyclone2_n9": BASE + 5,
-            "surface5/grid6x6": BASE}
+    # Ada's next seed in each case (one sequence per case: _seed claimed 2, 5 and no shards); grid4x4 has
+    # reached its target with Ada among the people it came from, so her batch passes over it (2026-12-17)
+    want = {"surface3/c2lr4x4": BASE + 2, "surface3/cyclone2_n9": BASE + 5, "surface5/grid6x6": BASE}
     shots = {c: SPEC[c]["target"]["shard_shots"] for c in want}
     tn = {k: v for k, v in TN.items() if k not in ("description", "url")}      # run.py knows neither
     own = SPEC["surface5/grid6x6"]["decoder"]["name"]
     bare = _result("surface5/grid6x6", want["surface5/grid6x6"], shots["surface5/grid6x6"], 3, decoder={"name": own})
     del bare["gate_set"]                                 # an older run.py: no gate set, no decoder version
     bare["versions"][PKG[own]] = "9.9.9"
-    files = [["grid4x4.json", _result("surface3/grid4x4", want["surface3/grid4x4"], shots["surface3/grid4x4"], 40, decoder=tn)],
-             ["c2lr4x4.json", _result("surface3/c2lr4x4", want["surface3/c2lr4x4"], shots["surface3/c2lr4x4"], 41)],
+    files = [["c2lr4x4.json", _result("surface3/c2lr4x4", want["surface3/c2lr4x4"], shots["surface3/c2lr4x4"], 41, decoder=tn)],
              ["cyclone.json", _result("surface3/cyclone2_n9", want["surface3/cyclone2_n9"], shots["surface3/cyclone2_n9"], 380,
                                       stim_sha256="f" * 64)],
              ["grid6x6.json", bare],
@@ -786,19 +795,20 @@ def test_claim_every_case_then_submit_the_batch_at_once(world, tmp_path):
     ask = _val(out, 4)
     assert "Claim one shard of every case in MS" in ask and "4 seeds, each yours for 24 hours" in ask, ask
     b = _val(out, 7)
-    assert not b["ask"] and "Your batch: 4 shards in MS" in b["text"], b
+    assert not b["ask"] and "Your batch: 3 shards in MS" in b["text"], b
     assert "Download claims-ms-" in b["text"] and "python run_all.py claims-ms-" in b["text"] and "results/" in b["text"], b
     cf = _val(out, 9)
     assert cf["schema"] == "qccd.goal3_claims.v1" and cf["campaign"] == CID and cf["gate_set"] == "ms", cf
     assert cf["server"] == world.base + "/official", cf["server"]
-    assert {c["case"]: c["seed"] for c in cf["claims"]} == want and cf["skipped"] == [], cf
+    assert {c["case"]: c["seed"] for c in cf["claims"]} == want, cf
+    assert [(s["case"], s["code"]) for s in cf["skipped"]] == [("surface3/grid4x4", "reached_from_you")], cf
     for c in cf["claims"]:
         code, point = c["case"].split("/")
         assert c["kit"]["download_url"] == f"{world.base}/official/v1/campaigns/{CID}/kits/{code}/{point}.zip?gate_set=ms", c
         assert c["shots"] == shots[c["case"]] and len(c["kit"]["sha256"]) == 64
     assert _val(out, 11) == goal3_tasks.run_all_script()
     pre = _val(out, 14)
-    assert "Submit 5 results at once?" in pre["text"] and "4 ready to send; 1 refused here, and not sent" in pre["text"], pre
+    assert "Submit 4 results at once?" in pre["text"] and "3 ready to send; 1 refused here, and not sent" in pre["text"], pre
     assert "1 of them ran a decoder of your own (tensornet)" in pre["text"] and pre["send"] is True, pre
     rows = {r.split(" ")[0]: r for r in pre["rows"]}
     assert rows["notes.json"].endswith("not sent: its schema is undefined, not \"qccd.goal3_result.v1\"; it names no campaign; "
@@ -809,10 +819,10 @@ def test_claim_every_case_then_submit_the_batch_at_once(world, tmp_path):
     assert _val(out, 17) is False                        # described: it can go
     assert _val(out, 18) == [], "controls on the Tasks page that agents cannot recognise"
     done = _val(out, 21)
-    assert done["head"] == "Sent 4 of 4 results: 3 accepted, 1 rejected", done
+    assert done["head"] == "Sent 3 of 3 results: 2 accepted, 1 rejected", done
     assert done["rows"][0].startswith("cyclone.json surface3/cyclone2_n9") and "Rejected" in done["rows"][0], done["rows"]
     assert "its stim_sha256 is not the case's ms circuit" in done["rows"][0]
-    assert sum("Accepted" in r for r in done["rows"]) == 3, done["rows"]
+    assert sum("Accepted" in r for r in done["rows"]) == 2, done["rows"]
     assert done["batch"] == ["Your batch: 1 shard in MS (R, VZ, MS)"], done      # the rejected one's claim is still to run
     # over the wire: a grant before each write; one claims request; one batch with the decoder file once
     posts = [p for p in world.posts if p[0] != "/__mock"]
@@ -825,7 +835,7 @@ def test_claim_every_case_then_submit_the_batch_at_once(world, tmp_path):
     d0 = sent["results"][0]["decoder"]
     assert "text" not in d0["source"] and d0["description"] == "A tensor-network maximum-likelihood decoder."
     assert d0["url"] == "https://example.org/tensornet"
-    g6 = sent["results"][3]
+    g6 = sent["results"][2]
     assert g6["gate_set"] == "ms" and g6["decoder"] == {"name": own, "version": "9.9.9", "config": {}}, g6
     rec = world.svc.case_record(CID, "surface5/grid6x6")
     assert [(r["status"], r["by"], r["seed"]) for r in rec["results"]] == [("accepted", "Ada Lovelace", BASE)]

@@ -29,7 +29,12 @@ shuttling-speed case, which the ladder compiles but does not sample, is sized by
 from `--of-rates` (the same program on the same machine at the study's speed), so it takes a shard or two from
 each person rather than dozens of small ones.
 
-Never sample this for a published number: the published model is qccd-noise@6 and its campaign.
+Under a noise model that leaks (qccd-noise-ladder@2 over qccd-noise@9, 2026-12-17) a program step's kit also
+carries `circuit.clifft`, what Clifft samples, and experiment.json its `leakage` record; the manifest names it
+per gate set (`clifft_sha256`), so the server takes only Clifft's shards of it, and the case's shard counts the
+leaking case's errors (`campaign.sized_target(leaks=True)`).
+
+Never sample this for a published number: the published model is the base campaign's.
 """
 
 from __future__ import annotations
@@ -76,6 +81,7 @@ def plan(code: str, base_cases: list[dict], rows: dict) -> tuple[list[dict], dic
     gate set -> (the circuit's file, its row)."""
     from qccd.qec import noise_ladder as L
     from ladder import _stim_of
+    from ladder import circuit_key
     steps = L.steps() + L.leave_one_out() + L.recompiles() + L.speeds()
     logical = [s for s in steps if s.track == "uniform" or s.key == "circuit_helios"]
     program = [s for s in steps if s not in logical]
@@ -98,7 +104,8 @@ def plan(code: str, base_cases: list[dict], rows: dict) -> tuple[list[dict], dic
     # each base case's program steps, grouped by their circuits in both gate sets
     for b in base_cases:
         point, fam = b["point"], b["family"]
-        full = {g: v["stim_sha256"] for g, v in b["gate_sets"].items()}
+        # a step is the base case's own when both its circuits are (the stim prior, and Clifft's when it leaks)
+        full = {g: circuit_key(v) for g, v in b["gate_sets"].items()}
         groups: dict = {}
         idx = index["points"].setdefault(point, {g: {} for g in full})
         for s in program:
@@ -111,7 +118,7 @@ def plan(code: str, base_cases: list[dict], rows: dict) -> tuple[list[dict], dic
                 if r is None or r.get("status") == "compile_failed" or not r.get("stim_sha256"):
                     key.append(("missing", (r or {}).get("why") or "not run"))
                     continue
-                key.append(r["stim_sha256"])
+                key.append(circuit_key(r))
                 got[g] = r
             if all(k == full.get(g) for k, g in zip(key, GATE_SETS) if g in full):
                 for g in full:
@@ -167,8 +174,9 @@ def case_target(code: str, budget: dict, files: dict, expected: float | None = N
     ler = (files["ms"][1].get("ler") or {}) if "ms" in files else {}
     shots, errors = ler.get("shots"), ler.get("errors")
     rate = errors / shots if shots and isinstance(errors, int) and errors >= RATE_MIN_ERRORS else None
+    leaks = any(row.get("clifft_sha256") for _, row in files.values())
     return sized_target(code, int(budget["max_shots"]), int(R._sampling(budget)["batch"]), str(budget.get("decoder")),
-                        rate or expected)
+                        rate or expected, leaks=leaks)
 
 
 def kit(code: str, case: dict, gs: str, f: Path, row: dict, *, campaign: str, of: str, target: dict,
@@ -185,15 +193,24 @@ def kit(code: str, case: dict, gs: str, f: Path, row: dict, *, campaign: str, of
     exp = MemoryExperiment.from_spec(rel.detectors(), rel.circuit_text())
     lad = case["ladder"]
     logical = lad["kind"] == "logical"
-    noise = ({"id": "uniform" if lad["steps"][0].startswith("uniform") else "per-operation (qccd-noise@6's table)",
+    from qccd.qec.noise_ladder import FULL_NOISE, LADDER_NOISE
+    noise = ({"id": "uniform" if lad["steps"][0].startswith("uniform") else f"per-operation ({FULL_NOISE}'s table)",
               "p": lad.get("p") or None, "note": "the code's logical circuit, each operation scheduled as soon as "
               "its qubits are free, with no program and no machine (qccd.qec.noise_ladder.uniform_circuit)"}
              if logical else
-             {"id": "qccd-noise-ladder@1", "factors_on": lad["on"], "factors_off": lad["off"],
-              "note": "qccd-noise@6 with the factors off switched off: a noise channel in the noise text, a time or a "
+             {"id": LADDER_NOISE, "factors_on": lad["on"], "factors_off": lad["off"],
+              "note": f"{FULL_NOISE} with the factors off switched off: a noise channel in the noise text, a time or a "
                       "heat on the priced machine (qccd.qec.noise_ladder.noise_model and machine_variant)"})
     members = {"circuit.stim": stim_text, "detectors.json": json.dumps(rel.detectors(), indent=1, sort_keys=True) + "\n",
                "run.py": R._text("reproduce_run.py")}
+    leak_rec = None
+    if row.get("clifft_sha256"):
+        # the model leaks: Clifft samples circuit.clifft, decoded against circuit.stim's prior
+        ctext = f.with_suffix(".clifft").read_text(encoding="utf-8").replace("\r\n", "\n")
+        if _sha(ctext.encode("utf-8")) != row["clifft_sha256"]:
+            raise SystemExit(f"{case['id']} {gs}: the circuit.clifft file is not the ladder's")
+        members["circuit.clifft"] = ctext
+        leak_rec = json.loads(f.with_suffix(".leak.json").read_text(encoding="utf-8"))
     record = {
         "kind": "qccd.reproduce", "version": 1, "reproduces": "ler",
         "campaign": campaign, "case": case["id"], "target": dict(target),
@@ -210,11 +227,14 @@ def kit(code: str, case: dict, gs: str, f: Path, row: dict, *, campaign: str, of
         "sampling": R._sampling(budget),
         "ladder": {"of": of, **({"base_case": lad["base_case"]} if not logical else {}), "steps": lad["steps"],
                    "labels": lad["labels"], "gate_set": gs},
-        "circuit": {"stim_sha256": sha},
+        "circuit": {"stim_sha256": sha, **({"clifft_sha256": row["clifft_sha256"]} if leak_rec else {})},
         "published": {"ler": None},
         "built": {"repository": R.REPO_URL, "commit": commit, "builder": "goals/goal3/ladder_campaign.py"},
         "requirements": dict(R.TESTED),
     }
+    if leak_rec is not None:
+        record["leakage"] = leak_rec
+        record["sampling"]["parallel"] = R._CLIFFT_PARALLEL
     members["requirements.txt"] = R._requirements(record)
     record["files"] = {n: {"sha256": _sha(t.encode("utf-8")), "bytes": len(t.encode("utf-8"))}
                        for n, t in sorted(members.items())}
@@ -245,14 +265,17 @@ def kit(code: str, case: dict, gs: str, f: Path, row: dict, *, campaign: str, of
         "To make the circuit again, check out the repository at the commit in experiment.json and run", "",
         f"```\n{again}\n```", "",
         f"which writes the step's circuit under `goals/goal3/work_ladder/`; its SHA-256 is `{sha}`.",
-        "These are not published numbers: the published model is qccd-noise@6.", ""])
+        f"These are not published numbers: the published model is {FULL_NOISE}.", ""])
     for n, t in members.items():
         leak = R._LEAK.search(t)
         if leak:
             raise SystemExit(f"{case['id']} {gs}: {n} would carry {leak.group(0)!r}")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        for n in ("README.md", "detectors.json", "circuit.stim", "experiment.json", "run.py", "requirements.txt"):
+        for n in ("README.md", "detectors.json", "circuit.stim", "circuit.clifft", "experiment.json", "run.py",
+                  "requirements.txt"):
+            if n not in members:
+                continue
             info = zipfile.ZipInfo(n, date_time=R._ZIP_TIME)
             info.compress_type = zipfile.ZIP_DEFLATED
             info.create_system = 3
@@ -312,6 +335,8 @@ def build(a) -> int:
                 total += len(data)
                 t_ms = row.get("T_round_ms")
                 gsets[gs] = {"stim_sha256": rec["circuit"]["stim_sha256"],
+                             **({"clifft_sha256": rec["circuit"]["clifft_sha256"]}
+                                if rec["circuit"].get("clifft_sha256") else {}),
                              "kit": {"url": url, "sha256": _sha(data), "bytes": len(data)},
                              "T_round_ms": round(t_ms, 6) if isinstance(t_ms, (int, float)) else None}
             logical = c["ladder"]["kind"] == "logical"
@@ -325,16 +350,20 @@ def build(a) -> int:
                 "ladder": c["ladder"]})
         print(f"{code}: {len(cases)} case(s), {sum(1 for c in manifest_cases if c['code'] == code)} in the manifest "
               f"({time.time() - t0:.0f} s, {total / 1e6:.0f} MB of kits so far)", flush=True)
+    from qccd.qec.noise_ladder import LADDER_NOISE
     m = {"schema": "qccd.goal3_campaign.v1", "id": a.campaign, "kind": "noise_ladder", "of": a.of,
          "title": f"Experiment 2, the noise ladder: every case of {a.of} taken apart by the paper's noise factors",
          "created": a.created, "source": {"repository": R.REPO_URL, "commit": commit},
-         "model": {"noise": "qccd-noise-ladder@1", "physics": base["model"].get("physics"),
+         "model": {"noise": LADDER_NOISE, "physics": base["model"].get("physics"),
                    "speed_m_s": base["model"].get("speed_m_s"), "gate_sets": list(GATE_SETS), "gate_set": "ms"},
          "seed_base": a.seed_base, "cases": manifest_cases}
     from qccd.official.campaigns import check_manifest
     check_manifest(m)
     (out / "manifest.json").write_text(json.dumps(m, indent=1) + "\n", encoding="utf-8")
-    (out / "index.json").write_text(json.dumps({"campaign": a.campaign, "of": a.of, "codes": index},
+    # the index names the model its runs are under, so the page says it of these runs and no others
+    from qccd.qec.noise_ladder import FULL_NOISE
+    (out / "index.json").write_text(json.dumps({"campaign": a.campaign, "of": a.of, "noise": FULL_NOISE,
+                                                "physics": base["model"].get("physics"), "codes": index},
                                                separators=(",", ":")) + "\n", encoding="utf-8")
     print(f"{len(manifest_cases)} cases ({sized} sized by the rate the ladder measured), {total / 1e6:.0f} MB of kits: "
           f"{out / 'manifest.json'}", flush=True)

@@ -608,7 +608,7 @@ def test_wise_prices_are_the_deck_s(wise_prog):
     assert uniq(lambda i: i.gate == "R") == {385.0}
     assert uniq(lambda i: i.gate == "MS") == {454.0}
     assert uniq(lambda i: i.gate == "VZ") == {0.0}
-    assert uniq(lambda i: i.type == "measure") == {120.0 + 384}       # the table's readout and reset (qccd-physics@7)
+    assert uniq(lambda i: i.type == "measure") == {120.0 + 384}       # the table's readout and reset (qccd-physics@7 on)
     assert uniq(lambda i: i.type == "reset") == {10.0 + 384}
     assert uniq(lambda i: i.type == "cool") == {3000.0}
     # T1: a merge or split half between neighbours is t0 / 2; a pair trades its ions by a merge half, a
@@ -1036,12 +1036,13 @@ def test_the_cost_table_reads_what_the_sweep_runs_on(monkeypatch):
     # the noise runs' physics is the one the releases that pin their model carry
     from qccd.qec.noise_ladder import FULL_NOISE
     assert goal3_costs.LADDER_PHYSICS_ID == sweep.physics_id(sweep.release("surface3", FULL_NOISE))
-    assert goal3_costs.durations(goal3_costs.LADDER_PHYSICS_ID) == {"id": "qccd-physics@6", "us_measure": 150, "us_reset": 20}
-    assert goal3_costs.durations(goal3_costs.PHYSICS_ID) == {"id": "qccd-physics@7", "us_measure": 120, "us_reset": 10}
-    # the page names the model of the points it shows: the loaded campaign's (qccd-noise@6), until a
-    # campaign on releases 6 (sweep.NOISE, qccd-noise@8) is the one on the page
-    assert goal3_costs.NOISE_ID in ("qccd-noise@6", sweep.NOISE)
-    assert n["c2lr_us"] == 750 / 4 and (n["c2lr_swap_q"], n["c2lr_stay_q"]) == (0.004, 0.0)
+    assert goal3_costs.durations(goal3_costs.LADDER_PHYSICS_ID) == {"id": "qccd-physics@8", "us_measure": 120, "us_reset": 10}
+    assert goal3_costs.durations(goal3_costs.PHYSICS_ID) == {"id": "qccd-physics@8", "us_measure": 120, "us_reset": 10}
+    # the page names the model of the points it shows: releases 7's (sweep.NOISE, qccd-noise@9)
+    assert goal3_costs.NOISE_ID == sweep.NOISE == "qccd-noise@9"
+    # qccd-physics@8: a crossing's 1 us adds to the rails' time, and a stay costs what a swap does (the paper)
+    assert n["c2lr_us"] == 750 / 4 + 1 and (n["c2lr_swap_q"], n["c2lr_stay_q"]) == (0.004, 0.004)
+    assert n["net_of_background"] and n["junction_adds_time"] and n["stay_as_swap"] and n["gate_heat_mean"]
     assert (n["reorder_us"], n["reorder_q"]) == (200.0, 2.0)
     # a pair trades by two halves, each its path and junction zones, around merge, swap and split (R44)
     assert (n["wise_h"], n["wise_x"], n["wise_v"]) == (360 + 2 * 150 / 4, 360 + 2 * (400 / 4 + 1), 360 + 2 * (650 / 4 + 2))
@@ -1062,11 +1063,16 @@ def test_the_cost_table_reads_what_the_sweep_runs_on(monkeypatch):
     assert "an ion → DEPOLARIZE1" in html7 and "repump" not in html7
     assert (n7["r_crosstalk_near"], n7["r_crosstalk_far"]) == (2.1e-4, 4.3e-5) and "p_crosstalk" not in n7
     assert "3.15 × 10⁻⁴" in html7 and "6.45 × 10⁻⁵" in html7 and "by distance" in html7 and "chip-wide" not in html7
-    other = lambda d: {k: v for k, v in d.items() if "crosstalk" not in k and not k.startswith(("leak", "repump"))}  # noqa: E731
+    other = lambda d: {k: v for k, v in d.items()                            # noqa: E731
+                       if "crosstalk" not in k and not k.startswith(("leak", "repump")) and k != "gate_heat_mean"}
+    assert n7["gate_heat_mean"] is False                    # qccd-noise@7's gate heat is the hotter ion's
     assert "(qccd-noise@7)" in html7 and other(n7) == other(n)
-    # the paper's error model (qccd-physics@6): every operation its table time, cooled above n-bar = 1
-    assert (n["us_1q"], n["us_ms"], n["budget"], n["p_reset_crosstalk"]) == (5.0, 70.0, 0.95, 3.5e-6)
-    assert "standalone-reset crosstalk" in html and "does not end it" in html
+    # the paper's error model: every operation its table time, cooled above n-bar = 1 but never at the start,
+    # a reset disturbing no other ion (qccd-noise@9), the gate's heat the mean of its two ions' (Eq. 2)
+    assert (n["us_1q"], n["us_ms"], n["budget"]) == (5.0, 70.0, 0.95) and "p_reset_crosstalk" not in n
+    assert "standalone-reset crosstalk" in html and "a reset disturbs no other ion" in html and "does not end it" in html
+    assert "never at the start" in html and "(n_a + n_b) / 2" in html
+    assert "none over a split, merge, swap or junction crossing" in html and "its time added to theirs" in html
 
 
 # ------------------------------------------------------------------ the team's comments of 2026-11-30
@@ -1175,12 +1181,13 @@ def test_the_final_campaign_runs_on_the_paper_s_table():
     import sweep
     from qccd.arch import paper
     from qccd.evalset import load
-    assert (sweep.PHYSICS_ID, sweep.NOISE, sweep.FINAL_SPEED) == ("qccd-physics@7", "qccd-noise@8", 4.0)
+    assert (sweep.PHYSICS_ID, sweep.NOISE, sweep.FINAL_SPEED) == ("qccd-physics@8", "qccd-noise@9", 4.0)
     assert (paper.PHYSICS_ID, paper.SPEED_M_S) == (sweep.PHYSICS_ID, sweep.FINAL_SPEED)
     p = sweep.physics()["primitives"]
     pt = lambda k: p[k]["curve"][0]                                          # noqa: E731
+    # the table as printed; a machine nets the background out of each transport row (qccd-physics@8)
     assert (p["1q_gate"]["us"], p["ms_gate"]["us"], p["measure"]["us"], p["reset"]["us"], p["cool"]["us"]) == \
-        (5, 70, 120, 10, 3000)                         # qccd-physics@7: a readout 120 us, a reset 10 us
+        (5, 70, 120, 10, 3000)                         # qccd-physics@7 on: a readout 120 us, a reset 10 us
     assert (pt("split")["us"], pt("split")["quanta"], pt("merge")["us"], pt("merge")["quanta"]) == (80, 1, 80, 1)
     assert (pt("ion_swap")["us"], pt("ion_swap")["quanta"]) == (200, 2)
     # a linear shuttle: d / 4 m/s, and kappa_lin d = Gamma_bg d / v, which is the background's heat over its time
@@ -1210,10 +1217,11 @@ def test_the_final_campaign_runs_on_the_paper_s_table():
     names = [c.name for c in ev.channels]
     assert "crosstalk" not in names and {"crosstalk_near", "crosstalk_far"} <= set(names)
     assert "gate_swap" not in names and "gate_swap_leakage" not in names, "the in-chain swap has no gate error"
-    # App. B: no residual drive; a standalone reset's crosstalk, 3.5e-6 a spectator; Sec. Error model: a
-    # virtual frame change does not end an idle window; Fig. 3: cool when either ion exceeds n-bar = 1
-    assert "residual_drive" not in names and "reset_crosstalk" in names
-    assert float(ev.param_text["p_reset_crosstalk"]) == 3.5e-6
+    # App. B: no residual drive; no crosstalk from a reset (qccd-noise@9: the table has measurement's alone);
+    # Sec. Error model: a virtual frame change does not end an idle window; Fig. 3: cool when either ion
+    # exceeds n-bar = 1; Eq. 2: the gate's n-bar is the mean of its two ions'
+    assert "residual_drive" not in names and "reset_crosstalk" not in names
+    assert "p_reset_crosstalk" not in ev.param_text and "pair_nbar" in ev.text()
     chan = {c.name: c for c in ev.channels}
     assert {d.name: d.text for d in ev.defines}["idle_s"].startswith("idle(i, o)")
     assert 'gate(o) != "VZ"' in chan["idle_dephasing"].text and 'gate(o) != "VZ"' in chan["idle_leakage"].text
@@ -1228,9 +1236,11 @@ def test_the_final_campaign_runs_on_the_paper_s_table():
     assert {sg["length"] for sg in at4["geometry"]["segments"]} == {250.0}
     assert pr["shuttle_speed"]["um_per_length"] == 1.0 and pt("shuttle_segment")["quanta"] == 0.0
     # Cyclone's ancilla reaches its trap's edge by physical swaps, instructions of their own priced by
-    # `ion_swap` (200 us, 2 quanta), so its split is the table's 80 us and 1 quantum (2026-12-03)
-    assert (pr["split"]["curve"][0]["us"], pr["split"]["curve"][0]["quanta"]) == (80, 1)
-    assert (pr["ion_swap"]["curve"][0]["us"], pr["ion_swap"]["curve"][0]["quanta"]) == (200, 2)
+    # `ion_swap` (200 us, 2 quanta), so its split is the table's 80 us and 1 quantum (2026-12-03), each
+    # less the background over its own time, which the replay adds back (qccd-physics@8)
+    bg = 29.0 / 1e6
+    assert pr["split"]["curve"][0]["us"] == 80 and pr["split"]["curve"][0]["quanta"] == pytest.approx(1 - 80 * bg)
+    assert pr["ion_swap"]["curve"][0]["us"] == 200 and pr["ion_swap"]["curve"][0]["quanta"] == pytest.approx(2 - 200 * bg)
     # every operation its table time, on every family: no WISE shim, no Cyclone chain-length law
     big = sweep.device_doc({**point, "name": "cyclone6_n24", "params": {"x": 6, "n": 24}, "speed_m_s": 4.0}, exp)
     assert big["primitives"]["ms_gate"]["us"] == 70

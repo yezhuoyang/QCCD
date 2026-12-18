@@ -526,10 +526,10 @@ class OfficialService(CampaignsMixin):
     GOALS = {"goal1": {"title": "The best QEC design under 200 ions", "noise": "qccd-noise@2", "max_ions": 200,
                        "rank_by": "ler_per_round_per_logical", "better": "low",
                        "unit": "per round per logical qubit"},
-             # Goal 3's releases name the goal; its noise is its current releases' (2026-12-16: the
-             # paper's error model with crosstalk by distance and its leakage sampled, qccd-noise@8), so it
+             # Goal 3's releases name the goal; its noise is its current releases' (2026-12-17: the
+             # paper's error model as Ke Sun's comparison reads it, qccd-noise@9 on qccd-physics@8), so it
              # does not select them
-             "goal3": {"title": "One code at a time, every architecture", "noise": "qccd-noise@8",
+             "goal3": {"title": "One code at a time, every architecture", "noise": "qccd-noise@9",
                        "select_by_noise": False, "rank_by": "ler_per_round", "better": "low", "unit": "per round"}}
 
     #: a goal's measures of size, from the experiment each entry ran: (name, better, unit)

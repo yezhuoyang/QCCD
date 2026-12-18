@@ -2790,7 +2790,15 @@ function makeModel(prims, deg, ce, segs, opts) {
       }
       var ch = _charge(h, 1, us, { shuttle: num(shuttle.quanta) * h });
       var jp = jpoint(deg.get(dst) || 0);
-      if (jp) ch = _overlap(ch, _charge(1, 1, num(jp.us), { junction: num(jp.quanta) }));
+      if (jp) {
+        var jc = _charge(1, 1, num(jp.us), { junction: num(jp.quanta) });
+        // `junction_adds_time` (qccd-physics@8): the crossing's time ADDS to the rail's, as the
+        // paper's table says; one step, as when the two overlap
+        if (sp && sp.junction_adds_time) {
+          var o = _overlap(ch, jc);
+          ch = _charge(o.cost, o.depth, ch.us + jc.us, o.q);
+        } else ch = _overlap(ch, jc);
+      }
       for (var i = 0; i < (entails || []).length; i++) {
         var w = entails[i];
         if (w !== 'split' && w !== 'merge') {

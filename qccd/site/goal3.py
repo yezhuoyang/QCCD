@@ -188,7 +188,7 @@ def data() -> dict | None:
            "noise_id": goal3_ladder.graded_noise(),
            # the physics each of the two is on, with its readout and reset times: they part as the models do
            "physics": goal3_costs.durations(goal3_costs.PHYSICS_ID),
-           "ladder_physics": goal3_costs.durations(goal3_costs.LADDER_PHYSICS_ID),
+           "ladder_physics": goal3_costs.durations(goal3_ladder.ladder_physics()),
            # the model the reference sweep (the archive) was sampled under, when its rows name one
            "archive_noise": archive_noise,
            # the shuttling speeds the speed section draws, and the ladder's step at each
@@ -1328,7 +1328,8 @@ def page(PAGE: str, STYLE: str) -> str | None:
         '<details id="g3-decbox" hidden><summary>A second decoder, tried on the same shots: beam search</summary>'
         '<div id="g3-dec"></div></details>'
         # ---------------------------------------------------------------- 2 the gap a uniform model leaves
-        + goal3_ladder.SECTION.replace("__GAP_REF__", _e(paper.REF["gap"]))
+        + goal3_ladder.SECTION.replace("__GAP_REF__", _e(paper.REF["gap"])).replace("__LEAKAGE__",
+                                                                                       goal3_ladder.leakage_note())
         # ---------------------------------------------------------------- 3 the shuttling speed
         + h2("speed", 3, "The shuttling speed") + goal3_ladder.SPEED_SECTION
         # ---------------------------------------------------------------- 4 the error model
@@ -1378,7 +1379,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
         + h2("reproduce", 6, "Reproduce a point") +
         '<p class="g3-lead">Every point has a kit: one zip with its circuit, machine, hardware program, the noisy '
         "stim circuit its rate was sampled from, and two Python scripts. Under a noise model that leaks "
-        "(<code>qccd-noise@8</code>) the kit also holds <code>circuit.clifft</code>, the circuit Clifft samples, and "
+        "(<code>qccd-noise@8</code> and later) the kit also holds <code>circuit.clifft</code>, the circuit Clifft samples, and "
         "the stim circuit is the decoder&rsquo;s prior, every leak folded into depolarization.</p>"
         '<div class="tw"><table class="g3-fac"><tr><th>command</th><th></th><th>what it does</th></tr>'
         "<tr><td><code>python run.py</code></td><td class=\"g\">sinter, every core (Clifft when the model "

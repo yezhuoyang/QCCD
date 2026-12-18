@@ -8,21 +8,24 @@ simulations", as of 2026-12-01) prices transport by rows that hold for every arc
 row                    time                         heat (quanta added to the moving ion)
 =====================  ===========================  =======================================
 linear shuttle, d      d / 4 m/s                    kappa_lin d, kappa_lin = Gamma_bg / v
-junction crossing      at most 1 us                 4e-3 (background-subtracted)
+junction crossing      1 us, added to the rails'    4e-3 (background-subtracted)
 split / merge          80 us each                   1 each
 in-chain swap          200 us                       2
 global cooling         3 ms                         to the cooled state
 =====================  ===========================  =======================================
 
-with the gates, readout, reset and the idle channels in `qccd-noise@6`.  The numbers live in
-`qccd/workspace/physics/qccd-physics@7.json` (qccd-physics@6 with a readout of 120 us for 150 and a
-reset of 10 us for 20, 2026-12-15); this module only composes them.  (qccd-physics@5 and
+with the gates, readout, reset and the idle channels in `qccd-noise@9`.  The numbers live in
+`qccd/workspace/physics/qccd-physics@8.json` (qccd-physics@7, which is qccd-physics@6 with a readout
+of 120 us for 150 and a reset of 10 us for 20, 2026-12-15, plus three of the draft's rules,
+2026-12-17: no background over a transport step's own time, a crossing's 1 us on top of its rails',
+a C2LR stay priced as a swap); this module only composes them.  (qccd-physics@5 and
 qccd-noise@5, which release 2 pins, are composed as they were: see `primitives`' `composition`.)
 
 **Background heating is the shuttle's heat.**  kappa_lin = Gamma_bg / v says a shuttle heats an
 ion at the background rate over its time, so the machine heats every ion at Gamma_bg = 29
 quanta/s (Burton 2023, Fig. 3), at rest or moving (the user's choice, 2026-12-01), and a rail adds
-no heat of its own: at 4 m/s a 250 um rail takes 62.5 us and so 1.8e-3 quanta.
+no heat of its own: at 4 m/s a 250 um rail takes 62.5 us and so 1.8e-3 quanta.  A split, merge,
+swap or junction crossing carries its table heat and no more (qccd-physics@8, `_net_of_background`).
 
 **Each rail its real length.**  `machine` writes every segment's length in micrometres, from the
 sizes of the elements it joins (`qccd.arch.sizes`, the team's slide of 2026-11-30), and declares
@@ -34,8 +37,9 @@ technology's trap pitch (464 um a drawing unit).
 **Each architecture's own steps are composed from the rows** (the user's choice, 2026-12-01),
 none from the architecture deck's own numbers:
 
-* C2LR swap-or-stay: the slide's 750 um of travel at 4 m/s (187.5 us); a crystal that changes
-  leg crosses the junction once (4e-3), a staying one does not (0).  Two crystals trade legs by
+* C2LR swap-or-stay: the slide's 750 um of travel at 4 m/s (187.5 us) and one junction crossing
+  (1 us, 4e-3), whether the crystal changes leg or stays (qccd-physics@8, `c2lr_stay_as_swap`: "both
+  outcomes incur the same duration and heating"; before, a staying crystal paid 0).  Two crystals trade legs by
   an enter, a `swap` instruction in the leg they share (merge 80 us, swap 200 us and 2 quanta,
   split 80 us, as a gate there merges and splits) and an exit (the project lead, 2026-12-03).
 * C2LR reorder-or-not: a crystal reversed in its well is an in-chain swap, 200 us and 2 quanta;
@@ -69,7 +73,7 @@ from typing import Mapping
 __all__ = ["PHYSICS_ID", "PRICING", "SPEED_M_S", "physics", "family_of", "params_of", "lengths_um", "primitives",
            "machine", "SOURCE"]
 
-PHYSICS_ID = "qccd-physics@7"
+PHYSICS_ID = "qccd-physics@8"
 #: what a release's physics says to be priced this way (`qccd.workspace.tasks.scored_device`)
 PRICING = "paper"
 SPEED_M_S = 4.0
@@ -126,7 +130,7 @@ def _point(prims: Mapping, key: str) -> dict:
 
 
 def primitives(base: Mapping, family: str | None, params: Mapping | None = None,
-               composition: Mapping | None = None) -> dict:
+               composition: Mapping | None = None, heating: Mapping | None = None) -> dict:
     """`base` (a physics document's primitives) with `family`'s own steps composed from the table.
 
     `composition` is the physics document's block of that name.  qccd-physics@6 sets
@@ -134,7 +138,8 @@ def primitives(base: Mapping, family: str | None, params: Mapping | None = None,
     on every architecture, as the paper says (the user, 2026-12-01).  Absent (qccd-physics@5, which
     release 2 pins), both stay on: WISE's 384 us shim before every layer and its residual drive,
     Cyclone's chain-length gate law."""
-    comp = {"wise_layer_shim": True, "cyclone_chain_law": True, **dict(composition or {})}
+    comp = {"wise_layer_shim": True, "cyclone_chain_law": True, "transport_heat_net_of_background": False,
+            "c2lr_stay_as_swap": False, **dict(composition or {})}
     table_ops = {k: copy.deepcopy(dict(base[k])) for k in ("1q_gate", "ms_gate", "measure", "reset")}
     from . import sizes as S
     out = copy.deepcopy(dict(base))
@@ -158,6 +163,20 @@ def primitives(base: Mapping, family: str | None, params: Mapping | None = None,
             "note": f"{S.C2LR_SWAP_UM:g} um of travel at {v:g} m/s ({travel:g} us); a swapped ion crosses the junction "
                     "once, a staying one does not; heat beyond that is the background over the step's time",
             "source": f"{SOURCE}: linear shuttle and junction crossing; {S.SLIDE} (750 um, Delaney 2024)"}
+        if comp["c2lr_stay_as_swap"]:
+            # the draft (Sec. Architectures, C2LR): "Both outcomes incur the same duration and heating" -- the
+            # travel and one junction crossing, its time added to the travel's, for a crystal that swaps and
+            # one that stays alike (qccd-physics@8)
+            jus = float(junction["us"]) if (out.get("shuttle_speed") or {}).get("junction_adds_time") else 0.0
+            # net of the background over the crossing's own time, as every transport row is below
+            jq = float(junction["quanta"]) - (_rate_per_us(heating) * jus
+                                             if comp["transport_heat_net_of_background"] else 0.0)
+            out["swap_or_stay"].update({
+                "us": travel + jus, "quanta_swap": jq, "quanta_stay": jq,
+                "note": f"{S.C2LR_SWAP_UM:g} um of travel at {v:g} m/s ({travel:g} us) and one junction crossing "
+                        f"({jus:g} us, {float(junction['quanta']):g} quanta), the same whether the crystal swaps or "
+                        "stays (the paper: 'Both outcomes incur the same duration and heating'); the background "
+                        "over the travel is kappa_lin d"})
         out["reorder_or_not"] = {
             "us": float(swap["us"]), "quanta": 0.0, "quanta_reverse": float(swap["quanta"]), "quanta_stay": 0.0,
             "note": "a crystal reversed in its well is an in-chain swap; one left alone pays only the step's time",
@@ -190,7 +209,53 @@ def primitives(base: Mapping, family: str | None, params: Mapping | None = None,
             out["ms_gate"] = table_ops["ms_gate"]  # the table's 70 us, whatever the chain
         out["shuttle_segment"] = rail_point
         out["junction_cross"] = copy.deepcopy(base["junction_cross"])
+    if comp["transport_heat_net_of_background"]:
+        _net_of_background(out, heating)
     return out
+
+
+#: the transport rows whose heat the draft counts as the whole of an ion's heat over the step (App. B), and
+#: the fields that hold it
+_NET_ROWS = {"split": ("curve", "quanta"), "merge": ("curve", "quanta"), "ion_swap": ("curve", "quanta"),
+             "junction_cross": ("curve_by_degree", "quanta")}
+
+
+def _net_of_background(prims: dict, heating: Mapping | None) -> None:
+    """The draft's rule (App. B, 2026-12-17): "background heating is applied only while an ion is not being
+    transported", so a transport step's ions carry exactly the table's heat.  The replay accrues the background
+    on every ion over every step (R17), so each such row is priced at the table's heat less the background over
+    its own time: a split or merge 1 - Gamma_bg 80 us, a swap 2 - Gamma_bg 200 us, a crossing (whose time adds
+    to its rails', `junction_adds_time`) 4e-3 - Gamma_bg 1 us.  A linear shuttle adds no heat of its own: its
+    heat IS the background over its time, kappa_lin d.  The ions the step does not move keep the background."""
+    rate = _rate_per_us(heating)
+    if not rate:
+        return
+
+    def net(pt: dict) -> None:
+        bg = rate * float(pt["us"])
+        if float(pt["quanta"]) < bg:
+            raise ValueError(f"a transport row of {pt['quanta']} quanta over {pt['us']} us is below the background")
+        pt["quanta"] = float(pt["quanta"]) - bg
+        pt["label"] = f"{pt.get('label', '')}; priced net of the background over its {float(pt['us']):g} us ({bg:.3g} quanta)"
+
+    for key, (kind, _) in _NET_ROWS.items():
+        row = prims.get(key)
+        if not isinstance(row, dict):
+            continue
+        pts = row["curve"] if kind == "curve" and "curve" in row else [
+            p for ps in (row.get("curve_by_degree") or {}).values() for p in ps]
+        for pt in pts:
+            net(pt)
+    # C2LR's own steps: a swap-or-stay is netted where it is composed (`c2lr_stay_as_swap`); a crystal
+    # reversed in its well is an in-chain swap
+    ron = prims.get("reorder_or_not")
+    if isinstance(ron, dict) and float(ron.get("quanta_reverse", 0)) > 0:
+        ron["quanta_reverse"] = float(ron["quanta_reverse"]) - rate * float(ron["us"])
+
+
+def _rate_per_us(heating: Mapping | None) -> float:
+    """The background heating rate, in quanta per microsecond."""
+    return float((heating or {}).get("anomalous_rate_quanta_per_ms") or 0.0) / 1000.0
 
 
 def machine(doc: Mapping, family: str | None = None, params: Mapping | None = None, *,
@@ -206,7 +271,7 @@ def machine(doc: Mapping, family: str | None = None, params: Mapping | None = No
     um = lengths_um(out, fam, p)
     for sg in (out.get("geometry") or {}).get("segments") or ():
         sg["length"] = round(um[sg["id"]], 6)
-    prims = primitives(ph["primitives"], fam, p, ph.get("composition"))
+    prims = primitives(ph["primitives"], fam, p, ph.get("composition"), ph.get("heating"))
     species = ph["species"]
     if fam in ("C2LR", "Grid"):
         from . import c2lr

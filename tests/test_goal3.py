@@ -45,7 +45,7 @@ def test_goal_3_releases_are_the_codes_z_then_x_memories():
     for code in CODES:
         rel = find_release(boards.release_id(code))
         exp = boards.experiment(code)
-        assert rel.manifest["goal"] == "goal3" and rel.manifest["qec"]["noise"] == boards.NOISE == "qccd-noise@8"
+        assert rel.manifest["goal"] == "goal3" and rel.manifest["qec"]["noise"] == boards.NOISE == "qccd-noise@9"
         assert rel.manifest["physics"]["pricing"] == "paper" and rel.manifest["physics"]["rank_table"] == "helios"
         assert rel.circuit_text() == exp.qasm, f"{code}: the release is not what boards.py builds"
         spec = rel.detectors()
@@ -54,19 +54,61 @@ def test_goal_3_releases_are_the_codes_z_then_x_memories():
         assert "time_limit_s" not in rel.manifest["qec"]["ler"]     # a time limit is machine-dependent
 
 
+def test_releases_7_are_releases_6_under_noise_9_and_physics_8_and_nothing_else():
+    """Ke Sun's comparison of the paper with qccd-noise@8 (2026-12-17): no background heat over a split,
+    merge, swap or junction crossing, whose own heat is the whole; a junction crossing adds its 1 us to
+    the rails'; a C2LR stay costs what a swap does; a two-ion gate pays for the mean of its two ions' heat;
+    a standalone reset disturbs nobody.  The circuit, the detectors, the LER budget and every limit are
+    releases 6's; the physics changes only its composition flags, the junction's labels and the words."""
+    import boards
+    import sweep
+    assert sweep.NOISE == boards.NOISE == "qccd-noise@9" and sweep.PHYSICS_ID == "qccd-physics@8"
+
+    def flat(d, path=""):
+        if isinstance(d, dict):
+            return {k2: v for k, x in d.items() for k2, v in flat(x, f"{path}/{k}").items()}
+        return {path: d}
+    for code in CODES:
+        new = find_release(boards.release_id(code))
+        old = find_release(f"{boards.task_id(code)}@{int(new.manifest['release']) - 1}")
+        assert (old.manifest["qec"]["noise"], new.manifest["qec"]["noise"]) == ("qccd-noise@8", "qccd-noise@9")
+        assert new.circuit_text() == old.circuit_text() and new.detectors() == old.detectors()
+        assert new.physics() == sweep.physics()
+        a, b = flat(old.physics()), flat(new.physics())
+        assert {k for k in set(a) | set(b) if a.get(k) != b.get(k)} == {
+            "/about", "/composition/c2lr_stay_as_swap", "/composition/note",
+            "/composition/transport_heat_net_of_background", "/heating/note",
+            "/primitives/junction_cross/curve_by_degree/3", "/primitives/junction_cross/curve_by_degree/4",
+            "/primitives/shuttle_speed/junction_adds_time", "/primitives/shuttle_speed/note"}, code
+        assert b["/composition/c2lr_stay_as_swap"] and b["/composition/transport_heat_net_of_background"]
+        assert b["/primitives/shuttle_speed/junction_adds_time"]
+        # the junction's numbers are the table's: only its labels say more
+        strip = lambda pts: [{k: v for k, v in p.items() if k != "label"} for p in pts]  # noqa: E731
+        for deg in ("3", "4"):
+            assert strip(a[f"/primitives/junction_cross/curve_by_degree/{deg}"]) == \
+                strip(b[f"/primitives/junction_cross/curve_by_degree/{deg}"])
+        m, n = json.loads(json.dumps(old.manifest)), json.loads(json.dumps(new.manifest))
+        for x in (m, n):
+            x.pop("release"), x.pop("description"), x["qec"].pop("noise"), x["physics"].pop("digest")
+        assert m == n, code
+        d = new.manifest["description"]
+        assert "qccd-noise@9" in d and "qccd-physics@8" in d and "mean of its two ions" in d
+        assert "a junction crossing 1 us on top of its rails" in d and "except over a split" in d
+
+
 def test_releases_6_are_releases_5_under_qccd_noise_8_and_nothing_else():
     """qccd-noise@8 (Yuewen Hou and John Ye, 2026-12-16) samples the leakage qccd-noise@7 folded: the
     circuit, the detectors, the physics (qccd-physics@7), the LER budget and every limit are the release
     before's; only the noise model, the number and the words differ."""
     import boards
     import sweep
-    assert sweep.NOISE == boards.NOISE == "qccd-noise@8"
     for code in CODES:
-        new = find_release(boards.release_id(code))
-        old = find_release(f"{boards.task_id(code)}@{int(new.manifest['release']) - 1}")
+        cur = int(find_release(boards.release_id(code)).manifest["release"])
+        new = find_release(f"{boards.task_id(code)}@{cur - 1}")
+        old = find_release(f"{boards.task_id(code)}@{cur - 2}")
         assert (old.manifest["qec"]["noise"], new.manifest["qec"]["noise"]) == ("qccd-noise@7", "qccd-noise@8")
         assert new.circuit_text() == old.circuit_text() and new.detectors() == old.detectors()
-        assert new.physics() == old.physics() == sweep.physics()
+        assert new.physics() == old.physics() and sweep.physics_id(new) == "qccd-physics@7"
         a, b = json.loads(json.dumps(old.manifest)), json.loads(json.dumps(new.manifest))
         for m in (a, b):
             m.pop("release"), m.pop("description"), m["qec"].pop("noise")
@@ -90,11 +132,11 @@ def test_releases_5_are_releases_4_with_the_two_new_durations_and_nothing_else()
         return {path: d}
     for code in CODES:
         cur = int(find_release(boards.release_id(code)).manifest["release"])
-        new = find_release(f"{boards.task_id(code)}@{cur - 1}")
-        old = find_release(f"{boards.task_id(code)}@{cur - 2}")
+        new = find_release(f"{boards.task_id(code)}@{cur - 2}")
+        old = find_release(f"{boards.task_id(code)}@{cur - 3}")
         assert old.manifest["qec"]["noise"] == new.manifest["qec"]["noise"] == "qccd-noise@7"
         assert new.circuit_text() == old.circuit_text() and new.detectors() == old.detectors()
-        assert new.physics() == sweep.physics()
+        assert new.physics() == find_release(f"{boards.task_id(code)}@{cur - 1}").physics()
         a, b = flat(old.physics()), flat(new.physics())
         assert {k for k in set(a) | set(b) if a.get(k) != b.get(k)} == {
             "/about", "/primitives/measure/us", "/primitives/measure/note", "/primitives/reset/us",
@@ -117,7 +159,7 @@ def test_releases_4_are_releases_3_with_the_new_crosstalk_and_nothing_else():
     assert sweep.NOISE == boards.NOISE
     for code in CODES:
         cur = int(find_release(boards.release_id(code)).manifest["release"])
-        new = find_release(f"{boards.task_id(code)}@{cur - 2}")
+        new = find_release(f"{boards.task_id(code)}@{cur - 3}")
         n = int(new.manifest["release"])
         old = find_release(f"{boards.task_id(code)}@{n - 1}")
         assert (old.manifest["qec"]["noise"], new.manifest["qec"]["noise"]) == ("qccd-noise@6", "qccd-noise@7")
@@ -150,11 +192,11 @@ def test_goal_3_releases_stay_off_goal_1(svc):
     # each code's newest release; an older one keeps its board but is not on the goal
     assert g3 == {boards.release_id(c) for c in CODES} and not g1 & g3
     assert "goal3_bb72_mem@1" in svc.releases and "goal3_bb72_mem@1" not in g3
-    # releases 6 (bb72: 7) are the paper's model with crosstalk by distance and its leakage sampled
-    # (noise@8) on its two new durations (physics@7); older releases keep their boards, off the goal
+    # releases 7 (bb72: 8) are the paper's model as Ke Sun's comparison of 2026-12-17 reads it (noise@9 on
+    # physics@8); older releases keep their boards, off the goal
     assert "goal3_surface3_mem@1" in svc.releases and "goal3_surface3_mem@1" not in g3
     assert "goal3_surface3_mem@3" in svc.releases and "goal3_surface3_mem@3" not in g3
-    assert {svc.releases[i].manifest["qec"]["noise"] for i in g3} == {"qccd-noise@8"} == {svc.GOALS["goal3"]["noise"]}
+    assert {svc.releases[i].manifest["qec"]["noise"] for i in g3} == {"qccd-noise@9"} == {svc.GOALS["goal3"]["noise"]}
     # Goal 1 is every noise@2 memory that names no goal, as before Goal 3 existed
     assert g1 == {r.id for r in svc.releases.values() if not svc.is_suite(r.id)
                   and (r.manifest.get("qec") or {}).get("noise") == "qccd-noise@2" and "goal" not in r.manifest}

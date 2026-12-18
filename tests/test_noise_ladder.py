@@ -1,7 +1,8 @@
 """Goal 3's noise ladder (`qccd.qec.noise_ladder`, `goals/goal3/ladder.py`).
 
-* every switch on is qccd-noise@6 exactly: the campaign's circuit, byte for byte;
-* the ladder covers the whole model: every channel of qccd-noise@6 sits behind a factor's switch, and
+* every switch on is qccd-noise@9 exactly: the campaign's circuits (the stim prior and Clifft's), byte for byte;
+* the ladder covers the whole model: every channel of qccd-noise@9 but the repump sits behind a factor's
+  switch, and
   with every machine factor off no primitive of any family's priced machine takes transport time or
   leaves heat;
 * each factor switches what it says and nothing else;
@@ -52,8 +53,11 @@ def test_every_switch_on_is_the_campaign_s_circuit(c2lr_case):
     row, work = c2lr_case
     rel = sweep.release("surface3")
     exp = MemoryExperiment.from_spec(rel.detectors(), rel.circuit_text())
-    text, _ = ladder._emit(work, exp, [f.key for f in L.FACTORS])
+    text, info = ladder._emit(work, exp, [f.key for f in L.FACTORS])
     assert ladder._sha(text) == row["stim"]["sha256"]
+    # the model leaks: what Clifft samples is the campaign's circuit.clifft too
+    assert info["clifft"]["sha256"] == row["clifft"]["sha256"]
+    assert info["_clifft"][1]["sampler"] == "clifft" and info["_clifft"][1]["transitions"]
 
 
 def test_a_shuttling_factor_alone_is_the_circuit_without_it(c2lr_case):
@@ -109,20 +113,28 @@ def test_the_shuttling_speeds_are_the_full_model_compiled_again():
     assert L.STUDY_SPEED == goal3_costs.SPEED_M_S
 
 
-def test_every_channel_of_noise6_is_behind_a_factor_s_switch():
+def test_every_channel_of_the_full_model_is_behind_a_factor_s_switch():
+    """qccd-noise-ladder@2 is qccd-noise@9 channel by channel, in its order, each behind a switch; the repump
+    alone has none (with no leakage on it has nothing to return)."""
     from qccd.evalset import load
-    six, lad = load("qccd-noise@6"), load(L.LADDER_NOISE)
-    assert [c.name for c in six.channels] == [c.name for c in lad.channels]
+    assert (L.FULL_NOISE, L.LADDER_NOISE) == ("qccd-noise@9", "qccd-noise-ladder@2")
+    full, lad = load(L.FULL_NOISE), load(L.LADDER_NOISE)
+    assert [c.name for c in full.channels] == [c.name for c in lad.channels]
     switches = {p for f in L.FACTORS for p in f.params}
     assert switches == {k for k in lad.params if k.startswith("on_")}
     for c in lad.channels:
         named = set(re.findall(r"\bon_\w+", c.text))
+        if c.name == "repump":
+            assert not named
+            continue
         assert named and named <= switches, c.name
+    # the leaks are sampled: the ladder's text writes LEAKAGE as the full model does
+    assert any("LEAKAGE(" in c.text for c in lad.channels if c.name == "ms_leakage")
 
 
 def test_a_noise_factor_off_sets_only_its_own_switches():
     m = L.noise_model([f.key for f in L.FACTORS if f.key != "crosstalk"])
-    assert dict(m.switches) == {"on_crosstalk": False, "on_reset_crosstalk": False}
+    assert dict(m.switches) == {"on_crosstalk": False} and m.id == L.LADDER_NOISE
     assert L.noise_model([f.key for f in L.FACTORS]).switches == ()
 
 
@@ -211,7 +223,7 @@ def test_the_uniform_circuits_are_the_experiment(step):
         assert any(i.name == "DEPOLARIZE1" and len(i.targets_copy()) > 2 for i in c.flattened())
 
 
-def test_the_table_probabilities_are_noise6_s():
+def test_the_table_probabilities_are_the_full_model_s():
     tp = L.table_probabilities()
     assert tp["p1"] == pytest.approx(2.07e-5) and tp["p2"] == pytest.approx(6.7375e-4)
     assert tp["pm"] == 4.3e-4 and tp["pr"] == 5e-5
@@ -231,7 +243,10 @@ def test_the_paper_s_table_at_another_speed_prices_every_rail_by_it():
     at8 = sweep.device_doc({**p, "speed_m_s": 8.0, "pricing": "paper"}, exp)
     assert sweep.device_doc({**p, "speed_m_s": 4.0, "pricing": "paper"}, exp) == at4
     assert at8["primitives"]["shuttle_speed"]["speed_m_s"] == 8.0
-    assert at8["primitives"]["swap_or_stay"]["us"] == pytest.approx(at4["primitives"]["swap_or_stay"]["us"] / 2)
+    # the travel halves; the junction crossing's 1 us is added to it at any speed (qccd-physics@8)
+    j_us = at4["primitives"]["junction_cross"]["curve_by_degree"]["3"][0]["us"]
+    assert at8["primitives"]["swap_or_stay"]["us"] == pytest.approx((at4["primitives"]["swap_or_stay"]["us"] - j_us) / 2
+                                                                    + j_us)
     # everything else is the table's: split, merge, swap, cooling, heat
     for k in ("split", "merge", "ion_swap", "cool", "junction_cross"):
         assert at8["primitives"][k] == at4["primitives"][k], k

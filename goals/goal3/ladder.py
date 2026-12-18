@@ -8,7 +8,8 @@
 writes its ladder (`qccd.qec.noise_ladder`): the logical circuit under the uniform model of a resource
 estimate (p = 1e-3 and 1e-4 everywhere, and the Helios two-qubit gate's p everywhere), under the table's
 own probability per operation, then the case's compiled program on its machine under the full model,
-qccd-noise@6 exactly -- the campaign's circuit, whose SHA-256 is checked against `results/final/` --
+qccd-noise@9 exactly (qccd-noise@6 until 2026-12-17) -- the campaign's circuit, whose SHA-256 is checked
+against `results/final/` --
 and under the full model less one factor at a time (leave one out), then compiled again (with transport that
 leaves no heat, with no heat, and at each other shuttling speed, `noise_ladder.speeds()`, in the speed study's
 folders `work_ladder/speed<v>/`).  Each step is
@@ -22,8 +23,10 @@ the full model and under the full model with free, cold transport.  Rows land in
 heat), so these are new compiles, unlike the ladder's runs.
 
 The compile folders are `work_ladder/<code>/<point>/<gate_set>/` (the ladder's circuits in `ladder/`),
-and `work_ladder/speed<v>/...` for the speed study.  Nothing here is a published number: the published
-model is qccd-noise@6 and its campaign.
+and `work_ladder/speed<v>/...` for the speed study.  Under a noise model that leaks (qccd-noise@9) a step
+writes two circuits, `<step>.stim` (the decoder's prior) and `<step>.clifft` (what Clifft samples, its row's
+`clifft_sha256`), with `<step>.leak.json`, what a kit's run.py needs to sample it (`leakage.kit_record`).
+Nothing here is a published number: the published model is qccd-noise@9 and its campaign.
 """
 
 from __future__ import annotations
@@ -93,8 +96,8 @@ COMPILE_FILES = ("circuit.qasm", "circuit.stim", "compile.json", "device.arch.js
 
 
 def _full_noise() -> str:
-    """The published model the ladder takes apart (qccd-noise@6): its compiles, its release and its
-    campaign are that model's, whatever Goal 3's current releases pin."""
+    """The published model the ladder takes apart (`noise_ladder.FULL_NOISE`, qccd-noise@9): its compiles, its
+    release and its campaign are that model's."""
     from qccd.qec.noise_ladder import FULL_NOISE
     return FULL_NOISE
 
@@ -133,19 +136,30 @@ def _compiled(code: str, point: dict, work_root: Path, want_sha: str | None,
     return work, row
 
 
-def _emit(work: Path, exp, on) -> tuple[str, dict]:
+def _emit(work: Path, exp, on, physics: dict | None = None) -> tuple[str, dict]:
     """A program step's circuit and what it reports: the time, the coolings, the heat the gates meet, and
-    the first-order budget per channel."""
+    the first-order budget per channel.  `physics` is the document the machine was priced by (default
+    today's, `sweep.physics()`): `noise_ladder.machine_variant` reads its composition.  When the model leaks,
+    `info["_clifft"]` holds (Clifft's circuit, its kit record) and `info["clifft"]` its SHA-256 and size."""
+    import sweep
     from qccd.qec import noise_ladder as L
     from qccd.qec.extract import extract
+    from qccd.qec.reproduce import clifft_text
     doc = json.loads((work / "device.arch.json").read_text(encoding="utf-8"))
     cert = json.loads((work / "prog.qcert.json").read_text(encoding="utf-8"))
-    ex = extract(str(work / "prog.cooled.tsir.json"), L.machine_variant(doc, on), exp,
+    ex = extract(str(work / "prog.cooled.tsir.json"), L.machine_variant(doc, on, physics or sweep.physics()), exp,
                  noise=L.noise_model(on), cert=cert)
     st = ex.stats
     info = {"t_us": st.get("t_us"), "n_cool": st.get("n_cool"), "nbar_mean_at_ms": st.get("nbar_mean_at_ms"),
             "nbar_max": st.get("nbar_max"), "budget": {k: round(float(v), 8) for k, v in ex.budget.items()}}
-    return "\n".join(ex.lines) + "\n", info
+    leak = clifft_text(ex)
+    if leak is not None:
+        from qccd.qec.leakage import kit_record
+        info["clifft"] = {"sha256": _sha(leak), "bytes": len(leak.encode("utf-8"))}
+        info["_clifft"] = (leak, kit_record(ex.leakage))
+    # the stim text is the decoder's prior, every leak folded (`reproduce.noisy_stim`; as written when nothing leaks)
+    from qccd.qec.leakage import fold
+    return fold(ex.lines) + "\n", info
 
 
 def prepare_case(code: str, row: dict, work_root: str, roots: tuple = (), recompile: bool = True,
@@ -162,6 +176,7 @@ def prepare_case(code: str, row: dict, work_root: str, roots: tuple = (), recomp
     work, grade = _compiled(code, point, Path(work_root), (row.get("stim") or {}).get("sha256"), roots)
     rel = sweep.release(code, _full_noise())
     qasm, det = rel.circuit_text(), rel.detectors()
+    phys = rel.physics()
     exp = MemoryExperiment.from_spec(det, qasm)
     rounds = sweep.rounds_run(exp)
     lad = work / "ladder"
@@ -170,7 +185,7 @@ def prepare_case(code: str, row: dict, work_root: str, roots: tuple = (), recomp
             "release": rel.id, "rounds": rounds, "T_round_ms_final": row.get("T_round_ms"),
             "campaign_stim_sha256": (row.get("stim") or {}).get("sha256")}
     out = []
-    full_sha = None
+    full_sha = full_clifft = None
     for s in L.steps() + L.leave_one_out() + L.recompiles() + L.speeds():
         if only and s.key not in only:
             continue
@@ -187,7 +202,7 @@ def prepare_case(code: str, row: dict, work_root: str, roots: tuple = (), recomp
                 out.append({**base, "step": s.key, "label": s.label, "track": s.track, "kind": s.kind,
                             "speed_m_s": s.speed_m_s, "status": "compile_failed", "why": str(exc)[:400]})
                 continue
-            text, info = _emit(w2, exp, s.on)
+            text, info = _emit(w2, exp, s.on, phys)
             info["cools"] = g2.get("cools")
             info["speed_m_s"] = s.speed_m_s
             if info.get("t_us") is not None:
@@ -201,10 +216,10 @@ def prepare_case(code: str, row: dict, work_root: str, roots: tuple = (), recomp
                 out.append({**base, "step": s.key, "label": s.label, "track": s.track, "kind": s.kind, "off": list(s.off),
                             "status": "compile_failed", "why": str(exc)[:400]})
                 continue
-            text, info = _emit(w2, exp, s.on)
+            text, info = _emit(w2, exp, s.on, phys)
             info["cools"] = g2.get("cools")
         else:
-            text, info = _emit(work, exp, s.on)
+            text, info = _emit(work, exp, s.on, phys)
             if info.get("t_us") is not None:
                 info["T_round_ms"] = info["t_us"] / 1000.0 / rounds
         chk = noiseless_check(stim.Circuit(text))
@@ -215,12 +230,47 @@ def prepare_case(code: str, row: dict, work_root: str, roots: tuple = (), recomp
             full_sha = sha
         f = lad / f"{s.key.replace('+', 'p').replace('-', 'm')}.stim"
         f.write_text(text, encoding="utf-8")
+        leak = info.pop("_clifft", None)
+        if leak is not None:
+            # the model leaks: what Clifft samples, and what a kit's run.py needs to sample it
+            f.with_suffix(".clifft").write_text(leak[0], encoding="utf-8")
+            f.with_suffix(".leak.json").write_text(json.dumps(leak[1], indent=1) + "\n", encoding="utf-8")
+        else:
+            f.with_suffix(".clifft").unlink(missing_ok=True)
+            f.with_suffix(".leak.json").unlink(missing_ok=True)
+        if s.kind == "full":
+            full_clifft = (info.get("clifft") or {}).get("sha256")
         out.append({**base, "step": s.key, "label": s.label, "track": s.track, "kind": s.kind,
                     "reference": s.reference, "on": list(s.on), "off": list(s.off), "stim_sha256": sha,
-                    "stim_file": str(f), **info})
+                    "stim_file": str(f), **({"clifft_sha256": info["clifft"]["sha256"]} if info.get("clifft") else {}),
+                    **info})
     if base["campaign_stim_sha256"] and (not only or "full" in only) and full_sha != base["campaign_stim_sha256"]:
         raise RuntimeError(f"{code}/{row['point']}: the ladder's full step is not the campaign's circuit")
+    want_clifft = (row.get("clifft") or {}).get("sha256")
+    if want_clifft and (not only or "full" in only) and full_clifft != want_clifft:
+        raise RuntimeError(f"{code}/{row['point']}: the ladder's full step is not the campaign's circuit.clifft")
     return out
+
+
+def _leakage_of(stub: dict):
+    """The step's Clifft circuit (`qccd.qec.leakage.LeakageCircuit`) when its model leaks, else None: the
+    shots are then Clifft's, decoded against circuit.stim's prior."""
+    if not stub.get("clifft_sha256"):
+        return None
+    from qccd.qec.leakage import LeakageCircuit
+    f = Path(stub["stim_file"])
+    text = f.with_suffix(".clifft").read_text(encoding="utf-8")
+    if _sha(text) != stub["clifft_sha256"]:
+        raise RuntimeError(f"{f.with_suffix('.clifft')} is not the step's circuit.clifft")
+    rec = json.loads(f.with_suffix(".leak.json").read_text(encoding="utf-8"))
+    return LeakageCircuit(text=text.rstrip("\n"), transitions={k: tuple(tuple(r) for r in m)
+                                                               for k, m in rec["transitions"].items()})
+
+
+def circuit_key(r: dict) -> str:
+    """What one sampled circuit is: its stim text, and under a leaking model its Clifft text as well (two
+    steps can share the decoder's prior and differ in what is sampled)."""
+    return r["stim_sha256"] + (f"+{r['clifft_sha256']}" if r.get("clifft_sha256") else "")
 
 
 def sample(stub: dict, budget: dict) -> dict:
@@ -233,7 +283,7 @@ def sample(stub: dict, budget: dict) -> dict:
         est = estimate_ler(c, decoder=budget.get("decoder", "auto"), max_shots=int(budget["max_shots"]),
                            max_errors=int(budget["max_errors"]), batch=int(budget.get("batch", 10_000)),
                            seed=budget.get("seed"), rounds=int(stub["rounds"]),
-                           time_limit_s=budget.get("time_limit_s"))
+                           time_limit_s=budget.get("time_limit_s"), leakage=_leakage_of(stub), threads=1)
         ler = est.to_json()
         row = {**stub, "status": "ok", "ler": ler}
     except Exception as exc:  # noqa: BLE001 -- one step's failure is a row
@@ -293,7 +343,7 @@ def cmd_run(a) -> int:
                 r = json.loads(ln)
                 if r.get("status") == "ok":
                     done.add(key(r))
-                    have.setdefault(r["stim_sha256"], r)
+                    have.setdefault(circuit_key(r), r)
                 elif r.get("status") == "compile_failed" or (r.get("status") == "prepared" and a.prepare_only):
                     done.add(key(r))
     budget = _budget(a.code, a)
@@ -340,7 +390,7 @@ def cmd_run(a) -> int:
                             write(s)
                             done.add(key(s))
                             continue
-                        sha = s["stim_sha256"]
+                        sha = circuit_key(s)
                         if sha in have:
                             write(copy_of(s, have[sha]))
                             done.add(key(s))

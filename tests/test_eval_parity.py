@@ -120,6 +120,17 @@ def _cases() -> list[dict]:
         # idle window there (`leak_window`); its partner and repump channels book no faults
         out.append(_case(f"goal3:{key}:noise@8", Architecture.from_json(a), load_program(json.loads(t)), "helios",
                          noise="qccd-noise@8"))
+        # and qccd-noise@9, whose two-ion gate pays for the mean of its two ions' heat (`pair_nbar`: a sum and a
+        # count over ions(g)) and which has no standalone-reset crosstalk
+        out.append(_case(f"goal3:{key}:noise@9", Architecture.from_json(a), load_program(json.loads(t)), "helios",
+                         noise="qccd-noise@9"))
+    # a Goal 3 programme with every cooling taken out: its gates meet two ions of unequal heat, so the
+    # mean qccd-noise@9 charges is not the hotter ion's that @1 to @8 charge (cooled, the two are equal)
+    a = json.loads(gzip.open(fx / "c2lr5x4.arch.json.gz", "rt", encoding="utf-8").read())
+    t = json.loads(gzip.open(fx / "c2lr5x4.tsir.json.gz", "rt", encoding="utf-8").read())
+    t["instructions"] = [i for i in t["instructions"] if i.get("type") != "cool"]
+    out.append(_case("goal3:c2lr5x4:uncooled:noise@9", Architecture.from_json(a), load_program(t), "helios",
+                     noise="qccd-noise@9"))
     # channels of several probabilities (PAULI_CHANNEL_1, PAULI_CHANNEL_2), booked by their sum
     a = json.loads(gzip.open(fx / "grid5x4.arch.json.gz", "rt", encoding="utf-8").read())
     t = gzip.open(fx / "grid5x4.tsir.json.gz", "rt", encoding="utf-8").read()

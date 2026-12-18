@@ -6,6 +6,20 @@ contract for running it as **tasks** that every signed-in collaborator can take,
 hand or through their agent) and submit, with several submissions per case so that each published
 number is cross-checked.
 
+**Releases 7 (BB72: 8), 2026-12-17: the paper's error model as its draft reads (`qccd-noise@9` on
+`qccd-physics@8`; Ke Sun's comparison of the draft with `qccd-noise@8`).** Five corrections, every one the
+draft's: (1) no background heat while an ion is transported: a split, merge, in-chain swap or junction crossing
+carries the table's heat and nothing besides (App. B), so its row is priced net of the background the replay
+accrues over its time; a linear shuttle's heat is the background's over its time, kappa_lin d, as before; (2) a
+junction crossing adds its 1 us to the rails' time, where it overlapped them; (3) a C2LR crystal that stays pays
+what one that swaps does, the travel and one crossing ("both outcomes incur the same duration and heating");
+(4) a two-ion gate pays for the mean of its two ions' heat, n_gate = (n_a + n_b) / 2 (Eq. 2), where it took the
+hotter ion's; (5) a standalone reset disturbs nobody: the crosstalk is the measurement's alone, near and far,
+once a measurement step. And every program starts without a cooling: every ion begins cooled, and the compiler
+cools before a gate only when an ion of it is over n-bar 1 (`sweep.drop_start_cool`). The circuit, the
+detectors and the LER budget are releases 6's; the programs are new, compiled again (`sweep.py --prepare`), so
+nothing pools from `goal3-paper@10`. Leakage is sampled by Clifft as in releases 6.
+
 **Releases 6 (BB72: 7), 2026-12-16: leakage is sampled (`qccd-noise@8`, Yuewen Hou and John Ye).** The
 current Goal 3 releases pin `qccd-noise@8`: `qccd-noise@7` with its leakage simulated rather than folded into
 depolarization. An ion that leaks leaves the qubit: a gate it takes part in is skipped and disturbs its
@@ -465,14 +479,26 @@ lead, 2026-12-12: "There shouldn't be such a limit"; until then 1,000 of each a 
 
 A case's **status** pools its accepted results: `shots`, `errors`, the rate per shot and per
 round (`qccd.qec.decode.per_round`) with Wilson's 95% interval, the contributors (account names)
-and each result's agreement with the rest. A result **disagrees** when its own 95% interval
-does not overlap the interval of all the other accepted results pooled (once those hold at
-least 50 errors or the case's `max_shots`/10 shots). The case is:
+and each result's agreement with the rest. Agreement is **one test a case** (since 2026-12-17,
+`campaigns.homogeneity`): Pearson's chi-square test of homogeneity over all its accepted results,
+once they hold at least 50 errors or the case's `max_shots`/10 shots, each person's results binned
+so that a bin expects 5 errors and 5 successes at the pooled rate, at a family-wise false-alarm rate
+of 0.1% (`DISPUTE_ALPHA`). When the test rejects, the bins that differ from the rest (each tested
+against the rest at 0.1% over the number of bins), or the one that differs most, are the results that
+**disagree**; the status says the test's statistic, degrees of freedom and p (`homogeneity`). Until
+then each result was tested against the rest at 95%: with dozens of shards a case, one fell outside
+by chance alone, and `goal3-paper@10` had 54 cases disputed, every one by agreeing shards of one
+contributor (none is under the one test). The case is:
 
 - `finished` when pooled errors reach `target.errors` or pooled shots reach `target.max_shots`,
-  at least `target.min_contributors` different people contributed, and no result disagrees;
-- `disputed` when any result disagrees (the operator looks; nothing is deleted);
+  at least `target.min_contributors` different people contributed, and the test does not reject;
+- `disputed` when the test rejects (the operator looks; nothing is deleted);
 - `unfinished` otherwise.
+
+A case that has reached its target with a person's results among them waits only for another
+person: the next task (`POST .../claim` with no case) and a batch (`POST .../claims`, of every case
+or of the cases named) never give that person another shard of it (`reached_from_you` in a batch's
+`skipped`); a claim naming the case alone still takes one (for another decoder, say).
 
 ## Doing a task
 

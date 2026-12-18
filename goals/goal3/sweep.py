@@ -66,13 +66,16 @@ sys.path.insert(0, str(HERE))
 TABLE = "helios"
 #: the noise model and physics of the current releases: the paper's error model (Table II, Eqs. 1-2, App. B;
 #: 2026-12-01) with its measurement crosstalk by distance (qccd-noise@7, 2026-12-14; releases 3 ran on qccd-noise@6)
-#: and its leakage sampled with Clifft (qccd-noise@8, 2026-12-16, releases 6; releases 4 and 5 ran on qccd-noise@7)
-NOISE = "qccd-noise@8"
+#: and its leakage sampled with Clifft (qccd-noise@8, 2026-12-16, releases 6; releases 4 and 5 ran on qccd-noise@7),
+#: and the gate's heat the mean of its two ions', no standalone-reset crosstalk (qccd-noise@9, 2026-12-17, releases 7)
+NOISE = "qccd-noise@9"
 #: the final run's shuttling speed, in m/s (docs/goal3-tasks.md): every family's straight rails
 FINAL_SPEED = 4.0
-#: qccd-physics@7 (2026-12-15): the paper's table with a measurement of 120 us and a reset of 10 us;
-#: qccd-physics@6, which releases 3 and 4 pin, had 150 us and 20 us and is otherwise the same document
-PHYSICS_ID = "qccd-physics@7"
+#: qccd-physics@8 (2026-12-17): qccd-physics@7 (a measurement of 120 us and a reset of 10 us) with the draft's
+#: transport rules: no background heating over a split, merge, swap or junction crossing on top of its own heat,
+#: a crossing's 1 us added to its rails', a staying C2LR crystal heated as a swapping one.  qccd-physics@6,
+#: which releases 3 and 4 pin, had 150 us and 20 us
+PHYSICS_ID = "qccd-physics@8"
 PHYSICS = ROOT / "qccd" / "workspace" / "physics" / f"{PHYSICS_ID}.json"
 
 
@@ -193,7 +196,7 @@ def device_doc(point: dict, exp, phys: dict | None = None) -> dict:
             # heat switched off before the compile, so the cooling pass sees it too
             from qccd.qec import noise_ladder
             doc = noise_ladder.machine_variant(
-                doc, [f.key for f in noise_ladder.FACTORS if f.key not in set(point["ladder_off"])])
+                doc, [f.key for f in noise_ladder.FACTORS if f.key not in set(point["ladder_off"])], phys)
         doc["description"] = point.get("about", "")
         return doc
     # the table's `shuttle_speed` (1 um a unit) holds only for rails in um, which `paper.machine` writes;
@@ -354,6 +357,7 @@ def grade(code: str, point: dict, work_root: str, prepare: bool = False, noise: 
             cooled, cert_p = compile_point(point, exp, arch_p, work)
         except Refused as exc:
             return {**row, "status": "refused", "why": str(exc)[:400], "seconds": round(time.time() - t0, 1)}
+        row["start_cool_dropped"] = drop_start_cool(cooled)
         row["compile_seconds"] = round(time.time() - t0, 1)
         row["compiler_mode"] = json.loads((work / "compile.json").read_text(encoding="utf-8")).get("mode")
         cert = json.loads(cert_p.read_text(encoding="utf-8"))
@@ -386,6 +390,27 @@ def grade(code: str, point: dict, work_root: str, prepare: bool = False, noise: 
                    trace=traceback.format_exc()[-1200:].replace(str(ROOT), "."))
     row["seconds"] = round(time.time() - t0, 1)
     return row
+
+
+def drop_start_cool(cooled: Path) -> int:
+    """Take out the cooling a compiler puts at the very start of a programme, before anything but the ions'
+    placement: the paper cools before a two-ion gate only if either of its ions has n-bar > 1 (App. B,
+    Fig. 3; the maintainer, 2026-12-17), and at the start every ion is at the cooled state.  Every compiler
+    here (the C2LR, WISE, Cyclone, Helios and conveyor routers, and qccdc) writes one, its "state
+    preparation", before the cooling pass inserts the ones a gate needs; the pass counts heat from the
+    placement, so taking it out moves every later instruction 3 ms earlier and changes no ion's heat and
+    no cooling the pass chose.  Returns how many were taken out (0 or 1); the file is rewritten only then."""
+    from qccd.ir.tsir import TSIR
+    prog = TSIR.load(str(cooled))
+    lead = 0
+    while lead < len(prog.instructions) and prog.instructions[lead].type in ("init", "barrier"):
+        lead += 1
+    if lead >= len(prog.instructions) or prog.instructions[lead].type != "cool" or not any(
+            i.type == "init" for i in prog.instructions[:lead]):
+        return 0
+    del prog.instructions[lead]
+    prog.save(str(cooled), indent=None)
+    return 1
 
 
 def replayed(family: str, exp, arch_p: Path, cooled: Path, cert: dict) -> dict:

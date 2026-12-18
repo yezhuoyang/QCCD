@@ -529,12 +529,18 @@ MODELS["qccd-noise@7"] = NoiseModel3(id="qccd-noise@7")
 #: qccd/evalset/library/qccd-noise@8.eval
 MODELS["qccd-noise@8"] = NoiseModel3(id="qccd-noise@8")
 
+#: qccd-noise@8 as Ke Sun's draft writes the paper's error model (2026-12-17): the two-ion gate pays for the
+#: MEAN of its two ions' n-bar, not the hotter ion's, and a standalone reset disturbs nobody (the 3.5e-6 reset
+#: crosstalk is gone).  Its text qccd/evalset/library/qccd-noise@9.eval
+MODELS["qccd-noise@9"] = NoiseModel3(id="qccd-noise@9")
+
 
 @dataclass(frozen=True)
 class NoiseLadder(NoiseModel3):
-    """qccd-noise@6 with a switch on every channel (qccd/evalset/library/qccd-noise-ladder@1.eval), for
-    Goal 3's noise ladder (`qccd.qec.noise_ladder`).  `switches` is ((parameter, value), ...): what
-    differs from every switch on, which is qccd-noise@6 exactly.  Never a published model."""
+    """A published model with a switch on every channel, for Goal 3's noise ladder (`qccd.qec.noise_ladder`):
+    qccd-noise-ladder@1 is qccd-noise@6's (leakage folded), qccd-noise-ladder@2 qccd-noise@9's (leakage
+    sampled; qccd/evalset/library/).  `switches` is ((parameter, value), ...): what differs from every switch
+    on, which is the published model exactly.  Never a published model itself."""
 
     id: str = "qccd-noise-ladder@1"
     switches: tuple = ()
@@ -544,6 +550,8 @@ class NoiseLadder(NoiseModel3):
 
 
 MODELS["qccd-noise-ladder@1"] = NoiseLadder()
+#: qccd-noise@9 with a switch on every channel, its leakage sampled (2026-12-17): the ladder over Goal 3's releases 7
+MODELS["qccd-noise-ladder@2"] = NoiseLadder(id="qccd-noise-ladder@2")
 
 
 #: Which text a model's knobs set, knob by knob: (NoiseModel field, the text's parameter).

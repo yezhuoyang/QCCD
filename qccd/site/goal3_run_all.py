@@ -16,7 +16,7 @@ Then submit every result at once: on the Tasks page press "Submit results" and c
 results/, or run `qccd task submit results/`.
 
 It needs Python 3.8 or later and nothing but its standard library; each kit's run.py needs stim, numpy and
-its decoder (the kit's requirements.txt), and a kit whose noise model leaks (qccd-noise@8) Clifft as well, on
+its decoder (the kit's requirements.txt), and a kit whose noise model leaks (qccd-noise@8 and later) Clifft as well, on
 Python 3.12 or later: its run.py samples on every core, so --jobs 1 is the way to run those.  No QCCD code.  Served by qccd.academy/board/goal3/tasks/
 (qccd/site/goal3_run_all.py; docs/goal3-tasks.md).
 """

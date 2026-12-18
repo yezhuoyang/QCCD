@@ -29,10 +29,16 @@ PENDING = "to be verified by the noise-model team"
 #: Since goal3-paper@10 (2026-12-16) the noise model is qccd-noise@8, on releases 6: qccd-noise@7 with its
 #: leakage sampled by Clifft, not folded (a leaked ion skips its gates, disturbs its gate partner, reads out at
 #: random and is repumped by the cooling before its next gate).
-PHYSICS_ID, NOISE_ID, SPEED_M_S = "qccd-physics@7", "qccd-noise@8", 4.0
-#: the physics the noise runs and the speed runs were compiled on (the releases that pin their model,
-#: qccd-noise@6, carry it; a test holds them equal): a measurement 150 us, a reset 20 us
-LADDER_PHYSICS_ID = "qccd-physics@6"
+#: Since goal3-paper@11 (2026-12-17, Ke Sun's comparison of the draft with qccd-noise@8) the physics is
+#: qccd-physics@8 and the noise model qccd-noise@9, on releases 7: no background heat over a split, merge, swap
+#: or junction crossing, whose own heat is the whole; a junction crossing adds its 1 us to the rails'; a C2LR
+#: stay costs what a swap does; a two-ion gate pays for the mean of its two ions' heat; a standalone reset
+#: disturbs nobody; and no program cools before its first gate (every ion starts cooled).
+PHYSICS_ID, NOISE_ID, SPEED_M_S = "qccd-physics@8", "qccd-noise@9", 4.0
+#: the physics a new noise campaign is compiled on (the releases that pin its model,
+#: qccd.qec.noise_ladder.FULL_NOISE, carry it; a test holds them equal).  The page names the loaded noise
+#: campaign's own, from its index (goal3_ladder.ladder_physics)
+LADDER_PHYSICS_ID = "qccd-physics@8"
 
 
 def durations(physics_id: str) -> dict:
@@ -91,8 +97,12 @@ def _numbers() -> dict:
     curve = lambda k: p[k]["curve"][0]                       # noqa: E731
     ev = load(NOISE_ID)
     par = {k: _arith(ev.param_text[k]) for k in ("r_1q", "r_2q", "leak_1q", "leak_2q",
-                                                 "p_reset", "p_readout", "p_reset_crosstalk", "t_lin", "t_g",
-                                                 "slope")}
+                                                 "p_reset", "p_readout", "t_lin", "t_g", "slope")}
+    # a standalone reset's crosstalk: up to qccd-noise@8; qccd-noise@9 has none (the paper's Table I)
+    if "p_reset_crosstalk" in ev.param_text:
+        par["p_reset_crosstalk"] = _arith(ev.param_text["p_reset_crosstalk"])
+    # the two-ion gate's heat: the hotter ion's (up to qccd-noise@8) or the mean of the two (qccd-noise@9)
+    par["gate_heat_mean"] = "pair_nbar" in ev.text()
     # leakage: folded into depolarization (qccd-noise@6, @7), or sampled with its repump (qccd-noise@8)
     par.update({k: _arith(ev.param_text[k]) for k in ("leak_fold", "leak_transport_per_s", "leak_idle_per_s",
                                                       "repump_0", "repump_1") if k in ev.param_text})
@@ -100,6 +110,9 @@ def _numbers() -> dict:
     par.update({k: _arith(ev.param_text[k]) for k in ("p_crosstalk", "r_crosstalk_near", "r_crosstalk_far")
                 if k in ev.param_text})
     comp = phys.get("composition")
+    par["net_of_background"] = bool((comp or {}).get("transport_heat_net_of_background"))
+    par["junction_adds_time"] = bool(p["shuttle_speed"].get("junction_adds_time"))
+    par["stay_as_swap"] = bool((comp or {}).get("c2lr_stay_as_swap"))
     c2 = paper.primitives(p, "C2LR", composition=comp)
     step, reorder = c2["swap_or_stay"], c2["reorder_or_not"]
     # a WISE pair trades zones by a merge half, a swap instruction and a split half: each half one
@@ -204,7 +217,9 @@ def section() -> str:
          "10⁻⁵ to 10⁻⁴ a gate",
          f"p = {_g(p2)}: the r without cooling dephasing, since cooling counts in the idle window"],
         ["two-qubit heating penalty", "—", f"+{_g(n['slope'])} per quantum of gate-mode n̄ above 0.05, inside "
-         "DEPOLARIZE2", "—", "as written"],
+         "DEPOLARIZE2", "—",
+         "as written, n̄ the mean of the gate&rsquo;s two ions&rsquo; (the paper, Eq. 2: n_gate = (n_a + n_b) / 2)"
+         if n["gate_heat_mean"] else "as written, n̄ the hotter ion&rsquo;s"],
         *_leakage_rows(n),
         ["preparation, reset", f"{_g(n['us_reset'])} µs", f"{_g(n['p_reset'])}: R, then X_ERROR", "—", "as written"],
         ["readout", f"{_g(n['us_measure'])} µs", f"{_g(n['p_readout'])}, symmetric (M or MR)", "below 10⁻⁴ a shot",
@@ -212,7 +227,8 @@ def section() -> str:
         _crosstalk_row(n),
         ["standalone-reset crosstalk", "—", "—", "—",
          f"{_g(n['p_reset_crosstalk'])} from each ion reset without its own measurement before it, DEPOLARIZE1 on "
-         "every ion outside the reset batch (the paper, App. B)"],
+         "every ion outside the reset batch (the paper, App. B)" if "p_reset_crosstalk" in n else
+         "none: a reset disturbs no other ion (the paper&rsquo;s table has crosstalk from measurement alone)"],
         ["idle dephasing", "the idle window", f"Z_ERROR, p = ½[1 − exp(−t/T_lin − (t/T_g)²)], "
          f"T_lin = {n['t_lin']:.0f} s, T_g = {n['t_g']:.2f} s", "below 10⁻⁶ an hour",
          "as written, once over each window, from an ion's last gate, measurement or reset to its next; a "
@@ -224,7 +240,10 @@ def section() -> str:
          "in the idle window; its 1.1 × 10⁻⁵ is inside the two-qubit r",
          f"{_g(n['us_cool'] / 1000)} ms, every family"],
         ["Doppler cooling", "—", "5.3 reference", "—", "not used"],
-        ["background heating", "per second", f"{_g(n['anomalous_per_s'])} a second, every ion, at rest or moving",
+        ["background heating", "per second",
+         (f"{_g(n['anomalous_per_s'])} a second, every ion, at rest or on a rail; none over a split, merge, swap or "
+          "junction crossing, whose own heat is the whole (the paper, App. B)") if n["net_of_background"] else
+         f"{_g(n['anomalous_per_s'])} a second, every ion, at rest or moving",
          "through the two-qubit heating penalty",
          "the paper's Γ_bg (Burton 2023 Fig. 3), whose κ_lin = Γ_bg / v prices a shuttle"],
         ["shuttle, one rail", "10 to 100 µs (Jaewon)", "—", "10⁻⁵ to 10⁻⁴ a shuttle; loss 10⁻⁶",
@@ -243,20 +262,26 @@ def section() -> str:
          "written wherever an ion must reach its chain's end to leave (R42), on every family"],
         ["junction crossing", "100 µs, three rails (Jaewon: 50 to 200 µs)", "3 (Helios proxy: 0.014)",
          "10⁻³ to 10⁻² a junction, cool after; loss 10⁻⁵",
-         f"{_g(n['junction_us'])} µs and {_g(n['junction_q'])} quanta on top of its rails (the paper's table: "
-         "Burton 2023 Table II, background-subtracted); no error a crossing"],
+         f"{_g(n['junction_us'])} µs and {_g(n['junction_q'])} quanta on top of its rails"
+         + (", its time added to theirs" if n["junction_adds_time"] else "")
+         + " (the paper's table: Burton 2023 Table II, background-subtracted); no error a crossing"],
         ["when to cool", "—", "R7: one broadcast cool before a batch, if any pair is over the heat budget",
          "the same rule for all three families (Q2)",
          f"before a gate, only if either ion's n̄ exceeds 1 (the paper, Fig. 3): {_g(n['budget'])} above the "
-         "cooled 0.05, counted from the last cool"],
+         "cooled 0.05, counted from the last cool; never at the start, where every ion is cooled"],
     ]
     own = [
         ["junction step",
          f"swap-or-stay, one of 4 types a step (F3): 400 µs (Yb-Ba; Ba-Sr 312.5 µs). Two swaps 0.56 / "
          f"0.31, two stays 0.53 / 0.10. No fidelity measured; loss 10⁻⁵ a swap, 10⁻⁶ a stay"
          f"<br><b>This study:</b> from the paper's rows: {_g(n['c2lr_travel_um'])} µm at {_g(n['speed'])} m/s, "
-         f"{_g(n['c2lr_us'])} µs; {_g(n['c2lr_swap_q'])} on a crystal that changes leg (one junction crossing), "
-         f"{_g(n['c2lr_stay_q'])} a stay; no error. Two crystals never cross: they trade legs by an enter, a "
+         + (f"and one junction crossing, {_g(n['c2lr_us'])} µs and {_g(n['c2lr_swap_q'])} quanta whether the "
+            "crystal changes leg or stays (the paper: &ldquo;both outcomes incur the same duration and "
+            "heating&rdquo;); no error. "
+            if n["stay_as_swap"] else
+            f"{_g(n['c2lr_us'])} µs; {_g(n['c2lr_swap_q'])} on a crystal that changes leg (one junction crossing), "
+            f"{_g(n['c2lr_stay_q'])} a stay; no error. ")
+         + "Two crystals never cross: they trade legs by an enter, a "
          "<code>swap</code> instruction in the leg they share and an exit (R44)",
          f"the same time and cost as C2LR: 400 µs, the same heat and loss"
          f"<br><b>This study:</b> no exchange step: a merge half, a <code>swap</code> instruction and a split half "

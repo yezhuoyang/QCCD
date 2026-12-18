@@ -512,11 +512,15 @@ KIT_TO_WORK = {"circuit.qasm": "circuit.qasm", "machine.arch.json": "device.arch
                "hardware_program.tsir.json": "prog.cooled.tsir.json", "certificate.qcert.json": "prog.qcert.json"}
 
 
-def renoise_one(row: dict, part: dict, kit: str, work_root: str, campaign: str, roundtrip: bool) -> dict:
+def renoise_one(row: dict, part: dict, kit: str, work_root: str, campaign: str, roundtrip: bool,
+                noise: str | None = None) -> dict:
     """One gate set of one case: its kit unpacked as a work folder, proved to be the old campaign's
-    compile, and its circuit written under the current release's noise model.  Returns the new row.
-    When the current release carries another physics document as well, the kit's machine is priced
-    again under it and the program timed and judged by the rules again; nothing is compiled."""
+    compile, and its circuit written under the noise model `noise` (default the current releases',
+    `sweep.NOISE`) and the release that pins it.  Returns the new row.  When that release carries another
+    physics document as well, the kit's machine is priced again under it and the program timed and judged by
+    the rules again; nothing is compiled.  A physics that composes the table differently (its `composition`, or
+    whether a junction crossing's time adds to its rails', as qccd-physics@8 does both) changes the heat the
+    cooling pass reads, so the program it would compile is not the kit's: refused, to be compiled again."""
     import sweep
     from qccd.qec.reproduce import noisy_stim
     from qccd.workspace.tasks import find_release
@@ -546,13 +550,14 @@ def renoise_one(row: dict, part: dict, kit: str, work_root: str, campaign: str, 
         if text.encode("utf-8") != old_stim:
             raise RuntimeError(f"{who}: {row['noise']} does not write the kit's circuit.stim from its program again "
                                f"({sha256_hex(text.encode('utf-8'))[:12]} for {part['stim_sha256'][:12]})")
-    rel = sweep.release(row["code"])
+    noise = noise or sweep.NOISE
+    rel = sweep.release(row["code"], noise)
     if rel.circuit_text() != old_rel.circuit_text() or rel.detectors() != old_rel.detectors():
         raise RuntimeError(f"{who}: {rel.id} is not {old_rel.id}'s experiment: the program must be compiled again")
     if (work / "circuit.qasm").read_text(encoding="utf-8") != rel.circuit_text():
         raise RuntimeError(f"{who}: the kit's circuit.qasm is not {rel.id}'s")
     new = {k: v for k, v in row.items() if k not in ("stim", "clifft", "budget", "seconds", "status", "why")}
-    new.update(release=rel.id, noise=sweep.NOISE,
+    new.update(release=rel.id, noise=noise,
                renoised_from={"campaign": campaign, "release": row["release"], "noise": row["noise"],
                               "stim_sha256": part["stim_sha256"], "roundtrip": bool(roundtrip)})
     exp = sweep.load_exp(rel)
@@ -561,6 +566,14 @@ def renoise_one(row: dict, part: dict, kit: str, work_root: str, campaign: str, 
         # machine must be the old release's pricing of itself (so that pricing it is all that made it),
         # and the program is then timed and judged by the rules again, as a compile's is
         from qccd.arch import paper
+
+        def composed(ph: dict) -> tuple:
+            return (ph.get("composition") or {},
+                    bool(((ph.get("primitives") or {}).get("shuttle_speed") or {}).get("junction_adds_time")))
+        if composed(rel.physics()) != composed(old_rel.physics()):
+            raise RuntimeError(f"{who}: {sweep.physics_id(rel)} composes the table otherwise than "
+                               f"{sweep.physics_id(old_rel)} (the heat or time of a transport step): the cooling "
+                               "pass would choose again, so the point must be compiled again (sweep.py --prepare)")
         if cert is None:
             raise RuntimeError(f"{who}: the kit has no certificate, so its program cannot be judged again")
         doc = json.loads(arch_p.read_text(encoding="utf-8"))
@@ -607,7 +620,7 @@ def cmd_renoise(a) -> int:
     failed, t0 = [], time.time()
     one_each = {"max_tasks_per_child": 1} if sys.version_info >= (3, 11) else {}
     with ProcessPoolExecutor(max_workers=a.workers, **one_each) as ex:
-        futs = {ex.submit(renoise_one, r, part, kit, str(a.work), old["id"], not a.no_roundtrip): r
+        futs = {ex.submit(renoise_one, r, part, kit, str(a.work), old["id"], not a.no_roundtrip, a.noise): r
                 for r, part, kit in todo}
         for f in as_completed(futs):
             r = futs[f]
@@ -669,6 +682,9 @@ def main(argv=None) -> int:
     n.add_argument("--workers", type=int, default=1)
     n.add_argument("--no-roundtrip", action="store_true",
                    help="do not prove each folder by writing the old campaign's circuit again")
+    n.add_argument("--noise", default=None,
+                   help="the noise model whose release to write the circuits for (default the current releases', "
+                        "sweep.NOISE)")
     a = ap.parse_args(argv)
     return {"retarget": cmd_retarget, "renoise": cmd_renoise}.get(a.cmd, cmd_build)(a)
 
