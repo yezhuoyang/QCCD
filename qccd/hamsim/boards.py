@@ -4,7 +4,7 @@ A **class** of Hamiltonians is a section of the page; a **Hamiltonian** in it ha
 co-design: a code on a machine, with the protocol that simulates the Hamiltonian.  Rows are ranked by one number,
 the total error of the whole simulation,
 
-    total = compilation + logical rotations + memory while the data wait + memory during Clifford gates,
+    total = compilation + logical rotations + memory while the data wait + gates between blocks,
 
 and every row shows the share of each of the four.  The total is *composed*: a proved bound whose inputs (the error
 of one round and of one resource state) are simulated, never a simulation of the whole system.
@@ -16,7 +16,7 @@ so the file lives in the private folder and only the members' index shows these 
      "classes": [{"id", "title", "about", "hamiltonians": [{"id", "title", "formula", "params", "rows": [
         {"code", "machine", "page", "tag", "spins", "sites", "copies", "block": {"code", "ancilla", "cooling", "k"},
          "blocks": [[data, star], [data, star]], "seconds": [one, half], "steps": [one, half],
-         "p_L": [{"v", "how", "mark"}, ...], "parts": [[comp, rot, wait, clifford], ...]}]}]}]}
+         "p_L": [{"v", "how", "mark"}, ...], "parts": [[comp, rot, wait, gates], ...]}]}]}]}
 
 Lists of two are the two noise levels (`RATES`).  The ions and the logical qubits are never written down: they follow
 from the blocks (`use`), so every row can be checked by hand.  A *data* block holds the spins; a *Star* block prepares
@@ -38,8 +38,9 @@ SOURCES = (("comp", "Compilation", "#009E73", "#fff", "the product formula's err
             "the infidelity of every resource state used, simulated for one attempt, times its influence on the measured sites", "Rotations"),
            ("wait", "Memory, data waiting", "#0072B2", "#fff",
             "logical errors of the rounds in which the data wait for an accepted resource state", "Waiting"),
-           ("cliff", "Memory, Clifford gates", "#56B4E9", "#0b0b0b",
-            "logical errors of the rounds that follow the transversal gates between blocks", "Clifford"))
+           ("gates", "Gates between blocks", "#56B4E9", "#0b0b0b",
+            "logical errors of the transversal gates between blocks and of the rounds that follow them, in the Clifford layers and "
+            "in the teleportations of the rotations; the error of one gate is simulated", "Gates"))
 TOP = 8             # rows a board shows before the reader asks for all
 
 HINTS = {
