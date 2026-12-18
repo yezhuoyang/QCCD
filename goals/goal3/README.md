@@ -282,6 +282,17 @@ python goals/goal3/pages.py --out <dir> --work goals/goal3/work [<other trees' w
   [results/noise8/](results/noise8/), and every point's page is drawn under qccd-noise@8. A shard of a leaking case
   counts 100 logical errors and is at most ten of its code's table shards (BP-OSD: five): Clifft draws a shot tens of
   times slower than Stim.
+  **2026-12-17 (Ke Sun's comparison of the draft with qccd-noise@8): the paper's error model as its draft reads,
+  qccd-noise@9 on qccd-physics@8.** No background heat over a split, merge, swap or junction crossing, whose own heat
+  is the whole (each such row priced net of the background the replay accrues); a junction crossing adds its 1 us to
+  the rails'; a C2LR crystal that stays pays what one that swaps does; a two-ion gate pays for the mean of its two
+  ions' heat; a standalone reset disturbs nobody; and no program cools before its first gate (`drop_start_cool` in
+  [sweep.py](sweep.py): every ion starts cooled; it stays only where it is the program's one cooling, as on the
+  noise ladder's cold machines, which rule R7c would otherwise refuse). Releases 7 (BB72: 8) pin it. Every point is compiled again
+  (`sweep.py --prepare`), its rows in [results/final/](results/final/); the compile behind goal3-paper@7 to @10 is
+  kept in [results/final_paper7/](results/final_paper7/). The campaign `goal3-paper@11` samples them and
+  `goal3-paper@10` is closed. The noise ladder is taken apart again on the same model (`qccd-noise-ladder@2`,
+  leakage sampled): `goal3-ladder@5`.
 - **The gate swap decides Cyclone's error.** At 3 x the two-qubit gate's error on every hop where a data ion stands
   in the way, it is most of Cyclone's budget, and every ring larger than the most compressed is past threshold on
   the larger codes ([DECK.md](DECK.md), reading 4). The paper's logical error rates suggest it does not charge
