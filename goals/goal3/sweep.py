@@ -399,14 +399,18 @@ def drop_start_cool(cooled: Path) -> int:
     here (the C2LR, WISE, Cyclone, Helios and conveyor routers, and qccdc) writes one, its "state
     preparation", before the cooling pass inserts the ones a gate needs; the pass counts heat from the
     placement, so taking it out moves every later instruction 3 ms earlier and changes no ion's heat and
-    no cooling the pass chose.  Returns how many were taken out (0 or 1); the file is rewritten only then."""
+    no cooling the pass chose.  It stays where it is the programme's only cooling: rule R7c (cooling is
+    mandatory under broadcast wiring) wants one, and only a machine with little or no heat (the noise
+    ladder's programmes compiled again without it) gets that far; every Goal 3 programme keeps others.
+    Returns how many were taken out (0 or 1); the file is rewritten only then."""
     from qccd.ir.tsir import TSIR
     prog = TSIR.load(str(cooled))
     lead = 0
     while lead < len(prog.instructions) and prog.instructions[lead].type in ("init", "barrier"):
         lead += 1
     if lead >= len(prog.instructions) or prog.instructions[lead].type != "cool" or not any(
-            i.type == "init" for i in prog.instructions[:lead]):
+            i.type == "init" for i in prog.instructions[:lead]) or not any(
+            i.type == "cool" for i in prog.instructions[lead + 1:]):
         return 0
     del prog.instructions[lead]
     prog.save(str(cooled), indent=None)
