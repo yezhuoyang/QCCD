@@ -128,6 +128,11 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Site** 2026-12-20 21:35 UTC: `board/goal3/index.html` and `board/goal3/tasks/index.html` again from `313fc7d0`, so that
+only the version of a case's own decoder that the server pools (the one with the most shots) is labelled reference; another
+version (PyMatching 2.3.1, from `goal3-ladder@3`, beside 2.4.0) is folded and marked not counted. Rendered on the live
+pages' search index; the only change is this one. Backup `/root/qccd-site-backups/before-oldversions-20261220.tgz`.
+
 **Campaign `goal3-ladder@5`** loaded 2026-12-20 20:11 UTC, on the maintainer's word (2026-12-19: "Then you should update!!", and
 "Yes" to putting it live after a rehearsal on a copy of the database). The one-factor-off and shuttling-speed runs of
 `goal3-paper@11`, under `qccd-noise@9` (as `qccd-noise-ladder@2`) and `qccd-physics@8`; they had stayed on
