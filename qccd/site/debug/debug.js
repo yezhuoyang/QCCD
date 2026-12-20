@@ -3138,6 +3138,10 @@ function enter(state) {
     S.src = sitePath(); S.kind = 'page'; S.title = document.title;
     $('dSrc').textContent = S.title;
     var st = state || hashState() || {};
+    // the program's own rule set, where its page names one, as the Debug page starts from it: a
+    // design page's Check judges by the rules its verdict was given by.  A set the reader chose
+    // here before, or a check already made, is kept
+    if (S.pageSet && S.rules.set === 'standard' && !S.rules.result) S.rules.set = S.pageSet;
     if (st.rules) S.rules.set = st.rules;
     if (st.assertions) S.rules.assertions = st.assertions;
     syncToggles();
