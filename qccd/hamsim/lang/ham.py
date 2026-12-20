@@ -31,6 +31,10 @@ on disjoint sites with the same letters; the layers of a lattice Hamiltonian fol
 lattice's own bond colouring (even and odd bonds of a ring; four groups on a torus), and any
 other Hamiltonian's are coloured greedily in the order written.
 
+A Hamiltonian may be written in parts, `H_1 = ...`, `H_2 = ...`: it is their sum, and the parts
+are the groups of the product formula in the order written.  The terms of a part must commute
+(they are done together), and a term is written in one part.
+
 Everything refused is refused with its line and column (`HamError`).
 """
 from __future__ import annotations
@@ -204,6 +208,7 @@ class Term:
     coef: float
     paulis: tuple[tuple[int, str], ...]
     line: int
+    part: int = 0                       # 1, 2, ... when H is written in parts (`H_1 = ...`); else 0
 
     @property
     def sites(self) -> tuple[int, ...]:
@@ -251,7 +256,13 @@ class HamProgram:
     def layers(self) -> list[Layer]:
         """The product formula's layers, in order.  Supports are coloured into groups (the
         lattice's bond colouring when every two-site support is a bond; else greedily, in the
-        order written); a group's terms split by their letters, in the order written."""
+        order written); a group's terms split by their letters, in the order written.
+
+        A Hamiltonian written in parts (`H_1 = ...`, `H_2 = ...`) is simulated part by part, in
+        the order written: the supports of each part are coloured on their own, greedily, and its
+        one-site terms come last in it."""
+        if self.parts:
+            return self._final(self._by_letters(self._part_colours()))
         supports: list[frozenset] = []
         for t in self.terms:
             s = frozenset(t.sites)
@@ -264,31 +275,65 @@ class HamProgram:
             colour = {s: bond_group[s] for s in multi}
             ngroups = len(self.lattice.groups)
         else:
-            used: list[set] = []
-            for s in multi:
-                for g, u in enumerate(used):
-                    if not (u & s):
-                        colour[s] = g
-                        u |= s
-                        break
-                else:
-                    colour[s] = len(used)
-                    used.append(set(s))
-            ngroups = len(used)
+            colour, ngroups = self._greedy_colours(multi)
         for s in supports:
             if len(s) == 1:
                 colour[s] = ngroups                 # every one-site term: one more group, all sites at once
+        return self._final(self._by_letters([colour[frozenset(t.sites)] for t in self.terms]))
+
+    @property
+    def parts(self) -> int:
+        """How many parts the Hamiltonian is written in; 0 when it is written whole."""
+        return max((t.part for t in self.terms), default=0)
+
+    @staticmethod
+    def _greedy_colours(multi: list[frozenset]) -> tuple[dict[frozenset, int], int]:
+        colour: dict[frozenset, int] = {}
+        used: list[set] = []
+        for s in multi:
+            for g, u in enumerate(used):
+                if not (u & s):
+                    colour[s] = g
+                    u |= s
+                    break
+            else:
+                colour[s] = len(used)
+                used.append(set(s))
+        return colour, len(used)
+
+    def _part_colours(self) -> list[int]:
+        """The group of every term, the parts one after another."""
+        out = [0] * len(self.terms)
+        base = 0
+        for part in range(1, self.parts + 1):
+            mine = [k for k, t in enumerate(self.terms) if t.part == part]
+            multi: list[frozenset] = []
+            for k in mine:
+                s = frozenset(self.terms[k].sites)
+                if len(s) > 1 and s not in multi:
+                    multi.append(s)
+            colour, n = self._greedy_colours(multi)
+            for k in mine:
+                s = frozenset(self.terms[k].sites)
+                out[k] = base + (colour[s] if len(s) > 1 else n)
+            base += n + 1
+        return out
+
+    def _by_letters(self, group: list[int]) -> list[Layer]:
         out: list[Layer] = []
         index: dict[tuple[int, str], Layer] = {}
-        for g in sorted(set(colour.values())):
+        for g in sorted(set(group)):
             for k, t in enumerate(self.terms):
-                if colour[frozenset(t.sites)] != g:
+                if group[k] != g:
                     continue
-                key = (g, t.letters if len(t.sites) > 1 else t.letters)
+                key = (g, t.letters)
                 if key not in index:
                     index[key] = Layer(g, t.letters)
                     out.append(index[key])
                 index[key].terms.append(k)
+        return out
+
+    def _final(self, out: list[Layer]) -> list[Layer]:
         # letters alone do not make a layer parallel when one site carries two terms of it
         final: list[Layer] = []
         for L in out:
@@ -750,6 +795,7 @@ def parse(text: str) -> HamProgram:
     lines: dict = {"params": {}}
     evolve: dict = {}
     poly: _Poly | None = None
+    polys: list[tuple[int, _Poly]] = []         # (first line, terms) of H_1, H_2, ...
     for first, src in _statements(text):
         head = src.lstrip()
         col = len(src) - len(head) + 1
@@ -798,18 +844,27 @@ def parse(text: str) -> HamProgram:
                 raise HamError(first, col, "t must be a whole number of steps \\delta t")
             evolve = ev
             lines["evolve"] = first
-        elif re.match(r"\s*H\s*=", src):
+        elif (mp := re.match(r"\s*H(?:_\{?(\d+)\}?)?\s*=", src)):
             if lat is None:
                 raise HamError(first, col, "declare the sites first: \\lattice{ring}{6} or \\qubits{4}")
-            if poly is not None:
+            part = mp.group(1)
+            if part is None and poly is not None:
                 raise HamError(first, col, "H is defined once")
+            if (part is None and polys) or (part is not None and poly is not None):
+                raise HamError(first, col, "write H whole (H = ...) or in parts (H_1 = ..., H_2 = ...), not both")
+            if part is not None and int(part) != len(polys) + 1:
+                raise HamError(first, col, f"the parts of H are numbered in order: this one is H_{len(polys) + 1}")
             eq = src.index("=")
             toks = _lex(src[eq + 1:], first, eq + 2)
             p = _Parser(toks, lat, params)
-            poly = p.expr()
+            got = p.expr()
             if p.cur.kind != "end":
                 p.fail(p.cur, f"unexpected {p.cur.text!r}")
-            lines["H"] = first
+            if part is None:
+                poly = got
+            else:
+                polys.append((first, got))
+            lines.setdefault("H", first)
         else:
             # couplings: `J = 1, \Delta = 1`
             for part in _split_top(src):
@@ -829,24 +884,37 @@ def parse(text: str) -> HamProgram:
                 lines["params"][name] = first
     if lat is None:
         raise HamError(1, 1, "no sites: declare \\lattice{ring}{6} (or chain, torus, grid, graph) or \\qubits{n}")
-    if poly is None:
+    if poly is None and not polys:
         raise HamError(lines.get("lattice", 1), 1, "no Hamiltonian: write H = ...")
     terms, offset = [], 0.0
-    for (x, z), (c, ln) in poly.items():
-        p = pl.Pauli(x, z, 0)
-        # the product of single letters left (i^k X^x Z^z) with k = #Y still inside the coefficient
-        ny = bin(x & z).count("1")
-        c = c * (1j) ** (-ny) if ny else c          # X^x Z^z = (-i)^#Y * (letters)
-        if abs(c.imag) > 1e-12 * max(1.0, abs(c)):
-            raise HamError(ln or lines["H"], 1, "the Hamiltonian is not Hermitian: the product of Paulis on one site "
-                                                "left an imaginary coefficient")
-        if abs(c.real) < 1e-15:
-            continue
-        if not (x | z):
-            offset = c.real
-            continue
-        letters = p.letters()
-        terms.append(Term(c.real, tuple(sorted(letters.items())), ln or lines["H"]))
+    seen: dict[tuple[int, int], int] = {}
+    for part, (at, one) in enumerate(polys or [(lines["H"], poly)], 1 if polys else 0):
+        mine: list[tuple[int, int, int]] = []
+        for (x, z), (c, ln) in one.items():
+            p = pl.Pauli(x, z, 0)
+            # the product of single letters left (i^k X^x Z^z) with k = #Y still inside the coefficient
+            ny = bin(x & z).count("1")
+            c = c * (1j) ** (-ny) if ny else c          # X^x Z^z = (-i)^#Y * (letters)
+            if abs(c.imag) > 1e-12 * max(1.0, abs(c)):
+                raise HamError(ln or at, 1, "the Hamiltonian is not Hermitian: the product of Paulis on one site "
+                                            "left an imaginary coefficient")
+            if abs(c.real) < 1e-15:
+                continue
+            if not (x | z):
+                offset += c.real
+                continue
+            if (x, z) in seen:
+                raise HamError(ln or at, 1, f"this term is also in H_{seen[(x, z)]}: a term is written in one part")
+            seen[(x, z)] = part
+            if part:
+                # a part is done as one: its terms must commute, so their order inside it is no choice
+                for x2, z2, ln2 in mine:
+                    if (bin(x & z2).count("1") + bin(z & x2).count("1")) % 2:
+                        raise HamError(ln or at, 1, f"two terms of H_{part} do not commute (this one and one on line {ln2}): "
+                                                    "the terms of a part are done together, so put one of them in another part")
+                mine.append((x, z, ln or at))
+            letters = p.letters()
+            terms.append(Term(c.real, tuple(sorted(letters.items())), ln or at, part))
     if not terms:
         raise HamError(lines["H"], 1, "the Hamiltonian has no term")
     return HamProgram(text, lat, params, terms, offset, evolve, lines)

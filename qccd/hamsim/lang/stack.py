@@ -811,7 +811,10 @@ def payload(st: Stack, circuit: list | None = None, *, compiled: str = "syndrome
                               "how": "every coefficient is real after the Paulis on one site are multiplied", "line": h.lines["H"]})
         Ls = h.layers()
         checks["ham"].append({"ok": True, "claim": f"the product formula has {len(Ls)} layers, each of terms on disjoint spins",
-                              "how": "the lattice's bond colouring, split by Pauli letters", "line": h.lines.get("evolve", h.lines["H"])})
+                              "how": (f"the {h.parts} parts of H in the order written, each split into layers by the spins its "
+                                      "terms share and by Pauli letters" if h.parts
+                                      else "the lattice's bond colouring, split by Pauli letters"),
+                              "line": h.lines.get("evolve", h.lines["H"])})
     for f in st.report.findings:
         checks["lq"].append({"ok": f.ok, "claim": f.claim, "how": f.how, "line": f.line})
     for f in st.qec_findings:

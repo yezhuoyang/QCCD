@@ -124,6 +124,66 @@ def test_a_layer_the_code_cannot_address_is_refused_at_the_hamiltonian(ring):
     assert "rz(0.006) A;" in text and stack.load(*PUBLISHED[0], texts={**ring.texts, "ham": h.text, "lq": text}).ok
 
 
+THREE = """\\qubits{9}
+H = 0.5 \\bigl( Z_0 X_3 Z_6 + Z_1 X_4 Z_7 + Z_2 X_5 Z_8 \\bigr)
+\\evolve{t = 1, \\delta t = 0.01, order = 1}
+"""
+THREE_HEAD = """LOGICAL 1.0;
+use "bc42.qec";
+block B[3];
+spin s[2][9];
+place s[c][3*b + r] at B[b][3*c + r]  for c in 0..2, b in 0..3, r in 0..3;
+"""
+
+
+def test_a_term_on_three_spins_is_gathered_on_its_last_block(ring):
+    """Each spin of a term in a block of its own: every block but the last gives the last its parity
+    through one transversal cx, the last is rotated, and the cx are undone in reverse."""
+    h = ham.parse(THREE)
+    text = comp.lower(h, ring.qec, THREE_HEAD)
+    body = [ln.strip() for ln in text.split("repeat")[1].splitlines()[1:-1] if not ln.strip().startswith("//")]
+    assert body == ["h B[1];", "cx B[0], B[2];", "cx B[1], B[2];", "rz(0.01) B[2];", "cx B[1], B[2];", "cx B[0], B[2];", "h B[1];"]
+    st = stack.load("three.ham", "three.lq", "bc42.qec", texts={"ham": THREE, "lq": text})
+    assert st.ok, _fails(st)
+    # a forgotten cx leaves a two-spin rotation, which the Hamiltonian does not ask for
+    worse = text.replace("    cx B[0], B[2];\n", "", 1)
+    assert not stack.load("three.ham", "three.lq", "bc42.qec", texts={"ham": THREE, "lq": worse}).ok
+    # two spins of a term in one block: no transversal cx joins them
+    with pytest.raises(comp.CompileError) as e:
+        comp.lower(ham.parse(THREE.replace("X_3", "X_1").replace("X_4", "X_2").replace("X_5", "X_0")), ring.qec, THREE_HEAD)
+    assert e.value.line == 2 and "both in block B[0]" in e.value.reason
+    # a row of the last block shifted against the others is lined up by one cyclic shift
+    turned = THREE.replace("Z_0 X_3 Z_6 + Z_1 X_4 Z_7 + Z_2 X_5 Z_8", "Z_0 X_3 Z_7 + Z_1 X_4 Z_8 + Z_2 X_5 Z_6")
+    assert turned != THREE
+    text = comp.lower(ham.parse(turned), ring.qec, THREE_HEAD)
+    assert "shift(1, 0) B[0];  shift(1, 0) B[1];" in text
+
+
+def test_a_hamiltonian_in_parts_is_simulated_part_by_part():
+    """`H_1 = ...`, `H_2 = ...`: the groups of the product formula, in the order written."""
+    src = ("\\qubits{4}\n"
+           "H_1 = Z_0 Z_1 + Z_2 Z_3 + X_0 X_1\n"            # commuting: ZZ and XX on one bond
+           "H_2 = Z_1 Z_2\n"
+           "H_3 = X_2 + X_3\n"
+           "\\evolve{t = 1, \\delta t = 0.1, order = 2}\n")
+    h = ham.parse(src)
+    assert h.parts == 3 and [t.part for t in h.terms] == [1, 1, 1, 2, 3, 3] and h.lines["H"] == 2
+    # a part's supports are coloured on their own: Z_1 Z_2 fits beside nothing of H_1, and still comes after it
+    assert [(L.letters, [h.terms[k].part for k in L.terms]) for L in h.layers()] == \
+        [("ZZ", [1, 1]), ("XX", [1]), ("ZZ", [2]), ("X", [3, 3])]
+    whole = ham.parse(src.replace("H_1 =", "H =").replace("\nH_2 =", " +").replace("\nH_3 =", " +"))
+    assert whole.parts == 0 and sorted((t.coef, t.paulis) for t in whole.terms) == sorted((t.coef, t.paulis) for t in h.terms)
+    # written whole, the same terms are grouped by the spins they share, and the one-site terms come last
+    assert [L.letters for L in whole.layers()] == ["ZZ", "XX", "ZZ", "X"]
+    for bad, line, why in ((src.replace("H_2 = Z_1 Z_2", "H_2 = Z_1 Z_2 + Y_2"), 3, "do not commute"),
+                           (src.replace("H_2 =", "H_4 ="), 3, "numbered in order"),
+                           (src.replace("H_3 = X_2 + X_3", "H = X_2 + X_3"), 4, "not both"),
+                           (src.replace("H_3 = X_2 + X_3", "H_3 = X_2 + Z_1 Z_2"), 4, "also in H_2")):
+        with pytest.raises(LangError) as e:
+            ham.parse(bad)
+        assert e.value.line == line and why in e.value.reason, (bad, e.value.reason)
+
+
 def test_a_changed_coupling_needs_the_circuit_compiled_again(ring):
     half = ring.texts["ham"].replace("\\Delta = 1", "\\Delta = 0.5")
     st = _edited(ring, ham=half)

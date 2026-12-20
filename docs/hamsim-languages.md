@@ -61,6 +61,7 @@ H = J \sum_{\langle i,j \rangle} \bigl(
 | `\qubits{n}` | sites with no lattice; every term is written out |
 | `name = value` | a coupling; several on a line, separated by `,` or `\quad` |
 | `H = ...` | the Hamiltonian; it may run over several lines |
+| `H_1 = ...`, `H_2 = ...` | the Hamiltonian in parts: their sum, simulated part by part in the order written |
 | `\evolve{t = .., \delta t = .., order = ..}` | what to simulate: `exp(-iHt)` by a product formula |
 
 Inside `H`: numbers, couplings, `\frac{a}{b}`, the Paulis `X_i`, `Y_i`, `Z_i` (or
@@ -75,6 +76,22 @@ logical rotation is linked to on the page.
 **Checks.** Every coefficient is real after the Paulis on one site are multiplied. The product
 formula's layers each hold terms on disjoint spins (the lattice's bond colouring, split by
 Pauli letters).
+
+**Parts.** Written whole, a Hamiltonian's terms are grouped by the lattice. To say the groups
+yourself, write it in parts:
+
+```latex
+\qubits{4}
+H_1 = Z_0 Z_1 + Z_2 Z_3
+H_2 = Z_1 Z_2
+H_3 = X_0 + X_1 + X_2 + X_3
+\evolve{t = 1, \delta t = 0.1, order = 2}
+```
+
+The parts are the groups of the product formula, in the order written; with `order = 2` the
+step runs through them and back. The terms of one part are done together, so they must commute:
+two that do not are refused at the second one's line. A term is written in one part. Inside a
+part the terms are still split into layers on disjoint spins, and its one-site terms come last.
 
 ## The logical circuit (`.lq`)
 
@@ -190,8 +207,10 @@ its declaration and to give the sets its protocols range over (`data`, `sites`, 
 
 `lower` (Hamiltonian to logical circuit). For each layer of the product formula it finds, for
 every pair of blocks, the one cyclic shift that brings the two ends of every bond face to face.
-It changes basis on whole blocks and writes `cx; rz; cx`. It writes no error correction: each of
-these instructions ends with its own round.
+It changes basis on whole blocks and writes `cx; rz; cx`. A term on three or more spins, each in a
+block of its own, takes one `cx` from every block but the last onto the last, the `rz` there, and
+the same `cx` in reverse. It writes no error correction: each of these instructions ends with its
+own round.
 What it writes is then verified against the Hamiltonian, so a wrong lowering is an error and
 never an output.
 
