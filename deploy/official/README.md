@@ -128,6 +128,29 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Campaign `goal3-ladder@5`** loaded 2026-12-20 20:11 UTC, on the maintainer's word (2026-12-19: "Then you should update!!", and
+"Yes" to putting it live after a rehearsal on a copy of the database). The one-factor-off and shuttling-speed runs of
+`goal3-paper@11`, under `qccd-noise@9` (as `qccd-noise-ladder@2`) and `qccd-physics@8`; they had stayed on
+`goal3-ladder@4`'s `qccd-noise@6` while the main campaign moved on. Built by `ladder_campaign.py build` at
+`db3b880a` (seed base 20261220): 3,553 cases, 2,133 with one factor off, 936 at another speed,
+452 compiled again without heat and 32 logical. 6,138 kits in `/opt/qccd-official/kits/goal3-ladder@5/` (1812 MB),
+hard-linked into the site's `board/goal3/kits/ladder/` in place of `@4`'s links; `@4`'s kits stay. Rehearsal and the
+database before: `/root/qccd-ladder5` (`l5full.log`: the live image on a database copy, every kit's hash and circuits,
+only logical circuits shared with an earlier campaign, every other campaign's statuses unchanged, a claim and a
+Clifft result taken for a factor-off and a speed case of every code). `VERSION.bak-ladder4` is `VERSION` before the line.
+
+**Site**, with it: `board/goal3/index.html`, `board/goal3/tasks/index.html`, `board/goal3/ladder/*.json` and the 234
+point pages of `goal3-paper@11`'s cases. The site step of `goal3-paper@11` had not been run on 2026-12-18 (its BB72
+pages were cut off at 25 of 32), so until now the study page and its point pages still named `qccd-noise@8`. Every
+point page was checked for its end, the page stamp and "judged by qccd-noise@9"; the other 165 under
+`board/goal3/p/`, of points no page links to, are as they were. Backup
+`/root/qccd-site-backups/before-ladder5-20261220.tgz`.
+
+**Campaign `goal3-paper@11`** loaded 2026-12-18 17:54 UTC and `goal3-paper@10` closed (225 finished, 6 unfinished).
+234 cases: `@10`'s 231 and the three Helios cases left out of `@6` to `@10`, every point compiled again on
+`qccd-physics@8` under releases 7 (BB72: 8) at `921a43ce` (seed base 20261219), served by `qccd-official:a2e8ac1`.
+The full record is `/opt/qccd-official/VERSION`; the rehearsal is in `/root/qccd-paper11`.
+
 **Site** 2026-12-17 21:20 UTC: the same 231 point pages of `goal3-paper@10`'s cases drawn again from `b7f9559e`, at
 page stamp `8cb5735927881310`, so that their Noise mode follows each ion's leak (the chance it is leaked now, a
 repump and a leaked ion's partner told apart from an error, and a leak lane under the timeline). Same programs, same
