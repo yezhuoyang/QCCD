@@ -658,3 +658,18 @@ def test_the_page_in_a_browser(tmp_path):
             assert r.returncode == 0 and not out["fails"], f"{where}: {json.dumps(out)}"
             assert "A1" in out["failing"] and out["crosses"] > 0, where
             assert inpage or out["steps"] == 12
+
+
+def test_the_panel_puts_back_every_note_a_page_s_frames_keep():
+    """A Studio page keeps some of an instruction's notes in its frames (`qccd/viz/render.py`), and the
+    Debug panel writes the program back from those frames (`completeExport`, EXPORT_META).  A note the
+    replay reads and the panel drops is a verdict the page does not have: without `c2lr_merge` a C2LR
+    cool merges nothing, and R7 failed in the panel on pages that pass it (2026-12-19)."""
+    import re
+    render = (REPO / "qccd" / "viz" / "render.py").read_text(encoding="utf-8")
+    m = re.search(r'for key in \(("batch".*?)\):\s+if key in meta:', render, re.S)
+    kept = set(re.findall(r'"(\w+)"', m.group(1))) | {"call"}
+    js = (REPO / "qccd" / "site" / "debug" / "debug.js").read_text(encoding="utf-8")
+    m = re.search(r"var EXPORT_META = \[(.*?)\];", js, re.S)
+    put_back = set(re.findall(r"'(\w+)'", m.group(1)))
+    assert {"c2lr_merge", "c2lr_merged"} <= kept and kept == put_back, (kept - put_back, put_back - kept)

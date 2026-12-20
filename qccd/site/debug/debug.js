@@ -803,7 +803,12 @@ function exported() {
 // compared no angles (found 2026-12-01).  A physical swap and the chain positions an instruction
 // states (`at`) are frame fields, and the export writes them itself.  The frames carry all of it, one frame per instruction: it is put back here, so the
 // rules judge the program the page shows as the grader judges the program it was drawn from.
-var EXPORT_META = ['batch', 'check', 'kind', 'round', 'group', 'phase', 'trigger', 'hops', 'window', 'call'];
+// `c2lr_merge` and `c2lr_merged` are a C2LR cool that merges the legs of the gate after it, and that
+// gate: without them the replay cools unmerged crystals, and R7 failed on every lattice page whose
+// own verdict passes it (found 2026-12-19).  The list is every note a frame keeps
+// (qccd/viz/render.py), and tests/test_debug.py holds the two lists together.
+var EXPORT_META = ['batch', 'check', 'kind', 'round', 'group', 'phase', 'trigger', 'hops', 'window', 'call',
+                   'c2lr_merge', 'c2lr_merged'];
 function completeExport(text, frames) {
   var doc;
   try { doc = JSON.parse(text); } catch (e) { return text; }
