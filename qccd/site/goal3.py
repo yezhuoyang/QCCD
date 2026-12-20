@@ -169,6 +169,8 @@ def data() -> dict | None:
                       # board/goal3/ladder/<code>.json (the noise menu fetches it): none for a code compiled only
                       "ladrun": (goal3_ladder.RESULTS / f"{code}.jsonl").exists(),
                       "ladfile": goal3_ladder.sampled(code),
+                      # that file is there: for a code compiled only it holds times and no rate (the campaign's fill it)
+                      "ladcases": goal3_ladder.case_file(code) is not None,
                       # every case compiled again at each shuttling speed (goal3_ladder.speed_data): the speed section
                       **({"speed": sp} if (sp := goal3_ladder.speed_data(code, spec.get("rounds"))) else {}),
                       **({"tried": {**tried["codes"][code], "gs": (rows.get((tried["codes"][code].get("family"),
@@ -527,7 +529,7 @@ SCRIPT = r"""
         var r = id && R && R[id] && R[id][nLogical(NSEL) ? 'ms' : gs];
         // nobody has sampled this run in the noise campaign yet: the same circuit's rate as one computer
         // sampled it (the archive's file, or the speed section's), marked as that
-        var a = (!r || !r[0]) && F && F.cases[p.n + '|' + gs] ? reRound(F.cases[p.n + '|' + gs].r[NSEL], F.rounds, c.rounds) : null;
+        var a = (!r || !r[0]) && F && !F.pooled && F.cases[p.n + '|' + gs] ? reRound(F.cases[p.n + '|' + gs].r[NSEL], F.rounds, c.rounds) : null;
         if (!a && (!r || !r[0]) && sp && gs === 'ms' && sp[p.n]) a = sp[p.n].r[sj];
         if (a) { q.l = a[3] > 0 ? a[0] : null; q.lo = a[1]; q.hi = a[2]; q.e = a[3]; q.sh = a[4]; q.cs = null; q.one = true;
           q.tk = null; q.z = id ? 'kits/ladder/' + id + '/' + (nLogical(NSEL) ? 'ms' : gs) + '.zip' : null; return q; }
@@ -550,7 +552,7 @@ SCRIPT = r"""
       });
       return out;
     }
-    if (!F) return [];
+    if (!F || F.pooled) return [];
     Object.keys(F.cases).forEach(function(key){
       var k = key.split('|'), x = F.cases[key], r = reRound(x.r[NSEL], F.rounds, c.rounds);
       if (k[1] !== 'ms') return;
@@ -1050,7 +1052,8 @@ __LADDER_JS__
     if (cm ? LADX === null : (F === null || F === undefined)) { note.textContent = 'Loading every case’s noise runs…'; return; }
     note.textContent = apart + (camp() && LADC
       ? 'Each rate is pooled from everyone’s results in the noise campaign ' + LADC + ' (where a run is the case’s own circuit, the campaign ' + ((ladBase() || CAMP).id) + '’s); '
-        + 'a case nobody has sampled there yet shows the same circuit’s rate as one computer sampled it. '
+        + (c.ladfile ? 'a case nobody has sampled there yet shows the same circuit’s rate as one computer sampled it. '
+                     : 'a case nobody has sampled there yet has no rate. ')
       : 'Each rate is this model on the campaign’s compile, sampled on one computer (the archive): MS only. ')
       + (nLogical(NSEL) ? 'This model sees only the logical circuit, so every architecture gets the same rate: it cannot rank them. ' : '')
       + 'Times per round stay the real ones: the panel changes the noise, not the machine.';
@@ -1114,11 +1117,11 @@ __LADDER_JS__
   vsel.onchange = function(){ VSEL = vsel.value; draw(cur); };
   // the noise panel's controls: the one choice, and uniform noise's probability (picking one picks uniform noise)
   // the speed section reads the noise campaign once a reader comes near it
-  (function(){ var el = document.getElementById('g3-speed'); if (!el) return;
+  (function(){ var els = ['g3-ladbox', 'g3-speed'].map(function(i){ return document.getElementById(i); }).filter(Boolean); if (!els.length) return;
     var go = function(){ if (SPWANT) return; SPWANT = true; draw(cur); };
     if (!('IntersectionObserver' in window)) { go(); return; }
-    new IntersectionObserver(function(es, ob){ if (es.some(function(e){ return e.isIntersecting; })) { ob.disconnect(); go(); } },
-                             {rootMargin: '600px'}).observe(el); })();
+    var ob = new IntersectionObserver(function(es){ if (es.some(function(e){ return e.isIntersecting; })) { ob.disconnect(); go(); } },
+                                      {rootMargin: '600px'}); els.forEach(function(el){ ob.observe(el); }); })();
   var nbox = document.getElementById('g3-noise-l');
   nbox.addEventListener('change', function(ev){
     var t = ev.target;
@@ -1330,6 +1333,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
         # ---------------------------------------------------------------- 2 the gap a uniform model leaves
         + goal3_ladder.SECTION.replace("__GAP_REF__", _e(paper.REF["gap"])).replace("__LEAKAGE__",
                                                                                        goal3_ladder.leakage_note())
+        .replace("__SAMPLING__", goal3_ladder.sampling_note())
         # ---------------------------------------------------------------- 3 the shuttling speed
         + h2("speed", 3, "The shuttling speed") + goal3_ladder.SPEED_SECTION
         # ---------------------------------------------------------------- 4 the error model
@@ -1429,7 +1433,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
     )
     from ..ir import gate_sets
     from .goal3_tasks import SHARED_JS
-    js = SHARED_JS + SCRIPT.replace("__LADDER_JS__", goal3_ladder.JS).replace("__GATE_SETS__", json.dumps(gate_sets.labels())).replace("__DATA__", json.dumps(d, separators=(",", ":")).replace("</", "<\\/"))
+    js = SHARED_JS + SCRIPT.replace("__LADDER_JS__", goal3_ladder.JS).replace("__POOL_MIN__", str(goal3_ladder.POOL_MIN)).replace("__GATE_SETS__", json.dumps(gate_sets.labels())).replace("__DATA__", json.dumps(d, separators=(",", ":")).replace("</", "<\\/"))
     hints = "<script>window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, " + json.dumps(HINTS) + ");</script>"
     out = PAGE.format(title=f"{paper.TITLE} - QCCD studio", style=STYLE,
                       extra_css=CSS + goal3_ladder.CSS + leaderboard.CSS, body=body)
