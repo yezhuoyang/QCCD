@@ -53,6 +53,10 @@ __all__ = [
     "enters_bend",
     "direction_label",
     "rails_to_loop",
+    "is_lane_dock",
+    "lane_docks",
+    "is_dock_end",
+    "lane_dock_mirrored",
     "conveyor_nodes",
     "loop_node_set",
 ]
@@ -462,6 +466,11 @@ def spur_actions(v: CycleView) -> tuple[dict[str, str], frozenset[str]]:
         if dev.nodes[a].kind == "site" and dev.nodes[b].kind == "site" \
                 and (a in on_loop) != (b in on_loop) \
                 and rails_to_loop(dev, on_loop, b if a in on_loop else a) == 1:
+            # a DEAD END only.  A lane dock (`is_lane_dock`) is not a spur site here, whatever
+            # the rule set's `lane_dock` says: its two spurs are two rails, which a machine may
+            # wire to two channels, and this clause would make every rider of BOTH lanes dock
+            # together.  Its moves are judged by the off-path clause, by their motion
+            # signatures (`motion_signatures`).
             spur_sites.update((a, b))
     acts: dict[str, str] = {}
     for m in v.moves:
@@ -1181,12 +1190,20 @@ def motion_signature(v: CycleView, ion: str) -> str:
     A slot move round a junction corner is ONE hop along the loop, like a straight one:
     the rail into the bend (`enters_bend`) adds no label, and the rail out of it carries
     the loop step, so the ion beside a corner rides the same `L0:+1` waveform as the rest.
+
+    A trap between two closed loops (`is_lane_dock`) is read as the rule set's `lane_dock`
+    parameter says (`lane_dock_mirrored`): by lab-frame direction unless it says "mirror",
+    and then as a dock, with a crossing -- in from one lane and out to the other -- labelled
+    by the two lanes (`_relabel_crossings`).
     """
     dev = v.arch.device
     on_loop = loop_node_set(dev)
-    hops = [hop_label(dev, on_loop, m.src, m.dst, m.seg) for m in v.moves
+    mirror = lane_dock_mirrored(v)
+    hops = [(m, hop_label(dev, on_loop, m.src, m.dst, m.seg, mirror=mirror)) for m in v.moves
             if m.ion == ion and not enters_bend(dev, m.src, m.dst, m.seg)]
-    return f"{v.instr.cls or 'shuttle'} {','.join(hops)}"
+    if mirror:
+        hops = _relabel_crossings(dev, hops)
+    return f"{v.instr.cls or 'shuttle'} {','.join(l for _, l in hops)}"
 
 
 def motion_signatures(v: CycleView, ions=None,
@@ -1203,10 +1220,12 @@ def motion_signatures(v: CycleView, ions=None,
     function of the device and the hop -- so a caller replaying one device for a whole
     programme pays for each distinct hop once (`hop_label` scans the loop's node list,
     which on a 288-slot ring is most of a rotation's cost).  It must not be shared
-    between devices."""
+    between devices, nor between two readings of a lane dock (`lane_dock_mirrored`)."""
     dev = v.arch.device
     on_loop = None
-    hops: dict[str, list[str]] = {}
+    mirror = lane_dock_mirrored(v)
+    hops: dict[str, list] = {}
+    docks = False                    # a spur:inward was seen: a crossing is possible
     for m in v.moves:
         if ions is not None and m.ion not in ions:
             continue
@@ -1217,14 +1236,16 @@ def motion_signatures(v: CycleView, ions=None,
                 on_loop = loop_node_set(dev)
             # "" for the rail into a bend, which `motion_signature` leaves out
             label = ("" if enters_bend(dev, m.src, m.dst, m.seg)
-                     else hop_label(dev, on_loop, m.src, m.dst, m.seg))
+                     else hop_label(dev, on_loop, m.src, m.dst, m.seg, mirror=mirror))
             if cache is not None:
                 cache[key] = label
         mine = hops.setdefault(m.ion, [])
         if label:
-            mine.append(label)
+            mine.append((m, label))
+            docks = docks or (mirror and label == "spur:inward")
     cls = v.instr.cls or "shuttle"
-    return {ion: f"{cls} {','.join(h)}" for ion, h in hops.items()}
+    fix = (lambda h: _relabel_crossings(dev, h)) if docks else (lambda h: h)
+    return {ion: f"{cls} {','.join(l for _, l in fix(h))}" for ion, h in hops.items()}
 
 
 def loop_node_set(dev) -> frozenset[str]:
@@ -1260,6 +1281,100 @@ def rails_to_loop(dev, on_loop, node: str) -> int:
     what a spur is.
     """
     return sum(1 for sid in dev.incidence[node] if dev.segments[sid].other(node) in on_loop)
+
+
+def is_lane_dock(dev, node: str, closed_ids=None) -> bool:
+    """Is `node` a LANE DOCK: a trap between two transport lanes, entered from either?
+
+    Its shape: on no named path; exactly two rails, neither on a path; the far end of each on
+    exactly one named path, that path a closed loop, the two loops different -- a data
+    trap between the two loops of a two-loop conveyor, say.  Two rails to the path make it a chord, which
+    `rails_to_loop` alone reads as a translation (#18).
+
+    What one waveform does at such a trap is a fact about its electrodes, and there are two
+    answers.  Both are one waveform; no machine plays both in one step.  A rule set says which
+    one its machines are built for, with its `lane_dock` parameter (`lane_dock_mirrored`):
+
+    * "translate", the reading of every rule set that does not say: the trap's wells move one
+      way.  An ion may leave it for one lane as another enters it from the other lane, both
+      moving the same way in the lab frame, and a hop is labelled by that direction.  Goal 3's
+      two-loop Conveyor points are compiled for this.
+    * "mirror": mirror-symmetric electrodes squeeze the wells at both ends toward the middle,
+      so a rider stepping in from EITHER lane makes the same motion in the dock's own frame,
+      as a dock above a rail and one below it do (`hop_label`); the reverse sends each ion
+      back out of the end of the chain it stands at (R14's chain-end rule decides which side
+      that is).  A single hop in or out is labelled like a dead-end spur's, whatever its
+      lab-frame direction -- where a loop bends, its docks point different ways.  What stays a
+      translation is a CROSSING, in from one lane and out to the other in one cycle, which no
+      mirrored waveform does: it is labelled by its two lanes (`_relabel_crossings`).
+
+    `closed_ids`: the loops that count as closed; `Loop.closed` by default.
+
+    Only the motion LABEL reads the parameter (R22, and R4d's off-path clause).  R4d's spur
+    clause takes dead ends alone under both readings (see `spur_actions`), and the replay
+    prices a hop into a lane dock by its chains, not as a dock: whether docking off a moving
+    lane into a trap between two lanes must pay a split and a merge is a cost-model question,
+    left as it was."""
+    if closed_ids is None:
+        closed_ids = {lid for lid, lp in dev.loops.items() if lp.closed}
+    sids = dev.incidence.get(node, ())
+    if len(sids) != 2:
+        return False
+    member = lambda n: [lid for lid, lp in dev.loops.items() if n in lp.nodes]
+    if member(node):
+        return False
+    lanes = []
+    for sid in sids:
+        sg = dev.segments[sid]
+        if sg.loop is not None:
+            return False
+        ls = member(sg.other(node))
+        if len(ls) != 1 or ls[0] not in closed_ids:
+            return False
+        lanes.append(ls[0])
+    return lanes[0] != lanes[1]
+
+
+def lane_docks(dev, closed_ids=None) -> frozenset[str]:
+    """Every lane dock of the device (`is_lane_dock`).  Only a node with two rails to the
+    path can be one, so the full test runs on chords alone."""
+    on_loop = loop_node_set(dev)
+    return frozenset(n for n in dev.nodes if n not in on_loop
+                     and rails_to_loop(dev, on_loop, n) == 2 and is_lane_dock(dev, n, closed_ids))
+
+
+def lane_dock_mirrored(v) -> bool:
+    """Does the rule set judging this cycle read a lane dock as mirrored (`is_lane_dock`)?
+    It says so with `param lane_dock = "mirror";`, which reaches a rule as `config`."""
+    config = getattr(v, "config", None)
+    return isinstance(config, Mapping) and config.get("lane_dock") == "mirror"
+
+
+def is_dock_end(dev, on_loop, node: str, mirror: bool = False) -> bool:
+    """The off-path end of a dock: a dead end (one rail to the path) or, where lane docks are
+    read as mirrored (`mirror`), a lane dock."""
+    r = rails_to_loop(dev, on_loop, node)
+    return r == 1 or (mirror and r == 2 and is_lane_dock(dev, node))
+
+
+def _relabel_crossings(dev, hops: list) -> list:
+    """`hops`: one ion's (move, label) in the order it makes them in a cycle.  A lane-dock
+    CROSSING -- `spur:inward` into a dock, then `spur:outward` out of it to the OTHER lane --
+    is no dock and undock: it is a translation through the dock, from lane P to lane Q.  Both
+    its hops are labelled `across:P>Q`, in the dock's own frame like the dock itself: every
+    crossing from P to Q is one waveform (the same way through every dock between the two loops), and
+    one from Q to P is another -- so two opposite crossings never share one (#18).  A dead
+    end has one neighbour, so an in-and-out there returns where it came from and is never a
+    crossing: on a device without lane docks this changes nothing.  Called only where lane
+    docks are read as mirrored (`lane_dock_mirrored`)."""
+    out = list(hops)
+    for k in range(len(out) - 1):
+        (a, la), (b, lb) = out[k], out[k + 1]
+        if la == "spur:inward" and lb == "spur:outward" and a.dst == b.src and a.src != b.dst:
+            lane = lambda n: min(lid for lid, lp in dev.loops.items() if n in lp.nodes)
+            label = f"across:{lane(a.src)}>{lane(b.dst)}"
+            out[k], out[k + 1] = (a, label), (b, label)
+    return out
 
 
 #: Added before `direction_label` rounds an angle to whole degrees, so that a rail at
@@ -1304,10 +1419,12 @@ def direction_label(dx: float, dy: float, dz: float = 0.0) -> str:
     return f"{sx}{sy}@{math.floor(deg + 0.5 + HOP_ANGLE_TIE) % 360}"
 
 
-def hop_label(dev, on_loop, src: str, dst: str, seg) -> str:
+def hop_label(dev, on_loop, src: str, dst: str, seg, mirror: bool = False) -> str:
     """One hop's motion label, the unit R22's signature is made of: `L0:+1` along a
     named path, `spur:inward` / `spur:outward` on a spur, else the lab-frame direction
-    (`direction_label`)."""
+    (`direction_label`).  `mirror`: a trap between two closed loops is a dock too
+    (`is_lane_dock`, the rule set's `lane_dock = "mirror"`); a router that compiles for such
+    a rule set passes it, so what it packs into a cycle is what R22 reads."""
     # A riser first: a hop between two layers is `+z` or `-z` whatever stands at its ends.
     # It is never a dock -- a spur's label says which way a mirrored pair of electrodes is
     # taken, and up is not the mirror image of down.
@@ -1333,9 +1450,12 @@ def hop_label(dev, on_loop, src: str, dst: str, seg) -> str:
     # That holds only for a DEAD END, whose off-path end has one rail to the path.  A trap
     # between two path nodes is a chord, and labelling it this way gave J1->T->J2 and
     # J2->T->J1 the same signature `spur:inward,spur:outward` -- two opposite
-    # translations on one waveform (issue #18).  A chord is labelled by direction.
+    # translations on one waveform (issue #18).  A chord is labelled by direction --
+    # except, under `mirror`, a LANE DOCK (`is_lane_dock`), a trap between two loops: one
+    # hop into it or out of it is a dock, and the crossing that #18 is about is relabelled
+    # by its two lanes where the whole trip is seen (`_relabel_crossings`).
     if loop is None and (src in on_loop) != (dst in on_loop):
-        if rails_to_loop(dev, on_loop, dst if src in on_loop else src) == 1:
+        if is_dock_end(dev, on_loop, dst if src in on_loop else src, mirror):
             return "spur:inward" if src in on_loop else "spur:outward"
     a, b = _xy(dev.nodes[src].pos), _xy(dev.nodes[dst].pos)
     return direction_label(b[0] - a[0], b[1] - a[1])

@@ -553,6 +553,31 @@ def test_r43_a_gate_runs_only_in_a_full_dock(traps, loops, capacity, tmp_path):
         assert _judge("conveyor-deck", prog, Architecture.from_json(big), cert).get("R43", 0) > 0
 
 
+def test_a_two_loop_conveyor_is_compiled_for_the_reading_of_its_rule_set(tmp_path):
+    """A trap between two conveyor loops moves its ions one of two ways (`qccd.verify.rules.is_lane_dock`),
+    and a rule set says which with `lane_dock`.  Goal 3's point is compiled for a translation and judged
+    by `conveyor-deck`: an ion leaves a trap for one loop as another enters it from the other loop, which
+    mirrored docks cannot do, so `conveyor-mirror-deck` refuses that programme by R22.  The same circuit
+    compiled for mirrored docks (`lane_dock="mirror"`) passes `conveyor-mirror-deck`, rule for rule."""
+    import boards
+    import sweep
+    from qccd.compile import conveyor_router
+    (tmp_path / "translate").mkdir()
+    arch, prog, cert = _conveyor(tmp_path / "translate", 6, 2, 3)
+    assert _judge("conveyor-deck", prog, arch, cert) == {}
+    assert set(_judge("conveyor-mirror-deck", prog, arch, cert)) == {"R22"}
+    exp = boards.experiment("surface3")
+    work = tmp_path / "mirror"
+    work.mkdir()
+    arch_p = work / "device.arch.json"
+    arch_p.write_text((tmp_path / "translate" / "device.arch.json").read_text(encoding="utf-8"), encoding="utf-8")
+    cooled, cert_p = conveyor_router.compile_with_router(exp.qasm, arch_p, work, n_data=exp.n_data, table=sweep.TABLE,
+                                                         lazy_cooling=True, pack=True, full_docks=True,
+                                                         lane_dock="mirror")
+    mirrored, cert_m = TSIR.load(str(cooled)), json.loads(cert_p.read_text(encoding="utf-8"))
+    assert _judge("conveyor-mirror-deck", mirrored, arch, cert_m) == {}
+
+
 def test_the_rule_words_run_in_the_debug_page_s_python():
     """The Debug page's bundle holds no compiler, so a word that needs one fails there on WISE alone."""
     from qccd.site.debugpage import PY_PACKAGES

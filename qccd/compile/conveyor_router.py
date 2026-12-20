@@ -253,8 +253,10 @@ class _Run:
 
     def __init__(self, arch: Architecture, ops: Sequence[SourceOp], n: int, n_data: int,
                  plan: Plan, em: Emitter, ion: Mapping[int, str], per_layer: bool,
-                 wait: float = 0.0, spares: Mapping[int, int] | None = None):
+                 wait: float = 0.0, spares: Mapping[int, int] | None = None,
+                 lane_dock: str = "translate"):
         self.arch, self.dev = arch, arch.device
+        self.mirror = lane_dock == "mirror"
         self.roles = sandwich_roles(arch)
         self.ops, self.n, self.n_data, self.plan = list(ops), n, n_data, plan
         self.em, self.ion, self.per_layer, self.wait = em, ion, per_layer, wait
@@ -468,7 +470,7 @@ class _Run:
 
     def _label(self, p: Participant) -> str:
         seg = self.dev.segment_between(p.src, p.dst) if not p.via else self.dev.segments[p.via[-1]]
-        return hop_label(self.dev, self.on_loop, p.src, p.dst, seg)
+        return hop_label(self.dev, self.on_loop, p.src, p.dst, seg, mirror=self.mirror)
 
     def _pack(self, units) -> list[tuple[bool, list[Participant]]]:
         """The tick's moves in as few cycles as one waveform a layer (or one waveform)
@@ -642,7 +644,8 @@ def compile_conveyor(qasm_text: str, arch: Architecture, n_data: int, *, name: s
                      per_layer: bool | None = None, align: str = "best",
                      wait: float | None = None,
                      data_at: Mapping[int, int] | None = None,
-                     gate_set: str = DEFAULT_GATE_SET, full_docks: bool = False) -> tuple[TSIR, dict]:
+                     gate_set: str = DEFAULT_GATE_SET, full_docks: bool = False,
+                     lane_dock: str = "translate") -> tuple[TSIR, dict]:
     """`(programme, certificate)` for `qasm_text` on the sandwich `arch`, uncooled.
 
     Every laser step is packed by the chain position it addresses (R34, the team's feedback F2, a
@@ -664,6 +667,11 @@ def compile_conveyor(qasm_text: str, arch: Architecture, n_data: int, *, name: s
     `full_docks` (R43, as Goal 3 compiles): spare ions fill every data trap to its capacity less
     one, so the one ancilla visiting it fills it whenever a gate runs, and no two visit it at once.
     Left off, a trap with room for two visitors takes two (the layered machines' studies).
+
+    `lane_dock`: how a trap between two closed loops moves its ions, as the rule set the design
+    declares reads it (`qccd.verify.rules.is_lane_dock`): "translate", every rule set's reading
+    unless it says otherwise, or "mirror" (`conveyor-mirror-deck`).  The cycles are packed by the
+    labels of that reading, so compile for the rule set the programme will be judged by.
 
     Left out, `align` and `wait` are tried each way -- two placements; not waiting, and
     waiting a cooling's worth of steps -- and the programme that is cheapest on the
@@ -724,7 +732,7 @@ def compile_conveyor(qasm_text: str, arch: Architecture, n_data: int, *, name: s
         em.emit(type="init", placement=dict(placement), quanta={i: 0.0 for i in placement},
                 meta={"compiler": COMPILER_NAME, "circuit": name, "arch": arch.name})
         em.emit(type="cool", broadcast=True, meta={"kind": "state_prep"})
-        _Run(arch, ops, n, n_data, plan, em, ion, per_layer, hold, spares_in).run()
+        _Run(arch, ops, n, n_data, plan, em, ion, per_layer, hold, spares_in, lane_dock).run()
         return prog, em, placement
 
     hows = ("index", "vote") if align == "best" else (align,)
@@ -747,7 +755,7 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, n_data: int,
                         data_at: Mapping[int, int] | None = None,
                         lazy_cooling: bool = False,
                         gate_set: str = DEFAULT_GATE_SET, pack: bool = False,
-                        full_docks: bool = False) -> tuple[Path, Path]:
+                        full_docks: bool = False, lane_dock: str = "translate") -> tuple[Path, Path]:
     """`compile_with_qccdc`'s outputs from this router; returns (final programme, certificate).
     `lazy_cooling` counts a gate's heat from the last cool the pass put in, as Goal 3's families do.
     `gate_set`: the native gate set ("ms", the default, or "rzz").  `pack` runs broadcast packing
@@ -768,7 +776,7 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, n_data: int,
         raise RouteError(f"export_arch failed: {(ex.stdout + ex.stderr)[-400:]}")
     prog, cert = compile_conveyor(qasm_text, arch, n_data, name=name, per_layer=per_layer,
                                   align=align, wait=wait, data_at=data_at,
-                                  gate_set=gate_set, full_docks=full_docks)
+                                  gate_set=gate_set, full_docks=full_docks, lane_dock=lane_dock)
     if pack:
         # as few laser steps as the rules allow: same operation, same position, one step
         from .broadcast_pack import pack as pack_broadcasts

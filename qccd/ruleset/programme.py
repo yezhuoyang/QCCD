@@ -139,7 +139,9 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
     each step's state from them without replaying a second time."""
     from ..verify import verify_metrics
     from ..verify.replay import replay
-    from ..verify.rules import motion_signature, r4_drivable, r4_simd_classes, hop_label, loop_node_set
+    from dataclasses import replace as _with
+    from ..verify.rules import (lane_docks, motion_signature, r4_drivable, r4_simd_classes, hop_label,
+                                loop_node_set)
 
     hw = hardware_of(arch)
     dev = arch.device
@@ -150,6 +152,21 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
     # that places one there, names a stop the device does not have (R0's `well_formed`,
     # `setup_ok`).  Empty on every device without junction corners.
     bends = frozenset(n for lp in dev.loops.values() for n in lp.nodes if dev.is_bend(n))
+    # A trap between two closed loops (`qccd.verify.rules.is_lane_dock`) has two readings, and the
+    # rule set chosen AFTER this replay says which (`param lane_dock`).  So a step and a move on a
+    # machine that has one carry both: `motion` and `drivable` as a translation reads them, the
+    # reading of every rule set that does not say, and `motion_mirror` and `drivable_mirror` as
+    # mirrored docks read them.  Whatever `rule_config` says of it is left to the legacy verifier.
+    lanes = bool(lane_docks(dev))
+    readings: dict = {}
+
+    def read_as(v, mirror: bool):
+        """`v` judged with lane docks read one way: the same view under another configuration, one
+        per reading for the whole programme, so the rules' memos in it last as long as they do."""
+        if not readings:
+            plain = {k: x for k, x in dict(v.config or {}).items() if k != "lane_dock"}
+            readings[False], readings[True] = plain, {**plain, "lane_dock": "mirror"}
+        return _with(v, config=readings[mirror])
     keep = views
     views = []
     res = replay(prog, arch, model, check_rules=False, keep_cycles=True,
@@ -272,7 +289,10 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             st["c9"] = sorted(set(v.pos_before) - set(c2.heated)) if c2.template else []
         if ins.type == "simd":
             st["class_declared"] = not r4_simd_classes(v)
-            st["drivable"] = not r4_drivable(v)
+            vt, vm = (read_as(v, False), read_as(v, True)) if lanes else (v, None)
+            st["drivable"] = not r4_drivable(vt)
+            if vm is not None:
+                st["drivable_mirror"] = not r4_drivable(vm)
             # one operation per participant: a participant's route is contiguous, so an ion's
             # next hop that does not start where its last one ended is a second listing of
             # the same ion in this step -- which R8 must see as two operations, not one walk
@@ -292,7 +312,8 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             for i, ms in routes:
                 path = [Site(ms[0].src)] + [Site(m.dst) for m in ms]
                 entails = ms[0].entails
-                o = mk("move", [i], None, motion=motion_signature(v, i),
+                o = mk("move", [i], None, motion=motion_signature(vt, i),
+                       **({"motion_mirror": motion_signature(vm, i)} if vm is not None else {}),
                        split="split" in entails, merge="merge" in entails,
                        # a reorder is a swap instruction of its own, never paid inside a move
                        swap_paid=False, at_chain_end=i not in inside,

@@ -194,11 +194,19 @@ def test_row_wiring_lets_lines_differ_but_not_sites_within_a_line():
 # then compiles them into one cycle.
 
 
-def _cycle_r22(m, moves):
-    """The R22 violations of one broadcast cycle: `moves` are `(ion, src, dst, via)`."""
+def _cycle_r22(m, moves, lane_dock=None):
+    """The R22 violations of one broadcast cycle: `moves` are `(ion, src, dst, via)`.
+    `lane_dock`: the rule set's parameter of that name ("mirror"), when it sets one."""
     p = m.program("one_cycle").init({ion: src for ion, src, _, _ in moves})
     p.simd("shuttle", [list(mv) for mv in moves])
-    return [v for v in m.run(p, check_metrics=False).violations if v.rule == "R22"]
+    if lane_dock is None:
+        return [v for v in m.run(p, check_metrics=False).violations if v.rule == "R22"]
+    from qccd.cost.models import corrected_model
+    from qccd.verify import verify
+
+    report = verify(p.build(), m.arch, corrected_model("qccdsim_jones"), check_metrics=False,
+                    rule_config={"lane_dock": lane_dock})
+    return [v for v in report.rules.violations if v.rule == "R22"]
 
 
 def _fan():
@@ -310,6 +318,128 @@ def test_r4d_and_r22_agree_on_what_a_spur_is():
 
     _, spur_sites = spur_actions(SimpleNamespace(arch=_chords().arch, moves=[]))
     assert spur_sites == {"M", "D", "B", "E"}
+
+
+def _two_lanes():
+    """Two closed lanes, I (a square of half-side 2) and O (half-side 6), each a loop of eight
+    sites, and four LANE DOCKS between them at the side midpoints: DN at (0, 4) joined to IN
+    (0, 2) and ON (0, 6), and DE, DS, DW likewise.  The docks point four different ways."""
+    from qccd.arch.builder import DeviceBuilder
+
+    b = DeviceBuilder("explicit")
+    sides = (("N", 0, 1), ("E", 1, 0), ("S", 0, -1), ("W", -1, 0))
+    for lane, r in (("I", 2), ("O", 6)):
+        ring = [(f"{lane}NE", r, r), (f"{lane}E", r, 0), (f"{lane}SE", r, -r), (f"{lane}S", 0, -r),
+                (f"{lane}SW", -r, -r), (f"{lane}W", -r, 0), (f"{lane}NW", -r, r), (f"{lane}N", 0, r)]
+        for nid, x, y in ring:
+            b.site(nid, float(x), float(y), zone="trap")
+        for i, (nid, _, _) in enumerate(ring):
+            b.segment(f"{lane}{i}", nid, ring[(i + 1) % len(ring)][0], loop=lane)
+        b.loop(lane, [nid for nid, _, _ in ring], closed=True)
+    for s, dx, dy in sides:
+        b.site(f"D{s}", 4.0 * dx, 4.0 * dy, zone="trap")
+        b.segment(f"i{s}", f"I{s}", f"D{s}")
+        b.segment(f"o{s}", f"D{s}", f"O{s}")
+    return Machine.from_device(b.build(), name="two_lanes")
+
+
+def test_a_trap_between_two_lanes_has_two_readings():
+    """A lane dock is a translation unless the rule set says "mirror": then stepping in from the
+    inner lane and from the outer lane is ONE motion in the dock's frame (one waveform on mirrored
+    dock electrodes), and so is stepping back out to either lane -- while a chord between two
+    nodes of ONE loop stays a translation under both readings."""
+    from qccd.verify.rules import hop_label, is_lane_dock, lane_docks, loop_node_set
+
+    dev = _two_lanes().arch.device
+    on = loop_node_set(dev)
+    assert lane_docks(dev) == {"DN", "DE", "DS", "DW"}
+    assert not is_lane_dock(_chords().arch.device, "T1")
+    label = lambda u, v, **kw: hop_label(dev, on, u, v, dev.segment_between(u, v), **kw)
+    # the reading of every rule set that does not say: the lab-frame direction
+    assert label("IN", "DN") == label("DN", "ON") == "+y" and label("ON", "DN") == "-y"
+    assert label("IN", "DN") != label("OE", "DE")
+    assert label("IN", "DN", mirror=True) == label("OE", "DE", mirror=True) == "spur:inward"
+    assert label("DN", "IN", mirror=True) == label("DE", "OE", mirror=True) == "spur:outward"
+    chords = _chords().arch.device
+    on_c = loop_node_set(chords)
+    hop = lambda u, v, **kw: hop_label(chords, on_c, u, v, chords.segment_between(u, v), **kw)
+    assert hop("J1", "T1") == hop("J1", "T1", mirror=True) == hop("T1", "J2", mirror=True) == "+x"
+
+
+def test_a_translation_through_a_lane_dock_is_one_waveform_unless_mirrored():
+    """One ion leaves the dock for the outer lane as another enters its own dock from the inner
+    lane, both moving north: one waveform where the docks translate (Goal 3's two-loop Conveyor
+    points do this), two where they are mirrored, since one ion goes in and the other out."""
+    m = _two_lanes()
+    step = [("a", "DN", "ON", ["oN"]), ("b", "IN", "DN", ["iN"])]
+    assert _cycle_r22(m, step) == []
+    bad = _cycle_r22(m, step, lane_dock="mirror")
+    assert bad and "spur:inward" in bad[0].message and "spur:outward" in bad[0].message, bad
+
+
+def test_both_lanes_dock_in_one_cycle_where_the_docks_are_mirrored():
+    """Both lanes dock at once: ancillas on the inner lane and on the outer lane go into their
+    docks together, and later leave together -- one waveform each time on mirrored docks, and
+    three or two lab-frame directions, so not one where the docks translate."""
+    m = _two_lanes()
+    docking = [("a", "IN", "DN", ["iN"]), ("b", "OE", "DE", ["oE"]), ("c", "IS", "DS", ["iS"])]
+    leaving = [("a", "DN", "IN", ["iN"]), ("b", "DE", "OE", ["oE"])]
+    assert _cycle_r22(m, docking, lane_dock="mirror") == []
+    assert _cycle_r22(m, leaving, lane_dock="mirror") == []
+    assert _cycle_r22(m, docking) and _cycle_r22(m, leaving)
+
+
+def test_lane_crossings_are_labelled_by_their_lanes_where_the_docks_are_mirrored():
+    """A CROSSING -- in from one lane and out to the other in one cycle -- is a translation
+    through the dock, `across:I>O` or `across:O>I`: crossings the same way through every dock are
+    one waveform, opposite ones are two (issue #18's concern), and a crossing beside a dock is
+    two waveforms."""
+    m = _two_lanes()
+    out_n, out_s = ("a", "IN", "ON", ["iN", "oN"]), ("b", "IS", "OS", ["iS", "oS"])
+    in_s = ("b", "OS", "IS", ["oS", "iS"])
+    assert _cycle_r22(m, [out_n, out_s], lane_dock="mirror") == []
+    bad = _cycle_r22(m, [out_n, in_s], lane_dock="mirror")
+    assert len(bad) == 1 and "across:I>O" in bad[0].message and "across:O>I" in bad[0].message, bad
+    bad = _cycle_r22(m, [out_n, ("c", "OE", "DE", ["oE"])], lane_dock="mirror")
+    assert len(bad) == 1 and "spur:inward" in bad[0].message, bad
+    # where the docks translate, the lab frame decides: out through the north dock and in through
+    # the south one both go north, one waveform; out through both goes north and south, two
+    assert _cycle_r22(m, [out_n, in_s]) == [] and _cycle_r22(m, [out_n, out_s])
+
+
+def test_the_rule_language_reads_the_lane_dock_parameter_after_the_replay():
+    """One replay, two rule sets: the Debug page replays a programme once and then judges it by
+    whichever rule set is chosen, so a move carries both readings and the rule set's parameter
+    picks one.  `conveyor-mirror-deck` is `conveyor-deck` with `lane_dock = "mirror"`."""
+    from qccd.cost.models import corrected_model
+    from qccd.ruleset import FAILS, HOLDS, check, legacy_config, load
+    from qccd.ruleset.programme import programme_execution
+
+    m = _two_lanes()
+    verdict = lambda rs, exe, rid: next(r.verdict for r in check(rs, exe).results if r.id == rid)
+    plain, mirror = load("conveyor-deck"), load("conveyor-mirror-deck")
+    assert legacy_config(mirror).get("lane_dock") == "mirror" and "lane_dock" not in legacy_config(plain)
+    assert {r.id for r in plain.rules} == {r.id for r in mirror.rules}
+    for moves, want in (([("a", "IN", "DN", ["iN"]), ("b", "OE", "DE", ["oE"])], (FAILS, HOLDS)),
+                        ([("a", "DN", "ON", ["oN"]), ("b", "IN", "DN", ["iN"])], (HOLDS, FAILS))):
+        p = m.program("one_cycle").init({ion: src for ion, src, _, _ in moves})
+        p.simd("shuttle", [list(mv) for mv in moves])
+        for config in (None, {"lane_dock": "mirror"}):       # whatever the replay was told
+            exe = programme_execution(p.build(), m.arch, corrected_model("qccdsim_jones"),
+                                      check_metrics=False, rule_config=config)
+            assert (verdict(plain, exe, "R22"), verdict(mirror, exe, "R22")) == want, (moves, config)
+
+
+def test_r4d_spur_sites_are_still_dead_ends_only():
+    """R4d's spur clause would make every rider of BOTH lanes dock whenever one docks (no
+    per-site switches), but the two spurs of a lane dock are two rails a machine may wire to
+    two channels: they are judged by the off-path clause instead, as before."""
+    from types import SimpleNamespace
+
+    from qccd.verify.rules import spur_actions
+
+    _, spur_sites = spur_actions(SimpleNamespace(arch=_two_lanes().arch, moves=[]))
+    assert spur_sites == frozenset()
 
 
 def _torus(loops):

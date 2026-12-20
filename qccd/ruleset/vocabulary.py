@@ -544,13 +544,26 @@ def _shift(ctx: Ctx, h):
     return h.shift
 
 
+def _mirrored(ctx: Ctx) -> bool:
+    """Does the rule set read a trap between two closed loops as a mirrored dock?  It says so with
+    `param lane_dock = "mirror";` (`qccd.verify.rules.is_lane_dock` has both readings)."""
+    return ctx.params.get("lane_dock") == "mirror"
+
+
 @term("motion(o)", "a name", "The waveform transport operation o needs: its movement class and, "
       "hop by hop, its direction -- along a loop as \"+1\"/\"-1\", on a spur as inward/outward, "
-      "elsewhere as the lab-frame axis.  Two ions with the same motion can ride one waveform.",
+      "elsewhere as the lab-frame axis.  Two ions with the same motion can ride one waveform.  "
+      "A trap between two closed loops is read as the rule set's parameter lane_dock says: as a "
+      "translation, by its lab-frame axis, unless it says \"mirror\", and then as a dock entered "
+      "from either loop by one mirrored waveform (inward/outward), with a crossing from one loop "
+      "to the other named by its two loops.",
       "execution",
       schedule="The class the paper's schedule records for the operation.")
 def _motion(ctx: Ctx, o):
-    return _op(o, "motion").facts.get("motion")
+    facts = _op(o, "motion").facts
+    if _mirrored(ctx) and "motion_mirror" in facts:
+        return facts["motion_mirror"]
+    return facts.get("motion")
 
 
 @term("axis(o)", "a name", "The axis transport operation o leaves its site along: \"horizontal\" "
@@ -698,6 +711,10 @@ def _class_declared(ctx: Ctx, k):
       "and a site may sit a step out only if it has its own switch.", "execution",
       kinds=("programme",))
 def _drivable(ctx: Ctx, k):
+    if _mirrored(ctx):
+        mirrored = _stepfact(ctx, k, "drivable_mirror", "drivable")
+        if mirrored is not None:              # a machine with a trap between two loops
+            return bool(mirrored)
     return bool(_stepfact(ctx, k, "drivable", "drivable"))
 
 

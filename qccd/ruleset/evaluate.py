@@ -151,7 +151,9 @@ class Evaluator:
 
     def __init__(self, exe: Execution, params: dict[str, Node] | None = None):
         self.exe = exe
-        self.ctx = Ctx(exe)
+        # a term reads a parameter only where it is a plain name or number (`lane_dock`)
+        self.ctx = Ctx(exe, {k: n.value for k, n in (params or {}).items()
+                             if hasattr(n, "value") and isinstance(n.value, (str, int, float, bool))})
         self._param_nodes = dict(params or {})
         self._param_vals: dict[str, Any] = {}
         self._sets: dict[int, tuple] = {}
