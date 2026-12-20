@@ -592,6 +592,7 @@ SCRIPT = r"""
     (CAMP.by[c.code] || []).forEach(function(k){
       C.variants(k).forEach(function(v){
         if (v.reference) { refs[C.decName(v.decoder)] = 1; return; }
+        if (v.old) return;                                         // another version of the reference decoder: not counted
         if (!seen[v.key]) { seen[v.key] = 1; out.push([v.key, GATE_SETS[v.gate_set] ? GATE_SETS[v.gate_set].name + ' · ' + C.decLabel(v.decoder) : v.key]); }
       });
     });

@@ -104,16 +104,31 @@ window.QCCD_G3C = (function(){
   // gate set and decoder that has results, the reference variants first (MS with the case's own decoder
   // and settings, any version), each {vid, key, gate_set, decoder, reference, st, zip}.  A variant's vid
   // is the hash of its key alone, so one variant has one vid on every case.  With no result yet, the
-  // case's reference stands for itself (no vid, no zip).
+  // case's reference stands for itself (no vid, no zip).  The server marks every version of the reference
+  // decoder `reference` but pools only the one with the most shots: that one is the reference here, and
+  // any other version is `old` (listed last, not counted: its results stay on the server).
   function variants(c){
-    var p = c.pool || {}, out = [], ref = null;
+    var p = c.pool || {}, out = [], refs = [];
     (p.variants || []).forEach(function(v){
       var x = {vid: v.vid, key: v.vid, gate_set: v.gate_set, decoder: v.decoder || {}, reference: !!v.reference,
                st: statusOf(v, c), zip: v.zip || null};
-      if (x.reference && !ref) ref = x; else out.push(x);
+      (x.reference ? refs : out).push(x);
     });
-    if (!ref) ref = {vid: null, key: 'ref', gate_set: 'ms', decoder: c.decoder || {}, reference: true, st: status(c), zip: null};
-    return [ref].concat(out);
+    refs = refs.map(function(x, i){ return [x, i]; })
+      .sort(function(a, b){ return (b[0].st.shots - a[0].st.shots) || (a[1] - b[1]); }).map(function(a){ return a[0]; });
+    var ref = refs.shift() || {vid: null, key: 'ref', gate_set: 'ms', decoder: c.decoder || {}, reference: true, st: status(c), zip: null};
+    refs.forEach(function(x){ x.reference = false; x.old = true; x.newer = newerVersion(x.decoder.version, ref.decoder.version); });
+    return [ref].concat(out, refs);
+  }
+  // true when version a is later than b ("2.4.0" against "2.3.1"), compared number by number
+  function newerVersion(a, b){
+    var x = String(a || '').split(/[.+-]/), y = String(b || '').split(/[.+-]/);
+    for (var i = 0; i < Math.max(x.length, y.length); i++) {
+      var p = parseInt(x[i], 10), q = parseInt(y[i], 10);
+      if (isNaN(p) || isNaN(q)) { if (x[i] !== y[i]) return String(x[i] || '') > String(y[i] || ''); continue; }
+      if (p !== q) return p > q;
+    }
+    return false;
   }
   // the server's own paths (/v1/...) as this site serves them (/official/v1/...)
   function served(api, path){ return path ? api.replace(/\/v1$/, '') + path : null; }
@@ -351,6 +366,8 @@ CSS = """
 .g3t tr.variants>td{padding:0 10px 10px 18px;border-bottom:1px solid var(--line)}
 .g3t table.g3t-vars{margin:0;font-size:12.5px;background:var(--card);border-radius:8px}
 .g3t table.g3t-vars th{font-size:10.5px}
+.g3t table.g3t-vars tr.old td{color:var(--ink2)}
+.g3t .g3t-oldtg{margin:6px 0 0;padding:2px 8px;font:12px var(--sans);color:var(--ink2);background:none;border:1px solid var(--line);border-radius:6px;cursor:pointer}
 .g3t .g3t-ref{display:inline-block;margin-left:6px;font:600 11px/1 var(--sans);padding:3px 6px;border-radius:999px;
  background:var(--soft);color:var(--accent);border:1px solid #c9d8f0}
 .g3t form.g3t-form fieldset{border:1px solid var(--line);border-radius:10px;padding:8px 14px 12px;margin:8px 0;background:var(--paper)}
@@ -381,7 +398,7 @@ SCRIPT = r"""
 (function(){
   var D = __DATA__, API = D.api, C = window.QCCD_G3C;
   var $ = function(id){ return document.getElementById(id); };
-  var ME, CID = null, CAMP = null, CASES = {}, CUR = null, OPEN = {}, SUBS = {}, BUSY = false;
+  var ME, CID = null, CAMP = null, CASES = {}, CUR = null, OPEN = {}, SUBS = {}, SHOWOLD = {}, BUSY = false;
   // the level shown of a campaign taken in levels (0: every level)
   var LEVEL = 0, LVOF = {};
   (D.levels || []).forEach(function(L){ L.steps.forEach(function(s){ LVOF[s] = L.n; }); });
@@ -1239,11 +1256,14 @@ SCRIPT = r"""
     var t = H('table', 'g3t-vars'), hd = H('tr');
     ['variant: gate set · decoder', 'LER / round (95%)', 'status', 'contributors', ''].forEach(function(s){ hd.appendChild(H('th', null, s)); });
     t.appendChild(hd);
+    var olds = vs.filter(function(v){ return v.old; }), shown = !!SHOWOLD[k.id];
     vs.forEach(function(v){
-      var r = H('tr'), c1 = H('td'), s = v.st, d = v.decoder || {};
+      var r = H('tr', v.old ? 'old' : null), c1 = H('td'), s = v.st, d = v.decoder || {};
       r.setAttribute('data-variant', v.vid || 'ref');
+      if (v.old && !shown) r.hidden = true;
       c1.appendChild(H('b', null, gsName(v.gate_set) + ' · ' + C.decLabel(d, false)));
       if (v.reference) c1.appendChild(H('span', 'g3t-ref', 'reference'));
+      if (v.old) c1.appendChild(H('small', 'g3t-old', (v.newer ? 'a later' : 'an older') + ' version of the reference decoder: not counted'));
       if (d.config && Object.keys(d.config).length) c1.appendChild(H('small', null, C.canon(d.config)));
       if (!C.shipped(d.name) && d.description) c1.appendChild(H('small', null, d.description));
       if (!C.shipped(d.name) && (d.url || (d.source || {}).url)) {
@@ -1267,6 +1287,15 @@ SCRIPT = r"""
       t.appendChild(r);
     });
     td.appendChild(t);
+    if (olds.length) {
+      // other versions of the reference decoder: folded, since only the reference counts
+      var ob = hint(H('button', 'g3t-oldtg', (shown ? 'Hide ' : 'Show ') + olds.length + ' other version' + (olds.length === 1 ? '' : 's') +
+        ' of ' + C.decName(olds[0].decoder) + ', not counted'), 'goal3tasks:oldversions');
+      ob.type = 'button'; ob.setAttribute('aria-expanded', shown ? 'true' : 'false');
+      ob.title = 'Results run with another version of the case’s own decoder. The case’s number is the reference alone; these stay on the official server.';
+      ob.onclick = function(){ SHOWOLD[k.id] = !SHOWOLD[k.id]; table(); };
+      td.appendChild(ob);
+    }
     return tr;
   }
 
@@ -1468,6 +1497,10 @@ HINTS = {
                                                         "lowest level that is not finished."},
     "goal3tasks:claim": {"t": "Claim a shard", "d": "Claim one shard of this case for 24 hours: a seed no one else has, and the "
                                                     "number of shots to sample with it."},
+    "goal3tasks:oldversions": {"t": "Other versions of the decoder", "d": "Show or hide the results this case has from "
+                                                                 "another version of its own decoder. The case is counted by "
+                                                                 "the reference alone (the version with the most shots); "
+                                                                 "these stay on the official server, not counted."},
     "goal3tasks:submit": {"t": "Submit", "d": "Open this case's row: its submit form (a result.json, then the gate set and "
                                               "decoder you ran), and under it every submission it has (who, when, gate set, "
                                               "decoder, seed, shots, errors, rate, accepted, rejected or disagrees, and why). "

@@ -1161,6 +1161,48 @@ def test_goal3_shows_one_variant_at_a_time(world, tmp_path):
 
 
 @needs_chrome
+def test_another_version_of_the_reference_decoder_is_folded_and_not_counted(world, tmp_path):
+    """The server marks every version of a case's own decoder `reference` and pools the one with the most
+    shots.  Only that one is labelled reference; another version (PyMatching 2.3.1 beside 2.4.0) is folded
+    under a button that says it is not counted, and the study page does not offer it as a variant."""
+    case = "surface3/grid4x4"
+    c = world.svc.claim_task(CID, PEOPLE["ada"], case)
+    old = {**SPEC[case]["decoder"], "version": "2.3.1", "config": {}}
+    rec = world.svc.submit_result(CID, PEOPLE["ada"], _result(case, c["seed"], c["shots"], 42, decoder=old))
+    assert rec["status"] == "accepted", rec
+    flags = [(v["decoder"]["version"], v["reference"]) for v in world.svc.case_record(CID, case)["variants"]]
+    assert ("2.3.1", True) in flags and ("2.4.0", True) in flags, flags    # what the server says: both
+    rows = ("JSON.stringify({rows: [].map.call(document.querySelectorAll('tr[data-variants=\"surface3/grid4x4\"] table tr[data-variant]'), function(tr){"
+            " return {text: tr.innerText.replace(/\\s+/g, ' ').trim(), hidden: tr.hidden, ref: !!tr.querySelector('.g3t-ref')}; }),"
+            " btn: (document.querySelector('tr[data-variants=\"surface3/grid4x4\"] button.g3t-oldtg') || {}).textContent || null})")
+    steps = [
+        {"wait": "!!document.querySelector('tr[data-variants=\"surface3/grid4x4\"] button.g3t-oldtg')", "timeout": 30000, "stopOnFail": True},  # 0
+        {"eval": rows},                                                                                           # 1
+        {"eval": "document.querySelector('tr[data-variants=\"surface3/grid4x4\"] button.g3t-oldtg').click(); 1"},   # 2
+        {"eval": rows},                                                                                           # 3
+        {"eval": DECLARED},                                                                                       # 4
+    ]
+    out = _drive(tmp_path, {"a": world.base + "/board/goal3/tasks/#surface3"}, steps)
+    shut = _val(out, 1)
+    assert [r["ref"] for r in shut["rows"]] == [True, False], shut
+    assert shut["rows"][0]["text"].startswith("MS · PyMatching 2.4.0reference") and not shut["rows"][0]["hidden"], shut
+    assert shut["rows"][1]["hidden"] and shut["btn"] == "Show 1 other version of PyMatching, not counted", shut
+    opened = _val(out, 3)
+    assert not opened["rows"][1]["hidden"] and opened["btn"] == "Hide 1 other version of PyMatching, not counted", opened
+    assert opened["rows"][1]["text"].startswith("MS · PyMatching 2.3.1 an older version of the reference decoder: not counted"), opened
+    assert _val(out, 4) == []
+    # the study page: the Show selector offers the reference, not the other version
+    opts = ("JSON.stringify({hidden: document.getElementById('g3-variant-l').hidden,"
+            " opts: [].map.call(document.querySelectorAll('#g3-variant option'), function(o){ return o.textContent; })})")
+    out = _drive(tmp_path, {"a": world.base + "/board/goal3/#goal3_surface3_mem"}, [
+        {"wait": "document.querySelectorAll('#g3-panels svg').length === 2", "timeout": 30000, "stopOnFail": True},
+        {"eval": opts}])
+    got = _val(out, 1)
+    # only the reference is left to show, so there is no selector (with 2.3.1 counted as a variant there was one)
+    assert got["hidden"] and not any("2.3.1" in o for o in got["opts"]), got
+
+
+@needs_chrome
 def test_a_closed_campaign_reads_but_takes_no_claims(world, tmp_path):
     """The operator closed the campaign (close-campaign, 2026-12-01): the Tasks page still lists its cases
     and says it is closed and why, with no Take button and no claim on any row; the Goal 3 page then shows

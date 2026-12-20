@@ -132,6 +132,11 @@ not allowed to change the circuit and noise model."
   case (gate set, decoder, its own rate, status, contributors), and the Goal 3 page has a selector
   to draw the points of one gate set and one decoder instead. Nothing is ranked across variants
   without saying so.
+- **Another version of the reference decoder** (2026-12-20, a colleague's question on PyMatching 2.3.1
+  beside 2.4.0): the server marks every version of the case's own decoder `reference` and pools the
+  one with the most shots. The pages label only that one reference; the others are folded under
+  "Show N other versions of PyMatching, not counted" on the Tasks page and are not offered by the Goal 3
+  page's selector. Their results stay on the server.
 - **Claims** name the gate set (`{case, gate_set}`; default `ms`); the decoder is declared only
   when the result is submitted. Seeds stay one sequence per case, so no two shards of a case, in
   any variant, share a seed.
