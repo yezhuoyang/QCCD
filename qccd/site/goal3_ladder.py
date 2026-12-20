@@ -63,6 +63,10 @@ def data(code: str, fams: list[str]) -> dict | None:
     from ..qec import noise_ladder as L
     every = _rows(RESULTS / f"{code}.jsonl")
     rows = [r for r in every if r.get("status") == "ok"]
+    # compiled only, nothing sampled on one computer (goal3-ladder@5 on): the page fills each rate from the
+    # noise campaign's pooled results (`ladPool` in JS), so a run here has its time and its heat and no rate
+    pooled = not rows
+    rows = rows or [r for r in every if r.get("status") == "prepared"]
     if not rows:
         return None
     # a step that could not be compiled (a recompiled counterfactual that breaks its family's rules): why
@@ -91,7 +95,8 @@ def data(code: str, fams: list[str]) -> dict | None:
            "full": full,
            "factors": [{"k": f.key, "lab": f.label, "about": f.about, "tr": f.transport} for f in L.FACTORS],
            "fams": out_f, "rounds": next(iter(rows))["rounds"],
-           "decoder": (next(iter(rows)).get("ladder_budget") or {}).get("decoder", "")}
+           "decoder": (next(iter(rows)).get("ladder_budget") or {}).get("decoder", ""),
+           **({"pooled": True} if pooled else {})}
     return out
 
 
@@ -108,19 +113,43 @@ def case_file(code: str) -> dict | None:
     steps, full = shown()
     keys = {s.key for s in steps}
     every = [r for r in _rows(RESULTS / f"{code}.jsonl") if r.get("step") in keys]
-    if not any(r.get("status") == "ok" for r in every):
+    # a code compiled only: its runs' times and heat, for the page to fill with the campaign's rates (`data`)
+    pooled = not any(r.get("status") == "ok" for r in every)
+    if pooled and not any(r.get("status") == "prepared" for r in every):
         return None
     cases: dict = {}
     for r in every:
         k = f"{r['point']}|{r.get('gate_set') or 'ms'}"
         c = cases.setdefault(k, {"f": r["family"], "T": r.get("T_round_ms_final"), "r": {}, "x": {}})
-        if r.get("status") == "ok":
+        if r.get("status") == ("prepared" if pooled else "ok"):
             c["r"][r["step"]] = _rate(r)
             c["x"].pop(r["step"], None)
         elif r.get("status") == "compile_failed":
             c["x"][r["step"]] = (r.get("why") or "").split(": ", 1)[-1][:200]
     rounds = next((r["rounds"] for r in every if r.get("rounds")), None)
-    return {"code": code, "rounds": rounds, "full": full, "cases": cases}
+    return {"code": code, "rounds": rounds, "full": full, "cases": cases, **({"pooled": True} if pooled else {})}
+
+
+def sampling_note() -> str:
+    """How the runs of "What a uniform noise model misses" were sampled: by everyone, or on one computer."""
+    from ..qec.precision import COMPARE_ERRORS
+    files = list(RESULTS.glob("*.jsonl"))
+    if files and not any(sampled(f.stem) for f in files):
+        return (f"Every run is a case of the noise campaign {campaign_id() or ''}, sampled by everyone with the "
+                f"release&rsquo;s decoder until its pooled results hold {COMPARE_ERRORS} logical errors from two people. "
+                f"A run with a factor off is drawn here once it holds {POOL_MIN} (a rate known to within 20%). Where a run "
+                f"is the case&rsquo;s own circuit, its rate is the campaign {campaign_of() or ''}&rsquo;s. A uniform rate "
+                "with under 20 failing shots enters a gap by its 95% upper bound, as a lower bound on the gap (&ge;).")
+    return ("Each run is sampled with the release&rsquo;s decoder and seed, until 1000 shots fail "
+            "or the shot budget runs out. A circuit still short of 1000 was sampled again in more batches with fresh seeds, "
+            "once per distinct circuit, and the batches pooled: by up to 3 &times; 10<sup>9</sup> shots, so the uniform "
+            "p = 10<sup>&minus;4</sup> estimate at d = 7 rests on 124 failing shots and every other run on at least 1000. "
+            "A run with no failing shot is drawn hollow, at its 95% upper bound; a uniform rate with under 20 failing "
+            "shots enters a gap by its upper bound, as a lower bound on the gap (&ge;).")
+
+
+#: the logical errors a pooled run needs before "What a uniform noise model misses" draws it (JS's ladPool)
+POOL_MIN = 100
 
 
 #: the ladder campaign's index (ladder_campaign.py build): (code, point, gate set, step) -> its case
@@ -410,9 +439,10 @@ SECTION = (
     "fastest machine is sampled under that uniform model, under the paper&rsquo;s full error model, and under "
     "the full model with one factor switched off at a time. The shaded factors are what shuttling costs.</p>"
     '<h3 id="gap-size">The size of the gap, every code</h3>'
+    '<p class="g3-spd-st" id="g3-lad-st" aria-live="polite"></p>'
     '<div id="g3-lad-sum"></div>'
     '<div class="g3-panels" id="g3-lad-bars"></div>'
-    '<h3 id="gap-origin">Where the gap comes from: time, not heat</h3>'
+    '<h3 id="gap-origin">Where the gap comes from, factor by factor</h3>'
     '<div class="g3-panels" id="g3-lad-heat"></div>'
     '<h3 id="gap-code">Every code, one factor at a time</h3>'
     '<p class="g3-lead">What each factor multiplies the full model&rsquo;s rate by, every code side by side. Pick '
@@ -465,12 +495,7 @@ SECTION = (
     "<p><b>What is held fixed.</b> The program is fixed, including the coolings it compiled with (the "
     '<a href="#speed">shuttling speed</a> compiles each case again at each speed, because the cooling pass reads '
     "the heat). __LEAKAGE__</p>"
-    "<p><b>Sampling.</b> Each run is sampled with the release&rsquo;s decoder and seed, until 1000 shots fail "
-    "or the shot budget runs out. A circuit still short of 1000 was sampled again in more batches with fresh seeds, "
-    "once per distinct circuit, and the batches pooled: by up to 3 &times; 10<sup>9</sup> shots, so the uniform "
-    "p = 10<sup>&minus;4</sup> estimate at d = 7 rests on 124 failing shots and every other run on at least 1000. "
-    "A run with no failing shot is drawn hollow, at its 95% upper bound; a uniform rate with under 20 failing "
-    "shots enters a gap by its upper bound, as a lower bound on the gap (&ge;).</p>"
+    "<p><b>Sampling.</b> __SAMPLING__</p>"
     "</details></section>"
 )
 
@@ -516,7 +541,7 @@ JS = r"""
   // ---- the noise runs (qccd/site/goal3_ladder.py): the uniform model, the paper's full model, and the full
   // model with one factor off at a time
   function ladRate(r){ return r ? (r[3] > 0 ? r[0] : r[2]) : null; }          // no failing shot: the 95% upper bound
-  function ladTxt(r){ if (!r) return 'not run'; return (r[3] > 0 ? '' : '< ') + sci(r[3] > 0 ? r[0] : r[2]); }
+  function ladTxt(r){ if (!r) return 'not run'; if (!(ladRate(r) > 0)) return 'not enough results yet'; return (r[3] > 0 ? '' : '< ') + sci(r[3] > 0 ? r[0] : r[2]); }
   function ladX(a, b){ var x = ladRate(a), y = ladRate(b); if (!(x > 0) || !(y > 0)) return '';
     var v = x / y; return v >= 1 ? '×' + (v >= 10 ? v.toFixed(0) : v.toFixed(2)) : '÷' + (1 / v >= 10 ? (1 / v).toFixed(0) : (1 / v).toFixed(2)); }
   // a log-y chart over categories or a log x; series: {name, col, vals: [rate rows or numbers], dash, raw}
@@ -600,7 +625,54 @@ JS = r"""
   function gapShort(v){ return v >= 1000 ? Number((v / 1000).toPrecision(2)) + 'k' : gapFmt(v).replace('×', ''); }
   function gapFirm(r){ return r && r[3] >= 20 ? r[0] : r ? r[2] : null; }   // under 20 failing shots: the 95% upper bound
   function gapLower(r){ return !!r && r[3] < 20; }
-  function ladCodes(){ return D.codes.filter(function(c){ return c.ladder; }); }
+  // the noise campaign's rates in the runs of a code compiled only (c.ladder.pooled, goal3_ladder.data): a run's
+  // case by the campaign's index; where the run is the case's own circuit, the base campaign's rate in its gate set.
+  // A factor's run waits for POOL_MIN logical errors; the logical circuit's enter by their bound when they have few
+  var POOL_MIN = __POOL_MIN__;
+  function ladPoolRate(c, n, gs, k){
+    var X = LADX && LADX.codes && LADX.codes[c.code], R = LADR && LADR.rates, log = nLogical(k); if (!X || !R) return null;
+    var id = log ? (X.uniform || {})[k] : (((X.points || {})[n] || {})[gs] || {})[k], q = null;
+    if (id === 'base') {
+      var M = ladBase(), b = M && (M.by[c.code] || []).filter(function(x){ return x.point === n; })[0], vs = b ? C.variants(b) : [];
+      var v = vs.filter(function(x){ return (x.gate_set || 'ms') === gs && (x.reference || (x.decoder || {}).name === (vs[0].decoder || {}).name); })[0];
+      if (v && v.st.shots) q = [v.st.pr, v.st.lo, v.st.hi, v.st.errors, v.st.shots];
+    } else { var r = id && R[id] && R[id][log ? 'ms' : gs]; if (r && r[0]) q = [r[2], r[3], r[4], r[1], r[0]]; }
+    return q && (log || q[3] >= POOL_MIN) ? q : null;
+  }
+  function ladPool(){
+    if (!CAMP || !LADX || !LADR || !ladBase()) return;
+    function put(c, n, gs, r){ Object.keys(r).forEach(function(k){ var q = ladPoolRate(c, n, gs, k);
+      for (var i = 0; i < 5; i++) r[k][i] = q ? q[i] : null; }); }
+    D.codes.forEach(function(c){
+      if (!c.ladder || !c.ladder.pooled) return;
+      c.ladder.rounds = c.rounds;                                // every campaign's rate is per round over the code's d
+      Object.keys(c.ladder.fams).forEach(function(f){ var x = c.ladder.fams[f]; put(c, x.n, x.gs, x.r); });
+      var F = LADF[c.code]; if (!F || !F.pooled) return;
+      F.rounds = c.rounds;
+      Object.keys(F.cases).forEach(function(key){ var p = key.split('|'); put(c, p[0], p[1], F.cases[key].r); });
+    });
+  }
+  // the campaign's one-factor-off cases: how many are finished, for everyone
+  function ladStatus(el){
+    el.textContent = '';
+    if (!D.codes.some(function(c){ return c.ladder && c.ladder.pooled; })) return;
+    if (!LADX || !LADR) { el.textContent = 'Loading the noise campaign’s rates…'; return; }
+    var ids = {}, k = {n: 0, fin: 0, some: 0}, R = LADR.rates || {};
+    Object.keys(LADX.codes || {}).forEach(function(code){ var P = LADX.codes[code].points || {};
+      Object.keys(P).forEach(function(n){ Object.keys(P[n]).forEach(function(g){ Object.keys(P[n][g]).forEach(function(s){
+        if (s.charAt(0) === '-' && P[n][g][s] !== 'base') ids[P[n][g][s]] = 1; }); }); }); });
+    Object.keys(ids).forEach(function(id){ var r = R[id] && R[id].ms; k.n++; if (r && r[0]) k.some++; if (r && r[6] === 'finished') k.fin++; });
+    el.appendChild(H('b', null, k.fin + ' of ' + k.n + ' one-factor-off cases finished'));
+    el.appendChild(document.createTextNode(' in the noise campaign ' + LADC + ' (' + D.ladder_noise + '), pooled from everyone’s results; '
+      + k.some + ' have results so far. A factor is drawn once its case holds ' + POOL_MIN + ' logical errors. '));
+    var a = H('a', null, 'Sample a case →'); a.href = 'tasks/?campaign=' + encodeURIComponent(LADC); a.setAttribute('data-hint', 'goal3:spdtask');
+    el.appendChild(a);
+  }
+  function ladCodes(){ return D.codes.filter(function(c){ return c.ladder && (!c.ladder.pooled
+    || D.families.some(function(f){ var x = c.ladder.fams[f]; return x && ladRate(x.r[c.ladder.full]) > 0; })); }); }
+  // whether any family has a rate with a factor off beside its full one
+  function ladHas(Lr){ return Lr.steps.some(function(s){ return s.kind === 'loo' && Object.keys(Lr.fams).some(function(f){
+    var r = Lr.fams[f].r; return ladRate(r[Lr.full]) > 0 && ladRate(r[s.k]) > 0; }); }); }
   function ladFull(Lr){ return Lr.full; }
   function gapRange(xs){                     // [{v, atl}] -> "×a to ×b", a lower bound marked ≥
     xs = xs.filter(function(x){ return x && x.v > 0 && isFinite(x.v); }); if (!xs.length) return '–';
@@ -689,7 +761,7 @@ JS = r"""
       tr.appendChild(H('td', null, c.short));
       cols.forEach(function(k){
         var gs = fams.map(function(f){ var g = gapOf(c, f, k[0]); return g && {v: g.v, atl: g.atl, f: f}; }).filter(Boolean);
-        var td = H('td', 'n', gs.length ? gapRange(gs) : 'not run');
+        var td = H('td', 'n', gs.length ? gapRange(gs) : c.ladder.pooled ? 'not enough results yet' : 'not run');
         if (gs.length > 1) { var top = gs.reduce(function(p, q){ return q.v > p.v ? q : p; });
           td.appendChild(H('small', 'iv', 'largest: ' + top.f)); }
         tr.appendChild(td); });
@@ -715,6 +787,8 @@ JS = r"""
   // 2. every factor's weight on every code: the full model over the full model without it, a cell a family
   function gapHeat(host){
     var codes = ladCodes(); if (!codes.length) return;
+    if (!codes.some(function(c){ return ladHas(c.ladder); })) { host.appendChild(H('p', 'g3l-none', 'No case with a factor off has '
+      + 'enough results yet. The chart of every factor is drawn here as the noise campaign ' + LADC + ' fills in.')); return; }
     var Lr0 = codes[0].ladder, fac = {}; Lr0.factors.forEach(function(f){ fac[f.k] = f; });
     var rows = Lr0.steps.filter(function(s){ return s.kind === 'loo'; });
     var cols = []; codes.forEach(function(c, ci){ D.families.forEach(function(f){ if (c.ladder.fams[f]) cols.push({c: c, ci: ci, f: f}); }); });
@@ -757,17 +831,21 @@ JS = r"""
       sw.appendChild(E('rect', {x: 1, y: 1, width: 12, height: 10, rx: 2, fill: heatCol(v[0]).fill})); s.appendChild(sw);
       s.appendChild(document.createTextNode(v[1])); key.appendChild(s); });
     key.appendChild(H('span', null, 'Red: the factor raises the rate; grey: no effect; blue: the rate is lower with it on. '
-      + 'Each rate has about 1000 failing shots, so a ratio within about ×1.1 of 1 is sampling noise. '
+      + (Lr0.pooled ? 'A rate may rest on as few as ' + POOL_MIN + ' failing shots until its case is finished, so a ratio within about ×1.2 of 1 may be sampling noise. '
+        : 'Each rate has about 1000 failing shots, so a ratio within about ×1.1 of 1 is sampling noise. ')
       + 'The shaded rows are shuttling. The factors are taken off one at a time, so they do not multiply to the whole gap.'));
     host.appendChild(key);
   }
   // 3. the whole overview, drawn once whatever code is open
   var ladAllDone = false;
   function ladAll(){
-    if (ladAllDone) return; ladAllDone = true;
+    var live = D.codes.some(function(c){ return c.ladder && c.ladder.pooled; });    // the campaign's rates: drawn as they come
+    if (ladAllDone && !live) return; ladAllDone = true;
     var codes = ladCodes(), sum = document.getElementById('g3-lad-sum'), bars = document.getElementById('g3-lad-bars'),
         heat = document.getElementById('g3-lad-heat');
-    document.getElementById('g3-ladbox').hidden = !codes.length;
+    [sum, bars, heat].forEach(function(el){ el.textContent = ''; });
+    ladStatus(document.getElementById('g3-lad-st'));
+    document.getElementById('g3-ladbox').hidden = !codes.length && !live;
     if (!codes.length) return;
     var u4 = codes.map(function(c){ return c.short + ' ' + gapRange(D.families.map(function(f){ return gapOf(c, f, 'u4'); })); });
     var hd = H('p', 'g3l-head');
@@ -804,7 +882,7 @@ JS = r"""
     var sel = document.getElementById('g3-lad-case'), note = document.getElementById('g3-lad-case-note'), F = LADF[c.code];
     sel.textContent = ''; note.textContent = '';
     var o0 = H('option', null, 'Each family’s fastest case (MS)'); o0.value = ''; sel.appendChild(o0);
-    if (!F) { note.textContent = c.ladfile ? (F === false ? 'Every case’s runs could not be read.' : 'Loading every case’s runs…') : ''; sel.disabled = true; return; }
+    if (!F) { note.textContent = c.ladcases ? (F === false ? 'Every case’s runs could not be read.' : 'Loading every case’s runs…') : ''; sel.disabled = true; return; }
     sel.disabled = false;
     D.families.forEach(function(f){
       var ks = Object.keys(F.cases).filter(function(k){ return F.cases[k].f === f; });
@@ -813,7 +891,7 @@ JS = r"""
       var og = document.createElement('optgroup'); og.label = f;
       ks.forEach(function(k){ var p = k.split('|'), x = F.cases[k];
         var o = H('option', null, f + ' · ' + p[0] + ' · ' + p[1].toUpperCase() + (x.T ? ' · ' + ms(x.T) + ' ms a round' : '')
-          + (x.r[F.full] ? '' : ' (not sampled yet)'));
+          + (ladRate(x.r[F.full]) > 0 ? '' : ' (not sampled yet)'));
         o.value = k; og.appendChild(o); });
       sel.appendChild(og);
     });
@@ -826,7 +904,8 @@ JS = r"""
   function ladFac(Lr){ var fac = {}; Lr.factors.forEach(function(f){ fac[f.k] = f; }); return fac; }
   function ladLooLab(s, fac){ return s.k === '-transport' ? 'all of shuttling' : LAD_REC[s.k] || fac[s.k.slice(1)].lab; }
   function ladLooTr(s, fac){ return s.k === '-transport' || !!LAD_REC[s.k] || fac[s.k.slice(1)].tr; }
-  function ladWhyNot(c){ return c.ladrun ? 'Compiled for every case, not sampled yet: its decoder is too slow for one computer.'
+  function ladWhyNot(c){ return c.ladder && c.ladder.pooled ? 'Compiled for every case. A factor is drawn here once its case in the noise campaign '
+    + LADC + ' holds ' + POOL_MIN + ' logical errors.' : c.ladrun ? 'Compiled for every case, not sampled yet: its decoder is too slow for one computer.'
     + (D.ladder_campaign ? ' The noise campaign ' + D.ladder_campaign + ' samples it.' : '') : 'Not run.'; }
   function ladPickRow(host, label, items, on, hint, pick){       // items: [key, text, why it has no chart]
     host.textContent = ''; host.appendChild(H('span', 'lab', label));
@@ -837,12 +916,13 @@ JS = r"""
   }
   // a code's every case (board/goal3/ladder/<code>.json), fetched once when the code is opened here
   function ladNeed(c){
-    if (!c.ladfile || LADF[c.code] !== undefined) return;
+    if (!c.ladcases || LADF[c.code] !== undefined) return;
     LADF[c.code] = null;
     ladJSON('ladder/' + c.code + '.json').then(function(j){ LADF[c.code] = j; }, function(){ LADF[c.code] = false; })
       .then(function(){ if (D.codes[cur].code === c.code) draw(cur); else if (LSEL === c.code) ladShow(); });
   }
   function ladShow(){
+    ladPool();
     var codes = document.getElementById('g3-lad-codes'),
         all = document.getElementById('g3-lad-all'), one = document.getElementById('g3-lad-code'),
         none = document.getElementById('g3-lad-none');
@@ -853,7 +933,7 @@ JS = r"""
     var c = D.codes.filter(function(x){ return x.code === LSEL; })[0];
     ladNeed(c); ladOne(c);
   }
-  function ladder(c){ ladAll(); ladShow(); }
+  function ladder(c){ ladPool(); ladAll(); ladShow(); }
   function ladStepKey(host, items){                             // the panels' x axis, numbered: [{lab, tr}]
     var ol = H('ol', 'g3l-steps');
     items.forEach(function(it, j){ var li = H('li', it.tr ? 'tr' : null); li.appendChild(H('b', null, String(j + 1)));
@@ -878,7 +958,7 @@ JS = r"""
     famKey(keyEl, 'Each family’s fastest machine: the full model’s rate divided by its rate with that one factor off. On the line ×1, the factor changes nothing.');
     D.codes.forEach(function(c){
       var Lr = c.ladder;
-      if (!Lr) { var e = H('div', 'g3-panel g3l-empty'); e.appendChild(H('h3', null, c.short)); e.appendChild(H('p', null, ladWhyNot(c)));
+      if (!Lr || !ladHas(Lr)) { var e = H('div', 'g3-panel g3l-empty'); e.appendChild(H('h3', null, c.short)); e.appendChild(H('p', null, ladWhyNot(c)));
         host.appendChild(e); return; }
       var fams = D.families.filter(function(f){ return Lr.fams[f]; }), full = ladFull(Lr);
       var box = ladChart(host, {title: c.short, W: SM.W, H: SM.H, L: SM.L, R: SM.R, B: 34, ylab: '× the logical error rate',
@@ -921,9 +1001,9 @@ JS = r"""
     var f0 = Lr.fams[fams[0]];
     // the headline: how far the full model is from the uniform estimates, and how much of it is shuttling
     function firm(r){ return r && r[3] >= 20 ? r[0] : r ? r[2] : null; }     // under 20 failing shots: the 95% upper bound
-    var few = ['uniform_0.001', 'uniform_0.0001'].filter(function(k){ var r = f0.r[k]; return r && r[3] < 20; });
+    var few = ['uniform_0.001', 'uniform_0.0001'].filter(function(k){ var r = f0.r[k]; return r && r[4] > 0 && r[3] < 20; });
     var gaps = fams.map(function(f){ var r = Lr.fams[f].r; return [f, ladRate(r[full]), ladRate(r[free]), firm(r['uniform_0.001']), firm(r['uniform_0.0001'])]; })
-                   .filter(function(g){ return g[1] > 0; });
+                   .filter(function(g){ return g[1] > 0 && g[3] > 0 && g[4] > 0; });
     if (gaps.length) {
       var rng = function(a){ a = a.filter(function(v){ return v > 0 && isFinite(v); }); if (!a.length) return '';
         var mn = Math.min.apply(null, a), mx = Math.max.apply(null, a),
@@ -937,14 +1017,15 @@ JS = r"""
         + atl('uniform_0.0001') + rng(u4) + ' the uniform p = 10⁻⁴ estimate, and ' + atl('uniform_0.001') + rng(u3) + ' the p = 10⁻³ one. '));
       if (few.length) head.appendChild(document.createTextNode('(The uniform p = ' + few.map(function(k){ return k.slice(8); }).join(' and ')
         + ' rate has fewer than 20 failing shots, so it enters by its 95% upper bound.) '));
-      head.appendChild(document.createTextNode('All of shuttling multiplies it by ' + rng(sh) +
+      if (rng(sh)) head.appendChild(document.createTextNode('All of shuttling multiplies it by ' + rng(sh) +
         ' over the same program with free, cold transport.'));
       head.appendChild(document.createTextNode(' Transport heat almost never reaches a gate, because the compiler cools first; '
         + 'its cost is the coolings, 3 ms each, which every ion idles through.'));
     }
     // 1. one factor at a time: what each factor multiplies the full model's rate by
     var rows = loo.concat(rec);
-    ladChart(host, {title: 'What each factor multiplies the full model’s rate by (the full model, divided by it without the factor)',
+    if (!ladHas(Lr)) host.appendChild(H('p', 'g3l-none', ladWhyNot(c)));
+    else ladChart(host, {title: 'What each factor multiplies the full model’s rate by (the full model, divided by it without the factor)',
       ylab: '× the logical error rate', raw: true, xs: rows.map(function(_, j){ return j; }), B: 150, R: 120,
       xlab: rows.map(looLab), xrot: true, dots: true,
       fmt: function(v){ return '×' + (+v.toPrecision(2)); },

@@ -684,6 +684,78 @@ def test_the_noise_runs_stand_beside_the_campaign_they_take_apart(world, tmp_pat
 
 
 @needs_chrome
+def test_the_gap_section_draws_the_noise_campaign_s_pooled_rates(world, tmp_path, monkeypatch):
+    """A code whose noise runs are compiled and not sampled on one computer (goal3-ladder@5, 2026-12-19): "What a
+    uniform noise model misses" takes every rate from the campaigns.  The full model's is the board's campaign's, so
+    the gap stands at once; a factor waits for POOL_MIN logical errors, and one short of them is not drawn."""
+    from qccd.site import build, goal3, goal3_ladder
+    svc, lad_id = world.svc, "goal3-ladder-p@1"
+    runs = {"logical@uniform_0.001": ("uniform_0.001", 150), "logical@uniform_0.0001": ("uniform_0.0001", 30),
+            "c2lr4x4@-crosstalk": ("-crosstalk", 150), "c2lr4x4@-gate_leakage": ("-gate_leakage", 17)}
+    cases = []
+    for i, (point, (step, _)) in enumerate(runs.items()):
+        k = copy.deepcopy(SPEC["surface3/c2lr4x4"])
+        sha, kit = f"{i + 1:02x}" * 32, {"url": f"kits/ladder/surface3/{point}/ms.zip", "sha256": "cd" * 32, "bytes": 1234}
+        k.update(id="surface3/" + point, point=point, stim_sha256=sha, kit=kit,
+                 gate_sets={"ms": {"stim_sha256": sha, "kit": kit}}, ladder={"steps": [step]})
+        k.pop("gate_sets_refused", None)
+        cases.append(k)
+    svc.add_campaign({**{k: v for k, v in copy.deepcopy(MANIFEST).items() if k != "cases"}, "id": lad_id, "kind": "noise_ladder",
+                      "of": CID, "title": "The noise campaign", "seed_base": MANIFEST["seed_base"] + 7, "cases": cases})
+    for who in ("alan", "grace"):                    # with Ada's 41, the case's own circuit is past POOL_MIN
+        c = svc.claim_task(CID, PEOPLE[who], "surface3/c2lr4x4")
+        rec = svc.submit_result(CID, PEOPLE[who], _result("surface3/c2lr4x4", c["seed"], c["shots"], 40))
+        assert rec["status"] == "accepted", rec
+    for k in cases:
+        c = svc.claim_task(lad_id, PEOPLE["alan"], k["id"])
+        rec = svc.submit_result(lad_id, PEOPLE["alan"], {
+            **_result("surface3/c2lr4x4", c["seed"], c["shots"], runs[k["point"]][1]), "campaign": lad_id, "case": k["id"],
+            "stim_sha256": k["stim_sha256"]})
+        assert rec["status"] == "accepted", rec
+    index = {"campaign": lad_id, "of": CID, "noise": "qccd-noise@9", "physics": "qccd-physics@8", "codes": {"surface3": {
+        "uniform": {s: "surface3/" + p for p, (s, _) in runs.items() if p.startswith("logical")},
+        "points": {"c2lr4x4": {"ms": {"full": "base", **{s: "surface3/" + p for p, (s, _) in runs.items() if s[0] == "-"}}}}}}}
+    res = tmp_path / "ladder"
+    res.mkdir()
+    (res / "index.json").write_text(json.dumps(index), encoding="utf-8")
+    from qccd.qec import noise_ladder as L
+    (res / "surface3.jsonl").write_text("".join(json.dumps(
+        {"code": "surface3", "point": "c2lr4x4", "family": "C2LR", "gate_set": "ms", "step": s.key, "status": "prepared",
+         "rounds": 6, "T_round_ms_final": 20.0, **({"T_round_ms": 20.0, "n_cool": 24} if s.track == "program" else {})}) + "\n"
+        for s in L.steps() + L.leave_one_out()), encoding="utf-8")
+    monkeypatch.setattr(goal3_ladder, "RESULTS", res)
+    monkeypatch.setattr(goal3_ladder, "CAMPAIGN_INDEX", res / "index.json")
+    g3 = goal3.page(build.PAGE, build.STYLE)
+    assert "__" not in "".join(re.findall(r"__[A-Z_]+__", g3.replace("__FOOTER__", "").replace("__SITEROOT__", "")))
+    assert "Every run is a case of the noise campaign " + lad_id in g3 and "until 1000 shots fail" not in g3
+    world.pages = {**world.pages, "/board/goal3/": _site_page(g3, 2), "/board/goal3/ladder/campaign.json": json.dumps(index),
+                   "/board/goal3/ladder/surface3.json": json.dumps(goal3_ladder.case_file("surface3"))}
+    text = "document.getElementById('%s').innerText.replace(/\\s+/g, ' ')"
+    steps = [
+        {"wait": "!document.getElementById('g3-tasks').hidden", "timeout": 30000, "stopOnFail": True},            # 0
+        {"eval": "document.getElementById('g3-ladbox').scrollIntoView(); 1"},                                     # 1
+        {"wait": "/cases finished/.test(document.getElementById('g3-lad-st').innerText)", "timeout": 30000,
+         "stopOnFail": True},                                                                                     # 2
+        {"eval": "JSON.stringify({st: " + text % "g3-lad-st" + ", sum: " + text % "g3-lad-sum" +
+                 ", heat: " + text % "g3-lad-heat" + ", bars: document.querySelectorAll('#g3-lad-bars .g3-panel').length})"},  # 3
+        {"eval": "[].filter.call(document.querySelectorAll('#g3-lad-codes button'), function(b){"
+                 " return /d=3|3/.test(b.innerText) && /urface/.test(b.innerText); })[0].click(); 1"},            # 4
+        {"eval": "JSON.stringify([].map.call(document.querySelectorAll('#g3-lad-table tr'), function(t){"
+                 " return t.textContent.replace(/\\s+/g, ' '); }))"},                                             # 5
+        {"shot": str(_shots(tmp_path) / "goal3_gap_pooled.png"), "full": 6000},                                   # 6
+    ]
+    out = _drive(tmp_path, {"a": world.base + "/board/goal3/#goal3_surface3_mem"}, steps)
+    got = _val(out, 3)
+    assert "0 of 2 one-factor-off cases finished in the noise campaign " + lad_id in got["st"], got["st"]
+    assert "(qccd-noise@9)" in got["st"] and "2 have results so far" in got["st"], got["st"]
+    assert "Infinity" not in got["sum"] and "NaN" not in got["sum"] and "×" in got["sum"], got["sum"]
+    assert got["bars"] == 2, got                    # the gap at both p; shuttling's waits for its runs
+    rows = _val(out, 5)
+    by = {name: next(r for r in rows if name.lower() in r.lower()) for name in ("crosstalk", "gate leakage")}
+    assert "150/" in by["crosstalk"] and "not enough results yet" in by["gate leakage"], by
+
+
+@needs_chrome
 def test_an_open_goal3_page_draws_a_result_submitted_elsewhere(world, tmp_path):
     """The maintainer, 2026-12-04: "make sure all users can see the updated LER leaderboard as soon as a
     user submits a result".  An open Goal 3 page reads the campaign again every minute while it is in view

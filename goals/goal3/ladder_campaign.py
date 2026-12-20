@@ -24,10 +24,9 @@ It reads the ladder `ladder.py run` wrote for every case (`results/ladder/<code>
 Each case's target is the precision standard's (`qccd.qec.precision`): COMPARE_ERRORS pooled logical errors
 from two people.  A case the ladder sampled here (its MS row counted RATE_MIN_ERRORS errors or more) has its
 shard and its ceiling sized by that rate, as `campaign.py` sizes a case by its pooled rate; one it did not
-(a code whose decoder is too slow for one computer) keeps the table's shard and the release's ceiling; a
-shuttling-speed case, which the ladder compiles but does not sample, is sized by its base case's pooled rate
-from `--of-rates` (the same program on the same machine at the study's speed), so it takes a shard or two from
-each person rather than dozens of small ones.
+is sized by what it is expected to be (`expected_rate`): its base case's pooled rate (`--of-rates`), times the share
+of the full model's rate the same run had in an earlier noise campaign (`--prior-rates`, `--prior-of-rates`).  Without
+that a run whose rate is low would stop at the release's ceiling, finished with a fraction of the target's errors.
 
 Under a noise model that leaks (qccd-noise-ladder@2 over qccd-noise@9, 2026-12-17) a program step's kit also
 carries `circuit.clifft`, what Clifft samples, and experiment.json its `leakage` record; the manifest names it
@@ -157,18 +156,30 @@ def plan(code: str, base_cases: list[dict], rows: dict) -> tuple[list[dict], dic
     return cases, index
 
 
-def expected_rate(case: dict, base: dict, of_rates: dict) -> float | None:
-    """The rate a case is sized by when the ladder did not sample it: a shuttling-speed case was compiled, not
-    sampled, and its base case's pooled rate (`campaign.load_rates`) is the same program on the same machine at
-    the study's speed.  Every other case keeps the target it had (its results pool by circuit and target)."""
+def expected_rate(case: dict, base: dict, of_rates: dict, prior: dict | None = None,
+                  prior_of: dict | None = None) -> float | None:
+    """The rate a case that the ladder did not sample is sized by: only its shard and its ceiling, never a result.
+
+    Its base case's pooled rate (`campaign.load_rates`), the same machine under the full model.  With `prior`, an
+    earlier noise campaign's pooled rates, and `prior_of`, those of the campaign it took apart, a run with a factor
+    off takes the share of the full model's rate it had there (at most 1), so that a factor that carried most of the
+    error leaves enough shots to count the target's errors.  A logical circuit has no base case: its own earlier rate.
+    A shuttling speed keeps its base case's rate."""
     from campaign import case_rate
-    return case_rate(of_rates, base["id"]) if case["ladder"]["kind"] == "speed" else None
+    prior, kind = prior or {}, case["ladder"]["kind"]
+    if kind == "logical":
+        return case_rate(prior, case["id"])
+    rate = case_rate(of_rates, base["id"])
+    if rate is None or kind == "speed":
+        return rate
+    then, full = case_rate(prior, case["id"]), case_rate(prior_of or {}, base["id"])
+    return rate * min(1.0, then / full) if then and full else rate
 
 
 def case_target(code: str, budget: dict, files: dict, expected: float | None = None) -> dict:
     """A ladder case's sampling target: the standard's count of logical errors, its shard and ceiling sized by
     the rate the ladder measured on the case's MS circuit (the reference variant) when it counted enough, else
-    by `expected` (a shuttling-speed case: its base case's pooled rate at the study's speed, `--of-rates`)."""
+    by `expected` (`expected_rate`)."""
     from campaign import RATE_MIN_ERRORS, sized_target
     from qccd.qec import reproduce as R
     ler = (files["ms"][1].get("ler") or {}) if "ms" in files else {}
@@ -294,6 +305,8 @@ def build(a) -> int:
     commit = R.source_commit()
     from campaign import load_rates
     of_rates = load_rates(a.of_rates) if a.of_rates else {}
+    prior = load_rates(a.prior_rates) if a.prior_rates else {}
+    prior_of = load_rates(a.prior_of_rates) if a.prior_of_rates else {}
     out = Path(a.out)
     codes = a.codes or list(dict.fromkeys(c["code"] for c in base["cases"]))
     manifest_cases, index, total, sized = [], {}, 0, 0
@@ -322,7 +335,7 @@ def build(a) -> int:
         for c in cases:
             b = c.pop("_base", None) or b0
             files = c.pop("_files")
-            target = case_target(code, budget, files, expected_rate(c, b, of_rates))
+            target = case_target(code, budget, files, expected_rate(c, b, of_rates, prior, prior_of))
             sized += "rate_estimate" in target
             gsets = {}
             for gs, (f, row) in files.items():
@@ -378,7 +391,10 @@ def main(argv=None) -> int:
     b.add_argument("--of-manifest", required=True, help="its manifest (GET /official/v1/campaigns/<of>, saved)")
     b.add_argument("--of-rates", default=None,
                    help="its pooled rates (GET /official/v1/campaigns/<of>/rates, saved or the URL): they size the "
-                        "shuttling-speed cases' shards, which the ladder did not sample")
+                        "shards and ceilings of the cases the ladder did not sample")
+    b.add_argument("--prior-rates", default=None,
+                   help="an earlier noise campaign's pooled rates: what a factor was worth there sizes its cases here")
+    b.add_argument("--prior-of-rates", default=None, help="the pooled rates of the campaign that one took apart")
     b.add_argument("--campaign", required=True)
     b.add_argument("--seed-base", type=int, required=True, help="a seed base no other campaign has used")
     b.add_argument("--created", default=time.strftime("%Y-%m-%d"))

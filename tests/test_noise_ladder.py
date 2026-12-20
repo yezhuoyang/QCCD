@@ -358,15 +358,33 @@ def test_a_ladder_case_is_sampled_to_the_precision_standard_at_its_own_rate():
 
 def test_the_speed_cases_are_sized_by_their_base_case_s_pooled_rate():
     """ladder_campaign build --of-rates: the shuttling-speed cases (compiled, never sampled by the ladder) take
-    their base case's pooled rate as the expected rate; every other case keeps the target it had."""
+    their base case's pooled rate as the expected rate."""
     import ladder_campaign as LC
     rates = {"surface3/grid4x4": {"ms": 1e-3, "rzz": 2e-3}, "surface3/c2lr5x4": {"rzz": 4e-3}}
     speed = {"ladder": {"kind": "speed"}}
     assert LC.expected_rate(speed, {"id": "surface3/grid4x4"}, rates) == 1e-3          # its MS rate
     assert LC.expected_rate(speed, {"id": "surface3/c2lr5x4"}, rates) == 4e-3          # else its lowest
     assert LC.expected_rate(speed, {"id": "surface3/wise_h3_3x3"}, rates) is None      # none pooled yet
-    for kind in ("loo", "recompile", "logical"):
-        assert LC.expected_rate({"ladder": {"kind": kind}}, {"id": "surface3/grid4x4"}, rates) is None
+
+
+def test_a_run_with_a_factor_off_is_sized_to_reach_the_target():
+    """--prior-rates: a factor that carried most of the error leaves a low rate, and the release's ceiling would end
+    such a case far short of the target's errors (2026-12-19: 550 cases of goal3-ladder@5, most of surface5 and 7)."""
+    import ladder_campaign as LC
+    base, cid = {"id": "surface7/c2lr9x9"}, "surface7/c2lr9x9@-crosstalk"
+    of, prior, then = {base["id"]: {"ms": 1e-4}}, {cid: {"ms": 1e-5}}, {base["id"]: {"ms": 2e-4}}
+    for kind in ("loo", "recompile"):
+        case = {"id": cid, "ladder": {"kind": kind}}
+        assert LC.expected_rate(case, base, of) == 1e-4                                   # no earlier campaign
+        assert LC.expected_rate(case, base, of, prior, then) == pytest.approx(5e-6)       # the share it had there
+        assert LC.expected_rate(case, base, of, {cid: {"ms": 9e-4}}, then) == 1e-4        # never above the full model
+        assert LC.expected_rate(case, base, {}, prior, then) is None
+    assert LC.expected_rate({"id": cid, "ladder": {"kind": "speed"}}, base, of, prior, then) == 1e-4
+    logical = {"id": "surface7/logical@uniform_0.0001", "ladder": {"kind": "logical"}}
+    assert LC.expected_rate(logical, base, of, {logical["id"]: {"ms": 3e-7}}) == 3e-7
+    files = {"ms": (None, {"clifft_sha256": "x"})}
+    t = LC.case_target("surface7", {"max_shots": 2_000_000, "decoder": "pymatching"}, files, 5e-6)
+    assert t["max_shots"] * 5e-6 >= t["errors"]
 
 
 def test_the_ladder_campaign_is_one_case_per_distinct_circuit(monkeypatch):
