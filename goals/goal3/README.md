@@ -292,7 +292,10 @@ python goals/goal3/pages.py --out <dir> --work goals/goal3/work [<other trees' w
   (`sweep.py --prepare`), its rows in [results/final/](results/final/); the compile behind goal3-paper@7 to @10 is
   kept in [results/final_paper7/](results/final_paper7/). The campaign `goal3-paper@11` samples them and
   `goal3-paper@10` is closed. The noise ladder is taken apart again on the same model (`qccd-noise-ladder@2`,
-  leakage sampled): `goal3-ladder@5`.
+  leakage sampled): `goal3-ladder@5`. 3,553 cases, compiled on 2026-12-19 and 20 for every point in both gate
+  sets and at 1, 2, 8 and 16 m/s in MS; the rows are in [results/ladder/](results/ladder/), the ones behind
+  `goal3-ladder@1` to `@4` (qccd-noise@6) in [results/ladder_paper7/](results/ladder_paper7/). Nothing is sampled
+  here: the campaign's pooled results are the page's numbers.
 - **The gate swap decides Cyclone's error.** At 3 x the two-qubit gate's error on every hop where a data ion stands
   in the way, it is most of Cyclone's budget, and every ring larger than the most compressed is past threshold on
   the larger codes ([DECK.md](DECK.md), reading 4). The paper's logical error rates suggest it does not charge

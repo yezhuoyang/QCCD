@@ -274,6 +274,23 @@ million shots at most and minutes of work. Made from `@9`'s kits by the same two
 manifest.json>`, `build --campaign goal3-paper@10 --seed-base 20261218`); the rows are in
 `goals/goal3/results/noise8/`, each naming the `@9` kit circuit it came from (`renoised_from`).
 
+**On production since 2026-12-18**: `goal3-paper@11`, 234 cases (the 231 and the three Helios cases left out of `@6`
+to `@10`), every point compiled again under releases 7 (BB72: 8): `qccd-noise@9` on `qccd-physics@8`, the paper's
+error model as Ke Sun read it against `qccd-noise@8` (seed base 20261219), and `goal3-paper@10` is closed. Programs
+and circuits are new, so every case started with no shots. Leakage is sampled by Clifft, as in `@10`.
+
+**On production since 2026-12-20**: `goal3-ladder@5`, the noise campaign of `goal3-paper@11` (seed base 20261220;
+3,553 cases: 2,133 with one factor off, 936 at another shuttling speed, 452 compiled again without heat
+and 32 logical circuits). It takes the place of `goal3-ladder@4`, which was `qccd-noise@6`'s and closed on
+2026-12-17. Every program is compiled for it under `qccd-physics@8` and every circuit written by
+`qccd-noise-ladder@2`, `qccd-noise@9` with a switch on each channel, its leakage sampled by Clifft. Only the logical
+circuits are `@4`'s (a uniform model has no machine in it), so only their results count in both. A case is sized by
+its base case's pooled rate in `@11` times the share of it the same step had in `@4`
+(`ladder_campaign.py build --of-rates --prior-rates --prior-of-rates`): before this a run with a factor off kept the
+release's 2,000,000 shots, at which many cases of distance 5 and 7 would have counted as finished with some 50
+logical errors. **When the error model changes, its noise campaign is part of the same rollout**: the study page
+draws the two side by side.
+
 ### Kinds: the leaderboard's campaign and its noise ladder (2026-12-05)
 
 A manifest's `kind` is `goal3` (the default: the leaderboard's own, each case at the graded noise model)
@@ -289,7 +306,7 @@ compiles, with lean kits (`kits/ladder/<code>/<point>@<step>/<gs>.zip`) and an i
 gate set, step -> case) that the Goal 3 page reads. Each case's target is the precision standard's (400
 pooled logical errors, two people); its shard and ceiling are sized by the rate the ladder measured on
 the case's MS circuit when that counted ten errors or more (`ladder_campaign.case_target`), and are the
-table's and the release's otherwise.
+table's and the release's otherwise. Since `goal3-ladder@5` the rate is the base campaign's pooled one, scaled as told above.
 
 The default `GET /v1/campaigns` lists only `goal3`, so the board, the Tasks page and `qccd task` keep
 taking the leaderboard's campaign: a ladder is taken only when named (`?campaign=goal3-ladder@1` on
