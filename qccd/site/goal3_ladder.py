@@ -762,13 +762,16 @@ JS = r"""
       cols.forEach(function(k){
         var gs = fams.map(function(f){ var g = gapOf(c, f, k[0]); return g && {v: g.v, atl: g.atl, f: f}; }).filter(Boolean);
         var td = H('td', 'n', gs.length ? gapRange(gs) : c.ladder.pooled ? 'not enough results yet' : 'not run');
-        if (gs.length > 1) { var top = gs.reduce(function(p, q){ return q.v > p.v ? q : p; });
+        if (gs.length && gs.length < fams.length) td.appendChild(H('small', 'iv', gs.length + ' of ' + fams.length + ' families so far'));
+        else if (gs.length > 1) { var top = gs.reduce(function(p, q){ return q.v > p.v ? q : p; });
           td.appendChild(H('small', 'iv', 'largest: ' + top.f)); }
         tr.appendChild(td); });
-      var best = null, fac = {}; c.ladder.factors.forEach(function(f){ fac[f.k] = f; });
+      // the largest is known only when every factor is: before that the first to be sampled would read as it
+      var best = null, all = true, fac = {}; c.ladder.factors.forEach(function(f){ fac[f.k] = f; });
       c.ladder.steps.filter(function(s){ return s.kind === 'loo' && s.k !== '-transport'; }).forEach(function(s){
-        fams.forEach(function(f){ var g = gapOf(c, f, s.k); if (g && (!best || g.v > best.v)) best = {v: g.v, f: f, lab: fac[s.k.slice(1)].lab}; }); });
-      var td = H('td', 'n', best ? best.lab.toLowerCase() + ' ' + gapFmt(best.v) : '–');
+        fams.forEach(function(f){ var g = gapOf(c, f, s.k); if (!g) all = false; else if (!best || g.v > best.v) best = {v: g.v, f: f, lab: fac[s.k.slice(1)].lab}; }); });
+      if (!all && c.ladder.pooled) best = null;
+      var td = H('td', 'n', best ? best.lab.toLowerCase() + ' ' + gapFmt(best.v) : c.ladder.pooled ? 'not enough results yet' : '–');
       if (best) td.appendChild(H('small', 'iv', best.f));
       tr.appendChild(td); t.appendChild(tr);
     });

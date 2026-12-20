@@ -737,6 +737,7 @@ def test_the_gap_section_draws_the_noise_campaign_s_pooled_rates(world, tmp_path
         {"wait": "/cases finished/.test(document.getElementById('g3-lad-st').innerText)", "timeout": 30000,
          "stopOnFail": True},                                                                                     # 2
         {"eval": "JSON.stringify({st: " + text % "g3-lad-st" + ", sum: " + text % "g3-lad-sum" +
+                 ", largest: document.querySelector('#g3-lad-sum table.g3l-sum tr:nth-child(2) td:last-child').innerText"
                  ", heat: " + text % "g3-lad-heat" + ", bars: document.querySelectorAll('#g3-lad-bars .g3-panel').length})"},  # 3
         {"eval": "[].filter.call(document.querySelectorAll('#g3-lad-codes button'), function(b){"
                  " return /d=3|3/.test(b.innerText) && /urface/.test(b.innerText); })[0].click(); 1"},            # 4
@@ -749,6 +750,8 @@ def test_the_gap_section_draws_the_noise_campaign_s_pooled_rates(world, tmp_path
     assert "0 of 2 one-factor-off cases finished in the noise campaign " + lad_id in got["st"], got["st"]
     assert "(qccd-noise@9)" in got["st"] and "2 have results so far" in got["st"], got["st"]
     assert "Infinity" not in got["sum"] and "NaN" not in got["sum"] and "×" in got["sum"], got["sum"]
+    # one factor in of thirteen: it is not "the largest single factor" until the others are in
+    assert got["largest"] == "not enough results yet", got["largest"]
     assert got["bars"] == 2, got                    # the gap at both p; shuttling's waits for its runs
     rows = _val(out, 5)
     by = {name: next(r for r in rows if name.lower() in r.lower()) for name in ("crosstalk", "gate leakage")}
