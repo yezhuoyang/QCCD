@@ -41,12 +41,15 @@ programme; a gate's witness names its op's last pulse.
 
 Pulses are qccdc's (`Compiler/ocaml/lib/gateset.ml`): a one-qubit gate is its u3 triple as
 one beam and one frame change (`QCCDC.u3_decomp`), a CX is R, MS, R, R, R (`QCCDC.cx_decomp`),
-a CZ is a CX between two Hadamards on its target.  Anything else is refused by name.
+a CZ is a CX between two Hadamards on its target, and `rzz(angle)`, the two-qubit rotation
+exp(-i angle/2 Z(x)Z) by ANY angle (a Trotter step's coupling, the small rotation of a state
+injection), is ONE entangling pulse by that angle between two one-qubit pulses on each ion.
+Anything else is refused by name.
 
 That is the default gate set, "ms".  With `gate_set="rzz"` (`qccd.ir.gate_sets`: Quantinuum's
 native set) the entangling pulse is RZZ(theta) = exp(-i theta/2 Z(x)Z) and a two-qubit gate goes
 straight to it: a CX is R, RZZ, R on its target and two frame changes, a CZ one RZZ and two frame
-changes (`pulses`).
+changes, and `rzz(angle)` is the pulse itself (`pulses`).
 """
 
 from __future__ import annotations
@@ -81,7 +84,10 @@ U3 = {
     "h": (PI / 2, 0.0, PI), "s": (0.0, 0.0, PI / 2), "sdg": (0.0, 0.0, -PI / 2),
     "sx": (PI / 2, -PI / 2, PI / 2), "sxdg": (PI / 2, PI / 2, -PI / 2),
 }
-GATES_2Q = ("cx", "cz")
+#: the two-qubit rotations: one angle each, a number in radians, of any size
+ROTATIONS_2Q = ("rzz",)
+#: every two-qubit gate a router plays: one entangling pulse each
+GATES_2Q = ("cx", "cz") + ROTATIONS_2Q
 
 
 class Refused(ValueError):
@@ -105,7 +111,7 @@ class SourceOp:
     line: int
     #: the classical bits a measurement writes, numbered across the `creg`s in declaration order
     clbits: tuple[int, ...] = ()
-    #: a parameterised gate's numbers: the angle of an `rz`
+    #: a parameterised gate's numbers: the angle of an `rz` or of an `rzz`
     params: tuple[float, ...] = ()
 
     def to_json(self) -> dict:
@@ -121,7 +127,9 @@ class SourceOp:
 _DECL = re.compile(r"^(qreg|creg)\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]$")
 _MEASURE = re.compile(r"^measure\s+(.+?)\s*->\s*(.+)$")
 _ARG = re.compile(r"^([A-Za-z_]\w*)\s*(?:\[\s*(\d+)\s*\])?$")
-_RZ = re.compile(r"^rz\s*\(\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*\)\s+(.+)$")
+_NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
+_RZ = re.compile(rf"^rz\s*\(\s*({_NUMBER})\s*\)\s+(.+)$")
+_ROT_2Q = re.compile(rf"^({'|'.join(ROTATIONS_2Q)})\s*\(\s*({_NUMBER})\s*\)\s+(.+)$")
 
 
 def parse_qasm(text: str, *, rz: bool = False) -> tuple[int, list[SourceOp]]:
@@ -129,6 +137,10 @@ def parse_qasm(text: str, *, rz: bool = False) -> tuple[int, list[SourceOp]]:
     gates of `U3` and `GATES_2Q`, `measure`, `reset`, `barrier`.  Qubits are numbered in
     declaration order, which is how the certificate's map is written; classical bits too.
     Raises `Refused`, naming the statement, for anything else.
+
+    A two-qubit rotation is written with its angle, `rzz(0.0123) q[0],q[1];`, the angle a number
+    in radians: exp(-i angle/2 Z(x)Z), OpenQASM's `rzz`.  Every router plays it, as it plays a
+    `cx`: one entangling pulse where the two ions meet.
 
     `rz=True` also reads `rz(angle)`, the angle a number in radians (a Trotter step's small
     rotation).  Only a router that lowers every one-qubit gate through `pulses` asks for it (the
@@ -139,6 +151,8 @@ def parse_qasm(text: str, *, rz: bool = False) -> tuple[int, list[SourceOp]]:
 def _parse(text: str, *, rz: bool = False) -> tuple[int, list[SourceOp], int]:
     """`parse_qasm`, and how many classical bits the circuit declares."""
     also = ", rz(angle) with a number" if rz else ""
+    plain = ", ".join(list(U3) + [g for g in GATES_2Q if g not in ROTATIONS_2Q]
+                      + [f"{g}(angle) with a number" for g in ROTATIONS_2Q])
     regs: dict[str, dict[str, tuple[int, int]]] = {"qreg": {}, "creg": {}}
     count = {"qreg": 0, "creg": 0}
     ops: list[SourceOp] = []
@@ -187,23 +201,33 @@ def _parse(text: str, *, rz: bool = False) -> tuple[int, list[SourceOp], int]:
                 for q in qubits(m.group(2), lineno):
                     ops.append(SourceOp(len(ops), "rz", (q,), lineno, (), (float(m.group(1)),)))
                 continue
+            m = _ROT_2Q.match(stmt)
+            if m:
+                # a two-qubit rotation by any angle: one entangling pulse by that angle
+                qs = qubits(m.group(3), lineno)
+                if len(qs) != 2 or qs[0] == qs[1]:
+                    raise Refused(f"line {lineno}: {m.group(1)} takes two distinct qubits")
+                ops.append(SourceOp(len(ops), m.group(1), tuple(qs), lineno, (), (float(m.group(2)),)))
+                continue
             head, _, rest = stmt.partition(" ")
             if "(" in head:
                 raise Refused(f"line {lineno}: the parameterised gate {head!r} is not in the "
-                              f"router's set ({', '.join(list(U3) + list(GATES_2Q))}{also})")
+                              f"router's set ({plain}{also})")
             qs = qubits(rest, lineno) if rest.strip() else []
             if head == "barrier":
                 ops.append(SourceOp(len(ops), "barrier", tuple(qs), lineno))
             elif head in ("reset",) + tuple(U3):
                 for q in qs:
                     ops.append(SourceOp(len(ops), head, (q,), lineno))
+            elif head in ROTATIONS_2Q:
+                raise Refused(f"line {lineno}: {head} is written with its angle, {head}(angle) with a number")
             elif head in GATES_2Q:
                 if len(qs) != 2 or qs[0] == qs[1]:
                     raise Refused(f"line {lineno}: {head} takes two distinct qubits")
                 ops.append(SourceOp(len(ops), head, tuple(qs), lineno))
             else:
                 raise Refused(f"line {lineno}: {stmt!r} is not in the router's set (gates "
-                              f"{', '.join(list(U3) + list(GATES_2Q))}{also}, measure, reset, barrier)")
+                              f"{plain}{also}, measure, reset, barrier)")
     return count["qreg"], ops, count["creg"]
 
 
@@ -216,8 +240,16 @@ def pulses(op: SourceOp, ion: Mapping[int, str],
 
         ms    cx(c, t) = R c, MS c t, R c, R t, R c                  (qccdc's `cx_decomp`)
               cz(c, t) = H t, cx(c, t), H t
+              rzz(angle) a b = R(pi/2, pi/2) a, R(pi/2, pi/2) b, MS(angle) a b,
+                               R(-pi/2, pi/2) a, R(-pi/2, pi/2) b
         rzz   cx(c, t) = R(-pi/2, pi/2) t, RZZ(pi/2) c t, R(pi/2, pi) t, VZ(-pi/2) c, VZ(-pi/2) t
               cz(a, b) = RZZ(pi/2) a b, VZ(-pi/2) a, VZ(-pi/2) b
+              rzz(angle) a b = RZZ(angle) a b
+
+    `rzz(angle)` keeps its angle, whatever it is: the entangling pulse runs by that angle, and in
+    the ms set a quarter turn about Y on each ion, before and undone after, turns the pulse's X(x)X
+    into Z(x)Z.  No frame change, in either set, and no phase left over: the form is the rotation
+    itself, exp(-i angle/2 Z(x)Z).
 
     The rzz forms are the usual CNOT and CZ from a ZZ interaction (the CNOT is the one Quantinuum
     documents for its H-series: a pulse on the target either side of the ZZ, a frame change on
@@ -239,6 +271,14 @@ def pulses(op: SourceOp, ion: Mapping[int, str],
         # `id` emits no pulse; a frame change by nothing is still an instruction its witness names
         return out or [("VZ", (q,), (0.0,))]
     a, b = ion[op.qubits[0]], ion[op.qubits[1]]
+    if op.name in ROTATIONS_2Q:
+        angle = float(op.params[0])
+        if gate_set == "rzz":
+            return [("RZZ", (a, b), (angle,))]
+        if gate_set != DEFAULT_GATE_SET:
+            resolve_gate_set(gate_set)
+        return [("R", (a,), (PI / 2, PI / 2)), ("R", (b,), (PI / 2, PI / 2)), ("MS", (a, b), (angle,)),
+                ("R", (a,), (-PI / 2, PI / 2)), ("R", (b,), (-PI / 2, PI / 2))]
     if gate_set == "rzz":
         frames = [("VZ", (a,), (-PI / 2,)), ("VZ", (b,), (-PI / 2,))]
         if op.name == "cz":

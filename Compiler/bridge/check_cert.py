@@ -35,6 +35,16 @@ the compiler's lowering table is checked rather than trusted.  Nothing about the
 compiler's reasoning enters.  A swapped operand, a dropped gate, a wrong rotation angle or
 a mis-tracked frame all move the tableau, or the unitary.
 
+A circuit too large for a unitary whose only non-Clifford gates are ROTATIONS about a Pauli
+axis by any angle (`rz`, `rx`, `ry`, `rzz`, `rxx`, `t`: a Trotter step, a state injection) has a
+third route, at every size (`rotation_route`).  Each side is written as its Clifford part
+times its rotations, every rotation carried back to the start of the circuit as a signed Pauli
+string and an angle; the two sides are the same operator when the Clifford parts are one
+tableau and the rotations are the same ones, with the same angles, in an order that differs
+only where two rotations commute.  It is exact for every angle, and it only ever establishes:
+a programme that realises the circuit some other way (two rotations merged into one) is not
+established by it, and is not failed by it either.
+
 This subsumes Pauli-frame tracking rather than implementing it separately, which is the
 whole argument for D1: a frame error IS a tableau difference.  Measurements and resets are
 compared too, in their deferred form on both sides (`readout_plan`): the `j`-th measurement
@@ -706,6 +716,21 @@ def source_unitary(ops: list[dict], n: int, anc: dict | None = None):
     return M
 
 
+#: the source gates both stabilizer routes read by name, as stim names them
+_STIM_NAME = {"x": "X", "y": "Y", "z": "Z", "h": "H", "s": "S", "sdg": "S_DAG",
+              "sx": "SQRT_X", "sxdg": "SQRT_X_DAG", "id": "I",
+              "cx": "CX", "cy": "CY", "cz": "CZ", "swap": "SWAP"}
+#: the source gates that are ONE rotation exp(-i angle/2 P) about a Pauli P, up to a global
+#: phase, the angle their one parameter ...
+ROTATION_AXIS = {"rz": "Z", "u1": "Z", "p": "Z", "rx": "X", "ry": "Y", "rzz": "ZZ", "rxx": "XX"}
+#: ... and those whose angle is fixed
+ROTATION_FIXED = {"t": ("Z", PI / 4), "tdg": ("Z", -PI / 4)}
+#: exp(-i k pi/4 P) for k = 1, 2, 3, as stim names it (a half turn about a pair is the Pauli on each)
+_QUARTER_TURNS = {"X": ("SQRT_X", "X", "SQRT_X_DAG"), "Y": ("SQRT_Y", "Y", "SQRT_Y_DAG"),
+                  "Z": ("S", "Z", "S_DAG"), "XX": ("SQRT_XX", "X", "SQRT_XX_DAG"),
+                  "ZZ": ("SQRT_ZZ", "Z", "SQRT_ZZ_DAG")}
+
+
 def circuit_tableau(qasm: Path, n: int, ops: list[dict] | None = None, anc: dict | None = None):
     """The source circuit's tableau, via qiskit -> stim, for the Clifford fragment; with
     `anc`, each measurement and reset deferred as on the program side."""
@@ -715,9 +740,7 @@ def circuit_tableau(qasm: Path, n: int, ops: list[dict] | None = None, anc: dict
         ops = source_ops(load_source(qasm))
     circ = stim.Circuit()
     circ.append("I", list(range(n + len(anc or {}))))
-    simple = {"x": "X", "y": "Y", "z": "Z", "h": "H", "s": "S", "sdg": "S_DAG",
-              "sx": "SQRT_X", "sxdg": "SQRT_X_DAG", "id": "I",
-              "cx": "CX", "cy": "CY", "cz": "CZ", "swap": "SWAP"}
+    simple = _STIM_NAME
     seen: dict = {}
     for o in ops:
         name, qs = o["name"], o["qubits"]
@@ -729,13 +752,181 @@ def circuit_tableau(qasm: Path, n: int, ops: list[dict] | None = None, anc: dict
             raise NotImplementedError(f"classically conditioned source gate {name}")
         if name in simple:
             circ.append(simple[name], qs)
-        elif name in ("rz", "u1", "p") and is_right_angle(float(o["params"][0])):
-            k = round(float(o["params"][0]) / (PI / 2)) % 4
-            for _ in range(k):
-                circ.append("S", qs)
+        elif name in ROTATION_AXIS and is_right_angle(float(o["params"][0])):
+            # a rotation by a multiple of a quarter turn is a Clifford gate: an `rz` an S, an `rzz` a SQRT_ZZ
+            _quarter_turns(circ.append, ROTATION_AXIS[name], qs, round(float(o["params"][0]) / (PI / 2)))
         else:
             raise NotImplementedError(f"non-Clifford source gate {name}")
     return stim.Tableau.from_circuit(circ)
+
+
+def _quarter_turns(emit, axis: str, qs, k: int) -> None:
+    """exp(-i k pi/4 P), P the Pauli `axis` on `qs`, up to a global phase."""
+    k %= 4
+    if k == 2:
+        for q in qs:
+            emit(_QUARTER_TURNS[axis][1], [q])
+    elif k:
+        emit(_QUARTER_TURNS[axis][k - 1], list(qs))
+
+
+# ------------------------------------------------------------------ O2 for rotations by any angle
+
+
+class RotationForm:
+    """A circuit as its Clifford part and its rotations.
+
+    A circuit of Clifford gates and rotations R_j = exp(-i a_j/2 s_j), s_j a Pauli on one or two
+    qubits, is the operator
+
+        C . exp(-i a_k/2 P_k) ... exp(-i a_1/2 P_1),     P_j = K_j^-1 s_j K_j
+
+    with C the Clifford gates alone and K_j those before rotation j: every rotation carried back
+    to the start of the circuit, where it is a signed Pauli string over all the qubits.  This holds
+    for every value of the angles, so two circuits with one C and the same (P_j, a_j), in orders
+    that differ only where two of the P commute, are one operator.
+
+    Each rotation is first split into its quarter turns, which are Clifford gates and go to C, and
+    what is left, an angle in (-pi/4, pi/4] about the string with sign +: `rz(a)` and a frame
+    change by `a + pi/2` next to an `sdg` are then the same entry.  What is left of a rotation by
+    a multiple of a quarter turn is nothing, and it has no entry.
+    """
+
+    EPS = 1e-9
+
+    def __init__(self, width: int):
+        import stim
+
+        self._stim = stim
+        self.width = width
+        self.sim = stim.TableauSimulator()
+        self.sim.set_num_qubits(width)
+        #: `(P, angle, what)`: the string at the start of the circuit, sign +; the angle left; a name
+        self.rotations: list[tuple] = []
+
+    def append(self, name: str, targets) -> None:
+        """A Clifford gate, as stim names it (the signature `_defer` and the `_emit_*` write to)."""
+        self.sim.do(self._stim.Circuit(f"{name} " + " ".join(str(int(t)) for t in targets)))
+
+    def rotate(self, axis: str, qs, angle: float, what: str) -> None:
+        """exp(-i angle/2 P), P the Pauli `axis` on the qubits `qs`."""
+        here = self._stim.PauliString(self.width)
+        for letter, q in zip(axis, qs):
+            here[q] = letter
+        back = self.sim.current_inverse_tableau()(here)
+        sign = 1 if back.sign == 1 else -1
+        if sign < 0:
+            back = -back
+        angle *= sign                       # about +P by `angle`: the same rotation
+        k = round(angle / (PI / 2))
+        left = angle - k * (PI / 2)
+        if left < -PI / 4 + self.EPS:       # -pi/4 about P is +pi/4 about P and a quarter turn back
+            k, left = k - 1, left + PI / 2
+        if abs(left) > self.EPS:
+            self.rotations.append((back, left, what))
+        _quarter_turns(self.append, axis, qs, sign * k)
+
+    def clifford(self):
+        """The Clifford part, as the inverse tableau (two are equal when their inverses are)."""
+        return self.sim.current_inverse_tableau()
+
+
+def program_rotations(prog: TSIR, cert: dict, n: int, anc: dict | None = None) -> RotationForm:
+    """The EMITTED pulses as a Clifford part and rotations (`RotationForm`), read as
+    `tableau_from_program` reads them; a pulse by any angle is a rotation: R about X or Y (its
+    phase a multiple of a quarter turn), VZ about Z, MS about X(x)X, RZZ about Z(x)Z."""
+    qubit_of = {ion: int(q) for q, ion in cert["map"].items()}
+    form = RotationForm(n + len(anc or {}))
+    seen: dict = {}
+    for k, (gate, qs, p) in enumerate(program_steps(prog, qubit_of)):
+        what = f"pulse {k}: {gate}({', '.join(f'{x:g}' for x in p)}) on {', '.join(f'q{q}' for q in qs)}"
+        if gate in ("measure", "reset"):
+            if anc is not None:
+                _defer(form.append, gate, qs[0], seen, anc)
+        elif gate == "R":
+            th, ph = p
+            if not is_right_angle(ph):
+                raise NotImplementedError(f"pulse R({th},{ph}) is about an axis that is neither X nor Y")
+            axis = round(ph / (PI / 2)) % 4                  # 0 = X, 1 = Y, 2 = -X, 3 = -Y
+            form.rotate("XY"[axis % 2], qs, th if axis < 2 else -th, what)
+        elif gate == "VZ":
+            form.rotate("Z", qs, p[0], what)
+        else:
+            form.rotate("ZZ" if gate == "RZZ" else "XX", qs, p[0], what)
+    return form
+
+
+def source_rotations(ops: list[dict], n: int, anc: dict | None = None) -> RotationForm:
+    """The SOURCE circuit as a Clifford part and rotations (`RotationForm`): the gates
+    `circuit_tableau` reads, and `ROTATION_AXIS`/`ROTATION_FIXED` by any angle.  Any other gate
+    (a `u3` by angles that are no quarter turns, a `ccx`) is not a rotation about a Pauli axis:
+    NotImplementedError."""
+    form = RotationForm(n + len(anc or {}))
+    seen: dict = {}
+    for k, o in enumerate(ops):
+        name, qs = o["name"], o["qubits"]
+        if name in NON_UNITARY:
+            if anc is not None and name != "barrier":
+                _defer(form.append, name, qs[0], seen, anc)
+            continue
+        if o["cond"]:
+            raise NotImplementedError(f"classically conditioned source gate {name}")
+        what = f"statement {k}: {_show(o)}"
+        if name in _STIM_NAME:
+            form.append(_STIM_NAME[name], qs)
+        elif name in ROTATION_AXIS:
+            form.rotate(ROTATION_AXIS[name], qs, float(o["params"][0]), what)
+        elif name in ROTATION_FIXED:
+            form.rotate(ROTATION_FIXED[name][0], qs, ROTATION_FIXED[name][1], what)
+        else:
+            raise NotImplementedError(f"source gate {name} is neither a Clifford gate nor a rotation about a Pauli axis")
+    return form
+
+
+def compare_rotations(got: RotationForm, want: RotationForm, limit: int = 6) -> list[str]:
+    """What keeps the programme's rotations (`got`) from being the circuit's (`want`); [] when
+    they are the same rotations, about the same strings by the same angles, in an order that
+    differs only where two commute.
+
+    The circuit's rotations are taken in order.  Each must be the first rotation of the programme
+    not yet taken that equals it, and every rotation the programme runs before that one, still
+    not taken, must commute with it: that is when the two orders are one product."""
+    eps = 10 * RotationForm.EPS
+    left = list(got.rotations)
+    problems: list[str] = []
+    for P, a, what in want.rotations:
+        hit = None
+        for i, (Q, b, other) in enumerate(left):
+            if Q == P and abs(a - b) < eps:
+                hit = i
+                break
+            if not Q.commutes(P):
+                near = " (the same axis, by another angle)" if Q == P else ""
+                problems.append(f"{what}: the programme first runs {other}, which does not commute with it{near}")
+                break
+        else:
+            twin = next((other for Q, b, other in left if Q == P), None)
+            problems.append(f"{what}: no rotation of the programme is this one"
+                            + (f"; {twin} is about its axis by another angle" if twin else ""))
+        if hit is not None:
+            del left[hit]
+        if len(problems) >= limit:
+            return problems
+    for _, _, other in left[:limit - len(problems)]:
+        problems.append(f"{other}: a rotation of the programme that the circuit does not have")
+    return problems
+
+
+def rotation_route(prog: TSIR, cert: dict, n: int, src: list[dict], anc: dict | None = None) -> dict:
+    """The third semantic route: `{"rotations": how many the circuit has, "clifford": whether the
+    Clifford parts are one tableau, "problems": compare_rotations}`.  The programme is the circuit,
+    for every value of every angle, when `clifford` holds and `problems` is empty.  When the
+    rotations are the same and the Clifford parts are not, it is NOT the circuit.  Anything else
+    establishes nothing.  NotImplementedError when either side is not Clifford gates and
+    rotations about Pauli axes."""
+    got, want = program_rotations(prog, cert, n, anc), source_rotations(src, n, anc)
+    return {"rotations": len(want.rotations), "clifford": got.clifford() == want.clifford(),
+            "problems": compare_rotations(got, want)}
 
 
 # ------------------------------------------------------------------ measurements and resets
@@ -1133,6 +1324,27 @@ def main(argv: list[str] | None = None) -> int:
                 verdict["o2_semantics"] = (
                     f"not checked: {exc}; {n} qubits and {len(anc)} mid-circuit "
                     f"measurement(s)/reset(s) exceed --max-unitary-qubits {args.max_unitary_qubits}")
+                # too large for a unitary: the route for rotations by any angle, at every size
+                try:
+                    route = rotation_route(prog, cert, n, src, anc)
+                except NotImplementedError as exc3:
+                    verdict["rotations"] = f"not read: {exc3}"
+                else:
+                    how = (f"the Clifford part as a stabilizer tableau and {route['rotations']} rotation(s), "
+                           "each by its axis, sign, angle and place, composed from the emitted pulses, "
+                           "against the source QASM")
+                    if route["clifford"] and not route["problems"]:
+                        same = True
+                        verdict["o2_semantics"], verdict["method"] = "ok", how
+                        verdict["rotations"] = f"ok: {route['rotations']} rotation(s), exact for every angle"
+                    elif not route["problems"]:
+                        same = False
+                        verdict["o2_semantics"], verdict["method"] = "CLIFFORD PART MISMATCH", how
+                        verdict["rotations"] = "the rotations are the circuit's; the Clifford gates around them are not"
+                    else:
+                        verdict["rotations"] = route["problems"]
+                        verdict["o2_semantics"] = (f"not established: {route['problems'][0]}"
+                                                   + ("" if route["clifford"] else "; the Clifford parts differ too"))
             else:
                 try:
                     U = _unitary()
@@ -1196,6 +1408,9 @@ def main(argv: list[str] | None = None) -> int:
         # `partial` -- O1 alone is not R10.
         verdict["R10"] = "partial"
         verdict["R10_reason"] = (
+            "O1 checks out; O2 not established -- the programme's rotations are not the circuit's "
+            "one for one, and the circuit is too large to compare as a unitary"
+            if isinstance(verdict.get("rotations"), list) else
             "O1 checks out; O2 not established -- the circuit is outside the Clifford "
             "fragment, where decision D1 defers to the symbolic route")
     ok = verdict["R10"] in ("partial", "passed")
@@ -1209,6 +1424,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  O2 semantics               : {verdict['o2_semantics']}")
         if "readout" in verdict:
             print(f"  measurements and resets    : {verdict['readout']}")
+        if "rotations" in verdict:
+            print(f"  rotations by any angle     : {verdict['rotations']}")
         if "lean" in verdict:
             print(f"  proved Lean checker        : {verdict['lean']}")
         print(f"     ({verdict['method']})")

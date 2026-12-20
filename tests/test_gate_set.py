@@ -43,7 +43,7 @@ np = pytest.importorskip("numpy")
 from qccd.api import Machine  # noqa: E402
 from qccd.arch import Architecture, c2lr, cyclone, wise  # noqa: E402
 from qccd.compile import c2lr_router, conveyor_router, cyclone_router, helios_router, wise_router  # noqa: E402
-from qccd.compile.c2lr_router import GATES_2Q, U3, SourceOp, pulses  # noqa: E402
+from qccd.compile.c2lr_router import GATES_2Q, ROTATIONS_2Q, U3, SourceOp, pulses  # noqa: E402
 from qccd.cost.models import corrected_model  # noqa: E402
 from qccd.ir import gate_sets  # noqa: E402
 from qccd.ir.tsir import TSIR, Instruction  # noqa: E402
@@ -106,14 +106,15 @@ def _product(U, seq, ion) -> "np.ndarray":
 def test_every_gate_s_pulses_are_the_gate(U, gate_set, name):
     n = 2 if name in GATES_2Q else 1
     ion = {q: f"q{q}" for q in range(n)}
-    seq = pulses(SourceOp(0, name, tuple(range(n)), 1), ion, gate_set)
-    want = U.gate_matrix(name, [])[0]
+    params = (0.37,) if name in ROTATIONS_2Q else ()      # a rotation, by an angle that is no quarter turn
+    seq = pulses(SourceOp(0, name, tuple(range(n)), 1, (), params), ion, gate_set)
+    want = U.gate_matrix(name, list(params))[0]
     ok, _, worst = U.same_up_to_phase(_product(U, seq, ion), want)
     assert ok, (name, gate_set, worst)
     assert {g for g, _, _ in seq} <= set(gate_sets.NATIVE[gate_set])
     if n == 2:
         # the operands the other way round are the gate the other way round, not the same one
-        other = pulses(SourceOp(0, name, (1, 0), 1), ion, gate_set)
+        other = pulses(SourceOp(0, name, (1, 0), 1, (), params), ion, gate_set)
         flipped = U.apply_gate(U.apply_gate(np.eye(4, dtype=complex), U.SWAP, [0, 1], 2), want, [0, 1], 2)
         flipped = U.apply_gate(flipped, U.SWAP, [0, 1], 2)
         assert U.same_up_to_phase(_product(U, other, ion), flipped)[0]
