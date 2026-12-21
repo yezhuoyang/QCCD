@@ -57,14 +57,34 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def census(page: Path, frames: int = 100_000) -> dict:
-    """Run the page and report what it drew."""
+def census(page: Path, frames: int = 100_000, ions: str | None = None) -> dict:
+    """Run the page and report what it drew.  `ions` is the page's own `?ions=` switch."""
     out = subprocess.run(
-        [NODE, str(HARNESS), str(page), str(frames)],
+        [NODE, str(HARNESS), str(page), str(frames)] + (["--ions", ions] if ions else []),
         capture_output=True, text=True, timeout=600,
     )
     assert out.returncode == 0, f"harness failed: {out.stdout}\n{out.stderr}"
     return json.loads(out.stdout)
+
+
+@pytest.mark.parametrize("name", ["ring144_24v", "grid9x9", "cyclone_dual_loop"])
+def test_ions_painted_on_the_canvas_are_the_ions_kept_as_elements(tmp_path, name):
+    """A large machine's ions are records painted on one canvas, not elements of the drawing.
+
+    The frame writes a record exactly as it writes an element, so the same page drawn both
+    ways must put every ion of every frame at the same place, the same size and the same
+    colour -- and a small page must still choose elements by itself.
+    """
+    page = _page(tmp_path, name, lambda m: program_for(m, name))
+    by_itself = census(page)
+    drawn, painted = census(page, ions="svg"), census(page, ions="canvas")
+    assert by_itself["ion_marks"] == "svg" and drawn["ion_marks"] == "svg", (by_itself["ion_marks"], drawn["ion_marks"])
+    assert painted["ion_marks"] == "canvas", painted["ion_marks"]
+    assert painted["probed"] > 0 and painted["probed"] == drawn["probed"]
+    assert painted["marks_digest"] == drawn["marks_digest"] == by_itself["marks_digest"], (
+        f"{name}: the painted ions are not the drawn ones")
+    for key in ("overlap_frames", "worst_overlap_px", "worst_boundary_snap_px"):
+        assert painted.get(key) == drawn.get(key), (key, painted.get(key), drawn.get(key))
 
 
 def _page(tmp_path, name, make, model=None):
