@@ -57,10 +57,12 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def census(page: Path, frames: int = 100_000, ions: str | None = None) -> dict:
-    """Run the page and report what it drew.  `ions` is the page's own `?ions=` switch."""
+def census(page: Path, frames: int = 100_000, ions: str | None = None, flip: int = 0) -> dict:
+    """Run the page and report what it drew.  `ions` is the page's own `?ions=` switch; `flip`
+    tells the page the other way every so many probes, as a programme that grows or shrinks would."""
     out = subprocess.run(
-        [NODE, str(HARNESS), str(page), str(frames)] + (["--ions", ions] if ions else []),
+        [NODE, str(HARNESS), str(page), str(frames)] + (["--ions", ions] if ions else [])
+        + (["--flip", str(flip)] if flip else []),
         capture_output=True, text=True, timeout=600,
     )
     assert out.returncode == 0, f"harness failed: {out.stdout}\n{out.stderr}"
@@ -85,6 +87,25 @@ def test_ions_painted_on_the_canvas_are_the_ions_kept_as_elements(tmp_path, name
         f"{name}: the painted ions are not the drawn ones")
     for key in ("overlap_frames", "worst_overlap_px", "worst_boundary_snap_px"):
         assert painted.get(key) == drawn.get(key), (key, painted.get(key), drawn.get(key))
+
+
+@pytest.mark.parametrize("name", ["ring144_24v", "grid9x9"])
+def test_how_the_ions_are_drawn_follows_the_programme_on_the_page(tmp_path, name):
+    """The Studio's programme changes after the page opened, and the ions' drawing with it.
+
+    A design that grows past the canvas threshold is painted from its next frame, and one
+    that shrinks under it is drawn as elements again.  Going back and forth all through a
+    run must draw every ion of every frame where a page that never changed draws it.
+    """
+    page = _page(tmp_path, name, lambda m: program_for(m, name))
+    steady, there_and_back = census(page, ions="svg"), census(page, ions="svg", flip=2)
+    seen = there_and_back["ion_flips"]
+    assert seen["flips"] >= 2 and seen["probes"].get("svg", 0) > 0 and seen["probes"].get("canvas", 0) > 0, seen
+    assert there_and_back["probed"] == steady["probed"] > 0
+    assert there_and_back["marks_digest"] == steady["marks_digest"], (
+        f"{name}: ions drawn after the drawing changed way are not where a steady page draws them")
+    for key in ("overlap_frames", "worst_overlap_px", "worst_boundary_snap_px"):
+        assert there_and_back.get(key) == steady.get(key), (key, there_and_back.get(key), steady.get(key))
 
 
 def _page(tmp_path, name, make, model=None):

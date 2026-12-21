@@ -3301,7 +3301,11 @@ function spurContext(){
   const onLoop=globalThis.QCCD.conveyorNodes(A.loops, segs);
   return {segs, pair, onLoop, rails: globalThis.QCCD.spurRails(onLoop, segs)};
 }
+// counts the programmes the stage has been derived from: what is kept per programme (how the
+// ions are drawn, below) is looked at again when it moves
+let STAGE_EPOCH = 0;
 function deriveStage(frames){
+  STAGE_EPOCH++;
   SPUR_CTX = spurContext();
   const st={pos:{},q:{},gone:{}}, running={cost:0,steps:0};
   states=[]; before=[]; cum=[]; SLOTS=[];
@@ -3567,6 +3571,29 @@ const ionAttrs = () => ({display: undefined, cx: undefined, cy: undefined, r: un
   fill: undefined, opacity: undefined, stroke: undefined, 'stroke-width': undefined,
   'stroke-dasharray': undefined, 'font-size': undefined});
 const ION_LIST = [];
+// THE CHOICE FOLLOWS THE PROGRAMME ON THE PAGE.  In the Studio a programme is edited, loaded
+// or written by the agent after the page opened, so a design that grows past
+// `ION_CANVAS_FROM` ions (or shrinks under it) changes how its ions are drawn at the next
+// frame.  Nothing is removed from the drawing: the marks of the way left are hidden and
+// kept, and taken up again if the page comes back to it.
+const ION_KEPT = {svg: {}, canvas: {}};
+let ION_EPOCH = -1;
+function ionModeFollows(){
+  if(ION_CANVAS === null) return;                 // no ion drawn yet: chosen at the first one
+  const want = ionCanvasWanted();
+  if(want === ION_CANVAS) return;
+  const kept = ION_KEPT[ION_CANVAS ? 'canvas' : 'svg'];
+  for(const ion in IONP){
+    const p = IONP[ion];
+    for(const k in p.on) markOff(p, k);
+    hide(p.n);
+    kept[ion] = p; delete IONP[ion];
+  }
+  ION_LIST.length = 0;
+  ION_CANVAS = want;
+  const box = document.getElementById('canvas');
+  if(box){ if(want) box.setAttribute('data-ions', 'canvas'); else box.removeAttribute('data-ions'); }
+}
 class IonMark {
   constructor(tag, a){ this.tag = tag; this.attrs = ionAttrs(); for(const k in a) this.attrs[k] = a[k]; this.textContent = ''; }
   setAttribute(k, v){ this.attrs[k] = v; }
@@ -3585,6 +3612,13 @@ function ionMarks(ion){
     if(ION_CANVAS === null){
       ION_CANVAS = ionCanvasWanted();
       if(ION_CANVAS){ const box = document.getElementById('canvas'); if(box) box.setAttribute('data-ions', 'canvas'); }
+    }
+    const kept = ION_KEPT[ION_CANVAS ? 'canvas' : 'svg'];
+    if(kept[ion]){
+      p = kept[ion]; delete kept[ion];
+      if(ION_CANVAS) ION_LIST.push(p);
+      IONP[ion] = p;
+      return p;
     }
     const el = ION_CANVAS ? ((t, a) => new IonMark(t, a)) : MKEL;
     // `s` is the laser spot and `l` the beam reaching it.  Pooled with the rest: one
@@ -4016,6 +4050,7 @@ function draw(){
   // --- ions ----------------------------------------------------------------------
   const nMoving=Object.keys(flying).length;
   const wells = nMoving<=40;   // a 144-ion rigid rotation must not become one indigo slab
+  if(ION_EPOCH !== STAGE_EPOCH){ ION_EPOCH = STAGE_EPOCH; ionModeFollows(); }
   for(const ion in IONP){ if(!(ion in live)){const p=IONP[ion]; markOff(p,'w');markOff(p,'c');markOff(p,'t');markOff(p,'h');markOff(p,'s');markOff(p,'l');markOff(p,'k');hide(p.n);} }
   const measured = (f.type==='measure' || f.type==='reset') ? namedIn(f.ions||NO_OPS) : null;
   const noisy = document.body.getAttribute('data-noise') === '1', hot = MODE.value === 'heat';
