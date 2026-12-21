@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="qccd-page" content="c9c24f2464c6863d">
+<meta name="qccd-page" content="ddf2505dcc561e12">
 <title>stationary_chain - steane_esm+cooling</title>
 <style>
 :root{
@@ -870,6 +870,9 @@ body:not([data-noprog="1"]) .lede{display:none}
 #stage3d{position:absolute;inset:0;display:none;overflow:hidden}
 #stage3d[data-on="1"]{display:block}
 .canvas[data-3d="1"] #svg{visibility:hidden}
+#ionCanvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;display:none}
+.canvas[data-ions="canvas"] #ionCanvas{display:block}
+.canvas[data-3d="1"] #ionCanvas{visibility:hidden}
 #stage3d .s3canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 #stage3d .s3canvas:active{cursor:grabbing}
 #stage3d .s3bar{position:absolute;right:10px;bottom:32px;display:flex;gap:6px;align-items:center;
@@ -1016,6 +1019,9 @@ textarea.src.out{min-height:120px;opacity:.85}
            refusal is drawn over the picture it refers to and not below the legend. -->
       <div class="canvas" id="canvas">
         <svg id="svg" preserveAspectRatio="xMidYMid meet"></svg>
+        <!-- THE IONS OF A LARGE MACHINE are painted here, over the drawing, and not kept as
+             elements of it (`ionCanvas` in the script): shown only on such a machine. -->
+        <canvas id="ionCanvas" aria-hidden="true"></canvas>
         <!-- THE 3-D STAGE.  Empty, and its switch (#t3d) hidden, on a page built without
              it (`render_html(stage3d=...)`); `js/stage3d.js` puts its canvas here when 3D
              is shown and takes it away when it is hidden. -->
@@ -2135,6 +2141,39 @@ textarea.src.out{min-height:120px;opacity:.85}
     var rest = !!step.rest;
     var P = this._prep(step);
     var srcOf = P.srcOf, occS = P.occS, occ = P.occ, pass = P.pass;
+    // A STEP IN WHICH NOBODY MOVES IS ONE PICTURE, whatever instant of it is asked for: no
+    // ion has a path, a swap or a C2LR shift, nobody passes anybody, and every ion's slot at
+    // the end of the step is its slot at the start, to the bit -- so the blend between the
+    // two is the slot itself, at every `t` and for `rest` either way.  A gate, a readout or
+    // a cooling step on 10,000 ions was placed again for every frame of its animation (60 to
+    // 100 ms each); it is placed once.
+    //
+    // THE GEOMETRY IS THE CALLER'S AND MAY MOVE UNDER AN UNCHANGED STEP (the editor drags a
+    // trap, the true-scale toggle rescales the drawing), so the answer is kept together
+    // with where every occupied place stood when it was worked out, and is given again only
+    // while each of them still stands there.  Nobody writes to what `place` returns.
+    if (P.still === undefined) {
+      var still = !step.c2lr && !step.swaps && !pass.pairs.length, ik;
+      if (still) for (ik in paths) { if (paths[ik]) { still = false; break; } }
+      if (still) for (ik in srcOf) {
+        var sa = P.A[ik], sb = P.B[ik];
+        if (sa.node !== sb.node || sa.ox !== sb.ox || sa.oy !== sb.oy ||
+            sa.pitch !== sb.pitch) { still = false; break; }
+      }
+      P.still = still;
+    }
+    if (P.still) {
+      var stood = P.stillPlaces || (P.stillPlaces = Object.keys(occS));
+      var at0 = P.stillAt || (P.stillAt = new Float64Array(2 * stood.length));
+      var same = !!P.stillOut;
+      for (var sj = 0; sj < stood.length; sj++) {
+        var sp0 = self.pos(stood[sj]), sx = sp0 ? sp0[0] : NaN, sy = sp0 ? sp0[1] : NaN;
+        if (at0[2 * sj] !== sx || at0[2 * sj + 1] !== sy) {
+          same = false; at0[2 * sj] = sx; at0[2 * sj + 1] = sy;
+        }
+      }
+      if (same) return P.stillOut;
+    }
     var live = {}, flying = {}, base;
     var bow0 = self.bow();
     // OVER HOW MUCH ARC AN END'S SLOT OFFSET IS TAKEN UP.
@@ -2537,7 +2576,9 @@ textarea.src.out{min-height:120px;opacity:.85}
                                                    : (B.pitch || A.pitch) };
       }
     }
-    return { live: live, flying: flying, occStart: occS, occEnd: occ, passes: pass };
+    var placed = { live: live, flying: flying, occStart: occS, occEnd: occ, passes: pass };
+    if (P.still) P.stillOut = placed;
+    return placed;
   };
 
   // Published on `globalThis`, the way `engine.js` publishes `QCCD`, and NOT on `window`
@@ -2820,8 +2861,10 @@ function checkStructure(dev) {
     // however many pairs are broken.  Reporting every gap agreed on the verdict and
     // disagreed on the count -- which is the shape of drift this whole file exists to
     // make impossible.
+    // `seen` already holds every pair of joined nodes: asking it costs nothing, where
+    // `segmentBetween` reads every rail of the machine for every step of the loop.
     for (const [a, b] of pairs) {
-      if (segmentBetween(dev, a, b) === null) {
+      if (!([a, b].sort().join('\u0000') in seen)) {
         errors.push(`loop '${lid}': "no segment between '${a}' and '${b}'"`);
         break;
       }
@@ -3802,15 +3845,38 @@ function _bows(nodes, segments, pos, posOrder, g, pad, clearance, need) {
   var cx = _fsum(xs) / posOrder.length;
   var cy = _fsum(ys) / posOrder.length;
   var amount = Math.min(0.9 * g, Math.max(need, pad - clearance));
+  // Only a node within 0.55 g of a rail can bend it, so a rail looks at the nodes drawn in
+  // the cells of a grid its box (that much wider, and a hair more) touches -- in declaration
+  // order, because the first strict minimum wins.  `layout.py::_bows` does the same.
+  var clear = 0.55 * g, reach = clear * 1.001 + 1e-9, cells = new Map(), all = [], k, key, p;
+  for (k = 0; k < nodes.length; k++) {
+    all.push(k);
+    p = pos.get(nodes[k].id);
+    if (p === undefined) continue;
+    key = Math.floor(p[0] / g) + ',' + Math.floor(p[1] / g);
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(k);
+  }
   var out = {};
   for (var si = 0; si < segments.length; si++) {
     var s = segments[si], sid = s.id;
     var a = pos.get(s.a), b = pos.get(s.b);
     if (sid === undefined || sid === null || a === undefined || b === undefined) continue;
     if (_hyp(b[0] - a[0], b[1] - a[1]) <= _EPS) continue;
+    var c0 = Math.floor((Math.min(a[0], b[0]) - reach) / g), c1 = Math.floor((Math.max(a[0], b[0]) + reach) / g);
+    var r0 = Math.floor((Math.min(a[1], b[1]) - reach) / g), r1 = Math.floor((Math.max(a[1], b[1]) + reach) / g);
+    var near = all;                              // a rail across the whole drawing: read them all
+    if ((c1 - c0 + 1) * (r1 - r0 + 1) <= nodes.length) {
+      near = [];
+      for (var c = c0; c <= c1; c++) for (var r = r0; r <= r1; r++) {
+        var here = cells.get(c + ',' + r);
+        if (here) for (k = 0; k < here.length; k++) near.push(here[k]);
+      }
+      near.sort(function (x, y) { return x - y; });
+    }
     var worst = null;
-    for (var ni = 0; ni < nodes.length; ni++) {
-      var n = nodes[ni];
+    for (var ni = 0; ni < near.length; ni++) {
+      var n = nodes[near[ni]];
       if (n.id === s.a || n.id === s.b) continue;
       var r = _pointSegment(pos.get(n.id), a, b);
       // only a node the rail would run THROUGH bends it (Python: `u <= 1e-6 or u >= 1 - 1e-6`)
@@ -3818,7 +3884,7 @@ function _bows(nodes, segments, pos, posOrder, g, pad, clearance, need) {
       // strict `<`: the winner is the FIRST strict minimum in node DECLARATION order,
       // exactly as Python's `worst is None or d < worst[0]`.  Comparing sets, or sorting
       // the candidates, would pass a device that then lays out differently.
-      if (r[0] < 0.55 * g && (worst === null || r[0] < worst[0])) worst = r;
+      if (r[0] < clear && (worst === null || r[0] < worst[0])) worst = r;
     }
     if (worst === null) continue;
     var sign;
@@ -5559,7 +5625,12 @@ function _zonesOfDevice(dev) {
 // `apply(state, {method, args, kwargs})` -- pure in the sense that it never touches the
 // caller's state; the state is deep-copied on entry so a refused statement leaves the
 // last good architecture on the stage rather than a half-applied one.
-function applyCall(state, call) {
+function applyCall(state, call) { return _applyOn(state, call, false); }
+// `owned`: the caller holds the only reference to `state` and drops it if the statement is
+// refused, so the statement may write into it.  `applyProgram` replays a listing that way: a
+// copy per statement is a copy of the whole machine per node, which on a machine of thousands
+// of traps is most of a page's start.
+function _applyOn(state, call, owned) {
   var method = call && call.method;
   // A PROGRAMME STATEMENT IS REFUSED BY MESSAGE, never skipped.  Silence is the enemy this
   // whole page is built against: a `p.rotate(-3)` quietly dropped from an architecture
@@ -5576,7 +5647,7 @@ function applyCall(state, call) {
     throw new EditError(pyRepr(method) + ' is not an editable method (have: ' +
                         methods().join(', ') + ')', 'unknown_method', method);
   }
-  var st = state ? cloneState(state) : _blankState();
+  var st = state ? (owned ? state : cloneState(state)) : _blankState();
   // `apply_call` refuses a MUTATE verb when `machine is None`; nothing here did, so
   // `set_zone` before any seed built a zero-node architecture in the browser and raised
   // `no_machine` in Python.  NOT keyed on `st.device`: `_applyTemplate` legitimately
@@ -5595,7 +5666,7 @@ function applyProgram(calls) {
   var st = null;
   for (var i = 0; i < calls.length; i++) {
     try {
-      st = applyCall(st, calls[i]);
+      st = _applyOn(st, calls[i], true);
     } catch (err) {
       return { error: { code: err.code || 'error', method: (calls[i] || {}).method,
                         index: i, message: err.message } };
@@ -9026,9 +9097,10 @@ function geometryViolations(st) {
     }
   }
 
-  // BOUNDING BOXES FIRST.  Both passes are quadratic in the segment count and the shipped
-  // deck is 1,000-odd rails; the box reject is what keeps a live geometry edit inside the
-  // existing debounce, and it is in the Python too, so it is mirrored rather than added.
+  // BOUNDING BOXES FIRST, and only against what shares a cell of a uniform grid about one
+  // rail long (`rules._Cells`).  The grid hands over a superset of the pairs whose boxes
+  // meet, in the order the full scan visited them, so the box reject below decides exactly
+  // what it always did: 22,000 rails are 250 million pairs and a few dozen that could meet.
   var boxes = {};
   for (i = 0; i < sids.length; i++) {
     var sg = dev.segments[sids[i]], pa = pos[sg.a], pb = pos[sg.b];
@@ -9059,12 +9131,50 @@ function geometryViolations(st) {
       }
     }
   }
+  var size = 1.0, c, r, key, cell;
+  if (sids.length) {
+    var lox = Infinity, loy = Infinity, hix = -Infinity, hiy = -Infinity, sum = 0.0;
+    for (i = 0; i < sids.length; i++) {
+      var bq = boxes[sids[i]];
+      if (bq[0] < lox) lox = bq[0];
+      if (bq[1] < loy) loy = bq[1];
+      if (bq[2] > hix) hix = bq[2];
+      if (bq[3] > hiy) hiy = bq[3];
+      sum += Math.max(bq[2] - bq[0], bq[3] - bq[1]);
+    }
+    size = Math.max(sum / sids.length, Math.max(hix - lox, hiy - loy) / 1024, 1e-3);
+  }
+  var nodesIn = new Map(), railsIn = new Map();
+  for (k = 0; k < nids.length; k++) {
+    key = Math.floor(pos[nids[k]][0] / size) + ',' + Math.floor(pos[nids[k]][1] / size);
+    cell = nodesIn.get(key);
+    if (cell) cell.push(k); else nodesIn.set(key, [k]);
+  }
+  // the cells a box touches: [c0, r0, c1, r1]
+  var span = {};
+  for (i = 0; i < sids.length; i++) {
+    var bs = boxes[sids[i]];
+    var sp = span[sids[i]] = [Math.floor(bs[0] / size), Math.floor(bs[1] / size),
+                              Math.floor(bs[2] / size), Math.floor(bs[3] / size)];
+    for (c = sp[0]; c <= sp[2]; c++) for (r = sp[1]; r <= sp[3]; r++) {
+      key = c + ',' + r;
+      cell = railsIn.get(key);
+      if (cell) cell.push(i); else railsIn.set(key, [i]);
+    }
+  }
+  var near, q, seen;
   for (i = 0; i < sids.length; i++) {
     sid = sids[i];
     if (riser[sid]) continue;
-    var s1 = dev.segments[sid], bx = boxes[sid];
-    for (k = 0; k < nids.length; k++) {
-      nid = nids[k];
+    var s1 = dev.segments[sid], bx = boxes[sid], sq = span[sid];
+    near = [];
+    for (c = sq[0]; c <= sq[2]; c++) for (r = sq[1]; r <= sq[3]; r++) {
+      cell = nodesIn.get(c + ',' + r);
+      if (cell) for (q = 0; q < cell.length; q++) near.push(cell[q]);
+    }
+    near.sort(_cmpNum);
+    for (q = 0; q < near.length; q++) {
+      nid = nids[near[q]];
       if (nid === s1.a || nid === s1.b) continue;
       if (lay && lay.of[nid] !== lay.of[s1.a]) continue;
       var p = pos[nid];
@@ -9080,7 +9190,18 @@ function geometryViolations(st) {
   for (i = 0; i < sids.length; i++) {
     var ida = sids[i], sa = dev.segments[ida], ba = boxes[ida];
     if (riser[ida]) continue;
-    for (j = i + 1; j < sids.length; j++) {
+    var sw = span[ida];
+    near = []; seen = {};
+    for (c = sw[0]; c <= sw[2]; c++) for (r = sw[1]; r <= sw[3]; r++) {
+      cell = railsIn.get(c + ',' + r);
+      if (cell) for (q = 0; q < cell.length; q++) {
+        j = cell[q];
+        if (j > i && seen[j] !== true) { seen[j] = true; near.push(j); }
+      }
+    }
+    near.sort(_cmpNum);
+    for (q = 0; q < near.length; q++) {
+      j = near[q];
       var idb = sids[j], sb = dev.segments[idb];
       if (riser[idb]) continue;
       if (sa.a === sb.a || sa.a === sb.b || sa.b === sb.a || sa.b === sb.b) continue;
@@ -12703,6 +12824,7 @@ const clamp = (lo,v,hi) => Math.max(lo, Math.min(hi, v));
 const px = n => L.ox + n.x*L.sx, py = n => L.oy + n.y*L.sy;
 const svg=document.getElementById('svg'), NS='http://www.w3.org/2000/svg';
 const el=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e;};
+const MKEL=el;      // `ionMarks` makes its marks with this, or with records on a large machine
 const gMetal=el('g',{}), gLoop=el('g',{}), gSeg=el('g',{}), gElec=el('g',{}),
       gHilite=el('g',{}), gNode=el('g',{}), gWell=el('g',{}), gIon=el('g',{}),
       gTop=el('g',{});
@@ -13496,7 +13618,11 @@ function spurContext(){
   const onLoop=globalThis.QCCD.conveyorNodes(A.loops, segs);
   return {segs, pair, onLoop, rails: globalThis.QCCD.spurRails(onLoop, segs)};
 }
+// counts the programmes the stage has been derived from: what is kept per programme (how the
+// ions are drawn, below) is looked at again when it moves
+let STAGE_EPOCH = 0;
 function deriveStage(frames){
+  STAGE_EPOCH++;
   SPUR_CTX = spurContext();
   const st={pos:{},q:{},gone:{}}, running={cost:0,steps:0};
   states=[]; before=[]; cum=[]; SLOTS=[];
@@ -13679,15 +13805,60 @@ function heat(q){
   const a=HEAT_STOPS[k-1], b=HEAT_STOPS[k], u=(t-a[0])/Math.max(1e-9,b[0]-a[0]);
   return `rgb(${Math.round(a[1][0]+u*(b[1][0]-a[1][0]))},${Math.round(a[1][1]+u*(b[1][1]-a[1][1]))},${Math.round(a[1][2]+u*(b[1][2]-a[1][2]))})`; }
 
-function ionColour(ion, f, stt){
+function ionColour(ion, f, stt, noisy, hot){
+  // `noisy` and `hot` are the page's two colour modes; `draw` reads them once a frame and
+  // hands them over, any other caller leaves them out and they are read here
+  if(noisy === undefined){ noisy = document.body.getAttribute('data-noise') === '1';
+                           hot = MODE.value === 'heat'; }
   // IN THE NOISE MODE, THE n-bar THE NOISE MODEL READS (the evaluation's replay, js/noise.js):
   // the number written over the ion, plotted in the timeline and read by its gates' error
-  if (document.body.getAttribute('data-noise') === '1' && globalThis.NOISE){
+  if (noisy && globalThis.NOISE){
     const q = NOISE.nbar(ion); if(q !== null) return heat(q); }
-  if (MODE.value === 'heat' || document.body.getAttribute('data-noise') === '1') return heat(stt.q[ion]||0);
-  const act = (f.pairs||[]).some(p => p[0]===ion || p[1]===ion);
+  if (hot || noisy) return heat(stt.q[ion]||0);
+  const act = f.pairs ? pairEnds(f.pairs).has(ion) : false;
   if (act) return f.check && f.check[0]==='Z' ? C.z : C.x;
   return C.data;
+}
+
+// WHO A STEP ACTS ON, LOOKED UP.  The frame used to ask every ion to search every operand of
+// the step for its own name: a layer of 5,000 gates on 10,000 ions is fifty million
+// comparisons a frame.  One pass over the step's list answers all of them, in the list's own
+// order; the answer is kept beside the list and made again if the list is another one or has
+// grown (an edit makes new frames).
+const _BY_ION = new WeakMap(), _ENDS = new WeakMap(), _NAMED = new WeakMap(), NO_OPS = [];
+function opsByIon(list){
+  let m = _BY_ION.get(list);
+  if(!m || m.n !== list.length){
+    m = {n: list.length, by: new Map(), plain: true};
+    for(const q of list){
+      if(!Array.isArray(q)){ m.plain = false; break; }
+      for(let i=0;i<q.length;i++){
+        if(q.indexOf(q[i]) !== i) continue;
+        const l = m.by.get(q[i]);
+        if(l) l.push(q); else m.by.set(q[i], [q]);
+      }
+    }
+    _BY_ION.set(list, m);
+  }
+  return m;
+}
+function opsOn(list, ion){
+  const m = opsByIon(list);
+  return m.plain ? (m.by.get(ion) || NO_OPS) : list.filter(q=>q.indexOf(ion)>=0);
+}
+function pairEnds(list){
+  let m = _ENDS.get(list);
+  if(!m || m.n !== list.length){
+    m = new Set(); m.n = list.length;
+    for(const q of list){ m.add(q[0]); m.add(q[1]); }
+    _ENDS.set(list, m);
+  }
+  return m;
+}
+function namedIn(list){
+  let m = _NAMED.get(list);
+  if(!m || m.n !== list.length){ m = new Set(list); m.n = list.length; _NAMED.set(list, m); }
+  return m;
 }
 
 let frame=0, phase=1;   // phase: 0 = frame just started, 1 = frame complete
@@ -13696,9 +13867,77 @@ slider.max=String(Math.max(0,P.frames.length-1));
 
 // pooled marks: created on first sight of an ion, thereafter only mutated
 const IONP={}, HALO=[]; let lastHot=[], lastSegHot=[], showLabels=L.labels;
+// ---------- THE IONS OF A LARGE MACHINE ARE PAINTED, NOT KEPT AS ELEMENTS ----------
+// An ion is eight elements of the drawing (its disc, its well, the laser's spot and beam,
+// the tie of an entangler, two labels, the Noise mode's ring), and the browser restyles
+// and repaints every one a frame moves: 10,752 ions were 86,000 elements and a frame took
+// 650 ms, where painting the same discs on one canvas takes 13 ms.  So from
+// `ION_CANVAS_FROM` ions on, a mark is a RECORD with the attributes the element would
+// have had -- `draw` writes it exactly as it writes an element, and everything that reads
+// an ion's place off its mark (the qubit labels, the Noise mode's labels, the tests' census)
+// reads the same attributes -- and `paintIonCanvas` paints the records in the drawing's
+// order: wells, spots and beams; then the discs; then rings and labels.  The canvas lies
+// over the drawing, so on such a machine an ion is painted over a label that crosses it.
+// `?ions=canvas` and `?ions=svg` in the page's address choose for any machine.
+const ION_CANVAS_FROM = 4000;
+let ION_CANVAS = null;
+// every record has every attribute a mark is ever given, in one order: the painter reads
+// 10,000 of them a frame, and reads them fast only while they all have one shape
+const ionAttrs = () => ({display: undefined, cx: undefined, cy: undefined, r: undefined, rx: undefined,
+  ry: undefined, x: undefined, y: undefined, x1: undefined, y1: undefined, x2: undefined, y2: undefined,
+  fill: undefined, opacity: undefined, stroke: undefined, 'stroke-width': undefined,
+  'stroke-dasharray': undefined, 'font-size': undefined});
+const ION_LIST = [];
+// THE CHOICE FOLLOWS THE PROGRAMME ON THE PAGE.  In the Studio a programme is edited, loaded
+// or written by the agent after the page opened, so a design that grows past
+// `ION_CANVAS_FROM` ions (or shrinks under it) changes how its ions are drawn at the next
+// frame.  Nothing is removed from the drawing: the marks of the way left are hidden and
+// kept, and taken up again if the page comes back to it.
+const ION_KEPT = {svg: {}, canvas: {}};
+let ION_EPOCH = -1;
+function ionModeFollows(){
+  if(ION_CANVAS === null) return;                 // no ion drawn yet: chosen at the first one
+  const want = ionCanvasWanted();
+  if(want === ION_CANVAS) return;
+  const kept = ION_KEPT[ION_CANVAS ? 'canvas' : 'svg'];
+  for(const ion in IONP){
+    const p = IONP[ion];
+    for(const k in p.on) markOff(p, k);
+    hide(p.n);
+    kept[ion] = p; delete IONP[ion];
+  }
+  ION_LIST.length = 0;
+  ION_CANVAS = want;
+  const box = document.getElementById('canvas');
+  if(box){ if(want) box.setAttribute('data-ions', 'canvas'); else box.removeAttribute('data-ions'); }
+}
+class IonMark {
+  constructor(tag, a){ this.tag = tag; this.attrs = ionAttrs(); for(const k in a) this.attrs[k] = a[k]; this.textContent = ''; }
+  setAttribute(k, v){ this.attrs[k] = v; }
+  getAttribute(k){ const v = this.attrs[k]; return v === undefined ? null : String(v); }
+  removeAttribute(k){ if(this.attrs[k] !== undefined) this.attrs[k] = undefined; }
+}
+function ionCanvasWanted(){
+  try { const q = /(?:\?|&)ions=(canvas|svg)/.exec(location.search || ''); if(q) return q[1] === 'canvas'; } catch(e){}
+  const seen = new Set();
+  for(const f of P.frames) if(f.type === 'init' && f.place) for(const k in f.place) seen.add(k);
+  return seen.size >= ION_CANVAS_FROM;
+}
 function ionMarks(ion){
   let p=IONP[ion];
   if(!p){
+    if(ION_CANVAS === null){
+      ION_CANVAS = ionCanvasWanted();
+      if(ION_CANVAS){ const box = document.getElementById('canvas'); if(box) box.setAttribute('data-ions', 'canvas'); }
+    }
+    const kept = ION_KEPT[ION_CANVAS ? 'canvas' : 'svg'];
+    if(kept[ion]){
+      p = kept[ion]; delete kept[ion];
+      if(ION_CANVAS) ION_LIST.push(p);
+      IONP[ion] = p;
+      return p;
+    }
+    const el = ION_CANVAS ? ((t, a) => new IonMark(t, a)) : MKEL;
     // `s` is the laser spot and `l` the beam reaching it.  Pooled with the rest: one
     // pair of elements per ion for the life of the page, hidden unless this frame is
     // doing something to that ion.  A parallel set created per frame would leak.
@@ -13717,15 +13956,174 @@ function ionMarks(ion){
              stroke:'#ffffff','stroke-linejoin':'round','paint-order':'stroke'}),
         // the Noise mode's ring: a Pauli channel hits this ion at the step on screen
         n: el('circle',{fill:'none','pointer-events':'none', display:'none'}) };
+    p.on = {w: undefined, s: false, l: false, k: false, c: undefined, t: undefined, h: false};
+    // what each mark was last told: a record's own attributes, or a note beside an element
+    p.at = ION_CANVAS ? {w: p.w.attrs, s: p.s.attrs, l: p.l.attrs, k: p.k.attrs, c: p.c.attrs, t: p.t.attrs, h: p.h.attrs}
+                      : {w: {}, s: {}, l: {}, k: {}, c: {}, t: {}, h: {}};
+    if(ION_CANVAS) ION_LIST.push(p);
+    p.tn = ion.replace(/^[da]/,'').length;
     p.t.textContent = ion.replace(/^[da]/,'');
     p.h.textContent = ion;
-    gWell.append(p.w); gWell.append(p.s); gWell.append(p.k); gWell.append(p.l);
-    gIon.append(p.c); gTop.append(p.n); gTop.append(p.t); gTop.append(p.h);
+    if(!ION_CANVAS){
+      gWell.append(p.w); gWell.append(p.s); gWell.append(p.k); gWell.append(p.l);
+      gIon.append(p.c); gTop.append(p.n); gTop.append(p.t); gTop.append(p.h);
+    }
     IONP[ion]=p;
   }
   return p;
 }
 const hide=e=>e.setAttribute('display','none'), show=e=>e.removeAttribute('display');
+// AN ION'S MARKS ARE WRITTEN ONLY WHEN WHAT THEY SHOW CHANGED.  `draw` is their only writer
+// (the Noise mode's ring `n` is the Noise mode's), so each pooled mark remembers what it was
+// last told: at 10,000 ions a frame was 130,000 attribute writes, nearly all of them the
+// value already there, and the browser restyles what is written whether it changed or not.
+function markOff(p, k){ if(p.on[k] !== false){ hide(p[k]); p.on[k] = false; } }
+function markOn(p, k){ if(p.on[k] !== true){ show(p[k]); p.on[k] = true; } }
+function markSet(p, k, name, v){
+  const m = p.at[k];
+  if(m[name] !== v){ m[name] = v; if(!ION_CANVAS) p[k].setAttribute(name, v); }
+}
+// THE TEXTS BESIDE THE STAGE, written only when they change.  With a hundred thousand
+// elements in the drawing the browser spends a fifth of a second on ANY change to the page
+// (measured: one counter's text, 220 ms a frame at 10,752 ions), so a redraw that changes
+// nothing must write nothing: within one step of the programme only the ions move, and on a
+// large machine they are on the canvas.
+function stText(id, v){ const e = document.getElementById(id); if(e && e.textContent !== v) e.textContent = v; }
+function stHTML(id, html){
+  const e = document.getElementById(id); if(!e) return;
+  if(e._src === html && e.firstChild === e._first) return;
+  e.innerHTML = html; e._src = html; e._first = e.firstChild;
+}
+function capText(id, v){ const t = CAPTXT[id]; if(t._s !== v){ t.textContent = v; t._s = v; } }
+function padIdle(q){
+  q.el.setAttribute('fill',C.dc_idle);
+  q.el.setAttribute('opacity',0.42); q.el.setAttribute('y',q.cy-L.pad_t/2);
+  q.el.setAttribute('height',L.pad_t); q._lit = 0;
+}
+function segIdle(sid){
+  const e=SEGEL[sid]; if(!e) return;
+  const role=ROLE[sid]||'rail', thin=role==='compute';
+  e.setAttribute('stroke', C[role]||C.rail);
+  e.setAttribute('stroke-width', thin?L.sw_thin:L.sw_rail);
+}
+function siteIdle(id){ markSite(id, false, false); if(NODEEL[id]) NODEEL[id].mk = 0; }
+// THE RECORDS, PAINTED.  One pass a layer of the drawing, in the order the ions were first
+// seen (the order their elements would stand in).  The view box is mapped as the drawing
+// maps it (`xMidYMid meet`), in device pixels, and an ion outside it is not painted.
+let ION_PAINT = 0, ION_FONT = null, ION_TEXT_K = 0;
+const shownMark = m => m.attrs.display !== 'none';
+function paintIonCanvas(){
+  if(!ION_CANVAS) return;
+  const cv = document.getElementById('ionCanvas');
+  if(!cv || !cv.getContext) return;
+  let vb;
+  try { vb = VB; } catch(e){ return; }          // a frame drawn before the view box exists
+  const r = svg.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, r.width), h = Math.max(1, r.height);
+  const W = Math.max(1, Math.round(w*dpr)), H = Math.max(1, Math.round(h*dpr));
+  if(cv.width !== W) cv.width = W;
+  if(cv.height !== H) cv.height = H;
+  const k = Math.min(w/Math.max(1e-9, vb.w), h/Math.max(1e-9, vb.h));
+  const ox = (w - vb.w*k)/2 - vb.x*k, oy = (h - vb.h*k)/2 - vb.y*k;
+  const g = cv.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, W, H);
+  g.setTransform(k*dpr, 0, 0, k*dpr, ox*dpr, oy*dpr);
+  // what the view shows, in the drawing's units, and a margin of one full-size mark
+  const m = 4*L.r_ion, x0 = -ox/k - m, x1 = (w - ox)/k + m, y0 = -oy/k - m, y1 = (h - oy)/k + m;
+  // the ions in view, and beside them the few that carry a well, a spot, a tie or a label
+  const seen = [], under = [], top = [], TAU = 2*Math.PI;
+  for(let i = 0; i < ION_LIST.length; i++){
+    const p = ION_LIST[i], on = p.on, a = p.c.attrs;
+    if(on.c !== true || !(a.cx >= x0 && a.cx <= x1 && a.cy >= y0 && a.cy <= y1)) continue;
+    seen.push(a);
+    if(on.w === true || on.s === true || on.k === true || on.l === true) under.push(p);
+    if(on.t === true || on.h === true || p.n.attrs.display !== 'none') top.push(p);
+  }
+  // 1. under the ions: the well of one in flight, the laser's spot, the tie, the beam
+  const stroke = a => {
+    g.globalAlpha = +a.opacity; g.strokeStyle = a.stroke; g.lineWidth = +a['stroke-width'];
+    g.beginPath(); g.moveTo(+a.x1, +a.y1); g.lineTo(+a.x2, +a.y2); g.stroke();
+  };
+  g.lineCap = 'round';
+  for(const p of under){
+    let a = p.w.attrs;
+    if(p.on.w === true && a.cx !== undefined){
+      g.globalAlpha = +a.opacity; g.fillStyle = a.fill;
+      g.beginPath(); g.ellipse(+a.cx, +a.cy, +a.rx, +a.ry, 0, 0, TAU); g.fill();
+    }
+    a = p.s.attrs;
+    if(p.on.s === true){
+      g.globalAlpha = +a.opacity; g.fillStyle = a.fill;
+      g.beginPath(); g.arc(+a.cx, +a.cy, +a.r, 0, TAU); g.fill();
+    }
+    if(p.on.k === true) stroke(p.k.attrs);
+    if(p.on.l === true) stroke(p.l.attrs);
+  }
+  g.globalAlpha = 1; g.lineCap = 'butt';
+  // 2. the ions: marks of one colour and one outline are one path
+  const runs = new Map();
+  for(let i = 0; i < seen.length; i++){
+    const a = seen[i];
+    let byW = runs.get(a.fill);
+    if(byW === undefined){ byW = new Map(); runs.set(a.fill, byW); }
+    const sw = a['stroke-width'];
+    let run = byW.get(sw);
+    if(run === undefined){ run = []; byW.set(sw, run); }
+    run.push(a);
+  }
+  g.strokeStyle = C.ion_stroke;
+  for(const [fill, byW] of runs) for(const [sw, run] of byW){
+    g.beginPath();
+    for(let i = 0; i < run.length; i++){ const a = run[i]; g.moveTo(a.cx + a.r, a.cy); g.arc(a.cx, a.cy, a.r, 0, TAU); }
+    g.fillStyle = fill; g.fill();
+    g.lineWidth = +sw; g.stroke();
+  }
+  // 3. over the ions: the Noise mode's ring, the number inside, the hardware label above
+  // a label stands on the drawing's `central` baseline: midway between the font's ascent and
+  // its descent, which is not the middle of the em square a canvas offers
+  if(ION_FONT === null){
+    try { ION_FONT = getComputedStyle(svg).fontFamily || 'sans-serif'; } catch(e){ ION_FONT = 'sans-serif'; }
+    g.font = '700 100px ' + ION_FONT;
+    const tm = g.measureText('0');
+    ION_TEXT_K = tm.fontBoundingBoxAscent !== undefined ? (tm.fontBoundingBoxAscent - tm.fontBoundingBoxDescent)/200 : 0.35;
+  }
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
+  for(const p of top){
+    let a = p.n.attrs;
+    if(a.display !== 'none' && a.cx !== undefined){
+      const dash = a['stroke-dasharray'];
+      g.setLineDash(dash && dash !== 'none' ? String(dash).split(/[ ,]+/).map(Number) : []);
+      g.strokeStyle = a.stroke; g.lineWidth = +a['stroke-width'];
+      g.beginPath(); g.arc(+a.cx, +a.cy, +a.r, 0, TAU); g.stroke();
+      g.setLineDash([]);
+    }
+    a = p.t.attrs;
+    if(p.on.t === true && a.x !== undefined){
+      g.font = '700 ' + a['font-size'] + 'px ' + ION_FONT;
+      g.fillStyle = a.fill; g.fillText(p.t.textContent, +a.x, +a.y + ION_TEXT_K*a['font-size']);
+    }
+    a = p.h.attrs;
+    if(p.on.h === true && a.x !== undefined){
+      g.font = '700 ' + a['font-size'] + 'px ' + ION_FONT;
+      const ty = +a.y + ION_TEXT_K*a['font-size'];
+      g.strokeStyle = a.stroke; g.lineWidth = +a['stroke-width']; g.strokeText(p.h.textContent, +a.x, ty);
+      g.fillStyle = a.fill; g.fillText(p.h.textContent, +a.x, ty);
+    }
+  }
+  ION_PAINT++;
+}
+// a new view box or a new size of the stage moves the drawing under the canvas: paint again,
+// once a frame however many of them arrive
+let ionPaintQueued = false;
+function ionCanvasLater(){
+  if(!ION_CANVAS || ionPaintQueued) return;
+  ionPaintQueued = true;
+  requestAnimationFrame(() => { ionPaintQueued = false; paintIonCanvas(); });
+}
+if(typeof MutationObserver !== 'undefined')
+  new MutationObserver(ionCanvasLater).observe(svg, {attributes: true, attributeFilter: ['viewBox']});
+if(typeof ResizeObserver !== 'undefined') new ResizeObserver(ionCanvasLater).observe(svg);
 let lastMark=[];
 function markSite(id, act, over){
   const e=NODEEL[id]; if(!e || e.kind!=='site') return;
@@ -13749,18 +14147,11 @@ function hopsIn(i){ let m=1; const ps=pathsFor(i);
 // second copy of "undo the last frame" is exactly the kind of duplication that lets one
 // copy keep a pad lit while the other believes the stage is clear.
 function clearTransients(){
-  for(const p of lastHot){ p.el.setAttribute('fill',C.dc_idle);
-    p.el.setAttribute('opacity',0.42); p.el.setAttribute('y',p.cy-L.pad_t/2);
-    p.el.setAttribute('height',L.pad_t); }
+  for(const q of lastHot) padIdle(q);
   lastHot=[];
-  for(const sid of lastSegHot){
-    const e=SEGEL[sid]; if(!e) continue;
-    const role=ROLE[sid]||'rail', thin=role==='compute';
-    e.setAttribute('stroke', C[role]||C.rail);
-    e.setAttribute('stroke-width', thin?L.sw_thin:L.sw_rail);
-  }
+  for(const sid of lastSegHot) segIdle(sid);
   lastSegHot=[];
-  for(const id of lastMark) markSite(id, false, false);
+  for(const id of lastMark) siteIdle(id);
   lastMark=[];
 }
 
@@ -13774,18 +14165,17 @@ function clearTransients(){
 // programme and drawable on the current device.
 function drawInvalid(){
   clearTransients();
-  for(const ion in IONP){ const p=IONP[ion]; hide(p.w); hide(p.c); hide(p.t); hide(p.h); hide(p.n); }
-  for(const c of HALO) hide(c);
-  for(const id in CAPTXT) CAPTXT[id].textContent =
-    '–/' + ((nodeById[id]||{}).cap ?? '?');
-  document.getElementById('cSteps').textContent = '—';
-  document.getElementById('cCost').textContent  = '—';
-  document.getElementById('status').innerHTML =
-    `<b>programme invalid</b> &mdash; ${esc(PROGRAM_STALE.why)}`;
-  document.getElementById('why').textContent =
+  for(const ion in IONP){ const p=IONP[ion]; markOff(p,'w'); markOff(p,'c'); markOff(p,'t'); markOff(p,'h'); hide(p.n); }
+  paintIonCanvas();
+  for(const c of HALO){ hide(c); c._key = ''; }
+  for(const id in CAPTXT) capText(id, '–/' + ((nodeById[id]||{}).cap ?? '?'));
+  stText('cSteps', '—');
+  stText('cCost', '—');
+  stHTML('status', `<b>programme invalid</b> &mdash; ${esc(PROGRAM_STALE.why)}`);
+  stText('why',
     `These ${P.frames.length} frames were compiled against the machine as it was before `
     + `this edit; nothing on the stage would be where the programme says. Undo, or `
-    + `recompile: python -m qccd run ${A.name} --program ${P.name}`;
+    + `recompile: python -m qccd run ${A.name} --program ${P.name}`);
 }
 
 function draw(){
@@ -13858,9 +14248,11 @@ function draw(){
   for(let i=0;i<Math.max(sites.length, HALO.length);i++){
     if(i>=HALO.length){ const c=el('circle',{fill:C.active, opacity:0.5});
       HALO.push(c); gHilite.append(c); }
-    const c=HALO[i];
-    if(i<sites.length && nodeById[sites[i]]){
-      const n=nodeById[sites[i]];
+    const c=HALO[i], n=i<sites.length ? nodeById[sites[i]] : null;
+    const key = n ? px(n)+'|'+py(n)+'|'+L.r_active : '';
+    if(c._key === key) continue;                  // where it was, or as hidden as it was
+    c._key = key;
+    if(n){
       c.setAttribute('cx',px(n)); c.setAttribute('cy',py(n));
       c.setAttribute('r',L.r_active); show(c);
     } else hide(c);
@@ -13879,16 +14271,12 @@ function draw(){
   //
   // A PAIR at a time, never a rectangle at a time: the old flat list made "the three
   // nearest pads" mean one side of one position and both sides of the next.
-  clearTransients();
-  const litPair = (pair, peak) => {
-    for(const q of pair.pads){
-      const h=L.pad_t*(peak?1.45:1.2);
-      q.el.setAttribute('fill',C.dc_hot);
-      q.el.setAttribute('opacity', peak ? 0.95 : 0.55);     // the ramp has a peak
-      q.el.setAttribute('y',q.cy-h/2); q.el.setAttribute('height',h);
-      lastHot.push(q);
-    }
-  };
+  // WHAT THIS FRAME LIGHTS IS COLLECTED, THEN ONLY THE DIFFERENCE FROM THE FRAME BEFORE IS
+  // WRITTEN (the pads below, then the rails and the sites): a pad lit as it was is not
+  // touched, one no longer lit goes back to idle.  The picture is the one "undo the last
+  // frame, then light this one" drew.
+  const wantHot = new Map();                      // pad -> 1 lit, 2 the peak of the ramp
+  const litPair = (pair, peak) => { for(const q of pair.pads) wantHot.set(q, peak ? 2 : 1); };
   for(const ion in flying){
     const q=flying[ion]; if(!q.a||!q.b) continue;
     // over a site, or between two?  Measured against the span that site's own electrodes
@@ -13939,33 +14327,57 @@ function draw(){
   // --- R3: at most `segment.capacity` ions on one shuttling segment.  The number is
   // exported and the rule is live, so a violation should be as loud on the stage as it
   // is in the verifier's badge.
+  for(const q of lastHot) if(!wantHot.has(q)) padIdle(q);
+  for(const [q, lit] of wantHot){
+    if(q._lit === lit) continue;
+    const peak = lit === 2, h=L.pad_t*(peak?1.45:1.2);
+    q.el.setAttribute('fill',C.dc_hot);
+    q.el.setAttribute('opacity', peak ? 0.95 : 0.55);     // the ramp has a peak
+    q.el.setAttribute('y',q.cy-h/2); q.el.setAttribute('height',h);
+    q._lit = lit;
+  }
+  lastHot = Array.from(wantHot.keys());
+  const wantSeg = [];
   for(const sid in segLoad){
     const sg=segById[sid], e=SEGEL[sid];
     if(!sg || !e || segLoad[sid] <= (sg.cap==null?1:sg.cap)) continue;
+    wantSeg.push(sid);
+    if(lastSegHot.indexOf(sid) >= 0) continue;
     e.setAttribute('stroke', C.z);
     e.setAttribute('stroke-width', L.sw_rail+2);
-    lastSegHot.push(sid);
   }
+  for(const sid of lastSegHot) if(wantSeg.indexOf(sid) < 0) segIdle(sid);
+  lastSegHot = wantSeg;
 
   // --- a site in play, or one over its capacity, restrokes its own bar ------------
   // Only the marks whose state changed are written; the other 287 stay untouched.
-  for(const id of sites) if(NODEEL[id] && NODEEL[id].kind==='site'){
-    markSite(id, true, over[id]!==undefined); lastMark.push(id); }
-  for(const id in over) if(NODEEL[id] && NODEEL[id].kind==='site' && lastMark.indexOf(id)<0){
-    markSite(id, false, true); lastMark.push(id); }
-  for(const id in CAPTXT) CAPTXT[id].textContent=((occ[id]||[]).length)+'/'+nodeById[id].cap;
+  const wantMark = new Map();                     // site -> 1 in play, 2 over capacity, 3 both
+  for(const id of sites) if(NODEEL[id] && NODEEL[id].kind==='site')
+    wantMark.set(id, over[id]!==undefined ? 3 : 1);
+  for(const id in over) if(NODEEL[id] && NODEEL[id].kind==='site' && !wantMark.has(id))
+    wantMark.set(id, 2);
+  for(const id of lastMark) if(!wantMark.has(id)) siteIdle(id);
+  for(const [id, m] of wantMark){
+    const e = NODEEL[id];
+    if(e.mk !== m){ markSite(id, m !== 2, m !== 1); e.mk = m; }
+  }
+  lastMark = Array.from(wantMark.keys());
+  for(const id in CAPTXT) capText(id, ((occ[id]||[]).length)+'/'+nodeById[id].cap);
 
   // --- ions ----------------------------------------------------------------------
   const nMoving=Object.keys(flying).length;
   const wells = nMoving<=40;   // a 144-ion rigid rotation must not become one indigo slab
-  for(const ion in IONP){ if(!(ion in live)){const p=IONP[ion]; hide(p.w);hide(p.c);hide(p.t);hide(p.h);hide(p.s);hide(p.l);hide(p.k);hide(p.n);} }
+  if(ION_EPOCH !== STAGE_EPOCH){ ION_EPOCH = STAGE_EPOCH; ionModeFollows(); }
+  for(const ion in IONP){ if(!(ion in live)){const p=IONP[ion]; markOff(p,'w');markOff(p,'c');markOff(p,'t');markOff(p,'h');markOff(p,'s');markOff(p,'l');markOff(p,'k');hide(p.n);} }
+  const measured = (f.type==='measure' || f.type==='reset') ? namedIn(f.ions||NO_OPS) : null;
+  const noisy = document.body.getAttribute('data-noise') === '1', hot = MODE.value === 'heat';
   for(const ion in live){
     const pt=live[ion], p=ionMarks(ion);
     // WHO IS BEING ACTED ON.  `acts` carries every operand tuple; `pairs` is kept as the
     // fallback for a page built before the frame carried them, where a one-qubit gate is
     // still invisible.
-    const ops = (f.acts && f.acts.length) ? f.acts : (f.pairs||[]);
-    const mine = ops.filter(q=>q.indexOf(ion)>=0);
+    const ops = (f.acts && f.acts.length) ? f.acts : (f.pairs||NO_OPS);
+    const mine = opsOn(ops, ion);
     const act = mine.length>0;
     // A LASER IS DOING SOMETHING TO THIS ION, and the picture should say which.  One
     // beam on one ion is a single-qubit pulse; a beam on each of two co-located ions is
@@ -13973,8 +14385,8 @@ function draw(){
     // be drawn as nothing at all: blue for measurement, green for init and reset.
     let beam = null;
     if(f.type==='gate' && act) beam = mine.some(q=>q.length>1) ? C.beam_two : C.beam_one;
-    else if(f.type==='measure' && (f.ions||[]).indexOf(ion)>=0) beam = C.beam_meas;
-    else if(f.type==='reset' && (f.ions||[]).indexOf(ion)>=0) beam = C.beam_init;
+    else if(f.type==='measure' && measured.has(ion)) beam = C.beam_meas;
+    else if(f.type==='reset' && measured.has(ion)) beam = C.beam_init;
     else if(f.type==='init' && f.place && Object.prototype.hasOwnProperty.call(f.place, ion)) beam = C.beam_init;
     // an ion in flight, or one taking part in this gate, is the mark the eye should
     // find: it gets the full radius.  A spectator at rest is a bead on the rail, and
@@ -14016,10 +14428,10 @@ function draw(){
         if(rs!==undefined && SEGINFO[rs] && SEGINFO[rs].riser){
           const k=Math.max(0.1, Math.abs(1-2*q.u)); r*=k; r0*=k; } } }
     if(pt.fly && wells){
-      p.w.setAttribute('cx',pt.x); p.w.setAttribute('cy',pt.y); show(p.w);
-    } else hide(p.w);
-    p.c.setAttribute('cx',pt.x); p.c.setAttribute('cy',pt.y);
-    p.c.setAttribute('r', r);
+      markSet(p,'w','cx',pt.x); markSet(p,'w','cy',pt.y); markOn(p,'w');
+    } else markOff(p,'w');
+    markSet(p,'c','cx',pt.x); markSet(p,'c','cy',pt.y);
+    markSet(p,'c','r', r);
     // A MARK SQUEEZED TO MAKE ROOM SHRINKS WHOLE, HALO AND ALL.  The white halo is a fixed
     // 0.055 g stroke, so two ions going round each other in a trap -- each drawn at half a
     // bar's thickness, which is as large as two fit side by side across it -- came out as
@@ -14031,8 +14443,8 @@ function draw(){
     // at most 0.44 of its radius, so capping at 0.45 r leaves every ordinary mark as it was.
     const sw = Math.min(r < r0 ? L.sw_halo*r/r0 : L.sw_halo, 0.45*r);
     if(p.sw !== sw){ p.c.setAttribute('stroke-width', sw); p.sw = sw; }
-    p.c.setAttribute('fill', ionColour(ion,f,stt));
-    show(p.c);
+    markSet(p,'c','fill', ionColour(ion,f,stt,noisy,hot));
+    markOn(p,'c');
     if(globalThis.NOISE) NOISE.ring(ion, p.n, pt, r); else hide(p.n);
     // THE LASER, on the ion it is actually addressing.  The spot sits under the ion so
     // the ion stays the mark the eye finds, and the beam comes in from up and left at a
@@ -14041,44 +14453,45 @@ function draw(){
     // one for a single-qubit pulse, two for the entangler.
     if(beam){
       const rs = r*2.05, d = rs*2.6;
-      p.s.setAttribute('cx',pt.x); p.s.setAttribute('cy',pt.y); p.s.setAttribute('r',rs);
-      p.s.setAttribute('fill',beam); p.s.setAttribute('opacity',0.26); show(p.s);
-      p.l.setAttribute('x1',pt.x-d); p.l.setAttribute('y1',pt.y-d);
-      p.l.setAttribute('x2',pt.x-rs*0.62); p.l.setAttribute('y2',pt.y-rs*0.62);
-      p.l.setAttribute('stroke',beam); p.l.setAttribute('stroke-width',Math.max(1.1, r*0.34));
-      p.l.setAttribute('opacity',0.72); show(p.l);
-    } else { hide(p.s); hide(p.l); }
+      markSet(p,'s','cx',pt.x); markSet(p,'s','cy',pt.y); markSet(p,'s','r',rs);
+      markSet(p,'s','fill',beam); markSet(p,'s','opacity',0.26); markOn(p,'s');
+      markSet(p,'l','x1',pt.x-d); markSet(p,'l','y1',pt.y-d);
+      markSet(p,'l','x2',pt.x-rs*0.62); markSet(p,'l','y2',pt.y-rs*0.62);
+      markSet(p,'l','stroke',beam); markSet(p,'l','stroke-width',Math.max(1.1, r*0.34));
+      markSet(p,'l','opacity',0.72); markOn(p,'l');
+    } else { markOff(p,'s'); markOff(p,'l'); }
     // ONE laser across TWO ions: tie the pair together, drawn once from the first of the
     // two.  Without this the only thing separating an entangler from a broadcast pulse on
     // two ions is the colour, and a broadcast R can light two dozen at once.
     const pair2 = (f.type==='gate') ? mine.find(q=>q.length>1) : null;
     if(pair2 && pair2[0]===ion && live[pair2[1]]){
       const o=live[pair2[1]];
-      p.k.setAttribute('x1',pt.x); p.k.setAttribute('y1',pt.y);
-      p.k.setAttribute('x2',o.x);  p.k.setAttribute('y2',o.y);
-      p.k.setAttribute('stroke',C.beam_two);
-      p.k.setAttribute('stroke-width',Math.max(1.3, r*0.55));
-      p.k.setAttribute('opacity',0.5); show(p.k);
-    } else hide(p.k);
+      markSet(p,'k','x1',pt.x); markSet(p,'k','y1',pt.y);
+      markSet(p,'k','x2',o.x);  markSet(p,'k','y2',o.y);
+      markSet(p,'k','stroke',C.beam_two);
+      markSet(p,'k','stroke-width',Math.max(1.3, r*0.55));
+      markSet(p,'k','opacity',0.5); markOn(p,'k');
+    } else markOff(p,'k');
     if(HWL_SHOWN){
       // the hardware label replaces the number inside the ion: one name, the whole name,
       // just above it (its site's label is across the bar, below), at the size the site
       // labels have at this zoom (`hwlRefresh` keeps it)
       const fs=HWL_FS || hwlFont();
-      p.h.setAttribute('x',pt.x); p.h.setAttribute('y',pt.y - r - 0.6*fs);
-      p.h.setAttribute('font-size',fs); p.h.setAttribute('stroke-width',fs*0.28);
-      show(p.h); hide(p.t);
+      markSet(p,'h','x',pt.x); markSet(p,'h','y',pt.y - r - 0.6*fs);
+      markSet(p,'h','font-size',fs); markSet(p,'h','stroke-width',fs*0.28);
+      markOn(p,'h'); markOff(p,'t');
     } else if(showLabels && r >= 6){
-      hide(p.h);
-      const fs=Math.min(0.66*r, 1.5*r/Math.max(2, p.t.textContent.length));
-      p.t.setAttribute('x',pt.x); p.t.setAttribute('y',pt.y);
-      p.t.setAttribute('font-size',fs); show(p.t);
-    } else { hide(p.t); hide(p.h); }
+      markOff(p,'h');
+      const fs=Math.min(0.66*r, 1.5*r/Math.max(2, p.tn));
+      markSet(p,'t','x',pt.x); markSet(p,'t','y',pt.y);
+      markSet(p,'t','font-size',fs); markOn(p,'t');
+    } else { markOff(p,'t'); markOff(p,'h'); }
   }
+  paintIonCanvas();
 
   const c=cumAt(frame);
-  document.getElementById('cSteps').textContent=c?c.steps.toLocaleString():'—';
-  document.getElementById('cCost').textContent=c?c.cost.toLocaleString():'—';
+  stText('cSteps', c?c.steps.toLocaleString():'—');
+  stText('cCost', c?c.cost.toLocaleString():'—');
 
   // THE STANDING REFUSAL of an authored programme ('' while nothing is refused): the
   // editor's one sentence for it, so the strip, the toast and the Write pane agree
@@ -14086,7 +14499,7 @@ function draw(){
         refused=(authored && ED.refusedLine) ? ED.refusedLine() : '';
   // the Test drive button is the strip's own flex item, shown while there are no frames
   document.getElementById('stDrive').style.display = P.frames.length ? 'none' : '';
-  document.getElementById('status').innerHTML =
+  stHTML('status',
     // `Step 1 / 0 - undefined` is what this printed with no programme: `f` was `{}` and
     // `frame+1` counted a step that does not exist.  A design tool opens on exactly that
     // state, so it is the first sentence a new user reads.
@@ -14105,7 +14518,7 @@ function draw(){
     (f.hops?` &middot; ${f.hops} hop${f.hops>1?'s':''}`:'') +
     (f.check?` &middot; <b>${f.check}</b>`:'') +
     (f.batch!==undefined?` &middot; batch ${f.batch+1}`:'') +
-    (f.cost!==undefined?` <span style="color:var(--muted)">[cost ${f.cost} &middot; steps ${f.steps}]</span>`:'');
+    (f.cost!==undefined?` <span style="color:var(--muted)">[cost ${f.cost} &middot; steps ${f.steps}]</span>`:''));
   const nMoved=f.shift?Object.keys(stt.pos).length:(f.moves?f.moves.length:0);
   const why =
     f.type==='simd'
@@ -14120,8 +14533,7 @@ function draw(){
   // a refused statement stands on the stage, not only in the Write pane: an edit that
   // dropped statement 2 of an authored programme used to leave the strip reading
   // "Step 1 / 1" with nothing to say that the programme had been cut
-  document.getElementById('why').textContent =
-    refused ? refused + ' · see the Write pane' + (why ? ' · ' + why : '') : why;
+  stText('why', refused ? refused + ' · see the Write pane' + (why ? ' · ' + why : '') : why);
   slider.value=String(frame);
   syncCursor();
   paintQLabels();
@@ -14302,10 +14714,13 @@ function hwlScale(){
 }
 // the closest two nodes of the device, in user units: the room a label has
 function hwlGap(){
-  const P = A.nodes.map(n => [px(n), py(n)]);
+  // a sweep along x: a pair further apart in x alone than the best so far cannot be closer,
+  // so the minimum is the one every pair gave (17,000 nodes are 145 million pairs)
+  const P = A.nodes.map(n => [px(n), py(n)]).sort((a,b) => a[0]-b[0]);
   let best = Infinity;
   for(let i=0;i<P.length;i++) for(let j=i+1;j<P.length;j++){
-    const dx=P[i][0]-P[j][0], dy=P[i][1]-P[j][1], d=dx*dx+dy*dy; if(d<best) best=d; }
+    const dx=P[j][0]-P[i][0]; if(dx*dx >= best) break;
+    const dy=P[j][1]-P[i][1], d=dx*dx+dy*dy; if(d<best) best=d; }
   return P.length < 2 ? Infinity : Math.sqrt(best);
 }
 function hwlLegible(){
@@ -15205,9 +15620,10 @@ function argsHTML(f){
   }
   if(f.type==='gate'){
     const kw=opText(f), S=f.sites||[], at=i=>(S[i]||S[0]);
-    const ops=gateOps(f).map((xs,i)=>[xs.map(q=>ref('ion',q)).join(','), at(i)]);
-    if(!ops.length) return waveText(f,0);
-    const n=ops.length, show=ops.slice(0,2);
+    // only the two operands the row shows are written out: a layer of 5,000 gates is one row
+    const all=gateOps(f), n=all.length;
+    if(!n) return waveText(f,0);
+    const show=all.slice(0,2).map((xs,i)=>[xs.map(q=>ref('ion',q)).join(','), at(i)]);
     let txt;
     if(kw==='pulse') txt=waveText(f,0)+' '+show[0][0]+(show[0][1]?' @'+ref('site',show[0][1]):'');
     else if(kw==='broadcast') txt=show.map((o,i)=>waveText(f,i)+' '+o[0]+(o[1]?'@'+ref('site',o[1]):'')).join(', ');
