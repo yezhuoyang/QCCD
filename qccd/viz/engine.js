@@ -410,15 +410,38 @@ function _bows(nodes, segments, pos, posOrder, g, pad, clearance, need) {
   var cx = _fsum(xs) / posOrder.length;
   var cy = _fsum(ys) / posOrder.length;
   var amount = Math.min(0.9 * g, Math.max(need, pad - clearance));
+  // Only a node within 0.55 g of a rail can bend it, so a rail looks at the nodes drawn in
+  // the cells of a grid its box (that much wider, and a hair more) touches -- in declaration
+  // order, because the first strict minimum wins.  `layout.py::_bows` does the same.
+  var clear = 0.55 * g, reach = clear * 1.001 + 1e-9, cells = new Map(), all = [], k, key, p;
+  for (k = 0; k < nodes.length; k++) {
+    all.push(k);
+    p = pos.get(nodes[k].id);
+    if (p === undefined) continue;
+    key = Math.floor(p[0] / g) + ',' + Math.floor(p[1] / g);
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(k);
+  }
   var out = {};
   for (var si = 0; si < segments.length; si++) {
     var s = segments[si], sid = s.id;
     var a = pos.get(s.a), b = pos.get(s.b);
     if (sid === undefined || sid === null || a === undefined || b === undefined) continue;
     if (_hyp(b[0] - a[0], b[1] - a[1]) <= _EPS) continue;
+    var c0 = Math.floor((Math.min(a[0], b[0]) - reach) / g), c1 = Math.floor((Math.max(a[0], b[0]) + reach) / g);
+    var r0 = Math.floor((Math.min(a[1], b[1]) - reach) / g), r1 = Math.floor((Math.max(a[1], b[1]) + reach) / g);
+    var near = all;                              // a rail across the whole drawing: read them all
+    if ((c1 - c0 + 1) * (r1 - r0 + 1) <= nodes.length) {
+      near = [];
+      for (var c = c0; c <= c1; c++) for (var r = r0; r <= r1; r++) {
+        var here = cells.get(c + ',' + r);
+        if (here) for (k = 0; k < here.length; k++) near.push(here[k]);
+      }
+      near.sort(function (x, y) { return x - y; });
+    }
     var worst = null;
-    for (var ni = 0; ni < nodes.length; ni++) {
-      var n = nodes[ni];
+    for (var ni = 0; ni < near.length; ni++) {
+      var n = nodes[near[ni]];
       if (n.id === s.a || n.id === s.b) continue;
       var r = _pointSegment(pos.get(n.id), a, b);
       // only a node the rail would run THROUGH bends it (Python: `u <= 1e-6 or u >= 1 - 1e-6`)
@@ -426,7 +449,7 @@ function _bows(nodes, segments, pos, posOrder, g, pad, clearance, need) {
       // strict `<`: the winner is the FIRST strict minimum in node DECLARATION order,
       // exactly as Python's `worst is None or d < worst[0]`.  Comparing sets, or sorting
       // the candidates, would pass a device that then lays out differently.
-      if (r[0] < 0.55 * g && (worst === null || r[0] < worst[0])) worst = r;
+      if (r[0] < clear && (worst === null || r[0] < worst[0])) worst = r;
     }
     if (worst === null) continue;
     var sign;
@@ -2167,7 +2190,12 @@ function _zonesOfDevice(dev) {
 // `apply(state, {method, args, kwargs})` -- pure in the sense that it never touches the
 // caller's state; the state is deep-copied on entry so a refused statement leaves the
 // last good architecture on the stage rather than a half-applied one.
-function applyCall(state, call) {
+function applyCall(state, call) { return _applyOn(state, call, false); }
+// `owned`: the caller holds the only reference to `state` and drops it if the statement is
+// refused, so the statement may write into it.  `applyProgram` replays a listing that way: a
+// copy per statement is a copy of the whole machine per node, which on a machine of thousands
+// of traps is most of a page's start.
+function _applyOn(state, call, owned) {
   var method = call && call.method;
   // A PROGRAMME STATEMENT IS REFUSED BY MESSAGE, never skipped.  Silence is the enemy this
   // whole page is built against: a `p.rotate(-3)` quietly dropped from an architecture
@@ -2184,7 +2212,7 @@ function applyCall(state, call) {
     throw new EditError(pyRepr(method) + ' is not an editable method (have: ' +
                         methods().join(', ') + ')', 'unknown_method', method);
   }
-  var st = state ? cloneState(state) : _blankState();
+  var st = state ? (owned ? state : cloneState(state)) : _blankState();
   // `apply_call` refuses a MUTATE verb when `machine is None`; nothing here did, so
   // `set_zone` before any seed built a zero-node architecture in the browser and raised
   // `no_machine` in Python.  NOT keyed on `st.device`: `_applyTemplate` legitimately
@@ -2203,7 +2231,7 @@ function applyProgram(calls) {
   var st = null;
   for (var i = 0; i < calls.length; i++) {
     try {
-      st = applyCall(st, calls[i]);
+      st = _applyOn(st, calls[i], true);
     } catch (err) {
       return { error: { code: err.code || 'error', method: (calls[i] || {}).method,
                         index: i, message: err.message } };
@@ -5634,9 +5662,10 @@ function geometryViolations(st) {
     }
   }
 
-  // BOUNDING BOXES FIRST.  Both passes are quadratic in the segment count and the shipped
-  // deck is 1,000-odd rails; the box reject is what keeps a live geometry edit inside the
-  // existing debounce, and it is in the Python too, so it is mirrored rather than added.
+  // BOUNDING BOXES FIRST, and only against what shares a cell of a uniform grid about one
+  // rail long (`rules._Cells`).  The grid hands over a superset of the pairs whose boxes
+  // meet, in the order the full scan visited them, so the box reject below decides exactly
+  // what it always did: 22,000 rails are 250 million pairs and a few dozen that could meet.
   var boxes = {};
   for (i = 0; i < sids.length; i++) {
     var sg = dev.segments[sids[i]], pa = pos[sg.a], pb = pos[sg.b];
@@ -5667,12 +5696,50 @@ function geometryViolations(st) {
       }
     }
   }
+  var size = 1.0, c, r, key, cell;
+  if (sids.length) {
+    var lox = Infinity, loy = Infinity, hix = -Infinity, hiy = -Infinity, sum = 0.0;
+    for (i = 0; i < sids.length; i++) {
+      var bq = boxes[sids[i]];
+      if (bq[0] < lox) lox = bq[0];
+      if (bq[1] < loy) loy = bq[1];
+      if (bq[2] > hix) hix = bq[2];
+      if (bq[3] > hiy) hiy = bq[3];
+      sum += Math.max(bq[2] - bq[0], bq[3] - bq[1]);
+    }
+    size = Math.max(sum / sids.length, Math.max(hix - lox, hiy - loy) / 1024, 1e-3);
+  }
+  var nodesIn = new Map(), railsIn = new Map();
+  for (k = 0; k < nids.length; k++) {
+    key = Math.floor(pos[nids[k]][0] / size) + ',' + Math.floor(pos[nids[k]][1] / size);
+    cell = nodesIn.get(key);
+    if (cell) cell.push(k); else nodesIn.set(key, [k]);
+  }
+  // the cells a box touches: [c0, r0, c1, r1]
+  var span = {};
+  for (i = 0; i < sids.length; i++) {
+    var bs = boxes[sids[i]];
+    var sp = span[sids[i]] = [Math.floor(bs[0] / size), Math.floor(bs[1] / size),
+                              Math.floor(bs[2] / size), Math.floor(bs[3] / size)];
+    for (c = sp[0]; c <= sp[2]; c++) for (r = sp[1]; r <= sp[3]; r++) {
+      key = c + ',' + r;
+      cell = railsIn.get(key);
+      if (cell) cell.push(i); else railsIn.set(key, [i]);
+    }
+  }
+  var near, q, seen;
   for (i = 0; i < sids.length; i++) {
     sid = sids[i];
     if (riser[sid]) continue;
-    var s1 = dev.segments[sid], bx = boxes[sid];
-    for (k = 0; k < nids.length; k++) {
-      nid = nids[k];
+    var s1 = dev.segments[sid], bx = boxes[sid], sq = span[sid];
+    near = [];
+    for (c = sq[0]; c <= sq[2]; c++) for (r = sq[1]; r <= sq[3]; r++) {
+      cell = nodesIn.get(c + ',' + r);
+      if (cell) for (q = 0; q < cell.length; q++) near.push(cell[q]);
+    }
+    near.sort(_cmpNum);
+    for (q = 0; q < near.length; q++) {
+      nid = nids[near[q]];
       if (nid === s1.a || nid === s1.b) continue;
       if (lay && lay.of[nid] !== lay.of[s1.a]) continue;
       var p = pos[nid];
@@ -5688,7 +5755,18 @@ function geometryViolations(st) {
   for (i = 0; i < sids.length; i++) {
     var ida = sids[i], sa = dev.segments[ida], ba = boxes[ida];
     if (riser[ida]) continue;
-    for (j = i + 1; j < sids.length; j++) {
+    var sw = span[ida];
+    near = []; seen = {};
+    for (c = sw[0]; c <= sw[2]; c++) for (r = sw[1]; r <= sw[3]; r++) {
+      cell = railsIn.get(c + ',' + r);
+      if (cell) for (q = 0; q < cell.length; q++) {
+        j = cell[q];
+        if (j > i && seen[j] !== true) { seen[j] = true; near.push(j); }
+      }
+    }
+    near.sort(_cmpNum);
+    for (q = 0; q < near.length; q++) {
+      j = near[q];
       var idb = sids[j], sb = dev.segments[idb];
       if (riser[idb]) continue;
       if (sa.a === sb.a || sa.a === sb.b || sa.b === sb.a || sa.b === sb.b) continue;

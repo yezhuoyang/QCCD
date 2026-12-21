@@ -380,6 +380,17 @@ def _bows(nodes, segments, pos, g, pad, clearance=0.0, need=0.0):
     # at least what it takes to clear an ion sitting at the apex, never more than the
     # margin can hold -- the fixed point above sizes the margin so both can be true
     amount = min(0.9 * g, max(need, pad - clearance))
+    # Only a node within 0.55 g of a rail can bend it, so a rail looks at the nodes drawn in the
+    # cells of a grid its box (that much wider, and a hair more) touches -- in declaration order,
+    # because the first strict minimum wins.  Every rail against every node is the square of the
+    # machine: 4 * 10^8 tests on one of twenty thousand rails.  `engine.js::_bows` does the same.
+    clear = 0.55 * g
+    reach = clear * 1.001 + 1e-9
+    cells: dict[tuple, list[int]] = {}
+    for k, n in enumerate(nodes):
+        p = pos.get(n["id"])
+        if p is not None:
+            cells.setdefault((math.floor(p[0] / g), math.floor(p[1] / g)), []).append(k)
     out: dict[str, float] = {}
     for s in segments:
         sid = s.get("id")
@@ -388,8 +399,15 @@ def _bows(nodes, segments, pos, g, pad, clearance=0.0, need=0.0):
             continue
         if _hyp(b[0] - a[0], b[1] - a[1]) <= _EPS:
             continue
+        c0, c1 = math.floor((min(a[0], b[0]) - reach) / g), math.floor((max(a[0], b[0]) + reach) / g)
+        r0, r1 = math.floor((min(a[1], b[1]) - reach) / g), math.floor((max(a[1], b[1]) + reach) / g)
+        if (c1 - c0 + 1) * (r1 - r0 + 1) > len(nodes):
+            near = nodes                         # a rail across the whole drawing: read them all
+        else:
+            near = [nodes[k] for k in sorted(k for c in range(c0, c1 + 1) for r in range(r0, r1 + 1)
+                                             for k in cells.get((c, r), ()))]
         worst = None
-        for n in nodes:
+        for n in near:
             if n["id"] == s["a"] or n["id"] == s["b"]:
                 continue
             d, side, u = _point_segment(pos[n["id"]], a, b)
@@ -399,7 +417,7 @@ def _bows(nodes, segments, pos, g, pad, clearance=0.0, need=0.0):
             # detour around the junction instead of walking through it (2026-09-15)
             if u <= 1e-6 or u >= 1.0 - 1e-6:
                 continue
-            if d < 0.55 * g and (worst is None or d < worst[0]):
+            if d < clear and (worst is None or d < worst[0]):
                 worst = (d, side)
         if worst is None:
             continue

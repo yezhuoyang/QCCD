@@ -3483,9 +3483,50 @@ function ionColour(ion, f, stt){
   if (document.body.getAttribute('data-noise') === '1' && globalThis.NOISE){
     const q = NOISE.nbar(ion); if(q !== null) return heat(q); }
   if (MODE.value === 'heat' || document.body.getAttribute('data-noise') === '1') return heat(stt.q[ion]||0);
-  const act = (f.pairs||[]).some(p => p[0]===ion || p[1]===ion);
+  const act = f.pairs ? pairEnds(f.pairs).has(ion) : false;
   if (act) return f.check && f.check[0]==='Z' ? C.z : C.x;
   return C.data;
+}
+
+// WHO A STEP ACTS ON, LOOKED UP.  The frame used to ask every ion to search every operand of
+// the step for its own name: a layer of 5,000 gates on 10,000 ions is fifty million
+// comparisons a frame.  One pass over the step's list answers all of them, in the list's own
+// order; the answer is kept beside the list and made again if the list is another one or has
+// grown (an edit makes new frames).
+const _BY_ION = new WeakMap(), _ENDS = new WeakMap(), _NAMED = new WeakMap(), NO_OPS = [];
+function opsByIon(list){
+  let m = _BY_ION.get(list);
+  if(!m || m.n !== list.length){
+    m = {n: list.length, by: new Map(), plain: true};
+    for(const q of list){
+      if(!Array.isArray(q)){ m.plain = false; break; }
+      for(let i=0;i<q.length;i++){
+        if(q.indexOf(q[i]) !== i) continue;
+        const l = m.by.get(q[i]);
+        if(l) l.push(q); else m.by.set(q[i], [q]);
+      }
+    }
+    _BY_ION.set(list, m);
+  }
+  return m;
+}
+function opsOn(list, ion){
+  const m = opsByIon(list);
+  return m.plain ? (m.by.get(ion) || NO_OPS) : list.filter(q=>q.indexOf(ion)>=0);
+}
+function pairEnds(list){
+  let m = _ENDS.get(list);
+  if(!m || m.n !== list.length){
+    m = new Set(); m.n = list.length;
+    for(const q of list){ m.add(q[0]); m.add(q[1]); }
+    _ENDS.set(list, m);
+  }
+  return m;
+}
+function namedIn(list){
+  let m = _NAMED.get(list);
+  if(!m || m.n !== list.length){ m = new Set(list); m.n = list.length; _NAMED.set(list, m); }
+  return m;
 }
 
 let frame=0, phase=1;   // phase: 0 = frame just started, 1 = frame complete
@@ -3515,6 +3556,8 @@ function ionMarks(ion){
              stroke:'#ffffff','stroke-linejoin':'round','paint-order':'stroke'}),
         // the Noise mode's ring: a Pauli channel hits this ion at the step on screen
         n: el('circle',{fill:'none','pointer-events':'none', display:'none'}) };
+    p.on = {s: false, l: false, k: false, h: false}; p.at = {};
+    p.tn = ion.replace(/^[da]/,'').length;
     p.t.textContent = ion.replace(/^[da]/,'');
     p.h.textContent = ion;
     gWell.append(p.w); gWell.append(p.s); gWell.append(p.k); gWell.append(p.l);
@@ -3524,6 +3567,16 @@ function ionMarks(ion){
   return p;
 }
 const hide=e=>e.setAttribute('display','none'), show=e=>e.removeAttribute('display');
+// AN ION'S MARKS ARE WRITTEN ONLY WHEN WHAT THEY SHOW CHANGED.  `draw` is their only writer
+// (the Noise mode's ring `n` is the Noise mode's), so each pooled mark remembers what it was
+// last told: at 10,000 ions a frame was 130,000 attribute writes, nearly all of them the
+// value already there, and the browser restyles what is written whether it changed or not.
+function markOff(p, k){ if(p.on[k] !== false){ hide(p[k]); p.on[k] = false; } }
+function markOn(p, k){ if(p.on[k] !== true){ show(p[k]); p.on[k] = true; } }
+function markSet(p, k, name, v){
+  const key = k + ' ' + name;
+  if(p.at[key] !== v){ p[k].setAttribute(name, v); p.at[key] = v; }
+}
 let lastMark=[];
 function markSite(id, act, over){
   const e=NODEEL[id]; if(!e || e.kind!=='site') return;
@@ -3756,14 +3809,15 @@ function draw(){
   // --- ions ----------------------------------------------------------------------
   const nMoving=Object.keys(flying).length;
   const wells = nMoving<=40;   // a 144-ion rigid rotation must not become one indigo slab
-  for(const ion in IONP){ if(!(ion in live)){const p=IONP[ion]; hide(p.w);hide(p.c);hide(p.t);hide(p.h);hide(p.s);hide(p.l);hide(p.k);hide(p.n);} }
+  for(const ion in IONP){ if(!(ion in live)){const p=IONP[ion]; markOff(p,'w');markOff(p,'c');markOff(p,'t');markOff(p,'h');markOff(p,'s');markOff(p,'l');markOff(p,'k');hide(p.n);} }
+  const measured = (f.type==='measure' || f.type==='reset') ? namedIn(f.ions||NO_OPS) : null;
   for(const ion in live){
     const pt=live[ion], p=ionMarks(ion);
     // WHO IS BEING ACTED ON.  `acts` carries every operand tuple; `pairs` is kept as the
     // fallback for a page built before the frame carried them, where a one-qubit gate is
     // still invisible.
-    const ops = (f.acts && f.acts.length) ? f.acts : (f.pairs||[]);
-    const mine = ops.filter(q=>q.indexOf(ion)>=0);
+    const ops = (f.acts && f.acts.length) ? f.acts : (f.pairs||NO_OPS);
+    const mine = opsOn(ops, ion);
     const act = mine.length>0;
     // A LASER IS DOING SOMETHING TO THIS ION, and the picture should say which.  One
     // beam on one ion is a single-qubit pulse; a beam on each of two co-located ions is
@@ -3771,8 +3825,8 @@ function draw(){
     // be drawn as nothing at all: blue for measurement, green for init and reset.
     let beam = null;
     if(f.type==='gate' && act) beam = mine.some(q=>q.length>1) ? C.beam_two : C.beam_one;
-    else if(f.type==='measure' && (f.ions||[]).indexOf(ion)>=0) beam = C.beam_meas;
-    else if(f.type==='reset' && (f.ions||[]).indexOf(ion)>=0) beam = C.beam_init;
+    else if(f.type==='measure' && measured.has(ion)) beam = C.beam_meas;
+    else if(f.type==='reset' && measured.has(ion)) beam = C.beam_init;
     else if(f.type==='init' && f.place && Object.prototype.hasOwnProperty.call(f.place, ion)) beam = C.beam_init;
     // an ion in flight, or one taking part in this gate, is the mark the eye should
     // find: it gets the full radius.  A spectator at rest is a bead on the rail, and
@@ -3814,10 +3868,10 @@ function draw(){
         if(rs!==undefined && SEGINFO[rs] && SEGINFO[rs].riser){
           const k=Math.max(0.1, Math.abs(1-2*q.u)); r*=k; r0*=k; } } }
     if(pt.fly && wells){
-      p.w.setAttribute('cx',pt.x); p.w.setAttribute('cy',pt.y); show(p.w);
-    } else hide(p.w);
-    p.c.setAttribute('cx',pt.x); p.c.setAttribute('cy',pt.y);
-    p.c.setAttribute('r', r);
+      markSet(p,'w','cx',pt.x); markSet(p,'w','cy',pt.y); markOn(p,'w');
+    } else markOff(p,'w');
+    markSet(p,'c','cx',pt.x); markSet(p,'c','cy',pt.y);
+    markSet(p,'c','r', r);
     // A MARK SQUEEZED TO MAKE ROOM SHRINKS WHOLE, HALO AND ALL.  The white halo is a fixed
     // 0.055 g stroke, so two ions going round each other in a trap -- each drawn at half a
     // bar's thickness, which is as large as two fit side by side across it -- came out as
@@ -3829,8 +3883,8 @@ function draw(){
     // at most 0.44 of its radius, so capping at 0.45 r leaves every ordinary mark as it was.
     const sw = Math.min(r < r0 ? L.sw_halo*r/r0 : L.sw_halo, 0.45*r);
     if(p.sw !== sw){ p.c.setAttribute('stroke-width', sw); p.sw = sw; }
-    p.c.setAttribute('fill', ionColour(ion,f,stt));
-    show(p.c);
+    markSet(p,'c','fill', ionColour(ion,f,stt));
+    markOn(p,'c');
     if(globalThis.NOISE) NOISE.ring(ion, p.n, pt, r); else hide(p.n);
     // THE LASER, on the ion it is actually addressing.  The spot sits under the ion so
     // the ion stays the mark the eye finds, and the beam comes in from up and left at a
@@ -3839,39 +3893,39 @@ function draw(){
     // one for a single-qubit pulse, two for the entangler.
     if(beam){
       const rs = r*2.05, d = rs*2.6;
-      p.s.setAttribute('cx',pt.x); p.s.setAttribute('cy',pt.y); p.s.setAttribute('r',rs);
-      p.s.setAttribute('fill',beam); p.s.setAttribute('opacity',0.26); show(p.s);
-      p.l.setAttribute('x1',pt.x-d); p.l.setAttribute('y1',pt.y-d);
-      p.l.setAttribute('x2',pt.x-rs*0.62); p.l.setAttribute('y2',pt.y-rs*0.62);
-      p.l.setAttribute('stroke',beam); p.l.setAttribute('stroke-width',Math.max(1.1, r*0.34));
-      p.l.setAttribute('opacity',0.72); show(p.l);
-    } else { hide(p.s); hide(p.l); }
+      markSet(p,'s','cx',pt.x); markSet(p,'s','cy',pt.y); markSet(p,'s','r',rs);
+      markSet(p,'s','fill',beam); markSet(p,'s','opacity',0.26); markOn(p,'s');
+      markSet(p,'l','x1',pt.x-d); markSet(p,'l','y1',pt.y-d);
+      markSet(p,'l','x2',pt.x-rs*0.62); markSet(p,'l','y2',pt.y-rs*0.62);
+      markSet(p,'l','stroke',beam); markSet(p,'l','stroke-width',Math.max(1.1, r*0.34));
+      markSet(p,'l','opacity',0.72); markOn(p,'l');
+    } else { markOff(p,'s'); markOff(p,'l'); }
     // ONE laser across TWO ions: tie the pair together, drawn once from the first of the
     // two.  Without this the only thing separating an entangler from a broadcast pulse on
     // two ions is the colour, and a broadcast R can light two dozen at once.
     const pair2 = (f.type==='gate') ? mine.find(q=>q.length>1) : null;
     if(pair2 && pair2[0]===ion && live[pair2[1]]){
       const o=live[pair2[1]];
-      p.k.setAttribute('x1',pt.x); p.k.setAttribute('y1',pt.y);
-      p.k.setAttribute('x2',o.x);  p.k.setAttribute('y2',o.y);
-      p.k.setAttribute('stroke',C.beam_two);
-      p.k.setAttribute('stroke-width',Math.max(1.3, r*0.55));
-      p.k.setAttribute('opacity',0.5); show(p.k);
-    } else hide(p.k);
+      markSet(p,'k','x1',pt.x); markSet(p,'k','y1',pt.y);
+      markSet(p,'k','x2',o.x);  markSet(p,'k','y2',o.y);
+      markSet(p,'k','stroke',C.beam_two);
+      markSet(p,'k','stroke-width',Math.max(1.3, r*0.55));
+      markSet(p,'k','opacity',0.5); markOn(p,'k');
+    } else markOff(p,'k');
     if(HWL_SHOWN){
       // the hardware label replaces the number inside the ion: one name, the whole name,
       // just above it (its site's label is across the bar, below), at the size the site
       // labels have at this zoom (`hwlRefresh` keeps it)
       const fs=HWL_FS || hwlFont();
-      p.h.setAttribute('x',pt.x); p.h.setAttribute('y',pt.y - r - 0.6*fs);
-      p.h.setAttribute('font-size',fs); p.h.setAttribute('stroke-width',fs*0.28);
-      show(p.h); hide(p.t);
+      markSet(p,'h','x',pt.x); markSet(p,'h','y',pt.y - r - 0.6*fs);
+      markSet(p,'h','font-size',fs); markSet(p,'h','stroke-width',fs*0.28);
+      markOn(p,'h'); markOff(p,'t');
     } else if(showLabels && r >= 6){
-      hide(p.h);
-      const fs=Math.min(0.66*r, 1.5*r/Math.max(2, p.t.textContent.length));
-      p.t.setAttribute('x',pt.x); p.t.setAttribute('y',pt.y);
-      p.t.setAttribute('font-size',fs); show(p.t);
-    } else { hide(p.t); hide(p.h); }
+      markOff(p,'h');
+      const fs=Math.min(0.66*r, 1.5*r/Math.max(2, p.tn));
+      markSet(p,'t','x',pt.x); markSet(p,'t','y',pt.y);
+      markSet(p,'t','font-size',fs); markOn(p,'t');
+    } else { markOff(p,'t'); markOff(p,'h'); }
   }
 
   const c=cumAt(frame);
@@ -4100,10 +4154,13 @@ function hwlScale(){
 }
 // the closest two nodes of the device, in user units: the room a label has
 function hwlGap(){
-  const P = A.nodes.map(n => [px(n), py(n)]);
+  // a sweep along x: a pair further apart in x alone than the best so far cannot be closer,
+  // so the minimum is the one every pair gave (17,000 nodes are 145 million pairs)
+  const P = A.nodes.map(n => [px(n), py(n)]).sort((a,b) => a[0]-b[0]);
   let best = Infinity;
   for(let i=0;i<P.length;i++) for(let j=i+1;j<P.length;j++){
-    const dx=P[i][0]-P[j][0], dy=P[i][1]-P[j][1], d=dx*dx+dy*dy; if(d<best) best=d; }
+    const dx=P[j][0]-P[i][0]; if(dx*dx >= best) break;
+    const dy=P[j][1]-P[i][1], d=dx*dx+dy*dy; if(d<best) best=d; }
   return P.length < 2 ? Infinity : Math.sqrt(best);
 }
 function hwlLegible(){
@@ -5003,9 +5060,10 @@ function argsHTML(f){
   }
   if(f.type==='gate'){
     const kw=opText(f), S=f.sites||[], at=i=>(S[i]||S[0]);
-    const ops=gateOps(f).map((xs,i)=>[xs.map(q=>ref('ion',q)).join(','), at(i)]);
-    if(!ops.length) return waveText(f,0);
-    const n=ops.length, show=ops.slice(0,2);
+    // only the two operands the row shows are written out: a layer of 5,000 gates is one row
+    const all=gateOps(f), n=all.length;
+    if(!n) return waveText(f,0);
+    const show=all.slice(0,2).map((xs,i)=>[xs.map(q=>ref('ion',q)).join(','), at(i)]);
     let txt;
     if(kw==='pulse') txt=waveText(f,0)+' '+show[0][0]+(show[0][1]?' @'+ref('site',show[0][1]):'');
     else if(kw==='broadcast') txt=show.map((o,i)=>waveText(f,i)+' '+o[0]+(o[1]?'@'+ref('site',o[1]):'')).join(', ');
