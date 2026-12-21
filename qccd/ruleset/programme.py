@@ -140,7 +140,7 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
     from ..verify import verify_metrics
     from ..verify.replay import replay
     from dataclasses import replace as _with
-    from ..verify.rules import (lane_docks, motion_signature, r4_drivable, r4_simd_classes, hop_label,
+    from ..verify.rules import (lane_docks, motion_signatures, r4_drivable, r4_simd_classes, hop_label,
                                 loop_node_set)
 
     hw = hardware_of(arch)
@@ -159,6 +159,16 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
     # mirrored docks read them.  Whatever `rule_config` says of it is left to the legacy verifier.
     lanes = bool(lane_docks(dev))
     readings: dict = {}
+    # What a hop is called depends on the device and the hop alone, and a loop is thousands of
+    # slots long: each distinct hop is named once for the whole programme (one memo per reading of
+    # a lane dock, `motion_signatures`), and a node's place on its loop is looked up, not searched.
+    hop_names: dict[bool, dict] = {False: {}, True: {}}
+    hop_labels: dict[tuple, str] = {}
+    place_on: dict[str, dict[str, int]] = {}
+    for lid, lp in dev.loops.items():
+        at = place_on[lid] = {}
+        for j, n in enumerate(lp.nodes):
+            at.setdefault(n, j)
 
     def read_as(v, mirror: bool):
         """`v` judged with lane docks read one way: the same view under another configuration, one
@@ -190,11 +200,34 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             x = ions_seen[i] = Ion(i)
         return x
 
+    # What each timeline last heard of a node or an ion.  Most of a machine does not change in a
+    # step, and `Timeline.set` with the value it already holds changes nothing: asking these two
+    # first spares a call, a `Site` and two hashes for every node and ion of every step.
+    said_occ: dict[str, int] = {}
+    said_pos: dict[str, str | None] = {}
+    sites: dict[str, Site] = {}
+
+    def place(n: str) -> Site:
+        x = sites.get(n)
+        if x is None:
+            x = sites[n] = Site(n)
+        return x
+
+    def occupies(n: str, i: int, c: int) -> None:
+        if said_occ.get(n, said_occ) != c:
+            said_occ[n] = c
+            occ.set(place(n), i, c)
+
+    def stands(i: str, k: int, s: str | None) -> None:
+        if said_pos.get(i, said_pos) != s:
+            said_pos[i] = s
+            pos.set(ion(i), k, place(s) if s is not None else None)
+
     if views:
         for n, c in views[0].occ_before.items():
-            occ.set(Site(n), 0, c)
+            occupies(n, 0, c)
         for i, s in views[0].pos_before.items():
-            pos.set(ion(i), 0, Site(s))
+            stands(i, 0, s)
     cur_occ: dict[str, int] = dict(views[0].occ_before) if views else {}
     cur_pos: dict[str, str] = dict(views[0].pos_before) if views else {}
     from ..verify.chains import laser_operands
@@ -223,11 +256,10 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
         # an `init` between steps re-places ions: the step's own view says where they are
         if v.occ_before != cur_occ:
             for n in set(cur_occ) | set(v.occ_before):
-                occ.set(Site(n), before, v.occ_before.get(n, 0))
+                occupies(n, before, v.occ_before.get(n, 0))
         if v.pos_before != cur_pos:
             for i in set(cur_pos) | set(v.pos_before):
-                s = v.pos_before.get(i)
-                pos.set(ion(i), before, Site(s) if s is not None else None)
+                stands(i, before, v.pos_before.get(i))
         t0, t1 = t, t + float(v.duration_us or 0.0)
         moving = ins.type == "simd" and bool(v.moves)
         if moving:
@@ -236,12 +268,11 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             times.append(t0)
             transit = v.transits or {}
             for n in set(v.occ_before) | set(v.occ_after) | set(transit):
-                val = max(v.occ_before.get(n, 0), v.occ_after.get(n, 0)) + transit.get(n, 0)
-                occ.set(Site(n), during, val)
+                occupies(n, during, max(v.occ_before.get(n, 0), v.occ_after.get(n, 0)) + transit.get(n, 0))
             for sid, c in Counter(m.seg.id for m in v.moves).items():
                 occ.set(Rail(sid), during, c)
             for m in v.moves:
-                pos.set(ion(m.ion), during, None)
+                stands(m.ion, during, None)
             if c2 is not None:
                 excepted(during, c2.excepted_before | c2.excepted_after)
                 if c2.exchange:
@@ -252,14 +283,13 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
         if c2 is not None:
             excepted(after, c2.excepted_after)
         for n in set(v.occ_before) | set(v.occ_after) | set(v.transits or {}):
-            occ.set(Site(n), after, v.occ_after.get(n, 0))
+            occupies(n, after, v.occ_after.get(n, 0))
         if moving:
             for sid in {m.seg.id for m in v.moves}:
                 occ.set(Rail(sid), after, 0)
         for i in set(v.pos_before) | set(v.pos_after):
             if v.pos_before.get(i) != v.pos_after.get(i) or moving:
-                s = v.pos_after.get(i)
-                pos.set(ion(i), after, Site(s) if s is not None else None)
+                stands(i, after, v.pos_after.get(i))
         cur_occ, cur_pos = dict(v.occ_after), dict(v.pos_after)
 
         serves = tuple(int(x) for x in ((ins.meta or {}).get("op") or ())
@@ -296,6 +326,8 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             # one operation per participant: a participant's route is contiguous, so an ion's
             # next hop that does not start where its last one ended is a second listing of
             # the same ion in this step -- which R8 must see as two operations, not one walk
+            motion = motion_signatures(vt, cache=hop_names[False])
+            motion_mirror = motion_signatures(vm, cache=hop_names[True]) if vm is not None else None
             routes: list[tuple[str, list]] = []
             last: dict[str, tuple[int, str]] = {}
             for m in v.moves:
@@ -312,8 +344,8 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             for i, ms in routes:
                 path = [Site(ms[0].src)] + [Site(m.dst) for m in ms]
                 entails = ms[0].entails
-                o = mk("move", [i], None, motion=motion_signature(vt, i),
-                       **({"motion_mirror": motion_signature(vm, i)} if vm is not None else {}),
+                o = mk("move", [i], None, motion=motion[i],
+                       **({"motion_mirror": motion_mirror[i]} if motion_mirror is not None else {}),
                        split="split" in entails, merge="merge" in entails,
                        # a reorder is a swap instruction of its own, never paid inside a move
                        swap_paid=False, at_chain_end=i not in inside,
@@ -338,15 +370,18 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
                     # along the loop, as a straight rail is, so R11 sees one direction
                     loop = m.seg.loop
                     shift = None
-                    if loop is not None and loop in dev.loops:
-                        lp = dev.loops[loop]
-                        if m.src in lp.nodes and m.dst in lp.nodes:
-                            n = len(lp.nodes)
-                            d = (lp.nodes.index(m.dst) - lp.nodes.index(m.src)) % n
-                            shift = d if d <= n // 2 else d - n
+                    at = place_on.get(loop) if loop is not None else None
+                    if at is not None and m.src in at and m.dst in at:
+                        n = len(dev.loops[loop].nodes)
+                        d = (at[m.dst] - at[m.src]) % n
+                        shift = d if d <= n // 2 else d - n
+                    named = (m.src, m.dst, m.seg.id)
+                    label = hop_labels.get(named)
+                    if label is None:
+                        label = hop_labels[named] = hop_label(dev, on_loop, m.src, m.dst, m.seg)
                     hops.append(Hop(len(hops), o, ion(i), Site(m.src), Site(m.dst), Rail(m.seg.id),
                                     loop=loop, shift=shift,
-                                    label_=hop_label(dev, on_loop, m.src, m.dst, m.seg)))
+                                    label_=label))
         elif ins.type == "swap":
             bad = list(cs.problems) if cs is not None else []
             for a, b in ins.pairs:

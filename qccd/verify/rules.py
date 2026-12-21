@@ -1316,11 +1316,11 @@ def is_lane_dock(dev, node: str, closed_ids=None) -> bool:
     lane into a trap between two lanes must pay a split and a merge is a cost-model question,
     left as it was."""
     if closed_ids is None:
-        closed_ids = {lid for lid, lp in dev.loops.items() if lp.closed}
+        closed_ids = dev.closed_loops
     sids = dev.incidence.get(node, ())
     if len(sids) != 2:
         return False
-    member = lambda n: [lid for lid, lp in dev.loops.items() if n in lp.nodes]
+    member = lambda n: dev.loops_of.get(n, ())
     if member(node):
         return False
     lanes = []
@@ -1371,7 +1371,7 @@ def _relabel_crossings(dev, hops: list) -> list:
     for k in range(len(out) - 1):
         (a, la), (b, lb) = out[k], out[k + 1]
         if la == "spur:inward" and lb == "spur:outward" and a.dst == b.src and a.src != b.dst:
-            lane = lambda n: min(lid for lid, lp in dev.loops.items() if n in lp.nodes)
+            lane = lambda n: min(dev.loops_of.get(n, ()))
             label = f"across:{lane(a.src)}>{lane(b.dst)}"
             out[k], out[k + 1] = (a, label), (b, label)
     return out

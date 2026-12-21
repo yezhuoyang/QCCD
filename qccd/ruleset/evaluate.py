@@ -33,7 +33,7 @@ from .syntax import (
     BinOp, Binder, Call, Const, Gen, Name, Node, Not, Num, Quant, Rule, SetLit, Str, free_names,
     show,
 )
-from .vocabulary import RELATIONS, TERMS, Ctx, EvalError, NotApplicable
+from .vocabulary import ALWAYS_TRUE, RELATIONS, TERMS, Ctx, EvalError, NotApplicable
 
 __all__ = ["RuleResult", "Report", "Evaluator", "HOLDS", "FAILS", "NOT_APPLICABLE", "UNCHECKED"]
 
@@ -582,6 +582,19 @@ class Evaluator:
                 other = names_[1 - names_.index(name)]
                 if other in earlier:
                     return ("sim", other)
+        # `not cross(r1, r2)` and `not lies_on(n, r)` can fail only for two things drawn in one
+        # place: a machine of thousands of rails has millions of pairs and a handful that are near
+        if isinstance(b, Not) and isinstance(b.arg, Call) and b.arg.fn in ("cross", "lies_on") and \
+                len(b.arg.args) == 2 and self.exe.kind == "programme" and \
+                all(isinstance(a, Name) for a in b.arg.args):
+            names_ = [a.id for a in b.arg.args]
+            if name in names_ and names_[0] != names_[1]:
+                other = names_[1 - names_.index(name)]
+                if other in earlier:
+                    # which of the two `name` is: a rail, or `lies_on`'s node (its first argument)
+                    want = "node" if b.arg.fn == "lies_on" and names_[0] == name else "rail"
+                    have = "node" if b.arg.fn == "lies_on" and names_[0] == other else "rail"
+                    return ("rel", self._near_gen(have, want, other, dom, nameset))
         if isinstance(b, Not) and isinstance(b.arg, BinOp) and b.arg.op == "=":
             b = BinOp("!=", b.arg.left, b.arg.right, b.line)
         if isinstance(b, BinOp) and b.op == "!=":
@@ -697,6 +710,62 @@ class Evaluator:
             return sorted(out.values(), key=_order)
         return gen
 
+    def _near_gen(self, have: str, want: str, other: str, dom: Node, nameset: set):
+        """The members of the domain `dom` (rails, or nodes: `want`) drawn where the thing bound to
+        `other` (a rail or a node: `have`) is, in the domain's own order.  Near means sharing a cell
+        of the grid the legacy checker uses (`qccd.verify.rules._Cells`, boxes a `RAIL_EPS` wider than
+        the rail): two rails that cross have boxes that meet, and a node on a rail's line lies in
+        the rail's box, so nothing `cross` or `lies_on` says yes to is left out."""
+        from ..verify.rules import RAIL_EPS, _Cells, _xy
+        key = ("near", id(dom), want)
+
+        def build(env):
+            hw = self.exe.hardware
+            dev = hw.arch.device
+            xy = {nid: _xy(n.pos) for nid, n in dev.nodes.items()}
+
+            def box(r):
+                a, b = hw.ends[r]
+                pa, pb = xy[a.id], xy[b.id]
+                return (min(pa[0], pb[0]) - RAIL_EPS, min(pa[1], pb[1]) - RAIL_EPS,
+                        max(pa[0], pb[0]) + RAIL_EPS, max(pa[1], pb[1]) + RAIL_EPS)
+            boxes = {r: box(r) for r in hw.ends}
+            cells = _Cells(boxes)
+            members = self.domain(dom, env, nameset)
+            by_cell: dict = {}
+            for k, v in enumerate(members):
+                if want == "rail":
+                    if v not in boxes:
+                        return None                      # not a set of rails: walk it whole
+                    for c in cells.of_box(boxes[v]):
+                        by_cell.setdefault(c, []).append(k)
+                else:
+                    if getattr(v, "id", None) not in xy:
+                        return None
+                    by_cell.setdefault(cells.of_point(xy[v.id]), []).append(k)
+            return members, by_cell, cells, boxes, xy
+
+        def gen(env):
+            idx = self._sim_index.get(key)
+            if idx is None:
+                idx = self._sim_index[key] = build(env) or ()
+            if not idx:
+                return self.domain(dom, env, nameset)
+            members, by_cell, cells, boxes, xy = idx
+            a = env[other]
+            if have == "rail":
+                if a not in boxes:
+                    return members
+                where = cells.of_box(boxes[a])
+            else:
+                if getattr(a, "id", None) not in xy:
+                    return members
+                where = [cells.of_point(xy[a.id])]
+            if len(where) == 1:
+                return [members[k] for k in by_cell.get(where[0], ())]
+            return [members[k] for k in sorted({k for c in where for k in by_cell.get(c, ())})]
+        return gen
+
     def _sim_gen(self, other: str, dom: Node, nameset: set):
         exe = self.exe
 
@@ -768,6 +837,10 @@ class Evaluator:
             if isinstance(c, Call) and c.fn == "simultaneous" and \
                     {show(x) for x in c.args} == {a, b}:
                 sim = True
+                continue
+            # a condition on the pair that every pair of this execution meets is no condition
+            if isinstance(c, Call) and c.fn in ALWAYS_TRUE and len(c.args) == 2 and \
+                    {show(x) for x in c.args} == {a, b} and ALWAYS_TRUE[c.fn](self.ctx):
                 continue
             if isinstance(c, BinOp) and c.op == "=":
                 l, r = c.left, c.right

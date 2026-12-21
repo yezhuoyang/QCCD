@@ -601,6 +601,23 @@ def _same_broadcast(ctx: Ctx, a, b):
     return bool(la & lb) if (la and lb) else True
 
 
+def _one_broadcast(ctx: Ctx) -> bool:
+    """Is `same_broadcast` true of every two operations of this execution?  On every machine
+    drawn in one plane, as the word itself says first."""
+    if ctx.exe.kind != "programme":
+        return True
+    dev = ctx.hw.arch.device
+    return dev.dim != 3 or len(dev.layers) < 2
+
+
+#: Words of two operations that hold of EVERY pair on some executions, each with the test that
+#: says whether this is one.  A rule that names such a word among its conditions is then the
+#: rule without it, and the evaluator may judge it by groups (`Evaluator._same_value_groups`)
+#: where it would otherwise weigh every pair of a step: R22 on a planar machine of thousands of
+#: ions is one value per step, not millions of pairs.
+ALWAYS_TRUE: dict[str, Callable[[Ctx], bool]] = {"same_broadcast": _one_broadcast}
+
+
 @term("displacement(o)", "a name", "Primitive and directed leg derived from the machine's coordinates, "
       "independently of the recorded waveform label; none if geometry is unavailable.",
       "execution", kinds=("schedule",))
@@ -1048,19 +1065,65 @@ def _circuit_ops(ctx: Ctx):
 _CARRY = frozenset(("gate1", "gate2", "measure", "reset"))
 
 
-def _performers(ctx: Ctx) -> dict[int, list[Op]]:
-    def make():
-        by: dict[int, list[Op]] = {}
-        for o in ctx.exe.ops:
-            if o.kind not in _CARRY:
+class _Performers:
+    """Which operations carry out which circuit operation.
+
+    An instruction is stamped with every circuit operation it carries out, and each of its
+    operations is said to serve them all: a gate layer of five thousand gates is five thousand
+    operations serving five thousand circuit operations.  Written out, that is a list of every
+    operation of the layer for every circuit operation of the layer -- the square of the machine.
+    So the operations are kept once per stamp (`groups`), each circuit operation knows its stamps
+    (`by`), and what the rules ask of a circuit operation -- is it performed, by how many
+    two-ion gates, where does it start and end -- is read off the stamps' summaries.  The list
+    itself (`of`) is built only for the circuit operation that is asked for it."""
+
+    def __init__(self, ops) -> None:
+        self.groups: list[list[Op]] = []          # the carrying operations of one stamp, in order
+        self.by: dict[int, list[int]] = {}        # circuit operation -> its stamps, with repeats
+        at: dict[int, int] = {}                   # id(stamp) -> its group
+        stamps = []                               # the stamps themselves, kept so ids stay theirs
+        for o in ops:
+            if o.kind not in _CARRY or not o.serves:
                 continue
-            for c in o.serves:
-                by.setdefault(c, []).append(o)
-        for v in by.values():
-            v.sort(key=lambda o: (o.start, o.index))
-        return by
+            g = at.get(id(o.serves))
+            if g is None:
+                g = at[id(o.serves)] = len(self.groups)
+                self.groups.append([])
+                stamps.append(o.serves)
+                for c in o.serves:
+                    self.by.setdefault(c, []).append(g)
+            self.groups[g].append(o)
+        self.gates = [sum(1 for o in v if o.kind == "gate2") for v in self.groups]
+        self.firsts = [min(v, key=lambda o: (o.start, o.index)) for v in self.groups]
+        self.lasts = [max(v, key=lambda o: (o.end, o.index)) for v in self.groups]
+        self._stamps = stamps
+
+    def of(self, c: int) -> list[Op]:
+        gs = self.by.get(c)
+        if not gs:
+            return []
+        if len(gs) == 1:
+            return sorted(self.groups[gs[0]], key=lambda o: (o.start, o.index))
+        return sorted((o for g in gs for o in self.groups[g]), key=lambda o: (o.start, o.index))
+
+    def performed(self, c: int) -> bool:
+        return bool(self.by.get(c))
+
+    def gate_count(self, c: int) -> int:
+        return sum(self.gates[g] for g in self.by.get(c, ()))
+
+    def first(self, c: int):
+        gs = self.by.get(c)
+        return min((self.firsts[g] for g in gs), key=lambda o: (o.start, o.index)) if gs else None
+
+    def last(self, c: int):
+        gs = self.by.get(c)
+        return max((self.lasts[g] for g in gs), key=lambda o: (o.end, o.index)) if gs else None
+
+
+def _performers(ctx: Ctx) -> _Performers:
     _circuit(ctx)
-    return ctx.once("performers", make)
+    return ctx.once("performers", lambda: _Performers(ctx.exe.ops))
 
 
 @term("performers(c)", "a set of operations", "The operations of the execution that carry out "
@@ -1070,35 +1133,31 @@ def _performers(ctx: Ctx) -> dict[int, list[Op]]:
       schedule="The two-qubit gate matched to c: the k-th gate on a pair of ions is the circuit's "
                "k-th gate on that pair.")
 def _performers_of(ctx: Ctx, c):
-    return _performers(ctx).get(c.id, [])
+    return _performers(ctx).of(c.id)
 
 
 @term("first(c)", "an operation", "The first operation that carries out circuit operation c.",
       "circuit")
 def _first(ctx: Ctx, c):
-    v = _performers(ctx).get(c.id)
-    return v[0] if v else None
+    return _performers(ctx).first(c.id)
 
 
 @term("last(c)", "an operation", "The last operation that carries out circuit operation c.",
       "circuit")
 def _last(ctx: Ctx, c):
-    v = _performers(ctx).get(c.id)
-    if not v:
-        return None
-    return max(v, key=lambda o: (o.end, o.index))
+    return _performers(ctx).last(c.id)
 
 
 @term("performed(c)", "true or false", "Whether some operation of the execution carries out "
       "circuit operation c.", "circuit")
 def _performed(ctx: Ctx, c):
-    return bool(_performers(ctx).get(c.id))
+    return _performers(ctx).performed(c.id)
 
 
 @term("gate_count(c)", "a number", "How many two-qubit gates of the execution carry out circuit "
       "operation c.", "circuit")
 def _gate_count(ctx: Ctx, c):
-    return sum(1 for o in _performers(ctx).get(c.id, []) if o.kind == "gate2")
+    return _performers(ctx).gate_count(c.id)
 
 
 @term("needs_gate(c)", "true or false", "Whether circuit operation c is a two-qubit gate, which "

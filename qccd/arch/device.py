@@ -240,6 +240,22 @@ class Device:
                 inc[end].append(seg.id)
         return {k: tuple(v) for k, v in inc.items()}
 
+    @cached_property
+    def loops_of(self) -> Mapping[str, tuple[str, ...]]:
+        """node id -> the ids of the loops and paths it lies on, in declaration order; a node on
+        none has no entry.  Asked for every hop of a programme, where reading every loop's node
+        list each time is the whole machine per hop."""
+        out: dict[str, list[str]] = {}
+        for lid, lp in self.loops.items():
+            for n in dict.fromkeys(lp.nodes):
+                out.setdefault(n, []).append(lid)
+        return {k: tuple(v) for k, v in out.items()}
+
+    @cached_property
+    def closed_loops(self) -> frozenset[str]:
+        """The ids of the loops declared closed (`Loop.closed`)."""
+        return frozenset(lid for lid, lp in self.loops.items() if lp.closed)
+
     def degree(self, node_id: str) -> int:
         """Segment incidence count.  A self-loop would count twice, by construction."""
         return len(self.incidence[node_id])
