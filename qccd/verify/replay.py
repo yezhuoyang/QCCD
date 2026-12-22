@@ -459,6 +459,27 @@ def replay(
             res.peak_quanta_ion = ion
         res.quanta_components[component] = res.quanta_components.get(component, 0.0) + value
 
+    def _bump_all(component: str, value: float) -> None:
+        """`_bump(ion, component, value)` for every ion in the machine, in their order: the same
+        sums in the same order, without a call an ion (the background heating of every step)."""
+        if value == 0.0:
+            return
+        peak, peak_ion = res.peak_quanta, res.peak_quanta_ion
+        total = res.quanta_components.get(component, 0.0)
+        for ion in pos:
+            slot = lifetime.get(ion)
+            if slot is None:
+                slot = lifetime[ion] = {}
+            slot[component] = slot.get(component, 0.0) + value
+            now = current.get(ion, 0.0) + value
+            current[ion] = now
+            if now > peak:
+                peak, peak_ion = now, ion
+            total = total + value
+        if pos:
+            res.quanta_components[component] = total
+        res.peak_quanta, res.peak_quanta_ion = peak, peak_ion
+
     # THE MERGE BEFORE THE COOL (qccd-physics@6, the paper's Fig. 3: a gate is cooled first when
     # either ion's n-bar exceeds 1, and on C2LR the n-bar the gate meets is after its leg's merge).
     # A broadcast cool whose `meta.c2lr_merge` is set merges the legs of the gate that follows it
@@ -580,10 +601,6 @@ def replay(
                 # every ion the step carries past another (R44): along a rail the other way, or
                 # through a trap where an ion stays
                 movers = {p.ion for p in sub}
-                standing: dict[str, list[str]] = {}
-                for ion_, here_ in pos_before.items():
-                    if ion_ not in movers:
-                        standing.setdefault(here_, []).append(ion_)
                 hops_of = []
                 for p, segs in zip(sub, routes):
                     node_, hops = p.src, []
@@ -592,6 +609,14 @@ def replay(
                         hops.append((seg.id, node_, nxt_))
                         node_ = nxt_
                     hops_of.append((p.ion, hops))
+                # who stands where a mover's route runs THROUGH, which is all `passing` asks of
+                # it: most steps run through no trap, and then no ion of the machine is read
+                through = {b for _, hops in hops_of for _, _, b in hops[:-1]} & trap_sites
+                standing: dict[str, list[str]] = {}
+                if through:
+                    for ion_, here_ in pos_before.items():
+                        if here_ in through and ion_ not in movers:
+                            standing.setdefault(here_, []).append(ion_)
                 chain_step = ChainStep(from_inside=tuple(moved["from_inside"]), moved=moved["at"],
                                        problems=tuple(claimed),
                                        passed=passing(hops_of, standing, trap_sites))
@@ -663,8 +688,7 @@ def replay(
                     for comp, val in charge.quanta.items():
                         _bump(ion, comp, val)
                 if anomalous_per_us and cycle_us:
-                    for ion in pos:
-                        _bump(ion, "anomalous", anomalous_per_us * cycle_us)
+                    _bump_all("anomalous", anomalous_per_us * cycle_us)
 
                 res.total_cost += cycle_cost
                 res.total_steps += cycle_depth
@@ -869,8 +893,7 @@ def replay(
                 for comp, val in split_c.quanta.items():
                     _bump(ion, comp, val)
         if anomalous_per_us and cycle_us:
-            for ion in pos:
-                _bump(ion, "anomalous", anomalous_per_us * cycle_us)
+            _bump_all("anomalous", anomalous_per_us * cycle_us)
 
         if instr.type == "cool":
             cooled = instr.ions if instr.ions else (tuple(pos) if instr.broadcast else ())

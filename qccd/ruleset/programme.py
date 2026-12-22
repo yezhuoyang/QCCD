@@ -178,11 +178,6 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             readings[False], readings[True] = plain, {**plain, "lane_dock": "mirror"}
         return _with(v, config=readings[mirror])
     keep = views
-    views = []
-    res = replay(prog, arch, model, check_rules=False, keep_cycles=True,
-                 rule_config=rule_config, on_cycle=views.append)
-    if keep is not None:
-        keep.extend(views)
 
     occ = Timeline(0)
     pos = Timeline(None)
@@ -223,13 +218,9 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             said_pos[i] = s
             pos.set(ion(i), k, place(s) if s is not None else None)
 
-    if views:
-        for n, c in views[0].occ_before.items():
-            occupies(n, 0, c)
-        for i, s in views[0].pos_before.items():
-            stands(i, 0, s)
-    cur_occ: dict[str, int] = dict(views[0].occ_before) if views else {}
-    cur_pos: dict[str, str] = dict(views[0].pos_before) if views else {}
+    cur_occ: dict[str, int] = {}
+    cur_pos: dict[str, str] = {}
+    seen = 0
     from ..verify.chains import laser_operands
     t = 0.0
     budget_known = None
@@ -246,7 +237,21 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             entered.set(Site(leg), i, leg in legs)
         cur_exc = legs
 
-    for k, v in enumerate(views):
+    def take(v) -> None:
+        """One step, read as the replay plays it.  A step's view holds where every ion stands
+        before and after it; the execution keeps what changed, and the view is let go, so a
+        programme is read in the memory of its machine and not of its length times that."""
+        nonlocal t, cur_occ, cur_pos, budget_known, seen
+        k = seen
+        seen += 1
+        if keep is not None:
+            keep.append(v)
+        if k == 0:
+            for n, c in v.occ_before.items():
+                occupies(n, 0, c)
+            for i, s in v.pos_before.items():
+                stands(i, 0, s)
+            cur_occ, cur_pos = v.occ_before, v.pos_before
         ins = v.instr
         cs = v.chain
         before = len(instants) - 1
@@ -262,12 +267,29 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
                 stands(i, before, v.pos_before.get(i))
         t0, t1 = t, t + float(v.duration_us or 0.0)
         moving = ins.type == "simd" and bool(v.moves)
+        transit = v.transits or {}
+        # The nodes and ions this step can have changed.  A transport step changes the count at
+        # the ends of its hops and where it passes through, and the place of the ions it moves;
+        # every other node and ion holds what the timelines last heard of it (`said_occ`,
+        # `said_pos`), so naming it again would change nothing.  A step that moves nothing and
+        # still differs before and after is read in full, as every step once was.
+        if moving:
+            touched = set(transit)
+            carried = set()
+            for m in v.moves:
+                touched.add(m.src)
+                touched.add(m.dst)
+                carried.add(m.ion)
+        else:
+            touched = (set(v.occ_before) | set(v.occ_after) | set(transit)
+                       if transit or v.occ_before != v.occ_after else ())
+            carried = (set(v.pos_before) | set(v.pos_after)
+                       if v.pos_before != v.pos_after else ())
         if moving:
             during = len(instants)
             instants.append(f"during step {k}")
             times.append(t0)
-            transit = v.transits or {}
-            for n in set(v.occ_before) | set(v.occ_after) | set(transit):
+            for n in touched:
                 occupies(n, during, max(v.occ_before.get(n, 0), v.occ_after.get(n, 0)) + transit.get(n, 0))
             for sid, c in Counter(m.seg.id for m in v.moves).items():
                 occ.set(Rail(sid), during, c)
@@ -282,15 +304,15 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
         times.append(t1)
         if c2 is not None:
             excepted(after, c2.excepted_after)
-        for n in set(v.occ_before) | set(v.occ_after) | set(v.transits or {}):
+        for n in touched:
             occupies(n, after, v.occ_after.get(n, 0))
         if moving:
             for sid in {m.seg.id for m in v.moves}:
                 occ.set(Rail(sid), after, 0)
-        for i in set(v.pos_before) | set(v.pos_after):
+        for i in carried:
             if v.pos_before.get(i) != v.pos_after.get(i) or moving:
                 stands(i, after, v.pos_after.get(i))
-        cur_occ, cur_pos = dict(v.occ_after), dict(v.pos_after)
+        cur_occ, cur_pos = v.occ_after, v.pos_after
 
         serves = tuple(int(x) for x in ((ins.meta or {}).get("op") or ())
                        if isinstance(x, (int, float)) or str(x).isdigit()) \
@@ -424,6 +446,9 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
         t = t1
         if budget_known is None:
             budget_known = v.gate_budget()
+
+    res = replay(prog, arch, model, check_rules=False, keep_cycles=True,
+                 rule_config=rule_config, on_cycle=take)
 
     exe = Execution(kind="programme", hardware=hw, ions=sorted(ions_seen.values()), ops=ops,
                     instants=instants, instant_time=times, occupancy=occ, position=pos,

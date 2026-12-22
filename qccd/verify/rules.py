@@ -458,20 +458,24 @@ def spur_actions(v: CycleView) -> tuple[dict[str, str], frozenset[str]]:
     """
     dev = v.arch.device
     on_loop = loop_node_set(dev)
-    spur_sites: set[str] = set()
-    for sg in dev.segments.values():
-        if sg.loop is not None:
-            continue
-        a, b = sg.ends
-        if dev.nodes[a].kind == "site" and dev.nodes[b].kind == "site" \
-                and (a in on_loop) != (b in on_loop) \
-                and rails_to_loop(dev, on_loop, b if a in on_loop else a) == 1:
-            # a DEAD END only.  A lane dock (`is_lane_dock`) is not a spur site here, whatever
-            # the rule set's `lane_dock` says: its two spurs are two rails, which a machine may
-            # wire to two channels, and this clause would make every rider of BOTH lanes dock
-            # together.  Its moves are judged by the off-path clause, by their motion
-            # signatures (`motion_signatures`).
-            spur_sites.update((a, b))
+
+    def sites_with_a_spur() -> frozenset[str]:
+        out: set[str] = set()
+        for sg in dev.segments.values():
+            if sg.loop is not None:
+                continue
+            a, b = sg.ends
+            if dev.nodes[a].kind == "site" and dev.nodes[b].kind == "site" \
+                    and (a in on_loop) != (b in on_loop) \
+                    and rails_to_loop(dev, on_loop, b if a in on_loop else a) == 1:
+                # a DEAD END only.  A lane dock (`is_lane_dock`) is not a spur site here, whatever
+                # the rule set's `lane_dock` says: its two spurs are two rails, which a machine may
+                # wire to two channels, and this clause would make every rider of BOTH lanes dock
+                # together.  Its moves are judged by the off-path clause, by their motion
+                # signatures (`motion_signatures`).
+                out.update((a, b))
+        return frozenset(out)
+    spur_sites = _of_device(dev, "spur_sites", sites_with_a_spur)
     acts: dict[str, str] = {}
     for m in v.moves:
         seg = m.seg
@@ -480,7 +484,7 @@ def spur_actions(v: CycleView) -> tuple[dict[str, str], frozenset[str]]:
         label = "spur:inward" if (m.src in on_loop and m.dst not in on_loop) else "spur:outward"
         acts[m.src] = label
         acts[m.dst] = label
-    return acts, frozenset(spur_sites)
+    return acts, spur_sites
 
 
 def r4_drivable(v: CycleView) -> list[Violation]:
@@ -1248,12 +1252,26 @@ def motion_signatures(v: CycleView, ions=None,
     return {ion: f"{cls} {','.join(l for _, l in fix(h))}" for ion, h in hops.items()}
 
 
+def _of_device(dev, name: str, make):
+    """A fact of the device alone, worked out once.  A `Device` is immutable and keeps its own
+    derived quantities the same way (`cached_property`); the rules ask for theirs at every step
+    of a programme, and a machine of thousands of traps has thousands of rails to read each
+    time."""
+    memo = dev.__dict__
+    key = "_rules_" + name
+    if key not in memo:
+        memo[key] = make()
+    return memo[key]
+
+
 def loop_node_set(dev) -> frozenset[str]:
     """Every node that lies on a named loop or path."""
-    out: set[str] = set()
-    for lp in dev.loops.values():
-        out.update(lp.nodes)
-    return frozenset(out)
+    def make() -> frozenset[str]:
+        out: set[str] = set()
+        for lp in dev.loops.values():
+            out.update(lp.nodes)
+        return frozenset(out)
+    return _of_device(dev, "loop_node_set", make)
 
 
 def conveyor_nodes(dev) -> frozenset[str]:
