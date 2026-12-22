@@ -53,10 +53,10 @@ refused: one circuit never pools the same draw twice.
 BATCHES (2026-12-05: "there are 231 cases for each gate set; it would be easier to submit all results at
 once"): `claim_tasks` claims one shard of every case in a gate set (or of the cases named) and
 `submit_results` uploads many results in one request.  Each item is claim_task's or submit_result's own,
-with every check and limit of one; a case or result that fails is listed with why and the rest go on,
-and the limit of open claims, once reached, stops a batch of claims, the cases left listed as skipped.
-There is no daily limit on claims or results (the project lead, 2026-12-12: "There shouldn't be such a
-limit").  A batch of results may
+with every check of one; a case or result that fails is listed with why and the rest go on.  There is
+no limit on claims or results a day (the project lead, 2026-12-12: "There shouldn't be such a limit"),
+nor on the claims a person holds open (2026-12-22, after a cap of 500 stopped a contributor halfway
+through a campaign of 3,553 cases: "Why there is a limit????").  A batch of results may
 carry a decoder file once (`sources`, by SHA-256) for every result that names it.
 
 KINDS (2026-12-05: the noise ladder on every case, "an open task just as the leaderboard"): a manifest's
@@ -90,7 +90,7 @@ from ..ir.gate_sets import GATE_SETS
 from .errors import OfficialError
 
 __all__ = ["CampaignsMixin", "check_manifest", "ManifestError", "CAMPAIGN_SCHEMA", "RESULT_SCHEMA", "KINDS",
-           "CLAIM_TTL_S", "MAX_OPEN_CLAIMS", "SHIPPED_DECODERS",
+           "CLAIM_TTL_S", "SHIPPED_DECODERS",
            "case_gate_sets", "variant_key", "variant_id", "MAX_RESULT_BODY", "MAX_BATCH", "MAX_BATCH_BODY",
            "MAX_CLAIMS_BODY"]
 
@@ -102,9 +102,6 @@ RESULT_SCHEMA = "qccd.goal3_result.v1"
 SHIPPED_DECODERS = ("pymatching", "bposd", "beam")
 #: a claim reserves its seed for its person for this long
 CLAIM_TTL_S = 24 * 3600
-#: per person: open (unexpired, unused) claims at once -- room for one shard of every case in both gate sets
-#: at once (a campaign holds about 230 cases; 2026-12-05).  Claims and results a day are not limited.
-MAX_OPEN_CLAIMS = int(os.environ.get("QCCD_TASK_MAX_OPEN_CLAIMS", "500"))
 #: at most this many cases or results in one batch request
 MAX_BATCH = 500
 #: when a variant's results are enough to judge whether they agree
@@ -1104,11 +1101,6 @@ class CampaignsMixin:
             raise OfficialError("campaign_closed", f"the campaign {camp['id']} is closed to new claims: "
                                 f"{camp.get('closed_reason') or 'the operator closed it'}", 409)
         now = _now()
-        n_open = self.db.one("SELECT COUNT(*) AS n FROM task_claims WHERE person=? AND used_at IS NULL AND "
-                             "expires_at>?", (person["id"], now))["n"]
-        if n_open >= MAX_OPEN_CLAIMS:
-            raise OfficialError("rate_limited", f"you hold {n_open} open claims (at most {MAX_OPEN_CLAIMS}): "
-                                "submit or let some expire first", 429)
         if case_id is not None:
             c = self._case(camp["id"], case_id)
             if gs not in case_gate_sets(c["spec"]):
@@ -1230,7 +1222,7 @@ class CampaignsMixin:
             try:
                 claims.append(self.claim_task(camp["id"], person, case, gs, known=acc, waiting_ok=False))
             except OfficialError as e:
-                if e.code in ("rate_limited", "campaign_closed"):
+                if e.code == "campaign_closed":
                     skipped += [{"case": c, "code": e.code, "reason": str(e)} for c in todo[i:]]
                     break
                 skipped.append({"case": case, "code": e.code, "reason": str(e)})

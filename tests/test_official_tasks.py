@@ -437,7 +437,7 @@ def test_a_custom_decoders_source_is_kept_once_and_packed_into_its_variants_zip(
 
 # ---------------------------------------------------------------------- claims
 
-def test_the_next_task_spreads_the_work_and_limits_hold(svc, client, monkeypatch):
+def test_the_next_task_spreads_the_work_and_no_cap_on_open_claims(svc, client):
     ada, bob = key(svc), key(svc, sub="8", name="Bob Babbage")
     first = claim(client, ada)                    # both cases are empty: the first in the manifest
     assert first["case"] == "surface3/grid4x4" and first["seed"] == BASE + 0
@@ -449,11 +449,12 @@ def test_the_next_task_spreads_the_work_and_limits_hold(svc, client, monkeypatch
     submit(client, ada, result(first, errors=1))
     b = claim(client, bob)
     assert b["case"] == "surface3/grid4x4" and b["seed"] == BASE + 1
-    # limits per person
-    monkeypatch.setattr(C, "MAX_OPEN_CLAIMS", 2)
-    claim(client, bob, "bb72/ring6")
+    # no cap on the claims a person holds open (the maintainer, 2026-12-22: a cap of 500 stopped a contributor)
+    assert not hasattr(C, "MAX_OPEN_CLAIMS")
+    for _ in range(5):
+        claim(client, bob, "bb72/ring6")
     r = client.post("/v1/campaigns/goal3-test@1/claim", headers=bob, json={"case": "bb72/ring6"})
-    assert r.status_code == 429
+    assert r.status_code == 200, r.json()
 
 
 def test_the_kit_is_served_only_when_it_is_the_manifests(svc, client, tmp_path):
@@ -736,11 +737,12 @@ def test_a_batch_claims_one_shard_of_every_case_in_a_gate_set(svc, client, monke
     assert client.post("/v1/campaigns/goal3-test@1/claims", headers=bob,
                        json={"cases": ["bb72/ring6", "surface3/grid4x4"]}).status_code == 413
     monkeypatch.setattr(C, "MAX_BATCH", 500)
-    # a limit reached stops the batch: the cases left are skipped with that reason
+    # no cap stops a batch: a person holding many claims open still gets one of every case
     cat = key(svc, sub="9", name="Cat Hopper")
-    monkeypatch.setattr(C, "MAX_OPEN_CLAIMS", 1)
-    lim = claims(client, cat)
-    assert len(lim["claims"]) == 1 and [s["code"] for s in lim["skipped"]] == ["rate_limited"]
+    for _ in range(3):
+        claim(client, cat, "bb72/ring6")
+    got = claims(client, cat, cases=["bb72/ring6", "surface3/grid4x4"])
+    assert sorted(c["case"] for c in got["claims"]) == ["bb72/ring6", "surface3/grid4x4"] and got["skipped"] == [], got
     # a closed campaign takes no batch either
     svc.close_campaign("goal3-test@1", "replaced")
     r = client.post("/v1/campaigns/goal3-test@1/claims", headers=ada, json={})
