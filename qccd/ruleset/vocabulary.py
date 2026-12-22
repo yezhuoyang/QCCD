@@ -585,15 +585,22 @@ def _axis(ctx: Ctx, o):
 @term("same_broadcast(a, b)", "true or false", "Whether transport operations a and b are "
       "driven by one broadcast. Each layer of a machine built in layers has a broadcast of "
       "its own, so this is whether a and b move in a layer they share; an ion on a riser "
-      "moves in both of its layers. Always true on a machine drawn in one plane.",
+      "moves in both of its layers. A machine drawn in one plane may declare a broadcast for "
+      "each of its closed loops (control.channels.broadcast_per = \"loop\"): then it is "
+      "whether a and b touch a closed loop they share, or both touch none; an ion that crosses "
+      "from one loop to another is moved by both. Always true on a machine drawn in one plane "
+      "that declares nothing.",
       "execution",
-      programme="Their routes pass through a common layer.",
+      programme="Their routes pass through a common layer, or a common closed loop where the "
+                "machine declares a broadcast a loop.",
       schedule="Always: a schedule's machine is one plane.")
 def _same_broadcast(ctx: Ctx, a, b):
     a, b = _op(a, "same_broadcast"), _op(b, "same_broadcast")
     if ctx.exe.kind != "programme":
         return True
     dev = ctx.hw.arch.device
+    if ctx.hw.arch.broadcast_per_loop:
+        return bool(_loop_broadcasts(ctx, a) & _loop_broadcasts(ctx, b))
     if dev.dim != 3 or len(dev.layers) < 2:
         return True
     la = {dev.layer_of(s.id) for s in (getattr(a, "path", None) or ())}
@@ -601,13 +608,31 @@ def _same_broadcast(ctx: Ctx, a, b):
     return bool(la & lb) if (la and lb) else True
 
 
+def _loop_broadcasts(ctx: Ctx, o) -> frozenset:
+    """The closed loops operation `o` touches (`qccd.verify.rules.broadcasts_of`): the
+    broadcasts that move it on a machine that declares one a loop."""
+    from ..verify.rules import broadcasts_of
+    return broadcasts_of(ctx.hw.arch.device, [s.id for s in (getattr(o, "path", None) or ())])
+
+
 def _one_broadcast(ctx: Ctx) -> bool:
     """Is `same_broadcast` true of every two operations of this execution?  On every machine
-    drawn in one plane, as the word itself says first."""
+    drawn in one plane that declares no broadcast of its loops' own, as the word itself says
+    first."""
     if ctx.exe.kind != "programme":
         return True
+    if ctx.hw.arch.broadcast_per_loop:
+        return False
     dev = ctx.hw.arch.device
     return dev.dim != 3 or len(dev.layers) < 2
+
+
+def _broadcast_sets(ctx: Ctx):
+    """On a machine that declares a broadcast a loop: the function that gives an operation the
+    broadcasts that move it.  None on every other execution."""
+    if ctx.exe.kind != "programme" or not ctx.hw.arch.broadcast_per_loop:
+        return None
+    return lambda o: _loop_broadcasts(ctx, _op(o, "same_broadcast"))
 
 
 #: Words of two operations that hold of EVERY pair on some executions, each with the test that
@@ -616,6 +641,15 @@ def _one_broadcast(ctx: Ctx) -> bool:
 #: where it would otherwise weigh every pair of a step: R22 on a planar machine of thousands of
 #: ions is one value per step, not millions of pairs.
 ALWAYS_TRUE: dict[str, Callable[[Ctx], bool]] = {"same_broadcast": _one_broadcast}
+
+#: Words of two operations that on some executions say "they share one of the things each
+#: belongs to", each with the function that gives an operation those things (or None where the
+#: word is not of that kind).  Two operations then stand in the word's relation directly or
+#: through others exactly when `qccd.verify.rules.broadcast_groups` puts them in one group, and
+#: a rule that asks operations so related for one value asks each group for one value, because
+#: equality passes along the chain.  So R22 on a machine with a broadcast a loop is judged by
+#: groups too, not pair by pair.
+SHARES: dict[str, Callable[[Ctx], Callable | None]] = {"same_broadcast": _broadcast_sets}
 
 
 @term("displacement(o)", "a name", "Primitive and directed leg derived from the machine's coordinates, "

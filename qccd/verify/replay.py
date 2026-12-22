@@ -366,6 +366,23 @@ def conveyed_paths(prog: TSIR, arch: Architecture) -> frozenset[str]:
                         if dev.layer_of(q.src) == dev.layer_of(q.dst):
                             by_layer.setdefault(dev.layer_of(q.src), []).append(q)
                     groups = list(by_layer.values())
+            elif arch.broadcast_per_loop:
+                # ONE WAVEFORM A LOOP, on a machine that declares a broadcast for each closed
+                # loop (`Architecture.broadcast_per_loop`).  A cycle may turn several loops,
+                # each on its own waveform, so the same test is made a loop at a time, on the
+                # moves that stay on that loop: a loop turns as a conveyor beside another that
+                # turns the other way, or beside ions that dock from a third.
+                groups = []
+                if _moves_a_path(spec) or any(_moves_a_path(c) for c in arch.simd_classes.values()):
+                    by_loop: dict = {}
+                    for q in parts:
+                        try:
+                            on = {seg.loop for seg in _segments_for(arch, q)}
+                        except (KeyError, ReplayError):
+                            continue
+                        if len(on) == 1 and None not in on:
+                            by_loop.setdefault(next(iter(on)), []).append(q)
+                    groups = list(by_loop.values())
             for moving in groups:
                 loops: set = set()
                 for p in moving:

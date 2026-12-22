@@ -96,6 +96,22 @@ uniformising pass (`qccd/compile/uniform.py`) shares, so a programme the pass em
 programme R22 accepts by construction. Rigid rotation is uniform by construction; a dock
 batch is uniform when every rider docks the same way.
 
+**R22 and R23, a broadcast a loop (2026-12).** A machine with several closed loops and one
+broadcast must turn them one after another, because two loops that turn in one cycle, or one
+that turns while another's ions dock, are two motions. A machine may say instead that every
+closed loop has a broadcast of its own: `control.channels.broadcast_per = "loop"` (the default
+is `"machine"`, and no machine gets it without saying so). It is a claim about the hardware
+and it is priced: the control plane instantiates the declared channel set once more for every
+closed loop, for that loop's slots, so the channel count is the declared count times (closed
+loops + 1) and no channel drives slots of two loops. R22 then holds loop by loop, as it holds
+layer by layer on a machine built in layers: the ions one loop's electrodes move do one thing
+in a cycle, those of another loop may do another, a dock belongs to the loop its slot is on,
+and an ion that crosses from one loop to another is moved by both
+(`qccd.verify.rules.broadcasts_of`, `broadcast_groups`; the rule language's
+`same_broadcast`). R23's exemption follows: every loop a cycle turns as a whole is a conveyor,
+not only the single loop of a cycle (`qccd.verify.replay.conveyed_paths`). R4d needs no
+change, since it reads the channel groups.
+
 **R4d, holding still and counting sets (2026-10).** An author of the WISE/WISER line of
 work pointed out two gaps in how R4d read the wiring, and both were real. The
 deck's broadcast count `12*2 + 4*2` is not a differential pair: "every DC is wired through

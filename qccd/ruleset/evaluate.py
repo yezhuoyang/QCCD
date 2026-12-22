@@ -33,7 +33,7 @@ from .syntax import (
     BinOp, Binder, Call, Const, Gen, Name, Node, Not, Num, Quant, Rule, SetLit, Str, free_names,
     show,
 )
-from .vocabulary import ALWAYS_TRUE, RELATIONS, TERMS, Ctx, EvalError, NotApplicable
+from .vocabulary import ALWAYS_TRUE, RELATIONS, SHARES, TERMS, Ctx, EvalError, NotApplicable
 
 __all__ = ["RuleResult", "Report", "Evaluator", "HOLDS", "FAILS", "NOT_APPLICABLE", "UNCHECKED"]
 
@@ -825,6 +825,7 @@ class Evaluator:
         if free_names(vs[0][1]) & {a, b}:
             return None
         keys: list[Node] = []
+        shares: list = []                              # what each operation belongs to (`SHARES`)
         only: dict[str, list[Node]] = {a: [], b: []}   # conditions on one of the pair
         sim = False
         for c in _split_and(q.where):
@@ -842,6 +843,13 @@ class Evaluator:
             if isinstance(c, Call) and c.fn in ALWAYS_TRUE and len(c.args) == 2 and \
                     {show(x) for x in c.args} == {a, b} and ALWAYS_TRUE[c.fn](self.ctx):
                 continue
+            # a condition that says the pair share something: the groups it makes (`SHARES`)
+            if isinstance(c, Call) and c.fn in SHARES and len(c.args) == 2 and \
+                    {show(x) for x in c.args} == {a, b}:
+                of = SHARES[c.fn](self.ctx)
+                if of is not None:
+                    shares.append(of)
+                    continue
             if isinstance(c, BinOp) and c.op == "=":
                 l, r = c.left, c.right
                 if free_names(l) & {a, b} == {b}:
@@ -864,6 +872,8 @@ class Evaluator:
             return None
         if not sim and not keys:
             return None
+        if shares and len(eqs) != len(_split_and(q.body)):
+            return None
 
         def gen():
             groups: dict = {}
@@ -876,21 +886,44 @@ class Evaluator:
                 except (EvalError, NotApplicable):
                     continue
                 groups.setdefault(tuple(k), []).append(v)
+            from ..verify.rules import broadcast_groups
+            parts = []                      # (members, the pairs of them that are related or None for all)
             for k in sorted(groups, key=lambda k: tuple(map(str, k))):
-                members = groups[k]
+                members = [(groups[k], None)]
+                for of in shares:
+                    nxt = []
+                    for m, rel in members:
+                        sets = {v: of(v) for v in m}
+                        for g in broadcast_groups(sets):
+                            # a group whose members each belong to one thing is a class: every
+                            # two of it are related.  One with a member on two things (a
+                            # crossing) is judged pair by pair, as the rule is written.
+                            if all(len(sets[v]) == 1 for v in g):
+                                nxt.append((g, rel))
+                            else:
+                                nxt.append((g, (lambda x, y, sets=sets, rel=rel:
+                                                bool(sets[x] & sets[y]) and (rel is None or rel(x, y)))))
+                    members = nxt
+                parts += members
+            for members, related in parts:
                 side_a = [v for v in members if all(self.ev(c, {**env, a: v}) for c in only[a])]
                 side_b = [v for v in members if all(self.ev(c, {**env, b: v}) for c in only[b])]
                 if not side_a or not side_b:
                     continue
                 for f in eqs:
-                    va: dict = {}
-                    for v in side_a:
-                        va.setdefault(_hashable(self.ev(f, {**env, a: v})), v)
-                    vb: dict = {}
-                    for v in side_b:
-                        vb.setdefault(_hashable(self.ev(f, {**env, a: v})), v)
-                    pair = next(((x, y) for kx, x in va.items() for ky, y in vb.items()
-                                 if kx != ky), None)
+                    if related is not None:
+                        val = {v: _hashable(self.ev(f, {**env, a: v})) for v in {*side_a, *side_b}}
+                        pair = next(((x, y) for x in side_a for y in side_b
+                                     if val[x] != val[y] and related(x, y)), None)
+                    else:
+                        va: dict = {}
+                        for v in side_a:
+                            va.setdefault(_hashable(self.ev(f, {**env, a: v})), v)
+                        vb: dict = {}
+                        for v in side_b:
+                            vb.setdefault(_hashable(self.ev(f, {**env, a: v})), v)
+                        pair = next(((x, y) for kx, x in va.items() for ky, y in vb.items()
+                                     if kx != ky), None)
                     if pair is not None:
                         yield {**env, a: pair[0], b: pair[1]}
                         break

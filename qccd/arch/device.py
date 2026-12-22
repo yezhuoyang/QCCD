@@ -796,6 +796,20 @@ class Architecture:
         return build_control_plane(self.device, self.control)
 
     @cached_property
+    def broadcast_per_loop(self) -> bool:
+        """Does the machine declare a broadcast for each closed loop?
+
+        `control.channels.broadcast_per = "loop"`: every closed loop, with the traps its
+        slots dock into, is driven by channels of its own, so two loops may turn differently
+        in one step (R22 holds loop by loop, as it holds layer by layer on a machine built in
+        layers).  It is a claim about the hardware that costs channels: the declared set once
+        for every closed loop (`qccd.arch.control.build_control_plane`).  A machine that does
+        not say has one broadcast, and a machine with fewer than two closed loops has nothing
+        to drive apart."""
+        per = str((self.control.get("channels") or {}).get("broadcast_per", "machine"))
+        return per == "loop" and self.device.dim != 3 and len(self.device.closed_loops) > 1
+
+    @cached_property
     def simd_classes(self) -> Mapping[str, Mapping]:
         """Declared SIMD class id -> its definition.  R4's class list."""
         classes = self.control.get("classes", {}) or {}

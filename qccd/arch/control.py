@@ -53,6 +53,9 @@ __all__ = ["ControlPlane", "ChannelGroup", "Engagement", "build_control_plane",
            "GROUPINGS"]
 
 GROUPINGS = ("direct", "broadcast", "row", "column", "row_column", "explicit")
+#: what one broadcast drives (`control.channels.broadcast_per`): the whole machine, or each
+#: closed loop with channels of its own
+BROADCAST_PER = ("machine", "loop")
 
 
 @dataclass(frozen=True)
@@ -447,6 +450,41 @@ def build_control_plane(device, control: Mapping) -> ControlPlane:
         plane.notes.append(
             f"{len(device.layers)} layers, each with a broadcast of its own: no channel "
             f"drives sites of two layers")
+
+    # EACH CLOSED LOOP MAY HAVE A BROADCAST OF ITS OWN, when the machine says so
+    # (`broadcast_per = "loop"`).  A loop is then a conveyor on its own electrodes and its own
+    # DACs: the declaration above is instantiated once more for every closed loop, for the
+    # loop's own slots, and the sites on no closed loop keep the machine's set.  So the
+    # channel count is the declared count times (closed loops + 1), which is what the claim
+    # costs, and what one loop's slots are asked to do never constrains another's (R22 groups
+    # the same way: `qccd.verify.rules.broadcasts_of`).
+    per = str(spec.get("broadcast_per", "machine"))
+    if per not in BROADCAST_PER:
+        raise ValueError(
+            f"unknown control.channels.broadcast_per {per!r}; have: {', '.join(BROADCAST_PER)}")
+    closed = sorted(getattr(device, "closed_loops", ()) or ())
+    if per == "loop":
+        if getattr(device, "dim", 2) == 3 and len(device.layers) > 1:
+            raise ValueError(
+                "control.channels.broadcast_per = \"loop\" on a machine built in layers: a "
+                "layered machine has a broadcast a layer, and a loop stays in one layer")
+        if len(closed) > 1:
+            home: dict[str, str] = {}
+            for lid in closed:
+                for s in device.loops[lid].nodes:
+                    home.setdefault(s, lid)
+            split = []
+            for g in groups:
+                by_loop: dict[str, set[str]] = {}
+                for s in g.sites:
+                    by_loop.setdefault(home.get(s, ""), set()).add(s)
+                for lid in sorted(by_loop):
+                    split.append(ChannelGroup(f"{lid}.{g.id}" if lid else g.id, g.role,
+                                              frozenset(by_loop[lid])))
+            groups = split
+            plane.notes.append(
+                f"{len(closed)} closed loops, each with a broadcast of its own: no channel "
+                f"drives slots of two loops")
 
     plane.groups = tuple(groups)
     if plane.switch_per_site:

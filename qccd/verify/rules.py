@@ -54,6 +54,8 @@ __all__ = [
     "direction_label",
     "rails_to_loop",
     "is_lane_dock",
+    "broadcasts_of",
+    "broadcast_groups",
     "lane_docks",
     "is_dock_end",
     "lane_dock_mirrored",
@@ -1499,6 +1501,49 @@ def enters_bend(dev, src: str, dst: str, seg) -> bool:
     return dst in seq and src in seq
 
 
+def broadcasts_of(dev, nodes) -> frozenset[str]:
+    """The broadcasts that drive a move through `nodes`, on a machine that declares one for
+    each closed loop (`Architecture.broadcast_per_loop`): the closed loops the move touches.
+
+    A turn of a loop touches that loop alone.  So does a dock or an undock, whose rail has a
+    slot of the loop at one end: a loop's broadcast drives its slots, the traps beside them
+    included.  A crossing, in from one loop and out to another, is moved by both.  A move
+    that touches no closed loop is on the broadcast of the rest of the machine, named ""."""
+    loops_of, closed = dev.loops_of, dev.closed_loops
+    out = {lid for n in nodes for lid in loops_of.get(n, ()) if lid in closed}
+    return frozenset(out) if out else _REST
+
+
+_REST = frozenset({""})
+
+
+def broadcast_groups(sets: Mapping) -> list[list]:
+    """`sets`: mover -> the broadcasts that drive it (`broadcasts_of`).  The movers in groups,
+    each group the movers that one waveform reaches directly or through a mover on two
+    broadcasts: "moved by a common broadcast" is not transitive when a crossing is on two, but
+    "does the same thing as" is, so the movers of one group must all do one thing, and movers
+    of two groups are driven apart.  Groups and members keep the order they were given in."""
+    parent: dict = {}
+
+    def find(x):
+        while parent.setdefault(x, x) != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for bs in sets.values():
+        first = None
+        for b in sorted(bs):
+            if first is None:
+                first = find(b)
+            else:
+                parent[find(b)] = first
+    groups: dict = {}
+    for mover, bs in sets.items():
+        groups.setdefault(find(min(bs)), []).append(mover)
+    return list(groups.values())
+
+
 def r22_uniform_motion(v: CycleView) -> list[Violation]:
     """R22.  Under broadcast control one cycle is one waveform, so every ion that moves in
     a cycle must do the exact same thing; a site may opt out, never do something else."""
@@ -1537,6 +1582,27 @@ def r22_uniform_motion(v: CycleView) -> list[Violation]:
     sigs = sorted(set(each.values()))
     if len(sigs) <= 1:
         return []
+    if v.arch.broadcast_per_loop:
+        # EACH CLOSED LOOP HAS A BROADCAST OF ITS OWN, because the machine says so.  One cycle
+        # is then one waveform PER LOOP: the ions one loop's electrodes move do one thing, and
+        # those of another loop may do another.  An ion that crosses from one loop to another
+        # is moved by both (`broadcasts_of`, `broadcast_groups`).
+        touched: dict[str, set[str]] = {}
+        for m in v.moves:
+            touched.setdefault(m.ion, set()).update((m.src, m.dst))
+        out = []
+        for group in broadcast_groups({i: broadcasts_of(dev, ns) for i, ns in touched.items()}):
+            mine = sorted({each[i] for i in group})
+            if len(mine) > 1:
+                on = sorted(set().union(*(broadcasts_of(dev, touched[i]) for i in group)))
+                where = ("off every closed loop" if on == [""] else
+                         "on loop " + ", ".join(x for x in on if x))
+                out.append(Violation(
+                    "R22", v.instr.id,
+                    f"{where}, {len(group)} ions move in {len(mine)} different ways in one "
+                    f"cycle ({mine[0]} and {mine[1]}); one cycle is one waveform a loop, so "
+                    f"unlike motions on one loop need {len(mine)} cycles"))
+        return out
     return [Violation(
         "R22", v.instr.id,
         f"{len(each)} ions move in {len(sigs)} different ways in one cycle "

@@ -502,6 +502,8 @@ def export_consumers() -> dict:
           "qccd.verify.rules.r4_drivable"),
         F("control.channels.explicit", "any", None,
           "qccd.arch.control.build_control_plane"),
+        F("control.channels.broadcast_per", "string", "machine",
+          "qccd.verify.rules.broadcasts_of"),
         F("control.optical.addressing", "string", None, None),
         F("control.optical.per_zone_switch", "boolean", False, None),
         F("control.classes.count", "integer", None, None),

@@ -430,6 +430,115 @@ def test_the_rule_language_reads_the_lane_dock_parameter_after_the_replay():
             assert (verdict(plain, exe, "R22"), verdict(mirror, exe, "R22")) == want, (moves, config)
 
 
+# ----------------------------------------------------------------- a broadcast for each closed loop
+#
+# A machine may declare that every closed loop is driven by channels of its own
+# (`control.channels.broadcast_per = "loop"`).  It is a claim about the hardware, never read into
+# a machine that does not make it, and it costs the declared channels once more for every loop.
+# R22 then holds loop by loop, as it holds layer by layer on a machine built in layers.
+
+
+def _loops_apart():
+    return _two_lanes().set_control(channels={"broadcast_per": "loop"})
+
+
+_TURN_BOTH = [("a", "IN", "INW", ["I6"]), ("b", "ON", "ONE", ["O7"])]        # I turns one way, O the other
+_SPLIT_ONE = [("a", "IN", "INW", ["I6"]), ("b", "IS", "ISW", ["I3"])]        # two ions of I, two ways
+
+
+def _rotate(m, moves, **kw):
+    """The verdicts of one cycle of the class "shuttle"; `kw` to `verify`."""
+    from qccd.cost.models import corrected_model
+    from qccd.verify import verify
+
+    p = m.program("one_cycle").init({ion: src for ion, src, _, _ in moves})
+    p.simd("shuttle", [list(mv) for mv in moves])
+    return p, verify(p.build(), m.arch, corrected_model("qccdsim_jones"), check_metrics=False, **kw)
+
+
+def test_a_machine_says_whether_each_loop_has_a_broadcast_of_its_own():
+    plain, apart = _two_lanes(), _loops_apart()
+    assert not plain.arch.broadcast_per_loop and apart.arch.broadcast_per_loop
+    # one closed loop has nothing to be driven apart from
+    assert not Machine.ring(8, 2).set_control(channels={"broadcast_per": "loop"}).arch.broadcast_per_loop
+    with pytest.raises(ValueError, match="broadcast_per"):
+        _two_lanes().set_control(channels={"broadcast_per": "lane"}).arch.control_plane
+    # the claim costs channels: the declared set for each loop's slots and one for the docks
+    one, three = plain.arch.control_plane, apart.arch.control_plane
+    assert three.n_shared_channels == 3 * one.n_shared_channels
+    dev = apart.arch.device
+    for g in three.groups:
+        assert len({lid for s in g.sites for lid in dev.loops_of.get(s, ("",))}) == 1, g.id
+    assert {g.id.split(".", 1)[0] for g in three.groups if g.sites & set(dev.loops["I"].nodes)} == {"I"}
+
+
+def test_one_cycle_is_one_waveform_a_loop_where_the_machine_says_so():
+    r22 = lambda m, moves: [v.message for v in _rotate(m, moves)[1].rules.violations if v.rule == "R22"]
+    # two loops turning two ways: two waveforms on one broadcast, one each on two
+    assert len(r22(_two_lanes(), _TURN_BOTH)) == 1
+    assert r22(_loops_apart(), _TURN_BOTH) == []
+    # a loop is still one conveyor: two ions of one loop cannot go two ways
+    got = r22(_loops_apart(), _SPLIT_ONE)
+    assert len(got) == 1 and got[0].startswith("on loop I, 2 ions move in 2 different ways"), got
+    # a dock is driven by the loop its slot is on: docking from I beside a turn of I is two motions
+    # on I's broadcast, and beside a turn of O it is one on each
+    assert len(r22(_loops_apart(), [("a", "IN", "DN", ["iN"]), ("b", "IS", "ISW", ["I3"])])) == 1
+    assert r22(_loops_apart(), [("a", "IN", "DN", ["iN"]), ("b", "OS", "OSW", ["O3"])]) == []
+    # an ion that crosses from I to O is moved by both, so it ties a turn of I to a turn of O
+    cross = ("c", "IN", "ON", ["iN", "oN"])
+    got = r22(_loops_apart(), [cross, ("a", "IS", "ISW", ["I3"])])
+    assert len(got) == 1 and got[0].startswith("on loop I, O, 2 ions"), got
+    assert len(r22(_loops_apart(), [cross, ("b", "OS", "OSW", ["O3"])])) == 1
+
+
+def test_broadcast_groups_join_what_a_crossing_ties():
+    from qccd.verify.rules import broadcast_groups, broadcasts_of
+
+    dev = _two_lanes().arch.device
+    assert broadcasts_of(dev, ["IN", "INW"]) == {"I"} and broadcasts_of(dev, ["IN", "DN"]) == {"I"}
+    assert broadcasts_of(dev, ["IN", "DN", "ON"]) == {"I", "O"} and broadcasts_of(dev, ["DN"]) == {""}
+    i, o, both, rest = frozenset("I"), frozenset("O"), frozenset("IO"), frozenset({""})
+    assert broadcast_groups({"a": i, "b": o, "d": rest}) == [["a"], ["b"], ["d"]]
+    assert broadcast_groups({"a": i, "b": o, "c": both, "d": rest}) == [["a", "b", "c"], ["d"]]
+
+
+def test_the_rule_language_judges_a_loop_at_a_time_too():
+    """The rule language reads the same declaration (`same_broadcast`), by groups where every
+    operation is on one loop and pair by pair where a crossing is on two: its verdict is the
+    replay's, cycle for cycle."""
+    from qccd.cost.models import corrected_model
+    from qccd.ruleset import FAILS, HOLDS, check, load
+    from qccd.ruleset.programme import programme_execution
+
+    cross = ("c", "IN", "ON", ["iN", "oN"])
+    cases = ((_TURN_BOTH, (FAILS, HOLDS)), (_SPLIT_ONE, (FAILS, FAILS)),
+             ([("a", "IN", "DN", ["iN"]), ("b", "OS", "OSW", ["O3"])], (FAILS, HOLDS)),
+             ([cross, ("a", "IS", "ISW", ["I3"])], (FAILS, FAILS)),
+             ([cross, ("a", "IS", "ISW", ["I3"]), ("b", "OS", "OSE", ["O2"])], (FAILS, FAILS)))
+    rs = load("conveyor-mirror-deck")
+    for moves, want in cases:
+        got = []
+        for m in (_two_lanes(), _loops_apart()):
+            p, report = _rotate(m, moves, rule_config={"lane_dock": "mirror"})
+            exe = programme_execution(p.build(), m.arch, corrected_model("qccdsim_jones"), check_metrics=False)
+            verdict = next(r.verdict for r in check(rs, exe).results if r.id == "R22")
+            assert (verdict == FAILS) == any(v.rule == "R22" for v in report.rules.violations), moves
+            got.append(verdict)
+        assert tuple(got) == want, (moves, got)
+
+
+def test_two_loops_turned_in_one_cycle_are_two_conveyors_where_each_has_its_broadcast():
+    """R23's exemption is for a loop the programme moves as a whole.  A cycle that turns two
+    loops is no conveyor step on one broadcast; with a broadcast a loop each of them is."""
+    from qccd.verify.replay import conveyed_paths
+
+    whole = [("a", "IN", "INW", ["I6"]), ("b", "ON", "ONW", ["O6"])]
+    for m, want in ((_two_lanes(), set()), (_loops_apart(), {"I", "O"})):
+        p = m.program("turn").init({ion: src for ion, src, _, _ in whole})
+        p.simd("rotate_ccw", [list(mv) for mv in whole])
+        assert conveyed_paths(p.build(), m.arch) == want, m.arch.broadcast_per_loop
+
+
 def test_r4d_spur_sites_are_still_dead_ends_only():
     """R4d's spur clause would make every rider of BOTH lanes dock whenever one docks (no
     per-site switches), but the two spurs of a lane dock are two rails a machine may wire to
