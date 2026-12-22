@@ -128,6 +128,12 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**No cap on open claims** 2026-12-22 16:10 UTC, on the maintainer's word ("Why there is a limit????", then "Yes do
+both"): a contributor held 500 open claims of `goal3-ladder@5` (one forgotten batch) and was refused more. The api's
+`environment` in `docker-compose.prod.yml` now sets `QCCD_TASK_MAX_OPEN_CLAIMS: "1000000"` and only the api was
+recreated (`up -d --no-deps api`), on the same image `a2e8ac1`; the file before is
+`docker-compose.prod.yml.bak-claimcap`. The code no longer has the cap at all; the next image drops the setting.
+
 **Site** 2026-12-20 21:35 UTC: `board/goal3/index.html` and `board/goal3/tasks/index.html` again from `313fc7d0`, so that
 only the version of a case's own decoder that the server pools (the one with the most shots) is labelled reference; another
 version (PyMatching 2.3.1, from `goal3-ladder@3`, beside 2.4.0) is folded and marked not counted. Rendered on the live
@@ -1333,8 +1339,8 @@ version; the case's status is the reference variant with the most shots.
 | `GET /official/v1/decoder-sources/<sha256>` | anyone: a custom decoder's source as uploaded |
 | `POST /official/v1/campaigns/<cid>/claim` `{case?, gate_set?}`, `/results` `{result}`, and many at once: `/claims` `{gate_set?, cases?}`, `/results/batch` `{results, sources?}` (docs/goal3-tasks.md, Many at once) | a person's key (`qccd login`), the site's grant of purpose `tasks` in the body (the Tasks page), or an operator token (`add-uploader`, credited to its name) |
 
-Limits per person: 500 open claims, room for one shard of every case in both gate sets
-(`QCCD_TASK_MAX_OPEN_CLAIMS`; 20 until 2026-12-05). Claims and results a day are not limited since
+No limit on the claims a person holds open since 2026-12-22 (20 until 2026-12-05, then 500 by
+`QCCD_TASK_MAX_OPEN_CLAIMS`, which the service no longer reads). Claims and results a day are not limited since
 2026-12-12 (until then 1,000 of each in any 24 hours, `QCCD_TASK_CLAIMS_PER_DAY` and
 `QCCD_TASK_RESULTS_PER_DAY`, which the service no longer reads). A result body is at most 3 MB (a
 custom decoder's file, at most 1 MB, rides along; nginx allows 64 MB); a batch holds at most 500
