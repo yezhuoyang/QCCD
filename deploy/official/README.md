@@ -128,6 +128,16 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Image `529537e`** 2026-12-22 18:19 UTC, on the maintainer's word ("make sure no memory are wasted"): the api, killed at
+its 256 MB limit 13 times since 2026-12-18, reads the case a request is about instead of the whole campaign. Derived
+from `qccd-official:a2e8ac1` on the droplet, COPY of `qccd/official/campaigns.py`, `db.py` and `service.py`. Its limit
+went to 512 MB at 17:50 UTC (`docker update`, then `mem_limit`). Rehearsal `/root/qccd-mem` (old and new under those
+limits on a copy of the database, the same requests): peak 255 -> 115 MB, a repeated reading of `goal3-ladder@5`
+10.4 -> 0.2 s, 89 kits 26.5 -> 1.7 s. The setting `QCCD_TASK_MAX_OPEN_CLAIMS` is out of the compose file, and `.env` names
+the new tag. After a start the first `GET /v1/campaigns?kind=all` takes about 40 s (every case of every campaign once) and
+holds other requests meanwhile: ask for it right after a deploy, as `golive.sh` does. Database before:
+`/root/qccd-529537e/official-before-529537e.db`; to go back, `*.bak-a2e8ac1` in `/opt/qccd-official`.
+
 **No cap on open claims** 2026-12-22 16:10 UTC, on the maintainer's word ("Why there is a limit????", then "Yes do
 both"): a contributor held 500 open claims of `goal3-ladder@5` (one forgotten batch) and was refused more. The api's
 `environment` in `docker-compose.prod.yml` now sets `QCCD_TASK_MAX_OPEN_CLAIMS: "1000000"` and only the api was
