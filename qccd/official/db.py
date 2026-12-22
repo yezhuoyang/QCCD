@@ -138,6 +138,12 @@ class Database:
         with self.lock:
             return [dict(r) for r in self.conn.execute(self._sql(sql), tuple(args)).fetchall()]
 
+    def rows(self, sql: str, args=()):
+        """The rows one at a time, none kept: for a read of many rows, of which `all` would hold every one."""
+        with self.lock:
+            for r in self.conn.execute(self._sql(sql), tuple(args)):
+                yield dict(r)
+
     @contextmanager
     def tx(self):
         with self.lock:

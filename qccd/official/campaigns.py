@@ -81,6 +81,7 @@ import math
 import os
 import re
 import secrets
+import sys
 import time
 import zipfile
 from pathlib import Path
@@ -111,9 +112,8 @@ AGREE_MIN_ERRORS = 50
 DISPUTE_ALPHA = 1e-3
 #: a bin of results expects at least this many errors, and as many successes, at the pooled rate
 BIN_MIN_EXPECTED = 5
-#: the list of campaigns computes a case again only when its accepted results changed (`_summary`): up to
-#: this many changed cases of a campaign one by one, more than that the whole campaign in one pass
-SUMMARY_ONE_BY_ONE = 40
+#: campaigns whose cases (or rates) are kept as the JSON sent, the last ones read
+MAX_KEPT = 4
 AGREE_MIN_SHOTS_FRACTION = 10
 SEED_STRIDE = 1_000_000
 #: a custom decoder's file, and the upload that carries it (JSON escaping can double a text)
@@ -408,6 +408,17 @@ def homogeneity(results: list) -> dict | None:
     return out
 
 
+def _wire(x) -> bytes:
+    """JSON as the service sends it."""
+    return json.dumps(x, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+
+
+def _joined(parts: list):
+    """The parts with a comma before each but the first."""
+    for i, p in enumerate(parts):
+        yield b"," + p if i else p
+
+
 def pool(case: dict, results: list) -> dict:
     """A variant's status from its ACCEPTED results (each {id, person, by, shots, errors}): the
     pooled rates with their intervals, the contributors, each result's agreement with the rest
@@ -572,16 +583,31 @@ class CampaignsMixin:
     def missing_kits(self, cid: str) -> list:
         """`<case> <gate set>` of every kit the kits directory does not hold yet."""
         camp = self._campaign(cid)
-        return [f"{c['id']} {gs}" for c in camp["manifest"]["cases"] for gs, v in case_gate_sets(c).items()
+        return [f"{c['id']} {gs}" for c, _ in self._specs(camp["id"]) for gs, v in case_gate_sets(c).items()
                 if not self._kit_file(camp["id"], v["kit"]).is_file()]
 
     # ------------------------------------------------------------------ reading (open)
 
+    # What is held in memory (2026-12-22: the api was killed at its limit again and again, once a campaign held
+    # 3,553 cases and 60,000 results).  A request reads what it is about: a campaign's row without its manifest
+    # (megabytes, and most requests want one case of it), one case's results at a time.  What every reader asks
+    # for again and again -- each case's status -- is kept as the bytes it is sent as, until the case changes.
+
     def _campaign(self, cid: str) -> dict:
-        row = self.db.one("SELECT * FROM campaigns WHERE id=?", (str(cid),))
+        """A campaign's row, without its manifest (`_manifest_text`, `_facts`)."""
+        row = self.db.one("SELECT id, title, manifest_sha256, created_at, closed_at, closed_reason FROM campaigns "
+                          "WHERE id=?", (str(cid),))
         if row is None:
             raise OfficialError("unknown_campaign", f"no campaign {cid!r}", 404)
-        return {**row, "manifest": json.loads(row["manifest"])}
+        return row
+
+    def _manifest_text(self, cid: str) -> str:
+        return self.db.one("SELECT manifest FROM campaigns WHERE id=?", (cid,))["manifest"]
+
+    def _specs(self, cid: str):
+        """(spec, shards issued) of each case of a campaign in its order, one at a time."""
+        for r in self.db.rows("SELECT spec, shards FROM campaign_cases WHERE campaign=? ORDER BY position", (cid,)):
+            yield json.loads(r["spec"]), int(r["shards"])
 
     def _case(self, cid: str, case_id: str) -> dict:
         row = self.db.one("SELECT * FROM campaign_cases WHERE campaign=? AND case_id=?", (str(cid), str(case_id)))
@@ -590,18 +616,20 @@ class CampaignsMixin:
         return {**row, "spec": json.loads(row["spec"])}
 
     def _circuits(self) -> dict:
-        """(campaign, case) -> {gate set: (stim_sha256, clifft_sha256 or None)} for every loaded campaign:
-        a circuit is what was SAMPLED, so a leaking case (sampled by Clifft from circuit.clifft) is never
+        """(campaign, case) -> {gate set: a number, the same for the same (stim_sha256, clifft_sha256 or
+        None)} for every loaded campaign: a circuit is what was SAMPLED, so a leaking case (sampled by Clifft from circuit.clifft) is never
         the circuit of a case sampled by stim, even where its folded circuit.stim is the same bytes.  A
         manifest never changes once loaded (add_campaign writes a campaign and its cases in one
         transaction), so this is read again only when the set of campaigns changes."""
         ids = tuple(sorted(r["id"] for r in self.db.all("SELECT id FROM campaigns")))
         cached = self.__dict__.get("_circuit_cache")
         if cached is None or cached[0] != ids:
-            m = {}
-            for r in self.db.all("SELECT campaign, case_id, spec FROM campaign_cases"):
-                m[(r["campaign"], r["case_id"])] = {g: (v["stim_sha256"], v.get("clifft_sha256"))
-                                                    for g, v in case_gate_sets(json.loads(r["spec"])).items()}
+            m: dict = {}
+            number: dict = {}       # a circuit's hashes -> its number: only whether two are the same is ever asked
+            for r in self.db.rows("SELECT campaign, case_id, spec FROM campaign_cases"):
+                m[(sys.intern(r["campaign"]), sys.intern(r["case_id"]))] = {
+                    sys.intern(g): number.setdefault((v["stim_sha256"], v.get("clifft_sha256")), len(number))
+                    for g, v in case_gate_sets(json.loads(r["spec"])).items()}
             cached = (ids, m)
             self.__dict__["_circuit_cache"] = cached
         return cached[1]
@@ -632,22 +660,19 @@ class CampaignsMixin:
                 out.setdefault(int(r["seed"]), r["campaign"])
         return out
 
-    def _accepted(self, cid: str, case_id: str | None = None) -> dict:
-        """case -> the accepted results of its circuits, oldest first, each with its variant and the
+    def _accepted(self, cid: str, case_id: str) -> list:
+        """The accepted results of a case's circuits, oldest first, each with its variant and the
         campaign it was submitted to: those submitted to cid, and those submitted to any other campaign
         whose same case has the same circuit in the result's gate set.  Of two accepted results of one
         circuit with one seed (campaigns sharing a seed base, before claims skipped such seeds) only the
         first counts: it is one draw."""
         circ = self._circuits()
-        if case_id is not None:
-            where, args = "status='accepted' AND case_id=?", [case_id]
-        else:
-            where, args = "status='accepted' AND case_id IN (SELECT case_id FROM campaign_cases WHERE campaign=?)", [cid]
-        out: dict = {}
+        out: list = []
         drawn: set = set()
-        for r in self.db.all(f"SELECT id, campaign, case_id, person, person_name, shots, errors, seed, gate_set, "
-                             f"variant, decoder_name, decoder_version, decoder_config, source_sha256, result, "
-                             f"created_at FROM task_results WHERE {where} ORDER BY created_at, id", args):
+        for r in self.db.rows("SELECT id, campaign, case_id, person, person_name, shots, errors, seed, gate_set, "
+                              "variant, decoder_name, decoder_version, decoder_config, source_sha256, result, "
+                              "created_at FROM task_results WHERE status='accepted' AND case_id=? "
+                              "ORDER BY created_at, id", (case_id,)):
             gs = r["gate_set"] or DEFAULT_GATE_SET
             if r["campaign"] != cid:
                 want = circ.get((cid, r["case_id"]), {}).get(gs)
@@ -660,7 +685,7 @@ class CampaignsMixin:
                 drawn.add(draw)
             doc = json.loads(r["result"])
             dec = (doc.get("decoder") or {})
-            out.setdefault(r["case_id"], []).append({
+            out.append({
                 "id": r["id"], "campaign": r["campaign"], "person": r["person"], "by": r["person_name"],
                 "shots": int(r["shots"]), "errors": int(r["errors"]), "seed": r["seed"], "gate_set": r["gate_set"],
                 "vid": r["variant"], "created_at": r["created_at"],
@@ -717,44 +742,49 @@ class CampaignsMixin:
                 "gate_sets": sorted(case_gate_sets(spec)), "gate_sets_refused": spec.get("gate_sets_refused") or {},
                 "shards_issued": shards, "variants": variants}
 
-    def _statuses(self, cid: str) -> list:
-        acc = self._accepted(cid)
+    def _stamps(self, cid: str) -> dict:
+        """case -> (how many accepted results its case id has in whatever campaign, the newest one's time).
+        Results are only ever added and manifests never change, so while a case's stamp stands so does all
+        that is computed from its results.  Read before the results: one that arrives in between is seen by
+        the next call."""
+        return {r["case_id"]: (int(r["n"]), r["m"]) for r in self.db.rows(
+            "SELECT case_id, COUNT(*) AS n, MAX(created_at) AS m FROM task_results WHERE status='accepted' AND "
+            "case_id IN (SELECT case_id FROM campaign_cases WHERE campaign=?) GROUP BY case_id", (cid,))}
+
+    def _kept_json(self, what: str, cid: str, make, shards: bool = False) -> list:
+        """[(case, bytes)] of a campaign in its order: `make(spec, shards issued)` of each case as JSON, made
+        again only for a case whose stamp (with `shards`, or whose number of issued shards) changed.  Kept for
+        the MAX_KEPT campaigns read last."""
+        caches = self.__dict__.setdefault("_json_cache", {})
+        kept = caches.pop((what, cid), None) or {}
+        caches[(what, cid)] = kept                               # the last one read is last to go
+        while len(caches) > MAX_KEPT:
+            caches.pop(next(iter(caches)))
+        stamps = self._stamps(cid)
         out = []
-        for c in self.db.all("SELECT case_id, spec, shards FROM campaign_cases WHERE campaign=? ORDER BY position",
-                             (cid,)):
-            spec = json.loads(c["spec"])
-            out.append((spec, self._case_status(cid, spec, acc.get(c["case_id"], []), int(c["shards"]))))
+        for r in self.db.rows("SELECT case_id, shards FROM campaign_cases WHERE campaign=? ORDER BY position", (cid,)):
+            i, n = r["case_id"], int(r["shards"])
+            stamp = (stamps.get(i), n if shards else 0)
+            if i not in kept or kept[i][0] != stamp:
+                kept[i] = (stamp, _wire(make(self._case(cid, i)["spec"], n)))
+            out.append((i, kept[i][1]))
         return out
 
     def _summary(self, cid: str) -> tuple:
         """(cases, counts of each status, reached) of a campaign: what the list of campaigns says of it.
 
-        A case's status is a function of the accepted results on record for its case id (in whatever
-        campaign: the same circuit pools) and of manifests, which never change.  Results are only ever
-        added.  So each case's status is kept with the number of accepted results of its case id and the
-        newest one's time, read in one grouped query, and computed again only when those two changed:
-        the list is asked for by every open page, and computing every case of every campaign from every
-        result took seconds once the campaigns held hundreds of thousands of results.  The stamp is read
-        before the results, so a result that arrives in between is seen by the next call."""
+        Each case's status is kept with its stamp (`_stamps`) and computed again only when that changed: the
+        list is asked for by every open page, and computing every case of every campaign from every result
+        took seconds once the campaigns held hundreds of thousands of results."""
         kept = self.__dict__.setdefault("_summary_cache", {}).setdefault(cid, {})
-        stamps = {r["case_id"]: (int(r["n"]), r["m"]) for r in self.db.all(
-            "SELECT case_id, COUNT(*) AS n, MAX(created_at) AS m FROM task_results WHERE status='accepted' AND "
-            "case_id IN (SELECT case_id FROM campaign_cases WHERE campaign=?) GROUP BY case_id", (cid,))}
+        stamps = self._stamps(cid)
         ids = [r["case_id"] for r in self.db.all(
             "SELECT case_id FROM campaign_cases WHERE campaign=? ORDER BY position", (cid,))]
         stale = [i for i in ids if i not in kept or kept[i][0] != stamps.get(i, (0, None))]
-
-        def keep(case_id: str, s: dict) -> None:
+        for case_id in stale:
+            s = self._case_status(cid, self._case(cid, case_id)["spec"], self._accepted(cid, case_id), 0)
             kept[case_id] = (stamps.get(case_id, (0, None)), s["status"],
                              s["status"] == "unfinished" and bool(s["progress"]["target_reached"]))
-
-        if len(stale) > SUMMARY_ONE_BY_ONE:
-            for spec, s in self._statuses(cid):
-                keep(spec["id"], s)
-        else:
-            for case_id in stale:
-                c = self._case(cid, case_id)
-                keep(case_id, self._case_status(cid, c["spec"], self._accepted(cid, case_id).get(case_id, []), 0))
         counts = {"finished": 0, "unfinished": 0, "disputed": 0}
         reached = 0
         for i in ids:
@@ -762,12 +792,12 @@ class CampaignsMixin:
             reached += kept[i][2]
         return len(ids), counts, reached
 
-    def _kind(self, cid: str) -> tuple:
-        """(kind, of) of a campaign, read once (a manifest never changes once loaded)."""
-        cache = self.__dict__.setdefault("_kind_cache", {})
+    def _facts(self, cid: str) -> tuple:
+        """(kind, of, seed base) of a campaign, read once (a manifest never changes once loaded)."""
+        cache = self.__dict__.setdefault("_facts_cache", {})
         if cid not in cache:
-            m = self._campaign(cid)["manifest"]
-            cache[cid] = (m.get("kind", "goal3"), m.get("of"))
+            m = json.loads(self._manifest_text(cid))
+            cache[cid] = (m.get("kind", "goal3"), m.get("of"), int(m["seed_base"]))
         return cache[cid]
 
     def campaigns(self, kind: str = "goal3") -> dict:
@@ -781,7 +811,7 @@ class CampaignsMixin:
         out = []
         for row in self.db.all("SELECT id, title, manifest_sha256, created_at, closed_at, closed_reason FROM campaigns "
                                "ORDER BY created_at DESC"):
-            k, of = self._kind(row["id"])
+            k, of, _ = self._facts(row["id"])
             if kind != "all" and k != kind:
                 continue
             cases, counts, reached = self._summary(row["id"])
@@ -790,18 +820,18 @@ class CampaignsMixin:
                         "reached": reached, "kind": k, **({"of": of} if of else {}), **self._closed(row)})
         return {"campaigns": out}
 
-    def rates(self, cid: str) -> dict:
+    def rates_body(self, cid: str) -> list:
         """Every case's pooled rate in each of its gate sets, judged by the case's own decoder (any version;
         the variant with the most shots, as a claim judges it), in a few numbers:
-        `{case: {gate set: [shots, errors, per round, its 95% low, its 95% high, [contributors], status]}}`."""
+        `{case: {gate set: [shots, errors, per round, its 95% low, its 95% high, [contributors], status]}}`,
+        as the pieces of the JSON sent."""
         c = self._campaign(cid)
-        acc = self._accepted(c["id"])
-        out: dict = {}
-        for r in self.db.all("SELECT spec FROM campaign_cases WHERE campaign=? ORDER BY position", (c["id"],)):
-            spec = json.loads(r["spec"])
+
+        def make(spec: dict, _shards: int) -> dict:
             mine = {}
+            acc = self._accepted(c["id"], spec["id"])
             for gs in case_gate_sets(spec):
-                own = [x for x in acc.get(spec["id"], []) if (x["gate_set"] or DEFAULT_GATE_SET) == gs
+                own = [x for x in acc if (x["gate_set"] or DEFAULT_GATE_SET) == gs
                        and x["decoder"]["name"] == spec["decoder"]["name"]
                        and _canon(x["decoder"]["config"]) == _canon(spec["decoder"].get("config") or {})]
                 by: dict = {}
@@ -812,13 +842,28 @@ class CampaignsMixin:
                 rt = st["rate"]
                 mine[gs] = [st["shots"], st["errors"], rt["per_round"], rt["per_round_lo"], rt["per_round_hi"],
                             list(st["contributors"]), st["status"]]
-            out[spec["id"]] = mine
-        return {"campaign": c["id"], "kind": self._kind(c["id"])[0], **self._closed(c), "rates": out}
+            return mine
+        head = {"campaign": c["id"], "kind": self._facts(c["id"])[0], **self._closed(c)}
+        cases = [_wire(i) + b":" + b for i, b in self._kept_json("rates", c["id"], make)]
+        return [_wire(head)[:-1] + b',"rates":{', *_joined(cases), b"}}"]
+
+    def rates(self, cid: str) -> dict:
+        return json.loads(b"".join(self.rates_body(cid)))
+
+    def campaign_body(self, cid: str) -> list:
+        """A campaign's manifest and every case's status, as the pieces of the JSON sent: the manifest's own
+        text and each case's kept bytes, never all of it as objects."""
+        c = self._campaign(cid)
+
+        def make(spec: dict, shards: int) -> dict:
+            return self._case_status(c["id"], spec, self._accepted(c["id"], spec["id"]), shards)
+        cases = [b for _, b in self._kept_json("cases", c["id"], make, shards=True)]
+        tail = {"manifest_sha256": c["manifest_sha256"], **self._closed(c)}
+        return [b'{"campaign":' + _wire(c["id"]) + b',"manifest":', self._manifest_text(c["id"]).encode("utf-8"),
+                b"," + _wire(tail)[1:-1] + b',"cases":[', *_joined(cases), b"]}"]
 
     def campaign(self, cid: str) -> dict:
-        c = self._campaign(cid)
-        return {"campaign": c["id"], "manifest": c["manifest"], "manifest_sha256": c["manifest_sha256"],
-                **self._closed(c), "cases": [s for _, s in self._statuses(c["id"])]}
+        return json.loads(b"".join(self.campaign_body(cid)))
 
     def _record(self, row: dict) -> dict:
         res = json.loads(row["result"])
@@ -839,7 +884,7 @@ class CampaignsMixin:
         the accepted results of the same circuit submitted to other campaigns, which it pools (each
         record names its campaign), oldest first."""
         c = self._case(self._campaign(cid)["id"], case_id)
-        accepted = self._accepted(c["campaign"], c["case_id"]).get(c["case_id"], [])
+        accepted = self._accepted(c["campaign"], c["case_id"])
         st = self._case_status(c["campaign"], c["spec"], accepted, int(c["shards"]))
         agreement = {rid: a for v in st["variants"] for rid, a in v["agreement"].items()}
         pooled = {r["id"] for r in accepted}
@@ -945,7 +990,7 @@ class CampaignsMixin:
         seeds and the command for each.  Built once per (kit, set of results), then kept."""
         c = self._case(self._campaign(cid)["id"], case_id)
         spec = c["spec"]
-        rs = [r for r in self._accepted(c["campaign"], c["case_id"]).get(c["case_id"], []) if r["vid"] == vid]
+        rs = [r for r in self._accepted(c["campaign"], c["case_id"]) if r["vid"] == vid]
         if not rs:
             raise OfficialError("unknown_variant", f"{case_id} has no accepted result in a variant {vid!r}", 404)
         gs = rs[0]["gate_set"] or DEFAULT_GATE_SET
@@ -1081,7 +1126,7 @@ class CampaignsMixin:
         return max(by.values(), key=lambda rs: sum(r["shots"] for r in rs), default=[])
 
     def claim_task(self, cid: str, person: dict, case_id: str | None = None,
-                   gate_set: str | None = None, known: dict | None = None, waiting_ok: bool = True) -> dict:
+                   gate_set: str | None = None, waiting_ok: bool = True) -> dict:
         """A shard for this person in a gate set (default ms): one seed of a case, reserved for 24
         hours.  Without a case, the unfinished case that most needs one in that gate set -- judged by
         its variant with the case's own decoder -- the fewest contributors, then the fewest shots (each
@@ -1091,8 +1136,7 @@ class CampaignsMixin:
         with this person among its contributors: what it waits for is another person, and more of the same
         person's shards only add tests (the project lead, 2026-12-17; one contributor had sampled 33 shards
         of one case, claiming every case again and again).  A case named alone takes the claim all the same
-        (for another decoder, say), unless `waiting_ok` is False: a batch (`claim_tasks`) passes that.
-        `known` is `_accepted(cid)`, when a batch has it already."""
+        (for another decoder, say), unless `waiting_ok` is False: a batch (`claim_tasks`) passes that."""
         gs = gate_set or DEFAULT_GATE_SET
         if gs not in GATE_SETS:
             raise OfficialError("bad_request", f"gate_set must be one of {', '.join(GATE_SETS)}", 400)
@@ -1106,8 +1150,7 @@ class CampaignsMixin:
             if gs not in case_gate_sets(c["spec"]):
                 raise OfficialError("gate_set_unavailable", self._no_gate_set(c["spec"], gs), 409)
             if not waiting_ok:
-                acc = known if known is not None else self._accepted(camp["id"], c["case_id"])
-                lead = self._lead(c["spec"], acc.get(c["case_id"], []), gs)
+                lead = self._lead(c["spec"], self._accepted(camp["id"], c["case_id"]), gs)
                 st = pool(c["spec"], lead)
                 waits = st["progress"]["target_reached"] and person["id"] in {r["person"] for r in lead}
             if not waiting_ok and waits:
@@ -1123,16 +1166,13 @@ class CampaignsMixin:
                 p = pending.setdefault(r["case_id"], {"people": set(), "shots": 0})
                 p["people"].add(r["person"])
                 p["shots"] += int(r["shots"])
-            acc = self._accepted(camp["id"])
             best = None
-            specs = [json.loads(r["spec"]) for r in self.db.all(
-                "SELECT spec FROM campaign_cases WHERE campaign=? ORDER BY position", (camp["id"],))]
-            for pos, spec in enumerate(specs):
+            for pos, (spec, _) in enumerate(self._specs(camp["id"])):
                 cid_ = spec["id"]
                 if gs not in case_gate_sets(spec) or cid_ in mine:
                     continue
                 # the case's own decoder in this gate set (any version): the variant with the most shots
-                lead = self._lead(spec, acc.get(cid_, []), gs)
+                lead = self._lead(spec, self._accepted(camp["id"], cid_), gs)
                 st = pool(spec, lead)
                 if st["status"] != "unfinished":
                     continue
@@ -1151,7 +1191,7 @@ class CampaignsMixin:
         spec = c["spec"]
         v = case_gate_sets(spec)[gs]
         shots = int(spec["target"]["shard_shots"])
-        base = int(camp["manifest"]["seed_base"]) * SEED_STRIDE
+        base = self._facts(camp["id"])[2] * SEED_STRIDE
         # seeds another campaign issued on this very circuit (campaigns built on one day share a seed base)
         taken = self._seeds_elsewhere(camp["id"], c["case_id"], gs)
         claim_id = "tc_" + secrets.token_hex(8)
@@ -1198,17 +1238,15 @@ class CampaignsMixin:
                 "SELECT case_id FROM task_claims WHERE campaign=? AND person=? AND gate_set=? AND used_at IS NULL "
                 "AND expires_at>?", (camp["id"], person["id"], gs, _now()))}
             todo = []
-            for r in self.db.all("SELECT case_id, spec FROM campaign_cases WHERE campaign=? ORDER BY position",
-                                 (camp["id"],)):
-                spec = json.loads(r["spec"])
+            for spec, _ in self._specs(camp["id"]):
                 if gs not in case_gate_sets(spec):
-                    skipped.append({"case": r["case_id"], "code": "gate_set_unavailable",
+                    skipped.append({"case": spec["id"], "code": "gate_set_unavailable",
                                     "reason": self._no_gate_set(spec, gs)})
-                elif r["case_id"] in held:
-                    skipped.append({"case": r["case_id"], "code": "already_claimed",
+                elif spec["id"] in held:
+                    skipped.append({"case": spec["id"], "code": "already_claimed",
                                     "reason": f"you hold an open claim on it in {gs} already"})
                 else:
-                    todo.append(r["case_id"])
+                    todo.append(spec["id"])
         else:
             if not (isinstance(cases, list) and cases and all(isinstance(c, str) and 0 < len(c) <= 200 for c in cases)):
                 raise OfficialError("bad_request", "cases must be a list of case ids (<code>/<point>)", 400)
@@ -1217,10 +1255,9 @@ class CampaignsMixin:
             todo = list(dict.fromkeys(cases))
         claims: list = []
         # a batch, of every case or of the cases named, passes over those that wait only for another person
-        acc = self._accepted(camp["id"])
         for i, case in enumerate(todo):
             try:
-                claims.append(self.claim_task(camp["id"], person, case, gs, known=acc, waiting_ok=False))
+                claims.append(self.claim_task(camp["id"], person, case, gs, waiting_ok=False))
             except OfficialError as e:
                 if e.code == "campaign_closed":
                     skipped += [{"case": c, "code": e.code, "reason": str(e)} for c in todo[i:]]
@@ -1345,8 +1382,7 @@ class CampaignsMixin:
                         _canon(dec["config"]) if dec else None, (src or {}).get("sha256") if ok else None, vid))
         rec = self._record(self.db.one("SELECT * FROM task_results WHERE id=?", (rid,)))
         if spec is not None:
-            acc = self._accepted(camp["id"], case_id).get(case_id, [])
-            st = self._case_status(camp["id"], spec, acc, 0)
+            st = self._case_status(camp["id"], spec, self._accepted(camp["id"], case_id), 0)
             v = next((x for x in st["variants"] if x["vid"] == vid), None)
             if v is not None:
                 rec["agreement"] = v["agreement"].get(rid)

@@ -35,7 +35,7 @@ services:
     volumes: [data:/data, artifacts:/artifacts, "./kits:/kits:ro"]
     ports: ["127.0.0.1:8300:8300"]
     restart: unless-stopped
-    mem_limit: 256m
+    mem_limit: 512m
     cpus: 0.5
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
