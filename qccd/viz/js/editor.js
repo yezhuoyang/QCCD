@@ -1401,6 +1401,13 @@ function groupCheck(p0, ox, oy) {
 // once.  A per-frame occupancy table would be 1,975 x 168 on the deck page.
 var MAXOCC = {};
 function buildMaxOcc() {
+  // the page's stage counts this while it walks the frames (`stageMaxOcc`, the page script):
+  // walking them again here would be a second pass over every ion of every frame
+  if (typeof stageMaxOcc === 'function') {
+    var m = stageMaxOcc();
+    for (var k in m) if (has(m, k) && !(MAXOCC[k] >= m[k])) MAXOCC[k] = m[k];
+    return;
+  }
   if (typeof states === 'undefined' || !states) return;
   for (var i = 0; i < states.length; i++) {
     var occ = {}, pos = states[i].pos;
