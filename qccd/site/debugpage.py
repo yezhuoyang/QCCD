@@ -154,7 +154,8 @@ def python_zip() -> bytes:
 #: how a page of the site is grouped in the Open list, by where it lives
 GROUPS = (("board/goal3/", "Goal 3"), ("board/", "Architecture designs"), ("reproduce/", "Reproduce"), ("compilation/", "Compilation"),
           ("gadgets/", "Gadgets"), ("rules/", "Rules examples"), ("language/", "Language examples"),
-          ("book/", "Tutorial examples"), ("physics/", "Physics"), ("", "Design and tutorial"))
+          ("book/", "Tutorial examples"), ("physics/", "Physics"), ("distributed/", "Distributed Computation"),
+          ("", "Design and tutorial"))
 #: what makes a page a Studio page (the Studio's own data block): a board index draws an <svg> too
 STUDIO_MARK = '<script id="data" type="application/json">'
 
@@ -178,13 +179,13 @@ def catalogue(app_pages: list[tuple[str, str]], index: list[dict] | None = None)
             t = "The Design page (a blank canvas, or your own design)"
         out.append({"t": t, "g": g, "u": rel})
     # a title several pages share (every compiled example's is "chain4 - circuit+cooling") says
-    # which page it is by its file name too
+    # which page it is by its file name too (by its folder's, for a page served as one)
     seen_t: dict[str, int] = {}
     for r in out:
         seen_t[r["t"]] = seen_t.get(r["t"], 0) + 1
     for r in out:
         if seen_t[r["t"]] > 1:
-            r["t"] = f"{r['t']} · {r['u'].rsplit('/', 1)[-1].removesuffix('.html')}"
+            r["t"] = f"{r['t']} · {r['u'].removesuffix('/index.html').rsplit('/', 1)[-1].removesuffix('.html')}"
     have = {r["u"]: r for r in out}
     for r in goal3_pages():                   # a Goal 3 page the build saw too keeps Goal 3's own words
         if r["u"] in have:

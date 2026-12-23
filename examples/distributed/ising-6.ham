@@ -1,0 +1,6 @@
+% six spins that all interact, in a transverse field
+\qubits{6}
+J = 0.5, \quad h = 1
+H = J \sum_{i<j} Z_i Z_j
+  + h \sum_{i} X_i
+\evolve{t = 0.2, \delta t = 0.2, order = 2}

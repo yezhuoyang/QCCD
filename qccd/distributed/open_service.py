@@ -77,7 +77,8 @@ def simulate_durations(packet, queries):
 def service_packet(paths, minimum_ns, overrides, probe_ns, statevector, version):
     if any(type(v) is not int or v < 0 for v in (minimum_ns, probe_ns)):
         raise ValueError("minimum service time and probe must be nonnegative integer nanoseconds")
-    _, plans, labels, reports, matched, cases = matched_native_clocks(paths, statevector=statevector)
+    # The bound is proved for the certified programs, so for the issue orders before any swap.
+    _, plans, labels, reports, matched, cases = matched_native_clocks(paths, statevector=statevector, swaps=False)
     floors = dict.fromkeys((label["job"] for label in labels), minimum_ns)
     seen = set()
     for job, minimum in overrides:

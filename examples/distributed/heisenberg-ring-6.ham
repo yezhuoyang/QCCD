@@ -1,0 +1,8 @@
+% six spins on a ring, each coupled to its neighbours in X, Y and Z
+\lattice{ring}{6}
+J = 1, \quad \Delta = 1
+H = J \sum_{\langle i,j \rangle} \bigl(
+        X_i X_j
+      + Y_i Y_j
+      + \Delta\, Z_i Z_j \bigr)
+\evolve{t = 0.1, \delta t = 0.05, order = 1}

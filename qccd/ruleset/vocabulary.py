@@ -295,6 +295,17 @@ def _rotated(ctx: Ctx, n):
     return n in ctx.exe.facts.get("rotated_nodes", frozenset())
 
 
+@term("delivery(r)", "true or false", "Whether the machine marks rail r as a delivery rail: one "
+      "that brings ions from a Bell factory to a loading port of a unit, and takes spent ones away "
+      "(the machine's document gives it the label \"delivery\").", "hardware",
+      schedule="A paper's machine marks no rail so.")
+def _delivery(ctx: Ctx, r):
+    if ctx.hw.arch is None:
+        return False
+    seg = ctx.hw.arch.device.segments.get(r.id)
+    return seg is not None and "delivery" in seg.labels
+
+
 # ------------------------------------------------------------------- C2LR (docs/c2lr.md)
 
 @term("legs", "a set of sites", "The legs of a C2LR lattice: the trap at the centre of every "

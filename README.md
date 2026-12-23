@@ -154,7 +154,7 @@ The nine reference architectures, all from published designs, are in
 | [`Compiler/`](Compiler/README.md) | QASM → hardware instructions: OCaml search, Lean-verified checker |
 | [`arch/`](arch/README.md) | nine reference architectures |
 | [`examples/`](examples/) | runnable studies — routing benchmarks, heating budgets, `BB [[144,12,12]]` |
-| [`docs/`](docs/) | [design plan](docs/PLAN.md) · [architecture language](docs/adl.md) · [control IR](docs/tsir.md) · [the rules](docs/rules.md) · [the rule language](docs/rule-language.md) · [the electrodes](docs/phys.md) |
+| [`docs/`](docs/) | [design plan](docs/PLAN.md) · [architecture language](docs/adl.md) · [control IR](docs/tsir.md) · [the rules](docs/rules.md) · [the rule language](docs/rule-language.md) · [the programs of a distributed machine](docs/distributed-languages.md) · [the electrodes](docs/phys.md) |
 
 ## Where this is going
 

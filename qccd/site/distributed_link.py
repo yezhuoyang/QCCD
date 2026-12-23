@@ -8,6 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from ..distributed.admission import OPTICAL_CUT, OPTICAL_PLACEMENT, checker_hash, run_bytes, verification_session
 from ..distributed.boundary_replay import simulate_network
+from ..distributed.chain_swaps import RECORD, played, swap_record, with_swaps
 from ..distributed.circuit import compile_circuit, source_gates
 from ..distributed.continuous import (
     certify_network, compile_targets, endpoint_clock, render_machine_design, render_timed_modules,
@@ -63,6 +64,11 @@ def refresh(assets):
         schedules, _ = study_native(run, targets, flight_ns=DEFAULT_FLIGHT_NS)
         clock = endpoint_clock(schedules["route-aware"])
         record = dict(targets=targets, endpointClock=clock, networkSemantics=certify_network(run,targets,clock))
+        _, prepared = replay_targets(run, targets)
+        swapped = swap_record(*with_swaps(run, targets, prepared, clock["nodes"], clock["starts"],
+                                          clock_model="studio"))
+        if swapped is not None:
+            receipts[RECORD] = swapped
         staged = Path(scratch) / ARCHIVE
         write_evidence(staged, run, record, receipts)
         staged.replace(assets / ARCHIVE)
@@ -120,7 +126,10 @@ def design(folder, put):
                "--statevector --design replay.html")
     with TemporaryDirectory() as frames:
         _, prepared = replay_targets(run, targets)
-        timeline = render_timed_modules(run, targets, prepared, frames, clock["nodes"], clock["starts"])
+        with ZipFile(path) as archive:
+            prepared, nodes, starts, _ = played(archive, run, targets, prepared, clock["nodes"], clock["starts"],
+                                                 clock_model="studio")
+        timeline = render_timed_modules(run, targets, prepared, frames, nodes, starts)
         title = "Four-QCCD GHZ after connecting the ring and racetrack"
         description = ("Play all four QCCDs together. The T-junction has two factory lanes, "
                        "the docked ring one, the racetrack three and the chain one. "

@@ -193,6 +193,8 @@
       cols += '<section class="ly-col" data-layer="' + k + '"><header><h4>' + esc(L.title) + '</h4><span class="ly-file">' +
               esc(L.file) + '</span><button class="ly-chk' + (bad ? ' bad' : '') + '" data-hint="' + HINT + '-checks" title="the checks of this layer">' +
               (bad ? bad + ' of ' + L.checks.length + ' fail' : L.checks.length + ' checks ✓') + '</button>' +
+              (S.steps ? '<button class="ly-st" data-dir="-1" data-hint="layers-step" title="the statement before">‹</button>' +
+                         '<button class="ly-st" data-dir="1" data-hint="layers-step" title="the next statement">›</button>' : '') +
               '<button class="ly-x" data-hint="' + HINT + '-close" title="hide this column">×</button></header>' +
               '<div class="ly-checks" hidden></div><div class="ly-lines" data-layer="' + k + '"></div></section>';
     }
@@ -209,8 +211,9 @@
     const editing = !!(ED && ST.editing);
     const tools = !ED ? '' :
       '<span class="ly-status' + (ST.bad ? ' bad' : '') + '" role="status">' + esc(ST.msg || '') + '</span>' +
-      (editing ? '<button class="ly-run" data-hint="' + HINT + '-run" title="check the three texts as they stand (Ctrl+Enter)">Check</button>' +
-                 '<button class="ly-lower" data-hint="' + HINT + '-lower" title="write the logical circuit again from the Hamiltonian, for the same blocks and spin placement, then check">Compile</button>' +
+      (editing ? '<button class="ly-run" data-hint="' + HINT + '-run" title="check the texts as they stand (Ctrl+Enter)">Check</button>' +
+                 '<button class="ly-lower" data-hint="' + HINT + '-lower" title="' + (S.edit ? 'write every program below the first one you changed again, then check'
+                   : 'write the logical circuit again from the Hamiltonian, for the same blocks and spin placement, then check') + '">Compile</button>' +
                  '<button class="ly-reset" data-hint="' + HINT + '-reset" title="back to the texts as published">Reset</button>' : '') +
       '<button class="ly-edit' + (editing ? ' on' : '') + '" data-hint="' + HINT + '-edit" aria-pressed="' + editing + '" title="edit the texts and check them again, here in the page">' +
       (editing ? 'Done' : 'Edit') + '</button>';
@@ -222,6 +225,7 @@
                          esc(TITLE(k)) + ' column">' + esc(TITLE(k)) + '</button>').join('') +
       '<span class="ly-grow"></span>' + tools + '<button class="ly-wrap" data-hint="' + HINT + '-wrap" title="wrap long lines inside their column">Wrap</button></div>' +
       (S.note ? '<p class="ly-note">' + S.note + '</p>' : '') +
+      (S.now ? '<p class="ly-now" data-hint="layers-now" aria-live="off"></p>' : '') +
       '<div class="ly-cols">' + cols + '</div>';
     const colsBox = root.querySelector('.ly-cols');
     // ---- under a layer's text.  The Hamiltonian written out on its lattice, a row for each
@@ -369,6 +373,8 @@
                    esc(S.machine) + '">on the machine</span>' : '') + '</span></div>');
       });
       const box = root.querySelector('.ly-lines[data-layer="' + k + '"]');
+      // a layer of several programs that run at once: each scrolls in a box of its own
+      for (const p of L.panes || []) { parts[p[0] - 1] = '<div class="ly-pane">' + parts[p[0] - 1]; parts[p[1] - 1] += '</div>'; }
       box.innerHTML = parts.join('') + underHTML(k);
       box.classList.toggle('ly-math', !!L.math);
       ROWS[k] = {};
@@ -483,10 +489,15 @@
     const colEl = (k) => (BY[k] ? root.querySelector('.ly-col[data-layer="' + k + '"]') : extra.find((x) => x.id === k).el);
     const linesOf = (k) => root.querySelector('.ly-lines[data-layer="' + k + '"]');
     function inView(k, line) {
-      const box = linesOf(k), el = ROWS[k][line];
-      if (!box || !el || !box.clientHeight) return;
-      const top = el.offsetTop, h = box.clientHeight;
-      if (top < box.scrollTop + 4 || top + el.offsetHeight > box.scrollTop + h - 20) box.scrollTop = Math.max(0, top - h / 3);
+      const col = linesOf(k), el = ROWS[k][line];
+      if (!col || !el || !col.clientHeight) return;
+      const into = (box, it, at) => {
+        const h = box.clientHeight;
+        if (at < box.scrollTop + 4 || at + it.offsetHeight > box.scrollTop + h - 20) box.scrollTop = Math.max(0, at - h / 3);
+      };
+      const pane = el.closest('.ly-pane');
+      if (pane) into(pane, el, el.offsetTop);
+      into(col, el, pane ? pane.offsetTop + el.offsetTop - pane.scrollTop : el.offsetTop);
     }
 
     // ---- selection (a click) and cursor (the executing instruction)
@@ -599,8 +610,10 @@
       return x;
     }
     let CUR = {};
-    function setCursor(cur, follow) {
-      clear('ly-cur');
+    // `held` is where every other program that runs at the same time stands
+    function setCursor(cur, follow, held) {
+      clear('ly-cur'); clear('ly-at');
+      for (const k in held || {}) for (const l of held[k]) mark(k, l, 'ly-at');
       CUR = cur || {};
       for (const k of LAY) {
         const ls = [].concat(CUR[k] || []);
@@ -731,6 +744,8 @@
       if (x) { setCol(x.closest('.ly-col').getAttribute('data-layer'), false); return; }
       const b = t.closest('.ly-bar button[data-col]');
       if (b) { setCol(b.getAttribute('data-col')); return; }
+      const st = t.closest('.ly-st');
+      if (st) { if (opts.onStep) opts.onStep(st.closest('.ly-col').getAttribute('data-layer'), +st.getAttribute('data-dir')); return; }
       const chk = t.closest('.ly-chk');
       if (chk) { const list = chk.closest('.ly-col').querySelector('.ly-checks'); list.hidden = !list.hidden; return; }
       const c = t.closest('.ly-check');
@@ -824,6 +839,7 @@
   // ---- on a design page: the Layers view of the Program pane -----------------------------
   function studio(S0) {
     let S = S0, W = null;
+    if (S0.hints) Object.assign(window.QCCD_HINTS, S0.hints);      // the same controls, said for this page's programs
     const seg = document.getElementById('pView');
     const pane = document.getElementById('paneP');
     const pHw = document.getElementById('pHw'), pQ = document.getElementById('paneQ');
@@ -832,7 +848,7 @@
     btn.id = 'pvlayers';
     btn.setAttribute('data-view', 'layers');
     btn.setAttribute('data-hint', 'layers-view');
-    btn.title = 'every layer of the co-design, a column each: Hamiltonian, logical circuit, QEC protocols, gates, hardware';
+    btn.title = S0.view || 'every layer of the co-design, a column each: Hamiltonian, logical circuit, QEC protocols, gates, hardware';
     btn.textContent = 'Layers';
     seg.appendChild(btn);
     const block = document.createElement('div');
@@ -849,6 +865,32 @@
     // between two of those the lines of the last.  The circuit's position is then the animation's:
     // nothing is walked.  FIRSTLQ is the first frame of each logical line that this page animates.
     let STEP = null, FL = [], FQ = [], FIRSTLQ = {};
+    // EVERY INSTRUCTION SAYS ITS LINE IN EVERY LAYER (`S.steps`, {instruction: [lines of each layer]}):
+    // a page whose programs run at several places at once.  AT is the lines of each frame, START the
+    // first frame of each line, HELD the last line each box of a layer (`panes`) had reached.
+    let AT = null, START = {}, HELD = [];
+    function indexSteps(D) {
+      const ids = D.layers.map((l) => l.id), at = {}, held = {};
+      AT = []; START = {}; HELD = [];
+      for (const k of ids) { START[k] = {}; at[k] = []; }
+      const box = {};
+      for (const l of D.layers) (l.panes || []).forEach((p, i) => { for (let x = p[0]; x <= p[1]; x++) box[l.id + ':' + x] = l.id + '/' + i; });
+      P.frames.forEach((f, i) => {
+        const now = D.steps[f.id];
+        if (now) ids.forEach((k, j) => {
+          if (now[j].length) at[k] = now[j];
+          for (const l of now[j]) { if (START[k][l] === undefined) START[k][l] = i; if (box[k + ':' + l]) held[box[k + ':' + l]] = l; }
+        });
+        AT.push(Object.assign({}, at));
+        HELD.push(Object.assign({}, held));
+      });
+    }
+    function step(k, dir) {
+      const all = Object.keys(START[k]).map((l) => START[k][l]).sort((a, b) => a - b);
+      const to = dir > 0 ? all.find((i) => i > frame) : all.reverse().find((i) => i < frame);
+      W.select(null);
+      if (to !== undefined) seek(to);
+    }
     const lineOfOps = (ops) => { for (const o of ops) if (opLine[o]) return opLine[o]; return 0; };
     function opsOf(f) {
       if (!f || f.id === undefined) return [];
@@ -856,7 +898,9 @@
     }
     function index(D) {
       opLine = D.op_qec || {};
+      AT = null;
       FIRST = {}; FIRSTLQ = {}; FL = []; FQ = [];
+      if (D.steps) { STEP = null; indexSteps(D); return; }
       STEP = D.step && D.step.on ? D.step : null;
       if (STEP) {
         const at = {}, num = (a, b) => a - b, share = {};
@@ -990,9 +1034,11 @@
       store: KEEP,
       extra: [{id: 'gates', title: 'Gates', el: pQ}, {id: 'hw', title: 'Hardware', el: pHw}],
       // as many columns as leave the machine room to be watched; the bar above shows the rest
-      cols: wide ? ['ham', 'lq', 'qec', 'hw'] : window.innerWidth >= 1400 ? ['lq', 'qec', 'hw'] : ['lq', 'qec'],
+      cols: S0.cols ? S0.cols.slice(0, wide ? 9 : window.innerWidth >= 1400 ? 2 : 1) : wide ? ['ham', 'lq', 'qec', 'hw'] : window.innerWidth >= 1400 ? ['lq', 'qec', 'hw'] : ['lq', 'qec'],
       standing: false,
+      onStep: step,
       onSelect(layer, line) {
+        if (AT) { if (START[layer][line] !== undefined) seek(START[layer][line]); return; }
         if (layer === 'qec' && FIRST[line] !== undefined) seek(FIRST[line]);
         else if (layer === 'lq' && STEP) { if (FIRSTLQ[line] !== undefined) seek(FIRSTLQ[line]); } else if (layer === 'lq') jump(line);
       },
@@ -1020,7 +1066,18 @@
         refresh(false);
       },
     };
-    if (S0.check) {
+    if (S0.check && S0.edit) {
+      // a pipeline's programs: with other texts on show than the published ones, no instruction of
+      // the animation has a line in them
+      const ask = checker(S0.check, S0.edit.base);
+      opts.edit = {layers: S0.edit.layers, run: (req, tell) => {
+        const ST = opts.state, first = ST.first.texts;
+        return ask(Object.assign({was: ST.S ? ST.S.texts : first}, req), tell).then((S2) => {
+          if (S0.edit.layers.every((k) => S2.texts[k] === first[k])) return Object.assign({}, S0, {texts: S2.texts});
+          return Object.assign({}, S0, S2, {steps: null, now: null});
+        });
+      }};
+    } else if (S0.check) {
       // the reader may edit the three texts; they are checked against this page's own circuit
       const files = {};
       for (const l of S0.layers) files[l.id] = l.file;
@@ -1084,8 +1141,60 @@
     });
     paneEdge.addEventListener('dblclick', () => { W.store.set('lyx', ''); W.resetWidths(); sizeStage(); syncCursor(true); });
 
+    // THE PAIRS ON THE MACHINE (`S.now.ties`): the two ions of every Bell pair joined by a line, from
+    // the first attempt to the readout that spends it, and a shared qubit joined to its copy.
+    const NS_ = 'http://www.w3.org/2000/svg';
+    let tieG = null;
+    function paintTies() {
+      const svgEl = document.getElementById('svg'), f = P.frames[frame], now = S.now, k = f && now ? now.at[f.id] : undefined;
+      const ties = k === undefined || !now.ties || PROGRAM_STALE ? [] : now.ties[k];
+      if (!svgEl || (!ties.length && !tieG)) return;
+      if (!tieG) { tieG = document.createElementNS(NS_, 'g'); tieG.setAttribute('id', 'lyTies'); }
+      if (tieG !== svgEl.lastChild) svgEl.appendChild(tieG);
+      while (tieG.childNodes.length > ties.length) tieG.lastChild.remove();
+      ties.forEach((t, i) => {
+        let g = tieG.childNodes[i];
+        if (!g) {
+          g = document.createElementNS(NS_, 'g');
+          g.appendChild(document.createElementNS(NS_, 'path')); g.appendChild(document.createElementNS(NS_, 'text'));
+          tieG.appendChild(g);
+        }
+        const at = (ion) => { const c = IONP[ion] && IONP[ion].c; return c ? [+c.getAttribute('cx'), +c.getAttribute('cy')] : null; };
+        const a = at(t[0]), b = at(t[1]);
+        g.setAttribute('class', 'ly-tie ly-tie-' + t[2] + (a && b ? '' : ' ly-off'));
+        if (!a || !b) return;
+        const px = 1 / ((svgEl.getScreenCTM() || {a: 1}).a || 1), w = Math.max(L.r_ion, 3.4 * px);   // readable at any zoom
+        const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, up = Math.min(0.22 * d, 9 * w);
+        const mx = (a[0] + b[0]) / 2 + (b[1] - a[1]) / d * up, my = (a[1] + b[1]) / 2 - Math.abs(b[0] - a[0]) / d * up;
+        g.firstChild.setAttribute('d', 'M' + a + 'Q' + mx + ',' + my + ' ' + b);
+        g.style.setProperty('--w', w); g.style.setProperty('--t', Math.max(1.9 * w, 12 * px));
+        const x = g.lastChild;
+        x.setAttribute('x', (a[0] + b[0]) / 4 + mx / 2); x.setAttribute('y', (a[1] + b[1]) / 4 + my / 2 - 0.6 * w);
+        x.textContent = t[3];
+      });
+    }
+    if (S0.now) {
+      const baseDraw = draw;
+      // eslint-disable-next-line no-global-assign
+      draw = function () { const out = baseDraw.apply(this, arguments); paintTies(); return out; };
+      const again = () => requestAnimationFrame(paintTies), box = document.getElementById('svg');
+      if (box) new MutationObserver(again).observe(box, {attributes: true, attributeFilter: ['viewBox']});
+    }
+
     function refresh(follow) {
       if (pane.getAttribute('data-view') !== 'layers') return;
+      if (AT) {
+        const held = {};
+        for (const b in HELD[frame]) (held[b.split('/')[0]] = held[b.split('/')[0]] || []).push(HELD[frame][b]);
+        W.setCursor(AT[frame], true, held);
+        const el = block.querySelector('.ly-now'), f = P.frames[frame];
+        if (el && f && S.now.at[f.id] !== undefined) {
+          const ms = S.now.clock && S.now.clock[f.id];
+          el.innerHTML = (ms === undefined ? [] : [['Clock', ms.toFixed(3) + ' of ' + S.now.end.toFixed(3) + ' ms']]).concat(S.now.said[S.now.at[f.id]])
+            .map((x) => '<b>' + esc(x[0]) + '</b> ' + esc(x[1])).join('<i> · </i>');
+        } else if (el && !frame) el.textContent = '';
+        return;
+      }
       if (STEP) {
         // before the step's first operation: where it starts, the lines that place the spins
         const start = S.flow && S.flow.nodes[0] && S.flow.nodes[0].tag === 'prep' ? S.flow.nodes[0].lines : [];

@@ -122,6 +122,7 @@ here). Machine rules first, in the catalogue's groups; the machine rules (F, G, 
 | HS11 | a Z rotation that no laser plays takes time | make RZ a frame change of duration 0: it is done in software |
 | HS12 | an operation zone cannot prepare or reset a qubit, or a reset runs outside the operation zones | give every operation zone `spam`, and reset ions only there |
 | HS13 | an operation zone cannot measure a qubit, or a measurement runs outside the operation zones | give every operation zone `spam`, and measure ions only there |
+| D1 | on a distributed machine, a Bell ion comes to a loading port, or a spent one leaves it, over the delivery rail while another ion stands on that port | move the other ion away before the delivery starts, or use a loading port that has no third rail |
 | budget (machine stage) | too many DACs (B1) or junctions (B2) for the board's budget | broadcast wiring instead of direct drive (a direct-wired grid needs thousands of DACs), or fewer junctions. Declaring fewer electrodes buys nothing, because counts are floored by the physics |
 
 **Re-cooling under the board's physics**, for an agent working in a checkout (fixes R7 and R7c

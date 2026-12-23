@@ -3,8 +3,10 @@ from html import escape
 from pathlib import Path
 
 from .admission import run_bytes
+from .chain_swaps import sequence_with_swaps
 from .circuit import JOINT_POLICIES, source_gates
-from .whole_machine import html_facts, machine_links, machine_modules, render_bundle, run_segment, shift_segment, summary
+from .whole_machine import (CHECKER, html_facts, machine_links, machine_modules, render_bundle, run_segment, shift_segment,
+                            summary)
 from .local_feedback import native_witness, physical_branch
 
 
@@ -64,6 +66,14 @@ def observed_factory_starts(runs, clocks):
             '<th>Observed register</th></tr></thead><tbody>' + ''.join(rows) + '</tbody></table></div>')
 
 
+def shared_shuttles(segments):
+    """(start, module, moves) of every shuttle that takes more than one ion, in time order."""
+    return sorted((segment["times"][m][str(ins["id"])][0], m,
+                   [f'{p["ion"]} {p["from"]} → {p["to"]}' for p in ins["participants"]])
+                  for segment in segments for m, prog in segment["programs"].items()
+                  for ins in prog["instructions"] if len(ins.get("participants", ())) > 1)
+
+
 def render_sequence(request, receipt, chosen, banks, sources, path, runs, clocks, *, archive_href=None, related_designs=(), title=None):
     from .native_sequence import issued_source
     from .trace_cover import source_occurrences
@@ -75,8 +85,8 @@ def render_sequence(request, receipt, chosen, banks, sources, path, runs, clocks
     prefetch = online or receipt.get("prefetch")
     parts = machine_modules(first["machine"])
     links = machine_links(first["machine"])
-    segments = []
-    for number, ((k, index, case), run, clock) in enumerate(zip(chosen, runs, clocks, strict=True), 1):
+    segments, blocks, begin = [], [], 0
+    for (k, index, case), run, clock in zip(chosen, runs, clocks, strict=True):
         if (k, index) not in native:
             bank = banks[k]
             targets, _, _, prepared, fresh, _ = physical_branch(
@@ -84,13 +94,19 @@ def render_sequence(request, receipt, chosen, banks, sources, path, runs, clocks
             if run_bytes(fresh) != run_bytes(case):
                 raise ValueError("animated controller differs from the certified native program")
             native[k, index] = targets, prepared
-        targets, prepared = native[k, index]
-        start = min(clock["starts"], default=elapsed) if prefetch else elapsed
-        ticks = [t - start for t in clock["starts"]] if prefetch else clock["starts"]
-        segment = shift_segment(run_segment(run, targets, prepared, clock["nodes"], ticks), start, job_offset)
+        starts = clock["starts"] if prefetch else [begin + t for t in clock["starts"]]
+        blocks.append((run, *native[k, index], clock["nodes"], starts))
+        begin = max([begin, *(t + n["ns"] for t, n in zip(starts, clock["nodes"], strict=True))])
+    # Blocks that overlap keep the clock Lean checked, and the page says which of their moves still need a swap.
+    swaps, certified = 0, begin
+    if not prefetch and blocks:
+        blocks, swaps = sequence_with_swaps(blocks, [[ep["hardware"] for ep in case["endpoints"]] for _, _, case in chosen])
+    for number, ((k, _, _), (run, targets, prepared, nodes, starts)) in enumerate(zip(chosen, blocks, strict=True), 1):
+        start = min(starts, default=elapsed) if prefetch else elapsed
+        segment = shift_segment(run_segment(run, targets, prepared, nodes, starts), 0, job_offset)
         segments.append(segment)
         part = summary(dict(modules=parts, segments=[segment], links=links))
-        duration = max((t + n["ns"] for t, n in zip(ticks, clock["nodes"], strict=True)), default=0)
+        duration = max((t + n["ns"] - start for t, n in zip(starts, nodes, strict=True)), default=0)
         if number > 1 and "coverSearch" in request:
             boundary = tuple((m["id"], tuple(m["initial"].items())) for m in part["modules"])
             joins.setdefault(boundary, []).append(f"{number-1} → {number}")
@@ -137,6 +153,9 @@ def render_sequence(request, receipt, chosen, banks, sources, path, runs, clocks
     if receipt["remoteCalls"] and "factorySeed" in replay:
         intro += (f'<p>Factory seed {replay["factorySeed"]} generated the herald attempts and readouts shown here. '
                   f'The last operation finishes at {elapsed/1e6:.6f} ms.</p>')
+    if swaps:
+        intro += (f'<p>Physical swaps inside the traps move the finish from {certified/1e6:.6f} to {elapsed/1e6:.6f} ms. '
+                  'The completion times Lean proved below are for the certified program, without the swaps.</p>')
     details = ('<h2>Block execution</h2><div class="tw"><table><thead><tr><th>Block</th><th>Library entry</th>'
                '<th>Herald, m1, m2 per pair</th><th>Start</th><th>Finish</th></tr></thead><tbody>'
                + ''.join(rows) + '</tbody></table></div>'
@@ -183,7 +202,8 @@ def render_sequence(request, receipt, chosen, banks, sources, path, runs, clocks
         if "matchedSourceOrderNs" in replay:
             details += (f'<p>Using the same preparation times and readouts for each remote gate, the source-order '
                         f'program finishes at {replay["matchedSourceOrderNs"]/1e6:.6f} ms. '
-                        f'The program shown finishes at {replay["elapsedNs"]/1e6:.6f} ms.</p>')
+                        f'The program shown finishes at {replay["elapsedNs"]/1e6:.6f} ms'
+                        f'{", both without swaps" if swaps else ""}.</p>')
     if online:
         details += observed_factory_starts(runs, clocks)
     if dispatch := receipt.get("blockDispatch"):
@@ -437,22 +457,13 @@ def render_sequence(request, receipt, chosen, banks, sources, path, runs, clocks
                         f'Lean checked all {proof["signedPrograms"]} signed programs in the return controllers. '
                         'Pause at a block boundary and select a resident ion to inspect its path.</p>')
             if request["synthesis"]["machine"].get("endpointRouting") in JOINT_POLICIES:
-                packets = []
-                for module in whole["modules"]:
-                    for begin, end, frame in module["frames"]:
-                        moves = frame.get("moves", [])
-                        if len(moves) > 1:
-                            routes = ", ".join(f"{escape(ion)} {escape(path[0])} → {escape(path[-1])}"
-                                               for ion, path in moves)
-                            packets.append((begin, end, module["id"], routes))
+                packets = shared_shuttles(segments)
                 details += ('<p>The return controller minimizes simultaneous shuttle events over the whole '
                             'delivery itinerary, including the last pulse or readout at the entry traps.</p>')
                 if packets:
-                    packet_rows = ''.join(f'<tr><td>{a/1e6:.6f}–{b/1e6:.6f} ms</td><td>{m}</td>'
-                                          f'<td>{routes}</td></tr>' for a, b, m, routes in sorted(packets))
-                    details += ('<details><summary>Inspect simultaneous shuttles</summary><table><thead>'
-                                '<tr><th>Playback time</th><th>QCCD</th><th>Ions moving together</th></tr>'
-                                f'</thead><tbody>{packet_rows}</tbody></table></details>')
+                    details += ('<p>Ions that shuttle together in this playback: ' +
+                                '; '.join(f'{a/1e6:.3f} ms on QCCD {escape(m)}, ' + ' and '.join(map(escape, moves))
+                                          for a, m, moves in packets) + '.</p>')
         if "routedProgram" in request:
             routing = receipt["sourceRouting"]
             relays = routing["addedRelayIons"]
@@ -541,5 +552,6 @@ def render_sequence(request, receipt, chosen, banks, sources, path, runs, clocks
                         '--design replay.html</code></pre>')
     facts = html_facts(intro.split("</h1>", 1)[-1] + details)
     reproduce = {"href": archive_href, "name": Path(archive_href).name} if archive_href else None
-    return render_bundle(dict(modules=parts, segments=segments, links=links), path, title=title, lede=explanation,
-                         facts=facts, index="../../" if archive_href else None, reproduce=reproduce)
+    return render_bundle(dict(modules=parts, segments=segments, links=links, blocks=len(blocks)), path, title=title, lede=explanation,
+                         facts=facts, index="../../" if archive_href else None, reproduce=reproduce,
+                         check=CHECKER if archive_href else None)

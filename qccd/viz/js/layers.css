@@ -14,6 +14,27 @@
 .ly-bar .ly-grow{flex:1}
 .ly-note{color:var(--ly-muted);font-size:11.5px;line-height:1.45;margin:0}
 .ly-note b{color:var(--ly-ink);font-weight:600}
+/* what is true at this instruction: one line that changes as the programme runs */
+.ly-now{margin:0;min-height:1.5em;font-size:12px;line-height:1.5;color:var(--ly-ink);font-variant-numeric:tabular-nums}
+.ly-now b{font-weight:600;color:var(--ly-head)}
+.ly-now i{color:var(--ly-muted)}
+.ly-st{flex:none;border:1px solid var(--ly-line);border-radius:6px;background:var(--ly-panel);padding:0 6px;color:var(--ly-head);cursor:pointer;
+  font-size:13px;line-height:15px}
+.ly-st:hover{background:var(--ly-soft)}
+/* programs that run at the same time, each in a box that follows its own cursor */
+.ly-pane{position:relative;max-height:21em;overflow:auto;margin:4px 6px;border:1px solid var(--ly-line);border-radius:7px;padding:2px 0}
+.ly-ln.ly-at{background:rgba(224,161,0,.10);box-shadow:inset 3px 0 rgba(224,161,0,.35)}
+/* the pairs on the machine: the two ions of a pair, or a qubit and its copy */
+#lyTies{pointer-events:none}
+.ly-tie path{fill:none;stroke:#7c5bfa;stroke-width:calc(var(--w) * .45);stroke-linecap:round}
+.ly-tie text{fill:#5b3fd6;font:600 calc(var(--t) * 1px)/1 system-ui,-apple-system,"Segoe UI",sans-serif;text-anchor:middle;
+  paint-order:stroke;stroke:#fff;stroke-width:calc(var(--w) * .5);stroke-linejoin:round}
+.ly-tie-try path{stroke:#98a2b3;stroke-width:calc(var(--w) * .3);stroke-dasharray:calc(var(--w) * .9) calc(var(--w) * .9)}
+.ly-tie-try text{fill:#667085}
+.ly-tie-lost path{stroke:#d92d20;stroke-width:calc(var(--w) * .3);stroke-dasharray:calc(var(--w) * .3) calc(var(--w) * .9)}
+.ly-tie-lost text{fill:#b3261e}
+.ly-tie-copy path{stroke-width:calc(var(--w) * .7)}
+.ly-tie.ly-off{display:none}
 .ly-cols{display:flex;flex:1 1 0;min-height:0;overflow-x:auto;border:1px solid var(--ly-line);border-radius:7px;
   background:var(--ly-panel)}
 /* a column is never squeezed: with no room for its columns the row scrolls sideways (MIN in layers.js) */
@@ -55,7 +76,7 @@
 .ly-ln.ly-span{background:rgba(42,120,214,.06)}
 .ly-ln.ly-link{background:rgba(42,120,214,.13);box-shadow:inset 3px 0 #7fb0ea}
 .ly-ln.ly-sel{background:rgba(42,120,214,.22);box-shadow:inset 3px 0 #2a78d6}
-.ly-ln.ly-cur{background:#fdf0c8;box-shadow:inset 3px 0 #e0a100}
+.ly-ln.ly-cur,.ly-ln.ly-at.ly-cur{background:#fdf0c8;box-shadow:inset 3px 0 #e0a100}
 .ly-ln.ly-cur.ly-sel,.ly-ln.ly-cur.ly-link{box-shadow:inset 3px 0 #e0a100,inset 6px 0 #2a78d6}
 /* editing: a layer's text in a box, its line numbers beside it */
 .ly-bar .ly-status{color:var(--ly-muted);font-size:11.5px;margin-right:4px}

@@ -389,6 +389,7 @@ def test_ladder_star_compiles_the_same_requests_at_both_factory_sizes():
         reference = draws
 
 def test_site_replays_targets_through_shared_renderer(tmp_path):
+    from qccd.gadget.bell_factory import attempt_trace
     from qccd.site.distributed_designs import DESIGNS, POLICY_DESIGNS, read_run
     from qccd.site.distributed_ghz_floorplans import variants
     from qccd.site.distributed_screening import DESIGNS as screened
@@ -514,7 +515,7 @@ def test_site_replays_targets_through_shared_renderer(tmp_path):
         assert len(events) == 3
         assert max(sum(p["start"] <= other["start"] < p["end"] for p in events)
                    for other in events) == expected_peak
-    assert set(pages) == {"gadgets/bell-factory/index.html", "distributed/index.html", "distributed/guide.html", "distributed/A.html", "distributed/B.html",
+    expected = {"gadgets/bell-factory/index.html", "distributed/index.html", "distributed/guide.html", "distributed/A.html", "distributed/B.html",
                           "distributed/designs/toffoli-line/index.html", "distributed/designs/toffoli-triangle/index.html",
                           "distributed/designs/relay-from-two-controllers/index.html",
                           "distributed/designs/triangle-parity-phase/index.html",
@@ -560,6 +561,10 @@ def test_site_replays_targets_through_shared_renderer(tmp_path):
                             for name in ("fixed", "selected") for i in range(4)),
                           *(f"distributed/native-{i}.html" for i in range(3)),
                           *(f"distributed/remote-cx/native-{i}.html" for i in range(2))}
+    assert expected <= set(pages), expected - set(pages)
+    # every Design is linked from the section, and no link leads nowhere
+    assert ({page for page in pages if "/designs/" in page}
+            == {f"distributed/{slug}index.html" for slug in re.findall(r'href="(designs/[^"#?]+/)', demos)})
     folder = tmp_path / "distributed"
     for slug, _, _, evidence, _, _ in DESIGNS:
         page = pages[f"distributed/designs/{slug}/index.html"]
@@ -595,7 +600,7 @@ def test_site_replays_targets_through_shared_renderer(tmp_path):
         if slug == "junction-star":
             hub = model["modules"][0]
             assert (hub["architecture"], hub["factoryLanes"], hub["ports"]) == ("T-junction", [0, 1], ["West", "East"])
-            assert any(n["id"] == "J" and n["deg"] == 3 for n in hub["drawing"]["arch"]["nodes"])
+            assert any(n["id"] == "M0.J" and n["deg"] == 3 for n in studio_record(page)["arch"]["nodes"])
             spans = [(p["start"], p["end"]) for p in model["pairs"]]
             assert max(sum(a <= t < b for a, b in spans) for t, _ in spans) == 2
         if slug == "compact-star":
@@ -604,14 +609,16 @@ def test_site_replays_targets_through_shared_renderer(tmp_path):
             assert {p["slots"][0] for p in model["pairs"]} == {0, 1}
             preparations = sorted(model["pairs"], key=lambda p: p["start"])
             assert all(a["end"] <= b["start"] for a, b in zip(preparations, preparations[1:]))
-            assert 'href="../star-ghz/"' in page
+            assert any(fact.startswith("Try another floorplan: ") for fact in studio_record(page)["notes"]["facts"])
         expected = sum(bool(job["prep"]) for job in design["jobs"]) if "jobs" in design else 1
         assert len(model["pairs"]) == expected
         for pair in model["pairs"]:
-            assert pair["attempts"][-1]["end"] == pair["end"]
-            assert pair["attempts"][-1]["targets"] == [1, 1]
-        assert '<h2>Hardware design</h2>' in page and '<h2>Input circuit</h2>' in page
-        assert '<h2>Reproduce this design</h2>' in page and 'python -m qccd.distributed' in page
+            recorded = design["jobs"][pair["job"]]["prep"]["attempts"] if "jobs" in design else design["attempts"]
+            last = attempt_trace(recorded, pair["start"], pair["end"])[-1]
+            assert (last["end"], last["targets"]) == (pair["end"], [1, 1])
+        record = studio_record(page)
+        assert [layer["id"] for layer in record["layers"]["layers"]][-3:] == ["src", "dqc", "net"]
+        assert record["notes"]["facts"] and record["reproduce"]["href"].startswith("../../")
     for name in ("bridge-path.json", "bridge-readouts.zip", "chain-grid-heralds.zip", "ghz-heralds.zip",
                  "ghz-link-profile.json", "ghz-link-proof.json", "parallel-relays-load-aware.zip",
                  "parallel-relays-shortest.zip"):
@@ -635,7 +642,7 @@ def test_site_replays_targets_through_shared_renderer(tmp_path):
             proof = json.loads(archive.read(name + ".json"))["pulseCertificate"]
             assert proof["theorem"] == "QCCD.Distributed.ContinuousComposition.certified_branch"
             assert (proof["pulses"], proof["inputColumns"], proof["referenceIons"]) == (822, 126, 32)
-    assert 'href="designs/ghz32/#module-0"' in pages["distributed/guide.html"]
+    assert 'href="designs/ghz32/"' in pages["distributed/guide.html"]
     retry = json.loads((folder / "ghz32-retry-proof.json").read_bytes())
     assert (retry["plans"], retry["trials"]) == (2, 32)
     assert retry["issueOrder"]["theorem"] == "QCCD.Distributed.OptimalClock.admitted_earliest"
@@ -647,12 +654,12 @@ def test_site_replays_targets_through_shared_renderer(tmp_path):
     assert 'href="ghz-online-timeout.json"' in pages["distributed/guide.html"]
     stop = json.loads((folder / "ghz-online-timeout.json").read_bytes())
     assert (stop["stoppedNs"], stop["timeout"]["compatiblePaths"], stop["timeout"]["guardedPaths"]) == (2249889, 16, 64)
-    assert "../designs/ghz32/#module-0" in pages["distributed/continuous32/native-0.html"]
+    assert "../designs/ghz32/" in pages["distributed/continuous32/native-0.html"]
     assert 'id="optical-contention"' in pages["distributed/guide.html"]
     assert 'id="qubit-placement"' in pages["distributed/guide.html"]
-    assert 'href="designs/placement/#module-1"' in pages["distributed/guide.html"]
-    assert "../designs/placement/#module-1" in pages["distributed/placement-selected/native-1.html"]
-    assert "../designs/resident/#module-0" in pages["distributed/resident-ghz/native-0.html"]
+    assert 'href="designs/placement/"' in pages["distributed/guide.html"]
+    assert "../designs/placement/" in pages["distributed/placement-selected/native-1.html"]
+    assert "../designs/resident/" in pages["distributed/resident-ghz/native-0.html"]
     assert 'href="resident-ghz.zip"' in pages["distributed/guide.html"]
     trials = json.loads((folder / "resident-trials.json").read_bytes())
     assert [t["seed"] for t in trials] == list(range(128))
@@ -660,7 +667,7 @@ def test_site_replays_targets_through_shared_renderer(tmp_path):
     assert sum(t["chosenDataReadyNs"] for t in trials) < sum(t["packedDataReadyNs"] for t in trials)
     assert json.loads((folder / "resident-placement-proof.json").read_bytes())["optimal"]
     assert 'href="grover4.qasm"' in pages["distributed/guide.html"]
-    assert 'href="designs/grover-2/#module-1"' in pages["distributed/guide.html"]
+    assert 'href="designs/grover-2/"' in pages["distributed/guide.html"]
     for n in (1, 2, 3):
         trials = json.loads((folder / f"grover4-{n}.trials.json").read_bytes())
         assert [t["seed"] for t in trials] == list(range(32))
@@ -697,7 +704,7 @@ def test_site_replays_targets_through_shared_renderer(tmp_path):
     for module, source in local_sources(bundle).items():
         assert (folder / f"{module}.qasm").read_text() == source
         assert f'Play module {module}' in pages["distributed/guide.html"]
-        assert f'designs/remote-cnot/#module-{module}' in pages[f"distributed/{module}.html"]
+        assert 'designs/remote-cnot/' in pages[f"distributed/{module}.html"]
     trace["lanes"]["A"]["rows"][0]["ns"] += 1
     (folder / "altered.json").write_text(json.dumps(trace))
     assert main(["check-handoff", str(folder / "altered.json"), "--endpoints",

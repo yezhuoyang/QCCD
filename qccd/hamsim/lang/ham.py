@@ -839,8 +839,8 @@ def parse(text: str) -> HamProgram:
             ev["order"] = int(ev.get("order", 1))
             if ev["order"] not in (1, 2):
                 raise HamError(first, col, "the product formula is of order 1 or 2")
-            r = ev["t"] / ev["dt"]
-            if ev["dt"] <= 0 or abs(r - round(r)) > 1e-9 or round(r) < 1:
+            r = ev["t"] / ev["dt"] if ev["dt"] > 0 else 0.0
+            if abs(r - round(r)) > 1e-9 or round(r) < 1:
                 raise HamError(first, col, "t must be a whole number of steps \\delta t")
             evolve = ev
             lines["evolve"] = first

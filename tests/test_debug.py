@@ -353,6 +353,11 @@ def test_the_page_section(tmp_path):
     assert [(r["g"], r["t"]) for r in cat if r["g"] != "Goal 3"] == [
         ("Architecture designs", "A ring"), ("Reproduce", "j"), ("Compilation", "bell"),
         ("Design and tutorial", "The Design page (a blank canvas, or your own design)")]
+    # designs with one title between them are told apart by their folder: each is an index.html
+    linked = dp.catalogue([(f"distributed/designs/{d}/index.html", t) for d, t in
+                           (("chain", "Circuit on 2 QCCDs"), ("comb", "Circuit on 2 QCCDs"), ("star", "GHZ"))])
+    assert [(r["g"], r["t"]) for r in linked if r["g"] != "Goal 3"] == [
+        ("Distributed Computation", t) for t in ("Circuit on 2 QCCDs · chain", "Circuit on 2 QCCDs · comb", "GHZ")]
     cfg = dp.config(cat)
     api = json.loads((dp.SRC / "debug_api.json").read_text(encoding="utf-8"))
     assert cfg["verbs"] == sorted(api["verbs"]) and cfg["rulesets"][0]["name"] == "standard"

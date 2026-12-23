@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from ..distributed.admission import FACTORY_BUDGET, run_bytes, verification_session
+from ..distributed.chain_swaps import played_clock
 from ..distributed.continuous import render_machine_design, render_timed_modules
 from ..distributed.design_selection import select_design
 from ..distributed.factory_budget import lane_wirings
@@ -177,7 +178,7 @@ def wiring_table(folder, template, machines, selection):
             if design["archive"] != path.name or sha256(path.read_bytes()).hexdigest() != design["sha256"]:
                 raise ValueError("native timing report differs from the published wiring")
             with ZipFile(path) as archive:
-                clock = json.loads(archive.read("native-programs.json"))["endpointClock"]
+                clock = played_clock(archive)
             done = max(t for n, t in zip(clock["nodes"], clock["starts"], strict=True) if n["kind"] == "done")
             bundle.write(path, path.name)
             a, b = (" ".join(map(str, lanes)) for lanes in machine["factoryLanes"][:2])

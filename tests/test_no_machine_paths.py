@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
 
@@ -50,6 +51,29 @@ def test_no_committed_file_names_a_user_folder():
     if pinned["qccdc_cli"]["source"]["tree"].startswith("b4a003dbb4ae"):
         found.discard("Compiler/ocaml/ocamlenv.sh")
     assert not found, sorted(found)
+
+
+def _naming_a_folder(archive) -> list[str]:
+    with ZipFile(archive) as z:
+        return [name for name in z.namelist() if MACHINE.search(z.read(name).decode("utf-8", "replace"))]
+
+
+def test_no_shipped_archive_names_a_user_folder(tmp_path):
+    """`git grep` cannot read inside a zip: 56 archives written on 2026-12-22 held the folder there."""
+    with ZipFile(tmp_path / "seen.zip", "w", ZIP_DEFLATED) as z:
+        z.writestr("p.json", '{"root":"C:\\\\Users\\\\someone\\\\QCCD"}')
+    assert _naming_a_folder(tmp_path / "seen.zip") == ["p.json"]                       # it can see one
+    archives = sorted((REPO / "qccd").rglob("*.zip"))
+    assert len(archives) > 150
+    found = {str(p.relative_to(REPO)): names for p in archives if (names := _naming_a_folder(p))}
+    assert not found, found
+
+
+def test_a_blanked_program_does_not_blank_the_one_it_was_written_from():
+    log = {"version": 1, "level": "calls", "root": "C:\\Users\\someone\\QCCD", "sites": [], "calls": []}
+    kept = {prov.PROV_KEY: log}
+    doc = prov.blank_root({"meta": dict(kept)})
+    assert doc["meta"][prov.PROV_KEY] == {**log, "root": ""} and log["root"].endswith("QCCD")
 
 
 def test_a_record_is_written_relative_and_read_back_absolute():

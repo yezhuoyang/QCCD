@@ -1,4 +1,4 @@
-"""Simulate or independently replay a two-module remote CNOT."""
+"""Compile, run and check programs on several QCCDs joined by Bell-pair factories."""
 from __future__ import annotations
 
 import argparse
@@ -12,6 +12,7 @@ from .check import check, native_branch
 from .circuit import ENDPOINT_POLICIES
 from .factory import study
 from .handoff import DEFAULT_FLIGHT_NS, witness
+from .ir import archive as cases
 from .pipeline import pipeline
 from .protocol import simulate
 
@@ -489,8 +490,11 @@ def main(argv=None):
     demand = clock.add_mutually_exclusive_group()
     demand.add_argument("--consume-every-us", type=float, default=0)
     demand.add_argument("--no-consumer", action="store_true")
+    cases.add_commands(commands)
     args = parser.parse_args(argv)
     try:
+        if args.command in ("compile", "verify"):
+            return cases.run(args)
         if args.command in ("compile-heralds", "check-heralds"):
             from ..cert.toolchain import find
             from .heralds import compile_bank, factory_trials, read_bank
@@ -944,13 +948,18 @@ def main(argv=None):
                 result["factorySharing"] = sharing
             if args.design:
                 from tempfile import TemporaryDirectory
+                from .chain_swaps import with_swaps
                 from .continuous import render_machine_design, render_timed_modules, replay_targets
 
                 _, prepared = replay_targets(bundle, record["targets"])
                 clock = record["endpointClock"]
+                prepared, nodes, starts, swaps = with_swaps(bundle, record["targets"], prepared,
+                                                            clock["nodes"], clock["starts"],
+                                                            clock_model=clock.get("clockModel", "studio"))
+                if swaps:
+                    result["swaps"] = swaps
                 with TemporaryDirectory() as frames:
-                    scene_clock = render_timed_modules(bundle, record["targets"], prepared, frames,
-                                                       clock["nodes"], clock["starts"])
+                    scene_clock = render_timed_modules(bundle, record["targets"], prepared, frames, nodes, starts)
                     result["design"] = str(render_machine_design(bundle, frames, scene_clock, args.design,
                                                                  network_routing=network_routing))
         elif args.command == "native-circuit":

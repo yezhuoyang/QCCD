@@ -29,6 +29,7 @@ from ..distributed.blocks import (
 )
 from ..distributed.check import check, native_branch
 from ..distributed.boundary_replay import simulate_boundaries, simulate_network
+from ..distributed.chain_swaps import RECORD, add_record, played, swap_record, with_swaps
 from ..distributed.circuit import compile_circuit
 from ..distributed.circuit_replay import check_clifford, simulate_output
 from ..distributed.continuous import (
@@ -246,13 +247,16 @@ def refresh():
     for name, run, limit in (("resident-packed", packed, 64), ("resident-ghz", chosen, 8)):
         with TemporaryDirectory() as scratch:
             save_study(CIRCUITS / f"{name}.zip", run, target_bank(run, scratch, limit), limit=limit)
+        policy, paths, _ = read_online_study(CIRCUITS / f"{name}.zip", run)
+        replay = controller_run(CIRCUITS / f"{name}.zip", paths, sample_online(policy, run["seed"]))
+        add_record(CIRCUITS / f"{name}.zip", swap_record(*with_swaps(*replay, clock_model="studio")))
     (CIRCUITS / "resident-placement-proof.json").write_bytes(run_bytes(certify_placement(search)))
     grover_proofs = {}
     for n, _, run in grover_designs():
         grover_proofs[str(n)] = certify(run, circuit=True)
         with TemporaryDirectory() as scratch:
             targets = compile_targets(run, scratch)
-            results, _ = study_native(run, targets)
+            results, prepared = study_native(run, targets)
             clock = endpoint_clock(results["route-aware"])
             record = {"targets": targets, "receipts": {k: p["receipt"] for k, p in results.items()},
                       "exact": None, "endpointClock": clock, "endpointSemantics": certify_endpoints(run, targets, clock=clock)}
@@ -261,6 +265,8 @@ def refresh():
             record["networkReplay"] = simulate_network(run, record["networkSemantics"])
             with ZipFile(CIRCUITS / f"grover4-{n}-native.zip", "w", ZIP_DEFLATED) as archive:
                 archive.writestr("native-programs.json", run_bytes(record))
+            add_record(CIRCUITS / f"grover4-{n}-native.zip", swap_record(*with_swaps(
+                run, targets, prepared, clock["nodes"], clock["starts"], clock_model="studio")))
     (CIRCUITS / "grover4-certificates.json").write_bytes(run_bytes(grover_proofs))
 
 
@@ -271,7 +277,8 @@ def placement_designs():
             for name, opt in (("fixed", False), ("selected", True))]
 
 
-def controller_players(archive, paths, sample, folder, put):
+def controller_run(archive, paths, sample):
+    """The run a controller makes for one sample of its factories and readouts, as it was compiled."""
     branch_id, = [i for i, path in enumerate(paths) if path["bits"] == sample["bits"]]
     if paths[branch_id]["dataReadyNs"] != sample["dataReadyNs"]:
         raise ValueError("module player clock differs from the simulated controller")
@@ -282,7 +289,16 @@ def controller_players(archive, paths, sample, folder, put):
     clock = physical["clock"]
     branch = clock["circuit"]
     _, prepared = replay_targets(branch, targets)
-    return module_players(branch, targets, prepared, folder / archive.stem, clock["nodes"], physical["starts"], put)
+    return branch, targets, prepared, clock["nodes"], physical["starts"]
+
+
+def controller_players(archive, paths, sample, folder, put):
+    """The players of that run, and when each of its events starts and ends."""
+    run, targets, prepared, nodes, starts = controller_run(archive, paths, sample)
+    with ZipFile(archive) as saved:
+        prepared, nodes, starts, _ = played(saved, run, targets, prepared, nodes, starts, clock_model="studio")
+    links = module_players(run, targets, prepared, folder / archive.stem, nodes, starts, put)
+    return links, {n["key"]: (t, t + n["ns"]) for n, t in zip(nodes, starts, strict=True)}
 
 
 def module_players(run, targets, prepared, players, nodes, starts, put):
@@ -462,16 +478,19 @@ def refresh_factory_lanes(design="parallel-factory"):
     run = factory_lane_run(design=design)
     with TemporaryDirectory(dir=CIRCUITS) as scratch:
         targets = compile_targets(run, scratch)
-        _, _, _, _, witness = feedback_schedule(run, targets, DEFAULT_FLIGHT_NS, clock_model="device")
+        _, prepared, graph, starts, witness = feedback_schedule(run, targets, DEFAULT_FLIGHT_NS, clock_model="device")
         clock = witness["clock"]
         if "endpoints" in run["machine"]:
             clock["clockModel"] = "device"
         proof = certify_network(run, targets, clock)
+        swapped = swap_record(*with_swaps(run, targets, prepared, graph["nodes"], starts))
         archive = Path(scratch) / f"{design}.zip"
         with ZipFile(archive, "w", compression=ZIP_DEFLATED) as out:
             out.writestr("source-run.json", run_bytes(run))
             out.writestr("native-programs.json", run_bytes(dict(targets=targets, endpointClock=clock,
                                                                 networkSemantics=proof)))
+            if swapped is not None:
+                out.writestr(RECORD, run_bytes(swapped))
         archive.replace(CIRCUITS / archive.name)
 
 
@@ -480,6 +499,7 @@ def parallel_factory_demo(folder, put, compiler, design="parallel-factory"):
     with ZipFile(path) as archive:
         run = json.loads(archive.read("source-run.json"))
         record = json.loads(archive.read("native-programs.json"))
+        swapped = json.loads(archive.read(RECORD)) if RECORD in archive.namelist() else None
     if run != factory_lane_run(design=design):
         raise ValueError("parallel factory trace differs from its machine design")
     targets = record["targets"]
@@ -498,7 +518,10 @@ def parallel_factory_demo(folder, put, compiler, design="parallel-factory"):
             raise ValueError("star floorplans require the same circuit and factory draws")
     for branch, native in ((reference, baseline_targets), (run, targets)):
         _, prepared, graph, starts, witness = feedback_schedule(branch, native, DEFAULT_FLIGHT_NS, clock_model="device")
-        times.append(max(t for n, t in zip(graph["nodes"], starts, strict=True) if n["kind"] == "done"))
+        prepared, nodes, starts, swaps = with_swaps(branch, native, prepared, graph["nodes"], starts)
+        times.append(max(t for n, t in zip(nodes, starts, strict=True) if n["kind"] == "done"))
+    if swap_record(prepared, nodes, starts, swaps) != swapped:
+        raise ValueError("the archive's swaps differ from the ones its run needs")
     if "endpoints" in run["machine"]:
         witness["clock"]["clockModel"] = "device"
     if record["endpointClock"] != witness["clock"]:
@@ -508,7 +531,7 @@ def parallel_factory_demo(folder, put, compiler, design="parallel-factory"):
         raise ValueError("parallel factory trace differs from the source GHZ circuit")
     (folder / path.name).write_bytes(path.read_bytes())
     (folder / f"{design}.machine.json").write_bytes(run_bytes(run["machine"]))
-    module_players(run, targets, prepared, folder / design, graph["nodes"], starts, put)
+    module_players(run, targets, prepared, folder / design, nodes, starts, put)
     if design == "compact-star":
         return f"""<h3 id="compact-star">One GHZ circuit on two hub designs</h3>
 <p>The chain hub feeds two output ports from a single preparation lane. The racetrack hub
@@ -767,9 +790,11 @@ def grover_demo(folder, put, compiler):
         filename = f"{prefix}-native.zip"
         with ZipFile(CIRCUITS / filename) as archive:
             record = json.loads(archive.read("native-programs.json"))
-        targets = record["targets"]
-        results, prepared = study_native(run, targets, receipts=record["receipts"])
-        routed = results["route-aware"]
+            targets = record["targets"]
+            results, prepared = study_native(run, targets, receipts=record["receipts"])
+            routed = results["route-aware"]
+            shown, nodes, starts, swaps = played(archive, run, targets, prepared, routed["witness"]["nodes"],
+                                                 routed["receipt"]["starts"], clock_model="studio")
         clock = endpoint_clock(routed)
         if clock != record["endpointClock"]:
             raise ValueError("endpoint proof uses a different physical clock from the player")
@@ -790,16 +815,17 @@ def grover_demo(folder, put, compiler):
         (folder / f"{prefix}.network.json").write_bytes(run_bytes(network))
         if any(t["compiler"] != compiler for t in targets.values()):
             raise ValueError("Grover native programs use a different QCCDCert build")
-        nodes, starts = routed["witness"], routed["receipt"]["starts"]
-        audits = thermal_replay(prepared, nodes, starts, architecture("grid2x3"), corrected_model())
+        audits = thermal_replay(shown, dict(nodes=nodes), starts, architecture("grid2x3"), corrected_model())
+        ready = max(t for node, t in zip(nodes, starts, strict=True) if node["kind"] == "done")
         if any(not audit["check"]["ok"] for _, audit in audits.values()):
             raise ValueError("Grover routed schedule violates the thermal budget")
         directory = "grover4-two" if n == 2 else prefix
-        links = module_players(run, targets, prepared, folder / directory, nodes["nodes"], starts, put)
+        links = module_players(run, targets, shown, folder / directory, nodes, starts, put)
         if n == 2:
             players = links
             two_module_timing = (f'On two modules the data are ready at {results["on-demand"]["dataReadyNs"]/1e6:.3f} ms '
-                                 f'with on-demand pairs and {routed["dataReadyNs"]/1e6:.3f} ms with route-aware preparation.')
+                                 f'with on-demand pairs and {routed["dataReadyNs"]/1e6:.3f} ms with route-aware preparation, '
+                                 'both before the swaps.')
         (folder / filename).write_bytes((CIRCUITS / filename).read_bytes())
         pairs = sum(j["prep"] is not None for j in run["jobs"])
         interactions = endpoint_proof["interactions"]
@@ -809,7 +835,7 @@ def grover_demo(folder, put, compiler):
         interrupted = sum(module["interruptedInstructions"] for module in interactions)
         homes = ", ".join(str(m) for m in run["machine"]["homes"])
         rows.append(f'<tr><td>{n}</td><td>{homes}</td><td>{pairs}</td><td>{proof["makespanNs"]/1e6:.3f}</td>'
-                    f'<td>{fmean(t["makespanNs"] for t in trials)/1e6:.3f}</td><td>{routed["dataReadyNs"]/1e6:.3f}</td>'
+                    f'<td>{fmean(t["makespanNs"] for t in trials)/1e6:.3f}</td><td>{ready/1e6:.3f}</td><td>{swaps}</td>'
                     f'<td>{event_count} / {interrupted}</td>'
                     f'<td><a href="{prefix}.machine.json">Machine</a> · <a href="{prefix}.run.json">Schedule</a> · '
                     f'<a href="{prefix}.certificate.json">Schedule proof</a> · '
@@ -823,8 +849,9 @@ Four data qubits and one clean scratch qubit use 340 single-qubit gates and CNOT
 Across 32 factory histories on each design, the simulations give 1011 with probability {expected:.9f}, reproduce the other
 15 probabilities to within 10⁻¹⁰, and return the scratch qubit to zero.</p>
 <p>The logical times use fixed gate service costs and sampled factory retries. The native column uses
-the seed 1 QCCDCert programs with transport, cooling and pulse durations. Lean checks the logical
-schedule and the native clock. It also proves that every module implements its endpoint QASM,
+the seed 1 QCCDCert programs with transport, cooling and pulse durations, and the 18 µs swaps that let ions pass
+each other inside a trap (<a href="#recorded-swaps">why</a>). Lean checks the logical
+schedule and the native clock before the swaps. It also proves that every module implements its endpoint QASM,
 including T and T†, for arbitrary inputs entangled with reference ions. On one module this
 covers the full Grover source. For every design, Lean also checks a single chronological program
 on the shared data and work ions. A factory arrival prepares both halves of its signed pair in
@@ -838,7 +865,7 @@ independently checks the result on data entangled with reference ions.</p>
 were partway through their pulse sequence at an interaction. Lean keeps the exact pulse
 prefix at those times and checks that each correction follows delivery of its measurement bit.</p>
 <table><thead><tr><th>Modules</th><th>Homes of q0–q4</th><th>Pairs consumed</th>
-<th>Logical, seed 1 (ms)</th><th>Logical mean, 32 seeds (ms)</th><th>Native, seed 1 (ms)</th>
+<th>Logical, seed 1 (ms)</th><th>Logical mean, 32 seeds (ms)</th><th>Native, seed 1 (ms)</th><th>Swaps in it</th>
 <th>Interactions / interrupted instructions</th><th>Replay</th>
 </tr></thead><tbody>{''.join(rows)}</tbody></table>
 <p>{two_module_timing} Play module {" · ".join(players)} · <a href="grover4.qasm">Grover source circuit</a></p>"""
@@ -867,9 +894,7 @@ def resident_demo(folder, put, compiler):
         comparisons.append({"seed": seed, "packedDataReadyNs": a["dataReadyNs"], "chosenDataReadyNs": b["dataReadyNs"],
                             "packedAttempts": a["attempts"], "chosenAttempts": b["attempts"]})
     (folder / "resident-trials.json").write_bytes(run_bytes(comparisons))
-    observed = sample_online(policy, run["seed"])
-    delivery = observed["factoryIntervals"]["pair/2"]
-    links = controller_players(archive, paths, observed, folder, put)
+    links, times = controller_players(archive, paths, sample_online(policy, run["seed"]), folder, put)
     design = dict(run["machine"])
     del design["homes"]
     (folder / "resident-unplaced.machine.json").write_bytes(run_bytes(design))
@@ -880,15 +905,16 @@ def resident_demo(folder, put, compiler):
 then its second resident, q2, controls a remote CNOT targeting q1 on module 1.
 Watch the first resident move aside so the factory ion can enter the gate site.
 The two CNOTs consume one distilled Bell pair in total.</p>
-<p>On seed {run["seed"]} the factory starts at {delivery["startNs"]/1e6:.3f} ms and accepts its pair at
-{delivery["acceptedNs"]/1e6:.6f} ms. The local CNOT finishes at {observed["gateReadyNs"]["done/1"]/1e6:.6f} ms,
-and the remote CNOT finishes at {observed["dataReadyNs"]/1e6:.6f} ms.
+<p>On seed {run["seed"]} the factory starts at {times["pair/2"][0]/1e6:.3f} ms and accepts its pair at
+{times["pair/2"][1]/1e6:.6f} ms. The local CNOT finishes at {times["done/1"][1]/1e6:.6f} ms,
+and the remote CNOT finishes at {times["done/2"][1]/1e6:.6f} ms.
 Lean checked the native instructions on all {proofs["adaptive"]["paths"]} feedback paths.
 The reference-state simulation reproduced the source circuit on every path.</p>
 <p>Filling the two seats of module 0 in source order puts q0 and q1 together and requires two
 remote gates. The placement search puts q0 and q2 together. Across 128 seeds, mean data-ready
 time changes from {fmean(v["packedDataReadyNs"] for v in comparisons)/1e6:.3f} ms to
-{fmean(v["chosenDataReadyNs"] for v in comparisons)/1e6:.3f} ms. The remote gate common to
+{fmean(v["chosenDataReadyNs"] for v in comparisons)/1e6:.3f} ms, both before the 18 µs swaps inside the
+traps (<a href="#recorded-swaps">why</a>). The remote gate common to
 both placements uses the same sampled factory duration and readouts in each trial.
 <a href="{baseline.name}">All {base_proofs["adaptive"]["paths"]} paths for the source-order placement</a> ·
 <a href="resident-trials.json">Trial timings and pair attempts</a></p>
@@ -916,7 +942,7 @@ def placement_demo(folder, put, compiler):
         trials.append(samples)
         (folder / archive.name).write_bytes(archive.read_bytes())
         seed_one = samples[1]
-        links = controller_players(archive, paths, seed_one, folder, put)
+        links, _ = controller_players(archive, paths, seed_one, folder, put)
         predicted = next(p["predictedNs"] for p in run["comparison"] if p["policy"] == run["policy"])
         homes = ", ".join(map(str, run["machine"]["homes"]))
         rows.append(f'<tr><td>{name.title()}</td><td>{homes}</td><td>{predicted/1e6:.3f} ms</td>'
@@ -1306,9 +1332,12 @@ def remote_cnot_bundle(folder, run, record, prepared, trace):
     """The two-module remote CNOT as one whole-machine record for its Design page."""
     from ..distributed.handoff import PORT
     from ..distributed.whole_machine import save_bundle
+    from ..ir.provenance import blank_root
     from .distributed_designs import REMOTE_CNOT
 
     names = list(record["endpoints"])
+    first, second = run["attempts"][-1]["signs"]
+    negative = int(first != second)
     modules = [dict(name=m, arch=architecture(run["modules"][m]).to_json(expanded=True), ports=[PORT], lanes=[0],
                     homes=[i], rest={}) for i, m in enumerate(names)]
     times, messages = {m: {} for m in names}, []
@@ -1317,13 +1346,30 @@ def remote_cnot_bundle(folder, run, record, prepared, trace):
             times[row["owner"]][str(row["id"])] = [row["startNs"], row["endNs"], row["kind"]]
         elif row["kind"] == "flight":
             messages.append([row["startNs"], row["endNs"], *names, row["owner"]])
-    segment = dict(programs={m: prepared[m][0].to_json() for m in names},
+    segment = dict(programs={m: blank_root(prepared[m][0].to_json()) for m in names},
                    sources={m: dict(source=record["endpoints"][m]["source"],
                                     certificate=record["endpoints"][m]["certificate"]) for m in names},
                    times=times, messages=messages,
                    pairs=[dict(job=0, owners=names, slots=[0, 0], start=0, end=trace["factoryReadyNs"],
-                               attempts=run["attempts"])])
+                               attempts=run["attempts"])],
+                   circuit=dict(source=run["source"], spans=None, homes=[0, 1],
+                                jobs=[[0, "CX", [0, 1], [0, 0], [negative, *run["consumer"]["bits"]]]]))
     save_bundle(folder / REMOTE_CNOT, modules, [segment], [[*names, 0]])
+
+
+def write_checker(folder: Path) -> None:
+    """What a design page checks edited programs with: the worker and the Python it runs.  The worker
+    is the Hamiltonian pages' own, told to load this checker."""
+    from ..distributed.ir import web
+
+    worker = (Path(__file__).parents[1] / "hamsim" / "web" / "worker.js").read_text(encoding="utf-8")
+    name = "qccd.hamsim.lang.web"
+    if name not in worker:
+        raise ValueError("the page checker's worker no longer names its module")
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "worker.js").write_text(worker.replace(name, web.__name__), encoding="utf-8", newline="\n")
+    (folder / "lang.json").write_text(json.dumps(web.bundle(), ensure_ascii=False, separators=(",", ":")),
+                                      encoding="utf-8", newline="\n")
 
 
 def build_pages(out: Path, put):
@@ -1346,6 +1392,7 @@ def build_pages(out: Path, put):
         raise ValueError("the Lean admission record is stale: refresh the distributed example")
     folder = out / "distributed"
     folder.mkdir(parents=True, exist_ok=True)
+    write_checker(folder / "check")
     (folder / "remote-cnot.json").write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
     (folder / "pair-admission.json").write_text(json.dumps(admission, indent=2) + "\n", encoding="utf-8")
     links = []
@@ -1466,8 +1513,9 @@ the clocked pipeline delivered {continuous["delivered"]:,} pairs. With no consum
 output store filled and blocked {idle["output_blocked_ticks"]:,} ticks. These are timing-model results
 with a 325 µs distillation clock and idealized shuttle times. Both runs used seed 1.</p>"""
     from .distributed_designs import catalog, module_links
+    from .distributed_programs import catalog as programs
     heading, studies = body.split("</h1>", 1)
-    body = (heading + "</h1>" + catalog(folder, put) + '<details id="experiments"><summary>Compiler experiments and verification results</summary>'
+    body = (heading + "</h1>" + programs(folder, put) + catalog(folder, put) + '<details id="experiments"><summary>Compiler experiments and verification results</summary>'
             + module_links(studies) + '</details><script>function revealExperiment(){var e=document.getElementById(location.hash.slice(1));'
             "if(e && e.closest('#experiments')){document.getElementById('experiments').open=true;e.scrollIntoView()}}"
             "addEventListener('hashchange',revealExperiment);revealExperiment();</script>")
@@ -1489,12 +1537,13 @@ def demo_index(body):
     import html
     import re
 
+    layers = re.search(r'<h2 id="programs">.*?(?=<h2)', body, re.S)[0]
     first = re.search(r'<h2 id="distributed-machines">.*?(?=<h2)', body, re.S)[0]
-    first = re.sub(r"<p>.*?</p>", "", first, count=1, flags=re.S)
+    first = layers + re.sub(r"<p>.*?</p>", "", first, count=1, flags=re.S)
     rows, seen = [], set(re.findall(r'href="(designs/[^"#]+/)"', first))
     for section in re.split(r"(?=<h2[ >])", body)[1:]:
         head = re.match(r'<h2(?: id="([^"]*)")?>(.*?)</h2>', section, re.S)
-        if not head or head[1] == "distributed-machines":
+        if not head or head[1] in ("programs", "distributed-machines"):
             continue
         links = []
         for href in re.findall(r'href="(designs/[^"#]+/)"', section):
@@ -1510,7 +1559,8 @@ def demo_index(body):
         raise ValueError(f"the demo index lost Designs: {sorted(missing)}")
     return ('<h1>Distributed Computation</h1>'
             '<p>Several QCCDs joined by Bell-pair factories, run on one clock. Open a Design and press Play; '
-            'pause and click a factory, ion or shuttle to inspect it. '
+            'pause and click a factory, ion or shuttle to inspect it. Every Design shows its programs beside the ions, '
+            'from the circuit to the pulses. '
             '<a href="guide.html">The guide</a> explains every experiment and its proofs.</p>'
             + first + '<h2 id="all-demos">All demos</h2><div class="tw"><table><thead><tr><th>Experiment</th>'
             '<th>Play a Design</th></tr></thead><tbody>' + "".join(rows) + "</tbody></table></div>")
