@@ -109,7 +109,7 @@ NOTES = {
                       "one the program expects.")},
 }
 for _lang in ("dqc", "net", "src"):
-    for _g in _GATES:
+    for _g in sorted(_GATES):              # a set: sorted, so the same page is the same bytes every build
         NOTES.setdefault(_lang, {}).setdefault(_g, _note(_g, _GATE_NOTE.get(_g, "a gate of the circuit"), "",
                                                          "rot" if _g in _ROT else "gate"))
 

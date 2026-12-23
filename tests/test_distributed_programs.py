@@ -418,6 +418,19 @@ def test_the_documentation_shows_the_real_programs():
     assert f"examples/distributed/{x.program} examples/distributed/{x.machine}.machine.json --seed {x.seed}" in text
 
 
+@pytest.mark.parametrize("slug", [x.slug for x in site.CASES])
+def test_a_design_page_says_how_to_compile_it_from_its_own_download(slug):
+    x, path = next(x for x in site.CASES if x.slug == slug), site.CASES_DIR / f"{slug}.zip"
+    again, check = site.commands(archive.load(path), x.seed, path.name)
+    files = re.search(r"compile (\S+) (\S+) --seed (\d+)", again).groups()
+    with ZipFile(path) as z:
+        program, machine = (z.read(n).decode() for n in files[:2])          # both are in the download
+    given = REPO / "examples" / "distributed"
+    assert program == (given / x.program).read_text(encoding="utf-8") and int(files[2]) == x.seed
+    assert json.loads(machine) == json.loads((given / f"{x.machine}.machine.json").read_bytes())
+    assert check.endswith(f"verify {path.name}")
+
+
 # ---------------------------------------------------------------- the loading ports' rule set
 
 def test_a_second_ion_at_an_open_loading_port_breaks_the_rules():

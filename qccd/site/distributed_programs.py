@@ -80,6 +80,14 @@ LAYERS = (
 )
 
 
+def commands(bundle: dict, seed: int, name: str) -> list[str]:
+    """How a reader compiles and checks a design again, with nothing but its download."""
+    first = archive.TEXTS["ham" if "ham" in bundle["ir"] else "source"]
+    return [f"Compile it again from the files in its download: python -m qccd.distributed compile {first} machine.json "
+            f"--seed {seed} --out again.zip",
+            f"Check the download: python -m qccd.distributed verify {name}"]
+
+
 def catalog(folder: Path, put) -> str:
     """The section of the page, and a design page for each case."""
     rows = []
@@ -96,9 +104,7 @@ def catalog(folder: Path, put) -> str:
 
         remote = sum(len({homes[q] for q in g.args}) > 1 for g in read_qasm(bundle["ir"]["source"])[1])
         facts = [x.watch, f"{shares} Bell pairs serve {remote} gates between units; the factories made {tries} attempts",
-                 f"Compile it again: python -m qccd.distributed compile examples/distributed/{x.program} "
-                 f"examples/distributed/{x.machine}.machine.json --seed {x.seed} --out {file.name}",
-                 f"Check the download: python -m qccd.distributed verify {file.name}"]
+                 *commands(bundle, x.seed, file.name)]
         page = render_bundle(bundle, folder.parent / rel, title=x.title, lede=x.watch, facts=facts, index="../../",
                              reproduce={"href": f"../../{file.name}", "name": file.name}, check=CHECKER)
         put(rel, page.read_text(encoding="utf-8"), 3, "distributed")
