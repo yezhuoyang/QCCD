@@ -565,6 +565,8 @@ def test_site_replays_targets_through_shared_renderer(tmp_path):
     # every Design is linked from the section, and no link leads nowhere
     assert ({page for page in pages if "/designs/" in page}
             == {f"distributed/{slug}index.html" for slug in re.findall(r'href="(designs/[^"#?]+/)', demos)})
+    from test_distributed_boards import check_index
+    check_index(demos, {rel.split("/")[2]: page for rel, page in pages.items() if rel.startswith("distributed/designs/")})
     folder = tmp_path / "distributed"
     for slug, _, _, evidence, _, _ in DESIGNS:
         page = pages[f"distributed/designs/{slug}/index.html"]

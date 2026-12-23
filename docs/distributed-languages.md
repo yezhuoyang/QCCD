@@ -29,6 +29,15 @@ the compiler's. `verify` believes nothing in the file: it runs every check again
 version in `qccd/distributed/ir/lean/lean-toolchain`. `compile` also needs QCCDCert, which compiles each
 unit's pulses (`QCCD_CERT`); `verify` does not.
 
+The machine file fixes the units, their links and their factories. The compiler chooses the unit each
+qubit lives in; `"homes": [0, 1, 1]` in the machine file fixes that too.
+
+The Distributed Computation page has a leaderboard for each circuit, and each circuit runs on at least
+two architectures. To add a design, put its circuit and machine in `examples/distributed`, list it in
+`qccd/site/distributed_programs.py` and compile it with
+`python -m qccd.site.distributed_programs <name>`. A new circuit also needs a board in
+`qccd/site/distributed_boards.py`.
+
 On a design page of the Distributed Computation section, **Layers** shows the texts beside the moving
 ions. A click on a line lights what it comes from and what it becomes. **Edit** turns the texts into
 text boxes, **Check** runs the checks of the texts in the page, and **Compile** writes the layers below the one

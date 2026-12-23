@@ -28,6 +28,7 @@ class Shown(NamedTuple):
     machine: str
     seed: int
     watch: str
+    homes: tuple = ()                                # the unit each qubit is given; without it the compiler chooses
 
 
 CASES = (
@@ -41,12 +42,91 @@ CASES = (
           "The outer units have no link: a copy is copied on by the unit in the middle."),
     Shown("heisenberg-ring", "Heisenberg ring, six spins", "heisenberg-ring-6.ham", "triangle-tree-racetrack-grid", 2,
           "Three units and three links work at the same time."),
+    # a second architecture for each circuit of the page (`distributed_boards`)
+    Shown("ising-4-racetracks", "Ising model, four spins on two racetracks", "ising-4.ham", "two-racetracks", 2,
+          "One spin lives apart from the others: one copy of it serves all three of its couplings."),
+    Shown("heisenberg-ring-racetracks", "Heisenberg ring, six spins on two racetracks", "heisenberg-ring-6.ham", "two-racetracks", 2,
+          "Only two bonds of the ring cross the link."),
+    Shown("grover-racetracks", "Grover search on two racetracks", "grover-4.qasm", "two-racetracks", 2,
+          "A copy stays open while several CNOTs read it, so 12 Bell pairs are enough. One pair for each remote CNOT makes 24."),
+    Shown("grover-mixed", "Grover search on a tree, a racetrack and a grid", "grover-4.qasm", "triangle-tree-racetrack-grid", 2,
+          "Three units, with a link between every two."),
+    Shown("grover-2-tree-racetrack", "Grover search over four strings, H-tree and racetrack", "grover-2.qasm", "tree-racetrack", 2,
+          "The oracle is the first CZ and the reflection the second. Each uses one Bell pair.", (0, 1)),
+    Shown("grover-2-comb-eight", "Grover search over four strings, comb and figure-eight", "grover-2.qasm", "comb-figure-eight", 2,
+          "The oracle is the first CZ and the reflection the second. Each uses one Bell pair.", (0, 1)),
+    Shown("toffoli-tree-racetrack", "Toffoli, H-tree and racetrack", "relay-toffoli.qasm", "tree-racetrack", 2,
+          "One Bell pair for the whole gate: a copy of q[0] stays open through four CNOTs."),
+    Shown("fourier-tree-racetrack", "Fourier transform, H-tree and racetrack", "two-qubit-fourier.qasm", "tree-racetrack", 2,
+          "Five CNOTs and four Bell pairs: two CNOTs in a row read the same copy.", (0, 1)),
+    Shown("ghz-7-racetracks", "GHZ state of seven qubits on three racetracks", "branching-tree.qasm", "three-racetracks", 2,
+          "Six CNOTs and two Bell pairs: most of the state grows inside the units."),
+    Shown("ghz-32-racetracks", "GHZ state of 32 qubits on eleven racetracks", "ghz-32.qasm", "eleven-racetracks", 2,
+          "31 CNOTs and 16 Bell pairs: three qubits live in each unit."),
+    Shown("phase-ghz-mixed", "GHZ state with a phase, tree, racetrack and grid", "phase-ghz3.qasm", "triangle-tree-racetrack-grid", 2,
+          "The racetrack takes the state over from the tree, turns its phase and hands it on to the grid.", (0, 1, 2)),
+    Shown("triangle-graph-mixed", "Triangle graph state on a tree, a racetrack and a grid", "triangle-graph.qasm",
+          "triangle-tree-racetrack-grid", 2, "Every edge of the graph is a link of the machine, and uses one Bell pair.", (0, 1, 2)),
+    Shown("wheel-graph-racetracks", "Wheel graph state on two racetracks", "wheel-graph.qasm", "two-racetracks", 2,
+          "Eight CZ gates and two Bell pairs: one copy serves several edges."),
+    Shown("parity-5-racetracks", "Parity of five qubits on two racetracks", "parity-accumulator.qasm", "two-racetracks", 2,
+          "Three of the five bits cross the link, each with a pair of its own."),
+    Shown("parity-phase-comb-eight", "Parity phase, 16 rounds on a comb and a figure-eight", "triangle-parity-phase.qasm", "comb-figure-eight", 2,
+          "One copy serves both CNOTs of a round: 16 Bell pairs for 32 remote CNOTs.", (0, 0, 1)),
+    Shown("phase-pair-comb-eight", "Two entangled pairs, comb and figure-eight", "relay-and-independent-cnot.qasm", "comb-figure-eight", 2,
+          "Two CNOTs that share no qubit share the only link.", (0, 1, 0, 1)),
+    Shown("bell-beside-idle-tree-racetrack", "Bell state beside idle ions, H-tree and racetrack", "bell-beside-idle.qasm", "tree-racetrack", 2,
+          "One remote CNOT, while two more data ions wait in their traps.", (0, 1, 0, 1)),
+    Shown("hub-four-tree-racetrack", "Four CNOTs from one qubit, H-tree and racetrack", "returning-fanout.qasm", "tree-racetrack", 2,
+          "One copy of q[0] serves both qubits of the other unit."),
+    Shown("uneven-pairs-comb-eight", "Five CNOTs, comb and figure-eight", "weighted-interactions.qasm", "comb-figure-eight", 2,
+          "q[1] and q[2] meet three times, so the compiler puts them in one unit."),
+    Shown("two-targets-tree-racetrack", "One control, two targets, H-tree and racetrack", "source-request-routes.qasm", "tree-racetrack", 2,
+          "The control lives with one of its targets, so one Bell pair is enough."),
+    Shown("three-cnots-mixed", "Three CNOTs on a tree, a racetrack and a grid", "three-remote-cnots.qasm", "triangle-tree-racetrack-grid", 2,
+          "Two of the three CNOTs stay inside a unit."),
+    Shown("relay-beside-mixed", "Relayed CNOT beside a direct one, tree, racetrack and grid", "relayed-beside-direct.qasm",
+          "triangle-tree-racetrack-grid", 2, "One copy of q[0] serves both of its CNOTs, and the third CNOT needs no pair."),
+    Shown("shared-control-comb-eight", "One control, three targets, comb and figure-eight", "shared-control.qasm", "comb-figure-eight", 2,
+          "One copy serves two CNOTs. The ZZ rotation between the units needs a second pair.", (0, 0, 1, 1)),
+    Shown("relay-phase-mixed", "Relayed CNOT with a phase, tree, racetrack and grid", "relayed-phase-beside-direct.qasm",
+          "triangle-tree-racetrack-grid", 2, "q[0] carries a phase, and one copy of it still serves both of its CNOTs."),
+    Shown("relay-cnot-tree-racetrack", "Relayed CNOT, H-tree and racetrack", "relayed-cnot.qasm", "tree-racetrack", 2,
+          "The copy of q[0] stays open between its two CNOTs."),
+    Shown("cnot-past-line", "CNOT past the middle unit of a line", "cnot-past-a-qubit.qasm", "line-racetrack-grid-eight", 2,
+          "The outer units have no link: the middle one copies the copy on, and its own qubit keeps its phase.", (0, 1, 2)),
+    Shown("two-targets-phase-mixed", "One control, two targets with T, tree, racetrack and grid", "overlap-triangle.qasm",
+          "triangle-tree-racetrack-grid", 2, "Each target is in a unit of its own: two Bell pairs, on two links.", (0, 1, 2)),
+    Shown("order-three-mixed", "Three CNOTs in a row and apart, tree, racetrack and grid", "paired-cnot-order.qasm",
+          "triangle-tree-racetrack-grid", 2, "One CNOT crosses a link, and the other two stay inside a unit."),
+    Shown("two-chains-comb-eight", "Two chains of two CNOTs, comb and figure-eight", "two-cnot-chains.qasm", "comb-figure-eight", 2,
+          "Each qubit is a control and then a target, so every CNOT needs a pair of its own.", (0, 1, 0, 1)),
+    Shown("six-cnots-racetracks", "Six CNOTs on two racetracks", "critical-bell-chain.qasm", "two-racetracks", 2,
+          "One copy of q[2] serves both CNOTs that cross the link."),
+    Shown("fanout-2-comb-eight", "Two fan-out rounds, comb and figure-eight", "fanout-repeat.qasm", "comb-figure-eight", 2,
+          "One Bell pair a round: both targets read the same copy.", (0, 1, 1)),
+    Shown("fanout-32-tree-racetrack", "32 fan-out rounds, H-tree and racetrack", "fanout-32.qasm", "tree-racetrack", 2,
+          "32 Bell pairs for 64 remote CNOTs: both targets of a round read the same copy.", (0, 1, 1)),
+    Shown("ghz-rounds-comb-eight", "Two GHZ rounds, comb and figure-eight", "repeat-joint-shuttles.qasm", "comb-figure-eight", 2,
+          "One CNOT of each round crosses the link.", (0, 0, 1)),
+    Shown("bell-rounds-3-tree-racetrack", "Two Bell circuits, 3 rounds over one link", "independent-source.qasm", "tree-racetrack", 2,
+          "Two circuits that share no qubit share the only link.", (0, 1, 0, 1)),
+    Shown("bell-rounds-12-tree-racetrack", "Two Bell circuits, 12 rounds over one link", "parallel-rounds.qasm", "tree-racetrack", 2,
+          "Two circuits that share no qubit share the only link.", (0, 1, 0, 1)),
+    Shown("bell-rounds-128-tree-racetrack", "Two Bell circuits, 128 rounds over one link", "bell-rounds-128.qasm", "tree-racetrack", 2,
+          "One link delivers all 256 Bell pairs.", (0, 1, 0, 1)),
 )
 
 
-def build(x: Shown) -> tuple[Path, dict]:
+def given(x: Shown) -> tuple[str, dict]:
+    """What the case is compiled from: its program and its machine, as they are in its download."""
     machine = json.loads((INPUTS / f"{x.machine}.machine.json").read_bytes())
-    bundle = compile_case(x.slug, (INPUTS / x.program).read_text(encoding="utf-8"), machine, seed=x.seed)
+    return (INPUTS / x.program).read_text(encoding="utf-8"), machine | ({"homes": list(x.homes)} if x.homes else {})
+
+
+def build(x: Shown) -> tuple[Path, dict]:
+    program, machine = given(x)
+    bundle = compile_case(x.slug, program, machine, seed=x.seed)
     got = archive.examine(bundle)
     if not got["ok"]:
         raise ValueError(f"{x.slug} fails a check:\n{archive.report(got)}")
@@ -88,29 +168,34 @@ def commands(bundle: dict, seed: int, name: str) -> list[str]:
             f"Check the download: python -m qccd.distributed verify {name}"]
 
 
-def catalog(folder: Path, put) -> str:
-    """The section of the page, and a design page for each case."""
-    rows = []
-    for x in CASES:
-        file = CASES_DIR / f"{x.slug}.zip"
-        bundle = archive.load(file)
-        (folder / file.name).write_bytes(file.read_bytes())
-        rel = f"distributed/designs/{x.slug}/index.html"
-        units = [m["arch"]["name"] for m in bundle["modules"]]
-        shares = len(bundle["segments"][0]["pairs"])
-        tries = sum(len(p["attempts"]) for p in bundle["segments"][0]["pairs"])
-        homes = {q: u for u, m in enumerate(bundle["modules"]) for q in m["homes"]}
-        from ..distributed.ir.check import read_qasm
+def design(folder: Path, put, slug: str) -> str:
+    """The design page of a case, and its row in the guide's table."""
+    from ..distributed.ir.check import read_qasm
 
-        remote = sum(len({homes[q] for q in g.args}) > 1 for g in read_qasm(bundle["ir"]["source"])[1])
-        facts = [x.watch, f"{shares} Bell pairs serve {remote} gates between units; the factories made {tries} attempts",
-                 *commands(bundle, x.seed, file.name)]
-        page = render_bundle(bundle, folder.parent / rel, title=x.title, lede=x.watch, facts=facts, index="../../",
-                             reproduce={"href": f"../../{file.name}", "name": file.name}, check=CHECKER)
-        put(rel, page.read_text(encoding="utf-8"), 3, "distributed")
-        rows.append(f'<tr><th scope="row"><a href="designs/{x.slug}/">{html.escape(x.title)}</a></th>'
-                    f'<td>{html.escape(", ".join(units))}</td><td>{shares} for {remote}</td><td>{tries}</td>'
-                    f'<td>{bundle["ir"]["ends"] / 1e6:.2f}</td><td>{x.watch}</td></tr>')
+    x = next(x for x in CASES if x.slug == slug)
+    file = CASES_DIR / f"{x.slug}.zip"
+    bundle = archive.load(file)
+    (folder / file.name).write_bytes(file.read_bytes())
+    rel = f"distributed/designs/{x.slug}/index.html"
+    units = [m["arch"]["name"] for m in bundle["modules"]]
+    shares = len(bundle["segments"][0]["pairs"])
+    tries = sum(len(p["attempts"]) for p in bundle["segments"][0]["pairs"])
+    homes = {q: u for u, m in enumerate(bundle["modules"]) for q in m["homes"]}
+    remote = sum(len({homes[q] for q in g.args}) > 1 for g in read_qasm(bundle["ir"]["source"])[1])
+    many = lambda n, thing: f"{n} {thing}{'' if n == 1 else 's'}"
+    facts = [x.watch, f"{many(shares, 'Bell pair')} for {many(remote, 'gate')} between units; the factories made {many(tries, 'attempt')}",
+             *commands(bundle, x.seed, file.name)]
+    page = render_bundle(bundle, folder.parent / rel, title=x.title, lede=x.watch, facts=facts, index="../../",
+                         reproduce={"href": f"../../{file.name}", "name": file.name}, check=CHECKER)
+    put(rel, page.read_text(encoding="utf-8"), 3, "distributed")
+    return (f'<tr><th scope="row"><a href="designs/{x.slug}/">{html.escape(x.title)}</a></th>'
+            f'<td>{html.escape(", ".join(units))}</td><td>{shares} for {remote}</td><td>{tries}</td>'
+            f'<td>{bundle["ir"]["ends"] / 1e6:.2f}</td><td>{x.watch}</td></tr>')
+
+
+def catalog(folder: Path, put) -> str:
+    """The section of the guide, and a design page for each case."""
+    rows = [design(folder, put, x.slug) for x in CASES]
     layers = "".join(f'<tr><th scope="row">{t}</th><td>{f"<code>{f}</code>" if f else ""}</td><td>{says}</td><td>{held}</td></tr>'
                      for t, f, says, held in LAYERS)
     return ('<h2 id="programs">From a Hamiltonian to moving ions</h2>'

@@ -1919,8 +1919,8 @@ def build(out: Path) -> int:
               for hid, text in certpage.HEADINGS]
     index.append({"t": "Compilation", "d": "QCCDCert: from OpenQASM to verified target code; Meaning, Legality, Time",
                   "u": "compilation/", "k": "page"})
-    index.append({"t": "Distributed Computation", "d": "Bell-pair distillation and a remote CNOT on two QCCDs",
-                  "u": "distributed/", "k": "page"})
+    from . import distributed_boards
+    index += distributed_boards.index_entries()
     # every metric, requirement and noise channel, written in the evaluation language (qccd/site/evaluation.py)
     from . import evaluation
     index += evaluation.index_entries()

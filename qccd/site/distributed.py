@@ -1512,6 +1512,7 @@ a common optical phase. <a href="factory-proof.json">Factory certificate</a></p>
 the clocked pipeline delivered {continuous["delivered"]:,} pairs. With no consumer, its four-place
 output store filled and blocked {idle["output_blocked_ticks"]:,} ticks. These are timing-model results
 with a 325 µs distillation clock and idealized shuttle times. Both runs used seed 1.</p>"""
+    from .distributed_boards import index_html
     from .distributed_designs import catalog, module_links
     from .distributed_programs import catalog as programs
     heading, studies = body.split("</h1>", 1)
@@ -1524,46 +1525,12 @@ with a 325 µs distillation clock and idealized shuttle times. Both runs used se
             body #sitenav>a{height:32px}
         }"""
     guide = body.replace("<h1>Distributed Computation</h1>", '<h1>Distributed Computation: the guide</h1>'
-                         '<p><a href="./">&larr; Back to the demos</a></p>', 1)
+                         '<p><a href="./">&larr; Back to the leaderboards</a></p>', 1)
     put("distributed/guide.html", PAGE.format(title="Distributed Computation guide · QCCD Studio",
         style=STYLE, extra_css=narrow, body=guide), 1, "distributed")
-    put("distributed/index.html", PAGE.format(title="Distributed Computation · QCCD Studio",
-        style=STYLE, extra_css=narrow, body=demo_index(body)), 1, "distributed")
-
-
-def demo_index(body):
-    """The landing page: the machine chooser, then one row per experiment with its Designs.
-    The experiments themselves are in guide.html beside it."""
-    import html
-    import re
-
-    layers = re.search(r'<h2 id="programs">.*?(?=<h2)', body, re.S)[0]
-    first = re.search(r'<h2 id="distributed-machines">.*?(?=<h2)', body, re.S)[0]
-    first = layers + re.sub(r"<p>.*?</p>", "", first, count=1, flags=re.S)
-    rows, seen = [], set(re.findall(r'href="(designs/[^"#]+/)"', first))
-    for section in re.split(r"(?=<h2[ >])", body)[1:]:
-        head = re.match(r'<h2(?: id="([^"]*)")?>(.*?)</h2>', section, re.S)
-        if not head or head[1] in ("programs", "distributed-machines"):
-            continue
-        links = []
-        for href in re.findall(r'href="(designs/[^"#]+/)"', section):
-            if href not in seen:
-                seen.add(href)
-                links.append(f'<a href="{href}">{html.escape(href.split("/")[1])}</a>')
-        if links:
-            title = html.escape(re.sub(r"<[^>]+>", "", head[2]).strip())
-            read = f' <a class="muted" href="guide.html#{head[1]}">Read</a>' if head[1] else ""
-            rows.append(f'<tr><th scope="row">{title}{read}</th><td>{" &middot; ".join(links)}</td></tr>')
-    missing = set(re.findall(r'href="(designs/[^"#]+/)"', body)) - seen
-    if missing:
-        raise ValueError(f"the demo index lost Designs: {sorted(missing)}")
-    return ('<h1>Distributed Computation</h1>'
-            '<p>Several QCCDs joined by Bell-pair factories, run on one clock. Open a Design and press Play; '
-            'pause and click a factory, ion or shuttle to inspect it. Every Design shows its programs beside the ions, '
-            'from the circuit to the pulses. '
-            '<a href="guide.html">The guide</a> explains every experiment and its proofs.</p>'
-            + first + '<h2 id="all-demos">All demos</h2><div class="tw"><table><thead><tr><th>Experiment</th>'
-            '<th>Play a Design</th></tr></thead><tbody>' + "".join(rows) + "</tbody></table></div>")
+    index = index_html(folder, body)
+    put("distributed/index.html", PAGE.replace("<main>", '<main class="wide">', 1).format(title="Distributed Computation · QCCD Studio",
+        style=STYLE, extra_css=narrow + index["css"], body=index["body"]), 1, "distributed")
 
 
 if __name__ == "__main__":

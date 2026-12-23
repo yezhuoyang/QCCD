@@ -14,6 +14,7 @@ from ..distributed.native_codesign import check_codesign, codesign, prove_compil
 from ..distributed.native_sequence import check_sequence, placements, plan_archived_cover, sample_clock, sequence_draws
 from ..distributed.sequence_synthesis import plan_native_registers, synthesize_sequence
 from ..distributed.sequence_design import shuttle_choices
+from .distributed_boards import NAMES
 from .distributed_h_tree import ASSETS
 
 DESIGNS = (
@@ -160,7 +161,7 @@ def render_case(folder, put, slug):
         if len(others) != 31 or any(k != first for k in others[:-1]):
             raise ValueError("the 32-round demo requires a repeating physical block and a final block")
         heat_options = dict(heat_cycle=[first], heat_tail=[others[-1]], heat_proof_out=folder / f"{slug}-heat.zip")
-    result = check_sequence(archive, design=page, factory_seed=seed, archive_href=f"../../{name}", **heat_options,
+    result = check_sequence(archive, design=page, design_title=NAMES[slug], factory_seed=seed, archive_href=f"../../{name}", **heat_options,
                             related_designs=related, relay_run=relay_run,
                             simulate_all=8 if slug == WINDOW_BELL else 64 if slug in (JOINT_RETURN, RELAY_PLACED, *REGISTER_DESIGNS) else None)
     put(rel, page.read_text(encoding="utf-8"), 3, "distributed")

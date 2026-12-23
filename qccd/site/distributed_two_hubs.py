@@ -10,6 +10,7 @@ from ..distributed.chain_swaps import played_clock
 from ..distributed.continuous import render_machine_design, render_timed_modules
 from ..distributed.design_selection import select_design
 from ..distributed.factory_budget import lane_wirings
+from .distributed_boards import NAMES
 from .distributed_ghz_floorplans import EXAMPLES
 from .distributed_h_tree import ASSETS, replay_design, write_archive
 
@@ -99,7 +100,8 @@ def render_designs(folder, put, machines=None):
                 wiring = f" Figure-eight outputs use {assignments[0]}. Comb outputs use {assignments[1]}."
             page = render_machine_design(
                 run, frames, clock, folder.parent / rel,
-                title=f"Figure-eight and comb QCCDs · {left} + {right} hub lanes",
+                title=f"Figure-eight and comb QCCDs · {left} + {right} hub lanes" + (
+                    "" if slug in SPLITS else f" · wiring {slug.rsplit('-', 1)[1]}"),
                 description=(f"The figure-eight has {left} preparation {'lane' if left == 1 else 'lanes'} and "
                              f"the comb has {right}. Play to follow five Bell pairs through six QCCDs. "
                              "Click a factory ion, optical link or shuttle to inspect its part in the GHZ circuit." + wiring),
@@ -238,7 +240,7 @@ def signed_example(folder, put):
     rel = f"distributed/designs/{SIGNED_BUDGET}/index.html"
     page = folder.parent / rel
     page.parent.mkdir(exist_ok=True, parents=True)
-    sim = check_sequence(winner, design=page, factory_seed=17, simulate_all=8, archive_href=f"../../{winner.name}")
+    sim = check_sequence(winner, design=page, design_title=NAMES[SIGNED_BUDGET], factory_seed=17, simulate_all=8, archive_href=f"../../{winner.name}")
     put(rel, page.read_text(encoding="utf-8"), 3, "distributed")
     return signed_comparison(folder, archive, result, sim)
 
@@ -309,7 +311,8 @@ def signed_ghz(folder, put):
     rel = f"distributed/designs/{SIGNED_GHZ}/index.html"
     page = folder.parent / rel
     page.parent.mkdir(parents=True, exist_ok=True)
-    result = check_sequence(archive, design=page, factory_seed=17, archive_href=f"../../{archive.name}")
+    result = check_sequence(archive, design=page, design_title=NAMES[SIGNED_GHZ], factory_seed=17,
+                            archive_href=f"../../{archive.name}")
     section = signed_ghz_section(result)
     put(rel, page.read_text(encoding="utf-8"), 3, "distributed")
     return section

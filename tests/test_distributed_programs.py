@@ -265,19 +265,19 @@ def test_a_published_case_passes_every_check(slug):
     """Its texts, its pulses and the hardware rules; Lean's kept verdict is for this very case."""
     bundle, arch, prog, c = opened(slug)
     x = next(x for x in site.CASES if x.slug == slug)
-    given = (INPUTS / x.program).read_text(encoding="utf-8").replace("\r\n", "\n")
-    assert given == (c.ham or c.text)
+    assert site.given(x)[0].replace("\r\n", "\n") == (c.ham or c.text)
     got = archive.examine(bundle, bundle["verdict"])
     assert got["ok"], archive.report(got)
-    assert abs(bundle["verdict"]["simulation"]["fidelity"] - 1) < 1e-9
+    said = bundle["verdict"]
+    assert ("simulation" in said) == (len(c.p.homes) <= 12)         # the compiler simulates only these
+    assert abs(said.get("simulation", {"fidelity": 1})["fidelity"] - 1) < 1e-9
 
 
 @needs_compiler
 @pytest.mark.parametrize("slug", SLUGS)
 def test_the_compiler_makes_the_published_case_again(slug):
     x = next(x for x in site.CASES if x.slug == slug)
-    m = json.loads((INPUTS / f"{x.machine}.machine.json").read_bytes())
-    made = compile_case(x.slug, (INPUTS / x.program).read_text(encoding="utf-8"), m, seed=x.seed)
+    made = compile_case(x.slug, *site.given(x), seed=x.seed)
     kept = {k: v for k, v in opened(slug)[0].items() if k != "verdict"}
     assert json.loads(json.dumps(made)) == kept
 
@@ -426,9 +426,7 @@ def test_a_design_page_says_how_to_compile_it_from_its_own_download(slug):
     files = re.search(r"compile (\S+) (\S+) --seed (\d+)", again).groups()
     with ZipFile(path) as z:
         program, machine = (z.read(n).decode() for n in files[:2])          # both are in the download
-    given = REPO / "examples" / "distributed"
-    assert program == (given / x.program).read_text(encoding="utf-8") and int(files[2]) == x.seed
-    assert json.loads(machine) == json.loads((given / f"{x.machine}.machine.json").read_bytes())
+    assert (program, json.loads(machine)) == site.given(x) and int(files[2]) == x.seed
     assert check.endswith(f"verify {path.name}")
 
 
