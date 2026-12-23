@@ -1022,7 +1022,9 @@
     };
 
     const wide = window.innerWidth >= 1700;
-    const KEEP = 'qccd.studio.ly.';
+    // a machine of several units has layers of its own (`steps`), so it keeps its own columns and widths:
+    // the ones chosen on another kind of page would leave it with none of its programs in view
+    const KEEP = S0.steps ? 'qccd.studio.ly.net.' : 'qccd.studio.ly.';
     const kept = (k) => { try { return localStorage.getItem(KEEP + k); } catch (e) { return null; } };
     const keep = (k, v) => { try { localStorage.setItem(KEEP + k, v); } catch (e) { /* no store */ } };
     // the left edge of the panel that holds the view: every column grows or shrinks in proportion
@@ -1253,9 +1255,10 @@
       }
       if (force || frame !== before) refresh(!!force);
     };
-    // a page that carries layers opens on them, unless the reader left them last time
+    // a page that carries layers opens on them, unless the reader left them last time; a machine of
+    // several units always does, since its programs are what the page is for
     let LIVE = false;
-    setTimeout(() => { if (kept('view') !== 'off') { setProgView('layers'); syncCursor(true); } LIVE = true; }, 0);
+    setTimeout(() => { if (S0.steps || kept('view') !== 'off') { setProgView('layers'); syncCursor(true); } LIVE = true; }, 0);
     window.LAYERS = {get widget() { return W; }, get FIRST() { return FIRST; }, get FIRSTLQ() { return FIRSTLQ; }, get data() { return S; }, seek, lineOfOps, opsOf,
                      get order() { return ORDER; }, get pos() { return POS; }};
   }

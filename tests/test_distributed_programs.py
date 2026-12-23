@@ -15,6 +15,7 @@ import dataclasses
 import json
 import random
 import re
+import shutil
 import subprocess
 import sys
 from functools import cache
@@ -29,7 +30,7 @@ from qccd.distributed.ir.check import Source, check_dqc, check_machine, check_ne
 from qccd.distributed.ir.distribute import NoRoom, distribute, place
 from qccd.distributed.ir.program import (KINDS, ProgramError, Share, lower, make_net, parse_dqc, parse_net, print_dqc,
                                          print_net)
-from qccd.distributed.whole_machine import assemble, corrected_model, judge
+from qccd.distributed.whole_machine import assemble, corrected_model, judge, render_bundle
 from qccd.ruleset import load
 from qccd.site import distributed_programs as site
 
@@ -553,6 +554,17 @@ def test_the_section_writes_the_checker_and_says_what_it_shows(tmp_path):
     write_checker(tmp_path)
     assert web.__name__ in (tmp_path / "worker.js").read_text(encoding="utf-8")
     assert json.loads((tmp_path / "lang.json").read_text(encoding="utf-8")) == web.bundle()
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_a_design_opens_on_its_programs_whatever_the_browser_remembers(tmp_path):
+    x = next(x for x in site.CASES if x.slug == "shared-control")
+    page = render_bundle(archive.load(site.CASES_DIR / f"{x.slug}.zip"), tmp_path / "p.html", title=x.title, lede=x.watch)
+    r = subprocess.run(["node", str(REPO / "tests" / "layers_open.mjs"), str(page)], capture_output=True, text=True, timeout=300)
+    if r.returncode == 2:
+        pytest.skip("needs Chrome")
+    seen = json.loads(r.stdout)
+    assert len(seen) == 3 and all(columns == ["dqc", "net"] for columns in seen.values()), seen
 
 
 def test_the_pairs_a_page_counts_are_the_pairs_of_the_run():
