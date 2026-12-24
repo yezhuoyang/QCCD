@@ -19,7 +19,7 @@ import pytest
 from qccd.hamsim import catalogue as cg, site, syndrome
 from qccd.hamsim.lang import compile as comp
 from qccd.hamsim.lang import ham, logical, qec, stack, web
-from qccd.hamsim.lang.lex import LangError
+from qccd.hamsim.lang.lex import LangError, show
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLISHED = [("xxx-ring-6.ham", "ring6-bc42-star.lq", "bc42.qec"),
@@ -486,6 +486,138 @@ def test_the_evolution_circuit_follows_the_compilation_scheme(ring):
     # a circuit that cannot be read has no flow, and the page still has its layers
     broken = stack.payload(_edited(ring, lq=ring.texts["lq"].replace("repeat 100 {", "repeat 100")))
     assert "flow" not in broken and len(broken["layers"]) == 3
+
+
+def _unitary(h, parts, n):
+    """The product of the layers of `parts` (a list of (layers, times)), as a matrix: a rotation of a term
+    is exp(-i coefficient * dt * share * Pauli), as `rz` of twice that angle turns."""
+    import numpy as np
+    one = {"I": np.eye(2), "X": np.array([[0, 1], [1, 0]]), "Y": np.array([[0, -1j], [1j, 0]]), "Z": np.diag([1, -1])}
+    dt = h.evolve["dt"]
+
+    def rot(term, w):
+        P = np.eye(1)
+        on = dict(term.paulis)
+        for q in range(n):
+            P = np.kron(P, one[on.get(q, "I")])
+        a = term.coef * dt * w
+        return np.cos(a) * np.eye(2 ** n) - 1j * np.sin(a) * P
+
+    U = np.eye(2 ** n, dtype=complex)
+    for seq, times in parts:
+        S = np.eye(2 ** n, dtype=complex)
+        for L, w in seq:
+            for k in L.terms:
+                S = rot(h.terms[k], w) @ S
+        U = np.linalg.matrix_power(S, times) @ U
+    return U
+
+
+MERGE_CASES = {
+    # a transverse-field Ising chain: both ZZ layers commute, so a merged step plays every layer once
+    "ising": ("\\qubits{4}\nH = Z_0 Z_1 + Z_2 Z_3 + Z_1 Z_2 + 0.7 X_0 + 0.7 X_1 + 0.7 X_2 + 0.7 X_3\n"
+              "\\evolve{t = 0.5, \\delta t = 0.1, order = 2}\n", [1.0, 1.0, 1.0]),
+    # Heisenberg bonds: the second bond colour does not commute with the first, so it stays in two halves
+    "heisenberg": ("\\qubits{4}\nH = X_0 X_1 + Y_0 Y_1 + Z_0 Z_1 + X_2 X_3 + Y_2 Y_3 + Z_2 Z_3 + X_1 X_2 + Y_1 Y_2 + Z_1 Z_2 + 0.3 Z_0\n"
+                   "\\evolve{t = 0.5, \\delta t = 0.1, order = 2}\n", None),
+    # parts whose layers do not commute with the one before
+    "parts": ("\\qubits{4}\nH_1 = Z_0 Z_1 + Z_2 Z_3 + X_0 X_1\nH_2 = Z_1 Z_2\nH_3 = X_2 + X_3\n"
+              "\\evolve{t = 0.4, \\delta t = 0.1, order = 2}\n", None),
+}
+
+
+@pytest.mark.parametrize("case", sorted(MERGE_CASES))
+def test_a_merged_formula_is_the_same_evolution(case):
+    """`logical.formula(h, True)` is what a merged circuit is held to, so it is held to this: the matrix of
+    `first`, `repeat N - 1`, `last` is the matrix of the N steps as written, to rounding."""
+    import numpy as np
+    src, shares = MERGE_CASES[case]
+    h = ham.parse(src)
+    plain, merged = logical.formula(h), logical.formula(h, True)
+    assert list(plain) == ["body"] and list(merged) == ["first", "body", "last"]
+    N = h.steps
+    U = _unitary(h, [(plain["body"], N)], h.n)
+    V = _unitary(h, [(merged["first"], 1), (merged["body"], N - 1), (merged["last"], 1)], h.n)
+    assert np.abs(U - V).max() < 1e-12
+    # and it is not the same matrix by accident: one more repeat, or an end left out, is another evolution
+    assert np.abs(U - _unitary(h, [(merged["first"], 1), (merged["body"], N), (merged["last"], 1)], h.n)).max() > 1e-3
+    assert np.abs(U - _unitary(h, [(merged["first"], 1), (merged["body"], N - 1)], h.n)).max() > 1e-3
+    # fewer rotations a step than the formula as written, and never more
+    count = lambda seq: sum(len(L.terms) for L, _ in seq)
+    assert count(merged["body"]) < count(plain["body"])
+    if shares is not None:
+        assert [w for _, w in merged["body"]] == shares
+        assert 2 * count(merged["body"]) == count(plain["body"])
+    else:
+        assert 0.5 in [w for _, w in merged["body"]]                      # a layer that does not commute stays in halves
+
+
+def test_a_formula_with_nothing_to_merge_is_refused(ring):
+    with pytest.raises(ValueError, match="order 1"):
+        logical.formula(ring.ham, True)
+    with pytest.raises(comp.CompileError) as e:
+        comp.lower(ring.ham, ring.qec, comp.head_of(ring.texts["lq"]), merge=True)
+    assert "order 1" in e.value.reason
+    one = ham.parse(ring.texts["ham"].replace("order = 1", "order = 2").replace("t = 1,", "t = 0.01,"))
+    assert one.steps == 1
+    with pytest.raises(ValueError, match="two steps"):
+        logical.formula(one, True)
+
+
+def test_the_compiler_writes_a_merged_formula_and_the_checker_holds_the_circuit_to_it(ring):
+    """`lower(..., merge=True)`: `first { }`, `repeat N - 1 { }`, `last { }`.  The default is unchanged."""
+    second = ring.texts["ham"].replace("order = 1", "order = 2")
+    h, head = ham.parse(second), comp.head_of(ring.texts["lq"])
+    plain = comp.lower(h, ring.qec, head)
+    assert "first {" not in plain and plain == comp.lower(h, ring.qec, head, merge=False)
+    text = comp.lower(h, ring.qec, head, merge=True)
+    prog = logical.parse(text, ring.qec.instructions())
+    N = h.steps
+    assert prog.repeat == N - 1 and prog.first and prog.body and prog.last
+    assert prog.written() == [*prog.first, *prog.body, *prog.last] and prog.part("last").body == prog.last
+    rep = logical.verify(prog, ring.qec, h)
+    assert rep.ok and {f.claim.split(":")[0] for f in rep.findings} >= {"first", "repeat", "last"}
+    rz = lambda items: sum(1 for i in items if i.name == "rz")
+    was = rz(logical.parse(plain, ring.qec.instructions()).body)
+    assert rz(prog.body) < was and rz(prog.first) + (N - 1) * rz(prog.body) + rz(prog.last) < N * was
+    assert rep.parts["first"]["rotations"] and rep.parts["last"]["rotations"]
+    # every part is linked to the Hamiltonian's terms, line by line
+    st = _edited(ring, ham=second, lq=text)
+    assert st.ok, _fails(st)
+    assert all(i.line in st.report.links for i in prog.written() if i.name == "rz")
+    # the page draws the two ends once, around the repeat
+    nodes = stack.payload(st)["flow"]["nodes"]
+    tags = [n["tag"] for n in nodes]
+    at = tags.index("repeat")
+    assert tags[0] == "prep" and 1 < at < len(tags) - 1 and nodes[at]["count"] == N - 1
+    shown = {ln for n in nodes for b in (n["body"] if n["tag"] == "repeat" else [n]) for ln in b["lines"]}
+    assert {i.line for i in prog.written()} <= shown
+
+    def refused(wrong: str, why: str):
+        assert wrong != text
+        try:
+            r = logical.verify(logical.parse(wrong, ring.qec.instructions()), ring.qec, h)
+        except LangError as e:
+            assert why in e.reason, e.reason
+            return
+        bad = [f.claim + ": " + f.how for f in r.findings if not f.ok]
+        assert bad and why in bad[0], bad
+
+    a, b, c = text.index("first {"), text.index(f"repeat {N - 1} {{"), text.index("last {")
+    refused(text.replace(f"repeat {N - 1} {{", f"repeat {N} {{"), "steps the evolution asks for")
+    refused(text.replace(f"repeat {N - 1} {{", f"repeat {N - 2} {{"), "steps the evolution asks for")
+    refused(text[:a] + text[b:], "first: no rotation of its layers is left out")
+    refused(text[:c], "last: no rotation of its layers is left out")
+    refused(text[:c] + "last {\n}\n", "last: no rotation of its layers is left out")
+    refused(text[:a] + "first" + text[b + len(f"repeat {N - 1}"):c] + "\n" + text[b:], "first: ")       # a repeat as the first part
+    refused(plain.replace(f"repeat {N} {{", f"first {{\n}}\n\nrepeat {N - 1} {{") + "\nlast {\n}\n", "first: ")   # steps as written
+    m = re.search(r"rz\(([^)]+)\)", text[c:])
+    refused(text[:c] + text[c:].replace(m.group(0), f"rz({show(2 * float(m.group(1)))})", 1), "the Hamiltonian's term needs")
+    refused(text[:c] + text[c:].replace("last {\n", "last {\n    h A;\n", 1), "last: ")
+    refused(text + "\nrepeat 2 {\n}\n", "one `repeat N { ... }`")
+    refused(text[:a] + text[c:].replace("last {", "first {") + "\n" + text[a:c], "comes once, before")
+    refused(text[:b] + text[c:] + "\n" + text[b:c], "comes once, after")
+    refused(text[:b], "comes the `repeat N { ... }`")
 
 
 def test_the_evolution_circuit_is_drawn_left_to_right():

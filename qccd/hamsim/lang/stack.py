@@ -609,7 +609,7 @@ def _performed(st: Stack) -> dict[int, list[int]]:
         return {}
     ins = st.qec.instructions()
     out: dict[int, list[int]] = {}
-    for i in st.lq.body:
+    for i in st.lq.written():
         if ins.get(i.name, {}).get("kind") == "star" and i.line in st.report.links:
             out[i.line] = list(st.report.links[i.line])
     return out
@@ -741,22 +741,33 @@ def flow(st: Stack, here=()) -> dict | None:
                                 sub=f"({', '.join(show(x) for x in run[0].numbers)})" if run[0].numbers else ""))
         run.clear()
 
-    body = lq.body
-    star = [ins.get(i.name, {}).get("kind") == "star" for i in body]
-    undoes = {b: a for a, b in getattr(st.report, "spans", [])}      # a closer -> the instruction it undoes
-    start = 0
-    while start < len(body):
-        j = start
-        while j < len(body) and not star[j]:
-            j += 1
-        if j < len(body):
-            while j < len(body) and star[j]:
+    def cut(body: list, spans: list) -> list[dict]:
+        """A part of the circuit as blocks: a rotation layer with what is undone around it."""
+        at = len(blocks)
+        star = [ins.get(i.name, {}).get("kind") == "star" for i in body]
+        undoes = {b: a for a, b in spans}                                # a closer -> the instruction it undoes
+        start = 0
+        while start < len(body):
+            j = start
+            while j < len(body) and not star[j]:
                 j += 1
-            while j < len(body) and not star[j] and undoes.get(j, -1) >= start:
-                j += 1
-        run.extend(body[start:j])
-        close()
-        start = j
+            if j < len(body):
+                while j < len(body) and star[j]:
+                    j += 1
+                while j < len(body) and not star[j] and undoes.get(j, -1) >= start:
+                    j += 1
+            run.extend(body[start:j])
+            close()
+            start = j
+        out = blocks[at:]
+        del blocks[at:]
+        return out
+
+    # a merged formula (`first { } repeat N { } last { }`): the two ends are drawn once, around the repeat
+    ends_of = getattr(st.report, "parts", {})
+    before = cut(lq.first, ends_of.get("first", {}).get("spans", []))
+    after = cut(lq.last, ends_of.get("last", {}).get("spans", []))
+    blocks.extend(cut(lq.body, getattr(st.report, "spans", [])))
 
     nodes: list[dict] = []
     if lq.spins is not None and lq.places:
@@ -769,12 +780,14 @@ def flow(st: Stack, here=()) -> dict | None:
         note = ""
         if h is not None and h.evolve:
             note = f"one step: &delta;t = {show(h.evolve['dt'])}, to t = {show(h.evolve['t'])}"
+        nodes += before
         nodes.append({"tag": "repeat", "count": lq.repeat, "line": lq.lines.get("repeat", blocks[0]["line"]),
                       "note": note, "body": blocks})
+        nodes += after
     else:
         nodes += blocks
     heads = [{"name": w, "label": w if lq.blocks[w] is None else f"{w}[0..{lq.blocks[w] - 1}]"} for w in wires]
-    ends = [ins.get(i.name, {}).get("correct") or [] for i in lq.body]
+    ends = [ins.get(i.name, {}).get("correct") or [] for i in lq.written()]
     return {"under": "ham", "wires": heads, "nodes": nodes, "blocks": len(blocks),
             **({"correct": ", ".join(sorted({n for e in ends for n in e}))} if all(ends) else {}),
             **({"order": h.evolve.get("order", 1)} if h is not None and h.evolve else {})}
@@ -828,7 +841,7 @@ def payload(st: Stack, circuit: list | None = None, *, compiled: str = "syndrome
     lq_qec: dict[int, list[int]] = {}
     here: list[int] = []
     if st.lq is not None and st.qec is not None:
-        for i in st.lq.body:
+        for i in st.lq.written():
             p = st.qec.protocols.get(i.name)
             if p:
                 lq_qec.setdefault(i.line, [])

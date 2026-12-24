@@ -57,8 +57,12 @@ def head_of(text: str) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
-def lower(h: hamlang.HamProgram, qecp: QecProgram, head: str) -> str:
-    """The logical circuit of `h`'s product formula on the design `head`; verified."""
+def lower(h: hamlang.HamProgram, qecp: QecProgram, head: str, merge: bool = False) -> str:
+    """The logical circuit of `h`'s product formula on the design `head`; verified.
+
+    `merge` writes a second-order formula merged (`logical.formula(h, True)`): a layer that follows
+    itself, within a step or from one step to the next, is played once at the whole angle, and the
+    circuit is `first { }`, `repeat N - 1 { }`, `last { }`."""
     pre = logical.parse(head, qecp.instructions())
     if pre.spins is None or not pre.places:
         raise CompileError(1, 1, "the design does not say where the spins start: spin s[copies][sites]; place ...")
@@ -78,9 +82,11 @@ def lower(h: hamlang.HamProgram, qecp: QecProgram, head: str) -> str:
     insts = pre.instances()
     rank = {b: k for k, b in enumerate(insts)}
     dt = h.evolve["dt"] if h.evolve else 1.0
-    order = h.evolve["order"] if h.evolve else 1
     hl = h.layers()
-    seq = [(L, 1.0) for L in hl] if order == 1 else [(L, 0.5) for L in hl] + [(L, 0.5) for L in reversed(hl)]
+    try:
+        parts = logical.formula(h, merge)
+    except ValueError as e:
+        raise CompileError(h.lines.get("H", 1), 1, str(e))
     period = qecp.code.l
 
     def need(role: str, line: int, why: str) -> str:
@@ -131,7 +137,16 @@ def lower(h: hamlang.HamProgram, qecp: QecProgram, head: str) -> str:
         aligned.clear()
         aligned.update({b: d for b, d in want.items() if d})
 
-    for L, w in seq:
+    done: dict[str, list[str]] = {}                 # a part of the circuit -> its lines
+    line0 = hl[0].terms and h.terms[hl[0].terms[0]].line or 1
+    now = None
+    for part, L, w in [(part, L, w) for part, seq in parts.items() for L, w in seq]:
+        if part != now:
+            if now is not None:
+                realign({}, line0)                  # every part ends with its blocks back in place
+                done[now] = out[:]
+                out.clear()
+            now = part
         terms = [h.terms[t] for t in L.terms]
         line = terms[0].line
         need("rz", line, "every term of a Hamiltonian needs")
@@ -228,9 +243,14 @@ def lower(h: hamlang.HamProgram, qecp: QecProgram, head: str) -> str:
                 out.append("    " + stmt(roles["rz"], (th,), rs))
             for g in POST[p]:
                 out.append("    " + stmt(need(g, line, f"a {p} term needs to change basis"), (), rows))
-    realign({}, hl[0].terms and h.terms[hl[0].terms[0]].line or 1)
+    realign({}, line0)
+    done[now] = out[:]
     steps = h.steps or 1
-    text = head.rstrip() + "\n\n" + f"repeat {steps} {{\n" + "\n".join(out) + "\n}\n"
+    block = lambda word, part: f"{word} {{\n" + "\n".join(done.get(part, [])) + "\n}\n"
+    if merge:
+        text = head.rstrip() + "\n\n" + block("first", "first") + "\n" + block(f"repeat {steps - 1}", "body") + "\n" + block("last", "last")
+    else:
+        text = head.rstrip() + "\n\n" + block(f"repeat {steps}", "body")
     prog = logical.parse(text, qecp.instructions())
     rep = logical.verify(prog, qecp, h)
     if not rep.ok:
@@ -256,7 +276,8 @@ class Lowered:
 
 def gates(prog: logical.LogicalProgram, qecp: QecProgram) -> list[Lowered]:
     """Every instruction of one step, expanded through its protocol (each distinct instruction
-    is expanded once)."""
+    is expanded once).  Of a merged circuit this is the repeated part; `prog.part("first")` and
+    `prog.part("last")` are the circuits of the other two."""
     cache: dict = {}
     out = []
     for i in prog.body:
