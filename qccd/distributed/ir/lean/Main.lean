@@ -1,4 +1,4 @@
-import Check
+import Read
 /-! `lean --run Main.lean case.txt ...`: one line per case, `accept` or `refuse` and why. -/
 open QCCD.Distributed.IR in
 def main (args : List String) : IO UInt32 := do

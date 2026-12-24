@@ -7,7 +7,7 @@ runtime the Debug page serves; `bundle()` is every source file it needs.
     request   {"texts": {"ham"?, "src", "dqc", "net"},
                "was": the same, as last checked,
                "lower": bool,       write every program below the first changed one again
-               "machine", "ports", "plain", "ran"}      (`page.payload`'s `edit.base`)
+               "machine", "plain", "ran"}      (`page.payload`'s `edit.base`)
     answer    the page's layers (`page.texts`), with "texts" (as checked), "ok" and a "note"
 
 A text that does not read, a gate in the wrong unit, a copy that is never closed, a unit that waits
@@ -22,15 +22,17 @@ import json
 from pathlib import Path
 
 from . import hamiltonian, page
-from .check import Programs, _match, free, plain, read_qasm
-from .distribute import NoRoom, distribute
-from .program import Event, Operand, ProgramError, lower, make_net, parse_dqc, parse_net, print_dqc, print_net
+from .check import Programs, _match, passes, plain, read_qasm
+from .distribute import NoRoom
+from .program import (Event, Operand, ProgramError, lower, make_net, name_steps, parse_dqc, parse_net, port_names,
+                      print_dqc, print_net)
+from .schedule import best, plan
 
 __all__ = ["check", "bundle", "FILES"]
 
 #: package markers are written empty: the real ones import the whole compiler
 _EMPTY = ("qccd/__init__.py", "qccd/distributed/__init__.py")
-_OWN = ("__init__", "program", "matrices", "check", "distribute", "hamiltonian", "page", "web")
+_OWN = ("__init__", "program", "matrices", "check", "distribute", "schedule", "hamiltonian", "page", "web")
 
 
 def _files() -> tuple[str, ...]:
@@ -55,7 +57,7 @@ def _head(p) -> tuple:
     return p.machine, tuple(p.units), tuple(p.homes), tuple(p.links)
 
 
-def _lower(texts: dict, was: dict, machine: dict, ports: dict, read) -> None:
+def _lower(texts: dict, was: dict, machine: dict, read) -> None:
     """Write every program below the first one that changed.  A changed first line of the distributed
     circuit (which unit holds which qubit) distributes the circuit again, for that placement."""
     changed = [k for k in ORDER if k in texts and texts[k] != was.get(k)]
@@ -69,15 +71,17 @@ def _lower(texts: dict, was: dict, machine: dict, ports: dict, read) -> None:
             if width != len(p.homes):
                 raise NoRoom(f"the units hold {len(p.homes)} qubits and the circuit has {width}: say in the distributed "
                              "circuit which unit holds each, then compile")
-            p = distribute(source, dict(machine, links=p.links), p.homes)
-            texts["dqc"] = print_dqc(p)
-        texts["net"] = print_net(make_net(parse_dqc(texts["dqc"]), ports))
+            planned = best(source, dict(machine, links=p.links), p.homes)
+            texts["dqc"] = print_dqc(planned.p)
+        else:
+            planned = plan(p, machine, keep=True)
+        texts["net"] = print_net(make_net(planned.p, port_names(planned.p, machine["names"], planned.ports), planned.order))
 
 
 def _note(ran, p) -> str:
     """Do the pulses of this page do the edited programs?"""
     events = [Event(op, u, e, q, o, label, tuple(Operand(*a) for a in args)) for op, u, e, q, o, label, args in ran]
-    miss = _match(events, [e for e, _ in lower(p)], lambda a, b: free(a, b, p.shares))
+    miss = _match(events, [e for e, _ in lower(p)], lambda a, b: passes(a, b, p.shares))
     return ("The animation runs the published programs. " +
             ("It does your programs too: the steps are the same, up to exchanges that change nothing." if not miss else
              "Yours do other steps: <code>python -m qccd.distributed compile</code> makes a page that runs them."))
@@ -86,7 +90,6 @@ def _note(ran, p) -> str:
 def check(request: str) -> str:
     req = json.loads(request)
     texts = {k: str(v).replace("\r\n", "\n") for k, v in req["texts"].items() if k in ORDER}
-    ports = {int(e): tuple(v) for e, v in (req.get("ports") or {}).items()}
     bad: dict[str, list[dict]] = {k: [] for k in ORDER}
 
     def circuit(text):
@@ -95,7 +98,7 @@ def check(request: str) -> str:
 
     if req.get("lower"):
         try:
-            _lower(texts, req.get("was") or {}, req["machine"], ports, circuit)
+            _lower(texts, req.get("was") or {}, req["machine"], circuit)
             texts = {k: v.rstrip("\n") for k, v in texts.items()}
         except (ProgramError, ValueError) as e:
             bad["dqc"].append(page.row(False, "The compiler can distribute this circuit", getattr(e, "reason", str(e))))
@@ -116,12 +119,12 @@ def check(request: str) -> str:
         try:
             if width != len(p.homes):
                 raise ProgramError(0, f"the units hold {len(p.homes)} qubits and the circuit has {width}")
-            c = Programs(text=texts["src"], source=source, p=p, dqc=texts["dqc"], net=got["net"], made=make_net(p, ports),
+            c = Programs(text=texts["src"], source=source, p=p, dqc=texts["dqc"], net=name_steps(got["net"], p),
                          units=texts["net"], ham=texts.get("ham") if "ham" in got else None)
             for k, rows in page.text_checks(c, req["machine"]).items():
                 checks[k] += rows
             if c.ham:
-                checks["ham"] += hamiltonian.check_on_state(c.ham, source, width)
+                checks["ham"] += hamiltonian.check(c.ham, source, width, whole=0)
             links = page.texts(c, checks)[0]
             if "ham" in texts and not c.ham:
                 links["layers"].insert(0, page.layer("ham", texts["ham"], checks["ham"]))

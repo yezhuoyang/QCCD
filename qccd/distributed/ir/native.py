@@ -6,9 +6,10 @@ reset, and a condition is a classical bit, so one compiled program serves every 
 every readout.  The clock then runs the units, the factories and the messages against each other:
 
 * a unit does its instructions one after another;
-* an instruction that uses a pair waits for its delivery, a correction for the message;
+* a gate, readout or reset waits for every `receive` and `await` that its unit's program has before it;
+  only moves go on meanwhile, and not those of an ion that is still to come;
 * a pair is tried for when its optical channel, its two factory lanes and its two ports are free,
-  in the order of the distributed circuit, and as often as the detectors say no.
+  in the order of the plan's queue (`schedule.py`), and as often as the detectors say no.
 
 The result is the bundle `qccd.distributed.whole_machine` draws.
 """
@@ -16,20 +17,23 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from itertools import combinations
 from pathlib import Path
 from tempfile import TemporaryDirectory, gettempdir
+from threading import get_ident
 
 from ..circuit import factory_draws, factory_lane
 from ..endpoints import layouts
 from ..handoff import DEFAULT_FLIGHT_NS, nanoseconds
 from ...ir.provenance import blank_root
 from . import route
-from .program import Close, Dqc, Net, Op, ProgramError, Share
+from .program import Dqc, Net, Op, ProgramError
 
-__all__ = ["machine_view", "assign_ports", "unit_qasm", "compile_units", "play", "Played"]
+__all__ = ["machine_view", "installed_ports", "usable_ports", "unit_qasm", "compile_units", "play", "Blocked", "Played"]
 
 ATTEMPTS = 64          # a pair that needs more ends the run
 
@@ -67,42 +71,21 @@ def usable_ports(machine: dict) -> list[list[int]]:
 
 
 def machine_view(name: str, machine: dict, usable: list[list[int]]) -> dict:
-    """A machine file as `distribute` reads it, with the loading ports that may be used."""
-    floor = [x.arch.name for x in layouts(machine)]
-    return dict(name=name, units=floor, ports=list(map(len, usable)), capacity=list(machine["capacity"]),
+    """A machine file as `distribute` and `schedule` read it, with the loading ports that may be used."""
+    floor = layouts(machine)
+    return dict(name=name, units=[x.arch.name for x in floor], ports=list(map(len, usable)), slots=usable,
+                names=[list(x.ports) for x in floor], capacity=list(machine["capacity"]),
+                lanes=[[factory_lane(machine, u, s) for s in range(k)] for u, k in enumerate(machine["slots"])],
                 links=[(x["a"], x["b"], x["channel"]) for x in machine["links"]],
                 **({"homes": machine["homes"]} if "homes" in machine else {}))
 
 
-def assign_ports(p: Dqc, machine: dict, usable: list[list[int]]) -> dict[int, tuple[int, int]]:
-    """The two loading ports of every pair.  The port that has been free longest is taken, on the
-    factory lane that has been idle longest, so that the next pair can be made ahead of time."""
-    n = len(machine["slots"])
-    busy = [dict() for _ in range(n)]                    # unit: port -> pair
-    freed = [[-1] * k for k in machine["slots"]]         # when, as a position in the listing
-    lane_used = [{} for _ in range(n)]
-    out, shares = {}, p.shares
+class Blocked(ProgramError):
+    """No moves inside unit `unit` do its program: an ion that waits at a port stands in another one's way."""
 
-    def take(u, e, i, line):
-        spare = [s for s in usable[u] if s not in busy[u]]
-        if not spare:
-            raise ProgramError(line, f"M{u} can use {len(usable[u])} loading port(s) at once, all taken")
-        s = min(spare, key=lambda s: (lane_used[u].get(factory_lane(machine, u, s), -1), freed[u][s], s))
-        lane_used[u][factory_lane(machine, u, s)] = i
-        busy[u][s] = e
-        return s
-
-    def give(u, s, i):
-        del busy[u][s]
-        freed[u][s] = i
-
-    for i, s in enumerate(p.body):
-        if isinstance(s, Share):
-            out[s.pair] = (take(s.src, s.pair, i, s.line), take(s.dst, s.pair, i, s.line))
-            give(s.src, out[s.pair][0], i)
-        elif isinstance(s, Close):
-            give(shares[s.pair].dst, out[s.pair][1], i)
-    return out
+    def __init__(self, unit: int, message: str):
+        super().__init__(0, f"M{unit} {message}")
+        self.unit = unit
 
 
 # ---------------------------------------------------------------- one unit's circuit
@@ -175,7 +158,17 @@ def _route(unit: Unit, layout, qasm: Path, tc) -> dict:
     return dict(plan, sites=tuple(tr.site_ids[s] for s in plan["initial"]))
 
 
-def _compile(unit: Unit, layout) -> dict:
+def _content(unit: Unit, layout) -> tuple[str, str]:
+    """What QCCDCert is given for a unit, with its conditions numbered in the place of the pairs' names,
+    and a key for it: units that do the same are compiled once."""
+    names: dict[str, str] = {}
+    qasm = re.sub(r"\be\d+_(sign|a|b)\b", lambda m: names.setdefault(m[0], f"c{len(names)}"), unit.qasm)
+    what = [qasm, layout.arch.to_json(), len(unit.residents), [layout.ports[s] for s in unit.slots], layout.unreserved_seats,
+            hashlib.sha256(Path(route.__file__).read_bytes()).hexdigest()]
+    return qasm, hashlib.sha256(json.dumps(what, sort_keys=True).encode()).hexdigest()
+
+
+def _compile(unit: Unit, layout, text: str, key: str) -> dict:
     """QCCDCert on one unit, kept by content in a cache folder: {target, certificate}."""
     from ...cert.driver import SPREAD, compile_for_machine
     from ...cert.toolchain import find
@@ -183,14 +176,12 @@ def _compile(unit: Unit, layout) -> dict:
 
     n = len(unit.residents)
     trips = {n + i: (layout.ports[s], layout.storage, layout.gate) for i, s in enumerate(unit.slots)}
-    key = hashlib.sha256(json.dumps([unit.qasm, layout.arch.to_json(), trips, layout.unreserved_seats,
-                                     hashlib.sha256(Path(route.__file__).read_bytes()).hexdigest()], sort_keys=True).encode()).hexdigest()
     kept = Path(gettempdir()) / "qccd-units" / f"{key}.json"
     if kept.is_file():
         return json.loads(kept.read_text(encoding="utf-8"))
     with TemporaryDirectory() as folder:
         qasm = Path(folder) / "unit.qasm"
-        qasm.write_text(unit.qasm, encoding="utf-8")
+        qasm.write_text(text, encoding="utf-8")
         tc = find()
         plan = _route(unit, layout, qasm, tc)
         start = plan.pop("sites")
@@ -202,12 +193,14 @@ def _compile(unit: Unit, layout) -> dict:
         out = dict(target=got.tsir, certificate=got.certificate, guarded=guarded,
                    compiler=got.compilation.fingerprint)
     kept.parent.mkdir(exist_ok=True)
-    kept.write_text(json.dumps(out), encoding="utf-8")
+    part = kept.with_suffix(f".{os.getpid()}-{get_ident()}")
+    part.write_text(json.dumps(out), encoding="utf-8")
+    os.replace(part, kept)                         # another process reads the whole file or none
     return out
 
 
 def compile_units(p: Dqc, net: Net, machine: dict, ports, at_once: int = 4):
-    """{unit: (Unit, cooled program, its replay)} for every unit that has something to do.
+    """{unit: (Unit, cooled program, QCCDCert's answer)} for every unit that has something to do.
 
     QCCDCert keeps no order inside a trap, so an ion of its program can leave past another one.  No
     trap can do that: `chain_order.explicit` writes the physical swaps such a move needs, which take
@@ -220,22 +213,19 @@ def compile_units(p: Dqc, net: Net, machine: dict, ports, at_once: int = 4):
 
     hardware = layouts(machine)
     units = {u: unit_qasm(u, p, ops, ports) for u, ops in net.units.items() if ops}
+    given = {u: _content(unit, hardware[u]) for u, unit in units.items()}
+    first = {key: u for u, (_, key) in reversed(given.items())}         # the unit that stands for its equals
 
     def compiled(u):
         try:
-            return _compile(units[u], hardware[u])
+            got = _compile(units[u], hardware[u], *given[u])
         except route.NoPlan as e:
             unit, n = units[u], len(units[u].residents)
             ions = [f"q[{unit.residents[i]}]" if i < n else f"the ion at port {hardware[u].ports[unit.slots[i - n]]}"
                     for i in getattr(e, "ions", ())]
-            raise ProgramError(0, f"M{u} ({hardware[u].arch.name}): "
-                               + (f"no moves bring {' and '.join(ions)} together" if ions else str(e))) from e
-
-    with ThreadPoolExecutor(at_once) as pool:
-        got = dict(zip(units, pool.map(compiled, units)))
-    out = {}
-    for u, unit in units.items():
-        before = TSIR.from_json(got[u]["target"])
+            raise Blocked(u, f"({hardware[u].arch.name}): "
+                          + (f"no moves bring {' and '.join(ions)} together" if ions else str(e))) from e
+        before = TSIR.from_json(got["target"])
         after, _, _ = chain_order.explicit(before, None, hardware[u].arch, model=corrected_model())
         same, why = chain_order.check(before, after, hardware[u].arch, model=corrected_model())
         if not same:
@@ -244,8 +234,11 @@ def compile_units(p: Dqc, net: Net, machine: dict, ports, at_once: int = 4):
         report = verify(prog, hardware[u].arch, corrected_model(), check_metrics=False)
         if not report.ok():
             raise ValueError(f"M{u}: the compiled program breaks a hardware rule: {report.summary()['rules']}")
-        out[u] = (unit, prog, report, got[u])
-    return out
+        return prog, got
+
+    with ThreadPoolExecutor(at_once) as pool:
+        got = dict(zip(first, pool.map(compiled, first.values())))
+    return {u: (unit, *got[given[u][1]]) for u, unit in units.items()}
 
 
 # ---------------------------------------------------------------- one clock
@@ -272,18 +265,31 @@ def draw(p: Dqc, seed: int, limit: int = ATTEMPTS):
     return attempts, bits
 
 
-def play(p: Dqc, net: Net, machine: dict, compiled, ports, seed: int = 1, *, bits=None,
+def play(p: Dqc, net: Net, machine: dict, compiled, ports, queue, seed: int = 1, *, bits=None,
          flight_ns: int = DEFAULT_FLIGHT_NS) -> Played:
-    """Run the compiled units, the factories and the messages on one clock."""
-    from ..whole_machine import machine_links, machine_modules
+    """Run the compiled units, the factories and the messages on one clock.  `queue`: the pairs in the
+    order in which ports, lanes and channels serve them."""
+    from ...cost import corrected_model
+    from ...verify.replay import replay
+    from ..whole_machine import machine_links, machine_modules, with_deliveries
 
     machine = dict(machine, homes=p.homes)
+    modules = machine_modules(machine)
+    priced = {}                                            # equal programs on equal units take equal times
+
+    def durations(u, prog):
+        key = id(prog), tuple(modules[u]["ports"]), tuple(modules[u]["lanes"])
+        if key not in priced:
+            cycles = replay(prog, with_deliveries(modules[u]), corrected_model(), check_rules=False).cycles
+            priced[key] = [nanoseconds(c.t1) - nanoseconds(c.t0) for c in cycles]
+        return priced[key]
+
     shares = p.shares
     attempts, drawn = draw(p, seed)
     bits = {**drawn, **(bits or {})}
     channel = {frozenset((a, b)): c for a, b, c in p.links}
 
-    known = {(e, "sign"): None for e in shares}            # when a bit is known where it is used
+    known = {}                                             # when a readout's bit is known where it is used
     delivered, returned, started = {}, {}, {}
     free = {}                                              # channel, lane or port -> free from
     clock = dict.fromkeys(compiled, 0)
@@ -291,11 +297,11 @@ def play(p: Dqc, net: Net, machine: dict, compiled, ports, seed: int = 1, *, bit
     times = {str(u): {} for u in compiled}
     messages, lines, pairs, programs = [], {}, [], {}
     waiting = {}                                           # unit -> its instructions, with needs
-    for u, (unit, prog, report, _) in compiled.items():
-        epochs = {unit.ion(slot=s): [e for e in ports if (shares[e].src == u and ports[e][0] == s)
+    for u, (unit, prog, _) in compiled.items():
+        epochs = {unit.ion(slot=s): [e for e in queue if (shares[e].src == u and ports[e][0] == s)
                                      or (shares[e].dst == u and ports[e][1] == s)] for s in unit.slots}
         turn, rows = dict.fromkeys(epochs, 0), []
-        for ins, cycle in zip(prog.instructions, report.result.cycles, strict=True):
+        for ins, ns in zip(prog.instructions, durations(u, prog), strict=True):
             ions = {int(x[1:]) for x in [*ins.ions, *(q for pr in ins.pairs for q in pr),
                                          *(m.ion for m in ins.participants)]}
             need = {epochs[i][turn[i]] for i in ions & set(epochs)} if ins.type != "init" else set()
@@ -303,15 +309,14 @@ def play(p: Dqc, net: Net, machine: dict, compiled, ports, seed: int = 1, *, bit
             pos = unit.ops[op[0]] if len(op) == 1 else None
             if pos is not None:
                 lines[u, ins.id] = pos
-            cond = net.units[u][pos].cond if pos is not None and ins.type in ("gate", "barrier") else None
-            rows.append((ins, nanoseconds(cycle.t1) - nanoseconds(cycle.t0), need, cond, pos))
+            rows.append((ins, ns, need, pos))
             if ins.type == "reset":
                 i, = ions
                 returned[epochs[i][turn[i]], u] = None
                 turn[i] += 1
         waiting[u] = rows
 
-    left = dict(shares)
+    left = {e: shares[e] for e in queue}
     while left or any(at[u] < len(waiting[u]) for u in waiting):
         moved = False
         blocked = set()
@@ -333,12 +338,13 @@ def play(p: Dqc, net: Net, machine: dict, compiled, ports, seed: int = 1, *, bit
             moved = True
         for u, rows in waiting.items():
             while at[u] < len(rows):
-                ins, ns, need, cond, pos = rows[at[u]]
-                if cond and cond[1] == "sign":
-                    need = need | {cond[0]}        # the heralding light says it with the pair itself
-                if not need <= delivered.keys() or (cond and cond not in known):
+                ins, ns, need, pos = rows[at[u]]
+                before = net.units[u][:pos] if ins.type in ("gate", "barrier", "measure", "reset") else []
+                need = need | {o.pair for o in before if o.kind == "receive"}
+                told = [o.bit for o in before if o.kind == "await"]
+                if not need <= delivered.keys() or not known.keys() >= set(told):
                     break
-                t = max([clock[u], *(delivered[e] for e in need), known.get(cond) or 0])
+                t = max([clock[u], *(delivered[e] for e in need), *(known[b] for b in told)])
                 times[str(u)][str(ins.id)] = [t, t + ns, ins.type]
                 clock[u] = t + ns
                 at[u] += 1
@@ -349,12 +355,12 @@ def play(p: Dqc, net: Net, machine: dict, compiled, ports, seed: int = 1, *, bit
                     known[bit] = clock[u] + flight_ns
                     messages.append([clock[u], known[bit], str(u), str(peer), f"e{bit[0]}.{bit[1]}"])
                 elif ins.type == "reset":
-                    e, = need
+                    e = net.units[u][pos].pair
                     free["port", u, ports[e][0 if shares[e].src == u else 1]] = clock[u]
         if not moved:
             raise ValueError("the units wait for each other: the ports are too few for this order")
 
-    for u, (unit, prog, _, got) in compiled.items():
+    for u, (unit, prog, got) in compiled.items():
         doc = blank_root(prog.to_json())
         for ins in doc["instructions"]:
             pos = lines.get((u, ins["id"]))
@@ -368,6 +374,6 @@ def play(p: Dqc, net: Net, machine: dict, compiled, ports, seed: int = 1, *, bit
         programs[str(u)] = doc
     segment = dict(programs=programs, times=times, pairs=pairs, messages=messages,
                    sources={str(u): dict(source=unit.qasm, certificate=got["certificate"])
-                            for u, (unit, _, _, got) in compiled.items()})
-    bundle = dict(modules=machine_modules(machine), segments=[segment], links=machine_links(machine))
+                            for u, (unit, _, got) in compiled.items()})
+    bundle = dict(modules=modules, segments=[segment], links=machine_links(machine))
     return Played(bundle, bits, attempts, ports, max(clock.values(), default=0), lines)

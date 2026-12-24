@@ -1,0 +1,5 @@
+% a chain of 32 spins, coupled to their neighbours in all three directions
+\lattice{chain}{32}
+J = 1
+H = J \sum_{\langle i,j \rangle} (X_i X_j + Y_i Y_j + Z_i Z_j)
+\evolve{t = 0.05, \delta t = 0.05, order = 1}

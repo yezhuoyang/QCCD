@@ -11,10 +11,11 @@ off them: each gate between units used one pair, so it is a `share`, the gate an
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import permutations
 
 from .check import Programs, Source, plain, read_qasm
-from .program import (Close, Dqc, Gate, Net, Operand, ProgramError, Relay, Share, make_net, parse_dqc, parse_net,
-                      print_dqc, print_net)
+from .program import (Close, Dqc, Gate, Net, Operand, ProgramError, Relay, Share, make_net, name_steps, parse_dqc,
+                      parse_net, port_names, print_dqc, print_net)
 from .readback import Hardware
 
 __all__ = ["Case", "compile_case", "open_case", "recorded_circuit"]
@@ -25,7 +26,7 @@ QASM = {"S_DAG": "sdg", "T_DAG": "tdg", "I": "id"}
 @dataclass(kw_only=True)
 class Case(Programs):
     hw: Hardware
-    machine: dict                        # its units, ports and links (`check.check_machine`)
+    machine: dict                        # its units, ports, lanes and links (`check.check_machine`, `schedule.plan`)
     attempts: dict[int, list[dict]]
     compiled: bool                       # False: read off a run compiled one pair to a gate
     units_named: dict[str, int]          # the name a recorded run gives a unit -> its number
@@ -37,34 +38,58 @@ def compile_case(name: str, text: str, machine: dict, *, homes=None, seed: int =
     distributed circuit written by hand: it is checked and used in the place of the compiler's."""
     from . import hamiltonian, native
     from .check import check_dqc, check_machine
-    from .distribute import NoRoom, distribute, place
+    from .distribute import NoRoom, place
+    from .schedule import Plan, best, plan
 
     ham = None if "OPENQASM" in text else text
     if ham:
         text = hamiltonian.circuit(ham)
     width, source = read_qasm(text)
 
-    def distributed(view) -> Dqc:
-        if dqc is None:
-            return distribute(source, view, homes or view.get("homes") or place(source, width, view))
+    fixed = homes or machine.get("homes")
+    if fixed and len(fixed) < width:
+        raise ProgramError(0, f"the machine says the unit of {len(fixed)} qubits, and the circuit has {width}")
+
+    def planned(view) -> Plan:
+        if dqc is None:                      # a machine may say the unit of more qubits than the circuit has
+            return best(source, view, fixed[:width] if fixed else place(source, width, view))
         p = parse_dqc(dqc)
         for row in check_machine(p, view) + check_dqc(p, source):
             if not row["ok"]:
                 raise ProgramError(row["line"] or 0, f"{row['claim']}: no, {row['how']}")
-        return p
+        return plan(p, view, keep=True)
 
     usable = native.usable_ports(machine)
     try:
         view = native.machine_view(name, machine, usable)
-        p = distributed(view)
+        planning = planned(view)
     except (NoRoom, ProgramError):
         # a port behind another one still serves a circuit that empties the inner one first
         usable = native.installed_ports(machine)
         view = native.machine_view(name, machine, usable)
-        p = distributed(view)
-    ports = native.assign_ports(p, machine, usable)
-    net = make_net(p, _port_names(p, machine, ports))
-    played = native.play(p, net, machine, native.compile_units(p, net, machine, ports), ports, seed)
+        planning = planned(view)
+    ways = {}                                    # unit -> the uses of its ports not tried yet
+    while True:
+        p, ports = planning.p, planning.ports
+        net = make_net(p, port_names(p, view["names"], ports), planning.order)
+        try:
+            units = native.compile_units(p, net, machine, ports)
+            break
+        except native.Blocked as e:
+            # plan again with this unit's ports taken in another order, in turn, or with fewer of them
+            u = e.unit
+            for way, in_turn in ways.setdefault(u, _ways(view["slots"][u])):
+                try:
+                    use = [way if k == u else x for k, x in enumerate(view["slots"])]
+                    turns = sorted({*view.get("turns", ())} - {u} | ({u} if in_turn else set()))
+                    planning = planned(again := dict(view, slots=use, ports=list(map(len, use)), turns=turns))
+                except (NoRoom, ProgramError):
+                    continue
+                view = again
+                break
+            else:
+                raise
+    played = native.play(p, net, machine, units, ports, planning.queue, seed)
     steps = {}
     for (u, i), k in played.lines.items():
         steps.setdefault(str(u), {})[str(i)] = k
@@ -72,18 +97,19 @@ def compile_case(name: str, text: str, machine: dict, *, homes=None, seed: int =
     bundle["ir"] = dict(source=text, dqc=print_dqc(p), net=print_net(net), steps=steps,
                         ports={str(e): list(v) for e, v in ports.items()},
                         bits=[[e, k, v] for (e, k), v in sorted(played.bits.items())], ends=played.ends)
-    bundle["ir"].update(capacity=view["capacity"], usable=view["ports"])
+    bundle["ir"].update(capacity=view["capacity"], usable=view["slots"], **{k: view[k] for k in ("turns",) if view.get(k)})
     if ham:
         bundle["ir"]["ham"] = ham
+    if "floor" in machine:                    # how the units stand on the page (`whole_machine.combined_arch`)
+        bundle["floor"] = machine["floor"]
     return bundle
 
 
-def _port_names(p: Dqc, machine: dict, ports) -> dict[int, tuple[str, str]]:
-    from ..endpoints import layouts
-
-    sites = [x.ports for x in layouts(machine)]
-    return {s.pair: (f"M{s.src}.{sites[s.src][ports[s.pair][0]]}", f"M{s.dst}.{sites[s.dst][ports[s.pair][1]]}")
-            for s in p.shares.values()}
+def _ways(slots: list[int]):
+    """The other ways in which a unit can fill its loading ports, all of them first, then fewer:
+    (the ports in their order, whether they are used strictly in turn)."""
+    return ((list(x), in_turn) for k in range(len(slots), 0, -1) for in_turn in (False, True)[:k]
+            for x in permutations(slots, k) if in_turn or list(x) != slots)
 
 
 # ---------------------------------------------------------------- runs compiled before
@@ -156,9 +182,7 @@ def _recorded(bundle: dict):
 def open_case(bundle: dict, prog, ids: dict) -> Case:
     """`prog`, `ids`: the whole machine's program, and (segment, unit, native id) -> instruction."""
     modules = bundle["modules"]
-    port_names = lambda ports, p: {  # noqa: E731
-        s.pair: (f"M{s.src}.{modules[s.src]['ports'][ports[s.pair][0]]}",
-                 f"M{s.dst}.{modules[s.dst]['ports'][ports[s.pair][1]]}") for s in p.shares.values()}
+    names = [m["ports"] for m in modules]
     if "ir" in bundle:
         ir = bundle["ir"]
         p = parse_dqc(ir["dqc"])
@@ -166,27 +190,27 @@ def open_case(bundle: dict, prog, ids: dict) -> Case:
         bits = {(e, k): v for e, k, v in ir["bits"]}
         step = {ids[0, int(u), int(i)]: (int(u), k) for u, row in ir["steps"].items() for i, k in row.items()}
         text, source, pair_of = ir["source"], read_qasm(ir["source"])[1], {e: e for e in ports}
-        made, compiled = make_net(p, port_names(ports, p)), True
-        units = ir["net"]
-        if units != print_net(made):
-            raise ValueError("the unit programs differ from the distributed circuit's")
+        units, compiled = ir["net"], True
     else:
         p, parts, bits, ports, pair_of, spans = _recorded(bundle)
         text, source = _join(parts)
-        made, compiled = make_net(p, port_names(ports, p)), False
+        made, compiled = make_net(p, port_names(p, names, ports)), False
         step = _match_steps(bundle, p, made, bits, ids, spans)
         dqc_text = print_dqc(p)
         p, units = parse_dqc(dqc_text), print_net(made)
     if compiled:
         dqc_text = ir["dqc"]
     attempts = {pair_of[x["job"]]: x["attempts"] for s in bundle["segments"] for x in s["pairs"]}
-    hw = Hardware(prog, step, ports, pair_of, bits)
+    flight = min((b - a for s in bundle["segments"] for a, b, *_ in s["messages"]), default=0)
+    hw = Hardware(prog, step, ports, pair_of, bits, flight)
     named = {m["name"]: u for u, m in enumerate(modules)}
     machine = dict(units=[m["arch"]["name"] for m in modules], ports=[len(m["ports"]) for m in modules],
-                   links=[(named[a], named[b], c) for a, b, c in bundle["links"]])
+                   links=[(named[a], named[b], c) for a, b, c in bundle["links"]], names=names,
+                   lanes=[m["lanes"] for m in modules], slots=[list(range(len(m["ports"]))) for m in modules])
     if compiled:
-        machine.update(capacity=ir["capacity"], ports=ir["usable"])
-    return Case(text=text, source=source, p=p, dqc=dqc_text, net=parse_net(units), made=made, units=units, hw=hw,
+        machine.update(capacity=ir["capacity"], slots=ir["usable"], ports=list(map(len, ir["usable"])),
+                       **{k: ir[k] for k in ("turns",) if k in ir})
+    return Case(text=text, source=source, p=p, dqc=dqc_text, net=name_steps(parse_net(units), p), units=units, hw=hw,
                 machine=machine, attempts=attempts, compiled=compiled, units_named=named,
                 ham=ir.get("ham") if compiled else None)
 

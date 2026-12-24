@@ -13,6 +13,8 @@ from __future__ import annotations
 import copy
 import dataclasses
 import json
+import math
+import os
 import random
 import re
 import shutil
@@ -24,12 +26,13 @@ from zipfile import ZipFile
 
 import pytest
 
-from qccd.distributed.ir import archive, hamiltonian, matrices, page, proof, readback, web
+from qccd.distributed.ir import archive, hamiltonian, native, page, proof, readback, tla, web
 from qccd.distributed.ir.case import compile_case, open_case
 from qccd.distributed.ir.check import Source, check_dqc, check_machine, check_net, read_qasm
 from qccd.distributed.ir.distribute import NoRoom, distribute, place
 from qccd.distributed.ir.program import (KINDS, ProgramError, Share, lower, make_net, parse_dqc, parse_net, print_dqc,
                                          print_net)
+from qccd.distributed.ir.schedule import best, plan
 from qccd.distributed.whole_machine import assemble, corrected_model, judge, render_bundle
 from qccd.ruleset import load
 from qccd.site import distributed_programs as site
@@ -63,7 +66,8 @@ needs_compiler = pytest.mark.skipif(compiler_missing(), reason="needs QCCDCert (
 
 def machine(units=2, ports=2, links=None) -> dict:
     links = links or [(a, b, k) for k, (a, b) in enumerate((a, b) for a in range(units) for b in range(a + 1, units))]
-    return dict(name="m", units=["grid2x3"] * units, ports=[ports] * units, capacity=[4] * units, links=links)
+    return dict(name="m", units=["grid2x3"] * units, ports=[ports] * units, capacity=[4] * units, links=links,
+                slots=[list(range(ports))] * units, lanes=[list(range(ports))] * units)
 
 
 @cache
@@ -95,14 +99,61 @@ def test_a_distributed_circuit_passes_every_check(seed):
     m = machine(units, rng.choice([2, 3]), links)
     n = rng.randint(3, 2 * units)
     source = random_circuit(rng, n, 25)
-    p = distribute(source, m, [rng.randrange(units) for _ in range(n)])
-    back = parse_dqc(print_dqc(p))
-    assert print_dqc(back) == print_dqc(p)
-    net = parse_net(print_net(make_net(p)))
-    assert print_net(net) == print_net(make_net(p))
-    assert fails(check_machine(back, m) + check_dqc(back, source) + check_net(net, back)) == []
+    homes = [rng.randrange(units) for _ in range(n)]
+    p, planned = distribute(source, m, homes), best(source, m, homes)
+    for q, order in ((p, None), (planned.p, planned.order)):
+        back = parse_dqc(print_dqc(q))
+        assert print_dqc(back) == print_dqc(q)
+        net = parse_net(print_net(make_net(q, order=order)))
+        assert print_net(net) == print_net(make_net(q, order=order))
+        assert fails(check_machine(back, m) + check_dqc(back, source) + check_net(net, back)) == []
     remote = sum(len({p.homes[q] for q in g.args}) > 1 for g in source)
     assert not remote or len(p.shares) > 0
+
+
+# ---------------------------------------------------------------- the planner
+
+def chain(units, lanes):
+    """Two spins a unit, coupled along a line, in the order a Hamiltonian's circuit has them."""
+    text = hamiltonian.circuit(f"\\lattice{{chain}}{{{2 * units}}}\nH = \\sum_{{\\langle i,j \\rangle}} Z_i Z_j + \\sum_{{i}} X_i\n"
+                               "\\evolve{t = 0.2, \\delta t = 0.1, order = 1}\n")
+    m = machine(units, 2, [(k, k + 1, k) for k in range(units - 1)])
+    return read_qasm(text)[1], dict(m, lanes=[lanes] * units), [q // 2 for q in range(2 * units)]
+
+
+def test_links_that_share_nothing_work_at_the_same_time():
+    """A longer chain takes no longer: all of its links make their pairs at once."""
+    short, long = (best(*chain(n, [0, 1])) for n in (8, 32))
+    assert len(short.p.shares) == 2 * 7 and len(long.p.shares) == 2 * 31
+    assert long.time <= 1.1 * short.time
+    one_lane = best(*chain(32, [0, 0]))              # two rounds of links then, in turn
+    assert short.time < one_lane.time <= 2.2 * short.time
+
+
+def test_a_qubits_gates_keep_their_order_in_every_plan():
+    """Also two gates that only read it, in two units: the order of the input is the user's."""
+    for seed in range(8):
+        rng = random.Random(seed)
+        source = random_circuit(rng, 6, 30)
+        p = best(source, machine(3), [0, 0, 1, 1, 2, 2]).p
+        for q in range(6):
+            assert [(g.name, tuple(a.qubit for a in g.args)) for g in p.gates if q in {a.qubit for a in g.args}] == \
+                   [(g.name, g.args) for g in source if q in g.args]
+
+
+def test_a_unit_leaves_the_listing_as_it_is_when_no_other_order_is_faster():
+    """Another order brings other ions together, and that costs shuttling the plan does not count."""
+    source = random_circuit(random.Random(5), 4, 30)
+    alone = best(source, machine(1), [0] * 4)
+    assert alone.order == list(range(30)) and [(g.name, tuple(a.qubit for a in g.args)) for g in alone.p.gates] == \
+        [(g.name, g.args) for g in source]
+
+
+def test_a_circuit_written_by_hand_keeps_its_text():
+    p = parse_dqc(TEXT)
+    planned = plan(p, machine(), keep=True)
+    assert planned.p is p and sorted(planned.queue) == sorted(p.shares)
+    assert fails(check_net(parse_net(print_net(make_net(p, order=planned.order))), p)) == []
 
 
 def test_one_pair_serves_every_gate_up_to_the_next_change_of_its_qubit():
@@ -223,13 +274,57 @@ H = J \sum_{i<j} Z_i Z_j
 def test_the_circuit_of_a_hamiltonian_is_its_product_formula(order):
     text = HAM.replace("ORDER", str(order))
     n, source = read_qasm(hamiltonian.circuit(text))
-    assert fails(hamiltonian.check(text, source, n) + hamiltonian.check_on_state(text, source, n)) == []
+    assert fails(hamiltonian.check(text, source, n)) == []
     for k, g in enumerate(source):                 # no gate can be left out or turned a little differently
         less = source[:k] + source[k + 1:]
-        assert fails(hamiltonian.check_on_state(text, less, n)), f"nobody misses line {g.line}"
+        assert fails(hamiltonian.check_circuit(text, less, n)), f"nobody misses line {g.line}"
         if g.params:
             off = [*source[:k], g._replace(params="0.123"), *source[k + 1:]]
-            assert fails(hamiltonian.check(text, off, n)) and fails(hamiltonian.check_on_state(text, off, n))
+            assert fails(hamiltonian.check_circuit(text, off, n))
+    far, _ = hamiltonian._distance(text)               # computed from the matrices
+    assert 0 < far <= hamiltonian.bound(text)
+
+
+def test_every_gate_is_read_as_the_rotation_it_is():
+    """`hamiltonian._rotations` against the gates' matrices, for the gates a product formula can use."""
+    import numpy as np
+
+    one = {(0, 0): np.eye(2), (1, 0): np.array([[0, 1], [1, 0]]), (0, 1): np.diag([1, -1]), (1, 1): np.array([[0, -1j], [1j, 0]])}
+    back = dict(s="sdg", sdg="s", h="h", x="x", y="y", z="z", cx="cx", cz="cz")
+    rng = random.Random(3)
+
+    def whole(g):
+        axes = list(g.args)
+        return readback._apply(np.eye(4, dtype=complex).reshape(2, 2, 4), readback.matrix(
+            g.name + (f"({g.params})" if g.params else "")), axes).reshape(4, 4)
+
+    for name in hamiltonian._PARTS:
+        for turn in ("0.7", "-2.9", "pi/2", "-pi/2", "pi", "0") if KINDS[name][0] and name[0] == "r" or name in ("p", "u1") else ("",):
+            g = Source(name, turn, tuple(rng.sample(range(2), KINDS[name][0])), 1)
+            for circuit in ([g], [g, Source(back.get(name, "id"), "", g.args if name in back else (0,), 2)]):
+                turns, clean = hamiltonian._rotations(circuit, 2)
+                if clean:
+                    break
+            else:
+                assert turn in ("pi/2", "-pi/2", "pi"), g     # a Clifford gate that nothing undoes here
+                continue
+            got = np.eye(4, dtype=complex)
+            for (x, z), a, _ in turns:
+                about = np.kron(*(one[x >> q & 1, z >> q & 1] for q in range(2)))
+                got = (math.cos(a / 2) * np.eye(4) - 1j * math.sin(a / 2) * about) @ got
+            want = np.eye(4)
+            for x in circuit:
+                want = whole(x) @ want
+            assert abs(np.vdot(want, got)) == pytest.approx(4), circuit
+
+
+def test_a_hundred_spins_are_checked_as_four_are():
+    text = ("\\lattice{chain}{100}\nH = \\sum_{\\langle i,j \\rangle} (X_i X_j + Y_i Y_j + Z_i Z_j)\n"
+            "\\evolve{t = 0.2, \\delta t = 0.1, order = 2}\n")
+    n, source = read_qasm(hamiltonian.circuit(text))
+    assert fails(hamiltonian.check(text, source, n)) == []
+    k = next(k for k, g in enumerate(source) if g.name == "rzz" and g.args == (49, 50))
+    assert fails(hamiltonian.check(text, [*source[:k], source[k]._replace(args=(49, 51)), *source[k + 1:]], n))
 
 
 def test_a_term_on_three_spins_is_refused_at_its_line():
@@ -243,19 +338,14 @@ def test_a_time_step_of_nothing_is_refused():
             hamiltonian.circuit(HAM.replace("ORDER", "1").replace("\\delta t = 0.2", f"\\delta t = {step}"))
 
 
-def test_the_plain_matrices_are_unitary_and_applied_as_numpy_applies_them():
+def test_the_matrices_are_unitary():
     import numpy as np
 
-    rng = np.random.default_rng(3)
     for name, (k, _) in KINDS.items():
         count = {"u2": 2, "u": 3, "u3": 3, "cu3": 3}.get(name, int(name.lstrip("c") in ("rz", "rx", "ry", "p", "u1", "rzz")))
         label = name + (f"({','.join(['0.3', 'pi/5', '-1.1'][:count])})" if count else "")
         m = readback.matrix(label)
         assert np.allclose(m @ m.conj().T, np.eye(1 << k)), label
-        v = rng.normal(size=16) + 1j * rng.normal(size=16)
-        on = list(rng.permutation(4)[:k])
-        assert np.allclose(matrices.run([(label, on)], list(v), 4),
-                           readback._apply(v.reshape((2,) * 4), m, on).reshape(-1)), label
 
 
 # ---------------------------------------------------------------- the published cases
@@ -299,9 +389,21 @@ def goes_down(gates, n, m, seed):
     arch, prog, _, ids = assemble(bundle)
     c = open_case(bundle, prog, ids)
     assert fails(check_machine(c.p, c.machine) + check_dqc(c.p, c.source) + check_net(c.net, c.p)) == []
-    readback.events(c.hw, c.p, c.net)
+    readback.run(c.hw, c.p, c.net)
     assert readback.simulate(c.hw, c.p, c.net, c.source, c.attempts)["fidelity"] == pytest.approx(1, abs=1e-9)
     assert [r for r in judge(arch, prog, corrected_model())["results"] if r["verdict"] == "fails"] == []
+    # the page's Compile button plans the same programs from what the case says about its machine
+    assert print_dqc(best(c.source, dict(c.machine, name=c.p.machine), c.p.homes).p) == c.dqc
+
+
+@needs_compiler
+def test_a_machine_that_places_more_qubits_than_the_circuit_has_holds_only_the_circuits():
+    m = json.loads((INPUTS / "grid-16-h-trees.machine.json").read_bytes())
+    head = 'OPENQASM 2.0;\ninclude "qelib1.inc";\n'
+    small = compile_case("small", head + "qreg q[3];\ncx q[1],q[2];", m)
+    assert parse_dqc(small["ir"]["dqc"]).homes == m["homes"][:3]
+    with pytest.raises(ProgramError, match="the unit of 64 qubits, and the circuit has 65"):
+        compile_case("large", head + "qreg q[65];\ncx q[1],q[2];", m)
 
 
 FLOORPLANS = {f.stem.split(".")[0]: m for f in sorted(INPUTS.glob("*.machine.json"))
@@ -326,6 +428,20 @@ def test_every_machine_of_the_library_runs_a_circuit_or_says_why_not(name):
         goes_down(gates, n, m, 2)
 
 
+@needs_compiler
+def test_a_unit_whose_waiting_ions_block_the_way_is_planned_again_with_its_ports_in_turn():
+    """Two ports of a chain, one behind the other: the pair that stays has to come to the inner one, also
+    when the outer one is free first."""
+    m = FLOORPLANS["parity-crossbar"]
+    text = 'OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[4];\n' + "\n".join(
+        f"{g.name}{f'({g.params})' if g.params else ''} {','.join(f'q[{q}]' for q in g.args)};"
+        for g in random_circuit(random.Random(5), 4, 16) if g.name != "ccx")
+    ir = compile_case("in-turn", text, m, seed=2)["ir"]
+    came = [ports[(share.src, share.dst).index(2)] for e, share in sorted(parse_dqc(ir["dqc"]).shares.items())
+            for ports in [ir["ports"][str(e)]] if 2 in (share.src, share.dst)]
+    assert ir["turns"] == [2] and came == [k % 2 for k in range(len(came))] and len(came) > 2
+
+
 def test_a_port_behind_another_is_used_only_when_a_circuit_needs_both():
     from qccd.distributed.ir.native import usable_ports
 
@@ -340,7 +456,7 @@ def test_lean_gives_the_kept_verdicts_again():
     texts = []
     for slug in SLUGS:
         _, _, _, c = opened(slug)
-        texts.append(proof.case_text(c.p, c.source, readback.events(c.hw, c.p, c.net)[0]))
+        texts.append(proof.case_text(c, readback.run(c.hw, c.p, c.net)))
     for slug, said in zip(SLUGS, proof.judge(texts), strict=True):
         kept = opened(slug)[0]["verdict"]
         assert said["accept"] and all(kept[k] == said[k] for k in said)
@@ -349,34 +465,100 @@ def test_lean_gives_the_kept_verdicts_again():
 @needs_lean
 def test_the_theorems_rest_on_lean_alone():
     said = proof._run(["Axioms.lean"], proof.compiled()).stdout
-    print(said)
     rows = dict(re.findall(r"'QCCD\.Distributed\.IR\.(\w+)' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)", said))
-    assert set(rows) == {"every_schedule", "lower_correct", "units_correct", "accept_sound", "failed_attempt", "heralded_within"}
+    assert set(rows) == {"lower_correct", "always_safe", "never_stuck", "terminates", "one_result",
+                         "clock_condition", "reorders_keeps", "accept_ran", "accept_sound", "failed_attempt", "heralded_within"}
     assert {x.strip() for v in rows.values() for x in v.split(",") if x.strip()} <= {"propext", "Quot.sound", "Classical.choice"}
 
 
+def judged_runs(c, runs) -> list[dict]:
+    return proof.judge([proof.case_text(c, x) for x in runs])
+
+
 @needs_lean
-def test_lean_refuses_a_run_whose_steps_are_wrong():
+def test_lean_refuses_a_run_that_does_not_follow_the_programs():
     _, _, _, c = opened("ising-4")
-    ran = readback.events(c.hw, c.p, c.net)[0]
-    where = {op: next(i for i, e in enumerate(ran) if e.op == op) for op in ("fail", "copy", "readA", "fixX", "fixZ", "readB")}
-
-    def without(k):
-        return ran[:k] + ran[k + 1:]
-
-    def moved(k, to):
-        rest = without(k)
-        return rest[:to] + [ran[k]] + rest[to:]
-
-    wrong = {f"without {op}": without(i) for op, i in where.items() if op != "fail"}
-    wrong["a correction before its readout"] = moved(where["fixX"], where["readA"])
-    wrong["a copy before the pair"] = moved(where["copy"], 0)
-    wrong["a pair twice"] = ran + [next(e for e in ran if e.op == "pair")]
-    late = [*without(where["fail"]), ran[where["fail"]]]
-    wrong["an attempt after the pair was made"] = late
-    said = proof.judge([proof.case_text(c.p, c.source, x) for x in [ran, without(where["fail"]), *wrong.values()]])
+    ran = readback.run(c.hw, c.p, c.net)
+    find = lambda kind, ok=True: next(i for i, d in enumerate(ran) if d.op.kind == kind and d.ok == ok)  # noqa: E731
+    where = {kind: find(kind) for kind in ("try", "receive", "gate", "measure", "send", "await", "reset")}
+    less = lambda k: ran[:k] + ran[k + 1:]  # noqa: E731
+    lost = find("try", ok=False)
+    wrong = {f"without its first {kind}": less(k) for kind, k in where.items()}
+    k = where["await"]                             # the bit is used before it is there: only the clock tells
+    wrong["an await that ends too early"] = [*ran[:k], dataclasses.replace(ran[k], start=0, stop=0), *ran[k + 1:]]
+    k = where["receive"]
+    wrong["a pair received before its herald"] = [*ran[:k], dataclasses.replace(ran[k], start=0, stop=0), *ran[k + 1:]]
+    k = where["send"]
+    wrong["a message on the way for longer"] = [*ran[:k], dataclasses.replace(ran[k], stop=ran[k].stop + c.hw.flight), *ran[k + 1:]]
+    wrong["an attempt after the pair was made"] = [*less(lost), ran[lost]]
+    said = judged_runs(c, [ran, less(lost), *wrong.values()])
     assert said[0]["accept"] and said[1]["accept"]              # with a failed attempt less it is as right
     assert [name for name, s in zip(wrong, said[2:], strict=True) if s["accept"]] == []
+
+
+@needs_lean
+def test_lean_refuses_programs_that_are_wrong_in_any_run():
+    """Changes that this run might survive and another one would not."""
+    _, _, _, c = opened("ising-4")
+    ran = readback.run(c.hw, c.p, c.net)
+    texts, good = {}, proof.case_text(c, ran)
+
+    def change(name, *pairs):
+        out = good
+        for a, b in pairs:
+            assert a in out, (name, a)
+            out = out.replace(a, b)
+        texts[name] = out
+
+    waits = next(x for x in good.split("\n") if x.startswith("prog 1 await 0 a"))
+    did = next(x for x in good.split("\n") if x.startswith("ran did 1") and x.endswith("await 0 a"))
+    change("nobody waits for the readout", (waits + "\n", ""), (did + "\n", ""))
+    ports = {x.split()[7] for x in good.split("\n") if x.startswith("prog 2 make")}
+    first, second = sorted(ports)
+    change("two pairs at one port, with one ticket", (f" {second} ", f" {first} "), ("make 1 0 1 1", "make 1 0 1 0"))
+    change("a gate on another qubit", ("circuit gate 0 rx(0.4) 0", "circuit gate 0 rx(0.4) 1"))
+    said = proof.judge([good, *texts.values()])
+    assert said[0]["accept"] and [k for k, s in zip(texts, said[1:], strict=True) if s["accept"]] == []
+
+
+# ---------------------------------------------------------------- TLA+
+
+def specification(slug: str, folder) -> Path:
+    _, _, _, c = opened(slug)
+    return tla.write(folder / slug, c, proof.tickets(readback.run(c.hw, c.p, c.net)))
+
+
+def test_the_specification_holds_every_statement_of_the_programs(tmp_path):
+    folder = specification("ising-4", tmp_path)
+    _, _, _, c = opened("ising-4")
+    text = (folder / "Case.tla").read_text(encoding="utf-8")
+    ops = [o for v in (*c.net.units.values(), *c.net.links.values()) for o in v if o.kind != "deliver"]
+    assert text.count("op |->") == len(ops) and text.count('op |-> "make"') == len(c.p.shares)
+    assert sorted(map(int, re.findall(r"gate \|-> ([1-9]\d*)", text))) == list(range(1, len(c.p.gates) + 1))
+
+
+JAR = os.environ.get("TLA2TOOLS")
+
+
+@pytest.mark.skipif(not JAR or shutil.which("java") is None, reason="needs java and TLA2TOOLS=.../tla2tools.jar")
+def test_tlc_finds_what_lean_proves_and_misses_no_error(tmp_path):
+    def tlc(folder):
+        got = subprocess.run(["java", "-Xss16m", "-cp", JAR, "tlc2.TLC", "-metadir", str(folder / "states"), "-config", "Case.cfg",
+                              "Case.tla"], cwd=folder, capture_output=True, text=True, timeout=300)
+        return got.stdout
+
+    folder = specification("ising-4", tmp_path)
+    assert "No error has been found" in tlc(folder)
+    good = (folder / "Case.tla").read_text(encoding="utf-8")
+    for name, change, broken in (
+            ("wait", lambda t: t.replace('  [op |-> "await", bit |-> <<0, "a">>],\n', "", 1), "NoGuessing is violated"),
+            ("send", lambda t: t.replace('  [op |-> "send", bit |-> <<0, "a">>, to |-> "M1"],\n', "", 1), "NeverStuck is violated"),
+            ("port", lambda t: re.sub(r'(M\d port) \d', r"\1 0", t).replace("ticket |-> 1", "ticket |-> 0"), "OneIon is violated"),
+            ("order", lambda t: re.sub(r"CaseBefore == TLCEval\(<<{}", "CaseBefore == TLCEval(<<{3}", t), "of module Circuit is violated")):
+        other = shutil.copytree(folder, tmp_path / name)
+        assert change(good) != good
+        (other / "Case.tla").write_text(change(good), encoding="utf-8")
+        assert broken in tlc(other), name
 
 
 def test_a_changed_pulse_is_found():
@@ -388,7 +570,7 @@ def test_a_changed_pulse_is_found():
         ins = prog.instructions[i]
         other.instructions[i] = dataclasses.replace(ins, params=tuple((p[0] + 0.05, *p[1:]) for p in ins.params))
         with pytest.raises(readback.Mismatch):
-            readback.events(readback.Hardware(other, c.hw.step, c.hw.ports, c.hw.pair_of, c.hw.bits), c.p, c.net)
+            readback.run(dataclasses.replace(c.hw, prog=other), c.p, c.net)
 
 
 def test_the_kept_file_and_its_texts_are_one_case(tmp_path):
@@ -448,6 +630,60 @@ def test_a_second_ion_at_an_open_loading_port_breaks_the_rules():
                           if i.type == "init" else i for i in prog.instructions]
     bad = {r["id"]: r for r in judge(arch, other, corrected_model())["results"]}
     assert bad["D1"]["verdict"] == "fails" and bad["D1"]["count"] >= 1
+
+
+@pytest.mark.parametrize("slug", ["ising-4", "ghz-7-racetracks"])
+def test_the_shared_clock_times_and_heats_the_whole_machine(slug):
+    """The units run side by side: the machine is as old as the clock says, not as the sum of all
+    units' steps, and every step takes what the whole machine's price list says."""
+    from qccd.verify.replay import replay
+
+    bundle, arch, prog, _ = opened(slug)
+    model = corrected_model()
+    got = replay(prog, arch, model, check_rules=False)
+    end = max(i.t1 or 0 for i in prog.instructions) / 1000
+    assert got.total_us == pytest.approx(end)
+    warmed = [v["anomalous"] for v in got.per_ion_quanta.values()]
+    assert warmed == pytest.approx([model.anomalous_per_us(arch) * end] * len(warmed))
+
+    assert replay(dataclasses.replace(prog, meta={}), arch, model, check_rules=False).total_us > 1.5 * end
+    alone: dict = {}
+    for c in got.cycles:
+        alone[c.instr_id] = alone.get(c.instr_id, 0) + c.t1 - c.t0
+    # a correction whose bit is 0 keeps its time and pulses nothing
+    steps = [i for i in prog.instructions[1:] if not i.meta.get("factory") and not i.meta.get("skipped")]
+    assert all((i.t1 - i.t0) / 1000 == pytest.approx(alone[i.id]) for i in steps)
+
+    # every step has a name of its own, and a unit's lasers cool that unit's ions
+    for p in bundle["segments"][0]["programs"].values():
+        assert len({i["id"] for i in p["instructions"]}) == len(p["instructions"])
+    cools = [i for i in prog.instructions if i.type == "cool"]
+    assert cools and all(i.ions and {q.split(".")[0] for q in i.ions} == {f"M{i.meta['qccd']}"} for i in cools)
+
+
+def test_a_recorded_clock_gives_every_time():
+    from qccd.verify.replay import ReplayError, recorded_advance
+
+    _, _, prog, _ = opened("ising-4")
+    assert sum(recorded_advance(prog)) == pytest.approx(max(i.t1 or 0 for i in prog.instructions) / 1000)
+    assert recorded_advance(dataclasses.replace(prog, meta={})) is None
+    other = copy.copy(prog)
+    other.instructions = [*prog.instructions[:5], dataclasses.replace(prog.instructions[5], t0=None), *prog.instructions[6:]]
+    with pytest.raises(ReplayError, match="its start and its end"):
+        recorded_advance(other)
+
+
+def test_the_pages_own_check_counts_the_heat_of_swaps():
+    """The page adds a swap's heat to both ions, so the number it is compared with has it too."""
+    from qccd.verify.replay import replay
+    from qccd.viz.render import build_view_model
+
+    _, arch, prog, _ = opened("ising-4")
+    model = corrected_model()
+    got = replay(prog, arch, model, check_rules=False)
+    assert any(i.type == "swap" for i in prog.instructions)
+    want = {q: sum(x for k, x in v.items() if k not in ("gate", "anomalous")) for q, v in got.per_ion_quanta.items()}
+    assert build_view_model(arch, prog, got, model, evaluation=False)["checksum"] == pytest.approx(want)
 
 
 def test_a_delivery_is_an_ordinary_rail_under_the_standard_rules():

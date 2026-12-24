@@ -402,6 +402,33 @@ def conveyed_paths(prog: TSIR, arch: Architecture) -> frozenset[str]:
     return frozenset(out)
 
 
+def recorded_advance(prog: TSIR) -> list[float] | None:
+    """How far the shared clock advances during each instruction, in us, for a programme whose
+    `meta.clock` is "recorded"; None for every other programme.
+
+    Such a programme is several machines running side by side: its instructions are listed in
+    the order they start, and carry the times they start and end at.  An instruction lasts,
+    for the clock and for the ions that only wait, until the next one starts.  Adding up the
+    instructions' own durations instead would time and heat 32 machines as if they took turns.
+    The cycle records keep each instruction's own duration, so they overlap."""
+    if (prog.meta or {}).get("clock") != "recorded":
+        return None
+    out, now, end = [], 0.0, 0.0
+    for instr in prog.instructions:
+        if instr.type != "init" and (instr.t0 is None or instr.t1 is None):
+            raise ReplayError(f"instruction {instr.id}: a programme with a recorded clock gives every "
+                              f"instruction its start and its end")
+        start = max(now, (instr.t0 or 0) / 1000.0)
+        end = max(end, (instr.t1 or 0) / 1000.0)
+        if out:
+            out[-1] = start - now
+        out.append(0.0)
+        now = start
+    if out:
+        out[-1] = max(0.0, end - now)
+    return out
+
+
 def replay(
     prog: TSIR,
     arch: Architecture,
@@ -504,8 +531,18 @@ def replay(
     # then pays only MS and split.  The merge's heat is the cool's to wipe.  A merged gate must
     # follow such a cool directly.
     merge_cool_pending = False
-    for instr in prog.instructions:
+    recorded, clock = recorded_advance(prog), 0.0
+    for index, instr in enumerate(prog.instructions):
         t0 = t
+        advance = None if recorded is None else recorded[index]
+        if advance is not None:
+            if index:
+                # every ion on the machine warmed while the shared clock came to this start
+                t0 = t = clock = clock + recorded[index - 1]
+                _bump_all("anomalous", anomalous_per_us * recorded[index - 1])
+            if advance and instr.type in ("init", "barrier", "decode"):
+                res.total_us += advance
+                res.us_by_type[instr.type] = res.us_by_type.get(instr.type, 0.0) + advance
         if probe is not None:
             probe(instr, current)
         merged = bool((instr.meta or {}).get("c2lr_merged"))
@@ -704,7 +741,10 @@ def replay(
                 for ion, charge in per_ion_charge.items():
                     for comp, val in charge.quanta.items():
                         _bump(ion, comp, val)
-                if anomalous_per_us and cycle_us:
+                own_us = cycle_us                   # what the cycle itself takes
+                if advance is not None:
+                    cycle_us = advance / len(subs)
+                elif anomalous_per_us and cycle_us:
                     _bump_all("anomalous", anomalous_per_us * cycle_us)
 
                 res.total_cost += cycle_cost
@@ -716,7 +756,7 @@ def replay(
                 res.hops_by_class[key] = res.hops_by_class.get(key, 0) + 1
                 res.us_by_class[key] = res.us_by_class.get(key, 0.0) + cycle_us
                 res.us_by_type[instr.type] = res.us_by_type.get(instr.type, 0.0) + cycle_us
-                t1 = t0 + cycle_us
+                t1 = t0 + own_us
                 # every cycle on a C2LR device tells the tracker what it did, judged or not
                 facts = c2lr_step if c2lr_step is not None else (
                     c2lr.observe(pos_before, pos, instr) if c2lr is not None else None)
@@ -909,7 +949,10 @@ def replay(
             for ion in in_leg:
                 for comp, val in split_c.quanta.items():
                     _bump(ion, comp, val)
-        if anomalous_per_us and cycle_us:
+        own_us = cycle_us
+        if advance is not None:
+            cycle_us = advance
+        elif anomalous_per_us and cycle_us:
             _bump_all("anomalous", anomalous_per_us * cycle_us)
 
         if instr.type == "cool":
@@ -926,7 +969,7 @@ def replay(
         res.total_us += cycle_us
         res.us_by_type[instr.type] = res.us_by_type.get(instr.type, 0.0) + cycle_us
         res.us_by_class[instr.type] = res.us_by_class.get(instr.type, 0.0) + cycle_us
-        t1 = t0 + cycle_us
+        t1 = t0 + own_us
         facts = c2lr.observe(pos_before, pos, instr) if c2lr is not None else None
         if check_rules or on_cycle is not None:
             view = CycleView(
@@ -955,6 +998,8 @@ def replay(
         _accumulate_batch(res, instr, charge.cost, charge.depth, cycle_us, n_pairs)
         t = t1
 
+    if recorded:
+        _bump_all("anomalous", anomalous_per_us * recorded[-1])
     res.per_ion_quanta = lifetime
     res.final_chains = {s: list(c) for s, c in chain_order.order.items()}
     res.final_positions = dict(pos)

@@ -33,6 +33,7 @@ def heat(prog_json: dict, arch, model):
         nxt = max(i["id"] for i in ins) + 1
         ins.insert(1, {"type": "cool", "id": nxt, "broadcast": True,
                        "meta": {"kind": "state_prep", "extension": "heat"}})
+        doc["id_seq"] = max(nxt + 1, doc.get("id_seq", 0))      # or the next cool gets this one's name
     doc["instructions"] = ins
     result = insert_cooling(TSIR.from_json(doc), arch, model)
     return result.program, result

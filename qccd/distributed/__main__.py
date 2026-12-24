@@ -493,7 +493,7 @@ def main(argv=None):
     cases.add_commands(commands)
     args = parser.parse_args(argv)
     try:
-        if args.command in ("compile", "verify"):
+        if args.command in ("compile", "verify", "tla"):
             return cases.run(args)
         if args.command in ("compile-heralds", "check-heralds"):
             from ..cert.toolchain import find

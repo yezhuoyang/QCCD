@@ -1,13 +1,14 @@
 """Read a finished hardware program back, without asking the compiler what it meant.
 
-`events`    decodes the pulses, readouts and deliveries of the whole machine's program into the
-            events of the lowered circuit, in clock order.  The pulses of a step are multiplied
-            out and compared with the gate they are said to do; a step whose matrix is wrong, or
-            whose pulses mix with another step's on one ion, is an error.
+`run`       decodes the pulses, readouts and deliveries of the whole machine's program into the
+            statements that every unit and link did, with their times.  The pulses of a step are
+            multiplied out and compared with the gate they are said to do; a step whose matrix is
+            wrong, or whose pulses mix with another step's on one ion, is an error.
 `simulate`  applies the same program to a random state, factories' pairs, readouts and resets
             included, and compares the data with the source circuit's result.
 
-`proof.judge` then lets Lean compare the events with the distributed circuit and the source.
+`proof.judge` then lets Lean check that this run follows the unit programs, and what it proves about
+every other run of them.
 """
 from __future__ import annotations
 
@@ -20,9 +21,9 @@ import numpy as np
 from ..factory import branches
 from . import matrices
 from .check import Source, _event
-from .program import Dqc, Event, Net
+from .program import Dqc, Event, Net, Op
 
-__all__ = ["Mismatch", "Hardware", "events", "simulate"]
+__all__ = ["Mismatch", "Hardware", "Done", "run", "events", "simulate"]
 
 
 class Mismatch(ValueError):
@@ -64,6 +65,7 @@ class Hardware:
     ports: dict[int, tuple[int, int]]               # pair -> loading ports
     pair_of: dict[int, int]                         # the factories' job number -> pair
     bits: dict[tuple[int, str], int]
+    flight: int                                     # ns a message between two units takes
 
     def names(self, p: Dqc) -> dict[tuple, str]:
         """("q", qubit) and ("e", pair, unit) -> the ion's name in the whole machine's program."""
@@ -87,26 +89,43 @@ def _check(ok, why):
         raise Mismatch(why)
 
 
-def events(hw: Hardware, p: Dqc, net: Net) -> tuple[list[Event], list[tuple[int, int | None]]]:
-    """The events the program performs, in clock order, each with (end time, first instruction)."""
+@dataclass(frozen=True)
+class Done:
+    """One statement of a process as the hardware did it, or one failed attempt of a `try`."""
+    proc: tuple                                     # ("unit", u) or ("link", a, b), as in `Net`
+    op: Op                                          # the statement; a `try` stands for its `deliver` too
+    start: int                                      # ns on the machine's clock
+    stop: int
+    event: Event | None = None                      # what it did to the ions
+    ins: int | None = None                          # the first instruction that did it
+    ok: bool = True                                 # False: a failed attempt
+
+
+def run(hw: Hardware, p: Dqc, net: Net) -> list[Done]:
+    """What every unit and every link did, in an order in which each statement comes after all it had
+    to wait for: by the time it ended."""
     shares, names = p.shares, hw.names(p)
-    rows = []                                       # (time, tie, event, instruction)
+    rows = []                                       # (stop, 0 for a link's, position in its process, Done)
     did: dict[tuple[int, int], list] = {}
     order: dict[str, list] = {}                     # ion -> the steps that touch it, in order
     delivered, tried = {}, {}
+    trying = {o.pair: ("link", *k) for k, ops in net.links.items() for o in ops if o.kind == "try"}
+    make = {o.pair: o for ops in net.links.values() for o in ops if o.kind == "try"}
     for ins in hw.prog.instructions:
         meta = ins.meta
+        if meta.get("factory") and "job" in meta:
+            key = hw.pair_of[meta["job"]], meta["attempt"]
+            began, count = tried.get(key, (ins.t0, 0))
+            decided = bool(meta.get("decision"))
+            tried[key] = min(began, ins.t0), count + decided
+            if decided and count == 1:              # both ends of the attempt have moved on
+                e, s, won = key[0], shares[key[0]], meta["decision"] == "accept"
+                if won:
+                    delivered[e] = ins.t1
+                rows.append((ins.t1, 0, len(rows), Done(trying[e], make[e], tried[key][0], ins.t1, Event(
+                    "pair" if won else "fail", s.src, e, other=s.dst), ins.id, won)))
+            continue
         if ins.type in ("init", "simd", "cool", "swap"):          # these move or cool ions: no gate
-            if meta.get("decision"):
-                e, t = hw.pair_of[meta["job"]], ins.t1
-                count = tried.get((e, meta["attempt"]), 0)
-                tried[e, meta["attempt"]] = count + 1
-                if count == 1:                      # both ends of the attempt have moved on
-                    s = shares[e]
-                    won = meta["decision"] == "accept"
-                    rows.append((t, 0, Event("pair" if won else "fail", s.src, e, other=s.dst), ins.id))
-                    if won:
-                        delivered[e] = t
             continue
         if ins.type == "barrier" and not meta.get("skipped"):
             continue
@@ -125,14 +144,14 @@ def events(hw: Hardware, p: Dqc, net: Net) -> tuple[list[Event], list[tuple[int,
         now = 0
         ion_of = lambda a: names["q", int(a[1:])] if a[0] == "q" else names["e", int(a[1:]), u]  # noqa: E731, B023
         for k, o in enumerate(ops):
-            here = did.pop((u, k), [])
-            if here:
-                now = max(i.t1 for i in here)
+            here, event = did.pop((u, k), []), None
+            start = min((i.t0 for i in here), default=now)
+            now = max((i.t1 for i in here), default=now)
             what = f"M{u}, `{o.label or o.kind}` ({o.args or o.pair})"
             if o.kind == "receive":
-                now = max(now, delivered[o.pair])
+                start = now = max(now, delivered[o.pair])
             elif o.kind == "await":
-                now = max(now, read.get(o.bit, 0))
+                start = now = max(now, read[o.bit] + hw.flight)
             elif o.kind == "reset" and not here:
                 # a run may end before the last reset: then nothing touches that ion again
                 _check(all(at[1] < k for at in order.get(ion_of(f"e{o.pair}"), ())),
@@ -141,7 +160,7 @@ def events(hw: Hardware, p: Dqc, net: Net) -> tuple[list[Event], list[tuple[int,
                 _check([(i.type, *i.ions) for i in here] == [(o.kind, ion_of(f"e{o.pair}"))],
                        f"{what}: not one {o.kind} of that ion")
                 if o.kind == "measure":
-                    rows.append((now, 1, _event(o, u, shares), here[0].id))
+                    event = _event(o, u, shares)
             elif o.kind == "gate":
                 off = o.cond is not None and not hw.bits[o.cond]
                 ions = [ion_of(a) for a in o.args]
@@ -157,11 +176,15 @@ def events(hw: Hardware, p: Dqc, net: Net) -> tuple[list[Event], list[tuple[int,
                     want = matrix(o.label)
                     overlap = abs(np.vdot(want, got.reshape(want.shape))) / len(want)
                     _check(abs(overlap - 1) < 1e-9, f"{what}: its pulses do something else (overlap {overlap:.6f})")
-                # a correction that was not needed left no pulse: it is known right after what it waited for
-                rows.append((now, 1 if here else 2, _event(o, u, shares), here[0].id if here else None))
+                event = _event(o, u, shares)
+            rows.append((now, 1, k, Done(("unit", u), o, start, now, event, here[0].id if here else None)))
     _check(not did, f"pulses that no step asks for: {sorted(did)}")
-    rows.sort(key=lambda r: (r[0], r[1]))
-    return [r[2] for r in rows], [(r[0], r[3]) for r in rows]
+    return [r[3] for r in sorted(rows, key=lambda r: r[:3])]
+
+
+def events(hw: Hardware, p: Dqc, net: Net) -> list[Event]:
+    """What the hardware did to the ions, in the order of its clock."""
+    return [d.event for d in run(hw, p, net) if d.event]
 
 
 # ---------------------------------------------------------------- simulation

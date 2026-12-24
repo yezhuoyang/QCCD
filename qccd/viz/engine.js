@@ -3305,6 +3305,9 @@ function priceFrames(frames, loops, model, classes, opts) {
     var f = frames[fi];
     var fid = f.id === undefined ? fi : f.id;
     var fc = 0, fd = 0, fus = 0;
+    // A RECORDED SHARED CLOCK (`recorded_advance`, replay.py): the step lasts until the next one
+    // starts, and that is how long every ion on the machine warms.
+    var timed = f.advance !== undefined;
     if (onFrame) onFrame(fi, f, pos, occ, q);
     if (f.type === 'init') {
       var placedBefore = trk ? _shallow(pos) : null;
@@ -3363,7 +3366,7 @@ function priceFrames(frames, loops, model, classes, opts) {
         for (var ls = 0; ls < inLeg.length; ls++) _deposit(q, life, comp, inLeg[ls], mg[1].q, peak);
       }
       fc += ch0.cost; fd += ch0.depth; fus += ch0.us;
-      _anom(model, pos, q, life, comp, fus, peak);
+      _anom(model, pos, q, life, comp, timed ? 0 : fus, peak);
       if (f.type === 'cool') {
         // a cool zeroes the RUNNING n-bar, which is what drives `peak`, but never the
         // lifetime deposit, which is what the checksum sums.  Two accumulators, easy to
@@ -3407,7 +3410,7 @@ function priceFrames(frames, loops, model, classes, opts) {
         for (var sws = 0; sws < swLeg.length; sws++) _deposit(q, life, comp, swLeg[sws], swMg[1].q, peak);
       }
       fc += chSw.cost; fd += chSw.depth; fus += chSw.us;
-      _anom(model, pos, q, life, comp, fus, peak);
+      _anom(model, pos, q, life, comp, timed ? 0 : fus, peak);
       if (chn) chainNow = { inside: {}, at: {}, problems: chn.swap(sp, f.at || []) };
       _observe(pos, { id: fid, type: 'swap', cls: null, template: false, pairs: sp });
       _fire(f, fid, 'swap', null, null, 0, swIons, pos, occ, qSw, EMPTY, NONE);
@@ -3475,7 +3478,7 @@ function priceFrames(frames, loops, model, classes, opts) {
           for (ck = 0; ck < cParts.length; ck++) _deposit(q, life, comp, cParts[ck].ion, mc.q, peak);
           for (ck = 0; ck < cst.stayers.length; ck++) _deposit(q, life, comp, cst.stayers[ck], sc.q, peak);
         }
-        _anom(model, pos, q, life, comp, cUs, peak);
+        _anom(model, pos, q, life, comp, timed ? 0 : cUs, peak);
         fc += cCost; fd += cD; fus += cUs;
         work += cN + 1;
         if (onCycle) c2lrNow = _c2lrFacts(trk, cst, cBefore);
@@ -3570,7 +3573,7 @@ function priceFrames(frames, loops, model, classes, opts) {
               pos[m] = moved[m];
             }
             for (var m2 in moved) if (own(moved, m2)) _occSet(moved[m2], +1);
-            _anom(model, pos, q, life, comp, subUs, peak);
+            _anom(model, pos, q, life, comp, timed ? 0 : subUs, peak);
             fc += subC; fd += subD; fus += subUs;
             work += nmv + 1;
             if (workCap && work > workCap) {
@@ -3663,7 +3666,7 @@ function priceFrames(frames, loops, model, classes, opts) {
           if (origPos[mv] !== null) _occSet(origPos[mv], -1);
         }
         for (mv in finalPos) if (own(finalPos, mv)) _occSet(finalPos[mv], +1);
-        _anom(model, pos, q, life, comp, fus, peak);
+        _anom(model, pos, q, life, comp, timed ? 0 : fus, peak);
         work += nmv2 + 1;
         if (workCap && work > workCap) {
           throw new EngineError('this programme is too large to rule-check in the ' +
@@ -3683,6 +3686,7 @@ function priceFrames(frames, loops, model, classes, opts) {
               f.mode === undefined ? null : f.mode, 0, NONE, pos, occ, q, EMPTY, NONE);
       }
     }
+    if (timed) { fus = f.advance; _anom(model, pos, q, life, comp, fus, peak); }
     totals.cost += fc; totals.steps += fd; totals.us += fus;
     perFrame.push([fc, fd, fus]);
   }

@@ -1,0 +1,6 @@
+% 64 spins on an 8 x 8 square lattice, in a transverse field
+\lattice{grid}{8}{8}
+J = 1, \quad h = 1
+H = J \sum_{\langle i,j \rangle} Z_i Z_j
+  + h \sum_{i} X_i
+\evolve{t = 0.05, \delta t = 0.05, order = 1}

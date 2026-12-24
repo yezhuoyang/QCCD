@@ -52,7 +52,7 @@ def test_a_circuit_has_one_shape_whatever_its_qubits_are_called(seed):
 
 def design(slug, units, ms=1.0, pairs=1, gates=(("h", "", (0,)), ("cx", "", (0, 1)))) -> boards.Design:
     return boards.Design(slug, slug.title(), boards.shape(circuit(2, gates)), 2, len(gates), 1, units,
-                         dict(units=len(units), lanes=2, zones=30, pairs=pairs, ms=ms), 3, 40, None)
+                         dict(units=len(units), lanes=2, zones=30, pairs=pairs, ms=ms), 1, 3, 40, None)
 
 
 @pytest.fixture
@@ -86,9 +86,9 @@ def test_a_reader_ranks_a_board_and_opens_it_whole(one_board, tmp_path):
         pytest.skip("needs Chrome")
     assert r.returncode == 0, r.stderr
     seen = json.loads(r.stdout)
-    assert seen["opens"]["heads"] == ["#", "Design", "QCCDs", "Factory lanes", "Trap zones", "Bell pairs", "Factory attempts", "Time, ms"]
+    assert seen["opens"]["heads"] == ["#", "Design", "QCCDs", "Factory lanes", "Trap zones", "Bell pairs", "Pairs at once", "Factory attempts", "Time, ms"]
     assert seen["opens"]["rows"] == [[str(i + 1), f"D{i}", f"{1 + i / 4:.2f}"] for i in range(boards.SHORT)]
-    assert seen["pairs"]["heads"] == ["#", "Design", "QCCDs", "Factory lanes", "Trap zones", "Time, ms", "Factory attempts", "Bell pairs"]
+    assert seen["pairs"]["heads"] == ["#", "Design", "QCCDs", "Factory lanes", "Trap zones", "Time, ms", "Pairs at once", "Factory attempts", "Bell pairs"]
     best = [[str(k + 1), f"D{8 - k}", str(12 + k)] for k in range(9)]
     assert seen["pairs"]["rows"] == best[:boards.SHORT] == seen["short"]["rows"] and seen["all"]["rows"] == best
     assert seen["stays"] == "/#first" and seen["moves"] == "/guide.html#native-ghz"
@@ -146,9 +146,10 @@ def check_index(index: str, pages: dict[str, str]) -> None:
             for slug, row in rows:
                 record, cells = boards.record(pages[slug]), re.findall(r"<td[^>]*>([\d.,]+)</td>", row)
                 run = record["notes"]["machine"]
-                own = next(re.search(r"machine's own: ([\d.]+) ms", f)[1] for f in record["notes"]["facts"] if "machine's own" in f)
+                own = record["evaluation"]["values"]["T"]                       # the runtime in the page's header
                 assert cells[1:] == [f"{len(run['modules']):,}", cells[2], f"{record['arch']['summary']['n_sites']:,}", f"{len(run['pairs']):,}",
-                                     cells[5], cells[6], cells[5]] and abs(float(cells[5].replace(",", "")) - float(own)) < .0101, (slug, cells)
+                                     cells[5], str(designs[slug].at_once), cells[7], cells[5]], (slug, cells)
+                assert abs(float(cells[5].replace(",", "")) - own) < .0101, (slug, cells, own)
                 assert html.escape(record["headline"], quote=True) in row and not record["headline"].startswith("Circuit on")
             # designs with different circuits: the same state, or the same operation
             reps = [x if isinstance(x, str) else x[0] for x in b.designs]
