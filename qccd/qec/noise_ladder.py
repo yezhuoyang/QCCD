@@ -198,12 +198,16 @@ def recompiles() -> list[Step]:
     exceed the gate's budget (n-bar 1, the paper's Fig. 3), and a split and a merge alone leave 2 quanta,
     so in the compiled program transport heat reaches almost no gate: its cost is the coolings it forced,
     3 ms each, which every ion idles through.  Switching the heat off on the fixed program keeps those
-    coolings; compiling again on a machine whose transport leaves no heat drops them."""
+    coolings; compiling again on a machine whose transport leaves no heat drops them.
+
+    Neither is the cost of heat alone.  A cooling also repumps a leaked ion (qccd-noise@8 on), so a program
+    with fewer coolings keeps its leaks longer: with almost none (`no_heat`) most cases do worse than under
+    the full model, by leakage and not by heat (2026-12-24; folding the leaks away takes the rise away)."""
     every = tuple(f.key for f in FACTORS)
     heat = ("junction_heat", "split_merge_heat", "swap_heat")
     return [Step("cold_transport", "Transport leaves no heat, compiled again (fewer coolings)", "program", on=every,
                  kind="recompile", off=heat),
-            Step("no_heat", "No heat at all, compiled again (no background or transport heat, no cooling needed)",
+            Step("no_heat", "No heat at all, so almost no cooling, compiled again (a leaked ion stays leaked)",
                  "program", on=every, kind="recompile", off=heat + ("background_heat",))]
 
 

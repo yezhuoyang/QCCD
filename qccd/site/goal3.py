@@ -470,6 +470,8 @@ SCRIPT = r"""
   // and the speed runs stand beside ITS cases (their own model's full run), not beside the board's.
   // LADB: null not asked for yet, false asked for, else that campaign as take() keeps one
   var LADOF = D.ladder_of || null, LADB = null;
+  // the campaign that samples a noise run's case: the noise campaign, or the one that added it
+  function ladCid(id){ var x = (LADX && LADX.extra) || {}, k = Object.keys(x).filter(function(c){ return x[c].indexOf(id) >= 0; }); return k[0] || LADC; }
   function ladApart(){ return !!(LADOF && CAMP && LADOF !== CAMP.id); }
   function ladBase(){ return ladApart() ? (LADB || null) : CAMP; }
   // the noise panel (goal3_ladder.menu), one choice NP: the full model ('full'); uniform noise ('uniform', NU
@@ -504,8 +506,14 @@ SCRIPT = r"""
       need.push(ladJSON('ladder/' + c.code + '.json').then(function(j){ LADF[c.code] = j; }, function(){ LADF[c.code] = false; })); }
     // the noise campaign's index and rates: for a noise run picked here, or for the speed section once it is in view
     if ((NSEL !== 'full' || SPWANT) && LADC && CAMP && LADX === null) { LADX = false;
-      need.push(ladJSON('ladder/campaign.json').then(function(j){ LADX = j; }, function(){}));
-      need.push(C.getJSON(API + '/campaigns/' + encodeURIComponent(LADC) + '/rates').then(function(j){ LADR = j; }, function(){})); }
+      var rates = function(cid){ return C.getJSON(API + '/campaigns/' + encodeURIComponent(cid) + '/rates').then(null, function(){ return null; }); };
+      // runs added after the noise campaign was published are cases of campaigns of their own (the index's `extra`):
+      // their rates stand beside its own, so the page reads one study
+      need.push(Promise.all([rates(LADC), ladJSON('ladder/campaign.json').then(function(j){ LADX = j;
+        return Promise.all(Object.keys(j.extra || {}).map(rates)); }, function(){ return []; })]).then(function(got){
+          if (!got[0]) return;
+          got[1].forEach(function(x){ Object.keys((x && x.rates) || {}).forEach(function(id){ got[0].rates[id] = x.rates[id]; }); });
+          LADR = got[0]; })); }
     if ((NSEL !== 'full' || SPWANT) && LADC && ladApart() && LADB === null) { LADB = false;
       need.push(C.load(API, LADOF).then(function(m){ if (!m || !(m.cases || []).length) return;
         m.by = {}; m.cases.forEach(function(k){ var code = k.code || String(k.id).split('/')[0]; (m.by[code] = m.by[code] || []).push(k); });
@@ -536,7 +544,7 @@ SCRIPT = r"""
         q.l = r && r[0] ? r[2] : null; q.lo = r ? r[3] : null; q.hi = r ? r[4] : null;
         q.e = r && r[0] ? r[1] : null; q.sh = r ? r[0] : null;
         q.cs = {state: r ? r[6] : 'unfinished', who: r ? r[5] : [], shots: r ? r[0] : 0, errors: r ? r[1] : 0, target: p.cs.target};
-        q.cid = LADC; q.tk = 'tasks/?campaign=' + encodeURIComponent(LADC) + '#' + (id || '');
+        q.cid = ladCid(id); q.tk = 'tasks/?campaign=' + encodeURIComponent(q.cid) + '#' + (id || '');
         q.z = id ? 'kits/ladder/' + id + '/' + (nLogical(NSEL) ? 'ms' : gs) + '.zip' : null;
         q.dec = p.dec; q.vref = p.vref;
         return q;
@@ -1466,7 +1474,8 @@ HINTS = {"goal3:code": {"t": "Code", "d": "Show the two charts of this fixed QEC
                                   "one shows uniform noise."},
          "goal3:recompile": {"t": "Compiled again without heat",
                              "d": "The case compiled again for a machine whose transport leaves no heat, or that has no "
-                                  "heat at all, so it cools less: what a fixed program cannot show."},
+                                  "heat at all, so it cools less: what a fixed program cannot show. Cooling also brings "
+                                  "a leaked ion back, so with fewer coolings leaks last longer."},
          "goal3:speed": {"t": "Another shuttling speed",
                          "d": "Every case compiled again with its rails run at this speed instead of the study's, under the "
                               "full model: the charts then show each case's own time per round and rate at that speed (MS)."},

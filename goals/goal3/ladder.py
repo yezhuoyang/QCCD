@@ -122,6 +122,12 @@ def _compiled(code: str, point: dict, work_root: Path, want_sha: str | None,
                 if (src / name).is_file():
                     shutil.copy2(src / name, work / name)
             meta.write_text(json.dumps({"status": "prepared", "copied_from": str(src)}, indent=1), encoding="utf-8")
+    from families import rule_set
+    if meta.exists():
+        # a program refused by a rule set this point is no longer judged by is judged again
+        old = json.loads(meta.read_text(encoding="utf-8"))
+        if old.get("status") == "rules_failed" and old.get("rule_set") != rule_set(point):
+            meta.unlink()
     if not (work / "circuit.stim").exists() or not meta.exists():
         row = sweep.grade(code, point, str(work_root), prepare=True, noise=_full_noise())
         meta.parent.mkdir(parents=True, exist_ok=True)
@@ -218,6 +224,7 @@ def prepare_case(code: str, row: dict, work_root: str, roots: tuple = (), recomp
                 continue
             text, info = _emit(w2, exp, s.on, phys)
             info["cools"] = g2.get("cools")
+            info["rule_set"] = g2.get("rule_set")
         else:
             text, info = _emit(work, exp, s.on, phys)
             if info.get("t_us") is not None:

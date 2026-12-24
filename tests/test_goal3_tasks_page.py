@@ -687,8 +687,9 @@ def test_the_noise_runs_stand_beside_the_campaign_they_take_apart(world, tmp_pat
 def test_the_gap_section_draws_the_noise_campaign_s_pooled_rates(world, tmp_path, monkeypatch):
     """A code whose noise runs are compiled and not sampled on one computer (goal3-ladder@5, 2026-12-19): "What a
     uniform noise model misses" takes every rate from the campaigns.  The full model's is the board's campaign's, so
-    the gap stands at once; a factor waits for POOL_MIN logical errors, and one short of them is not drawn."""
-    from qccd.site import build, goal3, goal3_ladder
+    the gap stands at once; a factor waits for POOL_MIN logical errors, and one short of them is not drawn.  A run
+    added in a campaign of its own (the index's `extra`: goal3-ladder-helios@1, 2026-12-24) is drawn beside them."""
+    from qccd.site import build, goal3, goal3_ladder, goal3_tasks
     svc, lad_id = world.svc, "goal3-ladder-p@1"
     runs = {"logical@uniform_0.001": ("uniform_0.001", 150), "logical@uniform_0.0001": ("uniform_0.0001", 30),
             "c2lr4x4@-crosstalk": ("-crosstalk", 150), "c2lr4x4@-gate_leakage": ("-gate_leakage", 17)}
@@ -712,9 +713,20 @@ def test_the_gap_section_draws_the_noise_campaign_s_pooled_rates(world, tmp_path
             **_result("surface3/c2lr4x4", c["seed"], c["shots"], runs[k["point"]][1]), "campaign": lad_id, "case": k["id"],
             "stim_sha256": k["stim_sha256"]})
         assert rec["status"] == "accepted", rec
-    index = {"campaign": lad_id, "of": CID, "noise": "qccd-noise@9", "physics": "qccd-physics@8", "codes": {"surface3": {
+    more_id, more = "goal3-ladder-helios@1", copy.deepcopy(cases[2])
+    kit = {**more["kit"], "url": "kits/ladder/surface3/c2lr4x4@no_heat/ms.zip"}
+    more.update(id="surface3/c2lr4x4@no_heat", point="c2lr4x4@no_heat", stim_sha256="77" * 32, kit=kit,
+                gate_sets={"ms": {"stim_sha256": "77" * 32, "kit": kit}}, ladder={"steps": ["no_heat"]})
+    svc.add_campaign({**{k: v for k, v in copy.deepcopy(MANIFEST).items() if k != "cases"}, "id": more_id, "kind": "noise_ladder",
+                      "of": CID, "title": "Added runs", "seed_base": MANIFEST["seed_base"] + 8, "cases": [more]})
+    c = svc.claim_task(more_id, PEOPLE["alan"], more["id"])
+    rec = svc.submit_result(more_id, PEOPLE["alan"], {**_result("surface3/c2lr4x4", c["seed"], c["shots"], 163),
+                                                      "campaign": more_id, "case": more["id"], "stim_sha256": "77" * 32})
+    assert rec["status"] == "accepted", rec
+    index = {"extra": {more_id: [more["id"]]}, "campaign": lad_id, "of": CID, "noise": "qccd-noise@9", "physics": "qccd-physics@8", "codes": {"surface3": {
         "uniform": {s: "surface3/" + p for p, (s, _) in runs.items() if p.startswith("logical")},
-        "points": {"c2lr4x4": {"ms": {"full": "base", **{s: "surface3/" + p for p, (s, _) in runs.items() if s[0] == "-"}}}}}}}
+        "points": {"c2lr4x4": {"ms": {"full": "base", "no_heat": more["id"],
+                                       **{s: "surface3/" + p for p, (s, _) in runs.items() if s[0] == "-"}}}}}}}
     res = tmp_path / "ladder"
     res.mkdir()
     (res / "index.json").write_text(json.dumps(index), encoding="utf-8")
@@ -722,7 +734,7 @@ def test_the_gap_section_draws_the_noise_campaign_s_pooled_rates(world, tmp_path
     (res / "surface3.jsonl").write_text("".join(json.dumps(
         {"code": "surface3", "point": "c2lr4x4", "family": "C2LR", "gate_set": "ms", "step": s.key, "status": "prepared",
          "rounds": 6, "T_round_ms_final": 20.0, **({"T_round_ms": 20.0, "n_cool": 24} if s.track == "program" else {})}) + "\n"
-        for s in L.steps() + L.leave_one_out()), encoding="utf-8")
+        for s in L.steps() + L.leave_one_out() + L.recompiles()), encoding="utf-8")
     monkeypatch.setattr(goal3_ladder, "RESULTS", res)
     monkeypatch.setattr(goal3_ladder, "CAMPAIGN_INDEX", res / "index.json")
     g3 = goal3.page(build.PAGE, build.STYLE)
@@ -744,6 +756,9 @@ def test_the_gap_section_draws_the_noise_campaign_s_pooled_rates(world, tmp_path
         {"eval": "JSON.stringify([].map.call(document.querySelectorAll('#g3-lad-table tr'), function(t){"
                  " return t.textContent.replace(/\\s+/g, ' '); }))"},                                             # 5
         {"shot": str(_shots(tmp_path) / "goal3_gap_pooled.png"), "full": 6000},                                   # 6
+        {"eval": "JSON.stringify((function(){ var C = QCCD_G3C, k = 'noise_ladder', a = {id: '" + more_id + "', kind: k, created_at: 9},"
+                 " b = {id: 'goal3-ladder@5', kind: k, created_at: 1}, c = {id: 'goal3-paper@11', created_at: 2};"
+                 " return [a, b, c].sort(C.byExp).map(function(x){ return C.expOf(x).name; }); })())"},            # 7
     ]
     out = _drive(tmp_path, {"a": world.base + "/board/goal3/#goal3_surface3_mem"}, steps)
     got = _val(out, 3)
@@ -756,6 +771,10 @@ def test_the_gap_section_draws_the_noise_campaign_s_pooled_rates(world, tmp_path
     rows = _val(out, 5)
     by = {name: next(r for r in rows if name.lower() in r.lower()) for name in ("crosstalk", "gate leakage")}
     assert "150/" in by["crosstalk"] and "not enough results yet" in by["gate leakage"], by
+    # the added campaign's run, read beside the noise campaign's own, and its card after Experiment 2's
+    assert "163/" in next(r for r in rows if r.startswith("No heat at all")), rows
+    E = goal3_tasks.EXPERIMENTS
+    assert _val(out, 7) == [E["goal3"]["name"], E["noise_ladder"]["name"], E["goal3-ladder-helios"]["name"]]
 
 
 @needs_chrome
@@ -1241,9 +1260,14 @@ def test_the_tasks_page_lists_every_experiment_and_the_closed_runs():
     assert "'?campaign=' + encodeURIComponent(c.id)" in goal3_tasks.SCRIPT and "k.ladder.labels" in goal3_tasks.SCRIPT
     # one experiment for each kind of campaign the official service keeps, each answering a question of the paper
     from qccd.official import campaigns
-    assert set(goal3_tasks.EXPERIMENTS) == set(campaigns.KINDS)
-    assert sorted(x["n"] for x in goal3_tasks.EXPERIMENTS.values()) == [1, 2]
-    assert {x["rq"] for x in goal3_tasks.EXPERIMENTS.values()} == {q for q, _, _ in paper.QUESTIONS}
+    kinds = {k: x for k, x in goal3_tasks.EXPERIMENTS.items() if not x.get("add")}
+    assert set(kinds) == set(campaigns.KINDS)
+    assert sorted(x["n"] for x in kinds.values()) == [1, 2]
+    assert {x["rq"] for x in kinds.values()} == {q for q, _, _ in paper.QUESTIONS}
+    # runs added to a published campaign are a campaign of their own: named by its id, part of one of the two
+    added = {k: x for k, x in goal3_tasks.EXPERIMENTS.items() if x.get("add")}
+    assert set(added) == {"goal3-ladder-helios"}
+    assert all((x["n"], x["rq"]) in {(y["n"], y["rq"]) for y in kinds.values()} for x in added.values())
     assert "noise model" in goal3_tasks.EXPERIMENTS["noise_ladder"]["name"]
 
 

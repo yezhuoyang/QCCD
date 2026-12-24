@@ -296,6 +296,15 @@ release's 2,000,000 shots, at which many cases of distance 5 and 7 would have co
 logical errors. **When the error model changes, its noise campaign is part of the same rollout**: the study page
 draws the two side by side.
 
+**Beside it, `goal3-ladder-helios@1`** (made 2026-12-24, seed base 20261224): the ten Helios cases `goal3-ladder@5` left out,
+its programs compiled again without transport heat and without any heat. Helios's rule HS7 asks a pair to be cooled
+after every move, whatever its heat, and these two runs drop the coolings the heat budget does not need, so
+every such program broke it. In these two runs alone Helios is judged by `goals/goal3/helios-heat-study.rules`: all of
+its deck but that clause, with the heat budget every other machine has (R7). A published campaign cannot take new
+cases, so they are a campaign of their own, and the study page reads the two together: `ladder_campaign.py build
+--points helios98 --steps cold_transport no_heat --add-to <@5's published index.json>` writes the extra cases into that
+index under `extra`.
+
 ### Kinds: the leaderboard's campaign and its noise ladder (2026-12-05)
 
 A manifest's `kind` is `goal3` (the default: the leaderboard's own, each case at the graded noise model)

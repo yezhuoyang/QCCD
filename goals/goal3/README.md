@@ -158,7 +158,17 @@ takes each family's fastest case of the final run from that uniform model to the
 On the fixed program the heat steps change nothing: the compiler cools before any gate whose ions exceed n-bar 1, and a split
 and a merge leave 2, so the heat a gate meets is about 1e-3 quanta and heat costs only the coolings (3 ms each). Compiled again
 with cold transport, the program cools far less often but its gates meet the background's heat, up to 0.95 quanta at 9.5e-4 a
-quantum, and on surface3 its rate rises. Helios's own HS7 (a pair cooled since it last moved) makes those recompiles break its rules.
+quantum, and on surface3 its rate rises.
+
+These two runs are not the cost of heat alone. A cooling also repumps a leaked ion, and with no heat every program cools once in all
+(24 to 2,855 times under the full model), so leaked ions stay leaked and most cases do worse than under the full model. Checked on
+surface5 `c2lr7x7`: 8.8e-4 a shot without heat against 1.2e-4 under the full model, and 0.92e-4 against 1.0e-4 when every leak is folded
+into depolarizing noise (4,000,000 shots each).
+
+Helios's HS7 asks for a cooling after every move, whatever the heat, so under `helios-deck` these two runs are refused. Since 2026-12-24
+they are judged by [helios-heat-study.rules](helios-heat-study.rules): `helios-deck` with the heat budget every other architecture has
+(R7) in place of HS7's cooling. No other run uses it (`families.rule_set`). Their cases are the campaign `goal3-ladder-helios@1`, which
+the study page reads together with `goal3-ladder@5` (`ladder_campaign.py build --add-to`).
 
 `ladder.py speed` compiles each case again at each speed on the paper's table (`pricing: paper` in `sweep.device_doc`: every rail
 its length over the speed, its heat the background's over its time) and samples the full model and free, cold transport.

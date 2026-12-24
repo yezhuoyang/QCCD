@@ -319,14 +319,14 @@ def grade(code: str, point: dict, work_root: str, prepare: bool = False, noise: 
     (`prepare_stim`) and the row is `prepared`.  `noise` is the model the point is judged by, and
     the release is the code's that pins it (`release`): NOISE and the current release by default."""
     noise = noise or NOISE
-    from families import COMPILERS, RULES
+    from families import COMPILERS, rule_set
     from qccd.compile.c2lr_router import Refused
     from qccd.qec import evaluate_memory
     rel = release(code, noise)
     row = {"code": code, "release": rel.id, "noise": noise, "physics": physics_id(rel), "family": point["family"],
            "point": point["name"], "generator": point["generator"], "params": point["params"],
            "deck": point.get("deck") or {}, "compiler": COMPILERS[point["family"]],
-           "rule_set": RULES[point["family"]],
+           "rule_set": rule_set(point),
            **({"cool_us": point["cool_us"]} if point.get("cool_us") is not None else {}),
            **({"speed_m_s": point["speed_m_s"]} if point.get("speed_m_s") is not None else {}),
            **({"gate_set": point["gate_set"]} if point.get("gate_set") else {})}
@@ -361,7 +361,7 @@ def grade(code: str, point: dict, work_root: str, prepare: bool = False, noise: 
         row["compile_seconds"] = round(time.time() - t0, 1)
         row["compiler_mode"] = json.loads((work / "compile.json").read_text(encoding="utf-8")).get("mode")
         cert = json.loads(cert_p.read_text(encoding="utf-8"))
-        row.update(replayed(point["family"], exp, arch_p, cooled, cert))
+        row.update(replayed(point["family"], exp, arch_p, cooled, cert, rules=row["rule_set"]))
         if row["rules_failed"]:
             # a program that breaks a rule is not a design: the figure never plots it, so its
             # LER is not sampled
@@ -417,13 +417,13 @@ def drop_start_cool(cooled: Path) -> int:
     return 1
 
 
-def replayed(family: str, exp, arch_p: Path, cooled: Path, cert: dict) -> dict:
+def replayed(family: str, exp, arch_p: Path, cooled: Path, cert: dict, rules: str | None = None) -> dict:
     """What a replay of a compiled program on its machine says of it, as a row's fields in a row's
     order: the rules it breaks (and why), its metrics, its time and its time per round, its counts.
     The machine file is the priced one (`device.arch.json`), so the same program on the same machine
     under another physics document is timed and judged again by this and nothing else
     (`campaign.py renoise`)."""
-    from families import RULES
+    from families import RULES, rule_spec
     from qccd.arch import load
     from qccd.cost.models import corrected_model
     from qccd.ir.tsir import TSIR
@@ -434,7 +434,7 @@ def replayed(family: str, exp, arch_p: Path, cooled: Path, cert: dict) -> dict:
     from qccd.workspace.metrics import compute_metrics
     arch = load(str(arch_p))
     prog = TSIR.load(str(cooled))
-    rs = load_rules(RULES[family])
+    rs = load_rules(rule_spec(rules or RULES[family]))
     exe = programme_execution(prog, arch, corrected_model(TABLE), circuit=circuit_of_certificate(cert),
                               rule_config=legacy_config(rs) or None, check_metrics=False)
     rep = check(rs, exe)
