@@ -437,6 +437,40 @@ def test_the_ladder_campaign_is_one_case_per_distinct_circuit(monkeypatch):
     assert len(cases) == len(logical) + len(prog) - 2 - 1 - 1
 
 
+def test_helios_without_heat_is_held_to_the_budget_every_architecture_has():
+    """The two runs compiled again without heat drop coolings, which Helios's HS7 forbids whatever the heat: in
+    them only, Helios is judged by helios-heat-study, helios-deck with R7's budget in place of HS7's cooling."""
+    import families
+    from qccd.ruleset import load
+    deck, study = load("helios-deck"), load(families.rule_spec("helios-heat-study"))
+    assert set(study.ids) == set(deck.ids) - {"HS7"} | {"HS7a"} and "R7" in study.ids
+    text = {r.id: r.text for r in deck.rules}
+    assert all(r.text == text[r.id] for r in study.rules if r.id != "HS7a")
+    for s in L.recompiles():
+        assert families.rule_set({"family": "Helios", "ladder_off": list(s.off)}) == "helios-heat-study"
+    for fam in families.FAMILIES:
+        assert families.rule_set({"family": fam}) == families.rule_set({"family": fam, "speed_m_s": 8.0}) == families.RULES[fam]
+        if fam != "Helios":
+            assert families.rule_set({"family": fam, "ladder_off": ["junction_heat"]}) == families.RULES[fam]
+
+
+def test_runs_added_to_a_published_noise_campaign():
+    """ladder_campaign.added: the published index with a further campaign's runs in it, and who samples them; a
+    run the published campaign has already, or one of another model, is refused."""
+    import ladder_campaign as LC
+    of = {"of": "p@1", "noise": "n@9", "physics": "q@8"}
+    old = {"campaign": "l@5", **of, "codes": {"surface3": {"uniform": {}, "points": {"h": {"ms": {"full": "base"}}}}}}
+    new = {"campaign": "l-h@1", **of, "codes": {"surface3": {"uniform": {}, "points": {"h": {"ms": {"no_heat": "surface3/h@no_heat"}}}}}}
+    got = LC.added(old, new, ["surface3/h@no_heat"])
+    assert got["codes"]["surface3"]["points"]["h"]["ms"] == {"full": "base", "no_heat": "surface3/h@no_heat"}
+    assert got["campaign"] == "l@5" and got["extra"] == {"l-h@1": ["surface3/h@no_heat"]} and "extra" not in old
+    with pytest.raises(SystemExit):
+        LC.added({**old, "noise": "n@8"}, new, [])
+    new["codes"]["surface3"]["points"]["h"]["ms"] = {"full": "surface3/h@full"}
+    with pytest.raises(SystemExit):
+        LC.added(old, new, [])
+
+
 def test_the_speed_section_s_data(tmp_path, monkeypatch):
     """goal3_ladder.speed_data: every MS case of a code at each speed, its own compile's time per round, and a rate
     one computer sampled: the ladder's own row, or the first speed study's when its circuit is the same."""

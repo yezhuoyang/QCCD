@@ -63,6 +63,25 @@ RULES = {"Grid": "grid-deck",           # this website's standard rules and F2's
          "Cyclone": "cyclone-deck",
          "Helios": "helios-deck",          # helios (HL1-HL4), F2's R34 and Ke's slides (HS1-HS13)
          "Conveyor": "conveyor-deck"}      # conveyor (the standard rules), F2's R34, R39, R40 and R41
+#: Helios's rule set in the noise study's runs compiled again without transport heat or without any heat
+#: (`rule_set`): HS7 asks for a cooling after every move, whatever the heat, which those runs are about
+HEAT_STUDY_RULES = {"Helios": "helios-heat-study"}
+
+
+def rule_set(point: dict) -> str:
+    """The rule set a point is judged by: its family's, or in a run compiled again with a heat switched off
+    (`ladder_off`, ladder.py) the family's of `HEAT_STUDY_RULES`."""
+    fam = point["family"]
+    return (HEAT_STUDY_RULES.get(fam) if point.get("ladder_off") else None) or RULES[fam]
+
+
+def rule_spec(name: str) -> str:
+    """What `qccd.ruleset.load` takes for a rule set's name: a study's own is a file beside this one."""
+    from pathlib import Path
+    f = Path(__file__).resolve().parent / f"{name}.rules"
+    return str(f) if f.exists() else name
+
+
 #: which compiler a family's points come from
 COMPILERS = {"Grid": "qccdc (the released compiler), its general router",
              "C2LR": "the baseline C2LR router", "WISE": "the baseline WISE router",

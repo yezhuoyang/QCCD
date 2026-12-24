@@ -33,6 +33,12 @@ carries `circuit.clifft`, what Clifft samples, and experiment.json its `leakage`
 per gate set (`clifft_sha256`), so the server takes only Clifft's shards of it, and the case's shard counts the
 leaking case's errors (`campaign.sized_target(leaks=True)`).
 
+A campaign never changes once it is published, so runs that were missing from one are a small campaign of their
+own: `build --points <points> --steps <steps> --title "..." --add-to <the published index.json>` makes only those
+cases, and an index.json that is the published one with them added (`extra`: the new campaign -> its cases), which
+the Goal 3 page reads as one study.  Goal3-ladder-helios@1 (2026-12-24) is Helios's runs without transport heat and
+without any heat, judged by helios-heat-study.rules (`families.rule_set`).
+
 Never sample this for a published number: the published model is the base campaign's.
 """
 
@@ -75,13 +81,13 @@ def ladder_rows(code: str) -> dict:
     return out
 
 
-def plan(code: str, base_cases: list[dict], rows: dict) -> tuple[list[dict], dict]:
+def plan(code: str, base_cases: list[dict], rows: dict, only: tuple = ()) -> tuple[list[dict], dict]:
     """The code's ladder cases (without kits) and its part of the index.  Each case carries `_files`:
-    gate set -> (the circuit's file, its row)."""
+    gate set -> (the circuit's file, its row).  With `only` (step keys), just those steps."""
     from qccd.qec import noise_ladder as L
     from ladder import _stim_of
     from ladder import circuit_key
-    steps = L.steps() + L.leave_one_out() + L.recompiles() + L.speeds()
+    steps = [s for s in L.steps() + L.leave_one_out() + L.recompiles() + L.speeds() if not only or s.key in only]
     logical = [s for s in steps if s.track == "uniform" or s.key == "circuit_helios"]
     program = [s for s in steps if s not in logical]
     cases, index = [], {"uniform": {}, "points": {}}
@@ -273,6 +279,8 @@ def kit(code: str, case: dict, gs: str, f: Path, row: dict, *, campaign: str, of
          if logical else
          f"The hardware program of `{lad['base_case']}` in `{of}` (its kit there holds the program and the machine), "
          f"with the factors {', '.join(lad['off']) or 'none'} switched off and {', '.join(lad['on'])} on."), "",
+        *([f"This run is judged by the rule set `{row['rule_set']}` (`goals/goal3/{row['rule_set']}.rules`), which says "
+           "what it changes and why.", ""] if row.get("rule_set") and (HERE / f"{row['rule_set']}.rules").exists() else []),
         "To make the circuit again, check out the repository at the commit in experiment.json and run", "",
         f"```\n{again}\n```", "",
         f"which writes the step's circuit under `goals/goal3/work_ladder/`; its SHA-256 is `{sha}`.",
@@ -295,6 +303,25 @@ def kit(code: str, case: dict, gs: str, f: Path, row: dict, *, campaign: str, of
     return buf.getvalue(), record
 
 
+def added(old: dict, new: dict, cases: list[str]) -> dict:
+    """The published index `old` with the runs of a further campaign `new` in it, and which campaign samples
+    them (`extra`).  Both take the same campaign apart under the same model, and no run is in both."""
+    for k in ("of", "noise", "physics"):
+        if old.get(k) != new[k]:
+            raise SystemExit(f"--add-to: the published index is {k} {old.get(k)}, this campaign's {new[k]}")
+    out = json.loads(json.dumps(old))
+    for code, x in new["codes"].items():
+        for point, gates in x["points"].items():
+            for g, steps in gates.items():
+                have = out["codes"][code]["points"][point][g]
+                for s, cid in steps.items():
+                    if have.get(s, cid) != cid:
+                        raise SystemExit(f"--add-to: {code}/{point} {g} {s} is already {have[s]}")
+                    have[s] = cid
+    out.setdefault("extra", {})[new["campaign"]] = cases
+    return out
+
+
 def build(a) -> int:
     import sweep
     from qccd.qec import reproduce as R
@@ -309,10 +336,12 @@ def build(a) -> int:
     prior_of = load_rates(a.prior_of_rates) if a.prior_of_rates else {}
     out = Path(a.out)
     codes = a.codes or list(dict.fromkeys(c["code"] for c in base["cases"]))
-    manifest_cases, index, total, sized = [], {}, 0, 0
+    manifest_cases, index, total, sized, rule_sets = [], {}, 0, 0, {}
     t0 = time.time()
     for code in codes:
-        bcs = [c for c in base["cases"] if c["code"] == code]
+        bcs = [c for c in base["cases"] if c["code"] == code and (not a.points or c["point"] in a.points)]
+        if not bcs:
+            continue
         rows = ladder_rows(code)
         missing = [(c["point"], g) for c in bcs for g in c["gate_sets"]
                    if not any(k[0] == c["point"] and k[1] == g for k in rows)]
@@ -329,7 +358,7 @@ def build(a) -> int:
                              f"{a.of}'s ({bcs[0]['decoder']})")
         from qccd.qec.experiments import MemoryExperiment
         ions_logical = MemoryExperiment.from_spec(rel.detectors(), rel.circuit_text()).summary()["ions"]
-        cases, idx = plan(code, bcs, rows)
+        cases, idx = plan(code, bcs, rows, tuple(a.steps))
         index[code] = idx
         b0 = bcs[0]
         for c in cases:
@@ -337,6 +366,7 @@ def build(a) -> int:
             files = c.pop("_files")
             target = case_target(code, budget, files, expected_rate(c, b, of_rates, prior, prior_of))
             sized += "rate_estimate" in target
+            rule_sets[c["id"]] = files["ms"][1].get("rule_set")      # a run judged by a rule set of its own
             gsets = {}
             for gs, (f, row) in files.items():
                 data, rec = kit(code, c, gs, f, row, campaign=a.campaign, of=a.of, target=target,
@@ -356,7 +386,7 @@ def build(a) -> int:
             manifest_cases.append({
                 "id": c["id"], "code": code, "family": c["family"], "point": c["point"], "release": rel.id,
                 "rounds": b["rounds"], "ions": b["ions"] if not logical else int(ions_logical),
-                "T_round_ms": gsets["ms"]["T_round_ms"], "rule_set": "the logical circuit" if logical else b["rule_set"],
+                "T_round_ms": gsets["ms"]["T_round_ms"], "rule_set": "the logical circuit" if logical else rule_sets.get(c["id"]) or b["rule_set"],
                 "rules_failed": [], "decoder": {k: b["decoder"][k] for k in ("name", "label", "config") if k in b["decoder"]},
                 "target": dict(target), "gate_sets": gsets,
                 **({"gate_sets_refused": c["gate_sets_refused"]} if c.get("gate_sets_refused") else {}),
@@ -365,7 +395,7 @@ def build(a) -> int:
               f"({time.time() - t0:.0f} s, {total / 1e6:.0f} MB of kits so far)", flush=True)
     from qccd.qec.noise_ladder import LADDER_NOISE
     m = {"schema": "qccd.goal3_campaign.v1", "id": a.campaign, "kind": "noise_ladder", "of": a.of,
-         "title": f"Experiment 2, the noise ladder: every case of {a.of} taken apart by the paper's noise factors",
+         "title": a.title or f"Experiment 2, the noise ladder: every case of {a.of} taken apart by the paper's noise factors",
          "created": a.created, "source": {"repository": R.REPO_URL, "commit": commit},
          "model": {"noise": LADDER_NOISE, "physics": base["model"].get("physics"),
                    "speed_m_s": base["model"].get("speed_m_s"), "gate_sets": list(GATE_SETS), "gate_set": "ms"},
@@ -375,9 +405,10 @@ def build(a) -> int:
     (out / "manifest.json").write_text(json.dumps(m, indent=1) + "\n", encoding="utf-8")
     # the index names the model its runs are under, so the page says it of these runs and no others
     from qccd.qec.noise_ladder import FULL_NOISE
-    (out / "index.json").write_text(json.dumps({"campaign": a.campaign, "of": a.of, "noise": FULL_NOISE,
-                                                "physics": base["model"].get("physics"), "codes": index},
-                                               separators=(",", ":")) + "\n", encoding="utf-8")
+    idx = {"campaign": a.campaign, "of": a.of, "noise": FULL_NOISE, "physics": base["model"].get("physics"), "codes": index}
+    if a.add_to:
+        idx = added(json.loads(Path(a.add_to).read_text(encoding="utf-8")), idx, [c["id"] for c in manifest_cases])
+    (out / "index.json").write_text(json.dumps(idx, separators=(",", ":")) + "\n", encoding="utf-8")
     print(f"{len(manifest_cases)} cases ({sized} sized by the rate the ladder measured), {total / 1e6:.0f} MB of kits: "
           f"{out / 'manifest.json'}", flush=True)
     return 0
@@ -400,6 +431,10 @@ def main(argv=None) -> int:
     b.add_argument("--created", default=time.strftime("%Y-%m-%d"))
     b.add_argument("--out", type=Path, required=True)
     b.add_argument("--codes", nargs="*", default=[])
+    b.add_argument("--points", nargs="*", default=[], help="only these architecture points")
+    b.add_argument("--steps", nargs="*", default=[], help="only these runs (step keys)")
+    b.add_argument("--title", default=None, help="the campaign's title (default: the whole study's)")
+    b.add_argument("--add-to", default=None, help="a published noise campaign's index.json, to add these runs to")
     a = ap.parse_args(argv)
     return build(a)
 

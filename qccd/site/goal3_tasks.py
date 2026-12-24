@@ -46,7 +46,7 @@ from pathlib import Path
 #: points' fill; a name itself stays in the text's colour, and a key line says what the colour means.
 PEOPLE = {"Yuewen": {"colour": "#dc7000", "note": "RZZ gate set with leakage error"}}
 
-#: the study's experiments, by the kind of campaign that samples them: what the page calls each (a
+#: the study's experiments, by the kind of campaign that samples them (or by a campaign's own name): what the page calls each (a
 #: campaign's own title is the operator's, fixed when it was published), the research question it answers
 #: (qccd/site/paper.py) and where the study's page draws it
 EXPERIMENTS = {
@@ -58,6 +58,11 @@ EXPERIMENTS = {
                      "what": "Every case again with the noise model taken apart: the uniform baselines, the full "
                              "model with one factor switched off at a time, and the cases compiled again.",
                      "href": "../#gap"},
+    # runs added to a published campaign are a small campaign of their own, named by its id (`expOf`)
+    "goal3-ladder-helios": {"n": 2, "rq": "RQ2", "add": True, "name": "Helios without heat, added to Experiment 2",
+                            "what": "Helios compiled again without transport heat and without any heat: the runs "
+                                    "Helios's own cooling rule had kept out.",
+                            "href": "../#gap"},
 }
 
 #: the campaign reader, shared with board/goal3/ (window.QCCD_G3C)
@@ -198,7 +203,9 @@ window.QCCD_G3C = (function(){
   }
   // the study's experiments, by a campaign's kind (EXPERIMENTS in qccd/site/goal3_tasks.py)
   var EXPS = __EXPERIMENTS__;
-  function expOf(c){ return EXPS[(c && c.kind) || 'goal3'] || EXPS.goal3; }
+  function expOf(c){ return EXPS[String((c && c.id) || '').split('@')[0]] || EXPS[(c && c.kind) || 'goal3'] || EXPS.goal3; }
+  // the experiments in their order, runs added to one after it, then the newest first
+  function byExp(a, b){ var x = expOf(a), y = expOf(b); return x.n - y.n || (x.add ? 1 : 0) - (y.add ? 1 : 0) || (num(b.created_at) || 0) - (num(a.created_at) || 0); }
   function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function count(v){ return Number(v).toLocaleString('en-US'); }
   // a share as the bar's words: one decimal under 10%, so a start shows as more than "0%"
@@ -228,7 +235,7 @@ window.QCCD_G3C = (function(){
   function overall(host, list, tasks){
     var open = ((list && list.campaigns) || []).filter(function(c){ return !c.closed && num(c.cases) > 0; });
     host.textContent = ''; host.hidden = !open.length; if (!open.length) return;
-    open.sort(function(a, b){ return expOf(a).n - expOf(b).n || (num(b.created_at) || 0) - (num(a.created_at) || 0); });
+    open.sort(byExp);
     var tot = 0, done = 0, bad = 0, wait = 0;
     open.forEach(function(c){ var k = c.counts || {}; tot += num(c.cases) || 0; done += num(k.finished) || 0; bad += num(k.disputed) || 0;
       wait += num(c.reached) || 0; });
@@ -254,7 +261,7 @@ window.QCCD_G3C = (function(){
       (bad ? ' ' + count(bad) + (bad === 1 ? ' is' : ' are') + ' disputed.' : '')));
   }
   return {num: num, wilson: wilson, perRound: perRound, status: status, statusOf: statusOf, variants: variants,
-          expOf: expOf, overall: overall,
+          expOf: expOf, byExp: byExp, overall: overall,
           canon: canon, served: served, shipped: shipped, decName: decName, decLabel: decLabel,
           newest: newest, getJSON: getJSON, errText: errText, load: load,
           person: person, whoEl: whoEl, markOf: markOf, legendEl: legendEl};
@@ -1410,7 +1417,7 @@ SCRIPT = r"""
       if (!host || !old || !sel) return;
       C.overall($('g3-progress'), d, null);
       var open = cs.filter(function(c){ return !c.closed; }), shut = cs.filter(function(c){ return c.closed; });
-      open.sort(function(a, b){ return expOf(a).n - expOf(b).n || (C.num(b.created_at) || 0) - (C.num(a.created_at) || 0); });
+      open.sort(C.byExp);
       host.textContent = '';
       open.forEach(function(c){
         var x = expOf(c), k = c.counts || {}, tot = C.num(c.cases) || 0, done = C.num(k.finished) || 0, wait = C.num(c.reached) || 0;

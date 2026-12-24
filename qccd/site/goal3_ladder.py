@@ -301,7 +301,8 @@ def levels() -> list[dict]:
                   "samples, each says what that factor costs that architecture, whatever the order."},
         {"n": 3, "title": "Compiled again", "steps": [s.key for s in L.recompiles()],
          "about": "What a fixed program cannot show: each case compiled again on a machine whose transport leaves "
-                  "no heat, and on one with no heat at all."},
+                  "no heat, and on one with no heat at all. Both programs cool less, and cooling also brings leaked "
+                  "ions back, so these are not the cost of heat alone."},
         {"n": 4, "title": "The shuttling speed", "steps": [s.key for s in L.speeds()],
          "about": "Each case compiled again with its rails run at " + ", ".join(f"{s.speed_m_s:g}" for s in L.speeds()[:-1])
                   + f" and {L.speeds()[-1].speed_m_s:g} m/s instead of the study’s {L.STUDY_SPEED:g} m/s, under the full model. The program changes "
@@ -489,9 +490,20 @@ SECTION = (
     "by the full model on its own machine. Cold transport need not help. With the background&rsquo;s heat still "
     "on, the compiler cools only when a gate&rsquo;s ions near n&#772; = 1. Such a gate pays up to 9.5 &times; "
     "10<sup>&minus;4</sup> more (Eq. 2), more than the cooled gate&rsquo;s own error. The frequent coolings that "
-    "transport heat forces keep the gates cold. Helios cools after every move by its own rule (HS7, a pair "
-    "cooled since it last moved), whatever the heat, so its programs compiled this way break that rule and are "
-    "not sampled.</p>"
+    "transport heat forces keep the gates cold.</p>"
+    "<p><b>These two runs are not the cost of heat alone.</b> A cooling also brings a leaked ion back to its "
+    "qubit. With no heat every program cools once in all, against 24 to 2,855 times under the full model, so a leaked "
+    "ion stays leaked, and most cases then do worse than under the full model. The d = 5 surface code on c2lr7x7, "
+    "for one, fails in 8.8 &times; 10<sup>&minus;4</sup> of its shots without heat and in 1.2 &times; "
+    "10<sup>&minus;4</sup> under the full model. With every leak folded into depolarizing noise instead, nothing is "
+    "left to bring back, and the two are about equal: 0.92 and 1.0 &times; 10<sup>&minus;4</sup>. Read "
+    "&ldquo;no heat&rdquo; as &ldquo;no heat and almost no cooling&rdquo;; what heat costs a fixed program is "
+    "above. Cold transport cools less too, so part of its rise is leakage as well.</p>"
+    "<p><b>Helios in these two runs.</b> Helios&rsquo;s own rule HS7 asks for a cooling after every move, however "
+    "cold the ions are, so under it no cooling could be dropped. In these two runs only, Helios is held to the heat "
+    "budget every other architecture has (R7: n&#772; at most 1 as a two-qubit gate starts), with the pair still "
+    "alone in its zone. Every other Helios result keeps HS7. These cases were added on 2026-12-24, in the campaign "
+    "goal3-ladder-helios@1.</p>"
     "<p><b>What is held fixed.</b> The program is fixed, including the coolings it compiled with (the "
     '<a href="#speed">shuttling speed</a> compiles each case again at each speed, because the cooling pass reads '
     "the heat). __LEAKAGE__</p>"
@@ -903,7 +915,7 @@ JS = r"""
   }
   // ---- every code, one factor at a time: one small panel a code ('all'), or one code at full size
   var LSEL = 'all';
-  var LAD_REC = {cold_transport: 'transport heat (compiled again)', no_heat: 'all heat (compiled again)'};
+  var LAD_REC = {cold_transport: 'transport heat and the coolings it forced (compiled again)', no_heat: 'all heat and almost all cooling (compiled again)'};
   function ladFac(Lr){ var fac = {}; Lr.factors.forEach(function(f){ fac[f.k] = f; }); return fac; }
   function ladLooLab(s, fac){ return s.k === '-transport' ? 'all of shuttling' : LAD_REC[s.k] || fac[s.k.slice(1)].lab; }
   function ladLooTr(s, fac){ return s.k === '-transport' || !!LAD_REC[s.k] || fac[s.k.slice(1)].tr; }
@@ -1074,7 +1086,7 @@ JS = r"""
     line(fullStep, null);
     sec('One factor at a time: the full model without one factor (×: the full model against it)');
     loo.forEach(function(s){ line(s, null, function(r){ return ladX(r[full], r[s.k]); }); });
-    if (rec.length) { sec('Compiled again: the cooling pass sees the change, so the coolings it no longer needs are gone (×: the full model against it)');
+    if (rec.length) { sec('Compiled again: the coolings it no longer needs are gone, and with them the return of leaked ions (×: the full model against it)');
       rec.forEach(function(s){ line(s, null, function(r){ return ladX(r[full], r[s.k]); }); }); }
     tw.appendChild(t); tb.appendChild(tw);
     tb.appendChild(H('p', 'g3r-why', 'Every rate is per round over ' + Lr.rounds + ' rounds, decoded by ' + (Lr.decoder || 'the release’s decoder') +
