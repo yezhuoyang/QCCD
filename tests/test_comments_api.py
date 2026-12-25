@@ -662,6 +662,7 @@ def test_a_visitor_a_member_and_a_granted_member_are_three_readers(srv, capsys):
     ada = reader(srv)
     assert ada.get("/api/authz?need=member")[0] == 200
     assert ada.get("/api/authz?need=layers")[0] == 403
+    assert ada.get("/api/authz?need=hamsim")[0] == 403
     assert ada.get("/api/me")[1]["user"]["perms"] == []
     boss = admin_client(srv)
     assert boss.get("/api/authz?need=layers")[0] == 403, "an admin is not granted by being one"
@@ -669,6 +670,7 @@ def test_a_visitor_a_member_and_a_granted_member_are_three_readers(srv, capsys):
     assert capi.main(["grant", "--db", db, "ADA@example.org", "layers"]) == 0
     assert "layers" in capsys.readouterr().out
     assert ada.get("/api/authz?need=layers")[0] == 200
+    assert ada.get("/api/authz?need=hamsim")[0] == 403, "one permission is not another"
     assert ada.get("/api/me")[1]["user"]["perms"] == ["layers"]
     assert capi.main(["grants", "--db", db]) == 0
     listed = capsys.readouterr().out

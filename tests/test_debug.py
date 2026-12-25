@@ -399,14 +399,15 @@ def test_the_public_page_names_no_guarded_program(tmp_path, monkeypatch):
     written = {}
     put = lambda rel, pg, depth, active, app=False, extra="": written.__setitem__(rel, pg)
     app = [("studio.html", "x"), ("board/rep5_mem/01_ring.html", "ring"), ("board/goal1/one.html", "goal one"),
-           ("layers/bb144/sandwich72_L3.html", "a sandwich"), ("static/3d/x.html", "stage")]
+           ("layers/bb144/sandwich72_L3.html", "a sandwich"), ("static/3d/x.html", "stage"),
+           ("hamsim/m/one.studio.html", "an unpublished co-design")]
     page = "<html><head><style>{style}{extra_css}</style></head><body>{body}__FOOTER__</body></html>"
     n = dp.write(tmp_path, put, page, "", app)
     cfg = json.loads((tmp_path / "debug" / "config.json").read_text(encoding="utf-8"))
     html = written["debug/index.html"]
     guarded = access.MEMBERS + tuple(p for ps in access.GRANTED.values() for p in ps)
     assert cfg["catalogue"] and not [r for r in cfg["catalogue"] if r["u"].startswith(guarded)]
-    for u in ("board/goal3/p/", "board/goal1/one.html", "layers/bb144/", "static/3d/x.html"):
+    for u in ("board/goal3/p/", "board/goal1/one.html", "layers/bb144/", "static/3d/x.html", "hamsim/m/one"):
         assert u not in html and u not in json.dumps(cfg), u
     assert cfg["guarded"] == sorted(dp.GUARDED.values())
     members = json.loads((tmp_path / dp.GUARDED["member"]).read_text(encoding="utf-8"))
@@ -414,7 +415,10 @@ def test_the_public_page_names_no_guarded_program(tmp_path, monkeypatch):
     assert len([r for r in members if r["g"] == "Goal 3"]) == len(dp.goal3_pages())
     assert {r["u"] for r in members if r["g"] != "Goal 3"} == {"board/goal1/one.html", "static/3d/x.html"}
     assert [r["u"] for r in layers] == ["layers/bb144/sandwich72_L3.html"]
-    assert n == len(cfg["catalogue"]) + len(members) + len(layers), "every program is offered to someone"
+    # the unpublished co-designs of Hamiltonian simulation are in a file of their own, not in the members'
+    hamsim = json.loads((tmp_path / dp.GUARDED["hamsim"]).read_text(encoding="utf-8"))
+    assert [r["u"] for r in hamsim] == ["hamsim/m/one.studio.html"]
+    assert n == len(cfg["catalogue"]) + len(members) + len(layers) + len(hamsim), "every program is offered to someone"
 
 
 def test_goal3_pages_offers_the_latest_compile_only(tmp_path):

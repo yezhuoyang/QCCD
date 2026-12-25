@@ -72,12 +72,17 @@ def test_the_visitor_index_links_only_published_pages(public):
 
 
 def test_the_unpublished_pages_are_guarded():
-    assert f"hamsim/{site.MEMBER_DIR}/" in access.MEMBERS
+    """The user, 2026-12-25: the unpublished co-designs are for a few named readers, so being a
+    member is not enough.  Their pages ask for the permission `hamsim`, and so does the full
+    index; a visitor and a member without it are both served the public index."""
+    assert access.GRANTED["hamsim"] == (f"hamsim/{site.MEMBER_DIR}/",)
+    assert access.guard_of(f"hamsim/{site.MEMBER_DIR}/x.studio.html") == "hamsim"
+    assert not [p for p in access.MEMBERS if p.startswith("hamsim/")]
     conf = (ROOT / "qccd" / "site" / "deploy" / "nginx-access.conf").read_text(encoding="utf-8")
     for loc in ("location = /hamsim/ {", "location = /hamsim/index.html {"):
         block = conf[conf.index(loc):conf.index("}", conf.index(loc))]
-        assert "auth_request /_authz_member;" in block
-        assert "error_page 401 = /hamsim/index.public.html;" in block
+        assert "auth_request /_authz_hamsim;" in block and "_authz_member" not in block
+        assert "error_page 401 403 = /hamsim/index.public.html;" in block
 
 
 def test_the_search_index_names_only_published_pages():

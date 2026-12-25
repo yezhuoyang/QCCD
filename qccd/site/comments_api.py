@@ -194,9 +194,13 @@ IMAGE_MAGIC = ((b"\x89PNG\r\n\x1a\n", "image/png", "png"), (b"\xff\xd8\xff", "im
 #: snippet, qccd/site/deploy/nginx-access.conf, names the same words)
 PERMS = {
     "layers": "the programmes compiled onto machines built in layers, and their numbers: /layers/",
+    "hamsim": "the unpublished co-designs of Fault-tolerant Hamiltonian Simulation, and the index that "
+              "lists them: /hamsim/m/",
 }
 #: where a permission leads.  The bar of every page is public text, so it does not name a
 #: guarded page: a granted reader's bar is told its links here, with who they are (`/api/me`).
+#: A permission whose pages are reached from a page of the bar (`hamsim`: the section's index, in
+#: the form the web server picks for the reader) needs no link of its own.
 PERM_LINKS = {
     "layers": {"title": "Layers", "href": "/layers/", "note": "machines built in layers, to turn in 3D"},
 }

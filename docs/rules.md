@@ -103,8 +103,8 @@ closed loop has a broadcast of its own: `control.channels.broadcast_per = "loop"
 is `"machine"`, and no machine gets it without saying so). It is a claim about the hardware
 and it is priced: the control plane instantiates the declared channel set once more for every
 closed loop, for that loop's slots, so the channel count is the declared count times (closed
-loops + 1) and no channel drives slots of two loops. R22 then holds loop by loop, as it holds
-layer by layer on a machine built in layers: the ions one loop's electrodes move do one thing
+loops + 1) and no channel drives slots of two loops. R22 then holds loop by loop: the ions
+one loop's electrodes move do one thing
 in a cycle, those of another loop may do another, a dock belongs to the loop its slot is on,
 and an ion that crosses from one loop to another is moved by both
 (`qccd.verify.rules.broadcasts_of`, `broadcast_groups`; the rule language's
