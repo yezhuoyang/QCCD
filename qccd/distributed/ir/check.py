@@ -7,7 +7,7 @@
 `check_net`  the unit programs against the distributed circuit
 
 Every answer is a list of `{ok, claim, how, line}`; `line` is where a program first goes wrong.
-The conditions are those of `accept` in `lean/Check.lean`, which gives the verdict that counts;
+The conditions are among those of `accept` in `lean/Check.lean`, which gives the verdict that counts;
 this file says where and why, and runs in the reader's browser.
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 from .program import KINDS, Close, Dqc, Event, Gate, Net, Operand, ProgramError, Relay, Share, lower, show_op, split
 
-__all__ = ["Source", "Programs", "read_qasm", "plain", "check_machine", "check_dqc", "check_net", "run_net", "free", "event_wires"]
+__all__ = ["Source", "Programs", "read_qasm", "plain", "check_machine", "check_dqc", "check_net", "run_net", "passes", "event_wires"]
 
 Source = namedtuple("Source", "name params args line")       # one gate of the source circuit
 
@@ -30,8 +30,7 @@ class Programs:
     source: list[Source]
     p: Dqc                               # as read back from `dqc`, so its statements have lines
     dqc: str
-    net: Net                             # as read back from `units`
-    made: Net                            # the unit programs of `p`, each step with its event
+    net: Net                             # as read back from `units`, each statement with its event
     units: str
     ham: str | None = None               # the Hamiltonian the circuit simulates
 
@@ -85,10 +84,10 @@ def _result(ok, claim, how="", line=None):
     return dict(ok=bool(ok), claim=claim, how=how, line=line)
 
 
-def _gate_free(a: tuple, b: tuple) -> bool:
-    """Two gates (reads, target) may change places when each only reads what they share."""
-    (za, ta), (zb, tb) = a, b
-    return (ta is None or (ta not in zb and ta != tb)) and (tb is None or tb not in za)
+def _apart(a: tuple, b: tuple) -> bool:
+    """Two gates (name, params, qubits) may change places when they share no qubit.  Gates on one qubit
+    keep the order the circuit gives them, whether they commute or not."""
+    return not set(a[2]) & set(b[2])
 
 
 def _match(ran, want, free):
@@ -195,10 +194,9 @@ def check_dqc(p: Dqc, source: list[Source]) -> list[dict]:
 
     ran = [(s.name, s.params, tuple(a.qubit for a in s.args)) for s in p.gates]
     want, spare = _wanted(p, source)
-    form = lambda g: split(g[0], g[2])  # noqa: E731
-    miss = _match(ran, [w for w, _ in want], lambda a, b: _gate_free(form(a), form(b)))
+    miss = _match(ran, [w for w, _ in want], _apart)
     if miss is None and not spare:
-        order = "in the same order" if ran == [w for w, _ in want] else "up to exchanges of gates that commute"
+        order = "in the same order" if ran == [w for w, _ in want] else "every qubit's in the same order"
         checks.append(_result(True, "Its gates are the source circuit's gates", f"{len(source)} gates, {order}"))
     else:
         at, w = miss or (None, None)
@@ -206,7 +204,7 @@ def check_dqc(p: Dqc, source: list[Source]) -> list[dict]:
         why = (f"a relay on line {spare[0].line} that no gate of the source needs" if miss is None else
                f"the source has no `{show(ran[at])}` here" if w is None else
                f"`{show(w)}` of the source is missing" if at is None else
-               f"the source has `{show(w)}` before `{show(ran[at])}`, and the two do not commute")
+               f"the source has `{show(w)}` before `{show(ran[at])}`, and they share a qubit")
         line = p.gates[at].line if at is not None else spare[0].line if miss is None else None
         checks.append(_result(False, "Its gates are the source circuit's gates", why, line))
     return checks
@@ -226,9 +224,13 @@ def event_wires(e: Event, shares) -> tuple[set, set]:
             "flip": ({b}, set()), "fixX": ({b}, set()), "turn": ({b}, set()), "readB": ({b}, set())}[e.op]
 
 
-def free(a: Event, b: Event, shares) -> bool:
+def passes(a: Event, b: Event, shares) -> bool:
+    """May two neighbouring events change places?  Yes when each only reads the ions they share; two gates
+    of the circuit only when they share none, so every ion keeps the order of its gates."""
     (sa, ra), (sb, rb) = event_wires(a, shares), event_wires(b, shares)
-    return not (sa & (sb | rb)) and not (sb & ra)
+    if a.op == b.op == "gate":
+        return not (sa | ra) & (sb | rb)
+    return not sa & (sb | rb) and not sb & ra
 
 
 def _event(o, u: int, shares) -> Event:
@@ -343,7 +345,7 @@ def check_net(n: Net, p: Dqc) -> list[dict]:
     checks = [_result(True, "The units and links run to the end",
                       "no unit waits for something that never comes, and every ion is read and reset")]
     want = [e for e, _ in lower(p)]
-    miss = _match(events, want, lambda a, b: free(a, b, p.shares))
+    miss = _match(events, want, lambda a, b: passes(a, b, p.shares))
     how, line = f"{len(events)} steps; whatever the order in which the units run", None
     if miss:
         at, w = miss

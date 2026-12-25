@@ -20,7 +20,7 @@ from __future__ import annotations
 import heapq
 import math
 from functools import lru_cache
-from itertools import permutations
+from itertools import islice, permutations
 
 CLEAR = 0.3        # a rail keeps this far from rails and nodes it does not meet
 TRACK = 0.5        # between two parallel tracks of the grid
@@ -115,19 +115,30 @@ def _best(pos, passes, mates, rails, outs, ports):
     for port in ports:
         around = [j for j in mates[port] if j in passes and len(mates[j]) <= 3]
         entries.append([port] if len(mates[port]) < 2 or not around else around)
-    found = None
-    for k, order in enumerate(permutations(range(len(ports)))):
-        if k >= ORDERS:
-            break
-        try:
-            cost, chains = _in_order(grid, outs, ports, entries, order)
-        except NoRoute:
-            continue
-        if found is None or cost < found[0] - 1e-9:
-            found = (cost, chains)
+    orders = list(islice(permutations(range(len(ports))), ORDERS))
+    found = _cheapest(grid, outs, entries, orders, (), {}, {}, 0.0, None)
     if found is None:
         raise NoRoute(f"no rails from {sorted(set(outs))} to {list(ports)} without crossing the unit")
-    return dict(chains=found[1])
+    _, used, laid = found
+    corners = {g for g, sides in used.items()
+               if len(sides) != 2 or (lambda s: s[0][0] + s[1][0] or s[0][1] + s[1][1])(list(sides))}
+    return dict(chains=[([grid.xy(g) for g in laid[i][0][1:-1] if g in corners], laid[i][1]) for i in range(len(ports))])
+
+
+def _cheapest(grid, outs, entries, orders, done, used, laid, total, found):
+    """The cheapest of `orders`, the first one of equals.  Orders that begin alike share the rails they
+    begin with, and an order is left as soon as it costs more than the best one so far."""
+    if len(done) == len(outs):
+        return total, used, laid
+    for i in dict.fromkeys(order[len(done)] for order in orders):
+        try:
+            cost, now, chain = _lay(grid, outs, entries, i, used, laid)
+        except NoRoute:
+            continue
+        if found is None or total + cost < found[0] - 1e-9:
+            found = _cheapest(grid, outs, entries, [o for o in orders if o[len(done)] == i], (*done, i),
+                              now, {**laid, i: chain}, total + cost, found) or found
+    return found
 
 
 class _Grid:
@@ -179,29 +190,28 @@ class _Grid:
         return ok
 
 
-def _in_order(grid, outs, ports, entries, order):
-    used = {}                       # grid point -> {direction: lane exit}, over every rail laid so far
-    trees = {}                      # lane exit -> {grid point: the one before it}
-    chains, total = [None] * len(ports), 0.0
-    for i in order:
-        out, tree = outs[i], trees.setdefault(outs[i], {grid.at(outs[i]): None})
-        ends = frozenset([out, *entries[i]])
-        goals = {grid.at(n): n for n in entries[i]}
-        there = [g for g in goals if g in tree]     # two ports behind one junction
-        path, cost = (there[:1], 0.0) if there else _search(grid, tree, goals, ends, used, out, len(tree) > 1)
-        total += cost
-        for a, b in zip(path, path[1:]):
-            d = (b[0] - a[0], b[1] - a[1])
-            used.setdefault(a, {})[d] = out
-            used.setdefault(b, {})[(-d[0], -d[1])] = out
-            tree[b] = a
-        full = [path[-1]]
-        while tree[full[-1]] is not None:
-            full.append(tree[full[-1]])
-        chains[i] = (full[::-1], goals[path[-1]])
-    corners = {g for g, sides in used.items()
-               if len(sides) != 2 or (lambda s: s[0][0] + s[1][0] or s[0][1] + s[1][1])(list(sides))}
-    return total, [([grid.xy(g) for g in full[1:-1] if g in corners], entry) for full, entry in chains]
+def _lay(grid, outs, entries, i, used, laid):
+    """Port `i`'s rail beside the rails already there: its cost, all rails now, and its places in order.
+    `used`: grid point -> {direction: lane exit}; `laid`: port -> (its places from the lane's exit, its entry)."""
+    out = outs[i]
+    tree = {grid.at(out): None}                     # grid point of this lane's rails -> the one before it
+    for j, (full, _) in laid.items():
+        if outs[j] == out:
+            tree.update(zip(full[1:], full))
+    goals = {grid.at(n): n for n in entries[i]}
+    there = [g for g in goals if g in tree]         # two ports behind one junction
+    path, cost = (there[:1], 0.0) if there else _search(grid, tree, goals, frozenset([out, *entries[i]]), used, out,
+                                                        len(tree) > 1)
+    used = {g: dict(sides) for g, sides in used.items()}
+    for a, b in zip(path, path[1:]):
+        d = (b[0] - a[0], b[1] - a[1])
+        used.setdefault(a, {})[d] = out
+        used.setdefault(b, {})[(-d[0], -d[1])] = out
+        tree[b] = a
+    full = [path[-1]]
+    while tree[full[-1]] is not None:
+        full.append(tree[full[-1]])
+    return cost, used, (full[::-1], goals[path[-1]])
 
 
 def _search(grid, tree, goals, ends, used, lane, branching):

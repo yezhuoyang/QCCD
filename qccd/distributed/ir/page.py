@@ -87,7 +87,8 @@ NOTES = {
         "relay": _note("A CNOT through a unit in between", "The next four gates are one CNOT between units that have no "
                        "link. The qubit in between gets its state back.", "relay cx q[0], q[2] through q[1];", "ec")},
     "net": {
-        "link": _note("The factory of a link", "Makes the pairs its two units share, one after another, in this order."),
+        "link": _note("The factory of a link", "Makes the pairs its two units share, one after another, in this order. Where "
+                      "pairs of several links need the same loading port, they queue for it."),
         "unit": _note("One unit's own program", "It runs on the unit's own clock. It touches only the unit's ions and "
                       "waits only where it says `receive` or `await`."),
         "try": _note("Try until the detectors herald a pair", "One attempt makes two weak pairs of light and ion and "
@@ -122,9 +123,9 @@ HINTS = {
                         "clear. The amber line is being executed; a pale line in a unit's program is where that unit "
                         "stands. Every highlighted word has a card."),
     "layers-now": dict(t="What is true now", d="The machine's clock when this instruction starts, how many gates of the circuit "
-                       "are done, the pairs the factories are trying for and at which attempt, the copies that are open, "
-                       "and the last bits read. The units and factories work at the same time; the Studio's own runtime "
-                       "adds their instructions up one after another, so it is longer."),
+                       "are done, how many Bell pairs exist, the pairs the factories are trying for and at which attempt, "
+                       "the copies that are open, and the last bits read. The units and factories work at the same time; the Studio's runtime "
+                       "is the moment the last of them is done."),
     "layers-edit": dict(t="Edit the programs", d="Turn every program above the hardware into a text box. Check runs the checks "
                         "again on what you wrote, here in the page: a gate in the wrong unit, a copy that is never closed, a "
                         "unit that waits for ever, each named with its line. Done goes back to the checked view."),
@@ -143,11 +144,10 @@ def receipt(c: Case) -> dict:
     """The evidence that costs time: Lean's verdict on what the hardware program did, and its
     simulation on a random state.  Kept with the compiled case and checked by hash."""
     from . import proof
-    from .readback import events, simulate
+    from .readback import run, simulate
 
-    ran, _ = events(c.hw, c.p, c.net)
-    text = proof.case_text(c.p, c.source, ran)
-    out = dict(proof.judge([text])[0], events=len(ran))
+    done = run(c.hw, c.p, c.net)
+    out = dict(proof.judge([proof.case_text(c, done)])[0], steps=len(done))
     if len(c.p.homes) <= 12:
         out["simulation"] = simulate(c.hw, c.p, c.net, c.source, c.attempts)
     return out
@@ -171,19 +171,23 @@ def text_checks(c: Programs, machine: dict) -> dict[str, list[dict]]:
     return dict(src=src, dqc=dqc, net=check_net(c.net, c.p))
 
 
-def _checks(c: Case, ran, said: dict) -> dict[str, list[dict]]:
+def _checks(c: Case, done, said: dict) -> dict[str, list[dict]]:
     import hashlib
 
     from . import proof
 
-    text = proof.case_text(c.p, c.source, ran)
+    text = proof.case_text(c, done)
     if said["case"] != hashlib.sha256(text.encode()).hexdigest() or said["checker"] != proof.fingerprint():
         raise ValueError("the Lean verdict is for another case or another checker: judge it again")
     out = text_checks(c, c.machine)
     net = out["net"]
-    net.append(row(said["accept"], "The pulses do these programs: read back from the hardware program and accepted by the "
-                   "Lean checker", said["why"] or f"{said['events']} events in clock order; theorem accept_sound: the data "
-                   "ends in the circuit's state for every herald, every readout and any number of failed attempts"))
+    net.append(row(said["accept"], "Every run of these programs finishes, and gives the circuit's result", said["why"] or
+                   "proved by Lean, theorem accept_sound: the units and factories are one concurrent machine, specified as in "
+                   "Lamport's TLA. However fast each unit is, whatever is heralded and read and however often a factory "
+                   "fails, the units never wait for each other for ever, and no loading port gets two ions"))
+    net.append(row(said["accept"], "The hardware program is one of these runs", said["why"] or
+                   f"{said['steps']} steps, read back from its pulses and followed to the end by the Lean checker. Its clock "
+                   "keeps what happened first before what depends on it"))
     if not c.compiled:
         net.append(row(True, "Compiled for the outcomes of this run",
                        "corrections whose bit was 0 were left out of the compiled program"))
@@ -256,16 +260,16 @@ def texts(c: Programs, checks: dict[str, list[dict]]) -> tuple[dict, dict]:
     stmt = [c.p.body[i].line for _, i in lower(c.p)]
     dqc_net: dict[int, list[int]] = {}
     row_of = {}                                   # (block, position) -> (line, line of the distributed circuit)
-    blocks = [*((("link", *k), v, c.made.links.get(k, [])) for k, v in c.net.links.items()),
-              *((("unit", u), v, c.made.units.get(u, [])) for u, v in c.net.units.items())]
-    for key, read, made in blocks:
-        for k, (o, m) in enumerate(zip(read, made)):         # an edited program may be longer or shorter
-            row_of[key, k] = (o.line, stmt[m.event])
-            dqc_net.setdefault(stmt[m.event], []).append(o.line)
+    blocks = [*((("link", *k), v) for k, v in c.net.links.items()), *((("unit", u), v) for u, v in c.net.units.items())]
+    for key, ops in blocks:
+        for k, o in enumerate(ops):
+            if o.event is not None:                # an edited program may have steps the circuit has not
+                row_of[key, k] = (o.line, stmt[o.event])
+                dqc_net.setdefault(stmt[o.event], []).append(o.line)
     pair_row = {}                                 # pair -> (line of try, line of deliver, line of share)
-    for key, read, _ in blocks:
+    for key, ops in blocks:
         if key[0] == "link":
-            for k, o in enumerate(read):
+            for k, o in enumerate(ops):
                 if (key, k) in row_of:
                     pair_row.setdefault(o.pair, []).append(row_of[key, k])
 
@@ -287,10 +291,10 @@ def texts(c: Programs, checks: dict[str, list[dict]]) -> tuple[dict, dict]:
 
 
 def payload(c: Case, said: dict) -> dict:
-    from .readback import events
+    from .readback import run
 
-    ran, _ = events(c.hw, c.p, c.net)
-    out, at = texts(c, _checks(c, ran, said))
+    done = run(c.hw, c.p, c.net)
+    out, at = texts(c, _checks(c, done, said))
     row_of, pair_row, up, terms = at["row_of"], at["pair_row"], at["up"], at["terms"]
     steps = {}
     for ins in c.hw.prog.instructions:
@@ -310,18 +314,17 @@ def payload(c: Case, said: dict) -> dict:
     _, read = read_qasm(c.text)
     if [g[:3] for g in (read if c.compiled else plain(read))] == [g[:3] for g in c.source]:
         out["edit"] = dict(layers=[x["id"] for x in out["layers"]],
-                           base=dict(machine=dict(c.machine, name=c.p.machine), ports=_ports(c.net), plain=not c.compiled,
-                                     ran=[_tell(e) for e in ran if e.op != "fail"]))
+                           base=dict(machine=dict(c.machine, name=c.p.machine), plain=not c.compiled,
+                                     ran=[_tell(d.event) for d in done if d.event and d.ok]))
     return out                       # else the run was routed gate by gate: its text is not what it did
-
-
-def _ports(net) -> dict[int, list[str]]:
-    return {o.pair: list(o.ports) for ops in net.links.values() for o in ops if o.kind == "deliver"}
 
 
 def _tell(e) -> list:
     """An event as JSON; `web` reads it back."""
     return [e.op, e.unit, e.pair, e.qubit, e.other, e.label, [[a.qubit, a.pair] for a in e.args]]
+
+
+SAID = 6                                          # so many pairs are named one by one; more are counted
 
 
 def _now(c: Case) -> dict:
@@ -330,7 +333,7 @@ def _now(c: Case) -> dict:
 
     A tie is [ion, ion, kind, label]: `try` while the factories work on a pair, `lost` after a
     failed attempt, `pair` once it is heralded, `copy` while a qubit is shared."""
-    shares, made, steps = c.p.shares, c.made.units, lower(c.p)
+    shares, made, steps = c.p.shares, c.net.units, lower(c.p)
     names = c.hw.names(c.p)
     gates = sum(ev.op == "gate" for ev, _ in steps)
     ties, tries, bits, done, left, landed = {}, {}, [], 0, {}, {}
@@ -374,15 +377,16 @@ def _now(c: Case) -> dict:
                     bits.append((*o.bit, c.hw.bits[o.bit]))
                     if o.bit[1] == "b":
                         ties.pop(ev.pair, None)
-        parts = [["Gates done", f"{done} of {gates}"]]
         by = lambda *kinds: [(e, t) for e, t in sorted(ties.items()) if t[2] in kinds]  # noqa: E731
-        if by("try", "lost"):
-            parts.append(["Factories", ", ".join(
-                f"M{shares[e].src}–M{shares[e].dst}, {t[3]}" for e, t in by("try", "lost"))])
+        parts = [["Gates done", f"{done} of {gates}"], ["Bell pairs alive", str(len(by("pair", "copy")))]]
+        say = lambda rows, thing: ", ".join(rows) if len(rows) <= SAID else f"{len(rows)} {thing}"  # noqa: E731
+        if at_work := by("try", "lost"):
+            parts.append(["Factories", say([f"M{shares[e].src}–M{shares[e].dst}, {t[3]}" for e, t in at_work],
+                                           f"at work, up to attempt {max(tries[e] for e, _ in at_work)}")])
         if by("pair"):
-            parts.append(["Ready", ", ".join(f"e{e}" for e, _ in by("pair"))])
+            parts.append(["Ready", say([f"e{e}" for e, _ in by("pair")], "pairs")])
         if by("copy"):
-            parts.append(["Shared", ", ".join(f"q[{shares[e].qubit}] in M{shares[e].dst} (e{e})" for e, _ in by("copy"))])
+            parts.append(["Shared", say([f"q[{shares[e].qubit}] in M{shares[e].dst} (e{e})" for e, _ in by("copy")], "copies")])
         if bits:
             parts.append(["Last read", ", ".join(f"e{e}.{b} = {v}" for e, b, v in bits[-2:])])
         state = parts, [ties[e] for e in sorted(ties)]

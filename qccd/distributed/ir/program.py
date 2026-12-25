@@ -33,23 +33,27 @@ it needs from outside it receives:
       if (e0.sign) z e0;               // the detectors said which Bell state it is
       cx q[0], e0;
       e0.a = measure e0;
-      reset e0;
       send e0.a to M1;
+      reset e0;                        // its loading port is free for the next pair
       await e0.b from M1;
       if (e0.b) z q[0];
     }
 
-`lower` turns the first into the second.  `lean/Lower.lean` proves it right for every herald,
-every readout and every number of failed attempts, and `units_correct` in `lean/Check.lean`
-proves that the units may then run on their own clocks.
+`lower` turns the first into the second, and `make_net` hands every unit its own steps, in the
+order the compiler planned for it (`schedule.py`).  `lean/Lower.lean` proves the first step right for
+every herald, every readout and every number of failed attempts.  `lean/Machine.lean` takes the unit
+programs as one concurrent machine, specified as Lamport specifies one, and `accept_sound` in
+`lean/Check.lean` proves of every behaviour of it that it never gets stuck and ends in the
+circuit's state.
 """
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 __all__ = ["ProgramError", "Operand", "Gate", "Share", "Close", "Relay", "Dqc", "Event", "Op", "Net",
-           "KINDS", "split", "parse_dqc", "print_dqc", "lower", "make_net", "parse_net", "print_net"]
+           "KINDS", "split", "parse_dqc", "print_dqc", "lower", "make_net", "name_steps", "parse_net", "port_names",
+           "print_net"]
 
 
 class ProgramError(ValueError):
@@ -353,47 +357,79 @@ class Net:
     units: dict[int, list[Op]]
 
 
-def make_net(p: Dqc, ports: dict[int, tuple[str, str]] | None = None) -> Net:
-    """The program of every unit and link.  `ports` gives a pair's two loading ports."""
+def port_names(p: Dqc, names: list[list[str]], ports) -> dict[int, tuple[str, str]]:
+    """The two loading ports of every pair as the unit programs write them.  `names`: each unit's ports."""
+    return {s.pair: (f"M{s.src}.{names[s.src][ports[s.pair][0]]}", f"M{s.dst}.{names[s.dst][ports[s.pair][1]]}")
+            for s in p.shares.values()}
+
+
+def make_net(p: Dqc, ports: dict[int, tuple[str, str]] | None = None, order: list[int] | None = None) -> Net:
+    """The program of every unit and link.  `ports` gives a pair's two loading ports.  `order` is the
+    planned order of the events of `lower(p)`, by position; without it they keep that order.
+    A unit receives its half of a pair right before it first uses it: until then it can work on."""
     links: dict[tuple[int, int], list[Op]] = {(a, b): [] for a, b, _ in p.links}
     units: dict[int, list[Op]] = {u: [] for u in range(len(p.units))}
-    shares = p.shares
+    shares, coming = p.shares, {}                   # (unit, pair) -> the event that made the pair
 
     def name(o: Operand) -> str:
         return f"q{o.qubit}" if o.pair is None else f"e{o.pair}"
 
-    for k, (ev, _) in enumerate(lower(p)):
+    steps = lower(p)
+    for k in order or range(len(steps)):
+        ev, _ = steps[k]
         e, u = ev.pair, ev.unit
-        put = lambda *ops: units[u].extend(ops)  # noqa: E731, B023 -- used in this turn only
+        if (u, e) in coming and ev.op != "pair":
+            units[u].append(Op("receive", e, event=coming.pop((u, e))))
+        put = units[u].extend
         if ev.op == "gate":
-            put(Op("gate", label=ev.label, args=tuple(map(name, ev.args)), event=k))
+            put([Op("gate", label=ev.label, args=tuple(map(name, ev.args)), event=k)])
         elif ev.op == "pair":
             key = (min(u, ev.other), max(u, ev.other))
             if key not in links:
                 raise ProgramError(p.body[_].line, f"no link between M{u} and M{ev.other}: pair e{e} cannot be made")
             where = ports.get(e, ()) if ports else ()
             links[key] += [Op("try", e, event=k), Op("deliver", e, ports=where, event=k)]
-            units[u].append(Op("receive", e, event=k))
-            units[ev.other].append(Op("receive", e, event=k))
+            coming.update({(u, e): k, (ev.other, e): k})
         elif ev.op == "sign":
-            put(Op("gate", label="z", args=(f"e{e}",), cond=(e, "sign"), event=k))
+            put([Op("gate", label="z", args=(f"e{e}",), cond=(e, "sign"), event=k)])
         elif ev.op == "copy":
-            put(Op("gate", label="cx", args=(name(ev.args[0]), f"e{e}"), event=k))
+            put([Op("gate", label="cx", args=(name(ev.args[0]), f"e{e}"), event=k)])
         elif ev.op in ("readA", "readB"):
             bit = (e, "a" if ev.op == "readA" else "b")
             peer = shares[e].dst if ev.op == "readA" else p.homes[shares[e].qubit]
-            put(Op("measure", e, bit=bit, event=k), Op("reset", e, event=k), Op("send", bit=bit, peer=peer, event=k))
+            put([Op("measure", e, bit=bit, event=k), Op("send", bit=bit, peer=peer, event=k), Op("reset", e, event=k)])
         elif ev.op == "flip":
-            put(Op("gate", label="x", args=(f"e{e}",), event=k))
+            put([Op("gate", label="x", args=(f"e{e}",), event=k)])
         elif ev.op == "fixX":
-            put(Op("await", bit=(e, "a"), peer=shares[e].src, event=k),
-                Op("gate", label="x", args=(f"e{e}",), cond=(e, "a"), event=k))
+            put([Op("await", bit=(e, "a"), peer=shares[e].src, event=k),
+                 Op("gate", label="x", args=(f"e{e}",), cond=(e, "a"), event=k)])
         elif ev.op == "turn":
-            put(Op("gate", label="h", args=(f"e{e}",), event=k))
+            put([Op("gate", label="h", args=(f"e{e}",), event=k)])
         elif ev.op == "fixZ":
-            put(Op("await", bit=(e, "b"), peer=shares[e].dst, event=k),
-                Op("gate", label="z", args=(f"q{ev.qubit}",), cond=(e, "b"), event=k))
+            put([Op("await", bit=(e, "b"), peer=shares[e].dst, event=k),
+                 Op("gate", label="z", args=(f"q{ev.qubit}",), cond=(e, "b"), event=k)])
     return Net(p.machine, links, units)
+
+
+def name_steps(n: Net, p: Dqc) -> Net:
+    """The same programs, each statement with the event of `lower(p)` it belongs to (None where the
+    distributed circuit has no such step).  Equal gates of one unit are taken in turn."""
+    want: dict[tuple, list[int]] = {}
+    for u, ops in make_net(p).units.items():
+        for o in ops:
+            want.setdefault((u, *_step(o)), []).append(o.event)
+    pair = {ev.pair: k for k, (ev, _) in enumerate(lower(p)) if ev.op == "pair"}
+
+    def named(o: Op, u: int | None) -> Op:
+        left = want.get((u, *_step(o)))
+        return replace(o, event=pair.get(o.pair) if u is None else left.pop(0) if left else None)
+
+    return Net(n.machine, {k: [named(o, None) for o in ops] for k, ops in n.links.items()},
+               {u: [named(o, u) for o in ops] for u, ops in n.units.items()})
+
+
+def _step(o: Op) -> tuple:
+    return o.kind, o.pair, o.label, o.args, o.cond, o.bit
 
 
 def _show(a: str) -> str:

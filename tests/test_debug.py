@@ -678,3 +678,27 @@ def test_the_panel_puts_back_every_note_a_page_s_frames_keep():
     m = re.search(r"var EXPORT_META = \[(.*?)\];", js, re.S)
     put_back = set(re.findall(r"'(\w+)'", m.group(1)))
     assert {"c2lr_merge", "c2lr_merged"} <= kept and kept == put_back, (kept - put_back, put_back - kept)
+
+
+def test_the_panel_puts_back_the_clock_of_units_that_run_side_by_side():
+    """A frame of such a machine says how far the shared clock moves (`advance`).  The panel writes the
+    starts and ends from it, so the replay heats an ion for the time that passes on the machine, not
+    for the sum of every unit's steps (R7 failed in the panel on 16 units, and only there)."""
+    from qccd.ir import TSIR
+    from qccd.verify.replay import recorded_advance
+    js = (REPO / "qccd" / "site" / "debug" / "debug.js").read_text(encoding="utf-8")
+    code = js[js.index("var EXPORT_META = ["):]
+    code = code[:code.index("\n}\n") + 3]
+    advances = [0, 12.5, 0, 95.0, 0.125]
+    doc = {"name": "side by side", "arch_spec": "", "meta": {}, "instructions": [
+        {"id": i, "type": "init" if not i else "barrier"} for i in range(len(advances))]}
+
+    def panel(frames):
+        run = subprocess.run(["node", "-"], capture_output=True, text=True, timeout=60, encoding="utf-8",
+                             input=f"{code}\nconsole.log(completeExport({json.dumps(json.dumps(doc))}, {json.dumps(frames)}));")
+        assert run.returncode == 0, run.stderr
+        return TSIR.from_json(json.loads(run.stdout))
+
+    assert recorded_advance(panel([{"advance": a} for a in advances])) == pytest.approx(advances)
+    # one frame without it: the page has no shared clock, and none is made up
+    assert recorded_advance(panel([{"advance": a} for a in advances[:-1]] + [{}])) is None

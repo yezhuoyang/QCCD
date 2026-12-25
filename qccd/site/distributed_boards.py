@@ -83,6 +83,9 @@ GHZ = "( |0…0⟩ + |1…1⟩ ) / √2"
 FIELDS = (
     Field("hamiltonian-simulation", "Hamiltonian simulation",
           "Interacting spins evolved in time. These designs start from the Hamiltonian: the circuit is compiled too.", (
+        Board("ising-square-64", "Ising model, 64 spins on a square lattice", "", ("ising-square-64-h-trees",)),
+        Board("ising-chain-64", "Ising chain, 64 spins", "", ("ising-chain-64-racetracks",)),
+        Board("heisenberg-chain-32", "Heisenberg chain, 32 spins", "", ("heisenberg-chain-32-racetracks",)),
         Board("ising-6", "Ising model, six spins that all interact", "", ("ising-6",)),
         Board("ising-4", "Ising model, four spins that all interact", "", ("ising-4",)),
         Board("heisenberg-6", "Heisenberg ring, six spins", "", ("heisenberg-ring",)),
@@ -111,6 +114,8 @@ FIELDS = (
         Board("ghz-phase", "GHZ state of three qubits with a phase", "( |000⟩ + e<sup>iπ/4</sup> |111⟩ ) / √2", ("phase-ghz3",)),
     )),
     Field("graph-states", "Graph and cluster states", "A qubit in |+⟩ for each corner of a graph, and a CZ for each edge.", (
+        Board("cluster-square-64", "Cluster state, 64 qubits on a square lattice", "112 edges, 48 of them between units",
+              ("cluster-square-64-h-trees",)),
         Board("graph-square", "Square cluster state", "Four qubits, four edges", ("cluster-chain",)),
         Board("graph-diamond", "Diamond graph state", "Four qubits, five edges", ("diamond-comb-1",)),
         Board("graph-triangle", "Triangle graph state", "Three qubits, three edges", ("triangle-direct",)),
@@ -173,6 +178,7 @@ METRICS = (
     Metric("ms", "Time, ms", "the machine's clock from the first instruction to the last, in the recorded run"),
 )
 TRIES = "how often the factories tried until those pairs were good, in the recorded run"
+AT_ONCE = "the most Bell pairs that exist at the same moment, in the recorded run"
 SHORT = 6                                         # a longer board opens on its first rows
 
 HINTS = {
@@ -220,6 +226,7 @@ class Design(NamedTuple):
     joint: int                                    # gates on two qubits
     units: list                                   # each unit's floorplan
     values: dict                                  # the metrics
+    at_once: int                                  # the most pairs that exist at one moment
     tries: int
     checks: int
     ham: str | None
@@ -274,6 +281,7 @@ def read(slug: str, page: str) -> Design:
                   ms=max(float(t) for m in marks for t in re.findall(r"-([\d.]+) ms", m["note"])))
     return Design(slug, r["headline"], gates, len({q for g in gates for q in g[2]}), len(gates), sum(len(g[2]) > 1 for g in gates),
                   [m["architecture"] for m in machine["modules"]], values,
+                  max(sum(kind in ("pair", "copy") for *_, kind, _ in ties) for ties in r["layers"]["now"]["ties"]),
                   (said.count("accept") + said.count("reject")) // 2, len(checks) + rules.count("holds"), text.get("ham"))
 
 
@@ -316,12 +324,12 @@ def machine_words(units: list) -> str:
     return ", ".join(esc(FLOORPLANS.get(u, u)) + (f" ×{n}" if n > 1 else "") for u, n in counts.items())
 
 
-def columns(cell, tries: str, tag: str) -> str:
+def columns(cell, unranked: str, tag: str) -> str:
     """One row's numbers, or their heads.  The last column shows the number the board is ranked by, and that
     number's own column is hidden meanwhile (`RANK_JS`); a board opens ranked by time."""
     time, hidden, last = METRICS[-1], ' style="display:none"', "hs-rank" if tag == "th" else "hs-rankv"
     out = "".join(f'<{tag} data-k="{m.id}"{hidden if m is time else ""}{cell(m)}</{tag}>' for m in METRICS)
-    return out + tries + f'<{tag} class="{last}"{cell(time)}</{tag}>'
+    return out + unranked + f'<{tag} class="{last}"{cell(time)}</{tag}>'
 
 
 def under(d: Design, does: str, guide: dict) -> str:
@@ -352,14 +360,15 @@ def board_card(b: Board, rows: list, guide: dict) -> str:
         said = esc(json.dumps({m.id: shown(m.id, d) for m in METRICS}))
         body.append(f'<tr {data} data-shown="{said}"><td>{i}</td><td class="hs-name"><a href="designs/{d.slug}/">{esc(d.title)}</a>'
                     f'{under(d, does, guide)}</td>'
-                    + columns(lambda m: ">" + shown(m.id, d), f"<td>{d.tries:,}</td>", "td") + "</tr>")
+                    + columns(lambda m: ">" + shown(m.id, d), f"<td>{d.at_once}</td><td>{d.tries:,}</td>", "td") + "</tr>")
     more = (f'<button type="button" class="hs-more" data-hint="distributed:more" hidden>Show all {len(rows)} designs</button>'
             if len(rows) > SHORT + 1 else "")
     return (f'<div class="hs-inst" id="{b.id}"><div class="hs-top"><div><h3>{b.title}</h3>'
             f'<div class="hs-formula">{says}</div><div class="hs-chips">' + "".join(f"<span>{c}</span>" for c in chips)
             + f'</div></div><div class="hs-rankby">Rank by <select data-hint="distributed:rank" aria-label="rank by">{opts}</select></div></div>'
             '<div class="tw"><table class="hs-lb"><thead><tr><th>#</th><th class="hs-name">Design</th>'
-            + columns(lambda m: f' title="{esc(m.about)}">{m.title}', f'<th title="{esc(TRIES)}">Factory attempts</th>', "th")
+            + columns(lambda m: f' title="{esc(m.about)}">{m.title}', f'<th title="{esc(AT_ONCE)}">Pairs at once</th>'
+                      f'<th title="{esc(TRIES)}">Factory attempts</th>', "th")
             + f'</tr></thead><tbody>{"".join(body)}</tbody></table>{more}</div></div>')
 
 
@@ -379,8 +388,7 @@ def index_body(designs: dict, guide: dict) -> str:
          f"<span><b>{sum(d.checks for d in designs.values()):,}</b> checks, all pass</span></div>",
          '<p class="sub">A design is a circuit compiled onto a machine. Its page plays every QCCD and factory together, with each '
          "program beside the ions: the circuit, the unit that does each gate, the program of every unit and factory, and the ion moves. "
-         "The clock on that page ends at the time ranked here; the runtime in its header is longer, because it adds up steps that "
-         "happen at once. "
+         "The runtime in the header of that page is the time ranked here. "
          'Press Edit there to change a program and check it again. <a href="guide.html">The guide</a> explains the programs, the '
          "experiments and the proofs.</p>",
          '<nav class="hs-chips hs-fields" aria-label="kinds of algorithm">'

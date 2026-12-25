@@ -131,6 +131,11 @@ def _cases() -> list[dict]:
     t["instructions"] = [i for i in t["instructions"] if i.get("type") != "cool"]
     out.append(_case("goal3:c2lr5x4:uncooled:noise@9", Architecture.from_json(a), load_program(t), "helios",
                      noise="qccd-noise@9"))
+    # units that run side by side on a recorded shared clock: a step lasts until the next one starts
+    from qccd.distributed.ir import archive
+    from qccd.distributed.whole_machine import assemble
+    device, prog, _, _ = assemble(archive.load(ROOT / "qccd" / "site" / "compiled" / "distributed" / "ising-4.zip"))
+    out.append(_case("distributed:ising-4", device, prog, "qccdsim_jones", noise="qccd-noise@9"))
     # channels of several probabilities (PAULI_CHANNEL_1, PAULI_CHANNEL_2), booked by their sum
     a = json.loads(gzip.open(fx / "grid5x4.arch.json.gz", "rt", encoding="utf-8").read())
     t = gzip.open(fx / "grid5x4.tsir.json.gz", "rt", encoding="utf-8").read()

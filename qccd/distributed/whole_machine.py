@@ -34,6 +34,7 @@ BUNDLE = "whole-machine.json"
 CHECKER = "../../check/worker.js"    # the programs' checker, from a design page of the site
 GAP = 3.0          # model units between neighbouring modules
 FACTORY_GAP = 2.0  # between a module and the factory under it
+ROW_GAP = 3.0      # between one row of modules, with their factories, and the next
 
 
 # ---------------------------------------------------------------- the bundle
@@ -130,36 +131,74 @@ def _lane_index(mod, slot):
     return sorted(set(mod["lanes"])).index(mod["lanes"][slot])
 
 
-def combined_arch(modules, reservoir):
-    """The units side by side, each with its factory underneath and rails from every preparation
-    lane's exit to the loading ports that lane serves (`rails.route`).
+def _factory(mod):
+    """A unit's factory and its delivery rails, in the unit's own coordinates: the factory's floorplan,
+    where its nodes are, each port's lane exit, and the rails (`rails.route`)."""
+    g = mod["arch"]["geometry"]
+    where = {n["id"]: tuple(n["pos"][:2]) for n in g["nodes"]}
+    if not mod["ports"]:
+        return {}, {}, [], dict(moved={}, chains=[])
+    plan = factory_floorplan(len(set(mod["lanes"])))["arch"]
+    outs = [f"out{_lane_index(mod, slot)}" for slot in range(len(mod["ports"]))]
+    # the factory stands under the unit, its lanes below the ports they serve
+    ox = (sum(where[p][0] for p in mod["ports"]) / len(outs)
+          - sum(n["x"] for o in outs for n in plan["nodes"] if n["id"] == o) / len(outs))
+    oy = (max(p[1] for p in where.values()) + FACTORY_GAP + 0.5 * (len(outs) - 1)
+          - min(n["y"] for n in plan["nodes"]))
+    fpos = {n["id"]: (n["x"] + ox, n["y"] + oy) for n in plan["nodes"]}
+    laid = route({**{n["id"]: (*where[n["id"]], n["kind"] == "junction") for n in g["nodes"]},
+                  **{_fac("", k): (*p, False) for k, p in fpos.items()}},         # equal units: one search
+                 [tuple(s["ends"]) for s in g["segments"]]
+                 + [(_fac("", s["a"]), _fac("", s["b"])) for s in plan["segments"]],
+                 [_fac("", o) for o in outs], mod["ports"])
+    return plan, fpos, outs, laid
+
+
+def with_deliveries(mod):
+    """The unit alone, with the last piece of every delivery rail.  A loading port in the middle of a
+    chain is a junction of three rails then, and an ion that enters it crosses one."""
+    doc = json.loads(json.dumps(mod["arch"]))
+    g = doc["geometry"]
+    _, fpos, outs, laid = _factory(mod)
+    for n in g["nodes"]:
+        n.pop("degree", None)
+        n.pop("corner", None)
+        n["pos"] = list(laid["moved"].get(n["id"], n["pos"]))
+    for s in g["segments"]:
+        s.pop("corner_endpoints", None)
+    last = dict.fromkeys((tuple(chain[-1] if chain else fpos[outs[slot]]), entry)
+                         for slot, (chain, entry) in enumerate(laid["chains"]))
+    for k, (place, entry) in enumerate(last):
+        g["nodes"].append(dict(id=f"delivery{k}", kind="junction", capacity=0, labels=["delivery"], pos=list(place)))
+        g["segments"].append(dict(id=f"deliver{k}", ends=[f"delivery{k}", entry], labels=["rail", "delivery"],
+                                  capacity=1, length=1.0))
+    return load_arch(json.dumps(doc))
+
+
+def combined_arch(modules, reservoir, floor=None):
+    """The units, each with its factory underneath and rails from every preparation lane's exit to the
+    loading ports that lane serves (`rails.route`).  They stand side by side, or in the rows of
+    `floor`: [[0, 1, 2], [5, 4, 3]] puts units 0 to 2 above units 5 to 3.
 
     Returns the machine, its document and `deliveries`: (unit, port slot) -> the rails a Bell ion
     takes from its lane's exit to the port."""
     nodes, segments, loops, deliveries = [], [], [], {}
-    x = 0.0
-    for m, mod in enumerate(modules):
+    floor = floor or [range(len(modules))]
+    if sorted(m for row in floor for m in row) != list(range(len(modules))):
+        raise ValueError("`floor` has to name every unit once")
+    x = top = low = 0.0                      # the next unit's left edge, its row's top, the lowest point so far
+    first = {row[0] for row in floor}
+    for m in (m for row in floor for m in row):
+        if m in first and nodes:
+            x, top = 0.0, low + ROW_GAP
+        mod = modules[m]
         g = mod["arch"]["geometry"]
         where = {n["id"]: tuple(n["pos"][:2]) for n in g["nodes"]}
-        plan, laid = {}, dict(moved={}, chains=[])
-        if mod["ports"]:
-            plan = factory_floorplan(len(set(mod["lanes"])))["arch"]
-            outs = [f"out{_lane_index(mod, slot)}" for slot in range(len(mod["ports"]))]
-            # the factory stands under the unit, its lanes below the ports they serve
-            ox = (sum(where[p][0] for p in mod["ports"]) / len(outs)
-                  - sum(n["x"] for o in outs for n in plan["nodes"] if n["id"] == o) / len(outs))
-            oy = (max(p[1] for p in where.values()) + FACTORY_GAP + 0.5 * (len(outs) - 1)
-                  - min(n["y"] for n in plan["nodes"]))
-            fpos = {n["id"]: (n["x"] + ox, n["y"] + oy) for n in plan["nodes"]}
-            laid = route({**{n["id"]: (*where[n["id"]], n["kind"] == "junction") for n in g["nodes"]},
-                          **{_fac(m, k): (*p, False) for k, p in fpos.items()}},
-                         [tuple(s["ends"]) for s in g["segments"]]
-                         + [(_fac(m, s["a"]), _fac(m, s["b"])) for s in plan["segments"]],
-                         [_fac(m, o) for o in outs], mod["ports"])
-            where.update(laid["moved"])
+        plan, fpos, outs, laid = _factory(mod)
+        where.update(laid["moved"])
         bends = sorted({p for chain, _ in laid["chains"] for p in chain})
-        places = [*where.values(), *bends, *(fpos.values() if plan else ())]
-        dx, dy = x - min(p[0] for p in places), -min(p[1] for p in where.values())
+        places = [*where.values(), *bends, *fpos.values()]
+        dx, dy = x - min(p[0] for p in places), top - min(p[1] for p in where.values())
         put = lambda p: [p[0] + dx, p[1] + dy]
         for n in g["nodes"]:
             nodes.append(dict(n, id=_mod(m, n["id"]), pos=put(where[n["id"]]),
@@ -207,6 +246,7 @@ def combined_arch(modules, reservoir):
                 via.append(next(_mod(m, s["id"]) for s in g["segments"] if set(s["ends"]) == {entry, port}))
             deliveries[m, slot] = via
         x += max(p[0] for p in places) - min(p[0] for p in places) + GAP
+        low = max(low, *(p[1] + dy for p in places))
     # degree and corners are derived by the loader from the joined graph
     for n in nodes:
         n.pop("degree", None)
@@ -456,11 +496,12 @@ def whole_program(modules, segments, doc, deliveries):
             dict(base, decision=accepted, slot=x["slot"], recorded=attempt["end"])))
 
     events.sort(key=lambda e: (e[0], e[1]))
-    prog = TSIR("distributed-machine", "distributed-machine")
+    # the units run side by side: the recorded shared clock times and heats the machine
+    prog = TSIR("distributed-machine", "distributed-machine", meta=dict(clock="recorded"))
     prog.add(Instruction.from_json(dict(type="init", id=0, placement=placement, quanta=quanta,
                                         meta=dict(kind="init", note="every QCCD and its Bell factory"))))
     marks = []
-    locations = dict(placement)
+    locations, arrives = dict(placement), {}
     ids = {}
     for t0, _, d, mark in events:
         d = dict(d, id=prog.next_id())
@@ -481,12 +522,15 @@ def whole_program(modules, segments, doc, deliveries):
                     locations[other] = home
                     marks.append(dict(id=back.id, frame=len(prog.instructions) - 1, label="return",
                                       note=f"Spent Bell ion {other} leaves the port on the return rail"))
+        if d["type"] == "cool" and not d.get("ions"):      # a unit's lasers reach the ions in that unit
+            d.update(broadcast=False, ions=[q for q, site in locations.items()
+                                            if site.startswith(_mod(mark["m"], "")) and arrives.get(q, 0) <= t0])
         if d["type"] == "swap":            # at a port, with the ion that is there: the spent one until a delivery
             d["pairs"] = [[_present(q, locations) for q in pair] for pair in d["pairs"]]
         ins = Instruction.from_json(d)
         prog.add(ins)
         for p in ins.participants:
-            locations[p.ion] = p.dst
+            locations[p.ion], arrives[p.ion] = p.dst, d["t1"]
         frame = len(prog.instructions) - 1
         owner = modules[mark["m"]]["name"]
         if mark.get("factory"):
@@ -559,9 +603,10 @@ def assemble(bundle):
     """The whole machine and its program: (arch, prog, marks, ids)."""
     modules, segments = bundle["modules"], bundle["segments"]
     # the reservoir's size depends on how many Bell ions the program uses: build twice
-    _, *drawn = combined_arch(modules, {m: 2 for m in range(len(modules))})
+    floor = bundle.get("floor")
+    _, *drawn = combined_arch(modules, {m: 2 for m in range(len(modules))}, floor)
     _, _, _, reservoir = whole_program(modules, segments, *drawn)
-    arch, *drawn = combined_arch(modules, reservoir)
+    arch, *drawn = combined_arch(modules, reservoir, floor)
     prog, marks, ids, _ = whole_program(modules, segments, *drawn)
     return arch, prog, marks, ids
 
@@ -625,9 +670,8 @@ def render_bundle(bundle, path, *, title, lede, facts=(), index=None, reproduce=
     notes = {"title": "Shared machine clock", "marks": marks, "machine": machine,
              "facts": [*facts, *swap_facts(prog, "ir" in bundle, "blocks" in bundle), "Module instructions and factory attempt boundaries are recorded "
                                "shared-clock times; motion between zones inside one attempt is illustrative",
-                       "The units and the factories work at the same time. The page plays their instructions one "
-                       "after another, so the runtime in its header is longer than the machine's own: "
-                       f"{ends:.2f} ms"]}
+                       "The units and the factories work at the same time. The page plays their instructions in the "
+                       f"order in which they start; the last one ends at {ends:.2f} ms, the runtime in the page's header"]}
     if index:
         notes["index"] = index
     layers = None

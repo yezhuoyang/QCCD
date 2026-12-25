@@ -56,12 +56,12 @@ from ..arch.schema import (
 from ..api import DEFAULT_TEMPLATE
 from ..cost.hardware import hardware_report
 from ..arch.c2lr import is_c2lr
-from ..cost.models import C2LR_COMPONENT, CostModel
+from ..cost.models import C2LR_COMPONENT, SWAP_COMPONENT, CostModel
 from ..ir.listing import disassemble, to_page_model
 from ..ir.provenance import log_of, thin
 from ..ir.tsir import C2LR_TEMPLATES, TSIR, iter_operands, iter_pairs
 from ..verify.control import ControlTrace, control_trace
-from ..verify.replay import ReplayResult
+from ..verify.replay import ReplayResult, recorded_advance
 from ..verify.rules import rule_statements
 from . import course as _course
 from .layout import (H_MAX, H_MIN, ISO_ASPECT, K_ANISO, K_ION, K_REST, PAD_A, PAD_B,
@@ -322,6 +322,7 @@ def build_view_model(
     if any((i.template or {}).get("kind") in C2LR_TEMPLATES for i in prog.instructions):
         from ..verify.c2lr import page_steps
         c2lr_steps = page_steps(prog, arch)
+    recorded = recorded_advance(prog)
     for instr in prog.instructions:
         if len(frames) >= max_frames:
             truncated = True
@@ -384,6 +385,9 @@ def build_view_model(
         rec = by_instr.get(instr.id)
         if rec:
             f["cost"], f["steps"] = rec
+        # on a recorded shared clock a step lasts until the next one starts (`recorded_advance`)
+        if recorded is not None:
+            f["advance"] = recorded[len(frames)]
         frames.append(f)
 
     # ---- the constants the page needs to reproduce the replay ----------------
@@ -436,13 +440,16 @@ def build_view_model(
     # every other device the channel never exists and nothing here changes
     if is_c2lr(arch):
         checked_components += (C2LR_COMPONENT,)
+    # a physical swap's heat, which the page's `applyFrame` adds to both ions of every pair
+    if any(i.type == "swap" for i in prog.instructions):
+        checked_components += (SWAP_COMPONENT,)
     # A page past `max_frames` animates, and so replays, only its first frames, so it is checked
     # against the verifier's replay of those same frames.  Against the whole programme's heat it
     # would print "self-check FAILED" over a replay that agrees.
     checked = res
     if truncated:
         from ..verify.replay import replay
-        shown = TSIR(name=prog.name, arch_spec=prog.arch_spec)
+        shown = TSIR(name=prog.name, arch_spec=prog.arch_spec, meta=dict(prog.meta))
         for instr in prog.instructions[:len(frames)]:
             shown.add(instr)
         checked = replay(shown, arch, model, check_rules=False, keep_cycles=False)
@@ -2735,7 +2742,7 @@ function buildStatic(S){
         PAD_BY_JUNC=S.reg.PAD_BY_JUNC || {}, JUNC_SPAN=S.reg.JUNC_SPAN || {};
   const siteLen=c=>_siteLen(c,L), slots=c=>_slots(c);
   // --- loops: which segments form one closed orbit, and which way it is indexed -----
-  const LOOPC=[C.anc, C.teal, C.accent, C.rotate_alt]; let li=0;
+  const LOOPC=[C.anc, C.teal, C.accent, C.rotate_alt], named=[]; let li=0;
   for (const lid in (A.loops||{})){
     const seq=A.loops[lid]; if(!seq || seq.length<3) continue;
     const pts=[]; let cx=0, cy=0;
@@ -2746,7 +2753,10 @@ function buildStatic(S){
       stroke:LOOPC[li%4], 'stroke-width':L.sw_loop, opacity:0.15,
       'stroke-linejoin':'round','stroke-linecap':'round'}));
     const fs=Math.max(11, L.g*0.34);
-    const t=el('text',{x:cx/pts.length, y:cy/pts.length + (li-0.5)*1.25*fs,
+    // the names of loops around one centre stand under each other; any other loop's is its own
+    const mx=cx/pts.length, my=cy/pts.length;
+    const under=named.filter(p=>Math.hypot(p[0]-mx, p[1]-my)<2*L.g).length; named.push([mx,my]);
+    const t=el('text',{x:mx, y:my + (under-0.5)*1.25*fs,
       'text-anchor':'middle',
       'dominant-baseline':'central', fill:LOOPC[li%4], 'fill-opacity':0.55,
       'font-size':fs, 'font-weight':700, 'pointer-events':'none'});
@@ -4339,7 +4349,7 @@ function draw(){
          `<b>Step ${frame+1}</b> / ${P.frames.length} &mdash; <code>${esc(opText(f))} ${argsHTML(f)};</code>`)) +
     (f.hops?` &middot; ${f.hops} hop${f.hops>1?'s':''}`:'') +
     (f.check?` &middot; <b>${f.check}</b>`:'') +
-    (f.batch!==undefined?` &middot; batch ${f.batch+1}`:'') +
+    (f.batch!=null?` &middot; batch ${f.batch+1}`:'') +
     (f.cost!==undefined?` <span style="color:var(--muted)">[cost ${f.cost} &middot; steps ${f.steps}]</span>`:''));
   const nMoved=f.shift?Object.keys(stt.pos).length:(f.moves?f.moves.length:0);
   const why =
@@ -4350,7 +4360,8 @@ function draw(){
         ? `${(f.pairs||[]).length} contact${(f.pairs||[]).length===1?'':'s'} in this batch`
         : f.type==='swap' ? `physical swap: ${(f.pairs||[]).length} pair${(f.pairs||[]).length===1?'':'s'} of neighbours exchange places`
           + ((f.at&&f.at.length)?` at positions ${f.at.join(' and ')} of every chain`:'')
-        : f.type==='cool' ? 'global cooling: one operation, every ion'
+        : f.type==='cool' ? ((f.ions||[]).length ? 'cooling: '+f.ions.length+' ion'+(f.ions.length===1?'':'s')
+                                                 : 'global cooling: one operation, every ion')
         : f.type==='measure' ? 'readout' : (f.type==='reset'?'reset':'');
   // a refused statement stands on the stage, not only in the Write pane: an edit that
   // dropped statement 2 of an authored programme used to leave the strip reading
@@ -5600,7 +5611,7 @@ function nowHTML(f){
   const li = listingRow(f);
   const where = [];
   if(f.group!==undefined) where.push('group '+f.group);
-  if(f.batch!==undefined) where.push('batch '+f.batch);
+  if(f.batch!=null) where.push('batch '+f.batch);
   if(f.check) where.push('check <b>'+esc(f.check)+'</b>');
   // the statement as QCCDCert writes it (opText + argsHTML), then where it sits
   let h = '<b>#'+f.id+'</b> &nbsp;<code>'+esc(opText(f))+' '+argsHTML(f)+';</code>'

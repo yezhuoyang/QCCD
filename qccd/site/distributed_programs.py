@@ -8,7 +8,8 @@ from __future__ import annotations
 import html
 import json
 import sys
-from concurrent.futures import ThreadPoolExecutor
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from typing import NamedTuple
 
@@ -32,6 +33,23 @@ class Shown(NamedTuple):
 
 
 CASES = (
+    # many units and many pairs at the same time
+    Shown("ising-square-64-h-trees", "Ising model, 64 spins on 16 H-trees", "ising-square-64.ham", "grid-16-h-trees", 2,
+          "An 8 × 8 lattice in 16 patches of four spins. Every unit makes pairs with all its neighbours at once."),
+    Shown("ising-square-64-pentagons", "Ising model, 64 spins on 16 pentagons", "ising-square-64.ham", "grid-16-pentagons", 2,
+          "The same 48 bonds cross between patches, on units with a dock for each side."),
+    Shown("ising-chain-64-racetracks", "Ising chain, 64 spins on 32 racetracks", "ising-chain-64.ham", "line-32-racetracks", 2,
+          "31 links work at the same time, so a longer chain takes hardly longer."),
+    Shown("ising-chain-64-figure-eights", "Ising chain, 64 spins on 16 figure-eights", "ising-chain-64.ham",
+          "line-16-figure-eights", 2, "Four spins in each unit: half as many Bell pairs as with two."),
+    Shown("heisenberg-chain-32-racetracks", "Heisenberg chain, 32 spins on 16 racetracks", "heisenberg-chain-32.ham",
+          "line-16-racetracks", 2, "Each bond between two units has three couplings, X, Y and Z, and takes a pair for each."),
+    Shown("heisenberg-chain-32-combs", "Heisenberg chain, 32 spins on 16 combs", "heisenberg-chain-32.ham",
+          "line-16-combs", 2, "Each bond between two units has three couplings, X, Y and Z, and takes a pair for each."),
+    Shown("cluster-square-64-h-trees", "Square cluster state, 64 qubits on 16 H-trees", "cluster-square-64.qasm",
+          "grid-16-h-trees", 2, "Gates that share no qubit need not wait for each other: the units work in all directions."),
+    Shown("cluster-square-64-pentagons", "Square cluster state, 64 qubits on 16 pentagons", "cluster-square-64.qasm",
+          "grid-16-pentagons", 2, "The same patches as on the H-trees, on another floorplan."),
     Shown("shared-control", "One qubit read in two units", "shared-control.qasm", "racetrack-grid", 3,
           "One Bell pair serves two CNOTs: the copy of q[0] stays open between them."),
     Shown("ising-4", "Ising model, four spins", "ising-4.ham", "racetrack-grid", 2,
@@ -124,14 +142,15 @@ def given(x: Shown) -> tuple[str, dict]:
     return (INPUTS / x.program).read_text(encoding="utf-8"), machine | ({"homes": list(x.homes)} if x.homes else {})
 
 
-def build(x: Shown) -> tuple[Path, dict]:
+def build(x: Shown) -> str:
+    """Compile a case and keep it; its hardware rules in one line."""
     program, machine = given(x)
     bundle = compile_case(x.slug, program, machine, seed=x.seed)
     got = archive.examine(bundle)
     if not got["ok"]:
         raise ValueError(f"{x.slug} fails a check:\n{archive.report(got)}")
     bundle["verdict"] = got["said"]
-    return archive.save(CASES_DIR / f"{x.slug}.zip", bundle, machine), got
+    return f'{archive.save(CASES_DIR / f"{x.slug}.zip", bundle, machine).name} {got["checks"]["hw"][0]["how"]}'
 
 
 def refresh(only=()) -> None:
@@ -139,24 +158,30 @@ def refresh(only=()) -> None:
 
     compiled()                                   # the Lean checker, once, before the cases need it
     todo = [x for x in CASES if not only or x.slug in only]
-    with ThreadPoolExecutor(2) as pool:
-        for path, got in pool.map(build, todo):
-            print(path.name, got["checks"]["hw"][0]["how"])
+    failed = []
+    with ProcessPoolExecutor(5) as pool:
+        for made in as_completed([pool.submit(build, x) for x in todo]):
+            try:
+                print(made.result(), flush=True)
+            except Exception as e:  # noqa: BLE001 -- the other cases are still worth compiling
+                failed.append(str(e))
+                print("FAILED", e, flush=True)
+    if failed:
+        raise SystemExit(f"{len(failed)} of {len(todo)} cases failed")
 
 
 LAYERS = (
     ("Hamiltonian", "model.ham", "the spins, their couplings and how long to evolve them",
-     "The circuit's matrix is the product formula's. Its distance to the exact evolution is given."),
+     "The circuit's rotations are the product formula's, for any number of spins. How far the formula is from the exact evolution is given."),
     ("Circuit", "circuit.qasm", "gates on qubits, no machine", ""),
     ("Distributed circuit", "machine.dqc", "which unit does each gate, and where a Bell pair lets it read a qubit of another "
      "unit (<code>share</code>, <code>close</code>)",
      "Every gate has its operands in its unit, every half of a pair a free port, and the gates are the circuit's."),
     ("Unit programs", "units.net", "one program for each unit and each factory link: <code>try</code>, "
      "<code>receive</code>, <code>measure</code>, <code>send</code>, <code>await</code>",
-     "Played against each other they never wait for ever, and together they do the distributed circuit."),
+     "Lean proves for all their runs, however fast each unit is: they finish, no port ever holds two ions, and the data ends in the circuit's state."),
     ("Hardware", "", "ion moves, laser pulses, factory attempts",
-     "The pulses are read back from the finished program and compared by Lean: whatever the detectors and the readouts "
-     "say, and however often a factory fails, the data ends in the circuit's state."),
+     "The pulses are read back from the finished program, and Lean checks that they are one of the runs of the unit programs."),
 )
 
 
@@ -166,6 +191,14 @@ def commands(bundle: dict, seed: int, name: str) -> list[str]:
     return [f"Compile it again from the files in its download: python -m qccd.distributed compile {first} machine.json "
             f"--seed {seed} --out again.zip",
             f"Check the download: python -m qccd.distributed verify {name}"]
+
+
+def at_once(bundle: dict) -> int:
+    """The most pairs that exist at one moment: from their herald until the copy they carry is read."""
+    run, = bundle["segments"]
+    read = {name: t for t, _, _, _, name in run["messages"]}
+    turns = [x for p in run["pairs"] for x in ((p["end"], 1), (read[f"e{p['job']}.b"], -1))]
+    return max((sum(n for t, n in turns if t <= now) for now, _ in turns), default=0)
 
 
 def design(folder: Path, put, slug: str) -> str:
@@ -183,13 +216,15 @@ def design(folder: Path, put, slug: str) -> str:
     homes = {q: u for u, m in enumerate(bundle["modules"]) for q in m["homes"]}
     remote = sum(len({homes[q] for q in g.args}) > 1 for g in read_qasm(bundle["ir"]["source"])[1])
     many = lambda n, thing: f"{n} {thing}{'' if n == 1 else 's'}"
-    facts = [x.watch, f"{many(shares, 'Bell pair')} for {many(remote, 'gate')} between units; the factories made {many(tries, 'attempt')}",
+    facts = [x.watch, f"{many(shares, 'Bell pair')} for {many(remote, 'gate')} between units, up to {at_once(bundle)} at the same "
+             f"moment; the factories made {many(tries, 'attempt')}",
              *commands(bundle, x.seed, file.name)]
     page = render_bundle(bundle, folder.parent / rel, title=x.title, lede=x.watch, facts=facts, index="../../",
                          reproduce={"href": f"../../{file.name}", "name": file.name}, check=CHECKER)
     put(rel, page.read_text(encoding="utf-8"), 3, "distributed")
     return (f'<tr><th scope="row"><a href="designs/{x.slug}/">{html.escape(x.title)}</a></th>'
-            f'<td>{html.escape(", ".join(units))}</td><td>{shares} for {remote}</td><td>{tries}</td>'
+            f'<td>{html.escape(", ".join(map(str, (f"{n} × {u}" if n > 1 else u for u, n in Counter(units).items()))))}</td>'
+            f'<td>{shares} for {remote}</td><td>{at_once(bundle)}</td><td>{tries}</td>'
             f'<td>{bundle["ir"]["ends"] / 1e6:.2f}</td><td>{x.watch}</td></tr>')
 
 
@@ -203,7 +238,7 @@ def catalog(folder: Path, put) -> str:
             'which qubits are shared, and writes every step down as a program you can read. A Design shows these programs in '
             'columns beside the ions. Press Play and the line being performed lights up in all of them; click a line to go to '
             'the moment it happens; press Edit to change a program and check it in the page.</p>'
-            '<div class="tw"><table><thead><tr><th>Design</th><th>Units</th><th>Bell pairs for gates between units</th>'
+            '<div class="tw"><table><thead><tr><th>Design</th><th>Units</th><th>Bell pairs for gates between units</th><th>Pairs at the same moment</th>'
             '<th>Factory attempts</th><th>Time, ms</th><th>What to watch</th></tr></thead><tbody>' + "".join(rows) + '</tbody></table></div>'
             '<details><summary>What each program says, and what it is checked against</summary><div class="tw"><table><thead><tr>'
             '<th>Program</th><th>File</th><th>What it says</th><th>What is checked</th></tr></thead><tbody>' + layers +

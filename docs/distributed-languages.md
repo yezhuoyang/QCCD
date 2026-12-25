@@ -8,10 +8,10 @@ that machine, one layer at a time. Every layer is a text you can read, change an
 | layer | file | what it says | checked against the layer above |
 |---|---|---|---|
 | Hamiltonian | `.ham` | spins, couplings, how long to evolve them | (the start) |
-| Circuit | `.qasm` | gates on qubits, no machine | the circuit's matrix is the product formula's |
+| Circuit | `.qasm` | gates on qubits, no machine | its rotations are the product formula's, for any number of spins |
 | Distributed circuit | `.dqc` | the unit that does each gate, and every Bell pair | same gates as the circuit; operands at hand; ports free |
-| Unit programs | `.net` | what each unit and each factory link does by itself | played together they do the distributed circuit and never deadlock |
-| Hardware | machine instructions | moves, pulses, factory attempts | its pulses do the unit programs (Lean); the hardware rules hold |
+| Unit programs | `.net` | what each unit and each factory link does by itself | every run of them finishes, with the circuit's result (Lean) |
+| Hardware | machine instructions | moves, pulses, factory attempts | it is one of these runs (Lean); the hardware rules hold |
 
 A circuit given as `.qasm` starts at the second row. The two layers in the middle are new; they live
 in `qccd/distributed/ir/`.
@@ -58,8 +58,10 @@ M1: h q[0];
 share e0: q[0] from M1 to M0;
 M0: cx q[0]@e0, q[1];
 M0: cx q[0]@e0, q[2];
-close e0;
 M1: cx q[0], q[3];
+M0: rzz(0.3) q[1], q[2];
+close e0;
+M0: rx(0.4) q[1];
 ```
 
 | statement | meaning |
@@ -74,8 +76,25 @@ M1: cx q[0], q[3];
 
 While a qubit is shared, only gates that read it may touch it: as a control, or with a diagonal gate
 (`z`, `rz`, `cz`, `rzz`, …). So one pair serves every gate up to the next change of the qubit. The gates
-keep the circuit's order, except that gates on different qubits and gates that only read a common one
-may pass each other.
+keep the circuit's order, except that gates on different qubits may pass each other. Two gates on one
+qubit never do, even when they commute.
+
+### Many pairs at once
+
+A heralded pair takes about 3 ms and a gate 0.2 ms, so the finish depends on how many factories work at the
+same time. `schedule.py` plans that. It plays the circuit on the whole machine with typical durations: every
+link starts a pair as soon as its ports are free, and every unit takes the next step that is ready. A step that
+more work waits for goes first only where that finishes sooner, because another order costs extra shuttling.
+
+| circuit | machine | pairs | alive at the same moment | finish |
+|---|---|---|---|---|
+| Ising model, 64 spins on a square lattice, 1 step | 16 pentagons in a 4 x 4 grid | 48 | 31 | 27.9 ms |
+| the same | 16 H-trees in a 4 x 4 grid | 48 | 27 | 31.5 ms |
+| Ising chain, 64 spins, 2 steps | 32 racetracks in a line | 62 | 20 | 24.5 ms |
+| Heisenberg chain, 32 spins, 1 step | 16 racetracks in a line | 45 | 13 | 29.0 ms |
+
+These are the published runs, so failed attempts are in the times. On a machine with one link, or with units
+that have one loading port, the pairs still come one after another: there the machine is the limit.
 
 ## The unit programs (`.net`)
 
@@ -106,23 +125,62 @@ unit M0 {
 | `e0.a = measure e0;` | read the half; `.a` is the sender's bit, `.b` the receiver's |
 | `send e0.a to M0;` `await e0.a from M1;` | a classical bit between units |
 | `if (e0.a) x e0;` | a correction that waits for its bit |
-| `reset e0;` | the ion is clean again |
+| `reset e0;` | the ion is clean again, and its port is free for the next pair |
 
 ## What is proved, checked and simulated
 
-**Proved in Lean, once, for every program** (`qccd/distributed/ir/lean/`):
+The units and the links run at the same time, each at its own speed, and a factory may fail any number of
+times. So the programs are a concurrent program, and they are specified and proved the way Leslie Lamport
+does it: as a state machine in the temporal logic of actions (TLA).
 
-- `lower_correct`: the unit programs written from a distributed circuit leave the data in the circuit's
-  state, for every herald, every readout and any number of failed attempts, also when the data is
-  entangled with something outside the machine.
-- `units_correct`: this stays true when the units and factories run on their own clocks.
-- `accept_sound`: if the checker accepts a run of the hardware, the run did what the circuit does.
+**The machine** (`lean/Machine.lean`) is `Init ∧ □[Next]_vars ∧ WF(Next)`. Every unit and every link is a process.
+A step does the next statement of one process, or is a failed attempt of a factory. Its state holds the
+programs' positions, what was heralded and sent, and the quantum state of all ions.
+
+**Proved in Lean, once, for every program that the checker accepts** (`accept_sound`). Whatever the heralds and
+readouts say, whatever state the data is in (also entangled with something outside the machine), and however
+fast each unit is:
+
+- No loading port is ever kept by two pairs, and no correction comes before the readout it depends on.
+- The machine never gets stuck: at every moment it has finished or some process can go on.
+- If no process is held up for ever, the machine finishes. For a factory this means that one of its attempts
+  is heralded one day.
+- When it has finished, the data is in the state the circuit gives, and every communication ion is clean.
+
+What is taken from Lamport, and where it is:
+
+| idea | here |
+|---|---|
+| Behaviours that may stutter, `□`, `◇`, `WF`, and the rules INV1 and WF1 (*The Temporal Logic of Actions*, 1994) | `Tla.lean` |
+| An inductive invariant, with a history variable for the steps taken | `Always.lean`, `invariant` |
+| Tickets: pairs queue for a port or a line, and the lowest number goes first (the bakery algorithm, 1974) | `one_ion` in `Runs.lean` |
+| Happened-before and the clock condition (*Time, Clocks, and the Ordering of Events*, 1978) | `clock_condition` in `Check.lean`: the recorded time is one clock that every unit agrees with |
+| Refinement: the machine implements the circuit | `one_result`; as a refinement mapping in `tla/Circuit.tla` |
+
+Lean does not search all interleavings. It needs one complete run, and the hardware's is one: the steps of
+other processes never take back what a process waited for, so if one run gets to the end, every run does
+(`goes_on`), and all of them do the same to the ions (`same_result`).
+
+**The same programs for TLC**, Lamport's model checker, which does search all interleavings:
+
+```
+python -m qccd.distributed tla ising-4.zip --out ising-4
+java -cp tla2tools.jar tlc2.TLC -config ising-4/Case.cfg ising-4/Case.tla
+```
+
+TLC finds the same properties by other means, for small cases: four spins on two units have 201 states, six
+spins on three units 7,482. The number of states grows fast with the units. Lean's check does not search, and
+the largest published case takes it a few seconds.
 
 The theorems use Lean's three standard axioms and nothing else.
 
-**Checked for each compiled program**: every row of the first table; that no bit is used before it was read
-and no pair before it was heralded; the hardware rules, on the whole machine. The hardware program is read
-back from its pulses, so a wrong pulse is found even if the text beside it is right.
+**Checked for each compiled program**: every row of the first table, and the hardware rules on the whole
+machine. The hardware program is read back from its pulses, so a wrong pulse is found even if the text beside
+it is right.
+
+**The Hamiltonian**: the circuit's gates are read as rotations about Pauli products and compared with the product
+formula's. That is exact, for 4 spins as for 100. The distance from the formula to exp(-iHt) is computed
+from the matrices up to 10 spins. For more it is the commutator bound of Childs et al., Phys. Rev. X 11, 011020.
 
 **Simulated for each program of up to 12 qubits**: the pulses on a random state, compared with the
 circuit's result. This is a second opinion that does not use the Lean checker.
@@ -135,6 +193,8 @@ circuit's result. This is a second opinion that does not use the Lean checker.
   Noise is not part of these checks.
 - The hardware program is one run: `--seed` draws the failed attempts and the readouts, so its time is the
   time of that run. The `.dqc` and the `.net` hold for every run.
+- A factory attempt takes the time of the optical model (`circuit.py`), about 1 ms with the delivery of the ion.
+  The length of the rails between the factory and the port does not add to it.
 - The rule set `distributed` counts the rail from a factory to a loading port only while an ion is on it.
   This assumes electrodes that hold the rail closed in between. While it is open, the port holds one ion.
 

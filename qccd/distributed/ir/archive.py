@@ -1,7 +1,8 @@
-"""A compiled case as one file, and the two commands that write and check it.
+"""A compiled case as one file, and the commands that write and check it.
 
     python -m qccd.distributed compile ising.ham machine.json --out ising.zip --page ising.html
     python -m qccd.distributed verify ising.zip
+    python -m qccd.distributed tla ising.zip --out ising          (for the model checker TLC, `tla.py`)
 
 The zip holds the case's texts (`model.ham`, `circuit.qasm`, `machine.dqc`, `units.net`), the
 machine it was compiled for (`machine.json`) and `whole-machine.json`: every unit's hardware program,
@@ -17,6 +18,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from .case import compile_case, open_case
 from .page import _checks, receipt
+from .proof import tickets
 
 __all__ = ["save", "load", "examine", "report"]
 
@@ -49,12 +51,12 @@ def load(path) -> dict:
 def examine(bundle: dict, said: dict | None = None) -> dict:
     """Every check of a case.  `said` is Lean's verdict and the simulation, made here if not given."""
     from ..whole_machine import assemble, corrected_model, judge
-    from .readback import events
+    from .readback import run
 
     arch, prog, _, ids = assemble(bundle)
     c = open_case(bundle, prog, ids)
     said = said or receipt(c)
-    checks = _checks(c, events(c.hw, c.p, c.net)[0], said)
+    checks = _checks(c, run(c.hw, c.p, c.net), said)
     rules = judge(arch, prog, corrected_model())
     broken = [r for r in rules["results"] if r["verdict"] == "fails"]
     checks["hw"] = [dict(ok=not broken, claim=f"The hardware rules hold (rule set `{rules['ruleset']}`)", line=None,
@@ -85,9 +87,22 @@ def add_commands(commands) -> None:
     v = commands.add_parser("verify", help="check a compiled case again, from its texts to its pulses")
     v.add_argument("case", type=Path)
     v.add_argument("--page", type=Path, help="also write its design page")
+    t = commands.add_parser("tla", help="write a compiled case as a TLA+ specification, for the model checker TLC")
+    t.add_argument("case", type=Path)
+    t.add_argument("--out", type=Path, required=True, help="the folder of the specification")
 
 
 def run(args) -> int:
+    if args.command == "tla":
+        from ..whole_machine import assemble
+        from . import readback, tla
+
+        bundle = load(args.case)
+        _, prog, _, ids = assemble(bundle)
+        c = open_case(bundle, prog, ids)
+        folder = tla.write(args.out, c, tickets(readback.run(c.hw, c.p, c.net)))
+        print(f"java -cp tla2tools.jar tlc2.TLC -config {folder / 'Case.cfg'} {folder / 'Case.tla'}")
+        return 0
     if args.command == "compile":
         machine = json.loads(args.machine.read_bytes())
         bundle = compile_case(args.program.stem, args.program.read_text(encoding="utf-8"), machine, seed=args.seed,

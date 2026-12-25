@@ -87,7 +87,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 2647107,
+  "bytes": 2647945,
   "over_budget": [
    "dacs 5760 > max_dacs 128"
   ],
@@ -222,7 +222,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 2652613,
+  "bytes": 2653451,
   "over_budget": [],
   "sites": 144,
   "junctions": 77,
@@ -355,7 +355,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 2632923,
+  "bytes": 2633764,
   "over_budget": [
    "dacs 1680 > max_dacs 128"
   ],
@@ -490,7 +490,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 2622467,
+  "bytes": 2623303,
   "over_budget": [],
   "sites": 40,
   "junctions": 21,
@@ -623,7 +623,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 2956272,
+  "bytes": 2957126,
   "over_budget": [],
   "sites": 72,
   "junctions": 0,
@@ -756,7 +756,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 3255689,
+  "bytes": 3256532,
   "over_budget": [],
   "sites": 288,
   "junctions": 46,
@@ -889,7 +889,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 4076189,
+  "bytes": 4077030,
   "over_budget": [],
   "sites": 168,
   "junctions": 24,
@@ -1022,7 +1022,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 3734089,
+  "bytes": 3734950,
   "over_budget": [],
   "sites": 40,
   "junctions": 0,
@@ -1166,7 +1166,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 2648273,
+  "bytes": 2649106,
   "over_budget": [
    "dacs 1280 > max_dacs 128"
   ],
@@ -1301,7 +1301,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 2714558,
+  "bytes": 2715399,
   "over_budget": [
    "dacs 1280 > max_dacs 128"
   ],
@@ -1369,7 +1369,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 2012312,
+  "bytes": 2013134,
   "r10": null,
   "over_budget": [],
   "sites": 144,
@@ -1397,7 +1397,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1955231,
+  "bytes": 1956053,
   "r10": null,
   "over_budget": [
    "dacs 1728 > max_dacs 128"
@@ -1427,7 +1427,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1913476,
+  "bytes": 1914298,
   "r10": null,
   "over_budget": [],
   "sites": 2,
@@ -1455,7 +1455,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 1946275,
+  "bytes": 1947097,
   "r10": null,
   "over_budget": [],
   "sites": 32,

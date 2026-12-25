@@ -1,4 +1,4 @@
-"""The gates as matrices, in plain Python: the design page needs them in the reader's browser."""
+"""The gates as matrices, and their angles, in plain Python: a design page reads angles in the browser."""
 from __future__ import annotations
 
 import ast
@@ -6,7 +6,7 @@ import cmath
 import math
 import operator
 
-__all__ = ["angle", "matrix", "run"]
+__all__ = ["angle", "matrix"]
 
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
         ast.USub: operator.neg, ast.UAdd: operator.pos}
@@ -61,20 +61,3 @@ def matrix(label: str) -> list[list[complex]]:
     u, n = _one(inner, a), 2 << controls
     return [[u[i - n + 2][j - n + 2] if i >= n - 2 and j >= n - 2 else complex(i == j) for j in range(n)]
             for i in range(n)]
-
-
-def run(gates, state: list[complex], n: int) -> list[complex]:
-    """`gates`, as (label, qubits), on a state of `n` qubits; qubit 0 is the most significant bit."""
-    for label, qubits in gates:
-        m, k = matrix(label), len(qubits)
-        bit = [1 << (n - 1 - q) for q in qubits]
-        place = [sum(b for x, b in enumerate(bit) if j >> (k - 1 - x) & 1) for j in range(1 << k)]
-        rows = [[(j, x) for j, x in enumerate(row) if x] for row in m]
-        used, out = sum(bit), state[:]
-        for base in range(1 << n):
-            if not base & used:
-                was = [state[base | p] for p in place]
-                for p, row in zip(place, rows, strict=True):
-                    out[base | p] = sum(x * was[j] for j, x in row)
-        state = out
-    return state

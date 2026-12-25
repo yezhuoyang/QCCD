@@ -298,7 +298,7 @@ def build_run(prog, arch, clock: str = "qccdsim_jones", *, experiment=None, qasm
     from ..arch.c2lr import is_c2lr
     from ..cost.models import corrected_model
     from ..qec.extract import load_arch, load_program, resolve_qubit_map
-    from ..verify.replay import replay
+    from ..verify.replay import recorded_advance, replay
 
     prog = load_program(prog)
     arch = load_arch(arch)
@@ -389,6 +389,7 @@ def build_run(prog, arch, clock: str = "qccdsim_jones", *, experiment=None, qasm
         return prev if d == prev else d
 
     t = 0.0
+    recorded = recorded_advance(prog)      # how far a recorded shared clock moves during each step
     for k, ins in enumerate(prog.instructions):
         st = Step(k, ins, ins.type)
         c = cyc.pop(id(ins), None)
@@ -432,7 +433,8 @@ def build_run(prog, arch, clock: str = "qccdsim_jones", *, experiment=None, qasm
             else:
                 st.pos0, st.occ0 = pos, occ
             st.pos1, st.occ1 = pos, occ
-            st.t1 = t
+            st.dt = recorded[k] if recorded is not None else 0.0
+            st.t1 = t + st.dt
         t = st.t1
         # -- the operations of the step
         if ins.type == "simd":

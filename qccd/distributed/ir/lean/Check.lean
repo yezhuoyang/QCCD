@@ -1,251 +1,339 @@
-import Correct
+import Always
 /-! # The checker, and what its answer means
 
-`accept` reads four things: the source circuit, the distributed circuit, the machine's placement
-and one run (the events the hardware program performs, in the order of its clock).  `accept_sound`
-says what `true` means.  `lake`, Mathlib and QCCDCert are not needed:
+`accept` reads the source circuit, the distributed circuit, the programs of the units and links, and
+one run: what the hardware did, step by step, with the times on its clock.  `accept_sound` says
+what `true` means, and it speaks about every behaviour of the machine, not about that run.  `lake`,
+Mathlib and QCCDCert are not needed:
 
     lean --run Main.lean case.txt
 -/
 namespace QCCD.Distributed.IR
-open Lean.Grind
+open Lean.Grind Tla
 variable {R : Type} [CommRing R]
 
-/-! ## Which gates and which events may change places -/
+/-! ## Every qubit keeps the order of its gates -/
 
-def Gate.free (a b : Gate) : Bool :=
-  (a.t.all fun t => !b.zs.contains t && decide (b.t ≠ some t)) && (b.t.all fun t => !a.zs.contains t)
+def Gate.wires (g : Gate) : List Nat := g.t.toList ++ g.zs
 
-theorem gates_commute (M : Model R) (a b : Gate) (f : a.free b = true) (ψ : (Nat → Bool) → R) :
-    (a.op M).act ((b.op M).act ψ) = (b.op M).act ((a.op M).act ψ) := by
-  apply act_comm
-  unfold Gate.free at f
-  simp only [Bool.and_eq_true] at f
-  refine ⟨?_, ?_⟩
-  · intro t ht
-    have := f.1; simp only [Gate.op] at ht; rw [ht] at this
-    simpa [Gate.op] using this
-  · intro t ht
-    have := f.2; simp only [Gate.op] at ht; rw [ht] at this
-    simpa [Gate.op] using this
+/-- Two gates that share no qubit.  Only such gates may be exchanged: gates on a common qubit keep
+the order the circuit gives them, whether they commute or not. -/
+def Gate.apart (a b : Gate) : Bool := a.wires.all fun q => !b.wires.contains q
 
-/-- The wires an event changes, and the wires it only reads. -/
-def Ev.sets : Ev → List Wire
-  | .gate _ _ _ t => (t.map Wire.q).toList
-  | .fail .. => []
-  | .pair e _ _ => [.a e, .b e]
-  | .sign .. | .fixZ .. => []
-  | .copy _ e _ | .readA e _ => [.a e]
-  | .flip e _ | .fixX e _ | .turn e _ | .readB e _ => [.b e]
-def Ev.reads : Ev → List Wire
-  | .gate _ _ zs _ => zs.map Ref.wire
-  | .pair e _ _ => [.a e]
-  | .sign e _ => [.a e]
-  | .copy c _ _ => [c.wire]
-  | .fixZ c _ _ => [.q c]
-  | _ => []
+theorem apart_free (a b : Gate) (h : a.apart b = true) : a.free b = true := by
+  obtain ⟨n, zs, t⟩ := a; obtain ⟨n', zs', t'⟩ := b
+  simp only [Gate.apart, Gate.wires, List.all_eq_true, List.mem_append, Option.mem_toList,
+    Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not] at h
+  simp only [Gate.free, Bool.and_eq_true, Option.all_eq_true, Bool.not_eq_true', List.contains_eq_mem,
+    decide_eq_false_iff_not, decide_eq_true_eq]
+  grind
 
-def Ev.free (a b : Ev) : Bool :=
-  a.sets.all (fun w => !b.sets.contains w && !b.reads.contains w) &&
-  b.sets.all (fun w => !a.reads.contains w)
+theorem reorders_keeps (l t : List Gate) (h : reorders Gate.apart t l = true) (q : Nat) :
+    at' Gate.wires q t = at' Gate.wires q l := by
+  have pulls : ∀ (a : Gate) (l l' : List Gate), pull Gate.apart a l = some l' →
+      at' Gate.wires q l = at' Gate.wires q [a] ++ at' Gate.wires q l' := by
+    intro a l
+    induction l with
+    | nil => intro l' h; simp [pull] at h
+    | cons b l ih =>
+      intro l' h
+      unfold pull at h
+      split at h
+      · rename_i e; subst e; simp at h; subst h; simp [at', List.filter_cons]; split <;> rfl
+      · split at h
+        · rename_i f
+          cases hp : pull Gate.apart a l with
+          | none => simp [hp] at h
+          | some r =>
+            simp [hp] at h; subst h
+            have := ih _ hp
+            simp only [Gate.apart, List.all_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not] at f
+            by_cases ha : q ∈ a.wires
+            · simp_all [at']
+            · simp_all [at', List.filter_cons]
+        · simp at h
+  induction t generalizing l with
+  | nil => cases l <;> simp [reorders] at h; rfl
+  | cons a t ih =>
+    unfold reorders at h
+    split at h
+    · rename_i l' hp
+      rw [pulls a l l' hp, ← ih _ h, show a :: t = [a] ++ t from rfl]
+      simp only [at', List.filter_append]
+    · simp at h
 
-theorem ops_sets (M : Model R) (h : Hist) (e : Ev) (o : Op Wire R) (mem : o ∈ e.ops M h) :
-    (∀ t, o.t = some t → t ∈ e.sets) ∧ (∀ z ∈ o.zs, z ∈ e.reads) := by
-  cases e <;> simp [Ev.ops, take, xIf, zIf] at mem <;> try subst mem
-  case gate => simp [Ev.sets, Ev.reads]
-  case pair => rcases mem with rfl | rfl <;> simp [Ev.sets, Ev.reads]
-  all_goals simp [Ev.sets, Ev.reads]
+def Ev.isGate : Ev → Bool | .gate .. => true | _ => false
 
-theorem ops_commute (as bs : List (Op Wire R)) (f : ∀ a ∈ as, ∀ b ∈ bs, a.Free b)
-    (φ : (Wire → Bool) → R) :
-    run Op.act as (run Op.act bs φ) = run Op.act bs (run Op.act as φ) := by
-  have one : ∀ (a : Op Wire R) (bs : List (Op Wire R)), (∀ b ∈ bs, a.Free b) → ∀ φ,
-      a.act (run Op.act bs φ) = run Op.act bs (a.act φ) := by
-    intro a bs
-    induction bs with
-    | nil => intro _ φ; rfl
-    | cons b bs ih =>
-      intro f φ
-      rw [run_cons, ih (fun c hc => f c (List.mem_cons_of_mem _ hc)), act_comm a b (f b List.mem_cons_self), run_cons]
-  induction as generalizing φ with
-  | nil => rfl
-  | cons a as ih =>
-    rw [run_cons, one a bs (f a List.mem_cons_self), ih (fun c hc => f c (List.mem_cons_of_mem _ hc)), run_cons]
+/-- The same for the steps of the units: two gates pass each other only when they share no ion, any
+other two steps also when both leave the shared ions alone. -/
+def Ev.passes (a b : Ev) : Bool :=
+  a.free b && (!a.isGate || !b.isGate || a.wires.all fun w => !b.wires.contains w)
 
-theorem events_commute (M : Model R) (h : Hist) (a b : Ev) (f : a.free b = true)
-    (φ : (Wire → Bool) → R) : a.act M h (b.act M h φ) = b.act M h (a.act M h φ) := by
-  apply ops_commute
-  intro x hx y hy
-  obtain ⟨xs, xr⟩ := ops_sets M h a x hx
-  obtain ⟨ys, yr⟩ := ops_sets M h b y hy
-  simp only [Ev.free, Bool.and_eq_true, List.all_eq_true] at f
-  refine ⟨?_, ?_⟩
-  · intro t ht
-    have := f.1 t (xs t ht)
-    simp at this
-    exact ⟨fun hz => this.2 (yr t hz), fun hb => this.1 (ys t hb)⟩
-  · intro t ht hz
-    have := f.2 t (ys t ht)
-    simp at this
-    exact this (xr t hz)
+theorem passes_free (a b : Ev) (h : a.passes b = true) : a.free b = true := by
+  simp only [Ev.passes, Bool.and_eq_true] at h; exact h.1
 
-/-! ## Where things are: the two units of a pair, the home of a qubit -/
+/-! ## The run of the hardware -/
 
-structure Places where
-  home : Nat → Nat            -- the unit a data qubit lives in
-  src : Nat → Nat             -- the unit that shares through pair `e`
-  dst : Nat → Nat             -- the unit that receives
+/-- One step of the hardware, or one failed attempt of a factory at the step `make`, with the times
+at which it began and ended. -/
+structure Entry where
+  step : Step
+  ok : Bool
+  start : Nat
+  stop : Nat
+  deriving DecidableEq, Repr
 
-def Places.of (P : Places) : Wire → Nat
-  | .q i => P.home i
-  | .a e => P.src e
-  | .b e => P.dst e
+def did (t : List Entry) : List Step := (t.filter Entry.ok).map Entry.step
 
-/-- The units an event happens at.  A heralded pair reaches both of its units; everything else,
-readouts and corrections included, is one unit's own. -/
-def Ev.units : Ev → List Nat
-  | .gate u .. => [u]
-  | .fail _ u v | .pair _ u v => [u, v]
-  | .sign _ u | .copy _ _ u | .readA _ u | .fixZ _ _ u => [u]
-  | .flip _ v | .fixX _ v | .turn _ v | .readB _ v => [v]
+/-- Does every process follow its program to the end, taking each step when it is ready?  `left`
+is what each process still has to do. -/
+def follow (N : Net) : List (List Act) → Seen → List Entry → Bool
+  | left, _, [] => left.all List.isEmpty
+  | left, k, x :: t =>
+    match left.getD x.step.proc [] with
+    | [] => false
+    | a :: as => decide (a = x.step.act) && ready N k x.step &&
+      if x.ok then follow N (left.set x.step.proc as) (k.add x.step) t
+      else (match a with | .make .. => true | _ => false) && follow N left k t
 
-/-- Every ion an event touches is in a unit the event happens at. -/
-def Ev.isLocal (P : Places) (e : Ev) : Bool :=
-  (e.sets ++ e.reads).all fun w => decide (P.of w ∈ e.units)
+/-- A list that passes `follow` is a behaviour of the machine that finishes. -/
+theorem follow_behaves (N : Net) (M : Model R) (h : Hist) (d : (Wire → Bool) → R) (t : List Entry) :
+    ∀ (left : List (List Act)) (s : State R), follow N left s.seen t = true → left.length = N.progs.length →
+      (∀ p, left.getD p [] = (N.prog p).drop (s.pc p) ∧ s.pc p ≤ (N.prog p).length) →
+      ∃ σ : Behavior (State R), σ 0 = s ∧ (∀ n, orStutter (machine N M h d).next (σ n) (σ (n + 1))) ∧
+        ∃ n, (σ n).past = s.past ++ did t ∧ (σ n).tries = s.tries + (t.filter fun x => !x.ok).length ∧
+          Finished N (σ n) := by
+  have go : ∀ {s s' : State R} {P : State R → Prop}, (machine N M h d).next s s' →
+      (∃ σ : Behavior (State R), σ 0 = s' ∧ (∀ n, orStutter (machine N M h d).next (σ n) (σ (n + 1))) ∧ ∃ n, P (σ n)) →
+      ∃ σ : Behavior (State R), σ 0 = s ∧ (∀ n, orStutter (machine N M h d).next (σ n) (σ (n + 1))) ∧ ∃ n, P (σ n) := by
+    rintro s s' P st ⟨σ, z, ss, n, hn⟩
+    refine ⟨fun n => match n with | 0 => s | n + 1 => σ n, rfl, ?_, n + 1, hn⟩
+    intro n
+    cases n with
+    | zero => exact .inl (by simpa [z] using st)
+    | succ n => exact ss n
+  induction t with
+  | nil =>
+    intro left s f _ inv
+    refine ⟨fun _ => s, rfl, fun _ => .inr rfl, 0, by simp [did], by simp, fun p => ?_⟩
+    simp only [follow, List.all_eq_true] at f
+    have e : left.getD p [] = [] := by
+      by_cases hp : p < left.length
+      · simp only [List.getD, List.getElem?_eq_getElem hp, Option.getD_some]
+        simpa using f _ (List.getElem_mem hp)
+      · simp [List.getD, List.getElem?_eq_none (Nat.le_of_not_lt hp)]
+    have := (inv p).1.symm.trans e
+    have := List.drop_eq_nil_iff.mp this
+    exact Nat.le_antisymm (inv p).2 this
+  | cons x t ih =>
+    intro left s f len inv
+    obtain ⟨⟨p, act⟩, good, start, stop⟩ := x
+    unfold follow at f
+    simp only at f
+    split at f
+    · simp at f
+    · rename_i a as hl
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at f
+      obtain ⟨⟨rfl, rd⟩, f⟩ := f
+      have dr := (inv p).1.symm.trans hl
+      have next : (N.prog p)[s.pc p]? = some a := by
+        have := congrArg (·[0]?) dr; simpa using this
+      have lt := (List.getElem?_eq_some_iff.mp next).1
+      have hp : p < left.length := by
+        rw [len]; refine Nat.lt_of_not_le fun ge => ?_
+        simp [Net.prog, List.getD, List.getElem?_eq_none ge] at lt
+      cases good with
+      | true =>
+        simp only [if_true] at f
+        obtain ⟨σ, z, ss, n, h1, h2, h3⟩ := ih (left.set p as) (s.take M h ⟨p, a⟩) f (by simpa using len) (fun q => by
+          simp only [State.take]
+          by_cases hq : q = p
+          · subst hq
+            refine ⟨?_, by simp; omega⟩
+            have : (N.prog q).drop (s.pc q + 1) = as := by
+              rw [← List.drop_drop, dr]; rfl
+            simp [List.getD, hp, this]
+          · simp only [hq, if_false]
+            refine ⟨?_, (inv q).2⟩
+            rw [← (inv q).1]
+            simp [List.getD, List.getElem?_set_ne (Ne.symm hq)])
+        refine go (s' := s.take M h ⟨p, a⟩) (P := fun u => u.past = _ ∧ u.tries = _ ∧ Finished N u)
+          ⟨p, .inl ⟨a, next, rd, rfl⟩⟩ ⟨σ, z, ss, n, ?_, ?_, h3⟩
+        · rw [h1]; simp [State.take, did]
+        · rw [h2]; simp [State.take]
+      | false =>
+        simp only [Bool.false_eq_true, if_false, Bool.and_eq_true] at f
+        obtain ⟨mk, f⟩ := f
+        cases a <;> simp at mk
+        obtain ⟨σ, z, ss, n, h1, h2, h3⟩ := ih left { s with tries := s.tries + 1 } f len inv
+        refine go (s' := { s with tries := s.tries + 1 }) (P := fun u => u.past = _ ∧ u.tries = _ ∧ Finished N u)
+          ⟨p, .inr ⟨_, _, _, _, _, _, next, rd, rfl⟩⟩ ⟨σ, z, ss, n, ?_, ?_, h3⟩
+        · rw [h1]; simp [did]
+        · rw [h2]; simp; omega
 
-theorem apart (P : Places) (M : Model R) (h : Hist) (a b : Ev) (la : a.isLocal P = true)
-    (lb : b.isLocal P = true) (far : ∀ u ∈ a.units, u ∉ b.units) (φ : (Wire → Bool) → R) :
-    a.act M h (b.act M h φ) = b.act M h (a.act M h φ) := by
-  apply events_commute
-  simp only [Ev.isLocal, List.all_eq_true, decide_eq_true_eq] at la lb
-  simp only [Ev.free, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true', List.contains_eq_mem,
-    decide_eq_false_iff_not]
-  refine ⟨fun w hw => ⟨fun hb => ?_, fun hb => ?_⟩, fun w hw ha => ?_⟩
-  · exact far _ (la w (List.mem_append_left _ hw)) (lb w (List.mem_append_left _ hb))
-  · exact far _ (la w (List.mem_append_left _ hw)) (lb w (List.mem_append_right _ hb))
-  · exact far _ (la w (List.mem_append_right _ ha)) (lb w (List.mem_append_left _ hw))
+/-! ## The clock
 
-/-- **No races.**  Split the lowered circuit into one program per unit.  Let the units run them on
-their own clocks, with factories that need any number of attempts.  Every such run leaves the
-data in the state the source circuit prescribes, whatever was heralded and read. -/
-theorem units_correct (P : Places) (M : Model R) (h : Hist) (p : List Stmt)
-    (wf : openAfter [] p = some []) (l : List Ev) (ran : ∀ e ∈ l, e.isLocal P = true)
-    (here : ∀ e ∈ lower p, e.isLocal P = true)
-    (own : ∀ u, at' Ev.units u l = at' Ev.units u (lower p)) (ψ : (Nat → Bool) → R) :
-    runEv M h l (holds [] ψ) = fun x => weight M p * holds [] (runGates M (erase p) ψ) x := by
-  rw [← lower_correct M h p [] [] ψ wf]
-  exact every_schedule (Ev.act M h) (fun e => e.isLocal P = true) Ev.units
-    (fun a b la lb far s => apart P M h a b la lb far s)
-    (fun a _ => by cases a <;> simp [Ev.units]) (lower p) l here ran own _
+"Time, clocks, and the ordering of events in a distributed system" (Lamport, 1978) orders the steps
+of a run by what could have influenced what, and asks of a clock only that it respects that order. -/
 
-/-! ## A CNOT through a unit in between
+/-- `x` tells `y` something `y` waits for: its pair is there, its bit was sent, an earlier pair has
+left a port or a line that `y` needs.  `ms`: the pairs of the programs. -/
+def tellsBy (ms : List Make) (x y : Step) : Bool :=
+  match x.act, y.act with
+  | .make e .., .receive e' => decide (e = e')
+  | .send e b to, .await e' b' => decide (e = e' ∧ b = b' ∧ to = y.proc)
+  | .reset e p, .make _ _ _ k ps _ => ps.contains p && ms.any fun m => decide (m.e = e ∧ m.ticket < k)
+  | .make _ _ _ k _ ls, .make _ _ _ k' _ ls' => decide (k < k') && ls.any ls'.contains
+  | _, _ => false
 
-Two units without a link of their own: `cx a c` is four gates through a qubit `b` of a third,
-which gets its state back. -/
+def tells (N : Net) (x y : Step) : Bool := tellsBy N.makes x y
 
-def through (g : Gate) (b : Nat) : List Gate :=
-  match g with
-  | ⟨"cx", [a], some c⟩ =>
-    if a ≠ b ∧ b ≠ c ∧ a ≠ c then
-      [⟨"cx", [a], some b⟩, ⟨"cx", [b], some c⟩, ⟨"cx", [a], some b⟩, ⟨"cx", [b], some c⟩]
-    else [g]
-  | _ => [g]
+/-- `a → b`: Lamport's happened-before, on the entries of a run. -/
+inductive Before (N : Net) (t : List Entry) : Entry → Entry → Prop
+  | own (a b) : [a, b].Sublist t → a.step.proc = b.step.proc → Before N t a b
+  | told (a b) : a ∈ t → b ∈ t → a.ok = true → tells N a.step b.step = true → Before N t a b
+  | trans (a b c) : Before N t a b → Before N t b c → Before N t a c
 
-def expand : List (Gate × Option Nat) → List Gate
-  | [] => []
-  | (g, none) :: l => g :: expand l
-  | (g, some b) :: l => through g b ++ expand l
+def Act.isSource : Act → Bool | .make .. | .send .. | .reset .. => true | _ => false
+def Act.isTarget : Act → Bool | .make .. | .receive .. | .await .. => true | _ => false
 
-theorem through_same (M : Model R) (g : Gate) (b : Nat) (ψ : (Nat → Bool) → R) :
-    runGates M (through g b) ψ = (g.op M).act ψ := by
-  unfold through
-  split
-  · rename_i a c
-    split
-    · rename_i d
-      obtain ⟨ab, bc, ac⟩ := d
-      have cb := Ne.symm bc
-      have uu : ∀ (x : Nat → Bool) t u v, upd (upd x t u) t v = upd x t v := by
-        intro x t u v; funext w; unfold upd; grind
-      have cbx : ∀ (x : Nat → Bool) u v, upd (upd x c u) b v = upd (upd x b v) c u := fun x u v => upd_comm x cb u v
-      have back : ∀ (x : Nat → Bool), upd x b (x b) = x := by intro x; funext w; unfold upd; grind
-      funext x
-      cases ha : x a <;> cases hb : x b <;> cases hc : x c <;>
-        (have k := back x; rw [hb] at k
-         simp [runGates, run, Gate.op, Op.act, M.cx, upd, ha, hb, hc, ab, bc, ac, cb]
-         simp only [uu, cbx, k]
-         try grind)
-    · rfl
-  · rfl
+/-- A message takes its time; a pair or a port is there at once. -/
+def Act.flight (n : Nat) : Act → Nat | .send .. => n | _ => 0
 
-theorem expand_same (M : Model R) (l : List (Gate × Option Nat)) (ψ : (Nat → Bool) → R) :
-    runGates M (expand l) ψ = runGates M (l.map Prod.fst) ψ := by
-  induction l generalizing ψ with
-  | nil => rfl
-  | cons p l ih =>
-    obtain ⟨g, v⟩ := p
-    cases v with
-    | none => exact ih _
-    | some b =>
-      show run _ (through g b ++ expand l) ψ = _
-      rw [run_append]
-      show runGates M (expand l) (runGates M (through g b) ψ) = _
-      rw [through_same, ih]; rfl
+/-- The entries of one process follow each other in time. -/
+def ordered : Nat → List Entry → Bool
+  | _, [] => true
+  | c, x :: t => decide (c ≤ x.start) && decide (x.start ≤ x.stop) && ordered x.stop t
+
+/-- The clock of the run respects what each process did in turn and what the processes told each
+other. -/
+def clocked (N : Net) (flight : Nat) (t : List Entry) : Bool :=
+  (t.all fun x => decide (x.step.proc < N.progs.length)) &&
+  ((List.range N.progs.length).all fun p => ordered 0 (t.filter fun x => decide (x.step.proc = p))) &&
+  let ms := N.makes
+  let to := t.filter fun x => x.step.act.isTarget
+  (t.filter fun x => x.ok && x.step.act.isSource).all fun x =>
+    to.all fun y => !tellsBy ms x.step y.step || decide (x.stop + x.step.act.flight flight ≤ y.start)
+
+theorem ordered_mem {t : List Entry} : ∀ {c : Nat}, ordered c t = true → ∀ x ∈ t, c ≤ x.start ∧ x.start ≤ x.stop := by
+  induction t with
+  | nil => simp
+  | cons y t ih =>
+    intro c h x hx
+    simp only [ordered, Bool.and_eq_true, decide_eq_true_eq] at h
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact h.1
+    · have := ih h.2 x hx; omega
+
+theorem ordered_pair {t : List Entry} {a b : Entry} : ∀ {c : Nat}, ordered c t = true → [a, b].Sublist t → a.stop ≤ b.start := by
+  induction t with
+  | nil => intro _ _ s; simp at s
+  | cons y t ih =>
+    intro c h s
+    simp only [ordered, Bool.and_eq_true] at h
+    cases s with
+    | cons _ s => exact ih h.2 s
+    | cons₂ _ s => exact (ordered_mem h.2 b (by simpa using s)).1
+
+/-- **The clock condition.**  If `a` happened before `b`, then `a` ended before `b` began. -/
+theorem clock_condition {N : Net} {f : Nat} {t : List Entry} (ok : clocked N f t = true) {a b : Entry} (h : Before N t a b) :
+    a.stop ≤ b.start := by
+  simp only [clocked, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, List.mem_range, List.mem_filter,
+    Bool.or_eq_true, Bool.not_eq_true'] at ok
+  obtain ⟨⟨procs, own⟩, told⟩ := ok
+  have both : a.stop ≤ b.start ∧ b ∈ t := by
+    induction h with
+    | own a b s same =>
+      have hb : b ∈ t := s.subset (by simp)
+      refine ⟨ordered_pair (own _ (procs b hb)) ?_, hb⟩
+      have := s.filter fun x => decide (x.step.proc = b.step.proc)
+      simpa [same] using this
+    | told a b ha hb good s =>
+      refine ⟨?_, hb⟩
+      have src : a.step.act.isSource = true := by
+        revert s; unfold tells tellsBy; cases a.step.act <;> simp [Act.isSource]
+      have tgt : b.step.act.isTarget = true := by
+        revert s; unfold tells tellsBy; cases a.step.act <;> cases b.step.act <;> simp [Act.isTarget]
+      have := (told a ⟨ha, by simp [good, src]⟩ b ⟨hb, tgt⟩).resolve_left (by simp [show tellsBy N.makes a.step b.step = true from s])
+      omega
+    | trans a b c _ _ h1 h2 =>
+      have := (ordered_mem (own _ (procs b h1.2)) b (by simp [h1.2])).2
+      exact ⟨by omega, h2.2⟩
+  exact both.1
 
 /-! ## The verdict -/
 
-def Ev.isFail : Ev → Bool | .fail .. => true | _ => false
-
-/-- What a run knows at each moment.  A readout is used only after it is taken (`true` stands
-for the receiver's), and a pair is tried for only until it is heralded. -/
-def causal : List (Nat × Bool) → List Nat → List Ev → Bool
-  | _, _, [] => true
-  | read, made, .readA e _ :: l => causal ((e, false) :: read) made l
-  | read, made, .readB e _ :: l => causal ((e, true) :: read) made l
-  | read, made, .fixX e _ :: l => read.contains (e, false) && causal read made l
-  | read, made, .fixZ _ e _ :: l => read.contains (e, true) && causal read made l
-  | read, made, .fail e _ _ :: l => !made.contains e && causal read made l
-  | read, made, .pair e _ _ :: l => causal read (e :: made) l
-  | read, made, _ :: l => causal read made l
-
-theorem quiet (M : Model R) (h : Hist) (l : List Ev) (φ : (Wire → Bool) → R) :
-    runEv M h (l.filter fun e => !e.isFail) φ = runEv M h l φ := by
-  induction l generalizing φ with
-  | nil => rfl
-  | cons e l ih => cases e <;> simp [Ev.isFail] <;> exact ih _
-
 structure Case where
   source : List (Gate × Option Nat)     -- a gate, and the qubit it is relayed through, if any
-  circuit : List Stmt
-  ran : List Ev
-  places : Places
+  circuit : List Stmt                   -- the distributed circuit
+  net : Net                             -- the programs of the units and links
+  site : Site                           -- where everything is
+  ran : List Entry                      -- what the hardware did
+  flight : Nat                          -- how long a message takes
 
-def accept (c : Case) : Bool :=
-  openAfter [] c.circuit == some [] &&
-  (lower c.circuit).all (Ev.isLocal c.places) &&
-  reorders Gate.free (erase c.circuit) (expand c.source) &&
-  reorders Ev.free (c.ran.filter fun e => !e.isFail) (lower c.circuit) &&
-  causal [] [] c.ran
+/-- The conditions, each with what it says. -/
+def parts (c : Case) : List (String × Bool) :=
+  [("every copy is opened, read only while open, and erased", openAfter [] c.circuit == some []),
+   ("the distributed circuit is the source circuit, every qubit's gates in their order",
+      reorders Gate.apart (erase c.circuit) (expand c.source)),
+   ("every program touches only its own ions, between their arrival and their reset, and uses only bits it knows",
+      c.net.tidy c.site),
+   ("the hardware followed the programs to their end and waited where they say",
+      follow c.net c.net.progs {} c.ran),
+   ("the programs together do the distributed circuit", reorders Ev.passes (events (did c.ran)) (lower c.circuit)),
+   ("the times respect what happened before what", clocked c.net c.flight c.ran)]
 
-/-- **What `accept` means.**  For every reading of the gates' names, every history and every
-state of the data (entangled with anything outside the machine), the run the hardware performed
-does what the source circuit does and leaves every communication ion clean. -/
-theorem accept_sound (c : Case) (ok : accept c = true) (M : Model R) (h : Hist)
-    (ψ : (Nat → Bool) → R) :
-    runEv M h c.ran (holds [] ψ) =
-      fun x => weight M c.circuit * holds [] (runGates M (c.source.map Prod.fst) ψ) x := by
-  simp only [accept, Bool.and_eq_true, beq_iff_eq] at ok
-  obtain ⟨⟨⟨⟨wf, _⟩, src⟩, ran⟩, _⟩ := ok
-  have t := reorders_sound (Ev.act M h) Ev.free (fun a b f s => events_commute M h a b f s)
-    _ (lower c.circuit) (holds [] ψ) ran
-  have g := reorders_sound (fun (g : Gate) => (g.op M).act) Gate.free
-    (fun a b f s => gates_commute M a b f s) (erase c.circuit) (expand c.source) ψ src
-  rw [← quiet]
-  show run (Ev.act M h) _ _ = _
-  rw [t, ← runEv, lower_correct M h c.circuit [] [] ψ wf]
-  have : runGates M (erase c.circuit) ψ = runGates M (c.source.map Prod.fst) ψ := by
-    rw [← expand_same]; exact g
-  rw [this]
+def accept (c : Case) : Bool := (parts c).all Prod.snd
+
+/-- The machine of a case, started with `ψ` on the data ions and nothing on the others. -/
+noncomputable def Case.machine (c : Case) (M : Model R) (h : Hist) (ψ : (Nat → Bool) → R) : Spec (State R) :=
+  IR.machine c.net M h (holds [] ψ)
+
+/-- **The run that was checked is a behaviour of the machine**, and it finishes. -/
+theorem accept_ran (c : Case) (ok : accept c = true) (M : Model R) (h : Hist) (ψ : (Nat → Bool) → R) :
+    ∃ σ, (c.machine M h ψ).safety σ ∧ ∃ n, (σ n).past = did c.ran ∧
+      (σ n).tries = (c.ran.filter fun x => !x.ok).length ∧ Finished c.net (σ n) := by
+  simp only [accept, parts, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at ok
+  obtain ⟨σ, z, ss, n, h1, h2, h3⟩ := follow_behaves c.net M h (holds [] ψ) c.ran c.net.progs
+    ⟨fun _ => 0, {}, 0, holds [] ψ, []⟩ ok.2.2.2.1 rfl (fun p => by simp [Net.prog])
+  refine ⟨σ, ⟨?_, fun n => by simpa [step, after] using ss n⟩, n, by simpa using h1, by simpa using h2, h3⟩
+  simp only [now, z, Case.machine, IR.machine]; simp
+
+/-- **What `accept` means.**  For every reading of the gates' names, every outcome of the heralds and
+readouts, every state of the data (entangled with anything outside the machine), and every behaviour
+of the machine, that is, however fast each unit is and however often each factory fails:
+
+1. at every moment, no loading port is kept by two pairs, and no correction came before its readout;
+2. at every moment, the machine has finished or some process can go on;
+3. if no process is held up for ever, the machine finishes;
+4. when it has finished, the data is in the state the source circuit gives, and every
+   communication ion is clean. -/
+theorem accept_sound (c : Case) (ok : accept c = true) (M : Model R) (h : Hist) (ψ : (Nat → Bool) → R)
+    (σ : Behavior (State R)) (z : (c.machine M h ψ).safety σ) :
+    □(now fun s => (∀ p e f, Busy s.past p e → Busy s.past p f → e = f) ∧
+      (∀ p e v, (⟨p, .ion (.fixX e v)⟩ : Step) ∈ s.past → ∃ q u, (⟨q, .ion (.readA e u)⟩ : Step) ∈ s.past) ∧
+      (∀ p c e v, (⟨p, .ion (.fixZ c e v)⟩ : Step) ∈ s.past → ∃ q u, (⟨q, .ion (.readB e u)⟩ : Step) ∈ s.past)) σ ∧
+    □(now fun s => Finished c.net s ∨ ∃ p, Enabled (Do c.net M h p) s) σ ∧
+    ((c.machine M h ψ).formula σ → ◇(□(now (Finished c.net))) σ) ∧
+    □(now fun s => Finished c.net s →
+      s.data = fun x => weight M c.circuit * holds [] (runGates M (c.source.map Prod.fst) ψ) x) σ := by
+  obtain ⟨σ', z', n', e, _, f⟩ := accept_ran c ok M h ψ
+  have I := invariant c.net M h (holds [] ψ) σ' z' n'
+  have run : Run c.net (did c.ran) := by have := I.run; simp only [after, Nat.add_zero] at this; rwa [e] at this
+  have all : Complete c.net (did c.ran) := by
+    have := I.complete.mp (by simpa [after] using f)
+    simp only [after, Nat.add_zero] at this; rwa [e] at this
+  simp only [accept, parts, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, beq_iff_eq] at ok
+  obtain ⟨wf, src, tidy, _, same, _⟩ := ok
+  refine ⟨always_safe tidy σ z, never_stuck run all σ z, terminates run all σ, fun n fin => ?_⟩
+  rw [one_result tidy run all σ z n fin]
+  have t := reorders_sound (Ev.act M h) Ev.passes (fun a b f s => events_commute M h a b (passes_free a b f) s)
+    _ (lower c.circuit) (holds [] ψ) same
+  have g := reorders_sound (fun (g : Gate) => (g.op M).act) Gate.apart
+    (fun a b f s => gates_commute M a b (apart_free a b f) s) (erase c.circuit) (expand c.source) ψ src
+  rw [show runEv M h (events (did c.ran)) (holds [] ψ) = runEv M h (lower c.circuit) (holds [] ψ) from t,
+    lower_correct M h c.circuit [] [] ψ wf,
+    show runGates M (erase c.circuit) ψ = runGates M (c.source.map Prod.fst) ψ from g.trans (expand_same M c.source ψ)]
 
 /-! ## Retries and weights -/
 
@@ -278,75 +366,5 @@ theorem outcomes_total (M : Model R) :
     (M.r * M.r) * (M.r * M.r) + (M.r * M.r) * (M.r * M.r) + (M.r * M.r) * (M.r * M.r) +
       (M.r * M.r) * (M.r * M.r) = 1 := by
   have := M.half; grind
-
-/-! ## Reading a case -/
-
-private def num (s : String) : Except String Nat :=
-  match s.toNat? with | some n => .ok n | none => .error s!"expected a number, found {s}"
-private def opt (s : String) : Except String (Option Nat) :=
-  if s == "-" then .ok none else (num s).map some
-private def ref (s : String) : Except String Ref := do
-  match s.splitOn "@" with
-  | [i] => return .data (← num i)
-  | [i, e] => return .copy (← num e) (← num i)
-  | _ => throw s!"expected an operand, found {s}"
-
-structure Reading where
-  case_ : Case := ⟨[], [], [], ⟨fun _ => 0, fun _ => 0, fun _ => 0⟩⟩
-  home : Array (Nat × Nat) := #[]
-  ends : Array (Nat × Nat × Nat) := #[]
-  source : Array (Gate × Option Nat) := #[]
-  circuit : Array Stmt := #[]
-  ran : Array Ev := #[]
-
-private def event : List String → Except String Ev
-  | "gate" :: u :: n :: t :: zs => do return .gate (← num u) n (← zs.mapM ref) (← opt t)
-  | ["fail", e, u, v] => do return .fail (← num e) (← num u) (← num v)
-  | ["pair", e, u, v] => do return .pair (← num e) (← num u) (← num v)
-  | ["sign", e, u] => do return .sign (← num e) (← num u)
-  | ["copy", c, e, u] => do return .copy (← ref c) (← num e) (← num u)
-  | ["readA", e, u] => do return .readA (← num e) (← num u)
-  | ["flip", e, v] => do return .flip (← num e) (← num v)
-  | ["fixX", e, v] => do return .fixX (← num e) (← num v)
-  | ["turn", e, v] => do return .turn (← num e) (← num v)
-  | ["readB", e, v] => do return .readB (← num e) (← num v)
-  | ["fixZ", c, e, u] => do return .fixZ (← num c) (← num e) (← num u)
-  | l => throw s!"not an event: {" ".intercalate l}"
-
-private def line (r : Reading) (s : String) : Except String Reading := do
-  match (s.trimAscii.toString.splitOn " ").filter (· ≠ "") with
-  | [] => return r
-  | ["home", q, u] => return {r with home := r.home.push (← num q, ← num u)}
-  | ["ends", e, u, v] => return {r with ends := r.ends.push (← num e, ← num u, ← num v)}
-  | "source" :: n :: via :: t :: zs =>
-    return {r with source := r.source.push (⟨n, ← zs.mapM num, ← opt t⟩, ← opt via)}
-  | "circuit" :: "gate" :: u :: n :: t :: zs =>
-    return {r with circuit := r.circuit.push (.gate (← num u) n (← zs.mapM ref) (← opt t))}
-  | ["circuit", "share", c, e, u, v] =>
-    return {r with circuit := r.circuit.push (.share (← ref c) (← num e) (← num u) (← num v))}
-  | ["circuit", "close", c, e, u, v] =>
-    return {r with circuit := r.circuit.push (.close (← num c) (← num e) (← num u) (← num v))}
-  | "ran" :: e => return {r with ran := r.ran.push (← event e)}
-  | _ => throw s!"not understood: {s}"
-
-def read (text : String) : Except String Case := do
-  let r ← (text.splitOn "\n").foldlM line {}
-  let home := r.home.toList
-  let ends := r.ends.toList
-  return ⟨r.source.toList, r.circuit.toList, r.ran.toList,
-    ⟨fun q => (home.lookup q).getD 0, fun e => ((ends.lookup e).map Prod.fst).getD 0,
-     fun e => ((ends.lookup e).map Prod.snd).getD 0⟩⟩
-
-/-- Which of `accept`'s conditions hold, in its order. -/
-def parts (c : Case) : List (String × Bool) :=
-  [("every copy is opened, read only while open, and erased", openAfter [] c.circuit == some []),
-   ("every event touches only ions of its own unit", (lower c.circuit).all (Ev.isLocal c.places)),
-   ("the distributed circuit is the source circuit", reorders Gate.free (erase c.circuit) (expand c.source)),
-   ("the hardware ran the distributed circuit", 
-      reorders Ev.free (c.ran.filter fun e => !e.isFail) (lower c.circuit)),
-   ("no readout is used before it is taken, and no pair is tried for after its herald", causal [] [] c.ran)]
-
-theorem parts_accept (c : Case) : accept c = (parts c).all Prod.snd := by
-  simp [accept, parts, Bool.and_assoc]
 
 end QCCD.Distributed.IR

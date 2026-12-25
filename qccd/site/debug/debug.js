@@ -807,6 +807,9 @@ function exported() {
 // gate: without them the replay cools unmerged crystals, and R7 failed on every lattice page whose
 // own verdict passes it (found 2026-12-19).  The list is every note a frame keeps
 // (qccd/viz/render.py), and tests/test_debug.py holds the two lists together.
+// A machine whose units run side by side has a recorded clock: a frame says how far it moves
+// (`advance`, us).  The starts and ends are written from it, or the replay would add the units' steps
+// up one after another and heat every ion for all of them (R7 failed on 16 units).
 var EXPORT_META = ['batch', 'check', 'kind', 'round', 'group', 'phase', 'trigger', 'hops', 'window', 'call',
                    'c2lr_merge', 'c2lr_merged'];
 function completeExport(text, frames) {
@@ -828,6 +831,12 @@ function completeExport(text, frames) {
     EXPORT_META.forEach(function (k) { if (f[k] !== undefined && m[k] === undefined) m[k] = f[k]; });
     if (Object.keys(m).length) d.meta = m;
   });
+  if (frames && frames.length && frames.length === (doc.instructions || []).length &&
+      frames.every(function (f) { return f.advance !== undefined; })) {
+    var now = 0;
+    doc.instructions.forEach(function (d, i) { d.t0 = Math.round(now * 1000); now += frames[i].advance; d.t1 = Math.round(now * 1000); });
+    doc.meta = Object.assign({}, doc.meta, { clock: 'recorded' });
+  }
   return JSON.stringify(doc);
 }
 // What the rules judge: the program the page was drawn from.  A page with a "Download and reproduce"
