@@ -103,16 +103,20 @@ closed loop has a broadcast of its own: `control.channels.broadcast_per = "loop"
 is `"machine"`, and no machine gets it without saying so). It is a claim about the hardware
 and it is priced: the control plane instantiates the declared channel set once more for every
 closed loop, for that loop's slots, so the channel count is the declared count times (closed
-loops + 1) and no channel drives slots of two loops. R22 then holds loop by loop, as it holds
-layer by layer on a machine built in layers: the ions one loop's electrodes move do one thing
+loops + 1) and no channel drives slots of two loops. R22 then holds loop by loop: the ions
+one loop's electrodes move do one thing
 in a cycle, those of another loop may do another, a dock belongs to the loop its slot is on,
 and an ion that crosses from one loop to another is moved by both
 (`qccd.verify.rules.broadcasts_of`, `broadcast_groups`; the rule language's
-`same_broadcast`). A machine built in layers may say it too (2026-12): a loop lies in one
+`same_broadcast`).
+<!-- unpublished:start -->
+A machine built in layers may say it too (2026-12): a loop lies in one
 layer, its slots leave that layer's channel set for a set of their own, and what is on no
 closed loop (a trap between two risers, say) keeps the broadcast of its layer, so the count is
 the declared count times (layers + closed loops). Without the declaration such a machine has
-one broadcast a layer, as before. R23's exemption follows: every loop a cycle turns as a whole is a conveyor,
+one broadcast a layer, as before.
+<!-- unpublished:end -->
+R23's exemption follows: every loop a cycle turns as a whole is a conveyor,
 not only the single loop of a cycle (`qccd.verify.replay.conveyed_paths`). R4d needs no
 change, since it reads the channel groups.
 
