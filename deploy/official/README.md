@@ -128,6 +128,19 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Campaign `goal3-ladder-helios@1`** loaded 2026-12-25 00:49 UTC, on the maintainer's word (2026-12-24: "1. Yes 2. Yes", to
+building Helios's runs without heat and to explaining on the study page what they measure). Ten cases that `goal3-ladder@5`
+had left out because Helios's cooling rule HS7 failed: surface d=3 and d=5 and colour d=3, d=5 and d=7 on `helios98`, compiled
+again with no transport heat (`cold_transport`) and with no heat at all (`no_heat`), both gate sets, judged by
+`goals/goal3/helios-heat-study.rules`. It is a campaign of its own because a published one never changes; `goal3-ladder@5` stays
+open beside it and the study page reads both. Built by `ladder_campaign.py build` at `a26245cb` (seed base 20261224); 20 kits
+in `/opt/qccd-official/kits/goal3-ladder-helios@1/` (4 MB), hard-linked into the site's `board/goal3/kits/ladder/`. Same image,
+nothing restarted. Rehearsal on a copy of the database, and the database before: `/root/qccd-helios1`
+(`helios1.log`, `official-before-helios1.db`).
+
+**Site**, with it: `board/goal3/index.html`, `board/goal3/tasks/index.html` and six files of `board/goal3/ladder/` (the campaign
+list and the five codes). Backup `/root/qccd-site-backups/before-helios1-20261225.tgz`.
+
 **Image `529537e`** 2026-12-22 18:19 UTC, on the maintainer's word ("make sure no memory are wasted"): the api, killed at
 its 256 MB limit 13 times since 2026-12-18, reads the case a request is about instead of the whole campaign. Derived
 from `qccd-official:a2e8ac1` on the droplet, COPY of `qccd/official/campaigns.py`, `db.py` and `service.py`. Its limit
