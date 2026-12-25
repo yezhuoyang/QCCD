@@ -868,6 +868,32 @@ for (const c of cases.progtext || []) {
   }
 }
 
+// THE CALL FORM, `m.set_zone("trap", capacity=4)` and `p.gate("MS", ...)`.  Nothing prints it
+// and both text panes read it.  Read, then printed, a statement is the text Python prints for
+// the same record.
+for (const c of cases.calltext || []) {
+  compared++;
+  const p = Q.parse(c.src);
+  if (p.errors.length) { note('calltext', c.name, 'parse error', clip(c.src), p.errors[0].message); continue; }
+  const got = Q.render(p.stmts[0]);
+  if (got !== c.text) note('calltext', c.name, 'text', clip(c.text), clip(got));
+}
+// ...and as a person types it, arguments named or not: the machine Python arrives at by running
+// the statement, or a refusal where Python refuses.
+for (const c of cases.calltyped || []) {
+  compared++;
+  const p = Q.parse(c.src);
+  const r = p.errors.length ? { error: p.errors[0] } : Q.applyProgram(c.calls.concat(p.arch));
+  if (r.error) { if (c.doc) note('calltyped', c.name, 'refused', null, r.error.message); continue; }
+  if (!c.doc) { note('calltyped', c.name, 'accepted what Python refused', c.refused, null); continue; }
+  const doc = canon(Q.serialize(r.ok)), want = canon(c.doc);
+  if (doc !== want) {
+    let i = 0;
+    while (doc[i] === want[i]) i++;
+    note('calltyped', c.name, 'document', want.slice(Math.max(0, i - 60), i + 80), doc.slice(Math.max(0, i - 60), i + 80));
+  }
+}
+
 // ADVERTISED IMPLIES DISPATCHABLE, on the programme lane too.  `Q.PROGRAM_METHODS` is
 // derived over `PCALLS`; `qccd.api.PROGRAM_METHODS` is derived over `Program`'s public
 // methods.  A verb the parser advertises and the lowerer lacks is invisible to every

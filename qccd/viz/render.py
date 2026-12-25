@@ -331,6 +331,9 @@ def build_view_model(
                    "mode": instr.mode}
         if instr.type == "init":
             f["place"] = dict(instr.placement)
+            warm = {ion: n for ion, n in instr.quanta.items() if n}   # the heat an ion starts with
+            if warm:
+                f["quanta"] = warm
         elif instr.type == "simd":
             if instr.template and instr.template.get("kind") == "loop_shift":
                 f["shift"] = [str(instr.template["loop"]), int(instr.template["delta"])]
@@ -3203,7 +3206,9 @@ function _setQ(st, ion, v){
   st.q[ion]=v; }
 function _zeroQ(st, ion){ st.gone[ion]=(st.gone[ion]||0)+(st.q[ion]||0); _setQ(st, ion, 0); }
 function applyFrame(st, f) {
-  if (f.type==='init'){ for(const k in f.place){ _setPos(st, k, f.place[k]); _zeroQ(st,k); } return; }
+  // the heat an ion starts with is on the ion and is no deposit: `q + gone` leaves it out
+  if (f.type==='init'){ for(const k in f.place){ _setPos(st, k, f.place[k]); _zeroQ(st,k);
+    const warm=(f.quanta||{})[k]; if(warm){ _setQ(st, k, warm); st.gone[k]-=warm; } } return; }
   if (f.type==='cool'){ const ions=(f.ions&&f.ions.length)?f.ions:Object.keys(st.pos);
     for(const i of ions) _zeroQ(st,i); return; }
   // C2LR (docs/c2lr.md): a two-qubit gate on the two crystals of one leg is merge, MS,

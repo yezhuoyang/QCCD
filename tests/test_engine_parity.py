@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import ast
 import copy
+import functools
 import json
 import math
 import os
@@ -102,6 +103,11 @@ NO_DECK = f"{DECK_HTML.name} is not present; it is third-party material and untr
 
 
 # --------------------------------------------------------------------------- helpers
+
+#: The Python half of a bucket is made ONCE in a process.  Nothing in it depends on the engine
+#: under test: a guard changes only the `engine` path.  Made again for every planted mistake it
+#: was nearly all of this file's running time (50 minutes a mistake on a busy machine).
+once = functools.lru_cache(maxsize=None)
 
 
 def _wire(dev) -> dict:
@@ -540,6 +546,7 @@ def _listing_shapes(arch, stem: str):
         yield label, architecture_listing(arch, verify=False, **opts)
 
 
+@once
 def _template_cases() -> dict:
     """`{stem: [call records]}` -- what `render.py` puts in the page's `D.templates`.
 
@@ -555,6 +562,7 @@ def _template_cases() -> dict:
     return out
 
 
+@once
 def _program_cases() -> list[dict]:
     """Layer L2: replay each shipped listing's `call` records through BOTH interpreters.
 
@@ -575,6 +583,7 @@ def _program_cases() -> list[dict]:
     return out
 
 
+@once
 def _source_cases() -> list[dict]:
     """Layer L4: `render(parse(x)) == x`, byte for byte, on every shipped listing.
 
@@ -612,6 +621,7 @@ _ESCAPE_CHARS = tuple(
 )
 
 
+@once
 def _string_cases() -> list[dict]:
     """Bucket 12: the writer IS `json.dumps`, the reader undoes the writer, and the
     re-emission is byte-exact.  All three edges, which is what makes it a round trip
@@ -625,6 +635,7 @@ def _string_cases() -> list[dict]:
     return out
 
 
+@once
 def _class_cases() -> list[dict]:
     """Bucket 11: `class_participants`, compared ELEMENT BY ELEMENT IN ORDER.
 
@@ -763,7 +774,8 @@ def _pricing_cases() -> list[dict]:
             "per_ion": {k: float(sum(v.values()))
                         for k, v in res.per_ion_quanta.items()},
         })
-    return out + _junction_corner_pricing_cases() + _c2lr_pricing_cases()
+    return (out + _junction_corner_pricing_cases() + _c2lr_pricing_cases()
+            + _start_heat_pricing_cases())
 
 
 def _junction_corner_programmes() -> list[tuple[str, object, object]]:
@@ -819,6 +831,54 @@ def _junction_corner_programmes() -> list[tuple[str, object, object]]:
             ("dual6-two-loops", dual6, two_loops)]
 
 
+def _price_case(name: str, arch, prog, model) -> dict:
+    """One programme priced by Python: every total, every channel and every ion."""
+    res = replay(prog, arch, model, check_rules=False)
+    vm = build_view_model(arch, prog, res, model, include_listing=False,
+                          include_control=False, provenance="off")
+    return {
+        "name": name,
+        "calls": _calls_of(arch),
+        "frames": vm["program"]["frames"],
+        "loops": vm["arch"]["loops"],
+        "classes": vm.get("classes") or {},
+        "model": {"kind": model.name,
+                  "corner_hops": int(getattr(model, "corner_hops", 1)),
+                  "junction_min_degree": int(getattr(model, "junction_min_degree", 3)),
+                  "length_scaling": bool(getattr(model, "length_scaling", False)),
+                  "pitch": float(getattr(model, "pitch", 1.0)),
+                  "include_anomalous": bool(getattr(model, "include_anomalous", True)),
+                  "anomalous_per_ms": float(vm["physics"].get("anomalous_per_ms", 0.0)),
+                  "policy": {"table": getattr(getattr(model, "policy", None), "table",
+                                              "qccdsim_jones"),
+                             "objective": getattr(getattr(model, "policy", None),
+                                                  "objective", "fastest")}},
+        "totals": {"cost": res.total_cost, "steps": res.total_steps, "us": res.total_us},
+        "transits": sum(res.junction_transits.values()),
+        "peak": res.peak_quanta,
+        "comp": {k: float(v) for k, v in res.quanta_components.items()},
+        "per_ion": {k: float(sum(v.values())) for k, v in res.per_ion_quanta.items()},
+    }
+
+
+def _start_heat_pricing_cases() -> list[dict]:
+    """The heat `init` gives an ion (`init d0@S0 | d0=0.5;`).  It counts in the n-bar the ion
+    carries, so in the peak, and not in what the programme deposits.  A second `init` places an
+    ion again and keeps what it had been given before."""
+    from qccd.api import Machine
+    out = []
+    for again in (False, True):
+        m = Machine.ring(6, 2, 0, name="warm", template=DEFAULT_TEMPLATE)
+        p = m.program("warm", provenance="off")
+        p.init({"d0": "S0", "d1": "S2", "d2": "S5"}, {"d0": 0.5, "d1": 7.25}).rotate(1)
+        if again:
+            p.init({"d1": "S8"}, {"d1": 0.125}).rotate(2).cool().rotate(-1)
+        for model in (corrected_model(), deck_model()):
+            out.append(_price_case(f"price:start-heat:{'again' if again else 'once'}:{model.name}",
+                                   m.arch, p.build(), model))
+    return out
+
+
 def _junction_corner_pricing_cases() -> list[dict]:
     from qccd.cost import corrected_model, deck_model
     out = []
@@ -828,34 +888,7 @@ def _junction_corner_pricing_cases() -> list[dict]:
             p = m.program(name, provenance="off")
             build(p)
             prog, arch = p.build(), m.arch
-            res = replay(prog, arch, model, check_rules=False)
-            vm = build_view_model(arch, prog, res, model, include_listing=False,
-                                  include_control=False, provenance="off")
-            out.append({
-                "name": f"price:corners:{name}:{model.name}",
-                "calls": _calls_of(arch),
-                "frames": vm["program"]["frames"],
-                "loops": vm["arch"]["loops"],
-                "classes": vm.get("classes") or {},
-                "model": {"kind": model.name,
-                          "corner_hops": int(getattr(model, "corner_hops", 1)),
-                          "junction_min_degree": int(getattr(model, "junction_min_degree", 3)),
-                          "length_scaling": bool(getattr(model, "length_scaling", False)),
-                          "pitch": float(getattr(model, "pitch", 1.0)),
-                          "include_anomalous": bool(getattr(model, "include_anomalous", True)),
-                          "anomalous_per_ms": float(vm["physics"].get("anomalous_per_ms", 0.0)),
-                          "policy": {"table": getattr(getattr(model, "policy", None), "table",
-                                                      "qccdsim_jones"),
-                                     "objective": getattr(getattr(model, "policy", None),
-                                                          "objective", "fastest")}},
-                "totals": {"cost": res.total_cost, "steps": res.total_steps,
-                           "us": res.total_us},
-                "transits": sum(res.junction_transits.values()),
-                "peak": res.peak_quanta,
-                "comp": {k: float(v) for k, v in res.quanta_components.items()},
-                "per_ion": {k: float(sum(v.values()))
-                            for k, v in res.per_ion_quanta.items()},
-            })
+            out.append(_price_case(f"price:corners:{name}:{model.name}", arch, prog, model))
     return out
 
 
@@ -2044,6 +2077,7 @@ def _rule_hand_cases() -> list[dict]:
     return out
 
 
+@once
 def _rule_cases() -> list[dict]:
     """Layer L9: THE VERDICTS.
 
@@ -2136,6 +2170,12 @@ def _prog_scripts(arch):
         _P("reset", ["d0"]),
         _P("barrier"),
         _P("claim", cost=0, steps=0),
+    ]))
+    # THE HEAT AN ION STARTS WITH, by position and by keyword; an ion without any starts at 0
+    out.append(("start-heat", [
+        _P("init", {"d0": a, "d1": b}, {"d0": 0.5}),
+        _P("init", placement={"d2": b}, quanta={"d2": 1.25}),
+        _P("cool"),
     ]))
     # THE DECODER, in every form a mirror can get wrong: the DEFAULT (every ion measured
     # since the last decode, in the order they were LAST measured -- `d1` is measured twice
@@ -2261,9 +2301,11 @@ def _prog_refusals(arch):
 #: come from Python's replay and a browser-authored programme has none of them -- that is
 #: what `frameChecked === 0` means and the page says so rather than reporting drift zero.
 PROG_FRAME_FIELDS = ["type", "cls", "mode", "place", "shift", "moves", "pairs", "sites",
-                     "ions", "gate", "entails", "broadcast", "kind", "hops", "id", "c2lr", "at"]
+                     "ions", "gate", "entails", "broadcast", "kind", "hops", "id", "c2lr", "at",
+                     "quanta"]
 
 
+@once
 def _prog_cases() -> list[dict]:
     """Layer L10: THE PROGRAMME LANE.
 
@@ -2369,6 +2411,7 @@ def _junction_corner_prog_cases() -> list[dict]:
     return out
 
 
+@once
 def _prog_text_cases() -> list[dict]:
     """`renderProgramSource(parse(src).prog) === src`, byte for byte.
 
@@ -2388,6 +2431,102 @@ def _prog_text_cases() -> list[dict]:
     arch = load(ARCH_DIR / "ring144_24v.arch.json")
     for name, records in _prog_scripts(arch) + _prog_refusals(arch):
         out.append({"name": f"progtext:{name}", "records": [as_read(r) for r in records]})
+    return out
+
+
+# ---------------------------------------------------------------------- the call form
+#
+# `m.set_zone("trap", capacity=4)` and `p.gate("MS", [["d0", "d1"]], sites=["S0"])` are what the
+# listings printed before they took QCCDCert's syntax.  Nothing prints them now, and both text
+# panes still read them.  When the printed form changed, every other text case here changed with
+# it and this reader went untested: a deleted `p.` production and a deleted escape both passed.
+
+
+@once
+def _call_text_cases() -> list[dict]:
+    """A statement in the call form, and the text Python prints for the same record: every
+    record of every shipped listing, every escape, every programme verb, and the shapes the
+    declarations do not write (which stay in the call form)."""
+    from qccd.arch.hardware_text import statement_text
+    from qccd.arch.listing import _call_form, _kwd, _lit
+    from qccd.ir.target_text import call_text
+
+    out, seen = [], set()
+
+    def add(name, src, text):
+        if src not in seen:
+            seen.add(src)
+            out.append({"name": f"calltext:{name}", "src": src, "text": text})
+
+    def machine(name, call):
+        add(name, _call_form(call), statement_text(call) or _call_form(call))
+
+    for f in ARCH_FILES:
+        for label, listing in _listing_shapes(load(f), f.stem.replace(".arch", "")):
+            for line in listing.lines:
+                if line.kind == "call" and line.call:
+                    machine(f"{f.stem}:{label}:{line.call['method']}", line.call)
+    for ch, tag in _ESCAPE_CHARS:
+        machine(f"esc:{tag}", {"method": "describe", "args": [f"A{ch}B"], "kwargs": {"note": f"x{ch}y"}})
+    add("esc:single-quoted", "m.describe('it\\'s')", 'describe "it\'s";')
+    # what the declarations do not write: a machine built on the default template, a note alone
+    machine("default-template", {"method": "from_template", "args": ["ring"], "kwargs": {"width": 8}})
+    machine("note-only", {"method": "describe", "args": [], "kwargs": {"deck": "p.12"}})
+    for stem in ("ring144_24v", "stationary_chain"):
+        arch = load(ARCH_DIR / f"{stem}.arch.json")
+        for name, records in _prog_scripts(arch) + _prog_refusals(arch):
+            for r in records:
+                sig = ", ".join([_lit(x) for x in r["args"]] + ([_kwd(r["kwargs"])] if r["kwargs"] else []))
+                add(f"p:{stem}:{name}", f"p.{r['method']}({sig})",
+                    call_text(r["method"], r["args"], r["kwargs"]))
+    return out
+
+
+#: Statements as a person writes them.  Python RUNS each one, on a small ring, and the browser
+#: must arrive at the same machine -- or refuse, where Python refuses.
+_CALLS_AS_TYPED = [
+    'm.describe(description="two traps", deck="p.1")', 'm.describe(deck="p.2")',
+    'm.set_zone(zone="trap", capacity=4)', 'm.set_zone("trap", capacity=4, gate=False)',
+    'm.set_site_capacity("S0", capacity=3)', 'm.set_site_capacity(capacity=3, sites=["S0", "S1"])',
+    'm.set_segment_length(segments="E0", length=2.5)', 'm.move_site("S0", 0.5, 0.25)',
+    'm.move_site(site="S0")' , 'm.set_curve("split", points=[{"us": 80.0, "quanta": 6.0}])',
+    'm.set_curve(points=[dict(us=80.0, quanta=6.0)], primitive="split")',
+    'm.set_curve("split", [[80.0, 6.0], [90.0, 4.0]], "mine", "a paper")',
+    'm.set_curve("split", [[80.0, 6.0]], source="a paper")',
+    'm.set_degree_curve("junction_cross", 3, points=[[100.0, 3.0]])',
+    'm.set_degree_curve("junction_cross", degree=4, points=[[120.0, 3.5]], table="mine")',
+    'm.set_primitive(primitive="cool", us=100.0)',
+    'm.declare_class(class_id="mine", type="shift", orbit="any")',
+    'm.set_budget(dacs=64)',
+    'm = Machine.ring(8)', 'm = Machine.ring(8, 2, 2)', 'm = Machine.ring(8, verticals=2, name="mine")',
+    'm = Machine.grid(b=3, a=4)', 'm = Machine.racetrack(straight=6)',
+    'm = Machine.blank(generator="ring", width=8, zones=["data", "trap", "load"])',
+    # and what Python refuses
+    'm.set_curve("split")', 'm.set_curve("split", [[80.0, 6.0]], note="x")',
+    'm.set_degree_curve("junction_cross", points=[[100.0, 3.0]])',
+    'm.move_site("S0", x=1.0, y=2.0)', 'm.describe("a", "b")', 'm.set_zone(capacity=4)',
+    'm.set_zone("trap", zone="load")', 'm.set_site_capacity("S0", 2, 3)',
+    'm.set_segment_length("E0")', 'm.declare_class(type="shift")', 'm.set_budget(64)',
+    'm = Machine.ring()', 'm = Machine.ring(8, 2, 2, 5)', 'm = Machine.ring(8, width=9)',
+]
+
+
+@once
+def _call_effect_cases() -> list[dict]:
+    from qccd.api import Machine
+    arch = Machine.ring(8, 2, 2, name="typed", template=DEFAULT_TEMPLATE).arch
+    calls, out = _calls_of(arch), []
+    for src in _CALLS_AS_TYPED:
+        # Python itself reads the statement: these are Python statements, written above
+        names = {"m": apply_program(calls), "Machine": Machine}
+        case = {"name": f"calltyped:{src}", "calls": [] if src.startswith("m = ") else calls,
+                "src": src, "doc": None}
+        try:
+            exec(src, names)                                    # noqa: S102
+            case["doc"] = json.loads(json.dumps(names["m"].arch.to_json(expanded=True)))
+        except (TypeError, ValueError, KeyError) as exc:
+            case["refused"] = f"{type(exc).__name__}: {exc}"
+        out.append(case)
     return out
 
 # ---------------------------------------------------------------------- C2LR cases
@@ -2517,6 +2656,7 @@ def _c2lr_runs():
             yield m, name, prog, records, cfg, model, rep, vm
 
 
+@once
 def _c2lr_pricing_cases() -> list[dict]:
     out = []
     for m, name, prog, _, _, model, rep, vm in _c2lr_runs():
@@ -2537,6 +2677,7 @@ def _c2lr_pricing_cases() -> list[dict]:
     return out
 
 
+@once
 def _c2lr_rule_cases() -> list[dict]:
     want_set = list(BROWSER_SET) + list(BROWSER_C2LR_SET)
     out = []
@@ -2604,6 +2745,7 @@ def _c2lr_document_cases(want_set) -> list[dict]:
     return out
 
 
+@once
 def _c2lr_prog_cases() -> list[dict]:
     out = []
     for m, name, prog, records, _, model, rep, vm in _c2lr_runs():
@@ -2736,10 +2878,9 @@ def test_the_c2lr_cases_catch_a_planted_drift(tmp_path, anchor, replacement, why
         f"the C2LR cases did not notice a planted change to {why}; they guard nothing")
 
 
-def build_cases(seed: int = SEED, engine: Path = ENGINE) -> dict:
-    rng = random.Random(seed)
-    cases: dict = {"engine": str(engine), "edit_js": str(EDIT_JS),
-                   "generators": [], "layouts": []}
+def _layout_cases(rng, seed: int = SEED) -> dict:
+    """The drawing's buckets: every generated device and every layout."""
+    cases: dict = {"generators": [], "layouts": []}
 
     # -- shipped devices, taken exactly as render.py builds the graph -------------------
     for f in ARCH_FILES:
@@ -2775,7 +2916,12 @@ def build_cases(seed: int = SEED, engine: Path = ENGINE) -> dict:
         rec["layout"] = compute_layout(rec["nodes"], rec["segments"],
                                        **_layout_opts(rec))
         cases["layouts"].append(rec)
+    return cases
 
+
+def build_cases(seed: int = SEED, engine: Path = ENGINE) -> dict:
+    rng = random.Random(seed)
+    cases: dict = {"engine": str(engine), "edit_js": str(EDIT_JS), **_layout_cases(rng, seed)}
     cases["marks"] = _mark_cases(rng)
     cases["reprs"] = _repr_cases(rng)
     cases["hardware"] = _hardware_cases(rng)
@@ -2818,6 +2964,9 @@ def build_cases(seed: int = SEED, engine: Path = ENGINE) -> dict:
     cases["progtext"] = _prog_text_cases()
     cases["prog_frame_fields"] = list(PROG_FRAME_FIELDS)
     cases["program_methods"] = list(PROGRAM_METHODS)
+    # the older call form, which both text panes still read
+    cases["calltext"] = _call_text_cases()
+    cases["calltyped"] = _call_effect_cases()
     # The schema travels with the corpus, straight out of `schema.py::export_schema()` --
     # the same call `render.py` puts in the page's data blob.  The engine has no copy.
     cases["schema_blob"] = export_schema()
@@ -2958,6 +3107,36 @@ def _schema_cases(rng: random.Random) -> list[dict]:
     return out
 
 
+@once
+def _drawn() -> dict:
+    return _layout_cases(random.Random(SEED))
+
+
+@once
+def _raw_layouts() -> list[dict]:
+    """Every explicit layout case with its UNQUANTIZED reference."""
+    return [dict(rec, layout_raw=_raw_layout(rec["nodes"], rec["segments"], **_layout_opts(rec)))
+            for rec in _drawn()["layouts"]]
+
+
+def bucket_cases(engine: Path, *buckets: str) -> dict:
+    """Only the named buckets, so a guard says WHICH one saw the mistake and makes no other."""
+    make = {"classes": _class_cases, "strings": _string_cases, "sources": _source_cases,
+            "calltext": _call_text_cases, "calltyped": _call_effect_cases,
+            "schema": lambda: _schema_cases(random.Random(SEED)),
+            "generators": lambda: _drawn()["generators"], "layouts": lambda: _drawn()["layouts"],
+            "raw": _raw_layouts, "marks": lambda: _mark_cases(random.Random(SEED))}
+    return {
+        "engine": str(engine),
+        "edit_js": str(EDIT_JS),
+        "schema_blob": export_schema(),
+        "schema_version": SCHEMA_VERSION,
+        "templates": _template_cases(),
+        "template_default": DEFAULT_TEMPLATE,
+        **{"layouts" if b == "raw" else b: make[b]() for b in buckets},
+    }
+
+
 def _layout_opts(rec) -> dict:
     """The keyword options one layout case carries, as `compute_layout` takes them.
 
@@ -2974,13 +3153,6 @@ def _layout_opts(rec) -> dict:
     if "hold" in o:
         out["hold"] = o["hold"]
     return out
-
-
-def _raw_variant(cases: dict) -> dict:
-    """Add the UNQUANTIZED reference to every explicit layout case."""
-    for rec in cases["layouts"]:
-        rec["layout_raw"] = _raw_layout(rec["nodes"], rec["segments"], **_layout_opts(rec))
-    return cases
 
 
 def _raw_layout(nodes, segments, **opts):
@@ -3002,6 +3174,7 @@ def run_parity(cases: dict, tmp_path: Path, tag: str = "cases") -> dict:
                          capture_output=True, text=True, timeout=900,
                          cwd=str(ROOT))
     assert out.returncode == 0, f"parity.mjs failed: {out.stderr[-3000:]}"
+    path.unlink()       # a whole corpus is large, and pytest keeps the folders of three runs
     line = out.stdout.strip().splitlines()[-1]
     return json.loads(line)
 
@@ -3031,6 +3204,7 @@ def test_the_engine_is_bit_identical_to_python(tmp_path):
         "the four listing shapes are the point of this corpus")
     assert len(cases["templates"]) == len(ARCH_FILES)
     assert len(cases["classes"]) > 50 and len(cases["strings"]) > 100
+    assert len(cases["calltext"]) > 300 and sum("refused" in c for c in cases["calltyped"]) >= 12
     # TRUE SCALE is a second branch inside `_fit`; a bucket that stopped emitting it would
     # read as a pass while the branch went unmirrored.
     ts = [c for c in cases["layouts"] if (c.get("opts") or {}).get("true_scale")]
@@ -3053,8 +3227,7 @@ def test_the_engine_is_bit_identical_to_python(tmp_path):
 def test_the_unquantized_intermediates_agree_too(tmp_path):
     """Quantization is a mask: rounding to 3-4 dp hides the great majority of real
     divergence, so a round-only harness would shrug at drift one edit away from visible."""
-    cases = _raw_variant(build_cases())
-    r = run_parity(cases, tmp_path, "raw")
+    r = run_parity(bucket_cases(ENGINE, "generators", "raw"), tmp_path, "raw")
     assert r.get("mismatched") == 0, _report(r)
     assert r["compared"] > 20000, r
 
@@ -3116,10 +3289,8 @@ def test_the_parity_harness_catches_a_planted_drift(tmp_path, mutation, why):
     # That is the concrete demonstration of why the raw mode exists -- a round-only harness
     # would certify an engine whose lattice arithmetic had silently stopped matching.
     caught = {}
-    for tag, cases in (("quantized", build_cases(engine=hacked)),
-                       ("raw", _raw_variant(build_cases(engine=hacked)))):
-        cases["engine"] = str(hacked)
-        r = run_parity(cases, tmp_path, "mut_" + tag)
+    for tag, layouts in (("quantized", "layouts"), ("raw", "raw")):
+        r = run_parity(bucket_cases(hacked, "generators", layouts, "marks"), tmp_path, "mut_" + tag)
         caught[tag] = r.get("mismatched", 0)
     assert caught["quantized"] > 0 or caught["raw"] > 0, (
         f"neither the quantized nor the unquantized corpus noticed a planted change to "
@@ -3129,44 +3300,52 @@ def test_the_parity_harness_catches_a_planted_drift(tmp_path, mutation, why):
 #: One-token slips in the three surfaces the classes and strings buckets exist to guard.
 #: Each must be caught, and each is caught only because those buckets exist -- the
 #: pre-existing corpus reports a clean zero for every one of them.
-@pytest.mark.parametrize("anchor,replacement,why", [
+@pytest.mark.parametrize("anchor,replacement,why,buckets", [
     ("'site') out.push(nid);\n    }\n    return out.sort(_cmpStr);\n  }",
      "'site') out.push(nid);\n    }\n    return out;\n  }",
-     "the sort on classParticipants' `any` branch (bucket 11)"),
+     "the sort on classParticipants' `any` branch (bucket 11)", {"classes": "classes"}),
     ("  var labels = [orbit, /s$/.test(orbit) ? orbit.slice(0, -1) : orbit];",
      "  var labels = [orbit, orbit];",
-     "the singular spelling never reaching the NODE probe (bucket 11)"),
+     "the singular spelling never reaching the NODE probe (bucket 11)", {"classes": "classes"}),
     ("  var orbit = own(cls, 'orbit') ? _pyStrOf(cls.orbit) : 'any';",
      "  var orbit = cls.orbit ? _pyStrOf(cls.orbit) : '';",
-     "a class with no orbit key resolving to every site (bucket 11)"),
+     "a class with no orbit key resolving to every site (bucket 11)", {"classes": "classes"}),
     ("'b': '\\b', 'f': '\\f',", "'f': '\\f',",
-     "the reader's `\\b` escape (bucket 12, the READ half)"),
+     "the call form's `\\b` escape (bucket 12, the READ half)", {"calltext": "calltext"}),
     ("    else if (c === '\\f') out += '\\\\f';\n", "",
-     "the writer's `\\f` escape (bucket 12, the WRITE half)"),
+     "the writer's `\\f` escape (bucket 12, the WRITE half)",
+     {"strings": "strings", "calltext": "calltext"}),
     ("  if (method === 'from_template') {", "  if (false) {",
-     "the from_template branch of renderStmt (bucket: text/listings)"),
+     "the from_template branch of renderStmt (bucket: call form)", {"calltext": "calltext"}),
+    ("  if (tw && own(HW_KEYWORDS, tw[1])) return parseHardwareStatement(text, line);\n", "",
+     "the hardware declarations, the form every machine is printed in",
+     {"sources": "text", "strings": "strings"}),
+    ("    else if (own(kw, n)) { if (i === args.length && i < keep) { args.push(kw[n]); delete kw[n]; } }\n", "",
+     "a required argument named by keyword (it set an empty curve and said nothing)",
+     {"calltyped": "calltyped"}),
+    ("    refuse('got an unexpected keyword argument ' + pyRepr(k));\n", "",
+     "a keyword Python's method does not take", {"calltyped": "calltyped"}),
 ])
 @requires_node
-def test_the_new_buckets_catch_a_planted_drift(tmp_path, anchor, replacement, why):
-    """MUTATION GUARD for buckets 11, 12 and the four-shape listing corpus.
+def test_the_new_buckets_catch_a_planted_drift(tmp_path, anchor, replacement, why, buckets):
+    """MUTATION GUARD for buckets 11, 12, the listing corpus and the call form.
 
     Each of these anchors is a line that had a real defect in it, and the differential
     corpus as it stood before this change reported ZERO for every one -- which is why the
     buckets had to be added rather than the existing ones relied on.  A guard that only
-    proved "some bucket fired" would not distinguish them, so the assertion also requires
-    the mismatch to land in a bucket that did not exist before.
+    proved "some bucket fired" would not distinguish them, so each names the buckets that
+    must see it (`{cases: the kind of mismatch}`), and only those are run.
     """
     src = ENGINE.read_text(encoding="utf-8")
     assert src.count(anchor) == 1, f"the mutation anchor moved: {why}"
     hacked = tmp_path / "engine_broken.js"
     hacked.write_text(src.replace(anchor, replacement, 1), encoding="utf-8")
 
-    cases = build_cases(engine=hacked)
-    cases["engine"] = str(hacked)
-    r = run_parity(cases, tmp_path, "newmut")
-    assert r.get("mismatched", 0) > 0, (
-        f"the corpus did not notice a planted change to {why}; that bucket is not "
-        f"guarding anything")
+    r = run_parity(bucket_cases(hacked, *buckets), tmp_path, "newmut")
+    for shape in buckets.values():
+        assert _bucket_hits(r, shape) > 0, (
+            f"the corpus did not notice a planted change to {why}; that bucket is not "
+            f"guarding anything: {r.get('shapes')}")
 
 
 
@@ -3321,21 +3500,6 @@ def _js_eval(tmp_path: Path, expr: str):
 # --------------------------------------------------------- the rules bucket + its guard
 
 
-#: The Python half of bucket 15, built ONCE per session.  Nothing in it depends on the
-#: engine under test -- `rules_only_cases` varies only the `engine` path -- and building it
-#: replays every architecture x mutation combination through `verify`, of which the deck
-#: programme alone is ~20 s.  Paid once per planted mutation, that is minutes of wall clock
-#: buying nothing; the guards are what this file is for, so the corpus must not tax them.
-_RULE_CASE_CACHE: "list[dict] | None" = None
-
-
-def _rule_cases_cached() -> list[dict]:
-    global _RULE_CASE_CACHE
-    if _RULE_CASE_CACHE is None:
-        _RULE_CASE_CACHE = _rule_cases()
-    return _RULE_CASE_CACHE
-
-
 def rules_only_cases(engine: Path = ENGINE, edit_js: Path = EDIT_JS) -> dict:
     """Just bucket 15, so the mutation guard costs one corpus rather than fifteen."""
     return {
@@ -3345,7 +3509,7 @@ def rules_only_cases(engine: Path = ENGINE, edit_js: Path = EDIT_JS) -> dict:
         "schema_version": SCHEMA_VERSION,
         "templates": _template_cases(),
         "template_default": DEFAULT_TEMPLATE,
-        "rules": _rule_cases_cached(),
+        "rules": _rule_cases(),
         "browser_set": list(BROWSER_SET),
     }
 
@@ -3399,8 +3563,8 @@ def test_the_geometry_half_of_the_lint_bucket_is_not_vacuous():
 #: mirror actually had -- BOTH reported 864 where Python reported 1,728, and BOTH kept the
 #: verdict identical, which is why the bucket compares counts and message multisets.
 _RULE_MUTATIONS_JS = [
-    ("    if (!onCycle) return;\n    w.f = f; w.id = fid;",
-     "    if (!onCycle || type !== 'simd') return;\n    w.f = f; w.id = fid;",
+    ("    c2lrNow = null; chainNow = null;\n    if (!onCycle) return;",
+     "    c2lrNow = null; chainNow = null;\n    if (!onCycle || type !== 'simd') return;",
      "judging TRANSPORT CYCLES ONLY -- Python builds a CycleView for every instruction, "
      "so a gate-only programme would report 'R1 passed'"),
     ("w.over = nOver ? Object.keys(over) : NONE;",
@@ -3588,19 +3752,61 @@ def test_the_prog_bucket_catches_a_planted_drift(tmp_path, anchor, replacement, 
         f"something mismatched but not in the programme bucket: {r.get('shapes')}")
 
 
+@pytest.mark.parametrize("anchor,replacement,bucket", [
+    ("  if (tw && own(TT_KEYWORDS, tw[1])) return parseTargetStatement(text, line);", "", "progtext"),
+    ("  if (_isName(p, 'p') && _peekOp(p, 1) === '.') {", "  if (false) {", "calltext"),
+], ids=["the printed form", "the call form"])
 @requires_node
-def test_deleting_the_program_receiver_breaks_the_text_lane(tmp_path):
-    """THE TEXT-LANE GUARD.  Remove the `p.` production from `_parseStatement` and every
-    emitted programme listing stops parsing -- which the round trip must report as a PARSE
-    ERROR rather than as a byte diff between two empty statement lists."""
+def test_deleting_a_reader_of_programmes_breaks_the_text_lane(tmp_path, anchor, replacement, bucket):
+    """THE TEXT-LANE GUARD.  A programme is read in two forms, `gate MS d0,d1 @S0;` and
+    `p.gate("MS", ...)`.  Remove either production from `_parseStatement` and its statements stop
+    parsing -- which must be reported as a PARSE ERROR rather than as a byte diff between two
+    empty statement lists."""
     src = ENGINE.read_text(encoding="utf-8")
-    anchor = "  if (_isName(p, 'p') && _peekOp(p, 1) === '.') {"
-    assert src.count(anchor) == 1, "the `p.` production moved"
+    assert src.count(anchor) == 1, f"the production moved: {anchor}"
     hacked = tmp_path / "engine_noprog.js"
-    hacked.write_text(src.replace(anchor, "  if (false) {", 1), encoding="utf-8")
-    r = run_parity(prog_only_cases(engine=hacked), tmp_path, "progtextmut")
-    assert _bucket_hits(r, "progtext") > 0, (
-        f"the text lane parsed a programme with no `p.` receiver: {r.get('shapes')}")
+    hacked.write_text(src.replace(anchor, replacement, 1), encoding="utf-8")
+    cases = {**prog_only_cases(engine=hacked), "prog": [], "calltext": _call_text_cases()}
+    r = run_parity(cases, tmp_path, "progtextmut")
+    assert _bucket_hits(r, bucket) > 0, (
+        f"the text lane read a programme without its reader: {r.get('shapes')}")
+
+
+def _signature_text(fn, skip: tuple[str, ...] = ()) -> str:
+    """A signature as `engine.js::CALL_PARAMS` writes it."""
+    import inspect
+    out, only = [], False
+    for p in inspect.signature(fn).parameters.values():
+        if p.name in skip:
+            continue
+        if p.kind is p.VAR_KEYWORD:
+            out.append("**")
+        elif p.kind is p.VAR_POSITIONAL:
+            only = True
+            out.append(f"*{p.name}")
+        else:
+            if p.kind is p.KEYWORD_ONLY and not only:
+                only = True
+                out.append("*")
+            out.append(p.name + ("" if p.default is p.empty else "="))
+    return " ".join(out)
+
+
+@requires_node
+def test_the_call_form_binds_arguments_as_python_does(tmp_path):
+    """The parser's table of parameters IS Python's signatures, name for name."""
+    from qccd.api import Machine, Program
+    from qccd.arch import DeviceBuilder
+    from qccd.arch.edit import MUTATE
+    want = {n: _signature_text(getattr(Machine, n), ("self",)) for n in sorted(MUTATE) + ["blank"]}
+    want |= {g: _signature_text(getattr(Machine, g), ("self",)) for g in GENERATORS if hasattr(Machine, g)}
+    want |= {f"d.{n}": _signature_text(getattr(DeviceBuilder, n), ("self",))
+             for n in ("site", "junction", "segment", "loop")}
+    want["DeviceBuilder"] = _signature_text(DeviceBuilder.__init__, ("self",))
+    assert _js_eval(tmp_path, "QCCD.CALL_PARAMS") == want
+    assert _js_eval(tmp_path, "QCCD.PROGRAM_PARAMS") == {
+        n: _signature_text(getattr(Program, n), ("self",)) for n in PROGRAM_METHODS}
+
 
 @requires_node
 def test_advertised_methods_are_dispatchable(tmp_path):
@@ -3872,9 +4078,7 @@ def test_the_schema_bucket_catches_a_planted_drift(tmp_path, mutation, why):
 
     hacked = tmp_path / "engine_broken.js"
     hacked.write_text(broken, encoding="utf-8")
-    cases = build_cases(engine=hacked)
-    cases["engine"] = str(hacked)
-    r = run_parity(cases, tmp_path, "schema_mut")
+    r = run_parity(bucket_cases(hacked, "schema"), tmp_path, "schema_mut")
     shapes = dict(r.get("shapes", []))
     assert r.get("mismatched", 0) > 0, (
         f"the schema bucket did not notice a planted change to {why}; it is guarding "

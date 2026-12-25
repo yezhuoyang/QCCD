@@ -569,6 +569,8 @@ def replay(
                 pos[ion] = node
                 occ[node] += 1
                 current[ion] = float(instr.quanta.get(ion, 0.0))
+                if current[ion] > res.peak_quanta:      # an ion may start hotter than it ever gets
+                    res.peak_quanta, res.peak_quanta_ion = current[ion], ion
                 lifetime.setdefault(ion, {c: 0.0 for c in QUANTA_COMPONENTS})
             chain_order.start(instr.placement)
             if c2lr is not None:

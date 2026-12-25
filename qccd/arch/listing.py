@@ -247,7 +247,9 @@ def _call_form(call: Mapping) -> str:
         return f"{method}({sig})"
     if method in ("blank_device", "from_device"):
         return f"m = Machine.{method}(d.build()" + (f", {sig}" if sig else "") + ")"
-    if method in ("blank", "from_template"):
+    if method == "from_template":           # `Machine.ring(...)`: the generator names the method
+        return f"m = Machine.{call['args'][0]}({', '.join(parts[1:])})"
+    if method == "blank":
         return f"m = Machine.{method}({sig})"
     return f"m.{method}({sig})"
 

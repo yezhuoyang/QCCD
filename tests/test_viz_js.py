@@ -222,10 +222,10 @@ def test_a_c2lr_swap_or_stay_programme_draws_no_overlap_and_no_jump(tmp_path, sp
         # and the swap drawn as a swap must keep its marks several times that size.
         if name == "tour":
             html = dest.read_text(encoding="utf-8")
-            anchor = "c2lr: f.c2lr || null});"
+            anchor = "c2lr: f.c2lr || null, swaps:"
             assert html.count(anchor) == 1, "the stage's C2LR hand-off moved; update this probe"
             bare = tmp_path / "c2lr_unmarked.html"
-            bare.write_text(html.replace(anchor, "c2lr: null});"), encoding="utf-8")
+            bare.write_text(html.replace(anchor, "c2lr: null, swaps:"), encoding="utf-8")
             squeezed = census(bare)["smallest_mark_px"]
             assert r["smallest_mark_px"] > 3 * squeezed, (r["smallest_mark_px"], squeezed,
                                                           r["smallest_mark_at"])
