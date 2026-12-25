@@ -491,6 +491,56 @@ def test_one_cycle_is_one_waveform_a_loop_where_the_machine_says_so():
     assert len(r22(_loops_apart(), [cross, ("b", "OS", "OSW", ["O3"])])) == 1
 
 
+def _two_floors(per: str | None = None):
+    """`_two_lanes` twice, one above the other, with a riser between the docks DN and one
+    between the docks DS."""
+    m = Machine.layered([_two_lanes(), _two_lanes()], risers=[("A.DN", "B.DN"), ("A.DS", "B.DS")],
+                        name="two_floors")
+    return m.set_control(channels={"broadcast_per": per}) if per else m
+
+
+def test_a_machine_built_in_layers_may_give_each_loop_a_broadcast_too():
+    """Without the declaration a machine built in layers has one broadcast a layer.  With it
+    every closed loop has its own and the rest of each layer keeps the layer's: the claim costs
+    the declared channels once a layer and once a loop."""
+    from qccd.verify.rules import broadcasts_of
+
+    plain, apart = _two_floors(), _two_floors("loop")
+    assert not plain.arch.broadcast_per_loop and apart.arch.broadcast_per_loop
+    flat = _two_lanes().arch.control_plane.n_shared_channels
+    assert plain.arch.control_plane.n_shared_channels == 2 * flat
+    plane = apart.arch.control_plane
+    assert plane.n_shared_channels == (2 + 4) * flat
+    dev = apart.arch.device
+    for g in plane.groups:
+        assert len({lid for s in g.sites for lid in dev.loops_of.get(s, ("",))}) == 1, g.id
+        assert len({dev.layer_of(s) for s in g.sites}) == 1, g.id
+    assert broadcasts_of(dev, ["A.IN", "A.INW"]) == {"A.I"} and broadcasts_of(dev, ["A.IN", "A.DN"]) == {"A.I"}
+    assert broadcasts_of(dev, ["A.DN"]) == {"/layer A"}
+    assert broadcasts_of(dev, ["A.DN", "B.DN"]) == {"/layer A", "/layer B"}
+
+    r22 = lambda m, moves: [v.message for v in _rotate(m, moves)[1].rules.violations if v.rule == "R22"]
+    on = lambda layer, moves: [(a, f"{layer}.{s}", f"{layer}.{d}", [f"{layer}.{x}" for x in via])
+                               for a, s, d, via in moves]
+    up, down = dev.segment_between("A.DN", "B.DN"), dev.segment_between("A.DS", "B.DS")
+    up, down = getattr(up, "id", up), getattr(down, "id", down)
+    # two loops of one layer turning two ways: two motions in a layer, one each on two loops
+    got = r22(plain, on("A", _TURN_BOTH))
+    assert len(got) == 1 and got[0].startswith("in layer A, 2 ions move in 2 different ways"), got
+    assert r22(apart, on("A", _TURN_BOTH)) == []
+    # a loop is one conveyor whatever the machine says
+    assert len(r22(plain, on("A", _SPLIT_ONE))) == 1
+    got = r22(apart, on("A", _SPLIT_ONE))
+    assert len(got) == 1 and got[0].startswith("on loop A.I, 2 ions move in 2 different ways"), got
+    # a riser between two traps on no loop is driven by the rest of its two layers: beside a
+    # turn of a loop it is another broadcast, beside a riser going the other way it is not
+    rise = ("a", "A.DN", "B.DN", [up])
+    assert len(r22(plain, [rise, ("b", "A.IS", "A.ISW", ["A.I3"])])) == 1
+    assert r22(apart, [rise, ("b", "A.IS", "A.ISW", ["A.I3"])]) == []
+    got = r22(apart, [rise, ("b", "B.DS", "A.DS", [down])])
+    assert len(got) == 1 and got[0].startswith("off every closed loop, 2 ions move in 2 different ways"), got
+
+
 def test_broadcast_groups_join_what_a_crossing_ties():
     from qccd.verify.rules import broadcast_groups, broadcasts_of
 
