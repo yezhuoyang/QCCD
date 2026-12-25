@@ -464,10 +464,9 @@ def build_control_plane(device, control: Mapping) -> ControlPlane:
             f"unknown control.channels.broadcast_per {per!r}; have: {', '.join(BROADCAST_PER)}")
     closed = sorted(getattr(device, "closed_loops", ()) or ())
     if per == "loop":
-        if getattr(device, "dim", 2) == 3 and len(device.layers) > 1:
-            raise ValueError(
-                "control.channels.broadcast_per = \"loop\" on a machine built in layers: a "
-                "layered machine has a broadcast a layer, and a loop stays in one layer")
+        # On a machine built in layers the groups above are already one set a layer; a loop
+        # lies in one layer, so its slots leave that layer's set for a set of their own, and
+        # the count is the declared count times (layers + closed loops).
         if len(closed) > 1:
             home: dict[str, str] = {}
             for lid in closed:

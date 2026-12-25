@@ -353,7 +353,7 @@ def conveyed_paths(prog: TSIR, arch: Architecture) -> frozenset[str]:
                 spec = {}
             # ONE loop a cycle on a planar machine, under a class that moves a path.
             groups = [list(parts)] if _moves_a_path(spec) else []
-            if dev.dim == 3 and len(dev.layers) > 1:
+            if dev.dim == 3 and len(dev.layers) > 1 and not arch.broadcast_per_loop:
                 # ONE WAVEFORM A LAYER.  On a machine built in layers a cycle is a waveform in
                 # each layer, and the instruction names one class for them all.  So the same
                 # test is made a layer at a time, on the moves that stay in that layer, when

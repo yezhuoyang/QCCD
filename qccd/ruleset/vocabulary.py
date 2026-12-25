@@ -596,9 +596,10 @@ def _axis(ctx: Ctx, o):
 @term("same_broadcast(a, b)", "true or false", "Whether transport operations a and b are "
       "driven by one broadcast. Each layer of a machine built in layers has a broadcast of "
       "its own, so this is whether a and b move in a layer they share; an ion on a riser "
-      "moves in both of its layers. A machine drawn in one plane may declare a broadcast for "
+      "moves in both of its layers. A machine may declare a broadcast for "
       "each of its closed loops (control.channels.broadcast_per = \"loop\"): then it is "
-      "whether a and b touch a closed loop they share, or both touch none; an ion that crosses "
+      "whether a and b touch a closed loop they share, or both touch none (on a machine built "
+      "in layers: none, in a layer they share); an ion that crosses "
       "from one loop to another is moved by both. Always true on a machine drawn in one plane "
       "that declares nothing.",
       "execution",

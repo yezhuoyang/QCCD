@@ -108,7 +108,11 @@ one loop's electrodes move do one thing
 in a cycle, those of another loop may do another, a dock belongs to the loop its slot is on,
 and an ion that crosses from one loop to another is moved by both
 (`qccd.verify.rules.broadcasts_of`, `broadcast_groups`; the rule language's
-`same_broadcast`). R23's exemption follows: every loop a cycle turns as a whole is a conveyor,
+`same_broadcast`). A machine built in layers may say it too (2026-12): a loop lies in one
+layer, its slots leave that layer's channel set for a set of their own, and what is on no
+closed loop (a trap between two risers, say) keeps the broadcast of its layer, so the count is
+the declared count times (layers + closed loops). Without the declaration such a machine has
+one broadcast a layer, as before. R23's exemption follows: every loop a cycle turns as a whole is a conveyor,
 not only the single loop of a cycle (`qccd.verify.replay.conveyed_paths`). R4d needs no
 change, since it reads the channel groups.
 

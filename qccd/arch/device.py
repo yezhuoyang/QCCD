@@ -805,9 +805,11 @@ class Architecture:
         layers).  It is a claim about the hardware that costs channels: the declared set once
         for every closed loop (`qccd.arch.control.build_control_plane`).  A machine that does
         not say has one broadcast, and a machine with fewer than two closed loops has nothing
-        to drive apart."""
+        to drive apart.  A machine built in layers may say it too: a loop lies in one layer,
+        its broadcast drives its slots and the traps beside them (a trap at the foot of a
+        riser included), and what is on no closed loop keeps its layer's broadcast."""
         per = str((self.control.get("channels") or {}).get("broadcast_per", "machine"))
-        return per == "loop" and self.device.dim != 3 and len(self.device.closed_loops) > 1
+        return per == "loop" and len(self.device.closed_loops) > 1
 
     @cached_property
     def simd_classes(self) -> Mapping[str, Mapping]:

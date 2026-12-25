@@ -1511,10 +1511,17 @@ def broadcasts_of(dev, nodes) -> frozenset[str]:
     that touches no closed loop is on the broadcast of the rest of the machine, named ""."""
     loops_of, closed = dev.loops_of, dev.closed_loops
     out = {lid for n in nodes for lid in loops_of.get(n, ()) if lid in closed}
-    return frozenset(out) if out else _REST
+    if out:
+        return frozenset(out)
+    if dev.dim == 3 and len(dev.layers) > 1:
+        # on a machine built in layers the rest of each layer is that layer's broadcast
+        return frozenset(_LAYER + dev.layer_name(dev.layer_of(n)) for n in nodes)
+    return _REST
 
 
 _REST = frozenset({""})
+#: how the broadcast of the rest of a layer is named (no loop's id begins so)
+_LAYER = "/layer "
 
 
 def broadcast_groups(sets: Mapping) -> list[list]:
@@ -1554,7 +1561,7 @@ def r22_uniform_motion(v: CycleView) -> list[Violation]:
     if device_exchange(v):
         return []                # one waveform by construction; see `device_exchange`
     dev = v.arch.device
-    if dev.dim == 3 and len(dev.layers) > 1:
+    if dev.dim == 3 and len(dev.layers) > 1 and not v.arch.broadcast_per_loop:
         # EACH LAYER HAS A BROADCAST OF ITS OWN.  Two layers are two sets of electrodes on
         # two sets of DACs, so one cycle is one waveform PER LAYER: the ions that move in
         # layer A do one thing, and those in layer B may do another.  An ion on a riser
@@ -1595,8 +1602,9 @@ def r22_uniform_motion(v: CycleView) -> list[Violation]:
             mine = sorted({each[i] for i in group})
             if len(mine) > 1:
                 on = sorted(set().union(*(broadcasts_of(dev, touched[i]) for i in group)))
-                where = ("off every closed loop" if on == [""] else
-                         "on loop " + ", ".join(x for x in on if x))
+                off = [x for x in on if x == "" or x.startswith(_LAYER)]
+                where = ("off every closed loop" if off == on else
+                         "on loop " + ", ".join(x for x in on if x not in off))
                 out.append(Violation(
                     "R22", v.instr.id,
                     f"{where}, {len(group)} ions move in {len(mine)} different ways in one "
