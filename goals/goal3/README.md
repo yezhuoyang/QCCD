@@ -89,6 +89,23 @@ certificate step left out ([sweep.py](sweep.py)):
 
 A size a compiler refuses, or that breaks a rule, is recorded with its reason and counted under its family.
 
+## Break-even
+
+A design is beyond break-even when its logical error rate per round and per logical qubit,
+p1 = 1 - (1 - p_L)^(1/k), is below the error of the physical two-qubit gate it is built from. p_L is the
+LER per round above; k is the code's `qec.logical_qubits` in its release (1 for the surface and colour codes,
+12 for BB [[72,12,6]], 16 for HGP [[58,16,3]]). The gate's error is read from the noise model's own settings,
+`r_2q + leak_2q` of `qccd.qec.noise.describe(<model>)`: its depolarizing error and its leakage, for a gate on
+cold ions (5.39e-4 + 2.4e-4 = 7.79e-4 under qccd-noise@9). So a later model moves the line with it.
+
+The verdict is by the 95% interval: **beyond** when the interval's upper end is below the line, **not
+beyond** when its lower end is above it, **open** in between. A design's margin is the gate's error over p1.
+The study's page (`qccd/site/goal3.py`, `_break_even`) draws it three ways from the same rule: a first
+section with the counts and every design of every code against the line, the line on each code's chart of
+the logical error rate (there at the rate of the whole block, 1 - (1 - p)^k), and a margin beside each rate
+in the tables. It is drawn under the full model only: a ladder rung with a factor switched off is not the
+machine's gate.
+
 ## The shuttling speed
 
 The main figure prices a rail at each family's own fixed time whatever its length: 5 us in the noise model's

@@ -434,7 +434,7 @@ CSS = """
 
 SECTION = (
     '<section id="g3-ladbox" hidden>'
-    '<h2 id="gap" data-n="2">What a uniform noise model misses</h2>'
+    '<h2 id="gap" data-n="3">What a uniform noise model misses</h2>'
     '<p class="g3-ref">__GAP_REF__</p>'
     '<p class="g3-lead">Resource estimates put one probability p on every operation. Here each family&rsquo;s '
     "fastest machine is sampled under that uniform model, under the paper&rsquo;s full error model, and under "

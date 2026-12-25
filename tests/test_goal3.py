@@ -322,6 +322,87 @@ def test_the_site_keeps_goal_3_boards_together():
         assert f'data-task="goal3_{c}_mem"' in page
 
 
+def test_the_study_page_draws_break_even_from_the_noise_models_own_settings(tmp_path):
+    """Break-even on the study's page (the user, 2026-12-25: "Please also put the break-even result on the same
+    page"): a design is beyond it when its rate per round and per logical qubit is below the physical two-qubit
+    gate's error with its whole 95% interval.  The line is the noise model's own r_2q + leak_2q, never a number
+    written into the page's code, so a later model moves it."""
+    pytest.importorskip("qccd.site.boards", reason="the site package is not in this tree")
+    import re
+    import shutil
+    import subprocess
+
+    from qccd.qec.noise import describe
+    from qccd.site import build, goal3, paper
+    d = goal3.data()
+    st = describe(d["noise_id"])["settings"]
+    be = d["breakeven"][d["noise_id"]]
+    assert be == {"noise": d["noise_id"], "p": st["r_2q"] + st["leak_2q"], "r_2q": st["r_2q"], "leak_2q": st["leak_2q"]}
+    assert 0 < be["p"] < 1e-2
+    # the archive's rates are under their own model, which has its own line; a model nobody can describe has none
+    assert d["archive_noise"] is None or d["archive_noise"] in d["breakeven"]
+    assert goal3._break_even("no-such-model@0") is None
+    # a rate is compared per logical qubit: each code's k is its release's
+    assert {c["code"]: c["k"] for c in d["codes"]} == {**{c: 1 for c in CODES}, "bb72": 12, "hgp58": 16}
+    for c in d["codes"]:
+        assert c["k"] == find_release(c["id"]).manifest["qec"]["logical_qubits"]
+
+    page = goal3.page(build.PAGE, build.STYLE)
+    # 1. the summary: the page's first section, in its contents, with the definition, the counts' place, the
+    #    chart's, its legend, and under a fold each code's best margin on each family and how it is computed
+    assert next(iter(paper.REF)) == "breakeven" and '<li><a href="#breakeven">Break-even</a></li>' in page
+    at = [page.index(x) for x in ('<h2 id="breakeven" data-n="1">Break-even</h2>', "A design is beyond break-even when",
+                                  'id="g3-be-sum"', 'id="g3-be-chart"', 'id="g3-be-key" hidden',
+                                  '<details id="breakeven-pairs" hidden>', 'id="g3-be-pairs"',
+                                  "<details><summary>How break-even is computed</summary>",
+                                  '<h2 id="results" data-n="2">')]
+    assert at == sorted(at)
+    lead = page[at[1]:at[2]]
+    assert f'<span id="g3-be-p">{goal3._sci(be["p"])}</span>' in lead and f'<span id="g3-be-noise">{d["noise_id"]}</span>' in lead
+    assert f'<span id="g3-be-r">{goal3._sci(be["r_2q"])}</span>' in lead and "whole 95% interval" in lead
+    assert goal3._sci(7.79e-4) == "7.8&nbsp;&times;&nbsp;10<sup>&minus;4</sup>"
+    assert "beSummary();" in page and "function beSummary(" in page
+    # every mark of it opens its design's page, and says so to a keyboard and a screen reader
+    chart = page[page.index("function beSummary("):page.index("function secondDecoder(")]
+    assert "window.open(to, '_blank', 'noopener')" in chart and "'; open its page'" in chart and "show(ev, p, c, true)" in chart
+    # 2. the line on each code's chart of the logical error rate, the region above it shaded, and its key
+    panel = page[page.index("function panel("):page.index("function show(")]
+    assert "key === 'l' && NSEL === 'full' ? beM() : null" in panel and "'class': 'be-sh'" in panel and "'class': 'be-ln'" in panel
+    assert "'physical two-qubit gate error ' + sci(BE.p)" in panel
+    assert '<span id="g3-key-be" hidden>' in page and ".g3-panel .be-ln{" in page and ".g3-panel .be-sh{" in page
+    # 3. the margin in the tables: a column of each family's best, and under each rate of every point
+    assert "concat(be ? ['break-even'] : [])" in page and "if (be) tr.appendChild(beCell(fl, c));" in page
+    assert "rateCell(p, c)" in page and "'LER / round (95%), break-even'" in page
+    # the verdict is a glyph and a word, never a colour alone
+    assert "BES = {beyond: 'beyond', not: 'not beyond', open: 'open'}" in page
+    # no number of the line is written into the page's code: it has them from the data alone
+    for hard in ("7.79", "7.8e", "0.000779", "5.39", "0.000539", "2.4e-4", "0.00024"):
+        assert hard not in goal3.SCRIPT and hard not in goal3.CSS, hard
+    # the rule itself, run as the page runs it: per logical qubit, by the interval
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    src = re.search(r"  function per1\(.*?(?=  var BEW = )", goal3.SCRIPT, re.S).group(0)
+    js = tmp_path / "be.js"
+    js.write_text(src + """
+      var M = {p: 7.79e-4}, out = [];
+      [[{l: 2e-4, lo: 1.8e-4, hi: 2.2e-4}, 1], [{l: 7.6e-4, lo: 7.0e-4, hi: 8.3e-4}, 1], [{l: 9e-4, lo: 8e-4, hi: 1e-3}, 1],
+       [{l: 9.25e-4, lo: 8.52e-4, hi: 1.01e-3}, 12], [{l: 2e-2, lo: 1.9e-2, hi: 2.1e-2}, 12], [{l: 0}, 1], [{l: 2e-4}, 1]]
+        .forEach(function(x){ var b = beOf(x[0], {k: x[1]}, M); out.push(b && [b.s, mx(b.m), b.v]); });
+      out.push(beAt({k: 12}, M), beAt({k: 1}, M), mx(313.4), mx(0.098), mx(9.96));
+      console.log(JSON.stringify(out));
+    """, encoding="utf-8")
+    r = subprocess.run([node, str(js)], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert r.returncode == 0, r.stderr
+    got = json.loads(r.stdout)
+    assert [g and g[0] for g in got[:7]] == ["beyond", "open", "not", "beyond", "not", None, "open"]
+    assert got[0][1] == "3.9×" and got[0][2] == pytest.approx(2e-4)
+    # BB's block of twelve at 9.25e-4 a round is 7.7e-5 a logical qubit: ten times under the gate
+    assert got[3][1] == "10×" and got[3][2] == pytest.approx(1 - (1 - 9.25e-4) ** (1 / 12))
+    assert got[7] == pytest.approx(1 - (1 - 7.79e-4) ** 12) and got[8] == 7.79e-4
+    assert got[9:] == ["313×", "0.10×", "10×"]
+
+
 def test_board_goal3_judges_each_submission_by_its_own_rule_set():
     pytest.importorskip("qccd.site.boards", reason="the site package is not in this tree")
     import os
