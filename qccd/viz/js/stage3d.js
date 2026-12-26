@@ -10,6 +10,17 @@
 // is -- only about how the layers are laid out.  `fold` is that one number: 0 is the SVG
 // picture seen from above (panels side by side, everything flat), 1 is the stack.
 //
+// ONE PICTURE.  A layer here is the flat stage's own drawing of it, and nothing else: the
+// marks `buildStatic` put in the SVG (rails, electrodes, sites with their slot rings,
+// junctions, names, the layer's frame) are painted onto the layer's plane as they are, so a
+// trap, a junction and a rail look in 3D exactly as they do in 2D, and a change to how the
+// flat stage draws one is a change here too.  What moves is drawn with the flat stage's
+// marks as well, laid in the layer's plane: an ion is its disc with its white outline, at
+// the radius and in the colour `draw()` gave it; the well under a mover, the laser's spot
+// and beam, the tie of an entangler, the disc under a site in play and the electrodes lit
+// under a moving ion are the same shapes in the same colours.  Nothing is lit or shaded: a
+// colour on this stage is a colour of the page's palette (`C`), unchanged.
+//
 // TWO PARTS.  `describe()` and `ions()` are pure: page data in, plain records out.  They
 // run under the Node shim with no canvas, and the tests read them.  Everything below
 // "the renderer" owns the three.js objects and copies those records into instanced meshes;
@@ -17,11 +28,11 @@
 //
 // A RISER IS A RAIL.  It is drawn with a rail's width and a rail's colour, standing up.
 //
-// COST.  One instanced mesh for each kind of part, so a frame is about a dozen draw calls
-// whatever the machine's size.  Nothing is drawn while nothing changes: the loop runs only
-// while the programme plays, the camera moves or an animation is in flight.  The WebGL
-// context is made when 3D is first shown and released when it is hidden, because a browser
-// allows a page only a handful.
+// COST.  One textured plane a layer and one instanced mesh for each kind of moving mark, so
+// a frame is about a dozen draw calls whatever the machine's size.  Nothing is drawn while
+// nothing changes: the loop runs only while the programme plays, the camera moves or an
+// animation is in flight.  The WebGL context is made when 3D is first shown and released
+// when it is hidden, because a browser allows a page only a handful.
 (function () {
 'use strict';
 
@@ -58,12 +69,11 @@ function layerGap() {
   var b = bounds(true), ext = Math.max(b.x1 - b.x0, b.y1 - b.y0), g = L.g || 1;
   return Math.min(10 * g, Math.max(2 * g, 0.16 * ext)) * S.spacing;
 }
-// An ion is drawn a little larger here than on the flat stage: seen at an angle and from
-// further off, the same bead would be lost.  Size is a mark's, not a measurement.
-var ION_SCALE = 1.3;
-// How far above its layer's surface an ion is drawn.  A real ion floats above the
-// electrodes; here the height is one ion radius, so a resting ion clears its rail.
-function lift() { return 1.15 * ION_SCALE * (L.r_ion || 1); }
+// How far above its layer's picture an ion's mark lies: a hair, so that the mark is drawn
+// over the picture and stays in its slot from every side.  (It was an ion radius once, a
+// bead floating over the trap; seen at an angle the bead stood beside its slot, which the
+// flat stage never shows.)
+function lift() { return Math.max(0.3, 0.02 * (L.g || 1)); }
 
 // where a point of panel `panel`, drawn at (x, y) on the SVG, stands at layer height `zf`
 // (a layer index, fractional on a riser)
@@ -148,8 +158,18 @@ function ions(live, flying, f, stt) {
         : layerOf(pt.node !== undefined && pt.node !== null ? pt.node : stt.pos[ion]);
       zf = panel;
     }
+    // THE FLAT STAGE'S OWN MARK: the radius, the outline's width and the colour `draw()` has
+    // just given the ion's disc, whether its well is shown, and the label it carries (its
+    // whole name above it, or its number inside it), where `draw()` put it
+    var r = p.r3 || L.r_rest, on = p.on || {}, at = p.at || {}, tag = null;
+    if (on.h === true && at.h) {
+      tag = { text: ion, x: +at.h.x, y: +at.h.y, size: +at.h['font-size'], halo: true };
+    } else if (on.t === true && at.t) {
+      tag = { text: ion.replace(/^[da]/, ''), x: +at.t.x, y: +at.t.y, size: +at.t['font-size'], halo: false };
+    }
     out.push({ ion: ion, x: pt.x, y: pt.y, panel: panel, zf: zf, riser: riser,
-               r: ION_SCALE * (p.r3 || L.r_rest), fly: !!pt.fly, beam: p.b3 || null,
+               r: r, sw: (p.sw !== undefined ? p.sw : Math.min(L.sw_halo || 0, 0.45 * r)),
+               fly: !!pt.fly, well: on.w === true, beam: p.b3 || null, tag: tag,
                colour: ionColour(ion, f, stt) });
   }
   return out;
@@ -178,17 +198,23 @@ function available() {
 
 var M4 = T ? new T.Matrix4() : null, V3 = T ? new T.Vector3() : null,
     SC = T ? new T.Vector3() : null, Q4 = T ? new T.Quaternion() : null,
-    ZAX = T ? new T.Vector3(0, 0, 1) : null, YAX = T ? new T.Vector3(0, 1, 0) : null,
-    COL = T ? new T.Color() : null;
+    ZAX = T ? new T.Vector3(0, 0, 1) : null, XAX = T ? new T.Vector3(1, 0, 0) : null,
+    COL = T ? new T.Color() : null, PALE = T ? new T.Color(0xf7f8fb) : null;
 
-function mat(colour, extra) {
-  var o = { color: colour === undefined ? 0xffffff : colour, roughness: 0.78, metalness: 0.0 };
-  for (var k in (extra || {})) o[k] = extra[k];
-  return new T.MeshStandardMaterial(o);
+// A FLAT COLOUR, AND NOTHING ELSE.  No light falls on this stage, so what a mark is given
+// is what is seen: the palette's colour, as on the flat stage.  `over` marks lie in a
+// layer's plane with others and are told apart by depth offset alone, never by height, so
+// nothing stands beside the place it marks: `over` > 0 is drawn under an ion's disc (a
+// well, a laser's spot), `over` < 0 over one (the disc's fill over its outline).
+function flat(opacity, over) {
+  var o = { color: 0xffffff, side: T.DoubleSide };
+  if (opacity !== undefined && opacity < 1) { o.transparent = true; o.opacity = opacity; o.depthWrite = false; }
+  if (over) { o.polygonOffset = true; o.polygonOffsetFactor = 2 * over; o.polygonOffsetUnits = 8 * over; }
+  return new T.MeshBasicMaterial(o);
 }
-function instanced(geo, material, n, parent) {
+function instanced(geo, material, n, parent, order) {
   var m = new T.InstancedMesh(geo, material, Math.max(1, n));
-  m.count = n; m.frustumCulled = false; parent.add(m);
+  m.count = n; m.frustumCulled = false; if (order) m.renderOrder = order; parent.add(m);
   return m;
 }
 function setColour(mesh, i, css) { mesh.setColorAt(i, COL.set(css || '#888888')); }
@@ -204,16 +230,19 @@ function start() {
   renderer.setClearColor(0x000000, 0);
   renderer.domElement.className = 's3canvas';
   host.insertBefore(renderer.domElement, host.firstChild);
+  // the labels of the flat stage (an ion's name, a full trap's count), written over the
+  // picture where the camera puts them
+  var text = document.createElement('canvas');
+  text.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none';
+  host.insertBefore(text, renderer.domElement.nextSibling);
   var scene = new T.Scene();
-  scene.add(new T.HemisphereLight(0xffffff, 0xc9d0dc, 1.25));
-  var sun = new T.DirectionalLight(0xffffff, 1.35); sun.position.set(-0.5, -0.8, 2.0); scene.add(sun);
   var camera = new T.PerspectiveCamera(30, 1, 1, 100000); camera.up.set(0, 0, 1);
   var controls = new T.OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true; controls.dampingFactor = 0.14;
   controls.zoomToCursor = true;
-  R = { host: host, renderer: renderer, scene: scene, camera: camera, controls: controls,
-        root: new T.Group(), groups: [], mats: [], labels: [], raf: 0, dirty: true,
-        anim: null, ionCap: 0, geo: {} };
+  R = { host: host, renderer: renderer, scene: scene, camera: camera, controls: controls, text: text,
+        root: new T.Group(), groups: [], mats: [], labels: [], rects: [], tags: [], raf: 0, dirty: true,
+        anim: null, ionCap: 0, padCap: 0, geo: {}, epoch: 0 };
   scene.add(R.root);
   controls.addEventListener('change', kick);
   R.onResize = function () { resize(); kick(); };
@@ -224,28 +253,34 @@ function start() {
   renderer.domElement.addEventListener('dblclick', function () { view('corner', true); });
   renderer.domElement.addEventListener('webglcontextlost', function (e) { e.preventDefault(); off(true); });
   R.geo.box = new T.BoxGeometry(1, 1, 1);
-  R.geo.sphere = new T.SphereGeometry(1, 20, 14);
-  R.geo.disc = new T.CircleGeometry(1, 24);
-  R.geo.rod = new T.CylinderGeometry(1, 1, 1, 10, 1, true);     // along y; stretched and turned
+  R.geo.disc = new T.CircleGeometry(1, 40);
+  R.geo.tile = new T.PlaneGeometry(1, 1);
   buildStatic3();
   resize();
   return true;
 }
 
+function dropMaterial(m) {
+  if (!m) return;
+  if (m.map && m.map.dispose) m.map.dispose();
+  if (m.dispose) m.dispose();
+}
 function stop() {
   if (!R) return;
+  R.epoch++;                                  // a picture still loading finds the stage gone
   if (R.raf) cancelAnimationFrame(R.raf);
   if (R.ro) R.ro.disconnect(); else globalThis.removeEventListener('resize', R.onResize);
   R.controls.dispose();
   R.scene.traverse(function (o) {
     if (o.geometry && o.geometry.dispose) o.geometry.dispose();
-    if (o.material && o.material.dispose) o.material.dispose();
+    dropMaterial(o.material);
   });
   for (var k in R.geo) R.geo[k].dispose();
   R.renderer.dispose();
   // give the context back NOW: a page of several embedded stages must not hold one each
   if (R.renderer.forceContextLoss) R.renderer.forceContextLoss();
   if (R.renderer.domElement.parentNode) R.renderer.domElement.parentNode.removeChild(R.renderer.domElement);
+  if (R.text.parentNode) R.text.parentNode.removeChild(R.text);
   for (var i = 0; i < R.labels.length; i++) if (R.labels[i].parentNode) R.labels[i].parentNode.removeChild(R.labels[i]);
   R = null;
 }
@@ -254,10 +289,178 @@ function clearRoot() {
   var kids = R.root.children.slice();
   for (var i = 0; i < kids.length; i++) {
     R.root.remove(kids[i]);
-    kids[i].traverse(function (o) { if (o.material && o.material.dispose) o.material.dispose(); });
+    kids[i].traverse(function (o) {
+      dropMaterial(o.material);
+      if (o.userData && o.userData.own && o.geometry) o.geometry.dispose();
+    });
   }
   for (var j = 0; j < R.labels.length; j++) if (R.labels[j].parentNode) R.labels[j].parentNode.removeChild(R.labels[j]);
-  R.groups = []; R.mats = []; R.labels = []; R.ionCap = 0;
+  R.groups = []; R.mats = []; R.labels = []; R.rects = []; R.tags = []; R.ionCap = 0; R.padCap = 0;
+}
+
+// ---------------------------------------------------- a layer's picture: the SVG's own
+// The part of the flat stage a layer's picture is: what its frame encloses, on a machine of
+// several layers (the frame `buildStatic` draws, its line included); on a machine in one
+// plane, its nodes and a margin.
+function frameOf(lay) {
+  var g = L.g || 1, many = panels().length > 1;
+  var m = many ? 0.62 * g + Math.max(1, L.sw_node || 1) : 1.6 * g;
+  return { x: lay.x0 - m, y: lay.y0 - m, w: (lay.x1 - lay.x0) + 2 * m, h: (lay.y1 - lay.y0) + 2 * m };
+}
+
+// every attribute of an element, and how to put them back
+function keep(el, undo) {
+  var was = {}, i;
+  for (i = 0; i < el.attributes.length; i++) was[el.attributes[i].name] = el.attributes[i].value;
+  undo.push(function () {
+    var now = [], j;
+    for (j = 0; j < el.attributes.length; j++) now.push(el.attributes[j].name);
+    for (j = 0; j < now.length; j++) if (!(now[j] in was)) el.removeAttribute(now[j]);
+    for (var k in was) if (el.getAttribute(k) !== was[k]) el.setAttribute(k, was[k]);
+  });
+}
+
+// THE MACHINE, NOT THE MOMENT.  `draw()` lights the electrodes under a moving ion, restrokes
+// a site in play and a rail over its capacity, and writes how full a large trap is; those
+// are the frame's, and a picture taken with them would keep them for ever.  So the picture
+// is taken with every such mark at rest -- put there by the page's own functions, and put
+// back as it was before anything is seen -- and what a frame lights is drawn each frame.
+function atRest(take) {
+  var undo = [], out = null;
+  try {
+    if (typeof lastHot !== 'undefined' && typeof padIdle === 'function') {
+      lastHot.forEach(function (q) {
+        var lit = q._lit; keep(q.el, undo); undo.push(function () { q._lit = lit; }); padIdle(q);
+      });
+    }
+    if (typeof lastSegHot !== 'undefined' && typeof segIdle === 'function') {
+      lastSegHot.forEach(function (sid) { if (SEGEL[sid]) { keep(SEGEL[sid], undo); segIdle(sid); } });
+    }
+    if (typeof lastMark !== 'undefined' && typeof markSite === 'function') {
+      lastMark.forEach(function (id) {
+        var e = NODEEL[id]; if (e && e.el) { keep(e.el, undo); markSite(id, false, false); }
+      });
+    }
+    if (typeof CAPTXT !== 'undefined') {
+      for (var id in CAPTXT) { keep(CAPTXT[id], undo); CAPTXT[id].setAttribute('display', 'none'); }
+    }
+    out = take();
+  } catch (e) { out = null; }
+  for (var i = undo.length - 1; i >= 0; i--) { try { undo[i](); } catch (e2) { /* the mark is gone */ } }
+  return out;
+}
+
+// the flat stage's drawing of the machine, as text: the groups `buildStatic` filled, in the
+// order the SVG paints them, with what they refer to.  null where there is none to take
+// (the shim, a page whose stage is not an SVG), and the layers are then drawn from records.
+function picture() {
+  var svg = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('svg') : null;
+  if (!svg || typeof XMLSerializer === 'undefined' || typeof Image === 'undefined') return null;
+  var groups;
+  try { groups = [gMetal, gLoop, gSeg, gElec, gNode]; } catch (e) { return null; }
+  var marks = 0, i;
+  for (i = 0; i < groups.length; i++) marks += groups[i].getElementsByTagName('*').length;
+  if (!marks || marks > 250000) return null;
+  return atRest(function () {
+    var ser = new XMLSerializer(), body = '', defs = svg.getElementsByTagName('defs');
+    for (i = 0; i < defs.length; i++) body += ser.serializeToString(defs[i]);
+    for (i = 0; i < groups.length; i++) body += ser.serializeToString(groups[i]);
+    var font = '';
+    try { font = globalThis.getComputedStyle(svg).fontFamily || ''; } catch (e) { font = ''; }
+    return { body: body, ns: svg.namespaceURI, font: font.replace(/"/g, "'").replace(/[<>&]/g, '') };
+  });
+}
+
+// how many pixels a unit of the drawing gets: four where the machine is small, fewer where
+// that would be more than the graphics card takes or than is worth holding
+function pictureScale(w, h) {
+  var most = 4096;
+  try { most = Math.min(8192, R.renderer.capabilities.maxTextureSize || 4096); } catch (e) { most = 4096; }
+  return Math.max(0.05, Math.min(4, most / Math.max(w, h), Math.sqrt(2.4e7 / (w * h))));
+}
+
+// one layer's plane, painted.  The image is made off the page and arrives a moment later;
+// until then the layer has its ions and nothing under them.
+function paintLayer(k, lay, g, mats, pic, parts) {
+  var epoch = R.epoch, f = frameOf(lay), s = pictureScale(f.w, f.h);
+  var W = Math.max(2, Math.round(f.w * s)), H = Math.max(2, Math.round(f.h * s));
+  var xml = '<svg xmlns="' + pic.ns + '" width="' + W + '" height="' + H + '" viewBox="' +
+            [f.x, f.y, f.w, f.h].join(' ') + '"' + (pic.font ? ' font-family="' + pic.font + '"' : '') +
+            '>' + pic.body + '</svg>';
+  var img = new Image(), url = null, tried = false;
+  var lost = function () {
+    if (url) { URL.revokeObjectURL(url); url = null; }
+    if (!R || R.epoch !== epoch) return;
+    if (!tried) { tried = true; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml); return; }
+    drawnLayer(k, lay, g, mats, parts); layoutLayers();
+  };
+  img.onload = function () {
+    if (url) { URL.revokeObjectURL(url); url = null; }
+    if (!R || R.epoch !== epoch) return;
+    var tex;
+    try {
+      var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      cv.getContext('2d').drawImage(img, 0, 0, W, H);
+      tex = new T.CanvasTexture(cv);
+      tex.colorSpace = T.SRGBColorSpace;
+      tex.anisotropy = R.renderer.capabilities.getMaxAnisotropy ? R.renderer.capabilities.getMaxAnisotropy() : 1;
+    } catch (e) { tried = true; lost(); return; }
+    var pm = new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: T.DoubleSide });
+    pm.userData.base = 1; pm.userData.sheet = true;
+    var plane = new T.Mesh(R.geo.tile, pm);
+    plane.position.set(f.x + f.w / 2, -(f.y + f.h / 2), 0); plane.scale.set(f.w, f.h, 1);
+    g.add(plane); mats.push(pm);
+    layoutLayers();
+  };
+  img.onerror = lost;
+  try {
+    url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }));
+    img.src = url;
+  } catch (e) { url = null; tried = true; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml); }
+}
+
+// A LAYER DRAWN FROM RECORDS, where its picture cannot be had: a rail a bar in its role's
+// colour, a site a bar in its zone's, a junction a square, flat and unlit like the rest.
+// It says where everything is and not how the flat stage draws it; the picture does that.
+function drawnLayer(k, lay, g, mats, parts) {
+  var i, d, pad = 1.1 * (L.g || 1);
+  var pm = flat(0.05); pm.color.set(C.navy || '#1e2761'); pm.userData.base = 0.05;
+  var plane = new T.Mesh(R.geo.tile, pm);
+  plane.position.set((lay.x0 + lay.x1) / 2, -(lay.y0 + lay.y1) / 2, 0);
+  plane.scale.set((lay.x1 - lay.x0) + 2 * pad, (lay.y1 - lay.y0) + 2 * pad, 1);
+  g.add(plane); mats.push(pm);
+  var mr = flat(1, 3), ms = flat(0.62, 2), mj = flat(1, 1);
+  mr.userData.base = 1; ms.userData.base = 0.62; mj.userData.base = 1;
+  mr.userData.solid = true; mj.userData.solid = true;
+  mats.push(mr, ms, mj);
+  var rails = instanced(R.geo.tile, mr, parts.rails.length, g);
+  for (i = 0; i < parts.rails.length; i++) {
+    d = parts.rails[i];
+    Q4.setFromAxisAngle(ZAX, -d.ang);
+    M4.compose(V3.set(d.x, -d.y, 0), Q4, SC.set(d.len, d.w, 1));
+    rails.setMatrixAt(i, M4); setColour(rails, i, d.colour);
+  }
+  var sites = instanced(R.geo.tile, ms, parts.sites.length, g, 1);
+  for (i = 0; i < parts.sites.length; i++) {
+    d = parts.sites[i];
+    Q4.setFromAxisAngle(ZAX, -d.ang);
+    M4.compose(V3.set(d.x, -d.y, 0), Q4, SC.set(d.len, d.t, 1));
+    sites.setMatrixAt(i, M4); setColour(sites, i, d.colour);
+  }
+  var juncs = instanced(R.geo.tile, mj, parts.juncs.length, g);
+  for (i = 0; i < parts.juncs.length; i++) {
+    d = parts.juncs[i];
+    M4.compose(V3.set(d.x, -d.y, 0), Q4.identity(), SC.set(2 * d.h, 2 * d.h, 1));
+    juncs.setMatrixAt(i, M4); setColour(juncs, i, d.colour);
+  }
+  [rails, sites, juncs].forEach(function (m) {
+    m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  });
+  if (R.desc.layers.length > 1) {
+    var tag = document.createElement('div');
+    tag.className = 's3label'; tag.textContent = 'layer ' + lay.name;
+    R.host.appendChild(tag); R.labels.push(tag); tag._k = k;
+  }
 }
 
 // the machine itself: built when the stage starts and again whenever the page rebuilds its
@@ -265,98 +468,89 @@ function clearRoot() {
 function buildStatic3() {
   if (!R) return;
   clearRoot();
-  var D = describe(), k, i, d;
+  R.epoch++;
+  var D = describe(), k, i;
   R.desc = D;
   var per = D.layers.map(function () { return { rails: [], sites: [], juncs: [] }; });
   for (i = 0; i < D.rails.length; i++) (per[D.rails[i].k] || per[0]).rails.push(D.rails[i]);
   for (i = 0; i < D.sites.length; i++) (per[D.sites[i].k] || per[0]).sites.push(D.sites[i]);
   for (i = 0; i < D.juncs.length; i++) (per[D.juncs[i].k] || per[0]).juncs.push(D.juncs[i]);
-  var thick = Math.max(0.6, 0.45 * (L.sw_rail || 1));
+  var pic = picture();
+  try { R.font = pic && pic.font ? pic.font : 'sans-serif'; } catch (e) { R.font = 'sans-serif'; }
   for (k = 0; k < D.layers.length; k++) {
     var g = new T.Group(), lay = D.layers[k], mats = [];
-    // the layer itself: a faint plane under its parts, a little larger than they are
-    if (lay.nodes) {
-      var pad = 1.1 * (L.g || 1);
-      var pm = new T.MeshBasicMaterial({ color: COL.set(C.navy || '#1e2761').getHex(), transparent: true,
-                                         opacity: 0.05, depthWrite: false, side: T.DoubleSide });
-      var plane = new T.Mesh(new T.PlaneGeometry((lay.x1 - lay.x0) + 2 * pad, (lay.y1 - lay.y0) + 2 * pad), pm);
-      plane.position.set((lay.x0 + lay.x1) / 2, -(lay.y0 + lay.y1) / 2, -thick);
-      pm.userData.base = 0.05; g.add(plane); mats.push(pm);
-    }
-    var mr = mat(0xffffff), ms = mat(0xffffff, { transparent: true, opacity: 0.62, depthWrite: false }),
-        mj = mat(0xffffff);
-    mr.userData.base = 1; ms.userData.base = 0.62; mj.userData.base = 1;
-    mats.push(mr, ms, mj);
-    var rails = instanced(R.geo.box, mr, per[k].rails.length, g);
-    for (i = 0; i < per[k].rails.length; i++) {
-      d = per[k].rails[i];
-      Q4.setFromAxisAngle(ZAX, -d.ang);
-      M4.compose(V3.set(d.x, -d.y, 0), Q4, SC.set(d.len, d.w, thick));
-      rails.setMatrixAt(i, M4); setColour(rails, i, d.colour);
-    }
-    var sites = instanced(R.geo.box, ms, per[k].sites.length, g);
-    for (i = 0; i < per[k].sites.length; i++) {
-      d = per[k].sites[i];
-      Q4.setFromAxisAngle(ZAX, -d.ang);
-      M4.compose(V3.set(d.x, -d.y, thick * 0.6), Q4, SC.set(d.len, d.t, thick * 2.4));
-      sites.setMatrixAt(i, M4); setColour(sites, i, d.colour);
-    }
-    sites.userData.kind = 'site'; sites.userData.items = per[k].sites;
-    var juncs = instanced(R.geo.box, mj, per[k].juncs.length, g);
-    for (i = 0; i < per[k].juncs.length; i++) {
-      d = per[k].juncs[i];
-      M4.compose(V3.set(d.x, -d.y, thick * 0.3), Q4.identity(), SC.set(2 * d.h, 2 * d.h, thick * 1.6));
-      juncs.setMatrixAt(i, M4); setColour(juncs, i, d.colour);
-    }
-    juncs.userData.kind = 'junction'; juncs.userData.items = per[k].juncs;
-    [rails, sites, juncs].forEach(function (m) {
-      m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
-    });
     R.root.add(g); R.groups.push(g); R.mats.push(mats);
-    if (D.layers.length > 1 && lay.nodes) {
-      var tag = document.createElement('div');
-      tag.className = 's3label'; tag.textContent = 'layer ' + lay.name;
-      R.host.appendChild(tag); R.labels.push(tag); tag._k = k;
-    }
+    R.rects.push(lay.nodes ? frameOf(lay) : null);
+    if (!lay.nodes) continue;
+    if (pic) paintLayer(k, lay, g, mats, pic, per[k]); else drawnLayer(k, lay, g, mats, per[k]);
   }
   // risers: rails that stand up.  Their ends move with the layers, so they are placed in
   // `layoutLayers`, not here.
-  R.mRiser = instanced(R.geo.box, mat(0xffffff), D.risers.length, R.root);
+  R.mRiser = instanced(R.geo.box, flat(1), D.risers.length, R.root);
   for (i = 0; i < D.risers.length; i++) setColour(R.mRiser, i, D.risers[i].colour);
   if (R.mRiser.instanceColor) R.mRiser.instanceColor.needsUpdate = true;
-  // what moves: the ions, a shadow under each on its own layer, and what a laser is doing
-  R.mIon = null; R.mShadow = null; R.mSpot = null; R.mBeam = null; R.mLink = null; R.mHalo = null;
-  growIons(64);
+  // what a frame draws: the ions and the marks of what is being done to them
+  MOVING.forEach(function (key) { R[key] = null; });
+  R.mPadPeak = null; R.mPadRamp = null;
+  growIons(64); growPads(32);
   layoutLayers();
   if (LAST) frame(LAST.live, LAST.flying, LAST.f, LAST.stt);
 }
 
+// The marks of a frame, each the flat stage's: [what it is called here, its shape, how
+// opaque, where in the layer's order it lies (under an ion's disc > 0, over it < 0), the
+// order it is painted in among those that let the picture through]
+var MARKS = [
+  ['mHalo', 'disc', 0.5, 3, 1],       // the disc under a site in play
+  ['mWell', 'disc', 0.16, 3, 2],      // the well under an ion being moved
+  ['mSpot', 'disc', 0.26, 2, 3],      // the laser's spot under the ion it addresses
+  ['mLink', 'tile', 0.5, 2, 4],       // the tie between the two ions of an entangler
+  ['mBeam', 'tile', 0.72, 2, 5],      // the beam reaching the spot
+  ['mRing', 'disc', 1, 0, 0],         // an ion: its white outline ...
+  ['mIon', 'disc', 1, -1, 0]          // ... and its disc, over it
+];
+var MOVING = MARKS.map(function (m) { return m[0]; });
+
 function growIons(n) {
   if (n <= R.ionCap) return;
   var cap = Math.max(64, 1 << Math.ceil(Math.log(n) / Math.LN2));
-  ['mIon', 'mShadow', 'mSpot', 'mBeam', 'mLink', 'mHalo'].forEach(function (key) {
+  MARKS.forEach(function (m) {
+    var key = m[0];
     if (R[key]) { R.root.remove(R[key]); R[key].material.dispose(); }
-  });
-  R.mIon = instanced(R.geo.sphere, mat(0xffffff, { roughness: 0.38 }), cap, R.root);
-  R.mShadow = instanced(R.geo.disc, new T.MeshBasicMaterial({ color: 0x101828, transparent: true, opacity: 0.16, depthWrite: false }), cap, R.root);
-  R.mSpot = instanced(R.geo.disc, new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.30, depthWrite: false }), cap, R.root);
-  R.mBeam = instanced(R.geo.rod, new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72, depthWrite: false }), cap, R.root);
-  R.mLink = instanced(R.geo.rod, new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }), cap, R.root);
-  R.mHalo = instanced(R.geo.disc, new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false }), cap, R.root);
-  ['mIon', 'mShadow', 'mSpot', 'mBeam', 'mLink', 'mHalo'].forEach(function (key) {
+    R[key] = instanced(R.geo[m[1]], flat(m[2], m[3]), cap, R.root, m[4]);
     R[key].instanceMatrix.setUsage(T.DynamicDrawUsage); R[key].count = 0;
     R[key].instanceColor = new T.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
     R[key].instanceColor.setUsage(T.DynamicDrawUsage);
   });
   R.ionCap = cap;
 }
+// the electrodes a frame lights: at the peak of the ramp, and either side of it
+function growPads(n) {
+  if (n <= R.padCap) return;
+  var cap = Math.max(32, 1 << Math.ceil(Math.log(n) / Math.LN2));
+  [['mPadPeak', 0.95], ['mPadRamp', 0.55]].forEach(function (m) {
+    if (R[m[0]]) { R.root.remove(R[m[0]]); R[m[0]].material.dispose(); }
+    R[m[0]] = instanced(R.geo.tile, flat(m[1], 4), cap, R.root, 1);
+    R[m[0]].material.color.set(C.dc_hot || '#f79009');
+    R[m[0]].instanceMatrix.setUsage(T.DynamicDrawUsage); R[m[0]].count = 0;
+  });
+  R.padCap = cap;
+}
 
-// a rod (a cylinder along y, radius 1, length 1) from point a to point b
-function rodBetween(mesh, i, a, b, radius) {
+// a flat stroke (a unit square, stretched and turned) from point a to point b, `w` wide
+function strokeBetween(mesh, i, a, b, w) {
   var dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
-  Q4.setFromUnitVectors(YAX, V3.set(dx / len, dy / len, dz / len));
-  M4.compose(V3.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), Q4, SC.set(radius, len, radius));
+  Q4.setFromUnitVectors(XAX, V3.set(dx / len, dy / len, dz / len));
+  M4.compose(V3.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), Q4, SC.set(len, w, 1));
   mesh.setMatrixAt(i, M4);
+}
+// the layer whose picture holds the point (x, y) of the flat stage
+function layerAt(x, y) {
+  for (var k = 0; k < R.rects.length; k++) {
+    var f = R.rects[k];
+    if (f && x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h) return k;
+  }
+  return 0;
 }
 
 // where the layers are: each layer's group is slid and lifted, the risers are stretched
@@ -370,24 +564,26 @@ function layoutLayers() {
     var dim = (S.only >= 0 && S.only !== k) ? 0.16 : 1;
     for (i = 0; i < R.mats[k].length; i++) {
       var m = R.mats[k][i], base = m.userData.base === undefined ? 1 : m.userData.base;
-      m.opacity = base * dim; m.transparent = (base * dim) < 1; m.depthWrite = (base * dim) >= 1;
+      m.opacity = base * dim;
+      if (m.userData.solid) { m.transparent = (base * dim) < 1; m.depthWrite = (base * dim) >= 1; }
       m.needsUpdate = true;
     }
   }
-  var thick = Math.max(0.6, 0.45 * (L.sw_rail || 1));
+  var w = L.sw_rail || 1;
   for (i = 0; i < D.risers.length; i++) {
     var r = D.risers[i], a = nodeById[r.a], b = nodeById[r.b];
     var pa = place3(px(a), py(a), a.z || 0, a.z || 0, 0, S.fold);
     var pb = place3(px(b), py(b), b.z || 0, b.z || 0, 0, S.fold);
     var dx = pb[0] - pa[0], dy = pb[1] - pa[1], dz = pb[2] - pa[2];
     var len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
-    // a box whose LONG side is x, turned to run from one end to the other: a rail, upright
-    Q4.setFromUnitVectors(V3.set(1, 0, 0), SC.set(dx / len, dy / len, dz / len));
-    M4.compose(V3.set((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2), Q4, SC.set(len, r.w, thick));
+    // a rail as wide as a rail from every side, turned to run from one end to the other
+    Q4.setFromUnitVectors(XAX, SC.set(dx / len, dy / len, dz / len));
+    M4.compose(V3.set((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2), Q4, SC.set(len, r.w || w, r.w || w));
     R.mRiser.setMatrixAt(i, M4);
   }
   R.mRiser.instanceMatrix.needsUpdate = true;
   R.mRiser.material.opacity = S.fold; R.mRiser.material.transparent = S.fold < 1;
+  R.mRiser.material.needsUpdate = true;
   kick();
 }
 
@@ -397,37 +593,47 @@ function frame(live, flying, f, stt) {
   if (!R || !S.on) return;
   var list = ions(live, flying, LAST.f, LAST.stt), n = list.length, i, d, at = {}, up = lift();
   growIons(n);
-  var nSpot = 0, nBeam = 0, gap = layerGap();
+  var nSpot = 0, nBeam = 0, nWell = 0, tags = [];
   for (i = 0; i < n; i++) {
     d = list[i];
     var p = place3(d.x, d.y, d.panel, d.zf, up, S.fold);
     at[d.ion] = p;
-    var dim = (S.only >= 0 && Math.round(d.zf) !== S.only) ? 0.3 : 1;
-    M4.compose(V3.set(p[0], p[1], p[2]), Q4.identity(), SC.set(d.r, d.r, d.r));
+    var faint = S.only >= 0 && Math.round(d.zf) !== S.only;
+    // the disc as the SVG strokes it: the outline half outside the radius and half inside
+    var ro = d.r + d.sw / 2, ri = Math.max(0.05, d.r - d.sw / 2);
+    M4.compose(V3.set(p[0], p[1], p[2]), Q4.identity(), SC.set(ro, ro, 1));
+    R.mRing.setMatrixAt(i, M4);
+    COL.set(C.ion_stroke || '#ffffff'); R.mRing.setColorAt(i, COL);
+    M4.compose(V3.set(p[0], p[1], p[2]), Q4.identity(), SC.set(ri, ri, 1));
     R.mIon.setMatrixAt(i, M4);
-    COL.set(d.colour || '#475467'); if (dim < 1) COL.lerp(new T.Color(0xf7f8fb), 0.7);
+    COL.set(d.colour || '#475467'); if (faint) COL.lerp(PALE, 0.7);
     R.mIon.setColorAt(i, COL);
-    // its shadow, on the surface of the layer it is over; none while it is between two
-    var sr = d.riser ? 0 : d.r * 0.92;
-    M4.compose(V3.set(p[0], p[1], d.zf * gap * S.fold + 0.9), Q4.identity(), SC.set(sr, sr, 1));
-    R.mShadow.setMatrixAt(i, M4); R.mShadow.setColorAt(i, COL.set('#101828'));
+    if (d.well) {
+      M4.compose(V3.set(p[0], p[1], p[2]), Q4.identity(), SC.set(L.well_rx || d.r, L.well_ry || d.r, 1));
+      R.mWell.setMatrixAt(nWell, M4); R.mWell.setColorAt(nWell, COL.set(C.anc || '#6366f1')); nWell++;
+    }
     if (d.beam) {
-      // the spot under the ion and the beam onto it: "a laser is pointed here", not a ray
-      // trace -- the SVG draws the same two marks, from up and left
-      var rs = d.r * 2.05;
-      M4.compose(V3.set(p[0], p[1], p[2] - d.r * 0.2), Q4.identity(), SC.set(rs, rs, 1));
+      // the spot under the ion and the beam onto it, from up and left in the layer's own
+      // plane, as on the flat stage: "a laser is pointed here", not a ray trace
+      var rs = d.r * 2.05, far = rs * 2.6;
+      M4.compose(V3.set(p[0], p[1], p[2]), Q4.identity(), SC.set(rs, rs, 1));
       R.mSpot.setMatrixAt(nSpot, M4); R.mSpot.setColorAt(nSpot, COL.set(d.beam)); nSpot++;
-      var far = [p[0] - rs * 2.0, p[1] + rs * 2.0, p[2] + rs * 4.2];
-      rodBetween(R.mBeam, nBeam, far, p, Math.max(0.5, d.r * 0.2));
+      strokeBetween(R.mBeam, nBeam, place3(d.x - far, d.y - far, d.panel, d.zf, up, S.fold),
+                    place3(d.x - rs * 0.62, d.y - rs * 0.62, d.panel, d.zf, up, S.fold), Math.max(1.1, d.r * 0.34));
       R.mBeam.setColorAt(nBeam, COL.set(d.beam)); nBeam++;
+    }
+    if (d.tag && d.tag.size > 0 && !faint) {
+      tags.push({ text: d.tag.text, at: place3(d.tag.x, d.tag.y, d.panel, d.zf, up, S.fold), size: d.tag.size,
+                  ink: d.tag.halo ? (C.ink || '#1f2937') : (C.ion_stroke || '#ffffff'), halo: d.tag.halo, align: 'center' });
     }
   }
   // one laser across two ions: tie the pair together, as the SVG does
-  var nLink = 0, ops = (LAST.f.acts && LAST.f.acts.length) ? LAST.f.acts : (LAST.f.pairs || []);
+  var nLink = 0, ops = (LAST.f.acts && LAST.f.acts.length) ? LAST.f.acts : (LAST.f.pairs || []), rad = {};
   if (LAST.f.type === 'gate') {
+    for (i = 0; i < n; i++) rad[list[i].ion] = list[i].r;
     for (i = 0; i < ops.length; i++) {
       if (ops[i].length > 1 && at[ops[i][0]] && at[ops[i][1]] && nLink < R.ionCap) {
-        rodBetween(R.mLink, nLink, at[ops[i][0]], at[ops[i][1]], Math.max(0.6, (L.r_ion || 1) * 0.3));
+        strokeBetween(R.mLink, nLink, at[ops[i][0]], at[ops[i][1]], Math.max(1.3, (rad[ops[i][0]] || 1) * 0.55));
         R.mLink.setColorAt(nLink, COL.set(C.beam_two || '#c2308a')); nLink++;
       }
     }
@@ -436,16 +642,41 @@ function frame(live, flying, f, stt) {
   var nHalo = 0, sites = LAST.f.sites || [];
   for (i = 0; i < sites.length && nHalo < R.ionCap; i++) {
     var sn = nodeById[sites[i]]; if (!sn) continue;
-    var hp = place3(px(sn), py(sn), sn.z || 0, sn.z || 0, 1.2, S.fold);
+    var hp = place3(px(sn), py(sn), sn.z || 0, sn.z || 0, up, S.fold);
     M4.compose(V3.set(hp[0], hp[1], hp[2]), Q4.identity(), SC.set(L.r_active || 1, L.r_active || 1, 1));
     R.mHalo.setMatrixAt(nHalo, M4); R.mHalo.setColorAt(nHalo, COL.set(C.active || '#f6c34a')); nHalo++;
   }
-  R.mIon.count = n; R.mShadow.count = n; R.mSpot.count = nSpot; R.mBeam.count = nBeam;
+  R.mRing.count = n; R.mIon.count = n; R.mWell.count = nWell; R.mSpot.count = nSpot; R.mBeam.count = nBeam;
   R.mLink.count = nLink; R.mHalo.count = nHalo;
-  [R.mIon, R.mShadow, R.mSpot, R.mBeam, R.mLink, R.mHalo].forEach(function (m) {
-    m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
+  MOVING.forEach(function (key) {
+    R[key].instanceMatrix.needsUpdate = true; R[key].instanceColor.needsUpdate = true;
   });
-  R.ionList = list; R.ionAt = at;
+  // the electrodes this frame lights under the ions it moves: the flat stage's own, read off it
+  var hot = (typeof lastHot !== 'undefined' && lastHot) ? lastHot : [], nPeak = 0, nRamp = 0;
+  growPads(hot.length);
+  for (i = 0; i < hot.length; i++) {
+    var q = hot[i], e = q.el; if (!e || !e.getAttribute) continue;
+    var pw = +e.getAttribute('width'), ph = +e.getAttribute('height');
+    var turn = /rotate\(\s*(-?[\d.eE+-]+)/.exec(e.getAttribute('transform') || '');
+    var kq = layerAt(q.cx, q.cy), pp = place3(q.cx, q.cy, kq, kq, up, S.fold);
+    if (!(pw > 0 && ph > 0)) continue;
+    Q4.setFromAxisAngle(ZAX, -(turn ? +turn[1] : 0) * Math.PI / 180);
+    M4.compose(V3.set(pp[0], pp[1], pp[2]), Q4, SC.set(pw, ph, 1));
+    if (q._lit === 2) R.mPadPeak.setMatrixAt(nPeak++, M4); else R.mPadRamp.setMatrixAt(nRamp++, M4);
+  }
+  R.mPadPeak.count = nPeak; R.mPadRamp.count = nRamp;
+  R.mPadPeak.instanceMatrix.needsUpdate = true; R.mPadRamp.instanceMatrix.needsUpdate = true;
+  // how full a large trap is: the figure the flat stage writes past the end of its bar
+  if (typeof CAPTXT !== 'undefined') {
+    for (var id in CAPTXT) {
+      var ct = CAPTXT[id], cn = nodeById[id];
+      if (!ct || !cn || !ct.getAttribute || ct.getAttribute('display') === 'none') continue;
+      if (S.only >= 0 && (cn.z || 0) !== S.only) continue;
+      tags.push({ text: ct.textContent, at: place3(+ct.getAttribute('x'), +ct.getAttribute('y'), cn.z || 0, cn.z || 0, up, S.fold),
+                  size: +ct.getAttribute('font-size'), ink: ct.getAttribute('fill') || '#1f2937', halo: true, align: 'left' });
+    }
+  }
+  R.ionList = list; R.ionAt = at; R.tags = tags;
   kick();
 }
 
@@ -464,16 +695,36 @@ function extent() {
   var rx = (b.x1 - b.x0) / 2, ry = (b.y1 - b.y0) / 2, rz = top / 2 + 2 * (L.g || 1);
   return { c: [cx, cy, cz], r: Math.sqrt(rx * rx + ry * ry + rz * rz) + 1.5 * (L.g || 1) };
 }
-function fitDistance(radius) {
-  var half = R.camera.fov * Math.PI / 360;
-  var v = radius / Math.sin(half), h = radius / Math.sin(Math.atan(Math.tan(half) * R.camera.aspect));
-  return Math.max(v, h) * 0.86;          // the sphere is a loose fit for a flat machine
+// How far off the eye stands, looking along -d at the stack's centre, for every corner of
+// the stack to be in the picture: the nearest that keeps the eight corners of its box (the
+// layers' frames, from the lowest layer to the highest) inside the middle of the stage, clear
+// of the step's card above and the stage's own bar below.  A sphere round the stack was the
+// measure once, and a stack of flat layers fills little of its sphere.
+function fitDistance(c, d) {
+  var b = bounds(true), top = (panels().length - 1) * layerGap(), m = 0.9 * (L.g || 1);
+  var tv = Math.tan(R.camera.fov * Math.PI / 360), th = tv * R.camera.aspect;
+  // the eye's own axes: f the way it looks, r to its right, u up the picture (z is up)
+  var f = [-d[0], -d[1], -d[2]];
+  var r = [f[1], -f[0], 0], rl = Math.sqrt(r[0] * r[0] + r[1] * r[1]) || 1; r = [r[0] / rl, r[1] / rl, 0];
+  var u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  var xs = [b.x0 - m, b.x1 + m], ys = [-(b.y0 - m), -(b.y1 + m)], zs = [0, top], dist = 0;
+  for (var i = 0; i < 2; i++) for (var j = 0; j < 2; j++) for (var k = 0; k < 2; k++) {
+    var q = [xs[i] - c[0], ys[j] - c[1], zs[k] - c[2]];
+    var x = q[0] * r[0] + q[1] * r[1] + q[2] * r[2], y = q[0] * u[0] + q[1] * u[1] + q[2] * u[2],
+        z = q[0] * f[0] + q[1] * f[1] + q[2] * f[2];
+    dist = Math.max(dist, Math.abs(x) / (0.94 * th) - z, Math.abs(y) / (0.74 * tv) - z);
+  }
+  return dist;
 }
-var DIRS = { corner: [-0.42, -0.72, 0.55], top: [0, -0.0015, 1], front: [0, -1, 0.16] };
+// the corner view looks down on the layers more than along them: a layer is a flat picture,
+// and seen from low down a flat picture is a line
+var DIRS = { corner: [-0.36, -0.62, 0.78], top: [0, -0.0015, 1], front: [0, -1, 0.34] };
 function pose(kind) {
-  var e = extent(), d = DIRS[kind] || DIRS.corner, dist = fitDistance(e.r);
+  var e = extent(), d = DIRS[kind] || DIRS.corner;
   var len = Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-  return { t: e.c, p: [e.c[0] + d[0] / len * dist, e.c[1] + d[1] / len * dist, e.c[2] + d[2] / len * dist] };
+  d = [d[0] / len, d[1] / len, d[2] / len];
+  var dist = fitDistance(e.c, d);
+  return { t: e.c, p: [e.c[0] + d[0] * dist, e.c[1] + d[1] * dist, e.c[2] + d[2] * dist] };
 }
 // the pose from which the flat scene looks exactly as the SVG does: straight down on the
 // part of the picture the viewBox shows
@@ -534,6 +785,7 @@ function tick(now) {
   R.renderer.render(R.scene, R.camera);
   R.frames = (R.frames || 0) + 1;
   placeLabels();
+  writeTags();
   R.dirty = false;
   if (busy) kick();                                     // otherwise the loop stops here
 }
@@ -553,6 +805,33 @@ function placeLabels() {
     tag.style.opacity = String(Math.min(1, Math.max(0, S.fold * 1.4 - 0.2)) * ((S.only >= 0 && S.only !== tag._k) ? 0.35 : 1));
   }
 }
+// THE LABELS OF THE FLAT STAGE, where the camera puts them: the same words, in the same
+// ink on the same white edge, at the size the drawing gives them seen from this far.  They
+// face the reader, as writing must; one too small to read is left out, as the flat stage
+// leaves its labels out when zoomed away.
+function writeTags() {
+  var cv = R.text; if (!cv || !cv.getContext) return;
+  var w = R.host.clientWidth || 1, h = R.host.clientHeight || 1, dpr = Math.min(globalThis.devicePixelRatio || 1, 2);
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  var cx = cv.getContext('2d'); if (!cx) return;
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, w, h);
+  var tags = R.tags || [];
+  if (!tags.length || tags.length > 4000) return;
+  var k = (h / 2) / Math.tan(R.camera.fov * Math.PI / 360);
+  cx.textBaseline = 'middle'; cx.lineJoin = 'round';
+  for (var i = 0; i < tags.length; i++) {
+    var t = tags[i];
+    V3.set(t.at[0], t.at[1], t.at[2]).applyMatrix4(R.camera.matrixWorldInverse);
+    var depth = -V3.z; if (!(depth > 0)) continue;
+    var size = t.size * k / depth; if (!(size >= 5.5)) continue;
+    var s = project(t.at);
+    if (s[0] < -40 || s[1] < -20 || s[0] > w + 40 || s[1] > h + 20) continue;
+    cx.font = '700 ' + size.toFixed(1) + 'px ' + (R.font || 'sans-serif');
+    cx.textAlign = t.align;
+    if (t.halo) { cx.lineWidth = size * 0.28; cx.strokeStyle = '#ffffff'; cx.strokeText(t.text, s[0], s[1]); }
+    cx.fillStyle = t.ink; cx.fillText(t.text, s[0], s[1]);
+  }
+}
 
 // which ion is under the pointer
 var RAY = T ? new T.Raycaster() : null, PT = T ? new T.Vector2() : null;
@@ -562,11 +841,11 @@ function tip(text, x, y) {
   el.textContent = text; el.style.display = 'block'; el.style.left = (x + 14) + 'px'; el.style.top = (y + 12) + 'px';
 }
 function hover(e) {
-  if (!R || !R.mIon || R.anim || R.mIon.count > 20000) return;
+  if (!R || !R.mRing || R.anim || R.mRing.count > 20000) return;
   var b = R.renderer.domElement.getBoundingClientRect();
   PT.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1);
   RAY.setFromCamera(PT, R.camera);
-  var hit = RAY.intersectObject(R.mIon, false)[0];
+  var hit = RAY.intersectObject(R.mRing, false)[0];
   if (hit && R.ionList && R.ionList[hit.instanceId]) {
     var d = R.ionList[hit.instanceId], where = LAST.stt.pos[d.ion];
     tip(d.ion + (d.riser ? ' · on a riser' : (d.fly ? ' · moving' : '')) + (where ? ' · ' + where : '') +
@@ -630,9 +909,16 @@ function wire() {
   if (q('s3png')) q('s3png').onclick = function () {
     if (!R) return;
     R.renderer.render(R.scene, R.camera);                 // the buffer is only valid this tick
-    var a = document.createElement('a');
+    writeTags();
+    var a = document.createElement('a'), shot = R.renderer.domElement;
+    try {                                                 // the picture with its labels on it
+      var both = document.createElement('canvas'); both.width = shot.width; both.height = shot.height;
+      var cx = both.getContext('2d');
+      cx.drawImage(shot, 0, 0); cx.drawImage(R.text, 0, 0, both.width, both.height);
+      shot = both;
+    } catch (e) { shot = R.renderer.domElement; }
     a.download = ((typeof A !== 'undefined' && A.name) || 'machine') + '-3d.png';
-    a.href = R.renderer.domElement.toDataURL('image/png'); a.click();
+    a.href = shot.toDataURL('image/png'); a.click();
   };
 }
 
@@ -651,6 +937,8 @@ globalThis.STAGE3D = {
   state: function () { return { on: S.on, fold: S.fold, spacing: S.spacing, only: S.only,
                                 context: !!R, frames: R ? (R.frames || 0) : 0,
                                 calls: R ? R.renderer.info.render.calls : 0,
+                                // how many layers carry the flat stage's own picture
+                                painted: R ? R.mats.filter(function (m) { return m.some(function (x) { return x.userData.sheet; }); }).length : 0,
                                 animating: !!(R && R.anim) }; },
   setFold: function (f) { S.fold = f; if (R) { layoutLayers(); refresh(); } },
   setSpacing: function (v) { S.spacing = v; if (R) { layoutLayers(); refresh(); } },
