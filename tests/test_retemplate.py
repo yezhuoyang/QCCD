@@ -1,0 +1,147 @@
+"""RE-TEMPLATING (`qccd.viz.render.retemplate`, `python -m qccd.viz.retemplate`).
+
+A change to the template moves the page stamp and every built page is stale.  A page is the
+template around its own title and one block of data, so it can be given the current template
+without compiling and replaying its programme again.  What is held here: the page that comes out
+is BYTE FOR BYTE the page `render_html` writes (one function ends both), a page the website
+wrapped and a file that is no page are refused, and a folder's manifest gets the new sizes.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _read(p: Path) -> str:
+    return p.read_text(encoding="utf-8", newline="")
+
+
+def _machines():
+    """(name, machine, programme, render arguments): a flat machine, the same with the 3-D stage,
+    and a machine built in two layers (which carries the stage by itself)."""
+    from qccd.api import Machine
+    g = Machine.grid(3, 3, name="flat3")
+    q = g.program("hop")
+    names = [n.id for n in g.arch.device.nodes.values() if n.kind != "junction"]
+    q.init({"q0": names[0], "q1": names[1]})
+    a = Machine.grid(3, 3, name="a")
+    b = Machine.ring(8, 2, name="b", site_zone="trap")
+    m = Machine.layered([a, b], risers=[("A.J1_1", "B.S3")], name="grid_under_ring")
+    p = m.program("up_and_round")
+    p.init({"q0": "A.T0_1h", "q1": "A.T1_0v", "r0": "B.S0", "r1": "B.S5"})
+    p.shuttle("q0", ["A.T0_1h", "A.J1_1", "B.S3"])
+    p.rotate(+2, loop="B.L0")
+    return [("flat", g, q, {}), ("flat_stage", g, q, {"stage3d": "always"}), ("layered", m, p, {})]
+
+
+@pytest.fixture(scope="module")
+def pages(tmp_path_factory):
+    """For each machine: the page as this checkout writes it, and the same page as an EARLIER
+    template wrote it (the template with one rule less and one more, so another stamp)."""
+    from qccd.viz import render
+    out = tmp_path_factory.mktemp("retemplate")
+    made = {}
+    for name, m, p, kw in _machines():
+        made[name] = {"fresh": _read(m.render(p, out / f"{name}.html", **kw))}
+    current = render._TEMPLATE
+    assert "</style>" in current
+    try:
+        render._TEMPLATE = current.replace("</style>", "#an-older-rule{color:red}\n</style>", 1)
+        assert render.page_stamp() != made["flat"]["fresh"].split('name="qccd-page" content="')[1][:16]
+        for name, m, p, kw in _machines():
+            made[name]["old"] = _read(m.render(p, out / f"{name}.old.html", **kw))
+    finally:
+        render._TEMPLATE = current
+    return made
+
+
+def test_a_page_of_an_earlier_template_comes_out_as_render_html_writes_it(pages):
+    from qccd.viz import render
+    for name, pg in pages.items():
+        assert pg["old"] != pg["fresh"] and "#an-older-rule" in pg["old"], name
+        assert render.retemplate(pg["old"]) == pg["fresh"], f"{name}: not the page render_html writes"
+        assert render.retemplate(pg["old"].replace("\n", "\r\n")) == pg["fresh"], f"{name}: a CRLF checkout of it"
+
+
+def test_a_current_page_comes_back_as_it_is(pages):
+    from qccd.viz import render
+    for name, pg in pages.items():
+        assert render.retemplate(pg["fresh"]) == pg["fresh"], name
+
+
+def test_the_stage_and_the_layers_view_are_found_by_what_their_blocks_write(pages):
+    """`retemplate` knows a page carries the 3-D stage or the Layers view by the tag each block
+    begins with: the blocks must still begin with them."""
+    from qccd.viz import render
+    assert render._stage3d_block().startswith('<meta name="qccd-page-3d" content="')
+    assert render._layers_block().startswith('<meta name="qccd-page-layers" content="')
+    assert '<meta name="qccd-page-3d" content="' not in pages["flat"]["fresh"]
+    assert '<meta name="qccd-page-3d" content="' in pages["flat_stage"]["fresh"]
+    assert '<meta name="qccd-page-3d" content="' in pages["layered"]["fresh"]
+    assert render._DATA_OPEN + "__DATA__</script>" in render._TEMPLATE
+    assert "<title>__TITLE__</title>" in render._TEMPLATE
+
+
+def test_render_html_and_retemplate_end_with_the_same_lines():
+    """One function fills the template (`_fill`), so the two cannot write different pages."""
+    src = (ROOT / "qccd" / "viz" / "render.py").read_text(encoding="utf-8")
+    code = src[:src.index("_TEMPLATE = r'''")] + src[src.index("def _gate_set_of("):]
+    assert len(re.findall(r"_TEMPLATE\.replace\(", code)) == 1, "the template is filled in one place"
+    for fn in ("def render_html(", "def retemplate("):
+        body = code[code.index(fn):]
+        body = body[:body.index("\ndef ", 1)] if "\ndef " in body[1:] else body
+        assert "_fill(" in body, fn
+
+
+def test_a_wrapped_page_and_a_stranger_are_refused(pages):
+    from qccd.site import build as B
+    from qccd.site import debugpage
+    from qccd.viz import render
+    page = pages["flat"]["fresh"]            # a page without the stage: the website links it one
+    for wrapped in (B.with_nav(page, 1, None, "[]", app=True), debugpage.with_loader(page),
+                    render.link_stage3d(page, "static/3d/x/")):
+        assert wrapped != page
+        with pytest.raises(ValueError, match="wrapped"):
+            render.retemplate(wrapped)
+    with pytest.raises(ValueError, match="no page stamp"):
+        render.retemplate("<!doctype html><title>hello</title>")
+    gutted = page.replace(render._DATA_OPEN, '<script id="data">')
+    with pytest.raises(ValueError, match="too old"):
+        render.retemplate(gutted)
+
+
+def test_a_folder_is_brought_up_to_date_with_its_manifest(pages, tmp_path):
+    from qccd.viz import render
+    from qccd.viz import retemplate as RT
+    seed = tmp_path / "board"
+    seed.mkdir()
+    (seed / "01_flat.html").write_text(pages["flat"]["old"].replace("\n", "\r\n"), encoding="utf-8", newline="")
+    (seed / "02_layered.html").write_text(pages["layered"]["old"], encoding="utf-8", newline="")
+    (seed / "03_current.html").write_text(pages["flat_stage"]["fresh"], encoding="utf-8", newline="")
+    (seed / "index.html").write_text("<!doctype html><title>the board</title>", encoding="utf-8")
+    rows = [{"page": "01_flat.html", "bytes": 1, "name": "flat"}, {"page": "02_layered.html", "bytes": 2},
+            {"page": "03_current.html", "bytes": 3}, {"page": None, "bytes": 0}]
+    (seed / "manifest.json").write_text(json.dumps(rows, indent=1).replace("\n", "\r\n"), encoding="utf-8", newline="")
+
+    assert RT.main(["--check", str(seed)]) == 1                      # stale, and nothing written
+    assert _read(seed / "02_layered.html") == pages["layered"]["old"]
+    assert RT.main([str(seed)]) == 0
+    assert _read(seed / "01_flat.html") == pages["flat"]["fresh"]
+    assert _read(seed / "02_layered.html") == pages["layered"]["fresh"]
+    assert _read(seed / "03_current.html") == pages["flat_stage"]["fresh"]
+    assert "the board" in _read(seed / "index.html")
+    raw = _read(seed / "manifest.json")
+    got = json.loads(raw)
+    assert "\r\n" in raw and raw.replace("\r\n", "\n") == json.dumps(got, indent=1)   # in its own form
+    assert got[0] == {"page": "01_flat.html", "bytes": len(pages["flat"]["fresh"].encode("utf-8")), "name": "flat"}
+    assert got[1]["bytes"] == len(pages["layered"]["fresh"].encode("utf-8"))
+    assert got[2]["bytes"] == 3 and got[3] == {"page": None, "bytes": 0}             # untouched rows
+    assert RT.main(["--check", str(seed)]) == 0
+    stamps = {re.search(r'name="qccd-page" content="([^"]*)"', _read(p)).group(1) for p in seed.glob("0*.html")}
+    assert stamps == {render.page_stamp()}

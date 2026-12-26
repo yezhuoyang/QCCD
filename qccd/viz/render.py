@@ -6990,6 +6990,29 @@ def _gate_set_of(prog) -> str:
         return gate_sets.DEFAULT
 
 
+def _fill(title: str, blob: str, stage: bool, layers: bool) -> str:
+    """The template around a page's own parts: its title and its data (both escaped already),
+    with the 3-D stage and the Layers view where the page carries them.  `render_html` ends
+    with this and `retemplate` is this, so the two cannot write different pages."""
+    html = _TEMPLATE.replace("__TITLE__", title)
+    html = html.replace("__STAMP__", page_stamp())
+    html = html.replace("__CSSVARS__", css_vars())
+    html = html.replace("__DATA__", blob)
+    html = html.replace("__ENGINE__", _js_block(ENGINE_JS))
+    html = html.replace("__EDITOR__", _js_block(EDITOR_JS))
+    # the two optional parts, after everything every page has: a page without them is
+    # byte-identical to before they existed
+    html = html.replace("__STAGE3D__", "\n".join(
+        part for part in (_stage3d_block() if stage else "", _layers_block() if layers else "") if part))
+    for bad in FORBIDDEN:
+        if bad in html:
+            at = html.index(bad)
+            raise ValueError(
+                f"page would not be self-contained: {bad!r} at {at}: "
+                f"...{html[max(0, at - 60):at + 80]}...")
+    return html
+
+
 def render_html(
     arch: Architecture,
     prog: TSIR,
@@ -7063,27 +7086,51 @@ def render_html(
     if layers:
         view["layers"] = layers
     # names come from the device and programme files, which can be anyone's (a leaderboard entry)
-    html = _TEMPLATE.replace("__TITLE__", _escape_text(f"{arch.name} - {prog.name}"))
-    html = html.replace("__STAMP__", page_stamp())
-    html = html.replace("__CSSVARS__", css_vars())
     blob = json.dumps(view, separators=(",", ":"))
     _refuse_repository_paths(blob)
-    html = html.replace("__DATA__", _escape_blob(blob))
-    html = html.replace("__ENGINE__", _js_block(ENGINE_JS))
-    html = html.replace("__EDITOR__", _js_block(EDITOR_JS))
-    # the two optional parts, after everything every page has: a page without them is
-    # byte-identical to before they existed
-    html = html.replace("__STAGE3D__", "\n".join(
-        part for part in (_stage3d_block() if wants_stage3d(arch, stage3d) else "",
-                          _layers_block() if layers else "") if part))
-    for bad in FORBIDDEN:
-        if bad in html:
-            at = html.index(bad)
-            raise ValueError(
-                f"page would not be self-contained: {bad!r} at {at}: "
-                f"...{html[max(0, at - 60):at + 80]}...")
+    html = _fill(_escape_text(f"{arch.name} - {prog.name}"), _escape_blob(blob),
+                 stage=wants_stage3d(arch, stage3d), layers=bool(layers))
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     # newline="" so the page is byte-identical on every platform
     p.write_text(html, encoding="utf-8", newline="")
     return p
+
+
+_PAGE_STAMP = re.compile(r'<meta name="qccd-page" content="([^"]*)">')
+_DATA_OPEN = '<script id="data" type="application/json">'
+#: what the website puts around a page: its bar, the Debug loader, a 3-D stage served beside it
+_WRAPPERS = ('id="sitenav"', 'id="qdbg-loader"', "<!-- the 3-D stage ")
+
+
+def retemplate(page: str) -> str:
+    """`page`, which `render_html` wrote with an earlier template, as this checkout's writes it.
+
+    A page is the template around what is its own: its title, ONE block of data (the view
+    model, `build_view_model`), and whether it carries the 3-D stage and the Layers view.  So a
+    change to the template or to a script it inlines need not compile and replay every
+    programme again: this reads those four off the page and fills the current template with
+    them (`_fill`, the same lines `render_html` ends with), which is byte for byte the page
+    `render_html` would write from the same machine and programme.  The page's stamp, its 3-D
+    stage and its Layers view all come out current.
+
+    What it cannot see is a change to what the data HOLDS, and neither can the stamp: a page
+    whose view model this checkout would build differently must be rendered again.  A page the
+    website has wrapped is refused: re-template the page `render_html` wrote and wrap that.
+    """
+    if not _PAGE_STAMP.search(page):
+        raise ValueError("not a page `render_html` wrote: it carries no page stamp")
+    for mark in _WRAPPERS:
+        if mark in page:
+            raise ValueError(f"a page the website wrapped (it holds {mark!r}): re-template the page "
+                             f"`render_html` wrote, then wrap it again")
+    try:
+        i = page.index("<title>") + len("<title>")
+        title = page[i:page.index("</title>", i)]
+        j = page.index(_DATA_OPEN) + len(_DATA_OPEN)
+        blob = page[j:page.index("</script>", j)]
+        json.loads(blob)                                # the whole block, and nothing after it
+    except ValueError:
+        raise ValueError("a page of a template too old to read its data from: render it again") from None
+    return _fill(title, _escape_blob(blob), stage='<meta name="qccd-page-3d" content="' in page,
+                 layers='<meta name="qccd-page-layers" content="' in page)
