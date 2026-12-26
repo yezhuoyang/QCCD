@@ -152,6 +152,45 @@ class ResolvedMove:
     entails: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True, slots=True)
+class Background:
+    """What one cycle has to do with a background cooling (`Instruction.background`,
+    docs/tsir.md): kept by the replay and never read from the programme's own claims.
+
+    `role` is "opens" on the cooling itself, "under" on every cycle that runs while it lasts,
+    and "closes" on the barrier that ends it.  `problems` says, in words, what the cycle does
+    that a background cooling does not allow (R0)."""
+
+    role: str
+    #: the instruction id of the cooling this cycle opens, runs under or closes
+    cool: int
+    #: the ions it cools, and the sites they stand in
+    ions: frozenset = frozenset()
+    sites: frozenset = frozenset()
+    #: the id of the barrier that closes the cooling (None: the programme never closes it)
+    closed_by: int | None = None
+    #: what the cycle does that the cooling does not allow, in words (R4b reports each)
+    problems: tuple[str, ...] = ()
+    #: on the cooling itself: the sites it cools in where the machine declares no background
+    #: cooling (a zone type's `background_cool`; R6 reports them)
+    undeclared: tuple[str, ...] = ()
+    #: on the closing barrier: how long the clock waited there, and how long the cooling lasted
+    waited_us: float = 0.0
+    lasted_us: float = 0.0
+
+    def undeclared_reason(self) -> str | None:
+        """R6's sentence for `undeclared`, or None."""
+        if not self.undeclared:
+            return None
+        return (f"a background cooling in {', '.join(self.undeclared[:4])}: the machine declares no "
+                f"background cooling there (a zone type's `background_cool`)")
+
+    def reasons(self) -> tuple[str, ...]:
+        """Everything this cycle does that a background cooling does not allow."""
+        first = self.undeclared_reason()
+        return ((first,) if first else ()) + tuple(self.problems)
+
+
 @dataclass
 class CycleView:
     """Everything a per-cycle rule needs about one instruction."""
@@ -177,6 +216,10 @@ class CycleView:
     #: (`qccd.verify.chains.ChainStep`), kept by the replay from the programme's start; None
     #: only for a view built by hand.
     chain: object = None
+    #: What this cycle has to do with a background cooling (`Background`): set on the cooling
+    #: that opens one, on every cycle under it and on the barrier that closes it; None on every
+    #: other cycle, which is every cycle of a programme without one.
+    background: object = None
 
     def gate_sites(self) -> tuple[str, ...]:
         """Where the gates of this instruction actually happen.
@@ -698,6 +741,9 @@ def r4b_intra_inter(v: CycleView) -> list[Violation]:
                     "control pathways are distinct and cannot overlap",
                 )
             )
+    # a background cooling (`CycleView.background`): what overlaps it in time and may not
+    if v.background is not None:
+        out.extend(Violation("R4b", v.instr.id, m) for m in v.background.problems)
     return out
 
 
@@ -765,6 +811,10 @@ def r6_capability(v: CycleView) -> list[Violation]:
                 out.append(Violation("R6", v.instr.id, f"cool on unplaced ion {ion}"))
             elif not arch.can(site, "cool"):
                 out.append(Violation("R6", v.instr.id, f"cool at {site}: no cool capability"))
+        # a background cooling only where the machine declares one
+        why = v.background.undeclared_reason() if v.background is not None else None
+        if why:
+            out.append(Violation("R6", v.instr.id, why))
     return out
 
 

@@ -166,8 +166,12 @@ def device_doc(name: str = "helios_98") -> dict:
         "zone_types": {
             "ring_storage": {"capacity": 1, "gate": False, "spam": False, "cool": True},
             "cache": {"capacity": 1, "gate": False, "spam": False, "cool": True},
-            "operation_1q": {"capacity": 2, "gate": True, "gate2": False, "spam": True, "cool": True},
-            "operation_2q": {"capacity": 2, "gate": True, "gate2": True, "spam": True, "cool": True},
+            # the logic region cools in the background while the next batch is sorted through the
+            # ring and into the cache (the slides' H5; arXiv:2511.05465, Sec. II): `background_cool`
+            "operation_1q": {"capacity": 2, "gate": True, "gate2": False, "spam": True, "cool": True,
+                             "background_cool": True},
+            "operation_2q": {"capacity": 2, "gate": True, "gate2": True, "spam": True, "cool": True,
+                             "background_cool": True},
             "leg_storage": {"capacity": 1, "gate": False, "spam": False, "cool": True},
         },
         "primitives": physics["primitives"],

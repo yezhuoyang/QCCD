@@ -775,7 +775,74 @@ def _pricing_cases() -> list[dict]:
                         for k, v in res.per_ion_quanta.items()},
         })
     return (out + _junction_corner_pricing_cases() + _c2lr_pricing_cases()
-            + _start_heat_pricing_cases())
+            + _start_heat_pricing_cases() + _background_cool_pricing_cases())
+
+
+def _background_cool_programmes():
+    """A BACKGROUND COOLING (docs/tsir.md): `(name, build)` on a small ring whose cooling takes
+    300 us and whose hop takes 5.  What runs under the cooling is shorter than it (the barrier
+    waits for the rest), longer than it (the barrier waits for nothing), and the cooling is never
+    closed (the programme's end closes it).  Rotations of several slots, so the time under the
+    cooling is summed cycle by cycle; an ordinary cooling and a gate after it, so the reset is
+    seen to land at the barrier and not at the cooling."""
+    def shorter(p):
+        p.init({"d0": "S0", "d1": "S2", "d2": "S5"}, {"d0": 0.5}).rotate(1)
+        p.cool(["d0", "d1"], background=True).rotate(3).rotate(-1).barrier().rotate(2).cool().rotate(1)
+
+    def longer(p):
+        p.init({"d0": "S0", "d1": "S2", "d2": "S5"}).rotate(2)
+        p.cool(["d2"], background=True).rotate(70).measure(["d0"]).rotate(-4).barrier().rotate(1)
+
+    def unclosed(p):
+        p.init({"d0": "S0", "d1": "S2", "d2": "S5"}).rotate(1)
+        p.cool(["d1"], background=True).rotate(2)
+
+    def twice(p):
+        # a second one under the first is an ordinary cooling; a barrier closes only the first
+        p.init({"d0": "S0", "d1": "S2", "d2": "S5"}).rotate(1)
+        p.cool(["d0"], background=True).rotate(1).cool(["d1"], background=True).rotate(1).barrier()
+        p.rotate(1).barrier().cool(["d2"], background=True).barrier()
+
+    return [("shorter", shorter), ("longer", longer), ("unclosed", unclosed), ("twice", twice)]
+
+
+def _background_cool_pricing_cases() -> list[dict]:
+    from qccd.api import Machine
+    out = []
+    for name, build in _background_cool_programmes():
+        for model in (corrected_model(), deck_model()):
+            m = Machine.ring(6, 2, 0, name="bg", template=DEFAULT_TEMPLATE)
+            p = m.program("bg", provenance="off")
+            build(p)
+            out.append(_price_case(f"price:background-cool:{name}:{model.name}", m.arch, p.build(), model))
+    return out
+
+
+def test_the_background_cool_cases_wait_and_do_not_wait():
+    """The background-cooling cases are not vacuous: under the corrected clock the shorter one
+    waits at its barrier, the longer one does not, and the unclosed one is closed by the
+    programme's end -- and each is shorter than the same programme with an ordinary cooling."""
+    from qccd.api import Machine
+    from qccd.ir.tsir import TSIR
+    waits = {}
+    for name, build in _background_cool_programmes():
+        m = Machine.ring(6, 2, 0, name="bg", template=DEFAULT_TEMPLATE)
+        p = m.program("bg", provenance="off")
+        build(p)
+        prog = p.build()
+        views = []
+        res = replay(prog, m.arch, corrected_model(), check_rules=False, on_cycle=views.append)
+        waits[name] = [v.background.waited_us for v in views
+                       if v.background is not None and v.background.role == "closes"]
+        doc = prog.to_json()
+        for i in doc["instructions"]:
+            i.pop("background", None)
+        plain = replay(TSIR.from_json(doc), m.arch, corrected_model(), check_rules=False)
+        assert res.total_us < plain.total_us, name
+    assert waits["shorter"] == [300.0 - 4 * 5.0]
+    assert waits["longer"] == [0.0]
+    assert waits["unclosed"] == []
+    assert len(waits["twice"]) == 2
 
 
 def _junction_corner_programmes() -> list[tuple[str, object, object]]:
@@ -1936,6 +2003,45 @@ def _rule_hand_cases() -> list[dict]:
         p.gate("MS", [["d0", "d1"]], sites=["S0"])
     case("r6b-not-colocated", [], r6b)
 
+    # A BACKGROUND COOLING (docs/tsir.md) on a machine that declares none: R6 on the cooling,
+    # and R4b on the step that enters the site being cooled and on the gate that reaches the
+    # ion being cooled -- the three sentences the replay's account of the cooling carries
+    def bg(p):
+        p.init({"d0": "S3", "d1": "S6", "a0": "A0"})
+        p.cool(["a0"], background=True)
+        p.rotate(-3)
+        p.simd("dock", [["d0", "S0", "A0", ["V0"]]])
+        p.gate("MS", [["d0", "a0"]], sites=["A0"])
+        p.cool(["d1"])
+        p.barrier()
+        p.measure(["d0", "a0"])
+    case("background-cool-undeclared-and-reached", [], bg)
+
+    # ...the same on a machine whose traps declare it: R6 goes silent, R4b stays
+    case("background-cool-declared-and-reached",
+         [{"method": "set_zone", "args": ["trap"], "kwargs": {"background_cool": True}},
+          {"method": "set_zone", "args": ["data"], "kwargs": {"background_cool": True}}], bg)
+
+    # ...kept clear of, and closed: nothing to say; and one no barrier closes: R4b says so
+    def bg_clean(p):
+        p.init({"d0": "S3", "d1": "S6", "a0": "A0"})
+        p.cool(["a0"], background=True)
+        p.rotate(-2)
+        p.barrier()
+        p.rotate(-1)
+        p.simd("dock", [["d0", "S0", "A0", ["V0"]]])
+        p.gate("MS", [["d0", "a0"]], sites=["A0"])
+        p.cool()
+    case("background-cool-kept-clear",
+         [{"method": "set_zone", "args": ["trap"], "kwargs": {"background_cool": True}}], bg_clean)
+
+    def bg_unclosed(p):
+        p.init({"d0": "S3", "d1": "S6", "a0": "A0"})
+        p.cool(["a0"], background=True)
+        p.rotate(-2)
+    case("background-cool-never-closed",
+         [{"method": "set_zone", "args": ["trap"], "kwargs": {"background_cool": True}}], bg_unclosed)
+
     # R7c: gates and no cooling anywhere
     def r7c(p):
         p.init({"d0": "A0", "a0": "A0"})
@@ -2177,6 +2283,17 @@ def _prog_scripts(arch):
         _P("init", placement={"d2": b}, quanta={"d2": 1.25}),
         _P("cool"),
     ]))
+    # A BACKGROUND COOLING (docs/tsir.md), positional and by keyword: the frame says so, the
+    # statement reads `cool d0 in background;`, and `background=False` is an ordinary cooling
+    out.append(("cool-in-background", [
+        _P("init", {"d0": a, "d1": b}),
+        _P("cool", ["d0"], background=True),
+        _P("measure", ["d1"]),
+        _P("barrier"),
+        _P("cool", ions=["d1", "d0"], background=True),
+        _P("barrier"),
+        _P("cool", ["d0"], background=False),
+    ]))
     # THE DECODER, in every form a mirror can get wrong: the DEFAULT (every ion measured
     # since the last decode, in the order they were LAST measured -- `d1` is measured twice
     # here, so a mirror that ordered by first measurement names them the other way round),
@@ -2286,6 +2403,8 @@ def _prog_refusals(arch):
         # a physical swap exchanges two NEIGHBOURING positions, and pairs two ions
         ("swap-not-neighbours", [_P("init", {"d0": a, "d1": a}), _P("swap", [["d0", "d1"]], [2, 4])]),
         ("swap-one-ion", [_P("init", {"d0": a}), _P("swap", [["d0"]], [1, 2])]),
+        # a background cooling names its ions: a broadcast one has nothing to keep clear of
+        ("background-cool-names-no-ion", [_P("init", {"d0": a}), _P("cool", background=True)]),
     ]
     if len(sites) > 3:
         out.append(("shuttle-no-segment",
@@ -2302,7 +2421,7 @@ def _prog_refusals(arch):
 #: what `frameChecked === 0` means and the page says so rather than reporting drift zero.
 PROG_FRAME_FIELDS = ["type", "cls", "mode", "place", "shift", "moves", "pairs", "sites",
                      "ions", "gate", "entails", "broadcast", "kind", "hops", "id", "c2lr", "at",
-                     "quanta"]
+                     "quanta", "background"]
 
 
 @once
@@ -3563,8 +3682,8 @@ def test_the_geometry_half_of_the_lint_bucket_is_not_vacuous():
 #: mirror actually had -- BOTH reported 864 where Python reported 1,728, and BOTH kept the
 #: verdict identical, which is why the bucket compares counts and message multisets.
 _RULE_MUTATIONS_JS = [
-    ("    c2lrNow = null; chainNow = null;\n    if (!onCycle) return;",
-     "    c2lrNow = null; chainNow = null;\n    if (!onCycle || type !== 'simd') return;",
+    ("    c2lrNow = null; chainNow = null; bgNow = null;\n    if (!onCycle) return;",
+     "    c2lrNow = null; chainNow = null; bgNow = null;\n    if (!onCycle || type !== 'simd') return;",
      "judging TRANSPORT CYCLES ONLY -- Python builds a CycleView for every instruction, "
      "so a gate-only programme would report 'R1 passed'"),
     ("w.over = nOver ? Object.keys(over) : NONE;",

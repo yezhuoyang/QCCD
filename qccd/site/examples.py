@@ -294,11 +294,15 @@ VERBS: list[dict] = [
      "cost": "0 hops; the gate's duration from the primitive table.",
      "rules": ["R6", "R6b", "R7", "R7c", "R12", "R13", "R16"], "ir": "gate",
      "device": CHAIN, "example": [rec("init", {"d0": "C0", "d1": "C0"}), rec("cool"), rec("gate", "CX", [["d0", "d1"]])]},
-    {"verb": "cool", "sig": 'cool [ion,...];',
-     "what": "Cools ions back toward the motional ground state: all of them when no list is given (a broadcast), else the listed ones.",
-     "state": "n̄(ion) := what the cooling primitive leaves, for the cooled ions.",
-     "cost": "the cooling primitive's duration; one op for every ion under broadcast.",
-     "rules": ["R6", "R7", "R7c"], "ir": "cool",
+    {"verb": "cool", "sig": 'cool [ion,...] [in background];',
+     "what": "Cools ions back toward the motional ground state: all of them when no list is given (a broadcast), else the listed ones. "
+             "With `in background` the cooling starts and the statements after it run while it lasts, until the next `barrier;` "
+             "closes it: only on a machine whose zone types declare background cooling, and nothing may reach the ions being "
+             "cooled or their sites before the barrier.",
+     "state": "n̄(ion) := what the cooling primitive leaves, for the cooled ions; for a background cooling, at the barrier that closes it.",
+     "cost": "the cooling primitive's duration; one op for every ion under broadcast. A background cooling advances the clock "
+             "by nothing; its barrier, by what is left of the cooling's time.",
+     "rules": ["R0", "R6", "R7", "R7c"], "ir": "cool",
      "device": GRID, "example": [rec("init", {"d0": "T0_0v"}), rec("shuttle", "d0", GRID_WALK), rec("cool")]},
     {"verb": "measure", "sig": 'readout ion,...;',
      "what": "Reads the listed ions out. Each must sit in a zone with SPAM (state preparation and measurement).",
@@ -309,8 +313,10 @@ VERBS: list[dict] = [
      "state": "positions unchanged.", "cost": "the reset primitive's duration.", "rules": ["R6"], "ir": "reset",
      "device": CHAIN, "example": [rec("init", {"d0": "C2"}), rec("reset", ["d0"])]},
     {"verb": "barrier", "sig": 'barrier;',
-     "what": "A cycle in which nothing happens: an explicit synchronisation point, a marker between phases of a programme.",
-     "state": "unchanged.", "cost": "0 hops, 0 µs.", "rules": [], "ir": "barrier",
+     "what": "A cycle in which nothing happens: an explicit synchronisation point, a marker between phases of a programme. "
+             "After `cool ... in background;` it closes that cooling.",
+     "state": "unchanged; the ions of a background cooling it closes are cold from here on.",
+     "cost": "0 hops, 0 µs; closing a background cooling, what is left of the cooling's time.", "rules": [], "ir": "barrier",
      "device": RACE, "example": [rec("init", {"d0": "S0"}), rec("move", "d0", "S0", "S1"), rec("barrier"), rec("move", "d0", "S1", "S2")]},
     {"verb": "claim", "sig": 'claim total_cost=..., total_steps=...;', "kind": "annotation",
      "what": "Annotates the programme with the totals its author claims. Claims are not content: the replay recomputes everything and R9 rejects any claim it cannot reproduce.",

@@ -369,6 +369,10 @@ def build_view_model(
         elif instr.type == "cool":
             f["broadcast"] = bool(instr.broadcast)
             f["ions"] = list(instr.ions)
+            # a background cooling (docs/tsir.md): the frames after it run while it lasts,
+            # until the next barrier closes it
+            if instr.background:
+                f["background"] = True
         elif instr.type in ("measure", "reset", "decode"):
             # a decode names the ions whose outcomes it sends; the classical layer lights
             # the wires from where each was measured to the decoder
@@ -3209,8 +3213,14 @@ function applyFrame(st, f) {
   // the heat an ion starts with is on the ion and is no deposit: `q + gone` leaves it out
   if (f.type==='init'){ for(const k in f.place){ _setPos(st, k, f.place[k]); _zeroQ(st,k);
     const warm=(f.quanta||{})[k]; if(warm){ _setQ(st, k, warm); st.gone[k]-=warm; } } return; }
-  if (f.type==='cool'){ const ions=(f.ions&&f.ions.length)?f.ions:Object.keys(st.pos);
+  // A BACKGROUND COOLING (docs/tsir.md) takes effect at the barrier that closes it: `st.bg` is
+  // the one open while the frames are walked (`priceFrames`' `bg`), and a second one under it
+  // is an ordinary cooling (which R0 refuses)
+  if (f.type==='cool'){
+    if(f.background && !st.bg && f.ions && f.ions.length){ st.bg=f.ions.slice(); return; }
+    const ions=(f.ions&&f.ions.length)?f.ions:Object.keys(st.pos);
     for(const i of ions) _zeroQ(st,i); return; }
+  if (f.type==='barrier' && st.bg){ for(const i of st.bg) _zeroQ(st,i); st.bg=null; return; }
   // C2LR (docs/c2lr.md): a two-qubit gate on the two crystals of one leg is merge, MS,
   // split, and the merge and the split heat both of them (`replay.py`)
   if (f.type==='gate' && PH.c2lr){
@@ -3289,6 +3299,13 @@ function applyFrame(st, f) {
 // three of them and forgetting the fourth is exactly the shape of change that produced the
 // 14.68 px overlap defect, and `tests/census.mjs --program` is what would see it.
 let states=[], before=[], cum=[], SLOTS=[], FINAL={pos:{},q:{},gone:{}};
+// THE BACKGROUND COOLING OPEN AT EACH FRAME (docs/tsir.md): `{open, close, ions}` -- the frame of
+// the cooling, the frame of the barrier that closes it (-1: the programme never does) and the
+// ions it cools -- on the cooling's own frame, on every frame under it and on its barrier; no
+// entry on any other frame, which is every frame of a programme without one.  Read off the
+// frames by the same rule as the engine's `priceFrames`, with the other stage tables.
+let BG_AT=[];
+function backgroundAt(i){ return BG_AT[i] || null; }
 // THE RUNNING TOTALS.  `cum` sums the cost Python stamped on each SHIPPED frame; an
 // authored frame carries none, so the head counted 0 of a shipped total under a
 // programme the user had just typed.  For an authored programme the numerators are the
@@ -3420,6 +3437,7 @@ function deriveStage(frames){
   }
   // the most ions each site ever holds at the end of a frame (the editor asks: `stageMaxOcc`)
   const occ={}, where={}, most={};
+  const bgAt=[]; let bgOpen=null;
   for(let i=0;i<n;i++){
     const f=frames[i];
     if(i%STAGE_KEY===0) keys.push({pos:Object.assign({},st.pos), q:Object.assign({},st.q), slots:Object.assign({},slots)});
@@ -3435,6 +3453,10 @@ function deriveStage(frames){
         mv.push([ion, w[0], w[w.length-1], rail(w[0], w[1]), rail(w[w.length-2], w[w.length-1])]); }
     }
     st.dp=new Map(); st.dq=new Map();
+    if(bgOpen && f.type==='barrier'){ bgOpen.close=i; bgAt[i]=bgOpen; bgOpen=null; }
+    else if(bgOpen) bgAt[i]=bgOpen;
+    else if(f.type==='cool' && f.background && f.ions && f.ions.length)
+      bgAt[i]=bgOpen={open:i, close:-1, ions:new Set(f.ions)};
     applyFrame(st,f);
     running.cost += (f.cost||0); running.steps += (f.steps||0);
     cum.push({cost:running.cost, steps:running.steps});
@@ -3466,7 +3488,11 @@ function deriveStage(frames){
     changes.push([flat(st.dp), flat(st.dq), ds]);
   }
   STAGE_MOST = most;
+  BG_AT = bgAt;
   delete st.dp; delete st.dq;
+  // a background cooling no barrier closed takes effect as the programme ends (`priceFrames`)
+  if(st.bg){ for(const i of st.bg) _zeroQ(st,i); }
+  delete st.bg;
   FINAL = st;
   // the stage after frame `cur.i`, walked forward a frame at a time or set back to a snapshot
   const cur={i:-1, pos:{}, q:{}, slots:{}}, memo=new Map();
@@ -4208,6 +4234,8 @@ function draw(){
   for(const ion in IONP){ if(!(ion in live)){const p=IONP[ion]; markOff(p,'w');markOff(p,'c');markOff(p,'t');markOff(p,'h');markOff(p,'s');markOff(p,'l');markOff(p,'k');hide(p.n);} }
   const measured = (f.type==='measure' || f.type==='reset') ? namedIn(f.ions||NO_OPS) : null;
   const noisy = document.body.getAttribute('data-noise') === '1', hot = MODE.value === 'heat';
+  // the cooling that lasts through this frame, if one does: its ions keep the cooling laser
+  const cooling = backgroundAt(frame);
   for(const ion in live){
     const pt=live[ion], p=ionMarks(ion);
     // WHO IS BEING ACTED ON.  `acts` carries every operand tuple; `pairs` is kept as the
@@ -4225,6 +4253,9 @@ function draw(){
     else if(f.type==='measure' && measured.has(ion)) beam = C.beam_meas;
     else if(f.type==='reset' && measured.has(ion)) beam = C.beam_init;
     else if(f.type==='init' && f.place && Object.prototype.hasOwnProperty.call(f.place, ion)) beam = C.beam_init;
+    // A BACKGROUND COOLING lasts while other steps run: its ions stay lit, in the colour the
+    // listing and the timeline give a cooling, from the cooling to the barrier that closes it
+    if(!beam && cooling && cooling.ions.has(ion)) beam = C.highway;
     // an ion in flight, or one taking part in this gate, is the mark the eye should
     // find: it gets the full radius.  A spectator at rest is a bead on the rail, and
     // shrinks further when it has to share a site with another ion.
@@ -4368,10 +4399,19 @@ function draw(){
         : f.type==='cool' ? ((f.ions||[]).length ? 'cooling: '+f.ions.length+' ion'+(f.ions.length===1?'':'s')
                                                  : 'global cooling: one operation, every ion')
         : f.type==='measure' ? 'readout' : (f.type==='reset'?'reset':'');
+  const whyBg = !cooling ? ''
+    : cooling.open===frame
+      ? 'in the background: the steps after it run while it lasts, until '
+        + (cooling.close<0 ? 'a barrier closes it (none does: R0)' : 'the barrier at step '+(cooling.close+1)+' closes it')
+    : cooling.close===frame
+      ? 'closes the background cooling of step '+(cooling.open+1)+': the clock waits for what is left of its time, then its '
+        + cooling.ions.size+' ion'+(cooling.ions.size===1?' is':'s are')+' cold'
+      : 'runs while step '+(cooling.open+1)+' cools '+cooling.ions.size+' ion'+(cooling.ions.size===1?'':'s')+' in the background';
   // a refused statement stands on the stage, not only in the Write pane: an edit that
   // dropped statement 2 of an authored programme used to leave the strip reading
   // "Step 1 / 1" with nothing to say that the programme had been cut
-  stText('why', refused ? refused + ' · see the Write pane' + (why ? ' · ' + why : '') : why);
+  const whyAll = [why, whyBg].filter(Boolean).join(' · ');
+  stText('why', refused ? refused + ' · see the Write pane' + (whyAll ? ' · ' + whyAll : '') : whyAll);
   slider.value=String(frame);
   syncCursor();
   paintQLabels();
@@ -5468,9 +5508,14 @@ function argsHTML(f){
     else txt=waveText(f,0)+' '+show.map(o=>o[0]+(o[1]?' @'+ref('site',o[1]):'')).join(' / ');
     return txt+(n>2?' <i class="mut">+'+(n-2)+'</i>':'')+atTxt;
   }
-  if(f.type==='cool')
-    return (f.broadcast?'':(f.ions||[]).slice(0,2).map(i=>ref('ion',i)).join(','))
+  if(f.type==='cool'){
+    // `cool d0,a0 in background`: the rows after it run while it lasts, until the next barrier
+    const n=(f.ions||[]).length;
+    return (f.broadcast?'':(f.ions||[]).slice(0,2).map(i=>ref('ion',i)).join(',')
+              +(f.background && n>2?' <i class="mut">+'+(n-2)+'</i>':''))
+      +(f.background?' in background':'')
       +(f.trigger?' <i class="mut">// '+esc(f.trigger)+'</i>':'');
+  }
   if(f.ions && f.ions.length){
     const n=f.ions.length;
     return f.ions.slice(0,2).map(i=>ref('ion',i)).join(',')
@@ -6576,7 +6621,8 @@ const OPS = {
   RESET: { name: 'pump — prepare ions in |0⟩ (reset)', what: 'Re-initialises the listed ions, mid-circuit; an ancilla is reset before every check it serves.', formal: 'pump q153;', costk: 'gate' },
   MEAS:  { name: 'readout — read ions out (measure)', what: 'Projective readout of the listed ions into classical bits; the syndrome.', formal: 'readout q153 -> c0;', costk: 'gate' },
   SWAP:  { name: 'swap — two neighbours of a chain exchange places (a physical swap)', what: 'The only way the order inside a trap changes where it stands. Each listed pair is two ions next to each other in one chain; the electrodes turn the pair about their middle and they trade places. One waveform, so every pair stands at the same two chain positions (at k,k+1) and the step lasts one swap however many traps play it. It costs time and heats both ions; it is no gate, and moves no qubit from one ion to another. A broadcast laser reaches one chain position a step, and an ion leaves its trap only by the end facing its rail, so the compiler swaps ions into place before they leave.', formal: 'swap q0,q1 at 2,3;', costk: 'swap' },
-  BARRIER: { name: 'barrier — an explicit synchronisation', what: 'Costs nothing; marks a point everything before must finish by.', formal: 'barrier;', costk: '' }
+  COOLBG: { name: 'cool … in background — a cooling that lasts while the next steps run', what: 'A background cooling of the listed ions. It starts here and the clock does not wait for it: the steps after it run while it lasts, and the next barrier closes it. There the clock waits for whatever is left of the machine’s cooling time (nothing, if the steps under it took longer), and there the cooling takes effect: the ions are cold from the barrier on, not before. Until then nothing may reach the ions being cooled or the sites they stand in (R0), and only a machine that declares background cooling may run one. On Helios this is how the next batch is sorted while the logic region cools (HS5).', formal: 'cool q0,q1 in background;   …   barrier;', costk: 'gate' },
+  BARRIER: { name: 'barrier — an explicit synchronisation', what: 'Costs nothing; marks a point everything before must finish by. After a background cooling it is where that cooling ends: the clock waits here for what is left of the cooling’s time, and the cooled ions are cold from here on.', formal: 'barrier;', costk: '' }
 };
 function opCost(kind){
   try {
@@ -6589,7 +6635,7 @@ function opCost(kind){
 }
 function opKey(f){
   if(!f) return null;
-  if(f.type === 'init') return 'INIT'; if(f.type === 'cool') return 'COOL'; if(f.type === 'reset') return 'RESET';
+  if(f.type === 'init') return 'INIT'; if(f.type === 'cool') return f.background ? 'COOLBG' : 'COOL'; if(f.type === 'reset') return 'RESET';
   if(f.type === 'measure') return 'MEAS'; if(f.type === 'barrier') return 'BARRIER';
   if(f.type === 'swap') return 'SWAP';
   if(f.type === 'gate') return OPS[f.gate] ? f.gate : 'MS';

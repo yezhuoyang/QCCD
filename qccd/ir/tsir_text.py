@@ -17,6 +17,8 @@ gives back `p` exactly (`tests/test_tsir_text.py` holds every leaf program to it
     63 gate H p0 @A45                       ; op=ppm round=0
     88 measure p0                           ; op=ppm round=0 checks=["P0"]
     10 cool d0 d1 d2 p0                     (`cool` alone is the broadcast cool)
+    11 cool d0 d1 ; .background=true        a background cooling: the lines after it run while it
+                                            lasts, until the next `barrier` closes it
     12 swap a0:d1 a3:d4 ; .at=[2,3]         a physical swap: each pair, two neighbours of one chain
     reset / barrier / decode <ions>
 
@@ -143,6 +145,8 @@ def instruction_text(ins: Instruction) -> str:
         elif ins.ions:
             head += list(ins.ions)
             notes.append(".broadcast=true")
+        if ins.background:
+            notes.append(".background=true")
     else:                                                # measure, reset, barrier, decode
         head += list(ins.ions)
     # the fields a line does not imply

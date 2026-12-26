@@ -38,6 +38,10 @@ function Step(index, frame, kind) {
   this.t0 = 0; this.t1 = 0; this.dt = 0; this.ops = [];
   this.pos0 = null; this.nbar0 = null; this.nbar1 = null;
   this.moves = []; this.depth = 0; this.cost = 0; this.cycles = 0; this.inProgramme = true;
+  // a background cooling (docs/tsir.md): what this step has to do with one (`opens`, `under`,
+  // `closes`, with the cooling's step, its ions and the id of its barrier), or null; and whether
+  // a cooling takes effect at the end of this step
+  this.background = null; this.resets = false;
   this._at0 = null; this._at1 = null;
 }
 // the instant a step starts or ends is ONE object, so a define called with `start(g)` twice
@@ -148,6 +152,12 @@ function collector(frames, dev) {
     onCycle: function () {
       var st = steps[steps.length - 1];
       st.cycles++;
+      // the engine's account of a background cooling, kept off the reused window
+      var bgw = w.background;
+      if (bgw && !(st.background && bgw.role === 'under')) {
+        st.background = { role: bgw.role, cool: bgw.cool, ions: Object.keys(bgw.ions), closedBy: bgw.closedBy,
+                          waited: bgw.waited, lasted: bgw.lasted, problems: bgw.problems.slice() };
+      }
       var firstOf = {}, i, m;
       for (i = 0; i < w.nmv; i++) {
         m = w.moves[i];
@@ -178,13 +188,17 @@ function collector(frames, dev) {
   if (sameArr(finalP, lastP)) finalP = lastP;
   if (sameArr(finalQ, lastQ)) finalQ = lastQ;
   function nodeAt(P, ion) { var a = ionIdx.get(ion); if (a === undefined) return null; var v = P[a]; return v < 0 ? null : nodes[v]; }
-  var t = 0, ops = [];
+  // A BACKGROUND COOLING takes effect at the barrier that closes it, so the run holds its
+  // cooling operation THERE: the repump and the reset come after everything that ran under the
+  // cooling and after the barrier's wait (`build_run`, qccd/evalset/model.py)
+  var t = 0, ops = [], openCool = null;
   for (var s = 0; s < steps.length; s++) {
     var st = steps[s], f = st.frame, pf = priced.perFrame[s];
     st.cost = pf[0]; st.dt = pf[2];
     st.t0 = t; t = t + pf[2]; st.t1 = t;
     // a transport step's depth is its cycles' (above); any other step is one deep per cycle
-    if (f.type !== 'simd') st.depth = st.cycles;
+    // (the barrier that closes a background cooling is a wait: no machine step of its own)
+    if (f.type !== 'simd') st.depth = f.type === 'barrier' ? 0 : st.cycles;
     if (f.type === 'simd') {
       var byIon = {}, order = [];
       for (var mi = 0; mi < st.moves.length; mi++) {
@@ -226,15 +240,25 @@ function collector(frames, dev) {
     } else if (f.type === 'cool') {
       var cooled = (f.ions && f.ions.length) ? f.ions.slice()
                  : (f.broadcast ? ions.filter(function (ion, a) { return st.pos0[a] >= 0; }) : []);
-      var o3 = new Op(ops.length, st, 'cool', cooled);
-      ops.push(o3); st.ops.push(o3);
+      if (st.background && st.background.role === 'opens' && st.background.closedBy !== null) {
+        openCool = cooled;                 // its operation is its barrier's (below)
+      } else {
+        var o3 = new Op(ops.length, st, 'cool', cooled);
+        ops.push(o3); st.ops.push(o3);
+        st.resets = true;
+      }
+    } else if (f.type === 'barrier' && openCool !== null && st.background && st.background.role === 'closes') {
+      var o4 = new Op(ops.length, st, 'cool', openCool);
+      ops.push(o4); st.ops.push(o4);
+      st.resets = true;
+      openCool = null;
     }
   }
   // n-bar at the end of a step: the next one's start, except across a cooling, whose end is
   // the heat the step itself added (an ion with no place has none)
   for (var e = 0; e < steps.length; e++) {
     var se = steps[e];
-    if (se.kind === 'cool') {
+    if (se.resets) {
       se.nbar1 = new Float64Array(nI);
       for (var a = 0; a < nI; a++) if (se.pos0[a] >= 0) se.nbar1[a] = se.nbar0[a] + rate * se.dt;
     } else {

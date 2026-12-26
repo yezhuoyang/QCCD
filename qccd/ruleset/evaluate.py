@@ -1011,6 +1011,12 @@ class Evaluator:
                 b = self.ev(n.args[1], env)
                 return (f"{show(n.args[0])} is {_brief(self, a)} and {show(n.args[1])} is "
                         f"{_brief(self, b)}")
+            if isinstance(n, Call) and n.fn == "well_formed" and len(n.args) == 1:
+                # what a background cooling does not allow, in the replay's words
+                o = self.ev(n.args[0], env)
+                said = getattr(o, "facts", {}).get("background_problem")
+                if said:
+                    return f"{show(n)} is false: {said}"
         except (EvalError, NotApplicable):
             pass
         return f"{show(n)} is false"

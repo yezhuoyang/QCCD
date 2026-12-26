@@ -31,9 +31,10 @@ from ..cost.models import QUANTA_COMPONENTS, Charge, CostModel
 from ..ir.tsir import C2LR_TEMPLATES, TSIR, Instruction, Participant, iter_operands, iter_pairs
 from .c2lr import StepError as _C2LRError, tracker_for, why_not_c2lr as _not_c2lr
 from .chains import Chains, ChainStep, passing
-from .rules import CycleView, ResolvedMove, RuleReport, check_cycle, conveyor_nodes, rails_to_loop
+from .rules import (Background, CycleView, ResolvedMove, RuleReport, check_cycle, conveyor_nodes,
+                    rails_to_loop)
 
-__all__ = ["ReplayResult", "CycleRecord", "replay", "ReplayError", "bend_vias"]
+__all__ = ["ReplayResult", "CycleRecord", "replay", "ReplayError", "bend_vias", "background_spans"]
 
 
 class ReplayError(RuntimeError):
@@ -429,6 +430,28 @@ def recorded_advance(prog: TSIR) -> list[float] | None:
     return out
 
 
+def background_spans(prog: TSIR) -> dict[int, tuple[Instruction, Instruction | None, tuple[Instruction, ...]]]:
+    """The background coolings of a programme (`Instruction.background`, docs/tsir.md), keyed by
+    `id()` of the cooling: `(the cooling, the barrier that closes it or None, the instructions that
+    run under it)`.  A background cooling is closed by the next `barrier`; one written while
+    another is still open opens nothing (it is read as an ordinary cooling, and R0 refuses it).
+    Empty for every programme without one, which is what leaves all of them as they were."""
+    out: dict[int, tuple] = {}
+    opened, under = None, []
+    for instr in prog.instructions:
+        if opened is None:
+            if instr.type == "cool" and instr.background:
+                opened, under = instr, []
+        elif instr.type == "barrier":
+            out[id(opened)] = (opened, instr, tuple(under))
+            opened = None
+        else:
+            under.append(instr)
+    if opened is not None:
+        out[id(opened)] = (opened, None, tuple(under))
+    return out
+
+
 def replay(
     prog: TSIR,
     arch: Architecture,
@@ -532,6 +555,45 @@ def replay(
     # follow such a cool directly.
     merge_cool_pending = False
     recorded, clock = recorded_advance(prog), 0.0
+    # BACKGROUND COOLING (`Instruction.background`, docs/tsir.md).  A background cooling starts
+    # and the clock does not wait: the instructions after it run while it lasts, and the next
+    # barrier closes it -- there the clock waits for whatever is left of the cooling's time, and
+    # there the cooling takes effect (the n-bar of its ions is reset).  `bg` is the one open, or
+    # None; `spans` is empty for a programme without one, and then nothing below runs.
+    spans = background_spans(prog)
+    if spans and recorded is not None:
+        raise ReplayError("a programme with a recorded clock cannot hold a background cooling: "
+                          "its times are stated, and a background cooling's are computed")
+    bg: dict | None = None
+
+    def _under(instr: Instruction, touched_ions=(), touched_nodes=(), what: str = "") -> Background:
+        """This cycle's account of the cooling it runs under: what it does that the cooling does
+        not allow -- reach an ion being cooled, or a site one of them stands in."""
+        problems = []
+        hit = [i for i in touched_ions if i in bg["ions"]]
+        if hit:
+            problems.append(f"{what or instr.type} reaches {', '.join(sorted(set(hit))[:4])}, which cooling "
+                            f"#{bg['instr'].id} is still cooling in the background")
+        nodes = [n for n in touched_nodes if n in bg["sites"]]
+        if nodes and not hit:
+            problems.append(f"{what or instr.type} enters {', '.join(sorted(set(nodes))[:4])}, where cooling "
+                            f"#{bg['instr'].id} is still cooling an ion in the background")
+        if instr.type == "cool":
+            problems.append(f"a cooling starts before a barrier has closed the background cooling "
+                            f"#{bg['instr'].id}")
+        return Background("under", bg["instr"].id, bg["ions"], bg["sites"], bg["closed_by"],
+                          tuple(problems))
+
+    def _close(wait: float) -> float:
+        """Close the open background cooling after the clock waited `wait` us for it: it takes
+        effect here, and its record gets the time it lasted.  Returns how long it lasted."""
+        lasted = bg["elapsed"] + wait
+        for ion in bg["ions"]:
+            current[ion] = 0.0
+        if bg["record"] is not None:
+            bg["record"].t1 = bg["t0"] + lasted
+        return lasted
+
     for index, instr in enumerate(prog.instructions):
         t0 = t
         advance = None if recorded is None else recorded[index]
@@ -554,6 +616,9 @@ def replay(
 
         # ---------------------------------------------------------- init
         if instr.type == "init":
+            if bg is not None:
+                raise ReplayError(f"instruction {instr.id}: an init under the background cooling "
+                                  f"#{bg['instr'].id}, which no barrier has closed yet")
             placed_before = dict(pos)
             for ion, node in instr.placement.items():
                 if node not in arch.device.nodes:
@@ -579,6 +644,40 @@ def replay(
                 CycleRecord(instr.id, "init", None, t0, t0, 0.0, 0, len(instr.placement),
                             instr.meta.get("batch"))
             )
+            continue
+
+        if instr.type == "barrier" and bg is not None:
+            # THE BARRIER THAT CLOSES A BACKGROUND COOLING.  The clock waits here until the
+            # cooling has lasted the machine's cooling time (nothing, if what ran under it took
+            # longer), every ion warms through the wait as through any other, and then the
+            # cooling takes effect.  The barrier is a cycle of its own here: the rules, the noise
+            # and the page see the wait and where the cooling ends.
+            wait = max(0.0, bg["us"] - bg["elapsed"])
+            quanta_at_start = dict(current)
+            if anomalous_per_us and wait:
+                _bump_all("anomalous", anomalous_per_us * wait)
+            lasted = _close(wait)
+            res.total_us += wait
+            res.us_by_type["cool"] = res.us_by_type.get("cool", 0.0) + wait
+            res.us_by_class["cool"] = res.us_by_class.get("cool", 0.0) + wait
+            if check_rules or on_cycle is not None:
+                here, held = dict(pos), dict(occ)
+                view = CycleView(
+                    arch=arch, instr=instr, moves=(), pos_before=here, pos_after=here,
+                    occ_before=held, occ_after=held, quanta=quanta_at_start, duration_us=wait,
+                    config=rule_config,
+                    background=Background("closes", bg["instr"].id, bg["ions"], bg["sites"], instr.id,
+                                          waited_us=wait, lasted_us=lasted),
+                )
+                if on_cycle is not None:
+                    on_cycle(view)
+                if check_rules:
+                    res.rules.extend(check_cycle(view, only_rules))
+            if keep_cycles:
+                res.cycles.append(CycleRecord(instr.id, "barrier", None, t0, t0 + wait, 0.0, 0, 0,
+                                              instr.meta.get("batch")))
+            bg = None
+            t = t0 + wait
             continue
 
         if instr.type == "barrier":
@@ -748,6 +847,12 @@ def replay(
                     cycle_us = advance / len(subs)
                 elif anomalous_per_us and cycle_us:
                     _bump_all("anomalous", anomalous_per_us * cycle_us)
+                under = None
+                if bg is not None:
+                    # a cycle that runs while a background cooling lasts
+                    bg["elapsed"] += cycle_us
+                    under = _under(instr, [p.ion for p in sub],
+                                   [n for m in moves for n in (m.src, m.dst)], "a transport step")
 
                 res.total_cost += cycle_cost
                 res.total_steps += cycle_depth
@@ -777,6 +882,7 @@ def replay(
                         transits=dict(transits),
                         c2lr=facts,
                         chain=chain_step,
+                        background=under,
                     )
                     if on_cycle is not None:
                         on_cycle(view)
@@ -926,6 +1032,15 @@ def replay(
         else:
             raise ReplayError(f"instruction {instr.id}: unknown type {instr.type!r}")
 
+        # a background cooling opens here unless one is open already (then it is an ordinary
+        # cooling under that one, which R0 refuses)
+        opening = instr.type == "cool" and instr.background and bg is None
+        if instr.type == "cool" and instr.background:
+            if not instr.ions:
+                raise ReplayError(f"instruction {instr.id}: a background cooling names its ions")
+            if (instr.meta or {}).get("c2lr_merge"):
+                raise ReplayError(f"instruction {instr.id}: a merging cool (c2lr_merge) cannot be a "
+                                  f"background cooling")
         cycle_us = charge.us
         # the n-bar a rule sees for this instruction is the one at its START: R7 asks
         # what the ions are at *gate time*, and R16 evaluates the same gate's error, so
@@ -952,7 +1067,9 @@ def replay(
                 for comp, val in split_c.quanta.items():
                     _bump(ion, comp, val)
         own_us = cycle_us
-        if advance is not None:
+        if opening:
+            cycle_us = 0.0                      # the clock does not wait for a background cooling
+        elif advance is not None:
             cycle_us = advance
         elif anomalous_per_us and cycle_us:
             _bump_all("anomalous", anomalous_per_us * cycle_us)
@@ -963,8 +1080,25 @@ def replay(
                 raise ReplayError(
                     f"instruction {instr.id}: cool names no ions and is not broadcast"
                 )
-            for ion in cooled:
-                current[ion] = 0.0
+            if not opening:                     # a background cooling takes effect at its barrier
+                for ion in cooled:
+                    current[ion] = 0.0
+        background = None
+        if opening:
+            span = spans[id(instr)]
+            where = frozenset(pos[i] for i in instr.ions if i in pos)
+            problems = []
+            undeclared = sorted(n for n in where if not arch.can(n, "background_cool"))
+            if span[1] is None:
+                problems.append("a background cooling that no barrier closes before the programme ends")
+            background = Background("opens", instr.id, frozenset(instr.ions), where,
+                                    span[1].id if span[1] is not None else None, tuple(problems),
+                                    tuple(undeclared))
+        elif bg is not None:
+            bg["elapsed"] += cycle_us
+            background = _under(instr, list(instr.ions) or [i for o in iter_operands(instr) for i in o]
+                                or [i for pr in instr.pairs for i in pr]
+                                or (list(pos) if instr.type == "cool" else []))
 
         res.total_cost += charge.cost
         res.total_steps += charge.depth
@@ -987,19 +1121,37 @@ def replay(
                 config=rule_config,
                 c2lr=facts,
                 chain=chain_step,
+                background=background,
             )
             if on_cycle is not None:
                 on_cycle(view)
             if check_rules:
                 res.rules.extend(check_cycle(view, only_rules))
+        record = None
         if keep_cycles:
-            res.cycles.append(
-                CycleRecord(instr.id, instr.type, instr.cls, t0, t1, charge.cost,
-                            charge.depth, n_pairs, instr.meta.get("batch"))
-            )
+            record = CycleRecord(instr.id, instr.type, instr.cls, t0, t1, charge.cost,
+                                 charge.depth, n_pairs, instr.meta.get("batch"))
+            res.cycles.append(record)
         _accumulate_batch(res, instr, charge.cost, charge.depth, cycle_us, n_pairs)
-        t = t1
+        if opening:
+            # open from here: the clock stays, and the cooling's record ends where its barrier
+            # closes it (`_close`)
+            bg = {"instr": instr, "ions": background.ions, "sites": background.sites,
+                  "closed_by": background.closed_by, "us": own_us, "elapsed": 0.0, "t0": t0,
+                  "record": record}
+        else:
+            t = t1
 
+    if bg is not None:
+        # never closed (R0 says so on the cooling itself): the programme's end closes it, after
+        # the rest of its time
+        wait = max(0.0, bg["us"] - bg["elapsed"])
+        if anomalous_per_us and wait:
+            _bump_all("anomalous", anomalous_per_us * wait)
+        _close(wait)
+        res.total_us += wait
+        res.us_by_type["cool"] = res.us_by_type.get("cool", 0.0) + wait
+        res.us_by_class["cool"] = res.us_by_class.get("cool", 0.0) + wait
     if recorded:
         _bump_all("anomalous", anomalous_per_us * recorded[-1])
     res.per_ion_quanta = lifetime

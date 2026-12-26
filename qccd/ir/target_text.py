@@ -24,6 +24,9 @@ studio needs beyond QCCDCert is an EXTENSION in the same syntax, never a differe
                                          QCCDCert's own is MS)
     readout a0;   pump a0;              the site and the calibration are optional
     cool;   cool d0,a0;                 sympathetic cooling: every ion, or the ones named
+    cool d0,a0 in background;           a background cooling: the statements after it run while it
+                                         lasts, until the next `barrier;` closes it (the clock
+                                         waits there for what is left of the cooling's time)
     decode a0,a1;                       the classical decoder, on these outcomes
     fill L0 prefix d;   claim total_cost=12;   swap_or_stay NE toward d0,d1;   reorder_or_not d0;
 
@@ -176,7 +179,8 @@ def call_text(method: str, args: list | tuple = (), kwargs: dict | None = None) 
         return word + (f" {_ions(ions)}" if ions else "") + _meta(kw) + ";"
     if method == "cool":
         ions = args[0] if args else kw.pop("ions", None)
-        return "cool" + (f" {_ions(ions)}" if ions else "") + _meta(kw) + ";"
+        background = " in background" if kw.pop("background", False) else ""
+        return "cool" + (f" {_ions(ions)}" if ions else "") + background + _meta(kw) + ";"
     if method == "barrier":
         return "barrier" + _meta(kw) + ";"
     if method == "fill":
@@ -331,6 +335,11 @@ def parse_call(stmt: str) -> tuple[str, list, dict]:
             sites.append(at.strip() or None)
         args = [name, pairs] + ([sites] if any(sites) else [])
         return "gate", args, meta
+    if word == "cool" and re.search(r"(?:^|\s)in\s+background$", rest):
+        # `cool d0,a0 in background;`: the statements after it run while it lasts
+        rest = re.sub(r"(?:^|\s+)in\s+background$", "", rest)
+        ions = [x.strip() for x in rest.split(",") if x.strip()]
+        return "cool", ([ions] if ions else []), {"background": True, **meta}
     if word in ("readout", "pump", "decode", "cool"):
         method = KEYWORDS[word]
         ions = [x.strip() for x in rest.split(",") if x.strip()]
@@ -443,7 +452,8 @@ def instruction_text(ins, device=None) -> str:
         return word + (f" {_ions(ions)}" if ions else "") + at + ";"
     if t == "cool":
         ions = d.get("ions") or []
-        return "cool" + ("" if d.get("broadcast") or not ions else f" {_ions(ions)}") + ";"
+        return ("cool" + ("" if d.get("broadcast") or not ions else f" {_ions(ions)}")
+                + (" in background" if d.get("background") else "") + ";")
     if t == "barrier":
         note = (d.get("meta") or {}).get("note")
         if isinstance(note, str) and re.fullmatch(r"idle \d+", note):
