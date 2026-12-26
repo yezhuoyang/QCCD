@@ -128,6 +128,28 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Image `bfd7f8c` and campaign `goal3-repro@1`** 2026-12-26, on the maintainer's word (2026-12-25: published experiments
+reproduced on the Goal 3 page, "everyone should see the reproduction result"). The image, 05:21 UTC: a campaign of kind
+`reproduction` may hold recorded rows (rates one person sampled on one computer, nobody claims them) and the service knows
+the noise model `ionq-chain-noise@1`. Derived from `qccd-official:529537e` on the droplet, COPY of
+`qccd/official/campaigns.py`, `qccd/qec/noise.py` and `qccd/evalset/library/ionq-chain-noise@1.eval` at `bfd7f8ce`. The
+campaign, 05:23 UTC, loaded once: 32 recorded rows and no case, the eight codes of the 40-ion chain experiment (two memory
+bases, under `ionq-chain-noise@1` and under `qccd-noise@9`), built by `goals/goal3/chain40/build.py` at `bfd7f8ce` (seed base
+20261225, 1,000 bootstrap draws); manifest in `/opt/qccd-official/kits/goal3-repro@1/manifest.json` (file sha256
+`bb9affb2...9ac09`, the service's `4c037d7d...65d3`). It is listed under `?kind=all` and `?kind=reproduction`, not by default,
+and takes no claim. Rehearsal on a copy of the database (`/root/qccd-repro1/repro1.log`: old and new image say the same of
+each of the 17 campaigns and their 20,128 cases; the manifest loads once; nothing to claim); after the switch the live
+listing was compared again (`live-before.json`, `live-after.json`: the same) before the campaign went in. Database before
+the switch and before the campaign: `/root/qccd-repro1/official-before-bfd7f8c.db`, `official-before-repro1.db`; to go back
+to the image, `.env.bak-529537e` and `VERSION.bak-529537e` in `/opt/qccd-official`. A loaded campaign is not changed or
+removed: a correction is `goal3-repro@2`, and this one closed.
+
+**Site**, with it: `board/goal3/index.html` (the group "Reproduced experiments"), `board/goal3/tasks/index.html` (a
+reproduction's recorded rows), the eight zips of `board/goal3/repro/goal3-repro@1/` (circuits, the sampling script, the
+recorded counts; each the manifest's sha256) and `evaluation/ionq-chain-noise@1.eval`. Only these, no site-wide build; pages
+rendered from the merge of `goal3-breakeven` into `compiler`. Backup of the two pages
+`/root/qccd-site-backups/before-repro1-20261226.tgz`.
+
 **Campaign `goal3-ladder-helios@1`** loaded 2026-12-25 00:49 UTC, on the maintainer's word (2026-12-24: "1. Yes 2. Yes", to
 building Helios's runs without heat and to explaining on the study page what they measure). Ten cases that `goal3-ladder@5`
 had left out because Helios's cooling rule HS7 failed: surface d=3 and d=5 and colour d=3, d=5 and d=7 on `helios98`, compiled
