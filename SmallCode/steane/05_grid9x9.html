@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="qccd-page" content="1cd566f8d736e5c2">
+<meta name="qccd-page" content="faa283dcb06067fd">
 <title>grid9x9 - steane_esm+cooling</title>
 <style>
 :root{
@@ -5368,7 +5368,7 @@ var CALLS = {
                           'missing_generator', 'from_template');
     }
     var fresh = _applyTemplate(_templateKey(kw.template),
-                               kw.name === undefined ? 'custom' : String(kw.name));
+                               kw.name === undefined ? String(gen) : String(kw.name));
     var params = {};
     for (var k in kw) if (own(kw, k) && k !== 'name' && k !== 'template' && k !== 'generator') {
       params[k] = kw[k];
@@ -6751,7 +6751,9 @@ function priceFrames(frames, loops, model, classes, opts) {
         // occupancy counters leak a phantom ion no later cycle can clear and R1/R2/R13
         // start reading corrupted occupancies
         if (own(pos, k)) _occSet(pos[k], -1);
-        pos[k] = f.place[k]; q[k] = 0; life[k] = 0;
+        pos[k] = f.place[k]; q[k] = f.quanta && own(f.quanta, k) ? f.quanta[k] : 0;
+        if (!own(life, k)) life[k] = 0;       // what it was given before it was placed again stays
+        if (q[k] > peak.v) { peak.v = q[k]; peak.ion = k; }
         _occSet(f.place[k], +1);
       }
       if (trk) trk.init(placedBefore, pos);
@@ -8282,6 +8284,66 @@ function parse(src) {
   return { stmts: stmts, errors: errors, arch: arch, prog: prog, progSeed: seed };
 }
 
+// THE PARAMETERS OF A CALL-FORM STATEMENT, written as Python's signatures have them: `x`
+// required, `x=` optional, `*pos` any number by position, `*` keyword-only from here on, `**`
+// any other keyword.  A record holds its leading arguments by position and the rest by
+// keyword, and the interpreter reads it so; text may name any of them.  The parser therefore
+// binds a call the way Python does.  Without it `m.set_curve("split", points=[...])` set an
+// EMPTY curve, and `m.move_site("S0", x=1.0, y=2.0)` left the site with no position, both
+// without a word.  tests/test_engine_parity.py compares the table with `inspect.signature`.
+var CALL_PARAMS = {
+  blank: 'generator * name= zones= **', DeviceBuilder: 'generator= **',
+  chain: 'n * name= template= **', dual_loop: 'width couplings= * name= template= **',
+  grid: 'a b * name= template= **', ladder: 'width rungs= highways= * name= template= **',
+  racetrack: 'straight * name= template= **', ring: 'width height= verticals= * name= template= **',
+  'd.site': 'id *pos zone= labels= capacity=', 'd.junction': 'id *pos labels=',
+  'd.segment': 'id a b * loop= labels= length= capacity=', 'd.loop': 'id nodes * closed= kind= note=',
+  describe: 'description= **', set_zone: 'zone **', set_site_capacity: 'sites capacity',
+  set_segment_length: 'segments length', move_site: 'site *pos',
+  set_curve: 'primitive points table= source=', set_degree_curve: 'primitive degree points table= source=',
+  set_primitive: 'primitive **', declare_class: 'class_id **', set_control: '**', set_wiring: '**',
+  set_heating: '**', set_species: '**', set_budget: '**'
+};
+var PROGRAM_PARAMS = {
+  init: 'placement quanta= **', fill: 'loop= prefix= **', rotate: 'delta loop= cls= **',
+  simd: 'cls moves mode= **', move: 'ion src dst via= cls= **', shuttle: 'ion path cls= **',
+  gate: 'name pairs sites= **', cool: 'ions= **', measure: 'ions **', reset: 'ions **',
+  barrier: '**', decode: 'ions= **', claim: '**', swap: 'pairs at **',
+  swap_or_stay: 'diagonal= toward= * checkerboard= cls= **', reorder_or_not: 'reverse= * cls= **'
+};
+function _params(spec) {
+  var out = { names: [], required: 0, only: [], star: false, any: false }, only = false;
+  spec.split(' ').forEach(function (w) {
+    var optional = w.slice(-1) === '=', name = optional ? w.slice(0, -1) : w;
+    if (w === '**') out.any = true;
+    else if (w[0] === '*') { only = true; out.star = w !== '*'; }
+    else if (only) out.only.push(name);
+    else { out.names.push(name); if (!optional) out.required++; }
+  });
+  return out;
+}
+// `keep`: how many arguments the record holds by position; one beyond them goes by its name
+function _bindCall(spec, what, call, keep) {
+  var p = _params(spec), args = call.args.slice(), kw = {}, k, i;
+  function refuse(why) { throw new EditError(what + '() ' + why, 'TypeError', what); }
+  if (args.length > p.names.length && !p.star) refuse('got too many positional arguments');
+  if (!p.star) args.splice(keep).forEach(function (v, j) { kw[p.names[keep + j]] = v; });
+  for (k in call.kwargs) if (own(call.kwargs, k)) {
+    if (own(kw, k)) refuse('got multiple values for argument ' + pyRepr(k));
+    kw[k] = call.kwargs[k];
+  }
+  for (i = 0; i < p.names.length; i++) {
+    var n = p.names[i];
+    if (i < args.length) { if (own(kw, n)) refuse('got multiple values for argument ' + pyRepr(n)); }
+    else if (own(kw, n)) { if (i === args.length && i < keep) { args.push(kw[n]); delete kw[n]; } }
+    else if (i < p.required) refuse('is missing a required argument: ' + pyRepr(n));
+  }
+  for (k in kw) if (own(kw, k) && !p.any && p.names.indexOf(k) < 0 && p.only.indexOf(k) < 0) {
+    refuse('got an unexpected keyword argument ' + pyRepr(k));
+  }
+  return { args: args, kwargs: kw };
+}
+
 function _parseStatement(text, line) {
   // QCCDCert's target-code syntax (`transport a0:S0->S1[shuttle];` ...), the form every
   // programme is printed in; the `p.verb(...)` call form below is still accepted
@@ -8322,6 +8384,7 @@ function _parseStatement(text, line) {
     }
     var pargs = _parseArgs(p, pv);
     if (p.i < toks.length) throw _perr(toks[p.i].at, 'trailing input after the statement');
+    pargs = _bindCall(PROGRAM_PARAMS[pv], pv, pargs, Infinity);
     return { method: pv, args: pargs.args, kwargs: pargs.kwargs,
              lane: 'prog', text: text, line: line };
   }
@@ -8356,6 +8419,7 @@ function _parseStatement(text, line) {
   if (seed && !own(CALLS, method) && own(GENERATORS, method)) {
     var tcall = _parseArgs(p, 'from_template');
     if (p.i < toks.length) throw _perr(toks[p.i].at, 'trailing input after the statement');
+    if (own(CALL_PARAMS, method)) tcall = _bindCall(CALL_PARAMS[method], method, tcall, 0);
     return { method: 'from_template', args: [method].concat(tcall.args),
              kwargs: tcall.kwargs, lane: 'arch', text: text, line: line };
   }
@@ -8365,6 +8429,11 @@ function _parseStatement(text, line) {
   }
   var call = _parseArgs(p, method);
   if (p.i < toks.length) throw _perr(toks[p.i].at, 'trailing input after the statement');
+  if (own(CALL_PARAMS, method)) {
+    // the required arguments and a lone optional one (`describe`, `DeviceBuilder`) are read by
+    // position, a curve's `table` and `source` by name
+    call = _bindCall(CALL_PARAMS[method], method, call, Math.max(1, _params(CALL_PARAMS[method]).required));
+  }
   return { method: method, args: call.args, kwargs: call.kwargs,
            lane: _kindOf(method) === 'build' ? 'build' : 'arch', text: text, line: line };
 }
@@ -8506,9 +8575,7 @@ function kwd(d) {
   return parts.join(', ');
 }
 
-// Render one statement back to source.  `set_curve` / `set_degree_curve` get the emitter's
-// multi-line `dict(...)` layout, because that is what `listing.py` produces and the byte
-// comparison is against that.
+// Render one statement back to source.
 function renderStmt(s) {
   var method = s.method, args = s.args || [], kw = s.kwargs || {};
   // The programme lane renders through the SAME `lit`/`kwd`, so the round-trip assertion
@@ -8525,19 +8592,8 @@ function renderStmt(s) {
   // below is kept only for a record of a shape the declarations do not write
   var hw = hwStatementText(s);
   if (hw !== null) return hw;
-  if (method === 'set_curve' || method === 'set_degree_curve') {
-    var head = method === 'set_curve'
-      ? 'm.set_curve(' + lit(args[0]) + ', ['
-      : 'm.set_degree_curve(' + lit(args[0]) + ', ' + lit(args[1]) + ', [';
-    var pts = args[method === 'set_curve' ? 1 : 2] || [];
-    var rows = [];
-    for (var i = 0; i < pts.length; i++) rows.push('    dict(' + kwd(pts[i]) + ')');
-    return head + '\n' + rows.join(',\n') + '\n])';
-  }
-  // `from_template` renders as the GENERATOR's name, which is what `listing.py:455`
-  // emits: `m = Machine.ring(width=72, ..., template="ring144_24v")`.  The old chain
-  // omitted it entirely and fell through to the mutate form `m.from_template(...)` --
-  // a second hand-written list of seeds, disagreeing with the first.
+  // `from_template` renders as the GENERATOR's name, as `listing.py::_call_form` does:
+  // `m = Machine.ring(width=72)`, for `Machine` has no method called `from_template`
   if (method === 'from_template') {
     var targs = [];
     for (var t = 1; t < args.length; t++) targs.push(lit(args[t]));
@@ -9451,7 +9507,8 @@ function _entailsOf(ctx, cls) {
 }
 
 function _pInit(ctx, args, kw) {
-  var place = args[0] || {}, unknown = [], ion;
+  var place = args[0] === undefined ? (kw.placement || {}) : args[0], unknown = [], ion;
+  var quanta = (args[1] === undefined ? kw.quanta : args[1]) || {}, warm = {}, frame;
   for (ion in place) if (own(place, ion)) {
     if (!own(ctx.dev.nodes, place[ion])) unknown.push(place[ion]);
   }
@@ -9461,7 +9518,11 @@ function _pInit(ctx, args, kw) {
   }
   var p = {};
   for (ion in place) if (own(place, ion)) p[ion] = String(place[ion]);
-  _emitFrame(ctx, { type: 'init', cls: null, mode: null, place: p });
+  frame = { type: 'init', cls: null, mode: null, place: p };
+  // the heat an ion starts with, for the ions that have some (`init d0@S0 | d0=0.5;`)
+  for (ion in p) if (own(quanta, ion) && unbox(quanta[ion])) warm[ion] = unbox(quanta[ion]);
+  if (_nonEmpty(warm)) frame.quanta = warm;
+  _emitFrame(ctx, frame);
   _c2lrInit(ctx, p);
 }
 
@@ -9755,14 +9816,8 @@ function _provArg(v, depth) {
 
 //: The positional parameter names of each verb, so a call record logs `{"placement": ...}`
 //: rather than `{"0": ...}` -- the same names `@_traced` reads off the Python signature.
-var PARG_NAMES = {
-  init: ['placement', 'quanta'], fill: ['loop', 'prefix'],
-  rotate: ['delta', 'loop', 'cls'], simd: ['cls', 'moves', 'mode'],
-  move: ['ion', 'src', 'dst', 'via', 'cls'], shuttle: ['ion', 'path', 'cls'],
-  gate: ['name', 'pairs', 'sites'], cool: ['ions'], measure: ['ions'], reset: ['ions'],
-  barrier: [], decode: ['ions'], claim: [],
-  swap_or_stay: ['diagonal', 'toward'], reorder_or_not: ['reverse'], swap: ['pairs', 'at']
-};
+var PARG_NAMES = {};
+(function () { for (var v in PROGRAM_PARAMS) if (own(PROGRAM_PARAMS, v)) PARG_NAMES[v] = _params(PROGRAM_PARAMS[v]).names; })();
 
 function lowerProgram(stmts, dev, loops, opts) {
   opts = opts || {};
@@ -9897,7 +9952,7 @@ function framesToInstructions(frames, dev, classes) {
     if (f.place) d.placement = _shallow(f.place);
     if (f.place) {
       var q = {};
-      for (var k in f.place) if (own(f.place, k)) q[k] = 0.0;
+      for (var k in f.place) if (own(f.place, k)) q[k] = f.quanta && own(f.quanta, k) ? f.quanta[k] : 0.0;
       d.quanta = q;
     }
     var meta = {};
@@ -11386,7 +11441,7 @@ var API = {
   setTemplates: setTemplates, templates: templateNames,
   templateDefault: templateDefault,
   // text surface
-  parse: parse, render: renderStmt, renderProgram: renderProgram, tokenize: tokenize,
+  CALL_PARAMS: CALL_PARAMS, PROGRAM_PARAMS: PROGRAM_PARAMS, parse: parse, render: renderStmt, renderProgram: renderProgram, tokenize: tokenize,
   hwStatementText: hwStatementText, parseHardwareStatement: parseHardwareStatement,
   HW_KEYWORDS: HW_KEYWORDS,
   // the programme lane -- authoring, lowering, and the two projections of a record list
@@ -13517,7 +13572,9 @@ function _setQ(st, ion, v){
   st.q[ion]=v; }
 function _zeroQ(st, ion){ st.gone[ion]=(st.gone[ion]||0)+(st.q[ion]||0); _setQ(st, ion, 0); }
 function applyFrame(st, f) {
-  if (f.type==='init'){ for(const k in f.place){ _setPos(st, k, f.place[k]); _zeroQ(st,k); } return; }
+  // the heat an ion starts with is on the ion and is no deposit: `q + gone` leaves it out
+  if (f.type==='init'){ for(const k in f.place){ _setPos(st, k, f.place[k]); _zeroQ(st,k);
+    const warm=(f.quanta||{})[k]; if(warm){ _setQ(st, k, warm); st.gone[k]-=warm; } } return; }
   if (f.type==='cool'){ const ions=(f.ions&&f.ions.length)?f.ions:Object.keys(st.pos);
     for(const i of ions) _zeroQ(st,i); return; }
   // C2LR (docs/c2lr.md): a two-qubit gate on the two crystals of one leg is merge, MS,

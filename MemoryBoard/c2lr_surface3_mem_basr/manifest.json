@@ -70,7 +70,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 2143818,
+  "bytes": 2147784,
   "over_budget": [],
   "sites": 24,
   "junctions": 12,
@@ -183,7 +183,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 2108529,
+  "bytes": 2112495,
   "over_budget": [],
   "sites": 31,
   "junctions": 16,
@@ -296,7 +296,7 @@
     "kind": "note"
    }
   ],
-  "bytes": 2116605,
+  "bytes": 2120571,
   "over_budget": [],
   "sites": 40,
   "junctions": 21,
