@@ -131,6 +131,14 @@ def _cases() -> list[dict]:
     t["instructions"] = [i for i in t["instructions"] if i.get("type") != "cool"]
     out.append(_case("goal3:c2lr5x4:uncooled:noise@9", Architecture.from_json(a), load_program(t), "helios",
                      noise="qccd-noise@9"))
+    # A BACKGROUND COOLING (docs/tsir.md) on Helios under qccd-noise@9: its operation sits on the barrier
+    # that closes it, so the repump, the leak windows, the idle channels and the heat the next gate meets
+    # are booked there on both sides -- and a gate under the cooling meets ions that are not cold yet
+    from test_background_cooling import helios_machine, programme as background_programme
+    harch, _ = helios_machine()
+    for plant in (None, "gate", "no_barrier"):
+        out.append(_case(f"helios:background-cool{':' + plant if plant else ''}:noise@9", harch,
+                         background_programme(True, plant), "helios", noise="qccd-noise@9"))
     # units that run side by side on a recorded shared clock: a step lasts until the next one starts
     from qccd.distributed.ir import archive
     from qccd.distributed.whole_machine import assemble

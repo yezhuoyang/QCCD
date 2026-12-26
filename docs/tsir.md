@@ -47,8 +47,8 @@ red failure that means nothing.
 | `gate` | `gate`, `pairs`, `sites`, `at` | many co-located pairs driven together |
 | `swap` | `pairs`, `at` | a physical swap: each pair, two neighbours of one chain, exchange places (below) |
 | `measure` / `reset` | `ions`, `at` | |
-| `cool` | `broadcast` or `ions` | global by default: one op cools every ion |
-| `barrier` | — | explicit synchronization, costs nothing |
+| `cool` | `broadcast` or `ions`, `background` | global by default: one op cools every ion; with `background` it lasts while the instructions after it run (below) |
+| `barrier` | — | explicit synchronization, costs nothing; closes an open background cooling, and waits there for the rest of its time |
 | `decode` | `ions` | call the decoder on those ions' outcomes; classical, costs no machine time |
 
 ```jsonc
@@ -251,6 +251,93 @@ res.us_by_class               # {'rotate_cw': 115900.0, 'dock': 65340.0, ...}
 
 A `probe(instruction, current_quanta)` callback fires before each instruction; the cooling
 pass uses it to read the `n̄` a cool is about to remove without the replay storing a trace.
+
+## Background cooling
+
+Everywhere else a programme is a list of steps whose durations add. A machine that cools one
+region while it shuttles in another does two things at once, and the one construct that says
+so is a cooling with `"background": true`:
+
+```jsonc
+{ "type": "cool", "id": 1, "ions": ["a", "b"], "background": true }
+...                                     // instructions that run while it lasts
+{ "type": "barrier", "id": 7 }          // closes it
+```
+
+```
+cool a,b in background;                 the Hardware view and the Write pane
+1 cool a b ; .background=true           the line form (tsir_text)
+p.cool(["a", "b"], background=True)     the Python call
+```
+
+**Meaning.** Let `D` be the machine's cooling time and `S` the sum of the durations of the
+instructions between the cooling and the barrier that closes it.
+
+- The cooling starts where it is written and **the clock does not wait**: it advances by 0.
+- Each instruction under it advances the clock by its own duration, as always.
+- The next `barrier` closes it and advances the clock by `max(0, D − S)`: the rest of the
+  cooling's time, or nothing if what ran under it took longer.
+- The cooling itself lasts `max(D, S)`, from where it is written to the end of that wait
+  (its `CycleRecord`, and the operation the rules see, span exactly that).
+- **It takes effect at the barrier, not before.** The n̄ of its ions is reset there, and the
+  noise model places the cooling's operation (its repump, the end of a leak window, the n̄
+  the next gate sees) on the barrier's step. Under the cooling the ions warm with everyone
+  else; a rule or a channel that reads them before the barrier reads them warm.
+- A programme that never closes it is refused (R0); for the totals, its end closes it.
+
+A programme without the construct is replayed, priced, judged and drawn exactly as before.
+
+**What it must keep to.** The construct is legal only where the machine says it can do it,
+and nothing may reach what is being cooled:
+
+- the ions it names stand in sites whose zone type declares `"background_cool": true`
+  (docs: the architecture schema; today only Helios's operation zones do);
+- it names its ions (a broadcast cooling has nothing to keep clear of);
+- a barrier closes it before the programme ends and before any other cooling starts;
+- until then no instruction touches an ion being cooled or moves through a site one of
+  them stands in.
+
+Each of these is the replay's own finding (`CycleView.background`, a
+`qccd.verify.rules.Background`: `opens` on the cooling, `under` on every cycle that runs
+while it lasts, `closes` on the barrier, each with what it does that is not allowed). In
+the rule language the operation that breaks one is not `well_formed`, so **R0** fails at
+that step and says why; the older checker reports them as R4b, and an undeclared site as
+R6. What may run under a cooling on a particular machine is that machine's rule: on Helios
+**HS5** allows only transport among the storage ring, the junction and the cache
+(docs/rule-language.md).
+
+**Who reads it.** One reading, everywhere: `qccd.verify.replay` (the clock, the reset, the
+`Background` on each cycle; `background_spans(prog)` lists them), `qccd.ruleset` (R0, HS5,
+the words `background(o)` and `cooling_under(o)`), `qccd.evalset` and every noise model
+built on it (the cooling's operation on the barrier's step), `qccd.debug` (a step says
+which cooling it opens, runs under or closes), `qccd/viz/engine.js` and the Studio page
+(the same clock in the browser, the cooled ions lit until the barrier, the Noise mode's
+lanes), and the listings. It cannot be combined with a recorded clock (`meta.clock =
+"recorded"`: there the times are stated) or with a merging cool (`c2lr_merge`).
+
+**Example** (Helios, `helios98` at 4 m/s; cooling 3000 µs): `a`, `b` are cooled in a
+two-qubit zone while the ring turns and two ions cross into the cache.
+
+```
+0 init a@UO1 b@UO1 c@R0 d@R1 e@R2 f@UC7
+1 cool a b ; .background=true kind=cool_batch
+2 simd helios_shuttle c:R0->UC0[ER0,EU0] ; kind=cache_load
+3 simd helios_shuttle c:UC0->UC1[EU1] ; kind=helios_route
+4 simd helios_rotate_ccw d:R1->R0[ER1] e:R2->R1[ER2] ; kind=helios_rotate
+5 simd helios_shuttle d:R0->UC0[ER0,EU0] ; kind=cache_load
+6 simd helios_rotate_ccw e:R1->R0[ER1] ; kind=helios_rotate
+7 barrier ; kind=cool_done
+8 gate MS a:b @UO1
+```
+
+| step | clock (µs) |
+|---|---|
+| 1 `cool … in background` | 0 → 0 (the cooling itself: 0 → 3000) |
+| 2–6 transport | 0 → 904.832 |
+| 7 `barrier` | 904.832 → 3000 (waits 2095.168) |
+| 8 `gate MS` | 3000 → 3070 |
+
+3070 µs, against 3974.832 µs with an ordinary cooling in the same place.
 
 ## The importer
 

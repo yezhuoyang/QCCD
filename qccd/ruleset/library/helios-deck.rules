@@ -5,14 +5,17 @@
 #
 # HS1-HS13 are the team's slides "Helios Rules and Layout" (Ke Sun, 2026-12-02), each its H rule of the
 # same number: logic only in the eight operation zones (H1), a pair a zone and sixteen a batch (H2),
-# cooling anywhere (H3), two-qubit gates only in zones 2 and 4 of each leg (H6), on a pair cooled after
+# cooling anywhere (H3), the next batch sorted through the ring and into the cache while the logic
+# region cools in the background (H5), two-qubit gates only in zones 2 and 4 of each leg (H6), on a pair cooled after
 # it last moved (H7), pulses, resets and readouts in any of the eight (H10, H12, H13) and a virtual Z
 # (H11).  The slides' other rules describe how Helios schedules a layer, and the baseline router
 # schedules differently, so they are not judged:
 #   H4  a batch's single-ion operations before its pairs merge: the router plays each zone's operations
 #       in the circuit's order (R25), a CX's pulses around its entangler included;
-#   H5  sorting the next batch into the cache while the logic region cools: the router loads one ion at
-#       a time through the cache, with nothing overlapping a cooling;
+#   (H5 is judged since 2026-12-26, as HS5: a programme may cool the operation zones in the background,
+#   `cool ... in background;`, and sort under that cooling.  The baseline router still writes none: it
+#   loads one ion at a time through the cache, with nothing overlapping a cooling, and HS5 holds of it
+#   with nothing to judge.)
 #   H8, H9 gate four pairs, shift every pair one zone, re-cool, gate four more: the router loads a gate's
 #       pair straight into a two-qubit zone, so the four two-qubit zones gate together (H9's first
 #       half) and the next pairs come in the next batch, with no shift;
@@ -21,9 +24,9 @@
 
 ruleset "helios-deck";
 title "Quantinuum Helios, as Goal 3 judges it";
-about "The general programme and transport rules, the published Helios floorplan (one storage ring, one X junction, eight two-ion operation zones, logic only there, a ring that turns under broadcast control), and the team's Helios rules: a pair a zone and sixteen ions a batch, two-qubit gates only in zones 2 and 4 of each leg on a pair cooled after it moved, pulses, preparation and readout in any of the eight, a virtual Z. A laser step reaches one chain position: where a zone holds two ions, a pulse reaches the ones at the same position in every zone it plays in.";
+about "The general programme and transport rules, the published Helios floorplan (one storage ring, one X junction, eight two-ion operation zones, logic only there, a ring that turns under broadcast control), and the team's Helios rules: a pair a zone and sixteen ions a batch, the next batch sorted while the logic region cools in the background, two-qubit gates only in zones 2 and 4 of each leg on a pair cooled after it moved, pulses, preparation and readout in any of the eight, a virtual Z. A laser step reaches one chain position: where a zone holds two ions, a pulse reaches the ones at the same position in every zone it plays in.";
 
 include "helios";
 
 use R34;
-use HS1, HS2, HS3, HS6, HS7, HS10, HS11, HS12, HS13;
+use HS1, HS2, HS3, HS5, HS6, HS7, HS10, HS11, HS12, HS13;

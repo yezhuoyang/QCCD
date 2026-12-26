@@ -311,6 +311,16 @@ assert HS3 "Any ion can be cooled in any region"
   when helios_device():
   forall s:sites. can(s, "cool");
 
+assert HS5 "The next batch is sorted while the logic region cools"
+  about "While the batch in the operation zones is cooled, the ring turns and the next batch crosses the junction into the cache. A background cooling runs only on ions standing in the operation zones, and until the barrier that closes it only transport runs, among the storage ring, the junction and the cache: no gate, pulse, measurement, reset or other cooling, and nothing enters or leaves an operation zone or leg storage. The cooling lasts until its barrier and at least the machine's cooling time, and takes effect there. That a barrier closes it, and that nothing reaches the ions being cooled before, is R0's. (H5)"
+  source "Ke Sun, Helios Rules and Layout (2026-12-02); arXiv:2511.05465"
+  when helios_device():
+  (forall c:coolings, i:ions(c) where background(c).
+     zone(position(i, start(c))) in helios_logic_zones)
+  and (forall o:operations where cooling_under(o) != none. is_transport(step(o)))
+  and (forall o:transport, n:path(o) where cooling_under(o) != none.
+         zone(n) not in helios_logic_zones and zone(n) != "leg_storage");
+
 assert HS6 "Two-qubit gates run only in the four two-qubit zones"
   about "Only zones 2 and 4 of each leg, counted from the junction, run a two-qubit gate; zones 1 and 3 run single-qubit gates, preparation and measurement only. The machine says so (gate2 on its zone types), and every two-qubit gate of the programme stands in one of the four. R6 refuses such a gate too, through gate2; this rule names it. (H6)"
   source "Ke Sun, Helios Rules and Layout (2026-12-02); arXiv:2511.05465"

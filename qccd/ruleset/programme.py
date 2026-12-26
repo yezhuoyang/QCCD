@@ -75,7 +75,8 @@ def hardware_of(arch) -> Hardware:
         except KeyError:
             abilities[Site(n)] = frozenset()
             continue
-        abilities[Site(n)] = frozenset([k for k in ("gate", "spam", "cool", "measure", "reset")
+        abilities[Site(n)] = frozenset([k for k in ("gate", "spam", "cool", "measure", "reset",
+                                                    "background_cool")
                                         if z.get(k, False)]
                                        # a two-ion gate: the zone's `gate` unless it says `gate2`
                                        + (["gate2"] if arch.can(n, "gate2") else []))
@@ -229,6 +230,9 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
     entered = Timeline(False)
     cur_exc: set[str] = set()
     exchange_instants: set[int] = set()
+    # the background cooling that is open (`Instruction.background`): its operation, which ends
+    # where its barrier closes it, and its step
+    open_cool: list = []
 
     def excepted(i: int, legs) -> None:
         nonlocal cur_exc
@@ -333,6 +337,15 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
                               "type": ins.type, "cls": ins.cls,
                               "mode": ins.mode, "carries_gates": bool(ins.pairs or ins.gate)
                               if ins.type == "simd" else False}
+        # A BACKGROUND COOLING (docs/tsir.md): the replay's account of it rides on the view.  A step
+        # under one knows which (`cooling_under`); what the step does that the cooling does not
+        # allow makes the operations that do it ill formed (R0's `well_formed`), each with its reason.
+        bgv = v.background
+        first_op = len(ops)
+        if bgv is not None:
+            st["background"] = bgv
+            if bgv.role == "under" and open_cool:
+                st["under"] = open_cool[0]
         if c2 is not None:
             st["exchange"] = c2.exchange
             st["c2lr_template"] = c2.template
@@ -442,6 +455,38 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             cooled = ins.ions or (tuple(v.pos_before) if ins.broadcast else ())
             o = mk("cool", cooled, None)
             o.text = "cool" + (" all" if not ins.ions else " " + ",".join(ins.ions[:4]))
+            if bgv is not None and bgv.role == "opens":
+                o.facts["background"] = True
+                o.facts["closed_by"] = bgv.closed_by
+                o.text += " in background"
+                if bgv.reasons():
+                    o.facts["malformed"] = True
+                    o.facts["background_problem"] = "; ".join(bgv.reasons())
+                open_cool[:] = [o]
+        if bgv is not None and bgv.role == "under":
+            for o in ops[first_op:]:
+                why = None
+                reached = [str(i.id) for i in o.ions if i.id in bgv.ions]
+                entered = [str(s.id) for s in o.path if s.id in bgv.sites]
+                if o.kind == "cool":
+                    why = (f"a cooling starts before a barrier has closed the background cooling "
+                           f"#{bgv.cool}")
+                elif reached:
+                    why = (f"{o.text or o.kind} reaches {', '.join(reached[:4])}, which cooling "
+                           f"#{bgv.cool} is still cooling in the background")
+                elif entered:
+                    why = (f"{o.text or o.kind} enters {', '.join(entered[:4])}, where cooling "
+                           f"#{bgv.cool} is still cooling an ion in the background")
+                if why is not None:
+                    o.facts["malformed"] = True
+                    o.facts["background_problem"] = why
+        elif bgv is not None and bgv.role == "closes" and open_cool:
+            # the cooling ends here: it lasted from its own step to the end of this wait
+            open_cool[0].end = after
+            open_cool[0].t1 = t1
+            open_cool[0].facts["closed_at_step"] = k
+            st["closes"] = open_cool[0]
+            del open_cool[:]
         steps.append(st)
         t = t1
         if budget_known is None:

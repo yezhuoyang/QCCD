@@ -399,11 +399,18 @@ class Program:
         return self
 
     @_traced
-    def cool(self, ions: Sequence[str] | None = None, **meta) -> "Program":
-        """Cooling.  With no ions it is a global broadcast -- one op, every ion (R7c)."""
+    def cool(self, ions: Sequence[str] | None = None, *, background: bool = False,
+             **meta) -> "Program":
+        """Cooling.  With no ions it is a global broadcast -- one op, every ion (R7c).
+
+        `background=True` starts a background cooling of the named ions (docs/tsir.md): the
+        statements after it run while it lasts, until the next `barrier()` closes it."""
+        if background and not ions:
+            raise ValueError("a background cooling names its ions")
         self._prog.add(Instruction(
             type="cool", id=self._prog.next_id(),
-            ions=tuple(ions or ()), broadcast=not ions, meta=self._meta(meta)))
+            ions=tuple(ions or ()), broadcast=not ions, background=bool(background),
+            meta=self._meta(meta)))
         return self
 
     @_traced

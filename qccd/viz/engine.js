@@ -3217,6 +3217,46 @@ function priceFrames(frames, loops, model, classes, opts) {
   var c2cx = model._c2lr || null;
   var trk = (c2cx && c2cx.on && c2cx.geo) ? new C2LRTracker(c2cx) : null;
   var c2lrNow = null, assumed = [];
+  // BACKGROUND COOLING (`Instruction.background`, docs/tsir.md; `bg` in replay.py).  A
+  // background cooling starts and the clock does not wait: the frames after it run while it
+  // lasts, and the next barrier closes it -- there the clock waits for what is left of the
+  // cooling's time, and there the cooling takes effect (the n-bar of its ions is reset).  `bg`
+  // is the one open, or null; `bgNow` is what the next cycle hands the rules (`w.background`,
+  // the twin of `CycleView.background`).  Nothing here runs for a programme without one.
+  var bg = null, bgNow = null;
+  function _bgClosedBy(from) {
+    for (var bi = from + 1; bi < frames.length; bi++) {
+      if (frames[bi].type === 'barrier') return frames[bi].id === undefined ? bi : frames[bi].id;
+    }
+    return null;
+  }
+  // this cycle's account of the cooling it runs under (`_under`, replay.py): what it does that
+  // the cooling does not allow -- reach an ion being cooled, or a site one of them stands in
+  function _bgUnder(type, ions, nodes, what) {
+    var problems = [], hit = {}, at = {}, i, any = false;
+    for (i = 0; i < ions.length; i++) if (own(bg.ions, ions[i])) { hit[ions[i]] = true; any = true; }
+    if (any) {
+      problems.push(what + ' reaches ' + Object.keys(hit).sort(_cmpStr).slice(0, 4).join(', ') +
+                    ', which cooling #' + bg.id + ' is still cooling in the background');
+    } else {
+      for (i = 0; i < nodes.length; i++) if (own(bg.sites, nodes[i])) { at[nodes[i]] = true; any = true; }
+      if (any) {
+        problems.push(what + ' enters ' + Object.keys(at).sort(_cmpStr).slice(0, 4).join(', ') +
+                      ', where cooling #' + bg.id + ' is still cooling an ion in the background');
+      }
+    }
+    if (type === 'cool') {
+      problems.push('a cooling starts before a barrier has closed the background cooling #' + bg.id);
+    }
+    return { role: 'under', cool: bg.id, ions: bg.ions, sites: bg.sites, closedBy: bg.closedBy,
+             problems: problems, waited: 0, lasted: 0 };
+  }
+  // close the open background cooling after the clock waited `wait` us for it (`_close`)
+  function _bgClose(wait) {
+    _anom(model, pos, q, life, comp, wait, peak);
+    for (var ion in bg.ions) if (own(bg.ions, ion)) q[ion] = 0;
+    return bg.elapsed + wait;
+  }
   // THE ORDER INSIDE EVERY CHAIN (`Chains`, the twin of the replay's), kept wherever there is a
   // device to read it on: each cycle hands the rules what it did to the order (`w.chain`, the
   // twin of `CycleView.chain`) -- the ions that left a chain from inside it, which R14 judges.
@@ -3281,9 +3321,17 @@ function priceFrames(frames, loops, model, classes, opts) {
   var NONE = [];
   function _fire(f, fid, type, cls, mode, nmoves, participants, posBefore, occBefore,
                  quanta, tr, added) {
-    var facts = c2lrNow, chained = chainNow;
-    c2lrNow = null; chainNow = null;
+    var facts = c2lrNow, chained = chainNow, under = bgNow;
+    c2lrNow = null; chainNow = null; bgNow = null;
     if (!onCycle) return;
+    // a transport cycle that runs while a background cooling lasts: its movers, and every
+    // node a resolved move leaves or reaches
+    if (under === null && bg !== null && type === 'simd') {
+      var bgNodes = [];
+      for (var bn = 0; bn < nmoves; bn++) bgNodes.push(w.moves[bn].src, w.moves[bn].dst);
+      under = _bgUnder(type, participants, bgNodes, 'a transport step');
+    }
+    w.background = under;
     // what this cycle did to the order inside the chains, or null: R14's
     w.chain = chained;
     w.f = f; w.id = fid; w.type = type; w.cls = cls; w.mode = mode;
@@ -3310,6 +3358,10 @@ function priceFrames(frames, loops, model, classes, opts) {
     var timed = f.advance !== undefined;
     if (onFrame) onFrame(fi, f, pos, occ, q);
     if (f.type === 'init') {
+      if (bg !== null) {
+        throw new EngineError('instruction ' + fid + ': an init under the background cooling #' +
+                              bg.id + ', which no barrier has closed yet');
+      }
       var placedBefore = trk ? _shallow(pos) : null;
       for (var k in f.place) if (own(f.place, k)) {
         // a later `init` that re-places an ion must VACATE the node it was on, or the
@@ -3367,20 +3419,77 @@ function priceFrames(frames, loops, model, classes, opts) {
                       mg[0].us + ch0.us + mg[1].us, ch0.q);
         for (var ls = 0; ls < inLeg.length; ls++) _deposit(q, life, comp, inLeg[ls], mg[1].q, peak);
       }
-      fc += ch0.cost; fd += ch0.depth; fus += ch0.us;
-      _anom(model, pos, q, life, comp, timed ? 0 : fus, peak);
-      if (f.type === 'cool') {
+      // a background cooling opens here unless one is open already (then it is an ordinary
+      // cooling under that one, which R0 refuses)
+      var opening = false;
+      if (f.type === 'cool' && f.background) {
+        if (!(f.ions && f.ions.length)) {
+          throw new EngineError('instruction ' + fid + ': a background cooling names its ions');
+        }
+        if (f.c2lr_merge) {
+          throw new EngineError('instruction ' + fid + ': a merging cool (c2lr_merge) cannot be a ' +
+                                'background cooling');
+        }
+        if (timed) {
+          throw new EngineError('a programme with a recorded clock cannot hold a background cooling: ' +
+                                'its times are stated, and a background cooling\'s are computed');
+        }
+        opening = bg === null;
+      }
+      fc += ch0.cost; fd += ch0.depth;
+      if (!opening) {                       // the clock does not wait for a background cooling
+        fus += ch0.us;
+        _anom(model, pos, q, life, comp, timed ? 0 : fus, peak);
+      }
+      if (f.type === 'cool' && !opening) {
         // a cool zeroes the RUNNING n-bar, which is what drives `peak`, but never the
         // lifetime deposit, which is what the checksum sums.  Two accumulators, easy to
         // conflate, and only a per-ion diff catches the conflation.
         var ions = (f.ions && f.ions.length) ? f.ions : Object.keys(pos);
         for (var ci = 0; ci < ions.length; ci++) q[ions[ci]] = 0;
       }
+      var opened = null;
+      if (opening) {
+        // open from here: it takes effect at its barrier, and lasts at least its own time
+        var bgIons = {}, bgSites = {}, bgProblems = [], bgBy = _bgClosedBy(fi);
+        for (var bq = 0; bq < f.ions.length; bq++) {
+          bgIons[f.ions[bq]] = true;
+          if (own(pos, f.ions[bq])) bgSites[pos[f.ions[bq]]] = true;
+        }
+        if (bgBy === null) bgProblems.push('a background cooling that no barrier closes before the programme ends');
+        opened = { id: fid, ions: bgIons, sites: bgSites, closedBy: bgBy, us: ch0.us, elapsed: 0 };
+        bgNow = { role: 'opens', cool: fid, ions: bgIons, sites: bgSites, closedBy: bgBy,
+                  problems: bgProblems, waited: 0, lasted: 0 };
+      } else if (bg !== null) {
+        bg.elapsed += fus;
+        var bgTouch = (f.ions && f.ions.length) ? f.ions : [];
+        if (!bgTouch.length && f.type === 'gate') {
+          var bgOps = (f.acts && f.acts.length) ? f.acts : (f.pairs || []);
+          bgTouch = [];
+          for (var bo = 0; bo < bgOps.length; bo++) for (var bp = 0; bp < bgOps[bo].length; bp++) bgTouch.push(bgOps[bo][bp]);
+        }
+        if (!bgTouch.length && f.type === 'cool') bgTouch = Object.keys(pos);
+        bgNow = _bgUnder(f.type, bgTouch, NONE, f.type);
+      }
       // NOTHING MOVED, so pos_before IS pos and occ_before IS occ.
       _observe(pos, { id: fid, type: f.type, cls: f.cls, template: false });
       _fire(f, fid, f.type, f.cls === undefined ? null : f.cls,
             f.mode === undefined ? null : f.mode, 0, NONE, pos, occ,
             qStart === null ? q : qStart, EMPTY, NONE);
+      if (opened !== null) bg = opened;
+    } else if (f.type === 'barrier' && bg !== null) {
+      // THE BARRIER THAT CLOSES A BACKGROUND COOLING (replay.py).  The clock waits here until
+      // the cooling has lasted the machine's cooling time (nothing, if what ran under it took
+      // longer), every ion warms through the wait as through any other, and then the cooling
+      // takes effect.  A cycle of its own: the rules, the noise and the page see the wait.
+      var bgWait = Math.max(0, bg.us - bg.elapsed);
+      var qWait = onCycle ? _shallow(q) : null;
+      var bgLasted = _bgClose(bgWait);
+      fus += bgWait;
+      bgNow = { role: 'closes', cool: bg.id, ions: bg.ions, sites: bg.sites, closedBy: fid,
+                problems: [], waited: bgWait, lasted: bgLasted };
+      bg = null;
+      _fire(f, fid, 'barrier', null, null, 0, NONE, pos, occ, qWait, EMPTY, NONE);
     } else if (f.type === 'swap') {
       // A PHYSICAL SWAP (`replay.py`): each pair, two neighbouring ions of one chain, exchange
       // places.  Nobody changes site; where in the chain is the chain order's.  One waveform:
@@ -3413,6 +3522,7 @@ function priceFrames(frames, loops, model, classes, opts) {
       }
       fc += chSw.cost; fd += chSw.depth; fus += chSw.us;
       _anom(model, pos, q, life, comp, timed ? 0 : fus, peak);
+      if (bg !== null) { bg.elapsed += fus; bgNow = _bgUnder('swap', swIons, NONE, 'swap'); }
       if (chn) chainNow = { inside: {}, at: {}, problems: chn.swap(sp, f.at || []) };
       _observe(pos, { id: fid, type: 'swap', cls: null, template: false, pairs: sp });
       _fire(f, fid, 'swap', null, null, 0, swIons, pos, occ, qSw, EMPTY, NONE);
@@ -3482,6 +3592,7 @@ function priceFrames(frames, loops, model, classes, opts) {
         }
         _anom(model, pos, q, life, comp, timed ? 0 : cUs, peak);
         fc += cCost; fd += cD; fus += cUs;
+        if (bg !== null) bg.elapsed += cUs;
         work += cN + 1;
         if (onCycle) c2lrNow = _c2lrFacts(trk, cst, cBefore);
         _chainMove(cParts.map(function (cp) { return [cp.ion, cp.src, cp.dst, cp.via[0], cp.via[1]]; }));
@@ -3577,6 +3688,7 @@ function priceFrames(frames, loops, model, classes, opts) {
             for (var m2 in moved) if (own(moved, m2)) _occSet(moved[m2], +1);
             _anom(model, pos, q, life, comp, timed ? 0 : subUs, peak);
             fc += subC; fd += subD; fus += subUs;
+            if (bg !== null) bg.elapsed += subUs;
             work += nmv + 1;
             if (workCap && work > workCap) {
               throw new EngineError('this programme is too large to rule-check in the ' +
@@ -3669,6 +3781,7 @@ function priceFrames(frames, loops, model, classes, opts) {
         }
         for (mv in finalPos) if (own(finalPos, mv)) _occSet(finalPos[mv], +1);
         _anom(model, pos, q, life, comp, timed ? 0 : fus, peak);
+        if (bg !== null) bg.elapsed += fus;
         work += nmv2 + 1;
         if (workCap && work > workCap) {
           throw new EngineError('this programme is too large to rule-check in the ' +
@@ -3691,6 +3804,14 @@ function priceFrames(frames, loops, model, classes, opts) {
     if (timed) { fus = f.advance; _anom(model, pos, q, life, comp, fus, peak); }
     totals.cost += fc; totals.steps += fd; totals.us += fus;
     perFrame.push([fc, fd, fus]);
+  }
+  if (bg !== null) {
+    // never closed (R0 says so on the cooling itself): the programme's end closes it, after
+    // the rest of its time
+    var endWait = Math.max(0, bg.us - bg.elapsed);
+    _bgClose(endWait);
+    totals.us += endWait;
+    bg = null;
   }
   return { totals: totals, comp: comp, perFrame: perFrame, life: life, q: q,
            transits: transits, peak: peak.v, peakIon: peak.ion, warnings: warnings,
@@ -4872,7 +4993,7 @@ var CALL_PARAMS = {
 var PROGRAM_PARAMS = {
   init: 'placement quanta= **', fill: 'loop= prefix= **', rotate: 'delta loop= cls= **',
   simd: 'cls moves mode= **', move: 'ion src dst via= cls= **', shuttle: 'ion path cls= **',
-  gate: 'name pairs sites= **', cool: 'ions= **', measure: 'ions **', reset: 'ions **',
+  gate: 'name pairs sites= **', cool: 'ions= * background= **', measure: 'ions **', reset: 'ions **',
   barrier: '**', decode: 'ions= **', claim: '**', swap: 'pairs at **',
   swap_or_stay: 'diagonal= toward= * checkerboard= cls= **', reorder_or_not: 'reverse= * cls= **'
 };
@@ -6273,11 +6394,18 @@ function _pGate(ctx, args, kw) {
                     sites: (sites || []).map(String), gate: name });
 }
 
+// `Program.cool`.  `background=True` is a BACKGROUND COOLING (docs/tsir.md): it starts here, the
+// statements after it run while it lasts, and the next `barrier` closes it.  It names its ions,
+// and the refusal is Python's sentence.
 function _pCool(ctx, args, kw) {
   var ions = args[0] === undefined ? (kw.ions === undefined ? null : kw.ions) : args[0];
   var list = (ions || []).map(String);
-  _emitFrame(ctx, { type: 'cool', cls: null, mode: null,
-                    broadcast: !list.length, ions: list });
+  var frame = { type: 'cool', cls: null, mode: null, broadcast: !list.length, ions: list };
+  if (unbox(kw.background)) {
+    if (!list.length) throw ProgError('a background cooling names its ions');
+    frame.background = true;
+  }
+  _emitFrame(ctx, frame);
 }
 
 function _pMeasure(ctx, args, kw) {
@@ -6513,6 +6641,7 @@ function framesToInstructions(frames, dev, classes) {
     if (f.ions && f.ions.length) d.ions = f.ions.slice();
     if (f.sites && f.sites.length) d.sites = f.sites.slice();
     if (f.broadcast) d.broadcast = true;
+    if (f.background) d.background = true;
     if (f.at && f.at.length) d.at = f.at.slice();
     if (f.place) d.placement = _shallow(f.place);
     if (f.place) {
@@ -6618,7 +6747,10 @@ function renderProgramStmt(s) {
   if (m === 'measure' || m === 'reset' || m === 'decode' || m === 'cool') {
     var word = { measure: 'readout', reset: 'pump', decode: 'decode', cool: 'cool' }[m];
     var ions = _ttArg(a, kw, 0, 'ions', null);
-    return word + (ions && ions.length ? ' ' + _ttIons(ions) : '') + _ttMeta(kw) + ';';
+    // `cool d0,a0 in background;`: the statements after it run while it lasts
+    var inBg = m === 'cool' && own(kw, 'background') ? unbox(kw.background) : false;
+    if (m === 'cool') delete kw.background;
+    return word + (ions && ions.length ? ' ' + _ttIons(ions) : '') + (inBg ? ' in background' : '') + _ttMeta(kw) + ';';
   }
   if (m === 'barrier') return 'barrier' + _ttMeta(kw) + ';';
   if (m === 'fill') {
@@ -6735,6 +6867,13 @@ function parseTargetStatement(text, line) {
     });
     args = [name, pairs]; if (any) args.push(sites);
   } else if (word === 'readout' || word === 'pump' || word === 'decode' || word === 'cool' || word === 'reorder_or_not') {
+    if (word === 'cool' && /(?:^|\s)in\s+background$/.test(rest)) {
+      // `cool d0,a0 in background;`: a background cooling, closed by the next `barrier;`
+      rest = rest.replace(/(?:^|\s+)in\s+background$/, '');
+      var kwb = { background: true }, kb;
+      for (kb in kw) if (own(kw, kb)) kwb[kb] = kw[kb];
+      kw = kwb;
+    }
     var ions = rest.split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; });
     args = ions.length ? [ions] : [];
   } else if (word === 'fill') {
@@ -6914,14 +7053,19 @@ function _r4(w) {
 }
 
 function _r4b(w) {
-  if (w.type !== 'simd') return [];
   var out = [];
-  if (w.mode !== 'intra' && w.mode !== 'inter') {
-    out.push(_v('R4b', w.id, 'transport cycle has mode ' + pyRepr(w.mode === undefined ? null : w.mode)));
+  if (w.type === 'simd') {
+    if (w.mode !== 'intra' && w.mode !== 'inter') {
+      out.push(_v('R4b', w.id, 'transport cycle has mode ' + pyRepr(w.mode === undefined ? null : w.mode)));
+    }
+    if ((w.f.pairs && w.f.pairs.length) || w.f.gate) {
+      out.push(_v('R4b', w.id, 'a cycle carries both transport and gates: intra- and ' +
+                  'inter-trap control pathways are distinct and cannot overlap'));
+    }
   }
-  if ((w.f.pairs && w.f.pairs.length) || w.f.gate) {
-    out.push(_v('R4b', w.id, 'a cycle carries both transport and gates: intra- and ' +
-                'inter-trap control pathways are distinct and cannot overlap'));
+  // a background cooling (`w.background`): what overlaps it in time and may not
+  if (w.background) {
+    for (var i = 0; i < w.background.problems.length; i++) out.push(_v('R4b', w.id, w.background.problems[i]));
   }
   return out;
 }
@@ -7018,6 +7162,15 @@ function _r6(w) {
       if (site === undefined) out.push(_v('R6', w.id, 'cool on unplaced ion ' + cs[i]));
       else if (!_can(w, site, 'cool')) {
         out.push(_v('R6', w.id, 'cool at ' + site + ': no cool capability'));
+      }
+    }
+    // a background cooling only where the machine declares one (`background_cool`)
+    if (w.background && w.background.role === 'opens') {
+      var un = Object.keys(w.background.sites).filter(function (s) { return !_can(w, s, 'background_cool'); })
+                     .sort(_cmpStr);
+      if (un.length) {
+        out.push(_v('R6', w.id, 'a background cooling in ' + un.slice(0, 4).join(', ') + ': the machine ' +
+                    'declares no background cooling there (a zone type\'s `background_cool`)'));
       }
     }
   }

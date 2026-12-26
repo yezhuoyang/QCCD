@@ -53,6 +53,19 @@ both kinds of execution:
 
 Adding a word is one `@term(...)` in `vocabulary.py`.  Adding a rule needs no code.
 
+Two words read a **background cooling** (`cool ... in background`, docs/tsir.md), which is the
+one place where a programme's steps overlap in time:
+
+* `background(o)`: the operation is a cooling written `in background`.  It starts at its own
+  step and ends where the barrier that closes it ends, so `start(o)`, `end(o)` and
+  `duration(o)` span everything that ran under it.
+* `cooling_under(o)`: the background cooling that is still open while `o` runs, or `none`.
+
+On a programme `well_formed(o)` is also false for what a background cooling does not allow --
+a cooling in a site whose zone type does not declare `background_cool`, one no barrier closes,
+an operation that reaches an ion being cooled or moves through its site, another cooling
+started under it -- so R0 fails at that step with the reason.
+
 ## Evaluation
 
 `qccd/ruleset/evaluate.py` evaluates formulas directly, but plans quantifiers so long
@@ -75,6 +88,26 @@ the timed checker's (a 1.2 million event Cyclone schedule: 73 s).
 R0 (every operation finds its ions where it says), R1 (capacity), R8 (an ion does one thing
 at a time) and R24 (every two-qubit gate of the circuit is performed, and no other) are
 `core`: they are in every rule set and `drop` refuses them.
+
+## Helios: sorting while the logic region cools (HS5)
+
+`helios-deck` uses **HS5** (slide rule H5; arXiv:2511.05465): while the batch in the operation
+zones is cooled, the ring turns and the next batch crosses the junction into the cache.
+
+```
+assert HS5 "The next batch is sorted while the logic region cools"
+  when helios_device():
+  (forall c:coolings, i:ions(c) where background(c).
+     zone(position(i, start(c))) in helios_logic_zones)
+  and (forall o:operations where cooling_under(o) != none. is_transport(step(o)))
+  and (forall o:transport, n:path(o) where cooling_under(o) != none.
+         zone(n) not in helios_logic_zones and zone(n) != "leg_storage");
+```
+
+A background cooling runs only on ions standing in the operation zones; until its barrier only
+transport runs, and only among the storage ring, the junction and the cache.  That a barrier
+closes it and that nothing reaches the cooled ions before is R0's (above).  A programme with no
+background cooling satisfies HS5 with nothing to judge, as the baseline router's do.
 
 ## The compiler
 

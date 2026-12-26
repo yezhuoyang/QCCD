@@ -977,9 +977,32 @@ def _setup_ok(ctx: Ctx):
 
 
 @term("well_formed(o)", "true or false", "Whether operation o names ions, sites and rails that "
-      "exist and ends no earlier than it starts.", "execution")
+      "exist and ends no earlier than it starts.", "execution",
+      programme="Also what a background cooling asks: one runs only where the machine declares it "
+                "(a zone type's `background_cool`) and is closed by a barrier, and until that barrier "
+                "no operation reaches an ion it cools or enters a site where one stands, and no other "
+                "cooling starts.")
 def _well_formed(ctx: Ctx, o):
     return not _op(o, "well_formed").facts.get("malformed")
+
+
+@term("background(o)", "true or false", "Whether cooling o is a background cooling: it starts and the "
+      "clock does not wait for it, the steps after it run while it lasts, and the next barrier closes "
+      "it. It lasts from its start to that barrier and at least the machine's cooling time, and it "
+      "takes effect there.", "execution", kinds=("programme",),
+      programme="A `cool` instruction that says `background`.")
+def _background(ctx: Ctx, o):
+    ctx.need("programme", "background coolings")
+    return bool(_op(o, "background").facts.get("background"))
+
+
+@term("cooling_under(o)", "an operation", "The background cooling operation o runs under: the one "
+      "that had started and that no barrier had closed when o's step ran. None for every other "
+      "operation, the background cooling itself included.", "execution", kinds=("programme",))
+def _cooling_under(ctx: Ctx, o):
+    ctx.need("programme", "background coolings")
+    step = _op(o, "cooling_under").step
+    return ctx.exe.steps[step].get("under") if step is not None else None
 
 
 @term("clock(o)", "microseconds", "How long the execution's clock says operation o takes: the "

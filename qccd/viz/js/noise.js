@@ -859,7 +859,8 @@ function tlSVG(W) {
   for (j = a; j < b; j++) {
     var st = run.steps[j];
     if (j === frame) h.push('<rect class="nzcur" x="' + px2(X(j)) + '" y="4" width="' + px2(cw) + '" height="' + (H - 8) + '"/>');
-    if (st.kind === 'cool') h.push('<rect class="nzcool" x="' + px2(X(j) + 1) + '" y="' + (TOP - 4) + '" width="' + px2(cw - 2) + '" height="' + (ions.length * LANE_H + 4) + '"><title>cool: n̄ back to 0</title></rect>');
+    // (a background cooling is drawn on the lanes of its ions, below: it lasts over many columns)
+    if (st.kind === 'cool' && st.resets) h.push('<rect class="nzcool" x="' + px2(X(j) + 1) + '" y="' + (TOP - 4) + '" width="' + px2(cw - 2) + '" height="' + (ions.length * LANE_H + 4) + '"><title>cool: n̄ back to 0</title></rect>');
     h.push('<text class="nzcol" x="' + px2(X(j) + cw / 2) + '" y="' + (tight ? 11 : 14) + '">' + (j + 1) + '</text>');
   }
   // lanes
@@ -870,6 +871,16 @@ function tlSVG(W) {
     for (var jj = a; jj < b; jj++) {
       var s2 = run.steps[jj], ops = stepOps(s2, ion), x0 = X(jj), xm = x0 + cw / 2;
       var placed = s2.pos0 && ai !== undefined && s2.pos0[ai] >= 0;
+      // A BACKGROUND COOLING (docs/tsir.md), on the lane of each ion it cools: from the column of
+      // the cooling, through every step that runs under it, to the barrier where it takes effect
+      var bgc = s2.background;
+      if (bgc && bgc.ions.indexOf(ion) >= 0) {
+        var bgt = bgc.role === 'closes'
+          ? 'the background cooling ends here: the clock waited ' + nt(bgc.waited) + ' µs, the cooling lasted ' + nt(bgc.lasted) + ' µs, n̄ back to 0'
+          : bgc.role === 'opens' ? 'cool in background: the next steps run while it lasts; n̄ back to 0 at the barrier that closes it'
+          : 'still being cooled in the background: n̄ back to 0 at the barrier that closes it';
+        h.push('<rect class="nzcool" x="' + px2(x0 + (bgc.role === 'opens' ? 1 : 0)) + '" y="' + (y - LANE_H / 2 + 2) + '" width="' + px2(cw - (bgc.role === 'under' ? 0 : 1)) + '" height="' + (LANE_H - 4) + '"><title>' + esc(bgt) + '</title></rect>');
+      }
       if (!ops.length && placed && s2.dt > 0 && s2.kind !== 'cool') {
         h.push('<rect class="nzidle" x="' + px2(x0 + 1) + '" y="' + (y - 5) + '" width="' + px2(cw - 2) + '" height="10"><title>idle ' + esc(nt(s2.dt)) + ' µs</title></rect>');
       }
@@ -898,7 +909,7 @@ function tlSVG(W) {
       });
       // a rise in n-bar this step beyond the steady background (transport, a junction, a swap):
       // the background heats every placed ion every step, and is the curve's slope below
-      if (ai !== undefined && s2.nbar0 && s2.nbar1 && s2.kind !== 'cool') {
+      if (ai !== undefined && s2.nbar0 && s2.nbar1 && s2.kind !== 'cool' && !s2.resets) {
         var dn = s2.nbar1[ai] - s2.nbar0[ai], ex = dn - (placed ? (run.anomalousPerUs || 0) * s2.dt : 0);
         if (ex > 1e-6) {
           h.push('<path class="nzheat" d="M' + px2(x0 + cw - 9) + ' ' + (y - 9) + ' l4 -7 l4 7 z"><title>Δn̄ = ' + esc(nt(dn)) + ' (n̄ ' + esc(nt(s2.nbar0[ai])) + ' → ' + esc(nt(s2.nbar1[ai])) + ')</title></path>');
