@@ -1679,6 +1679,9 @@ def test_goal3_draws_the_chain_s_recorded_rows_and_a_second_reproduction_joins_t
         {"page": "b", "eval": _REC_STATE.replace("__CODE__", "chain_gb16_repro")},                               # 21
         {"page": "b", "eval": DECLARED},                                                                          # 22
         {"page": "b", "shot": str(shots / "goal3-repro-chain-task.png")},                                         # 23
+        {"page": "b", "eval": "(function(){ var b = document.getElementById('rec-chain_tor18_repro');"
+                              " b.scrollIntoView({block: 'start', behavior: 'instant'}); return b.innerText.replace(/\\s+/g, ' '); })()"},   # 24
+        {"page": "b", "shot": str(shots / "goal3-repro-chain-task-tor18.png")},                                   # 25
     ]
     try:
         out = _drive(tmp_path, {"a": world.base + "/board/goal3/#goal3_surface3_mem"}, steps)
@@ -1756,6 +1759,10 @@ def test_goal3_draws_the_chain_s_recorded_rows_and_a_second_reproduction_joins_t
     assert "32 recorded rows" in t["exps"] and later["id"] in t["exps"], t["exps"]
     assert 0 <= t["at"] < 200, t["at"]                               # the link's block is at the top of the window
     assert _val(out, 22) == [], _val(out, 22)
+    # a code the paper's Fig. 12 has no histogram of says that its gate is the fitted number unchanged
+    tor = _val(out, 24)
+    assert "fitted to BB[[18,4,3]]'s Z memory and used unchanged for this code: the paper's Fig. 12 has no histogram for it." in tor, tor[:600]
+    assert "scaled to this code by the paper's Fig. 12 (x 0.937)" in " ".join(t["rows"]), t["rows"]
     # ---- a second reproduction campaign opens: its rows join the group, and the chain's stay as they were
     two_ = _val(out, 15)
     assert len(two_["rows"]) == 34 and sorted(two_["rows"]) == sorted(rows + [r for r in two_["rows"] if "helios98" in r]), two_["rows"][:3]
