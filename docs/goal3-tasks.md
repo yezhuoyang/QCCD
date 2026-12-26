@@ -327,6 +327,36 @@ taking the leaderboard's campaign: a ladder is taken only when named (`?campaign
 the Tasks page; `qccd task next --campaign goal3-ladder@1`).
 Its cases are claimed, sampled, submitted and judged as any campaign's.
 
+### Kind `reproduction`: published experiments run again (2026-12-25)
+
+A manifest of kind `reproduction` holds published experiments run again here, each beside the value its
+paper measured. The default list leaves it out, as it does a ladder, so nothing that takes "the newest
+campaign" takes it. It differs from the leaderboard's campaign in three fields:
+
+- `codes`, required: `{<code>: {title, short, logical_qubits, published, about?, noise?}}`, exactly the codes
+  of the cases. A case's `code` is its experiment (its task's name). `short` is the chart's label;
+  `logical_qubits` is the code's k, since the page compares a rate per logical qubit.
+- `published`: `{value, source, what, lo?, hi?, reported?, conversion?}`. `value` is a logical error rate per
+  round and per logical qubit, the page's own metric, with `lo` and `hi` its interval where the paper gives
+  one. `source` names the paper (`arXiv:2511.05465` or `doi:...`) and `what` says what was measured. Where the
+  paper's own number is another metric, `reported` is that number as printed and `conversion` says how
+  `value` follows from it; the two come together. A paper that measured several values of one experiment (a
+  rate in each memory basis) gives a list of such records, each with a `label`, and each case of that
+  experiment names in its own `label` the value it stands beside.
+- a case may name its own `noise` model. An experiment may be sampled under its paper's noise as well as the
+  study's, so one experiment may have a case under each. In every other kind a case's `noise`, if given, must
+  be the campaign's `model.noise`: one campaign, one model.
+
+The study page reads every open campaign of kinds `goal3` and `reproduction` (`loadOpen` of the shared
+reader, from `GET /v1/campaigns?kind=all`). The newest open `goal3` campaign is the board's; another open one
+under the same noise model and physics adds the cases the newest does not have, each keeping its own campaign
+for its task link and kit. The reproductions are a group of their own after the eight codes, drawn only while
+one is open: a row a measured value, the paper's value as its own mark, the rates sampled here beside it, the
+break-even line of each case's own noise model where the page's build can describe that model, and a table
+that states the conversion. With none open the page has no such heading, chart or contents link. The group's
+heading and the Tasks page's card take one name, `goal3_tasks.EXPERIMENTS["reproduction"]`; it answers no
+research question and carries no experiment number.
+
 ### Experiments and levels on the Tasks page (2026-12-12)
 
 The Tasks page is the study's joint-contribution page. Each open campaign is one experiment of the

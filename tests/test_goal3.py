@@ -367,7 +367,7 @@ def test_the_study_page_draws_break_even_from_the_noise_models_own_settings(tmp_
     assert "window.open(to, '_blank', 'noopener')" in chart and "'; open its page'" in chart and "show(ev, p, c, true)" in chart
     # 2. the line on each code's chart of the logical error rate, the region above it shaded, and its key
     panel = page[page.index("function panel("):page.index("function show(")]
-    assert "key === 'l' && NSEL === 'full' ? beM() : null" in panel and "'class': 'be-sh'" in panel and "'class': 'be-ln'" in panel
+    assert "key === 'l' && NSEL === 'full' ? beM(c) : null" in panel and "'class': 'be-sh'" in panel and "'class': 'be-ln'" in panel
     assert "'physical two-qubit gate error ' + sci(BE.p)" in panel
     assert '<span id="g3-key-be" hidden>' in page and ".g3-panel .be-ln{" in page and ".g3-panel .be-sh{" in page
     # 3. the margin in the tables: a column of each family's best, and under each rate of every point

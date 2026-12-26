@@ -106,6 +106,21 @@ the logical error rate (there at the rate of the whole block, 1 - (1 - p)^k), an
 in the tables. It is drawn under the full model only: a ladder rung with a factor switched off is not the
 machine's gate.
 
+The line is each code's own: the model of the campaign that holds its cases, or the model its archive rows
+name. The eight codes stand under one model, and the first section's counts are drawn only then.
+
+## Reproduced experiments
+
+Two published experiments are run again beside the study, to show how close its model comes to a real
+machine before it predicts anything: Quantinuum Helios's colour-code memories (arXiv:2610.24077) and IonQ's
+eight codes on a 40-ion stationary chain (arXiv:2606.06455). They are not among the eight codes. They are a
+campaign of their own kind, `reproduction` ([docs/goal3-tasks.md](../../docs/goal3-tasks.md)), whose manifest
+carries the value each paper measured, and the study's page draws them as one group after the eight codes
+while that campaign is open. A reproduced experiment may be under a noise model of its own, case by case: the
+chain is sampled under its own model and under the study's unchanged. [repro.py](repro.py) holds every name
+(the user's, 2026-12-25) and the chain model's settings as data; it writes nothing, and nothing is published
+yet: no release, no kit, no campaign, no noise model.
+
 ## The shuttling speed
 
 The main figure prices a rail at each family's own fixed time whatever its length: 5 us in the noise model's

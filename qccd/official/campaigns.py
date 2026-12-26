@@ -67,6 +67,16 @@ expects (the newest open one is the board's); `?kind=noise_ladder` or `?kind=all
 results and pooling are the same for every kind.  `rates` is every case's pooled rate per gate set in a few
 numbers, for a page drawing thousands of cases.
 
+REPRODUCTIONS (2026-12-25: "we should reproduce these experiments ... show that we can get similar result
+first"; "everyone should see the reproduction result"): a manifest of kind `reproduction` holds published
+experiments compiled and sampled here.  It is a kind of its own, so the default list keeps leaving it out and
+the board, the Tasks page and `qccd task` keep taking the leaderboard's campaign.  Its `codes` says what each
+experiment is and what its paper measured (`_check_reproduction`); a case's `code` is its experiment, and a case
+may name its own `noise` model, since an experiment may be sampled under its paper's noise as well as the
+study's.  In every other kind a campaign is under one noise model, its `model.noise`.  A paper that measured
+several values of one experiment (a rate in each memory basis) gives `published` as a list, each record with a
+`label`, and each case of that experiment names in `label` the value it stands beside.
+
 Who may write: an account key (`Authorization: Bearer`, from signing a workspace in), a browser
 grant of purpose "tasks" in the body, or an operator's upload token (credited to its own name).
 Reading is open.
@@ -91,13 +101,19 @@ from ..ir.gate_sets import GATE_SETS
 from .errors import OfficialError
 
 __all__ = ["CampaignsMixin", "check_manifest", "ManifestError", "CAMPAIGN_SCHEMA", "RESULT_SCHEMA", "KINDS",
+           "REPRODUCTION",
            "CLAIM_TTL_S", "SHIPPED_DECODERS",
            "case_gate_sets", "variant_key", "variant_id", "MAX_RESULT_BODY", "MAX_BATCH", "MAX_BATCH_BODY",
            "MAX_CLAIMS_BODY"]
 
 CAMPAIGN_SCHEMA = "qccd.goal3_campaign.v1"
-#: a campaign's kinds: the board's compile of every case, and that compile taken apart by noise factor
-KINDS = ("goal3", "noise_ladder")
+#: a campaign's kinds: the board's compile of every case, that compile taken apart by noise factor, and
+#: published experiments reproduced (`REPRODUCTION`)
+KINDS = ("goal3", "noise_ladder", "reproduction")
+#: the kind whose cases are published experiments, each with the value its paper measured
+REPRODUCTION = "reproduction"
+#: a paper as a record of a measured value names it: an arXiv identifier, or a DOI
+_SOURCE = re.compile(r"(arXiv:\d{4}\.\d{4,5}(v\d+)?|doi:10\.\d{4,9}/[^\s]{1,120})")
 RESULT_SCHEMA = "qccd.goal3_result.v1"
 #: the decoders run.py ships: a result naming one needs no source
 SHIPPED_DECODERS = ("pymatching", "bposd", "beam")
@@ -197,6 +213,75 @@ def _check_kit(kit, where: str, need) -> None:
     need(_is_int(kit.get("bytes")) and kit["bytes"] >= 0, f"{where}: kit.bytes must be a byte count")
 
 
+def _check_published(pub, where: str, need) -> None:
+    """The value a paper measured, as a reproduction stands beside it: `value` is a logical error rate per round
+    and per logical qubit, the page's own metric, with `lo` and `hi` its interval where the paper gives one;
+    `source` names the paper and `what` says what was measured.  Where the paper's own number is another metric,
+    `reported` is that number as printed and `conversion` says how `value` follows from it."""
+    need(isinstance(pub, dict), f"{where}: published must be {{value, source, what, lo?, hi?, reported?, conversion?}}, "
+                                "or a list of such records, each with a label")
+    v = pub.get("value")
+    need(_is_num(v) and 0 < v < 1, f"{where}: published.value must be a rate between 0 and 1, per round and per "
+                                   "logical qubit")
+    for k in ("lo", "hi"):
+        need(pub.get(k) is None or (_is_num(pub[k]) and 0 <= pub[k] <= 1), f"{where}: published.{k} must be a rate")
+    need((pub.get("lo") is None) == (pub.get("hi") is None), f"{where}: published.lo and published.hi come together")
+    need(pub.get("lo") is None or pub["lo"] <= v <= pub["hi"], f"{where}: published.value must lie in [lo, hi]")
+    need(isinstance(pub.get("source"), str) and _SOURCE.fullmatch(pub["source"]),
+         f"{where}: published.source must name the paper (arXiv:2511.05465, or doi:10.1234/...)")
+    need(_text(pub.get("what"), 300), f"{where}: published.what must say what the paper measured")
+    need(pub.get("reported") is None or _text(pub["reported"], 200),
+         f"{where}: published.reported, when given, is the paper's own number as printed")
+    need(pub.get("conversion") is None or _text(pub["conversion"], 600),
+         f"{where}: published.conversion, when given, says how value follows from the paper's own number")
+    need((pub.get("reported") is None) == (pub.get("conversion") is None),
+         f"{where}: published.reported and published.conversion come together (a number in another metric, and "
+         "how it became a rate per round and per logical qubit)")
+
+
+def _check_reproduction(m: dict, need) -> None:
+    """A `reproduction` campaign's `codes`: each reproduced experiment's name, its logical qubits (the page
+    compares a rate per logical qubit), and the value its paper measured."""
+    codes = m.get("codes")
+    need(isinstance(codes, dict) and codes,
+         "a reproduction campaign says what it reproduces in `codes`: {<code>: {title, short, logical_qubits, "
+         "published}}")
+    for code, d in codes.items():
+        where = f"codes.{code}"
+        need(isinstance(code, str) and _NAME.fullmatch(code) and isinstance(d, dict),
+             f"{where}: a code is a short name and its entry an object")
+        need(_text(d.get("title"), 200) and _text(d.get("short"), 40),
+             f"{where}: title and short must be non-empty strings (short is the chart's label)")
+        need(d.get("about") is None or _text(d["about"], 2000), f"{where}: about, when given, must be text")
+        need(_is_int(d.get("logical_qubits")) and d["logical_qubits"] >= 1,
+             f"{where}: logical_qubits must be a positive integer")
+        need(d.get("noise") is None or (isinstance(d["noise"], str) and _NAME.fullmatch(d["noise"])),
+             f"{where}: noise, when given, names a noise model")
+        pub = d.get("published")
+        mine = [c for c in m.get("cases") or [] if isinstance(c, dict) and c.get("code") == code]
+        if isinstance(pub, list):
+            # several measured values of one experiment (one a memory basis): each named, each case beside one
+            need(len(pub) >= 2, f"{where}: a list of published values holds at least two; give one as an object")
+            for j, one in enumerate(pub):
+                _check_published(one, f"{where}, published[{j}]", need)
+                need(_text(one.get("label"), 40), f"{where}, published[{j}]: label must say which value it is "
+                                                  "(X memory, Z memory)")
+            labels = [one["label"] for one in pub]
+            need(len(set(labels)) == len(labels), f"{where}: two published values share a label")
+            for c in mine:
+                need(c.get("label") in labels, f"case {c.get('id')}: label must be one of {labels}, the published "
+                                               "value it stands beside")
+        else:
+            _check_published(pub, where, need)
+            need(pub.get("label") is None or _text(pub["label"], 40), f"{where}: published.label, when given, is text")
+            for c in mine:
+                need(c.get("label") in (None, pub.get("label")),
+                     f"case {c.get('id')}: label must be its experiment's published.label")
+    used = {c.get("code") for c in m.get("cases") or [] if isinstance(c, dict)}
+    need(used == set(codes), f"codes must describe exactly the codes of the cases: {sorted(used ^ set(codes), key=str)} "
+                             "differ")
+
+
 def check_manifest(m) -> dict:
     """A campaign manifest (`qccd.goal3_campaign.v1`) as the contract states it, or ManifestError
     naming the first thing wrong."""
@@ -237,6 +322,11 @@ def check_manifest(m) -> dict:
         need(_is_int(c.get("rounds")) and c["rounds"] >= 1, f"{where}: rounds must be a positive integer")
         need(_is_int(c.get("ions")) and c["ions"] >= 1, f"{where}: ions must be a positive integer")
         need(c.get("T_round_ms") is None or _is_num(c["T_round_ms"]), f"{where}: T_round_ms must be a number")
+        # one campaign, one noise model, but a reproduction's: an experiment there may be sampled under its
+        # paper's noise as well as the study's
+        need(c.get("noise") is None or (isinstance(c["noise"], str) and _NAME.fullmatch(c["noise"])
+                                        and (kind == REPRODUCTION or c["noise"] == m["model"].get("noise"))),
+             f"{where}: noise must be the campaign's model.noise (only a reproduction's case names its own)")
         need(isinstance(c.get("rules_failed"), list), f"{where}: rules_failed must be a list")
         need(not c["rules_failed"], f"{where}: its program breaks {c['rules_failed']}: a case is published only "
                                     "when its program holds every rule of its family's set")
@@ -288,6 +378,8 @@ def check_manifest(m) -> dict:
         need(_is_int(t.get("min_contributors")) and t["min_contributors"] >= 2,
              f"{where}: target.min_contributors must be at least 2 (a case is published only when two "
              "different people's results agree)")
+    if kind == REPRODUCTION:
+        _check_reproduction(m, need)
     return m
 
 

@@ -63,6 +63,14 @@ EXPERIMENTS = {
                             "what": "Helios compiled again without transport heat and without any heat: the runs "
                                     "Helios's own cooling rule had kept out.",
                             "href": "../#gap"},
+    # published experiments compiled and sampled here (qccd/official/campaigns.py, REPRODUCTIONS).  The name is
+    # the user's (2026-12-25) and is held here once: the study's page takes its group's heading from it.  It
+    # answers no research question of the paper and is no numbered experiment (`plain`): the pages print its
+    # name alone; `n` only places it after the two
+    "reproduction": {"n": 3, "rq": "", "plain": True, "name": "Reproduced experiments",
+                     "what": "Published experiments run again here, each beside the value its paper measured on a "
+                             "real machine.",
+                     "href": "../#reproduced"},
 }
 
 #: the campaign reader, shared with board/goal3/ (window.QCCD_G3C)
@@ -176,6 +184,22 @@ window.QCCD_G3C = (function(){
         return out; });
     });
   }
+  // Every open campaign of the given kinds, the newest first, each as `load` gives one: the study's page draws
+  // the board's campaign, the campaigns that add cases to it, and the reproductions, as one study.  `list` is
+  // the server's list of every campaign (the progress bar's).  A server from before kinds lists one kind:
+  // then the newest campaign alone, as `load` picks it.
+  function loadOpen(api, kinds){
+    return getJSON(api + '/campaigns?kind=all').then(function(d){
+      var open = ((d && d.campaigns) || []).filter(function(c){ return !c.closed && kinds.indexOf(c.kind || 'goal3') >= 0; });
+      open.sort(function(a, b){ return (num(b.created_at) || 0) - (num(a.created_at) || 0); });
+      return Promise.all(open.map(function(c){
+        return load(api, c.id).then(function(m){ if (m) m.kind = m.kind || c.kind || 'goal3'; return m; }, function(){ return null; }); }))
+        .then(function(ms){ return {list: d, open: ms.filter(function(m){ return m && !m.closed; })}; });
+    }, function(e){
+      if (e.status !== 400 && e.status !== 404) throw e;
+      return load(api, null).then(function(m){ if (m) m.kind = m.kind || 'goal3'; return {list: null, open: m && !m.closed ? [m] : []}; });
+    });
+  }
   // people drawn in a colour of their own (PEOPLE in qccd/site/goal3_tasks.py): a name keeps the text's
   // colour, with a dot of the person's colour beside it, and a key line says what the colour means
   var PEOPLE = __PEOPLE__;
@@ -204,6 +228,8 @@ window.QCCD_G3C = (function(){
   // the study's experiments, by a campaign's kind (EXPERIMENTS in qccd/site/goal3_tasks.py)
   var EXPS = __EXPERIMENTS__;
   function expOf(c){ return EXPS[String((c && c.id) || '').split('@')[0]] || EXPS[(c && c.kind) || 'goal3'] || EXPS.goal3; }
+  // what a page calls a campaign's experiment: its number and name, or the name alone (`plain`)
+  function expLabel(c){ var x = expOf(c); return x.plain ? x.name : 'Experiment ' + x.n + ' · ' + x.name; }
   // the experiments in their order, runs added to one after it, then the newest first
   function byExp(a, b){ var x = expOf(a), y = expOf(b); return x.n - y.n || (x.add ? 1 : 0) - (y.add ? 1 : 0) || (num(b.created_at) || 0) - (num(a.created_at) || 0); }
   function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -250,10 +276,10 @@ window.QCCD_G3C = (function(){
     if (tasks != null && open.length > 1) open.forEach(function(c){
       var x = expOf(c), k = c.counts || {}, t = num(c.cases) || 0, d = num(k.finished) || 0, r = num(c.reached) || 0,
           row = el('div', 'g3p-row');
-      var a = el('a', null, 'Experiment ' + x.n + ' · ' + x.name); a.href = tasks + '?campaign=' + encodeURIComponent(c.id);
+      var a = el('a', null, expLabel(c)); a.href = tasks + '?campaign=' + encodeURIComponent(c.id);
       row.appendChild(a); row.appendChild(el('span', 'n', count(d) + ' of ' + count(t) + ' · ' + pct(d, t) +
         (r ? ' · ' + count(r) + ' waiting for a second person' : '')));
-      row.appendChild(meter(d, t, 'Data points finished, experiment ' + x.n, r)); host.appendChild(row); });
+      row.appendChild(meter(d, t, 'Data points finished, ' + (x.plain ? x.name : 'experiment ' + x.n), r)); host.appendChild(row); });
     host.appendChild(el('p', 'g3p-note', 'A data point is one case: a code on an architecture point under one noise model. ' +
       'It is finished once its pooled results hold enough logical errors, from at least two people who agree.' +
       (wait ? ' The lighter part of the bar is the cases that reached their target from one person: one agreeing result ' +
@@ -261,7 +287,7 @@ window.QCCD_G3C = (function(){
       (bad ? ' ' + count(bad) + (bad === 1 ? ' is' : ' are') + ' disputed.' : '')));
   }
   return {num: num, wilson: wilson, perRound: perRound, status: status, statusOf: statusOf, variants: variants,
-          expOf: expOf, byExp: byExp, overall: overall,
+          expOf: expOf, expLabel: expLabel, byExp: byExp, overall: overall, loadOpen: loadOpen,
           canon: canon, served: served, shipped: shipped, decName: decName, decLabel: decLabel,
           newest: newest, getJSON: getJSON, errText: errText, load: load,
           person: person, whoEl: whoEl, markOf: markOf, legendEl: legendEl};
@@ -1314,7 +1340,9 @@ SCRIPT = r"""
     D.codes.forEach(function(c){ if (have[c.code]) { out.push(c.code); delete have[c.code]; } });
     return out.concat(Object.keys(have));
   }
-  function label(code){ var c = D.codes.filter(function(x){ return x.code === code; })[0]; return c ? c.short : code; }
+  // a code's short name: the study's own, or the one a campaign gives its own codes (a reproduction's `codes`)
+  function label(code){ var c = D.codes.filter(function(x){ return x.code === code; })[0], m = ((CAMP && CAMP.codes) || {})[code];
+    return c ? c.short : m && m.short ? m.short : code; }
   function tabs(){
     var host = $('g3t-tabs'); host.textContent = '';
     codes().forEach(function(code){
@@ -1408,7 +1436,7 @@ SCRIPT = r"""
   // the study's experiments: one for each kind of campaign (EXPERIMENTS in qccd/site/goal3_tasks.py).  The
   // page names an experiment itself; a campaign's id says which run of it this is.
   var expOf = C.expOf;
-  function expName(c){ var x = expOf(c); return 'Experiment ' + x.n + ' · ' + x.name; }
+  function expName(c){ return C.expLabel(c); }
   // every campaign the server keeps: the open ones as cards, one an experiment, to switch between (one page
   // each); the closed ones, still readable, in a list under them
   function experiments(){
@@ -1423,7 +1451,7 @@ SCRIPT = r"""
         var x = expOf(c), k = c.counts || {}, tot = C.num(c.cases) || 0, done = C.num(k.finished) || 0, wait = C.num(c.reached) || 0;
         var b = hint(H('button', 'g3t-exp'), 'goal3tasks:experiment'); b.type = 'button';
         b.setAttribute('data-campaign', c.id); b.setAttribute('aria-pressed', c.id === CID ? 'true' : 'false');
-        b.appendChild(H('span', 'k', 'Experiment ' + x.n + ' · ' + x.rq));
+        if (!x.plain) b.appendChild(H('span', 'k', 'Experiment ' + x.n + ' · ' + x.rq));
         b.appendChild(H('b', null, x.name)); b.appendChild(H('span', 'w', x.what));
         b.appendChild(H('span', 'c', n(done) + ' of ' + n(tot) + ' cases finished' + (k.disputed ? ', ' + n(k.disputed) + ' disputed' : '') +
           (wait ? ', ' + n(wait) + ' waiting for a second person' : '') + ' · ' + c.id));
@@ -1436,7 +1464,7 @@ SCRIPT = r"""
       sel.textContent = ''; sel.setAttribute('data-hint', 'goal3tasks:campaign');
       var first = H('option', null, shut.length + (shut.length === 1 ? ' closed run' : ' closed runs')); first.value = ''; sel.appendChild(first);
       shut.forEach(function(c){
-        var o = H('option', null, c.id + ': Experiment ' + expOf(c).n + ', closed'); o.value = c.id;
+        var o = H('option', null, c.id + ': ' + (expOf(c).plain ? expOf(c).name : 'Experiment ' + expOf(c).n) + ', closed'); o.value = c.id;
         if (c.id === CID) o.selected = true; sel.appendChild(o); });
       sel.onchange = function(){ if (sel.value) location.href = location.pathname + '?campaign=' + encodeURIComponent(sel.value); };
       old.hidden = !shut.length;
