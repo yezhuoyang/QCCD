@@ -433,7 +433,7 @@ def figure_html(name: str, params: str, kind: str = "figure") -> str:
         return (f'<figure class="leanfig gadgetfig" data-kind="gadget" data-name="{html.escape(name)}">'
                 f'<div class="fighead"><b>{html.escape(name)}</b> in the design tool'
                 + (f', at <code>{html.escape(kv["focus"])}</code>' if kv.get("focus") else "")
-                + '</div><div class="studiobox"><iframe class="studio" loading="lazy" title="the design tool: '
+                + '</div><div class="studiobox"><iframe class="studio" loading="lazy" allowfullscreen title="the design tool: '
                 f'{html.escape(name)}" src="{html.escape(src)}"></iframe></div></figure>')
     attrs = "".join(f' data-{k}="{html.escape(v)}"' for k, v in kv.items() if k in ("at", "show"))
     if kind == "studio":

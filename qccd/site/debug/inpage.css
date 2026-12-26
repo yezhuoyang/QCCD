@@ -25,6 +25,12 @@ body[data-qdbg="1"] main{margin-right:var(--qdbg-w)!important}
 #dbg.inpage #dMsg:empty{display:none}
 #dbg.inpage #dbgSide{flex:1 1 auto}
 #dbg.inpage #dErr{flex:0 0 auto;border-width:0 0 1px 4px;max-height:40vh;overflow:auto}
+/* WHILE THE STUDIO PRESENTS (body[data-present], its Present mode): the panel is put away with
+   the rest of the page and the machine has the whole screen; the mode's Debug switch (the B key)
+   brings the panel back beside the machine (body[data-present-debug]), over the full height. */
+body[data-present="1"]:not([data-present-debug="1"]) #dbg.inpage{display:none}
+body[data-present="1"]:not([data-present-debug="1"]) main{margin-right:0!important}
+body[data-present="1"][data-present-debug="1"] #dbg.inpage{top:0;z-index:2147483001}
 @media (max-width:800px){
  :root{--qdbg-w:100vw}
  body[data-qdbg="1"] main{margin-right:0!important}

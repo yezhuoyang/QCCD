@@ -747,7 +747,7 @@ ENGINE_JS = ("js/transit.js", "js/edit.js", "engine.js", "js/evaluate.js")
 #: at its last line, so it must come after `editor.js` and needs nothing else.
 #: `noise.js` is the Noise mode (heat, Pauli channels, their formulas); it reads the editor's
 #: evaluation session and the page's own globals, so it comes after `editor.js`.
-EDITOR_JS = ("js/editor.js", "js/noise.js", "js/tutorial.js")
+EDITOR_JS = ("js/editor.js", "js/noise.js", "js/tutorial.js", "js/present.js")
 #: THE 3-D STAGE, inlined only into a page that shows one (`render_html(stage3d=...)`):
 #: the vendored part of three.js (`tools/vendor_three.mjs`; 568 KB, which is why it is not
 #: in every page) and the stage itself, which reads the page's own globals and so comes
@@ -1422,6 +1422,55 @@ body[data-embed="1"] main{height:100vh!important}
 body[data-embed="1"] #ebar,body[data-embed="1"] #glide,body[data-embed="1"] #phase,body[data-embed="1"] #mode,
 body[data-embed="1"] #stagebar label,body[data-embed="1"] #rail,body[data-embed="1"] #toasts,
 body[data-embed="1"] #eCount,body[data-embed="1"] #eProb{display:none!important}
+/* THE PRESENT MODE (js/present.js): the machine alone, on the whole screen.  <main> covers
+   the window (in an embed, the frame), so whatever a site puts around the page is under it;
+   inside it only the stage's canvas is left, and what `data-present-prog` asks for: `now`, the
+   executing instruction's card; `col`, the Program column beside the machine.  The bar comes
+   with the pointer and goes after it (`data-show`); the pointer goes with it. */
+body[data-present="1"] main{position:fixed;inset:0;height:auto!important;z-index:2147483000;background:var(--bg)}
+body[data-present="1"] .head,body[data-present="1"] #tools,body[data-present="1"] #rail,
+body[data-present="1"] #dock,body[data-present="1"] #notes,body[data-present="1"] #notesPill,
+body[data-present="1"] .edgegrip,body[data-present="1"] .railgrip,body[data-present="1"] #pPin,
+body[data-present="1"] .stage>:not(#canvas),body[data-present="1"] #toasts,
+body[data-present="1"] #stage3d .s3note{display:none!important}
+body[data-present="1"]:not([data-present-prog="col"]) #progcol{display:none!important}
+body[data-present="1"][data-present-prog="col"] .row .progcol{display:flex!important}
+body[data-present="1"]:not([data-present-prog="now"]) #stageNow{display:none!important}
+body[data-present="1"][data-present-prog="now"] #stageNow{display:block!important;left:16px;top:16px;
+  font-size:15px;max-width:min(70%,900px);max-height:11em;padding:10px 14px}
+body[data-present="1"][data-present-prog="now"] #stageNow:empty{display:none!important}
+body[data-present="1"] #stageNow .k{font-size:12px}
+body[data-present="1"][data-present-idle="1"] #svg,
+body[data-present="1"][data-present-idle="1"] #stage3d .s3canvas{cursor:none!important}
+body[data-present="1"]:not([data-present-bar="1"]) #stage3d .s3bar{display:none}
+body[data-present="1"] #stage3d .s3bar{bottom:66px}
+@media (max-width:899px){body[data-present="1"][data-present-prog="col"] .row .progcol{width:min(360px,60vw)}}
+#presentBar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:20;
+  display:flex;align-items:center;gap:6px;max-width:calc(100% - 28px);padding:7px 10px;
+  border:1px solid var(--line);border-radius:12px;
+  background:color-mix(in srgb,var(--panel) 94%,transparent);box-shadow:0 6px 24px rgba(0,0,0,.18);
+  font-size:12.5px;color:var(--ink);opacity:0;pointer-events:none;transition:opacity .25s}
+#presentBar[data-show="1"]{opacity:1;pointer-events:auto}
+#presentBar button,#presentBar select{font:inherit;padding:4px 9px;border:1px solid var(--line);
+  border-radius:7px;background:var(--panel);color:var(--ink);cursor:pointer;margin:0;flex:0 0 auto}
+#presentBar button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+#presentBar #pbPlay{min-width:58px;font-weight:650}
+#presentBar #pbSeek{flex:1 1 240px;min-width:80px;width:min(34vw,520px);margin:0}
+#presentBar #pbAt{white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+#presentBar #pbExtra{display:contents}
+#presentKeys{position:absolute;inset:0;z-index:40;background:rgba(8,12,20,.72);padding:4vh 4vw;overflow:auto}
+#presentKeys .pk{max-width:1040px;margin:0 auto;background:var(--panel);border-radius:12px;
+  padding:16px 22px 18px;color:var(--ink);box-shadow:0 12px 40px rgba(0,0,0,.3)}
+#presentKeys h3{margin:0 0 8px;font-size:16px;color:var(--navy)}
+#presentKeys h3+.pkcols+h3{margin-top:14px}
+#presentKeys .pkcols{columns:2;column-gap:30px}
+#presentKeys .pkrow{display:flex;gap:12px;align-items:baseline;padding:4px 0;border-top:1px solid var(--line);
+  break-inside:avoid;font-size:13.5px;line-height:1.4;text-align:left}
+#presentKeys .pkrow b{flex:0 0 128px;white-space:nowrap;color:var(--navy);
+  font:600 12.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (max-width:820px){#presentKeys .pkcols{columns:1}}
+/* a name stays upright while the picture is turned (`applyTurn`) */
+#svg[data-turn] text{transform-box:fill-box;transform-origin:50% 50%;transform:rotate(var(--unturn,0deg))}
 .stage{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative;
   grid-column:2;grid-row:1}
 .stage[data-drop="1"] svg{outline:2px dashed var(--accent);outline-offset:-4px}
@@ -2151,6 +2200,24 @@ textarea.src.out{min-height:120px;opacity:.85}
         <!-- THE EXECUTING INSTRUCTION, filled by `syncCursor()`: #snHw the hardware line,
              #snQ the circuit statement (empty without a circuit). -->
         <div id="stageNow" data-hint="stagenow"></div>
+        <!-- THE PRESENT MODE'S BAR (js/present.js): the transport and the mode's own switches,
+             over the bottom of the machine while the pointer moves.  Shown and hidden through
+             `style.display` and `data-show`, never a class.  `#pbExtra` is where an add-on that
+             opens beside the page (the debugger) puts its own switch. -->
+        <div id="presentBar" data-show="0" style="display:none" data-hint="present:bar">
+          <button id="pbPlay" type="button" data-hint="present:play">Play</button>
+          <button id="pbPrev" type="button" data-hint="present:prev" aria-label="previous instruction">&#9664;</button>
+          <button id="pbNext" type="button" data-hint="present:next" aria-label="next instruction">&#9654;</button>
+          <input type="range" id="pbSeek" min="0" value="0" data-hint="present:seek" aria-label="where the program is">
+          <span id="pbAt" data-hint="present:at"></span>
+          <select id="pbSpeed" data-hint="present:speed" aria-label="speed"></select>
+          <button id="pbProg" type="button" data-hint="present:program">Program</button>
+          <button id="pb3d" type="button" data-hint="present:3d" aria-pressed="false" style="display:none">3D</button>
+          <span id="pbExtra"></span>
+          <button id="pbKeys" type="button" data-hint="present:keys">Keys</button>
+          <button id="pbFull" type="button" data-hint="present:full" aria-pressed="false">Full screen</button>
+          <button id="pbExit" type="button" data-hint="present:exit">Exit</button>
+        </div>
         <div class="cap" id="capStage"></div>
         <div class="cap" id="capBar"></div>
         <div class="hud off" id="hud"></div>
@@ -2241,6 +2308,10 @@ textarea.src.out{min-height:120px;opacity:.85}
              (`js/stage3d.js`).  Shown only on a page that carries the 3-D stage. -->
         <button class="tgl" id="t3d" aria-pressed="false" data-hint="stage3d"
                 title="show the machine in 3D: drag to turn it, wheel to zoom">3D</button>
+        <!-- PRESENT (js/present.js): the machine alone on the whole screen, for a talk.  The
+             keys move the view, the mouse turns it, the wheel zooms, P brings the program back. -->
+        <button class="tgl" id="tPresent" aria-pressed="false" data-hint="present"
+                title="present: the machine alone on the whole screen (alt+enter); esc leaves">Present</button>
         <!-- HARDWARE LABELS: the names a hardware programme is written in, on the picture.
              On by default and on every page (here, not in #etools, which the view-only
              embeds hide); the choice is remembered (`qccd.studio.hwlabels`). -->
@@ -2458,6 +2529,8 @@ textarea.src.out{min-height:120px;opacity:.85}
 <!-- THE HINT CARD: one element, filled by `EDITOR.hintShow` from HINTS, positioned at
      the pointer, hidden through `style.display`.  Text only, never markup. -->
 <div class="hint" id="hint" style="display:none" data-on="0"><b id="hintT"></b><span id="hintD"></span><i id="hintK"></i></div>
+<!-- the Present mode's keys, written from its own table (js/present.js) -->
+<div id="presentKeys" style="display:none"></div>
 </main>
 <script id="data" type="application/json">__DATA__</script>
 __ENGINE__
@@ -3894,9 +3967,23 @@ function paintIonCanvas(){
   const g = cv.getContext('2d');
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.clearRect(0, 0, W, H);
-  g.setTransform(k*dpr, 0, 0, k*dpr, ox*dpr, oy*dpr);
-  // what the view shows, in the drawing's units, and a margin of one full-size mark
-  const m = 4*L.r_ion, x0 = -ox/k - m, x1 = (w - ox)/k + m, y0 = -oy/k - m, y1 = (h - oy)/k + m;
+  // THE TURN (`applyTurn`), as the drawing under this canvas carries it: about the middle of
+  // the view, which `meet` puts at the middle of the box.  A name is painted upright.
+  const turn = TURN ? TURN*Math.PI/180 : 0;
+  if(turn){ g.translate(W/2, H/2); g.rotate(turn); g.translate(-W/2, -H/2); }
+  g.transform(k*dpr, 0, 0, k*dpr, ox*dpr, oy*dpr);
+  const upright = (text, x, y, paint) => {
+    if(!turn){ paint(text, x, y); return; }
+    g.save(); g.translate(x, y); g.rotate(-turn); paint(text, 0, 0); g.restore();
+  };
+  // what the view shows, in the drawing's units, and a margin of one full-size mark; turned,
+  // the box that holds the view whichever way it stands
+  const m = 4*L.r_ion;
+  let x0 = -ox/k - m, x1 = (w - ox)/k + m, y0 = -oy/k - m, y1 = (h - oy)/k + m;
+  if(turn){
+    const mx = (x0 + x1)/2, my = (y0 + y1)/2, rad = Math.hypot(w, h)/(2*k) + m;
+    x0 = mx - rad; x1 = mx + rad; y0 = my - rad; y1 = my + rad;
+  }
   // the ions in view, and beside them the few that carry a well, a spot, a tie or a label
   const seen = [], under = [], top = [], TAU = 2*Math.PI;
   for(let i = 0; i < ION_LIST.length; i++){
@@ -3967,14 +4054,15 @@ function paintIonCanvas(){
     a = p.t.attrs;
     if(p.on.t === true && a.x !== undefined){
       g.font = '700 ' + a['font-size'] + 'px ' + ION_FONT;
-      g.fillStyle = a.fill; g.fillText(p.t.textContent, +a.x, +a.y + ION_TEXT_K*a['font-size']);
+      const dy = ION_TEXT_K*a['font-size'];
+      g.fillStyle = a.fill; upright(p.t.textContent, +a.x, +a.y, (s, x, y) => g.fillText(s, x, y + dy));
     }
     a = p.h.attrs;
     if(p.on.h === true && a.x !== undefined){
       g.font = '700 ' + a['font-size'] + 'px ' + ION_FONT;
-      const ty = +a.y + ION_TEXT_K*a['font-size'];
-      g.strokeStyle = a.stroke; g.lineWidth = +a['stroke-width']; g.strokeText(p.h.textContent, +a.x, ty);
-      g.fillStyle = a.fill; g.fillText(p.h.textContent, +a.x, ty);
+      const dy = ION_TEXT_K*a['font-size'];
+      g.strokeStyle = a.stroke; g.lineWidth = +a['stroke-width']; g.fillStyle = a.fill;
+      upright(p.h.textContent, +a.x, +a.y, (s, x, y) => { g.strokeText(s, x, y + dy); g.fillText(s, x, y + dy); });
     }
   }
   ION_PAINT++;
@@ -4409,6 +4497,10 @@ function draw(){
   // THE SAME FRAME, to the 3-D stage: where `TRANSIT.place` put every ion, as drawn above.
   // It computes no position of its own (`js/stage3d.js`).
   if(globalThis.STAGE3D) STAGE3D.frame(live, flying, f, stt);
+  // a mark the frame added to the drawing takes the turn the rest of it has, and the Present
+  // mode's bar follows the frame (js/present.js)
+  if(TURN) applyTurn();
+  if(globalThis.PRESENT && PRESENT.on()) PRESENT.frame();
 }
 
 // ---------- drop a design onto the page ----------
@@ -4485,6 +4577,28 @@ function relayout(){
 
 // ---------- fit, zoom, pan: the viewBox is the only thing that moves ----------
 let VB={x:0,y:0,w:L.W,h:L.H};
+// ---------- THE TURN: the picture spun in its own plane, about the middle of the view ----
+// Degrees, clockwise on screen.  It is the Present mode's (js/present.js) and is 0 everywhere
+// else, so a page that is not being presented draws exactly as it always did.  No position is
+// computed again for it: every child of the drawing carries one `rotate` about the middle of
+// the view box, every name is turned back about its own middle by the stylesheet
+// (`#svg[data-turn] text`), the ions of a large machine are painted through the same turn
+// (`paintIonCanvas`), and a pointer is read back through it (`EDITOR.toModel`).
+let TURN = 0;
+function applyTurn(){
+  const want = TURN ? `rotate(${TURN} ${VB.x+VB.w/2} ${VB.y+VB.h/2})` : null;
+  const kids = svg.children || [];
+  for(let i = 0; i < kids.length; i++){
+    const g = kids[i];
+    if(want === null){ if(g._turn){ g.removeAttribute('transform'); g._turn = null; } }
+    else if(g._turn !== want){ g.setAttribute('transform', want); g._turn = want; }
+  }
+  if(want === null){ if(svg._turned){ svg.removeAttribute('data-turn'); svg._turned = false; } }
+  else {
+    svg.setAttribute('data-turn', String(TURN)); svg._turned = true;
+    if(svg.style && svg.style.setProperty) svg.style.setProperty('--unturn', (-TURN) + 'deg');
+  }
+}
 
 // ---------- THE SCALE BAR: the one mark on the page whose LENGTH means a distance ----
 // Its length is a ROUND physical number (100 um, 1 mm) chosen to sit near a fifth of what
@@ -4548,6 +4662,7 @@ function placeScaleBar(){
 }
 const applyVB=()=>{
   svg.setAttribute('viewBox',`${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
+  if(TURN || svg._turned) applyTurn();      // the turn is about the middle of this box
   placeScaleBar();
   hwlRefresh();                  // the drawing's label size at this view box
   if(!hwlRefresh.repainted) ionLabels();
@@ -4852,8 +4967,8 @@ function zoomAt(clientX, clientY, deltaY){
   })();
   const m = (typeof EDITOR !== 'undefined' && EDITOR.toModel)
     ? EDITOR.toModel(clientX, clientY)
-    : { x: VB.x + (clientX - fit.r.left - fit.ox) / fit.s,
-        y: VB.y + (clientY - fit.r.top  - fit.oy) / fit.s };
+    : unturn({ x: VB.x + (clientX - fit.r.left - fit.ox) / fit.s,
+               y: VB.y + (clientY - fit.r.top  - fit.oy) / fit.s });
   // the outer bound admits where `fit()` put the box: on a small device that is wider
   // than 2.5 x the device, and the first wheel notch must not snap the view in
   // the outer bound: twelve times the device, never under sixty grid steps -- it was
@@ -4874,6 +4989,56 @@ function zoomAt(clientX, clientY, deltaY){
   VB.w = k; VB.h = nh; applyVB();
   return { x: VB.x, y: VB.y, w: VB.w, h: VB.h };
 }
+// ---------- the view's other verbs: move it, turn it (the Present mode, js/present.js) ----------
+// Each is callable without an Event, as `zoomAt` is and for its reason.  A turned picture
+// (`TURN`) is turned about the middle of the view, so a point of the model stands on screen at
+//     middle of the stage + k * R(TURN) * (point - middle of the view box)
+// with k the drawing's `meet` scale; `unturn` takes a point read off the unturned box back to
+// the model, and `EDITOR.toModel` does the same for every pointer the editor reads.
+function unturn(p){
+  if(!TURN) return p;
+  const a = -TURN*Math.PI/180, c = Math.cos(a), s = Math.sin(a);
+  const cx = VB.x + VB.w/2, cy = VB.y + VB.h/2, dx = p.x - cx, dy = p.y - cy;
+  return { x: cx + dx*c - dy*s, y: cy + dx*s + dy*c };
+}
+// the drawing's scale on screen, and where the middle of the view stands
+function viewFit(){
+  const r = svg.getBoundingClientRect ? svg.getBoundingClientRect() : {left: 0, top: 0, width: L.W, height: L.H};
+  const w = Math.max(1, r.width), h = Math.max(1, r.height);
+  return { k: Math.min(w/Math.max(1e-9, VB.w), h/Math.max(1e-9, VB.h)),
+           cx: (r.left || 0) + w/2, cy: (r.top || 0) + h/2, w: w, h: h };
+}
+// MOVE THE PICTURE by a number of screen pixels, whichever way it is turned: the point under
+// the pointer stays under it
+function panBy(dx, dy){
+  const f = viewFit(), a = -TURN*Math.PI/180, c = Math.cos(a), s = Math.sin(a);
+  VB.x -= (dx*c - dy*s)/f.k; VB.y -= (dx*s + dy*c)/f.k;
+  applyVB();
+  return { x: VB.x, y: VB.y, w: VB.w, h: VB.h };
+}
+// TURN IT, to an angle or by one; kept in (-180, 180], and exactly 0 when it is upright
+function turnTo(deg){
+  deg = +deg || 0;
+  deg = ((deg % 360) + 540) % 360 - 180;
+  TURN = (Math.abs(deg) < 1e-6 || Math.abs(Math.abs(deg) - 360) < 1e-6) ? 0 : (deg === -180 ? 180 : deg);
+  applyVB();
+  ionCanvasLater();            // the view box did not change, so nothing else asks for a repaint
+  return TURN;
+}
+function turnBy(d){ return turnTo(TURN + (+d || 0)); }
+// A TURNING DRAG: the picture follows the pointer round the middle of the stage.  A press too
+// near the middle for an angle to mean anything turns it by the pointer's sideways travel.
+function turnDragStart(x, y){
+  const f = viewFit(), dx = x - f.cx, dy = y - f.cy;
+  return { t0: TURN, x0: x, cx: f.cx, cy: f.cy, a0: Math.atan2(dy, dx), last: TURN,
+           flat: Math.hypot(dx, dy) < 40 };
+}
+function turnDragAt(t, x, y){
+  const dx = x - t.cx, dy = y - t.cy;
+  if(t.flat) t.last = t.t0 + (x - t.x0)*0.35;
+  else if(Math.hypot(dx, dy) >= 8) t.last = t.t0 + (Math.atan2(dy, dx) - t.a0)*180/Math.PI;
+  return t.last;
+}
 svg.addEventListener('wheel', e=>{
   // A PLAIN WHEEL ZOOMS AT THE POINTER.  It used to need ctrl or shift and otherwise
   // scrolled the page out from under the stage, which nobody guessed; a wheel that only
@@ -4883,6 +5048,11 @@ svg.addEventListener('wheel', e=>{
 }, {passive:false});
 // published so a harness can zoom, and so the editor can fit to a selection
 window.VIEW = { zoomAt: zoomAt, fit: fit, vb: () => ({x:VB.x,y:VB.y,w:VB.w,h:VB.h}),
+  // move, turn, and the whole view as one value a caller can put back
+  panBy: panBy, turnTo: turnTo, turnBy: turnBy, turn: () => TURN,
+  pose: () => ({x:VB.x, y:VB.y, w:VB.w, h:VB.h, turn:TURN}),
+  setPose: (p) => { if(!p) return null; VB = {x:+p.x, y:+p.y, w:+p.w, h:+p.h}; return turnTo(p.turn || 0); },
+  turnDragStart: turnDragStart, turnDragAt: turnDragAt,
   // the scale bar as NUMBERS, so a harness can assert what the page claims a distance is
   // rather than reading a rectangle back off the DOM
   bar: () => { const c=scaleBarChoice();
@@ -4895,7 +5065,9 @@ svg.addEventListener('pointerdown', e=>{
   // same time -- both handlers ran, and the picture slid out from under the gesture.
   // `EDITOR.claimEvent` is the only rule; nothing here restates it.
   if (window.EDITOR && EDITOR.claimEvent && EDITOR.claimEvent(e) !== 'pan') return;
-  drag={x:e.clientX,y:e.clientY,vx:VB.x,vy:VB.y};
+  drag={x:e.clientX,y:e.clientY,vx:VB.x,vy:VB.y,lx:e.clientX,ly:e.clientY};
+  // PRESENTING (js/present.js), the left button TURNS the picture; the other two move it
+  if(globalThis.PRESENT && PRESENT.on() && e.button === 0) drag.turn = turnDragStart(e.clientX, e.clientY);
   svg.setPointerCapture(e.pointerId);
   // the cursor is editor state written to `style`, never a class (unreadable in the shim)
   if (window.EDITOR && EDITOR.panning) EDITOR.panning(true);});
@@ -4903,6 +5075,9 @@ svg.addEventListener('pointermove', e=>{ if(!drag) return;
   // the same 4 px the editor's click threshold uses: a press that never travels is a
   // click (clear the selection, place the stamp), and it must not nudge the view either
   if(!drag.live){ if(Math.hypot(e.clientX-drag.x, e.clientY-drag.y) < 4) return; drag.live=true; }
+  if(drag.turn){ turnTo(turnDragAt(drag.turn, e.clientX, e.clientY)); return; }
+  // a turned picture is moved through the turn, a step at a time
+  if(TURN){ panBy(e.clientX-drag.lx, e.clientY-drag.ly); drag.lx=e.clientX; drag.ly=e.clientY; return; }
   const r=svg.getBoundingClientRect();
   VB.x=drag.vx-(e.clientX-drag.x)*VB.w/r.width;
   VB.y=drag.vy-(e.clientY-drag.y)*VB.h/r.height; applyVB();});
@@ -5777,6 +5952,22 @@ function seek(i, o){
   if(VIEWPOS[frame]>=0) PLIST.scrollToRow(VIEWPOS[frame], CENTRE);
   if(o.glide) runGlide(); else if(o.play) playBtn.onclick();
 }
+// THE FUNNEL'S SECOND ENTRY, for a page that drives this one from its own clock (two machines
+// side by side: `QCCD_PLAYER.show`, js/present.js).  Step `i`, `part` of the way through it: 0
+// at its start, 1 when it is done.  Nothing plays here -- the host draws every frame it wants.
+function showAt(i, part){
+  if(PROGRAM_STALE) return null;
+  if(raf) stop();
+  i = clamp(0, Math.round(+i) || 0, lastFrame());
+  part = +part;
+  part = isFinite(part) ? Math.max(0, Math.min(1, part)) : 1;
+  const moved = frame !== i;
+  if(!moved && phase === part) return frame;
+  frame = i; phase = part;
+  draw();
+  if(moved && VIEWPOS[frame] >= 0) PLIST.scrollToRow(VIEWPOS[frame], CENTRE);
+  return frame;
+}
 function pickProg(row, ev, r){
   const t = ev && ev.target;
   const id = t && t.getAttribute && t.getAttribute('data-id');
@@ -5985,7 +6176,9 @@ function placeProgram(){
     let s = null; try { s = localStorage.getItem('qccd.studio.progpin'); } catch (e) { s = null; }
     PROG_PIN = s === null ? progPinDefault() : s === '1';
   }
-  const col = mode === 'wide' || (mode === 'tall' && PROG_PIN);
+  // presenting (js/present.js), the pane stands in the column whatever the regime, and the
+  // Present mode shows or hides the column itself
+  const col = (globalThis.PRESENT && PRESENT.on()) || mode === 'wide' || (mode === 'tall' && PROG_PIN);
   const pc = document.getElementById('progcol'), panes = document.getElementById('panes'),
         pp = document.getElementById('paneP'), dock = document.getElementById('dock');
   if(!pc || !pp) return false;
@@ -6233,6 +6426,10 @@ function pressKey(key, mods, ctx){
   // `globalThis`, not `window`: the harness's window is a plain object, the editor
   // publishes on globalThis, and in a browser the two are the same object
   const ED = globalThis.EDITOR || window.EDITOR;
+  // PRESENTING, the keys are the Present mode's own table (js/present.js): the letters and
+  // the arrows move the view there, so none of the editor's meanings applies.  A text field
+  // keeps its keys as everywhere; the mode's own bar (#pb...) is no text field.
+  if(globalThis.PRESENT && PRESENT.on() && (!ctx.field || /^pb[A-Z]/.test(String(ctx.field)))) return PRESENT.press(key, mods, ctx);
   const verb = (ED && ED.keyGesture) ? ED.keyGesture(key, mods, ctx) : null;
   let result = null;
   if(!verb) return { verb: null, result: null };
@@ -6261,6 +6458,7 @@ function pressKey(key, mods, ctx){
     case 'seek-last': seek(lastFrame(),{}); result=frame; break;
     case 'glide': seek(frame,{glide:true}); result=frame; break;
     case 'fit': fit(); break;
+    case 'present': result = globalThis.PRESENT ? PRESENT.enter() : null; break;
     case 'explain': result = ED.explainToggle ? ED.explainToggle() : null; break;
     case 'measure': result = ED.measureToggle ? ED.measureToggle() : null; break;
     // the sketch: the mode, the four shape tools, and the key that ends a polyline
@@ -6747,6 +6945,9 @@ function fromHash(){
   const h = (location.hash || '').replace(/^#/, ''), parts = h.split('&'), dk = document.getElementById('dock');
   let m;
   if(parts.indexOf('embed') >= 0) embedMode(parts.indexOf('play') >= 0, parts.indexOf('go') >= 0);
+  // #present opens the page presenting (js/present.js): the machine alone, filling the window.
+  // A link cannot ask the browser for the whole screen; F, or the bar's Full screen, does.
+  if(parts.indexOf('present') >= 0 && globalThis.PRESENT && !PRESENT.on()) PRESENT.enter({ link: true });
   if(parts.indexOf('noise') >= 0 && globalThis.NOISE && !NOISE.on()) NOISE.set(true);
   else if(h === 'design'){
     // the canvas, not the course: a lesson left open is folded away, the canvas untouched

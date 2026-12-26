@@ -1192,6 +1192,41 @@
    "kind": "view",
    "does": "fit the machine to the canvas"
   },
+  "present": {
+   "use": "agent",
+   "kind": "view",
+   "does": "the Present mode: the machine alone on the whole window, nothing editable; true enters, false leaves, no argument switches; returns whether it is on",
+   "args": "on?: boolean"
+  },
+  "presentState": {
+   "use": "agent",
+   "kind": "read",
+   "does": "the Present mode's state: on, what of the program is shown (off, now, col), which stage (flat, 3d), whether the page has the screen, the keys held, and the view (the flat stage's box and turn, or the 3-D eye)"
+  },
+  "presentProgram": {
+   "use": "agent",
+   "kind": "view",
+   "does": "what of the program the Present mode shows: off (nothing), now (the executing instruction's card), col (the Program column beside the machine); no argument goes to the next",
+   "args": "which?: off | now | col"
+  },
+  "viewMove": {
+   "use": "agent",
+   "kind": "view",
+   "does": "move the view across the machine, in fractions of what is on screen: right and up (in 3D: right and forward)",
+   "args": "right: number, up: number"
+  },
+  "viewTurn": {
+   "use": "agent",
+   "kind": "view",
+   "does": "turn the machine, in degrees clockwise as seen from above: the 3-D stage any time, the flat stage only while the page is presented (returns null otherwise)",
+   "args": "degrees: number"
+  },
+  "viewZoom": {
+   "use": "agent",
+   "kind": "view",
+   "does": "zoom about the middle of the stage: a factor above 1 is nearer, below 1 further",
+   "args": "factor: number"
+  },
   "snapshot": {
    "use": "agent",
    "kind": "read",

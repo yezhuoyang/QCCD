@@ -767,6 +767,51 @@ function view(kind, smooth) {
   if (smooth) animate(pose(kind), 1, 450); else { setPose(pose(kind)); kick(); }
 }
 
+// THE EYE'S OWN VERBS: what a held key does while the page is presented (js/present.js).
+// Each is callable without an Event, as the flat stage's zoom is, so a harness can call it.
+// `move` goes across the machine, by fractions of what is in view: forward is the way the eye
+// looks, laid flat on the layers, so from straight above it is the top of the picture.
+// `orbit` turns the eye about the point it looks at (radians: round the machine, and up over
+// it), never under the lowest layer.  `dolly` brings the eye nearer (k < 1) or takes it back.
+function eye() {
+  var p = R.camera.position, t = R.controls.target;
+  var d = [p.x - t.x, p.y - t.y, p.z - t.z];
+  return { t: [t.x, t.y, t.z], d: d, dist: Math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) || 1 };
+}
+function eyeTo(t, d) {
+  R.controls.target.set(t[0], t[1], t[2]);
+  R.camera.position.set(t[0] + d[0], t[1] + d[1], t[2] + d[2]);
+  R.controls.update(); R.dirty = true; kick();
+  return camera();
+}
+function move(right, forward) {
+  if (!R || R.anim) return null;
+  var e = eye(), fx = -e.d[0], fy = -e.d[1], fl = Math.sqrt(fx * fx + fy * fy);
+  if (fl < 1e-9 * e.dist) { fx = 0; fy = 1; fl = 1; }
+  fx /= fl; fy /= fl;
+  var seen = 2 * e.dist * Math.tan(R.camera.fov * Math.PI / 360);
+  var dx = (fy * right + fx * forward) * seen, dy = (-fx * right + fy * forward) * seen;
+  return eyeTo([e.t[0] + dx, e.t[1] + dy, e.t[2]], e.d);
+}
+function orbit(round, over) {
+  if (!R || R.anim) return null;
+  var e = eye(), az = Math.atan2(e.d[1], e.d[0]) + (round || 0);
+  var el = Math.asin(Math.max(-1, Math.min(1, e.d[2] / e.dist))) + (over || 0);
+  el = Math.max(0.03, Math.min(Math.PI / 2 - 0.0015, el));
+  return eyeTo(e.t, [e.dist * Math.cos(el) * Math.cos(az), e.dist * Math.cos(el) * Math.sin(az), e.dist * Math.sin(el)]);
+}
+function dolly(k) {
+  if (!R || R.anim || !(k > 0)) return null;
+  var e = eye(), r = extent().r, dist = Math.max(r / 150, Math.min(r * 40, e.dist * k)), s = dist / e.dist;
+  return eyeTo(e.t, [e.d[0] * s, e.d[1] * s, e.d[2] * s]);
+}
+// where the eye is and what it looks at, as one value a caller can put back
+function camera() {
+  if (!R) return null;
+  var p = R.camera.position, t = R.controls.target;
+  return { p: [p.x, p.y, p.z], t: [t.x, t.y, t.z] };
+}
+
 function kick() {
   if (!R || R.raf) return;
   R.raf = requestAnimationFrame(tick);
@@ -929,6 +974,9 @@ globalThis.STAGE3D = {
   // what the page calls
   frame: frame, rebuild: function () { if (R) { buildStatic3(); kick(); } },
   view: view, wire: wire,
+  // the eye's own verbs (the Present mode's keys): across the machine, round it, nearer
+  move: move, orbit: orbit, dolly: dolly, camera: camera,
+  setCamera: function (po) { if (!R || !po) return null; R.anim = null; setPose(po); kick(); return camera(); },
   // the pure half, for the tests and for anything that wants the scene as data
   describe: describe, ions: ions, positions: positions, place3: place3, panels: panels,
   // the frame `draw()` last handed over: {live, flying, f, stt}, or null before the first

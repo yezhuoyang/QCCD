@@ -823,7 +823,7 @@ BODY = """<div id="dbg">
 </header>
 <div id="dbgBody">
   <section id="dbgStage">
-    <iframe id="dFrame" title="the program, in the Studio"></iframe>
+    <iframe id="dFrame" title="the program, in the Studio" allowfullscreen></iframe>
     <div id="dStart"></div>
     <div id="dMsg" role="status"></div>
   </section>
@@ -873,6 +873,7 @@ LOADER = r"""<script id="qdbg-loader">
     if(e){ e.preventDefault(); e.stopPropagation(); }
     load().then(function(D){ return D.toggle(); }).catch(function(err){ if(window.console) console.warn(err); });
   }
+__PRESENT_SWITCH__
   function start(){
     var bar = document.querySelector('#stagebar .ctrl');
     if(bar && !document.getElementById('qdbgBtn')){
@@ -884,12 +885,14 @@ LOADER = r"""<script id="qdbg-loader">
       var after = document.getElementById('tLabels');
       if(after && after.parentNode === bar) bar.insertBefore(b, after.nextSibling); else bar.appendChild(b);
     }
+    presentSwitch(function(){ return load().then(function(D){ return D.enter(); }); });
     var link = document.getElementById('sn-debug');
     if(link) link.addEventListener('click', toggle);
     if(/^#debug(&|$)/.test(location.hash)) load().then(function(D){ return D.enter(); }).catch(function(){});
   }
   window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, { 'debug:enter': { t: 'Debug',
-    d: 'debug this program here, beside it: step forward and back, watch ions and places, check rules and your own assertions, see where they fail' } });
+    d: 'debug this program here, beside it: step forward and back, watch ions and places, check rules and your own assertions, see where they fail' },
+    __PRESENT_HINT__ });
   if(!window.QCCD_DEBUG){
     var stub = {};
     VERBS.forEach(function(v){ stub[v] = function(a){ return load().then(function(D){
@@ -905,7 +908,34 @@ LOADER = r"""<script id="qdbg-loader">
 def loader() -> str:
     """The loader with the declared verbs written in (an agent's verbs work before the panel opens)."""
     api = json.loads((SRC / "debug_api.json").read_text(encoding="utf-8"))
-    return LOADER.replace("__VERBS__", json.dumps(sorted(api["verbs"])))
+    return _with_present(LOADER).replace("__VERBS__", json.dumps(sorted(api["verbs"])))
+
+
+#: THE DEBUGGER WHILE A PAGE IS PRESENTED (the Studio's Present mode, `qccd/viz/js/present.js`).
+#: The mode puts everything but the machine away, the panel with it (`inpage.css`).  This asks the
+#: mode for a switch in its bar and a key (`PRESENT.addon`), which bring the panel back beside the
+#: machine; `open` opens the debugger on the page, loading it first where it is not there yet.
+#: Both hosts of the Debug button below carry it.
+PRESENT_SWITCH = r"""  function presentSwitch(open){
+    if(!window.PRESENT || !PRESENT.addon) return;
+    var mark = function(on){
+      if(on) document.body.setAttribute('data-present-debug', '1'); else document.body.removeAttribute('data-present-debug');
+    };
+    PRESENT.addon({ id: 'debug', keys: ['b', 'B'], label: 'B', text: 'Debug', hint: 'debug:present',
+      doc: 'the debugger beside the machine, or put away again',
+      on: function(){ return document.body.getAttribute('data-present-debug') === '1'; },
+      set: function(on){
+        if(!on){ mark(false); return null; }
+        return open().then(function(){ mark(true); window.dispatchEvent(new Event('resize')); });
+      },
+      present: function(on){ if(!on) mark(false); } });
+  }"""
+PRESENT_HINT = ("'debug:present': { t: 'Debug, while presenting', "
+                "d: 'show the debugger beside the presented machine, or put it away again (the B key)' }")
+
+
+def _with_present(script: str) -> str:
+    return script.replace("__PRESENT_SWITCH__", PRESENT_SWITCH).replace("__PRESENT_HINT__", PRESENT_HINT)
 
 
 #: The Debug button in a page of the person's workspace (its Studio, a run's page), where the
@@ -918,6 +948,7 @@ WORKSPACE_BUTTON = r"""<script id="qdbg-workspace">
     if(e){ e.preventDefault(); e.stopPropagation(); }
     window.QCCD_DEBUG_INPAGE.toggle().catch(function(err){ if(window.console) console.warn(err); });
   }
+__PRESENT_SWITCH__
   function start(){
     // debug.js boots on DOMContentLoaded too, and was there first
     if(!window.QCCD_DEBUG_INPAGE || !document.getElementById('svg')) return;
@@ -931,10 +962,12 @@ WORKSPACE_BUTTON = r"""<script id="qdbg-workspace">
       var after = document.getElementById('tLabels');
       if(after && after.parentNode === bar) bar.insertBefore(b, after.nextSibling); else bar.appendChild(b);
     }
+    presentSwitch(function(){ return window.QCCD_DEBUG_INPAGE.enter(); });
     if(/^#debug(&|$)/.test(location.hash)) window.QCCD_DEBUG_INPAGE.enter().catch(function(){});
   }
   window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, { 'debug:enter': { t: 'Debug',
-    d: 'debug this program here, beside it: step forward and back, see each rule at work at every step, check your own assertions, have your agent review it' } });
+    d: 'debug this program here, beside it: step forward and back, see each rule at work at every step, check your own assertions, have your agent review it' },
+    __PRESENT_HINT__ });
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
 </script>"""
@@ -952,7 +985,7 @@ def workspace_inject(endpoint: str = "/api/debug/web") -> str:
     blob = json.dumps(cfg, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     js = (SRC / "debug.js").read_text(encoding="utf-8").replace("</script", "<\\/script")
     return ("<style id=\"qdbg-css\">\n" + css + "</style>\n<script>window.QCCD_DEBUG_CONFIG=" + blob + ";</script>\n"
-            "<script>\n" + js + "\n</script>\n" + WORKSPACE_BUTTON + "\n")
+            "<script>\n" + js + "\n</script>\n" + _with_present(WORKSPACE_BUTTON) + "\n")
 
 
 def page(PAGE: str, STYLE: str, cfg: dict) -> str:

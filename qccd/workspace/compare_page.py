@@ -162,7 +162,7 @@ def compare_html(cmp: dict, times: list) -> str:
         f"<div class=\"pane {'AB'[k]}\" id=\"pane{k}\"><div class=\"cap\"><span><b class=\"{'AB'[k]}\">"
         f"{html.escape(tags[k])}</b> &middot; {html.escape(r['design'])} &middot; {_fmt(r['total_ms'])} ms</span>"
         f"<span class=\"state\"></span></div><div class=\"bar\"><i></i></div>"
-        f"<iframe title=\"{html.escape(labels[k])}\" src=\"/runview/{html.escape(r['run_id'])}\"></iframe></div>"
+        f"<iframe allowfullscreen title=\"{html.escape(labels[k])}\" src=\"/runview/{html.escape(r['run_id'])}\"></iframe></div>"
         for k, r in enumerate(runs))
     data = {"runs": [{"run_id": r["run_id"], "label": r["label"], "total_ms": r["total_ms"], "times": times[k]}
                      for k, r in enumerate(runs)]}

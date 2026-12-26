@@ -199,6 +199,39 @@ aside { background: var(--panel); min-height: 0; display: flex; flex-direction: 
 .libcat { margin: 20px 0 2px; font-size: 16px; color: var(--navy); display: flex; align-items: center; gap: 8px; }
 #inspBody h4 .shp { vertical-align: -2px; }
 #stageTools { position: absolute; right: 10px; top: 8px; display: flex; gap: 6px; }
+/* THE PRESENT MODE (app.js): the stage alone, over the whole window and whatever a site puts
+   around the page; `data-present-prog` brings back the stage's heading (now) or the program
+   columns beside it (col).  The bar comes with the pointer and goes after it. */
+body[data-present="1"] #app { position: fixed; inset: 0; z-index: 2147483000; background: var(--bg);
+  grid-template-columns: 0 minmax(0, 1fr) 0 0; grid-template-rows: 0 minmax(0, 1fr) 0 0; }
+body[data-present="1"][data-present-prog="col"] #app { grid-template-columns: 0 minmax(0, 1fr) var(--cols-w, 0px) 0; }
+body[data-present="1"] #app > header, body[data-present="1"] #left, body[data-present="1"] #right,
+body[data-present="1"] #split, body[data-present="1"] #tlWrap, body[data-present="1"] #stageTools,
+body[data-present="1"] #legend, body[data-present="1"] #library, body[data-present="1"] #floorView { display: none !important; }
+body[data-present="1"]:not([data-present-prog="col"]) #cols { display: none !important; }
+body[data-present="1"]:not([data-present-prog="now"]) #hud { display: none; }
+body[data-present="1"] #hud { left: 16px; top: 14px; }
+body[data-present="1"] #hud .lvl { font-size: 18px; }
+body[data-present="1"] #hud .what { font-size: 14px; }
+body[data-present="1"][data-present-idle="1"] #stage { cursor: none; }
+#presentBar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 20; display: flex; align-items: center;
+  gap: 8px; padding: 7px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 6px 24px rgba(16, 24, 40, .18); max-width: calc(100% - 24px); opacity: 0; pointer-events: none; transition: opacity .25s; }
+#presentBar[hidden] { display: none; }
+#presentBar[data-show="1"] { opacity: 1; pointer-events: auto; }
+#presentBar button[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+#presentBar #pbPlay { min-width: 58px; font-weight: 650; }
+#presentBar #pbSeek { flex: 1 1 220px; min-width: 80px; width: min(30vw, 460px); margin: 0; }
+#presentBar #pbAt { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+#presentKeys { position: absolute; inset: 0; z-index: 40; background: rgba(8, 12, 20, .72); padding: 4vh 4vw; overflow: auto; }
+#presentKeys[hidden] { display: none; }
+#presentKeys .pk { max-width: 1040px; margin: 0 auto; background: var(--panel); border-radius: 12px; padding: 18px 22px; text-align: left; }
+#presentKeys h3 { margin: 0 0 8px; font-size: 16px; color: var(--navy); }
+#presentKeys h3 + .pkcols + h3 { margin-top: 14px; }
+#presentKeys .pkcols { columns: 2; column-gap: 30px; }
+#presentKeys .pkrow { display: flex; gap: 12px; align-items: baseline; padding: 4px 0; border-top: 1px solid var(--line); break-inside: avoid; font-size: 13.5px; }
+#presentKeys .pkrow b { flex: 0 0 128px; white-space: nowrap; color: var(--navy); font-family: var(--mono); font-size: 12.5px; }
+@media (max-width: 820px) { #presentKeys .pkcols { columns: 1; } }
 #tip { position: fixed; pointer-events: none; background: #182230; color: #fff; font-size: 12px; padding: 5px 8px;
        border-radius: 6px; max-width: 360px; z-index: 30; display: none; white-space: pre-line; }
 
@@ -292,8 +325,22 @@ a.btn { display: inline-block; text-decoration: none; background: var(--panel); 
   <div id="stageWrap">
     <canvas id="stage" tabindex="0" aria-label="the current level of the design"></canvas>
     <div id="hud"><span class="lvl" id="hudLvl"></span><span class="what" id="hudWhat"></span><span class="step" id="hudStep" hidden></span><span class="decoding" id="hudDecode" hidden></span></div>
-    <div id="stageTools"><button id="bEdit" title="edit this gadget's structure (E)">Edit</button><button id="bUp" title="up one level (Esc)">↑ Up</button><button id="bFit" title="fit (F)">Fit</button><button id="bIons" title="show every resting ion (I)">Ions</button><button id="bClassical" title="show the classical half: the decoder, the classical memory and the wires to them (C)">Classical</button></div>
+    <div id="stageTools"><button id="bEdit" title="edit this gadget's structure (E)">Edit</button><button id="bUp" title="up one level (Esc)">↑ Up</button><button id="bFit" title="fit (F)">Fit</button><button id="bPresent" data-hint="present" title="present: the machine alone on the whole screen (alt+Enter); Esc leaves">Present</button><button id="bIons" title="show every resting ion (I)">Ions</button><button id="bClassical" title="show the classical half: the decoder, the classical memory and the wires to them (C)">Classical</button></div>
     <div id="legend"></div>
+    <div id="presentBar" data-show="0" data-hint="present:bar" hidden>
+      <button id="pbPlay" data-hint="present:play">Play</button>
+      <button id="pbPrev" data-hint="present:prev" aria-label="previous event">&#9664;</button>
+      <button id="pbNext" data-hint="present:next" aria-label="next event">&#9654;</button>
+      <input type="range" id="pbSeek" min="0" max="1000" value="0" data-hint="present:seek" aria-label="where the run is">
+      <span id="pbAt" data-hint="present:at"></span>
+      <select id="pbRate" data-hint="present:speed" aria-label="simulated time per real second"></select>
+      <button id="pbProg" data-hint="present:program" aria-pressed="false">Program</button>
+      <button id="pbUp" data-hint="present:up">&#8593; Up</button>
+      <button id="pbKeys" data-hint="present:keys">Keys</button>
+      <button id="pbFull" data-hint="present:full" aria-pressed="false">Full screen</button>
+      <button id="pbExit" data-hint="present:exit">Exit</button>
+    </div>
+    <div id="presentKeys" hidden></div>
   </div>
   <div id="cols">
     <div id="vsplit" data-hint="cols:width" title="drag to make the program columns wider or narrower (double-click: as they were)"></div>

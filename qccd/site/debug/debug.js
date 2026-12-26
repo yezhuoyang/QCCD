@@ -3068,6 +3068,9 @@ function onKey(e) {
   var t = e.target, tag = t && t.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
   if (!S.B || !S.active) return;
+  // the Studio is presenting and the panel is put away: every key is the Present mode's
+  if (HOST === 'inpage' && document.body.getAttribute('data-present') === '1' &&
+      document.body.getAttribute('data-present-debug') !== '1') return;
   var k = e.key, mod = e.shiftKey || e.altKey, done = true;
   if (k === 'ArrowRight' && e.shiftKey) nextFailure(false);
   else if (k === 'ArrowLeft' && e.shiftKey) nextFailure(true);
