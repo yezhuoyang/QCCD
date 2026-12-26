@@ -33,6 +33,7 @@ G3 = "board/goal3/"
 
 #: the study page's sections (their ids), each with the part of the paper it holds
 REF = {
+    "breakeven": "",
     "results": "Paper §III-D · Fig. 4, Table III",
     "gap": "Paper §III-D · Tables IV and V",
     "speed": "",

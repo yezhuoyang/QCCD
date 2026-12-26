@@ -15,7 +15,7 @@ Every number says whether it is concrete, composed or quoted, and how it was mad
 section has total errors (`boards.py`), they lead: a section for each class of Hamiltonians, a
 leaderboard for each Hamiltonian, ranked by the total error of the whole simulation.  The web server
 picks the index form (qccd/site/deploy/nginx-access.conf); `qccd/site/access.py` lists the guarded
-path.
+path and the permission (`hamsim`) an account needs to read the unpublished co-designs.
 """
 from __future__ import annotations
 

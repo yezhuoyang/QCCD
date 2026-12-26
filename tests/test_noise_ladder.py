@@ -301,7 +301,7 @@ def test_the_goal3_page_draws_the_ladder_of_a_code_that_has_one(tmp_path, monkey
         # the shuttling speed is a section of its own (goal3_ladder.SPEED_SECTION), not a plot inside this one
         for el in ("g3-speed", "g3-spd-st", "g3-spd-codes", "g3-spd-what", "g3-spd", "g3-spd-sum", "g3-spd-table"):
             assert f'id="{el}"' in page, el
-        assert page.index('<h2 id="gap"') < page.index('<h2 id="speed" data-n="3">The shuttling speed</h2>') < page.index('id="g3-speed"')
+        assert page.index('<h2 id="gap"') < page.index('<h2 id="speed" data-n="4">The shuttling speed</h2>') < page.index('id="g3-speed"')
         assert "function speed()" in page and "function spdPts(c)" in page and "var SPC = 'all', SPW = 'l'" in page
         for gone in ("g3-lad-plots", "g3-lad-speedbox", "LPLOT", "goal3:ladplot", "c.ladder.speed", "Lr.speed"):
             assert gone not in page, gone

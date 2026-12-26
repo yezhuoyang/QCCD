@@ -158,6 +158,8 @@ def data() -> dict | None:
                       # every compiled point's own page (pages.py), so a campaign's case opens its animation
                       "pages": {n: "p/" + m["page"] for n, m in sorted(mine.items()) if m.get("page")},
                       "ions": (b.manifest.get("qec") or {}).get("n_ions"), "rounds": spec.get("rounds"),
+                      # the code's logical qubits: break-even compares a rate per logical qubit (`_break_even`)
+                      "k": (b.manifest.get("qec") or {}).get("logical_qubits") or 1,
                       # the decoder of every rate of this code, with its parameters (the release's budget)
                       "decoder": decoder_label(None, (b.manifest.get("qec") or {}).get("ler")),
                       "counts": counts, "points": pts, "failed": failed,
@@ -197,6 +199,10 @@ def data() -> dict | None:
            "speed": goal3_ladder.speed_axis(),
            # the logical errors a rate rests on before it is compared (qccd.qec.precision)
            "compare_errors": COMPARE_ERRORS}
+    # break-even: the physical two-qubit gate's error under each model the page draws rates of (the
+    # campaign's, and the archive's when its rows name one), read from the model's own settings
+    out["breakeven"] = {n: be for n in sorted({goal3_ladder.graded_noise(), archive_noise} - {None})
+                        if (be := _break_even(n))}
     if judged:
         out["rules"] = _rules_key(judged, {c["rules"]["board"] for c in codes if c.get("rules")})
     return out
@@ -271,6 +277,28 @@ def _rules_key(judged: dict, boards: set) -> dict:
             "sets": dict(sorted(sets.items())), "never": {r: _why(judged, r) for r in never}}
 
 
+def _break_even(noise_id: str) -> dict | None:
+    """The line a design must be under to be beyond break-even, for one noise model: the error of the
+    model's own physical two-qubit gate, its depolarizing error (`r_2q`, an average infidelity) plus its
+    leakage (`leak_2q`).  Both are read from the model's settings, so another model moves the line with
+    it; None for a model that states no two-qubit error."""
+    try:
+        from ..qec.noise import describe
+        st = describe(noise_id)["settings"]
+    except Exception:                       # a model this build cannot describe draws no line
+        return None
+    r, leak = st.get("r_2q"), st.get("leak_2q") or 0.0
+    if not isinstance(r, (int, float)) or r <= 0:
+        return None
+    return {"noise": noise_id, "p": r + leak, "r_2q": r, "leak_2q": leak}
+
+
+def _sci(v: float) -> str:
+    """7.79e-4 as the page's prose writes a rate: 7.8 x 10^-4, in HTML."""
+    m, e = f"{v:.1e}".split("e")
+    return f"{m}&nbsp;&times;&nbsp;10<sup>{'&minus;' if int(e) < 0 else ''}{abs(int(e))}</sup>"
+
+
 def _short(title: str) -> str:
     t = title.removeprefix("Goal 3: ")
     d = t.rsplit("distance ", 1)[-1]
@@ -300,6 +328,20 @@ CSS = """
 .g3-panel .pt.go:focus .hit{stroke:var(--accent);stroke-width:2}
 .g3-panel .hit{fill:transparent}
 .g3-key{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 2px 0;font:12.5px/1.4 var(--sans);color:var(--ink2)}
+.g3-panel .be-sh{fill:#15141a;opacity:.05}
+.g3-panel .be-ln{stroke:#15141a;stroke-width:1.5}
+.g3-panel text.be-lb{fill:var(--ink);font-weight:600;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
+.g3 table.g3-bem th,.g3 table.g3-bem td{text-align:center;white-space:nowrap}
+.g3 table.g3-bem th:first-child,.g3 table.g3-bem td:first-child{text-align:left}
+.g3 table.g3-bem td{font-variant-numeric:tabular-nums}
+.g3 table.g3-bem a{text-decoration:none;font-weight:600}
+.g3 details[hidden]{display:none}
+.g3-key[hidden]{display:none}
+.g3 td small.iv.be{white-space:nowrap}
+.g3-key .be-sh{fill:#15141a;opacity:.09}
+.g3-key .be-ln{stroke:#15141a;stroke-width:1.5}
+.g3-besum{margin:0 0 10px;color:var(--ink2);font:14px/1.5 var(--sans)}
+.g3-besum b{color:var(--ink)}
 .g3-key svg{vertical-align:-2px;margin-right:5px}
 .g3-panel .ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .g3-panel .mk{stroke:var(--paper);stroke-width:2}
@@ -619,10 +661,38 @@ SCRIPT = r"""
     return m.toFixed(2) + '×10' + sup(e); }
   function sup(n){ var s = '⁰¹²³⁴⁵⁶⁷⁸⁹'; return String(n).replace('-', '⁻').replace(/\d/g, function(d){ return s[+d]; }); }
   function ms(v){ return v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2); }
+  // the designs under the full model: the campaign's cases, or the archive's points
+  function fullPts(c){
+    return camp() ? campPts(c) : c.points.map(function(p){ return {f: p.f, n: p.n, s: p.s, t: p.t, l: p.l, lo: p.lo, hi: p.hi,
+      e: p.e, sh: p.sh, u: p.u, z: p.z, zn: p.zn, ref: true}; }); }
   function pts(c){
     if (NSEL !== 'full') return noisePts(c);
-    return (camp() ? campPts(c) : c.points.map(function(p){ return {f: p.f, n: p.n, s: p.s, t: p.t, l: p.l, lo: p.lo, hi: p.hi,
-      e: p.e, sh: p.sh, u: p.u, z: p.z, zn: p.zn, ref: true}; })).concat(live[c.id] || []); }
+    return fullPts(c).concat(live[c.id] || []); }
+  // Break-even (D.breakeven, goal3._break_even): the error of the physical two-qubit gate under the model the
+  // rates drawn are under, the campaign's or the archive's.  A design is beyond break-even when its rate per
+  // round and per logical qubit is below that line with its whole 95% interval; its margin is the gate's
+  // error over its rate.
+  function beM(){ var id = camp() ? D.noise_id : D.archive_noise; return (id && D.breakeven && D.breakeven[id]) || null; }
+  // a block's rate per round as one logical qubit's (the code has k)
+  function per1(v, k){ return v > 0 && k > 1 ? 1 - Math.pow(1 - v, 1 / k) : v; }
+  // the block's rate at which a code of k logical qubits meets the line
+  function beAt(c, M){ var k = c.k || 1; return k > 1 ? 1 - Math.pow(1 - M.p, k) : M.p; }
+  function beOf(p, c, M){
+    M = M || beM(); if (!M || !(p.l > 0)) return null;
+    var k = c.k || 1, v = per1(p.l, k), hi = p.hi > 0 ? per1(p.hi, k) : null, lo = p.lo > 0 ? per1(p.lo, k) : 0;
+    return {v: v, lo: lo, hi: hi, m: M.p / v, s: hi != null && hi < M.p ? 'beyond' : lo > M.p ? 'not' : 'open'}; }
+  function mx(m){ return (m >= 9.95 ? m.toFixed(0) : m >= 0.995 ? m.toFixed(1) : m.toFixed(2)) + '×'; }
+  var BEW = {beyond: 'beyond break-even', not: 'not beyond break-even', open: 'open: its 95% interval crosses the line'};
+  var BES = {beyond: 'beyond', not: 'not beyond', open: 'open'};
+  var BEG = {beyond: ['g3r-ok', '✓'], not: ['g3r-bad', '✗'], open: ['g3r-part', '◐']};
+  // a margin with its verdict as a glyph and a word, never by colour alone
+  function beMark(b){ var sm = H('small', 'iv be'); sm.appendChild(H('span', BEG[b.s][0], BEG[b.s][1] + ' '));
+    sm.appendChild(document.createTextNode(BES[b.s])); return sm; }
+  function beCell(p, c){ var td = H('td', 'n'), b = p && NSEL === 'full' ? beOf(p, c) : null;
+    if (!b) return td;
+    td.appendChild(document.createTextNode(mx(b.m))); td.appendChild(beMark(b));
+    td.title = BEW[b.s] + ': ' + sci(b.v) + ' per round and logical qubit, against the two-qubit gate’s ' + sci(beM().p);
+    return td; }
   // a point's own page: a reference size's studio page here, an entry's on the official server
   function href(p){ return p.sid ? API + '/submissions/' + encodeURIComponent(p.sid) + '/page' : (p.u || null); }
   function famsOf(c, ps){ var have = {}; ps.forEach(function(p){ have[p.f] = 1; });
@@ -643,6 +713,9 @@ SCRIPT = r"""
     var vals = [];
     ps.forEach(function(p){ vals.push(p[key]); if (key === 'l') { vals.push(p.lo > 0 ? p.lo : p.l); vals.push(p.hi); } });
     vals = vals.filter(function(v){ return v > 0; });
+    // the physical two-qubit gate's error, at the rate of the whole block: the chart keeps it in view
+    var BE = key === 'l' && NSEL === 'full' ? beM() : null, bel = BE ? beAt(c, BE) : null;
+    if (BE && vals.length) vals.push(bel);
     var box = H('div', 'g3-panel'); box.appendChild(H('h3', null, title)); host.appendChild(box);
     var svg = E('svg', {viewBox: '0 0 ' + W + ' ' + Hh, role: 'img', 'aria-label': title + ', ' + c.title});
     box.appendChild(svg);
@@ -652,6 +725,8 @@ SCRIPT = r"""
     function y(v){ return T + (Hh - T - B) * (1 - (Math.log10(v) - lo) / (hi - lo)); }
     var colW = (W - L - R) / fams.length, labels = [], boxes = [];
     function xc(i){ return L + colW * (i + 0.5); }
+    // above the line a design is not beyond break-even: that region is shaded, under the grid and the marks
+    if (BE) svg.appendChild(E('rect', {x: L, y: T, width: W - L - R, height: Math.max(0, y(bel) - T), 'class': 'be-sh'}));
     // grid + y ticks: decades, and 2 and 5 between them for time or a range under two decades
     var subs = (key === 't' || hi - lo < 2) ? [1, 2, 5] : [1];
     for (var d = Math.floor(lo); d <= Math.ceil(hi); d++) {
@@ -666,6 +741,24 @@ SCRIPT = r"""
     svg.appendChild(E('line', {x1: L, x2: W - R, y1: Hh - B, y2: Hh - B, 'class': 'ax'}));
     svg.appendChild(E('text', {x: 14, y: T + (Hh - T - B) / 2, transform: 'rotate(-90 14 ' + (T + (Hh - T - B) / 2) + ')',
       'text-anchor': 'middle'}, key === 't' ? 'ms per round' : 'logical error rate per round'));
+    if (BE) { var byl = y(bel), kk = c.k || 1,
+          btx = kk > 1 ? 'two-qubit gate error ' + sci(BE.p) + ' per logical qubit (' + sci(bel) + ' for all ' + kk + ')'
+                         : 'physical two-qubit gate error ' + sci(BE.p),
+          bwd = 5.6 * btx.length, marks = [], spots = [], spot = null;
+      svg.appendChild(E('line', {x1: L, x2: W - R, y1: byl, y2: byl, 'class': 'be-ln'}));
+      // its words stand along the line where the fewest points are (above it and at its right end, when
+      // nothing is there), and a point's name keeps clear of them
+      fams.forEach(function(f, i){
+        var mine = ps.filter(function(p){ return p.f === f; }).sort(function(a, b){ return (a.s || 0) - (b.s || 0); })
+              .filter(function(p){ return p[key] > 0; }), n = mine.length, span = Math.min(colW * 0.62, 18 * n);
+        mine.forEach(function(p, j){ marks.push([xc(i) + (n > 1 ? -span / 2 + span * j / (n - 1) : 0), y(p[key])]); }); });
+      [byl - T > 18 ? byl - 5 : null, Hh - B - byl > 18 ? byl + 13 : null].forEach(function(ty){
+        if (ty == null) return;
+        [W - R - 4 - bwd, L + 6, (L + W - R - bwd) / 2].forEach(function(x0){
+          spots.push({x: x0, y: ty, hits: marks.filter(function(m){ return m[0] > x0 - 9 && m[0] < x0 + bwd + 9 && m[1] > ty - 18 && m[1] < ty + 9; }).length}); }); });
+      spots.forEach(function(q){ if (!spot || q.hits < spot.hits) spot = q; });
+      if (spot) { boxes.push([spot.x, spot.y, bwd]);
+        labels.push(E('text', {x: spot.x, y: spot.y, 'class': 'be-lb'}, btx)); } }
     fams.forEach(function(f, i){
       var all = ps.filter(function(p){ return p.f === f; }).sort(function(a, b){ return (a.s || 0) - (b.s || 0); });
       // a campaign case not sampled yet has a time and no rate
@@ -736,14 +829,18 @@ SCRIPT = r"""
     });
     labels.forEach(function(t){ svg.appendChild(t); });
   }
-  function show(ev, p, c){
+  // `full`: the point is one of the full model's, whatever the noise panel shows (the break-even chart)
+  function show(ev, p, c, full){
     tip.textContent = '';
-    tip.appendChild(H('b', null, p.n));
-    if (NSEL !== 'full') tip.appendChild(H('div', 'm', 'Noise: ' + nLabel(NSEL)));
+    tip.appendChild(H('b', null, p.n + (full ? ', ' + c.short : '')));
+    if (NSEL !== 'full' && !full) tip.appendChild(H('div', 'm', 'Noise: ' + nLabel(NSEL)));
     tip.appendChild(H('div', 'm', p.f + (p.cs ? ' · ' + WORD[p.cs.state] + ', campaign ' + (p.cid || CAMP.id)
       : p.one ? ' · this noise model, sampled on one computer' : p.ref ? ' · reference compile' : ' · submitted' + (p.by ? ' by ' + p.by : ''))));
     tip.appendChild(H('div', null, ms(p.t) + ' ms per round'));
     tip.appendChild(H('div', null, p.l > 0 ? sci(p.l) + ' per round' + (p.hi ? '  (' + sci(p.lo) + ' to ' + sci(p.hi) + ')' : '') : 'No result yet'));
+    var be = NSEL === 'full' || full ? beOf(p, c) : null;
+    if (be) tip.appendChild(H('div', 'm', 'Break-even: ' + ((c.k || 1) > 1 ? sci(be.v) + ' per logical qubit, ' : '') + mx(be.m) +
+      ' under the two-qubit gate’s ' + sci(beM().p) + ' (' + BEW[be.s] + ')'));
     if (p.e != null) tip.appendChild(H('div', 'm', p.e + ' logical errors in ' + Number(p.sh).toLocaleString() + ' shots' + (p.cs ? ', everyone’s accepted results pooled' : '')));
     if (p.e != null && p.l > 0) tip.appendChild(H('div', 'm', firm(p) ? 'Comparable: its 95% interval is within ' + Math.round(100 * prec(p)) + '% of the rate'
       : 'Preliminary: ' + p.e + ' of the ' + STD + ' logical errors a comparison needs (its interval is ±' + Math.round(100 * prec(p)) + '% of the rate)'));
@@ -772,13 +869,16 @@ SCRIPT = r"""
   function table(host, c){
     var ps = pts(c), fams = famsOf(c, ps), tw = H('div', 'tw'), t = H('table');
     var hd = H('tr'), cm = camp();
-    ['family', 'gate set', 'fastest', 'ms / round', 'lowest LER', 'LER / round (95%)'].concat(cm ? ['status, contributors'] : [])
+    // the margin column stands only where the rates are under one model with a line (the full model)
+    var be = NSEL === 'full' && !!beM();
+    ['family', 'gate set', 'fastest', 'ms / round', 'lowest LER', 'LER / round (95%)'].concat(be ? ['break-even'] : [])
+      .concat(cm ? ['status, contributors'] : [])
       .forEach(function(s){ hd.appendChild(H('th', null, s)); });
     t.appendChild(hd);
     fams.forEach(function(f){
       var mine = ps.filter(function(p){ return p.f === f; }), rated = mine.filter(function(p){ return p.l > 0; }), tr = H('tr');
       tr.appendChild(H('td', null, f));
-      if (!mine.length) { ['', 'none ran', '', '', ''].concat(cm ? [''] : []).forEach(function(s){ tr.appendChild(H('td', null, s)); }); t.appendChild(tr); return; }
+      if (!mine.length) { ['', 'none ran', '', '', ''].concat(be ? [''] : []).concat(cm ? [''] : []).forEach(function(s){ tr.appendChild(H('td', null, s)); }); t.appendChild(tr); return; }
       var ft = mine.reduce(function(a, b){ return b.t < a.t ? b : a; }),
           pool = rated.some(firm) ? rated.filter(firm) : rated,
           fl = pool.length ? pool.reduce(function(a, b){ return b.l < a.l ? b : a; }) : null;
@@ -786,12 +886,16 @@ SCRIPT = r"""
       tr.appendChild(namedDl(ft)); tr.appendChild(H('td', 'n', ms(ft.t)));
       if (fl) { tr.appendChild(namedDl(fl)); tr.appendChild(rateCell(fl)); }
       else { tr.appendChild(H('td', null, 'not sampled yet')); tr.appendChild(H('td')); }
+      if (be) tr.appendChild(beCell(fl, c));
       // the status and the people behind the lowest rate (the fastest, where nothing is sampled yet)
       if (cm) tr.appendChild(statusCell(fl || ft));
       t.appendChild(tr);
     });
     tw.appendChild(t); host.appendChild(tw);
     if (c.decoder) host.appendChild(H('p', 'g3r-why', 'Every rate of this code is decoded by ' + c.decoder + '.'));
+    if (be) { var bp = H('p', 'g3r-why', 'Break-even margin: the physical two-qubit gate’s error (' + sci(beM().p) + ') over the lowest rate' +
+        ((c.k || 1) > 1 ? ' per logical qubit (this code has ' + c.k + ')' : '') + '. '), ba = H('a', null, 'What counts as beyond');
+      ba.href = '#breakeven'; bp.appendChild(ba); bp.appendChild(document.createTextNode('.')); host.appendChild(bp); }
   }
   // every point with its numbers and its "Download and reproduce" zip: the circuit, the machine, the
   // hardware program, the noisy stim circuit and the scripts that sample and decode it again
@@ -812,11 +916,15 @@ SCRIPT = r"""
   // a rate and its interval: on one line for the archive, on two for a campaign (whose tables carry
   // one more column and must still fit the sheet)
   // under it the precision: how wide the interval is, and whether the rate may be compared yet
-  function rateCell(p){ var td = H('td', 'n');
+  function rateCell(p, c){ var td = H('td', 'n');
     if (!p.cs) td.textContent = sci(p.l) + '  (' + sci(p.lo) + ' to ' + sci(p.hi) + ')';
     else { td.appendChild(document.createTextNode(sci(p.l))); td.appendChild(H('small', 'iv', sci(p.lo) + ' to ' + sci(p.hi))); }
     if (p.e > 0) td.appendChild(H('small', firm(p) ? 'iv' : 'g3-pre', firm(p) ? '±' + Math.round(100 * prec(p)) + '%'
       : 'preliminary: ±' + Math.round(100 * prec(p)) + '%, ' + p.e + ' of ' + STD + ' errors'));
+    // in the table of every point: its break-even margin, under its rate
+    var b = c && NSEL === 'full' ? beOf(p, c) : null;
+    if (b) { var sm = beMark(b); sm.insertBefore(document.createTextNode(mx(b.m) + ' '), sm.firstChild);
+      sm.title = 'Break-even margin: ' + BEW[b.s] + ', ' + sci(b.v) + ' per round and logical qubit against the two-qubit gate’s ' + sci(beM().p); td.appendChild(sm); }
     return td; }
   // the precision standard, and how many of this code's sampled points meet it
   function stdLine(c){
@@ -833,7 +941,7 @@ SCRIPT = r"""
   function namedDl(p){ var td = named(p); if (p.z) { td.appendChild(H('br')); var a = zipLink(p); a.style.marginTop = '5px'; td.appendChild(a); } return td; }
   function zips(host, c){
     var ps = pts(c).filter(function(p){ return p.ref; }), fams = famsOf(c, ps), tw = H('div', 'tw'), t = H('table'), hd = H('tr'), cm = camp();
-    ['family', 'size', 'gate set', 'ms / round', 'LER / round (95%)', 'sample'].concat(cm ? ['status, contributors'] : []).concat([''])
+    ['family', 'size', 'gate set', 'ms / round', NSEL === 'full' && beM() ? 'LER / round (95%), break-even' : 'LER / round (95%)', 'sample'].concat(cm ? ['status, contributors'] : []).concat([''])
       .forEach(function(s){ hd.appendChild(H('th', null, s)); });
     t.appendChild(hd);
     var have = 0, all = 0;
@@ -841,7 +949,7 @@ SCRIPT = r"""
       var tr = H('tr'), td = H('td'); all++;
       tr.appendChild(H('td', null, f)); tr.appendChild(named(p)); tr.appendChild(H('td', null, gsDec(p)));
       tr.appendChild(H('td', 'n', bad ? '' : ms(p.t)));
-      tr.appendChild(bad ? H('td', 'n', 'broke a rule') : p.l > 0 ? rateCell(p) : H('td', 'n', 'not sampled yet'));
+      tr.appendChild(bad ? H('td', 'n', 'broke a rule') : p.l > 0 ? rateCell(p, c) : H('td', 'n', 'not sampled yet'));
       var smp = H('td', 'n', bad || p.e == null ? '' : (p.cs ? p.e + ' errors' : p.e + ' in ' + Number(p.sh).toLocaleString()));
       if (p.cs && p.e != null) smp.appendChild(H('small', 'iv', 'in ' + Number(p.sh).toLocaleString() + ' shots'));
       tr.appendChild(smp);
@@ -971,6 +1079,124 @@ SCRIPT = r"""
   }
 
 __LADDER_JS__
+  // Break-even, the whole study at once: every design of every code against the line, a column a code and
+  // within it a place a family; the counts; and under a fold, each code's best margin on each family.
+  function beSummary(){
+    var sum = document.getElementById('g3-be-sum'), host = document.getElementById('g3-be-chart'),
+        mat = document.getElementById('g3-be-pairs'), keyEl = document.getElementById('g3-be-key'), M = beM();
+    if (!sum) return;
+    sum.textContent = ''; host.textContent = ''; mat.textContent = ''; keyEl.hidden = !M;
+    document.getElementById('breakeven-pairs').hidden = !M;
+    if (!M) { sum.textContent = 'The rates drawn here are not under one noise model that states its two-qubit gate’s error, so no line is drawn.'; return; }
+    // the lead's numbers are the model's the rates drawn are under
+    [['g3-be-p', sci(M.p)], ['g3-be-noise', M.noise], ['g3-be-r', sci(M.r_2q)], ['g3-be-leak', sci(M.leak_2q)]].forEach(function(x){
+      var el = document.getElementById(x[0]); if (el) el.textContent = x[1]; });
+    keyEl.textContent = '';
+    D.families.forEach(function(f){ var s = H('span'), sw = E('svg', {width: 12, height: 12});
+      sw.appendChild(E('circle', {cx: 6, cy: 6, r: 5, fill: (D.series || {})[f] || GREY}));
+      s.appendChild(sw); s.appendChild(document.createTextNode(f)); keyEl.appendChild(s); });
+    [[function(sw){ sw.appendChild(E('circle', {cx: 6, cy: 6, r: 5, fill: '#55544e'})); }, 'a family’s lowest rate'],
+     [function(sw){ sw.appendChild(E('circle', {cx: 6, cy: 6, r: 3.6, fill: '#fff', stroke: '#55544e', 'stroke-width': 1.6})); }, 'its other sizes'],
+     [function(sw){ sw.setAttribute('width', 18); sw.appendChild(E('rect', {x: 0, y: 0, width: 18, height: 7, 'class': 'be-sh'}));
+        sw.appendChild(E('line', {x1: 0, x2: 18, y1: 7, y2: 7, 'class': 'be-ln'})); }, 'the gate’s error; shaded above it: not beyond break-even']
+    ].forEach(function(x){ var s = H('span'), sw = E('svg', {width: 12, height: 12}); x[0](sw);
+      s.appendChild(sw); s.appendChild(document.createTextNode(x[1])); keyEl.appendChild(s); });
+    var F = D.families, rows = [], nd = 0, nb = 0, no = 0, wait = 0, pairs = {}, pb = {}, vals = [M.p];
+    D.codes.forEach(function(c){
+      var ps = fullPts(c), rated = ps.filter(function(p){ return p.l > 0; }), by = {};
+      wait += ps.length - rated.length;
+      rated.forEach(function(p){ var b = beOf(p, c, M); (by[p.f] = by[p.f] || []).push([p, b]); vals.push(b.v);
+        nd++; pairs[c.code + '|' + p.f] = 1;
+        if (b.s === 'beyond') { nb++; pb[c.code + '|' + p.f] = 1; } else if (b.s === 'open') no++; });
+      // a family's best: its lowest rate among the points that meet the precision standard, where one does
+      var best = {};
+      Object.keys(by).forEach(function(f){ var pool = by[f].some(function(x){ return firm(x[0]); }) ? by[f].filter(function(x){ return firm(x[0]); }) : by[f];
+        best[f] = pool.reduce(function(a, b){ return b[1].v < a[1].v ? b : a; }); });
+      rows.push({c: c, by: by, best: best, n: rated.length, nb: rated.filter(function(p){ return beOf(p, c, M).s === 'beyond'; }).length});
+    });
+    function B(n){ return H('b', null, String(n)); }
+    sum.appendChild(B(nb)); sum.appendChild(document.createTextNode(' of ')); sum.appendChild(B(nd));
+    sum.appendChild(document.createTextNode(' sampled designs are beyond break-even, in '));
+    sum.appendChild(B(Object.keys(pb).length)); sum.appendChild(document.createTextNode(' of ')); sum.appendChild(B(Object.keys(pairs).length));
+    sum.appendChild(document.createTextNode(' pairs of a code and an architecture family' + (no ? '; ' + no + ' more are open, their interval crossing the line' : '') +
+      (wait ? '; ' + wait + (wait === 1 ? ' case is' : ' cases are') + ' not sampled yet' : '') + '. Under ' + M.noise + ', ' +
+      (camp() ? 'from the campaign ' + CAMP.id + ', everyone’s results pooled.' : 'from the archive, each point sampled once on one computer.')));
+    if (!nd) return;
+    // the chart
+    var W = 740, Hh = 400, L = 56, R = 110, T = 12, Bm = 62, box = H('div', 'g3-panel'),
+        svg = E('svg', {viewBox: '0 0 ' + W + ' ' + Hh, role: 'img',
+          'aria-label': 'Every design of every code: its logical error rate per round and per logical qubit, against the physical two-qubit gate error'});
+    box.appendChild(H('h3', null, 'Every design, against the physical two-qubit gate’s error')); box.appendChild(svg); host.appendChild(box);
+    var lo = Math.log10(Math.min.apply(null, vals)), hi = Math.log10(Math.max.apply(null, vals)), pad = Math.max(0.12, (hi - lo) * 0.06);
+    lo -= pad; hi += pad;
+    function y(v){ return T + (Hh - T - Bm) * (1 - (Math.log10(v) - lo) / (hi - lo)); }
+    var colW = (W - L - R) / rows.length, step = colW * 0.8 / F.length, yb = y(M.p);
+    svg.appendChild(E('rect', {x: L, y: T, width: W - L - R, height: Math.max(0, yb - T), 'class': 'be-sh'}));
+    for (var d = Math.floor(lo); d <= Math.ceil(hi); d++) { var v = Math.pow(10, d); if (d < lo || d > hi) continue;
+      svg.appendChild(E('line', {x1: L, x2: W - R, y1: y(v), y2: y(v), 'class': 'gr'}));
+      svg.appendChild(E('text', {x: L - 6, y: y(v) + 3.5, 'text-anchor': 'end'}, '10' + sup(d))); }
+    svg.appendChild(E('line', {x1: L, x2: L, y1: T, y2: Hh - Bm, 'class': 'ax'}));
+    svg.appendChild(E('line', {x1: L, x2: W - R, y1: Hh - Bm, y2: Hh - Bm, 'class': 'ax'}));
+    svg.appendChild(E('text', {x: 14, y: T + (Hh - T - Bm) / 2, transform: 'rotate(-90 14 ' + (T + (Hh - T - Bm) / 2) + ')',
+      'text-anchor': 'middle'}, 'logical error rate per round, per logical qubit'));
+    svg.appendChild(E('line', {x1: L, x2: W - R, y1: yb, y2: yb, 'class': 'be-ln'}));
+    // the line's words stand beside its right end, outside the plot
+    svg.appendChild(E('text', {x: W - R + 7, y: yb - 19, 'class': 'be-lb'}, 'two-qubit gate'));
+    svg.appendChild(E('text', {x: W - R + 7, y: yb - 6, 'class': 'be-lb'}, 'error ' + sci(M.p)));
+    svg.appendChild(E('text', {x: W - R + 7, y: yb + 15}, '↓ beyond'));
+    svg.appendChild(E('text', {x: W - R + 7, y: yb + 28}, 'break-even'));
+    // under the axis, two rows a code: its designs beyond the line, and its best margin
+    svg.appendChild(E('text', {x: L - 6, y: Hh - Bm + 33, 'text-anchor': 'end'}, 'beyond'));
+    svg.appendChild(E('text', {x: L - 6, y: Hh - Bm + 48, 'text-anchor': 'end'}, 'best'));
+    rows.forEach(function(x, i){
+      var c = x.c, cx = L + colW * (i + 0.5);
+      if (i) svg.appendChild(E('line', {x1: L + colW * i, x2: L + colW * i, y1: T, y2: Hh - Bm, 'class': 'gr'}));
+      svg.appendChild(E('text', {x: cx, y: Hh - Bm + 17, 'text-anchor': 'middle', 'class': 'fam'}, c.short));
+      svg.appendChild(E('text', {x: cx, y: Hh - Bm + 33, 'text-anchor': 'middle'}, x.n ? x.nb + ' of ' + x.n : 'not sampled'));
+      var top = null; Object.keys(x.best).forEach(function(f){ if (!top || x.best[f][1].v < top[1].v) top = x.best[f]; });
+      if (top) { var bt = E('text', {x: cx, y: Hh - Bm + 48, 'text-anchor': 'middle'}, mx(top[1].m));
+        bt.appendChild(E('title', null, top[0].n + ', ' + top[0].f)); svg.appendChild(bt); }
+      F.concat(Object.keys(x.by).filter(function(f){ return F.indexOf(f) < 0; })).forEach(function(f, j){
+        var mine = x.by[f]; if (!mine) return;
+        var px = cx + (Math.min(j, F.length - 1) - (F.length - 1) / 2) * step, col = (D.series || {})[f] || GREY;
+        // the family's best last, so it stands over its other sizes
+        mine.slice().sort(function(a, b){ return (a === x.best[f]) - (b === x.best[f]); }).forEach(function(pb_){
+          var p = pb_[0], b = pb_[1], on = pb_ === x.best[f], to = href(p), yy = y(b.v),
+              g = E('g', {'class': 'pt' + (to ? ' go' : ''), tabindex: on && to ? 0 : -1});
+          if (to) { g.setAttribute('role', 'link'); g.setAttribute('aria-label', p.n + ', ' + f + ', ' + c.short + ': ' + mx(b.m) + ', ' + BEW[b.s] + '; open its page'); }
+          g.appendChild(on ? E('circle', {cx: px, cy: yy, r: 5, fill: col, stroke: '#fff', 'stroke-width': 2})
+                           : E('circle', {cx: px, cy: yy, r: 3.6, fill: '#fff', stroke: col, 'stroke-width': 1.6}));
+          g.appendChild(E('circle', {cx: px, cy: yy, r: 7, 'class': 'hit'}));
+          g.addEventListener('mouseenter', function(ev){ show(ev, p, c, true); });
+          g.addEventListener('mousemove', move); g.addEventListener('mouseleave', hide);
+          g.addEventListener('focus', function(){ var r = g.getBoundingClientRect(); show({clientX: r.right, clientY: r.top}, p, c, true); });
+          g.addEventListener('blur', hide);
+          if (to) { var open = function(){ window.open(to, '_blank', 'noopener'); };
+            g.addEventListener('click', open);
+            g.addEventListener('keydown', function(ev){ if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } }); }
+          svg.appendChild(g);
+        });
+      });
+    });
+    // under the fold: each code's best margin on each family, every cell its design's page
+    var tw = H('div', 'tw'), t = H('table', 'g3-bem'), hd = H('tr');
+    hd.appendChild(H('th', null, 'code')); F.forEach(function(f){ hd.appendChild(H('th', null, f)); }); t.appendChild(hd);
+    rows.forEach(function(x){
+      var tr = H('tr'); tr.appendChild(H('td', null, x.c.short));
+      F.forEach(function(f){
+        var td = H('td'), bst = x.best[f], cases = fullPts(x.c).some(function(p){ return p.f === f; });
+        if (!bst) { td.appendChild(H('span', 'g3r-no', cases ? 'not sampled' : '–')); if (!cases) td.title = 'no design of this family runs this code'; tr.appendChild(td); return; }
+        var p = bst[0], b = bst[1], to = href(p), a = H(to ? 'a' : 'span', null, mx(b.m));
+        if (to) { a.href = to; a.target = '_blank'; a.rel = 'noopener'; }
+        td.appendChild(a); td.appendChild(document.createTextNode(' ')); td.appendChild(H('span', BEG[b.s][0], BEG[b.s][1]));
+        td.title = p.n + ': ' + sci(b.v) + ' per round and logical qubit, ' + BEW[b.s];
+        tr.appendChild(td);
+      });
+      t.appendChild(tr);
+    });
+    tw.appendChild(t); mat.appendChild(tw);
+  }
+
   // the same shots of one point, decoded a second way: the ranking decoder's row first
   function secondDecoder(c){
     var boxEl = document.getElementById('g3-decbox'), host = document.getElementById('g3-dec'), X = c.tried;
@@ -1077,6 +1303,8 @@ __LADDER_JS__
       (c.decoder ? '; decoded by ' + c.decoder : '') + '.';
     document.getElementById('g3-about').textContent = c.about;
     campLine(c);
+    beSummary();
+    document.getElementById('g3-key-be').hidden = !(NSEL === 'full' && beM());
     var pan = document.getElementById('g3-panels'); pan.textContent = '';
     panel(pan, c, 't', 'Time per syndrome round');
     panel(pan, c, 'l', 'Logical error rate per round (Z and X memories)');
@@ -1235,7 +1463,8 @@ def page(PAGE: str, STYLE: str) -> str | None:
         return (f'<h2 id="{sid}" data-n="{n}">{title}</h2>' + (f'<p class="g3-ref">{_e(ref)}</p>' if ref else ""))
 
     N = d["noise"]
-    sections = (("results", "Time per round and logical error rate"), ("gap", "What a uniform noise model misses"),
+    sections = (("breakeven", "Break-even"),
+                ("results", "Time per round and logical error rate"), ("gap", "What a uniform noise model misses"),
                 ("speed", "The shuttling speed"), ("model", "The error model"), ("methods", "Architectures, codes and rules"),
                 ("reproduce", "Reproduce a point"), ("contribute", "Take part"))
     toc = "".join(f'<li><a href="#{sid}">{_e(t)}</a>'
@@ -1287,6 +1516,16 @@ def page(PAGE: str, STYLE: str) -> str | None:
         f'{goal3_costs.SPEED_M_S:g} m/s)</legend>{fast}</fieldset>'
         '<p class="g3-nz-now" id="g3-nz-now" aria-live="polite"></p></div>')
     gname = dict(N["groups"])
+    # break-even's two sentences, with the graded model's own numbers where this build can describe it
+    be = (d.get("breakeven") or {}).get(d.get("noise_id"))
+    be_lead = (
+        '<p class="g3-lead">A design is beyond break-even when its logical error rate per round and per logical qubit '
+        "is below the error of the physical two-qubit gate it is built from"
+        + (f': <span id="g3-be-p">{_sci(be["p"])}</span> under <span id="g3-be-noise">{_e(be["noise"])}</span> '
+           f'(<span id="g3-be-r">{_sci(be["r_2q"])}</span> of depolarizing error and '
+           f'<span id="g3-be-leak">{_sci(be["leak_2q"])}</span> of leakage)' if be else "") +
+        ". It counts as beyond only when the whole 95% interval of its rate is below that line, and its margin is "
+        "the gate&rsquo;s error over its rate.</p>")
     factor_rows = "".join(f'<tr><td>{_e(f["lab"])}</td><td class="g">{_e(gname[f["g"]])}</td><td>{_e(f["about"])}</td></tr>'
                           for f in N["factors"])
     body = (
@@ -1299,8 +1538,33 @@ def page(PAGE: str, STYLE: str) -> str | None:
         f'<div class="g3-rq">{rq}</div><div class="g3-chips">{chips}</div>'
         f'<ol class="toc g3-toc">{toc}</ol>'
         '<div class="g3" id="g3">'
-        # ---------------------------------------------------------------- 1 results
-        + h2("results", 1, "Time per round and logical error rate") +
+        # ---------------------------------------------------------------- 1 break-even
+        + h2("breakeven", 1, "Break-even") + be_lead +
+        '<p class="g3-besum" id="g3-be-sum" aria-live="polite"></p>'
+        '<div class="g3-panels" id="g3-be-chart"></div>'
+        '<div class="g3-key" id="g3-be-key" hidden></div>'
+        '<details id="breakeven-pairs" hidden><summary>Each code on each family: its best margin</summary>'
+        '<p class="g3-dlnote">The margin of the family&rsquo;s lowest-rate design of the code, and whether it is '
+        'beyond break-even (<span class="g3r-ok">&#10003;</span>), not beyond (<span class="g3r-bad">&#10007;</span>) or '
+        'open (<span class="g3r-part">&#9680;</span>). A margin opens its design&rsquo;s page.</p>'
+        '<div id="g3-be-pairs"></div></details>'
+        "<details><summary>How break-even is computed</summary>"
+        "<p>A round of a memory experiment fails when either of its two memories does (the Z basis or the X), so a "
+        "code&rsquo;s rate per round is p<sub>L</sub> = 1 &minus; (1 &minus; p<sub>Z</sub>)(1 &minus; p<sub>X</sub>). "
+        "A code with k logical qubits is compared by one of them: p<sub>1</sub> = 1 &minus; (1 &minus; "
+        "p<sub>L</sub>)<sup>1/k</sup>, with k = 1 for the surface and colour codes, 12 for BB [[72,12,6]] and 16 for "
+        "HGP [[58,16,3]].</p>"
+        "<p>The line is the error of one physical two-qubit gate, read from the noise model&rsquo;s own settings: its "
+        "depolarizing error and its leakage, for a gate on cold ions. A design whose logical qubit fails less often in "
+        "a whole round of error correction than one such gate does is beyond break-even. The verdict is by the "
+        "interval: beyond when the upper end of the rate&rsquo;s 95% interval is below the line, not beyond when its "
+        "lower end is above, and open in between. The margin is the gate&rsquo;s error over p<sub>1</sub>, so 10&times; "
+        "is a logical qubit ten times better than the gate.</p>"
+        "<p>On each code&rsquo;s own chart of the logical error rate, below, the same line is drawn at the rate of the "
+        "whole block, 1 &minus; (1 &minus; p)<sup>k</sup>, and it is drawn only under the full model: a ladder rung "
+        "with a factor switched off is not the machine&rsquo;s gate.</p></details>"
+        # ---------------------------------------------------------------- 2 results
+        + h2("results", 2, "Time per round and logical error rate") +
         '<p class="g3-lead">Pick a code. Each family&rsquo;s best point is in colour and named, every other size '
         "is grey, and a click on any point opens its page: the ions moving, the program, the rules and the noise.</p>"
         '<div class="g3-tabs" id="g3-tabs" role="tablist" aria-label="Code"></div>'
@@ -1330,7 +1594,10 @@ def page(PAGE: str, STYLE: str) -> str | None:
         '<span><svg width="12" height="14"><line x1="6" y1="1" x2="6" y2="13" stroke="#8f8e88" stroke-width="2"/></svg>'
         "95% interval</span>"
         '<span><svg width="12" height="14"><line x1="6" y1="1" x2="6" y2="13" stroke="#8f8e88" stroke-width="2" '
-        f'stroke-dasharray="3 2.5"/></svg>preliminary: under {COMPARE_ERRORS} logical errors</span></div>'
+        f'stroke-dasharray="3 2.5"/></svg>preliminary: under {COMPARE_ERRORS} logical errors</span>'
+        '<span id="g3-key-be" hidden><svg width="18" height="12"><rect x="0" y="0" width="18" height="7" class="be-sh"/>'
+        '<line x1="0" x2="18" y1="7" y2="7" class="be-ln"/></svg>the physical two-qubit gate&rsquo;s error; shaded above '
+        'it: not beyond <a href="#breakeven">break-even</a></span></div>'
         '<p class="g3-std" id="g3-std"></p>'
         '<h3 id="best">Each family&rsquo;s best</h3>'
         '<p class="g3-dlnote">The fastest and the lowest-rate point of each family. Each button downloads the '
@@ -1344,9 +1611,9 @@ def page(PAGE: str, STYLE: str) -> str | None:
                                                                                        goal3_ladder.leakage_note())
         .replace("__SAMPLING__", goal3_ladder.sampling_note())
         # ---------------------------------------------------------------- 3 the shuttling speed
-        + h2("speed", 3, "The shuttling speed") + goal3_ladder.SPEED_SECTION
+        + h2("speed", 4, "The shuttling speed") + goal3_ladder.SPEED_SECTION
         # ---------------------------------------------------------------- 4 the error model
-        + h2("model", 4, "The error model") +
+        + h2("model", 5, "The error model") +
         f'<p class="g3-lead">Every point runs under the Helios-based model {_e(goal3_costs.NOISE_ID)} on '
         f'{_e(goal3_costs.PHYSICS_ID)}, rails at {goal3_costs.SPEED_M_S:g} m/s. The <a href="#noise">noise panel</a> '
         "shows it whole, and with one of these factors switched off at a time (gate errors and preparation, "
@@ -1360,7 +1627,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
         "A laser step reaches one chain position, in every family. A memory is the code&rsquo;s Z memory and then "
         "its X memory on the same ions, d rounds each, so a round fails when either memory does.</p></details>"
         # ---------------------------------------------------------------- 4 architectures, codes, rules
-        + h2("methods", 5, "Architectures, codes and rules") +
+        + h2("methods", 6, "Architectures, codes and rules") +
         '<h3 id="architectures">The six architecture families</h3>'
         f'<div class="tw"><table><tr><th>family</th><th>the machine</th><th>swept</th></tr>{fams}</table></div>'
         f'<details><summary>What the starred families cannot show yet</summary><ul>{cav}</ul></details>'
@@ -1389,7 +1656,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
         "below the table); – not one of its rules. Each rule and each set is written out on the "
         '<a href="../../rules/">Rules</a> page.</small></p></details>'
         # ---------------------------------------------------------------- 5 reproduce
-        + h2("reproduce", 6, "Reproduce a point") +
+        + h2("reproduce", 7, "Reproduce a point") +
         '<p class="g3-lead">Every point has a kit: one zip with its circuit, machine, hardware program, the noisy '
         "stim circuit its rate was sampled from, and two Python scripts. Under a noise model that leaks "
         "(<code>qccd-noise@8</code> and later) the kit also holds <code>circuit.clifft</code>, the circuit Clifft samples, and "
@@ -1430,7 +1697,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
         '<details id="g3-reproduce" open><summary>Every point of this code</summary>'
         '<div id="g3-zips"></div></details>'
         # ---------------------------------------------------------------- 6 take part
-        + h2("contribute", 7, "Take part") +
+        + h2("contribute", 8, "Take part") +
         # shown once the official server lists a campaign (docs/goal3-tasks.md)
         '<p class="g3-tasks" id="g3-tasks" hidden><a href="tasks/">Joint-contribution tasks &rarr;</a> '
         "Take a case of either experiment (every architecture under the full error model, or the noise model "
