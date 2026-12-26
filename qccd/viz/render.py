@@ -837,6 +837,35 @@ def link_stage3d(page: str, prefix: str) -> str:
     return page[:i] + block + page[i:]
 
 
+def restage3d(page: str) -> str:
+    """`page` with the 3-D stage it carries replaced by this checkout's.
+
+    A page of a machine built in layers INLINES the stage (`render_html(stage3d="auto")`), so it
+    keeps the stage of the day it was rendered, and a page of a website names the folder of the
+    stage it was linked to.  The stage has a stamp of its own (`stage3d_stamp`) so that a change to
+    it need not render any such page again: this swaps what `_stage3d_block` wrote (the stamp, the
+    two scripts, the line that shows the switch) for the current block, or the stamp in what
+    `link_stage3d` wrote for the current stamp, and touches nothing else of the page.
+
+    A page with no stage, or with the current one, comes back as it is.
+    """
+    stamp = stage3d_stamp()
+    meta, end = '<meta name="qccd-page-3d" content="', "STAGE3D.wire();</script>"
+    i = page.find(meta)
+    if i >= 0:
+        if page.startswith(stamp, i + len(meta)):
+            return page
+        j = page.index(end, i) + len(end)
+        return page[:i] + _stage3d_block() + page[j:]
+    head, tail = "<!-- the 3-D stage ", ", served beside the page -->"
+    i = page.find(head)
+    if i < 0:
+        return page
+    old = page[i + len(head): page.index(tail, i)]
+    j = page.index("STAGE3D.wire();}</script>", i)
+    return page if old == stamp else page[:i] + page[i:j].replace(old, stamp) + page[j:]
+
+
 #: THE LAYERS OF A CO-DESIGN, inlined only into a page that was given some
 #: (`render_html(layers=...)`): the Layers view of the Program pane -- the Hamiltonian, the
 #: logical circuit and the QEC protocols, a column each beside the gates and the hardware
