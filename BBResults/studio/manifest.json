@@ -98,7 +98,7 @@
    "T_source": "replay",
    "rules_ok": true
   },
-  "bytes": 4538356,
+  "bytes": 4553564,
   "r10": false,
   "over_budget": [],
   "sites": 196,
@@ -204,7 +204,7 @@
    "T_source": "replay",
    "rules_ok": true
   },
-  "bytes": 4466875,
+  "bytes": 4482083,
   "r10": false,
   "over_budget": [],
   "sites": 236,
@@ -310,7 +310,7 @@
    "T_source": "replay",
    "rules_ok": true
   },
-  "bytes": 4700578,
+  "bytes": 4715786,
   "r10": false,
   "over_budget": [],
   "sites": 292,
@@ -416,7 +416,7 @@
    "T_source": "replay",
    "rules_ok": true
   },
-  "bytes": 4663008,
+  "bytes": 4678216,
   "r10": false,
   "over_budget": [],
   "sites": 294,
@@ -440,7 +440,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 2007630,
+  "bytes": 2022838,
   "r10": null,
   "over_budget": [],
   "sites": 148,
@@ -464,7 +464,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 2213540,
+  "bytes": 2228748,
   "r10": null,
   "over_budget": [],
   "sites": 312,
@@ -488,7 +488,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 2092406,
+  "bytes": 2107614,
   "r10": null,
   "over_budget": [],
   "sites": 300,
@@ -638,7 +638,7 @@
    "T_source": "replay",
    "rules_ok": false
   },
-  "bytes": 3691486,
+  "bytes": 3706694,
   "r10": false,
   "over_budget": [],
   "sites": 432,
@@ -778,7 +778,7 @@
    "T_source": "replay",
    "rules_ok": true
   },
-  "bytes": 3691323,
+  "bytes": 3706531,
   "r10": false,
   "over_budget": [],
   "sites": 432,
@@ -918,7 +918,7 @@
    "T_source": "replay",
    "rules_ok": true
   },
-  "bytes": 3691802,
+  "bytes": 3707010,
   "r10": false,
   "over_budget": [],
   "sites": 432,
@@ -942,7 +942,7 @@
   "numbers": {
    "r10": null
   },
-  "bytes": 2129946,
+  "bytes": 2145154,
   "r10": null,
   "over_budget": [],
   "sites": 360,
@@ -1082,7 +1082,7 @@
    "T_source": "replay",
    "rules_ok": true
   },
-  "bytes": 3780449,
+  "bytes": 3795657,
   "r10": false,
   "over_budget": [],
   "sites": 576,
@@ -1185,7 +1185,7 @@
    "T_source": "replay",
    "rules_ok": true
   },
-  "bytes": 2986189,
+  "bytes": 3001397,
   "r10": false,
   "over_budget": [],
   "sites": 216,
@@ -1278,7 +1278,7 @@
    "T_source": "replay",
    "rules_ok": true
   },
-  "bytes": 3566793,
+  "bytes": 3582001,
   "r10": false,
   "over_budget": [],
   "sites": 216,
@@ -1371,7 +1371,7 @@
    "T_source": "replay",
    "rules_ok": true
   },
-  "bytes": 3545149,
+  "bytes": 3560357,
   "r10": false,
   "over_budget": [],
   "sites": 216,
