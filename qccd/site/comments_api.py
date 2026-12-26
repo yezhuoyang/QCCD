@@ -204,6 +204,33 @@ PERMS = {
 PERM_LINKS = {
     "layers": {"title": "Layers", "href": "/layers/", "note": "machines built in layers, to turn in 3D"},
 }
+#: more links of a permission, kept on the server and not in this file, which is public: QCCD_PERM_LINKS is
+#: the path of a JSON object {permission: [link, ...]}, its links written as MEMBER_LINKS writes them.  A
+#: link is told only to a holder of the permission, and only if it lies under the permission's own place
+#: (`PERM_LINKS`), so the file can name a page there and nothing else.
+LINK_KEYS = ("title", "href", "note", "part", "menu", "bar")
+
+
+def more_links(perms, path: str | None = None) -> list[dict]:
+    """The server's own links for `perms` (QCCD_PERM_LINKS); none where the file is missing or not JSON."""
+    path = path or os.environ.get("QCCD_PERM_LINKS")
+    if not path:
+        return []
+    try:
+        with open(path, encoding="utf-8") as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        return []
+    out = []
+    for p in perms:
+        under = PERM_LINKS.get(p, {}).get("href")
+        for link in (doc.get(p) or []) if under and isinstance(doc, dict) else []:
+            if (isinstance(link, dict) and isinstance(link.get("title"), str) and isinstance(link.get("href"), str)
+                    and link["href"].startswith(under) and ".." not in link["href"]):
+                out.append({k: str(link[k]) for k in LINK_KEYS if k in link})
+    return out
+
+
 #: where being signed in leads: the places for members (`qccd/site/access.py`), which the bar leaves out
 #: for the same reason.  `menu` names the menu of the bar the link joins, by the `data-part` of the menu's
 #: head (QEC is a line of the Research menu).  On a page whose bar has no such menu, `bar` names the place
@@ -362,7 +389,8 @@ class Store:
             d["admin"] = row["email"].lower() in self.admins
             d["access"] = self.may_sign_in(row)
             d["perms"] = self.perms_of(row["id"])
-            d["links"] = MEMBER_LINKS + [PERM_LINKS[p] for p in d["perms"] if p in PERM_LINKS]
+            d["links"] = (MEMBER_LINKS + [PERM_LINKS[p] for p in d["perms"] if p in PERM_LINKS]
+                          + more_links(d["perms"]))
         return d
 
     # -- what an account may see beyond what every signed-in reader may
