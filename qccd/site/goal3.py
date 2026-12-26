@@ -1054,6 +1054,9 @@ SCRIPT = r"""
   function named(p){ var td = H('td'), to = href(p);
     if (!to) { td.textContent = p.n; return td; }
     var a = H('a', null, p.n); a.href = to; a.target = '_blank'; a.rel = 'noopener'; td.appendChild(a);
+    // the row can be played side by side with another (battle/pick.js puts a "compare" control after the link)
+    a.setAttribute('data-compare-page', to); a.setAttribute('data-compare-name', (p.f ? p.f + ' ' : '') + p.n);
+    if (D.codes[cur]) a.setAttribute('data-compare-group', D.codes[cur].task);
     // a campaign's case: its animation above, and beside it the way to submit a result for it
     if (p.tk && p.tk !== to) { var sb = H('a', 'g3-submit', 'Submit'); sb.href = p.tk;
       sb.title = 'run this case and submit your result (the task page)'; td.appendChild(document.createTextNode(' · ')); td.appendChild(sb); }
@@ -2062,7 +2065,10 @@ def page(PAGE: str, STYLE: str) -> str | None:
     hints = "<script>window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, " + json.dumps(HINTS) + ");</script>"
     out = PAGE.format(title=f"{paper.TITLE} - QCCD studio", style=STYLE,
                       extra_css=CSS + goal3_ladder.CSS + leaderboard.CSS, body=body)
-    return out.replace("</body>", hints + f"<script>{js}</script>" + leaderboard.script() + "</body>", 1)
+    from . import battlepage
+    # the page is board/goal3/index.html: two folders below the site's root
+    return out.replace("</body>", hints + f"<script>{js}</script>" + leaderboard.script() + battlepage.picker(2)
+                       + "</body>", 1)
 
 
 #: what each control on the page does, for the hover card and the agent (data-hint)

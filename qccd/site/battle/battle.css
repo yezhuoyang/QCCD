@@ -1,0 +1,160 @@
+/* Side by side: an app, one viewport high -- one transport above two Studio pages in their
+   frames.  The site's sheet (`main`) is a reading column everywhere else; here it is the whole
+   window (as on the Debug page). */
+html,body{height:100%}
+main{max-width:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;
+ box-shadow:none!important;background:var(--surface)!important;height:calc(100vh - 40px);display:flex;flex-direction:column;
+ font:13.5px/1.45 var(--sans);--sb-a:#1f5bb5;--sb-b:#b4551a}
+#sbs{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+#sbsHead{flex:0 0 auto;display:flex;align-items:baseline;gap:16px;padding:9px 16px 3px;flex-wrap:wrap}
+#sbsHead h1{font:600 21px/1.2 var(--serif);margin:0;letter-spacing:-.01em;color:var(--head)}
+#sbResult{margin:0;font:14px/1.4 var(--sans);color:var(--ink);min-height:20px}
+#sbResult[data-warn]{color:#8a4b00}
+#sbResult .sb-verdict{color:var(--ink2)}
+b.sb-a{color:var(--sb-a)} b.sb-b{color:var(--sb-b)}
+
+/* the transport */
+#sbsBar{flex:0 0 auto;display:flex;align-items:center;gap:7px;padding:5px 16px 8px;flex-wrap:wrap}
+#sbsBar button,#sbsBar select,.sb-head button,.sb-form button,#sbStart button{font:13px/1 var(--sans);height:30px;padding:0 11px;
+ border:1px solid #cfcdc4;border-radius:7px;background:#fff;color:var(--ink);cursor:pointer}
+#sbsBar button:hover:not(:disabled),.sb-head button:hover,.sb-form button:hover,#sbStart button:hover{background:#f3f2ed}
+#sbsBar button:disabled,#sbsBar select:disabled{opacity:.45;cursor:default}
+#sbsBar #sbPlay{background:var(--head);border-color:var(--head);color:#fff;font-weight:600;min-width:88px}
+#sbsBar #sbPlay:hover:not(:disabled){background:#27365c}
+#sbClock{flex:1 1 220px;min-width:140px;accent-color:var(--head)}
+#sbNow{font:12.5px/1 var(--mono);color:var(--ink2);min-width:150px;text-align:right;white-space:nowrap}
+.sb-seg{display:inline-flex}
+.sb-seg button{border-radius:0!important;margin-left:-1px}
+.sb-seg button:first-child{border-radius:7px 0 0 7px!important;margin-left:0}
+.sb-seg button:last-child{border-radius:0 7px 7px 0!important}
+.sb-seg button[aria-pressed="true"]{background:var(--soft)!important;border-color:#9cb9e4!important;color:#173f7e;font-weight:600;position:relative}
+.sb-gap{flex:0 0 6px}
+
+/* the two sides */
+#sbsStage{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 100px minmax(0,1fr);gap:2px;padding:0 8px 8px}
+.sb-side{min-width:0;min-height:0;display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.sb-side[data-side="a"]{border-top:3px solid var(--sb-a)} .sb-side[data-side="b"]{border-top:3px solid var(--sb-b)}
+.sb-head{flex:0 0 auto;display:flex;align-items:center;gap:9px;padding:6px 10px;min-height:40px;flex-wrap:wrap}
+.sb-tag{flex:0 0 auto;width:22px;height:22px;border-radius:6px;color:#fff;font:700 12.5px/22px var(--sans);text-align:center}
+.sb-side[data-side="a"] .sb-tag{background:var(--sb-a)} .sb-side[data-side="b"] .sb-tag{background:var(--sb-b)}
+.sb-name{font:600 14px/1.25 var(--sans);color:var(--head);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46%}
+.sb-at{flex:1 1 0;min-width:150px;font:12.5px/1.3 var(--mono);color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sb-side[data-done] .sb-at{color:#16653a;font-weight:600}
+.sb-head a{font-size:12.5px;white-space:nowrap}
+.sb-head button{height:26px;padding:0 9px;font-size:12.5px}
+.sb-form{flex:0 0 auto;display:flex;gap:6px;padding:0 10px 8px;flex-wrap:wrap}
+.sb-form[hidden]{display:none}
+.sb-form input,#sbStart input{flex:1 1 260px;min-width:0;height:30px;padding:0 9px;border:1px solid #cfcdc4;border-radius:7px;font:12.5px/1 var(--mono);background:#fff;color:var(--ink)}
+.sb-note{flex:1 1 100%;margin:0;color:#8a4b00;font-size:12.5px}
+/* this side's run: both bars on one scale, so the shorter programme has the shorter bar */
+.sb-strip{flex:0 0 auto;display:block;height:14px;width:calc(100% - 20px);margin:0 10px 4px;background:var(--grid);border-radius:3px}
+.sb-kinds{flex:0 0 auto;margin:0 10px 6px;min-height:17px;display:flex;gap:4px 14px;flex-wrap:wrap;font:12px/1.4 var(--sans);color:var(--ink2)}
+.sb-kind{white-space:nowrap}
+.sb-kind i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.sb-frame{position:relative;flex:1 1 auto;min-height:0;border-top:1px solid var(--line)}
+.sb-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+.sb-msg{position:absolute;left:12px;right:12px;top:12px;margin:0;padding:9px 12px;background:#fbfaf7;border:1px solid var(--line);
+ border-radius:8px;color:var(--ink2);font-size:13.5px;z-index:1}
+.sb-msg[hidden]{display:none}
+
+/* THE VS BETWEEN THE TWO: a track of its own in the stage's grid, so it never lies over a side.
+   Two crossed swords, one in each side's colour, under a "VS".  What it does is a picture of the
+   page's words (the result line, the sides' clocks): a clash when the clock starts from zero, a
+   lean toward the side that is further through its run, and, once one side has finished first,
+   the winner's sword up, the other's down, and an arrow to the winner with the factor. */
+#sbVs{min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;
+ font:13px/1.25 var(--sans);color:var(--ink2);text-align:center;--vs-lean:0}
+.sb-vs-art{flex:0 0 auto;display:block;width:98px;height:98px}
+.sb-vs-art .vs-all{transform-origin:40px 40px;transform:rotate(calc(var(--vs-lean) * 13deg));transition:transform .25s ease-out}
+.sb-vs-art .vs-turn{transform-origin:40px 40px;transition:transform .4s cubic-bezier(.3,1.6,.5,1),opacity .3s}
+.sb-vs-art .vs-sa .vs-turn{transform:rotate(45deg)} .sb-vs-art .vs-sb .vs-turn{transform:rotate(-45deg)}
+.sb-vs-art .vs-blade{fill:#eef1f6;stroke:#1b1a22;stroke-width:2;stroke-linejoin:round}
+.sb-vs-art .vs-fuller{fill:none;stroke:#b4bcc9;stroke-width:1.6;stroke-linecap:round}
+.sb-vs-art .vs-guard{stroke:#1b1a22;stroke-width:2} .sb-vs-art .vs-grip{fill:#4a3b34;stroke:#1b1a22;stroke-width:2}
+.sb-vs-art .vs-sa .vs-guard{fill:var(--sb-a)} .sb-vs-art .vs-sb .vs-guard{fill:var(--sb-b)}
+.sb-vs-art .vs-spark{fill:#f3b72e;stroke:#1b1a22;stroke-width:1.4;stroke-linejoin:round;opacity:0;transform-origin:40px 19px}
+.sb-vs-art .vs-badge{transform-origin:40px 40px}
+.sb-vs-art .vs-disc{fill:var(--head);stroke:#1b1a22;stroke-width:2;transition:fill .3s}
+.sb-vs-art .vs-ring{fill:none;stroke:#fff;stroke-opacity:.45;stroke-width:1.2}
+.sb-vs-art text{font:italic 800 13.5px/1 var(--sans);fill:#fff;letter-spacing:.3px}
+/* one side has finished first: its sword up, the other's down and pale, the disc in its colour */
+#sbVs[data-shown="a"] .vs-sa .vs-turn{transform:rotate(14deg)} #sbVs[data-shown="a"] .vs-sb .vs-turn{transform:rotate(-82deg);opacity:.4}
+#sbVs[data-shown="b"] .vs-sb .vs-turn{transform:rotate(-14deg)} #sbVs[data-shown="b"] .vs-sa .vs-turn{transform:rotate(82deg);opacity:.4}
+#sbVs[data-shown="a"] .vs-disc{fill:var(--sb-a)} #sbVs[data-shown="b"] .vs-disc{fill:var(--sb-b)}
+/* the clock starts from zero: the swords swing in and meet */
+#sbVs[data-clash] .vs-sa .vs-turn{animation:vs-hit-a .7s both} #sbVs[data-clash] .vs-sb .vs-turn{animation:vs-hit-b .7s both}
+#sbVs[data-clash] .vs-spark{animation:vs-spark .7s both} #sbVs[data-clash] .vs-badge{animation:vs-pop .7s both}
+@keyframes vs-hit-a{0%{transform:rotate(112deg)}50%{transform:rotate(34deg)}70%{transform:rotate(53deg)}100%{transform:rotate(45deg)}}
+@keyframes vs-hit-b{0%{transform:rotate(-112deg)}50%{transform:rotate(-34deg)}70%{transform:rotate(-53deg)}100%{transform:rotate(-45deg)}}
+@keyframes vs-spark{0%,42%{opacity:0;transform:scale(.2)}55%{opacity:1;transform:scale(1.15) rotate(14deg)}100%{opacity:0;transform:scale(.55) rotate(40deg)}}
+@keyframes vs-pop{0%,42%{transform:scale(1)}58%{transform:scale(1.2)}100%{transform:scale(1)}}
+/* the words beside it: an arrow to the winner, its letter, the factor */
+.sb-vs-say{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:66px;color:var(--ink)}
+.sb-vs-say b{font:700 17px/1.1 var(--sans);color:var(--head)}
+.sb-vs-win{display:inline-flex;align-items:center;gap:5px}
+.sb-vs-win[data-side="b"]{flex-direction:row-reverse}
+.sb-vs-win .sb-tag{width:24px;height:24px;line-height:24px;font-size:13.5px}
+.sb-vs-win[data-side="a"] .sb-tag{background:var(--sb-a)} .sb-vs-win[data-side="b"] .sb-tag{background:var(--sb-b)}
+.sb-vs-arrow{width:0;height:0;border-style:solid;border-width:8px 0 8px 13px;border-color:transparent transparent transparent currentColor}
+.sb-vs-win[data-side="a"] .sb-vs-arrow{color:var(--sb-a);transform:rotate(180deg)} .sb-vs-win[data-side="b"] .sb-vs-arrow{color:var(--sb-b)}
+.sb-vs-long{display:none}
+/* one side above the other: the VS is a band between them, its words in a line beside it, and
+   "toward a side" is up or down */
+body[data-view="rows"] #sbVs{flex-direction:row;gap:12px;padding:1px 0}
+body[data-view="rows"] .sb-vs-art{width:62px;height:62px}
+body[data-view="rows"] .sb-vs-art .vs-all{transform:translateY(calc(var(--vs-lean) * 4px))}
+body[data-view="rows"] .sb-vs-say{flex-direction:row;gap:7px;min-height:0;font-size:14px}
+body[data-view="rows"] .sb-vs-say:empty{display:none}
+body[data-view="rows"] .sb-vs-long{display:inline}
+body[data-view="rows"] .sb-vs-win{flex-direction:row}
+body[data-view="rows"] .sb-vs-win[data-side="a"] .sb-vs-arrow{transform:rotate(-90deg)} body[data-view="rows"] .sb-vs-win[data-side="b"] .sb-vs-arrow{transform:rotate(90deg)}
+/* a reader who asked for no motion: no clash, no lean, nothing eased -- the finished pose, the
+   arrow and the words still say who finished first */
+@media (prefers-reduced-motion:reduce){
+ .sb-vs-art .vs-all{transform:none!important;transition:none!important}
+ .sb-vs-art .vs-turn,.sb-vs-art .vs-spark,.sb-vs-art .vs-badge,.sb-vs-art .vs-disc{animation:none!important;transition:none!important}
+}
+
+/* PRESENTING (js/present_host.js sets the two attributes): #sbs has the screen.  What stays is
+   what a room watches -- the result, the one transport, each side's name, clock and strip, the
+   two machines and the VS between them; what is for setting the page up goes. */
+#sbs[data-present-root="1"]{background:var(--surface);width:100%;height:100%}
+body[data-present="1"] #sbsHow,body[data-present="1"] .sb-open,body[data-present="1"] .sb-change,body[data-present="1"] .sb-form,
+body[data-present="1"] #sbView,body[data-present="1"] #sbSwap,body[data-present="1"] #sbsHead h1{display:none}
+body[data-present="1"] #sbsHead{padding-top:8px}
+body[data-present="1"] #sbResult{font-size:16px}
+
+/* with the programmes: one above the other at full width, where a Studio page has room for its
+   Program column beside the stage; the page scrolls */
+body[data-view="rows"] main{height:auto!important;min-height:calc(100vh - 40px)}
+body[data-view="rows"] #sbsStage{grid-template-columns:minmax(0,1fr)}
+body[data-view="rows"] .sb-frame{flex:0 0 auto;height:calc(100vh - 215px);min-height:420px}
+body[data-view="rows"] #sbsHead,body[data-view="rows"] #sbsBar{position:sticky;z-index:5;background:var(--surface)}
+body[data-view="rows"] #sbsHead{top:40px} body[data-view="rows"] #sbsBar{top:74px;border-bottom:1px solid var(--line)}
+@media (max-width:760px){
+ body[data-view="cols"] main{height:auto!important}
+ #sbsStage{grid-template-columns:minmax(0,1fr)!important}
+ .sb-frame{flex:0 0 auto;height:70vh;min-height:360px}
+ #sbVs{flex-direction:row;gap:12px;padding:1px 0}
+ .sb-vs-art{width:62px;height:62px}
+ .sb-vs-art .vs-all{transform:translateY(calc(var(--vs-lean) * 4px))}
+ .sb-vs-say{flex-direction:row;gap:7px;min-height:0;font-size:14px}
+ .sb-vs-say:empty{display:none}
+ .sb-vs-long{display:inline}
+ .sb-vs-win,.sb-vs-win[data-side="b"]{flex-direction:row}
+ .sb-vs-win[data-side="a"] .sb-vs-arrow{transform:rotate(-90deg)} .sb-vs-win[data-side="b"] .sb-vs-arrow{transform:rotate(90deg)}
+ #sbNow{min-width:0}
+}
+
+/* nothing chosen yet: the start is the page */
+#sbStart{max-width:860px;margin:18px auto;padding:22px 26px;background:var(--paper);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+#sbStart p{font:15.5px/1.6 var(--serif);margin:0 0 12px;color:var(--ink)}
+#sbStart form{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 6px}
+#sbStart .sb-note{margin:4px 0 0}
+#sbStart ul{margin:10px 0 0;padding-left:20px;font:14.5px/1.6 var(--sans)}
+body[data-sbs="start"] #sbsBar,body[data-sbs="start"] #sbsStage,body[data-sbs="start"] #sbsHow{display:none}
+body[data-sbs="open"] #sbStart{display:none}
+
+#sbsHow{flex:0 0 auto;margin:0 16px 8px;font:13px/1.55 var(--sans);color:var(--ink2)}
+#sbsHow summary{cursor:pointer;color:var(--accent)}
+#sbsHow ul{margin:6px 0 0;padding-left:20px;max-width:100ch}
