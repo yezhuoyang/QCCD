@@ -681,6 +681,32 @@ def test_a_visitor_a_member_and_a_granted_member_are_three_readers(srv, capsys):
     assert capi.main(["grant", "--db", db, "nobody@example.org", "layers"]) == 1
 
 
+def test_the_server_names_more_links_of_a_permission_for_its_holders_only(srv, tmp_path, monkeypatch):
+    """This file is public, so a guarded page whose name is not public is named on the server: QCCD_PERM_LINKS
+    is a JSON file of links by permission.  A holder's bar is told them with `/api/me`; a member without the
+    permission is told none; a link outside the permission's own place, or a file that is not JSON, tells
+    nobody anything."""
+    db = srv[2].store.path
+    links = tmp_path / "links.json"
+    links.write_text(json.dumps({
+        "layers": [{"title": "A study", "href": "/layers/study/", "menu": "research", "note": "for two readers", "x": 1},
+                   {"title": "Elsewhere", "href": "/board/"}, {"title": "Up", "href": "/layers/../admin/"}, "no"],
+        "hamsim": [{"title": "No place of its own", "href": "/hamsim/m/"}]}), encoding="utf-8")
+    monkeypatch.setenv("QCCD_PERM_LINKS", str(links))
+    ada = reader(srv)
+    assert not [x for x in ada.get("/api/me")[1]["user"]["links"] if x["title"] == "A study"]
+    assert capi.main(["grant", "--db", db, "ada@example.org", "layers"]) == 0
+    assert capi.main(["grant", "--db", db, "ada@example.org", "hamsim"]) == 0
+    told = ada.get("/api/me")[1]["user"]["links"]
+    assert told[-1] == {"title": "A study", "href": "/layers/study/", "menu": "research", "note": "for two readers"}
+    assert [x["title"] for x in told if x["href"].startswith("/layers/")] == ["Layers", "A study"]
+    assert not [x for x in told if x["title"] in ("Elsewhere", "Up", "No place of its own")]
+    links.write_text("{not json", encoding="utf-8")
+    assert [x["title"] for x in ada.get("/api/me")[1]["user"]["links"] if x["href"].startswith("/layers/")] == ["Layers"]
+    monkeypatch.delenv("QCCD_PERM_LINKS")
+    assert capi.more_links(["layers"]) == []
+
+
 def test_authz_refuses_a_word_it_does_not_know_and_a_closed_account(srv):
     ada = reader(srv)
     assert ada.get("/api/authz")[0] == 400
