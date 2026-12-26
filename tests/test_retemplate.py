@@ -4,7 +4,7 @@ A change to the template moves the page stamp and every built page is stale.  A 
 template around its own title and one block of data, so it can be given the current template
 without compiling and replaying its programme again.  What is held here: the page that comes out
 is BYTE FOR BYTE the page `render_html` writes (one function ends both), a page the website
-wrapped and a file that is no page are refused, and a folder's manifest gets the new sizes.
+wrapped and a file that is no page are refused, and a folder's manifest states its pages' sizes.
 """
 
 from __future__ import annotations
@@ -125,6 +125,8 @@ def test_a_folder_is_brought_up_to_date_with_its_manifest(pages, tmp_path):
     (seed / "02_layered.html").write_text(pages["layered"]["old"], encoding="utf-8", newline="")
     (seed / "03_current.html").write_text(pages["flat_stage"]["fresh"], encoding="utf-8", newline="")
     (seed / "index.html").write_text("<!doctype html><title>the board</title>", encoding="utf-8")
+    # an entry of an earlier ranking, left in the folder: the manifest does not list it
+    (seed / "09_left_behind.html").write_text(pages["flat"]["old"], encoding="utf-8", newline="")
     rows = [{"page": "01_flat.html", "bytes": 1, "name": "flat"}, {"page": "02_layered.html", "bytes": 2},
             {"page": "03_current.html", "bytes": 3}, {"page": None, "bytes": 0}]
     (seed / "manifest.json").write_text(json.dumps(rows, indent=1).replace("\n", "\r\n"), encoding="utf-8", newline="")
@@ -141,7 +143,25 @@ def test_a_folder_is_brought_up_to_date_with_its_manifest(pages, tmp_path):
     assert "\r\n" in raw and raw.replace("\r\n", "\n") == json.dumps(got, indent=1)   # in its own form
     assert got[0] == {"page": "01_flat.html", "bytes": len(pages["flat"]["fresh"].encode("utf-8")), "name": "flat"}
     assert got[1]["bytes"] == len(pages["layered"]["fresh"].encode("utf-8"))
-    assert got[2]["bytes"] == 3 and got[3] == {"page": None, "bytes": 0}             # untouched rows
+    # a manifest states the size of each page as it is: the page that was current already too
+    assert got[2]["bytes"] == len(pages["flat_stage"]["fresh"].encode("utf-8")) and got[3] == {"page": None, "bytes": 0}
     assert RT.main(["--check", str(seed)]) == 0
-    stamps = {re.search(r'name="qccd-page" content="([^"]*)"', _read(p)).group(1) for p in seed.glob("0*.html")}
+    # a run cut short after its pages and before its manifest: the next run finishes it
+    got[1]["bytes"] = 2
+    (seed / "manifest.json").write_text(json.dumps(got, indent=1), encoding="utf-8", newline="")
+    assert RT.main(["--check", str(seed)]) == 1
+    assert json.loads(_read(seed / "manifest.json"))[1]["bytes"] == 2                # --check writes nothing
+    assert RT.main(["--jobs=1", str(seed)]) == 0
+    assert json.loads(_read(seed / "manifest.json"))[1]["bytes"] == len(pages["layered"]["fresh"].encode("utf-8"))
+    stamps = {re.search(r'name="qccd-page" content="([^"]*)"', _read(p)).group(1) for p in seed.glob("0[123]*.html")}
     assert stamps == {render.page_stamp()}
+    # the page the manifest does not list was left as it was; `--all`, or its own name, takes it
+    assert _read(seed / "09_left_behind.html") == pages["flat"]["old"]
+    assert RT.main(["--check", "--all", str(seed)]) == 1
+    assert RT.main([str(seed / "09_left_behind.html")]) == 0
+    assert _read(seed / "09_left_behind.html") == pages["flat"]["fresh"]
+    # a folder without a manifest: every page in it is its own
+    loose = tmp_path / "pages"
+    loose.mkdir()
+    (loose / "a.html").write_text(pages["layered"]["old"], encoding="utf-8", newline="")
+    assert RT.main([str(loose)]) == 0 and _read(loose / "a.html") == pages["layered"]["fresh"]
