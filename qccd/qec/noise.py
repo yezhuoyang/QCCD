@@ -534,6 +534,12 @@ MODELS["qccd-noise@8"] = NoiseModel3(id="qccd-noise@8")
 #: crosstalk is gone).  Its text qccd/evalset/library/qccd-noise@9.eval
 MODELS["qccd-noise@9"] = NoiseModel3(id="qccd-noise@9")
 
+#: The 40-ion stationary chain of arXiv:2606.06455 by the same channel forms (2026-12-25), for the reproduced
+#: experiments beside Goal 3 (goals/goal3/repro.py, goals/goal3/chain40): the chain's own published numbers and
+#: ONE fitted number, the two-ion gate's error.  No board is graded under it.  Its text
+#: qccd/evalset/library/ionq-chain-noise@1.eval
+MODELS["ionq-chain-noise@1"] = NoiseModel3(id="ionq-chain-noise@1")
+
 
 @dataclass(frozen=True)
 class NoiseLadder(NoiseModel3):

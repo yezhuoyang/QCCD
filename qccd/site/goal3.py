@@ -52,6 +52,16 @@ def _families():
         sys.path.remove(str(GOAL))
 
 
+def _reproduced() -> list[str]:
+    """goals/goal3/families.py: the machines that stand only among the reproduced experiments."""
+    sys.path.insert(0, str(GOAL))
+    try:
+        import families
+        return list(getattr(families, "REPRODUCED", ()))
+    finally:
+        sys.path.remove(str(GOAL))
+
+
 def _size(r: dict) -> float:
     """How large a point's machine is, in its family's own terms: cells, gate zones or traps."""
     p = r.get("params") or {}
@@ -76,8 +86,11 @@ def _size(r: dict) -> float:
 
 #: one colour a family in the noise charts (goal3_ladder.py), in the families' fixed order: a
 #: categorical palette checked for colour-vision separation on this page's surface (the charts above use
-#: one accent and grey; there six families must be told apart)
-SERIES = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300")
+#: one accent and grey; there six families must be told apart).  The seventh is the first machine that stands
+#: only among the reproduced experiments (`families.REPRODUCED`): it is told from each of the six as a pair,
+#: on its own, since a chart may set it beside any of them (validate_palette.js, --pairs all: worst pair
+#: colour-vision separation 13.0, against the blue)
+SERIES = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#4a3aa7")
 
 
 def codes() -> list[str]:
@@ -125,7 +138,8 @@ def data() -> dict | None:
             if ln.strip():
                 r = json.loads(ln)
                 rows[(r["family"], r["point"])] = r        # the last line of a point wins
-        sampled_under |= {r["noise"] for r in rows.values() if isinstance(r.get("noise"), str)}
+        own_noise = {r["noise"] for r in rows.values() if isinstance(r.get("noise"), str)}
+        sampled_under |= own_noise
         counts = {fam: {"tried": 0, "failed": 0} for fam in fams}
         pts, failed = [], []
         mine = pages.get(code, {})
@@ -160,6 +174,8 @@ def data() -> dict | None:
                       "ions": (b.manifest.get("qec") or {}).get("n_ions"), "rounds": spec.get("rounds"),
                       # the code's logical qubits: break-even compares a rate per logical qubit (`_break_even`)
                       "k": (b.manifest.get("qec") or {}).get("logical_qubits") or 1,
+                      # the model this code's archive rows were sampled under, when they name one: its own line
+                      "noise": next(iter(own_noise)) if len(own_noise) == 1 else None,
                       # the decoder of every rate of this code, with its parameters (the release's budget)
                       "decoder": decoder_label(None, (b.manifest.get("qec") or {}).get("ler")),
                       "counts": counts, "points": pts, "failed": failed,
@@ -182,7 +198,8 @@ def data() -> dict | None:
                          if judged and code in judged["codes"] else {})})
     archive_noise = next(iter(sampled_under)) if len(sampled_under) == 1 else None
     out = {"families": fams, "caveats": caveats, "codes": codes, "tried_about": tried.get("about", ""),
-           "series": {f: SERIES[i % len(SERIES)] for i, f in enumerate(fams)},
+           "series": {f: SERIES[i % len(SERIES)]
+                      for i, f in enumerate(fams + [m for m in _reproduced() if m not in fams])},
            # the noise panel: the full model and the full model with one factor off, and the campaign
            # that samples them for everyone
            "noise": goal3_ladder.menu(), "ladder_campaign": goal3_ladder.campaign_id(),
@@ -199,10 +216,22 @@ def data() -> dict | None:
            "speed": goal3_ladder.speed_axis(),
            # the logical errors a rate rests on before it is compared (qccd.qec.precision)
            "compare_errors": COMPARE_ERRORS}
-    # break-even: the physical two-qubit gate's error under each model the page draws rates of (the
-    # campaign's, and the archive's when its rows name one), read from the model's own settings
-    out["breakeven"] = {n: be for n in sorted({goal3_ladder.graded_noise(), archive_noise} - {None})
+    # break-even: the physical two-qubit gate's error under each model a rate here may be under, read from the
+    # model's own settings.  Every model this build can describe: the campaign's and the archive's, and the
+    # model a reproduced experiment's case names for itself
+    from ..qec.noise import MODELS
+    out["breakeven"] = {n: be for n in sorted({goal3_ladder.graded_noise(), archive_noise, *MODELS} - {None})
                         if (be := _break_even(n))}
+    # the reproduced experiments (campaigns of kind `reproduction`): what marks one, the group's heading (the
+    # user's words, held once in goal3_tasks.EXPERIMENTS) and lead, and every point's page where one is built
+    from ..official.campaigns import REPRODUCTION
+    from .goal3_tasks import EXPERIMENTS
+    eight = {c["code"] for c in codes}
+    out["repro"] = {"kind": REPRODUCTION, "heading": EXPERIMENTS[REPRODUCTION]["name"],
+                    "what": EXPERIMENTS[REPRODUCTION]["what"],
+                    "id": EXPERIMENTS[REPRODUCTION]["href"].rsplit("#", 1)[-1],
+                    "pages": {code: {n: "p/" + m["page"] for n, m in sorted(mine.items()) if m.get("page")}
+                              for code, mine in sorted(pages.items()) if code not in eight}}
     if judged:
         out["rules"] = _rules_key(judged, {c["rules"]["board"] for c in codes if c.get("rules")})
     return out
@@ -340,6 +369,16 @@ CSS = """
 .g3 td small.iv.be{white-space:nowrap}
 .g3-key .be-sh{fill:#15141a;opacity:.09}
 .g3-key .be-ln{stroke:#15141a;stroke-width:1.5}
+.g3-panel .be-l2,.g3-key .be-l2{stroke-dasharray:5 3}
+.g3-repro{margin-top:26px}
+.g3-repro[hidden]{display:none}
+.g3-repro .g3-panel text.lbl{fill:var(--ink)}
+.g3 table.g3-rep td{vertical-align:top}
+.g3 table.g3-rep td small.src{display:block;color:var(--ink2);font-size:12px;margin-top:3px;white-space:normal;max-width:170px}
+.g3 table.g3-rep td:first-child{max-width:150px}
+.g3 table.g3-rep td small.hb{color:var(--ink);font-weight:600}
+.g3 .g3-st.recorded{background:#fff;color:#55544e;border-color:#b9b7ae;border-style:dashed}
+.g3-repro details{margin:6px 0}
 .g3-besum{margin:0 0 10px;color:var(--ink2);font:14px/1.5 var(--sans)}
 .g3-besum b{color:var(--ink)}
 .g3-key svg{vertical-align:-2px;margin-right:5px}
@@ -616,10 +655,13 @@ SCRIPT = r"""
   function gsOf(k, g){ if (k.gate_sets) return k.gate_sets[g] || null; return g === 'ms' ? {stim_sha256: k.stim_sha256, kit: k.kit} : null; }
   function variantOf(k){ var vs = C.variants(k);
     return VSEL === 'ref' ? vs[0] : vs.filter(function(v){ return v.key === VSEL; })[0] || null; }
-  function campPts(c, M){
-    var out = [], own = !M || M === CAMP, tasks = own ? 'tasks/#' : 'tasks/?campaign=' + encodeURIComponent(M.id) + '#';
-    ((M || CAMP).by[c.code] || []).forEach(function(k){
-      var v = variantOf(k); if (!v) return;                        // a case nobody ran in this variant
+  // `ref`: each case's reference variant, whatever the Show selector says (the reproduced experiments)
+  function campPts(c, M, ref){
+    var out = [], B = M || CAMP;
+    (B.by[c.code] || []).forEach(function(k){
+      // a case another open campaign adds to the board's (`merge`) keeps that campaign: its task link and its kit
+      var M = k._m || B, own = M === CAMP, tasks = own ? 'tasks/#' : 'tasks/?campaign=' + encodeURIComponent(M.id) + '#';
+      var v = ref ? C.variants(k)[0] : variantOf(k); if (!v) return;   // a case nobody ran in this variant
       var s = v.st, sz = (c.sizes || {})[k.point], g = gsOf(k, v.gate_set) || gsOf(k, 'ms');
       out.push({f: k.family || 'Other', n: k.point || k.id, s: sz != null ? sz : (k.ions || 0), t: k.T_round_ms,
                 // a click opens the point's animation (the user, 2026-12-02); the case's task is its Submit link
@@ -630,6 +672,9 @@ SCRIPT = r"""
                   encodeURIComponent(k.code || String(k.id).split('/')[0]) + '/' + encodeURIComponent(k.point) + '.zip?gate_set=' + encodeURIComponent(v.gate_set || 'ms'),
                 zn: '', ref: true, cs: s, gs: v.gate_set, dec: C.decLabel(v.decoder, false), custom: !C.shipped(v.decoder.name),
                 decset: v.decoder.config && Object.keys(v.decoder.config).length ? C.canon(v.decoder.config) : '',
+                // the noise model the case's circuit is under: its own where it names one (a reproduction's
+                // may), its experiment's, else its campaign's; and which published value it stands beside
+                nz: k.noise || ((M.codes || {})[c.code] || {}).noise || (M.model || {}).noise || null, lb: k.label || '',
                 vref: v.reference});
     });
     return out;
@@ -668,20 +713,35 @@ SCRIPT = r"""
   function pts(c){
     if (NSEL !== 'full') return noisePts(c);
     return fullPts(c).concat(live[c.id] || []); }
-  // Break-even (D.breakeven, goal3._break_even): the error of the physical two-qubit gate under the model the
-  // rates drawn are under, the campaign's or the archive's.  A design is beyond break-even when its rate per
-  // round and per logical qubit is below that line with its whole 95% interval; its margin is the gate's
-  // error over its rate.
-  function beM(){ var id = camp() ? D.noise_id : D.archive_noise; return (id && D.breakeven && D.breakeven[id]) || null; }
+  // Break-even (D.breakeven, goal3._break_even): the error of the physical two-qubit gate under the model a
+  // rate is under.  A design is beyond break-even when its rate per round and per logical qubit is below
+  // that line with its whole 95% interval; its margin is the gate's error over its rate.
+  // The model is each code's own: the model of the campaign that holds its cases (a case's own where it names
+  // one, as a reproduced experiment's may), or the model the archive's rows of this code were sampled under.
+  function noiseOf(c, p){
+    if (p && p.nz) return p.nz;
+    if (c.rep) return c.noise || null;
+    if (!camp()) return c.noise || D.archive_noise;
+    return (CAMP.model && CAMP.model.noise) || D.noise_id; }
+  function beM(c, p){
+    // a recorded row whose code has a gate error of its own under its model (`two_qubit_error`): that is its line
+    if (p && p.be2) return {noise: p.nz, p: p.be2, own: true};
+    var id = noiseOf(c, p); return (id && D.breakeven && D.breakeven[id]) || null; }
+  // the study's eight codes stand under one model: its line, or none where they do not.  The reproduced
+  // experiments are no part of this: each may be under a model of its own.
+  function beAll(){ var ids = {}; D.codes.forEach(function(c){ ids[noiseOf(c) || ''] = 1; });
+    return Object.keys(ids).length === 1 ? beM(D.codes[0]) : null; }
   // a block's rate per round as one logical qubit's (the code has k)
   function per1(v, k){ return v > 0 && k > 1 ? 1 - Math.pow(1 - v, 1 / k) : v; }
   // the block's rate at which a code of k logical qubits meets the line
   function beAt(c, M){ var k = c.k || 1; return k > 1 ? 1 - Math.pow(1 - M.p, k) : M.p; }
   function beOf(p, c, M){
-    M = M || beM(); if (!M || !(p.l > 0)) return null;
-    var k = c.k || 1, v = per1(p.l, k), hi = p.hi > 0 ? per1(p.hi, k) : null, lo = p.lo > 0 ? per1(p.lo, k) : 0;
+    M = M || beM(c, p); if (!M || !(p.l > 0)) return null;
+    // `p.q1`: the rate is one logical qubit's already (a recorded row's)
+    var k = p.q1 ? 1 : c.k || 1, v = per1(p.l, k), hi = p.hi > 0 ? per1(p.hi, k) : null, lo = p.lo > 0 ? per1(p.lo, k) : 0;
     return {v: v, lo: lo, hi: hi, m: M.p / v, s: hi != null && hi < M.p ? 'beyond' : lo > M.p ? 'not' : 'open'}; }
-  function mx(m){ return (m >= 9.95 ? m.toFixed(0) : m >= 0.995 ? m.toFixed(1) : m.toFixed(2)) + '×'; }
+  // a ratio: two or three figures, and one figure below a hundredth (0.002×, never 0.00×)
+  function mx(m){ return (m >= 9.95 ? m.toFixed(0) : m >= 0.995 ? m.toFixed(1) : m >= 0.00995 || !(m > 0) ? m.toFixed(2) : m.toPrecision(1)) + '×'; }
   var BEW = {beyond: 'beyond break-even', not: 'not beyond break-even', open: 'open: its 95% interval crosses the line'};
   var BES = {beyond: 'beyond', not: 'not beyond', open: 'open'};
   var BEG = {beyond: ['g3r-ok', '✓'], not: ['g3r-bad', '✗'], open: ['g3r-part', '◐']};
@@ -691,7 +751,7 @@ SCRIPT = r"""
   function beCell(p, c){ var td = H('td', 'n'), b = p && NSEL === 'full' ? beOf(p, c) : null;
     if (!b) return td;
     td.appendChild(document.createTextNode(mx(b.m))); td.appendChild(beMark(b));
-    td.title = BEW[b.s] + ': ' + sci(b.v) + ' per round and logical qubit, against the two-qubit gate’s ' + sci(beM().p);
+    td.title = BEW[b.s] + ': ' + sci(b.v) + ' per round and logical qubit, against the two-qubit gate’s ' + sci(beM(c, p).p);
     return td; }
   // a point's own page: a reference size's studio page here, an entry's on the official server
   function href(p){ return p.sid ? API + '/submissions/' + encodeURIComponent(p.sid) + '/page' : (p.u || null); }
@@ -705,6 +765,10 @@ SCRIPT = r"""
   // one cell: the status, and under it the people whose results it pools
   function statusCell(p){ var td = H('td', 'st');
     if (p && p.cs) { td.appendChild(statusChip(p)); td.appendChild(C.whoEl(p.cs.who, null, 'small')); }
+    // a recorded row: no claim, no pool, no status; what it is, and what it rests on
+    else if (p && p.rec) { var r = p.rec; td.appendChild(H('span', 'g3-st recorded', '▫ recorded'));
+      td.appendChild(H('small', null, (r.computers === 1 ? 'one computer' : r.computers + ' computers') + ', ' + Number(r.shots).toLocaleString() + ' shots a circuit'));
+      td.title = 'Not a pooled campaign result: sampled once, ' + r.when + '. ' + r.estimator + ' Decoder: ' + r.decoder; }
     else if (p && p.by) td.appendChild(H('small', null, 'submitted by ' + p.by));
     return td; }
 
@@ -714,7 +778,7 @@ SCRIPT = r"""
     ps.forEach(function(p){ vals.push(p[key]); if (key === 'l') { vals.push(p.lo > 0 ? p.lo : p.l); vals.push(p.hi); } });
     vals = vals.filter(function(v){ return v > 0; });
     // the physical two-qubit gate's error, at the rate of the whole block: the chart keeps it in view
-    var BE = key === 'l' && NSEL === 'full' ? beM() : null, bel = BE ? beAt(c, BE) : null;
+    var BE = key === 'l' && NSEL === 'full' ? beM(c) : null, bel = BE ? beAt(c, BE) : null;
     if (BE && vals.length) vals.push(bel);
     var box = H('div', 'g3-panel'); box.appendChild(H('h3', null, title)); host.appendChild(box);
     var svg = E('svg', {viewBox: '0 0 ' + W + ' ' + Hh, role: 'img', 'aria-label': title + ', ' + c.title});
@@ -834,13 +898,15 @@ SCRIPT = r"""
     tip.textContent = '';
     tip.appendChild(H('b', null, p.n + (full ? ', ' + c.short : '')));
     if (NSEL !== 'full' && !full) tip.appendChild(H('div', 'm', 'Noise: ' + nLabel(NSEL)));
+    if (c.rep) tip.appendChild(H('div', 'm', (p.lb ? p.lb + ' · ' : '') + 'noise model ' + (p.nz || 'not named')));
+    if (p.rec) { showRec(ev, p, c); return; }
     tip.appendChild(H('div', 'm', p.f + (p.cs ? ' · ' + WORD[p.cs.state] + ', campaign ' + (p.cid || CAMP.id)
       : p.one ? ' · this noise model, sampled on one computer' : p.ref ? ' · reference compile' : ' · submitted' + (p.by ? ' by ' + p.by : ''))));
     tip.appendChild(H('div', null, ms(p.t) + ' ms per round'));
     tip.appendChild(H('div', null, p.l > 0 ? sci(p.l) + ' per round' + (p.hi ? '  (' + sci(p.lo) + ' to ' + sci(p.hi) + ')' : '') : 'No result yet'));
     var be = NSEL === 'full' || full ? beOf(p, c) : null;
     if (be) tip.appendChild(H('div', 'm', 'Break-even: ' + ((c.k || 1) > 1 ? sci(be.v) + ' per logical qubit, ' : '') + mx(be.m) +
-      ' under the two-qubit gate’s ' + sci(beM().p) + ' (' + BEW[be.s] + ')'));
+      ' under the two-qubit gate’s ' + sci(beM(c, p).p) + ' (' + BEW[be.s] + ')'));
     if (p.e != null) tip.appendChild(H('div', 'm', p.e + ' logical errors in ' + Number(p.sh).toLocaleString() + ' shots' + (p.cs ? ', everyone’s accepted results pooled' : '')));
     if (p.e != null && p.l > 0) tip.appendChild(H('div', 'm', firm(p) ? 'Comparable: its 95% interval is within ' + Math.round(100 * prec(p)) + '% of the rate'
       : 'Preliminary: ' + p.e + ' of the ' + STD + ' logical errors a comparison needs (its interval is ±' + Math.round(100 * prec(p)) + '% of the rate)'));
@@ -861,6 +927,22 @@ SCRIPT = r"""
       (p.z ? ' Its page, and the table below the charts, have its Download and reproduce button.' : '')));
     tip.style.display = 'block'; move(ev);
   }
+  // a recorded row's card: what it is before its number, then what the number rests on
+  function showRec(ev, p, c){
+    var r = p.rec, be = beOf(p, c);
+    tip.appendChild(H('div', 'm', p.f + ' · ' + r.schedule + ' · recorded, not a pooled campaign result'));
+    if (p.t != null) tip.appendChild(H('div', null, ms(p.t) + ' ms per round'));
+    tip.appendChild(H('div', null, sci(p.l) + ' per round and logical qubit  (' + sci(p.lo) + ' to ' + sci(p.hi) + ')'));
+    if (be) tip.appendChild(H('div', 'm', 'Break-even: ' + mx(be.m) + ' under the two-qubit gate’s ' + sci(beM(c, p).p) +
+      (p.be2 ? ', this code’s own' : '') + ' (' + BEW[be.s] + ')'));
+    tip.appendChild(H('div', 'm', Number(r.shots).toLocaleString() + ' shots a circuit, ' + r.circuits + (r.circuits === 1 ? ' circuit, ' : ' circuits, ') +
+      (r.computers === 1 ? 'one computer' : r.computers + ' computers') + ', ' + r.when));
+    if (r.rejected != null) tip.appendChild(H('div', 'm', Math.round(100 * r.rejected) + '% of the shots rejected' +
+      (r.rejected_measured != null ? ' (measured: ' + Math.round(100 * r.rejected_measured) + '%)' : '')));
+    (r.notes || []).forEach(function(x){ tip.appendChild(H('div', 'm', x)); });
+    tip.appendChild(H('div', 'm', 'Click to open its task: its circuits and the script that samples them.'));
+    tip.style.display = 'block'; move(ev);
+  }
   function move(ev){ var w = tip.offsetWidth, h = tip.offsetHeight, x = ev.clientX + 14, yy = ev.clientY + 14;
     if (x + w > innerWidth - 8) x = ev.clientX - w - 14; if (yy + h > innerHeight - 8) yy = ev.clientY - h - 14;
     tip.style.left = x + 'px'; tip.style.top = yy + 'px'; }
@@ -870,7 +952,7 @@ SCRIPT = r"""
     var ps = pts(c), fams = famsOf(c, ps), tw = H('div', 'tw'), t = H('table');
     var hd = H('tr'), cm = camp();
     // the margin column stands only where the rates are under one model with a line (the full model)
-    var be = NSEL === 'full' && !!beM();
+    var be = NSEL === 'full' && !!beM(c);
     ['family', 'gate set', 'fastest', 'ms / round', 'lowest LER', 'LER / round (95%)'].concat(be ? ['break-even'] : [])
       .concat(cm ? ['status, contributors'] : [])
       .forEach(function(s){ hd.appendChild(H('th', null, s)); });
@@ -893,7 +975,7 @@ SCRIPT = r"""
     });
     tw.appendChild(t); host.appendChild(tw);
     if (c.decoder) host.appendChild(H('p', 'g3r-why', 'Every rate of this code is decoded by ' + c.decoder + '.'));
-    if (be) { var bp = H('p', 'g3r-why', 'Break-even margin: the physical two-qubit gate’s error (' + sci(beM().p) + ') over the lowest rate' +
+    if (be) { var bp = H('p', 'g3r-why', 'Break-even margin: the physical two-qubit gate’s error (' + sci(beM(c).p) + ') over the lowest rate' +
         ((c.k || 1) > 1 ? ' per logical qubit (this code has ' + c.k + ')' : '') + '. '), ba = H('a', null, 'What counts as beyond');
       ba.href = '#breakeven'; bp.appendChild(ba); bp.appendChild(document.createTextNode('.')); host.appendChild(bp); }
   }
@@ -901,7 +983,8 @@ SCRIPT = r"""
   // hardware program, the noisy stim circuit and the scripts that sample and decode it again
   function zipLink(p){
     var a = H('a', 'g3-dl'); a.href = p.z; a.setAttribute('download', p.zn || '');
-    a.title = (p.cs ? 'The campaign’s kit of ' : 'A zip of ') + p.n + ': the circuit (QASM), the machine, the hardware program, the noisy stim circuit and the Python scripts that run it';
+    a.title = p.rec ? ((p.rec.files || [])[0] || {}).what || ''
+      : (p.cs ? 'The campaign’s kit of ' : 'A zip of ') + p.n + ': the circuit (QASM), the machine, the hardware program, the noisy stim circuit and the Python scripts that run it';
     var ic = E('svg', {width: 12, height: 12, viewBox: '0 0 12 12', 'aria-hidden': 'true'});
     ic.appendChild(E('path', {d: 'M6 1v7M2.5 5L6 8.5 9.5 5M1.5 11h9', fill: 'none', stroke: '#fff', 'stroke-width': 1.6,
       'stroke-linecap': 'round', 'stroke-linejoin': 'round'}));
@@ -916,15 +999,16 @@ SCRIPT = r"""
   // a rate and its interval: on one line for the archive, on two for a campaign (whose tables carry
   // one more column and must still fit the sheet)
   // under it the precision: how wide the interval is, and whether the rate may be compared yet
-  function rateCell(p, c){ var td = H('td', 'n');
-    if (!p.cs) td.textContent = sci(p.l) + '  (' + sci(p.lo) + ' to ' + sci(p.hi) + ')';
-    else { td.appendChild(document.createTextNode(sci(p.l))); td.appendChild(H('small', 'iv', sci(p.lo) + ' to ' + sci(p.hi))); }
+  // `one`: the rate of one logical qubit of the code's k, as the reproduced experiments are compared
+  function rateCell(p, c, one){ var td = H('td', 'n'), k = one && !p.q1 ? (c.k || 1) : 1, l = per1(p.l, k), lo = per1(p.lo, k), hi = per1(p.hi, k);
+    if (!p.cs && !p.rec) td.textContent = sci(l) + '  (' + sci(lo) + ' to ' + sci(hi) + ')';
+    else { td.appendChild(document.createTextNode(sci(l))); td.appendChild(H('small', 'iv', sci(lo) + ' to ' + sci(hi))); }
     if (p.e > 0) td.appendChild(H('small', firm(p) ? 'iv' : 'g3-pre', firm(p) ? '±' + Math.round(100 * prec(p)) + '%'
       : 'preliminary: ±' + Math.round(100 * prec(p)) + '%, ' + p.e + ' of ' + STD + ' errors'));
     // in the table of every point: its break-even margin, under its rate
-    var b = c && NSEL === 'full' ? beOf(p, c) : null;
+    var b = c && (c.rep || NSEL === 'full') ? beOf(p, c) : null;
     if (b) { var sm = beMark(b); sm.insertBefore(document.createTextNode(mx(b.m) + ' '), sm.firstChild);
-      sm.title = 'Break-even margin: ' + BEW[b.s] + ', ' + sci(b.v) + ' per round and logical qubit against the two-qubit gate’s ' + sci(beM().p); td.appendChild(sm); }
+      sm.title = 'Break-even margin: ' + BEW[b.s] + ', ' + sci(b.v) + ' per round and logical qubit against the two-qubit gate’s ' + sci(beM(c, p).p); td.appendChild(sm); }
     return td; }
   // the precision standard, and how many of this code's sampled points meet it
   function stdLine(c){
@@ -941,7 +1025,7 @@ SCRIPT = r"""
   function namedDl(p){ var td = named(p); if (p.z) { td.appendChild(H('br')); var a = zipLink(p); a.style.marginTop = '5px'; td.appendChild(a); } return td; }
   function zips(host, c){
     var ps = pts(c).filter(function(p){ return p.ref; }), fams = famsOf(c, ps), tw = H('div', 'tw'), t = H('table'), hd = H('tr'), cm = camp();
-    ['family', 'size', 'gate set', 'ms / round', NSEL === 'full' && beM() ? 'LER / round (95%), break-even' : 'LER / round (95%)', 'sample'].concat(cm ? ['status, contributors'] : []).concat([''])
+    ['family', 'size', 'gate set', 'ms / round', NSEL === 'full' && beM(c) ? 'LER / round (95%), break-even' : 'LER / round (95%)', 'sample'].concat(cm ? ['status, contributors'] : []).concat([''])
       .forEach(function(s){ hd.appendChild(H('th', null, s)); });
     t.appendChild(hd);
     var have = 0, all = 0;
@@ -1083,7 +1167,7 @@ __LADDER_JS__
   // within it a place a family; the counts; and under a fold, each code's best margin on each family.
   function beSummary(){
     var sum = document.getElementById('g3-be-sum'), host = document.getElementById('g3-be-chart'),
-        mat = document.getElementById('g3-be-pairs'), keyEl = document.getElementById('g3-be-key'), M = beM();
+        mat = document.getElementById('g3-be-pairs'), keyEl = document.getElementById('g3-be-key'), M = beAll();
     if (!sum) return;
     sum.textContent = ''; host.textContent = ''; mat.textContent = ''; keyEl.hidden = !M;
     document.getElementById('breakeven-pairs').hidden = !M;
@@ -1197,6 +1281,240 @@ __LADDER_JS__
     tw.appendChild(t); mat.appendChild(tw);
   }
 
+  // ---------------------------------------------------------------- the reproduced experiments
+  // Campaigns of kind D.repro.kind (qccd/official/campaigns.py, REPRODUCTIONS): published experiments run again
+  // here, each beside the value its paper measured.  The group is drawn only while such a campaign is open and
+  // has cases: with none the page has no such heading, chart or contents link at all.  Its rates are per round
+  // and per logical qubit, each under its case's own noise model, whatever the noise menu and the Show
+  // selector say.  A row is one measured value: an experiment, or one memory basis of it.
+  var REP = [], RP = D.repro || {};
+  // the model the study's own rates are under: a point under another is drawn as a square
+  function studyNoise(){ return (CAMP && CAMP.model && CAMP.model.noise) || D.noise_id; }
+  function q1(p, c){ var k = p.q1 ? 1 : c.k || 1; return p.l > 0 ? {v: per1(p.l, k), lo: p.lo > 0 ? per1(p.lo, k) : 0, hi: p.hi > 0 ? per1(p.hi, k) : null} : null; }
+  // a paper by its identifier (the manifest's `source`: arXiv:..., doi:...)
+  function srcUrl(s){ var a = /^arXiv:(.+)$/.exec(s || ''), d = /^doi:(.+)$/.exec(s || '');
+    return a ? 'https://arxiv.org/abs/' + a[1] : d ? 'https://doi.org/' + d[1] : null; }
+  function srcLink(s){ var u = srcUrl(s), a = H(u ? 'a' : 'span', null, s); if (u) { a.href = u; a.target = '_blank'; a.rel = 'noopener'; } return a; }
+  // A reproduction's RECORDED ROWS (qccd/official/campaigns.py) as points: a rate one person sampled on one
+  // computer, already per logical qubit, with no status and no page of its machine.  Its link is its task's
+  // block on the Tasks page, where its files are; its break-even line is its own gate's where it names one.
+  function recPts(c, M){
+    return ((M.rec || {})[c.code] || []).map(function(r){
+      var to = 'tasks/?campaign=' + encodeURIComponent(M.id) + '#rec-' + encodeURIComponent(r.code), f = (r.files || [])[0];
+      return {f: r.family || 'Other', n: r.point, s: r.ions || 0, t: r.T_round_ms, l: r.value, lo: r.lo, hi: r.hi, e: null, sh: r.shots,
+              u: to, tk: to, cid: M.id, z: f ? f.url : null, zn: '', ref: true, nz: r.noise, lb: r.label || '', q1: true, rec: r,
+              be2: r.two_qubit_error || null}; }); }
+  function repRows(){
+    var rows = [], sn = studyNoise();
+    function order(a, b){ return (a.nz === sn ? 0 : 1) - (b.nz === sn ? 0 : 1) || String(a.nz).localeCompare(String(b.nz)) ||
+      String(a.f).localeCompare(String(b.f)) || String(a.n).localeCompare(String(b.n)); }
+    REP.forEach(function(M){
+      // the experiments in the order of the campaign's cases and recorded rows (the server keeps a list's
+      // order, not an object's)
+      M.order.forEach(function(code){
+        var d = (M.codes || {})[code] || {};
+        var pubs = Array.isArray(d.published) ? d.published : [d.published || null];
+        var c = {rep: true, code: code, short: d.short || code, title: d.title || code, k: d.logical_qubits || 1,
+                 noise: d.noise || (M.model || {}).noise || null, pages: (RP.pages || {})[code] || {}, sizes: {}, M: M};
+        var all = campPts(c, M, true).concat(recPts(c, M));
+        pubs.forEach(function(P, j){
+          rows.push({c: c, pub: P, label: (P && P.label) || '', first: j === 0, of: pubs.length,
+                     pts: all.filter(function(p){ return pubs.length < 2 || p.lb === ((P && P.label) || ''); }).sort(order)}); }); }); });
+    return rows; }
+  function rowName(r){ return r.c.short + (r.label ? ', ' + r.label : ''); }
+  // the contents rail (built once, from the headings the page opened with) gets the group's link while it is drawn
+  function repRail(on){
+    var nav = document.getElementById('sitetoc'), a = document.getElementById('g3-repro-toc'), host = document.getElementById('g3-repro');
+    if (!nav) return;
+    if (!on) { if (a) a.parentNode.removeChild(a); return; }
+    if (a) return;
+    a = H('a', 'tc-3', RP.heading); a.id = 'g3-repro-toc'; a.href = '#' + RP.id; a.title = RP.heading;
+    var after = null;
+    [].forEach.call(nav.querySelectorAll('a'), function(x){
+      var t = document.getElementById((x.getAttribute('href') || '').slice(1));
+      if (t && (t.compareDocumentPosition(host) & 4)) after = x; });      // 4: the group follows that heading
+    nav.insertBefore(a, after ? after.nextSibling : null);
+  }
+  function showPub(ev, r){
+    var P = r.pub; tip.textContent = '';
+    tip.appendChild(H('b', null, 'Measured: ' + rowName(r)));
+    tip.appendChild(H('div', null, sci(P.value) + ' per round and logical qubit' + (P.lo != null ? '  (' + sci(P.lo) + ' to ' + sci(P.hi) + ')' : '')));
+    tip.appendChild(H('div', 'm', P.what));
+    if (P.reported) tip.appendChild(H('div', 'm', 'The paper reports ' + P.reported + '. ' + P.conversion));
+    tip.appendChild(H('div', 'm', P.source + (srcUrl(P.source) ? ' · click to open the paper' : '')));
+    tip.style.display = 'block'; move(ev);
+  }
+  // one mark of the chart: its tooltip, its keyboard focus, and what a click opens
+  function repMark(svg, shape, cx, cy, to, label, tipFn){
+    var g = E('g', {'class': 'pt' + (to ? ' go' : ''), tabindex: to ? 0 : -1});
+    if (to) { g.setAttribute('role', 'link'); g.setAttribute('aria-label', label); }
+    g.appendChild(shape); g.appendChild(E('circle', {cx: cx, cy: cy, r: 8, 'class': 'hit'}));
+    g.addEventListener('mouseenter', tipFn); g.addEventListener('mousemove', move); g.addEventListener('mouseleave', hide);
+    g.addEventListener('focus', function(){ var b = g.getBoundingClientRect(); tipFn({clientX: b.right, clientY: b.top}); });
+    g.addEventListener('blur', hide);
+    if (to) { var open = function(){ window.open(to, '_blank', 'noopener'); };
+      g.addEventListener('click', open);
+      g.addEventListener('keydown', function(ev){ if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } }); }
+    svg.appendChild(g);
+  }
+  // The chart: a row a measured value, the rate along it on a log scale.  The paper's value is a hollow diamond
+  // with its interval; a rate sampled here is a mark in its machine family's colour, a circle under the
+  // study's noise model and a square under another.  Each row's break-even line is its own points' models':
+  // one line down the chart where every row has the same, a tick in its row otherwise.
+  function repChart(host, rows){
+    var INK = '#55544e', sn = studyNoise(), vals = [], keys = {}, fams = {}, other = false, study = false, rec = false, pooled = false;
+    rows.forEach(function(r){
+      r.lines = []; var seen = {};
+      if (r.pub) vals.push(r.pub.value);
+      r.pts.forEach(function(p){
+        var q = q1(p, r.c), M = beM(r.c, p); if (q) { vals.push(q.v); fams[p.f] = 1; if (p.nz !== sn) other = true; else study = true;
+          if (p.rec) rec = true; else pooled = true; }
+        if (!M) return;
+        var k = M.noise + '|' + M.p;
+        if (!seen[k]) { seen[k] = 1; r.lines.push(M); (keys[k] = keys[k] || {M: M, n: 0}).n++; vals.push(M.p); } }); });
+    if (!vals.length) return {fams: [], other: false, lines: []};
+    // the measured intervals stay in view where they are positive
+    rows.forEach(function(r){ if (r.pub && r.pub.lo > 0) { vals.push(r.pub.lo); vals.push(r.pub.hi); } });
+    var RH = 34, W = 740, L = 196, R = 22, T = 26, Bm = 40, Hh = T + rows.length * RH + Bm, box = H('div', 'g3-panel'),
+        svg = E('svg', {viewBox: '0 0 ' + W + ' ' + Hh, role: 'img',
+          'aria-label': RP.heading + ': the logical error rate per round and per logical qubit sampled here, beside the value each paper measured'});
+    box.appendChild(svg); host.appendChild(box);
+    var lo = Math.log10(Math.min.apply(null, vals)), hi = Math.log10(Math.max.apply(null, vals)), pad = Math.max(0.15, (hi - lo) * 0.07);
+    lo -= pad; hi += pad;
+    function x(v){ return L + (W - L - R) * (Math.log10(v) - lo) / (hi - lo); }
+    function cl(v){ return Math.max(L, Math.min(W - R, x(v))); }
+    var ks = Object.keys(keys), all = ks.filter(function(k){ return keys[k].n === rows.length; });
+    // above the gate's error a design is not beyond break-even: shaded where the whole chart has one line
+    if (ks.length === 1 && all.length === 1)
+      svg.appendChild(E('rect', {x: x(keys[ks[0]].M.p), y: T, width: Math.max(0, W - R - x(keys[ks[0]].M.p)), height: rows.length * RH, 'class': 'be-sh'}));
+    for (var d = Math.floor(lo); d <= Math.ceil(hi); d++) { if (d < lo || d > hi) continue; var gx = x(Math.pow(10, d));
+      svg.appendChild(E('line', {x1: gx, x2: gx, y1: T, y2: Hh - Bm, 'class': 'gr'}));
+      svg.appendChild(E('text', {x: gx, y: Hh - Bm + 15, 'text-anchor': 'middle'}, '10' + sup(d))); }
+    svg.appendChild(E('line', {x1: L, x2: L, y1: T, y2: Hh - Bm, 'class': 'ax'}));
+    svg.appendChild(E('line', {x1: L, x2: W - R, y1: Hh - Bm, y2: Hh - Bm, 'class': 'ax'}));
+    svg.appendChild(E('text', {x: L + (W - L - R) / 2, y: Hh - 6, 'text-anchor': 'middle'}, 'logical error rate per round, per logical qubit'));
+    all.forEach(function(k, j){ var M = keys[k].M, lx = x(M.p);
+      svg.appendChild(E('line', {x1: lx, x2: lx, y1: T, y2: Hh - Bm, 'class': 'be-ln' + (M.noise === sn ? '' : ' be-l2')}));
+      if (!j) svg.appendChild(E('text', {x: Math.min(lx, W - R - 70), y: T - 9, 'text-anchor': 'middle', 'class': 'be-lb'}, 'two-qubit gate error ' + sci(M.p))); });
+    rows.forEach(function(r, i){
+      var top = T + i * RH, c = r.c, rated = r.pts.filter(function(p){ return p.l > 0; });
+      if (i && r.first) svg.appendChild(E('line', {x1: 0, x2: W - R, y1: top, y2: top, 'class': 'gr'}));
+      if (r.first) svg.appendChild(E('text', {x: 4, y: top + RH / 2 + 4, 'class': 'fam'}, c.short));
+      if (r.label) svg.appendChild(E('text', {x: L - 8, y: top + RH / 2 + 4, 'text-anchor': 'end', 'class': 'lbl'}, r.label));
+      r.lines.forEach(function(M){ if (all.indexOf(M.noise + '|' + M.p) >= 0) return;
+        var t = E('line', {x1: x(M.p), x2: x(M.p), y1: top + 3, y2: top + RH - 3, 'class': 'be-ln' + (M.noise === sn ? '' : ' be-l2')});
+        t.appendChild(E('title', null, 'two-qubit gate error under ' + M.noise + ': ' + sci(M.p))); svg.appendChild(t); });
+      // the measured value on the row's upper lane, the rates sampled here under it
+      if (r.pub) { var P = r.pub, px = x(P.value), py = top + 10, to = srcUrl(P.source);
+        if (P.lo != null && P.hi > 0) svg.appendChild(E('line', {x1: P.lo > 0 ? cl(P.lo) : L, x2: cl(P.hi), y1: py, y2: py, stroke: INK, 'stroke-width': 1.4}));
+        repMark(svg, E('path', {d: 'M' + px + ' ' + (py - 6) + 'L' + (px + 5) + ' ' + py + 'L' + px + ' ' + (py + 6) + 'L' + (px - 5) + ' ' + py + 'Z',
+          fill: '#fff', stroke: INK, 'stroke-width': 1.8}), px, py, to, 'Measured, ' + rowName(r) + ': ' + sci(P.value) + '; open the paper', function(ev){ showPub(ev, r); }); }
+      rated.forEach(function(p, j){
+        var q = q1(p, c), col = (D.series || {})[p.f] || GREY, px = x(q.v), py = top + (rated.length > 1 ? 19 + j * 11 / (rated.length - 1) : 24),
+            to = href(p), b = beOf(p, c);
+        if (q.hi) svg.appendChild(E('line', {x1: q.lo > 0 ? cl(q.lo) : L, x2: cl(q.hi), y1: py, y2: py, stroke: col, 'stroke-width': 1.4}));
+        // a pooled campaign result is a filled mark, a recorded row a hollow one in the same colour
+        var look = p.rec ? {fill: '#fff', stroke: col, 'stroke-width': 2.2} : {fill: col, stroke: '#fff', 'stroke-width': 1.5}, sh;
+        if (p.nz === sn) { sh = E('circle', {cx: px, cy: py, r: p.rec ? 4 : 4.6}); }
+        else { var hw = p.rec ? 3.6 : 4.2; sh = E('rect', {x: px - hw, y: py - hw, width: 2 * hw, height: 2 * hw}); }
+        for (var lk in look) sh.setAttribute(lk, look[lk]);
+        repMark(svg, sh, px, py, to, p.n + ', ' + p.f + ', ' + rowName(r) + ' under ' + (p.nz || 'its noise model') + ': ' + sci(q.v) +
+            (b ? ', ' + mx(b.m) + ', ' + BEW[b.s] : '') + (p.rec ? '; recorded, ' + p.rec.schedule + '; open its task' : '; open its page'), function(ev){ show(ev, p, c, true); });
+      });
+    });
+    return {fams: Object.keys(fams), other: other, study: study, rec: rec, pooled: pooled, lines: ks.map(function(k){ return keys[k].M; })};
+  }
+  function repKey(host, got){
+    var key = H('div', 'g3-key'), sn = studyNoise();
+    function item(draw, text){ var s = H('span'), sw = E('svg', {width: 14, height: 12}); draw(sw); s.appendChild(sw); s.appendChild(document.createTextNode(text)); key.appendChild(s); }
+    D.families.concat(got.fams.filter(function(f){ return D.families.indexOf(f) < 0; })).forEach(function(f){ if (got.fams.indexOf(f) < 0) return;
+      item(function(sw){ sw.appendChild(E('circle', {cx: 7, cy: 6, r: 5, fill: (D.series || {})[f] || GREY})); }, f); });
+    if (got.study) item(function(sw){ sw.appendChild(E('circle', {cx: 7, cy: 6, r: 4.6, fill: '#55544e'})); }, 'sampled here under ' + sn);
+    if (got.other) item(function(sw){ sw.appendChild(E('rect', {x: 2.8, y: 1.8, width: 8.4, height: 8.4, fill: '#55544e'})); }, 'sampled here under another noise model');
+    // filled and hollow are told apart only where the group has both; hollow alone is still named
+    if (got.rec) item(function(sw){ sw.appendChild(E('circle', {cx: 7, cy: 6, r: 4, fill: '#fff', stroke: '#55544e', 'stroke-width': 2.2})); },
+      'hollow: a recorded row, sampled once on one computer' + (got.pooled ? '; filled: a pooled campaign result' : ''));
+    item(function(sw){ sw.appendChild(E('path', {d: 'M7 0.5L12 6L7 11.5L2 6Z', fill: '#fff', stroke: '#55544e', 'stroke-width': 1.6})); }, 'the value the paper measured, with its interval');
+    // one line a noise model in the key: a model whose codes each have a gate error of their own gives the range
+    var byN = {}, ord = [];
+    got.lines.forEach(function(M){ if (!byN[M.noise]) { byN[M.noise] = []; ord.push(M.noise); } byN[M.noise].push(M.p); });
+    ord.forEach(function(nz){ var ps = byN[nz].slice().sort(function(a, b){ return a - b; });
+      item(function(sw){ sw.appendChild(E('line', {x1: 7, x2: 7, y1: 0, y2: 12, 'class': 'be-ln' + (nz === sn ? '' : ' be-l2')})); },
+        'the two-qubit gate’s error under ' + nz + ': ' + (ps.length > 1 ? sci(ps[0]) + ' to ' + sci(ps[ps.length - 1]) + ', each code its own' : sci(ps[0]))); });
+    host.appendChild(key);
+  }
+  function repTable(host, rows){
+    var tw = H('div', 'tw'), t = H('table', 'g3-rep'), hd = H('tr');
+    ['experiment', 'measured', 'machine, noise model', 'ms / round', 'LER here (95%), break-even', 'here ÷ measured', 'status']
+      .forEach(function(s){ hd.appendChild(H('th', null, s)); });
+    t.appendChild(hd);
+    rows.forEach(function(r, i){
+      var c = r.c, n = Math.max(1, r.pts.length), P = r.pub;
+      for (var j = 0; j < n; j++) {
+        var p = r.pts[j] || null, tr = H('tr'), q = p ? q1(p, c) : null;
+        if (!j && r.first) { var te = H('td', null, c.title), span = 0;
+          for (var m = i; m < rows.length && rows[m].c === c; m++) span += Math.max(1, rows[m].pts.length);
+          te.rowSpan = span; tr.appendChild(te); }
+        // the measured value, once for the rows that stand beside it: which value it is, its interval, its paper
+        if (!j) { var tp = H('td', 'n'); tp.rowSpan = n;
+          if (P) { if (r.label) tp.appendChild(H('small', 'src', r.label));
+            tp.appendChild(document.createTextNode(sci(P.value)));
+            if (P.lo != null) tp.appendChild(H('small', 'iv', sci(P.lo) + ' to ' + sci(P.hi)));
+            var sm = H('small', 'src'); sm.appendChild(srcLink(P.source));
+            if (P.reported) sm.appendChild(document.createTextNode(', from ' + P.reported));
+            tp.appendChild(sm); tp.title = P.what + (P.conversion ? ' ' + P.conversion : ''); }
+          tr.appendChild(tp); }
+        if (!p) { var none = H('td', null, 'no case'); none.colSpan = 3; tr.appendChild(none); }
+        else {
+          var tm = namedDl(p); tm.insertBefore(document.createTextNode(p.f + ' · '), tm.firstChild);
+          if (p.rec) { var hb = H('small', 'src hb', p.rec.schedule); if (p.rec.schedule_about) hb.title = p.rec.schedule_about; tm.appendChild(hb); }
+          tm.appendChild(H('small', 'src', 'under ' + (p.nz || 'no named noise model'))); tr.appendChild(tm);
+          tr.appendChild(H('td', 'n', p.t != null ? ms(p.t) : ''));
+          if (q) tr.appendChild(rateCell(p, c, true)); else tr.appendChild(H('td', null, 'not sampled yet'));
+        }
+        var tx = H('td', 'n');
+        if (q && P) { tx.appendChild(document.createTextNode(mx(q.v / P.value)));
+          if (q.hi && P.lo != null) tx.appendChild(H('small', 'iv', q.lo <= P.hi && P.lo <= q.hi ? 'the intervals overlap' : 'the intervals are apart'));
+          tx.title = 'the rate sampled here over the measured value'; }
+        tr.appendChild(tx);
+        tr.appendChild(p ? statusCell(p) : H('td'));
+        t.appendChild(tr);
+      }
+    });
+    tw.appendChild(t); host.appendChild(tw);
+  }
+  function repro(){
+    var host = document.getElementById('g3-repro'); if (!host) return;
+    var rows = RP.kind ? repRows() : [];
+    host.textContent = ''; host.hidden = !rows.length; repRail(rows.length > 0);
+    if (!rows.length) return;
+    var h = H('h3', null, RP.heading); h.id = RP.id; host.appendChild(h);
+    var lead = H('p', 'g3-dlnote', RP.what + ' ');
+    REP.forEach(function(M, i){ if (i) lead.appendChild(document.createTextNode(' · '));
+      // a campaign of recorded rows alone has no case to take: its link opens its files
+      var a = H('a', null, (M.cases.length ? 'Take a case of ' : 'The circuits and scripts of ') + M.id + ' →'); a.href = 'tasks/?campaign=' + encodeURIComponent(M.id);
+      a.setAttribute('data-hint', 'goal3:reprotask'); lead.appendChild(a); });
+    host.appendChild(lead);
+    var pan = H('div', 'g3-panels'); host.appendChild(pan);
+    var got = repChart(pan, rows);
+    repKey(host, got);
+    repTable(host, rows);
+    var why = H('p', 'g3r-why', 'Every rate here is per round and per logical qubit, under the noise model its row names. Break-even margin: ' +
+      'that model’s two-qubit gate error over the rate. '), wa = H('a', null, 'What counts as beyond');
+    wa.href = '#breakeven'; why.appendChild(wa); why.appendChild(document.createTextNode('.')); host.appendChild(why);
+    var det = H('details'), ul = H('ul'); det.appendChild(H('summary', null, 'What each paper measured, and how it is compared'));
+    rows.forEach(function(r){ var P = r.pub; if (!P) return;
+      var li = H('li'); li.appendChild(H('b', null, rowName(r) + ': ')); li.appendChild(document.createTextNode(P.what + ' ('));
+      li.appendChild(srcLink(P.source)); li.appendChild(document.createTextNode(').' + (P.reported ? ' The paper reports ' + P.reported + '. ' + P.conversion : '')));
+      ul.appendChild(li); });
+    det.appendChild(ul);
+    // what a reader must know of a whole reproduction (its manifest's `notes`): how its rows were made
+    REP.forEach(function(M){ if (!(M.notes || []).length) return;
+      det.appendChild(H('p', 'g3r-why', M.title + ' (' + M.id + '):'));
+      var nl = H('ul'); M.notes.forEach(function(t){ nl.appendChild(H('li', null, t)); }); det.appendChild(nl); });
+    host.appendChild(det);
+  }
+
   // the same shots of one point, decoded a second way: the ranking decoder's row first
   function secondDecoder(c){
     var boxEl = document.getElementById('g3-decbox'), host = document.getElementById('g3-dec'), X = c.tried;
@@ -1304,7 +1622,7 @@ __LADDER_JS__
     document.getElementById('g3-about').textContent = c.about;
     campLine(c);
     beSummary();
-    document.getElementById('g3-key-be').hidden = !(NSEL === 'full' && beM());
+    document.getElementById('g3-key-be').hidden = !(NSEL === 'full' && beM(c));
     var pan = document.getElementById('g3-panels'); pan.textContent = '';
     panel(pan, c, 't', 'Time per syndrome round');
     panel(pan, c, 'l', 'Logical error rate per round (Z and X memories)');
@@ -1371,26 +1689,54 @@ __LADDER_JS__
   // page is in view, and at once when it comes back into view.  The page is drawn again only when a
   // number changed, and not while a reader holds a point (its card open, or keyboard focus on it).
   var SIG = null, REFRESH_MS = 60000;
-  function take(m){
+  // the campaigns this page draws, by kind: the board's, and the reproduced experiments
+  var OPEN_KINDS = ['goal3'].concat(RP.kind ? [RP.kind] : []);
+  function index(m){ m.by = {}; m.rec = {}; m.order = [];
+    function at(code){ if (!m.by[code] && !m.rec[code]) m.order.push(code); }
+    m.cases.forEach(function(k){ var code = k.code || String(k.id).split('/')[0]; at(code); (m.by[code] = m.by[code] || []).push(k); });
+    // a reproduction's recorded rows: results that are no cases
+    (m.recorded || []).forEach(function(r){ at(r.code); (m.rec[r.code] = m.rec[r.code] || []).push(r); });
+    return m; }
+  // The board's campaign is the newest open one.  A published campaign takes no new case, so cases added to
+  // the board later are a campaign of their own (as the noise campaign's `extra` are): every other open
+  // campaign under the same noise model and physics adds the cases the newest does not have, and each such
+  // case keeps its own campaign for its task link and its kit (`campPts`).  A campaign under another model
+  // adds nothing: the eight codes stand under one model.
+  function merge(main){
+    var m = index(main[0]), have = {}, a = m.model || {};
+    m.cases.forEach(function(k){ have[k.id] = 1; });
+    m.also = [];
+    main.slice(1).forEach(function(o){
+      var b = o.model || {}, n = 0;
+      if (a.noise !== b.noise || a.physics !== b.physics) return;
+      o.cases.forEach(function(k){ if (have[k.id]) return; have[k.id] = 1; k._m = o; n++;
+        var code = k.code || String(k.id).split('/')[0]; (m.by[code] = m.by[code] || []).push(k); });
+      if (n) m.also.push(o.id); });
+    return m; }
+  // `all`: every open campaign of OPEN_KINDS, the newest first (C.loadOpen)
+  function take(all){
+    var ms = ((all && all.open) || []).filter(function(m){ return m && ((m.cases || []).length || (m.recorded || []).length) && !m.closed; }),
+        main = ms.filter(function(m){ return (m.kind || 'goal3') === 'goal3' && (m.cases || []).length; }),
+        rep = ms.filter(function(m){ return !!RP.kind && m.kind === RP.kind; });
     // a closed campaign's numbers are not drawn: the page keeps the archive until one is open
-    if (!m || !(m.cases || []).length || m.closed) return;
-    var sig = m.id + '|' + JSON.stringify(m.cases.map(function(k){ return [k.id, k.pool]; }));
+    if (!main.length && !rep.length && !REP.length) return;
+    var sig = main.concat(rep).map(function(m){ return m.id + '|' + (m.recorded || []).length + '|' + JSON.stringify(m.cases.map(function(k){ return [k.id, k.pool]; })); }).join('\n');
     if (sig === SIG) return;
-    var held = tip.style.display === 'block' || document.getElementById('g3-panels').contains(document.activeElement);
-    if (CAMP && held) return;                      // the next read draws it
-    SIG = sig; progress();
-    m.by = {};
-    m.cases.forEach(function(k){ var code = k.code || String(k.id).split('/')[0]; (m.by[code] = m.by[code] || []).push(k); });
-    CAMP = m;
-    document.getElementById('g3-tasks').hidden = false;
-    draw(cur);
+    var held = tip.style.display === 'block' || document.getElementById('g3-panels').contains(document.activeElement) ||
+               document.getElementById('g3-repro').contains(document.activeElement);
+    if ((CAMP || REP.length) && held) return;      // the next read draws it
+    SIG = sig;
+    if (all.list) C.overall(document.getElementById('g3-progress'), all.list, 'tasks/'); else progress();
+    if (main.length) { CAMP = merge(main); document.getElementById('g3-tasks').hidden = false; }
+    REP = rep.map(index);
+    draw(cur); repro();
   }
   // the main progress bar, read when the page opens and again whenever a campaign's numbers changed
   function progress(){ C.getJSON(API + '/campaigns?kind=all').then(function(d){
     C.overall(document.getElementById('g3-progress'), d, 'tasks/'); }, function(){}); }
-  function reread(){ if (!document.hidden) C.load(API, null).then(take, function(){}); }
+  function reread(){ if (!document.hidden) C.loadOpen(API, OPEN_KINDS).then(take, function(){}); }
   if (typeof fetch === 'function' && C) {
-    C.load(API, null).then(take, function(){});
+    C.loadOpen(API, OPEN_KINDS).then(take, function(){});
     setInterval(reread, REFRESH_MS);
     document.addEventListener('visibilitychange', reread);
   }
@@ -1606,6 +1952,9 @@ def page(PAGE: str, STYLE: str) -> str | None:
         '<div id="g3-table"></div>'
         '<details id="g3-decbox" hidden><summary>A second decoder, tried on the same shots: beam search</summary>'
         '<div id="g3-dec"></div></details>'
+        # the reproduced experiments, a group of their own after the eight codes: empty, and so not on the
+        # page at all, until a campaign of that kind is open (the script's `repro`)
+        '<div class="g3-repro" id="g3-repro" hidden></div>'
         # ---------------------------------------------------------------- 2 the gap a uniform model leaves
         + goal3_ladder.SECTION.replace("__GAP_REF__", _e(paper.REF["gap"])).replace("__LEAKAGE__",
                                                                                        goal3_ladder.leakage_note())
@@ -1760,6 +2109,11 @@ HINTS = {"goal3:code": {"t": "Code", "d": "Show the two charts of this fixed QEC
          "goal3:ladcase": {"t": "Case", "d": "Take apart one case of this code, in either gate set: what each factor "
                                              "multiplies its rate by, and every run as a table. The default draws each "
                                              "family's fastest MS case together."},
+         "goal3:reprotask": {"t": "The reproduction's tasks",
+                             "d": "The joint-contribution tasks page, open on a campaign of the reproduced "
+                                  "experiments: claim a case, sample it and submit the result. Where the campaign's "
+                                  "rows are recorded ones, nobody takes them: the page has their circuits and the "
+                                  "script that samples them, to download."},
          "goal3:archive": {"t": "Show the archive (one computer, 2026-11)",
                            "d": "Draw the reference sweep's rates, each point sampled once on one computer, instead of "
                                 "the campaign's rates pooled from everyone's results."}}

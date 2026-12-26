@@ -106,6 +106,46 @@ the logical error rate (there at the rate of the whole block, 1 - (1 - p)^k), an
 in the tables. It is drawn under the full model only: a ladder rung with a factor switched off is not the
 machine's gate.
 
+The line is each code's own: the model of the campaign that holds its cases, or the model its archive rows
+name. The eight codes stand under one model, and the first section's counts are drawn only then.
+
+## Reproduced experiments
+
+Two published experiments are run again beside the study, to show how close its model comes to a real
+machine before it predicts anything: Quantinuum Helios's colour-code memories (arXiv:2610.24077) and IonQ's
+eight codes on a 40-ion stationary chain (arXiv:2606.06455). They are not among the eight codes. They are a
+campaign of their own kind, `reproduction` ([docs/goal3-tasks.md](../../docs/goal3-tasks.md)), whose manifest
+carries the value each paper measured, and the study's page draws them as one group after the eight codes
+while that campaign is open. A reproduced experiment may be under a noise model of its own, case by case: the
+chain is sampled under its own model and under the study's unchanged. [repro.py](repro.py) holds every name
+(the user's, 2026-12-25) and the chain model's settings as data.
+
+**The chain** is campaign `goal3-repro@1`, and it is made of *recorded rows*, not cases (the user's choice,
+2026-12-25: rows now, a machine page later). Its schedule is hand-built from the paper's Appendix C, so the
+study's compiler did not write it, no rule set checked it, and the grader cannot grade it: the experiment
+rejects shots with a leaked ion and estimates the rate with a fit over six circuits. So the rows are the
+rates one computer sampled, kept as recorded, each with its circuits and the script that samples them as a
+download; nobody claims them. [chain40/](chain40/) is all of it:
+
+- `codes.py`, `schedule.py`, `pricing.py`: the eight codes, the hand-built schedule (its cycle times are the
+  paper's within 0.8%) and its price under a noise model's published numbers;
+- `ionq-chain-noise@1` (`qccd/evalset/library/`, registered in `qccd.qec.noise.MODELS`): the study's channels
+  with the chain's own numbers and one fitted number, the two-qubit gate's error;
+- `recorded.json`: the counts of the recorded runs (16,000 shots a circuit under the chain's model, 600,000
+  under `qccd-noise@9`), and `circuits.sha256.json`: every circuit as those runs sampled it. The build writes
+  the 192 circuits again and stops if one differs;
+- `estimate.py`: the paper's Eq. (1), fitted, with a 95% bootstrap interval; `sample.py`: the script a zip
+  carries.
+
+```
+python goals/goal3/chain40/build.py --out <dir> --created 2026-12-25
+```
+
+writes `<dir>/goal3-repro@1.json` (the manifest: eight tasks, four rows each, X and Z under both models) and
+`<dir>/repro/goal3-repro@1/<task>.zip`. The zips go to the site's `board/goal3/repro/goal3-repro@1/`; the
+manifest is loaded once with `add-campaign`. **Helios** comes later as a campaign beside it,
+`goal3-repro-helios@1`, with real cases; the page draws every open reproduction campaign in the one group.
+
 ## The shuttling speed
 
 The main figure prices a rail at each family's own fixed time whatever its length: 5 us in the noise model's

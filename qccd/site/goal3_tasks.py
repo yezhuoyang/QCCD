@@ -63,6 +63,14 @@ EXPERIMENTS = {
                             "what": "Helios compiled again without transport heat and without any heat: the runs "
                                     "Helios's own cooling rule had kept out.",
                             "href": "../#gap"},
+    # published experiments compiled and sampled here (qccd/official/campaigns.py, REPRODUCTIONS).  The name is
+    # the user's (2026-12-25) and is held here once: the study's page takes its group's heading from it.  It
+    # answers no research question of the paper and is no numbered experiment (`plain`): the pages print its
+    # name alone; `n` only places it after the two
+    "reproduction": {"n": 3, "rq": "", "plain": True, "name": "Reproduced experiments",
+                     "what": "Published experiments run again here, each beside the value its paper measured on a "
+                             "real machine.",
+                     "href": "../#reproduced"},
 }
 
 #: the campaign reader, shared with board/goal3/ (window.QCCD_G3C)
@@ -176,6 +184,22 @@ window.QCCD_G3C = (function(){
         return out; });
     });
   }
+  // Every open campaign of the given kinds, the newest first, each as `load` gives one: the study's page draws
+  // the board's campaign, the campaigns that add cases to it, and the reproductions, as one study.  `list` is
+  // the server's list of every campaign (the progress bar's).  A server from before kinds lists one kind:
+  // then the newest campaign alone, as `load` picks it.
+  function loadOpen(api, kinds){
+    return getJSON(api + '/campaigns?kind=all').then(function(d){
+      var open = ((d && d.campaigns) || []).filter(function(c){ return !c.closed && kinds.indexOf(c.kind || 'goal3') >= 0; });
+      open.sort(function(a, b){ return (num(b.created_at) || 0) - (num(a.created_at) || 0); });
+      return Promise.all(open.map(function(c){
+        return load(api, c.id).then(function(m){ if (m) m.kind = m.kind || c.kind || 'goal3'; return m; }, function(){ return null; }); }))
+        .then(function(ms){ return {list: d, open: ms.filter(function(m){ return m && !m.closed; })}; });
+    }, function(e){
+      if (e.status !== 400 && e.status !== 404) throw e;
+      return load(api, null).then(function(m){ if (m) m.kind = m.kind || 'goal3'; return {list: null, open: m && !m.closed ? [m] : []}; });
+    });
+  }
   // people drawn in a colour of their own (PEOPLE in qccd/site/goal3_tasks.py): a name keeps the text's
   // colour, with a dot of the person's colour beside it, and a key line says what the colour means
   var PEOPLE = __PEOPLE__;
@@ -204,6 +228,8 @@ window.QCCD_G3C = (function(){
   // the study's experiments, by a campaign's kind (EXPERIMENTS in qccd/site/goal3_tasks.py)
   var EXPS = __EXPERIMENTS__;
   function expOf(c){ return EXPS[String((c && c.id) || '').split('@')[0]] || EXPS[(c && c.kind) || 'goal3'] || EXPS.goal3; }
+  // what a page calls a campaign's experiment: its number and name, or the name alone (`plain`)
+  function expLabel(c){ var x = expOf(c); return x.plain ? x.name : 'Experiment ' + x.n + ' · ' + x.name; }
   // the experiments in their order, runs added to one after it, then the newest first
   function byExp(a, b){ var x = expOf(a), y = expOf(b); return x.n - y.n || (x.add ? 1 : 0) - (y.add ? 1 : 0) || (num(b.created_at) || 0) - (num(a.created_at) || 0); }
   function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -234,10 +260,13 @@ window.QCCD_G3C = (function(){
   // person make submission"): the campaign's `reached`.
   function overall(host, list, tasks){
     var open = ((list && list.campaigns) || []).filter(function(c){ return !c.closed && num(c.cases) > 0; });
-    host.textContent = ''; host.hidden = !open.length; if (!open.length) return;
+    // the study's data points are its numbered experiments': a campaign beside the study (a reproduction of a
+    // published experiment, `plain`) keeps a line of its own below and is no part of the study's count
+    var study = open.filter(function(c){ return !expOf(c).plain; });
+    host.textContent = ''; host.hidden = !study.length; if (!study.length) return;
     open.sort(byExp);
     var tot = 0, done = 0, bad = 0, wait = 0;
-    open.forEach(function(c){ var k = c.counts || {}; tot += num(c.cases) || 0; done += num(k.finished) || 0; bad += num(k.disputed) || 0;
+    study.forEach(function(c){ var k = c.counts || {}; tot += num(c.cases) || 0; done += num(k.finished) || 0; bad += num(k.disputed) || 0;
       wait += num(c.reached) || 0; });
     var h = el('p', 'g3p-h'); h.appendChild(el('b', null, pct(done, tot)));
     h.appendChild(el('span', null, 'of the study’s data points are finished: ' + count(done) + ' of ' + count(tot)));
@@ -250,10 +279,10 @@ window.QCCD_G3C = (function(){
     if (tasks != null && open.length > 1) open.forEach(function(c){
       var x = expOf(c), k = c.counts || {}, t = num(c.cases) || 0, d = num(k.finished) || 0, r = num(c.reached) || 0,
           row = el('div', 'g3p-row');
-      var a = el('a', null, 'Experiment ' + x.n + ' · ' + x.name); a.href = tasks + '?campaign=' + encodeURIComponent(c.id);
+      var a = el('a', null, expLabel(c)); a.href = tasks + '?campaign=' + encodeURIComponent(c.id);
       row.appendChild(a); row.appendChild(el('span', 'n', count(d) + ' of ' + count(t) + ' · ' + pct(d, t) +
         (r ? ' · ' + count(r) + ' waiting for a second person' : '')));
-      row.appendChild(meter(d, t, 'Data points finished, experiment ' + x.n, r)); host.appendChild(row); });
+      row.appendChild(meter(d, t, 'Data points finished, ' + (x.plain ? x.name : 'experiment ' + x.n), r)); host.appendChild(row); });
     host.appendChild(el('p', 'g3p-note', 'A data point is one case: a code on an architecture point under one noise model. ' +
       'It is finished once its pooled results hold enough logical errors, from at least two people who agree.' +
       (wait ? ' The lighter part of the bar is the cases that reached their target from one person: one agreeing result ' +
@@ -261,7 +290,7 @@ window.QCCD_G3C = (function(){
       (bad ? ' ' + count(bad) + (bad === 1 ? ' is' : ' are') + ' disputed.' : '')));
   }
   return {num: num, wilson: wilson, perRound: perRound, status: status, statusOf: statusOf, variants: variants,
-          expOf: expOf, byExp: byExp, overall: overall,
+          expOf: expOf, expLabel: expLabel, byExp: byExp, overall: overall, loadOpen: loadOpen,
           canon: canon, served: served, shipped: shipped, decName: decName, decLabel: decLabel,
           newest: newest, getJSON: getJSON, errText: errText, load: load,
           person: person, whoEl: whoEl, markOf: markOf, legendEl: legendEl};
@@ -296,6 +325,16 @@ CSS = """
 .g3t .g3t-rule p.g3t-goal{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
 .g3t .g3t-rule p.g3t-goal span.below{color:#8a4b00;font-weight:600}
 .g3t h2.g3t-h{font:600 18px/1.3 var(--sans);color:var(--head);margin:18px 0 4px}
+/* a reproduction's recorded rows: one block an experiment */
+.g3t .g3t-rec h3{font:600 16px/1.3 var(--sans);color:var(--head);margin:18px 0 4px}
+.g3t .g3t-rec h4{font:600 14.5px/1.3 var(--sans);color:var(--head);margin:0 0 4px}
+.g3t .g3t-recbox{border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:12px 14px;margin:12px 0;scroll-margin-top:70px}
+.g3t p.g3t-recnote{font-size:13.5px;line-height:1.5;margin:6px 0;max-width:86ch}
+.g3t table.g3t-rect td.recw{max-width:300px;font-size:12.5px}
+.g3t table.g3t-rect td small{display:block}
+.g3t ul.g3t-recw{font-size:13px;line-height:1.5;margin:8px 0;padding-left:20px;max-width:96ch}
+.g3t p.g3t-recdl{font-size:13px;margin:8px 0 0}
+.g3t p.g3t-recdl a{margin-right:6px}
 .g3t table.g3t-cases td.case small.g3t-lvtag{color:#a8611a;font-weight:600}
 .g3t .g3t-camp select{font:inherit;max-width:100%}
 .g3t table.g3t-cases td.case small.g3t-lad{color:var(--ink)}
@@ -1314,7 +1353,9 @@ SCRIPT = r"""
     D.codes.forEach(function(c){ if (have[c.code]) { out.push(c.code); delete have[c.code]; } });
     return out.concat(Object.keys(have));
   }
-  function label(code){ var c = D.codes.filter(function(x){ return x.code === code; })[0]; return c ? c.short : code; }
+  // a code's short name: the study's own, or the one a campaign gives its own codes (a reproduction's `codes`)
+  function label(code){ var c = D.codes.filter(function(x){ return x.code === code; })[0], m = ((CAMP && CAMP.codes) || {})[code];
+    return c ? c.short : m && m.short ? m.short : code; }
   function tabs(){
     var host = $('g3t-tabs'); host.textContent = '';
     codes().forEach(function(code){
@@ -1391,12 +1432,15 @@ SCRIPT = r"""
       'Every other gate set and decoder anyone ran is listed under the case, with its own rate, status and people.'));
   }
   function summary(){
-    var cs = CAMP.cases || [], k = {finished: 0, unfinished: 0, disputed: 0}, who = {};
+    var cs = CAMP.cases || [], k = {finished: 0, unfinished: 0, disputed: 0}, who = {}, rec = (CAMP.recorded || []).length;
     cs.forEach(function(c){ var s = C.status(c); k[s.state]++; s.who.forEach(function(w){ who[w] = 1; }); });
     var p = $('g3t-sum'); p.textContent = '';
-    p.appendChild(H('b', null, expName(CAMP))); p.appendChild(document.createTextNode(': ' + n(cs.length) + ' cases, ' +
+    p.appendChild(H('b', null, expName(CAMP)));
+    // a campaign of recorded rows alone has no case to take
+    p.appendChild(document.createTextNode(': ' + (cs.length || !rec ? n(cs.length) + ' cases, ' +
       n(k.finished) + ' finished, ' + n(k.unfinished) + ' unfinished, ' + n(k.disputed) + ' disputed; ' +
-      Object.keys(who).length + (Object.keys(who).length === 1 ? ' person' : ' people') + ' contributing.'));
+      Object.keys(who).length + (Object.keys(who).length === 1 ? ' person' : ' people') + ' contributing.' : '') +
+      (rec ? (cs.length ? ' ' : '') + n(rec) + ' recorded rows, which nobody takes.' : '')));
     var m = CAMP.model || {}, bits = [CAMP.id];
     if (m.noise) bits.push('noise ' + m.noise); if (m.physics) bits.push('physics ' + m.physics);
     if (m.speed_m_s) bits.push(m.speed_m_s + ' m/s on every rail'); if (CAMP.created) bits.push('published ' + CAMP.created);
@@ -1408,7 +1452,7 @@ SCRIPT = r"""
   // the study's experiments: one for each kind of campaign (EXPERIMENTS in qccd/site/goal3_tasks.py).  The
   // page names an experiment itself; a campaign's id says which run of it this is.
   var expOf = C.expOf;
-  function expName(c){ var x = expOf(c); return 'Experiment ' + x.n + ' · ' + x.name; }
+  function expName(c){ return C.expLabel(c); }
   // every campaign the server keeps: the open ones as cards, one an experiment, to switch between (one page
   // each); the closed ones, still readable, in a list under them
   function experiments(){
@@ -1423,11 +1467,12 @@ SCRIPT = r"""
         var x = expOf(c), k = c.counts || {}, tot = C.num(c.cases) || 0, done = C.num(k.finished) || 0, wait = C.num(c.reached) || 0;
         var b = hint(H('button', 'g3t-exp'), 'goal3tasks:experiment'); b.type = 'button';
         b.setAttribute('data-campaign', c.id); b.setAttribute('aria-pressed', c.id === CID ? 'true' : 'false');
-        b.appendChild(H('span', 'k', 'Experiment ' + x.n + ' · ' + x.rq));
+        if (!x.plain) b.appendChild(H('span', 'k', 'Experiment ' + x.n + ' · ' + x.rq));
         b.appendChild(H('b', null, x.name)); b.appendChild(H('span', 'w', x.what));
-        b.appendChild(H('span', 'c', n(done) + ' of ' + n(tot) + ' cases finished' + (k.disputed ? ', ' + n(k.disputed) + ' disputed' : '') +
-          (wait ? ', ' + n(wait) + ' waiting for a second person' : '') + ' · ' + c.id));
-        b.appendChild(progress(tot ? done / tot : 0, tot ? wait / tot : 0));
+        var rec = C.num(c.recorded) || 0;
+        b.appendChild(H('span', 'c', (tot || !rec ? n(done) + ' of ' + n(tot) + ' cases finished' + (k.disputed ? ', ' + n(k.disputed) + ' disputed' : '') +
+          (wait ? ', ' + n(wait) + ' waiting for a second person' : '') : '') + (rec ? (tot ? ', ' : '') + n(rec) + ' recorded rows' : '') + ' · ' + c.id));
+        if (tot || !rec) b.appendChild(progress(tot ? done / tot : 0, tot ? wait / tot : 0));
         b.title = c.id === CID ? 'Its tasks are listed below' : 'List its tasks';
         b.onclick = function(){ if (c.id !== CID) location.href = location.pathname + '?campaign=' + encodeURIComponent(c.id); };
         host.appendChild(b);
@@ -1436,17 +1481,89 @@ SCRIPT = r"""
       sel.textContent = ''; sel.setAttribute('data-hint', 'goal3tasks:campaign');
       var first = H('option', null, shut.length + (shut.length === 1 ? ' closed run' : ' closed runs')); first.value = ''; sel.appendChild(first);
       shut.forEach(function(c){
-        var o = H('option', null, c.id + ': Experiment ' + expOf(c).n + ', closed'); o.value = c.id;
+        var o = H('option', null, c.id + ': ' + (expOf(c).plain ? expOf(c).name : 'Experiment ' + expOf(c).n) + ', closed'); o.value = c.id;
         if (c.id === CID) o.selected = true; sel.appendChild(o); });
       sel.onchange = function(){ if (sel.value) location.href = location.pathname + '?campaign=' + encodeURIComponent(sel.value); };
       old.hidden = !shut.length;
     }, function(){});
   }
+  // A reproduction's RECORDED ROWS (qccd/official/campaigns.py): rates one person sampled on one computer, kept
+  // in the manifest.  They are no cases: nothing here claims, submits or pools.  One block an experiment, its
+  // id `rec-<code>` (the study's page links a row to it): the rows, what each rests on, and the files that
+  // repeat it.
+  function recKey(r){ return r.code; }
+  var RECAT = false;
+  function recorded(){
+    var host = $('g3t-rec'), rows = (CAMP && CAMP.recorded) || []; if (!host) return;
+    host.textContent = ''; host.hidden = !rows.length; if (!rows.length) return;
+    host.appendChild(H('h3', null, 'Recorded results'));
+    host.appendChild(H('p', 'g3t-model', 'These rows are not open to take. Each is a rate one person sampled on one computer, ' +
+      'kept as recorded: nobody claims a shard of it and nothing is pooled into it. Its files hold the circuits and the ' +
+      'script that samples them, to run it again.'));
+    (CAMP.notes || []).forEach(function(t){ host.appendChild(H('p', 'g3t-recnote', t)); });
+    var order = [], by = {};
+    rows.forEach(function(r){ if (!by[recKey(r)]) { by[recKey(r)] = []; order.push(recKey(r)); } by[recKey(r)].push(r); });
+    order.forEach(function(code){
+      var mine = by[code], d = ((CAMP.codes || {})[code]) || {}, box = H('div', 'g3t-recbox'); box.id = 'rec-' + code;
+      box.appendChild(H('h4', null, (d.title || code) + ' · ' + code));
+      if (d.about) box.appendChild(H('p', 'g3t-model', d.about));
+      var pubs = Array.isArray(d.published) ? d.published : d.published ? [d.published] : [];
+      var tw = H('div', 'tw'), t = H('table', 'g3t-cases g3t-rect'), hd = H('tr');
+      ['row', 'noise model', 'rate here (95%)', 'measured', 'shots', 'shots rejected', 'how it was made'].forEach(function(x){ hd.appendChild(H('th', null, x)); });
+      t.appendChild(hd);
+      mine.forEach(function(r){
+        var tr = H('tr'), td = H('td', 'case'), P = pubs.filter(function(x){ return pubs.length < 2 || x.label === r.label; })[0];
+        td.appendChild(H('b', null, r.point + (r.label ? ', ' + r.label : '')));
+        td.appendChild(H('small', null, r.family + ', ' + r.ions + ' ions' + (r.T_round_ms ? ', ' + (+r.T_round_ms).toFixed(1) + ' ms a round' : '')));
+        tr.appendChild(td);
+        td = H('td', null, r.noise);
+        if (r.two_qubit_error) td.appendChild(H('small', null, 'two-qubit gate error ' + sci(r.two_qubit_error)));
+        tr.appendChild(td);
+        tr.appendChild(rateTd(r.value, r.lo, r.hi));
+        if (P) { td = rateTd(P.value, P.lo, P.hi); td.title = P.what; var sm = H('small'), a = H('a', null, P.source), u = /^arXiv:(.+)$/.exec(P.source);
+          if (u) { a.href = 'https://arxiv.org/abs/' + u[1]; a.target = '_blank'; a.rel = 'noopener'; } sm.appendChild(a); td.appendChild(sm); tr.appendChild(td); }
+        else tr.appendChild(H('td'));
+        td = H('td', 'n', n(r.shots)); td.appendChild(H('small', null, 'a circuit, ' + r.circuits + (r.circuits === 1 ? ' circuit' : ' circuits')));
+        td.appendChild(H('small', null, r.computers === 1 ? 'one computer, ' + r.when : r.computers + ' computers, ' + r.when)); tr.appendChild(td);
+        td = H('td', 'n', r.rejected != null ? Math.round(100 * r.rejected) + '%' : '');
+        if (r.rejected_measured != null) td.appendChild(H('small', null, 'measured: ' + Math.round(100 * r.rejected_measured) + '%'));
+        tr.appendChild(td);
+        td = H('td', 'recw'); td.appendChild(H('b', null, r.schedule));
+        (r.notes || []).forEach(function(x){ td.appendChild(H('small', null, x)); });
+        tr.appendChild(td); t.appendChild(tr);
+      });
+      tw.appendChild(t); box.appendChild(tw);
+      // what every row of the experiment shares, once: the schedule, the estimator, the decoder, the files
+      var seen = {}, ul = H('ul', 'g3t-recw');
+      function once(label, text){ if (!text || seen[label + text]) return; seen[label + text] = 1; var li = H('li'); li.appendChild(H('b', null, label + ': ')); li.appendChild(document.createTextNode(text)); ul.appendChild(li); }
+      mine.forEach(function(r){ once('Schedule', r.schedule_about); once('Rate', r.estimator); once('Decoder', r.decoder); });
+      box.appendChild(ul);
+      var files = {}, fp = H('p', 'g3t-recdl');
+      mine.forEach(function(r){ (r.files || []).forEach(function(f){ if (files[f.url]) return; files[f.url] = 1;
+        var a = H('a', 'g3-dl', 'Download ' + String(f.url).split('/').pop()); a.href = kitHref(f); a.setAttribute('download', '');
+        a.title = f.what + ' (' + (f.bytes / 1e3).toFixed(0) + ' KB)'; fp.appendChild(a); fp.appendChild(H('span', null, ' ' + f.what)); }); });
+      box.appendChild(fp); host.appendChild(box);
+    });
+    // a link to one experiment's block, from the study's page: once, and again while the page above it is
+    // still filling in (the experiments' cards arrive later), unless the reader has scrolled meanwhile
+    var h = decodeURIComponent(location.hash.slice(1)), at = /^rec-/.test(h) ? document.getElementById(h) : null;
+    if (at && at.scrollIntoView && !RECAT) { RECAT = true;
+      var moved = false, stop = function(){ moved = true; };
+      ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(function(e){ window.addEventListener(e, stop, {once: true, passive: true}); });
+      [0, 500, 1500].forEach(function(ms){ setTimeout(function(){
+        var b = document.getElementById(h); if (b && !moved) b.scrollIntoView({block: 'start', behavior: 'instant'}); }, ms); }); }
+  }
   function note(text, bad){ var p = $('g3t-note'); p.hidden = !text; p.textContent = text || ''; p.className = 'g3t-note' + (bad ? ' bad' : ''); }
   function render(){
     CASES = {}; (CAMP.cases || []).forEach(function(k){ CASES[k.id] = k; k._lv = levelOf(k); });
     var cs = codes(); if (cs.indexOf(CUR) < 0) CUR = cs[0];
-    $('g3t-main').hidden = false; summary(); rule(); levels(); tabs(); bar(); table(); showClaims(); drawBatch();
+    // a campaign of recorded rows alone: nothing to claim, so no rule, no buttons and no table of cases
+    var none = !(CAMP.cases || []).length;
+    ['finished', 'g3t-levels', 'g3t-bar', 'g3t-remind', 'g3t-batch', 'g3t-claims', 'g3t-tabs', 'g3t-table'].forEach(function(id){
+      var e = $(id); if (e) e.style.display = none ? 'none' : ''; });
+    $('g3t-main').hidden = false; summary();
+    if (!none) { rule(); levels(); tabs(); bar(); table(); showClaims(); drawBatch(); }
+    recorded();
   }
   // after a claim or a result: the campaign again, and the case's row open
   function refresh(id, open){
@@ -1667,6 +1784,7 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
         '<div class="g3t-box" id="g3t-sub" hidden aria-live="polite"></div>'
         '<div class="g3-tabs" id="g3t-tabs" role="tablist" aria-label="Code"></div>'
         '<div id="g3t-table"></div>'
+        '<div class="g3t-rec" id="g3t-rec" hidden></div>'
         "</div>"
         '<details class="g3t-how"><summary>How to do a task, by hand</summary><ol>'
         "<li>Choose a <b>Gate set</b> (MS or RZZ: each has its own compiled circuit) and press <b>Take the next task</b> "

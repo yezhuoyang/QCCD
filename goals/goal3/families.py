@@ -50,6 +50,13 @@ family is data here, a generator and a rule for which sizes to try for a code; i
 
 Each family is judged by its own rule set (`RULES`).  What a family does not capture is listed in
 `README.md` under "open".
+
+`REPRODUCED` names the machines that stand only among the study's reproduced experiments (`repro.py`): none
+is one of `FAMILIES`, so none is a column of the eight codes or a point of the sweep.
+
+* Chain   -- one trap that holds every ion and moves none: the 40-ion stationary chain of
+             arXiv:2606.06455.  The name is the user's (2026-12-25).  It has no generator, rule set or
+             prices here yet; `repro.py` says what each needs.
 """
 
 from __future__ import annotations
@@ -63,6 +70,9 @@ RULES = {"Grid": "grid-deck",           # this website's standard rules and F2's
          "Cyclone": "cyclone-deck",
          "Helios": "helios-deck",          # helios (HL1-HL4), F2's R34 and Ke's slides (HS1-HS13)
          "Conveyor": "conveyor-deck"}      # conveyor (the standard rules), F2's R34, R39, R40 and R41
+#: the machines of the reproduced experiments alone (`repro.py`): on the study's page each has a colour of its
+#: own after the six (qccd/site/goal3.py, SERIES) and no column among the eight codes
+REPRODUCED = ("Chain",)
 #: Helios's rule set in the noise study's runs compiled again without transport heat or without any heat
 #: (`rule_set`): HS7 asks for a cooling after every move, whatever the heat, which those runs are about
 HEAT_STUDY_RULES = {"Helios": "helios-heat-study"}
