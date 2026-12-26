@@ -38,6 +38,17 @@ pytest.importorskip("scipy")
 BOOTS = 20
 
 
+#: what a row under the chain's model says of its gate: fitted on BB[[18,4,3]], scaled where the paper's Fig. 12
+#: has a histogram of the code (the reproduction's factors), unchanged where it has none
+_ONE = "One fitted number: the two-qubit gate's error, fitted to "
+_SCALED = _ONE + "BB[[18,4,3]]'s Z memory and scaled to this code by the paper's Fig. 12 (x %s)."
+_SAME = _ONE + "BB[[18,4,3]]'s Z memory and used unchanged for this code: the paper's Fig. 12 has no histogram for it."
+FITTED = {"chain_bb18_repro": _ONE + "this code's own Z memory.",
+          "chain_bb24_repro": _SCALED % "0.988", "chain_bb30_repro": _SCALED % "1.716",
+          "chain_gb16_repro": _SCALED % "0.937", "chain_gb26_repro": _SCALED % "0.993",
+          "chain_tor18_repro": _SAME, "chain_tor16_repro": _SAME, "chain_con16_repro": _SAME}
+
+
 def _files():
     import repro
     return {t: {"url": f"repro/{repro.CAMPAIGN}/{t}.zip", "sha256": hashlib.sha256(t.encode()).hexdigest(), "bytes": 1000}
@@ -168,7 +179,7 @@ def test_the_campaign_is_recorded_rows_alone_x_and_z_apart_under_both_models(man
             # the break-even line: under the chain's model the code's own gate, an average infidelity; under the
             # study's model the model's own line, so the row names none
             if r["noise"] == repro.CHAIN_NOISE:
-                assert r["two_qubit_error"] == repro.chain_r_2q(task) and "fitted to BB[[18,4,3]]'s Z memory" in r["notes"][0]
+                assert r["two_qubit_error"] == repro.chain_r_2q(task) and r["notes"] == [FITTED[task]], r["notes"]
             else:
                 assert "two_qubit_error" not in r and "heat" in r["notes"][0] and "the cooled gate's 7.79e-04" in r["notes"][0]
     bb18 = [r for r in m["recorded"] if r["code"] == "chain_bb18_repro" and r["noise"] == repro.CHAIN_NOISE]
@@ -187,16 +198,16 @@ def test_what_the_campaign_says_of_itself_is_computed_from_its_rows(manifest):
     import repro
     from chain40 import build
     notes = manifest["notes"]
-    assert len(notes) == 5 and all(len(t) <= 700 for t in notes)
+    assert len(notes) == 6 and all(len(t) <= 700 for t in notes)
     R = build.recorded()
     rows = manifest["recorded"]
 
     def ratios(noise, basis):
         return [r["value"] / R["tasks"][r["code"]]["measured"][basis][0] for r in rows if r["noise"] == noise and r["basis"] == basis]
     x = ratios(repro.CHAIN_NOISE, "X")
-    assert f"{min(x):.2f} to {max(x):.2f}" == "0.38 to 0.89" and "0.38 to 0.89 of the measured ones" in notes[3]
+    assert f"{min(x):.2f} to {max(x):.2f}" == "0.38 to 0.89" and "0.38 to 0.89 of the measured ones" in notes[4]
     assert "0.38 to 0.89" in repro.CHAIN_NOISE_ABOUT
-    assert "14% against 44% for BB[[18,4,3]] over six cycles" in notes[3] and "(14% against 44% for BB[[18,4,3]]" in repro.CHAIN_NOISE_ABOUT
+    assert "14% against 44% for BB[[18,4,3]] over six cycles" in notes[4] and "(14% against 44% for BB[[18,4,3]]" in repro.CHAIN_NOISE_ABOUT
     for word in ("recorded rows, not pooled campaign results", "hand-built from the paper's Appendix C", "no rule set checked it",
                  "on one computer, on 2026-12-25", "16,000 shots a circuit under ionq-chain-noise@1 and 600,000 under qccd-noise@9",
                  "Nobody can take these rows as tasks"):
@@ -205,12 +216,16 @@ def test_what_the_campaign_says_of_itself_is_computed_from_its_rows(manifest):
     assert "BP-OSD" in notes[2] and "beam search" in notes[2]
     assert "one fitted number" in notes[3] and "0.00783 as a depolarizing probability" in notes[3]
     assert "Reset error, the gates' leakage and heating are off, because the paper reports no number" in notes[3]
+    said = "where the figure gives one (four codes); the two toric codes and the concatenated code use it unchanged"
+    assert said in notes[3] and said in repro.CHAIN_NOISE_ABOUT
+    assert [t for t in repro.CHAIN if repro.chain_scale(t) is None] == ["chain_tor18_repro", "chain_tor16_repro", "chain_con16_repro"]
+    assert all(repro.chain_r_2q(t) == repro.chain_r_2q("chain_bb18_repro") for t in repro.CHAIN if repro.chain_scale(t) is None)
     # the study's model, unchanged: far below the measurement, and its line is the cooled gate's
     below = [1 / v for b in "XZ" for v in ratios("qccd-noise@9", b)]
-    assert f"{min(below):.0f} to {max(below):.0f} times below" in notes[4] and min(below) > 5
-    assert "7.79e-04" in notes[4] and "nothing changed" in notes[4]
+    assert f"{min(below):.0f} to {max(below):.0f} times below" in notes[5] and min(below) > 5
+    assert "7.79e-04" in notes[5] and "nothing changed" in notes[5]
     hot = [build.hot_gate("qccd-noise@9", R["tasks"][t]["rows"]["qccd-noise@9"][b]["nbar_mean"]) for t in repro.CHAIN for b in "XZ"]
-    assert f"{min(hot):.2e} to {max(hot):.2e}" in notes[4] and 7.79e-4 < min(hot) < max(hot) < 1.3e-3
+    assert f"{min(hot):.2e} to {max(hot):.2e}" in notes[5] and 7.79e-4 < min(hot) < max(hot) < 1.3e-3
 
 
 def test_a_tasks_zip_holds_its_circuits_the_script_and_the_recorded_counts(tmp_path):

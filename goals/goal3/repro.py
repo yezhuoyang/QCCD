@@ -67,7 +67,8 @@ CHAIN_NOISE_ABOUT = (
     "published numbers. One number is fitted, not measured: the two-qubit gate's error, 7.83e-3 as a "
     "depolarizing probability, chosen so that BB[[18,4,3]] in the Z basis gives the paper's 1.10e-2 per cycle and "
     "logical qubit; the paper's own benchmarks put that gate between 4.2e-3 and 9.2e-3. Each code's gate is that "
-    "number scaled by the mean of its optimized qubit map in the paper's Fig. 12. The model misses the X basis: "
+    "number scaled by the mean of its optimized qubit map in the paper's Fig. 12 where the figure gives one (four "
+    "codes); the two toric codes and the concatenated code use it unchanged. The model misses the X basis: "
     "its X-memory rates are 0.38 to 0.89 of the measured ones, since it has almost no difference between the two "
     "bases and the experiment has one of 1.3 to 2.1. Reset error, the gates' leakage and the heating of the gate "
     "error are off, because the paper reports no number for them; transport heating and the repump at a cooling "
@@ -99,6 +100,13 @@ CHAIN_NOISE_SETTINGS = {
 #: error is `r_2q` times its mean over BB[[18,4,3]]'s.  The toric and concatenated codes have no histogram: 1.
 CHAIN_MAP_MEAN = {"chain_bb18_repro": 42.6, "chain_bb24_repro": 42.1, "chain_bb30_repro": 73.1,
                   "chain_gb16_repro": 39.9, "chain_gb26_repro": 42.3}
+
+
+def chain_scale(task: str) -> float | None:
+    """What a chain task's gate error is of BB[[18,4,3]]'s, the fitted one: its Fig. 12 mean over BB[[18,4,3]]'s
+    (1 for BB[[18,4,3]] itself).  None where the figure has no histogram of the code: the fitted number is then
+    used unchanged."""
+    return CHAIN_MAP_MEAN[task] / CHAIN_MAP_MEAN["chain_bb18_repro"] if task in CHAIN_MAP_MEAN else None
 
 
 def chain_r_2q(task: str) -> float:

@@ -206,11 +206,16 @@ def hot_gate(noise: str, nbar_mean: float) -> float:
     return s["r_2q"] + 0.8 * s["slope"] * nbar_mean + s["leak_2q"]
 
 
-def _notes(noise: str, f: dict) -> list:
+def _notes(noise: str, f: dict, task: str) -> list:
     """What is particular to one row (what holds for every row is the campaign's `notes`)."""
     if noise == repro.CHAIN_NOISE:
-        return ["One fitted number: the two-qubit gate's error, fitted to BB[[18,4,3]]'s Z memory and scaled to this "
-                "code by the paper's Fig. 12."]
+        one, k = "One fitted number: the two-qubit gate's error, fitted to ", repro.chain_scale(task)
+        if task == "chain_bb18_repro":
+            return [one + "this code's own Z memory."]
+        if k is None:
+            return [one + "BB[[18,4,3]]'s Z memory and used unchanged for this code: the paper's Fig. 12 has no "
+                    "histogram for it."]
+        return [one + f"BB[[18,4,3]]'s Z memory and scaled to this code by the paper's Fig. 12 (x {k:.3f})."]
     s = pricing.settings(noise)
     return [f"On this chain the gate meets the heat gathered between measurement rounds, so its mean error is "
             f"{hot_gate(noise, f['nbar_mean'] or 0.0):.2e}; the break-even line stands at the cooled gate's "
@@ -247,8 +252,10 @@ def campaign_notes(boots: int = 1000) -> list:
         f"{repro.CHAIN_NOISE} is the study's channels with the chain's own published numbers and one fitted "
         f"number: the two-qubit gate's error, {repro.CHAIN_P2:g} as a depolarizing probability, fitted to "
         "BB[[18,4,3]]'s measured Z-basis rate (the paper's benchmarks put that gate between 4.2e-3 and 9.2e-3); "
-        "each code's gate is that number scaled by its qubit map's mean in the paper's Fig. 12. Reset "
-        "error, the gates' leakage and heating are off, because the paper reports no number for them. The model "
+        "each code's gate is that number scaled by its qubit map's mean in the paper's Fig. 12 where the figure "
+        "gives one (four codes); the two toric codes and the concatenated code use it unchanged. Reset "
+        "error, the gates' leakage and heating are off, because the paper reports no number for them.",
+        f"{repro.CHAIN_NOISE} "
         f"under-states the X basis: its X-memory rates are {min(x):.2f} to {max(x):.2f} of the measured ones (Z: "
         f"{min(z):.2f} to {max(z):.2f}). It also rejects fewer shots for leakage than the experiment: "
         f"{100 * mine:.0f}% against {100 * theirs:.0f}% for {name} over six cycles.",
@@ -278,7 +285,7 @@ def rows(files: dict, boots: int = 1000) -> list:
                        "decoder": R["decoder"],
                        "shots": f["shots"], "circuits": len(R["cycles"]), "computers": R["computers"],
                        "when": R["when"], "rejected": f["rejected"],
-                       "notes": _notes(noise, f),
+                       "notes": _notes(noise, f, task),
                        "files": [{**files[task], "what": ZIP_WHAT}]}
                 if T["rejected_measured"] is not None:
                     row["rejected_measured"] = T["rejected_measured"]
