@@ -1,0 +1,134 @@
+# ionq-chain-noise@1 (2026-12-25): the 40-ion stationary chain of arXiv:2606.06455, by this study's channel forms.
+# The project lead's decision (2026-12-25): this is the reproduction's run "A1": the clauses of qccd-noise@9 with
+# the chain's own published numbers and ONE fitted number, the two-ion gate's error.  It prices the reproduced
+# memory experiments of goals/goal3/chain40 (a hand-built schedule: goals/goal3/chain40/pricing.py applies these
+# clauses to it by hand and reads these parameters).
+#
+# What differs from qccd-noise@9, clause by clause:
+#   * dephasing is Gaussian only: the paper reports a Ramsey T2* (1.28 s, Gaussian fit) and no exponential time;
+#   * the two-ion gate's error does not grow with heat: the paper reports no such dependence;
+#   * no reset error, no leakage of a pulse, of a gate or of an idle ion: the paper reports no number for them;
+#   * an ion that is not measured leaks in a mid-circuit measurement round (`leak_mcm`), the paper's one leakage;
+#   * no repump and no partner channel: this machine has no cooling step of its own, and the experiment REJECTS
+#     a shot in which it detects leakage.  The recorded rows do the same: the leakage clause gives them the
+#     probability that a shot is rejected, and an accepted shot carries no leakage.  The grader has no such
+#     post-selection, so a programme graded under this text would keep its leaked shots.
+# One code, one gate error: `r_2q` below is BB[[18,4,3]]'s.  Another code's is this number times the mean of its
+# optimized qubit map in the paper's Fig. 12 over BB[[18,4,3]]'s (goals/goal3/repro.py, CHAIN_MAP_MEAN).
+evaluation "ionq-chain-noise@1";
+title "The 40-ion stationary chain's noise, with one fitted number";
+about "The 40-ion stationary chain of arXiv:2606.06455, priced by this study's channels with the chain's own published numbers. One number is fitted, not measured: the two-qubit gate's error, 7.83e-3 as a depolarizing probability, chosen so that BB[[18,4,3]] in the Z basis gives the paper's 1.10e-2 per cycle and logical qubit; the paper's own benchmarks put that gate between 4.2e-3 and 9.2e-3. Each code's gate is that number scaled by the mean of its optimized qubit map in the paper's Fig. 12. The model misses the X basis: its X-memory rates are 0.38 to 0.89 of the measured ones, since it has almost no difference between the two bases and the experiment has one of 1.3 to 2.1. Reset error, the gates' leakage and the heating of the gate error are off, because the paper reports no number for them; transport heating and the repump at a cooling are off, because this machine has no such operation. A shot with a leaked ion is rejected, as the experiment does; the model rejects fewer shots than the experiment did (14% against 44% for BB[[18,4,3]] over six cycles).";
+include "metrics";
+# No physics table of the chain exists: the recorded rows time their schedule by hand (goals/goal3/chain40/schedule.py).
+clock "helios";
+
+param scale = 1;                     # every probability is multiplied by this (0: noiseless)
+
+# r = 1 - F_avg; Stim's p is 3r/2 on one ion and 5r/4 on a pair.
+param r_1q = 3.2e-4;                 # the paper's Table 5 (gate set tomography: about 3e-4, App. D)
+# FITTED, the one fitted number: DEPOLARIZE2 7.83e-3, chosen so that BB[[18,4,3]] in the Z basis gives the paper's
+# 1.10e-2 per cycle and logical qubit.  The paper gives the gate only in figures: 4.2e-3 (the mean of the
+# optimized qubit map, Fig. 12) to 9.2e-3 (the simultaneous benchmark, Fig. 7).
+param r_2q = 0.00783 / 1.25;
+param p_readout = 9e-3;              # Table 5
+# The error a mid-circuit measurement round leaves on an ion it does not measure: randomized benchmarking,
+# 8.7(7.2)e-4 (App. D).  Every ion shares the one trap, so every unmeasured ion is "near".
+param r_crosstalk_near = 8.7e-4;
+param r_crosstalk_far = 0;           # no ion is in another trap
+# Leakage of an ion that is not measured, per mid-circuit measurement round (Table 5, "only during MCM").
+param leak_mcm = 1.7e-3;
+param t_g = 1.28;                    # seconds: Ramsey T2* = 1.28(16) s, Gaussian (App. J)
+# Off, because the paper reports no number:
+param p_reset = 0;
+param leak_1q = 0;
+param leak_2q = 0;
+param leak_idle_per_s = 0;
+param heating = false;               # the gate's error does not depend on heat here
+
+define idle_s(i, o) = idle(i, o) * 1e-6;
+define leak_s(i, x) = leak_window(i, x) * 1e-6;
+define p_ms(g) = min(15 / 16, scale * 5 / 4 * r_2q);
+# after a measurement step k: the unmeasured ions sharing a trapping site with a measured ion, and the others
+define near(k) = {i for i:ions where i not in operated(k)
+                                      and position(i, start(k)) in {position(j, start(k)) for j:operated(k)}};
+define far(k) = {i for i:ions where i not in operated(k) and i not in near(k)};
+define unmeasured(k) = {i for i:ions where i not in operated(k)};
+
+channel prepare "The first preparation"
+  about "Every ion starts in |0>, prepared as a reset is. The paper reports no reset error, so this channel is off."
+  source "arXiv:2606.06455: no reset error is reported (p = 0)"
+  after p:preparations.
+    X_ERROR(min(1 / 2, scale * p_reset)) on ions(p) counted as reset;
+
+channel idle_dephasing "Gaussian dephasing over an idle window"
+  about "When a physical operation reaches an ion, the ion has been idle since its last one. The whole window dephases once, as the square of its length over the Ramsey time."
+  source "arXiv:2606.06455, App. J: Ramsey T2* = 1.28(16) s, Gaussian fit; p_Z(t) = 1/2 [1 - exp(-(t/T_g)^2)]; no exponential part is reported"
+  before o:qubit_operations, i:ions(o) where gate(o) != "VZ".
+    Z_ERROR(min(1 / 2, scale * 0.5 * (1 - exp(0 - pow(idle_s(i, o) / t_g, 2))))) on i;
+
+channel idle_leakage "Leakage over an idle window"
+  about "Off: the paper reports leakage only during a mid-circuit measurement."
+  source "arXiv:2606.06455, Table 5: leakage only during MCM (p = 0 here)"
+  before o:qubit_operations, i:ions(o) where gate(o) != "VZ".
+    LEAKAGE(min(1, scale * leak_idle_per_s * leak_s(i, o))) on i;
+
+channel readout_z "A wrong readout"
+  about "Symmetric readout: the outcome is wrong with this probability."
+  source "arXiv:2606.06455, Table 5: measurement error 9e-3"
+  before m:measurements where basis(m) = "Z".
+    X_ERROR(min(1 / 2, scale * p_readout)) on ions(m) counted as measure;
+
+channel readout_x "A wrong readout, in the X basis"
+  about "The same flip, for the experiment's own readout of an X memory."
+  source "arXiv:2606.06455, Table 5: measurement error 9e-3"
+  before m:measurements where basis(m) = "X".
+    Z_ERROR(min(1 / 2, scale * p_readout)) on ions(m) counted as measure;
+
+channel ms "The two-ion gate"
+  about "The gate's error, the one fitted number of this model. It does not grow with heat: the paper reports no such dependence."
+  source "FITTED: DEPOLARIZE2 7.83e-3 = 5/4 r_2q, to BB[[18,4,3]] in the Z basis (1.10e-2 per cycle and logical qubit, arXiv:2606.06455 Table 1); the paper's benchmarks give 4.2e-3 (Fig. 12) to 9.2e-3 (Fig. 7)"
+  after g:two_qubit_gates.
+    DEPOLARIZE2(p_ms(g)) on ions(g)
+      counted as ms_base = 5 / 4 * r_2q;
+
+channel ms_leakage "Leakage from the two-ion gate"
+  about "Off: the paper reports no leakage of its gates."
+  source "arXiv:2606.06455: no gate leakage is reported (p = 0)"
+  after g:two_qubit_gates.
+    LEAKAGE(min(1, scale * leak_2q / 2)) on ions(g);
+
+channel gate_1q "A one-ion pulse"
+  about "Every physical pulse. A frame change is virtual, so it fails no more than it takes time, and an identity is no pulse at all."
+  source "arXiv:2606.06455, Table 5: one-qubit gate error 3.2e-4; DEPOLARIZE1, p = 3r/2 = 4.8e-4"
+  after g:single_qubit_gates where gate(g) != "I" and gate(g) != "VZ".
+    DEPOLARIZE1(min(3 / 4, scale * 3 / 2 * r_1q)) on ions(g);
+
+channel gate_1q_leakage "Leakage from a one-ion pulse"
+  about "Off: the paper reports no leakage of its gates."
+  source "arXiv:2606.06455: no gate leakage is reported (p = 0)"
+  after g:single_qubit_gates where gate(g) != "I" and gate(g) != "VZ".
+    LEAKAGE(min(1, scale * leak_1q)) on ions(g);
+
+channel reset "A wrong reset"
+  about "Off: the paper reports no reset error."
+  source "arXiv:2606.06455: no reset error is reported (p = 0)"
+  after r:resets.
+    X_ERROR(min(1 / 2, scale * p_reset)) on ions(r);
+
+channel crosstalk_near "Measurement crosstalk in the same trap"
+  about "After a measurement step, an unmeasured ion that shares its trap with a measured ion is disturbed once. On the chain that is every unmeasured ion."
+  source "arXiv:2606.06455, App. D: randomized benchmarking of an ion not measured during a mid-circuit measurement, 8.7(7.2)e-4; DEPOLARIZE1, p = 3r/2 = 1.305e-3"
+  after k:steps where kind(k) = "measure".
+    DEPOLARIZE1(min(3 / 4, scale * 3 / 2 * r_crosstalk_near)) on near(k);
+
+channel crosstalk_far "Measurement crosstalk elsewhere"
+  about "Off: on a machine of one trap no unmeasured ion is anywhere else."
+  source "one trap (p = 0)"
+  after k:steps where kind(k) = "measure".
+    DEPOLARIZE1(min(3 / 4, scale * 3 / 2 * r_crosstalk_far)) on far(k);
+
+channel mcm_leakage "Leakage during a mid-circuit measurement"
+  about "An ion that is not measured leaks with this probability in each measurement step. The experiment rejects a shot in which it detects leakage, and the recorded rows count this channel as the probability of a rejected shot."
+  source "arXiv:2606.06455, Table 5: leakage 1.7e-3 per unmeasured ion per mid-circuit measurement round"
+  after k:steps where kind(k) = "measure".
+    LEAKAGE(min(1, scale * leak_mcm)) on unmeasured(k);

@@ -10,9 +10,12 @@
   and the reproductions;
 * break-even is drawn per code from that code's own noise model.  The eight codes stand under one model;
   only a reproduced experiment may name its own, case by case;
-* every name of the reproductions is the user's, in one table (goals/goal3/repro.py) that writes nothing.
+* every name of the reproductions is the user's, in one table (goals/goal3/repro.py) that writes nothing;
+* the chain's noise model is a model like the study's: its text, its line among the models, and a description
+  that says in plain words what is fitted and what it misses.
 
-The fixture's measured values are the papers' as the coordinator quoted them; no release holds them.
+The fixture's measured values are the papers' as the coordinator quoted them; no release holds them.  The
+chain's own campaign, built from its recorded rows, is tests/test_goal3_chain40.py's.
 """
 
 from __future__ import annotations
@@ -114,9 +117,9 @@ def test_the_default_list_of_campaigns_leaves_the_reproductions_out(tmp_path):
     assert [c["id"] for c in got["cases"]] == [c["id"] for c in REPRO["cases"]]
 
 
-def test_the_reproductions_names_are_the_users_and_nothing_is_published():
-    """The names the user gave on 2026-12-25, in one table.  The table writes nothing, and the chain's noise
-    model is in no list of published models: nothing is priced by it and no page draws its line."""
+def test_the_reproductions_names_are_the_users_and_the_chain_s_model_says_what_it_is():
+    """The names the user gave on 2026-12-25, in one table.  The chain's noise model is the reproduction's run
+    A1 (the user, 2026-12-25): its text carries the description word for word and the settings as numbers."""
     import families
     import repro
     from qccd.official.campaigns import REPRODUCTION
@@ -124,6 +127,8 @@ def test_the_reproductions_names_are_the_users_and_nothing_is_published():
     from qccd.site import goal3, goal3_tasks
     assert goal3_tasks.EXPERIMENTS[REPRODUCTION]["name"] == "Reproduced experiments"
     assert (repro.CAMPAIGN, repro.KIND, repro.CHAIN_NOISE) == ("goal3-repro@1", REPRODUCTION, "ionq-chain-noise@1")
+    # Helios's tasks come later, in a campaign beside the chain's (the user, 2026-12-25)
+    assert repro.HELIOS_CAMPAIGN == "goal3-repro-helios@1"
     assert list(repro.HELIOS.values()) == ["helios_color3_repro", "helios_color5_repro", "helios_color7_repro"]
     assert list(repro.CHAIN) == ["chain_bb18_repro", "chain_bb24_repro", "chain_bb30_repro", "chain_gb16_repro",
                                  "chain_gb26_repro", "chain_tor18_repro", "chain_tor16_repro", "chain_con16_repro"]
@@ -138,17 +143,27 @@ def test_the_reproductions_names_are_the_users_and_nothing_is_published():
     assert families.REPRODUCED == (repro.CHAIN_FAMILY,) == ("Chain",)
     assert not set(families.REPRODUCED) & (set(families.FAMILIES) | set(families.RULES) | set(families.COLOURS))
     assert len(goal3.SERIES) == len(set(goal3.SERIES)) == len(families.FAMILIES) + len(families.REPRODUCED)
-    # the chain's model: one fitted number, said so; what is off, said so; and not published
+    # the chain's model: one fitted number, said so; what is off, said so
     st = repro.CHAIN_NOISE_SETTINGS
     assert [k for k, v in st.items() if v.get("fitted")] == ["r_2q"]
     assert st["r_2q"]["value"] * 1.25 == pytest.approx(7.83e-3) and "fitted" in st["r_2q"]["source"]
     assert repro.chain_r_2q("chain_bb30_repro") == pytest.approx(st["r_2q"]["value"] * 73.1 / 42.6)
     assert repro.chain_r_2q("chain_tor18_repro") == repro.chain_r_2q("chain_bb18_repro") == st["r_2q"]["value"]
     for word in ("One number is fitted", "7.83e-3", "BB[[18,4,3]] in the Z basis", "misses the X basis", "0.38 to 0.89",
-                 "Reset error, the gates' leakage and the heating of the gate error are off"):
+                 "Reset error, the gates' leakage and the heating of the gate error are off",
+                 "rejects fewer shots than the experiment did (14% against 44%"):
         assert word in repro.CHAIN_NOISE_ABOUT, word
-    assert repro.CHAIN_NOISE not in MODELS
-    assert not (ROOT / "qccd" / "evalset" / "library" / f"{repro.CHAIN_NOISE}.eval").exists()
+    # it is a model like the study's: a text, a line among the models, the description in the text word for word
+    from qccd.evalset import load
+    from qccd.qec import noise
+    assert repro.CHAIN_NOISE in MODELS and (ROOT / "qccd" / "evalset" / "library" / f"{repro.CHAIN_NOISE}.eval").is_file()
+    assert load(repro.CHAIN_NOISE).about == repro.CHAIN_NOISE_ABOUT
+    got = noise.describe(repro.CHAIN_NOISE)["settings"]
+    assert {k: got[k] for k in st} == {k: v["value"] for k, v in st.items()}
+    # no exponential dephasing time, no heat term and no repump: the paper reports none
+    assert not {"t_lin", "slope", "repump_0"} & set(got)
+    # its break-even line is its fitted gate: the average infidelity, no leakage
+    assert goal3._break_even(repro.CHAIN_NOISE)["p"] == st["r_2q"]["value"] == repro.chain_r_2q("chain_bb18_repro")
 
 
 def test_the_study_page_has_no_such_group_until_a_reproduction_is_open():
@@ -215,10 +230,12 @@ out.arch = [noiseOf(D.codes[0]), beAll() && beAll().noise];
 D.codes[3].noise = 'qccd-noise@8';
 out.split = [beM(D.codes[3]).noise, beM(D.codes[0]).noise, beAll()];       // the eight no longer under one model: no summary line
 ARCH = false;
-// a reproduced experiment: its case's own model, else its experiment's; a model nobody can describe has no line
+// a reproduced experiment: its case's own model, else its experiment's; a model nobody can describe has no line;
+// a row that names its own gate's error (a model in which each code has its own) is held to that
 var rc = {rep: true, code: 'x', k: 4, noise: 'qccd-noise@9'};
-out.rep = [noiseOf(rc), noiseOf(rc, {nz: 'ionq-chain-noise@1'}), beM(rc, {nz: 'ionq-chain-noise@1'}), beM(rc, {nz: 'qccd-noise@8'}).noise,
-           beM(rc).noise, noiseOf({rep: true, code: 'y'})];
+out.rep = [noiseOf(rc), noiseOf(rc, {nz: 'ionq-chain-noise@1'}), beM(rc, {nz: 'ionq-chain-noise@1'}).p, beM(rc, {nz: 'nobody@1'}),
+           beM(rc, {nz: 'qccd-noise@8'}).noise, beM(rc).noise, noiseOf({rep: true, code: 'y'}),
+           beM(rc, {nz: 'ionq-chain-noise@1', be2: 0.005})];
 console.log(JSON.stringify(out));
 """
 
@@ -249,4 +266,6 @@ def test_the_page_merges_open_campaigns_and_draws_break_even_per_code(tmp_path):
     assert got["camp"] == ["qccd-noise@9"] * 4
     assert got["arch"] == [d["archive_noise"], d["archive_noise"]]
     assert got["split"] == ["qccd-noise@8", d["archive_noise"], None]
-    assert got["rep"] == ["qccd-noise@9", "ionq-chain-noise@1", None, "qccd-noise@8", "qccd-noise@9", None]
+    assert got["rep"] == ["qccd-noise@9", "ionq-chain-noise@1", d["breakeven"]["ionq-chain-noise@1"]["p"], None, "qccd-noise@8",
+                          "qccd-noise@9", None, {"noise": "ionq-chain-noise@1", "p": 0.005, "own": True}]
+    assert d["breakeven"]["ionq-chain-noise@1"]["p"] == pytest.approx(0.00783 / 1.25)

@@ -1417,6 +1417,38 @@ def test_the_noise_experiment_is_taken_level_by_level(world, tmp_path):
 REPRO = json.loads((REPO / "tests" / "fixtures" / "goal3_repro_campaign.json").read_text(encoding="utf-8"))
 
 
+#: what the group shows: its heading, its contents link, the chart's marks and lines, the key, the table
+_REP_STATE = ("JSON.stringify((function(){ var g = document.getElementById('g3-repro'), h = document.getElementById('reproduced'),"
+              " t = document.getElementById('g3-repro-toc'), svg = g.querySelector('svg');"
+              " return {hidden: g.hidden, kids: g.children.length, h: h ? [h.tagName, h.textContent, g.contains(h)] : null,"
+              " toc: t ? [t.textContent, t.getAttribute('href'), t.previousElementSibling && t.previousElementSibling.getAttribute('href')] : null,"
+              " rail: !!document.getElementById('sitetoc'),"
+              " panels: document.querySelectorAll('#g3-panels svg').length, camp: document.getElementById('g3-camp').innerText,"
+              " diamonds: svg ? svg.querySelectorAll('g.pt path').length : 0,"
+              " circles: svg ? svg.querySelectorAll('g.pt circle:not(.hit)').length : 0,"
+              " squares: svg ? svg.querySelectorAll('g.pt rect').length : 0,"
+              " hollow: svg ? svg.querySelectorAll('g.pt circle[fill=\"#fff\"]:not(.hit), g.pt rect[fill=\"#fff\"]').length : 0,"
+              " lines: svg ? [].map.call(svg.querySelectorAll('line.be-ln'), function(l){ return l.getAttribute('class'); }) : [],"
+              " shade: svg ? svg.querySelectorAll('rect.be-sh').length : 0,"
+              " labels: svg ? [].map.call(svg.querySelectorAll('g.pt.go'), function(x){ return x.getAttribute('aria-label'); }) : [],"
+              " rowlab: svg ? [].map.call(svg.querySelectorAll('text.fam, text.lbl'), function(x){ return x.textContent; }) : [],"
+              " key: g.querySelector('.g3-key') ? g.querySelector('.g3-key').innerText.replace(/\\s+/g, ' ') : null,"
+              " heads: [].map.call(g.querySelectorAll('table.g3-rep th'), function(x){ return x.textContent; }),"
+              " rows: [].map.call(g.querySelectorAll('table.g3-rep tr'), function(x){ return x.innerText.replace(/\\s+/g, ' ').trim(); }).slice(1),"
+              " links: [].map.call(g.querySelectorAll('table.g3-rep a, p a'), function(a){ return [a.textContent, a.getAttribute('href')]; }),"
+              " notes: [].map.call(g.querySelectorAll('details li'), function(x){ return x.textContent; }),"
+              " lead: g.querySelector('p') ? g.querySelector('p').innerText : null,"
+              " wide: [].filter.call(g.querySelectorAll('.tw'), function(w){ return w.scrollWidth > w.clientWidth + 1; }).length,"
+              " prog: document.getElementById('g3-progress').innerText.replace(/\\s+/g, ' ')}; })())")
+_REP_TIP = ("(function(){ var g = [].filter.call(document.querySelectorAll('#g3-repro svg g.pt'), function(g){"
+            " return /__WHAT__/.test(g.getAttribute('aria-label') || ''); })[0];"
+            " g.scrollIntoView({block: 'center', behavior: 'instant'});"
+            " g.dispatchEvent(new MouseEvent('mouseenter', {clientX: 300, clientY: 300}));"
+            " var s = document.querySelector('.g3-tip').innerText; g.dispatchEvent(new MouseEvent('mouseleave')); return s; })()")
+_REP_SHOT = ("(function(){ var e = document.getElementById('g3-repro');"
+             " window.scrollTo({top: e.getBoundingClientRect().top + scrollY - 150, behavior: 'instant'}); return 1; })()")
+
+
 def _seed_repro(svc) -> None:
     """Two people on four of the reproduction's six cases; the chain's Z memory under the study's model is left
     unsampled, and Helios's distance 5 has one person's shard."""
@@ -1443,8 +1475,8 @@ def test_goal3_draws_the_reproduced_experiments_only_while_their_campaign_is_ope
     """The group is a separate one after the eight codes.  With no campaign of that kind open the page has no
     such heading, chart or contents link; once one is open each measured value is a row: the paper's value as
     its own mark, the rates sampled here beside it under each case's own noise model, the break-even line and
-    margin where the page can describe the model, and a table with the conversion where the paper's metric is
-    another.  Every mark and row opens its page or its task."""
+    margin of that model, and a table with the conversion where the paper's metric is another.  Every mark and
+    row opens its page or its task.  The reproduction's cases are no data points of the study."""
     from qccd.official.service import OfficialService, create_app
     from qccd.site import goal3_tasks
     from qccd.workspace.tasks import RELEASES_DIR
@@ -1459,51 +1491,23 @@ def test_goal3_draws_the_reproduced_experiments_only_while_their_campaign_is_ope
     _seed_repro(both)
     server, url = _serve(create_app(both))
     name = goal3_tasks.EXPERIMENTS["reproduction"]["name"]
-    state = ("JSON.stringify((function(){ var g = document.getElementById('g3-repro'), h = document.getElementById('reproduced'),"
-             " t = document.getElementById('g3-repro-toc'), svg = g.querySelector('svg');"
-             " return {hidden: g.hidden, kids: g.children.length, h: h ? [h.tagName, h.textContent, g.contains(h)] : null,"
-             " toc: t ? [t.textContent, t.getAttribute('href'), t.previousElementSibling && t.previousElementSibling.getAttribute('href')] : null,"
-             " rail: !!document.getElementById('sitetoc'),"
-             " panels: document.querySelectorAll('#g3-panels svg').length, camp: document.getElementById('g3-camp').innerText,"
-             " diamonds: svg ? svg.querySelectorAll('g.pt path').length : 0,"
-             " circles: svg ? svg.querySelectorAll('g.pt circle:not(.hit)').length : 0,"
-             " squares: svg ? svg.querySelectorAll('g.pt rect').length : 0,"
-             " lines: svg ? [].map.call(svg.querySelectorAll('line.be-ln'), function(l){ return l.getAttribute('class'); }) : [],"
-             " shade: svg ? svg.querySelectorAll('rect.be-sh').length : 0,"
-             " labels: svg ? [].map.call(svg.querySelectorAll('g.pt.go'), function(x){ return x.getAttribute('aria-label'); }) : [],"
-             " rowlab: svg ? [].map.call(svg.querySelectorAll('text.fam, text.lbl'), function(x){ return x.textContent; }) : [],"
-             " key: g.querySelector('.g3-key') ? g.querySelector('.g3-key').innerText.replace(/\\s+/g, ' ') : null,"
-             " heads: [].map.call(g.querySelectorAll('table.g3-rep th'), function(x){ return x.textContent; }),"
-             " rows: [].map.call(g.querySelectorAll('table.g3-rep tr'), function(x){ return x.innerText.replace(/\\s+/g, ' ').trim(); }).slice(1),"
-             " links: [].map.call(g.querySelectorAll('table.g3-rep a, p a'), function(a){ return [a.textContent, a.getAttribute('href')]; }),"
-             " notes: [].map.call(g.querySelectorAll('details li'), function(x){ return x.textContent; }),"
-             " lead: g.querySelector('p') ? g.querySelector('p').innerText : null,"
-             " wide: [].filter.call(g.querySelectorAll('.tw'), function(w){ return w.scrollWidth > w.clientWidth + 1; }).length,"
-             " prog: document.getElementById('g3-progress').innerText.replace(/\\s+/g, ' ')}; })())")
-    tip = ("(function(){ var g = [].filter.call(document.querySelectorAll('#g3-repro svg g.pt'), function(g){"
-           " return /__WHAT__/.test(g.getAttribute('aria-label') || ''); })[0];"
-           " g.scrollIntoView({block: 'center', behavior: 'instant'});"
-           " g.dispatchEvent(new MouseEvent('mouseenter', {clientX: 300, clientY: 300}));"
-           " var s = document.querySelector('.g3-tip').innerText; g.dispatchEvent(new MouseEvent('mouseleave')); return s; })()")
-    shot = ("(function(){ var e = document.getElementById('g3-repro');"
-            " window.scrollTo({top: e.getBoundingClientRect().top + scrollY - 70, behavior: 'instant'}); return 1; })()")
     steps = [
         {"wait": "!document.getElementById('g3-tasks').hidden && document.querySelectorAll('#g3-panels svg').length === 2",
          "timeout": 60000, "stopOnFail": True},                                                                   # 0
-        {"eval": state},                                                                                          # 1 no reproduction open
+        {"eval": _REP_STATE},                                                                                          # 1 no reproduction open
         {"http": {"method": "POST", "url": world.base + "/__mock", "body": {"official": url}}},                  # 2 one opens
         {"eval": "document.dispatchEvent(new Event('visibilitychange')); 1"},                                     # 3
         {"wait": "!document.getElementById('g3-repro').hidden", "timeout": 30000, "stopOnFail": True},           # 4
-        {"eval": state},                                                                                          # 5
-        {"eval": tip.replace("__WHAT__", "^chain40_x, Chain")},                                                   # 6
-        {"eval": tip.replace("__WHAT__", "^Measured, BB \\[\\[18,4,3\\]\\], X memory")},                  # 7
+        {"eval": _REP_STATE},                                                                                          # 5
+        {"eval": _REP_TIP.replace("__WHAT__", "^chain40_x, Chain")},                                                   # 6
+        {"eval": _REP_TIP.replace("__WHAT__", "^Measured, BB \\[\\[18,4,3\\]\\], X memory")},                  # 7
         {"eval": DECLARED},                                                                                       # 8
-        {"eval": shot},                                                                                           # 9
+        {"eval": _REP_SHOT},                                                                                           # 9
         {"shot": str(_shots(tmp_path) / "goal3-repro.png")},                                                      # 10
         {"http": {"method": "POST", "url": world.base + "/__mock", "body": {"official": world.official}}},       # 11 it closes
         {"eval": "document.dispatchEvent(new Event('visibilitychange')); 1"},                                     # 12
         {"wait": "document.getElementById('g3-repro').hidden", "timeout": 30000},                                 # 13
-        {"eval": state},                                                                                          # 14
+        {"eval": _REP_STATE},                                                                                          # 14
     ]
     try:
         out = _drive(tmp_path, {"a": world.base + "/board/goal3/#goal3_surface3_mem"}, steps)
@@ -1523,14 +1527,15 @@ def test_goal3_draws_the_reproduced_experiments_only_while_their_campaign_is_ope
     assert got["diamonds"] == 4
     # sampled here: three under the study's model (circles), two under the chain's own (squares); the unsampled case draws no mark
     assert (got["circles"], got["squares"]) == (3, 2), got
-    # the study's model on every row: one line down the chart, shaded above it; the chain's own model is not one
-    # this build can describe, so it has no line
-    assert got["lines"] == ["be-ln"] and got["shade"] == 1, got["lines"]
+    # the study's model on every row: one line down the chart; the chain's own model is another line, a tick in
+    # each of its two rows.  Two lines: nothing is shaded
+    assert got["lines"] == ["be-ln", "be-ln be-l2", "be-ln be-l2"] and got["shade"] == 0, got["lines"]
     assert f"sampled here under {sn}" in got["key"] and "sampled here under another noise model" in got["key"]
     assert "the value the paper measured" in got["key"] and f"two-qubit gate’s error under {sn}: 7.79×10⁻⁴" in got["key"]
+    assert "two-qubit gate’s error under ionq-chain-noise@1: 6.26×10⁻³" in got["key"] and "hollow" not in got["key"], got["key"]
     assert "Helios" in got["key"] and "Chain" in got["key"] and "Grid" not in got["key"]
     assert got["heads"] == ["experiment", "measured", "machine, noise model", "ms / round", "LER here (95%), break-even",
-                            "here ÷ measured", "status, contributors"], got["heads"]
+                            "here ÷ measured", "status"], got["heads"]
     rows = got["rows"]
     assert len(rows) == 6, rows
     assert got["wide"] == 0                                      # the table fits the sheet
@@ -1540,12 +1545,12 @@ def test_goal3_draws_the_reproduced_experiments_only_while_their_campaign_is_ope
     assert rows[1].startswith("Colour code, distance 5, on Helios 3.80×10⁻⁵ arXiv:2610.24077 Helios · helios98 "), rows[1]
     assert "preliminary" in rows[1] and "Unfinished" in rows[1], rows[1]
     # the chain, X memory: the measured value with its interval and the paper's own number, then the rate under
-    # the study's model and under the chain's own (no line this build can draw: no margin)
+    # the study's model and under the chain's own (above that model's gate error: not beyond)
     assert rows[2].startswith("BB [[18,4,3]] on a 40-ion chain X memory 1.85×10⁻² 1.50×10⁻² to 2.20×10⁻² arXiv:2606.06455, "
                               "from p_L = 1.95e-2 per cycle and logical qubit (± 0.39e-2) Chain · chain40_x_study "), rows[2]
     assert f"under {sn} 42.2 2.38×10⁻⁴" in rows[2] and "3.3× ✓ beyond 0.01× the intervals are apart ✓ Finished" in rows[2], rows[2]
     assert rows[3].startswith("Chain · chain40_x ") and "under ionq-chain-noise@1 42.2 1.06×10⁻²" in rows[3], rows[3]
-    assert "beyond" not in rows[3] and "0.57× the intervals are apart ✓ Finished" in rows[3], rows[3]
+    assert "0.59× ✗ not beyond" in rows[3] and "0.57× the intervals are apart ✓ Finished" in rows[3], rows[3]
     assert rows[4].startswith("Z memory 1.07×10⁻² 9.27×10⁻³ to 1.21×10⁻² arXiv:2606.06455, from p_L = 1.10e-2"), rows[4]
     assert "Chain · chain40_z_study " in rows[4] and f"under {sn} 42.2 not sampled yet" in rows[4] and "Unfinished" in rows[4], rows[4]
     assert rows[5].startswith("Chain · chain40_z ") and "0.98× the intervals overlap" in rows[5], rows[5]
@@ -1561,10 +1566,11 @@ def test_goal3_draws_the_reproduced_experiments_only_while_their_campaign_is_ope
     assert len(got["notes"]) == 4 and got["notes"][0].startswith("Colour d=3: logical error per round") and "The paper reports" not in got["notes"][0]
     assert "The paper reports p_L = 1.95e-2 per cycle and logical qubit" in got["notes"][2] and "Eq. (1) of the paper at six cycles" in got["notes"][2]
     assert got["lead"].startswith(goal3_tasks.EXPERIMENTS["reproduction"]["what"])
-    # the progress bar counts its cases with the board's, and names it without a number
-    assert "of 10" in got["prog"] and name in got["prog"] and "Experiment 3" not in got["prog"], got["prog"]
+    # the study's data points stay the study's: the reproduction has a line of its own under the bar, without a number
+    assert "of the study’s data points are finished: 1 of 4" in got["prog"] and "of 10" not in got["prog"], got["prog"]
+    assert name in got["prog"] and "of 6" in got["prog"] and "Experiment 3" not in got["prog"], got["prog"]
     mine = _val(out, 6)
-    assert mine.startswith("chain40_x, BB [[18,4,3]]") and "X memory · noise model ionq-chain-noise@1" in mine and "Break-even" not in mine, mine
+    assert mine.startswith("chain40_x, BB [[18,4,3]]") and "X memory · noise model ionq-chain-noise@1" in mine and "Break-even" in mine, mine
     assert f"campaign {rid}" in mine and "Ada Lovelace, Grace Hopper" in mine, mine
     theirs = _val(out, 7)
     assert theirs.startswith("Measured: BB [[18,4,3]], X memory") and "1.85×10⁻² per round and logical qubit" in theirs, theirs
@@ -1573,3 +1579,191 @@ def test_goal3_draws_the_reproduced_experiments_only_while_their_campaign_is_ope
     # the campaign is no longer open: the group, its heading and its contents link are gone again
     gone = _val(out, 14)
     assert gone["hidden"] is True and gone["kids"] == 0 and gone["h"] is None and gone["toc"] is None and gone["panels"] == 2, gone
+
+
+#: the Tasks page on a campaign of recorded rows: the blocks, one block's rows and files, and what is left of the claim UI
+_REC_STATE = ("JSON.stringify((function(){ var r = document.getElementById('g3t-rec'), b = document.getElementById('rec-__CODE__');"
+              " function on(e){ return !!e && e.offsetParent !== null; }"
+              " return {h: r.querySelector('h3').textContent, lead: r.querySelector('p').textContent,"
+              " boxes: [].map.call(r.querySelectorAll('.g3t-recbox'), function(x){ return x.id; }),"
+              " notes: [].map.call(r.querySelectorAll('p.g3t-recnote'), function(x){ return x.textContent; }),"
+              " title: b.querySelector('h4').textContent,"
+              " heads: [].map.call(b.querySelectorAll('th'), function(x){ return x.textContent; }),"
+              " rows: [].map.call(b.querySelectorAll('tr'), function(x){ return x.innerText.replace(/\\s+/g, ' ').trim(); }).slice(1),"
+              " what: [].map.call(b.querySelectorAll('ul.g3t-recw li'), function(x){ return x.textContent; }),"
+              " dl: [].map.call(b.querySelectorAll('a.g3-dl'), function(a){ return [a.textContent, a.getAttribute('href'), a.hasAttribute('download'), a.title]; }),"
+              " shown: ['finished', 'g3t-levels', 'g3t-bar', 'g3t-remind', 'g3t-batch', 'g3t-claims', 'g3t-tabs', 'g3t-table']"
+              "   .filter(function(id){ return on(document.getElementById(id)); }),"
+              " buttons: [].filter.call(document.querySelectorAll('#g3t-main button'), on).map(function(x){ return x.textContent; }),"
+              " sum: document.getElementById('g3t-sum').innerText, model: document.getElementById('g3t-model').innerText,"
+              " exps: document.getElementById('g3t-exps').innerText.replace(/\\s+/g, ' '),"
+              " wide: [].filter.call(r.querySelectorAll('.tw'), function(w){ return w.scrollWidth > w.clientWidth + 1; }).length,"
+              " at: Math.round(b.getBoundingClientRect().top)}; })())")
+
+
+@needs_chrome
+def test_goal3_draws_the_chain_s_recorded_rows_and_a_second_reproduction_joins_them(world, tmp_path):
+    """The 40-ion chain's reproduction (the user, 2026-12-25: "rows now, machine page later"): a campaign of
+    recorded rows alone.  The group draws a row a measured value, X and Z apart, each with the rate under the
+    study's model and under the chain's own as hollow marks; a row says "hand-built schedule" and "recorded",
+    has its download, and opens its task's block on the Tasks page, where nothing can be claimed.  Its rows are
+    no data points of the study.  A second reproduction campaign that opens later joins the same group."""
+    import hashlib
+    import sys
+    sys.path.insert(0, str(REPO / "goals" / "goal3"))
+    import repro
+    from chain40 import build
+    from qccd.official.service import OfficialService, create_app
+    from qccd.site import goal3, goal3_tasks
+    from qccd.workspace.tasks import RELEASES_DIR
+    files = {t: {"url": f"repro/{repro.CAMPAIGN}/{t}.zip", "sha256": hashlib.sha256(t.encode()).hexdigest(), "bytes": 69000}
+             for t in repro.CHAIN}
+    chain = build.manifest(files, "2026-12-25", 20)
+    sn, own = chain["model"]["noise"], repro.CHAIN_NOISE
+    # the board under the study's present model, as on the site
+    board = copy.deepcopy(MANIFEST)
+    board["model"] = dict(board["model"], **chain["model"])
+    # the campaign that joins later: Helios's two cases, under its own id
+    later = copy.deepcopy(REPRO)
+    later["id"] = repro.HELIOS_CAMPAIGN
+    later["cases"] = [c for c in later["cases"] if c["id"].startswith("helios_")]
+    later["codes"] = {k: v for k, v in later["codes"].items() if k.startswith("helios_")}
+
+    def service(tag, *more):
+        svc = OfficialService(f"sqlite:///{tmp_path / (tag + '.db')}", RELEASES_DIR, tmp_path / ("artifacts-" + tag), kits_dir=tmp_path / ("kits-" + tag))
+        svc.add_campaign(copy.deepcopy(board))
+        _seed(svc)
+        for m in more:
+            svc.add_campaign(copy.deepcopy(m))
+        return svc
+    one, two = service("one", chain), service("two", chain, later)
+    spec = {c["id"]: c for c in later["cases"]}
+    for who, errors in (("ada", 160), ("grace", 170)):
+        c = two.claim_task(later["id"], PEOPLE[who], "helios_color3_repro/helios98")
+        k = spec[c["case"]]
+        rec = two.submit_result(later["id"], PEOPLE[who], {
+            "schema": "qccd.goal3_result.v1", "campaign": later["id"], "case": c["case"], "stim_sha256": k["stim_sha256"],
+            "seed": c["seed"], "shots": c["shots"], "errors": errors, "gate_set": "ms",
+            "decoder": {"name": k["decoder"]["name"], "version": k["decoder"]["version"], "config": {}},
+            "versions": {"python": "3.14.0", "stim": "1.15.0"}, "seconds": 41.3, "platform": "test"})
+        assert rec["status"] == "accepted", rec
+    s1, u1 = _serve(create_app(one))
+    s2, u2 = _serve(create_app(two))
+    name = goal3_tasks.EXPERIMENTS["reproduction"]["name"]
+    to = "tasks/?campaign=" + repro.CAMPAIGN.replace("@", "%40")
+    shots = _shots(tmp_path)
+    steps = [
+        {"wait": "!document.getElementById('g3-tasks').hidden && document.querySelectorAll('#g3-panels svg').length === 2",
+         "timeout": 60000, "stopOnFail": True},                                                                   # 0
+        {"http": {"method": "POST", "url": world.base + "/__mock", "body": {"official": u1}}},                    # 1 the chain's campaign opens
+        {"eval": "document.dispatchEvent(new Event('visibilitychange')); 1"},                                     # 2
+        {"wait": "!document.getElementById('g3-repro').hidden", "timeout": 30000, "stopOnFail": True},           # 3
+        {"eval": _REP_STATE},                                                                                     # 4
+        {"eval": _REP_TIP.replace("__WHAT__", "^chain40, Chain, BB\\[\\[18,4,3\\]\\], X memory under " + own)},  # 5
+        {"eval": _REP_TIP.replace("__WHAT__", "^chain40, Chain, Con\\[\\[16,4,4\\]\\], Z memory under " + sn)},  # 6
+        {"eval": DECLARED},                                                                                       # 7
+        {"viewport": [1500, 2900]},                                                                               # 8
+        {"eval": _REP_SHOT},                                                                                      # 9
+        {"shot": str(shots / "goal3-repro-chain.png")},                                                           # 10
+        {"viewport": [1500, 950]},                                                                                # 11
+        {"http": {"method": "POST", "url": world.base + "/__mock", "body": {"official": u2}}},                    # 12 a second one joins
+        {"eval": "document.dispatchEvent(new Event('visibilitychange')); 1"},                                     # 13
+        {"wait": "document.querySelectorAll('#g3-repro table.g3-rep tr').length === 35", "timeout": 30000},       # 14
+        {"eval": _REP_STATE},                                                                                     # 15
+        {"eval": _REP_SHOT},                                                                                      # 16
+        {"shot": str(shots / "goal3-repro-two.png")},                                                             # 17
+        {"open": "b", "url": world.base + "/board/goal3/" + to + "#rec-chain_gb16_repro"},                       # 18 a row's link
+        {"page": "b", "wait": "!!document.getElementById('rec-chain_gb16_repro') && document.getElementById('g3t-exps').children.length > 0",
+         "timeout": 60000, "stopOnFail": True},                                                                   # 19
+        {"sleep": 2000},                                                                                          # 20 the page settles on the block
+        {"page": "b", "eval": _REC_STATE.replace("__CODE__", "chain_gb16_repro")},                               # 21
+        {"page": "b", "eval": DECLARED},                                                                          # 22
+        {"page": "b", "shot": str(shots / "goal3-repro-chain-task.png")},                                         # 23
+    ]
+    try:
+        out = _drive(tmp_path, {"a": world.base + "/board/goal3/#goal3_surface3_mem"}, steps)
+    finally:
+        s1.should_exit = s2.should_exit = True
+    # beside the screenshots: what the page showed, to read
+    (shots / "goal3-repro-chain.json").write_text(json.dumps([st.get("value") for st in out["steps"]], indent=1), encoding="utf-8")
+    got = _val(out, 4)
+    assert got["hidden"] is False and got["h"] == ["H3", name, True] and got["panels"] == 2, got
+    codes = [c["code"] for c in repro.CHAIN.values()]
+    # a row a measured value: the eight codes, each its X and its Z memory
+    assert got["rowlab"] == [x for c in codes for x in (c, "X memory", "Z memory")], got["rowlab"]
+    assert got["diamonds"] == 16
+    # each with the rate under the study's model (a circle) and under the chain's own (a square): recorded rows, hollow
+    assert (got["circles"], got["squares"], got["hollow"]) == (16, 16, 32), got
+    # the study's model has one line down the chart; under the chain's model each code's gate is its own, a tick a row
+    assert got["lines"] == ["be-ln"] + ["be-ln be-l2"] * 16 and got["shade"] == 0, got["lines"]
+    key = got["key"]
+    assert f"sampled here under {sn}" in key and "sampled here under another noise model" in key and "Chain" in key, key
+    assert "hollow: a recorded row, sampled once on one computer" in key and "filled" not in key, key
+    assert f"two-qubit gate’s error under {sn}: 7.79×10⁻⁴" in key, key
+    lo, hi = (min(repro.chain_r_2q(t) for t in repro.CHAIN), max(repro.chain_r_2q(t) for t in repro.CHAIN))
+    assert f"two-qubit gate’s error under {own}: 5.87×10⁻³ to 1.07×10⁻², each code its own" in key, key
+    assert (round(lo, 5), round(hi, 4)) == (0.00587, 0.0107) and lo < goal3._break_even(own)["p"] < hi
+    assert got["heads"][-1] == "status" and got["wide"] == 0, got["heads"]
+    rows = got["rows"]
+    assert len(rows) == 32, rows
+    # BB[[18,4,3]], X memory: the measured value, then the study's model unchanged and the chain's own
+    assert rows[0].startswith("BB[[18,4,3]] on the 40-ion stationary chain X memory 1.95×10⁻² 1.56×10⁻² to 2.34×10⁻² arXiv:2606.06455 "
+                              "Chain · chain40 "), rows[0]
+    assert f"hand-built schedule under {sn} 42.2 " in rows[0] and "✓ beyond" in rows[0] and "the intervals are apart" in rows[0], rows[0]
+    assert rows[0].endswith("▫ recorded one computer, 600,000 shots a circuit"), rows[0]
+    assert rows[1].startswith("Chain · chain40 ") and f"hand-built schedule under {own} 42.2 1.10×10⁻²" in rows[1], rows[1]
+    # under its own model the row's line is its own gate's 6.26e-3: the rate is above it, so not beyond break-even
+    assert "0.57× ✗ not beyond" in rows[1] and "0.56× the intervals are apart ▫ recorded one computer, 16,000 shots a circuit" in rows[1], rows[1]
+    assert rows[2].startswith("Z memory 1.10×10⁻² ") and rows[3].startswith("Chain · chain40 ") and "0.99× the intervals overlap" in rows[3], rows[3]
+    assert "Finished" not in " ".join(rows) and "Unfinished" not in " ".join(rows)
+    # a ratio far below one keeps a figure: BB[[30,4,5]] under the study's model against its measured X memory
+    assert rows[8].startswith("BB[[30,4,5]] on the 40-ion stationary chain X memory ") and "0.002× the intervals are apart" in rows[8], rows[8]
+    # every row opens its task's block and has its zip; the campaign's link opens its files, not a case to take
+    assert ["chain40", f"{to}#rec-chain_bb18_repro"] in got["links"] and ["chain40", f"{to}#rec-chain_con16_repro"] in got["links"]
+    assert sum(1 for t, h in got["links"] if h == f"repro/{repro.CAMPAIGN}/chain_tor16_repro.zip") == 4, got["links"]
+    links = dict(got["links"])
+    assert links[f"The circuits and scripts of {repro.CAMPAIGN} →"] == to and not any(t.startswith("Take a case of") for t in links)
+    assert sum(1 for x in got["labels"] if x.endswith("; recorded, hand-built schedule; open its task")) == 32
+    assert sum(1 for x in got["labels"] if x.endswith("; open the paper")) == 16
+    # what a reader must know: each measured value, then the campaign's own notes
+    assert len(got["notes"]) == 16 + len(chain["notes"]) and got["notes"][16:] == chain["notes"], got["notes"][16:]
+    # the study's data points are the study's: the reproduction's rows are none of them
+    assert "of the study’s data points are finished: 1 of 4" in got["prog"] and name not in got["prog"], got["prog"]
+    mine = _val(out, 5)
+    assert mine.startswith("chain40, BB[[18,4,3]]") and "Chain · hand-built schedule · recorded, not a pooled campaign result" in mine, mine
+    assert "Break-even: 0.57× under the two-qubit gate’s 6.26×10⁻³, this code’s own (not beyond break-even)" in mine, mine
+    assert "16,000 shots a circuit, 6 circuits, one computer, 2026-12-25" in mine and "14% of the shots rejected (measured: 44%)" in mine, mine
+    assert "Click to open its task" in mine
+    con = _val(out, 6)
+    # the one code that is not beyond break-even even under the study's model
+    assert "under the two-qubit gate’s 7.79×10⁻⁴ (not beyond break-even)" in con and "this code’s own" not in con, con
+    assert _val(out, 7) == [], _val(out, 7)
+    # ---- the Tasks page, opened from a row: the task's block, its files, and nothing to claim
+    t = _val(out, 21)
+    assert t["h"] == "Recorded results" and t["lead"].startswith("These rows are not open to take."), t
+    assert t["boxes"] == ["rec-" + x for x in repro.CHAIN] and t["notes"] == chain["notes"], t["boxes"]
+    assert t["title"] == "GB[[16,2,4]] on the 40-ion stationary chain · chain_gb16_repro"
+    assert t["heads"] == ["row", "noise model", "rate here (95%)", "measured", "shots", "shots rejected", "how it was made"]
+    assert len(t["rows"]) == 4 and t["wide"] == 0, t["rows"]
+    assert t["rows"][0].startswith(f"chain40, X memory Chain, 30 ions, 35.3 ms a round {own} two-qubit gate error 5.87×10⁻³ "), t["rows"][0]
+    assert "arXiv:2606.06455 16,000 a circuit, 6 circuits one computer, 2026-12-25" in t["rows"][0] and "hand-built schedule" in t["rows"][0], t["rows"][0]
+    assert t["rows"][3].startswith(f"chain40, Z memory Chain, 30 ions, 35.3 ms a round {sn} ") and "600,000 a circuit" in t["rows"][3], t["rows"][3]
+    assert [w.split(":")[0] for w in t["what"]] == ["Schedule", "Rate", "Decoder"] and "not compiled" in t["what"][0], t["what"]
+    assert len(t["dl"]) == 1 and t["dl"][0][0] == "Download chain_gb16_repro.zip" and t["dl"][0][2] is True, t["dl"]
+    assert t["dl"][0][1].endswith(f"repro/{repro.CAMPAIGN}/chain_gb16_repro.zip") and "script" in t["dl"][0][3], t["dl"]
+    assert t["shown"] == [] and t["buttons"] == [], (t["shown"], t["buttons"])
+    assert t["sum"] == f"{name}: 32 recorded rows, which nobody takes." and repro.CAMPAIGN in t["model"], t["sum"]
+    assert "32 recorded rows" in t["exps"] and later["id"] in t["exps"], t["exps"]
+    assert 0 <= t["at"] < 200, t["at"]                               # the link's block is at the top of the window
+    assert _val(out, 22) == [], _val(out, 22)
+    # ---- a second reproduction campaign opens: its rows join the group, and the chain's stay as they were
+    two_ = _val(out, 15)
+    assert len(two_["rows"]) == 34 and sorted(two_["rows"]) == sorted(rows + [r for r in two_["rows"] if "helios98" in r]), two_["rows"][:3]
+    assert {"Colour d=3", "Colour d=5"} <= set(two_["rowlab"]) and set(got["rowlab"]) <= set(two_["rowlab"])
+    assert (two_["diamonds"], two_["hollow"]) == (18, 32) and two_["circles"] == 17, two_
+    assert "hollow: a recorded row, sampled once on one computer; filled: a pooled campaign result" in two_["key"], two_["key"]
+    assert "Helios" in two_["key"] and "Chain" in two_["key"]
+    l2 = dict(two_["links"])
+    assert l2[f"Take a case of {later['id']} →"] == "tasks/?campaign=" + later["id"].replace("@", "%40") and f"The circuits and scripts of {repro.CAMPAIGN} →" in l2
+    # its cases have a line of their own under the study's bar, and are still no part of the study's count
+    assert "of the study’s data points are finished: 1 of 4" in two_["prog"] and name in two_["prog"] and "of 6" not in two_["prog"], two_["prog"]

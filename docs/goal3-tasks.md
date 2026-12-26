@@ -347,13 +347,38 @@ campaign" takes it. It differs from the leaderboard's campaign in three fields:
   study's, so one experiment may have a case under each. In every other kind a case's `noise`, if given, must
   be the campaign's `model.noise`: one campaign, one model.
 
+**Recorded rows.** Some reproductions cannot be cases. A case is a release the grader compiles and prices,
+and its shards are pooled from several people. A schedule built by hand, with an estimator and a
+post-selection of its own, is none of that. Such a result is a **recorded row** of the manifest: a rate that
+was sampled once, kept as recorded, which nobody claims and nothing pools. A reproduction manifest may hold
+them in a top-level `recorded` list, with `cases` empty if it has nothing else:
+
+- `recorded`: `[{code, point, noise, family, label?, value, lo, hi, ions, T_round_ms?, two_qubit_error?,
+  schedule, schedule_about?, estimator, decoder, shots, circuits, computers, when, rejected?,
+  rejected_measured?, notes?, files}]`. `value` is the rate per round and per logical qubit with its
+  interval; `schedule` says in a few words what the schedule is ("hand-built schedule") and the page prints
+  it on the row; `estimator` and `decoder` say how the rate was got; `shots` is a circuit's, `circuits` how
+  many circuits the estimate uses, `computers` how many computers sampled it and `when` the day.
+  `two_qubit_error` is the row's own break-even reference where its noise model gives every code its own
+  gate. `files` is what to download to run it again, each a kit record (`url`, `sha256`, `bytes`) with a
+  `what`. (`code`, `point`, `label`, `noise`) names a row once.
+- `notes`, optional, at most twelve short texts: what a reader must know of the whole reproduction. The study
+  page shows them in the group's fold and the Tasks page above the rows.
+
+A recorded row has no status and no claim: `GET /v1/campaigns?kind=all` counts them apart (`recorded`), and
+they are no data points of the study's progress. The study page draws one as a hollow mark with "recorded"
+where a case has its status; its link opens its task's block on the Tasks page (`#rec-<code>`), which lists
+the rows, what each rests on and the files, and has no claim button. The 40-ion chain's reproduction,
+`goal3-repro@1`, is made of such rows alone (`goals/goal3/chain40/build.py`).
+
 The study page reads every open campaign of kinds `goal3` and `reproduction` (`loadOpen` of the shared
 reader, from `GET /v1/campaigns?kind=all`). The newest open `goal3` campaign is the board's; another open one
 under the same noise model and physics adds the cases the newest does not have, each keeping its own campaign
 for its task link and kit. The reproductions are a group of their own after the eight codes, drawn only while
 one is open: a row a measured value, the paper's value as its own mark, the rates sampled here beside it, the
 break-even line of each case's own noise model where the page's build can describe that model, and a table
-that states the conversion. With none open the page has no such heading, chart or contents link. The group's
+that states the conversion. Several reproduction campaigns may be open at once (one opened later for another
+paper joins the same group). With none open the page has no such heading, chart or contents link. The group's
 heading and the Tasks page's card take one name, `goal3_tasks.EXPERIMENTS["reproduction"]`; it answers no
 research question and carries no experiment number.
 
