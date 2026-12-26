@@ -553,6 +553,41 @@ def test_r43_a_gate_runs_only_in_a_full_dock(traps, loops, capacity, tmp_path):
         assert _judge("conveyor-deck", prog, Architecture.from_json(big), cert).get("R43", 0) > 0
 
 
+def test_r43_a_data_qubit_s_own_gate_waits_for_the_visitor_it_leads_to(tmp_path):
+    """A logical operation prepares data qubits with a gate of their own (the `h` that sets a patch to
+    |+> before a merge).  Alone in its trap a data qubit is one ion short of the trap's capacity, so
+    with full docks its gate waits for the visitor it leads to and plays in the full trap, before the
+    two-qubit gate and in the qubit's own order.  The program passes `conveyor-deck`, R43 and the
+    circuit's order (R10) included, as Goal 3's memories do."""
+    import boards
+    import sweep
+    exp = boards.experiment("surface3")
+    head, body = exp.qasm.split("creg", 1)
+    decl, rest = body.split("\n", 1)
+    exp = replace(exp, qasm=head + "creg" + decl + "\n" + "".join(f"h q[{q}];\n" for q in range(exp.n_data)) + rest)
+    point = {"family": "Conveyor", "name": "conveyor10_2L", "generator": "conveyor",
+             "params": {"traps": 10, "loops": 2, "capacity": 2}, "speed_m_s": sweep.FINAL_SPEED}
+    arch_p = tmp_path / "device.arch.json"
+    arch_p.write_text(json.dumps(sweep.device_doc(point, exp)), encoding="utf-8")
+    cooled, cert_p = sweep.compile_point(point, exp, arch_p, tmp_path)
+    arch = Architecture.from_json(json.loads(arch_p.read_text(encoding="utf-8")))
+    prog, cert = TSIR.load(str(cooled)), json.loads(cert_p.read_text(encoding="utf-8"))
+    assert _judge("conveyor-deck", prog, arch, cert) == {}
+    data = {prog.meta["qubit_map"][str(q)] for q in range(exp.n_data)}
+    pos: dict[str, str] = {}
+    own = set()
+    for ins in prog.instructions:
+        if ins.type == "init":
+            pos.update(ins.placement)
+        for p in ins.participants:
+            pos[p.ion] = p.dst
+        if ins.type == "gate" and not ins.pairs and ins.gate != "VZ":
+            for ion in set(ins.ions) & data:
+                assert sum(v == pos[ion] for v in pos.values()) == arch.device.nodes[pos[ion]].capacity, ins
+                own.add(ion)
+    assert own == data
+
+
 def test_a_two_loop_conveyor_is_compiled_for_the_reading_of_its_rule_set(tmp_path):
     """A trap between two conveyor loops moves its ions one of two ways (`qccd.verify.rules.is_lane_dock`),
     and a rule set says which with `lane_dock`.  Goal 3's point is compiled for a translation and judged

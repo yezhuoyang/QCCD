@@ -25,6 +25,9 @@ data and the one ancilla visiting it.  Goal 3 sizes a data trap for its data and
 however many loops pass it, and compiles with `full_docks`: where a code's data leave a trap short,
 spare ions fill it (`spare_ions`), as Cyclone's spares level its traps (Y5), and with them a trap
 has room for one visitor, so two never visit it at once.  A spare carries no qubit and never moves.
+A data qubit's own one-qubit gate (the `h` that prepares it for a merge) then waits as an ancilla's
+does: it plays when a visitor has filled its trap, before the two-qubit gate it leads to.  One that
+leads to no two-qubit gate plays where its qubit stands, and the rule check names it.
 
 THE GATES ARE NEVER REORDERED.  An op runs only when it is the next op of every qubit it
 touches; an ancilla whose partner has an earlier gate to play waits.
@@ -254,9 +257,10 @@ class _Run:
     def __init__(self, arch: Architecture, ops: Sequence[SourceOp], n: int, n_data: int,
                  plan: Plan, em: Emitter, ion: Mapping[int, str], per_layer: bool,
                  wait: float = 0.0, spares: Mapping[int, int] | None = None,
-                 lane_dock: str = "translate"):
+                 lane_dock: str = "translate", full: bool = False):
         self.arch, self.dev = arch, arch.device
         self.mirror = lane_dock == "mirror"
+        self.full = full                  # the docks are kept full (R43): a data qubit's gate waits for one
         self.roles = sandwich_roles(arch)
         self.ops, self.n, self.n_data, self.plan = list(ops), n, n_data, plan
         self.em, self.ion, self.per_layer, self.wait = em, ion, per_layer, wait
@@ -314,9 +318,10 @@ class _Run:
         return sorted(k for k in out if self._ready(k))
 
     def _leads(self, anc: int) -> tuple[list[int], int | None]:
-        """An ancilla's one-qubit gates waiting at the head of its queue, and the two-qubit gate
+        """A qubit's one-qubit gates waiting at the head of its queue, and the two-qubit gate
         they lead to (None when something else comes first).  A slot has no gate laser (R41):
-        the gates play in the trap the ancilla descends into for that two-qubit gate."""
+        an ancilla's play in the trap it descends into for that two-qubit gate.  Where the docks
+        are kept full (R43) a data qubit's wait the same way, for the visitor that fills its trap."""
         out = []
         i = self.head[anc]
         q = self.queue[anc]
@@ -336,17 +341,35 @@ class _Run:
     def _movable(self, front: Sequence[int]) -> list[int]:
         """The two-qubit gates a loop may turn and descend for: the ready ones, and those whose
         data qubit is ready and whose ancilla, riding, has only one-qubit gates before them --
-        gates it plays in the trap once it is down."""
+        gates it plays in the trap once it is down.  Where the docks are kept full, the data
+        qubit too may have one-qubit gates before them, held for this visit."""
         out = {k for k in front if self.ops[k].name in GATES_2Q}
         for anc in range(self.n_data, self.n):
             if self._down(anc):
                 continue
             leads, k = self._leads(anc)
-            if leads and k is not None:
-                _, dat = self._pair(k)
-                if self.head[dat] < len(self.queue[dat]) and self.queue[dat][self.head[dat]] == k:
+            if k is None:
+                continue
+            _, dat = self._pair(k)
+            if self.full:
+                held, kd = self._leads(dat)
+                if (leads or held) and kd == k:
                     out.add(k)
+            elif leads and self.head[dat] < len(self.queue[dat]) and self.queue[dat][self.head[dat]] == k:
+                out.add(k)
         return sorted(out)
+
+    def _plays_now(self, q: int, gate: bool) -> bool:
+        """Whether qubit `q`'s next op, which needs no meeting, plays where `q` is: a one-qubit
+        gate (`gate`) on an ancilla in a trap, readout or reset on one riding, anything on a data
+        qubit -- except, where the docks are kept full (R43), a data qubit's gate that leads to a
+        two-qubit gate: it waits for a full trap."""
+        if q >= self.n_data:
+            return self._down(q) == gate
+        if not (gate and self.full):
+            return True
+        pos = self.plan.data[q]
+        return len(self.visitor.get(pos, ())) >= self.room[pos] or self._leads(q)[1] is None
 
     def _pair(self, k: int) -> tuple[int, int]:
         a, b = self.ops[k].qubits
@@ -519,8 +542,7 @@ class _Run:
         while True:
             front = self._frontier()
             solo = [k for k in front if self.ops[k].name not in GATES_2Q
-                    and all(q < self.n_data or self._down(q) == (self.ops[k].name in U3)
-                            for q in self.ops[k].qubits)]
+                    and all(self._plays_now(q, self.ops[k].name in U3) for q in self.ops[k].qubits)]
             if not solo:
                 break
             gates = [self.ops[k] for k in solo if self.ops[k].name in U3]
@@ -578,8 +600,10 @@ class _Run:
                 gate_ops += unit[3]
                 self.phase[g] = "up"
         # the one-qubit gates the visitors carried down play first, now that they are in a trap
-        # (R41), each ancilla's in its order: its first waiting gate, then its second, ...
-        leads = [self._leads(self._pair(k)[0])[0] for k in gate_ops]
+        # (R41), each ancilla's in its order: its first waiting gate, then its second, ...; and
+        # with them the ones a data qubit held for a full trap (R43)
+        leads = [self._leads(q)[0] for k in gate_ops
+                 for q in (self._pair(k) if self.full else self._pair(k)[:1])]
         for i in range(max((len(x) for x in leads), default=0)):
             layer = [x[i] for x in leads if i < len(x)]
             self.em.play([self.ops[k] for k in layer], self.ion)
@@ -665,7 +689,8 @@ def compile_conveyor(qasm_text: str, arch: Architecture, n_data: int, *, name: s
     (`_Run._wait_for_another`): gates played after one descent share one cooling.
 
     `full_docks` (R43, as Goal 3 compiles): spare ions fill every data trap to its capacity less
-    one, so the one ancilla visiting it fills it whenever a gate runs, and no two visit it at once.
+    one, so the one ancilla visiting it fills it whenever a gate runs, and no two visit it at once;
+    a data qubit's own one-qubit gate waits for the visitor it leads to.
     Left off, a trap with room for two visitors takes two (the layered machines' studies).
 
     `lane_dock`: how a trap between two closed loops moves its ions, as the rule set the design
@@ -732,7 +757,8 @@ def compile_conveyor(qasm_text: str, arch: Architecture, n_data: int, *, name: s
         em.emit(type="init", placement=dict(placement), quanta={i: 0.0 for i in placement},
                 meta={"compiler": COMPILER_NAME, "circuit": name, "arch": arch.name})
         em.emit(type="cool", broadcast=True, meta={"kind": "state_prep"})
-        _Run(arch, ops, n, n_data, plan, em, ion, per_layer, hold, spares_in, lane_dock).run()
+        _Run(arch, ops, n, n_data, plan, em, ion, per_layer, hold, spares_in, lane_dock,
+             full=full_docks).run()
         return prog, em, placement
 
     hows = ("index", "vote") if align == "best" else (align,)
