@@ -29,6 +29,18 @@ pairs them up, as a QASM register does).  `spin s[C][N];` and `place s[c][e] at 
 say where each simulated spin starts (`A[x][e']` in an array).  Any statement may end in
 `for v in a..b, w in c..d` (a..b is a, ..., b-1).  `repeat N { ... }` is N Trotter steps.
 
+A second-order formula plays every layer twice a step, at half the angle, the second time in
+reverse order; so the last layer of a step's first half is followed by itself, and the last
+layer of a step by the first layer of the next.  A circuit may play such neighbours once, at
+the whole angle (`formula(h, merged=True)`).  The steps are then not all alike, and the circuit
+says so:
+
+    first { ... }           // once: the first half of step 1, and the middle layer
+    repeat 99 { ... }       // the second half of a step with the first half of the next, merged
+    last { ... }            // once: the second half of the last step
+
+`first`, `repeat N` and `last` together are N + 1 steps.
+
 `verify` decides whether the circuit is the product formula of a Hamiltonian
 (`qccd.hamsim.lang.ham`).  It follows the Clifford instructions and the movements exactly
 (`pauli.Frame`), so every `rz` is read as the Pauli rotation it really performs on the spins,
@@ -74,6 +86,17 @@ class LogicalProgram:
     body: list[Instr]
     repeat: int | None
     lines: dict
+    first: list[Instr] = field(default_factory=list)      # played once before the repeat (a merged formula)
+    last: list[Instr] = field(default_factory=list)       # played once after it
+
+    def written(self) -> list[Instr]:
+        """Every instruction the circuit writes: `first`, the repeated part, `last`."""
+        return [*self.first, *self.body, *self.last]
+
+    def part(self, name: str) -> "LogicalProgram":
+        """The circuit whose body is this circuit's `first`, `body` or `last`: what plays that part alone."""
+        from dataclasses import replace
+        return replace(self, body=list({"first": self.first, "body": self.body, "last": self.last}[name]), first=[], last=[])
 
     def instances(self) -> list[str]:
         out = []
@@ -144,9 +167,19 @@ def parse(text: str, instructions: dict | None = None) -> LogicalProgram:
     spins = None
     places: list = []
     body: list[Instr] = []
+    first_part: list[Instr] = []
+    last_part: list[Instr] = []
     repeat = None
     lines: dict = {"blocks": {}}
     seen_repeat = False
+
+    def braces(tok, what: str, into: list) -> None:
+        c.take("{")
+        while not c.at("}"):
+            if c.cur.kind == "end":
+                c.fail(tok, f"this {what}'s {{ is never closed")
+            instruction(into)
+        c.take("}")
 
     def block_ref(env) -> str:
         tok = c.name("a block")
@@ -310,20 +343,29 @@ def parse(text: str, instructions: dict | None = None) -> LogicalProgram:
                 c.fail(n, "repeat a whole number of times")
             repeat = int(n.text)
             lines["repeat"] = tok.line
-            c.take("{")
-            while not c.at("}"):
-                if c.cur.kind == "end":
-                    c.fail(tok, "this repeat's { is never closed")
-                instruction(body)
-            c.take("}")
+            braces(tok, "repeat", body)
             seen_repeat = True
+        elif c.at("first") and c.t[c.i + 1].text == "{":
+            if seen_repeat or body or "first" in lines:
+                c.fail(tok, "`first { ... }` comes once, before the `repeat N { ... }`")
+            c.take()
+            lines["first"] = tok.line
+            braces(tok, "first", first_part)
+        elif c.at("last") and c.t[c.i + 1].text == "{":
+            if not seen_repeat or "last" in lines:
+                c.fail(tok, "`last { ... }` comes once, after the `repeat N { ... }`")
+            c.take()
+            lines["last"] = tok.line
+            braces(tok, "last", last_part)
         elif tok.kind == "id":
-            if seen_repeat:
+            if seen_repeat or "first" in lines:
                 c.fail(tok, "the instructions belong inside the `repeat { ... }`")
             instruction(body)
         else:
             c.fail(tok, f"expected a declaration or an instruction here, not {tok.text!r}")
-    return LogicalProgram(text, uses, blocks, spins, places, body, repeat, lines)
+    if "first" in lines and not seen_repeat:
+        c.fail(c.cur, "after `first { ... }` comes the `repeat N { ... }`")
+    return LogicalProgram(text, uses, blocks, spins, places, body, repeat, lines, first_part, last_part)
 
 
 # --------------------------------------------------------------------------- meaning
@@ -338,10 +380,58 @@ class Report:
     layers: int = 0                                                # product-formula layers completed
     spans: list[tuple[int, int]] = field(default_factory=list)     # (opener, closer): a Clifford or a shift and the
                                                                    # instruction that undoes it, as places in the body
+    parts: dict[str, dict] = field(default_factory=dict)           # a merged formula: "first" and "last" -> their
+                                                                   # counts, rotations, spare, layers, spans (those
+                                                                   # above are then the repeated part's)
 
     @property
     def ok(self) -> bool:
         return all(f.ok for f in self.findings)
+
+
+def formula(h: hamlang.HamProgram, merged: bool = False) -> dict[str, list]:
+    """The layers a circuit of `h` plays, in order, each with the share of the step's angle it turns by.
+
+    As written (`merged=False`): {"body": ...}, every step alike; a second-order step is every layer at half
+    the angle and then every layer again, in reverse order.
+
+    Merged (second order, layers L1 ... Lm, two steps or more): {"first": ..., "body": ..., "last": ...}.
+    The step is A' Lm Lm B' with A' = L1 ... L(m-1) and B' its reverse, all at a half; Lm Lm is Lm at the
+    whole angle, so N steps are
+
+        first  = A' Lm(1)
+        body   = B' A' Lm(1)        N - 1 times
+        last   = B'
+
+    and in B' A' = L(m-1) ... L1 L1 ... L(m-1) the two L1 are one at the whole angle, and so is every layer
+    after it whose terms commute with all the terms between its two halves.  Nothing but rotations that
+    commute change places, so the merged circuit is the same unitary as the one written step by step."""
+    order = h.evolve["order"] if h.evolve else 1
+    hl = h.layers()
+    if merged and not hl:
+        raise ValueError("the Hamiltonian has no term")
+    if not merged:
+        return {"body": [(L, 1.0) for L in hl] if order == 1 else [(L, 0.5) for L in hl] + [(L, 0.5) for L in reversed(hl)]}
+    if order != 2:
+        raise ValueError("a circuit in `first`, `repeat` and `last` is a merged second-order formula; this evolution is "
+                         f"of order {order}, which plays no layer twice in a row")
+    if (h.steps or 0) < 2:
+        raise ValueError("a merged formula needs two steps or more")
+    P = [[pl.string(dict(h.terms[t].paulis)) for t in L.terms] for L in hl]
+    commute = lambda a, b: all(x.commutes(y) for x in P[a] for y in P[b])
+    whole = lambda j: all(x.commutes(y) for n, x in enumerate(P[j]) for y in P[j][n + 1:])   # Lj Lj is Lj at the whole angle
+    m = len(hl) - 1
+    if not whole(m):
+        raise ValueError(f"the terms of the layer {hl[m].letters} do not commute with one another, so it does not merge "
+                         "with itself")
+    core: list = []
+    for j in range(m):
+        if whole(j) and all(commute(j, i) for i in range(j)):
+            core = core + [(hl[j], 1.0)]
+        else:
+            core = [(hl[j], 0.5)] + core + [(hl[j], 0.5)]
+    half = [(L, 0.5) for L in hl[:m]]
+    return {"first": half + [(hl[m], 1.0)], "body": core + [(hl[m], 1.0)], "last": half[::-1]}
 
 
 def _pauli_text(letters: dict[int, str]) -> str:
@@ -389,134 +479,159 @@ def verify(prog: LogicalProgram, qecp: QecProgram, h: hamlang.HamProgram) -> Rep
 
     # -- the product formula the Hamiltonian asks for: layers of {(copy, Pauli key): [angle, term]}
     dt = h.evolve["dt"] if h.evolve else 1.0
-    order = h.evolve["order"] if h.evolve else 1
-    hl = h.layers()
-    seq = [(L, 1.0) for L in hl] if order == 1 else [(L, 0.5) for L in hl] + [(L, 0.5) for L in reversed(hl)]
-    expected = []
-    for L, w in seq:
-        want = {}
-        for ti in L.terms:
-            t = h.terms[ti]
-            for cpy in range(copies):
-                p = pl.string({where[(cpy, s)]: letter for s, letter in t.paulis})
-                want[p.key()] = [2 * t.coef * dt * w, ti, False]
-        expected.append((L, want))
-
-    # -- walk the circuit
-    frame = pl.Frame(K)
-    stack: list[tuple[Instr, tuple]] = []           # open Clifford instructions, for the links
-    spans: list[tuple[int, int]] = []               # (index of opener, index of closer) in body
-    rz_terms: dict[int, set] = {}                   # body index -> term indices
-    cur = 0
-    bad = None
+    merged = bool(prog.first or prog.last or "first" in prog.lines or "last" in prog.lines)
+    try:
+        parts = formula(h, merged)
+    except ValueError as e:
+        F("the circuit's parts are those of a product formula of this Hamiltonian", False, str(e), prog.lines.get("first", top))
+        return rep
 
     def qubits(i: Instr, order_):
         return [base[i.blocks[j]] for j in order_]
 
-    for bi, i in enumerate(prog.body):
-        spec = ins.get(i.name)
-        if spec is None:
-            bad = bad or (f"`{i.name}` is not an instruction of this code ({', '.join(ins)})", i.line)
-            continue
-        if len(i.blocks) != spec["blocks"] or len(i.numbers) != len(spec["params"]):
-            bad = bad or (f"{i.name} takes {spec['blocks']} block(s) and {len(spec['params'])} number(s)", i.line)
-            continue
-        kind = spec["kind"]
-        if kind == "extraction":
-            bad = bad or (f"`{i.name}` is error correction, which a logical circuit does not write: the protocol of "
-                          "every instruction ends with it", i.line)
-            continue
-        rep.counts[i.name] = rep.counts.get(i.name, 0) + 1
-        if kind == "transversal":
-            offs = qubits(i, spec["order"])
-            for r in range(k):
-                frame.apply(spec["gate"], tuple(o + r for o in offs))
-            _match(stack, spans, bi, i, (spec["gate"], i.blocks), prog.body, ins)
-        elif kind == "automorphism":
-            try:
-                act = qecp.action(i.name, i.numbers)
-            except LangError as e:
-                bad = bad or (e.reason, i.line)
+    def walk(body: list[Instr], seq: list, tag: str) -> dict:
+        """Read one part of the circuit against the layers `seq` it is to play; its findings begin with `tag`."""
+        expected = []
+        for L, w in seq:
+            want = {}
+            for ti in L.terms:
+                t = h.terms[ti]
+                for cpy in range(copies):
+                    p = pl.string({where[(cpy, s)]: letter for s, letter in t.paulis})
+                    want[p.key()] = [2 * t.coef * dt * w, ti, False]
+            expected.append((L, want))
+
+        frame = pl.Frame(K)
+        stack: list[tuple[Instr, tuple]] = []           # open Clifford instructions, for the links
+        spans: list[tuple[int, int]] = []               # (index of opener, index of closer) in body
+        rz_terms: dict[int, set] = {}                   # body index -> term indices
+        counts: dict[str, int] = {}
+        cur = rotations = spare = layers = 0
+        bad = None
+
+        for bi, i in enumerate(body):
+            spec = ins.get(i.name)
+            if spec is None:
+                bad = bad or (f"`{i.name}` is not an instruction of this code ({', '.join(ins)})", i.line)
                 continue
-            o = base[i.blocks[0]]
-            frame.move({o + a: o + b for a, b in act.items()})
-            _match(stack, spans, bi, i, ("perm", i.blocks, tuple(sorted(act.items()))), prog.body, ins, qecp)
-        elif kind == "star":
-            theta = i.numbers[0]
-            o = base[i.blocks[0]]
-            for r in range(k):
-                img = frame.Z[o + r]
+            if len(i.blocks) != spec["blocks"] or len(i.numbers) != len(spec["params"]):
+                bad = bad or (f"{i.name} takes {spec['blocks']} block(s) and {len(spec['params'])} number(s)", i.line)
+                continue
+            kind = spec["kind"]
+            if kind == "extraction":
+                bad = bad or (f"`{i.name}` is error correction, which a logical circuit does not write: the protocol of "
+                              "every instruction ends with it", i.line)
+                continue
+            counts[i.name] = counts.get(i.name, 0) + 1
+            if kind == "transversal":
+                offs = qubits(i, spec["order"])
+                for r in range(k):
+                    frame.apply(spec["gate"], tuple(o + r for o in offs))
+                _match(stack, spans, bi, i, (spec["gate"], i.blocks), body, ins)
+            elif kind == "automorphism":
                 try:
-                    sign = img.sign
-                except ValueError:
-                    bad = bad or ("this rotation is not about a Pauli", i.line)
+                    act = qecp.action(i.name, i.numbers)
+                except LangError as e:
+                    bad = bad or (e.reason, i.line)
                     continue
-                letters = img.letters()
-                held = [q in who for q in letters]
-                if not any(held):
-                    rep.spare += 1
-                    continue
-                if not all(held):
-                    bad = bad or (f"this rotation couples a spin with a logical qubit that holds none: "
-                                  f"{i.blocks[0]}[{r}] turns about {_pauli_text(letters)} (logical qubits)", i.line)
-                    continue
-                cps = {who[q][0] for q in letters}
-                on = {who[q][1]: p for q, p in letters.items()}
-                if len(cps) > 1:
-                    bad = bad or (f"this rotation couples two copies of the Hamiltonian: spins {_pauli_text(on)}", i.line)
-                    continue
-                while cur < len(expected) and all(v[2] for v in expected[cur][1].values()):
-                    cur += 1
-                    rep.layers += 1
-                want = expected[cur][1].get(pl.string(letters).key()) if cur < len(expected) else None
-                angle = sign * theta
-                if want is None or want[2]:
-                    nxt = expected[cur][0] if cur < len(expected) else None
-                    hint = (f"the product formula's next layer is {nxt.letters} on sites "
-                            + ", ".join("-".join(map(str, h.terms[t].sites)) for t in nxt.terms[:4])
-                            + (", ..." if len(nxt.terms) > 4 else "")) if nxt else "the product formula is already complete"
-                    bad = bad or (f"this instruction turns spins {_pauli_text(on)} by {show(angle)}, which is not "
-                                  f"what comes next: {hint}", i.line)
-                    continue
-                if abs(want[0] - angle) > 1e-12 * max(1.0, abs(angle)):
-                    bad = bad or (f"spins {_pauli_text(on)} turn by {show(angle)}; the Hamiltonian's term needs "
-                                  f"{show(want[0])} (2 x coefficient x step)", i.line)
-                    continue
-                want[2] = True
-                rep.rotations += 1
-                rz_terms.setdefault(bi, set()).add(want[1])
-    while cur < len(expected) and all(v[2] for v in expected[cur][1].values()):
-        cur += 1
-        rep.layers += 1
-    first = prog.body[0].line if prog.body else top
-    F(f"every rz is a rotation the Hamiltonian's product formula asks for, in its order ({len(expected)} layers)",
-      bad is None, bad[0] if bad else f"{rep.rotations} rotations on spins, each read through the Cliffords and movements before it",
-      bad[1] if bad else first)
-    if bad is None:
-        left = next(((L, v) for L, want in expected for v in want.values() if not v[2]), None)
-        F("no term of the Hamiltonian is left out", left is None,
-          "" if left is None else f"the layer {left[0].letters} of group {left[0].group + 1} is not finished: e.g. term "
-                                  f"{_pauli_text(dict(h.terms[left[1][1]].paulis))}",
-          prog.body[-1].line if prog.body else top)
-        F("after a step every logical qubit is back where it started, with no Clifford left over", frame.is_identity(),
-          "the Cliffords and movements of the step multiply to the identity" if frame.is_identity()
-          else "a basis change or a shift is not undone", prog.body[-1].line if prog.body else top)
+                o = base[i.blocks[0]]
+                frame.move({o + a: o + b for a, b in act.items()})
+                _match(stack, spans, bi, i, ("perm", i.blocks, tuple(sorted(act.items()))), body, ins, qecp)
+            elif kind == "star":
+                theta = i.numbers[0]
+                o = base[i.blocks[0]]
+                for r in range(k):
+                    img = frame.Z[o + r]
+                    try:
+                        sign = img.sign
+                    except ValueError:
+                        bad = bad or ("this rotation is not about a Pauli", i.line)
+                        continue
+                    letters = img.letters()
+                    held = [q in who for q in letters]
+                    if not any(held):
+                        spare += 1
+                        continue
+                    if not all(held):
+                        bad = bad or (f"this rotation couples a spin with a logical qubit that holds none: "
+                                      f"{i.blocks[0]}[{r}] turns about {_pauli_text(letters)} (logical qubits)", i.line)
+                        continue
+                    cps = {who[q][0] for q in letters}
+                    on = {who[q][1]: p for q, p in letters.items()}
+                    if len(cps) > 1:
+                        bad = bad or (f"this rotation couples two copies of the Hamiltonian: spins {_pauli_text(on)}", i.line)
+                        continue
+                    while cur < len(expected) and all(v[2] for v in expected[cur][1].values()):
+                        cur += 1
+                        layers += 1
+                    want = expected[cur][1].get(pl.string(letters).key()) if cur < len(expected) else None
+                    angle = sign * theta
+                    if want is None or want[2]:
+                        nxt = expected[cur][0] if cur < len(expected) else None
+                        hint = (f"the product formula's next layer is {nxt.letters} on sites "
+                                + ", ".join("-".join(map(str, h.terms[t].sites)) for t in nxt.terms[:4])
+                                + (", ..." if len(nxt.terms) > 4 else "")) if nxt else "the product formula is already complete"
+                        bad = bad or (f"this instruction turns spins {_pauli_text(on)} by {show(angle)}, which is not "
+                                      f"what comes next: {hint}", i.line)
+                        continue
+                    if abs(want[0] - angle) > 1e-12 * max(1.0, abs(angle)):
+                        bad = bad or (f"spins {_pauli_text(on)} turn by {show(angle)}; the Hamiltonian's term needs "
+                                      f"{show(want[0])} (2 x coefficient x step)", i.line)
+                        continue
+                    want[2] = True
+                    rotations += 1
+                    rz_terms.setdefault(bi, set()).add(want[1])
+        while cur < len(expected) and all(v[2] for v in expected[cur][1].values()):
+            cur += 1
+            layers += 1
+        first = body[0].line if body else top
+        F(f"{tag}every rz is a rotation the Hamiltonian's {'merged ' if tag else ''}product formula asks for, in its order "
+          f"({len(expected)} layers)",
+          bad is None, bad[0] if bad else f"{rotations} rotations on spins, each read through the Cliffords and movements before it",
+          bad[1] if bad else first)
+        if bad is None:
+            left = next(((L, v) for L, want in expected for v in want.values() if not v[2]), None)
+            F(f"{tag}no rotation of its layers is left out" if tag else "no term of the Hamiltonian is left out", left is None,
+              "" if left is None else f"the layer {left[0].letters} of group {left[0].group + 1} is not finished: e.g. term "
+                                      f"{_pauli_text(dict(h.terms[left[1][1]].paulis))}",
+              body[-1].line if body else top)
+            F(f"{tag}at its end every logical qubit is back where it started, with no Clifford left over" if tag
+              else "after a step every logical qubit is back where it started, with no Clifford left over", frame.is_identity(),
+              f"the Cliffords and movements of the {'part' if tag else 'step'} multiply to the identity" if frame.is_identity()
+              else "a basis change or a shift is not undone", body[-1].line if body else top)
+
+        # links: an rz serves its terms; a Clifford or a shift serves the rz's it encloses
+        for bi, terms in rz_terms.items():
+            rep.links.setdefault(body[bi].line, set()).update(terms)
+        for a, b in spans:
+            inside = set()
+            for bi, terms in rz_terms.items():
+                if a < bi < b:
+                    inside |= terms
+            for bi in (a, b):
+                rep.links.setdefault(body[bi].line, set()).update(inside)
+        return {"counts": counts, "rotations": rotations, "spare": spare, "layers": layers, "spans": spans, "line": first}
+
+    if merged:
+        rep.parts["first"] = walk(prog.first, parts["first"], "first: ")
+        got = walk(prog.body, parts["body"], "repeat: ")
+        rep.parts["last"] = walk(prog.last, parts["last"], "last: ")
+        for v in rep.parts.values():
+            del v["line"]
+    else:
+        got = walk(prog.body, parts["body"], "")
+    rep.counts, rep.rotations, rep.spare, rep.layers, spans = got["counts"], got["rotations"], got["spare"], got["layers"], got["spans"]
     if h.evolve:
         steps = h.steps
-        got = prog.repeat or 1
-        F(f"the circuit runs the {steps} steps the evolution asks for (t / δt)", got == steps,
-          f"repeat {got}", prog.lines.get("repeat", first))
+        n = prog.repeat or 1
+        if merged:
+            F(f"the circuit runs the {steps} steps the evolution asks for (t / δt): the first, {steps - 1} merged with "
+              "the step before, and the last one's second half", n == steps - 1,
+              f"first, repeat {n}, last", prog.lines.get("repeat", got["line"]))
+        else:
+            F(f"the circuit runs the {steps} steps the evolution asks for (t / δt)", n == steps,
+              f"repeat {n}", prog.lines.get("repeat", got["line"]))
 
-    # -- links: an rz serves its terms; a Clifford or a shift serves the rz's it encloses
-    for bi, terms in rz_terms.items():
-        rep.links.setdefault(prog.body[bi].line, set()).update(terms)
-    for a, b in spans:
-        inside = set()
-        for bi, terms in rz_terms.items():
-            if a < bi < b:
-                inside |= terms
-        for bi in (a, b):
-            rep.links.setdefault(prog.body[bi].line, set()).update(inside)
     rep.links = {ln: sorted(ts) for ln, ts in rep.links.items()}
     rep.spans = list(spans)
     return rep

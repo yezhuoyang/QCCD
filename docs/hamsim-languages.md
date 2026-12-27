@@ -129,6 +129,25 @@ file defines, and it acts on a whole code block.**
   (below), so a logical circuit has no syndrome instruction. `syndrome A;` is refused: "error
   correction, which a logical circuit does not write: the protocol of every instruction ends with
   it".
+- **A merged formula is written in three parts.** A second-order step plays every layer at half
+  the angle and then every layer again in reverse, so the last layer of the first half is
+  followed by itself, and the last layer of a step by the first layer of the next. Rotations that
+  commute may change places, so such a pair is one rotation at the whole angle. The steps are
+  then not all alike, and the circuit says so:
+
+  ```
+  first { ... }        // once: the first half of step 1 and the middle layer
+  repeat 99 { ... }    // the second half of a step with the first half of the next, merged
+  last { ... }         // once: the second half of the last step
+  ```
+
+  `first`, `repeat N` and `last` are N + 1 steps. `python -m qccd.hamsim lower ... --merge`
+  writes it (`lower(h, q, head, merge=True)`); the default is the formula as written, every step
+  alike. The checker works out the merged layers from the Hamiltonian by itself
+  (`logical.formula(h, merged=True)`: a layer is merged only when all its terms commute with
+  every term between its two halves) and holds each of the three parts to them, so a circuit that
+  merges what does not commute, leaves an end out or repeats once too often is refused. For the
+  transverse-field Ising chain a merged step is every layer once: half the rotations.
 - There is no T gate and no magic-state factory. A small rotation is the `rz` instruction, which
   the protocol file performs by STAR injection. Moving logical qubits inside a block is `shift`,
   cyclic movement by the code's own symmetry.

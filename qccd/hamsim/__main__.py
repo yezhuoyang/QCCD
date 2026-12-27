@@ -67,6 +67,9 @@ def main(argv=None) -> int:
         p.add_argument("-v", action="store_true", help="list the checks that pass too")
         if name != "check":
             p.add_argument("-o", "--out")
+        if name == "lower":
+            p.add_argument("--merge", action="store_true", help="a second-order formula merged: a layer that follows itself is played "
+                                                                "once, at the whole angle (first { } repeat N - 1 { } last { })")
     p = sub.add_parser("show")
     p.add_argument("ham")
     p = sub.add_parser("step")
@@ -106,7 +109,7 @@ def main(argv=None) -> int:
             from .lang import qec as qeclang
             h = hamlang.parse(stack.read(_where(a.ham)))
             q = qeclang.parse(stack.read(_where(a.qec)))
-            _emit(comp.lower(h, q, comp.head_of(stack.read(_where(a.lq)))), a.out)
+            _emit(comp.lower(h, q, comp.head_of(stack.read(_where(a.lq))), merge=a.merge), a.out)
             return 0
         st = _load(a)
         if a.cmd == "check":
