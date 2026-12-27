@@ -535,8 +535,13 @@
   // The stage draws what the flat stage drew (it copies the picture), so the parts' colours
   // lie under the sites there too; the names are written where the camera puts them, and
   // pointing at an ion lights its part.
+  // A page may carry the stage itself or load it from beside the page (a website serves it
+  // once for all its pages), and then it arrives after this script: so the hooks are set at
+  // the first moment the stage is there, not only now.
+  var staged = false;
   function stage3d() {
-    if (!globalThis.STAGE3D || !STAGE3D.ext) return;
+    if (staged || !globalThis.STAGE3D || !STAGE3D.ext) return;
+    staged = true;
     // the colours under the sites, as they are with nothing pointed at: a layer's picture
     // is made once, so pointing lights the ions and the names there and a click the picture
     STAGE3D.ext.under = function () {
@@ -546,13 +551,15 @@
     };
     STAGE3D.ext.tags = function (push) {
       if (!S.on) return;
-      var L_ = lit();
-      PARTS.forEach(function (p) {
+      // in the flat stage's order (sizeLabels): what is lit, then blocks before factories
+      // before the rest; the stage leaves out a name that would cover one written before it
+      var L_ = lit(), rank = function (p) { return RANK[p.role] === undefined ? 3 : RANK[p.role]; };
+      PARTS.slice().sort(function (a, b) { return (rank(a) - rank(b)) || (a.i - b.i); }).forEach(function (p) {
         if (!p.box || (L_ && !L_[p.i])) return;
         var b = p.box, mid = p.anchor === 'center' || p.outline === 'box';
         push({text: (L_ || PARTS.length <= 12) ? p.label : p.short, x: mid ? (b.x0 + b.x1) / 2 : b.top.x,
               y: p.anchor === 'center' ? (b.y0 + b.y1) / 2 : b.y0 - 1.4 * (L.g || 1), z: p.zs,
-              px: L_ ? 14 : 12, ink: mix(role(p.role).color, '#000000', 0.25)});
+              px: L_ ? 14 : 12, ink: mix(role(p.role).color, '#000000', 0.25), keep: !!L_});
       });
     };
     STAGE3D.ext.point = function (x, y) {
@@ -565,6 +572,7 @@
   }
   var rebuildT = 0;
   function repicture() {
+    stage3d();
     if (!(globalThis.STAGE3D && STAGE3D.isOn && STAGE3D.isOn())) return;
     clearTimeout(rebuildT);
     rebuildT = setTimeout(function () { try { STAGE3D.rebuild(); } catch (e) { /* no stage */ } }, 60);
@@ -609,6 +617,7 @@
     if (bar2 && bar2.parentNode) bar2.parentNode.insertBefore(dock, bar2.nextSibling);
     buildDock();
     stage3d();
+    if (!staged && window.addEventListener) window.addEventListener('load', stage3d);
     try { new MutationObserver(function () { sizeLabels(); }).observe(svg, {attributes: true, attributeFilter: ['viewBox']}); } catch (e) { /* the shim */ }
     if (window.addEventListener) window.addEventListener('resize', function () { sizeLabels(); });
     if (S.on) set(true);

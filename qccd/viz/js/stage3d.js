@@ -51,7 +51,9 @@ var LAST = null;      // the last frame `draw()` handed over, so a rebuild can r
 // WHAT ANOTHER SCRIPT OF THE PAGE ADDS TO THE STAGE (js/parts.js, the names of a machine's
 // parts).  `under()` gives groups of the flat stage's drawing to paint into the layers'
 // pictures, under the sites; `tags(push)` writes words over a frame, `push({text, x, y, z,
-// px, ink})` at a point of the flat stage in layer z, `px` their size on the screen;
+// px, ink, keep})` at a point of the flat stage in layer z, `px` their size on the screen;
+// they are written in the order given, and one that would cover a word already written is
+// left out unless it says `keep` (the names of nested or stacked parts give way so);
 // `point(x, y, k)` is told which point of layer k's picture the pointer is over, nearest
 // layer first, until it answers true, and `point(null)` when it is over none.
 var EXT = { under: null, tags: null, point: null };
@@ -689,7 +691,7 @@ function frame(live, flying, f, stt) {
       var z = t.z || 0;
       if (S.only >= 0 && z !== S.only) return;
       over.push({ text: String(t.text), at: place3(t.x, t.y, z, z, up, S.fold), px: t.px || 12, size: 0,
-                  ink: t.ink || (C.ink || '#1f2937'), halo: true, align: 'center' });
+                  ink: t.ink || (C.ink || '#1f2937'), halo: true, align: 'center', over: true, keep: !!t.keep });
     });
   }
   R.ionList = list; R.ionAt = at; R.tags = tags; R.over = over;
@@ -884,6 +886,7 @@ function writeTags() {
   if (!tags.length) return;
   var k = (h / 2) / Math.tan(R.camera.fov * Math.PI / 360);
   cx.textBaseline = 'middle'; cx.lineJoin = 'round';
+  var written = [];     // where the words of another script stand, so that a later one gives way
   for (var i = 0; i < tags.length; i++) {
     var t = tags[i];
     V3.set(t.at[0], t.at[1], t.at[2]).applyMatrix4(R.camera.matrixWorldInverse);
@@ -893,6 +896,16 @@ function writeTags() {
     if (s[0] < -40 || s[1] < -20 || s[0] > w + 40 || s[1] > h + 20) continue;
     cx.font = '700 ' + size.toFixed(1) + 'px ' + (R.font || 'sans-serif');
     cx.textAlign = t.align;
+    if (t.over) {
+      var tw = (cx.measureText ? cx.measureText(t.text).width : t.text.length * 0.6 * size) / 2 + 2, th = 0.62 * size;
+      var covered = false;
+      for (var j = 0; j < written.length && !covered; j++) {
+        var o = written[j];
+        covered = s[0] - tw < o[2] && s[0] + tw > o[0] && s[1] - th < o[3] && s[1] + th > o[1];
+      }
+      if (covered && !t.keep) continue;
+      written.push([s[0] - tw, s[1] - th, s[0] + tw, s[1] + th]);
+    }
     if (t.halo) { cx.lineWidth = size * 0.28; cx.strokeStyle = '#ffffff'; cx.strokeText(t.text, s[0], s[1]); }
     cx.fillStyle = t.ink; cx.fillText(t.text, s[0], s[1]);
   }
