@@ -902,6 +902,131 @@ def _layers_block() -> str:
             + _js_block(LAYERS_JS))
 
 
+#: THE PARTS OF A LARGE MACHINE, NAMED, inlined only into a page that was given some
+#: (`render_html(parts=...)`): the "Logical labels" mode -- every part of the machine drawn in
+#: the colour of its role with its name on it (a block of logical qubits, a resource-state
+#: factory, ancillas, transport), and a dock under the stage where pointing at a part lights
+#: its statements in the logical circuit and pointing at a statement lights its parts.  It has
+#: a stamp of its own, `parts_stamp()`, like the 3-D stage and the Layers view.
+PARTS_JS = ("js/parts.js",)
+PARTS_CSS = "js/parts.css"
+#: the roles a part can have without declaring one (js/parts.js draws them)
+PART_ROLES = ("data", "factory", "ancilla", "transport", "other")
+
+
+def parts_stamp() -> str:
+    """`page_stamp`, for the two files of the Logical labels mode.  A page that names its
+    parts writes it into `<meta name="qccd-page-parts">`; a page that does not has no such tag."""
+    h = hashlib.sha256()
+    for name in (PARTS_CSS,) + PARTS_JS:
+        h.update((_JS_DIR / name).read_bytes().replace(b"\r\n", b"\n"))
+    return h.hexdigest()[:16]
+
+
+def _parts_block() -> str:
+    css = (_JS_DIR / PARTS_CSS).read_text(encoding="utf-8")
+    return (f'<meta name="qccd-page-parts" content="{parts_stamp()}">\n<style>\n{css}</style>\n'
+            + _js_block(PARTS_JS))
+
+
+def check_parts(parts: dict, view: dict) -> dict:
+    """`parts` as a page carries it, or ValueError saying what is wrong with it.
+
+    `view` is the page's data (`build_view_model`, with its layers).  A part names ions and
+    sites of THIS machine and statements of THIS listing, so every name is looked up: an ion
+    the programme does not place, a site the machine does not have, a statement past the end of
+    its line, a role nobody declared, or an ion or a site claimed twice is refused here, not
+    drawn wrong.  Returns {v, roles?, listing?, parts, named: {ions, of, nodes, of_nodes}}."""
+    if not isinstance(parts, dict) or not isinstance(parts.get("parts"), list) or not parts["parts"]:
+        raise ValueError("parts must be {parts: [...]} with at least one part")
+    nodes = {n["id"] for n in view["arch"]["nodes"]}
+    frames = view["program"]["frames"]
+    ions = set(frames[0].get("place") or {}) if frames else set()
+    roles = set(PART_ROLES)
+    out: dict = {"v": 1}
+    if parts.get("roles"):
+        out["roles"] = []
+        for r in parts["roles"]:
+            if not r.get("id") or not r.get("name") or not re.fullmatch(r"#[0-9a-fA-F]{6}", str(r.get("color", ""))):
+                raise ValueError(f"a role needs id, name and a #rrggbb color: {r!r}")
+            roles.add(r["id"])
+            out["roles"].append({"id": str(r["id"]), "name": str(r["name"]), "color": str(r["color"]),
+                                 "about": str(r.get("about") or "")})
+    lines: "list[str] | None" = None
+    src = parts.get("listing")
+    if src:
+        if src.get("lines") is not None:
+            lines = [str(t) for t in src["lines"]]
+            out["listing"] = {"title": str(src.get("title") or "Listing"), "lines": lines}
+        else:
+            lay = [x for x in ((view.get("layers") or {}).get("layers") or []) if x.get("id") == src.get("layer")]
+            if not lay:
+                raise ValueError(f"parts.listing names the layer {src.get('layer')!r}, which the page does not carry")
+            lines = ["".join(str(tok[1]) for tok in ln) for ln in lay[0]["lines"]]
+            out["listing"] = {"layer": str(src["layer"])}
+    seen: set = set()
+    ion_of: dict = {}
+    node_of: dict = {}
+    out["parts"] = []
+    for part in parts["parts"]:
+        pid = part.get("id")
+        if not pid or pid in seen:
+            raise ValueError(f"a part needs an id of its own: {pid!r}")
+        seen.add(pid)
+        if part.get("role") not in roles:
+            raise ValueError(f"part {pid}: role {part.get('role')!r} is not one of {sorted(roles)}")
+        if part.get("outline", "none") not in ("box", "none") or part.get("anchor", "top") not in ("top", "center"):
+            raise ValueError(f"part {pid}: outline is 'box' or 'none', anchor is 'top' or 'center'")
+        groups = []
+        for g in [{"role": part["role"], "ions": part.get("ions") or [], "nodes": part.get("nodes") or []}] + list(part.get("groups") or []):
+            if g.get("role") not in roles:
+                raise ValueError(f"part {pid}: a group's role {g.get('role')!r} is not one of {sorted(roles)}")
+            for q in g.get("ions") or []:
+                if q not in ions:
+                    raise ValueError(f"part {pid}: the programme places no ion {q!r}")
+                if q in ion_of:
+                    raise ValueError(f"ion {q} is in two parts: {ion_of[q]} and {pid}")
+                ion_of[q] = pid
+            for n in g.get("nodes") or []:
+                if n not in nodes:
+                    raise ValueError(f"part {pid}: the machine has no site {n!r}")
+                if n in node_of:
+                    raise ValueError(f"site {n} is in two parts: {node_of[n]} and {pid}")
+                node_of[n] = pid
+            groups.append(g)
+        if not any(g.get("nodes") for g in groups):
+            raise ValueError(f"part {pid} names no site of the machine, so it has no place on the picture")
+        spans = []
+        for sp in part.get("spans") or []:
+            if lines is None:
+                raise ValueError(f"part {pid} has statements but parts.listing names no listing")
+            ln, c0, c1 = (int(x) for x in sp)
+            if not (1 <= ln <= len(lines)) or not (0 <= c0 < c1 <= len(lines[ln - 1])):
+                raise ValueError(f"part {pid}: statement {sp!r} is not inside the listing")
+            spans.append([ln, c0, c1])
+        one = {"id": str(pid), "label": str(part.get("label") or pid), "role": part["role"]}
+        for key in ("short", "title"):
+            if part.get(key):
+                one[key] = str(part[key])
+        for key in ("outline", "anchor"):
+            if part.get(key):
+                one[key] = part[key]
+        head, rest = groups[0], groups[1:]
+        if head["ions"]:
+            one["ions"] = list(head["ions"])
+        if head["nodes"]:
+            one["nodes"] = list(head["nodes"])
+        if rest:
+            one["groups"] = [{k: v for k, v in (("role", g["role"]), ("name", g.get("name")), ("ions", list(g.get("ions") or [])),
+                                                ("nodes", list(g.get("nodes") or []))) if v} for g in rest]
+        if spans:
+            one["spans"] = spans
+        out["parts"].append(one)
+    # how much of the machine has a name: the page says so, and draws the rest grey
+    out["named"] = {"ions": len(ion_of), "of": len(ions), "nodes": len(node_of), "of_nodes": len(nodes)}
+    return out
+
+
 def _js_block(names) -> str:
     out = []
     for name in names:
@@ -7036,9 +7161,9 @@ def _gate_set_of(prog) -> str:
         return gate_sets.DEFAULT
 
 
-def _fill(title: str, blob: str, stage: bool, layers: bool) -> str:
+def _fill(title: str, blob: str, stage: bool, layers: bool, parts: bool = False) -> str:
     """The template around a page's own parts: its title and its data (both escaped already),
-    with the 3-D stage and the Layers view where the page carries them.  `render_html` ends
+    with the 3-D stage, the Layers view and the Logical labels where the page carries them.  `render_html` ends
     with this and `retemplate` is this, so the two cannot write different pages."""
     html = _TEMPLATE.replace("__TITLE__", title)
     html = html.replace("__STAMP__", page_stamp())
@@ -7046,10 +7171,12 @@ def _fill(title: str, blob: str, stage: bool, layers: bool) -> str:
     html = html.replace("__DATA__", blob)
     html = html.replace("__ENGINE__", _js_block(ENGINE_JS))
     html = html.replace("__EDITOR__", _js_block(EDITOR_JS))
-    # the two optional parts, after everything every page has: a page without them is
-    # byte-identical to before they existed
+    # the optional parts, after everything every page has: a page without them is
+    # byte-identical to before they existed.  The labels come last: they draw on the 3-D stage
+    # and read the layers.
     html = html.replace("__STAGE3D__", "\n".join(
-        part for part in (_stage3d_block() if stage else "", _layers_block() if layers else "") if part))
+        part for part in (_stage3d_block() if stage else "", _layers_block() if layers else "",
+                          _parts_block() if parts else "") if part))
     for bad in FORBIDDEN:
         if bad in html:
             at = html.index(bad)
@@ -7083,6 +7210,7 @@ def render_html(
     reproduce: dict | None = None,
     noise: str | None = None,
     layers: dict | None = None,
+    parts: dict | None = None,
 ) -> Path:
     """Write the self-contained page.  Returns the path written.
 
@@ -7112,7 +7240,12 @@ def render_html(
     beside the gates and the hardware programme, linked line to line -- and opens on it.  With
     `check` (the address of the texts' checker, a worker) the view also edits the texts and
     checks them again in the page.  It needs `source`: the circuit is the layer that joins
-    them to the machine."""
+    them to the machine.  `parts` names the parts of a large machine (`check_parts` says what
+    is accepted): {parts: [{id, label, short, title, role, outline, anchor, ions, nodes,
+    groups: [{role, name, ions, nodes}], spans: [[line, col0, col1]]}], listing: {layer} or
+    {title, lines}, roles}.  The page then has a "Logical labels" switch: every part in the
+    colour of its role with its name on it, in 2D and in 3D, and a dock under the stage where
+    pointing at a part lights its statements of the listing, and the other way round."""
     if layers and not source:
         raise ValueError("render_html(layers=...) needs source=: the circuit joins the layers to the machine")
     view = build_view_model(arch, prog, res, model, max_frames=max_frames,
@@ -7131,11 +7264,13 @@ def render_html(
         view["reproduce"] = {"href": str(reproduce["href"]), "name": str(reproduce.get("name") or "")}
     if layers:
         view["layers"] = layers
+    if parts:
+        view["parts"] = check_parts(parts, view)
     # names come from the device and programme files, which can be anyone's (a leaderboard entry)
     blob = json.dumps(view, separators=(",", ":"))
     _refuse_repository_paths(blob)
     html = _fill(_escape_text(f"{arch.name} - {prog.name}"), _escape_blob(blob),
-                 stage=wants_stage3d(arch, stage3d), layers=bool(layers))
+                 stage=wants_stage3d(arch, stage3d), layers=bool(layers), parts=bool(parts))
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     # newline="" so the page is byte-identical on every platform
@@ -7149,7 +7284,7 @@ _DATA_OPEN = '<script id="data" type="application/json">'
 _WRAPPERS = ('id="sitenav"', 'id="qdbg-loader"', "<!-- the 3-D stage ")
 
 
-def retemplate(page: str) -> str:
+def retemplate(page: str, *, parts: "dict | None" = None) -> str:
     """`page`, which `render_html` wrote with an earlier template, as this checkout's writes it.
 
     A page is the template around what is its own: its title, ONE block of data (the view
@@ -7163,6 +7298,11 @@ def retemplate(page: str) -> str:
     What it cannot see is a change to what the data HOLDS, and neither can the stamp: a page
     whose view model this checkout would build differently must be rendered again.  A page the
     website has wrapped is refused: re-template the page `render_html` wrote and wrap that.
+
+    `parts` gives the page the names of its parts (`render_html(parts=...)`), which are data
+    about the machine and the programme the page already holds: they are checked against them
+    (`check_parts`) and written where `render_html` writes them, so the page is the one
+    `render_html(..., parts=parts)` would have written.  `parts={}` takes them away.
     """
     if not _PAGE_STAMP.search(page):
         raise ValueError("not a page `render_html` wrote: it carries no page stamp")
@@ -7175,8 +7315,14 @@ def retemplate(page: str) -> str:
         title = page[i:page.index("</title>", i)]
         j = page.index(_DATA_OPEN) + len(_DATA_OPEN)
         blob = page[j:page.index("</script>", j)]
-        json.loads(blob)                                # the whole block, and nothing after it
+        view = json.loads(blob)                         # the whole block, and nothing after it
     except ValueError:
         raise ValueError("a page of a template too old to read its data from: render it again") from None
+    named = '<meta name="qccd-page-parts" content="' in page
+    if parts is not None:
+        view.pop("parts", None)
+        if parts:
+            view["parts"] = check_parts(parts, view)     # last, as `render_html` writes it
+        blob, named = json.dumps(view, separators=(",", ":")), bool(parts)
     return _fill(title, _escape_blob(blob), stage='<meta name="qccd-page-3d" content="' in page,
-                 layers='<meta name="qccd-page-layers" content="' in page)
+                 layers='<meta name="qccd-page-layers" content="' in page, parts=named)

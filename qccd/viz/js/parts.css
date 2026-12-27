@@ -1,0 +1,44 @@
+/* THE PARTS OF A LARGE MACHINE, NAMED (js/parts.js): the dock under the stage that the
+   "Logical labels" switch opens -- the roles, the parts, one sentence on what is lit, and the
+   listing whose statements the parts answer to. */
+.pt-dock{flex:0 0 auto;display:flex;flex-direction:column;gap:4px;margin:3px 0 2px;padding:5px 8px 6px;
+  border:1px solid var(--line,#e2e1dc);border-radius:8px;background:var(--panel,#fff);min-width:0;
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:12px;color:var(--ink,#1b1b19)}
+.pt-head{display:flex;align-items:center;gap:6px;min-width:0}
+.pt-legend{display:flex;flex-wrap:nowrap;gap:4px;flex:0 0 auto;min-width:0}
+.pt-dock button{font:inherit;cursor:pointer}
+.pt-role{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border:1px solid var(--line,#e2e1dc);
+  border-radius:999px;background:var(--panel,#fff);color:var(--ink,#1b1b19);font-size:11.5px}
+.pt-role i{display:inline-block;width:10px;height:10px;border-radius:3px}
+.pt-role b{font-weight:600;color:var(--muted,#6f6e69)}
+.pt-role:hover,.pt-role[aria-pressed="true"]{border-color:var(--navy,#1d2b4a);background:var(--soft,#f5f4f0)}
+.pt-clear{padding:2px 9px;border:1px solid var(--line,#e2e1dc);border-radius:6px;background:var(--panel,#fff);
+  color:var(--navy,#1d2b4a);font-size:11.5px;flex:0 0 auto}
+.pt-say{margin:0;min-height:1.5em;line-height:1.5;font-size:12px;color:var(--muted,#6f6e69);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pt-role{white-space:nowrap}
+.pt-say b{color:var(--ink,#1b1b19)}
+/* the parts in one row that scrolls sideways: the dock stays low, the picture keeps its room */
+.pt-chips{display:flex;flex-wrap:nowrap;gap:3px;overflow-x:auto;overflow-y:hidden;padding-bottom:2px;scrollbar-width:thin}
+.pt-chip{flex:0 0 auto}
+.pt-chip{padding:1px 7px;border:1px solid color-mix(in srgb,var(--pt) 55%,#fff);border-left:4px solid var(--pt);
+  border-radius:5px;background:color-mix(in srgb,var(--pt) 7%,#fff);color:var(--ink,#1b1b19);font-size:11px;
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.pt-chip[data-lit="1"],.pt-chip[aria-pressed="true"]{background:color-mix(in srgb,var(--pt) 26%,#fff);
+  border-color:var(--pt);font-weight:650}
+.pt-chip[data-lit="0"]{opacity:.42}
+.pt-chip[data-act="1"]{box-shadow:0 0 0 2px rgba(224,161,0,.55)}
+.pt-list-h{display:flex;align-items:baseline;gap:10px;margin-top:2px;font-size:11.5px}
+.pt-list-h b{font-weight:650;color:var(--navy,#1d2b4a);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt-follow{margin-left:auto;display:inline-flex;align-items:center;gap:4px;color:var(--muted,#6f6e69);flex:0 0 auto}
+/* the listing: a few lines by default, and the reader drags its lower edge for more */
+.pt-list{height:clamp(6.2em,17vh,15em);min-height:3.2em;resize:vertical;overflow:auto;border:1px solid var(--line,#e2e1dc);border-radius:7px;
+  padding:2px 0;position:relative;font:11.5px/17.825px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.pt-ln{display:flex;gap:8px;padding:0 8px 0 0;white-space:pre}
+.pt-ln code{font:inherit;white-space:pre-wrap;word-break:break-word;min-width:0;flex:1 1 auto}
+.pt-no{flex:0 0 3.2em;text-align:right;color:var(--muted,#6f6e69);user-select:none}
+.pt-ln.pt-here{background:rgba(29,43,74,.035)}
+.pt-ln[data-cur="1"]{background:rgba(224,161,0,.12);box-shadow:inset 3px 0 rgba(224,161,0,.6)}
+.pt-st{border-radius:3px;cursor:pointer;outline:0}
+.pt-st:hover{background:rgba(29,43,74,.09)}
+.pt-st[data-lit="1"]{background:#ffe9a8;box-shadow:0 0 0 1.5px #e0a100}

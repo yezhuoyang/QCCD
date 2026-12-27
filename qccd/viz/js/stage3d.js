@@ -48,6 +48,13 @@ var S = {
 };
 var R = null;         // the renderer's objects, while a WebGL context is held
 var LAST = null;      // the last frame `draw()` handed over, so a rebuild can redraw it
+// WHAT ANOTHER SCRIPT OF THE PAGE ADDS TO THE STAGE (js/parts.js, the names of a machine's
+// parts).  `under()` gives groups of the flat stage's drawing to paint into the layers'
+// pictures, under the sites; `tags(push)` writes words over a frame, `push({text, x, y, z,
+// px, ink})` at a point of the flat stage in layer z, `px` their size on the screen;
+// `point(x, y, k)` is told which point of layer k's picture the pointer is over, nearest
+// layer first, until it answers true, and `point(null)` when it is over none.
+var EXT = { under: null, tags: null, point: null };
 
 // ----------------------------------------------------------------------- pure geometry
 // Stage units are the SVG's user units, with y turned over (the SVG's y runs down the
@@ -249,7 +256,7 @@ function start() {
   if (typeof ResizeObserver === 'function') { R.ro = new ResizeObserver(R.onResize); R.ro.observe(host); }
   else globalThis.addEventListener('resize', R.onResize);
   renderer.domElement.addEventListener('pointermove', hover);
-  renderer.domElement.addEventListener('pointerleave', function () { tip(null); });
+  renderer.domElement.addEventListener('pointerleave', function () { tip(null); if (EXT.point) EXT.point(null); });
   renderer.domElement.addEventListener('dblclick', function () { view('corner', true); });
   renderer.domElement.addEventListener('webglcontextlost', function (e) { e.preventDefault(); off(true); });
   R.geo.box = new T.BoxGeometry(1, 1, 1);
@@ -357,7 +364,7 @@ function picture() {
   var svg = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('svg') : null;
   if (!svg || typeof XMLSerializer === 'undefined' || typeof Image === 'undefined') return null;
   var groups;
-  try { groups = [gMetal, gLoop, gSeg, gElec, gNode]; } catch (e) { return null; }
+  try { groups = [gMetal, gLoop, gSeg, gElec].concat(EXT.under ? (EXT.under() || []) : [], [gNode]); } catch (e) { return null; }
   var marks = 0, i;
   for (i = 0; i < groups.length; i++) marks += groups[i].getElementsByTagName('*').length;
   if (!marks || marks > 250000) return null;
@@ -676,7 +683,16 @@ function frame(live, flying, f, stt) {
                   size: +ct.getAttribute('font-size'), ink: ct.getAttribute('fill') || '#1f2937', halo: true, align: 'left' });
     }
   }
-  R.ionList = list; R.ionAt = at; R.tags = tags;
+  var over = [];
+  if (EXT.tags) {
+    EXT.tags(function (t) {
+      var z = t.z || 0;
+      if (S.only >= 0 && z !== S.only) return;
+      over.push({ text: String(t.text), at: place3(t.x, t.y, z, z, up, S.fold), px: t.px || 12, size: 0,
+                  ink: t.ink || (C.ink || '#1f2937'), halo: true, align: 'center' });
+    });
+  }
+  R.ionList = list; R.ionAt = at; R.tags = tags; R.over = over;
   kick();
 }
 
@@ -860,15 +876,19 @@ function writeTags() {
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
   var cx = cv.getContext('2d'); if (!cx) return;
   cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, w, h);
+  // the frame's own labels, left out where there are too many to read, and then the words
+  // another script wrote over it, which keep their size on the screen
   var tags = R.tags || [];
-  if (!tags.length || tags.length > 4000) return;
+  if (tags.length > 4000) tags = [];
+  if (R.over && R.over.length) tags = tags.concat(R.over);
+  if (!tags.length) return;
   var k = (h / 2) / Math.tan(R.camera.fov * Math.PI / 360);
   cx.textBaseline = 'middle'; cx.lineJoin = 'round';
   for (var i = 0; i < tags.length; i++) {
     var t = tags[i];
     V3.set(t.at[0], t.at[1], t.at[2]).applyMatrix4(R.camera.matrixWorldInverse);
     var depth = -V3.z; if (!(depth > 0)) continue;
-    var size = t.size * k / depth; if (!(size >= 5.5)) continue;
+    var size = t.px ? t.px : t.size * k / depth; if (!(size >= 5.5)) continue;
     var s = project(t.at);
     if (s[0] < -40 || s[1] < -20 || s[0] > w + 40 || s[1] > h + 20) continue;
     cx.font = '700 ' + size.toFixed(1) + 'px ' + (R.font || 'sans-serif');
@@ -885,11 +905,33 @@ function tip(text, x, y) {
   if (!text) { el.style.display = 'none'; return; }
   el.textContent = text; el.style.display = 'block'; el.style.left = (x + 14) + 'px'; el.style.top = (y + 12) + 'px';
 }
+// the point of each layer's picture under the pointer, nearest the eye first: where the ray
+// from the eye meets the layer's plane, in the flat stage's own coordinates (the inverse of
+// `place3`), kept when it lies inside the layer's picture
+function pointed() {
+  var P = panels(), o = RAY.ray.origin, d = RAY.ray.direction, out = [], k;
+  if (!d.z) return out;
+  for (k = 0; k < R.groups.length; k++) {
+    var f = R.rects[k]; if (!f) continue;
+    if (S.only >= 0 && S.only !== k) continue;
+    var g = R.groups[k].position, t = (g.z - o.z) / d.z; if (!(t > 0)) continue;
+    var p = P[k] || P[0], x = o.x + t * d.x + p.x * S.fold, y = -(o.y + t * d.y) + p.y * S.fold;
+    if (x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h) out.push({ t: t, x: x, y: y, k: k });
+  }
+  out.sort(function (a, b) { return a.t - b.t; });
+  return out;
+}
 function hover(e) {
-  if (!R || !R.mRing || R.anim || R.mRing.count > 20000) return;
+  if (!R || !R.mRing || R.anim) return;
   var b = R.renderer.domElement.getBoundingClientRect();
   PT.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1);
   RAY.setFromCamera(PT, R.camera);
+  if (EXT.point) {
+    var at = pointed(), took = false;
+    for (var i = 0; i < at.length && !took; i++) took = !!EXT.point(at[i].x, at[i].y, at[i].k);
+    if (!took) EXT.point(null);
+  }
+  if (R.mRing.count > 20000) return;
   var hit = RAY.intersectObject(R.mRing, false)[0];
   if (hit && R.ionList && R.ionList[hit.instanceId]) {
     var d = R.ionList[hit.instanceId], where = LAST.stt.pos[d.ion];
@@ -973,6 +1015,8 @@ globalThis.STAGE3D = {
   why: function () { return S.why; },
   // what the page calls
   frame: frame, rebuild: function () { if (R) { buildStatic3(); kick(); } },
+  // what another script of the page adds: {under, tags, point} (see EXT)
+  ext: EXT,
   view: view, wire: wire,
   // the eye's own verbs (the Present mode's keys): across the machine, round it, nearer
   move: move, orbit: orbit, dolly: dolly, camera: camera,
