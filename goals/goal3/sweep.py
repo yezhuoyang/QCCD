@@ -241,7 +241,10 @@ def compile_point(point: dict, exp, arch_p: Path, work: Path) -> tuple[Path, Pat
     # the native gate set: left out, each compiler's default (Molmer-Sorensen)
     gs = {"gate_set": point["gate_set"]} if point.get("gate_set") else {}
     if point["generator"] == "helios":
-        return helios_router.compile_with_router(exp.qasm, arch_p, work, table=TABLE, **gs)
+        # a point may ask for the router's other way (helios_routers.py): finished batches wait in leg
+        # storage and the next batch is sorted under a background cooling.  The campaign's points do not
+        bg = {"background_cool": True} if point.get("background_cool") else {}
+        return helios_router.compile_with_router(exp.qasm, arch_p, work, table=TABLE, **gs, **bg)
     if point["generator"] in ("ring", "lattice"):
         return conveyor_compile(exp, arch_p, work, **gs)
     if point["generator"] == "conveyor":
@@ -329,7 +332,8 @@ def grade(code: str, point: dict, work_root: str, prepare: bool = False, noise: 
            "rule_set": rule_set(point),
            **({"cool_us": point["cool_us"]} if point.get("cool_us") is not None else {}),
            **({"speed_m_s": point["speed_m_s"]} if point.get("speed_m_s") is not None else {}),
-           **({"gate_set": point["gate_set"]} if point.get("gate_set") else {})}
+           **({"gate_set": point["gate_set"]} if point.get("gate_set") else {}),
+           **({"background_cool": True} if point.get("background_cool") else {})}
     t0 = time.time()
     work = Path(work_root) / code / point["name"]
     if prepare:
