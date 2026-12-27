@@ -143,6 +143,20 @@
     });
     return n ? {x0: x0, y0: y0, x1: x1, y1: y1, top: top} : null;
   }
+  // THE OUTLINE OF A PART THAT HAS NO BOX: the convex outline of its sites (a ring's own circle, a
+  // lane's, a row of traps as a line), shown while the part is lit
+  function hullOf(ids) {
+    var pts = [], seen = {};
+    ids.forEach(function (id) { var n = NB[id]; if (!n) return; var x = px(n), y = py(n), k = x + ',' + y; if (!seen[k]) { seen[k] = 1; pts.push([x, y]); } });
+    if (pts.length < 3) return pts;
+    pts.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+    var cross = function (o, a, b) { return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); };
+    var lo = [], up = [], i;
+    for (i = 0; i < pts.length; i++) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], pts[i]) <= 0) lo.pop(); lo.push(pts[i]); }
+    for (i = pts.length - 1; i >= 0; i--) { while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], pts[i]) <= 0) up.pop(); up.push(pts[i]); }
+    lo.pop(); up.pop();
+    return lo.concat(up);
+  }
   var NB = {};
   function indexNodes() { NB = {}; for (var i = 0; i < A.nodes.length; i++) NB[A.nodes[i].id] = A.nodes[i]; }
   // one screen pixel in the drawing's units
@@ -185,6 +199,16 @@
           (GRID[k] || (GRID[k] = [])).push([x, y, p.i]);
         });
       });
+      p.halo = null;
+      if (p.outline !== 'box') {
+        var hull = hullOf(p.groups[0] && p.groups[0].nodes && p.groups[0].nodes.length ? p.groups[0].nodes : [].concat.apply([], p.groups.map(function (gr) { return gr.nodes || []; })));
+        if (hull.length > 1) {
+          p.halo = el('path', {d: 'M' + hull.map(function (h) { return h[0].toFixed(1) + ' ' + h[1].toFixed(1); }).join('L') + (hull.length > 2 ? 'Z' : ''),
+            fill: 'none', stroke: role(p.role).color, 'stroke-width': 3.5, 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke',
+            display: 'none', 'data-halo': '1'});
+          g.appendChild(p.halo);
+        }
+      }
       gUnder.appendChild(g); p.g = g;
       if (p.box) {
         var t = el('text', {'data-part': p.id, 'data-hint': 'parts:label', 'text-anchor': p.anchor === 'corner' ? 'start' : 'middle',
@@ -197,21 +221,29 @@
         gOver.appendChild(t); p.t = t;
       }
     });
-    sizeLabels();
     restyle();
   }
-  // the names keep a size on the screen, whatever the zoom; a part too small for its name takes
-  // its short one, and none when even that does not fit
+  // the names keep a size on the screen, whatever the zoom.  Two names never lie over one
+  // another: a part that is lit is named first and in full, then the blocks and the factories,
+  // then what only carries ions; a name that would cover one already written takes its short
+  // form, and is left out when that does not fit either (its part is still in the dock)
+  var RANK = {data: 0, factory: 1, ancilla: 2, other: 3, transport: 4};
   function sizeLabels() {
     if (!S.on) return;
-    var u = unitPerPx(), fs = 12.5 * u;
-    PARTS.forEach(function (p) {
-      if (!p.t || !p.box) return;
-      var b = p.box, w = (b.x1 - b.x0) + 2.6 * (L.g || 1), x, y;
+    var u = unitPerPx(), fs = 12.5 * u, L_ = lit(), placed = [];
+    var order = PARTS.filter(function (p) { return p.t && p.box; }).sort(function (a, b) {
+      var la = L_ && L_[a.i] ? 0 : 1, lb = L_ && L_[b.i] ? 0 : 1;
+      return (la - lb) || ((RANK[a.role] === undefined ? 3 : RANK[a.role]) - (RANK[b.role] === undefined ? 3 : RANK[b.role])) || (a.i - b.i);
+    });
+    var clash = function (r) { return placed.some(function (o) { return r.x0 < o.x1 && r.x1 > o.x0 && r.y0 < o.y1 && r.y1 > o.y0; }); };
+    order.forEach(function (p) {
+      var b = p.box, w = (b.x1 - b.x0) + 2.6 * (L.g || 1), x, y, isLit = !!(L_ && L_[p.i]);
       if (p.anchor === 'center') { x = (b.x0 + b.x1) / 2; y = (b.y0 + b.y1) / 2 + 0.35 * fs; }
-      else { x = p.outline === 'box' ? (b.x0 + b.x1) / 2 : b.top.x; y = (p.outline === 'box' ? b.y0 - 1.3 * (L.g || 1) : b.top.y - 1.2 * (L.g || 1)) - 0.45 * fs; }
-      var full = p.label.length * 0.60 * fs, small = p.short.length * 0.62 * fs;
-      var text = full <= Math.max(w, 9 * fs) ? p.label : (small <= Math.max(w, 5 * fs) ? p.short : '');
+      else { x = p.outline === 'box' ? (b.x0 + b.x1) / 2 : b.top.x; y = (p.outline === 'box' ? b.y0 - 1.3 * (L.g || 1) - 0.45 * fs : b.top.y - 1.6 * L.site_t - 0.30 * fs); }
+      var rect = function (t) { var tw = t.length * 0.60 * fs; return {x0: x - tw / 2, x1: x + tw / 2, y0: y - 0.95 * fs, y1: y + 0.30 * fs}; };
+      var text = '', tries = isLit ? [p.label] : (p.label.length * 0.60 * fs <= Math.max(w, 9 * fs) ? [p.label, p.short] : [p.short]);
+      for (var k = 0; k < tries.length && !text; k++) if (isLit || !clash(rect(tries[k]))) text = tries[k];
+      if (text) placed.push(rect(text));
       if (p.t.textContent !== text) p.t.textContent = text;
       p.t.setAttribute('x', x); p.t.setAttribute('y', y);
       p.t.setAttribute('font-size', fs); p.t.setAttribute('stroke-width', 0.28 * fs);
@@ -223,12 +255,22 @@
     var L_ = kept ? keptLit() : lit();
     PARTS.forEach(function (p) {
       if (p.g) p.g.setAttribute('opacity', !L_ ? 1 : (L_[p.i] ? 1 : 0.22));
+      if (p.g && p.outline !== 'box') {
+        var strong = !!(L_ && L_[p.i]);
+        p.g.setAttribute('data-lit', strong || S.acting[p.i] ? '1' : '');
+        if (p.halo) {
+          p.halo.setAttribute('display', strong || S.acting[p.i] ? 'inline' : 'none');
+          p.halo.setAttribute('stroke-width', strong ? 3.5 : 1.6);
+          p.halo.setAttribute('stroke-opacity', strong ? 0.9 : 0.55);
+        }
+      }
       if (p.g && p.g.firstChild && p.g.firstChild.getAttribute && p.g.firstChild.getAttribute('data-box')) {
         p.g.firstChild.setAttribute('stroke-width', ((L_ && L_[p.i]) || S.acting[p.i] ? 4.4 : 2.2) * L.sw_node);
         p.g.firstChild.setAttribute('fill-opacity', (L_ && L_[p.i]) ? 0.14 : (S.acting[p.i] ? 0.10 : 0.05));
       }
       if (p.t) p.t.setAttribute('opacity', !L_ ? 1 : (L_[p.i] ? 1 : 0.35));
     });
+    if (!kept) sizeLabels();
   }
 
   // which part is under the pointer: the part of the nearest of its sites within reach, else the

@@ -42,3 +42,5 @@
 .pt-st{border-radius:3px;cursor:pointer;outline:0}
 .pt-st:hover{background:rgba(29,43,74,.09)}
 .pt-st[data-lit="1"]{background:#ffe9a8;box-shadow:0 0 0 1.5px #e0a100}
+/* a part without an outline (a ring among concentric rings) is lit by its own sites */
+#partsUnder g[data-lit="1"] > *{fill-opacity:.62}
