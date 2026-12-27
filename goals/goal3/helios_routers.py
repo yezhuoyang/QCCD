@@ -248,6 +248,8 @@ def cmd_pages(a) -> int:
         rel = sweep.release(code)
         exp = sweep.load_exp(rel)
         stem = WAYS[way]["stem"]
+        if a.missing and any((a.out / code / f"{stem}.html{x}").is_file() for x in ("", ".gz")):
+            continue
         m = pages.build(row, compiled(a.work, way, code), rel, exp, a.out, gz=a.gzip, stem=stem,
                         label=WAYS[way]["name"], claim=claim(row, rate(code, way, a.work), 2 * exp.rounds),
                         # the kit is served as board/goal3/routers/<code>/<stem>.zip: two folders up and down
@@ -261,6 +263,8 @@ def cmd_pages(a) -> int:
 def cmd_zips(a) -> int:
     for code, way, row in rows_at(a.work, a.code, a.way):
         dst = a.out / code / f"{WAYS[way]['stem']}.zip"
+        if a.missing and dst.is_file():
+            continue
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_bytes(kit_zip(row, compiled(a.work, way, code), rate_estimate(code, folder(a.work, way, code))))
         print(f"{code:9s} {way:10s} {dst.stat().st_size / 1e6:6.2f} MB", flush=True)
@@ -356,6 +360,7 @@ def main(argv=None) -> int:
             s.add_argument("--out", type=Path, required=True)
             s.add_argument("--code", nargs="*", default=[])
             s.add_argument("--way", nargs="*", default=[])
+            s.add_argument("--missing", action="store_true", help="only the rows that have none in --out yet")
         if name == "pages":
             s.add_argument("--gzip", action="store_true", help="keep only <page>.html.gz, as the site serves them")
         if name == "collect":
