@@ -325,6 +325,24 @@ def test_a_design_page_carries_its_layers_and_every_other_page_is_unchanged(tmp_
         _small_page(tmp_path, source=None, layers=stack.payload(ring, []))
 
 
+def test_a_built_page_is_given_its_layers_as_render_html_gives_them(tmp_path, ring):
+    """`retemplate(page, layers=...)`: the texts beside a programme (a note, the links between the
+    pages of one step) change without the programme being compiled and judged again."""
+    from qccd.viz import render as R
+    source = {"name": "c.qasm", "lines": ["OPENQASM 2.0;"], "ops": [], "realises": {}, "toward": {}, "after": {}}
+    plain = _small_page(tmp_path, source=source)
+    one = {**stack.payload(ring, []), "note": "one note"}
+    two = {**one, "note": "<a href=\"x.html\">another</a>"}
+    page_one = _small_page(tmp_path, source=source, layers=one)
+    page_two = _small_page(tmp_path, source=source, layers=two)
+    assert R.retemplate(page_one, layers=two) == page_two, "not the page render_html(layers=...) writes"
+    assert R.retemplate(plain, layers=one) == page_one
+    assert R.retemplate(page_two, layers={}) == plain, "the Layers view is taken away again"
+    assert R.retemplate(page_two) == page_two
+    with pytest.raises(ValueError, match="needs a page with its circuit"):
+        R.retemplate(_small_page(tmp_path), layers=one)
+
+
 def _published_stacks():
     for e in cg.ENTRIES:
         st = cg.stack_of(e, next(i for i in cg.INSTANCES if i.id == e.instance))

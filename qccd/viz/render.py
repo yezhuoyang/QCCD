@@ -7284,7 +7284,7 @@ _DATA_OPEN = '<script id="data" type="application/json">'
 _WRAPPERS = ('id="sitenav"', 'id="qdbg-loader"', "<!-- the 3-D stage ")
 
 
-def retemplate(page: str, *, parts: "dict | None" = None) -> str:
+def retemplate(page: str, *, parts: "dict | None" = None, layers: "dict | None" = None) -> str:
     """`page`, which `render_html` wrote with an earlier template, as this checkout's writes it.
 
     A page is the template around what is its own: its title, ONE block of data (the view
@@ -7303,6 +7303,11 @@ def retemplate(page: str, *, parts: "dict | None" = None) -> str:
     about the machine and the programme the page already holds: they are checked against them
     (`check_parts`) and written where `render_html` writes them, so the page is the one
     `render_html(..., parts=parts)` would have written.  `parts={}` takes them away.
+
+    `layers` gives the page its Layers view (`render_html(layers=...)`): the texts beside the
+    programme, a payload written by the caller and not read off the machine, so a page whose
+    texts changed (a note, a link between pages) need not be compiled and judged again.  It
+    needs the page's circuit (`source=`), as `render_html` does; `layers={}` takes the view away.
     """
     if not _PAGE_STAMP.search(page):
         raise ValueError("not a page `render_html` wrote: it carries no page stamp")
@@ -7319,10 +7324,20 @@ def retemplate(page: str, *, parts: "dict | None" = None) -> str:
     except ValueError:
         raise ValueError("a page of a template too old to read its data from: render it again") from None
     named = '<meta name="qccd-page-parts" content="' in page
-    if parts is not None:
-        view.pop("parts", None)
-        if parts:
-            view["parts"] = check_parts(parts, view)     # last, as `render_html` writes it
-        blob, named = json.dumps(view, separators=(",", ":")), bool(parts)
+    texts = '<meta name="qccd-page-layers" content="' in page
+    if parts is not None or layers is not None:
+        kept = view.pop("parts", None)
+        if layers is not None:
+            if layers and not view.get("source"):
+                raise ValueError("retemplate(layers=...) needs a page with its circuit (render_html(source=...))")
+            view.pop("layers", None)
+            if layers:
+                view["layers"] = layers                  # after the notes, as `render_html` writes it
+            texts = bool(layers)
+        if parts is not None:
+            kept = check_parts(parts, view) if parts else None
+        if kept:
+            view["parts"] = kept                         # last, as `render_html` writes it
+        blob, named = json.dumps(view, separators=(",", ":")), bool(kept)
     return _fill(title, _escape_blob(blob), stage='<meta name="qccd-page-3d" content="' in page,
-                 layers='<meta name="qccd-page-layers" content="' in page, parts=named)
+                 layers=texts, parts=named)
