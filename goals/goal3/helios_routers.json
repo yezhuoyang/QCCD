@@ -433,6 +433,44 @@
    "zip": "routers/surface5/helios98_leg_storage.zip"
   },
   {
+   "T_ms": 2778.3645702322283,
+   "T_round_ms": 277.8364570232228,
+   "clifft_sha256": "1b690a44158dc19535918f6939c571cef51b8c8b8aefd38fe94d1cf003ab9254",
+   "code": "surface5",
+   "cools": 201,
+   "instructions": 32631,
+   "ler": {
+    "decoder": "Minimum-weight perfect matching (pymatching 2.4.0)",
+    "errors": 410,
+    "per_round": 0.0003282153799686327,
+    "per_round_hi": 0.00036155252222513923,
+    "per_round_lo": 0.00029794935847071713,
+    "rounds": 5,
+    "sampler": {
+     "execution": "online",
+     "name": "clifft",
+     "seeded": true,
+     "version": "0.15.0",
+     "workers": 3
+    },
+    "seeds": [
+     20261226000,
+     20261226024
+    ],
+    "shards": 25,
+    "shots": 250000
+   },
+   "noise": "qccd-noise@9",
+   "page": "surface5/helios98_scheduler.html",
+   "physics": "qccd-physics@8",
+   "release": "goal3_surface5_mem@7",
+   "rule_set": "helios-deck",
+   "rules_failed": [],
+   "stim_sha256": "69a8d24fbe685fbe05100c7658df80cb1ce2658e42312aa34c4c3544ab69b55e",
+   "way": "scheduler",
+   "zip": "routers/surface5/helios98_scheduler.zip"
+  },
+  {
    "T_ms": 580.928598445256,
    "T_round_ms": 96.82143307420932,
    "background_coolings": 49,
@@ -551,6 +589,84 @@
    "stim_sha256": "317d14b6ec52d0cffd4ce92c9ceadcaae33d83e5cbcfecb8df7da8e786fa02cc",
    "way": "legs",
    "zip": "routers/color5/helios98_leg_storage.zip"
+  },
+  {
+   "T_ms": 3193.399275966846,
+   "T_round_ms": 319.33992759668456,
+   "clifft_sha256": "b098ff27654cc2b6da68939852bb98d14264e738bfd973d9e04ee4fb029e4792",
+   "code": "color5",
+   "cools": 241,
+   "instructions": 34299,
+   "ler": {
+    "decoder": "BP-OSD (ldpc 2.4.1: product-sum BP, 30 iterations; OSD-CS order 7)",
+    "errors": 428,
+    "per_round": 0.0010722971778971413,
+    "per_round_hi": 0.0011787334750354983,
+    "per_round_lo": 0.000975443633664641,
+    "rounds": 5,
+    "sampler": {
+     "execution": "online",
+     "name": "clifft",
+     "seeded": true,
+     "version": "0.15.0",
+     "workers": 3
+    },
+    "seeds": [
+     20261226000,
+     20261226007
+    ],
+    "shards": 8,
+    "shots": 80000
+   },
+   "noise": "qccd-noise@9",
+   "page": "color5/helios98_scheduler.html",
+   "physics": "qccd-physics@8",
+   "release": "goal3_color5_mem@7",
+   "rule_set": "helios-deck",
+   "rules_failed": [],
+   "stim_sha256": "98516c42a0340ea8441685367715e8de1ff60fa2cb1e72f3a1c3a2a90083afb5",
+   "way": "scheduler",
+   "zip": "routers/color5/helios98_scheduler.zip"
+  },
+  {
+   "T_ms": 10486.263574987948,
+   "T_round_ms": 749.0188267848534,
+   "background_coolings": 630,
+   "background_with_nothing_under": 183,
+   "clifft_sha256": "977c2deff0a0b96b472d7b61fb95a55e14325a3e082c976d46a01b8dbead5dc7",
+   "code": "color7",
+   "cools": 630,
+   "instructions": 145548,
+   "ler": {
+    "decoder": "BP-OSD (ldpc 2.4.1: product-sum BP, 30 iterations; OSD-CS order 7)",
+    "errors": 547,
+    "per_round": 0.001965118633369456,
+    "per_round_hi": 0.002136608528523487,
+    "per_round_lo": 0.0018072934034759625,
+    "rounds": 7,
+    "sampler": {
+     "execution": "online",
+     "name": "clifft",
+     "seeded": true,
+     "version": "0.15.0",
+     "workers": 3
+    },
+    "seeds": [
+     20261226000,
+     20261226003
+    ],
+    "shards": 4,
+    "shots": 40000
+   },
+   "noise": "qccd-noise@9",
+   "page": "color7/helios98_leg_storage.html",
+   "physics": "qccd-physics@8",
+   "release": "goal3_color7_mem@7",
+   "rule_set": "helios-deck",
+   "rules_failed": [],
+   "stim_sha256": "b54ae535a08cdd10f9649d0836811c21dd9ad2e60efa1fa60b1b39153f93cb70",
+   "way": "legs",
+   "zip": "routers/color7/helios98_leg_storage.zip"
   }
  ],
  "seed0": 20261226000,
