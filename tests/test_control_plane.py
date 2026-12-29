@@ -577,6 +577,40 @@ def test_the_rule_language_judges_a_loop_at_a_time_too():
         assert tuple(got) == want, (moves, got)
 
 
+def test_the_rule_language_judges_a_layer_at_a_time_as_it_would_pair_by_pair(monkeypatch):
+    """On a machine built in layers R22 is judged by groups, not over every pair of a step's
+    operations: the verdict and the pair it names are the ones all the pairs give, whichever
+    ions turn, in whichever layers, with a riser between them or without."""
+    import itertools
+
+    from qccd.cost.models import corrected_model
+    from qccd.ruleset import FAILS, HOLDS, check, evaluate, load
+    from qccd.ruleset.programme import programme_execution
+
+    m = _two_floors()
+    dev = m.arch.device
+    up = dev.segment_between("A.DN", "B.DN")
+    up = getattr(up, "id", up)
+    on = lambda layer, moves: [(f"{layer}{a}", f"{layer}.{s}", f"{layer}.{d}", [f"{layer}.{x}" for x in via])
+                               for a, s, d, via in moves]
+    every = on("A", _TURN_BOTH) + on("B", _TURN_BOTH) + [("r", "A.DN", "B.DN", [up])]
+    rs, seen = load("conveyor-mirror-deck"), set()
+    for k in range(1, len(every) + 1):
+        for moves in itertools.combinations(every, k):
+            p, report = _rotate(m, list(moves), rule_config={"lane_dock": "mirror"})
+            exe = programme_execution(p.build(), m.arch, corrected_model("qccdsim_jones"), check_metrics=False)
+            r22 = lambda: next(r for r in check(rs, exe).results if r.id == "R22")
+            groups = r22()
+            with monkeypatch.context() as mp:
+                mp.setattr(evaluate, "SHARES", {})
+                pairs = r22()
+            assert groups.verdict == pairs.verdict, moves
+            assert (groups.verdict == FAILS) == any(v.rule == "R22" for v in report.rules.violations), moves
+            assert groups.examples[:1] == pairs.examples[:1], moves
+            seen.add(groups.verdict)
+    assert seen == {FAILS, HOLDS}
+
+
 def test_two_loops_turned_in_one_cycle_are_two_conveyors_where_each_has_its_broadcast():
     """R23's exemption is for a loop the programme moves as a whole.  A cycle that turns two
     loops is no conveyor step on one broadcast; with a broadcast a loop each of them is."""
