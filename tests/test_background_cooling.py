@@ -258,3 +258,23 @@ def test_the_noise_reads_the_cooling_at_its_barrier(machine):
             assert budget[ch]["faults"] < fbudget[ch]["faults"], ch
     assert budget["ms_base"]["faults"] == pytest.approx(fbudget["ms_base"]["faults"], rel=1e-12)
     assert budget["ms_heating"]["faults"] <= fbudget["ms_heating"]["faults"]
+
+
+# ------------------------------------------------------------------------------ a page that shows a part
+
+def test_a_page_cut_short_stops_before_a_background_cooling_it_cannot_close():
+    """A page past its frame limit shows the programme's first instructions.  A cut between a background
+    cooling and its barrier would show a cooling "that no barrier closes" (R0) of a programme whose whole
+    holds every rule, so the cut moves back to just before that cooling."""
+    from qccd.viz.render import shown_prefix
+    p = programme()
+    n = len(p.instructions)
+    cool = next(k for k, i in enumerate(p.instructions) if i.type == "cool")
+    barrier = next(k for k, i in enumerate(p.instructions) if i.type == "barrier")
+    assert shown_prefix(p, n) == n and shown_prefix(p, n + 5) == n + 5      # the whole programme: as asked
+    assert shown_prefix(p, cool) == cool                                    # before it opens
+    for cut in range(cool + 1, barrier + 1):                                # the cooling without its barrier
+        assert shown_prefix(p, cut) == cool
+    assert shown_prefix(p, barrier + 1) == barrier + 1                      # its barrier is shown
+    q = programme(background=False)                                         # an ordinary cooling moves no cut
+    assert all(shown_prefix(q, cut) == cut for cut in range(1, len(q.instructions)))
