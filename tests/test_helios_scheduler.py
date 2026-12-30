@@ -50,11 +50,15 @@ def plain():
     return Architecture.from_json(_doc()), corrected_model(sweep.TABLE)
 
 
-@pytest.fixture(scope="module")
-def machine():
-    """The same machine with the scheduler's steps declared."""
+def scheduler_machine():
+    """Goal 3's Helios with the scheduler's steps declared (a point's `scheduler`), and its clock."""
     import sweep
     return Architecture.from_json(_doc(scheduler=True)), corrected_model(sweep.TABLE)
+
+
+@pytest.fixture(scope="module")
+def machine():
+    return scheduler_machine()
 
 
 def _rail_us(model, arch, seg: str, src: str, dst: str) -> float:
@@ -310,6 +314,38 @@ def test_the_line_form_keeps_both_words():
         text = program_text(p)
         assert parse_program(text).instructions == p.instructions
     assert "train=follow" in program_text(train()) and "recool=true" in program_text(shift())
+
+
+def test_the_statement_form_says_both_words_and_reads_them_back():
+    """The Hardware view's statement of a following step and of a re-cool is the one the Write pane takes:
+    the note is written `with <word>=<value>`, and parsed it is the call's own keyword."""
+    from qccd.ir.target_text import instruction_text, parse_call
+    follow = instruction_text(train().instructions[2])
+    assert follow == "transport b:R1->UC0[helios_shuttle] along (ER1,ER0,EU0) with train=follow;"
+    assert parse_call(follow) == ("simd", ["helios_shuttle", [["b", "R1", "UC0", ["ER1", "ER0", "EU0"]]]],
+                                  {"train": "follow"})
+    again = instruction_text(shift().instructions[3])
+    assert again == "cool a,b,d,e with recool=true;"
+    assert parse_call(again) == ("cool", [["a", "b", "d", "e"]], {"recool": True})
+    # a step without the note is written as before
+    assert instruction_text(train(False).instructions[2]).endswith("along (ER1,ER0,EU0);")
+    assert instruction_text(shift(False).instructions[3]) == "cool a,b,d,e;"
+
+
+def test_a_page_s_frames_and_the_debug_session_keep_both_words(machine):
+    """A Studio page's frames carry the two notes (the browser's engine times the steps by them, and the Debug
+    panel writes them back into the programme the rules judge), and the Debug session names them in a step."""
+    from qccd.debug.session import _instr_text
+    from qccd.verify.replay import replay
+    from qccd.viz.render import build_view_model
+    arch, model = machine
+    for prog, word, value, at in ((train(), "train", "follow", 2), (shift(), "recool", True, 3)):
+        res = replay(prog, arch, model, check_rules=False)
+        frames = build_view_model(arch, prog, res, model, include_listing=False, include_control=False,
+                                  provenance="off")["program"]["frames"]
+        assert [k for k, f in enumerate(frames) if word in f] == [at] and frames[at][word] == value
+        assert f"with {word}=" in _instr_text(prog.instructions[at])
+        assert "with " not in _instr_text(prog.instructions[at - 1])
 
 
 # ------------------------------------------------------------------------------ the scheduler

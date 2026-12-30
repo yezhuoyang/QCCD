@@ -236,7 +236,10 @@ def _instr_text(ins) -> str:
         if tpl.get("kind"):
             return f"{head}: {tpl.get('kind')}"
         mv = [f"{p.ion} {p.src}→{p.dst}" for p in ins.participants]
-        return f"{head}: " + ", ".join(mv[:6]) + (", ..." if len(mv) > 6 else "")
+        # a step that follows the one before it (docs/tsir.md)
+        train = (ins.meta or {}).get("train")
+        return (f"{head}: " + ", ".join(mv[:6]) + (", ..." if len(mv) > 6 else "")
+                + (f" with train={train}" if train else ""))
     if t == "gate":
         g = ins.gate or "gate"
         ops = [",".join(p) for p in ins.pairs] or list(ins.ions)
@@ -245,7 +248,8 @@ def _instr_text(ins) -> str:
         return f"{t} " + ",".join(ins.ions[:8]) + (" ..." if len(ins.ions) > 8 else "")
     if t == "cool":
         return ("cool " + (",".join(ins.ions[:8]) if ins.ions else "all")
-                + (" in background" if getattr(ins, "background", False) else ""))
+                + (" in background" if getattr(ins, "background", False) else "")
+                + (" with recool=true" if (ins.meta or {}).get("recool") else ""))
     return t
 
 

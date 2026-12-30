@@ -404,8 +404,10 @@ def build_view_model(
         if instr.at:
             f["at"] = list(instr.at)
         meta = instr.meta or {}
+        # `train` (a step that follows the one before it) and `recool` (a re-cool) are notes the
+        # replay TIMES a step by (docs/tsir.md), as `c2lr_merge` is: the browser's engine reads them
         for key in ("batch", "check", "kind", "round", "group", "phase", "trigger",
-                    "hops", "window", "c2lr_merge", "c2lr_merged"):
+                    "hops", "window", "c2lr_merge", "c2lr_merged", "train", "recool"):
             if key in meta:
                 f[key] = meta[key]
         if isinstance(meta.get("call"), int) and not isinstance(meta.get("call"), bool):

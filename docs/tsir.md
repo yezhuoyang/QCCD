@@ -43,11 +43,11 @@ red failure that means nothing.
 | type | carries | notes |
 |---|---|---|
 | `init` | `placement`, `quanta` | must be the first instruction |
-| `simd` | `class`, `mode`, `template` or `participants`, `holds` | one transport cycle |
+| `simd` | `class`, `mode`, `template` or `participants`, `holds` | one transport cycle; with `meta.train` it follows the step before it (below) |
 | `gate` | `gate`, `pairs`, `sites`, `at` | many co-located pairs driven together |
 | `swap` | `pairs`, `at` | a physical swap: each pair, two neighbours of one chain, exchange places (below) |
 | `measure` / `reset` | `ions`, `at` | |
-| `cool` | `broadcast` or `ions`, `background` | global by default: one op cools every ion; with `background` it lasts while the instructions after it run (below) |
+| `cool` | `broadcast` or `ions`, `background` | global by default: one op cools every ion; with `background` it lasts while the instructions after it run (below); with `meta.recool` it is the machine's short re-cool (below) |
 | `barrier` | — | explicit synchronization, costs nothing; closes an open background cooling, and waits there for the rest of its time |
 | `decode` | `ions` | call the decoder on those ions' outcomes; classical, costs no machine time |
 
@@ -338,6 +338,90 @@ two-qubit zone while the ring turns and two ions cross into the cache.
 | 8 `gate MS` | 3000 → 3070 |
 
 3070 µs, against 3974.832 µs with an ordinary cooling in the same place.
+
+## A step that follows, and a re-cool
+
+Two more things a machine does that a list of steps whose durations add cannot say. Each is
+a note on an ordinary instruction (`meta`), each is timed by the replay, and each is played
+only on a machine that prices it: on any other the programme is refused.
+
+```
+transport b:R1->UC0[helios_shuttle] along (ER1,ER0,EU0) with train=follow;      the Hardware view and the Write pane
+2 simd helios_shuttle b:R1->UC0[ER1,ER0,EU0] ; train=follow                     the line form (tsir_text)
+p.simd("helios_shuttle", [["b", "R1", "UC0", ["ER1", "ER0", "EU0"]]], train="follow")
+
+cool a,b with recool=true;
+3 cool a b ; recool=true
+p.cool(["a", "b"], recool=True)
+```
+
+**A following step** (`"meta": {"train": "follow"}` on a `simd` of one ion) is one ion's move
+directly after another ion's: a train through a junction. Let the step before it start at
+`s`, and let `F` be the machine's following time (`primitives.train_follow.us`), or this
+ion's own first rail's time if that is longer.
+
+- Its ion sets off at `s + F` and travels for its own time `d`, as it would alone.
+- The two are on the move together, so the clock advances only by what this step ends later
+  than the one before: by `max(0, s + F + d − now)`, which is often nothing.
+- Its heat, its cost and its steps are its own move's, whether it follows or not; the
+  background heating of every ion follows the clock, as always.
+- A follower may itself be followed: the next one sets off `F` after this one did.
+
+It is refused unless the step directly before it is one ion's move too (not a rotation, not a
+C2LR step, not on a recorded clock), unless its ion sets off from the site next behind that
+ion's and goes along that ion's own route and no further, and unless the route crosses a
+junction. The steps are replayed and judged one after the other, the leader first: one ion in
+the junction at a time (R2) is then a matter of the following time.
+
+**A re-cool** (`"meta": {"recool": true}` on a `cool`) is the short cooling a machine gives a
+crystal it has just moved: it takes `primitives.recool.us` in place of the machine's cooling
+time and resets the n̄ of its ions as any cooling does. It names its ions, and is neither a
+broadcast nor a background cooling. WHICH ions may be re-cooled is not the replay's business
+but a rule's: on Helios **HS8** allows it only to a pair that was cooled and has since shifted,
+whole, one zone (docs/rule-language.md; the rule set `helios-shift`).
+
+**Who prices them.** Today only Helios with its scheduler's steps declared
+(`qccd.arch.helios.shift_machine`; a Goal 3 point's `scheduler`): a re-cool of 300 µs
+(arXiv:2511.05465, Sec. II.3) and a following time of one ring pitch at the machine's speed
+plus the junction's time (derived, not published).
+
+**Who reads them.** `qccd.verify.replay` (the clock), `qccd/viz/engine.js` and the Studio page
+(the same clock in the browser; a page's frames keep both notes), the Debug panel (it writes
+both back into the programme the rules judge), `qccd.ruleset` (the words `recool(c)` and
+`shifted_whole_since_cooled(i, t)`, HS8), and the listings.
+
+**Example** (Helios, `helios98` at 4 m/s, with the scheduler's steps declared; following time
+27.489 µs, cooling 3000 µs, re-cool 300 µs).
+
+```
+0 init a@R0 b@R1 c@R2
+1 simd helios_shuttle a:R0->UC1[ER0,EU0,EU1]
+2 simd helios_shuttle b:R1->UC0[ER1,ER0,EU0] ; train=follow
+```
+
+| step | clock (µs) |
+|---|---|
+| 1 `a` into the cache | 0 → 455.614 |
+| 2 `b` behind it | 455.614 → 455.614 (on the move from 27.489 to 450.217) |
+
+455.614 µs, against 878.343 µs as two steps one after the other.
+
+```
+0 init a@UO0 b@UO0 c@UC7 d@LO0 e@LO0
+1 cool a b d e
+2 simd helios_shuttle a:UO0->UO1[EU9] b:UO0->UO1[EU9] d:LO0->LO1[EL9] e:LO0->LO1[EL9]
+3 cool a b d e ; recool=true
+4 gate MS a:b @UO1
+```
+
+| step | clock (µs) |
+|---|---|
+| 1 `cool` | 0 → 3000 |
+| 2 both pairs shift one zone | 3000 → 3187.5 |
+| 3 the re-cool | 3187.5 → 3487.5 |
+| 4 `gate MS` | 3487.5 → 3557.5 |
+
+3557.5 µs, against 6257.5 µs with a full cooling in the re-cool's place.
 
 ## The importer
 
