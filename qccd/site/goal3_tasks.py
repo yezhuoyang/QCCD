@@ -63,6 +63,13 @@ EXPERIMENTS = {
                             "what": "Helios compiled again without transport heat and without any heat: the runs "
                                     "Helios's own cooling rule had kept out.",
                             "href": "../#gap"},
+    # the noise runs of a revision's cases (goals/goal3/ladder_campaign.py build --revises), named by its whole id:
+    # its name is the added campaign's above, whose words are not its own
+    "goal3-ladder-helios@2": {"n": 2, "rq": "RQ2", "add": True, "name": "The noise runs of Helios compiled again",
+                              "what": "The five Helios cases compiled by the validated scheduler, taken apart as "
+                                      "every other case is: one factor switched off at a time, and four other "
+                                      "shuttling speeds.",
+                              "href": "../#gap"},
     # cases of Experiment 1's campaign compiled again (qccd/official/campaigns.py, REVISIONS): the charts draw each
     # in the place of the case it revises.  The words are the user's to change, and are held here once
     "revision": {"n": 1, "rq": "RQ1", "add": True, "name": "Cases of Experiment 1 compiled again",
@@ -233,7 +240,8 @@ window.QCCD_G3C = (function(){
   }
   // the study's experiments, by a campaign's kind (EXPERIMENTS in qccd/site/goal3_tasks.py)
   var EXPS = __EXPERIMENTS__;
-  function expOf(c){ return EXPS[String((c && c.id) || '').split('@')[0]] || EXPS[(c && c.kind) || 'goal3'] || EXPS.goal3; }
+  // a campaign's words: its whole id's, else its name's (the id before @), else its kind's
+  function expOf(c){ var id = String((c && c.id) || ''); return EXPS[id] || EXPS[id.split('@')[0]] || EXPS[(c && c.kind) || 'goal3'] || EXPS.goal3; }
   // what a page calls a campaign's experiment: its number and name, or the name alone (`plain`)
   function expLabel(c){ var x = expOf(c); return x.plain ? x.name : 'Experiment ' + x.n + ' · ' + x.name; }
   // the experiments in their order, runs added to one after it, then the newest first
