@@ -18,7 +18,8 @@
 #   with nothing to judge.)
 #   H8, H9 gate four pairs, shift every pair one zone, re-cool, gate four more: the router loads a gate's
 #       pair straight into a two-qubit zone, so the four two-qubit zones gate together (H9's first
-#       half) and the next pairs come in the next batch, with no shift;
+#       half) and the next pairs come in the next batch, with no shift.  (The rule set `helios-shift`
+#       judges the shift and the re-cool, as HS8, for a compiler that does write them);
 #   H14-H18 leg storage as a stack filled by finished batches and emptied at a layer's end: the router
 #       returns every ion to the ring after its batch, and leaves leg storage empty.
 

@@ -336,6 +336,13 @@ assert HS7 "A two-qubit gate acts on a cooled pair alone in its zone"
     position(i, start(g)) = site(g) and occupancy(site(g), start(g)) = 2
     and cooled_since_moved(i, start(g));
 
+assert HS8 "A re-cool is given only to a pair shifted whole one zone"
+  about "Helios cools a batch of sixteen once, gates the four pairs that stand in two-qubit zones, shifts every pair one zone, re-cools briefly (about 300 us) and gates the other four. A re-cool counts as the cooling HS7 asks for after a move, and it is given only to an ion that was ground-state cooled and has since moved exactly once: from one operation zone to the next, in a step that carried every ion of its zone (the pair moved as one crystal, with no split and no merge). No other ion is re-cooled. A machine says it has a re-cool by pricing one (its primitive recool); the replay refuses one elsewhere. (H8, H9; arXiv:2511.05465 Sec. II.3)"
+  source "Ke Sun, Helios Rules and Layout (2026-12-02); arXiv:2511.05465"
+  when helios_device():
+  forall c:coolings, i:ions(c) where recool(c).
+    shifted_whole_since_cooled(i, start(c));
+
 assert HS10 "Single-qubit gates run in all eight zones"
   about "Every operation zone is equipped for the single-qubit pulse U1Q(theta, phi), and every pulse of the programme runs in one of them. (H10)"
   source "Ke Sun, Helios Rules and Layout (2026-12-02); arXiv:2511.05465"
