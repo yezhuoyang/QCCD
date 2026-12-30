@@ -5714,7 +5714,9 @@ function argsHTML(f){
       const ion=f.moves[j][0], pa=f.moves[j][1];
       out.push(ref('ion',ion)+':'+pa.map(x=>ref('site',x)).join('-&gt;')+cls);
     }
-    return out.join(', ')+(n>2?' <i class="mut">+'+(n-2)+'</i>':'');
+    // `... with train=follow`: a step that follows the one before it through a junction
+    return out.join(', ')+(n>2?' <i class="mut">+'+(n-2)+'</i>':'')
+      +(f.train?' with train='+esc(String(f.train)):'');
   }
   // the chain positions an instruction states it reaches (`at`), after its operands
   const atTxt = (f.at && f.at.length) ? ' <i class="mut">at '+f.at.join(',')+'</i>' : '';
@@ -5741,6 +5743,8 @@ function argsHTML(f){
     return (f.broadcast?'':(f.ions||[]).slice(0,2).map(i=>ref('ion',i)).join(',')
               +(f.background && n>2?' <i class="mut">+'+(n-2)+'</i>':''))
       +(f.background?' in background':'')
+      // `cool d0,a0 with recool=true`: the machine's short re-cool
+      +(f.recool?' with recool=true':'')
       +(f.trigger?' <i class="mut">// '+esc(f.trigger)+'</i>':'');
   }
   if(f.ions && f.ions.length){
@@ -6872,6 +6876,8 @@ const OPS = {
   MEAS:  { name: 'readout — read ions out (measure)', what: 'Projective readout of the listed ions into classical bits; the syndrome.', formal: 'readout q153 -> c0;', costk: 'gate' },
   SWAP:  { name: 'swap — two neighbours of a chain exchange places (a physical swap)', what: 'The only way the order inside a trap changes where it stands. Each listed pair is two ions next to each other in one chain; the electrodes turn the pair about their middle and they trade places. One waveform, so every pair stands at the same two chain positions (at k,k+1) and the step lasts one swap however many traps play it. It costs time and heats both ions; it is no gate, and moves no qubit from one ion to another. A broadcast laser reaches one chain position a step, and an ion leaves its trap only by the end facing its rail, so the compiler swaps ions into place before they leave.', formal: 'swap q0,q1 at 2,3;', costk: 'swap' },
   COOLBG: { name: 'cool … in background — a cooling that lasts while the next steps run', what: 'A background cooling of the listed ions. It starts here and the clock does not wait for it: the steps after it run while it lasts, and the next barrier closes it. There the clock waits for whatever is left of the machine’s cooling time (nothing, if the steps under it took longer), and there the cooling takes effect: the ions are cold from the barrier on, not before. Until then nothing may reach the ions being cooled or the sites they stand in (R0), and only a machine that declares background cooling may run one. On Helios this is how the next batch is sorted while the logic region cools (HS5).', formal: 'cool q0,q1 in background;   …   barrier;', costk: 'gate' },
+  RECOOL: { name: 'cool … with recool=true — the machine’s short re-cool', what: 'The short cooling a machine gives a crystal it has just moved, in place of a full cooling: it takes the machine’s re-cool time (primitives.recool) and the listed ions are cold after it. Only a machine that prices one plays it; which ions may have one is a rule of that machine (Helios: HS8, a pair that was cooled and has since shifted, whole, one zone).', formal: 'cool q0,q1 with recool=true;', costk: 'gate' },
+  TRAIN: { name: 'transport … with train=follow — an ion that follows the one before it', what: 'One ion’s move directly after another ion’s, through a junction: a train. Its ion sets off one following time (primitives.train_follow) after the ion of the step before it did, from the site next behind and along that ion’s own route, so the two are on the move together. The clock advances only by what this step ends later than the one before, which is often nothing; its heat is its own move’s. Only a machine that prices the following time plays it.', formal: 'transport q1:S1->J0->S2[shuttle] with train=follow;', costk: 'shuttle' },
   BARRIER: { name: 'barrier — an explicit synchronisation', what: 'Costs nothing; marks a point everything before must finish by. After a background cooling it is where that cooling ends: the clock waits here for what is left of the cooling’s time, and the cooled ions are cold from here on.', formal: 'barrier;', costk: '' }
 };
 function opCost(kind){
@@ -6885,11 +6891,12 @@ function opCost(kind){
 }
 function opKey(f){
   if(!f) return null;
-  if(f.type === 'init') return 'INIT'; if(f.type === 'cool') return f.background ? 'COOLBG' : 'COOL'; if(f.type === 'reset') return 'RESET';
+  if(f.type === 'init') return 'INIT'; if(f.type === 'cool') return f.background ? 'COOLBG' : f.recool ? 'RECOOL' : 'COOL'; if(f.type === 'reset') return 'RESET';
   if(f.type === 'measure') return 'MEAS'; if(f.type === 'barrier') return 'BARRIER';
   if(f.type === 'swap') return 'SWAP';
   if(f.type === 'gate') return OPS[f.gate] ? f.gate : 'MS';
   if(f.type === 'simd'){ const c = String(f.cls || '');
+    if(f.train) return 'TRAIN';
     return { rotate_cw: 'ROT.CW', rotate_ccw: 'ROT.CCW', dock: 'DOCK', undock: 'UNDOCK', sort_merge: 'SORT.M', sort_split: 'SORT.S' }[c] || 'SHUT'; }
   return null;
 }

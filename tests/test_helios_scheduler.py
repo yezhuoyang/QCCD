@@ -169,6 +169,33 @@ def train(follow: bool = True, wrong: str | None = None) -> TSIR:
     return _programme(build)
 
 
+def train3() -> TSIR:
+    """A train of three: a to the cache's third site, b behind it to the second, c behind b to the first."""
+    def build(add, hop):
+        add(type="init", placement={"a": "R0", "b": "R1", "c": "R2"})
+        hop([("a", "R0", "UC2", ["ER0", "EU0", "EU1", "EU2"])])
+        hop([("b", "R1", "UC1", ["ER1", "ER0", "EU0", "EU1"])], train="follow")
+        hop([("c", "R2", "UC0", ["ER2", "ER1", "ER0", "EU0"])], train="follow")
+    return _programme(build)
+
+
+def test_a_follower_may_itself_be_followed(machine):
+    """The third ion sets off one following time after the second did, which set off one after the first."""
+    from qccd.verify.replay import replay
+    arch, model = machine
+    gap = arch.primitives.scalar("train_follow")["us"]
+    cycles = replay(train3(), arch, model, check_rules=False).cycles[1:]
+    alone = [c.t1 - c.t0 for c in replay(_programme(lambda add, hop: (
+        add(type="init", placement={"a": "R0", "b": "R1", "c": "R2"}),
+        hop([("a", "R0", "UC2", ["ER0", "EU0", "EU1", "EU2"])]),
+        hop([("b", "R1", "UC1", ["ER1", "ER0", "EU0", "EU1"])]),
+        hop([("c", "R2", "UC0", ["ER2", "ER1", "ER0", "EU0"])]))), arch, model, check_rules=False).cycles[1:]]
+    ends = [alone[0], gap + alone[1], 2 * gap + alone[2]]                    # when each ion arrives
+    assert cycles[0].t1 == pytest.approx(ends[0])
+    assert cycles[1].t1 == pytest.approx(max(ends[:2]))
+    assert cycles[2].t1 == pytest.approx(max(ends))
+
+
 def test_a_following_step_sets_off_one_following_time_after_the_step_before(machine):
     from qccd.verify.replay import replay
     arch, model = machine
@@ -366,10 +393,13 @@ class _Exp:
 
 @pytest.fixture(scope="module")
 def compiled(tmp_path_factory):
+    return compile_circuit(tmp_path_factory.mktemp("helios_scheduler"))
+
+
+def compile_circuit(work: Path) -> dict:
     """The circuit through a Goal 3 point that says `scheduler`: machine, compiler and rule set together."""
     import sweep
     from qccd.compile import helios_scheduler
-    work = tmp_path_factory.mktemp("helios_scheduler")
     point = _point(scheduler=True)
     arch_p = work / "device.arch.json"
     arch_p.write_text(json.dumps(sweep.device_doc(point, _Exp)), encoding="utf-8")

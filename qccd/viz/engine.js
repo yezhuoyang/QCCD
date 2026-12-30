@@ -2756,6 +2756,9 @@ function makeModel(prims, deg, ce, segs, opts) {
     _anomalousPerUs: (opts.include_anomalous === false || kind === 'deck')
       ? 0 : (opts.anomalous_per_ms || 0) / 1000.0,
     nonTransport: nonTransport,
+    // `Primitives.scalar`, or null where the machine declares none of that name: a re-cool and a
+    // following step are played only on a machine that prices them (`recool`, `train_follow`)
+    scalarOf: function (name) { return own(prims.scalars, name) ? prims.scalars[name] : null; },
     // `CostModel.swap` / `CorrectedModel.swap`: one `swap` instruction of `n` pairs, a physical
     // swap in each of `n` traps -- one waveform, so one swap's time however many traps play it,
     // and its heat (channel `swap`) on each ion of every pair.  The deck counts one operation a
@@ -3349,10 +3352,49 @@ function priceFrames(frames, loops, model, classes, opts) {
     onCycle();
   }
 
+  // A STEP THAT FOLLOWS (`meta.train`, docs/tsir.md; `leader` and `train` in replay.py).  One
+  // ion's move directly after another ion's, through a junction: its ion sets off one following
+  // time (`primitives.train_follow`) after the ion of the frame before it did, from the site next
+  // behind and along that ion's own route, so the two are on the move together and the clock
+  // advances only by what this step ends later than that one.  `lead` is the frame before, where
+  // that was one ion's move (`{start, nodes}`), and `led` what this frame leaves the next; both
+  // are null on every other frame, and nothing here runs for a programme without the note.
+  var lead = null, led = null;
+  // what the clock advances by for the following step `fid` of `ion` along `nodes` (null: it is
+  // not one ion's move), whose own move takes `ownUs`; the refusals are replay.py's sentences
+  function _follow(fid, ion, nodes, ownUs) {
+    var tf = model.scalarOf ? model.scalarOf('train_follow') : null;
+    if (!tf) {
+      throw new EngineError('instruction ' + fid + ': a following step (meta.train) needs a ' +
+                            'machine that prices one (primitives.train_follow)');
+    }
+    if (lead === null || nodes === null) {
+      throw new EngineError('instruction ' + fid + ": a following step is one ion's move, directly " +
+                            "after another ion's");
+    }
+    var same = nodes.length - 1 <= lead.nodes.length, crosses = false, k;
+    for (k = 1; same && k < nodes.length; k++) same = nodes[k] === lead.nodes[k - 1];
+    if (!same) {
+      throw new EngineError('instruction ' + fid + ': ' + ion + ' follows only an ion that set off ' +
+                            "from the next site, along that ion's own route and no further");
+    }
+    for (k = 1; k < nodes.length - 1; k++) if (deg(model, nodes[k]) >= 3) crosses = true;
+    if (!crosses) throw new EngineError('instruction ' + fid + ': a following step crosses a junction');
+    // never sooner than this ion's own first rail takes: the ion ahead has then left that rail's
+    // far end, whatever the pitch of the sites the train stood in
+    var gap = Math.max(num(tf.us),
+                       model.move(_between(model, nodes[0], nodes[1]), nodes[0], nodes[1], []).us);
+    var setsOff = lead.start + gap;
+    led = { start: setsOff, nodes: nodes };
+    return Math.max(0, setsOff + ownUs - totals.us);
+  }
+
   for (var fi = 0; fi < frames.length; fi++) {
     var f = frames[fi];
     var fid = f.id === undefined ? fi : f.id;
     var fc = 0, fd = 0, fus = 0;
+    // a step that follows is led by the transport frame directly before it, and by no other
+    lead = led; led = null;
     // A RECORDED SHARED CLOCK (`recorded_advance`, replay.py): the step lasts until the next one
     // starts, and that is how long every ion on the machine warms.
     var timed = f.advance !== undefined;
@@ -3408,6 +3450,22 @@ function priceFrames(frames, loops, model, classes, opts) {
       var ch0;
       try { ch0 = model.nonTransport(f.type, f.gate, _singleQubit(f)); }
       catch (err) { ch0 = _charge(0, 1, 0, {}); warnings.push(err.message); }
+      if (f.type === 'cool' && f.recool) {
+        // A RE-COOL (`meta.recool`, docs/tsir.md; replay.py): the short cooling a machine gives a
+        // crystal it has just shifted.  It names its ions, is no background cooling, takes the
+        // machine's re-cool time, and only a machine that prices it (`primitives.recool`) plays
+        // it.  Which ions may be re-cooled is a rule's business (HS8).
+        var rc = model.scalarOf ? model.scalarOf('recool') : null;
+        if (!rc) {
+          throw new EngineError('instruction ' + fid + ': a re-cool (meta.recool) needs a machine ' +
+                                'that prices one (primitives.recool)');
+        }
+        if (!(f.ions && f.ions.length) || f.broadcast || f.background) {
+          throw new EngineError('instruction ' + fid + ': a re-cool names its ions, and is neither a ' +
+                                'broadcast nor a background cooling');
+        }
+        ch0 = _charge(0, 1, num(rc.us), {});
+      }
       if (f.type === 'cool' && f.c2lr_merge) {
         // a merging cool (replay.py, `c2lr_merge`): the next gate's merge, then the cool
         var mc = null;
@@ -3532,6 +3590,11 @@ function priceFrames(frames, loops, model, classes, opts) {
       var ent = f.entails || [];
       if (f.cls && classes && own(classes, f.cls) && classes[f.cls].entails) {
         ent = classes[f.cls].entails;
+      }
+      // a step that follows is one ion's move (`_follow`): a C2LR step, a rotation of no slot
+      // and a cycle of no ion are refused as one
+      if (f.train === 'follow' && (f.c2lr || (f.shift ? Number(f.shift[1]) === 0 : !f.moves))) {
+        _follow(fid, null, null, 0);
       }
       if (f.c2lr) {
         // A C2LR STEP, expanded HERE from the template's bits and the device -- never from
@@ -3681,6 +3744,13 @@ function priceFrames(frames, loops, model, classes, opts) {
                 if (ob[dstNode] === undefined) ob[dstNode] = occ[dstNode] || 0;
               }
             }
+            // a rotation of one slot that carries one ion is one ion's move: it may lead a
+            // train, and may follow one (`_follow`)
+            var oneS = (Math.abs(delta) === 1 && sParts.length === 1 && !timed)
+              ? (sWalks[0] || [sParts[0][1], sParts[0][2]]) : null;
+            if (f.train === 'follow') {
+              subUs = _follow(fid, sParts.length === 1 ? sParts[0][0] : null, oneS, subUs);
+            } else if (oneS !== null) led = { start: totals.us, nodes: oneS };
             for (var m in moved) if (own(moved, m)) {
               _occSet(pos[m], -1);
               pos[m] = moved[m];
@@ -3780,6 +3850,12 @@ function priceFrames(frames, loops, model, classes, opts) {
           if (origPos[mv] !== null) _occSet(origPos[mv], -1);
         }
         for (mv in finalPos) if (own(finalPos, mv)) _occSet(finalPos[mv], +1);
+        // one ion's move may lead a train, and may follow one (`_follow`): the clock, the
+        // background heating and a background cooling's time all read what the step ADDS
+        var oneM = (f.moves.length === 1 && !timed) ? f.moves[0][1] : null;
+        if (f.train === 'follow') {
+          fus = _follow(fid, f.moves.length === 1 ? f.moves[0][0] : null, oneM, fus);
+        } else if (oneM !== null) led = { start: totals.us, nodes: oneM };
         _anom(model, pos, q, life, comp, timed ? 0 : fus, peak);
         if (bg !== null) bg.elapsed += fus;
         work += nmv2 + 1;
@@ -6182,6 +6258,16 @@ function _emitFrame(ctx, f) {
   return f;
 }
 
+// THE TWO NOTES THE REPLAY TIMES A STEP BY (docs/tsir.md): `train` on a transport step (it
+// follows the step before it) and `recool` on a cooling (the machine's short re-cool).  Python
+// keeps every keyword of a call as the instruction's meta and its page's frames keep these two
+// (`render.py`); so does the frame the statement just emitted.
+function _timedNotes(ctx, kw) {
+  var f = ctx.frames[ctx.frames.length - 1];
+  if (own(kw, 'train')) f.train = unbox(kw.train);
+  if (own(kw, 'recool')) f.recool = unbox(kw.recool);
+}
+
 // `arch.entails(cls)` read from the LIVE class table, never baked.  `render.py` bakes it
 // at emit time, and after `declare_class("dock", entails=[])` the baked list is a lie --
 // the engine already reads the table when pricing, and lowering re-runs on every
@@ -6245,6 +6331,7 @@ function _pRotate(ctx, args, kw) {
                                             : String(cls);
   _emitFrame(ctx, { type: 'simd', cls: cls, mode: 'inter', shift: [loop, delta],
                     kind: 'rotate', hops: Math.abs(delta) });
+  _timedNotes(ctx, kw);
   _c2lrRotate(ctx, loop, delta, cls);
 }
 
@@ -6331,6 +6418,7 @@ function _pSimd(ctx, args, kw) {
   var moves = args[1] === undefined ? (kw.moves || []) : args[1];
   var mode = args[2] === undefined ? (kw.mode === undefined ? 'inter' : kw.mode) : args[2];
   _cycleFrame(ctx, cls, String(mode), moves.map(function (mv) { return _routeMove(ctx, mv); }));
+  _timedNotes(ctx, kw);
 }
 
 // A move written by its sites -- `[ion, [src, ..., dst]]`, QCCDCert's route `src->...->dst`
@@ -6356,6 +6444,7 @@ function _pMove(ctx, args, kw) {
   var via = args[3] === undefined ? (kw.via === undefined ? null : kw.via) : args[3];
   var cls = args[4] === undefined ? (kw.cls === undefined ? 'shuttle' : kw.cls) : args[4];
   _cycleFrame(ctx, cls, 'inter', [[ion, src, dst, via]]);
+  _timedNotes(ctx, kw);
 }
 
 function _pShuttle(ctx, args, kw) {
@@ -6406,6 +6495,7 @@ function _pCool(ctx, args, kw) {
     frame.background = true;
   }
   _emitFrame(ctx, frame);
+  _timedNotes(ctx, kw);
 }
 
 function _pMeasure(ctx, args, kw) {
@@ -6653,6 +6743,9 @@ function framesToInstructions(frames, dev, classes) {
     if (f.kind !== undefined) meta.kind = f.kind;
     if (f.hops !== undefined) meta.hops = f.hops;
     if (f.call !== undefined) meta.call = f.call;
+    // the two notes the replay TIMES a step by (docs/tsir.md)
+    if (f.train !== undefined) meta.train = f.train;
+    if (f.recool !== undefined) meta.recool = f.recool;
     if (_nonEmpty(meta)) d.meta = meta;
     out.push(d);
   }
