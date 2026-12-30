@@ -63,6 +63,12 @@ EXPERIMENTS = {
                             "what": "Helios compiled again without transport heat and without any heat: the runs "
                                     "Helios's own cooling rule had kept out.",
                             "href": "../#gap"},
+    # cases of Experiment 1's campaign compiled again (qccd/official/campaigns.py, REVISIONS): the charts draw each
+    # in the place of the case it revises.  The words are the user's to change, and are held here once
+    "revision": {"n": 1, "rq": "RQ1", "add": True, "name": "Cases of Experiment 1 compiled again",
+                 "what": "Cases of the leaderboard's campaign compiled again by another compiler. The study's "
+                         "charts draw each in the place of the case it revises, which stays on the page.",
+                 "href": "../#results"},
     # published experiments compiled and sampled here (qccd/official/campaigns.py, REPRODUCTIONS).  The name is
     # the user's (2026-12-25) and is held here once: the study's page takes its group's heading from it.  It
     # answers no research question of the paper and is no numbered experiment (`plain`): the pages print its

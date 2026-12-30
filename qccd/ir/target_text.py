@@ -27,6 +27,10 @@ studio needs beyond QCCDCert is an EXTENSION in the same syntax, never a differe
     cool d0,a0 in background;           a background cooling: the statements after it run while it
                                          lasts, until the next `barrier;` closes it (the clock
                                          waits there for what is left of the cooling's time)
+    cool d0,a0 with recool=true;        a re-cool: the machine's short cooling of a crystal it has
+                                         just shifted (docs/tsir.md)
+    transport d1:S1->J0->S2[shuttle] with train=follow;   a step that follows the one before it
+                                         through a junction (docs/tsir.md)
     decode a0,a1;                       the classical decoder, on these outcomes
     fill L0 prefix d;   claim total_cost=12;   swap_or_stay NE toward d0,d1;   reorder_or_not d0;
 
@@ -422,7 +426,9 @@ def instruction_text(ins, device=None) -> str:
             parts.append(text)
         if not parts:
             return f"transport [{d.get('class')}];"
-        return "transport " + ", ".join(parts) + ";"
+        # a step that follows the one before it (docs/tsir.md) says so, as the Write pane writes it
+        train = (d.get("meta") or {}).get("train")
+        return "transport " + ", ".join(parts) + (_meta({"train": train}) if train else "") + ";"
     if t == "gate":
         g = d.get("gate") or "?"
         params = d.get("params") or []
@@ -452,8 +458,10 @@ def instruction_text(ins, device=None) -> str:
         return word + (f" {_ions(ions)}" if ions else "") + at + ";"
     if t == "cool":
         ions = d.get("ions") or []
+        # a re-cool (docs/tsir.md) says so, as the Write pane writes it
         return ("cool" + ("" if d.get("broadcast") or not ions else f" {_ions(ions)}")
-                + (" in background" if d.get("background") else "") + ";")
+                + (" in background" if d.get("background") else "")
+                + (_meta({"recool": True}) if (d.get("meta") or {}).get("recool") else "") + ";")
     if t == "barrier":
         note = (d.get("meta") or {}).get("note")
         if isinstance(note, str) and re.fullmatch(r"idle \d+", note):

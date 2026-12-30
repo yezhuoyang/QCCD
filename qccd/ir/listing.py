@@ -476,6 +476,9 @@ def _detail(instr: Instruction, arch, mv: Movement, n_from_replay: int,
             shown += f", +{len(ops) - 2}"
         if mv.entails:
             shown += f"  [{'+'.join(mv.entails)}]"
+        if meta.get("train"):
+            # a step that follows the one before it (docs/tsir.md)
+            shown += f"  train={meta['train']}"
         return shown, len(ops), ops, note
 
     # the chain positions an instruction states it reaches (`Instruction.at`), shown after it
@@ -508,6 +511,9 @@ def _detail(instr: Instruction, arch, mv: Movement, n_from_replay: int,
         if instr.background:
             # a background cooling (docs/tsir.md): the rows after it run while it lasts
             who += "  in background, until the next barrier"
+        if meta.get("recool"):
+            # a re-cool (docs/tsir.md): the machine's short cooling of a crystal it has just shifted
+            who += "  recool=true"
         return (who + (f"  trigger={trig}" if trig else ""),
                 width, tuple(Operand(ion=i) for i in instr.ions), note)
 

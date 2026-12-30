@@ -52,15 +52,24 @@ WORK = HERE / "work_ladder"
 SPEEDS = (1.0, 2.0, 4.0, 8.0, 16.0)
 
 
-def final_rows(code: str, gate_set: str) -> list[dict]:
-    f = HERE / "results" / "final" / f"{code}.jsonl"
-    rows = [json.loads(ln) for ln in f.read_text(encoding="utf-8").splitlines() if ln.strip()]
-    return [r for r in rows if r.get("status") == "prepared" and (r.get("gate_set") or "ms") == gate_set]
+def final_rows(code: str, gate_set: str, final: Path | None = None) -> list[dict]:
+    """The code's prepared final rows in one gate set, the last line of a point winning (as the campaign
+    and the pages take them): a point compiled again another way, e.g. by the dedicated Helios scheduler,
+    is the case its last row says.  `final`: the folder of the rows; the final run's (results/final) unless
+    named.  A revision's cases (the campaign's compiled again, `campaign.py build --of`) are rows of their own,
+    taken with `--final` and their ladder written with `--rows`."""
+    f = Path(final or HERE / "results" / "final") / f"{code}.jsonl"
+    seen: dict = {}
+    for ln in f.read_text(encoding="utf-8").splitlines() if f.is_file() else []:
+        if ln.strip():
+            r = json.loads(ln)
+            seen[(r["family"], r["point"], r.get("gate_set") or "ms")] = r
+    return [r for r in seen.values() if r.get("status") == "prepared" and (r.get("gate_set") or "ms") == gate_set]
 
 
-def cases(code: str, gate_set: str, points: list[str], pick: str) -> list[dict]:
+def cases(code: str, gate_set: str, points: list[str], pick: str, final: Path | None = None) -> list[dict]:
     """The final run's rows to take: the points named, or every family's fastest (`pick` fastest), or all."""
-    rows = final_rows(code, gate_set)
+    rows = final_rows(code, gate_set, final)
     if points:
         out = [r for r in rows if r["point"] in points]
         missing = sorted(set(points) - {r["point"] for r in out})
@@ -76,13 +85,20 @@ def cases(code: str, gate_set: str, points: list[str], pick: str) -> list[dict]:
     return list(best.values())
 
 
+#: what a final row says about HOW its point was compiled (sweep.py's point flags): every compile of the
+#: case is that way, the recompiled counterfactuals and the other speeds included
+COMPILED_BY = ("scheduler", "transport_scale")
+
+
 def point_of(row: dict) -> dict:
-    """The sweep's point for a final-run row (families.points_for), at its speed and gate set."""
+    """The sweep's point for a final-run row (families.points_for), at its speed and gate set, compiled
+    the way the row says (`COMPILED_BY`: a Helios row of the dedicated scheduler says `scheduler`)."""
     from families import points_for
     meta = json.loads((HERE / "codes" / f"{row['code']}_z" / "meta.json").read_text(encoding="utf-8"))
     for p in points_for(row["family"], meta):
         if p["name"] == row["point"]:
-            return {**p, "speed_m_s": row.get("speed_m_s", 4.0), "gate_set": row.get("gate_set") or "ms"}
+            return {**p, "speed_m_s": row.get("speed_m_s", 4.0), "gate_set": row.get("gate_set") or "ms",
+                    **{k: row[k] for k in COMPILED_BY if row.get(k) is not None}}
     raise KeyError(f"{row['code']}: no point {row['point']} in family {row['family']}")
 
 
@@ -127,6 +143,11 @@ def _compiled(code: str, point: dict, work_root: Path, want_sha: str | None,
         # a program refused by a rule set this point is no longer judged by is judged again
         old = json.loads(meta.read_text(encoding="utf-8"))
         if old.get("status") == "rules_failed" and old.get("rule_set") != rule_set(point):
+            meta.unlink()
+        # a folder compiled another way than the point asks (the campaign's router where the row now says
+        # the scheduler, or the reverse) is another program: compiled again.  A folder copied in by its
+        # circuit carries no such word and is held to the circuit below.
+        elif "copied_from" not in old and any(old.get(k) != point.get(k) for k in COMPILED_BY):
             meta.unlink()
     if not (work / "circuit.stim").exists() or not meta.exists():
         row = sweep.grade(code, point, str(work_root), prepare=True, noise=_full_noise())
@@ -325,10 +346,10 @@ def _budget(code: str, a) -> dict:
     return b
 
 
-def ordered_cases(code: str, gate_set: str, points: list[str], pick: str) -> list[dict]:
+def ordered_cases(code: str, gate_set: str, points: list[str], pick: str, final: Path | None = None) -> list[dict]:
     """The cases to take, each family's fastest first (so the leaderboard's top fills first), then by time."""
-    rows = cases(code, gate_set, points, pick)
-    best = {r["point"] for r in cases(code, gate_set, [], "fastest")}
+    rows = cases(code, gate_set, points, pick, final)
+    best = {r["point"] for r in cases(code, gate_set, [], "fastest", final)}
     return sorted(rows, key=lambda r: (r["point"] not in best, r["T_round_ms"], r["point"]))
 
 
@@ -339,7 +360,7 @@ def cmd_run(a) -> int:
     carries that estimate.  With --prepare-only nothing is sampled: each step's circuit is written as a
     `prepared` row (its SHA-256 and timing, no rate), enough for ladder_campaign.py to make its kits; a
     later run without it samples those rows."""
-    out = OUT / f"{a.code}.jsonl"
+    out = Path(a.rows or OUT) / f"{a.code}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     key = lambda r: (r["point"], r["gate_set"], r["step"])            # noqa: E731
     have: dict[str, dict] = {}                                          # stim_sha256 -> a sampled row
@@ -354,7 +375,7 @@ def cmd_run(a) -> int:
                 elif r.get("status") == "compile_failed" or (r.get("status") == "prepared" and a.prepare_only):
                     done.add(key(r))
     budget = _budget(a.code, a)
-    rows = [r for gs in a.gate_set for r in ordered_cases(a.code, gs, a.points, a.pick)]
+    rows = [r for gs in a.gate_set for r in ordered_cases(a.code, gs, a.points, a.pick, a.final)]
     print(f"{a.code}: {len(rows)} case(s) in {', '.join(a.gate_set)}; {len(done)} row(s) already done", flush=True)
     one_each = {"max_tasks_per_child": 1} if sys.version_info >= (3, 11) else {}
     waiting: dict[str, list[dict]] = {}                                 # sha -> stubs waiting for its sample
@@ -465,7 +486,7 @@ def speed_case(code: str, row: dict, v: float, work_root: str) -> list[dict]:
 
 
 def cmd_speed(a) -> int:
-    rows = [r for gs in a.gate_set for r in cases(a.code, gs, a.points, a.pick)]
+    rows = [r for gs in a.gate_set for r in cases(a.code, gs, a.points, a.pick, a.final)]
     out = OUT / "speed" / f"{a.code}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
     key = lambda r: (r["point"], r["gate_set"], float(r["speed_m_s"]), r["step"])   # noqa: E731
@@ -620,6 +641,12 @@ def main(argv=None) -> int:
                        help="run: only these steps (keys, e.g. speed_1 speed_2 speed_8 speed_16)")
         p.add_argument("--workers", type=int, default=2)
         p.add_argument("--work", type=Path, default=WORK)
+        p.add_argument("--final", type=Path, default=None,
+                       help="the folder of the rows of the cases to take apart (default: the final run's, "
+                            "results/final); a revision's cases are in results/revised/<revision>")
+        p.add_argument("--rows", type=Path, default=None,
+                       help="run: the folder the ladder's rows go to (default: results/ladder); a revision's are "
+                            "in results/ladder/revised/<revision>")
         p.add_argument("--max-shots", type=int, default=None)
         p.add_argument("--max-errors", type=int, default=None)
         p.add_argument("--time-limit", type=float, default=None, help="seconds a step may sample")
@@ -627,7 +654,7 @@ def main(argv=None) -> int:
             p.add_argument("--speeds", type=float, nargs="+", default=list(SPEEDS))
     a = ap.parse_args(argv)
     if a.cmd == "list":
-        for r in [r for gs in a.gate_set for r in cases(a.code, gs, a.points, a.pick)]:
+        for r in [r for gs in a.gate_set for r in cases(a.code, gs, a.points, a.pick, a.final)]:
             print(f"{r['family']:9s} {r['point']:18s} T/round={r['T_round_ms']:.2f} ms")
         return 0
     if a.cmd == "topup":

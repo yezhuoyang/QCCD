@@ -76,6 +76,13 @@ cooling to its barrier, and their n̄ falls at the barrier, not before.  `Sessio
 `cooling_step`, `closes_at_step`, `ions`, `sites`, on the barrier `waited_us` and `lasted_us`,
 and `not_allowed` with the reasons R0 gives.  The rules that judge it are R0 and, on Helios, HS5.
 
+**A step that follows the one before it** and **a re-cool** (docs/tsir.md) are named in the step's
+own text: `... with train=follow`, `cool a,b with recool=true`.  A page's frames keep both notes and
+the panel writes them back into the programme it hands the rules, so the clock and the verdicts here
+are the grader's: a following step moves the clock only by what it ends later than the step before,
+a re-cool takes the machine's re-cool time, and on Helios HS8 (the rule set `helios-shift`) says which
+ions may have one.
+
 The step bar carries ⏮ ◀ Step [n] ▶ ⏭ (the arrow keys, Home/End, or a click on the timeline),
 **◀ failure / failure ▶** with how many steps start a failure (Shift+arrows), and **Crosses**.
 Notes an agent pins to a step show in This step, beside the rule, as purple diamonds on the

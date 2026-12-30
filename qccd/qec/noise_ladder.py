@@ -247,6 +247,10 @@ def machine_variant(doc: Mapping, on: Iterable[str], physics: Mapping | None = N
     (`shuttle_segment` with `shuttle_speed`, `junction_cross`, `split`, `merge`, `ion_swap`, `cool`,
     and C2LR's / Grid's `swap_or_stay` and `reorder_or_not`), so one rule serves all six.
 
+    A Helios machine with the dedicated scheduler's steps declared (`qccd.arch.helios.shift_machine`) prices
+    two more: how long after the ion before it a following ion sets off (`train_follow`, a rail's and a
+    junction's time: shuttle time) and the short cooling after a shift (`recool`: cooling time).
+
     `physics` is the physics document the machine was priced by.  When it prices the transport rows net of
     the background (`composition.transport_heat_net_of_background`, qccd-physics@8: the replay accrues the
     background on every ion, so a split, merge, swap or crossing carries the table's heat less the background
@@ -285,6 +289,8 @@ def machine_variant(doc: Mapping, on: Iterable[str], physics: Mapping | None = N
         zero(("shuttle_segment", "junction_cross"), "us")
         if "swap_or_stay" in pr:
             pr["swap_or_stay"]["us"] = 0.0
+        if "train_follow" in pr:
+            pr["train_follow"]["us"] = 0.0
     if "split_merge_time" not in on:
         zero(("split", "merge"), "us")
     if "swap_time" not in on:
@@ -293,6 +299,8 @@ def machine_variant(doc: Mapping, on: Iterable[str], physics: Mapping | None = N
             pr["reorder_or_not"]["us"] = 0.0
     if "cool_time" not in on:
         pr["cool"]["us"] = 0.0
+        if "recool" in pr:
+            pr["recool"]["us"] = 0.0
     if "junction_heat" not in on:
         zero(("junction_cross",), "quanta")
         if "swap_or_stay" in pr:

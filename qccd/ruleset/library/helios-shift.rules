@@ -1,0 +1,23 @@
+# Quantinuum Helios with the shift of the Helios paper (arXiv:2511.05465, Sec. II.3; the team's slides
+# "Helios Rules and Layout", Ke Sun, 2026-12-02, H8 and H9): the machine cools a batch of sixteen once,
+# gates the four pairs that stand in two-qubit zones, shifts every pair one zone, re-cools briefly
+# (about 300 us) and gates the other four.
+#
+# helios-deck's HS7 asks for a cooling after any move, which with HS6 (two-qubit gates in zones 2 and 4
+# only) lets a ground-state cooling serve eight ions.  Here a re-cool counts as that cooling, and HS8
+# says which ions may have one: a pair that was ground-state cooled and has since only shifted, whole,
+# one zone.  Every other rule (HS5, HS6, HS7, R0, R2 ...) is helios-deck's, unchanged, and judged.
+#
+# A programme with re-cools runs only on a machine that prices one (`primitives.recool`), and a step
+# that follows another through the junction only on one that prices that (`primitives.train_follow`):
+# `qccd.arch.helios.shift_machine` declares both, and zone rails that carry a pair.  The dedicated
+# Helios scheduler (`qccd.compile.helios_scheduler`) writes such programmes; Goal 3 judges its points
+# by this set (`goals/goal3/families.py`, SCHEDULER_RULES).
+
+ruleset "helios-shift";
+title "Quantinuum Helios, a batch of sixteen cooled once";
+about "The rule set helios-deck, every rule of it, and one more: a pair that was ground-state cooled and then shifted whole to the next operation zone may be gated after a short re-cool, and no other ion is re-cooled (HS8).";
+
+include "helios-deck";
+
+use HS8;

@@ -139,6 +139,13 @@ def _cases() -> list[dict]:
     for plant in (None, "gate", "no_barrier"):
         out.append(_case(f"helios:background-cool{':' + plant if plant else ''}:noise@9", harch,
                          background_programme(True, plant), "helios", noise="qccd-noise@9"))
+    # A STEP THAT FOLLOWS and A RE-COOL (docs/tsir.md) on Helios with the scheduler's steps declared, under
+    # qccd-noise@9: a follower's step lasts only what it ends later than the step before, a re-cool the
+    # machine's re-cool time, and every idle channel reads those durations on both sides
+    from test_engine_parity import _scheduler_programmes
+    for name, sarch, sprog, _ in _scheduler_programmes():
+        if name in ("train-of-three", "re-cool", "compiled"):
+            out.append(_case(f"helios:scheduler:{name}:noise@9", sarch, sprog, "helios", noise="qccd-noise@9"))
     # units that run side by side on a recorded shared clock: a step lasts until the next one starts
     from qccd.distributed.ir import archive
     from qccd.distributed.whole_machine import assemble

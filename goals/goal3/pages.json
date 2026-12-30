@@ -484,6 +484,18 @@
    "status": "prepared",
    "way": "scheduler"
   },
+  "helios98_validated": {
+   "bytes": 3331144,
+   "code": "color3",
+   "family": "Helios",
+   "instructions": 3143,
+   "page": "color3/helios98_validated.html",
+   "point": "helios98",
+   "rule_set": "helios-shift",
+   "rules_failed": [],
+   "status": "prepared",
+   "way": "validated"
+  },
   "wise_h3_2x2": {
    "bytes": 2357111,
    "code": "color3",
@@ -777,6 +789,18 @@
    "rules_failed": [],
    "status": "prepared",
    "way": "scheduler"
+  },
+  "helios98_validated": {
+   "bytes": 12906118,
+   "code": "color5",
+   "family": "Helios",
+   "instructions": 30549,
+   "page": "color5/helios98_validated.html",
+   "point": "helios98",
+   "rule_set": "helios-shift",
+   "rules_failed": [],
+   "status": "prepared",
+   "way": "validated"
   },
   "wise_h3_4x3": {
    "bytes": 4093485,
@@ -1110,6 +1134,18 @@
    "rules_failed": [],
    "status": "prepared",
    "way": "legs"
+  },
+  "helios98_validated": {
+   "bytes": 27197324,
+   "code": "color7",
+   "family": "Helios",
+   "instructions": 122048,
+   "page": "color7/helios98_validated.html",
+   "point": "helios98",
+   "rule_set": "helios-shift",
+   "rules_failed": [],
+   "status": "prepared",
+   "way": "validated"
   },
   "wise_h3_5x5": {
    "bytes": 8005250,
@@ -1747,6 +1783,18 @@
    "status": "prepared",
    "way": "scheduler"
   },
+  "helios98_validated": {
+   "bytes": 3580700,
+   "code": "surface3",
+   "family": "Helios",
+   "instructions": 3369,
+   "page": "surface3/helios98_validated.html",
+   "point": "helios98",
+   "rule_set": "helios-shift",
+   "rules_failed": [],
+   "status": "prepared",
+   "way": "validated"
+  },
   "wise_h3_3x3": {
    "bytes": 2300806,
    "code": "surface3",
@@ -2020,6 +2068,18 @@
    "rules_failed": [],
    "status": "prepared",
    "way": "scheduler"
+  },
+  "helios98_validated": {
+   "bytes": 14681866,
+   "code": "surface5",
+   "family": "Helios",
+   "instructions": 28611,
+   "page": "surface5/helios98_validated.html",
+   "point": "helios98",
+   "rule_set": "helios-shift",
+   "rules_failed": [],
+   "status": "prepared",
+   "way": "validated"
   },
   "wise_h3_5x4": {
    "bytes": 3793007,

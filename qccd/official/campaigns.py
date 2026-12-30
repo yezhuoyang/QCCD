@@ -86,6 +86,15 @@ pooled into it and it has no status: the server only keeps it in the manifest an
 experiment the claim-and-pool path cannot hold honestly: one whose programme no compiler here wrote and no rule
 set checked, or whose estimator is not one circuit's rate.  A reproduction with recorded rows may have no case.
 
+REVISIONS (2026-12-29: "only change Helios's compiler", "we shall still put updated Helios result on the same plot
+as other architecture"): a published campaign never changes, so cases of it compiled again are a campaign of
+their own, of kind `revision`.  Its `of` names the campaign it revises and `what` says in a sentence or two how
+its cases were compiled again.  Each of its cases is a case of that campaign, under the same id and the same
+noise model and physics: the same code, point, family, memory and machine (`_check_revision`, at load).  It is a
+kind of its own, so the board, the Tasks page and `qccd task` keep taking the leaderboard's campaign; the Goal 3
+page draws a revision's case in the place of the case it revises once it has shots, and keeps the revised case
+on the page beside it.  Claims, results and pooling are every campaign's.
+
 Who may write: an account key (`Authorization: Bearer`, from signing a workspace in), a browser
 grant of purpose "tasks" in the body, or an operator's upload token (credited to its own name).
 Reading is open.
@@ -110,17 +119,23 @@ from ..ir.gate_sets import GATE_SETS
 from .errors import OfficialError
 
 __all__ = ["CampaignsMixin", "check_manifest", "ManifestError", "CAMPAIGN_SCHEMA", "RESULT_SCHEMA", "KINDS",
-           "REPRODUCTION",
+           "REPRODUCTION", "REVISION",
            "CLAIM_TTL_S", "SHIPPED_DECODERS",
            "case_gate_sets", "variant_key", "variant_id", "MAX_RESULT_BODY", "MAX_BATCH", "MAX_BATCH_BODY",
            "MAX_CLAIMS_BODY"]
 
 CAMPAIGN_SCHEMA = "qccd.goal3_campaign.v1"
-#: a campaign's kinds: the board's compile of every case, that compile taken apart by noise factor, and
-#: published experiments reproduced (`REPRODUCTION`)
-KINDS = ("goal3", "noise_ladder", "reproduction")
+#: a campaign's kinds: the board's compile of every case, that compile taken apart by noise factor,
+#: published experiments reproduced (`REPRODUCTION`), and cases of a campaign compiled again (`REVISION`)
+KINDS = ("goal3", "noise_ladder", "reproduction", "revision")
+#: what may draw a case whose noise model leaks (the kit's circuit.clifft): Clifft, which run.py uses unless
+#: told otherwise, and ScaLERQEC's leakage sampler (`run.py --sampler scalerqec`; qccd/qec/reproduce_run.py)
+LEAK_SAMPLERS = ("clifft", "scalerqec")
+
 #: the kind whose cases are published experiments, each with the value its paper measured
 REPRODUCTION = "reproduction"
+#: the kind whose cases are cases of the campaign named in `of`, compiled again (REVISIONS)
+REVISION = "revision"
 #: a paper as a record of a measured value names it: an arXiv identifier, or a DOI
 _SOURCE = re.compile(r"(arXiv:\d{4}\.\d{4,5}(v\d+)?|doi:10\.\d{4,9}/[^\s]{1,120})")
 RESULT_SCHEMA = "qccd.goal3_result.v1"
@@ -370,6 +385,11 @@ def check_manifest(m) -> dict:
     if kind == "noise_ladder":
         need(isinstance(m.get("of"), str) and _NAME.fullmatch(m["of"]),
              "a noise_ladder campaign names in `of` the campaign whose cases it takes apart")
+    if kind == REVISION:
+        need(isinstance(m.get("of"), str) and _NAME.fullmatch(m["of"]) and m["of"] != m.get("id"),
+             "a revision names in `of` the campaign whose cases it compiles again")
+        need(_text(m.get("what"), 600), "a revision says in `what` how its cases were compiled again, in a "
+                                        "sentence or two (600 characters at most)")
     sb = m.get("seed_base")
     need(_is_int(sb) and sb > 0 and sb * SEED_STRIDE + SEED_STRIDE - 1 < 2 ** 63,
          "seed_base must be a positive integer small enough that seed_base * 1000000 + n fits 63 bits")
@@ -716,6 +736,8 @@ class CampaignsMixin:
                 raise OfficialError("campaign_exists", f"the campaign {m['id']} exists with another manifest: a "
                                     "campaign never changes once loaded; a new compile is a new campaign (new id)", 409)
             return {"campaign": m["id"], "cases": len(m["cases"]), "added": False, "manifest_sha256": digest}
+        if m.get("kind") == REVISION:
+            self._check_revision(m)
         with self.db.tx() as db:
             db.execute("INSERT INTO campaigns(id, title, manifest, manifest_sha256, created_at) VALUES(?,?,?,?,?)",
                        (m["id"], m["title"], _canon(m), digest, _now()))
@@ -723,6 +745,33 @@ class CampaignsMixin:
                 db.execute("INSERT INTO campaign_cases(campaign, case_id, position, spec, spec_sha256, shards) "
                            "VALUES(?,?,?,?,?,0)", (m["id"], c["id"], i, _canon(c), _sha(c)))
         return {"campaign": m["id"], "cases": len(m["cases"]), "added": True, "manifest_sha256": digest}
+
+    def _check_revision(self, m: dict) -> None:
+        """A revision stands on a loaded campaign (REVISIONS): its `of` is one, under the same noise model and
+        physics, and each of its cases is a case of that campaign (the same code, point, family, memory and
+        machine) compiled again.  Anything else is refused: a page draws a revision's case in the place of the
+        case with its id, which only these make the same question."""
+        of = self.db.one("SELECT manifest FROM campaigns WHERE id=?", (m["of"],))
+        if of is None:
+            raise OfficialError("bad_manifest", f"a revision's `of` must be a loaded campaign; {m['of']} is not", 422)
+        base = json.loads(of["manifest"])
+        if base.get("kind", "goal3") != "goal3":
+            raise OfficialError("bad_manifest", f"a revision compiles a board's campaign again; {m['of']} is a "
+                                f"{base.get('kind')} campaign", 422)
+        for k in ("noise", "physics"):
+            if (base.get("model") or {}).get(k) != m["model"].get(k):
+                raise OfficialError("bad_manifest", f"a revision is under its campaign's model: {m['of']} has {k} "
+                                    f"{(base.get('model') or {}).get(k)}, this manifest {m['model'].get(k)}", 422)
+        was = {c["id"]: c for c in base["cases"]}
+        for c in m["cases"]:
+            b = was.get(c["id"])
+            if b is None:
+                raise OfficialError("bad_manifest", f"case {c['id']} is no case of {m['of']}: a revision compiles "
+                                    "that campaign's own cases again", 422)
+            for k in ("family", "rounds", "ions"):
+                if b.get(k) != c.get(k):
+                    raise OfficialError("bad_manifest", f"case {c['id']}: its {k} is {c.get(k)}, {m['of']}'s is "
+                                        f"{b.get(k)}: a revision changes how a case is compiled, not what it is", 422)
 
     def close_campaign(self, cid: str, reason: str) -> dict:
         """Close a campaign to new claims, for a reason everyone reads (its model replaced, say).
@@ -1464,14 +1513,15 @@ class CampaignsMixin:
                 elif result.get("stim_sha256") != v["stim_sha256"]:
                     reasons.append(f"its stim_sha256 is not the case's {gs} circuit: it sampled another circuit")
                 elif v.get("clifft_sha256"):
-                    # the case's noise model leaks: only Clifft, sampling the kit's circuit.clifft, draws it
+                    # the case's noise model leaks: only a sampler of leakage, on the kit's circuit.clifft, draws it
                     drew = result.get("sampler") if isinstance(result.get("sampler"), dict) else {}
                     if result.get("clifft_sha256") != v["clifft_sha256"]:
                         reasons.append(f"its clifft_sha256 is not the case's {gs} circuit.clifft: this case's noise "
                                        "model leaks, and a shard must sample circuit.clifft (the kit's run.py does)")
-                    elif drew.get("name") != "clifft":
-                        reasons.append("it was not sampled by Clifft: this case's noise model leaks, which stim and "
-                                       "sinter cannot simulate (the kit's run.py samples circuit.clifft with Clifft)")
+                    elif drew.get("name") not in LEAK_SAMPLERS:
+                        reasons.append("it was not sampled by Clifft or ScaLERQEC: this case's noise model leaks, "
+                                       "which stim and sinter cannot simulate (the kit's run.py samples "
+                                       "circuit.clifft with Clifft, or with `--sampler scalerqec`)")
         claim = None
         if not _is_int(seed) or not 0 <= seed < 2 ** 63:
             reasons.append("its seed is not a seed this server issues")

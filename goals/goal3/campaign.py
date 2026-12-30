@@ -422,6 +422,12 @@ def cmd_build(a) -> int:
         "source": {"repository": REPO_URL, "commit": source_commit()},
         "model": model, "seed_base": seed_base, "cases": cases,
     }
+    if a.of:
+        # cases of a published campaign compiled again (qccd/official/campaigns.py, REVISIONS)
+        if not a.what:
+            raise SystemExit("--of needs --what: how these cases were compiled again, in a sentence or two")
+        manifest = {**manifest, "kind": "revision", "of": a.of, "what": a.what,
+                    "title": a.title or f"Goal 3: cases of {a.of} compiled again"}
     out = Path(a.out) / f"{a.campaign}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8", newline="\n")
@@ -656,6 +662,10 @@ def main(argv=None) -> int:
     b.add_argument("--seed-base", type=int, default=None, help="default: the created date as a number")
     b.add_argument("--workers", type=int, default=1)
     b.add_argument("--allow-missing", action="store_true")
+    b.add_argument("--of", default=None, help="the published campaign whose cases these rows compile again: the "
+                                              "manifest is a revision of it (the board draws each of these cases "
+                                              "in the place of that campaign's)")
+    b.add_argument("--what", default=None, help="with --of: how the cases were compiled again, in a sentence or two")
     b.add_argument("--rates", default=None, help="an earlier campaign's pooled rates (a file or a URL): each "
                    "case's shard is sized to count about 200 logical errors at its own rate")
     r = sub.add_parser("retarget", help="a new campaign from an existing one's kits: today's run.py and "

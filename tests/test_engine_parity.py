@@ -798,7 +798,8 @@ def _pricing_cases() -> list[dict]:
                         for k, v in res.per_ion_quanta.items()},
         })
     return (out + _junction_corner_pricing_cases() + _c2lr_pricing_cases()
-            + _start_heat_pricing_cases() + _background_cool_pricing_cases())
+            + _start_heat_pricing_cases() + _background_cool_pricing_cases()
+            + _scheduler_pricing_cases())
 
 
 def _background_cool_programmes():
@@ -949,6 +950,124 @@ def _price_case(name: str, arch, prog, model) -> dict:
         "comp": {k: float(v) for k, v in res.quanta_components.items()},
         "per_ion": {k: float(sum(v.values())) for k, v in res.per_ion_quanta.items()},
     }
+
+
+@once
+def _scheduler_programmes() -> list[tuple[str, object, object, object]]:
+    """A STEP THAT FOLLOWS and A RE-COOL (docs/tsir.md): `(name, arch, prog, model)` on Goal 3's Helios with
+    the dedicated scheduler's steps declared.  A train of two and of three (the clock moves only by what a
+    follower ends later), the same moves one after the other, a pair shifted and re-cooled, the same with a
+    full cooling, and a circuit the scheduler compiled: background coolings, trains and re-cools together."""
+    import tempfile
+    from test_helios_scheduler import compile_circuit, scheduler_machine, shift, train, train3
+    arch, model = scheduler_machine()
+    out = [(name, arch, prog, model) for name, prog in (
+        ("train", train()), ("train-alone", train(False)), ("train-of-three", train3()),
+        ("re-cool", shift()), ("full-cool", shift(False)))]
+    with tempfile.TemporaryDirectory() as d:
+        out.append(("compiled", arch, compile_circuit(Path(d))["prog"], model))
+    return out
+
+
+def _scheduler_pricing_cases() -> list[dict]:
+    return [_price_case(f"price:scheduler:{name}", arch, prog, model)
+            for name, arch, prog, model in _scheduler_programmes()]
+
+
+def _scheduler_prog_cases() -> list[dict]:
+    """The same two notes WRITTEN in the browser (`... with train=follow;`, `cool a,b with recool=true;`): the
+    frame a statement lowers to keeps the note, as the page's frame of the Python call does."""
+    from qccd.api import Machine
+    from test_helios_scheduler import scheduler_machine
+    arch, model = scheduler_machine()
+    records = [
+        _P("init", {"a": "R0", "b": "R1", "p": "UO0", "q": "UO0"}),
+        _P("simd", "helios_shuttle", [["a", "R0", "UC1", ["ER0", "EU0", "EU1"]]]),
+        _P("simd", "helios_shuttle", [["b", "R1", "UC0", ["ER1", "ER0", "EU0"]]], train="follow"),
+        _P("cool", ["p", "q"]),
+        _P("simd", "helios_shuttle", [["p", "UO0", "UO1", ["EU9"]], ["q", "UO0", "UO1", ["EU9"]]]),
+        _P("cool", ["p", "q"], recool=True),
+    ]
+    p = Machine(arch).program("bucket", provenance="off")
+    p.apply_calls(records)
+    prog = p.build()
+    res = replay(prog, arch, model, check_rules=False)
+    vm = build_view_model(arch, prog, res, model, include_listing=False, include_control=False,
+                          provenance="off")
+    return [{
+        "name": "prog:helios98:train-and-re-cool",
+        "calls": _calls_of(arch), "records": records,
+        "loops": {lid: list(lp.nodes) for lid, lp in arch.device.loops.items()},
+        "classes": {cid: dict(arch.simd_class(cid) or {}) for cid in arch.simd_classes},
+        "arch_name": arch.name,
+        "frames": [{k: fr[k] for k in PROG_FRAME_FIELDS if k in fr} for fr in vm["program"]["frames"]],
+        "tsir": [i.to_json() for i in prog.instructions],
+        "error": None,
+    }]
+
+
+def scheduler_only_cases(engine: Path = ENGINE, edit_js: Path = EDIT_JS) -> dict:
+    """The following-step and re-cool cases of buckets 8 and 15, so their guard costs one small corpus."""
+    return {
+        "engine": str(engine),
+        "edit_js": str(edit_js),
+        "schema_blob": export_schema(),
+        "schema_version": SCHEMA_VERSION,
+        "templates": _template_cases(),
+        "template_default": DEFAULT_TEMPLATE,
+        "pricing": _scheduler_pricing_cases(),
+        "prog": _scheduler_prog_cases(),
+        "prog_frame_fields": list(PROG_FRAME_FIELDS),
+    }
+
+
+@requires_node
+def test_the_following_step_and_re_cool_cases_are_bit_identical_and_not_vacuous(tmp_path):
+    """The browser's clock for a step that follows the one before it and for a re-cool, against the replay's.
+
+    NOT VACUOUS: the train is shorter than its moves one after the other and the re-cool than a full
+    cooling, the compiled circuit holds both and a background cooling, and the frames carry the two notes
+    the browser times them by."""
+    cases = scheduler_only_cases()
+    us = {c["name"].rsplit(":", 1)[1]: c["totals"]["us"] for c in cases["pricing"]}
+    assert us["train"] < us["train-alone"] and us["re-cool"] < us["full-cool"]
+    frames = next(c for c in cases["pricing"] if c["name"].endswith(":compiled"))["frames"]
+    assert sum(1 for f in frames if f.get("train") == "follow") > 4
+    assert sum(1 for f in frames if f.get("recool")) >= 2 and any(f.get("background") for f in frames)
+    written = cases["prog"][0]["frames"]
+    assert [f.get("train") for f in written].count("follow") == 1 and written[-1]["recool"] is True
+    r = run_parity(cases, tmp_path, "scheduler")
+    assert r.get("mismatched") == 0, _report(r)
+    assert r["compared"] > 40, r
+
+
+#: One plausible slip per half of the twin.  Each must be caught by the scheduler's cases alone.
+_SCHEDULER_MUTATIONS = [
+    ("    return Math.max(0, setsOff + ownUs - totals.us);",
+     "    return ownUs;",
+     "a following step timed as a step of its own"),
+    ("    led = { start: setsOff, nodes: nodes };",
+     "    led = { start: totals.us, nodes: nodes };",
+     "when a follower that is itself followed set off"),
+    ("        ch0 = _charge(0, 1, num(rc.us), {});",
+     "",
+     "a re-cool timed as a full cooling"),
+    ("  if (own(kw, 'train')) f.train = unbox(kw.train);",
+     "",
+     "the note of a following step written in the browser"),
+]
+
+
+@pytest.mark.parametrize("anchor,replacement,why", _SCHEDULER_MUTATIONS)
+@requires_node
+def test_the_following_step_and_re_cool_cases_catch_a_planted_drift(tmp_path, anchor, replacement, why):
+    src = ENGINE.read_text(encoding="utf-8")
+    assert src.count(anchor) == 1, f"the mutation anchor moved: {why}"
+    hacked = tmp_path / "engine_broken.js"
+    hacked.write_text(src.replace(anchor, replacement, 1), encoding="utf-8")
+    r = run_parity(scheduler_only_cases(engine=hacked), tmp_path, "schedmut")
+    assert r.get("mismatched", 0) > 0, (
+        f"the scheduler's cases did not notice a planted change to {why}; they guard nothing")
 
 
 def _start_heat_pricing_cases() -> list[dict]:
@@ -2444,7 +2563,7 @@ def _prog_refusals(arch):
 #: what `frameChecked === 0` means and the page says so rather than reporting drift zero.
 PROG_FRAME_FIELDS = ["type", "cls", "mode", "place", "shift", "moves", "pairs", "sites",
                      "ions", "gate", "entails", "broadcast", "kind", "hops", "id", "c2lr", "at",
-                     "quanta", "background"]
+                     "quanta", "background", "train", "recool"]
 
 
 @once

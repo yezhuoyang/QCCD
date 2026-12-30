@@ -318,7 +318,7 @@ def versions() -> dict:
     from importlib import metadata
 
     out = {}
-    for dist in ("stim", "sinter", "pymatching", "ldpc", "numpy", "scipy", "clifft"):
+    for dist in ("stim", "sinter", "pymatching", "ldpc", "numpy", "scipy", "clifft", "scalerqec"):
         try:
             out[dist] = metadata.version(dist)
         except metadata.PackageNotFoundError:
@@ -552,9 +552,64 @@ def clifft_sampler(folder: Path, leak: dict, *, seed: int | None, threads: int):
     return draw
 
 
-def sampler_record(use_sinter: bool, workers: int, leak: dict | None = None) -> dict:
-    """What drew the shots, for a result: sinter on so many processes, Clifft on so many threads (a
+#: what may draw a leaking circuit: Clifft (the default: what a published number was drawn with) or ScaLERQEC's
+#: leakage sampler, which draws the same circuit.clifft many times faster (`--sampler scalerqec`)
+LEAK_SAMPLERS = ("clifft", "scalerqec")
+
+
+def scalerqec_sampler(folder: Path, leak: dict, circuit, *, seed: int | None, threads: int):
+    """`draw(k) -> (detectors, observables)`: k shots of `folder`'s circuit.clifft drawn by ScaLERQEC's leakage
+    sampler (Ye and Palsberg, Quantum 10, 2292 (2026); `scalerqec.leakage`) with experiment.json's repump
+    matrices and readout of a leaked ion, as flips against the noiseless circuit, which is how stim's detector
+    sampler reports them.  Every batch takes its own seed from numpy.random.default_rng(seed), as
+    `clifft_sampler` does: the same seed and the same batches give the same shots, whatever `threads`."""
+    import numpy as np
+
+    try:
+        from scalerqec import leakage
+    except ImportError:
+        raise SystemExit("--sampler scalerqec needs ScaLERQEC, which is not installed: pip install scalerqec "
+                         "(without the option, run.py samples with Clifft)")
+    cl = leak["classifier"]
+    # ScaLERQEC reads an ion that has not leaked as it is, and a leaked one as 1 with a probability per level
+    if [float(cl[1][0]), float(cl[1][1])] != [0.0, 1.0] or len(cl[1]) != 5:
+        raise SystemExit("--sampler scalerqec: this kit's readout misreads an ion that has not leaked, or has other "
+                         "levels than g, e, leak_g, leak_e, lost; ScaLERQEC's sampler does not model that: use Clifft")
+    text = (folder / "circuit.clifft").read_text(encoding="utf-8").replace("\r\n", "\n")
+    model = leakage.model(text, transitions={k: np.array(m, dtype=float) for k, m in leak["transitions"].items()},
+                          leaked_one=tuple(float(x) for x in cl[1][2:5]))
+    nd, no = circuit.num_detectors, circuit.num_observables
+    seeds = np.random.default_rng(seed)
+
+    def bits(a, n: int):
+        a = np.ascontiguousarray(a)                       # bit-packed, the first detector in the lowest bit
+        return np.unpackbits(a.view(np.uint8).reshape(len(a), -1), axis=1, bitorder="little")[:, :n].astype(bool)
+
+    def draw(k: int):
+        s = int(seeds.integers(2 ** 63)) if seed is not None else None
+        det, obs = model.sample(int(k), seed=s, threads=max(1, int(threads)))
+        return bits(det, nd), bits(obs, no)
+
+    return draw
+
+
+def leak_sampler(sampler: str | None, leak: dict | None) -> str | None:
+    """The sampler of a leaking circuit that was asked for, checked: None (Clifft) unless `--sampler` names one."""
+    if sampler is None:
+        return None
+    if sampler not in LEAK_SAMPLERS:
+        raise SystemExit(f"--sampler is one of {', '.join(LEAK_SAMPLERS)}, not {sampler!r}")
+    if not leak:
+        raise SystemExit("--sampler is for a kit whose noise model leaks (experiment.json's `leakage`): this one "
+                         "is sampled by stim and sinter")
+    return sampler
+
+
+def sampler_record(use_sinter: bool, workers: int, leak: dict | None = None, sampler: str | None = None) -> dict:
+    """What drew the shots, for a result: sinter on so many processes, Clifft or ScaLERQEC on so many threads (a
     leaking circuit), or stim's one seeded sampler."""
+    if leak and sampler == "scalerqec":
+        return {"name": "scalerqec", "version": installed("scalerqec"), "workers": int(workers), "seeded": True}
     if leak:
         return {"name": "clifft", "version": installed("clifft"), "workers": int(workers), "seeded": True,
                 "execution": leak.get("execution")}
@@ -564,7 +619,7 @@ def sampler_record(use_sinter: bool, workers: int, leak: dict | None = None) -> 
 
 
 def shard(folder: Path = HERE, *, seed: int, shots: int, progress=None, choice: dict | None = None,
-          serial: bool = False, workers: int | None = None) -> dict:
+          serial: bool = False, workers: int | None = None, sampler: str | None = None) -> dict:
     """One shard of a campaign: exactly `shots` shots of `folder`'s circuit.stim, decoded as the
     published run decodes, and every logical error counted (no stop on the error count).  The
     result is `qccd.goal3_result.v1`.
@@ -576,7 +631,9 @@ def shard(folder: Path = HERE, *, seed: int, shots: int, progress=None, choice: 
     `choice` is another decoder: `{"name": shipped name, "settings": {...}}` for one this script
     ships, or `{"factory", "source", "name", "version", "config", "description", "url"}` for one's
     own (`custom_decoder`; with `"module"`, its `FILE.py:FACTORY`, sinter can build it in its
-    workers, else the serial sampler runs).  None: the case's decoder with its recorded settings."""
+    workers, else the serial sampler runs).  None: the case's decoder with its recorded settings.
+
+    `sampler` is what draws a leaking circuit (`LEAK_SAMPLERS`): None is Clifft; the result says which."""
     import numpy as np
     import stim
 
@@ -589,6 +646,7 @@ def shard(folder: Path = HERE, *, seed: int, shots: int, progress=None, choice: 
     raw = (folder / "circuit.stim").read_bytes()
     circuit = stim.Circuit(raw.decode("utf-8"))
     leak = spec.get("leakage") or None
+    sampler = leak_sampler(sampler, leak)
     dec, samp = spec["decoder"], spec["sampling"]
     name, par = dec["name"], dec.get("parameters") or {}
     batch = int(samp["batch"])
@@ -624,13 +682,15 @@ def shard(folder: Path = HERE, *, seed: int, shots: int, progress=None, choice: 
         if drawn != shots:
             raise SystemExit(f"sinter drew {drawn:,} shots, not the shard's {shots:,}: run again with --serial")
     else:
-        if leak:
+        if leak and sampler == "scalerqec":
+            draw = scalerqec_sampler(folder, leak, circuit, seed=int(seed), threads=workers)
+        elif leak:
             draw = clifft_sampler(folder, leak, seed=int(seed), threads=workers)
         else:
-            sampler = circuit.compile_detector_sampler(seed=int(seed))
+            stim_sampler = circuit.compile_detector_sampler(seed=int(seed))
 
             def draw(k: int):
-                return sampler.sample(k, separate_observables=True)
+                return stim_sampler.sample(k, separate_observables=True)
         while drawn < shots:
             k = min(batch, shots - drawn)
             det, obs = draw(k)
@@ -657,10 +717,10 @@ def shard(folder: Path = HERE, *, seed: int, shots: int, progress=None, choice: 
         declared = {"name": name, "version": commit or "unknown", "config": dict(par)}
         used = ()
     gs = spec.get("gate_set") or {}
-    drew = sampler_record(use_sinter and decode is not None, workers, leak)
+    drew = sampler_record(use_sinter and decode is not None, workers, leak, sampler)
     if leak:
         # the circuit that was sampled; circuit.stim was the decoder's prior
-        used = (*used, "clifft")
+        used = (*used, drew["name"])
     return {"schema": "qccd.goal3_result.v1", "campaign": spec["campaign"], "case": spec["case"],
             "stim_sha256": hashlib.sha256(raw).hexdigest(),
             **({"clifft_sha256": hashlib.sha256((folder / "circuit.clifft").read_bytes()).hexdigest()}
@@ -676,14 +736,15 @@ def shard(folder: Path = HERE, *, seed: int, shots: int, progress=None, choice: 
 
 def run(folder: Path = HERE, *, shots: int | None = None, seed: int | None = None,
         progress=None, errors: int | None = None, serial: bool | None = None,
-        workers: int | None = None) -> dict:
+        workers: int | None = None, sampler: str | None = None) -> dict:
     """Sample and decode `folder`'s circuit as its experiment.json says; the counts and rates.
 
     `shots` replaces the budget's shots (fewer: a quick run; more: room to reach `errors`);
     `errors` replaces the logical errors the run stops at; `seed` replaces the recorded seed
     (another sample, from the seeded sampler).  `serial` picks the sampler: True the one seeded
     sampler, False sinter on `workers` processes, None sinter when it is installed and no seed
-    is given.
+    is given.  `sampler` is what draws a leaking circuit (`LEAK_SAMPLERS`; None is Clifft, with which
+    the published counts were drawn).
     """
     import numpy as np
     import stim
@@ -691,6 +752,7 @@ def run(folder: Path = HERE, *, shots: int | None = None, seed: int | None = Non
     spec = json.loads((folder / "experiment.json").read_text(encoding="utf-8"))
     circuit = stim.Circuit.from_file(str(folder / "circuit.stim"))
     leak = spec.get("leakage") or None
+    sampler = leak_sampler(sampler, leak)
     dec, samp, pub = spec["decoder"], spec["sampling"], (spec.get("published") or {}).get("ler") or {}
     name, par = dec["name"], dec.get("parameters") or {}
     rounds = int(spec["experiment"]["rounds"])
@@ -701,7 +763,7 @@ def run(folder: Path = HERE, *, shots: int | None = None, seed: int | None = Non
     # a leaking circuit is Clifft's to sample, always from a seed, on every core
     use_sinter = not serial and sinter is not None and not leak
     # the published budget, drawn as published: only then can the counts be the published ones
-    full = shots is None and seed is None and errors is None
+    full = shots is None and seed is None and errors is None and sampler != "scalerqec"
     if pub.get("stopped") == "time_limit" and pub.get("shots"):
         # the published run was stopped by its wall clock, after this many shots: draw as many
         max_shots = int(pub["shots"])
@@ -725,13 +787,15 @@ def run(folder: Path = HERE, *, shots: int | None = None, seed: int | None = Non
         if n_errors >= max_errors:
             stopped = "max_errors"
     else:
-        if leak:
+        if leak and sampler == "scalerqec":
+            draw = scalerqec_sampler(folder, leak, circuit, seed=use_seed, threads=workers)
+        elif leak:
             draw = clifft_sampler(folder, leak, seed=use_seed, threads=workers)
         else:
-            sampler = circuit.compile_detector_sampler(seed=use_seed)
+            stim_sampler = circuit.compile_detector_sampler(seed=use_seed)
 
             def draw(k: int):
-                return sampler.sample(k, separate_observables=True)
+                return stim_sampler.sample(k, separate_observables=True)
         while n_shots < max_shots:
             k = min(batch, max_shots - n_shots)
             det, obs = draw(k)
@@ -746,7 +810,7 @@ def run(folder: Path = HERE, *, shots: int | None = None, seed: int | None = Non
 
     ler = n_errors / n_shots if n_shots else 0.0
     lo, hi = (0.0, 0.0) if stopped == "exact" else wilson(n_errors, n_shots)
-    drew = sampler_record(use_sinter and decode is not None, workers, leak)
+    drew = sampler_record(use_sinter and decode is not None, workers, leak, sampler)
     out = {"errors": n_errors, "shots": n_shots, "ler": ler, "lo": lo, "hi": hi,
            "per_round": per_round(ler, rounds), "per_round_lo": per_round(lo, rounds),
            "per_round_hi": per_round(hi, rounds), "rounds": rounds, "decoder": name,
@@ -811,6 +875,10 @@ def main(argv=None) -> int:
                     help="a campaign's shard: draw exactly --shots shots with --seed (both required) and write "
                          "the result to submit to FILE")
     ap.add_argument("--quiet", action="store_true", help="no progress lines")
+    ap.add_argument("--sampler", choices=LEAK_SAMPLERS, default=None,
+                    help="what draws circuit.clifft, for a kit whose noise model leaks: clifft (the default) or "
+                         "scalerqec, ScaLERQEC's leakage sampler (pip install scalerqec), many times faster; the "
+                         "result says which")
     g = ap.add_argument_group("another decoder (with --result only; without them, the case's own)")
     g.add_argument("--decoder", choices=SHIPPED, default=None, help="one of the decoders this script ships")
     g.add_argument("--bp-max-iter", type=int, default=None, help="bposd: belief propagation's iteration cap")
@@ -895,11 +963,12 @@ def main(argv=None) -> int:
         if a.errors is not None:
             ap.error("a shard is exactly its --shots: --errors is for a run without --result")
         got = shard(HERE, seed=a.seed, shots=a.shots, progress=progress, choice=choice, serial=a.serial,
-                    workers=a.workers)
+                    workers=a.workers, sampler=a.sampler)
         Path(a.result).write_text(json.dumps(got, indent=1) + "\n", encoding="utf-8")
         s = got["sampler"]
         how = (f"sinter, {s['workers']} workers" if s["name"] == "sinter" else
-               f"Clifft {s['version']}, {s['workers']} threads" if s["name"] == "clifft" else "the seeded sampler")
+               f"Clifft {s['version']}, {s['workers']} threads" if s["name"] == "clifft" else
+               f"ScaLERQEC {s['version']}, {s['workers']} threads" if s["name"] == "scalerqec" else "the seeded sampler")
         print(f"{got['campaign']}  {got['case']} ({got['gate_set']}, {got['decoder']['name']}): {got['errors']} "
               f"logical errors in {got['shots']:,} shots (seed {got['seed']}, {how}, {got['seconds']:.1f} s)")
         pr = precision(got["errors"], got["shots"])
@@ -927,7 +996,7 @@ def main(argv=None) -> int:
           + (f"  (this run: seed {a.seed})" if a.seed is not None else ""))
 
     got = run(HERE, shots=a.shots, seed=a.seed, progress=progress, errors=a.errors,
-              serial=True if a.serial else None, workers=a.workers)
+              serial=True if a.serial else None, workers=a.workers, sampler=a.sampler)
     r = got["rounds"]
     s = got["sampler"]
     print("sampler   " + (f"sinter {s['version']} on {s['workers']} processes: a fresh sample each run, compared "
@@ -935,6 +1004,10 @@ def main(argv=None) -> int:
                           f"Clifft {s['version']} ({s.get('execution')}) on {s['workers']} threads, seed {got['seed']}: "
                           "circuit.clifft, the leaks sampled; circuit.stim is the decoder's prior"
                           if s["name"] == "clifft" else
+                          f"ScaLERQEC {s['version']} on {s['workers']} threads, seed {got['seed']}: circuit.clifft, "
+                          "the leaks sampled (another sampler than the published run's Clifft: compared by its "
+                          "interval); circuit.stim is the decoder's prior"
+                          if s["name"] == "scalerqec" else
                           f"stim's seeded sampler, one process, seed {got['seed']}"))
     print(f"this run  {got['errors']} logical errors in {got['shots']:,} shots  (stopped: {got['stopped']}, "
           f"{got['seconds']:.1f} s)")

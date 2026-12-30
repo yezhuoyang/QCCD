@@ -939,8 +939,8 @@ def test_a_leaking_case_takes_only_clifft_s_shards_of_its_circuit_clifft_and_poo
     wrong = [(result(c), "clifft_sha256"),
              (result(c, clifft_sha256="d" * 64, sampler=clifft), "clifft_sha256"),
              (result(c, clifft_sha256=LEAK, sampler={"name": "sinter", "version": "1.15.0", "workers": 4,
-                                                      "seeded": False}), "not sampled by Clifft"),
-             (result(c, clifft_sha256=LEAK), "not sampled by Clifft")]
+                                                      "seeded": False}), "not sampled by Clifft or ScaLERQEC"),
+             (result(c, clifft_sha256=LEAK), "not sampled by Clifft or ScaLERQEC")]
     for res, why in wrong:
         rec = submit_to(client, "goal3-test@3", ada, res)
         assert rec["status"] == "rejected" and why in rec["reason"], (why, rec["reason"])
@@ -948,6 +948,14 @@ def test_a_leaking_case_takes_only_clifft_s_shards_of_its_circuit_clifft_and_poo
     assert rec["status"] == "accepted", rec
     one = client.get(url).json()
     assert (one["shots"], one["errors"], one["campaigns"]) == (100, 7, ["goal3-test@3"])
+    # ScaLERQEC's leakage sampler draws the same circuit.clifft (run.py --sampler scalerqec): its shard pools too
+    assert C.LEAK_SAMPLERS == ("clifft", "scalerqec")
+    c2 = claim_in(client, "goal3-test@3", ada, "surface3/grid4x4")
+    scaler = {"name": "scalerqec", "version": "1.5.0", "workers": 4, "seeded": True}
+    rec = submit_to(client, "goal3-test@3", ada, result(c2, clifft_sha256=LEAK, sampler=scaler, errors=5))
+    assert rec["status"] == "accepted", rec
+    one = client.get(url).json()
+    assert (one["shots"], one["errors"]) == (200, 12)
     # and the Stim-sampled case keeps its own
     assert client.get("/v1/campaigns/goal3-test@1/cases/surface3/grid4x4").json()["errors"] == 60
 

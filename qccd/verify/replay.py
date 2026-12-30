@@ -594,8 +594,11 @@ def replay(
             bg["record"].t1 = bg["t0"] + lasted
         return lasted
 
+    leader = train = None
     for index, instr in enumerate(prog.instructions):
         t0 = t
+        # a step that FOLLOWS (`meta.train`) is led by the transport step directly before it, and by no other
+        leader, train = train, None
         advance = None if recorded is None else recorded[index]
         if advance is not None:
             if index:
@@ -843,6 +846,37 @@ def replay(
                     for comp, val in charge.quanta.items():
                         _bump(ion, comp, val)
                 own_us = cycle_us                   # what the cycle itself takes
+                nodes = [sub[0].src] + [b for _, _, b in hops_of[0][1]] if len(sub) == 1 else None
+                sets_off = None
+                if (instr.meta or {}).get("train") == "follow":
+                    # A FOLLOWING STEP (a train through a junction).  Its ion sets off one following time
+                    # after the ion of the step before it did, and travels behind it along that ion's own
+                    # route, from the site next behind: the two are on the move together, so the clock
+                    # advances only by what this step ends later than that one.  It is replayed and judged
+                    # as the lone step it is, AFTER the one before: one ion in the junction at a time (R2)
+                    # is then a matter of the following time (the ion ahead has left the junction before
+                    # this one reaches it).  Only a machine that prices it (`primitives.train_follow`) plays it.
+                    try:
+                        spec = arch.primitives.scalar("train_follow")
+                    except KeyError:
+                        raise ReplayError(f"instruction {instr.id}: a following step (meta.train) needs a "
+                                          f"machine that prices one (primitives.train_follow)") from None
+                    if (leader is None or nodes is None or len(subs) != 1 or c2lr_step is not None
+                            or advance is not None):
+                        raise ReplayError(f"instruction {instr.id}: a following step is one ion's move, directly "
+                                          f"after another ion's")
+                    if nodes[1:] != leader["nodes"][:len(nodes) - 1]:
+                        raise ReplayError(f"instruction {instr.id}: {sub[0].ion} follows only an ion that set off "
+                                          f"from the next site, along that ion's own route and no further")
+                    if not any(arch.device.degree(n) >= 3 for n in nodes[1:-1]):
+                        raise ReplayError(f"instruction {instr.id}: a following step crosses a junction")
+                    # never sooner than this ion's own first rail takes: the ion ahead has then left that
+                    # rail's far end, whatever the pitch of the sites the train stood in
+                    gap = max(float(spec["us"]), model.move(arch, routes[0][0], nodes[0], nodes[1], entails=()).us)
+                    sets_off = leader["start"] + gap
+                    cycle_us = max(0.0, sets_off + own_us - t0)
+                if nodes is not None and len(subs) == 1 and c2lr_step is None and advance is None:
+                    train = {"start": t0 if sets_off is None else sets_off, "nodes": nodes}
                 if advance is not None:
                     cycle_us = advance / len(subs)
                 elif anomalous_per_us and cycle_us:
@@ -863,7 +897,7 @@ def replay(
                 res.hops_by_class[key] = res.hops_by_class.get(key, 0) + 1
                 res.us_by_class[key] = res.us_by_class.get(key, 0.0) + cycle_us
                 res.us_by_type[instr.type] = res.us_by_type.get(instr.type, 0.0) + cycle_us
-                t1 = t0 + own_us
+                t1 = t0 + (own_us if sets_off is None else cycle_us)
                 # every cycle on a C2LR device tells the tracker what it did, judged or not
                 facts = c2lr_step if c2lr_step is not None else (
                     c2lr.observe(pos_before, pos, instr) if c2lr is not None else None)
@@ -1017,6 +1051,20 @@ def replay(
                 "measure": model.measure,
                 "reset": model.reset,
             }[instr.type](arch)
+            if instr.type == "cool" and (instr.meta or {}).get("recool"):
+                # A RE-COOL: the short cooling a machine gives a crystal it has just shifted, whole, to the
+                # next zone (Helios: ~300 us after the four-ion shift, arXiv:2511.05465 Sec. II.3).  It
+                # names its ions, is no background cooling, and only a machine that prices it
+                # (`primitives.recool`) plays it.  Which ions may be re-cooled is a rule's business.
+                try:
+                    spec = arch.primitives.scalar("recool")
+                except KeyError:
+                    raise ReplayError(f"instruction {instr.id}: a re-cool (meta.recool) needs a machine that "
+                                      f"prices one (primitives.recool)") from None
+                if not instr.ions or instr.broadcast or instr.background:
+                    raise ReplayError(f"instruction {instr.id}: a re-cool names its ions, and is neither a "
+                                      f"broadcast nor a background cooling")
+                charge = Charge(cost=0.0, depth=1, us=float(spec["us"]))
             if instr.type == "cool" and (instr.meta or {}).get("c2lr_merge"):
                 if c2lr is None or not instr.broadcast:
                     raise ReplayError(f"instruction {instr.id}: a merging cool (c2lr_merge) needs a C2LR "

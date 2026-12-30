@@ -267,8 +267,9 @@ def goal3_pages(manifest: Path | None = None) -> list[dict]:
              "g": "Goal 3", "u": f"board/goal3/p/{page}", "c": code, "f": fam, "p": point}
         if row.get("instructions"):
             r["n"] = int(row["instructions"])
-        if sets.get((code, fam)):
-            r["s"] = sets[(code, fam)]
+        # the page's own rule set where it names one (a point compiled another way), else its family's
+        if row.get("rule_set") or sets.get((code, fam)):
+            r["s"] = row.get("rule_set") or sets[(code, fam)]
         out.append(r)
     return out
 

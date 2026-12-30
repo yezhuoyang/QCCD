@@ -1005,6 +1005,22 @@ def _cooling_under(ctx: Ctx, o):
     return ctx.exe.steps[step].get("under") if step is not None else None
 
 
+def _is_recool(ctx: Ctx, o: Op) -> bool:
+    step = o.step
+    ins = ctx.exe.steps[step].get("instruction") if step is not None else None
+    return bool(ins is not None and (ins.meta or {}).get("recool"))
+
+
+@term("recool(c)", "true or false", "Whether cooling c is a re-cool: the short cooling a machine gives a "
+      "crystal it has just shifted to the next zone, in place of a ground-state cooling.", "execution",
+      kinds=("programme",),
+      programme="A `cool` instruction whose meta says `recool`, priced by the machine's `recool`; the "
+                "replay refuses one on a machine that declares none.")
+def _recool(ctx: Ctx, c):
+    ctx.need("programme", "re-cools")
+    return _is_recool(ctx, _op(c, "recool"))
+
+
 @term("clock(o)", "microseconds", "How long the execution's clock says operation o takes: the "
       "paper's own duration law; none where an operation is not one the model has.",
       "execution", kinds=("schedule",))

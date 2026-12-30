@@ -94,7 +94,9 @@ def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000
     from qccd.ruleset import load as load_rules
     from qccd.ruleset.compile import circuit_of_certificate
     from qccd.ruleset.programme import programme_execution
-    rs = load_rules(RULES[row["family"]])
+    # a point compiled by the dedicated scheduler is judged by the set its row names
+    # (`families.rule_set`), not by its family's
+    rs = load_rules(row["rule_set"] if row.get("scheduler") else RULES[row["family"]])
     plain = TSIR.load(str(work / "prog.cooled.tsir.json"))
     judged = check(rs, programme_execution(plain, arch, model, circuit=circuit_of_certificate(cert),
                                            rule_config=legacy_config(rs) or None, check_metrics=False))
@@ -169,7 +171,9 @@ def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000
         page.unlink()
     return {"code": row["code"], "family": row["family"], "point": row["point"], "status": row["status"],
             "page": f"{row['code']}/{stem or row['point']}.html", "bytes": size,
-            "instructions": len(prog), "rules_failed": failed}
+            "instructions": len(prog), "rules_failed": failed,
+            # a page judged by another set than its family's says which (the Debug page reads it)
+            **({"rule_set": row["rule_set"]} if row.get("rule_set") and row["rule_set"] != RULES.get(row["family"]) else {})}
 
 
 def _one(code: str, row: dict, work: Path, out: Path, gz: bool) -> dict:

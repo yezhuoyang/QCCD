@@ -21,9 +21,10 @@ fetched live from /official/v1/goals/goal3 and drawn as diamonds that open their
 Under them, a table of every rule any point was judged by, family by family and entry by entry
 (goals/goal3/rules.json: what each point's rules stage checked), as the Reproduce pages have.
 
-HELIOS, COMPILED TWO OTHER WAYS (`_routers`, the script's `routers`): after the reproduced experiments, a group
+HELIOS, COMPILED OTHER WAYS (`_routers`, the script's `routers`): after the reproduced experiments, a group
 of recorded rows (goals/goal3/helios_routers.json): the campaign's Helios point of each code again, by the
-campaign's router with leg storage and background cooling and by a dedicated scheduler, each beside the
+campaign's router with leg storage and background cooling, by a dedicated scheduler, and by that scheduler as
+validated against Helios's experiments (in this repository, judged by `helios-shift`), each beside the
 campaign's own row and opening its own design page, its Debug page and its kit.  They are in no campaign: the
 charts, the counts and the family bests never read them.
 
@@ -242,25 +243,41 @@ def data() -> dict | None:
         out["rules"] = _rules_key(judged, {c["rules"]["board"] for c in codes if c.get("rules")})
     if (hr := _routers(codes)):
         out["routers"] = hr
+    # cases of the board's campaign compiled again (campaigns of kind `revision`): what marks one
+    from ..official.campaigns import REVISION
+    out["revision"] = {"kind": REVISION}
     return out
 
 
-#: the group "Helios, compiled two other ways": its id in the page, its heading and its lead (2026-12-27;
-#: the words are the user's to change)
-ROUTERS = {"id": "helios-routers", "heading": "Helios, compiled two other ways"}
+#: the group "Helios, compiled ... other ways": its id in the page; its heading counts the ways of
+#: goals/goal3/helios_routers.json (2026-12-27; the words are the user's to change)
+ROUTERS = {"id": "helios-routers"}
+_WAYS_WORD = {1: "another way", 2: "two other ways", 3: "three other ways", 4: "four other ways"}
+
+
+def _family_rule_set(fam: str) -> str | None:
+    """goals/goal3/families.py: the rule set a family's campaign points are judged by."""
+    sys.path.insert(0, str(GOAL))
+    try:
+        import families
+        return families.RULES.get(fam)
+    finally:
+        sys.path.remove(str(GOAL))
 
 
 def _routers(codes: list[dict]) -> dict | None:
     """Helios compiled other ways (goals/goal3/helios_routers.json, written by goals/goal3/helios_routers.py):
-    the campaign's Helios point of each code again, by the campaign's router with leg storage and background
-    cooling and by a dedicated scheduler.  RECORDED ROWS, in no campaign: the page draws them in a group of
-    their own, beside the campaign's own Helios row, and counts them nowhere.  Each code carries the file's
+    the campaign's Helios point of each code again, each of the file's `ways` a row.  RECORDED ROWS, in no
+    campaign: the page draws them in a group of their own, beside the campaign's own Helios row, and counts them
+    nowhere.  A row judged by another rule set than Helios's own says which (`rs`: its Debug link opens it under
+    that set).  Each code carries the file's
     copy of the campaign's Helios row (`base`) and of every other family's fastest round and lowest rate
     (`others`), which the page uses until it has read the campaign itself."""
     f = GOAL / "helios_routers.json"
     if not f.exists():
         return None
     doc = json.loads(f.read_text(encoding="utf-8"))
+    own = _family_rule_set("Helios")
     out = []
     for c in codes:
         code = c["code"]
@@ -276,6 +293,9 @@ def _routers(codes: list[dict]) -> dict | None:
                 continue
             ler = r.get("ler") or {}
             rows.append({"w": way, "t": round(r["T_round_ms"], 4), "nz": r["noise"], "z": r["zip"],
+                         # the row's circuit: a revision's case with this circuit is this programme (its page)
+                         **({"h": r["stim_sha256"]} if r.get("stim_sha256") else {}),
+                         **({"rs": r["rule_set"]} if r["rule_set"] != own else {}),
                          **({"l": ler["per_round"], "lo": ler["per_round_lo"], "hi": ler["per_round_hi"],
                              "e": ler["errors"], "sh": ler["shots"]} if ler else {}),
                          **({"u": "p/" + r["page"]} if r.get("page") else {}),
@@ -290,9 +310,14 @@ def _routers(codes: list[dict]) -> dict | None:
                     "rows": rows})
     if not out:
         return None
-    sets = sorted({r["rule_set"] for r in doc["rows"]})
-    return {**ROUTERS, "point": doc["point"], "campaign": doc.get("campaign"), "read": doc.get("campaign_read"),
-            "rules": sets[0] if len(sets) == 1 else None,
+    n = len(doc["ways"])
+    # the ways whose shards another sampler than the kit's default drew, with that sampler
+    drew = {r["way"]: ((r.get("ler") or {}).get("sampler") or {}).get("name") for r in doc["rows"]}
+    return {**ROUTERS, "heading": "Helios, compiled " + _WAYS_WORD.get(n, "other ways"), "n": n,
+            "scalerqec": sorted(w for w, s in drew.items() if s == "scalerqec"),
+            "point": doc["point"], "campaign": doc.get("campaign"), "read": doc.get("campaign_read"),
+            # the campaign's own rule set for Helios, and every other set a row here is judged by
+            "rules": own, "other_rules": sorted({r["rule_set"] for r in doc["rows"]} - {own}),
             # the page's own apostrophe
             "ways": {w: {"name": d["name"].replace("'", "\u2019"), "compiler": d["compiler"]}
                      for w, d in doc["ways"].items()},
@@ -313,8 +338,8 @@ def _routers_html(hr: dict | None, short: dict) -> str:
         f'<div class="g3-hrs"><h3 id="{hr["id"]}">{_e(hr["heading"])}</h3>'
         '<p class="g3-dlnote">The campaign compiles Helios with a baseline router that sends every ion back to the '
         "storage ring after each batch. Here the same circuits run on the same machine, under the same noise model, "
-        "compiled two other ways. These rows were recorded once, on one computer: they are in no campaign, and the "
-        "counts, charts and family bests above do not include them.</p>"
+        f"compiled {_WAYS_WORD.get(hr['n'], 'other ways')}. These rows were recorded once, on one computer: they are "
+        "in no campaign, and the counts, charts and family bests above do not include them.</p>"
         '<div id="g3-routers"></div>'
         "<details><summary>What changed, and how these rows were made</summary><ul>"
         "<li><b>Leg storage.</b> The campaign&rsquo;s router returns a finished batch to the ring through the cache "
@@ -331,11 +356,26 @@ def _routers_html(hr: dict | None, short: dict) -> str:
         "<li><b>The dedicated scheduler</b> is another compiler, written for the reproduction of Helios&rsquo;s "
         "colour-code experiment (arXiv:2610.24077) and kept with that reproduction&rsquo;s files, not in this "
         "repository. Its programmes are judged by the same rule set, and each is in its row&rsquo;s kit.</li>"
-        "<li><b>How the rows were made.</b> Every programme here holds every rule of Helios&rsquo;s rule set"
-        + (f' (<a href="../../rules/#set-{_e(hr["rules"])}">{_e(hr["rules"])}</a>)' if hr.get("rules") else "") +
-        ", with the background cooling judged (HS5, R0); <i>Debug</i> opens it step by step. Each rate was sampled "
+        + ("<li><b>The validated scheduler</b> is that scheduler in its later form, the one with which Helios&rsquo;s "
+           "published experiments were reproduced. It is in this repository "
+           "(<code>qccd/compile/helios_scheduler.py</code>). It cools sixteen ions at a time, shifts a pair one zone "
+           "and gives it a short re-cool, and sends ions through the junction as a train. Its machine is the same "
+           "one with the re-cool and the train step declared. The re-cool has a rule of its own (HS8), so these "
+           "programmes are judged by "
+           + ", ".join(f'<a href="../../rules/#set-{_e(x)}">{_e(x)}</a>' for x in hr.get("other_rules") or [])
+           + ": Helios&rsquo;s rule set with that rule.</li>" if "validated" in hr["ways"] else "") +
+        "<li><b>How the rows were made.</b> Every programme here holds every rule of "
+        + ("its rule set" if hr.get("other_rules") else "Helios&rsquo;s rule set")
+        + (f' (<a href="../../rules/#set-{_e(hr["rules"])}">{_e(hr["rules"])}</a>'
+           + ("".join(f', or <a href="../../rules/#set-{_e(x)}">{_e(x)}</a>' for x in hr.get("other_rules") or []))
+           + ")" if hr.get("rules") else "") +
+        ", with the background cooling judged (HS5, R0); <i>Debug</i> opens it one instruction at a time. Each rate was sampled "
         "once, on one computer, with the campaign&rsquo;s own kit: the same sampler, decoder and precision "
-        "standard. A campaign case is published only when two people&rsquo;s results agree; these rows have had no "
+        "standard. "
+        + ("The validated scheduler&rsquo;s rows were drawn with the kit&rsquo;s other sampler, ScaLERQEC "
+           "(<code>run.py --sampler scalerqec</code>), which is fast enough to count many more logical errors; "
+           "Clifft on the same kits agrees with it. " if hr.get("scalerqec") else "") +
+        "A campaign case is published only when two people&rsquo;s results agree; these rows have had no "
         "second person.</li>"
         "<li><b>The campaign is unchanged.</b> Its five Helios rows, the break-even counts and each family&rsquo;s "
         "best are as they were. To make these rows again: <code>python goals/goal3/helios_routers.py</code>.</li>"
@@ -667,6 +707,54 @@ SCRIPT = r"""
   function ladCid(id){ var x = (LADX && LADX.extra) || {}, k = Object.keys(x).filter(function(c){ return x[c].indexOf(id) >= 0; }); return k[0] || LADC; }
   function ladApart(){ return !!(LADOF && CAMP && LADOF !== CAMP.id); }
   function ladBase(){ return ladApart() ? (LADB || null) : CAMP; }
+  // A revision compiles cases of the board's campaign again (`revise`), and those programs have noise runs of
+  // their own: the cases of the revision's noise campaign, which the index names (`revised`: the revision ->
+  // {campaign, codes}; ladder_campaign.py build --revises).  LADV: that noise campaign -> its pooled rates.
+  // ladRev: a revised case's own runs in a gate set (MS unless said), once that index and those rates are read:
+  // its part of the index (`ix`) and the rates (`R`).  Until then, and in a gate set the revision's noise campaign
+  // was not made in, a revised case's noise runs are those of the case it revises (`ladKase`), so a run with a
+  // factor off always stands beside the full run of the same program.
+  var LADV = {}, LADOWN = {};
+  function ladRev(code, n, gs){
+    if (!CAMP || ladApart() || !LADX || !LADX.revised) return null;
+    var k = (CAMP.by[code] || []).filter(function(x){ return x.point === n; })[0];
+    var V = k && k._was ? LADX.revised[k._m.id] : null;
+    var P = V && ((V.codes || {})[code] || {}).points, R = V && LADV[V.campaign];
+    return P && P[n] && P[n][gs || 'ms'] && R ? {id: k._m.id, camp: V.campaign, ix: P[n], R: R.rates || {}} : null;
+  }
+  // the case the noise runs at a point take apart, in a gate set: the base campaign's, a revised one as ladRev says
+  function ladKase(code, n, gs){
+    var M = ladBase(), k = M && (M.by[code] || []).filter(function(x){ return x.point === n; })[0];
+    return k && k._was && !ladRev(code, n, gs) ? k._was : k || null;
+  }
+  // a noise run's kit: beside this page (the noise campaign's own), or the official server's (a revision's)
+  function ladKit(V, id, g){
+    if (!id) return null;
+    if (!V) return 'kits/ladder/' + id + '/' + g + '.zip';
+    var p = String(id).split('/');
+    return API + '/campaigns/' + encodeURIComponent(V.camp) + '/kits/' + encodeURIComponent(p[0]) + '/' +
+      encodeURIComponent(p.slice(1).join('/')) + '.zip?gate_set=' + encodeURIComponent(g);
+  }
+  // the times and the heat of a revised case's runs (goal3_ladder.data, case_file and speed_data: `rev`) stand in
+  // the place of the campaign's own wherever ladRev answers, and the campaign's own come back where it does not:
+  // the panels' case of a family, every case's file, and the speeds
+  function ladRevise(){
+    function swap(tag, o, key, v){ var id = tag + '|' + key; if (!(id in LADOWN)) LADOWN[id] = o[key]; o[key] = v || LADOWN[id]; }
+    // `at(key, the campaign's own entry)`: the entry's [point, gate set]
+    function each(code, tag, rev, o, at){
+      var keys = {};
+      Object.keys(rev || {}).forEach(function(rid){ Object.keys(rev[rid]).forEach(function(k){ keys[k] = 1; }); });
+      Object.keys(keys).forEach(function(k){ if (!o[k]) return;
+        var w = at(k, LADOWN[tag + '|' + k] || o[k]), V = ladRev(code, w[0], w[1]);
+        swap(tag, o, k, V && rev[V.id] ? rev[V.id][k] : null); });
+    }
+    D.codes.forEach(function(c){
+      var F = LADF[c.code];
+      if (c.ladder && c.ladder.rev) each(c.code, c.code + '|fams', c.ladder.rev, c.ladder.fams, function(k, x){ return [x.n, x.gs]; });
+      if (c.speed && c.speed.rev) each(c.code, c.code + '|speed', c.speed.rev, c.speed.pts, function(k){ return [k, 'ms']; });
+      if (F && F.rev) each(c.code, c.code + '|file', F.rev, F.cases, function(k){ return k.split('|'); });
+    });
+  }
   // the noise panel (goal3_ladder.menu), one choice NP: the full model ('full'); uniform noise ('uniform', NU
   // says which probability); the full model with one factor off ('-<factor>'; '-transport': all of shuttling),
   // in no order; or the case compiled again without heat (the run's key).  The panel offers these and nothing
@@ -703,7 +791,11 @@ SCRIPT = r"""
       // runs added after the noise campaign was published are cases of campaigns of their own (the index's `extra`):
       // their rates stand beside its own, so the page reads one study
       need.push(Promise.all([rates(LADC), ladJSON('ladder/campaign.json').then(function(j){ LADX = j;
-        return Promise.all(Object.keys(j.extra || {}).map(rates)); }, function(){ return []; })]).then(function(got){
+        // a revision's noise campaign: its rates stand apart (LADV), its cases having the ids of the runs they stand in for
+        var rv = Object.keys(j.revised || {}).map(function(rid){ var cid = j.revised[rid].campaign;
+          return rates(cid).then(function(x){ if (x && x.rates) LADV[cid] = x; }); });
+        return Promise.all([Promise.all(Object.keys(j.extra || {}).map(rates)), Promise.all(rv)]).then(function(g){ return g[0]; });
+      }, function(){ return []; })]).then(function(got){
           if (!got[0]) return;
           got[1].forEach(function(x){ Object.keys((x && x.rates) || {}).forEach(function(id){ got[0].rates[id] = x.rates[id]; }); });
           LADR = got[0]; })); }
@@ -720,25 +812,28 @@ SCRIPT = r"""
     if (camp()) {
       var X = LADX && LADX.codes && LADX.codes[c.code], R = LADR && LADR.rates;
       // a speed's run: its own compile, so its own time per round (the speed section's data), MS only
+      ladRevise();
       var sj = spdJ(NSEL), sp = sj >= 0 && c.speed ? c.speed.pts : null;
       var B = ladBase(); if (!B) return [];                     // the base campaign is still being read
-      return campPts(c, B).map(function(p){
-        var gs = p.gs || 'ms', id = !X ? null : nLogical(NSEL) ? X.uniform[NSEL] : (((X.points || {})[p.n] || {})[gs] || {})[NSEL];
+      return campPts(c, B, false, true).map(function(p){
+        // a revised case drawn here has its own runs (campPts draws it only where ladRev answers)
+        var gs = p.gs || 'ms', V = p.rv && !nLogical(NSEL) ? ladRev(c.code, p.n, gs) : null, Rp = V ? V.R : R;
+        var id = !X ? null : nLogical(NSEL) ? X.uniform[NSEL] : (((V ? V.ix : (X.points || {})[p.n]) || {})[gs] || {})[NSEL];
         if (id === 'base') return p;
         var q = {}; for (var k in p) q[k] = p[k];
         if (sj >= 0) q.t = sp && gs === 'ms' && sp[p.n] ? sp[p.n].T[sj] : null;
-        var r = id && R && R[id] && R[id][nLogical(NSEL) ? 'ms' : gs];
+        var r = id && Rp && Rp[id] && Rp[id][nLogical(NSEL) ? 'ms' : gs];
         // nobody has sampled this run in the noise campaign yet: the same circuit's rate as one computer
         // sampled it (the archive's file, or the speed section's), marked as that
         var a = (!r || !r[0]) && F && !F.pooled && F.cases[p.n + '|' + gs] ? reRound(F.cases[p.n + '|' + gs].r[NSEL], F.rounds, c.rounds) : null;
         if (!a && (!r || !r[0]) && sp && gs === 'ms' && sp[p.n]) a = sp[p.n].r[sj];
         if (a) { q.l = a[3] > 0 ? a[0] : null; q.lo = a[1]; q.hi = a[2]; q.e = a[3]; q.sh = a[4]; q.cs = null; q.one = true;
-          q.tk = null; q.z = id ? 'kits/ladder/' + id + '/' + (nLogical(NSEL) ? 'ms' : gs) + '.zip' : null; return q; }
+          q.tk = null; q.z = ladKit(V, id, nLogical(NSEL) ? 'ms' : gs); return q; }
         q.l = r && r[0] ? r[2] : null; q.lo = r ? r[3] : null; q.hi = r ? r[4] : null;
         q.e = r && r[0] ? r[1] : null; q.sh = r ? r[0] : null;
         q.cs = {state: r ? r[6] : 'unfinished', who: r ? r[5] : [], shots: r ? r[0] : 0, errors: r ? r[1] : 0, target: p.cs.target};
-        q.cid = ladCid(id); q.tk = 'tasks/?campaign=' + encodeURIComponent(q.cid) + '#' + (id || '');
-        q.z = id ? 'kits/ladder/' + id + '/' + (nLogical(NSEL) ? 'ms' : gs) + '.zip' : null;
+        q.cid = V ? V.camp : ladCid(id); q.tk = 'tasks/?campaign=' + encodeURIComponent(q.cid) + '#' + (id || '');
+        q.z = ladKit(V, id, nLogical(NSEL) ? 'ms' : gs);
         q.dec = p.dec; q.vref = p.vref;
         return q;
       });
@@ -767,18 +862,29 @@ SCRIPT = r"""
   function gsOf(k, g){ if (k.gate_sets) return k.gate_sets[g] || null; return g === 'ms' ? {stim_sha256: k.stim_sha256, kit: k.kit} : null; }
   function variantOf(k){ var vs = C.variants(k);
     return VSEL === 'ref' ? vs[0] : vs.filter(function(v){ return v.key === VSEL; })[0] || null; }
-  // `ref`: each case's reference variant, whatever the Show selector says (the reproduced experiments)
-  function campPts(c, M, ref){
+  // `ref`: each case's reference variant, whatever the Show selector says (the reproduced experiments).
+  // `old`: the cases the noise runs take apart: a revised case as the campaign has it, until its revision's own
+  // noise runs are read (ladRev)
+  function campPts(c, M, ref, old){
     var out = [], B = M || CAMP;
     (B.by[c.code] || []).forEach(function(k){
-      // a case another open campaign adds to the board's (`merge`) keeps that campaign: its task link and its kit
+      if (old && k._was && !ladRev(c.code, k.point, ((ref ? C.variants(k)[0] : variantOf(k)) || {}).gate_set)) k = k._was;
+      var v = ref ? C.variants(k)[0] : variantOf(k);
+      // a revised case (`revise`) nobody ran in this variant: the case it revises is drawn
+      if (!v && k._was) { k = k._was; v = variantOf(k); }
+      if (!v) return;                                                  // a case nobody ran in this variant
+      // a case another open campaign adds to the board's (`merge`) or revises (`revise`) keeps that campaign:
+      // its task link and its kit
       var M = k._m || B, own = M === CAMP, tasks = own ? 'tasks/#' : 'tasks/?campaign=' + encodeURIComponent(M.id) + '#';
-      var v = ref ? C.variants(k)[0] : variantOf(k); if (!v) return;   // a case nobody ran in this variant
       var s = v.st, sz = (c.sizes || {})[k.point], g = gsOf(k, v.gate_set) || gsOf(k, 'ms');
+      // a revised case's own page: the recorded row with its circuit (`hrRowOf`); the board's page is the old programme's
+      var rr = k._was ? hrRowOf(c.code, k) : null, pg = k._was ? (rr && rr.u) || null : (c.pages || {})[k.point] || null;
       out.push({f: k.family || 'Other', n: k.point || k.id, s: sz != null ? sz : (k.ions || 0), t: k.T_round_ms,
                 // a click opens the point's animation (the user, 2026-12-02); the case's task is its Submit link
                 l: s.pr, lo: s.lo, hi: s.hi, e: s.shots ? s.errors : null, sh: s.shots,
-                u: (c.pages || {})[k.point] || tasks + k.id, tk: tasks + k.id, cid: own ? null : M.id,
+                u: pg || tasks + k.id, tk: tasks + k.id, cid: own ? null : M.id,
+                // compiled again: the revision it is of, in its own words, and the case it stands in for
+                rv: k._was ? {id: M.id, what: M.what || '', of: M.of, way: rr ? rr.w : null} : null,
                 // the board's own kits are beside this page; another campaign's are the official server's
                 z: v.zip ? C.served(API, v.zip) : own ? g.kit.url : API + '/campaigns/' + encodeURIComponent(M.id) + '/kits/' +
                   encodeURIComponent(k.code || String(k.id).split('/')[0]) + '/' + encodeURIComponent(k.point) + '.zip?gate_set=' + encodeURIComponent(v.gate_set || 'ms'),
@@ -1014,6 +1120,8 @@ SCRIPT = r"""
     if (p.rec) { showRec(ev, p, c); return; }
     tip.appendChild(H('div', 'm', p.f + (p.cs ? ' · ' + WORD[p.cs.state] + ', campaign ' + (p.cid || CAMP.id)
       : p.one ? ' · this noise model, sampled on one computer' : p.ref ? ' · reference compile' : ' · submitted' + (p.by ? ' by ' + p.by : ''))));
+    if (p.rv) tip.appendChild(H('div', 'm', 'Compiled again (' + p.rv.id + '): ' + p.rv.what + ' It stands in for ' + p.rv.of +
+      '’s point, which is kept under “' + (HR ? HR.heading : 'compiled other ways') + '”.'));
     tip.appendChild(H('div', null, ms(p.t) + ' ms per round'));
     tip.appendChild(H('div', null, p.l > 0 ? sci(p.l) + ' per round' + (p.hi ? '  (' + sci(p.lo) + ' to ' + sci(p.hi) + ')' : '') : 'No result yet'));
     var be = NSEL === 'full' || full ? beOf(p, c) : null;
@@ -1636,9 +1744,22 @@ __LADDER_JS__
   var HR = D.routers || null;
   function hrOrd(n){ return n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'); }
   function hrCode(code){ for (var i = 0; i < D.codes.length; i++) if (D.codes[i].code === code) return D.codes[i]; return null; }
-  function hrBase(X, c){ var p = null;
-    if (CAMP) campPts(c, CAMP, true).forEach(function(q){ if (q.f === 'Helios' && q.n === HR.point) p = q; });
-    return p ? {t: p.t, l: p.l, lo: p.lo, hi: p.hi, e: p.e, sh: p.sh, nz: p.nz} : (X.base || {}); }
+  // the recorded row whose circuit is this case's: the same programme
+  function hrRowOf(code, k){ var h = (gsOf(k, 'ms') || {}).stim_sha256, out = null;
+    if (HR && h) HR.codes.forEach(function(X){ if (X.code === code) X.rows.forEach(function(r){ if (r.h === h) out = r; }); });
+    return out; }
+  // the board's Helios point of a code, and the campaign's own case where a revision stands in for it
+  function hrCase(c){ var k = null;
+    if (CAMP) (CAMP.by[c.code] || []).forEach(function(q){ if (q.point === HR.point) k = q; });
+    return k; }
+  function hrPt(c, k){ var s = C.variants(k)[0].st;
+    return {t: k.T_round_ms, l: s.pr, lo: s.lo, hi: s.hi, e: s.shots ? s.errors : null, sh: s.shots,
+            nz: k.noise || (((k._m || CAMP).model) || {}).noise || null}; }
+  function hrBase(X, c){ var k = hrCase(c);
+    return k ? hrPt(c, k._was || k) : (X.base || {}); }
+  // a way a revision made the board's point: the revision's case, with the campaign's pooled numbers
+  function hrLive(c, r){ var k = hrCase(c);
+    return k && k._was && r.h && (gsOf(k, 'ms') || {}).stim_sha256 === r.h ? k : null; }
   // every other family's fastest round and lowest rate of this code (a rate counts once it meets the standard)
   function hrOthers(X, c){ var by = {};
     if (CAMP) campPts(c, CAMP, true).forEach(function(p){ if (p.f === 'Helios') return; var o = by[p.f] = by[p.f] || {t: null, l: null};
@@ -1670,6 +1791,10 @@ __LADDER_JS__
       var base = hrBase(X, c); base.u = (c.pages || {})[HR.point] || null;
       var rows = [base].concat(X.rows);
       rows.forEach(function(r, i){
+        // a way a revision made the board's point: its numbers are the campaign's, pooled
+        var lk = r.w ? hrLive(c, r) : null;
+        if (lk) { var lp = hrPt(c, lk), r0 = r; r = {}; for (var kk in r0) r[kk] = r0[kk];
+          if (lp.sh) { r.l = lp.l; r.lo = lp.lo; r.hi = lp.hi; r.e = lp.e; r.sh = lp.sh; } }
         var tr = H('tr', i ? null : 'first'), td, nm = r.w ? HR.ways[r.w].name : 'the campaign’s router';
         if (!i) { td = H('td', null, c.short); td.rowSpan = rows.length; tr.appendChild(td); }
         td = H('td');
@@ -1679,6 +1804,7 @@ __LADDER_JS__
           a.setAttribute('data-compare-group', c.task); td.appendChild(a); }
         else td.textContent = nm;
         if (r.w) td.title = HR.ways[r.w].compiler; else td.appendChild(H('small', 'iv', 'the campaign’s own row'));
+        if (lk) td.appendChild(H('small', 'iv', 'the board’s Helios point (' + lk._m.id + ')'));
         tr.appendChild(td);
         if (r.t == null) { td = H('td', 'none', 'not run'); td.colSpan = 5; tr.appendChild(td); t.appendChild(tr); return; }
         tr.appendChild(H('td', 'n', ms(r.t))); tr.appendChild(hrRate(r, c));
@@ -1688,7 +1814,7 @@ __LADDER_JS__
         if (r.w) { any = true; if ((pt && pt.rank < pt.of) || (pl && pl.rank < pl.of)) sixth = false; }
         td = H('td', 'acts');
         if (r.u) { var dbg = H('a', null, 'Debug'); dbg.href = '../../debug/?src=' + encodeURIComponent('board/goal3/' + r.u) +
-            (HR.rules ? '&rules=' + encodeURIComponent(HR.rules) : ''); dbg.target = '_blank'; dbg.rel = 'noopener';
+            ((r.rs || HR.rules) ? '&rules=' + encodeURIComponent(r.rs || HR.rules) : ''); dbg.target = '_blank'; dbg.rel = 'noopener';
           dbg.setAttribute('data-hint', 'goal3:hrdebug'); td.appendChild(dbg); }
         if (r.w && r.z) { var k = H('a', null, 'Kit'); k.href = r.z; k.setAttribute('download', ''); k.setAttribute('data-hint', 'goal3:hrkit'); td.appendChild(k); }
         tr.appendChild(td); t.appendChild(tr);
@@ -1755,8 +1881,16 @@ __LADDER_JS__
         (D.archive_noise && D.archive_noise !== D.noise_id ? ' (which is under ' + D.noise_id + ')' : '') + '.'
       : 'Every rate is pooled from everyone’s results in the joint-contribution campaign, ' +
         (VSEL === 'ref' ? 'each case’s reference variant' : 'the variant ' + sel.options[sel.selectedIndex].text) + ': ' + mine.length + ' cases of this code, ' +
-        k.finished + ' finished, ' + k.unfinished + ' unfinished, ' + k.disputed + ' disputed; ' + np + (np === 1 ? ' person' : ' people') + ' contributing.';
+        k.finished + ' finished, ' + k.unfinished + ' unfinished, ' + k.disputed + ' disputed; ' + np + (np === 1 ? ' person' : ' people') + ' contributing.' +
+        revLine(mine);
   }
+  // the points here that a revision compiled again (`revise`): which families', in which campaign (a point's
+  // card says how, in the revision's words)
+  function revLine(mine){
+    var by = {}, order = [];
+    mine.forEach(function(x){ if (!x.rv) return; if (!by[x.rv.id]) { by[x.rv.id] = []; order.push(x.rv.id); }
+      if (by[x.rv.id].indexOf(x.f) < 0) by[x.rv.id].push(x.f); });
+    return order.map(function(id){ return ' ' + by[id].join(', ') + ': compiled again in ' + id + '.'; }).join(''); }
   // the noise panel: the model the reader chose, and what the charts are under
   function noisePanel(c){
     var box = document.getElementById('g3-noise-l');
@@ -1878,7 +2012,8 @@ __LADDER_JS__
   // number changed, and not while a reader holds a point (its card open, or keyboard focus on it).
   var SIG = null, REFRESH_MS = 60000;
   // the campaigns this page draws, by kind: the board's, and the reproduced experiments
-  var OPEN_KINDS = ['goal3'].concat(RP.kind ? [RP.kind] : []);
+  var RV = D.revision || {};
+  var OPEN_KINDS = ['goal3'].concat(RV.kind ? [RV.kind] : [], RP.kind ? [RP.kind] : []);
   function index(m){ m.by = {}; m.rec = {}; m.order = [];
     function at(code){ if (!m.by[code] && !m.rec[code]) m.order.push(code); }
     m.cases.forEach(function(k){ var code = k.code || String(k.id).split('/')[0]; at(code); (m.by[code] = m.by[code] || []).push(k); });
@@ -1901,14 +2036,33 @@ __LADDER_JS__
         var code = k.code || String(k.id).split('/')[0]; (m.by[code] = m.by[code] || []).push(k); });
       if (n) m.also.push(o.id); });
     return m; }
+  // A revision (qccd/official/campaigns.py, REVISIONS) compiles cases of the board's campaign again.  Its case
+  // stands in the place of the case it revises once it has shots, and keeps its own campaign for its task link
+  // and its kit (`campPts`); the case it revises stays (`_was`: the group "Helios, compiled ... ways" draws it,
+  // and so does a variant nobody ran of the revised one).  The oldest revision is read first, so a later one
+  // of the same case stands.
+  function revise(m, revs){
+    var ids = [m.id].concat(m.also), a = m.model || {};
+    m.revised = [];
+    revs.slice().reverse().forEach(function(o){
+      var b = o.model || {}, n = 0;
+      if (ids.indexOf(o.of) < 0 || a.noise !== b.noise || a.physics !== b.physics) return;
+      o.cases.forEach(function(k){
+        var code = k.code || String(k.id).split('/')[0], list = m.by[code] || [], i = 0;
+        while (i < list.length && list[i].id !== k.id) i++;
+        if (i === list.length || !(C.variants(k)[0].st.shots > 0)) return;     // no such case; or not sampled yet
+        k._m = o; k._was = list[i]._was || list[i]; list[i] = k; n++; });
+      if (n) m.revised.push({id: o.id, what: o.what || '', n: n}); });
+    return m; }
   // `all`: every open campaign of OPEN_KINDS, the newest first (C.loadOpen)
   function take(all){
     var ms = ((all && all.open) || []).filter(function(m){ return m && ((m.cases || []).length || (m.recorded || []).length) && !m.closed; }),
         main = ms.filter(function(m){ return (m.kind || 'goal3') === 'goal3' && (m.cases || []).length; }),
-        rep = ms.filter(function(m){ return !!RP.kind && m.kind === RP.kind; });
+        rep = ms.filter(function(m){ return !!RP.kind && m.kind === RP.kind; }),
+        rev = ms.filter(function(m){ return !!RV.kind && m.kind === RV.kind && (m.cases || []).length; });
     // a closed campaign's numbers are not drawn: the page keeps the archive until one is open
     if (!main.length && !rep.length && !REP.length) return;
-    var sig = main.concat(rep).map(function(m){ return m.id + '|' + (m.recorded || []).length + '|' + JSON.stringify(m.cases.map(function(k){ return [k.id, k.pool]; })); }).join('\n');
+    var sig = main.concat(rev, rep).map(function(m){ return m.id + '|' + (m.recorded || []).length + '|' + JSON.stringify(m.cases.map(function(k){ return [k.id, k.pool]; })); }).join('\n');
     if (sig === SIG) return;
     var held = tip.style.display === 'block' || document.getElementById('g3-panels').contains(document.activeElement) ||
                document.getElementById('g3-repro').contains(document.activeElement) ||
@@ -1916,7 +2070,7 @@ __LADDER_JS__
     if ((CAMP || REP.length) && held) return;      // the next read draws it
     SIG = sig;
     if (all.list) C.overall(document.getElementById('g3-progress'), all.list, 'tasks/'); else progress();
-    if (main.length) { CAMP = merge(main); document.getElementById('g3-tasks').hidden = false; }
+    if (main.length) { CAMP = revise(merge(main), rev); document.getElementById('g3-tasks').hidden = false; }
     REP = rep.map(index);
     draw(cur); repro(); routers();
   }
@@ -2262,7 +2416,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
 #: what each control on the page does, for the hover card and the agent (data-hint)
 HINTS = {"goal3:hrpage": {"t": "Open this row's page",
                          "d": "Open the design page of Helios compiled this way: the machine, the programme "
-                              "against the circuit, its rules and its noise, step by step. The compare control "
+                              "against the circuit, its rules and its noise, one instruction at a time. The compare control "
                               "beside it plays it side by side with another row of the same code."},
          "goal3:hrdebug": {"t": "Debug", "d": "Open this row's programme in the Debug page with Helios's rule set: "
                                               "step through it, watch ions and places, and see every rule judged."},
