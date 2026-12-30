@@ -136,3 +136,20 @@ def test_an_entry_without_a_compiled_machine_is_not_listed(monkeypatch):
     monkeypatch.setattr(cg, "ENTRIES", [*cg.ENTRIES, unbuilt])
     cat = cg.catalogue(private=False)
     assert "unbuilt" in {j.entry.id for j in cat["refused"]}
+
+
+def test_every_row_that_opens_a_design_page_can_be_put_side_by_side(public):
+    """Each such link names its page, its row and what the page plays, and the page ends with the picker."""
+    page = site._page("{body}", "", site.TITLE, site.index_body(public))
+    links = re.findall(r'<a href="([em]/[^"]+\.studio\.html)"([^>]*)>', page)
+    assert links
+    for href, rest in links:
+        assert f'data-compare-page="{href}"' in rest and 'data-compare-name="' in rest and 'data-compare-group="' in rest, href
+    assert page.count('<script src="../battle/pick.js"></script>') == 1
+    assert site.offer_compare(page) == page                         # said once, however often it is asked
+
+
+def test_a_round_and_a_piece_of_a_step_are_different_tasks():
+    assert site._task("m/chain3x13-ring-18.studio.html") == site._task("e/torus6x6-bc42-star.studio.html")
+    a, b, c = (site._task(f"m/{n}.studio.html") for n in ("x-seg-0000", "x-seg-0001", "y-seg-0000"))
+    assert a == b != c and a != site._task("m/x.studio.html")
