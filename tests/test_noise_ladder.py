@@ -317,6 +317,58 @@ def test_the_goal3_page_draws_the_ladder_of_a_code_that_has_one(tmp_path, monkey
         assert 'data-hint="goal3:speed"' in page and "goal3:speed" in goal3.HINTS and "goal3:ladplot" not in goal3.HINTS
 
 
+def test_the_ladder_compiles_a_case_the_way_its_final_row_says(tmp_path, monkeypatch):
+    """A final row of the dedicated Helios scheduler says `scheduler` (sweep.py): the ladder's point for it
+    carries the word, and so do the recompiled counterfactuals and the other speeds, which are built from
+    that point.  A row's last line is the case; a folder compiled the other way is compiled again."""
+    import ladder
+    import sweep
+    row = next(r for r in ladder.final_rows("surface3", "ms") if r["family"] == "Helios")
+    assert "scheduler" not in ladder.point_of(row)                       # the campaign's router: as before
+    sched = {**row, "scheduler": True, "rule_set": "helios-shift"}
+    point = ladder.point_of(sched)
+    assert point["scheduler"] is True and "transport_scale" not in point
+    assert ladder.point_of({**sched, "transport_scale": 0.5})["transport_scale"] == 0.5
+    # the recompiles and the speeds are `{**point, ...}`: machine, compiler and rule set go with the word
+    for more in ({"pricing": "paper", "ladder_off": list(L.recompiles()[0].off)}, {"speed_m_s": 2.0, "pricing": "paper"}):
+        doc = sweep.device_doc({**point, **more}, None)
+        assert "recool" in doc["primitives"] and "train_follow" in doc["primitives"]
+    # the factors switch the scheduler's two steps with the rest: a following time is shuttle time, a
+    # re-cool's time is cooling time (the ladder's program steps read the machine the case was compiled on)
+    doc = sweep.device_doc({**point, "pricing": "paper"}, None)
+    every = [f.key for f in L.FACTORS]
+    assert doc["primitives"]["train_follow"]["us"] > 0 and doc["primitives"]["recool"]["us"] == 300.0
+    assert L.machine_variant(doc, every) == doc
+    for factor, key in (("shuttle_time", "train_follow"), ("cool_time", "recool")):
+        off = L.machine_variant(doc, [k for k in every if k != factor])["primitives"]
+        other = "recool" if key == "train_follow" else "train_follow"
+        assert off[key]["us"] == 0.0 and off[other] == doc["primitives"][other]
+    # the last line of a point wins
+    monkeypatch.setattr(ladder, "HERE", tmp_path)
+    (tmp_path / "results" / "final").mkdir(parents=True)
+    (tmp_path / "results" / "final" / "surface3.jsonl").write_text(
+        json.dumps(row) + "\n" + json.dumps({**sched, "T_round_ms": 1.0}) + "\n", encoding="utf-8")
+    assert [r.get("scheduler") for r in ladder.final_rows("surface3", "ms")] == [True]
+    # a folder the campaign's router compiled is not the scheduler's case: it is compiled again
+    seen = []
+
+    def grade(code, pt, work_root, prepare=False, noise=None):
+        seen.append(pt)
+        return {"status": "refused", "why": "(the test compiles nothing)", "scheduler": pt.get("scheduler")}
+    monkeypatch.setattr(sweep, "grade", grade)
+    work = tmp_path / "w" / "surface3" / row["point"] / "ms"
+    work.mkdir(parents=True)
+    (work / "circuit.stim").write_text("", encoding="utf-8")
+    (work / "grade.json").write_text(json.dumps({"status": "prepared"}), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="refused"):
+        ladder._compiled("surface3", point, tmp_path / "w", None)
+    assert [p.get("scheduler") for p in seen] == [True]
+    # ... and one compiled the same way is taken as it is
+    (work / "grade.json").write_text(json.dumps({"status": "prepared", "scheduler": True}), encoding="utf-8")
+    ladder._compiled("surface3", point, tmp_path / "w", None)
+    assert len(seen) == 1
+
+
 def test_topup_pools_shards_by_their_counts():
     import ladder
     from qccd.qec.decode import per_round, wilson

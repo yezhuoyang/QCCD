@@ -53,9 +53,16 @@ SPEEDS = (1.0, 2.0, 4.0, 8.0, 16.0)
 
 
 def final_rows(code: str, gate_set: str) -> list[dict]:
+    """The code's prepared final rows in one gate set, the last line of a point winning (as the campaign
+    and the pages take them): a point compiled again another way, e.g. by the dedicated Helios scheduler,
+    is the case its last row says."""
     f = HERE / "results" / "final" / f"{code}.jsonl"
-    rows = [json.loads(ln) for ln in f.read_text(encoding="utf-8").splitlines() if ln.strip()]
-    return [r for r in rows if r.get("status") == "prepared" and (r.get("gate_set") or "ms") == gate_set]
+    seen: dict = {}
+    for ln in f.read_text(encoding="utf-8").splitlines():
+        if ln.strip():
+            r = json.loads(ln)
+            seen[(r["family"], r["point"], r.get("gate_set") or "ms")] = r
+    return [r for r in seen.values() if r.get("status") == "prepared" and (r.get("gate_set") or "ms") == gate_set]
 
 
 def cases(code: str, gate_set: str, points: list[str], pick: str) -> list[dict]:
@@ -76,13 +83,20 @@ def cases(code: str, gate_set: str, points: list[str], pick: str) -> list[dict]:
     return list(best.values())
 
 
+#: what a final row says about HOW its point was compiled (sweep.py's point flags): every compile of the
+#: case is that way, the recompiled counterfactuals and the other speeds included
+COMPILED_BY = ("scheduler", "transport_scale")
+
+
 def point_of(row: dict) -> dict:
-    """The sweep's point for a final-run row (families.points_for), at its speed and gate set."""
+    """The sweep's point for a final-run row (families.points_for), at its speed and gate set, compiled
+    the way the row says (`COMPILED_BY`: a Helios row of the dedicated scheduler says `scheduler`)."""
     from families import points_for
     meta = json.loads((HERE / "codes" / f"{row['code']}_z" / "meta.json").read_text(encoding="utf-8"))
     for p in points_for(row["family"], meta):
         if p["name"] == row["point"]:
-            return {**p, "speed_m_s": row.get("speed_m_s", 4.0), "gate_set": row.get("gate_set") or "ms"}
+            return {**p, "speed_m_s": row.get("speed_m_s", 4.0), "gate_set": row.get("gate_set") or "ms",
+                    **{k: row[k] for k in COMPILED_BY if row.get(k) is not None}}
     raise KeyError(f"{row['code']}: no point {row['point']} in family {row['family']}")
 
 
@@ -127,6 +141,11 @@ def _compiled(code: str, point: dict, work_root: Path, want_sha: str | None,
         # a program refused by a rule set this point is no longer judged by is judged again
         old = json.loads(meta.read_text(encoding="utf-8"))
         if old.get("status") == "rules_failed" and old.get("rule_set") != rule_set(point):
+            meta.unlink()
+        # a folder compiled another way than the point asks (the campaign's router where the row now says
+        # the scheduler, or the reverse) is another program: compiled again.  A folder copied in by its
+        # circuit carries no such word and is held to the circuit below.
+        elif "copied_from" not in old and any(old.get(k) != point.get(k) for k in COMPILED_BY):
             meta.unlink()
     if not (work / "circuit.stim").exists() or not meta.exists():
         row = sweep.grade(code, point, str(work_root), prepare=True, noise=_full_noise())
