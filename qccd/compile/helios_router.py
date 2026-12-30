@@ -313,13 +313,20 @@ def _batch(queues: dict[int, deque], zones: int, two_qubit_zones: int) -> list[t
 
 
 def compile_helios(qasm_text: str, arch: Architecture, *, name: str = "circuit",
-                   gate_set: str = DEFAULT_GATE_SET, background_cool: bool = False) -> tuple[TSIR, dict]:
+                   gate_set: str = DEFAULT_GATE_SET, background_cool: bool = False,
+                   scheduler: bool = False) -> tuple[TSIR, dict]:
     """Compile OpenQASM onto Helios: qubits rest in the storage ring, which turns to bring each batch
     to the X junction, and up to sixteen at a time run in the eight operation zones.  `gate_set` is
     the native gate set the gates are lowered to (`qccd.ir.gate_sets`): "ms", the default, or "rzz",
     the set Helios itself runs (arXiv:2511.05465).  `background_cool` (off by default) cools each
     batch in the background and sorts the next one under that cooling (the slides' H5, rule HS5:
-    `qccd.compile.helios_background`)."""
+    `qccd.compile.helios_background`).  `scheduler` (off by default) hands the circuit to the dedicated
+    scheduler instead (`qccd.compile.helios_scheduler`: sixteen ions a cooling, a crystal shift with a
+    re-cool, trains through the junction), which cools in the background itself and needs the machine
+    option that declares its steps (`qccd.arch.helios.shift_machine`)."""
+    if scheduler:
+        from .helios_scheduler import compile_scheduled
+        return compile_scheduled(qasm_text, arch, name=name, gate_set=gate_set)
     if background_cool:
         from .helios_background import compile_background
         return compile_background(qasm_text, arch, name=name, gate_set=gate_set)
@@ -389,10 +396,12 @@ def compile_helios(qasm_text: str, arch: Architecture, *, name: str = "circuit",
 
 def compile_with_router(qasm_text: str, arch_path, workdir, *, table: str = "helios",
                         name: str = "circuit", gate_set: str = DEFAULT_GATE_SET,
-                        pack: bool = True, background_cool: bool = False) -> tuple[Path, Path]:
+                        pack: bool = True, background_cool: bool = False,
+                        scheduler: bool = False) -> tuple[Path, Path]:
     """Write, cool, replay, and check a certified Helios compilation.  `gate_set`: the native gate
     set ("ms", the default, or "rzz").  `pack` runs broadcast packing
-    (`qccd.compile.broadcast_pack`) on the certified programme."""
+    (`qccd.compile.broadcast_pack`) on the certified programme.  `background_cool` and `scheduler`
+    are `compile_helios`'s."""
     from .cooling import CoolingPolicy, insert_cooling
     t0 = time.time()
     work = Path(workdir)
@@ -406,7 +415,8 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, table: str = "hel
     if ex.returncode:
         raise RouteError(f"export_arch failed: {(ex.stdout + ex.stderr)[-400:]}")
     prog, cert = compile_helios(qasm_text, arch, name=name, gate_set=gate_set,
-                                **({"background_cool": True} if background_cool else {}))
+                                **({"background_cool": True} if background_cool else {}),
+                                **({"scheduler": True} if scheduler else {}))
     if pack:
         # as few laser steps as the rules allow: same operation, same position, one step
         from .broadcast_pack import pack as pack_broadcasts
@@ -425,6 +435,7 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, table: str = "hel
         raise RouteError(f"the Helios router fails {failed}: {violation.rule}: {violation.message}")
     (work / "compile.json").write_text(json.dumps({
         "mode": "helios-batch-router", "table": table, **({"background_cool": True} if background_cool else {}),
+        **({"scheduler": True} if scheduler else {}),
         "compile_s": round(time.time() - t0, 3), "instructions": len(cooled.instructions),
     }, indent=1), encoding="utf-8")
     return final, work / "prog.qcert.json"

@@ -174,6 +174,26 @@ study's counts, charts and family bests do not count them. Every row has its own
 `collect --campaign` copies the campaign's own Helios row and every other family's best from the campaign as the
 official service serves it, for a page that cannot reach the service; a page that can reads them live.
 
+### The scheduler with the shift, in the repository
+
+A later version of that dedicated scheduler is in the repository: `qccd/compile/helios_scheduler.py`. It cools a
+batch of **sixteen** once, gates the four pairs in two-qubit zones, shifts every pair one zone as a crystal, re-cools
+them for 300 us and gates the other four, and it takes ions through the junction one behind another (arXiv:2511.05465,
+Sec. II.3; slide rules H8, H9). Three things go together, and a Helios point that says `"scheduler": true` selects all
+three (`sweep.py`: `device_doc`, `compile_point`, `families.rule_set`):
+
+- the **compiler**: `helios_router.compile_with_router(..., scheduler=True)`;
+- the **machine option** `qccd.arch.helios.shift_machine`: zone rails that carry a pair, `primitives.recool` (300 us,
+  the paper's figure) and `primitives.train_follow` (a ring pitch at the machine's speed plus the junction's time:
+  derived, not published). The replay refuses a re-cool or a following step on a machine that prices none;
+- the **rule set** `helios-shift`: `helios-deck` and HS8 (a re-cool only for a pair that was ground-state cooled and
+  then shifted whole one zone).
+
+`"transport_scale": s` on such a point multiplies every transport time by `s` (the rails through their speed, the
+split, merge, in-chain swap and junction crossing directly, each keeping its heat); without it the times are the
+table's at the point's speed. No point of `families.points_for` asks for the scheduler, so the campaign and the
+recorded rows above are compiled as they were.
+
 ## The shuttling speed
 
 The main figure prices a rail at each family's own fixed time whatever its length: 5 us in the noise model's
