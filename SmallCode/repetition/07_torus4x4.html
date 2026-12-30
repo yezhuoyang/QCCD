@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="qccd-page" content="697f68d746b52cb3">
+<meta name="qccd-page" content="0291761d260a52f5">
 <title>torus4x4 - rep9_esm+cooling</title>
 <style>
 :root{
@@ -4059,15 +4059,16 @@ function computeLayout(nodes, segments, opts) {
   if (g <= _EPS) g = gd * Math.max(sx, sy);
   g = _trueCap(g, sx, sy, ts);
 
-  var W = Math.min(W_MAX, Math.max(W_MIN, _q(dx * sx + 2 * pad)));
-  var H = Math.min(H_MAX, Math.max(H_MIN, _q(dy * sy + 2 * pad)));
+  // a held view may be of a drawing made larger (`_fullSize`): its box is the drawing's own
+  var w = _q(dx * sx + 2 * pad), h = _q(dy * sy + 2 * pad);
+  var W = hd && w > 2 * W_MAX ? Math.max(W_MIN, w) : Math.min(W_MAX, Math.max(W_MIN, w));
+  var H = hd && h > 2 * H_MAX ? Math.max(H_MIN, h) : Math.min(H_MAX, Math.max(H_MIN, h));
   var ox, oy;
   if (hd) { ox = hd[2]; oy = hd[3]; }
   else { ox = (W - dx * sx) / 2.0 - x0 * sx; oy = (H - dy * sy) / 2.0 - y0 * sy; }
 
   var rIon = Math.min(R_ION_MAX, Math.max(Math.min(R_ION_MIN, 0.45 * g), K_ION * g));
   var rRest = Math.min(rIon, Math.max(Math.min(1.6, 0.30 * g), K_REST * g));
-  var siteT = GEOM.RAIL_W_FRAC * 2.4 * g;
   // `pos` is a Map, never a plain object: JS object keys that look like integers reorder
   // to ascending numeric, and `pos.values()` order is the centroid's summation order and
   // the `_bows` tie-break.
@@ -4080,7 +4081,7 @@ function computeLayout(nodes, segments, opts) {
     pos.set(nn.id, p);
   }
 
-  return {
+  var lay = {
     sx: R(sx, 4), sy: R(sy, 4),
     ox: R(ox, 4), oy: R(oy, 4),
     x0: x0, y0: y0, x1: x1, y1: y1,
@@ -4090,7 +4091,21 @@ function computeLayout(nodes, segments, opts) {
     ux: R(ux, 6), uy: R(uy, 6),
     iso: !!iso, axis_aligned: !!axisAligned,
     true_scale: !!ts,
-    n: nodes.length,
+    n: nodes.length
+  };
+  _marks(lay, g, R);
+  lay.bows = _bows(nodes, segments, pos, posOrder, g, pad,
+                   Math.max(rIon, 0.30 * g + 0.10 * g) + 2.0,
+                   rIon + rRest + 3.0);
+  return hd ? lay : _fullSize(lay, R);      // an edit never moves what is on the screen
+}
+
+// every mark of the stage, from `g`: `layout.py::_marks`
+function _marks(lay, g, R) {
+  var rIon = Math.min(R_ION_MAX, Math.max(Math.min(R_ION_MIN, 0.45 * g), K_ION * g));
+  var rRest = Math.min(rIon, Math.max(Math.min(1.6, 0.30 * g), K_REST * g));
+  var siteT = GEOM.RAIL_W_FRAC * 2.4 * g;
+  var m = {
     r_ion: R(rIon, 3),
     r_rest: R(rRest, 3),
     swap_bow: R(Math.min(0.62 * g, 1.9 * (rIon + rRest)), 3),
@@ -4109,11 +4124,25 @@ function computeLayout(nodes, segments, opts) {
     pad_pitch: R(0.34 * g, 3),
     pad_t: R(0.20 * g, 3),
     pad_off: R(0.30 * g, 3),
-    labels: !!(rIon >= 11.0),
-    bows: _bows(nodes, segments, pos, posOrder, g, pad,
-                Math.max(rIon, 0.30 * g + 0.10 * g) + 2.0,
-                rIon + rRest + 3.0)
+    labels: !!(rIon >= 11.0)
   };
+  for (var k in m) lay[k] = m[k];
+}
+
+// A DRAWING IS MADE AT THE STUDIO'S SIZE: one whose sites come out less than G_THIN apart is made
+// larger until they are G_FULL apart, so its marks keep their proportions.  `layout.py::full_size`,
+// which says why, is the twin.
+var G_THIN = 5.0, G_FULL = 40.0;
+function _fullSize(lay, R) {
+  if (!(lay.g > 0.0 && lay.g < G_THIN)) return lay;
+  var k = G_FULL / lay.g, i;
+  lay.sx = R(lay.sx * k, 4); lay.sy = R(lay.sy * k, 4);
+  lay.ox = R(lay.ox * k, 4); lay.oy = R(lay.oy * k, 4);
+  lay.W = Math.trunc(lay.W * k); lay.H = Math.trunc(lay.H * k); lay.pad = Math.trunc(lay.pad * k);
+  lay.g = G_FULL;
+  _marks(lay, G_FULL, R);
+  for (i in lay.bows) lay.bows[i] = R(lay.bows[i] * k, 3);
+  return lay;
 }
 
 // AT TRUE SCALE A MARK IS NEVER WIDER THAN ONE LATTICE UNIT.  Every mark is a fraction of
@@ -13134,8 +13163,8 @@ const px = n => L.ox + n.x*L.sx, py = n => L.oy + n.y*L.sy;
 const svg=document.getElementById('svg'), NS='http://www.w3.org/2000/svg';
 const el=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e;};
 const MKEL=el;      // `ionMarks` makes its marks with this, or with records on a large machine
-const gMetal=el('g',{}), gLoop=el('g',{}), gSeg=el('g',{}), gElec=el('g',{}),
-      gHilite=el('g',{}), gNode=el('g',{}), gWell=el('g',{}), gIon=el('g',{}),
+const gMetal=el('g',{}), gLoop=el('g',{class:'g-loop'}), gSeg=el('g',{class:'g-seg'}), gElec=el('g',{}),
+      gHilite=el('g',{}), gNode=el('g',{class:'g-node'}), gWell=el('g',{}), gIon=el('g',{}),
       gTop=el('g',{});
 // gHilite sits BELOW gNode so the active-site disc never paints over the marker it is
 // highlighting; gIon sits above everything structural.  gMetal is first and therefore
@@ -13395,7 +13424,7 @@ function buildStatic(S){
     const m=0.62*L.g, fs=Math.max(10, L.g*0.26);
     for(const k in box){ const q=box[k];
       gLoop.append(el('rect',{x:q.x0-m, y:q.y0-m, width:(q.x1-q.x0)+2*m, height:(q.y1-q.y0)+2*m,
-        rx:0.18*L.g, fill:C.navy, 'fill-opacity':0.025, stroke:C.grid_faint,
+        class:'lay-ground', rx:0.18*L.g, fill:C.navy, 'fill-opacity':0.025, stroke:C.grid_faint,
         'stroke-width':Math.max(1, L.sw_node), 'pointer-events':'none'}));
       const t=el('text',{x:q.x0-m+0.35*fs, y:q.y0-m+0.95*fs, fill:C.navy, 'fill-opacity':0.7,
         'font-size':fs, 'font-weight':700, 'pointer-events':'none'});
@@ -14915,6 +14944,7 @@ function draw(){
     }
     // what the 3-D stage draws this ion with: the same radius and the same beam
     p.r3 = r; p.b3 = beam;
+    if(FAR_S){ r = farRadius(r, FAR_S); r0 = Math.max(r0, r); }      // seen from afar
     // ON A RISER the ion leaves one panel and arrives in the other: the mark closes into
     // its port over the first half of the hop and opens out of the matching port over the
     // second.  (In 3D it simply rides the riser.)
@@ -14983,6 +15013,7 @@ function draw(){
     } else { markOff(p,'t'); markOff(p,'h'); }
   }
   paintIonCanvas();
+  FAR_DRAWN = true;
 
   const c=cumAt(frame);
   stText('cSteps', c?c.steps.toLocaleString():'—');
@@ -15210,8 +15241,40 @@ function placeScaleBar(){
                          ' · ' + TECH.preset + (flat ? '' : ' · x only');
   return ch;
 }
+// ---------- SEEN FROM AFAR ----------------------------------------------------------------
+// A machine of thousands of sites is drawn at the studio's size (`layout.full_size`), so near
+// it looks as any machine does; seen whole, its rail is a small part of a pixel and the
+// picture would be all but white.  There a stroke has a least width ON THE SCREEN, up to a
+// share of the distance between two sites, and an ion a least radius.  One rule for both
+// stages: `farCss(s)` is the stylesheet of the drawing at `s` pixels a unit, for this view
+// box here and for each of the 3-D stage's pictures there (js/stage3d.js); `farRadius` is the
+// ions'.  A drawing that was not made larger has none of it.
+let FAR_S = 0, FAR_AT = null, FAR_DRAWN = false;
+const FAR_STYLE = el('style',{});
+svg.append(FAR_STYLE);
+function isFar(){ return L.W > 3200 || L.H > 1800; }
+function farWidth(own, least, most, s){ return Math.max(own, Math.min(most*L.g, least/s)); }
+function farRadius(r, s){ return (s > 0 && isFar()) ? Math.max(r, Math.min(0.30*L.g, 1.1/s)) : r; }
+function farCss(s){
+  if(!isFar() || !(s > 0)) return '';
+  const w = [farWidth(L.sw_loop, 2.2, 2.1, s), farWidth(L.sw_node, 0.6, 0.6, s),
+             farWidth(L.sw_rail, 1.0, 0.8, s), farWidth(L.sw_thin, 0.8, 0.7, s)].map(v => +v.toFixed(3));
+  if(w[0] === L.sw_loop && w[1] === L.sw_node && w[2] === L.sw_rail && w[3] === L.sw_thin) return '';
+  return `.g-loop polyline{stroke-width:${w[0]}}.g-loop rect,.g-node rect{stroke-width:${w[1]}}` +
+         `.g-seg line,.g-seg path,.g-seg circle{stroke-width:${w[2]}}` +
+         `.g-seg [stroke-width="${L.sw_thin}"]{stroke-width:${w[3]}}`;
+}
+// by half octaves of the zoom, so that a wheel does not restyle the drawing at every notch
+function farRefresh(){
+  const at = isFar() ? Math.round(2*Math.log2(Math.max(1e-9, vbPerPx()))) : null;
+  if(at === FAR_AT) return;
+  FAR_AT = at; FAR_S = at === null ? 0 : Math.pow(2, -at/2);
+  FAR_STYLE.textContent = farCss(FAR_S);
+  if(FAR_DRAWN) draw();
+}
 const applyVB=()=>{
   svg.setAttribute('viewBox',`${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
+  farRefresh();
   if(TURN || svg._turned) applyTurn();      // the turn is about the middle of this box
   placeScaleBar();
   hwlRefresh();                  // the drawing's label size at this view box
