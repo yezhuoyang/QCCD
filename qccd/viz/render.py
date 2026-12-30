@@ -65,7 +65,7 @@ from ..verify.replay import ReplayResult, recorded_advance
 from ..verify.rules import rule_statements
 from . import course as _course
 from .layout import (H_MAX, H_MIN, ISO_ASPECT, K_ANISO, K_ION, K_REST, PAD_A, PAD_B,
-                     PITCH_CAP, R_ION_MAX, R_ION_MIN, W_MAX, W_MIN, compute_layout,
+                     PITCH_CAP, R_ION_MAX, R_ION_MIN, W_MAX, W_MIN, compute_layout, full_size,
                      panel_offsets)
 # THE SCALE, and the only thing in this module that knows a technology exists.  Node
 # positions are lattice units, which are not lengths; `qccd/viz/scale.py` is the one
@@ -2749,8 +2749,8 @@ const px = n => L.ox + n.x*L.sx, py = n => L.oy + n.y*L.sy;
 const svg=document.getElementById('svg'), NS='http://www.w3.org/2000/svg';
 const el=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e;};
 const MKEL=el;      // `ionMarks` makes its marks with this, or with records on a large machine
-const gMetal=el('g',{}), gLoop=el('g',{}), gSeg=el('g',{}), gElec=el('g',{}),
-      gHilite=el('g',{}), gNode=el('g',{}), gWell=el('g',{}), gIon=el('g',{}),
+const gMetal=el('g',{}), gLoop=el('g',{class:'g-loop'}), gSeg=el('g',{class:'g-seg'}), gElec=el('g',{}),
+      gHilite=el('g',{}), gNode=el('g',{class:'g-node'}), gWell=el('g',{}), gIon=el('g',{}),
       gTop=el('g',{});
 // gHilite sits BELOW gNode so the active-site disc never paints over the marker it is
 // highlighting; gIon sits above everything structural.  gMetal is first and therefore
@@ -3010,7 +3010,7 @@ function buildStatic(S){
     const m=0.62*L.g, fs=Math.max(10, L.g*0.26);
     for(const k in box){ const q=box[k];
       gLoop.append(el('rect',{x:q.x0-m, y:q.y0-m, width:(q.x1-q.x0)+2*m, height:(q.y1-q.y0)+2*m,
-        rx:0.18*L.g, fill:C.navy, 'fill-opacity':0.025, stroke:C.grid_faint,
+        class:'lay-ground', rx:0.18*L.g, fill:C.navy, 'fill-opacity':0.025, stroke:C.grid_faint,
         'stroke-width':Math.max(1, L.sw_node), 'pointer-events':'none'}));
       const t=el('text',{x:q.x0-m+0.35*fs, y:q.y0-m+0.95*fs, fill:C.navy, 'fill-opacity':0.7,
         'font-size':fs, 'font-weight':700, 'pointer-events':'none'});
@@ -4530,6 +4530,7 @@ function draw(){
     }
     // what the 3-D stage draws this ion with: the same radius and the same beam
     p.r3 = r; p.b3 = beam;
+    if(FAR_S){ r = farRadius(r, FAR_S); r0 = Math.max(r0, r); }      // seen from afar
     // ON A RISER the ion leaves one panel and arrives in the other: the mark closes into
     // its port over the first half of the hop and opens out of the matching port over the
     // second.  (In 3D it simply rides the riser.)
@@ -4598,6 +4599,7 @@ function draw(){
     } else { markOff(p,'t'); markOff(p,'h'); }
   }
   paintIonCanvas();
+  FAR_DRAWN = true;
 
   const c=cumAt(frame);
   stText('cSteps', c?c.steps.toLocaleString():'—');
@@ -4825,8 +4827,40 @@ function placeScaleBar(){
                          ' · ' + TECH.preset + (flat ? '' : ' · x only');
   return ch;
 }
+// ---------- SEEN FROM AFAR ----------------------------------------------------------------
+// A machine of thousands of sites is drawn at the studio's size (`layout.full_size`), so near
+// it looks as any machine does; seen whole, its rail is a small part of a pixel and the
+// picture would be all but white.  There a stroke has a least width ON THE SCREEN, up to a
+// share of the distance between two sites, and an ion a least radius.  One rule for both
+// stages: `farCss(s)` is the stylesheet of the drawing at `s` pixels a unit, for this view
+// box here and for each of the 3-D stage's pictures there (js/stage3d.js); `farRadius` is the
+// ions'.  A drawing that was not made larger has none of it.
+let FAR_S = 0, FAR_AT = null, FAR_DRAWN = false;
+const FAR_STYLE = el('style',{});
+svg.append(FAR_STYLE);
+function isFar(){ return L.W > 3200 || L.H > 1800; }
+function farWidth(own, least, most, s){ return Math.max(own, Math.min(most*L.g, least/s)); }
+function farRadius(r, s){ return (s > 0 && isFar()) ? Math.max(r, Math.min(0.30*L.g, 1.1/s)) : r; }
+function farCss(s){
+  if(!isFar() || !(s > 0)) return '';
+  const w = [farWidth(L.sw_loop, 2.2, 2.1, s), farWidth(L.sw_node, 0.6, 0.6, s),
+             farWidth(L.sw_rail, 1.0, 0.8, s), farWidth(L.sw_thin, 0.8, 0.7, s)].map(v => +v.toFixed(3));
+  if(w[0] === L.sw_loop && w[1] === L.sw_node && w[2] === L.sw_rail && w[3] === L.sw_thin) return '';
+  return `.g-loop polyline{stroke-width:${w[0]}}.g-loop rect,.g-node rect{stroke-width:${w[1]}}` +
+         `.g-seg line,.g-seg path,.g-seg circle{stroke-width:${w[2]}}` +
+         `.g-seg [stroke-width="${L.sw_thin}"]{stroke-width:${w[3]}}`;
+}
+// by half octaves of the zoom, so that a wheel does not restyle the drawing at every notch
+function farRefresh(){
+  const at = isFar() ? Math.round(2*Math.log2(Math.max(1e-9, vbPerPx()))) : null;
+  if(at === FAR_AT) return;
+  FAR_AT = at; FAR_S = at === null ? 0 : Math.pow(2, -at/2);
+  FAR_STYLE.textContent = farCss(FAR_S);
+  if(FAR_DRAWN) draw();
+}
 const applyVB=()=>{
   svg.setAttribute('viewBox',`${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
+  farRefresh();
   if(TURN || svg._turned) applyTurn();      // the turn is about the middle of this box
   placeScaleBar();
   hwlRefresh();                  // the drawing's label size at this view box
@@ -7338,6 +7372,13 @@ def retemplate(page: str, *, parts: "dict | None" = None, layers: "dict | None" 
             kept = check_parts(parts, view) if parts else None
         if kept:
             view["parts"] = kept                         # last, as `render_html` writes it
-        blob, named = json.dumps(view, separators=(",", ":")), bool(kept)
+        named = bool(kept)
+    # a drawing from before `layout.full_size` whose traps were thinner than its strokes
+    laid = {k: full_size(view[k]) for k in ("layout", "layout_true") if view.get(k)}
+    grown = any(v is not view[k] for k, v in laid.items())
+    if grown:
+        view.update(laid)
+    if parts is not None or layers is not None or grown:
+        blob = json.dumps(view, separators=(",", ":"))
     return _fill(title, _escape_blob(blob), stage='<meta name="qccd-page-3d" content="' in page,
                  layers=texts, parts=named)

@@ -551,15 +551,16 @@ function computeLayout(nodes, segments, opts) {
   if (g <= _EPS) g = gd * Math.max(sx, sy);
   g = _trueCap(g, sx, sy, ts);
 
-  var W = Math.min(W_MAX, Math.max(W_MIN, _q(dx * sx + 2 * pad)));
-  var H = Math.min(H_MAX, Math.max(H_MIN, _q(dy * sy + 2 * pad)));
+  // a held view may be of a drawing made larger (`_fullSize`): its box is the drawing's own
+  var w = _q(dx * sx + 2 * pad), h = _q(dy * sy + 2 * pad);
+  var W = hd && w > 2 * W_MAX ? Math.max(W_MIN, w) : Math.min(W_MAX, Math.max(W_MIN, w));
+  var H = hd && h > 2 * H_MAX ? Math.max(H_MIN, h) : Math.min(H_MAX, Math.max(H_MIN, h));
   var ox, oy;
   if (hd) { ox = hd[2]; oy = hd[3]; }
   else { ox = (W - dx * sx) / 2.0 - x0 * sx; oy = (H - dy * sy) / 2.0 - y0 * sy; }
 
   var rIon = Math.min(R_ION_MAX, Math.max(Math.min(R_ION_MIN, 0.45 * g), K_ION * g));
   var rRest = Math.min(rIon, Math.max(Math.min(1.6, 0.30 * g), K_REST * g));
-  var siteT = GEOM.RAIL_W_FRAC * 2.4 * g;
   // `pos` is a Map, never a plain object: JS object keys that look like integers reorder
   // to ascending numeric, and `pos.values()` order is the centroid's summation order and
   // the `_bows` tie-break.
@@ -572,7 +573,7 @@ function computeLayout(nodes, segments, opts) {
     pos.set(nn.id, p);
   }
 
-  return {
+  var lay = {
     sx: R(sx, 4), sy: R(sy, 4),
     ox: R(ox, 4), oy: R(oy, 4),
     x0: x0, y0: y0, x1: x1, y1: y1,
@@ -582,7 +583,21 @@ function computeLayout(nodes, segments, opts) {
     ux: R(ux, 6), uy: R(uy, 6),
     iso: !!iso, axis_aligned: !!axisAligned,
     true_scale: !!ts,
-    n: nodes.length,
+    n: nodes.length
+  };
+  _marks(lay, g, R);
+  lay.bows = _bows(nodes, segments, pos, posOrder, g, pad,
+                   Math.max(rIon, 0.30 * g + 0.10 * g) + 2.0,
+                   rIon + rRest + 3.0);
+  return hd ? lay : _fullSize(lay, R);      // an edit never moves what is on the screen
+}
+
+// every mark of the stage, from `g`: `layout.py::_marks`
+function _marks(lay, g, R) {
+  var rIon = Math.min(R_ION_MAX, Math.max(Math.min(R_ION_MIN, 0.45 * g), K_ION * g));
+  var rRest = Math.min(rIon, Math.max(Math.min(1.6, 0.30 * g), K_REST * g));
+  var siteT = GEOM.RAIL_W_FRAC * 2.4 * g;
+  var m = {
     r_ion: R(rIon, 3),
     r_rest: R(rRest, 3),
     swap_bow: R(Math.min(0.62 * g, 1.9 * (rIon + rRest)), 3),
@@ -601,11 +616,25 @@ function computeLayout(nodes, segments, opts) {
     pad_pitch: R(0.34 * g, 3),
     pad_t: R(0.20 * g, 3),
     pad_off: R(0.30 * g, 3),
-    labels: !!(rIon >= 11.0),
-    bows: _bows(nodes, segments, pos, posOrder, g, pad,
-                Math.max(rIon, 0.30 * g + 0.10 * g) + 2.0,
-                rIon + rRest + 3.0)
+    labels: !!(rIon >= 11.0)
   };
+  for (var k in m) lay[k] = m[k];
+}
+
+// A DRAWING IS MADE AT THE STUDIO'S SIZE: one whose sites come out less than G_THIN apart is made
+// larger until they are G_FULL apart, so its marks keep their proportions.  `layout.py::full_size`,
+// which says why, is the twin.
+var G_THIN = 5.0, G_FULL = 40.0;
+function _fullSize(lay, R) {
+  if (!(lay.g > 0.0 && lay.g < G_THIN)) return lay;
+  var k = G_FULL / lay.g, i;
+  lay.sx = R(lay.sx * k, 4); lay.sy = R(lay.sy * k, 4);
+  lay.ox = R(lay.ox * k, 4); lay.oy = R(lay.oy * k, 4);
+  lay.W = Math.trunc(lay.W * k); lay.H = Math.trunc(lay.H * k); lay.pad = Math.trunc(lay.pad * k);
+  lay.g = G_FULL;
+  _marks(lay, G_FULL, R);
+  for (i in lay.bows) lay.bows[i] = R(lay.bows[i] * k, 3);
+  return lay;
 }
 
 // AT TRUE SCALE A MARK IS NEVER WIDER THAN ONE LATTICE UNIT.  Every mark is a fraction of

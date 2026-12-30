@@ -75,6 +75,37 @@ def test_a_current_page_comes_back_as_it_is(pages):
         assert render.retemplate(pg["fresh"]) == pg["fresh"], name
 
 
+def test_a_page_of_a_very_large_machine_is_drawn_at_full_size(tmp_path, monkeypatch):
+    """A page built before `layout.full_size` holds a drawing whose sites are a unit or two apart:
+    it takes the larger drawing from its own data, and is then the page `render_html` writes."""
+    from qccd.api import Machine
+    from qccd.viz import layout, render
+    m = Machine.ring(1200, 2, name="many", site_zone="trap")
+    p = m.program("hop")
+    p.init({"q0": "S0", "q1": "S5"})
+    fresh = _read(m.render(p, tmp_path / "fresh.html"))
+    monkeypatch.setattr(layout, "G_THIN", 0.0)
+    old = _read(m.render(p, tmp_path / "old.html"))
+    monkeypatch.undo()
+    assert old != fresh
+    assert render.retemplate(old) == fresh
+    assert render.retemplate(fresh) == fresh
+
+
+def test_full_size_keeps_a_small_drawing_and_gives_a_large_one_its_proportions():
+    from qccd.viz import layout
+    row = lambda n: [{"id": f"n{i}", "x": float(i), "y": (i % 2) * 0.5} for i in range(n)]
+    small, big = layout.compute_layout(row(40)), layout.compute_layout(row(900))
+    assert layout.G_THIN <= small["g"] and layout.full_size(small) is small
+    assert big["g"] == layout.G_FULL and layout.full_size(big) is big
+    # a rail against a trap, as on a machine whose sites are drawn that far apart anyway
+    few = layout.compute_layout(row(12))
+    for mark in ("sw_rail", "site_t", "r_rest", "r_junc", "pad_t"):
+        assert abs(big[mark] / big["g"] - few[mark] / few["g"]) < 0.02, mark
+    # and every site is inside the box
+    assert big["ox"] + 899 * big["sx"] <= big["W"] and big["W"] > layout.W_MAX
+
+
 def test_the_stage_and_the_layers_view_are_found_by_what_their_blocks_write(pages):
     """`retemplate` knows a page carries the 3-D stage or the Layers view by the tag each block
     begins with: the blocks must still begin with them."""

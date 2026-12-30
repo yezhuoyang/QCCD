@@ -28,7 +28,7 @@
 //
 // A RISER IS A RAIL.  It is drawn with a rail's width and a rail's colour, standing up.
 //
-// COST.  One textured plane a layer and one instanced mesh for each kind of moving mark, so
+// COST.  One textured plane a layer (and, near, a sharper one over the part in view) and one instanced mesh for each kind of moving mark, so
 // a frame is about a dozen draw calls whatever the machine's size.  Nothing is drawn while
 // nothing changes: the loop runs only while the programme plays, the camera moves or an
 // animation is in flight.  The WebGL context is made when 3D is first shown and released
@@ -249,7 +249,8 @@ function start() {
   var controls = new T.OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true; controls.dampingFactor = 0.14;
   controls.zoomToCursor = true;
-  R = { host: host, renderer: renderer, scene: scene, camera: camera, controls: controls, text: text,
+  R = { pic: null, sheets: [], farAt: null, farS: 0, movedAt: 0, resting: 0, eyeWas: '',
+        host: host, renderer: renderer, scene: scene, camera: camera, controls: controls, text: text,
         root: new T.Group(), groups: [], mats: [], labels: [], rects: [], tags: [], raf: 0, dirty: true,
         anim: null, ionCap: 0, padCap: 0, geo: {}, epoch: 0 };
   scene.add(R.root);
@@ -278,6 +279,7 @@ function stop() {
   if (!R) return;
   R.epoch++;                                  // a picture still loading finds the stage gone
   if (R.raf) cancelAnimationFrame(R.raf);
+  if (R.resting) clearTimeout(R.resting);
   if (R.ro) R.ro.disconnect(); else globalThis.removeEventListener('resize', R.onResize);
   R.controls.dispose();
   R.scene.traverse(function (o) {
@@ -362,6 +364,11 @@ function atRest(take) {
 // the flat stage's drawing of the machine, as text: the groups `buildStatic` filled, in the
 // order the SVG paints them, with what they refer to.  null where there is none to take
 // (the shim, a page whose stage is not an SVG), and the layers are then drawn from records.
+//
+// EVERY MARK WITH THE PLACE IT TAKES.  A group comes as its opening tag and its marks, each
+// with the box it covers in the drawing's units, so that a layer is painted from its own marks
+// (`bodyOf`) and not from those of every layer: a machine of 37 layers used to have its whole
+// drawing read 37 times, and its upper layers stood bare for a quarter of a minute.
 function picture() {
   var svg = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('svg') : null;
   if (!svg || typeof XMLSerializer === 'undefined' || typeof Image === 'undefined') return null;
@@ -369,63 +376,284 @@ function picture() {
   try { groups = [gMetal, gLoop, gSeg, gElec].concat(EXT.under ? (EXT.under() || []) : [], [gNode]); } catch (e) { return null; }
   var marks = 0, i;
   for (i = 0; i < groups.length; i++) marks += groups[i].getElementsByTagName('*').length;
-  if (!marks || marks > 250000) return null;
+  if (!marks || marks > 900000) return null;
   return atRest(function () {
-    var ser = new XMLSerializer(), body = '', defs = svg.getElementsByTagName('defs');
-    for (i = 0; i < defs.length; i++) body += ser.serializeToString(defs[i]);
-    for (i = 0; i < groups.length; i++) body += ser.serializeToString(groups[i]);
+    var ser = new XMLSerializer(), head = '', defs = svg.getElementsByTagName('defs'), out = [], j;
+    for (i = 0; i < defs.length; i++) head += ser.serializeToString(defs[i]);
+    for (i = 0; i < groups.length; i++) {
+      var shell = ser.serializeToString(groups[i].cloneNode(false)), cut = shell.lastIndexOf('/>');
+      var open = cut > 0 && cut === shell.length - 2 ? shell.slice(0, cut) + '>' : shell.slice(0, shell.lastIndexOf('</'));
+      var set = { open: open, marks: [] }, m = null, kids = groups[i].children;
+      try { m = groups[i].getScreenCTM().inverse(); } catch (e) { m = null; }
+      for (j = 0; j < kids.length; j++) set.marks.push([ser.serializeToString(kids[j]), boxOf(kids[j], m)]);
+      out.push(set);
+    }
     var font = '';
     try { font = globalThis.getComputedStyle(svg).fontFamily || ''; } catch (e) { font = ''; }
-    return { body: body, ns: svg.namespaceURI, font: font.replace(/"/g, "'").replace(/[<>&]/g, '') };
+    return { head: head, groups: out, ns: svg.namespaceURI, font: font.replace(/"/g, "'").replace(/[<>&]/g, '') };
   });
 }
 
-// how many pixels a unit of the drawing gets: four where the machine is small, fewer where
-// that would be more than the graphics card takes or than is worth holding
-function pictureScale(w, h) {
-  var most = 4096;
-  try { most = Math.min(8192, R.renderer.capabilities.maxTextureSize || 4096); } catch (e) { most = 4096; }
-  return Math.max(0.05, Math.min(4, most / Math.max(w, h), Math.sqrt(2.4e7 / (w * h))));
+// the box a mark covers, in its group's units: [x0, y0, x1, y1], or null when it cannot be read
+// (nothing is laid out), and the mark is then painted wherever it is asked for.  `m` undoes the
+// view.  A stroke lies half outside its shape, so the box is given its width all round.
+function boxOf(el, m) {
+  var r = null, sw = 0;
+  try { r = el.getBoundingClientRect(); } catch (e) { r = null; }
+  if (!r || !m || !(r.width > 0 || r.height > 0)) return null;
+  var xs = [], ys = [], cs = [[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]], i;
+  for (i = 0; i < 4; i++) {
+    xs.push(m.a * cs[i][0] + m.c * cs[i][1] + m.e); ys.push(m.b * cs[i][0] + m.d * cs[i][1] + m.f);
+  }
+  sw = Math.max(+el.getAttribute('stroke-width') || 0, 0.12 * (L.g || 1));
+  return [Math.min.apply(null, xs) - sw, Math.min.apply(null, ys) - sw,
+          Math.max.apply(null, xs) + sw, Math.max.apply(null, ys) + sw];
+}
+// the marks that touch the rectangle `f`, as the text of a picture
+function bodyOf(pic, f) {
+  var out = [pic.head], i, j, x1 = f.x + f.w, y1 = f.y + f.h;
+  for (i = 0; i < pic.groups.length; i++) {
+    var q = pic.groups[i], n = out.length;
+    out.push(q.open);
+    for (j = 0; j < q.marks.length; j++) {
+      var b = q.marks[j][1];
+      if (!b || (b[0] <= x1 && b[2] >= f.x && b[1] <= y1 && b[3] >= f.y)) out.push(q.marks[j][0]);
+    }
+    if (out.length === n + 1) out.pop(); else out.push('</g>');
+  }
+  return out.join('');
 }
 
-// one layer's plane, painted.  The image is made off the page and arrives a moment later;
-// until then the layer has its ions and nothing under them.
-function paintLayer(k, lay, g, mats, pic, parts) {
-  var epoch = R.epoch, f = frameOf(lay), s = pictureScale(f.w, f.h);
+function mostPixels() {
+  try { return Math.min(8192, R.renderer.capabilities.maxTextureSize || 4096); } catch (e) { return 4096; }
+}
+// how many pixels a unit of the drawing gets: enough for a site to be read (four a unit where
+// sites are tens of units apart), fewer where that would be more than the graphics card takes
+// or than is worth holding for all the layers together
+function pictureScale(w, h) {
+  var n = Math.max(1, R.desc.layers.length), all = Math.min(2.4e7, 6.4e7 / n);
+  return Math.max(0.01, Math.min(Math.max(4, 160 / (L.g || 40)), mostPixels() / Math.max(w, h), Math.sqrt(all / (w * h))));
+}
+
+// how the flat stage draws at `s` pixels a unit: the strokes of a very large machine seen from
+// afar have a least width on the screen (the page's `farCss`)
+function farLook(s) { return typeof farCss === 'function' ? farCss(s) : ''; }
+
+// a layer's ground is a tint so faint that one is hardly seen.  Side by side on the flat stage
+// they stay so; one above another they add up, and thirty of them seen from the top were a dark
+// disc.  More than four share the tint of four.
+function groundLook() {
+  var n = R.desc.layers.length;
+  return n > 4 ? '.lay-ground{fill-opacity:' + Math.max(0.0025, 0.1 / n).toFixed(4) + '}' : '';
+}
+
+// the rectangle `f` of the flat stage's drawing, `s` pixels a unit, as a texture: `got(tex)` a
+// moment later, or `got(null)` when this browser will not make it.  THE SAME LOOK AT EVERY
+// DISTANCE: the smaller pictures the graphics card shows from farther off are each what the
+// flat stage draws at that size, not the large one shrunk, wherever the two differ.
+function paint(pic, f, s, got) {
+  var epoch = R.epoch, body = bodyOf(pic, f), done = [];
   var W = Math.max(2, Math.round(f.w * s)), H = Math.max(2, Math.round(f.h * s));
+  var shrunk = function (cv, w, h) {
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    var x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(cv, 0, 0, w, h);
+    return c;
+  };
+  var next = function (cv) {
+    if (!cv) { got(null); return; }
+    done.push(cv);
+    var n = done.length, w = Math.max(1, W >> n), h = Math.max(1, H >> n);
+    if (farLook(s / (1 << (n - 1))) === '' && farLook(1e-6) === '') { finish(); return; }
+    if (cv.width === 1 && cv.height === 1) { finish(); return; }
+    var css = farLook(s / (1 << n));
+    if (css === farLook(s / (1 << (n - 1))) || w < 24 || h < 24) next(shrunk(cv, w, h));
+    else raster(pic, f, w, h, css, body, epoch, next);
+  };
+  var finish = function () { got(textureOf(done)); };
+  raster(pic, f, W, H, farLook(s), body, epoch, next);
+}
+// a texture of canvases, the largest first; one alone is shrunk by the graphics card
+function textureOf(cvs) {
+  var tex = new T.CanvasTexture(cvs[0]);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = R.renderer.capabilities.getMaxAnisotropy ? R.renderer.capabilities.getMaxAnisotropy() : 1;
+  if (cvs.length > 1) { tex.mipmaps = cvs; tex.generateMipmaps = false; }
+  return tex;
+}
+// the rectangle `f` as a canvas of W by H pixels, `got(null)` when it cannot be had
+function raster(pic, f, W, H, css, body, epoch, got) {
+  var ground = groundLook();
   var xml = '<svg xmlns="' + pic.ns + '" width="' + W + '" height="' + H + '" viewBox="' +
-            [f.x, f.y, f.w, f.h].join(' ') + '"' + (pic.font ? ' font-family="' + pic.font + '"' : '') +
-            '>' + pic.body + '</svg>';
+            [f.x, f.y, f.w, f.h].join(' ') + '" preserveAspectRatio="none"' + (pic.font ? ' font-family="' + pic.font + '"' : '') +
+            '>' + (css + ground ? '<style>' + ground + css + '</style>' : '') + body + '</svg>';
   var img = new Image(), url = null, tried = false;
   var lost = function () {
     if (url) { URL.revokeObjectURL(url); url = null; }
     if (!R || R.epoch !== epoch) return;
     if (!tried) { tried = true; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml); return; }
-    drawnLayer(k, lay, g, mats, parts); layoutLayers();
+    got(null);
   };
   img.onload = function () {
     if (url) { URL.revokeObjectURL(url); url = null; }
     if (!R || R.epoch !== epoch) return;
-    var tex;
+    var cv;
     try {
-      var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      cv = document.createElement('canvas'); cv.width = W; cv.height = H;
       cv.getContext('2d').drawImage(img, 0, 0, W, H);
-      tex = new T.CanvasTexture(cv);
-      tex.colorSpace = T.SRGBColorSpace;
-      tex.anisotropy = R.renderer.capabilities.getMaxAnisotropy ? R.renderer.capabilities.getMaxAnisotropy() : 1;
     } catch (e) { tried = true; lost(); return; }
-    var pm = new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: T.DoubleSide });
-    pm.userData.base = 1; pm.userData.sheet = true;
-    var plane = new T.Mesh(R.geo.tile, pm);
-    plane.position.set(f.x + f.w / 2, -(f.y + f.h / 2), 0); plane.scale.set(f.w, f.h, 1);
-    g.add(plane); mats.push(pm);
-    layoutLayers();
+    got(cv);
   };
   img.onerror = lost;
   try {
     url = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml;charset=utf-8' }));
     img.src = url;
   } catch (e) { url = null; tried = true; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml); }
+}
+function sheetMaterial(tex) {
+  var pm = new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: T.DoubleSide });
+  pm.userData.base = 1; pm.userData.sheet = true;
+  return pm;
+}
+// the part `q` of the picture whose whole is `f`, laid where it belongs in its layer's plane
+function sheet(f, q, pm, g) {
+  var geo = new T.PlaneGeometry(1, 1), uv = geo.attributes.uv, i;
+  for (i = 0; i < uv.count; i++) {
+    uv.setXY(i, (q.x - f.x + uv.getX(i) * q.w) / f.w, 1 - (q.y - f.y + (1 - uv.getY(i)) * q.h) / f.h);
+  }
+  var m = new T.Mesh(geo, pm); m.userData.own = true;
+  m.position.set(q.x + q.w / 2, -(q.y + q.h / 2), 0); m.scale.set(q.w, q.h, 1);
+  g.add(m);
+  return m;
+}
+
+var FIRST_LOOK = 640;     // pixels along the longer side of a layer's first picture
+// one layer's plane, painted.  The image is made off the page and arrives a moment later;
+// until then the layer has its ions and nothing under them.
+function paintLayer(k, lay, g, mats, pic, parts) {
+  var f = frameOf(lay), s = pictureScale(f.w, f.h), first = FIRST_LOOK / Math.max(f.w, f.h);
+  var lay1 = function (tex, at) {
+    var sh = R.sheets[k];
+    if (sh) { sh.pm.map.dispose(); sh.pm.map = tex; sh.pm.needsUpdate = true; sh.s = at; sharpenSoon(); }
+    else {
+      var pm = sheetMaterial(tex);
+      mats.push(pm);
+      R.sheets[k] = { f: f, s: at, g: g, mats: mats, pm: pm, whole: [sheet(f, f, pm, g)], near: null, want: '' };
+    }
+    layoutLayers();
+  };
+  var full = function () {
+    paint(pic, f, s, function (tex) {
+      if (tex) { lay1(tex, s); return; }
+      if (!R.sheets[k]) { drawnLayer(k, lay, g, mats, parts); layoutLayers(); }
+    });
+  };
+  // a very large machine opens seen whole: every layer gets the small picture that view needs
+  // before any layer gets its large one, which takes seconds
+  if (farLook(1e-6) === '' || first >= s / 2) { full(); return; }
+  raster(pic, f, Math.max(2, Math.round(f.w * first)), Math.max(2, Math.round(f.h * first)), farLook(first),
+         bodyOf(pic, f), R.epoch, function (cv) { if (cv) lay1(textureOf([cv]), first); full(); });
+}
+
+// AS SHARP AS THE FLAT STAGE, HOWEVER NEAR.  The flat stage is a drawing and is sharp at every
+// zoom; a layer here is a picture of it, which is not.  So when the eye comes to rest nearer than
+// the picture is good for, the part of the layer in view is painted again at the pixels it takes
+// on the screen, and stands in for that part of the picture (the picture is cut there, or a mark
+// that lets the plane through would be painted twice).
+var SHARP_LAYERS = 4, SHARP_REST = 220;
+function seenOf(sh, k) {
+  var w = R.host.clientWidth || 1, h = R.host.clientHeight || 1, N = 32, at = R.groups[k].position;
+  var x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18, near = 1e18, f = sh.f, i, j;
+  for (i = 0; i <= N; i++) for (j = 0; j <= N; j++) {
+    var x = f.x + f.w * i / N, y = f.y + f.h * j / N;
+    V3.set(x + at.x, -y + at.y, at.z).applyMatrix4(R.camera.matrixWorldInverse);
+    var depth = -V3.z; if (!(depth > 0)) continue;
+    V3.applyMatrix4(R.camera.projectionMatrix);
+    if (Math.abs(V3.x) > 1.15 || Math.abs(V3.y) > 1.15) continue;
+    near = Math.min(near, depth);
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  // between two points of the grid when the eye is nearer than its cells: the middle of the view
+  RAY.setFromCamera(PT.set(0, 0), R.camera);
+  var o = RAY.ray.origin, d = RAY.ray.direction, t = d.z ? (at.z - o.z) / d.z : -1;
+  if (t > 0) {
+    var cx = o.x + t * d.x - at.x, cy = -(o.y + t * d.y - at.y);
+    if (cx > f.x && cx < f.x + f.w && cy > f.y && cy < f.y + f.h) {
+      near = Math.min(near, t); x0 = Math.min(x0, cx); x1 = Math.max(x1, cx); y0 = Math.min(y0, cy); y1 = Math.max(y1, cy);
+    }
+  }
+  if (!(near < 1e18)) return null;
+  // out to the edge of the view, and no farther than the picture
+  var reach = 1.3 * near * Math.tan(R.camera.fov * Math.PI / 360) * Math.max(1, w / h);
+  var ex = Math.min(f.w / N, 2 * reach), ey = Math.min(f.h / N, 2 * reach);
+  x0 = Math.max(f.x, x0 - ex); y0 = Math.max(f.y, y0 - ey);
+  x1 = Math.min(f.x + f.w, x1 + ex); y1 = Math.min(f.y + f.h, y1 + ey);
+  if (!(x1 > x0 && y1 > y0)) return null;
+  var dpr = Math.min(globalThis.devicePixelRatio || 1, 2);
+  return { f: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, need: (h / 2) / Math.tan(R.camera.fov * Math.PI / 360) / near * dpr, near: near };
+}
+function dropNear(sh) {
+  if (!sh || !sh.near) return;
+  sh.g.remove(sh.near.mesh); sh.near.mesh.geometry.dispose(); dropMaterial(sh.near.pm);
+  var i = sh.mats.indexOf(sh.near.pm); if (i >= 0) sh.mats.splice(i, 1);
+  sh.near = null; cutWhole(sh, null);
+}
+// the layer's whole picture, without the rectangle `q`
+function cutWhole(sh, q) {
+  var f = sh.f, i, P = q ? [
+    { x: f.x, y: f.y, w: f.w, h: q.y - f.y }, { x: f.x, y: q.y + q.h, w: f.w, h: f.y + f.h - q.y - q.h },
+    { x: f.x, y: q.y, w: q.x - f.x, h: q.h }, { x: q.x + q.w, y: q.y, w: f.x + f.w - q.x - q.w, h: q.h }] : [f];
+  for (i = 0; i < sh.whole.length; i++) { sh.g.remove(sh.whole[i]); sh.whole[i].geometry.dispose(); }
+  sh.whole = [];
+  for (i = 0; i < P.length; i++) if (P[i].w > 1e-6 && P[i].h > 1e-6) sh.whole.push(sheet(f, P[i], sh.pm, sh.g));
+}
+function sharpen() {
+  if (!R || !S.on || R.anim || !R.pic || S.fold !== 1) return;
+  var list = [], k;
+  for (k = 0; k < R.groups.length; k++) {
+    var sh = R.sheets[k]; if (!sh) continue;
+    var v = (S.only >= 0 && S.only !== k) ? null : seenOf(sh, k);
+    if (v && v.need > 1.25 * sh.s) list.push({ sh: sh, v: v }); else { sh.want = ''; dropNear(sh); }
+  }
+  list.sort(function (a, b) { return a.v.near - b.v.near; });
+  list.forEach(function (d, i) {
+    var sh = d.sh, f = d.v.f;
+    if (i >= SHARP_LAYERS) { sh.want = ''; dropNear(sh); return; }
+    var s = Math.min(d.v.need, mostPixels() / Math.max(f.w, f.h), Math.sqrt(1.2e7 / (f.w * f.h)));
+    if (s < 1.25 * sh.s) { sh.want = ''; dropNear(sh); return; }
+    // what is already there serves while it covers the view and is sharp enough
+    var n = sh.near, e = 1e-6 * sh.f.w;
+    if (n && n.f.x <= f.x + e && n.f.y <= f.y + e && n.f.x + n.f.w >= f.x + f.w - e && n.f.y + n.f.h >= f.y + f.h - e && n.s >= 0.8 * s) return;
+    var want = [f.x, f.y, f.w, f.h, s].join(' ');
+    if (sh.want === want) return;
+    sh.want = want;
+    paint(R.pic, f, s, function (tex) {
+      if (sh.want !== want || !tex) { if (tex) tex.dispose(); return; }
+      dropNear(sh);
+      var pm = sheetMaterial(tex);
+      sh.mats.push(pm);
+      sh.near = { f: f, s: s, pm: pm, mesh: sheet(f, f, pm, sh.g) };
+      cutWhole(sh, f); layoutLayers();
+    });
+  });
+}
+// how far off the eye is, in pixels a unit of the drawing where it looks, by half octaves: what
+// moves on the stage and what stands up in it is drawn for that, as the flat stage's ions are
+function farFrom() {
+  if (typeof isFar !== 'function' || !isFar()) return;
+  var s = (R.host.clientHeight || 1) / 2 / Math.tan(R.camera.fov * Math.PI / 360) / eye().dist;
+  var at = Math.round(2 * Math.log2(Math.max(1e-9, s)));
+  if (at === R.farAt) return;
+  R.farAt = at; R.farS = Math.pow(2, at / 2);
+  layoutLayers(); refresh();
+}
+function sharpenSoon() {
+  if (!R || R.resting) return;
+  R.resting = setTimeout(function () {
+    if (!R) return;
+    R.resting = 0;
+    if (performance.now() - R.movedAt < SHARP_REST) { sharpenSoon(); return; }
+    sharpen();
+  }, SHARP_REST);
 }
 
 // A LAYER DRAWN FROM RECORDS, where its picture cannot be had: a rail a bar in its role's
@@ -478,13 +706,14 @@ function buildStatic3() {
   if (!R) return;
   clearRoot();
   R.epoch++;
+  R.sheets = [];
   var D = describe(), k, i;
   R.desc = D;
   var per = D.layers.map(function () { return { rails: [], sites: [], juncs: [] }; });
   for (i = 0; i < D.rails.length; i++) (per[D.rails[i].k] || per[0]).rails.push(D.rails[i]);
   for (i = 0; i < D.sites.length; i++) (per[D.sites[i].k] || per[0]).sites.push(D.sites[i]);
   for (i = 0; i < D.juncs.length; i++) (per[D.juncs[i].k] || per[0]).juncs.push(D.juncs[i]);
-  var pic = picture();
+  var pic = R.pic = picture();
   try { R.font = pic && pic.font ? pic.font : 'sans-serif'; } catch (e) { R.font = 'sans-serif'; }
   for (k = 0; k < D.layers.length; k++) {
     var g = new T.Group(), lay = D.layers[k], mats = [];
@@ -579,6 +808,7 @@ function layoutLayers() {
     }
   }
   var w = L.sw_rail || 1;
+  if (R.farS && typeof farWidth === 'function') w = farWidth(w, 1.0, 0.5, R.farS);
   for (i = 0; i < D.risers.length; i++) {
     var r = D.risers[i], a = nodeById[r.a], b = nodeById[r.b];
     var pa = place3(px(a), py(a), a.z || 0, a.z || 0, 0, S.fold);
@@ -587,7 +817,7 @@ function layoutLayers() {
     var len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
     // a rail as wide as a rail from every side, turned to run from one end to the other
     Q4.setFromUnitVectors(XAX, SC.set(dx / len, dy / len, dz / len));
-    M4.compose(V3.set((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2), Q4, SC.set(len, r.w || w, r.w || w));
+    M4.compose(V3.set((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2), Q4, SC.set(len, w, w));
     R.mRiser.setMatrixAt(i, M4);
   }
   R.mRiser.instanceMatrix.needsUpdate = true;
@@ -605,6 +835,7 @@ function frame(live, flying, f, stt) {
   var nSpot = 0, nBeam = 0, nWell = 0, tags = [];
   for (i = 0; i < n; i++) {
     d = list[i];
+    if (R.farS && typeof farRadius === 'function') d.r = farRadius(d.r, R.farS);
     var p = place3(d.x, d.y, d.panel, d.zf, up, S.fold);
     at[d.ion] = p;
     var faint = S.only >= 0 && Math.round(d.zf) !== S.only;
@@ -850,6 +1081,8 @@ function tick(now) {
   placeLabels();
   writeTags();
   R.dirty = false;
+  var eyeNow = R.camera.matrixWorld.elements.join(' ') + S.only + ' ' + S.spacing;
+  if (eyeNow !== R.eyeWas) { R.eyeWas = eyeNow; R.movedAt = performance.now(); sharpenSoon(); farFrom(); }
   if (busy) kick();                                     // otherwise the loop stops here
 }
 

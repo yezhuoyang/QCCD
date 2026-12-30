@@ -375,3 +375,33 @@ def test_the_debugger_is_put_away_and_comes_back_beside_the_machine(tmp_path):
     assert shown != "none" and top == 0 and abs(height - ih) <= 1 and abs(left - main_w) <= 1 and main_w < iw, b["beside"]
     assert b["pressed"] == "true"
     assert b["left"] == [False, None, a["p0"], True], "leaving leaves the debugger open, as it was"
+
+
+# ------------------------------------------------------------------ a very large machine built in layers
+
+DENSE = r"""JSON.stringify({g: L.g, far: isFar(), painted: STAGE3D.state().painted, layers: L.panels ? L.panels.length : null,
+  near: farCss(4), afar: farCss(0.05), rail: L.sw_rail, trap: L.site_t,
+  widths: (farCss(0.05).match(/stroke-width:([0-9.]+)/g) || []).map(t => +t.split(':')[1])})"""
+
+
+def test_a_very_large_layered_machine_is_the_flat_stages_drawing_in_3d_too(tmp_path):
+    """Its layers are the flat stage's own picture (never the plain bars drawn when there is none), at
+    the proportions of a small machine, and its rails keep a least width on the screen from afar."""
+    if node is None or not _chrome():
+        pytest.skip("node or Chrome is missing")
+    from qccd.api import Machine
+    rings = [Machine.ring(700, 2, name=f"r{i}", site_zone="trap") for i in range(5)]
+    names = "ABCDE"
+    m = Machine.layered(rings, risers=[(f"{a}.S0", f"{b}.S0") for a, b in zip(names, names[1:])], name="tower")
+    p = m.program("still")
+    p.init({"q0": "A.S0", "q1": "E.S5"})
+    m.render(p, tmp_path / "tower.html")
+    st = _drive(tmp_path, "tower", [
+        {"wait": READY + " && document.body.getAttribute('data-3d-ready') === '1'", "timeout": 120000, "stopOnFail": True},
+        {"eval": "document.getElementById('t3d').click(); 1"},
+        {"wait": "STAGE3D.isOn() && STAGE3D.state().painted === 5", "timeout": 180000, "stopOnFail": True},
+        {"eval": DENSE}])
+    d = json.loads(st[3]["value"])
+    assert d["g"] == 40 and d["far"] and d["painted"] == 5, d
+    assert d["rail"] < d["trap"], d                       # a rail is a wire, a trap a bar
+    assert d["widths"] and min(d["widths"]) * 0.05 >= 0.5, d      # half a pixel at least, seen from afar

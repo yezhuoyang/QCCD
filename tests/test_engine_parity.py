@@ -73,7 +73,7 @@ from qccd.arch.schema import SCHEMA_VERSION, export_schema, validate_document
 from qccd.cost.hardware import hardware_report
 from qccd.cost.models import corrected_model, deck_model
 from qccd.verify import replay, verify
-from qccd.viz.layout import compute_layout, pad_tiling, site_length
+from qccd.viz.layout import G_FULL, compute_layout, pad_tiling, site_length
 from qccd.viz.render import BROWSER_C2LR_SET, BROWSER_SET, build_view_model
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -372,6 +372,29 @@ def _true_scale_layouts(rng) -> list[dict]:
                         ("neg_y", {"true_scale": True, "unit_nm": [464000.0, -1.0]})]:
         out.append({"name": f"ts:refuse:{label}", "nodes": base["nodes"],
                     "segments": base["segments"], "opts": opts})
+    return out
+
+
+def _dense_layouts(rng) -> list[dict]:
+    """Machines of thousands of sites: fitted into the page their sites are a few units apart,
+    and `full_size` makes the drawing larger (`engine.js::_fullSize`).  A ring, a lattice, and
+    pairs just above and just below the threshold, with and without true scale."""
+    out: list[dict] = []
+    def add(name, n, at, **opts):
+        nodes = [{"id": f"D{i}", "x": at(i)[0], "y": at(i)[1], "kind": "trap", "cap": 2} for i in range(n)]
+        segments = [{"id": f"E{i}", "a": f"D{i}", "b": f"D{i + 1}"} for i in range(n - 1)]
+        rec = {"name": f"dense:{name}", "nodes": nodes, "segments": segments}
+        if opts:
+            rec["opts"] = opts
+        out.append(rec)
+    add("ring", 900, lambda i: (90 * math.cos(i * math.tau / 900), 60 * math.sin(i * math.tau / 900)))
+    add("lattice", 1600, lambda i: (i % 80, i // 80))
+    add("row", 700, lambda i: (i * 1.37, 0.0))
+    add("ring+ts", 600, lambda i: (90 * math.cos(i * math.tau / 600), 60 * math.sin(i * math.tau / 600)),
+        true_scale=True, unit_nm=[225000.0, 355000.0])
+    for _ in range(4):
+        n = rng.randrange(150, 400)
+        add(f"row{n}", n, lambda i: (float(i), (i % 2) * 0.5))
     return out
 
 
@@ -3031,7 +3054,7 @@ def _layout_cases(rng, seed: int = SEED) -> dict:
     # `opts` is absent on every case here and present on the true-scale ones below, so one
     # bucket proves both that the option mirrors and that its ABSENCE changes nothing.
     for rec in (_drag_layouts(rng) + _adversarial_layouts(rng) + _true_scale_layouts(rng)
-                + _hold_layouts(rng)):
+                + _hold_layouts(rng) + _dense_layouts(random.Random(seed + 1))):
         rec["layout"] = compute_layout(rec["nodes"], rec["segments"],
                                        **_layout_opts(rec))
         cases["layouts"].append(rec)
@@ -3334,6 +3357,10 @@ def test_the_engine_is_bit_identical_to_python(tmp_path):
     hold = [c for c in cases["layouts"] if (c.get("opts") or {}).get("hold")]
     assert len(hold) >= 2 * len(ARCH_FILES), (
         "the held-view layout bucket is gone; `compute_layout`'s `hold` is unmirrored")
+    # A DRAWING MADE LARGER (`full_size`): the dense machines reach it, on both of its sides.
+    dense = [c["layout"]["g"] for c in cases["layouts"] if c["name"].startswith("dense:")]
+    assert sum(g == G_FULL for g in dense) >= 3 and any(g != G_FULL for g in dense), (
+        "no dense machine is drawn at full size; `full_size` is unmirrored")
     assert any(":probe:node_plural" in c["name"] for c in cases["classes"]), (
         "the node-label singular probe is gone; a whole orbit branch is uncovered")
     r = run_parity(cases, tmp_path)
