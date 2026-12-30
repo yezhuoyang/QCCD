@@ -69,26 +69,10 @@ def data(code: str, fams: list[str]) -> dict | None:
     rows = rows or [r for r in every if r.get("status") == "prepared"]
     if not rows:
         return None
-    # a step that could not be compiled (a recompiled counterfactual that breaks its family's rules): why
-    failed = {(r["family"], r["point"], r["gate_set"], r["step"]): r.get("why", "") for r in every
-              if r.get("status") == "compile_failed"}
+    # (a step that could not be compiled is told by `_family_cases`)
     steps, full = shown()
     keys = {s.key for s in steps}
-    by: dict = {}
-    for r in rows:                                     # the last row of a (case, step) wins
-        by.setdefault(r["family"], {}).setdefault((r["point"], r["gate_set"]), {})[r["step"]] = r
-    out_f: dict = {}
-    for fam in fams:
-        # one case a family: its fastest MS case whose whole ladder is sampled (every case is in case_file)
-        cases = {k: v for k, v in (by.get(fam) or {}).items() if k[1] == "ms" and full in v}
-        if not cases:
-            continue
-        (point, gs), mine = min(cases.items(), key=lambda kv: (next(iter(kv[1].values())).get("T_round_ms_final")
-                                                               or float("inf"), kv[0][0]))
-        any_row = next(iter(mine.values()))
-        out_f[fam] = {"n": point, "gs": gs, "T": any_row.get("T_round_ms_final"),
-                      "r": {k: _rate(r) for k, r in mine.items() if k in keys},
-                      "x": {k[3]: w.split(": ", 1)[-1] for k, w in failed.items() if k[:3] == (fam, point, gs)}}
+    out_f = _family_cases(rows, every, fams, keys, full)
     if not out_f:
         return None
     out = {"steps": [{"k": s.key, "lab": s.label, "tr": s.track, "ref": s.reference, "kind": s.kind} for s in steps],
@@ -97,7 +81,58 @@ def data(code: str, fams: list[str]) -> dict | None:
            "fams": out_f, "rounds": next(iter(rows))["rounds"],
            "decoder": (next(iter(rows)).get("ladder_budget") or {}).get("decoder", ""),
            **({"pooled": True} if pooled else {})}
+    # the same case of a family as a revision compiled it again: its own runs (`rev`: the revision -> family -> case)
+    rev = {}
+    for rid in revisions():
+        every2 = _rows(_revised(rid) / f"{code}.jsonl")
+        got = _family_cases([r for r in every2 if r.get("status") in ("ok", "prepared")], every2, list(out_f), keys,
+                            full, {f: x["n"] for f, x in out_f.items()})
+        if got:
+            rev[rid] = got
+    if rev:
+        out["rev"] = rev
     return out
+
+
+def _family_cases(rows: list[dict], every: list[dict], fams: list[str], keys: set, full: str,
+                  only: dict | None = None) -> dict:
+    """family -> {n, gs, T, r, x}: one case a family, its fastest MS case whose whole ladder is in `rows` (every
+    case is in case_file); with `only` (family -> point), that point's.  `every`: the rows with the steps that
+    could not be compiled (a recompiled counterfactual that breaks its family's rules), for `x`: why."""
+    failed = {(r["family"], r["point"], r["gate_set"], r["step"]): r.get("why", "") for r in every
+              if r.get("status") == "compile_failed"}
+    by: dict = {}
+    for r in rows:                                     # the last row of a (case, step) wins
+        by.setdefault(r["family"], {}).setdefault((r["point"], r["gate_set"]), {})[r["step"]] = r
+    out_f: dict = {}
+    for fam in fams:
+        cases = {k: v for k, v in (by.get(fam) or {}).items() if k[1] == "ms" and full in v
+                 and (only is None or only.get(fam) == k[0])}
+        if not cases:
+            continue
+        (point, gs), mine = min(cases.items(), key=lambda kv: (next(iter(kv[1].values())).get("T_round_ms_final")
+                                                               or float("inf"), kv[0][0]))
+        any_row = next(iter(mine.values()))
+        out_f[fam] = {"n": point, "gs": gs, "T": any_row.get("T_round_ms_final"),
+                      "r": {k: _rate(r) for k, r in mine.items() if k in keys},
+                      "x": {k[3]: w.split(": ", 1)[-1] for k, w in failed.items() if k[:3] == (fam, point, gs)}}
+    return out_f
+
+
+def _revised(rid: str) -> Path:
+    """The folder of the noise runs of the cases a revision compiled again (a revision of the campaign the noise
+    campaign takes apart): results/ladder/revised/<revision>/<code>.jsonl, the rows `ladder.py run --final
+    results/revised/<revision> --rows results/ladder/revised/<revision>` wrote for the revised programs.  The index
+    names the noise campaign that samples them (`revised`: the revision -> {campaign, codes}, `ladder_campaign.py
+    build --revises`), and the page draws them in the place of the runs of the cases the revision compiles again,
+    once it draws the revised cases (JS's ladRev)."""
+    return RESULTS / "revised" / rid
+
+
+def revisions() -> list[str]:
+    """The revisions whose noise runs the index publishes (`revised`) and whose rows are here."""
+    ix = _index() or {}
+    return [r for r in (ix.get("revised") or {}) if _revised(r).is_dir()]
 
 
 def sampled(code: str) -> bool:
@@ -117,17 +152,29 @@ def case_file(code: str) -> dict | None:
     pooled = not any(r.get("status") == "ok" for r in every)
     if pooled and not any(r.get("status") == "prepared" for r in every):
         return None
-    cases: dict = {}
-    for r in every:
-        k = f"{r['point']}|{r.get('gate_set') or 'ms'}"
-        c = cases.setdefault(k, {"f": r["family"], "T": r.get("T_round_ms_final"), "r": {}, "x": {}})
-        if r.get("status") == ("prepared" if pooled else "ok"):
-            c["r"][r["step"]] = _rate(r)
-            c["x"].pop(r["step"], None)
-        elif r.get("status") == "compile_failed":
-            c["x"][r["step"]] = (r.get("why") or "").split(": ", 1)[-1][:200]
+
+    def cases_of(rows: list[dict], want: tuple) -> dict:
+        cases: dict = {}
+        for r in rows:
+            k = f"{r['point']}|{r.get('gate_set') or 'ms'}"
+            c = cases.setdefault(k, {"f": r["family"], "T": r.get("T_round_ms_final"), "r": {}, "x": {}})
+            if r.get("status") in want:
+                c["r"][r["step"]] = _rate(r)
+                c["x"].pop(r["step"], None)
+            elif r.get("status") == "compile_failed":
+                c["x"][r["step"]] = (r.get("why") or "").split(": ", 1)[-1][:200]
+        return cases
+    cases = cases_of(every, ("prepared",) if pooled else ("ok",))
+    # the cases a revision compiled again: their own runs (`rev`: the revision -> case -> its runs)
+    rev = {}
+    for rid in revisions():
+        got = cases_of([r for r in _rows(_revised(rid) / f"{code}.jsonl") if r.get("step") in keys], ("ok", "prepared"))
+        got = {k: c for k, c in got.items() if k in cases}
+        if got:
+            rev[rid] = got
     rounds = next((r["rounds"] for r in every if r.get("rounds")), None)
-    return {"code": code, "rounds": rounds, "full": full, "cases": cases, **({"pooled": True} if pooled else {})}
+    return {"code": code, "rounds": rounds, "full": full, "cases": cases, **({"pooled": True} if pooled else {}),
+            **({"rev": rev} if rev else {})}
 
 
 def sampling_note() -> str:
@@ -364,28 +411,41 @@ def speed_data(code: str, rounds: int | None = None) -> dict | None:
     full = shown()[1]
     at = {k: j for j, k in enumerate(ax["keys"]) if k}
     at[full] = v.index(float(ax["study"]))
-    last: dict = {}
-    for r in _rows(RESULTS / f"{code}.jsonl"):           # the last row of a (case, step) wins
-        if (r.get("gate_set") or "ms") == "ms" and r.get("step") in at:
-            last[(r["point"], r["step"])] = r
-    if not any(step != full for _, step in last):
-        return None
     old = {r["stim_sha256"]: r for r in _rows(RESULTS / "speed" / f"{code}.jsonl")
            if r.get("status") == "ok" and r.get("stim_sha256") and r.get("ler")}
-    pts: dict = {}
-    for (point, step), r in last.items():
-        j = at[step]
-        e = pts.setdefault(point, {"f": r["family"], "T": [None] * len(v), "r": [None] * len(v)})
-        if r.get("status") == "compile_failed":
-            e.setdefault("x", {})[str(j)] = (r.get("why") or "").split(": ", 1)[-1][:200]
-            continue
-        t = r.get("T_round_ms")
-        if isinstance(t, (int, float)):
-            e["T"][j] = round(t, 4)
-        got = r if r.get("status") == "ok" and r.get("ler") else old.get(r.get("stim_sha256"))
+
+    def pts_of(rows: list[dict]) -> dict | None:
+        last: dict = {}
+        for r in rows:                                   # the last row of a (case, step) wins
+            if (r.get("gate_set") or "ms") == "ms" and r.get("step") in at:
+                last[(r["point"], r["step"])] = r
+        if not any(step != full for _, step in last):
+            return None
+        pts: dict = {}
+        for (point, step), r in last.items():
+            j = at[step]
+            e = pts.setdefault(point, {"f": r["family"], "T": [None] * len(v), "r": [None] * len(v)})
+            if r.get("status") == "compile_failed":
+                e.setdefault("x", {})[str(j)] = (r.get("why") or "").split(": ", 1)[-1][:200]
+                continue
+            t = r.get("T_round_ms")
+            if isinstance(t, (int, float)):
+                e["T"][j] = round(t, 4)
+            got = r if r.get("status") == "ok" and r.get("ler") else old.get(r.get("stim_sha256"))
+            if got:
+                e["r"][j] = _rate_at(got, rounds)
+        return {p: pts[p] for p in sorted(pts)}
+    pts = pts_of(_rows(RESULTS / f"{code}.jsonl"))
+    if pts is None:
+        return None
+    # the cases a revision compiled again, at each speed (`rev`: the revision -> point -> its sweep)
+    rev = {}
+    for rid in revisions():
+        got = pts_of(_rows(_revised(rid) / f"{code}.jsonl")) or {}
+        got = {p: e for p, e in got.items() if p in pts}
         if got:
-            e["r"][j] = _rate_at(got, rounds)
-    return {"pts": {p: pts[p] for p in sorted(pts)}}
+            rev[rid] = got
+    return {"pts": pts, **({"rev": rev} if rev else {})}
 
 
 CSS = """
@@ -643,9 +703,11 @@ JS = r"""
   var POOL_MIN = __POOL_MIN__;
   function ladPoolRate(c, n, gs, k){
     var X = LADX && LADX.codes && LADX.codes[c.code], R = LADR && LADR.rates, log = nLogical(k); if (!X || !R) return null;
-    var id = log ? (X.uniform || {})[k] : (((X.points || {})[n] || {})[gs] || {})[k], q = null;
+    // a revised case's runs are its revision's noise campaign's (ladRev), and their full run the revised case's
+    var V = log ? null : ladRev(c.code, n, gs); if (V) R = V.R;
+    var id = log ? (X.uniform || {})[k] : (((V ? V.ix : (X.points || {})[n]) || {})[gs] || {})[k], q = null;
     if (id === 'base') {
-      var M = ladBase(), b = M && (M.by[c.code] || []).filter(function(x){ return x.point === n; })[0], vs = b ? C.variants(b) : [];
+      var b = ladKase(c.code, n, gs), vs = b ? C.variants(b) : [];
       var v = vs.filter(function(x){ return (x.gate_set || 'ms') === gs && (x.reference || (x.decoder || {}).name === (vs[0].decoder || {}).name); })[0];
       if (v && v.st.shots) q = [v.st.pr, v.st.lo, v.st.hi, v.st.errors, v.st.shots];
     } else { var r = id && R[id] && R[id][log ? 'ms' : gs]; if (r && r[0]) q = [r[2], r[3], r[4], r[1], r[0]]; }
@@ -653,6 +715,7 @@ JS = r"""
   }
   function ladPool(){
     if (!CAMP || !LADX || !LADR || !ladBase()) return;
+    ladRevise();
     function put(c, n, gs, r){ Object.keys(r).forEach(function(k){ var q = ladPoolRate(c, n, gs, k);
       for (var i = 0; i < 5; i++) r[k][i] = q ? q[i] : null; }); }
     D.codes.forEach(function(c){
@@ -679,6 +742,24 @@ JS = r"""
       + k.some + ' have results so far. A factor is drawn once its case holds ' + POOL_MIN + ' logical errors. '));
     var a = H('a', null, 'Sample a case →'); a.href = 'tasks/?campaign=' + encodeURIComponent(LADC); a.setAttribute('data-hint', 'goal3:spdtask');
     el.appendChild(a);
+    ladRevStatus(el, function(s){ return s.charAt(0) === '-'; }, 'one-factor-off cases');
+  }
+  // the noise campaigns of the revisions (the index's `revised`): how many of their cases among the runs `pick`
+  // takes are finished, with the link to sample one
+  function ladRevStatus(el, pick, what){
+    Object.keys((LADX && LADX.revised) || {}).forEach(function(rid){
+      var V = LADX.revised[rid], R = (LADV[V.campaign] || {}).rates, ids = {}, k = {n: 0, fin: 0, some: 0};
+      if (!R) return;
+      Object.keys(V.codes || {}).forEach(function(code){ var P = V.codes[code].points || {};
+        Object.keys(P).forEach(function(n){ Object.keys(P[n]).forEach(function(g){ Object.keys(P[n][g]).forEach(function(s){
+          if (pick(s) && P[n][g][s] !== 'base') ids[P[n][g][s]] = 1; }); }); }); });
+      Object.keys(ids).forEach(function(id){ var r = R[id] && R[id].ms; k.n++; if (r && r[0]) k.some++; if (r && r[6] === 'finished') k.fin++; });
+      if (!k.n) return;
+      el.appendChild(document.createTextNode(' The cases compiled again (' + rid + ') have ' + what + ' of their own, in the noise campaign '
+        + V.campaign + ': ' + k.fin + ' of ' + k.n + ' finished, ' + k.some + ' with results so far. '));
+      var a = H('a', null, 'Sample one →'); a.href = 'tasks/?campaign=' + encodeURIComponent(V.campaign); a.setAttribute('data-hint', 'goal3:spdtask');
+      el.appendChild(a);
+    });
   }
   function ladCodes(){ return D.codes.filter(function(c){ return c.ladder && (!c.ladder.pooled
     || D.families.some(function(f){ var x = c.ladder.fams[f]; return x && ladRate(x.r[c.ladder.full]) > 0; })); }); }
@@ -1108,7 +1189,10 @@ JS = r"""
     // the study's speed: the cases of the campaign the noise campaign takes apart (ladBase: the board's own,
     // or the earlier one once the board is on another noise model; none while that one is being read)
     var LB = cm ? ladBase() : null;
-    if (cm) ((LB || {by: {}}).by[c.code] || []).forEach(function(k){ var v = C.variants(k)[0]; if (v && (v.gate_set || 'ms') === 'ms') base[k.point] = {k: k, st: v.st}; });
+    // a revised case: its own sweep once its revision's noise runs are read (ladRev), else the case it revises
+    if (cm) ladRevise();
+    if (cm) ((LB || {by: {}}).by[c.code] || []).forEach(function(k){ if (k._was && !ladRev(c.code, k.point)) k = k._was;
+      var v = C.variants(k)[0]; if (v && (v.gate_set || 'ms') === 'ms') base[k.point] = {k: k, st: v.st}; });
     else (c.points || []).forEach(function(p){ base[p.n] = {p: p}; });
     return Object.keys(S.pts).map(function(n){
       var P = S.pts[n], q = {f: P.f, n: n, T: P.T.slice(), r: [], st: [], one: [], x: P.x || {}};
@@ -1117,8 +1201,9 @@ JS = r"""
         if (b && b.st) { if (b.st.shots) { r = [b.st.pr, b.st.lo, b.st.hi, b.st.errors, b.st.shots]; st = b.st.state; }
           if (q.T[j] == null) q.T[j] = b.k.T_round_ms; }
         else if (b && b.p) { if (b.p.sh) { r = [b.p.l, b.p.lo, b.p.hi, b.p.e, b.p.sh]; one = true; } if (q.T[j] == null) q.T[j] = b.p.t; }
-        else if (X && j !== js) { var ix = ((X.points || {})[n] || {}).ms, id = ix ? ix[A.keys[j]] : null;
-          var rr = id && R && R[id] && R[id].ms; if (rr && rr[0]) { r = [rr[2], rr[3], rr[4], rr[1], rr[0]]; st = rr[6]; } }
+        else if (X && j !== js) { var V = ladRev(c.code, n), RR = V ? V.R : R;
+          var ix = ((V ? V.ix : (X.points || {})[n]) || {}).ms, id = ix ? ix[A.keys[j]] : null;
+          var rr = id && RR && RR[id] && RR[id].ms; if (rr && rr[0]) { r = [rr[2], rr[3], rr[4], rr[1], rr[0]]; st = rr[6]; } }
         if (!r && P.r[j]) { r = P.r[j]; one = true; }
         q.r.push(r); q.st.push(st); q.one.push(one);
       });
@@ -1168,6 +1253,7 @@ JS = r"""
       + ' have results so far' + (k.disputed ? ', ' + k.disputed + ' disputed' : '') + '. '));
     var a = H('a', null, 'Sample a speed case →'); a.href = 'tasks/?campaign=' + encodeURIComponent(LADC); a.setAttribute('data-hint', 'goal3:spdtask');
     el.appendChild(a);
+    ladRevStatus(el, function(s){ return keys.indexOf(s) >= 0; }, 'speed cases');
   }
   function spdKey(host, fams, one){
     var key = H('div', 'g3-key');

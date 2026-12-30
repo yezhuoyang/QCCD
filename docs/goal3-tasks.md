@@ -402,9 +402,32 @@ the case it revises on every chart, table and count once it has shots, and not b
 yet would take its family off the charts. It keeps its own campaign for its task link and its kit, and its
 card says in the revision's words how it was compiled. The case it revises stays on the page: as the campaign's
 own row in the group of its family's other compiles, in any variant (a gate set and decoder) nobody ran of the
-revision yet, and in the noise ladder, which takes the campaign's own cases apart. A revised case opens its own
-design page, found by its circuit: the recorded row of `goals/goal3/helios_routers.json` whose `stim_sha256`
-is the case's.
+revision yet, and in the noise ladder until the revision has noise runs of its own (below). A revised case opens
+its own design page, found by its circuit: the recorded row of `goals/goal3/helios_routers.json` whose
+`stim_sha256` is the case's.
+
+**A revision's noise runs (2026-12-30).** The noise campaign takes the board's cases apart, so the runs of a case
+compiled again are a noise campaign of their own, of the revision. `ladder.py run --final
+goals/goal3/results/revised/<revision> --rows goals/goal3/results/ladder/revised/<revision>` writes the rows of the
+revised programs, and `ladder_campaign.py build --of <revision> --of-manifest <its manifest> --revises <the
+published index.json> --rows ... --work ... [--gate-sets ms]` writes the campaign and its index: the programs' runs
+alone (the logical circuit's are the published campaign's), and the published index with them under `revised`
+(the revision -> its noise campaign and its runs). A run that is the revised case's own circuit is `base`: its rate
+is the revision's. The study page reads that campaign's rates with the noise campaign's (`ladRev` in
+qccd/site/goal3.py). Once it draws a revised case and those rates are read, the case's noise runs, their times,
+their heat and their kits are its own, gate set by gate set: in the noise menu, in "What a uniform noise model
+misses" and in the shuttling speed. Until then, and in a gate set the revision's noise campaign was not made in,
+they are the runs of the case it revises, whole, so a run with a factor off always stands beside the full run of
+the same program.
+
+**`goal3-paper-helios@1`** (made 2026-12-30, seed base 20261230) is the first revision: Helios's five points of
+`goal3-paper@11` compiled by the dedicated Helios scheduler, the one validated against Helios's published
+experiments (rule set `helios-shift`), in both gate sets: five cases, ten kits. Its rows are
+`goals/goal3/results/revised/goal3-paper-helios@1/`. **`goal3-ladder-helios@2`** (seed base 20261231) is its noise
+campaign: 65 cases in MS, thirteen a code (nine with one factor or all of shuttling off, four at another speed);
+the two runs compiled again without heat need no case of their own, because the scheduler's program does not
+change (without transport heat it is the revised case's circuit, without any heat the run without background
+heating). Each case is sized by the rate one computer measured on its circuit (`--measured`).
 
 ### Experiments and levels on the Tasks page (2026-12-12)
 

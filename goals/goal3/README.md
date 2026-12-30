@@ -254,7 +254,17 @@ A published campaign never changes. Cases of it compiled again (another compiler
 of their own, a revision (`kind: revision`, docs/goal3-tasks.md): `campaign.py build --of <campaign> --what
 "<how they were compiled again>"` writes its manifest from the rows of those cases alone (`--results`, `--work`).
 The study page draws a revision's case in the place of the case it revises once it has shots, and keeps the
-revised case on the page.
+revised case on the page. The rows of `goal3-paper-helios@1` (Helios's five points compiled by the dedicated
+scheduler, 2026-12-30) are in `results/revised/goal3-paper-helios@1/`.
+
+A revised case's noise runs are a noise campaign of their own, of the revision:
+
+    python goals/goal3/ladder.py run --code CODE --points POINT --prepare-only --final goals/goal3/results/revised/<revision> --rows goals/goal3/results/ladder/revised/<revision> --work W
+    python goals/goal3/ladder_campaign.py build --of <revision> --of-manifest <its manifest> --revises goals/goal3/results/ladder/campaign/index.json --rows goals/goal3/results/ladder/revised/<revision> --work W --gate-sets ms --campaign <id> --seed-base <unused> --out <dir>
+
+The second writes the programs' runs alone (the logical circuit's are the published noise campaign's) and an
+index.json that is the published one with these runs under `revised`; the study page then draws the revised
+case's own runs in its noise sections (docs/goal3-tasks.md).
 
 ## The noise ladder: the gap a uniform model leaves
 

@@ -9,7 +9,11 @@ compiled again are a campaign of their own (qccd/official/campaigns.py, REVISION
 * it is a kind of its own, so the board, the Tasks page and `qccd task` keep taking the leaderboard's campaign;
 * the Goal 3 page draws a revision's case in the place of the case it revises once it has shots and never before
   (a case nobody sampled yet would take its family off the charts); the revised case stays on the page; a variant
-  nobody ran of the revision is still the campaign's; the noise ladder keeps taking the campaign's own case apart;
+  nobody ran of the revision is still the campaign's;
+* the noise ladder takes the campaign's own case apart until the revision has a noise campaign of its own (the
+  index's `revised`, `ladder_campaign.py build --revises`) and its rates are read; then a revised case's runs, their
+  times and their kits are that campaign's, gate set by gate set, and never a mix of the two programs' runs
+  ("Please make sure everything on that page is updated!", the user, 2026-12-30);
 * the revised case opens its own design page: the recorded row with its circuit.
 """
 
@@ -112,7 +116,7 @@ JS = r"""
 global.window = {}; global.location = {search: '', pathname: '/'};
 __SHARED__
 var C = window.QCCD_G3C, API = '/official/v1', VSEL = 'ref', CAMP = null;
-var D = {revision: {kind: 'revision'}}, RP = {}, RV = D.revision;
+var D = {revision: {kind: 'revision'}, ladder_campaign: 'ladder@1', ladder_of: null, codes: []}, RP = {}, RV = D.revision;
 var HR = {heading: 'Grid, compiled another way', point: 'grid4x4',
           codes: [{code: 'surface3', rows: [{w: 'other', h: '__HASH__', u: 'p/surface3/grid4x4_other.html'}, {w: 'third', h: 'ff'}]}]};
 __SRC__
@@ -132,6 +136,28 @@ out.point = {t: p.t, sh: p.sh, u: p.u, cid: p.cid, tk: p.tk, rv: p.rv, z: p.z};
 // the noise ladder takes the campaign's own case apart
 var q = campPts(c, CAMP, false, true).filter(function(q){ return q.n === 'grid4x4'; })[0];
 out.old = {t: q.t, sh: q.sh, u: q.u, cid: q.cid, rv: q.rv};
+// ... until the revision has a noise campaign of its own: the index names it, and its rates are read
+function ladPt(){ var q = campPts(c, CAMP, false, true).filter(function(q){ return q.n === 'grid4x4'; })[0]; return {t: q.t, cid: q.cid, rv: !!q.rv}; }
+var own = {n: 'grid4x4', gs: 'ms', T: 30, r: {full: [null]}}, mine = {n: 'grid4x4', gs: 'ms', T: 20.5, r: {full: [null]}};
+D.codes = [{code: 'surface3', ladder: {fams: {Grid: own}, rev: {'board-again@1': {Grid: mine}}},
+            speed: {pts: {grid4x4: {T: [3]}}, rev: {'board-again@1': {grid4x4: {T: [2]}}}}}];
+LADF.surface3 = {cases: {'grid4x4|ms': {T: 30}, 'grid4x4|rzz': {T: 31}}, rev: {'board-again@1': {'grid4x4|ms': {T: 20.5}}}};
+function swapped(){ ladRevise(); return [D.codes[0].ladder.fams.Grid.T, D.codes[0].speed.pts.grid4x4.T[0], LADF.surface3.cases['grid4x4|ms'].T, LADF.surface3.cases['grid4x4|rzz'].T]; }
+LADX = {codes: {}, revised: {'board-again@1': {campaign: 'ladder-again@1',
+        codes: {surface3: {points: {grid4x4: {ms: {full: 'base', '-cool_time': 'surface3/grid4x4@-cool_time'}}}}}}}};
+out.named = {rev: ladRev('surface3', 'grid4x4'), pt: ladPt(), swapped: swapped()};            // its rates are not read yet
+LADV['ladder-again@1'] = {rates: {'surface3/grid4x4@-cool_time': {ms: [100, 2]}}};
+var V = ladRev('surface3', 'grid4x4');
+out.read = {id: V.id, camp: V.camp, ix: V.ix.ms, r: V.R['surface3/grid4x4@-cool_time'].ms, pt: ladPt(), swapped: swapped(),
+            kase: ladKase('surface3', 'grid4x4').T_round_ms, kit: ladKit(V, 'surface3/grid4x4@-cool_time', 'ms'),
+            kit_own: ladKit(null, 'surface3/grid4x4@-cool_time', 'ms'),
+            // a gate set the revision's noise campaign was not made in keeps the runs of the case it revises
+            rzz: ladRev('surface3', 'grid4x4', 'rzz'), kase_rzz: ladKase('surface3', 'grid4x4', 'rzz').T_round_ms,
+            other: ladRev('surface3', 'grid9x9')};
+// the revision closes, or its noise campaign's rates go: the campaign's own runs come back
+delete LADV['ladder-again@1'];
+out.gone = {rev: ladRev('surface3', 'grid4x4'), pt: ladPt(), swapped: swapped()};
+LADX = null;
 // the group's rows: the campaign's own row is the case as it was; the way with the revision's circuit is the board's point
 out.base = hrBase({base: {t: 1}}, c);
 out.live = [!!hrLive(c, HR.codes[0].rows[0]), !!hrLive(c, HR.codes[0].rows[1])];
@@ -157,7 +183,8 @@ def test_the_page_draws_a_revised_case_in_its_place_once_it_has_shots(tmp_path):
     S = goal3.SCRIPT
     src = (re.search(r"  function gsOf\(.*?(?=  // a point's gate set, and for a campaign's point its decoder)", S, re.S).group(0)
            + re.search(r"  // the recorded row whose circuit is this case's.*?(?=  // every other family's fastest round)", S, re.S).group(0)
-           + re.search(r"  function index\(m\)\{.*?(?=  // `all`: every open campaign)", S, re.S).group(0))
+           + re.search(r"  function index\(m\)\{.*?(?=  // `all`: every open campaign)", S, re.S).group(0)
+           + re.search(r"  var NSEL = 'full', LADF = \{\}.*?(?=  // the noise panel \(goal3_ladder.menu\))", S, re.S).group(0))
     again = revision()
     js = tmp_path / "revise.js"
     js.write_text(JS.replace("__SHARED__", goal3_tasks.SHARED_JS).replace("__SRC__", src).replace("__HASH__", HASH)
@@ -177,6 +204,19 @@ def test_the_page_draws_a_revised_case_in_its_place_once_it_has_shots(tmp_path):
     assert p["z"].startswith("/official/v1/campaigns/board-again%401/kits/surface3/grid4x4.zip")
     # the ladder's: the campaign's own case, with the campaign's page
     assert got["old"] == {"t": t0, "sh": 1000, "u": "p/surface3/grid4x4.html", "cid": None, "rv": None}
+    # the index names the revision's noise campaign, but its rates are not read: still the campaign's own runs
+    assert got["named"] == {"rev": None, "pt": {"t": t0, "cid": None, "rv": False}, "swapped": [30, 3, 30, 31]}
+    # read: the revised case's own runs, times and kits, in the gate set that campaign was made in
+    rd = got["read"]
+    assert (rd["id"], rd["camp"], rd["r"]) == (cid, "ladder-again@1", [100, 2])
+    assert rd["ix"] == {"full": "base", "-cool_time": "surface3/grid4x4@-cool_time"}
+    assert rd["pt"] == {"t": 20.5, "cid": cid, "rv": True} and rd["kase"] == 20.5
+    assert rd["swapped"] == [20.5, 2, 20.5, 31]
+    assert rd["kit"] == "/official/v1/campaigns/ladder-again%401/kits/surface3/grid4x4%40-cool_time.zip?gate_set=ms"
+    assert rd["kit_own"] == "kits/ladder/surface3/grid4x4@-cool_time/ms.zip"
+    assert rd["rzz"] is None and rd["kase_rzz"] == t0 and rd["other"] is None
+    # and the campaign's own come back when the revision's are gone
+    assert got["gone"] == {"rev": None, "pt": {"t": t0, "cid": None, "rv": False}, "swapped": [30, 3, 30, 31]}
     assert got["base"]["t"] == t0 and got["base"]["sh"] == 1000 and got["live"] == [True, False]
     assert got["none"]["revised"] == [] and got["none"]["cases"][0][1:3] == [None, False]
     assert got["two"]["cases"][0] == ["surface3/grid4x4", "board-again@2", True, 19] and got["two"]["was"] == t0
@@ -194,8 +234,14 @@ def test_the_page_reads_revisions_and_says_what_a_revised_point_is():
     assert "'Compiled again (' + p.rv.id + '): ' + p.rv.what" in S and "': compiled again in ' + id + '.'" in S
     part = S[S.index("  function revise(m, revs){"):S.index("  // `all`: every open campaign")]
     assert "elios" not in part and "device" not in part.lower()
-    # the noise ladder takes the campaign's own cases apart
+    # the noise ladder takes the campaign's own cases apart, a revised one's own runs once they are read (ladRev)
     assert "return campPts(c, B, false, true).map(function(p){" in S
+    assert "if (old && k._was && !ladRev(c.code, k.point, " in S
+    from qccd.site import goal3_ladder
+    J = goal3_ladder.JS
+    # a run's pooled rate and a case's speeds go by the same answer, so a factor's run stands beside its own full run
+    assert "var V = log ? null : ladRev(c.code, n, gs); if (V) R = V.R;" in J and "var b = ladKase(c.code, n, gs)" in J
+    assert "if (k._was && !ladRev(c.code, k.point)) k = k._was;" in J and J.count("ladRevise();") == 2
     d = goal3.data()
     if d is not None:
         assert d["revision"] == {"kind": "revision"}

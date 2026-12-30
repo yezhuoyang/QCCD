@@ -369,7 +369,7 @@ def _routers_html(hr: dict | None, short: dict) -> str:
         + (f' (<a href="../../rules/#set-{_e(hr["rules"])}">{_e(hr["rules"])}</a>'
            + ("".join(f', or <a href="../../rules/#set-{_e(x)}">{_e(x)}</a>' for x in hr.get("other_rules") or []))
            + ")" if hr.get("rules") else "") +
-        ", with the background cooling judged (HS5, R0); <i>Debug</i> opens it step by step. Each rate was sampled "
+        ", with the background cooling judged (HS5, R0); <i>Debug</i> opens it one instruction at a time. Each rate was sampled "
         "once, on one computer, with the campaign&rsquo;s own kit: the same sampler, decoder and precision "
         "standard. "
         + ("The validated scheduler&rsquo;s rows were drawn with the kit&rsquo;s other sampler, ScaLERQEC "
@@ -707,6 +707,54 @@ SCRIPT = r"""
   function ladCid(id){ var x = (LADX && LADX.extra) || {}, k = Object.keys(x).filter(function(c){ return x[c].indexOf(id) >= 0; }); return k[0] || LADC; }
   function ladApart(){ return !!(LADOF && CAMP && LADOF !== CAMP.id); }
   function ladBase(){ return ladApart() ? (LADB || null) : CAMP; }
+  // A revision compiles cases of the board's campaign again (`revise`), and those programs have noise runs of
+  // their own: the cases of the revision's noise campaign, which the index names (`revised`: the revision ->
+  // {campaign, codes}; ladder_campaign.py build --revises).  LADV: that noise campaign -> its pooled rates.
+  // ladRev: a revised case's own runs in a gate set (MS unless said), once that index and those rates are read:
+  // its part of the index (`ix`) and the rates (`R`).  Until then, and in a gate set the revision's noise campaign
+  // was not made in, a revised case's noise runs are those of the case it revises (`ladKase`), so a run with a
+  // factor off always stands beside the full run of the same program.
+  var LADV = {}, LADOWN = {};
+  function ladRev(code, n, gs){
+    if (!CAMP || ladApart() || !LADX || !LADX.revised) return null;
+    var k = (CAMP.by[code] || []).filter(function(x){ return x.point === n; })[0];
+    var V = k && k._was ? LADX.revised[k._m.id] : null;
+    var P = V && ((V.codes || {})[code] || {}).points, R = V && LADV[V.campaign];
+    return P && P[n] && P[n][gs || 'ms'] && R ? {id: k._m.id, camp: V.campaign, ix: P[n], R: R.rates || {}} : null;
+  }
+  // the case the noise runs at a point take apart, in a gate set: the base campaign's, a revised one as ladRev says
+  function ladKase(code, n, gs){
+    var M = ladBase(), k = M && (M.by[code] || []).filter(function(x){ return x.point === n; })[0];
+    return k && k._was && !ladRev(code, n, gs) ? k._was : k || null;
+  }
+  // a noise run's kit: beside this page (the noise campaign's own), or the official server's (a revision's)
+  function ladKit(V, id, g){
+    if (!id) return null;
+    if (!V) return 'kits/ladder/' + id + '/' + g + '.zip';
+    var p = String(id).split('/');
+    return API + '/campaigns/' + encodeURIComponent(V.camp) + '/kits/' + encodeURIComponent(p[0]) + '/' +
+      encodeURIComponent(p.slice(1).join('/')) + '.zip?gate_set=' + encodeURIComponent(g);
+  }
+  // the times and the heat of a revised case's runs (goal3_ladder.data, case_file and speed_data: `rev`) stand in
+  // the place of the campaign's own wherever ladRev answers, and the campaign's own come back where it does not:
+  // the panels' case of a family, every case's file, and the speeds
+  function ladRevise(){
+    function swap(tag, o, key, v){ var id = tag + '|' + key; if (!(id in LADOWN)) LADOWN[id] = o[key]; o[key] = v || LADOWN[id]; }
+    // `at(key, the campaign's own entry)`: the entry's [point, gate set]
+    function each(code, tag, rev, o, at){
+      var keys = {};
+      Object.keys(rev || {}).forEach(function(rid){ Object.keys(rev[rid]).forEach(function(k){ keys[k] = 1; }); });
+      Object.keys(keys).forEach(function(k){ if (!o[k]) return;
+        var w = at(k, LADOWN[tag + '|' + k] || o[k]), V = ladRev(code, w[0], w[1]);
+        swap(tag, o, k, V && rev[V.id] ? rev[V.id][k] : null); });
+    }
+    D.codes.forEach(function(c){
+      var F = LADF[c.code];
+      if (c.ladder && c.ladder.rev) each(c.code, c.code + '|fams', c.ladder.rev, c.ladder.fams, function(k, x){ return [x.n, x.gs]; });
+      if (c.speed && c.speed.rev) each(c.code, c.code + '|speed', c.speed.rev, c.speed.pts, function(k){ return [k, 'ms']; });
+      if (F && F.rev) each(c.code, c.code + '|file', F.rev, F.cases, function(k){ return k.split('|'); });
+    });
+  }
   // the noise panel (goal3_ladder.menu), one choice NP: the full model ('full'); uniform noise ('uniform', NU
   // says which probability); the full model with one factor off ('-<factor>'; '-transport': all of shuttling),
   // in no order; or the case compiled again without heat (the run's key).  The panel offers these and nothing
@@ -743,7 +791,11 @@ SCRIPT = r"""
       // runs added after the noise campaign was published are cases of campaigns of their own (the index's `extra`):
       // their rates stand beside its own, so the page reads one study
       need.push(Promise.all([rates(LADC), ladJSON('ladder/campaign.json').then(function(j){ LADX = j;
-        return Promise.all(Object.keys(j.extra || {}).map(rates)); }, function(){ return []; })]).then(function(got){
+        // a revision's noise campaign: its rates stand apart (LADV), its cases having the ids of the runs they stand in for
+        var rv = Object.keys(j.revised || {}).map(function(rid){ var cid = j.revised[rid].campaign;
+          return rates(cid).then(function(x){ if (x && x.rates) LADV[cid] = x; }); });
+        return Promise.all([Promise.all(Object.keys(j.extra || {}).map(rates)), Promise.all(rv)]).then(function(g){ return g[0]; });
+      }, function(){ return []; })]).then(function(got){
           if (!got[0]) return;
           got[1].forEach(function(x){ Object.keys((x && x.rates) || {}).forEach(function(id){ got[0].rates[id] = x.rates[id]; }); });
           LADR = got[0]; })); }
@@ -760,25 +812,28 @@ SCRIPT = r"""
     if (camp()) {
       var X = LADX && LADX.codes && LADX.codes[c.code], R = LADR && LADR.rates;
       // a speed's run: its own compile, so its own time per round (the speed section's data), MS only
+      ladRevise();
       var sj = spdJ(NSEL), sp = sj >= 0 && c.speed ? c.speed.pts : null;
       var B = ladBase(); if (!B) return [];                     // the base campaign is still being read
       return campPts(c, B, false, true).map(function(p){
-        var gs = p.gs || 'ms', id = !X ? null : nLogical(NSEL) ? X.uniform[NSEL] : (((X.points || {})[p.n] || {})[gs] || {})[NSEL];
+        // a revised case drawn here has its own runs (campPts draws it only where ladRev answers)
+        var gs = p.gs || 'ms', V = p.rv && !nLogical(NSEL) ? ladRev(c.code, p.n, gs) : null, Rp = V ? V.R : R;
+        var id = !X ? null : nLogical(NSEL) ? X.uniform[NSEL] : (((V ? V.ix : (X.points || {})[p.n]) || {})[gs] || {})[NSEL];
         if (id === 'base') return p;
         var q = {}; for (var k in p) q[k] = p[k];
         if (sj >= 0) q.t = sp && gs === 'ms' && sp[p.n] ? sp[p.n].T[sj] : null;
-        var r = id && R && R[id] && R[id][nLogical(NSEL) ? 'ms' : gs];
+        var r = id && Rp && Rp[id] && Rp[id][nLogical(NSEL) ? 'ms' : gs];
         // nobody has sampled this run in the noise campaign yet: the same circuit's rate as one computer
         // sampled it (the archive's file, or the speed section's), marked as that
         var a = (!r || !r[0]) && F && !F.pooled && F.cases[p.n + '|' + gs] ? reRound(F.cases[p.n + '|' + gs].r[NSEL], F.rounds, c.rounds) : null;
         if (!a && (!r || !r[0]) && sp && gs === 'ms' && sp[p.n]) a = sp[p.n].r[sj];
         if (a) { q.l = a[3] > 0 ? a[0] : null; q.lo = a[1]; q.hi = a[2]; q.e = a[3]; q.sh = a[4]; q.cs = null; q.one = true;
-          q.tk = null; q.z = id ? 'kits/ladder/' + id + '/' + (nLogical(NSEL) ? 'ms' : gs) + '.zip' : null; return q; }
+          q.tk = null; q.z = ladKit(V, id, nLogical(NSEL) ? 'ms' : gs); return q; }
         q.l = r && r[0] ? r[2] : null; q.lo = r ? r[3] : null; q.hi = r ? r[4] : null;
         q.e = r && r[0] ? r[1] : null; q.sh = r ? r[0] : null;
         q.cs = {state: r ? r[6] : 'unfinished', who: r ? r[5] : [], shots: r ? r[0] : 0, errors: r ? r[1] : 0, target: p.cs.target};
-        q.cid = ladCid(id); q.tk = 'tasks/?campaign=' + encodeURIComponent(q.cid) + '#' + (id || '');
-        q.z = id ? 'kits/ladder/' + id + '/' + (nLogical(NSEL) ? 'ms' : gs) + '.zip' : null;
+        q.cid = V ? V.camp : ladCid(id); q.tk = 'tasks/?campaign=' + encodeURIComponent(q.cid) + '#' + (id || '');
+        q.z = ladKit(V, id, nLogical(NSEL) ? 'ms' : gs);
         q.dec = p.dec; q.vref = p.vref;
         return q;
       });
@@ -808,11 +863,12 @@ SCRIPT = r"""
   function variantOf(k){ var vs = C.variants(k);
     return VSEL === 'ref' ? vs[0] : vs.filter(function(v){ return v.key === VSEL; })[0] || null; }
   // `ref`: each case's reference variant, whatever the Show selector says (the reproduced experiments).
-  // `old`: a revised case as the campaign has it (the noise ladder takes the campaign's own cases apart)
+  // `old`: the cases the noise runs take apart: a revised case as the campaign has it, until its revision's own
+  // noise runs are read (ladRev)
   function campPts(c, M, ref, old){
     var out = [], B = M || CAMP;
     (B.by[c.code] || []).forEach(function(k){
-      if (old && k._was) k = k._was;
+      if (old && k._was && !ladRev(c.code, k.point, ((ref ? C.variants(k)[0] : variantOf(k)) || {}).gate_set)) k = k._was;
       var v = ref ? C.variants(k)[0] : variantOf(k);
       // a revised case (`revise`) nobody ran in this variant: the case it revises is drawn
       if (!v && k._was) { k = k._was; v = variantOf(k); }
@@ -2360,7 +2416,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
 #: what each control on the page does, for the hover card and the agent (data-hint)
 HINTS = {"goal3:hrpage": {"t": "Open this row's page",
                          "d": "Open the design page of Helios compiled this way: the machine, the programme "
-                              "against the circuit, its rules and its noise, step by step. The compare control "
+                              "against the circuit, its rules and its noise, one instruction at a time. The compare control "
                               "beside it plays it side by side with another row of the same code."},
          "goal3:hrdebug": {"t": "Debug", "d": "Open this row's programme in the Debug page with Helios's rule set: "
                                               "step through it, watch ions and places, and see every rule judged."},
