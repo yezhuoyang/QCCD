@@ -166,3 +166,57 @@ def test_a_laser_step_split_by_chain_position_keeps_the_certificate_right():
     again, _, rep2 = explicit(out, c, arch)
     assert rep2 == {"swaps": 0, "swapped": 0, "splits": 0, "unswappable": 0}
     assert [i.to_json() for i in again.instructions] == [i.to_json() for i in out.instructions]
+
+
+def _doc(prog: TSIR) -> str:
+    import json
+    return json.dumps(prog.to_json(), sort_keys=True)
+
+
+@pytest.mark.parametrize("name", sorted(CIRCUITS))
+def test_the_other_way_is_off_unless_asked_for(name, monkeypatch):
+    """`background_cool` is an option: left out, or False, the router writes what it always wrote, and the
+    module that holds the other way is never entered."""
+    from qccd.compile import helios_background
+    arch = architecture()
+    asked = _doc(helios_router.compile_helios(CIRCUITS[name], arch, name=name, background_cool=True)[0])
+
+    def never(*a, **k):
+        raise AssertionError("the option is off")
+    monkeypatch.setattr(helios_background, "compile_background", never)
+    plain = _doc(helios_router.compile_helios(CIRCUITS[name], arch, name=name)[0])
+    assert plain == _doc(helios_router.compile_helios(CIRCUITS[name], arch, name=name, background_cool=False)[0])
+    assert '"background": true' not in plain and '"background": true' in asked
+
+
+@pytest.mark.parametrize("name", sorted(CIRCUITS))
+def test_with_leg_storage_and_background_cooling_every_rule_holds(name, tmp_path):
+    """The router's other way (`background_cool=True`, qccd/compile/helios_background.py): a batch with a
+    two-qubit gate is cooled in the background, and the programme holds Helios's rule set with HS5 and R0
+    judged, not skipped."""
+    import json
+    from qccd.arch.helios import device_doc
+    from qccd.compile.cooling import insert_cooling
+    from qccd.site.architecture_compilation import _judge
+    arch = architecture()
+    (tmp_path / "helios.arch.json").write_text(json.dumps(device_doc()), encoding="utf-8")
+    final, _ = helios_router.compile_with_router(CIRCUITS[name], tmp_path / "helios.arch.json", tmp_path / "work",
+                                                 name=name, background_cool=True)
+    assert json.loads((tmp_path / "work" / "compile.json").read_text(encoding="utf-8"))["background_cool"] is True
+    written = TSIR.load(str(final))
+    assert any(i.type == "cool" and i.background for i in written.instructions)
+    prog, cert = helios_router.compile_helios(CIRCUITS[name], arch, name=name, background_cool=True)
+    assert passings(prog, arch) == []
+    ops = {o["i"]: o["qubits"] for o in cert["circuit_ops"]}
+    seen: dict[int, int] = {}
+    for g in sorted(cert["gates"], key=lambda g: g["t"]):
+        for q in ops[g["dag"]]:
+            assert seen.get(q, -1) < g["dag"], (q, g["dag"])
+            seen[q] = g["dag"]
+    model = corrected_model("helios")
+    cooled = insert_cooling(prog, arch, model).program
+    for ruleset in ("helios", "helios-deck"):
+        _, rep = _judge(arch, cooled, ruleset, model, cert)      # raises on a failing rule
+        assert not rep.failed()
+    verdicts = {r.id: r.verdict for r in rep.results}
+    assert verdicts["HS5"] == "holds" and verdicts["R0"] == "holds"

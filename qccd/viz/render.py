@@ -198,6 +198,26 @@ def _with_panels(layout: dict, panels) -> dict:
     return layout
 
 
+def shown_prefix(prog: TSIR, max_frames: int) -> int:
+    """How many of a programme's instructions a page of at most `max_frames` frames shows.
+
+    A page past `max_frames` shows the programme's first instructions.  It never stops inside a
+    background cooling (docs/tsir.md): a cooling whose closing barrier is not shown is one "that no
+    barrier closes", which R0 refuses, so Debug would fail the part shown of a programme whose whole
+    holds every rule.  The cut therefore moves back to just before that cooling."""
+    ins = prog.instructions
+    if len(ins) <= max_frames:
+        return max_frames
+    opened = None
+    for k, instr in enumerate(ins[:max_frames]):
+        if opened is None:
+            if instr.type == "cool" and instr.background:
+                opened = k
+        elif instr.type == "barrier":
+            opened = None
+    return opened if opened else max_frames
+
+
 def build_view_model(
     arch: Architecture,
     prog: TSIR,
@@ -323,8 +343,9 @@ def build_view_model(
         from ..verify.c2lr import page_steps
         c2lr_steps = page_steps(prog, arch)
     recorded = recorded_advance(prog)
+    limit = shown_prefix(prog, max_frames)
     for instr in prog.instructions:
-        if len(frames) >= max_frames:
+        if len(frames) >= limit:
             truncated = True
             break
         f: dict = {"id": instr.id, "type": instr.type, "cls": instr.cls,

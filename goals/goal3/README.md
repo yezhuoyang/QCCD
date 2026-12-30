@@ -146,6 +146,34 @@ writes `<dir>/goal3-repro@1.json` (the manifest: eight tasks, four rows each, X 
 manifest is loaded once with `add-campaign`. **Helios** comes later as a campaign beside it,
 `goal3-repro-helios@1`, with real cases; the page draws every open reproduction campaign in the one group.
 
+## Helios, compiled two other ways
+
+The campaign's Helios rows are compiled by the baseline batch router, which sends every ion back to the storage ring
+after each batch. They stay as they are (the project lead, 2026-12-27: "We don't replace, instead we show every
+results on website, with animation (Must be debuggable) and necessary explanation"). Beside them the page shows the
+same circuits on the same machine (`helios98`), under the same physics and noise model, compiled two other ways:
+
+- **the campaign's router with leg storage and background cooling** (`compile_with_router(..., background_cool=True)`,
+  `qccd/compile/helios_background.py`): a finished batch waits in leg storage, and the next batch is sorted into the
+  cache while a region cools (rule HS5);
+- **a dedicated scheduler**, another compiler, written for the reproduction of arXiv:2610.24077 and kept with that
+  reproduction's files. Its programmes are judged by `helios-deck` like any other, and each is in its row's kit.
+
+These are **recorded rows**, in [helios_routers.json](helios_routers.json): each rate was sampled once, on one computer,
+with the campaign's own kit, to the precision standard. They are in no campaign, nobody cross-checked them, and the
+study's counts, charts and family bests do not count them. Every row has its own design page beside the campaign's
+(`board/goal3/p/<code>/helios98_leg_storage.html`, `helios98_scheduler.html`), listed by the Debug page, and its kit
+(`board/goal3/routers/<code>/<page name>.zip`). [helios_routers.py](helios_routers.py) makes them:
+
+    python goals/goal3/helios_routers.py compile CODE --work W       # the router's other way: compile, judge, circuits
+    python goals/goal3/helios_routers.py sample CODE WAY --work W    # shards of the row's kit, to 400 logical errors
+    python goals/goal3/helios_routers.py pages --work W --out OUT    # each row's design page
+    python goals/goal3/helios_routers.py zips --work W --out OUT     # each row's kit
+    python goals/goal3/helios_routers.py collect --work W --campaign FILE   # helios_routers.json and pages.json
+
+`collect --campaign` copies the campaign's own Helios row and every other family's best from the campaign as the
+official service serves it, for a page that cannot reach the service; a page that can reads them live.
+
 ## The shuttling speed
 
 The main figure prices a rail at each family's own fixed time whatever its length: 5 us in the noise model's

@@ -21,6 +21,12 @@ fetched live from /official/v1/goals/goal3 and drawn as diamonds that open their
 Under them, a table of every rule any point was judged by, family by family and entry by entry
 (goals/goal3/rules.json: what each point's rules stage checked), as the Reproduce pages have.
 
+HELIOS, COMPILED TWO OTHER WAYS (`_routers`, the script's `routers`): after the reproduced experiments, a group
+of recorded rows (goals/goal3/helios_routers.json): the campaign's Helios point of each code again, by the
+campaign's router with leg storage and background cooling and by a dedicated scheduler, each beside the
+campaign's own row and opening its own design page, its Debug page and its kit.  They are in no campaign: the
+charts, the counts and the family bests never read them.
+
 The page is made of the site's own parts: the "Try your own design" button for the selected code
 (leaderboard.board_block), and the user's rule for these pages: one line per section, details in
 fold-outs.
@@ -234,7 +240,106 @@ def data() -> dict | None:
                               for code, mine in sorted(pages.items()) if code not in eight}}
     if judged:
         out["rules"] = _rules_key(judged, {c["rules"]["board"] for c in codes if c.get("rules")})
+    if (hr := _routers(codes)):
+        out["routers"] = hr
     return out
+
+
+#: the group "Helios, compiled two other ways": its id in the page, its heading and its lead (2026-12-27;
+#: the words are the user's to change)
+ROUTERS = {"id": "helios-routers", "heading": "Helios, compiled two other ways"}
+
+
+def _routers(codes: list[dict]) -> dict | None:
+    """Helios compiled other ways (goals/goal3/helios_routers.json, written by goals/goal3/helios_routers.py):
+    the campaign's Helios point of each code again, by the campaign's router with leg storage and background
+    cooling and by a dedicated scheduler.  RECORDED ROWS, in no campaign: the page draws them in a group of
+    their own, beside the campaign's own Helios row, and counts them nowhere.  Each code carries the file's
+    copy of the campaign's Helios row (`base`) and of every other family's fastest round and lowest rate
+    (`others`), which the page uses until it has read the campaign itself."""
+    f = GOAL / "helios_routers.json"
+    if not f.exists():
+        return None
+    doc = json.loads(f.read_text(encoding="utf-8"))
+    out = []
+    for c in codes:
+        code = c["code"]
+        mine = {r["way"]: r for r in doc["rows"] if r["code"] == code}
+        base = (doc.get("campaign_rows") or {}).get(code)
+        if not (mine or base):
+            continue
+        rows = []
+        for way in doc["ways"]:
+            r = mine.get(way)
+            if r is None:
+                rows.append({"w": way})         # not run
+                continue
+            ler = r.get("ler") or {}
+            rows.append({"w": way, "t": round(r["T_round_ms"], 4), "nz": r["noise"], "z": r["zip"],
+                         **({"l": ler["per_round"], "lo": ler["per_round_lo"], "hi": ler["per_round_hi"],
+                             "e": ler["errors"], "sh": ler["shots"]} if ler else {}),
+                         **({"u": "p/" + r["page"]} if r.get("page") else {}),
+                         **({"bg": [r["background_coolings"], r["background_with_nothing_under"]]}
+                            if r.get("background_coolings") is not None else {})})
+        b = base or {}
+        out.append({"code": code,
+                    "base": {"t": round(b["T_round_ms"], 4), "l": b.get("per_round"), "lo": b.get("per_round_lo"),
+                             "hi": b.get("per_round_hi"), "e": b.get("errors"), "sh": b.get("shots")} if b else {},
+                    "others": {fam: {"t": (o.get("t") or {}).get("T_round_ms"), "l": (o.get("l") or {}).get("per_round")}
+                               for fam, o in sorted(((doc.get("others") or {}).get(code) or {}).items())},
+                    "rows": rows})
+    if not out:
+        return None
+    sets = sorted({r["rule_set"] for r in doc["rows"]})
+    return {**ROUTERS, "point": doc["point"], "campaign": doc.get("campaign"), "read": doc.get("campaign_read"),
+            "rules": sets[0] if len(sets) == 1 else None,
+            # the page's own apostrophe
+            "ways": {w: {"name": d["name"].replace("'", "\u2019"), "compiler": d["compiler"]}
+                     for w, d in doc["ways"].items()},
+            "codes": out}
+
+
+def _routers_html(hr: dict | None, short: dict) -> str:
+    """The group's fixed part: its heading (so the contents rail lists it), one paragraph, the table's host and
+    the fold with what changed and how the rows were made.  The table is the script's (`routers`)."""
+    if not hr:
+        return ""
+    under = []
+    for c in hr["codes"]:
+        for r in c["rows"]:
+            if r.get("w") == "legs" and r.get("bg"):
+                under.append(f"{_e(short[c['code']])}: {r['bg'][1]} of {r['bg'][0]}")
+    return (
+        f'<div class="g3-hrs"><h3 id="{hr["id"]}">{_e(hr["heading"])}</h3>'
+        '<p class="g3-dlnote">The campaign compiles Helios with a baseline router that sends every ion back to the '
+        "storage ring after each batch. Here the same circuits run on the same machine, under the same noise model, "
+        "compiled two other ways. These rows were recorded once, on one computer: they are in no campaign, and the "
+        "counts, charts and family bests above do not include them.</p>"
+        '<div id="g3-routers"></div>'
+        "<details><summary>What changed, and how these rows were made</summary><ul>"
+        "<li><b>Leg storage.</b> The campaign&rsquo;s router returns a finished batch to the ring through the cache "
+        "before it fetches the next one. With leg storage the finished batch moves on into its leg&rsquo;s storage "
+        "sites and the next batch follows it into the zones; the ions go back to the ring only when a qubit the next "
+        "batch needs stands in a leg, or the legs are full.</li>"
+        "<li><b>Background cooling.</b> Helios&rsquo;s operation zones may cool a batch while other ions move (rule "
+        "HS5), so the next batch is brought from the ring into the cache during that cooling. Only Helios declares "
+        "this: on the other five families a transport step moves every crystal together, so nothing can be sorted "
+        "while a region cools.</li>"
+        + ("<li><b>Where each one counts.</b> A background cooling with nothing sorted under it saves no time. "
+           "Such coolings, of all background coolings: " + "; ".join(under) + ". At distance 3 nearly every ion is "
+           "in every batch, so the gain is leg storage; at distance 5 it is both.</li>" if under else "") +
+        "<li><b>The dedicated scheduler</b> is another compiler, written for the reproduction of Helios&rsquo;s "
+        "colour-code experiment (arXiv:2610.24077) and kept with that reproduction&rsquo;s files, not in this "
+        "repository. Its programmes are judged by the same rule set, and each is in its row&rsquo;s kit.</li>"
+        "<li><b>How the rows were made.</b> Every programme here holds every rule of Helios&rsquo;s rule set"
+        + (f' (<a href="../../rules/#set-{_e(hr["rules"])}">{_e(hr["rules"])}</a>)' if hr.get("rules") else "") +
+        ", with the background cooling judged (HS5, R0); <i>Debug</i> opens it step by step. Each rate was sampled "
+        "once, on one computer, with the campaign&rsquo;s own kit: the same sampler, decoder and precision "
+        "standard. A campaign case is published only when two people&rsquo;s results agree; these rows have had no "
+        "second person.</li>"
+        "<li><b>The campaign is unchanged.</b> Its five Helios rows, the break-even counts and each family&rsquo;s "
+        "best are as they were. To make these rows again: <code>python goals/goal3/helios_routers.py</code>.</li>"
+        "</ul></details></div>")
 
 
 #: what the page says for a rule that does not apply to a program, where the rule language's
@@ -379,6 +484,13 @@ CSS = """
 .g3 table.g3-rep td small.hb{color:var(--ink);font-weight:600}
 .g3 .g3-st.recorded{background:#fff;color:#55544e;border-color:#b9b7ae;border-style:dashed}
 .g3-repro details{margin:6px 0}
+.g3-hrs{margin-top:26px}
+.g3-hrs details{margin:6px 0}
+.g3 table.g3-hr td{vertical-align:top}
+.g3 table.g3-hr tr.first td{border-top:1px solid var(--line)}
+.g3 table.g3-hr td small.iv{display:block}
+.g3 table.g3-hr td.none{color:var(--ink2)}
+.g3 table.g3-hr td.acts a{margin-right:10px;white-space:nowrap}
 .g3-besum{margin:0 0 10px;color:var(--ink2);font:14px/1.5 var(--sans)}
 .g3-besum b{color:var(--ink)}
 .g3-key svg{vertical-align:-2px;margin-right:5px}
@@ -1518,6 +1630,78 @@ __LADDER_JS__
     host.appendChild(det);
   }
 
+  // Helios compiled other ways (D.routers: goals/goal3/helios_routers.json, goal3._routers).  Recorded rows, in no
+  // campaign, beside the campaign's own Helios row of each code.  The campaign's numbers (its Helios row and the
+  // other families' bests) are the live ones once the campaign is read, and the file's copy until then.
+  var HR = D.routers || null;
+  function hrOrd(n){ return n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'); }
+  function hrCode(code){ for (var i = 0; i < D.codes.length; i++) if (D.codes[i].code === code) return D.codes[i]; return null; }
+  function hrBase(X, c){ var p = null;
+    if (CAMP) campPts(c, CAMP, true).forEach(function(q){ if (q.f === 'Helios' && q.n === HR.point) p = q; });
+    return p ? {t: p.t, l: p.l, lo: p.lo, hi: p.hi, e: p.e, sh: p.sh, nz: p.nz} : (X.base || {}); }
+  // every other family's fastest round and lowest rate of this code (a rate counts once it meets the standard)
+  function hrOthers(X, c){ var by = {};
+    if (CAMP) campPts(c, CAMP, true).forEach(function(p){ if (p.f === 'Helios') return; var o = by[p.f] = by[p.f] || {t: null, l: null};
+      if (p.t != null && (o.t == null || p.t < o.t)) o.t = p.t;
+      if (p.l > 0 && firm(p) && (o.l == null || p.l < o.l)) o.l = p.l; });
+    else by = X.others || {};
+    return Object.keys(by).map(function(f){ return by[f]; }); }
+  // where a value would stand among the other families' bests, and what it is of the last of them
+  function hrPlace(v, vals){ var have = vals.filter(function(x){ return x != null; });
+    if (v == null || !(v > 0) || !have.length) return null;
+    return {rank: 1 + have.filter(function(x){ return x < v; }).length, of: have.length + 1, x: v / Math.max.apply(null, have)}; }
+  function hrRate(p, c){ var td = H('td', 'n');
+    if (!(p.l > 0)) { td.textContent = 'not sampled yet'; return td; }
+    td.appendChild(document.createTextNode(sci(p.l))); td.appendChild(H('small', 'iv', sci(p.lo) + ' to ' + sci(p.hi)));
+    var M = D.breakeven && D.breakeven[p.nz || studyNoise()], b = M ? beOf(p, c, M) : null;
+    if (b) { var sm = beMark(b); sm.insertBefore(document.createTextNode(mx(b.m) + ' '), sm.firstChild);
+      sm.title = 'Break-even margin: ' + BEW[b.s] + ', ' + sci(b.v) + ' per round against the two-qubit gate’s ' + sci(M.p); td.appendChild(sm); }
+    return td; }
+  function routers(){
+    var host = document.getElementById('g3-routers'); if (!host || !HR) return;
+    host.textContent = '';
+    var tw = H('div', 'tw'), t = H('table', 'g3-hr'), hd = H('tr'), sixth = true, any = false;
+    ['code', 'Helios, compiled by', 'ms / round', 'LER / round (95%), break-even', 'place of six: time, LER', 'of fifth place', '']
+      .forEach(function(s){ hd.appendChild(H('th', null, s)); });
+    t.appendChild(hd);
+    HR.codes.forEach(function(X){
+      var c = hrCode(X.code); if (!c) return;
+      var oth = hrOthers(X, c), ts = oth.map(function(o){ return o.t; }), ls = oth.map(function(o){ return o.l; });
+      var base = hrBase(X, c); base.u = (c.pages || {})[HR.point] || null;
+      var rows = [base].concat(X.rows);
+      rows.forEach(function(r, i){
+        var tr = H('tr', i ? null : 'first'), td, nm = r.w ? HR.ways[r.w].name : 'the campaign’s router';
+        if (!i) { td = H('td', null, c.short); td.rowSpan = rows.length; tr.appendChild(td); }
+        td = H('td');
+        if (r.u) { var a = H('a', null, nm); a.href = r.u; a.target = '_blank'; a.rel = 'noopener'; a.setAttribute('data-hint', 'goal3:hrpage');
+          // the row can be played side by side with another of its code (battle/pick.js)
+          a.setAttribute('data-compare-page', r.u); a.setAttribute('data-compare-name', 'Helios ' + HR.point + ', ' + nm);
+          a.setAttribute('data-compare-group', c.task); td.appendChild(a); }
+        else td.textContent = nm;
+        if (r.w) td.title = HR.ways[r.w].compiler; else td.appendChild(H('small', 'iv', 'the campaign’s own row'));
+        tr.appendChild(td);
+        if (r.t == null) { td = H('td', 'none', 'not run'); td.colSpan = 5; tr.appendChild(td); t.appendChild(tr); return; }
+        tr.appendChild(H('td', 'n', ms(r.t))); tr.appendChild(hrRate(r, c));
+        var pt = hrPlace(r.t, ts), pl = hrPlace(r.l, ls);
+        tr.appendChild(H('td', 'n', pt ? hrOrd(pt.rank) + (pl ? ', ' + hrOrd(pl.rank) : '') : ''));
+        tr.appendChild(H('td', 'n', pt ? mx(pt.x) + ' the time' + (pl ? ', ' + mx(pl.x) + ' the rate' : '') : ''));
+        if (r.w) { any = true; if ((pt && pt.rank < pt.of) || (pl && pl.rank < pl.of)) sixth = false; }
+        td = H('td', 'acts');
+        if (r.u) { var dbg = H('a', null, 'Debug'); dbg.href = '../../debug/?src=' + encodeURIComponent('board/goal3/' + r.u) +
+            (HR.rules ? '&rules=' + encodeURIComponent(HR.rules) : ''); dbg.target = '_blank'; dbg.rel = 'noopener';
+          dbg.setAttribute('data-hint', 'goal3:hrdebug'); td.appendChild(dbg); }
+        if (r.w && r.z) { var k = H('a', null, 'Kit'); k.href = r.z; k.setAttribute('download', ''); k.setAttribute('data-hint', 'goal3:hrkit'); td.appendChild(k); }
+        tr.appendChild(td); t.appendChild(tr);
+      });
+    });
+    tw.appendChild(t); host.appendChild(tw);
+    host.appendChild(H('p', 'g3r-why', 'Place of six: where the row would stand among the six families’ bests of its code, by round time ' +
+      'and by rate. Of fifth place: its time and its rate over the slowest and the least accurate of the other five families’ bests. ' +
+      (any && sixth ? 'In every row here Helios stays sixth of six on both. ' : '') +
+      (CAMP ? 'The campaign’s numbers are read from ' + CAMP.id + ' as it stands now.'
+            : HR.campaign ? 'The campaign’s numbers are ' + HR.campaign + '’s' + (HR.read ? ' as read on ' + HR.read : '') + '.' : '')));
+  }
+
   // the same shots of one point, decoded a second way: the ranking decoder's row first
   function secondDecoder(c){
     var boxEl = document.getElementById('g3-decbox'), host = document.getElementById('g3-dec'), X = c.tried;
@@ -1653,6 +1837,7 @@ __LADDER_JS__
   });
   var start = Math.max(0, D.codes.findIndex(function(c){ return '#' + c.task === location.hash; }));
   draw(start);
+  routers();
   if (SEC) { var secEl = document.getElementById(SEC.slice(1));
     if (secEl.tagName === 'DETAILS') secEl.open = true; }
   // the official entries on each code's release, as diamonds; the page stands without them
@@ -1726,13 +1911,14 @@ __LADDER_JS__
     var sig = main.concat(rep).map(function(m){ return m.id + '|' + (m.recorded || []).length + '|' + JSON.stringify(m.cases.map(function(k){ return [k.id, k.pool]; })); }).join('\n');
     if (sig === SIG) return;
     var held = tip.style.display === 'block' || document.getElementById('g3-panels').contains(document.activeElement) ||
-               document.getElementById('g3-repro').contains(document.activeElement);
+               document.getElementById('g3-repro').contains(document.activeElement) ||
+               !!(document.getElementById('g3-routers') && document.getElementById('g3-routers').contains(document.activeElement));
     if ((CAMP || REP.length) && held) return;      // the next read draws it
     SIG = sig;
     if (all.list) C.overall(document.getElementById('g3-progress'), all.list, 'tasks/'); else progress();
     if (main.length) { CAMP = merge(main); document.getElementById('g3-tasks').hidden = false; }
     REP = rep.map(index);
-    draw(cur); repro();
+    draw(cur); repro(); routers();
   }
   // the main progress bar, read when the page opens and again whenever a campaign's numbers changed
   function progress(){ C.getJSON(API + '/campaigns?kind=all').then(function(d){
@@ -1958,6 +2144,8 @@ def page(PAGE: str, STYLE: str) -> str | None:
         # the reproduced experiments, a group of their own after the eight codes: empty, and so not on the
         # page at all, until a campaign of that kind is open (the script's `repro`)
         '<div class="g3-repro" id="g3-repro" hidden></div>'
+        # Helios compiled other ways: recorded rows beside the campaign's (`_routers`), a group of their own
+        + _routers_html(d.get("routers"), {c["code"]: c["short"] for c in d["codes"]})
         # ---------------------------------------------------------------- 2 the gap a uniform model leaves
         + goal3_ladder.SECTION.replace("__GAP_REF__", _e(paper.REF["gap"])).replace("__LEAKAGE__",
                                                                                        goal3_ladder.leakage_note())
@@ -2072,7 +2260,15 @@ def page(PAGE: str, STYLE: str) -> str | None:
 
 
 #: what each control on the page does, for the hover card and the agent (data-hint)
-HINTS = {"goal3:code": {"t": "Code", "d": "Show the two charts of this fixed QEC code: every architecture family at "
+HINTS = {"goal3:hrpage": {"t": "Open this row's page",
+                         "d": "Open the design page of Helios compiled this way: the machine, the programme "
+                              "against the circuit, its rules and its noise, step by step. The compare control "
+                              "beside it plays it side by side with another row of the same code."},
+         "goal3:hrdebug": {"t": "Debug", "d": "Open this row's programme in the Debug page with Helios's rule set: "
+                                              "step through it, watch ions and places, and see every rule judged."},
+         "goal3:hrkit": {"t": "Kit", "d": "Download this row's kit: its circuit, machine, hardware programme, noisy "
+                                          "circuit and the script that samples it again."},
+         "goal3:code": {"t": "Code", "d": "Show the two charts of this fixed QEC code: every architecture family at "
                                           "every size it was run at, and the submitted entries."},
          "goal3:variant": {"t": "Show", "d": "Draw one variant of the campaign's cases: each case's reference (the MS gate "
                                             "set with its own decoder), or one gate set and decoder that people ran; a case "

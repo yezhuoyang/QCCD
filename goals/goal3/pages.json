@@ -462,6 +462,28 @@
    "rules_failed": [],
    "status": "prepared"
   },
+  "helios98_leg_storage": {
+   "bytes": 3687075,
+   "code": "color3",
+   "family": "Helios",
+   "instructions": 4299,
+   "page": "color3/helios98_leg_storage.html",
+   "point": "helios98",
+   "rules_failed": [],
+   "status": "prepared",
+   "way": "legs"
+  },
+  "helios98_scheduler": {
+   "bytes": 3667324,
+   "code": "color3",
+   "family": "Helios",
+   "instructions": 4302,
+   "page": "color3/helios98_scheduler.html",
+   "point": "helios98",
+   "rules_failed": [],
+   "status": "prepared",
+   "way": "scheduler"
+  },
   "wise_h3_2x2": {
    "bytes": 2357111,
    "code": "color3",
@@ -733,6 +755,28 @@
    "point": "helios98",
    "rules_failed": [],
    "status": "prepared"
+  },
+  "helios98_leg_storage": {
+   "bytes": 13625733,
+   "code": "color5",
+   "family": "Helios",
+   "instructions": 38665,
+   "page": "color5/helios98_leg_storage.html",
+   "point": "helios98",
+   "rules_failed": [],
+   "status": "prepared",
+   "way": "legs"
+  },
+  "helios98_scheduler": {
+   "bytes": 12880725,
+   "code": "color5",
+   "family": "Helios",
+   "instructions": 34319,
+   "page": "color5/helios98_scheduler.html",
+   "point": "helios98",
+   "rules_failed": [],
+   "status": "prepared",
+   "way": "scheduler"
   },
   "wise_h3_4x3": {
    "bytes": 4093485,
@@ -1055,6 +1099,17 @@
    "point": "helios98",
    "rules_failed": [],
    "status": "prepared"
+  },
+  "helios98_leg_storage": {
+   "bytes": 28414243,
+   "code": "color7",
+   "family": "Helios",
+   "instructions": 145576,
+   "page": "color7/helios98_leg_storage.html",
+   "point": "helios98",
+   "rules_failed": [],
+   "status": "prepared",
+   "way": "legs"
   },
   "wise_h3_5x5": {
    "bytes": 8005250,
@@ -1670,6 +1725,28 @@
    "rules_failed": [],
    "status": "prepared"
   },
+  "helios98_leg_storage": {
+   "bytes": 4152496,
+   "code": "surface3",
+   "family": "Helios",
+   "instructions": 5036,
+   "page": "surface3/helios98_leg_storage.html",
+   "point": "helios98",
+   "rules_failed": [],
+   "status": "prepared",
+   "way": "legs"
+  },
+  "helios98_scheduler": {
+   "bytes": 4004304,
+   "code": "surface3",
+   "family": "Helios",
+   "instructions": 4692,
+   "page": "surface3/helios98_scheduler.html",
+   "point": "helios98",
+   "rules_failed": [],
+   "status": "prepared",
+   "way": "scheduler"
+  },
   "wise_h3_3x3": {
    "bytes": 2300806,
    "code": "surface3",
@@ -1921,6 +1998,28 @@
    "point": "helios98",
    "rules_failed": [],
    "status": "prepared"
+  },
+  "helios98_leg_storage": {
+   "bytes": 16083240,
+   "code": "surface5",
+   "family": "Helios",
+   "instructions": 36357,
+   "page": "surface5/helios98_leg_storage.html",
+   "point": "helios98",
+   "rules_failed": [],
+   "status": "prepared",
+   "way": "legs"
+  },
+  "helios98_scheduler": {
+   "bytes": 14714013,
+   "code": "surface5",
+   "family": "Helios",
+   "instructions": 32641,
+   "page": "surface5/helios98_scheduler.html",
+   "point": "helios98",
+   "rules_failed": [],
+   "status": "prepared",
+   "way": "scheduler"
   },
   "wise_h3_5x4": {
    "bytes": 3793007,
