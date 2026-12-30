@@ -371,7 +371,7 @@ where a case has its status; its link opens its task's block on the Tasks page (
 the rows, what each rests on and the files, and has no claim button. The 40-ion chain's reproduction,
 `goal3-repro@1`, is made of such rows alone (`goals/goal3/chain40/build.py`).
 
-The study page reads every open campaign of kinds `goal3` and `reproduction` (`loadOpen` of the shared
+The study page reads every open campaign of kinds `goal3`, `revision` (below) and `reproduction` (`loadOpen` of the shared
 reader, from `GET /v1/campaigns?kind=all`). The newest open `goal3` campaign is the board's; another open one
 under the same noise model and physics adds the cases the newest does not have, each keeping its own campaign
 for its task link and kit. The reproductions are a group of their own after the eight codes, drawn only while
@@ -381,6 +381,30 @@ that states the conversion. Several reproduction campaigns may be open at once (
 paper joins the same group). With none open the page has no such heading, chart or contents link. The group's
 heading and the Tasks page's card take one name, `goal3_tasks.EXPERIMENTS["reproduction"]`; it answers no
 research question and carries no experiment number.
+
+### Kind `revision`: cases of a campaign compiled again (2026-12-29)
+
+A published campaign never changes. When some of its cases are compiled again (another compiler for one
+family, say), those are a campaign of their own, of kind `revision`. Its manifest is a board campaign's with
+three more fields: `kind`, `of` (the campaign it revises) and `what` (how its cases were compiled again, a
+sentence or two that the pages print). `goals/goal3/campaign.py build --of <campaign> --what "..."` writes one
+from the rows of the cases compiled again. Every case of it is a case of `of` under the same id: the same code,
+point, family, memory and ions, under the same noise model and physics. The server checks this when the
+campaign is loaded and refuses anything else, and it refuses a revision of anything but a board's campaign.
+
+Because it is a kind of its own, `GET /v1/campaigns`, the Tasks page and `qccd task` keep taking the
+leaderboard's campaign; a revision's cases are taken with `qccd task --campaign <id>` or from its card on the
+Tasks page (`goal3_tasks.EXPERIMENTS["revision"]`, part of Experiment 1). Claims, results and pooling are
+every campaign's.
+
+The study page reads every open revision with the board's campaign. A revision's case stands in the place of
+the case it revises on every chart, table and count once it has shots, and not before: a case nobody sampled
+yet would take its family off the charts. It keeps its own campaign for its task link and its kit, and its
+card says in the revision's words how it was compiled. The case it revises stays on the page: as the campaign's
+own row in the group of its family's other compiles, in any variant (a gate set and decoder) nobody ran of the
+revision yet, and in the noise ladder, which takes the campaign's own cases apart. A revised case opens its own
+design page, found by its circuit: the recorded row of `goals/goal3/helios_routers.json` whose `stim_sha256`
+is the case's.
 
 ### Experiments and levels on the Tasks page (2026-12-12)
 
@@ -486,6 +510,12 @@ reports, and decodes it with the case's decoder on `circuit.stim`. Every batch t
 `numpy.random.default_rng(S)`, as `qccd.qec.leakage` does, so the counts are the project's for the same seed
 and batches, on any number of threads. The result names the circuit it sampled (`"clifft_sha256"`) and the
 sampler (`{"name": "clifft", "version": "0.14.0", "workers": 16, "seeded": true, "execution": "online"}`).
+
+`run.py --sampler scalerqec` draws the same `circuit.clifft` with ScaLERQEC's leakage sampler
+(`scalerqec.leakage`; `pip install scalerqec`), seeded and batched the same way, and its result names
+`{"name": "scalerqec", ...}`. The server takes a leaking case's shard from either sampler
+(`qccd.official.campaigns.LEAK_SAMPLERS`) and from no other. The two were compared on every case of
+`goal3-paper@11`: their pooled counts agree.
 
 ## A result (`qccd.goal3_result.v1`)
 

@@ -146,33 +146,40 @@ writes `<dir>/goal3-repro@1.json` (the manifest: eight tasks, four rows each, X 
 manifest is loaded once with `add-campaign`. **Helios** comes later as a campaign beside it,
 `goal3-repro-helios@1`, with real cases; the page draws every open reproduction campaign in the one group.
 
-## Helios, compiled two other ways
+## Helios, compiled three other ways
 
 The campaign's Helios rows are compiled by the baseline batch router, which sends every ion back to the storage ring
 after each batch. They stay as they are (the project lead, 2026-12-27: "We don't replace, instead we show every
 results on website, with animation (Must be debuggable) and necessary explanation"). Beside them the page shows the
-same circuits on the same machine (`helios98`), under the same physics and noise model, compiled two other ways:
+same circuits on the same machine (`helios98`), under the same physics and noise model, compiled three other ways:
 
 - **the campaign's router with leg storage and background cooling** (`compile_with_router(..., background_cool=True)`,
   `qccd/compile/helios_background.py`): a finished batch waits in leg storage, and the next batch is sorted into the
   cache while a region cools (rule HS5);
 - **a dedicated scheduler**, another compiler, written for the reproduction of arXiv:2610.24077 and kept with that
-  reproduction's files. Its programmes are judged by `helios-deck` like any other, and each is in its row's kit.
+  reproduction's files. Its programmes are judged by `helios-deck` like any other, and each is in its row's kit;
+- **that scheduler as validated against Helios's experiments**, which is in this repository
+  (`qccd/compile/helios_scheduler.py`; a point with `"scheduler": true`): sixteen ions a cooling, the crystal shift
+  with its short re-cool, trains through the junction. Its machine is `helios98` with the re-cool and the train step
+  declared (`qccd.arch.helios.shift_machine`), and its programmes are judged by `helios-shift`: `helios-deck` and the
+  re-cool's rule, HS8.
 
 These are **recorded rows**, in [helios_routers.json](helios_routers.json): each rate was sampled once, on one computer,
 with the campaign's own kit, to the precision standard. They are in no campaign, nobody cross-checked them, and the
 study's counts, charts and family bests do not count them. Every row has its own design page beside the campaign's
-(`board/goal3/p/<code>/helios98_leg_storage.html`, `helios98_scheduler.html`), listed by the Debug page, and its kit
+(`board/goal3/p/<code>/helios98_leg_storage.html`, `helios98_scheduler.html`, `helios98_validated.html`), listed by
+the Debug page under its own rule set, and its kit
 (`board/goal3/routers/<code>/<page name>.zip`). [helios_routers.py](helios_routers.py) makes them:
 
-    python goals/goal3/helios_routers.py compile CODE --work W       # the router's other way: compile, judge, circuits
+    python goals/goal3/helios_routers.py compile CODE [WAY] --work W # legs (the default) or validated: compile, judge, circuits
     python goals/goal3/helios_routers.py sample CODE WAY --work W    # shards of the row's kit, to 400 logical errors
     python goals/goal3/helios_routers.py pages --work W --out OUT    # each row's design page
     python goals/goal3/helios_routers.py zips --work W --out OUT     # each row's kit
     python goals/goal3/helios_routers.py collect --work W --campaign FILE   # helios_routers.json and pages.json
 
 `collect --campaign` copies the campaign's own Helios row and every other family's best from the campaign as the
-official service serves it, for a page that cannot reach the service; a page that can reads them live.
+official service serves it, for a page that cannot reach the service; a page that can reads them live. A row whose
+folder `--work` does not hold stays as the file has it.
 
 ### The scheduler with the shift, in the repository
 
@@ -242,6 +249,12 @@ python goals/goal3/campaign.py build --campaign goal3-paper@2 --work goals/goal3
 ```
 
 A kit is the case's reproduce zip; `python run.py --seed S --shots N --result result.json` in it samples one shard.
+
+A published campaign never changes. Cases of it compiled again (another compiler for one family) are a campaign
+of their own, a revision (`kind: revision`, docs/goal3-tasks.md): `campaign.py build --of <campaign> --what
+"<how they were compiled again>"` writes its manifest from the rows of those cases alone (`--results`, `--work`).
+The study page draws a revision's case in the place of the case it revises once it has shots, and keeps the
+revised case on the page.
 
 ## The noise ladder: the gap a uniform model leaves
 

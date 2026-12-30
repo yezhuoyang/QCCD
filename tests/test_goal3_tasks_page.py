@@ -1260,19 +1260,20 @@ def test_the_tasks_page_lists_every_experiment_and_the_closed_runs():
     assert "'?campaign=' + encodeURIComponent(c.id)" in goal3_tasks.SCRIPT and "k.ladder.labels" in goal3_tasks.SCRIPT
     # one experiment for each kind of campaign the official service keeps, each answering a question of the paper
     from qccd.official import campaigns
-    kinds = {k: x for k, x in goal3_tasks.EXPERIMENTS.items() if not x.get("add")}
+    kinds = {k: x for k, x in goal3_tasks.EXPERIMENTS.items() if k in campaigns.KINDS}
     assert set(kinds) == set(campaigns.KINDS)
     # the reproduced experiments answer no question of the paper and carry no number: the pages print their name alone
     plain = {k for k, x in kinds.items() if x.get("plain")}
     assert plain == {campaigns.REPRODUCTION} and kinds[campaigns.REPRODUCTION]["rq"] == ""
     assert "x.plain ? x.name : 'Experiment ' + x.n + ' · ' + x.name" in goal3_tasks.SHARED_JS
     assert "if (!x.plain) b.appendChild(H('span', 'k', 'Experiment ' + x.n + ' · ' + x.rq));" in goal3_tasks.SCRIPT
-    kinds = {k: x for k, x in kinds.items() if k not in plain}
+    kinds = {k: x for k, x in kinds.items() if k not in plain and not x.get("add")}
     assert sorted(x["n"] for x in kinds.values()) == [1, 2]
     assert {x["rq"] for x in kinds.values()} == {q for q, _, _ in paper.QUESTIONS}
-    # runs added to a published campaign are a campaign of their own: named by its id, part of one of the two
+    # runs added to a published campaign are a campaign of their own, part of one of the two: named by its id,
+    # or of the kind whose cases are a campaign's compiled again (tests/test_goal3_revision.py)
     added = {k: x for k, x in goal3_tasks.EXPERIMENTS.items() if x.get("add")}
-    assert set(added) == {"goal3-ladder-helios"}
+    assert set(added) == {"goal3-ladder-helios", campaigns.REVISION}
     assert all((x["n"], x["rq"]) in {(y["n"], y["rq"]) for y in kinds.values()} for x in added.values())
     assert "noise model" in goal3_tasks.EXPERIMENTS["noise_ladder"]["name"]
 

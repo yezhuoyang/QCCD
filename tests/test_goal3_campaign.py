@@ -331,6 +331,38 @@ def test_a_leaking_shard_counts_what_the_project_s_clifft_sampler_counts(kit, tm
     assert (got["shots"], got["errors"]) == (est.shots, est.errors) == (shots, est.errors)
 
 
+
+def test_a_leaking_shard_may_be_drawn_by_scalerqec_and_says_so(kit, tmp_path):
+    """`run.py --sampler scalerqec` draws circuit.clifft with ScaLERQEC's leakage sampler: exactly the shots asked
+    for, the same counts from the same seed on any number of threads, a result that names the sampler, and a count
+    that agrees with Clifft's within their intervals.  A kit that does not leak has no such choice."""
+    pytest.importorskip("scalerqec")
+    from importlib import metadata
+    from qccd.qec import reproduce_run as RR
+    folder, _case = kit
+    spec = json.loads((folder / "experiment.json").read_text(encoding="utf-8"))
+    shots = 4 * spec["sampling"]["batch"]
+    a = RR.shard(folder, seed=11, shots=shots, serial=True, workers=1, sampler="scalerqec")
+    b = RR.shard(folder, seed=11, shots=shots, serial=True, workers=2, sampler="scalerqec")
+    assert set(a) == LEAK_RESULT_KEYS and (a["shots"], a["errors"]) == (shots, b["errors"])
+    assert a["sampler"] == {"name": "scalerqec", "version": metadata.version("scalerqec"), "workers": 1, "seeded": True}
+    assert a["versions"]["scalerqec"] == metadata.version("scalerqec") and "clifft" not in a["versions"]
+    assert a["clifft_sha256"] == hashlib.sha256((folder / "circuit.clifft").read_bytes()).hexdigest()
+    ref = RR.shard(folder, seed=11, shots=shots, serial=True, workers=1)
+    assert ref["sampler"]["name"] == "clifft"
+    (lo, hi), (rlo, rhi) = RR.wilson(a["errors"], shots, z=3.3), RR.wilson(ref["errors"], shots, z=3.3)
+    assert lo <= rhi and rlo <= hi, (a["errors"], ref["errors"], shots)
+    with pytest.raises(SystemExit, match="--sampler is one of"):
+        RR.shard(folder, seed=11, shots=10, sampler="stim")
+
+
+def test_a_kit_that_does_not_leak_has_no_sampler_to_choose(kit7, tmp_path):
+    from qccd.qec import reproduce_run as RR
+    folder, _case = kit7
+    with pytest.raises(SystemExit, match="whose noise model leaks"):
+        RR.shard(folder, seed=11, shots=10, sampler="scalerqec")
+
+
 def test_sinter_draws_the_shard_s_shots_on_several_processes(kit7, tmp_path):
     """Without --serial the shard is sinter's: exactly the shots asked for, on the worker processes, a
     fresh sample (the seed is the shard's number), the result naming sinter; its count agrees with the

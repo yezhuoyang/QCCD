@@ -171,7 +171,9 @@ def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000
         page.unlink()
     return {"code": row["code"], "family": row["family"], "point": row["point"], "status": row["status"],
             "page": f"{row['code']}/{stem or row['point']}.html", "bytes": size,
-            "instructions": len(prog), "rules_failed": failed}
+            "instructions": len(prog), "rules_failed": failed,
+            # a page judged by another set than its family's says which (the Debug page reads it)
+            **({"rule_set": row["rule_set"]} if row.get("rule_set") and row["rule_set"] != RULES.get(row["family"]) else {})}
 
 
 def _one(code: str, row: dict, work: Path, out: Path, gz: bool) -> dict:

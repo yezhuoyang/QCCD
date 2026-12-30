@@ -190,8 +190,9 @@ def test_the_study_page_has_no_such_group_until_a_reproduction_is_open():
     # no task, campaign or family of the reproductions is written into the page's code
     for name in ("goal3-repro", "_repro", "helios_color", "chain_", "ionq", *families.REPRODUCED):
         assert name not in goal3.SCRIPT, name
-    # every open campaign of the two kinds is read, again every minute
-    assert "var OPEN_KINDS = ['goal3'].concat(RP.kind ? [RP.kind] : []);" in goal3.SCRIPT
+    # every open campaign of the board's kinds (its own, and the cases compiled again: tests/test_goal3_revision.py)
+    # and of the reproductions is read, again every minute
+    assert "var OPEN_KINDS = ['goal3'].concat(RV.kind ? [RV.kind] : [], RP.kind ? [RP.kind] : []);" in goal3.SCRIPT
     assert goal3.SCRIPT.count("C.loadOpen(API, OPEN_KINDS).then(take") == 2 and "C.load(API, null)" not in goal3.SCRIPT
     assert "function loadOpen(api, kinds)" in goal3_tasks.SHARED_JS and "'/campaigns?kind=all'" in goal3_tasks.SHARED_JS
     # its one link is declared for a person's agent, and every mark opens something

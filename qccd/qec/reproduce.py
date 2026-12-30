@@ -682,6 +682,7 @@ def _requirements(record: dict) -> str:
              f"stim=={t['stim']}", f"sinter=={t['sinter']}", f"numpy=={t['numpy']}"]
     if leak:
         lines.append(f"clifft=={leak.get('version') or t.get('clifft') or TESTED['clifft']}")
+        lines.append("# optional, for `run.py --sampler scalerqec` (ScaLERQEC's leakage sampler): pip install scalerqec")
     if dec == "pymatching":
         lines.append(f"pymatching=={t['pymatching']}")
     else:
@@ -781,7 +782,11 @@ def _readme(point: Point, r: dict) -> str:
               "same circuit with every leak folded into depolarization: the decoder's prior, which is all a "
               "decoder reads. Clifft simulates a shot far more slowly than stim, so a run takes longer; its shots "
               "do not depend on the number of threads (`--workers`). `experiment.json`'s `leakage` records the "
-              "repump matrices, the readout of a leaked ion and how the shots are seeded.", ""]
+              "repump matrices, the readout of a leaked ion and how the shots are seeded.", "",
+              "`python run.py --sampler scalerqec ...` draws the same `circuit.clifft` with ScaLERQEC's leakage "
+              "sampler instead (`pip install scalerqec`; Ye and Palsberg, Quantum 10, 2292 (2026)), many times "
+              "faster. It is another sampler, so its counts are not Clifft's for the same seed: they agree within "
+              "their intervals, and the result says which sampler drew it.", ""]
     if kit:
         L += ["## 1. Run a shard of the campaign", "",
               "`run.py` needs no QCCD code: it samples `circuit.stim` with stim and sinter and decodes with "

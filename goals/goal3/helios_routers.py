@@ -4,7 +4,7 @@ The campaign's Helios rows (helios98 on each code that fits its ring) are compil
 router, which brings every ion back to the storage ring after each batch.  The user, 2026-12-27: "We don't
 replace, instead we show every results on website, with animation (Must be debuggable) and necessary
 explanation."  So the campaign's rows stay as they are, and the same circuits on the same machine, under the
-same physics and noise model, stand beside them compiled two other ways (`WAYS`):
+same physics and noise model, stand beside them compiled other ways (`WAYS`):
 
     legs        the campaign's router with `background_cool=True` (qccd/compile/helios_background.py): a
                 finished batch waits in leg storage, and the next batch is sorted while a region cools
@@ -13,6 +13,10 @@ same physics and noise model, stand beside them compiled two other ways (`WAYS`)
                 with that reproduction's files, not in this repository: its programmes are judged like any
                 other (a programme is judged by the rules whoever wrote it), and each one is in its row's
                 zip.  Nothing here compiles them: `--work` must hold them.
+    validated   that scheduler as it stood once it reproduced Helios's experiments, now in this repository
+                (qccd/compile/helios_scheduler.py): sixteen ions a cooling, the crystal shift and its
+                re-cool, trains through the junction.  Its programmes are judged by `helios-shift`, Helios's
+                rule set with the re-cool's rule (HS8).  Compiled here: `compile CODE validated`.
 
 These are RECORDED ROWS: each rate was sampled once, on one computer, with the campaign's own kit
 (campaign.build_kit: the same run.py, sampler and decoder; seeds `SEED0` + shard number), to the campaign's
@@ -20,7 +24,11 @@ These are RECORDED ROWS: each rate was sampled once, on one computer, with the c
 bests do not count them.  `goals/goal3/helios_routers.json` holds them, and the Goal 3 page reads it
 (qccd/site/goal3.py, `routers`).
 
-    python goals/goal3/helios_routers.py compile CODE --work W          legs: compile, judge, write the circuits
+A way that names a `sampler` is drawn with it (`run.py --sampler`): the `validated` rows by ScaLERQEC's leakage
+sampler, which draws the kit's circuit.clifft many times faster than Clifft, so they rest on far more than 400
+logical errors (`sample --errors N --shard-shots S --max-shots M --jobs J`).  A row's shards are one sampler's.
+
+    python goals/goal3/helios_routers.py compile CODE [WAY] --work W    legs (or validated): compile, judge, write the circuits
     python goals/goal3/helios_routers.py sample CODE WAY --work W       shards of the row's kit, to 400 errors
     python goals/goal3/helios_routers.py pages --work W --out OUT       each row's design page (pages.build)
     python goals/goal3/helios_routers.py zips --work W --out OUT        each row's kit, as its page links it
@@ -29,6 +37,7 @@ bests do not count them.  `goals/goal3/helios_routers.json` holds them, and the 
 A row's folder is `<W>/<way>/<code>/` (`row.json`, `shards/`, `kit/`, and the compile in `helios98/ms/`).
 `--campaign` is the board's campaign as the official service serves it (`/v1/campaigns/<id>`): the Helios
 row and every other family's best are copied from it, for a page that cannot reach the service.
+`collect` keeps the file's row of a (code, way) that `--work` does not hold.
 """
 
 from __future__ import annotations
@@ -53,8 +62,9 @@ CODES = ("surface3", "surface5", "color3", "color5", "color7")
 SEED0 = 20261226000
 OUT = HERE / "helios_routers.json"
 
-#: the two other ways.  `name` is what a row is called, `stem` its page's file under board/goal3/p/<code>/,
-#: `compiler` what its page and its kit say compiled it.  (Names of 2026-12-27, the user's to change.)
+#: the other ways.  `name` is what a row is called, `stem` its page's file under board/goal3/p/<code>/,
+#: `compiler` what its page and its kit say compiled it.  (Names of 2026-12-27 and, `validated`, 2026-12-30: the
+#: user's to change.)
 WAYS = {
     "legs": {
         "name": "the campaign's router, with leg storage and background cooling",
@@ -70,7 +80,19 @@ WAYS = {
                     "with that reproduction's files (not in this repository)",
         "in_repository": False,
     },
+    "validated": {
+        "name": "the dedicated scheduler, as validated against Helios's experiments",
+        "stem": POINT + "_validated",
+        "compiler": "the dedicated Helios scheduler (qccd/compile/helios_scheduler.py): sixteen a cooling, the "
+                    "crystal shift, trains through the junction",
+        "in_repository": True,
+        # what draws its shards (the kit's `run.py --sampler`); the other ways are drawn by the kit's default, Clifft
+        "sampler": "scalerqec",
+    },
 }
+
+#: what a way that is compiled here asks of the campaign's point (goals/goal3/sweep.py reads the flag)
+ASKS = {"legs": {"background_cool": True}, "validated": {"scheduler": True}}
 
 
 def folder(work: Path, way: str, code: str) -> Path:
@@ -90,27 +112,30 @@ def load_row(work: Path, way: str, code: str) -> dict | None:
     return {**row, "way": way, "compiler": WAYS[way]["compiler"]}
 
 
-def point(code: str) -> dict:
-    """The campaign's Helios point of this code, asked for the router's other way."""
+def point(code: str, way: str = "legs") -> dict:
+    """The campaign's Helios point of this code, asked for one of the ways compiled here (`ASKS`)."""
     import sweep
     from families import points_for
     meta = json.loads((HERE / "codes" / f"{code}_z" / "meta.json").read_text(encoding="utf-8"))
     p = next(p for p in points_for("Helios", meta) if p["name"] == POINT)
-    return {**p, "speed_m_s": sweep.FINAL_SPEED, "gate_set": "ms", "background_cool": True}
+    return {**p, "speed_m_s": sweep.FINAL_SPEED, "gate_set": "ms", **ASKS[way]}
 
 
 def cmd_compile(a) -> int:
     import sweep
-    root = a.work / "legs"
-    row = sweep.grade(a.code, point(a.code), str(root), prepare=True)
-    if row.get("status") == "prepared":
+    way = a.way
+    if way not in ASKS:
+        raise SystemExit(f"{way}: nothing here compiles it; --work must hold its programmes")
+    root = a.work / way
+    row = sweep.grade(a.code, point(a.code, way), str(root), prepare=True)
+    if row.get("status") == "prepared" and way == "legs":
         from qccd.ir.tsir import TSIR
         from qccd.verify.replay import background_spans
         spans = background_spans(TSIR.load(str(compiled(a.work, "legs", a.code) / "prog.cooled.tsir.json")))
         row["background_coolings"] = len(spans)
         row["background_with_nothing_under"] = sum(1 for _, _, under in spans.values() if not under)
-    folder(a.work, "legs", a.code).mkdir(parents=True, exist_ok=True)
-    (folder(a.work, "legs", a.code) / "row.json").write_text(json.dumps(row, indent=1, default=str), encoding="utf-8")
+    folder(a.work, way, a.code).mkdir(parents=True, exist_ok=True)
+    (folder(a.work, way, a.code) / "row.json").write_text(json.dumps(row, indent=1, default=str), encoding="utf-8")
     print(json.dumps({k: row.get(k) for k in ("code", "status", "why", "T_round_ms", "cools", "rules_failed",
                                               "background_coolings", "background_with_nothing_under",
                                               "instructions", "seconds")}, default=str))
@@ -135,11 +160,13 @@ def kit_point(row: dict, work: Path, rate: float | None):
     import campaign
     way = WAYS[row["way"]]
     pt = campaign.point_of(row, work, "none (a recorded row of goals/goal3/helios_routers.json)", rate)
+    how = f"--sampler {way['sampler']} " if way.get("sampler") else ""
     return dataclasses.replace(pt, note=(
         f"This is a kit of no campaign. It is the Helios point of the study's campaign compiled another way, by "
-        f"{way['compiler']}, and judged by its family's rule set, with its noisy circuit fixed. Its "
-        f"rate on the Goal 3 page was sampled once, on one computer, with this kit: `run.py --seed {SEED0}+i "
-        f"--shots <shard> --result r_i.json` for shard i = 0, 1, ... until 400 logical errors were pooled."))
+        f"{way['compiler']}, and judged by the rule set `{row['rule_set']}`, with its noisy circuit fixed. Its "
+        f"rate on the Goal 3 page was sampled once, on one computer, with this kit: `run.py {how}--seed {SEED0}+i "
+        f"--shots <shard> --result r_i.json` for shard i = 0, 1, ... until the logical errors its row states were "
+        f"pooled (400 at least)."))
 
 
 def kit_zip(row: dict, work: Path, rate: float | None) -> bytes:
@@ -184,12 +211,24 @@ def cmd_sample(a) -> int:
     tgt = json.loads((kit / "experiment.json").read_text(encoding="utf-8"))["target"]
     shards = here / "shards"
     shards.mkdir(exist_ok=True)
+    # the way's sampler (run.py's own, Clifft for a leaking circuit, unless the way names another)
+    sampler = WAYS[a.way].get("sampler")
+    drawn = {(json.loads(f.read_text(encoding="utf-8")).get("sampler") or {}).get("name") for f in shards.glob("r_*.json")}
+    if drawn - {sampler or "clifft"}:
+        raise SystemExit(f"{a.code} {a.way}: {shards} holds shards drawn by {sorted(map(str, drawn))}, not by "
+                         f"{sampler or 'clifft'}: a row's shards are one sampler's")
+    size = a.shard_shots or int(tgt["shard_shots"])
+    ceiling = a.max_shots or int(tgt["max_shots"])
     i = len(list(shards.glob("r_*.json")))
-    while pooled(shards)[0] < a.errors and pooled(shards)[1] < int(tgt["max_shots"]):
-        subprocess.run([sys.executable, "-I", "run.py", "--seed", str(SEED0 + i), "--shots", str(int(tgt["shard_shots"])),
-                        "--result", str(shards / f"r_{i:03d}.json"), "--workers", str(a.workers)],
-                       cwd=str(kit), check=True, stdout=subprocess.DEVNULL)
-        i += 1
+    while pooled(shards)[0] < a.errors and pooled(shards)[1] < ceiling:
+        # `--jobs` shards at once, each with its own seed: a slow decoder's shards run side by side
+        procs = [subprocess.Popen([sys.executable, "-I", "run.py", "--seed", str(SEED0 + j), "--shots", str(size),
+                                   "--result", str(shards / f"r_{j:03d}.json"), "--workers", str(a.workers),
+                                   *(["--sampler", sampler] if sampler else [])],
+                                  cwd=str(kit), stdout=subprocess.DEVNULL) for j in range(i, i + a.jobs)]
+        if any(p.wait() for p in procs):
+            raise SystemExit(f"{a.code} {a.way}: a shard of {i}..{i + a.jobs - 1} failed")
+        i += a.jobs
         k, n, _ = pooled(shards)
         print(f"{a.code} {a.way} shard {i}: pooled {k}/{n}", flush=True)
     return 0
@@ -221,7 +260,9 @@ def claim(row: dict, r: dict | None, rounds: int) -> str:
     if r:
         s += (f"LER per round {r['per_round']:.2e}, 95% interval {r['per_round_lo']:.1e} to {r['per_round_hi']:.1e} "
               f"({r['errors']} logical errors in {r['shots']:,} shots), sampled once on one computer with the "
-              f"campaign's kit: a recorded row, in no campaign")
+              f"campaign's kit"
+              + (" and ScaLERQEC's leakage sampler" if (r.get("sampler") or {}).get("name") == "scalerqec" else "")
+              + ": a recorded row, in no campaign")
     else:
         s += "Its logical error rate is not sampled yet"
     return s
@@ -312,11 +353,14 @@ def cmd_collect(a) -> int:
     pages_p = HERE / "pages.json"
     site_pages = json.loads(pages_p.read_text(encoding="utf-8"))
     built = json.loads((a.pages / "pages.json").read_text(encoding="utf-8")) if a.pages else {}
+    kept = {(r["code"], r["way"]): r for r in old.get("rows") or []}
     for code in CODES:
         rel = sweep.release(code)
         for way, w in WAYS.items():
             row = load_row(a.work, way, code)
             if row is None or row.get("status") != "prepared":
+                if (code, way) in kept:             # made from another work folder: the file's row stays
+                    doc["rows"].append(kept[(code, way)])
                 continue
             r = rate(code, way, a.work)
             page = (built.get(code) or {}).get(w["stem"]) or (site_pages.get(code) or {}).get(w["stem"])
@@ -352,10 +396,15 @@ def main(argv=None) -> int:
         s.add_argument("--work", type=Path, required=True)
         if name in ("compile", "sample"):
             s.add_argument("code", choices=CODES)
+        if name == "compile":
+            s.add_argument("way", nargs="?", choices=sorted(ASKS), default="legs")
         if name == "sample":
             s.add_argument("way", choices=sorted(WAYS))
             s.add_argument("--workers", type=int, default=3)
             s.add_argument("--errors", type=int, default=400)
+            s.add_argument("--shard-shots", type=int, default=None, help="a shard's shots (default: the kit's)")
+            s.add_argument("--max-shots", type=int, default=None, help="the ceiling on pooled shots (default: the kit's)")
+            s.add_argument("--jobs", type=int, default=1, help="shards drawn at once")
         if name in ("pages", "zips"):
             s.add_argument("--out", type=Path, required=True)
             s.add_argument("--code", nargs="*", default=[])
