@@ -1469,3 +1469,18 @@ limits, and bugs in the checkers themselves remain risks.
   found a bug and fixed it: a Lean stage under the grader's inherited address-space limit
   could not start.
 - **Not run:** the PostgreSQL path (`docker-compose.yml`, `FOR UPDATE SKIP LOCKED`).
+
+**Image `ca1d0c9`, campaigns `goal3-paper-helios@1` and `goal3-ladder-helios@2`** 2026-12-30, on the maintainer's word (the
+Goal 3 page is to show Helios compiled by its validated scheduler, and its cases are to be sampled by contributors). The
+image, 21:19 UTC: a campaign may be a `revision` (cases of a loaded campaign compiled again), and a leaking case's shard may
+be drawn by ScaLERQEC as well as by Clifft. Derived from `qccd-official:bfd7f8c` on the droplet, COPY of
+`qccd/official/campaigns.py` at `ca1d0c9d`. `goal3-paper-helios@1`: Helios's five cases of `goal3-paper@11`, MS and RZZ, ten
+kits, built at `ca1d0c9d`, seed base 20261230, manifest file sha256 `78beaf30...f51f`. `goal3-ladder-helios@2`: their noise
+runs, 65 cases in MS, built at `5e6ed8d2`, seed base 20261231, manifest file sha256 `fc87fb78...899d`. Both are listed under
+`?kind=all`, not by default. Rehearsed on copies of the database (`/root/qccd-helios-rev1/rev1.log`, `rev2.log`); after the
+switch every one of the 18 campaigns read as before. With them 23 site files, built at `df226827`: the Goal 3 page and its
+Tasks page, the noise runs' data, five point pages and their kits, and the Debug page's rule sets. To go back to the image:
+`.env.bak-bfd7f8c` and `VERSION.bak-bfd7f8c` in `/opt/qccd-official`; the database before the switch and before the campaigns
+is `/root/qccd-helios-rev1/official-before-ca1d0c9.db` and `official-before-rev1.db`; the 13 site files that were replaced are
+in `/root/qccd-site-backups/before-helios-rev1-20261230.tgz`. The image before knows no revision, so a way back past the
+campaigns needs the database from before them, and loses the results submitted since.

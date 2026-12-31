@@ -1273,7 +1273,10 @@ def test_the_tasks_page_lists_every_experiment_and_the_closed_runs():
     # runs added to a published campaign are a campaign of their own, part of one of the two: named by its id,
     # or of the kind whose cases are a campaign's compiled again (tests/test_goal3_revision.py)
     added = {k: x for k, x in goal3_tasks.EXPERIMENTS.items() if x.get("add")}
-    assert set(added) == {"goal3-ladder-helios", campaigns.REVISION}
+    # a campaign named by its whole id has words of its own even where its name is another's (a revision's noise runs)
+    assert set(added) == {"goal3-ladder-helios", "goal3-ladder-helios@2", campaigns.REVISION}
+    assert "return EXPS[id] || EXPS[id.split('@')[0]] || EXPS[(c && c.kind) || 'goal3'] || EXPS.goal3;" in goal3_tasks.SHARED_JS
+    assert added["goal3-ladder-helios@2"]["name"] != added["goal3-ladder-helios"]["name"]
     assert all((x["n"], x["rq"]) in {(y["n"], y["rq"]) for y in kinds.values()} for x in added.values())
     assert "noise model" in goal3_tasks.EXPERIMENTS["noise_ladder"]["name"]
 
