@@ -32,6 +32,8 @@ from pathlib import Path
 
 import pytest
 
+from qccd.arch import load as load_arch
+from qccd.arch.expanded import expand, write as write_expanded
 from qccd.arch.device import Architecture
 from qccd.cost.models import corrected_model
 from qccd.ir.tsir import TSIR
@@ -90,8 +92,7 @@ def _device(name: str, tmp_path: Path) -> tuple[dict, Path, Path]:
     arch_path = tmp_path / "device.arch.json"
     arch_path.write_text(json.dumps(doc), encoding="utf-8")
     exp = tmp_path / "device.expanded.json"
-    subprocess.run([sys.executable, str(BRIDGE / "export_arch.py"), str(arch_path), "-o", str(exp)],
-                   check=True, capture_output=True)
+    write_expanded(load_arch(arch_path), exp)
     return doc, arch_path, exp
 
 
@@ -240,7 +241,6 @@ def test_the_checker_input_gives_the_slots():
     """The Lean checker replays a rotation in the slot order `mk_qcheck_input.py` reads off
     the device: the nodes less the bends -- and, on a loop without bends, the nodes exactly."""
     sys.path.insert(0, str(BRIDGE))
-    from export_arch import expand
     from mk_qcheck_input import loop_slots
 
     for name, n_slots in (("ring", 10), ("cyclone", 14)):

@@ -34,6 +34,9 @@ pytest.importorskip("numpy")
 pytest.importorskip("stim")
 pytest.importorskip("qiskit")
 
+from qccd.arch import load as load_arch  # noqa: E402
+from qccd.arch.expanded import write as write_expanded  # noqa: E402
+
 REPO = Path(__file__).resolve().parents[1]
 BRIDGE = REPO / "Compiler" / "bridge"
 CHECK_CERT = Path(os.environ.get("QCCD_CHECK_CERT") or BRIDGE / "check_cert.py")
@@ -103,8 +106,7 @@ def _compile(tmp: Path, body: str, n: int, device) -> dict:
     arch = tmp / "device.arch.json"
     arch.write_text(json.dumps(device.arch.to_json()), encoding="utf-8")
     exp = tmp / "device.expanded.json"
-    subprocess.run([sys.executable, str(BRIDGE / "export_arch.py"), str(arch), "-o", str(exp)],
-                   check=True, capture_output=True)
+    write_expanded(load_arch(arch), exp)
     qasm = _qasm(tmp, body, n, "circuit.qasm")
     cp = subprocess.run([str(qccdc), "compile", str(qasm), "--arch", str(exp), "-o", str(tmp / "prog")],
                         capture_output=True, text=True, timeout=600)
@@ -489,8 +491,7 @@ def _bundle(tmp: Path, release, name: str):
     doc = Machine.chain(n=4, name="chain4").arch.to_json()
     doc.update({b: release.physics()[b] for b in FIXED_BLOCKS})
     (w / "device.arch.json").write_text(json.dumps(doc), encoding="utf-8")
-    subprocess.run([sys.executable, str(BRIDGE / "export_arch.py"), str(w / "device.arch.json"), "-o",
-                    str(w / "device.expanded.json")], check=True, capture_output=True)
+    write_expanded(load_arch(w / "device.arch.json"), w / "device.expanded.json")
     subprocess.run([str(qccdc), "compile", str(release.circuit_path), "--arch", str(w / "device.expanded.json"),
                     "-o", str(w / "prog")], check=True, capture_output=True)
     subprocess.run([sys.executable, str(BRIDGE / "insert_cooling.py"), str(w / "prog.tsir.json"), "--arch",

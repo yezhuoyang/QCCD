@@ -33,6 +33,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from qccd.arch import load  # noqa: E402
+from qccd.arch.expanded import write as write_expanded  # noqa: E402
 from qccd.cost import corrected_model, t2_metrics  # noqa: E402
 from qccd.ir.tsir import TSIR  # noqa: E402
 from qccd.verify import replay  # noqa: E402
@@ -71,7 +72,7 @@ def one(out: Path, verticals: int, ancillas: int) -> dict:
     tag = f"v{verticals}_a{ancillas}"
     arch_path = build_arch(out, verticals)
     exp = out / f"{tag}.expanded.json"
-    sh([sys.executable, "Compiler/bridge/export_arch.py", str(arch_path), "-o", str(exp)])
+    write_expanded(load(arch_path), exp)
     qasm = out / f"bb_a{ancillas}.qasm"
     if not qasm.exists():
         sh([sys.executable, "Compiler/bridge/gen_bb144.py", "-o", str(qasm),

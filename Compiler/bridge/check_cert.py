@@ -64,6 +64,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from qccd.arch import Architecture  # noqa: E402
+from qccd.arch.expanded import expand  # noqa: E402
 from qccd.ir.gate_sets import ALL_NATIVE, ENTANGLERS  # noqa: E402
 from qccd.ir.tsir import TSIR  # noqa: E402
 
@@ -119,11 +120,11 @@ def qcheck_binding(qcheck_input: Path, cert: dict, arch: Architecture) -> list[s
 
     The Lean checker decides whatever input it is given, and its verdict is reported as
     this certificate's.  So the input is rebuilt here -- `mk_qcheck_input.build` over the
-    certificate and `export_arch.expand` of the device this check was given -- and the file
+    certificate and `qccd.arch.expanded.expand` of the device this check was given -- and the file
     must equal it.  An input made from another program, or from another device, is refused
     rather than believed.
     """
-    want = json.loads(json.dumps(_bridge("mk_qcheck_input").build(cert, _bridge("export_arch").expand(arch))))
+    want = json.loads(json.dumps(_bridge("mk_qcheck_input").build(cert, expand(arch))))
     try:
         got = json.loads(Path(qcheck_input).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
