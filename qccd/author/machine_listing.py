@@ -50,10 +50,10 @@ from ..arch import devices_equal
 from ..arch.component import GEOMETRY_METHODS
 from ..arch.curves import OperatingPointPolicy
 from ..arch.device import Architecture, Device
-from ..arch.edit import apply_program
 from ..arch.generators import GENERATORS
 from ..arch.hardware_text import parse as parse_hardware, statement_text, value_text
 from ..cost.hardware import hardware_report
+from .calls import apply_program
 
 __all__ = [
     "ArchLine", "ArchListing", "architecture_listing", "emit_source", "rebuild",
@@ -913,7 +913,7 @@ def rebuild(text: str) -> Architecture:
     """Read a machine specification and return the architecture it declares.
 
     Nothing is executed: each declaration is parsed to its call record
-    (`hardware_text.parse`) and the records run through `edit.apply_program`'s method
+    (`hardware_text.parse`) and the records run through `calls.apply_program`'s method
     whitelist, the same path the studio's Write tab takes.
     """
 

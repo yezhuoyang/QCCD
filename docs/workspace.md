@@ -19,10 +19,10 @@ bundle.
 |---|---|---|
 | Studio page | `qccd/viz/render.py` (`render_html`, `_TEMPLATE`, `page_stamp`), `qccd/viz/js/editor.js` (`EDITOR`), `edit.js`, `engine.js` | one self-contained HTML page; the `FORBIDDEN` scan rejects `fetch(` anywhere in it |
 | browser design state | `editor.js` `GEOM/SEED/POST/EDITS` + `PROG` | the page's truth is a **list of records**, replayed from scratch (`replay()`); undo pops records |
-| record vocabularies | `qccd/arch/edit.py` (`OPS`, `SEED`, `MUTATE`, `BUILD`, `apply_edit`, `apply_call`, `apply_program`) | parity with `edit.js` is held by `tests/test_edit_parity.py` |
+| record vocabularies | `qccd/arch/edit.py` (`OPS`, `SEED`, `MUTATE`, `BUILD`, `apply_edit`), `qccd/author/calls.py` (`apply_call`, `apply_program`) | parity with `edit.js` is held by `tests/test_edit_parity.py` |
 | architecture document | `qccd/arch/device.py` (`Architecture.to_json/from_json`), `qccd/arch/schema.py` (`SCHEMA_VERSION = "0.3"`) | validation runs on load only |
 | browser export | `editor.js::documentRecord` (`kind: qccd.studio`), `qccd/__main__.py::cmd_open` | `cmd_open` trusted the browser-serialised `arch` |
-| program | `qccd/ir/tsir.py` (TSIR, stable instruction ids), `qccd/api.py::Program.apply_calls` | |
+| program | `qccd/ir/tsir.py` (TSIR, stable instruction ids), `qccd/author/program.py::Program.apply_calls` | |
 | rules, replay | `qccd/verify/` (28 rules; passed/failed/skipped/partial) | R10 is decided outside Python |
 | compiler | `Compiler/ocaml` → `qccdc_cli` (compile/rotate/parse), `Compiler/bridge/*.py` | Python has no QASM compiler |
 | proved checker | `Compiler/lean` → `qcheck` (`QCCDC.Cert.check_sound`), `Compiler/bridge/check_cert.py` (O1 + O2) | the certificate's FNV hashes were never checked; `circuit_ops` came from the compiler |

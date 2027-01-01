@@ -30,7 +30,7 @@ sys.path.insert(0, str(ROOT))
 
 from qccd.analysis import distance_matrix, nearest, reach_report  # noqa: E402
 from qccd.arch import load  # noqa: E402
-from qccd.arch.edit import apply_call  # noqa: E402
+from qccd.author.calls import apply_call  # noqa: E402
 from qccd.cost import corrected_model, deck_model  # noqa: E402
 
 ARCH = ROOT / "arch"

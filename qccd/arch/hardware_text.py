@@ -38,7 +38,7 @@ A field is `name value`.  A value is a number, `true`, `false`, `none`, a bare n
 "quoted string", a list `[v, ...]` or a record `{name: v, ...}`.  `//` begins a comment.
 
 Each declaration is one call record `{method, args, kwargs}`, the same record
-`qccd.arch.edit.apply_call` runs through its method whitelist, so the text is never
+`qccd.author.calls.apply_call` runs through its method whitelist, so the text is never
 executed.  `engine.js` (`hwStatementText`, `parseHardwareStatement`) is the browser's copy
 of this module; `tests/test_hardware_text.py` holds the two to the same text.  The old
 `m.set_zone(...)` call form is still read (`engine.js::_parseStatement`); it is no longer
