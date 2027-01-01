@@ -338,7 +338,7 @@ def replay(program, machine, table: str, *, rule_set: str | None = None, certifi
     if rule_set:
         from ..ruleset import FAILS, HOLDS, check, legacy_config
         from ..ruleset import load as load_rules
-        from ..ruleset.compile import circuit_of_certificate
+        from ..ruleset.model import circuit_of_certificate
         from ..ruleset.programme import programme_execution
         rs = load_rules(rule_set)
         exe = programme_execution(prog, arch, model,

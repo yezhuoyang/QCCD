@@ -227,7 +227,7 @@ def _judged(work: Path, family: str, rules: str | None = None):
     from qccd.ir.tsir import TSIR
     from qccd.ruleset import check, legacy_config
     from qccd.ruleset import load as load_rules
-    from qccd.ruleset.compile import circuit_of_certificate
+    from qccd.ruleset.model import circuit_of_certificate
     from qccd.ruleset.programme import programme_execution
     from qccd.verify import verify
     _, families = _goal3()
