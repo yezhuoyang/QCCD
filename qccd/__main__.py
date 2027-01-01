@@ -59,6 +59,8 @@ HTML = ROOT / "visualizer_24_ancillas_24_junctions_standalone.html"
 def program_for(arch: Architecture, kind: str, spec: str = "") -> TSIR:
     """Build a program by name.  See `qccd.compile.programs` for what each one is."""
     if kind == "deck":
+        if not HTML.exists():
+            raise SystemExit(f"{HTML.name} is not here; it is third-party material and not in the repository")
         return build(arch, "deck", html_path=HTML)
     k = int(spec) if spec else None
     if kind == "walk":
