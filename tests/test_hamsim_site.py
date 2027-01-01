@@ -6,11 +6,13 @@ made; every control the section adds is declared for agents.  A second or two.""
 from __future__ import annotations
 
 import dataclasses
+import json
 import re
+import tarfile
 
 import pytest
 
-from qccd.hamsim import catalogue as cg, site
+from qccd.hamsim import catalogue as cg, machine as mc, site
 from qccd.site import access
 
 ROOT = cg.ROOT
@@ -129,6 +131,39 @@ def test_every_listed_entry_runs_on_a_machine_with_its_page(public):
         else:
             assert j.number("t_round").value == rec["T_ms"] / rec["rounds"]
         assert f'href="{site.PUBLIC_DIR}/{j.entry.id}.studio.html"' in body
+
+
+def test_a_whole_step_is_kept_with_its_record(public):
+    """Without it the website compiles the step again, for more than twenty minutes."""
+    for j in public["entries"]:
+        if j.entry.runs != "step":
+            continue
+        name = j.entry.machine[1]
+        with tarfile.open(mc.kept(name, False)) as tar:
+            first = tar.next()
+            circuit = tar.extractfile(first).read().decode("utf-8")
+        assert first.name == "circuit.qasm"
+        assert mc.circuit_digest(circuit) == mc.record(name, False)["circuit_sha256"]
+
+
+def test_a_programme_is_kept_and_restored_whole(tmp_path, monkeypatch):
+    monkeypatch.setattr(mc, "RECORDS", tmp_path / "points")
+    work = tmp_path / "work"
+    work.mkdir()
+    for file in mc.PROGRAMME:
+        (work / file).write_text(json.dumps({"file": file}), encoding="utf-8")
+    assert not mc.restore("p", False, tmp_path / "again")
+    mc.save_record({"point": "p", "T_ms": 1.0}, False)
+    first = mc.keep(work, "p", False).read_bytes()
+    assert mc.restore("p", False, tmp_path / "again")
+    assert {f.name: f.read_bytes() for f in (tmp_path / "again").iterdir() if f.name != "result.json"} == {
+        f.name: f.read_bytes() for f in work.iterdir()}
+    assert json.loads((tmp_path / "again" / "result.json").read_text(encoding="utf-8")) == {"point": "p", "T_ms": 1.0}
+    (work / "prog.qcert.json").write_text(json.dumps(
+        {"file": "prog.qcert.json", "meta": {"prov": {"root": "C:\\somebody\\QCCD", "sites": []}}}), encoding="utf-8")
+    assert mc.keep(work, "p", False).read_bytes() != first
+    mc.restore("p", False, tmp_path / "again")
+    assert "somebody" not in (tmp_path / "again" / "prog.qcert.json").read_text(encoding="utf-8")
 
 
 def test_an_entry_without_a_compiled_machine_is_not_listed(monkeypatch):

@@ -327,8 +327,8 @@ CHECKER = "../check/worker.js"
 def studio_page(j: cg.Judged, out) -> str:
     """The co-design's design page: what its machine runs (one whole Trotter step, or its code's
     syndrome round), by `render_html`, from the point's compile, under its own programs as the
-    layers above the circuit -- read, edited and checked there.  A point whose work is gone is
-    compiled again (a round: seconds; a step: from its record's own plan, about ten minutes), and
+    layers above the circuit -- read, edited and checked there.  Without a work folder, a step is
+    drawn from the programme kept with its record, and a round is compiled again (seconds); either
     must agree with its committed record, as a Goal 3 page must replay to its row."""
     from pathlib import Path
     from . import machine as mc
@@ -337,7 +337,7 @@ def studio_page(j: cg.Judged, out) -> str:
     work = mc.work_dir(name, private)
     rec = mc.record(name, private)
     stack = cg.stack_of(j.entry, j.instance)
-    if not (work / "result.json").exists():
+    if not (work / "result.json").exists() and not mc.restore(name, private, work):
         if j.entry.runs == "step":
             mc.compile_step(stack, rec["plan"]["x"], work, private=private, plan=rec["plan"])
         else:
