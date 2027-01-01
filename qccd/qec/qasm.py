@@ -60,10 +60,6 @@ class QasmProgram:
                 out.setdefault(op.qubits[0], []).append(op.bit)  # type: ignore[arg-type]
         return out
 
-    def measured_bits(self) -> list[int]:
-        return [op.bit for op in self.ops if op.name == "M"]  # type: ignore[misc]
-
-
 def parse_qasm(text: str, *, extra_single: dict[str, str] | None = None,
                strict_circuit: bool = False) -> QasmProgram:
     singles = GATES_1Q if extra_single is None else GATES_1Q | extra_single

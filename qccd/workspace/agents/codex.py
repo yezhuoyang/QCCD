@@ -295,10 +295,6 @@ class CodexBridge:
         self.thread_id = ((r or {}).get("thread") or {}).get("id")
         return {"thread_id": self.thread_id, "started": True}
 
-    def loaded_threads(self) -> list:
-        r = self.request("thread/loaded/list", {})
-        return list((r or {}).get("data") or [])
-
     def deliver(self, text: str, delivery_id: str, *, steer: bool = False) -> dict:
         """`accepted` with the turn id, `busy` (left queued), or raises RpcError."""
         inp = [{"type": "text", "text": text}]

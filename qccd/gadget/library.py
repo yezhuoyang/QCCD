@@ -22,7 +22,7 @@ from pathlib import Path
 from .characterize import characterize, leaf_data
 from ..codes.css import CSSCode
 from .leaves.common import LeafBuild
-from .model import Master, Transfer
+from .model import Master
 
 __all__ = ["LeafLibrary", "LEAF_VERSION"]
 
@@ -303,7 +303,3 @@ class LeafLibrary:
             characterize(build)
             memo[key] = leaf_data(build)
         return memo[key]
-
-
-def transfer_times(t: Transfer) -> list[float]:
-    return list(t.times_us)

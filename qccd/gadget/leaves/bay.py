@@ -52,9 +52,6 @@ class Bay:
     def corner_slot(self, corner: str) -> int:
         return {"TL": 0, "TR": self.W - 1, "BR": self.W, "BL": 2 * self.W - 1}[corner]
 
-    def slot_node(self, port: str) -> str:
-        return f"S{self.corner_slot(self.ports[port])}"
-
     def trap(self, port: str) -> str:
         return f"P_{port}"
 

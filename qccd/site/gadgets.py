@@ -565,17 +565,6 @@ def _places_page(lib, algs: dict, beta: dict, studio: Path, more=(), watch: dict
     return "".join(body)
 
 
-def _fmt_time(ms: float) -> str:
-    """A machine time, in the unit a reader thinks of it in."""
-    if ms < 1000:
-        return f"{ms:.1f} ms"
-    if ms < 120_000:
-        return f"{ms / 1000:.2f} s"
-    if ms < 7_200_000:
-        return f"{ms / 60_000:.1f} min"
-    return f"{ms / 3_600_000:.2f} h"
-
-
 def _counts(lib) -> dict:
     from collections import Counter
     top = lib[lib.top]
