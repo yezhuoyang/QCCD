@@ -18,7 +18,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,7 +33,12 @@ jobs:
         with:
           node-version: '22'
       - run: python -m pip install -e ".[site]"
-      - run: python -m qccd site
+      - name: Lean, which judges the runs the Distributed Computation pages show
+        run: |
+          curl -sSfL https://github.com/leanprover/elan/releases/download/v4.1.2/elan-x86_64-unknown-linux-gnu.tar.gz | tar xz -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain none
+          "$HOME/.elan/bin/elan" toolchain install "$(cat qccd/distributed/ir/lean/lean-toolchain)"
+      - run: python -u -m qccd site
       - name: The Studio page opens and its self-test passes
         run: node tests/studio.mjs site/studio.html | python -c "import json,sys; d=json.load(sys.stdin); assert not d.get('fatal'), d.get('fatal'); b=d.get('base', {}); assert b.get('ready', True), b.get('why'); print('studio ok:', b.get('lessons', 0), 'lessons')"
       - uses: actions/upload-artifact@v4
