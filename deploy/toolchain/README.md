@@ -3,14 +3,13 @@
 A fresh clone has the compiler's OCaml source but no binary. `qccd toolchain install`
 (`qccd/workspace/toolchain.py`) downloads a prebuilt `qccdc_cli` for Windows or Linux on x86-64
 or macOS on Apple silicon from `https://qccd.academy/downloads/toolchain/qccdc/<version>/`, and
-the proved Lean checker `qcheck` (Windows and Linux on x86-64; macOS when a Mac build of the current
-version is made) from `.../toolchain/qcheck/<version>/`.
+the proved Lean checker `qcheck` for the same three from `.../toolchain/qcheck/<version>/`.
 It refuses each file unless its size and SHA-256 match `qccd/workspace/toolchain.json`, installs
 it under `~/.qccd/toolchain/`, and runs it once: the compiler on a Bell circuit, the checker on a
 certificate it must accept and one it must reject. An Intel Mac builds from source.
 
-The macOS files are served gzipped (`"encoding": "gzip"`): `qcheck` carries the Lean runtime and
-is 106 MB, 37 MB compressed. `bytes`/`sha256` pin the download, `unpacked_bytes`/`unpacked_sha256`
+`qcheck` is served gzipped (`"encoding": "gzip"`): it carries the Lean runtime and is 106 to
+147 MB, 38 to 44 MB compressed. `bytes`/`sha256` pin the download, `unpacked_bytes`/`unpacked_sha256`
 what it unpacks to; both are checked before anything runs.
 
 `<version>` is the first 12 hex digits of the git tree of `Compiler/ocaml` the binaries were
@@ -61,7 +60,11 @@ Before publishing: the Windows one runs from a folder with no Lean on `PATH`, an
 one in stock `debian:12-slim` and `ubuntu:22.04` -- each accepting a published certificate
 and refusing `{}`. Upload only the `.gz` files and `SHA256SUMS`.
 
-macOS on Apple silicon, on a Mac. Build in a switch created with the deployment target set, so
+macOS on Apple silicon: GitHub builds both (`.github/workflows/toolchain.yml`, artifact
+`toolchain-macos-arm64`, kept 30 days), each from the sources of the commit it runs on. Publish it only
+when those are the released ones: `git rev-parse <commit>:Compiler/ocaml` starts with `$V`.
+
+By hand, on a Mac: build in a switch created with the deployment target set, so
 the OCaml runtime is compiled for it too; without it the binary is marked for the build
 machine's macOS (`minos 26.0`) and older ones refuse to start it. The linker signs it (ad hoc);
 Apple silicon runs nothing unsigned, so re-sign with `codesign -s - -f` after any `strip`.
@@ -73,7 +76,6 @@ opam switch create qccd-release 5.3.0 && opam install --switch=qccd-release dune
    && rm -rf _build && dune build bin/qccdc_cli.exe)
 otool -l /tmp/tc/src/Compiler/ocaml/_build/default/bin/qccdc_cli.exe | grep minos   # 11.0
 cp /tmp/tc/src/Compiler/ocaml/_build/default/bin/qccdc_cli.exe /tmp/tc/pub/$V/qccdc_cli-macos-arm64
-gzip -9 -k /tmp/tc/pub/$V/qccdc_cli-macos-arm64
 
 # the checker, from the same commit's Compiler/lean (the checker package needs no Mathlib)
 git archive $C Compiler/lean | tar -x -C /tmp/tc/src
@@ -132,3 +134,7 @@ all four Goal 3 lattices, grid10x9 to grid15x15, and every Grid rule passes. The
 byte-identical to `9a761f289e00`'s build of the same points. The Windows binary passes `tests/test_workspace_runs.py`
 and `tests/test_workspace_grading.py`. The Linux one parses and compiles a Bell circuit in stock `debian:12-slim`
 and `ubuntu:22.04`.
+
+Its macOS build, and the first one of the checker `e8acd6640fd3` for macOS, 2027-01-01: built by
+`.github/workflows/toolchain.yml` from the released trees, and tested there on a Mac (84 tests). Their
+checksums are in `SHA256SUMS-macos-arm64`, beside the `SHA256SUMS` of the earlier files.

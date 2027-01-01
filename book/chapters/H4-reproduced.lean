@@ -55,9 +55,8 @@ numpy, which the semantic check uses). `qccd toolchain install` downloads the co
 the checker `qcheck` that the repository pins -- for each, a version, and for each platform a URL,
 a size and a SHA-256 -- refuses either unless the size and the hash match, installs them in your
 home folder, and runs each once on a test (a circuit; a certificate it must accept and one it must
-reject). Windows and Linux on x86-64 have prebuilt binaries of both. When this lesson was written
-the pinned versions had none for macOS; on a Mac the command says so and says how to build the
-compiler from the repository's OCaml sources.
+reject). Windows and Linux on x86-64 and Macs with Apple silicon have prebuilt binaries of both; on
+an Intel Mac the command says how to build the compiler from the repository's OCaml sources.
 
 **The checker, from source.** `qccd toolchain build-checker` builds the checker from the clone's
 own Lean sources, runs it once on a certificate it must accept and one it must reject, and from
@@ -68,7 +67,7 @@ built the checker (checked: it accepted and rejected a test certificate): ...
 the workspace uses it from now on; `qccd toolchain check <file>.qcheck.json` runs it
 ```
 
-On a Mac it is the way to get a checker at all; elsewhere it makes the checker the one of the
+On an Intel Mac it is the way to get a checker at all; elsewhere it makes the checker the one of the
 sources in front of you (lesson H1). Then
 
 ```

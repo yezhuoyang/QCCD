@@ -433,11 +433,10 @@ missing or cannot be read as a checker input.
 When this lesson was written, steps 1 to 4 were run as written on Windows, from a fresh clone,
 and printed what is quoted here; they were not run on macOS or Linux.
 
-A prebuilt `qcheck` is published too, for Windows and Linux on x86-64, pinned with its size and
-SHA-256 in the repository's toolchain manifest; `qccd toolchain install` fetches it there,
+A prebuilt `qcheck` is published too, for Windows and Linux on x86-64 and Macs with Apple silicon,
+pinned with its size and SHA-256 in the repository's toolchain manifest; `qccd toolchain install` fetches it there,
 together with the compiler, and runs it once on a certificate it must accept and one it must
-reject. When this lesson was written there was no macOS build of either, so on a Mac step 2 is
-the way. Building it yourself is worth doing on every platform anyway: then it is the checker of
+reject. Building it yourself is worth doing on every platform anyway: then it is the checker of
 the sources in front of you, and of lesson F1. `qccd toolchain status` says which checker the
 workspace uses.
 
