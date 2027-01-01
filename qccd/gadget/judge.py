@@ -5,7 +5,7 @@
     judge_schedule(lib, leaves, gir)            -> F- and G-rules together (§4)
     traffic(gir)                                -> what the schedule shuttles, and how parallel it is
 
-The rules are text (`qccd/ruleset/library/floorplan.rules`, `machine.rules`) evaluated by the
+The rules are text (`qccd/gadget/rules/floorplan.rules`, `machine.rules`) evaluated by the
 rule language; nothing here decides a rule.  `traffic` only counts.
 """
 
@@ -13,8 +13,8 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from ..ruleset import check, load
-from ..ruleset.machine import CLASSICAL_FAMILIES, machine_execution
+from ..ruleset import check
+from .rules import CLASSICAL_FAMILIES, machine_execution, rule_set
 
 __all__ = ["judge_floorplan", "judge_schedule", "traffic"]
 
@@ -42,14 +42,14 @@ def _report_json(rep) -> dict:
 def judge_floorplan(lib, leaves, *, regions: dict | None = None) -> dict:
     """The floorplan rules, on the floorplan alone."""
     exe = machine_execution(lib, leaves, regions=regions)
-    return _report_json(check(load("floorplan"), exe))
+    return _report_json(check(rule_set("floorplan"), exe))
 
 
 def judge_schedule(lib, leaves, gir: dict, *, regions: dict | None = None) -> dict:
     """Every machine rule -- the floorplan's and the schedule's -- on one schedule."""
     exe = machine_execution(lib, leaves, gir, regions=regions)
-    rs = load("machine")
-    fp = load("floorplan")
+    rs = rule_set("machine")
+    fp = rule_set("floorplan")
     rep = check(fp, exe)
     rep2 = check(rs, exe)
     rep.results += rep2.results

@@ -13,6 +13,7 @@ import json
 import re
 from pathlib import Path
 
+from ..gadget.rules import rule_set as gadget_rules
 from ..ruleset import RuleSet, catalogue, load, names, rule_order
 from ..ruleset.syntax import KEYWORDS, assertion_text
 from ..ruleset.vocabulary import TERMS
@@ -461,7 +462,7 @@ def _machine_section(all_params) -> list[str]:
                      f'<td>{html.escape(t.meaning)}</td></tr>')
         b.append('</table>')
     for n, label in MACHINE_SETS:
-        rs = load(n)
+        rs = gadget_rules(n)
         b.append(f'<h3 id="set-{n}">{html.escape(label)} '
                  f'<span class="st"><a href="sets/{n}.rules" download>{n}.rules</a></span></h3>'
                  f'<p class="sub">{html.escape(rs.about)}</p>')
@@ -485,5 +486,5 @@ def downloads() -> list[tuple[str, bytes]]:
         return re.sub(r'about "([^"]*)"', lambda m: 'about "' + planar_about(m.group(1)) + '"',
                       planar_formula(text))
     out = [(f"rules/sets/{n}.rules", planar(rs.text()).encode("utf-8")) for n, _, rs in _sets()]
-    out += [(f"rules/sets/{n}.rules", planar(load(n).text()).encode("utf-8")) for n, _ in MACHINE_SETS]
+    out += [(f"rules/sets/{n}.rules", planar(gadget_rules(n).text()).encode("utf-8")) for n, _ in MACHINE_SETS]
     return out
