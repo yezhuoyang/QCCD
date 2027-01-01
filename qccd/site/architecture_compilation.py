@@ -20,7 +20,7 @@ from ..cost.models import corrected_model
 from ..ir.source_map import build as build_source
 from ..ir.tsir import TSIR
 from ..ruleset import FAILS, HOLDS, NOT_APPLICABLE, check, legacy_config, load as load_rules
-from ..ruleset.compile import circuit_of_certificate
+from ..ruleset.model import circuit_of_certificate
 from ..ruleset.profiles import architecture_profiles
 from ..ruleset.programme import programme_execution
 from ..verify import verify

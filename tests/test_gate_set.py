@@ -51,7 +51,7 @@ from qccd.qec import CompileFailed, compile_with_qccdc, repetition  # noqa: E402
 from qccd.qec.check import noiseless_check  # noqa: E402
 from qccd.qec.extract import extract  # noqa: E402
 from qccd.ruleset import FAILS, check, legacy_config, load as load_rules  # noqa: E402
-from qccd.ruleset.compile import circuit_of_certificate  # noqa: E402
+from qccd.ruleset.model import circuit_of_certificate  # noqa: E402
 from qccd.ruleset.programme import programme_execution  # noqa: E402
 from qccd.verify import verify  # noqa: E402
 

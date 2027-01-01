@@ -33,7 +33,7 @@ from qccd.compile import c2lr_router, cyclone_router, wise_router  # noqa: E402
 from qccd.cost.models import corrected_model  # noqa: E402
 from qccd.ir.tsir import TSIR, Instruction, Participant  # noqa: E402
 from qccd.ruleset import FAILS, check, legacy_config, load as load_rules  # noqa: E402
-from qccd.ruleset.compile import circuit_of_certificate  # noqa: E402
+from qccd.ruleset.model import circuit_of_certificate  # noqa: E402
 from qccd.ruleset.programme import programme_execution  # noqa: E402
 
 PHYS = json.loads((ROOT / "qccd" / "workspace" / "physics" / "qccd-physics@3.json").read_text(encoding="utf-8"))
