@@ -18,8 +18,8 @@ logical algorithm scheduled on it, ion by ion, and signed off against its ideal 
 
 `python -m qccd site` calls `index_entries()` before any page is written (every page carries
 the search index) and `build_section(out, put)` with its own `put`, so each page here gets
-the site's bar, search and comment layer like any other.  `python -m qccd.gadget site`
-builds this section alone, for a deploy that must not rebuild the rest of the site.
+the site's bar, search and comment layer like any other.  `python -m qccd site --only gadgets`
+builds this section alone.
 
 `embed_page(name, dst)` writes one page as a figure for the tutorial: no bar, no file beside
 it, nothing fetched.
@@ -37,8 +37,7 @@ from .categories import CATEGORIES, ORDER
 from .logicq import parse, parse_file
 from .programs import showcase
 
-__all__ = ["index_entries", "build_section", "SECTION", "standalone", "embed_page",
-           "export_place_arch"]
+__all__ = ["index_entries", "build_section", "SECTION", "embed_page", "export_place_arch"]
 
 #: the folder the section's pages below the front page are written in: their addresses are
 #: the ones they have always had
@@ -972,29 +971,6 @@ def _algorithms_page(lib, algs: dict) -> str:
         "page, <b>Edit</b> composes places into a new design and <b>Export floorplan</b> writes "
         "it as a floorplan of your own.</p>")
     return "".join(body)
-
-
-def standalone(out: Path, index_json: str | None = None, *, cache_dir="out/gadgets/cache",
-               log=print) -> dict:
-    """Build only this section into `out/gadgets/`, wrapped exactly as the site wraps it.
-
-    `index_json` is the search index every page carries; give the live site's (plus
-    `index_entries()`) so search from these pages still finds the rest of the site.
-    """
-    from ..site.build import FOOTER, with_nav
-
-    out = Path(out)
-    idx = index_json if index_json is not None else json.dumps(index_entries())
-    idx = idx.replace("</", "<\\/")
-
-    def put(rel: str, page: str, depth: int, active, app: bool = False, extra: str = "") -> None:
-        p = out / rel
-        p.parent.mkdir(parents=True, exist_ok=True)
-        page = with_nav(page, depth, active, idx, app=app, extra=extra)
-        page = page.replace("__FOOTER__", FOOTER).replace("__SITEROOT__", "../" * depth)
-        p.write_text(page, encoding="utf-8", newline="")
-
-    return build_section(out, put, cache_dir=cache_dir, log=log)
 
 
 # -- figures ---------------------------------------------------------------------------------

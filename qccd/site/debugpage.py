@@ -16,8 +16,8 @@ anywhere but the site itself.
     debug/qccd-py.zip           the Python the worker runs: qccd's own packages
     debug/pyodide/*             the runtime, five files
 
-`python -m qccd.site.debugpage -o DIR --pages SITE` builds the section alone, over the Studio
-pages of an existing site build, for a quick look.  See docs/debug.md.
+`python -m qccd site --only debug -o SITE` builds the section alone, over the Studio pages of a
+site that is there.  See docs/debug.md.
 """
 
 from __future__ import annotations
@@ -1054,46 +1054,3 @@ def with_loader(page: str) -> str:
 def index_entries() -> list[dict]:
     return [{"t": "Debug", "d": "any program step by step: watch ions and places, check rules and your own "
                                  "assertions, see where they fail", "u": "debug/", "k": "part"}]
-
-
-def main(argv=None) -> int:
-    """Build the section alone over an existing site build (`--pages`), for a quick look."""
-    import argparse
-    from . import build as B
-    ap = argparse.ArgumentParser(description=main.__doc__)
-    ap.add_argument("-o", "--out", required=True)
-    ap.add_argument("--pages", help="a built site whose Studio pages the Open list offers (copied in)")
-    a = ap.parse_args(argv)
-    out = Path(a.out)
-    out.mkdir(parents=True, exist_ok=True)
-    app_pages: list[tuple[str, str]] = []
-    idx_json, index = "[]", None
-    if a.pages:
-        src = Path(a.pages)
-        home = src / "index.html"
-        m = re.search(r"INDEX = (\[.*?\]);\n", home.read_text(encoding="utf-8")) if home.exists() else None
-        if m:                                      # the site's own search index, so the bar searches it
-            idx_json, index = m.group(1), json.loads(m.group(1))
-        for p in sorted(src.rglob("*.html")):
-            rel = p.relative_to(src).as_posix()
-            if rel.startswith("debug/"):
-                continue
-            text = p.read_text(encoding="utf-8", errors="replace")
-            if STUDIO_MARK in text:
-                dst = out / rel
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                dst.write_text(with_loader(text), encoding="utf-8", newline="")
-                app_pages.append((rel, page_title(text)))
-
-    def put(rel, pg, depth, active, app=False, extra=""):
-        p = out / rel
-        p.parent.mkdir(parents=True, exist_ok=True)
-        pg = B.with_nav(pg, depth, active, idx_json, app=app, extra=extra)
-        p.write_text(pg.replace("__FOOTER__", "").replace("__SITEROOT__", "../" * depth), encoding="utf-8", newline="")
-    n = write(out, put, B.PAGE, B.STYLE, app_pages, index)
-    print(f"wrote {out / 'debug'} ({n} programs offered)")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
