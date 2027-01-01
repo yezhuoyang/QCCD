@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from ..cert.driver import SPREAD, compile_for_machine, rules_for_machine
+from ..cert.driver import SPREAD, rules_for_machine
 from ..cert.extensions import heat
 from ..cert.machine import translate, waveforms
 from ..cert.toolchain import find
@@ -29,6 +29,7 @@ from .calibrations import link_designs, split_calibrations
 from .circuit import JOINT_POLICIES, MEAN_PAIR_NS, factory_lock
 from .circuit_replay import check_inputs, input_gates, local_gate
 from .factory import branches
+from .endpoint_routing import compile_endpoint, endpoint_request
 from .endpoints import PORTS as PORTS, layouts
 from .handoff import DEFAULT_FLIGHT_NS, nanoseconds
 from .protocol import remote_cnot
@@ -158,12 +159,12 @@ def compile_module(mod, folder, policy, *, cache=None, plan=None, restore_regist
     local.mkdir(parents=True, exist_ok=True)
     qasm = local / "endpoint.qasm"
     qasm.write_text(mod["source"], encoding="utf-8")
-    result = compile_for_machine(arch, model, qasm, local, initial_sites=initial,
-                                 extra_rules=[SPREAD], round_trips=routes,
-                                 minimum_moves=plan is None and policy in ("place-and-route", "minimum-moves"),
-                                 joint_shuttles=plan is None and policy == "joint-shuttles",
-                                 whole_itinerary=plan is None and policy == "whole-itinerary",
-                                 resident_sites=seats, feedback_plan=plan, restore_register=restore_register)
+    result = compile_endpoint(arch, model, qasm, local, initial_sites=initial,
+                              extra_rules=[SPREAD], round_trips=routes,
+                              minimum_moves=plan is None and policy in ("place-and-route", "minimum-moves"),
+                              joint_shuttles=plan is None and policy == "joint-shuttles",
+                              whole_itinerary=plan is None and policy == "whole-itinerary",
+                              resident_sites=seats, feedback_plan=plan, restore_register=restore_register)
     effective = json.loads((result.compilation.folder / "effective.json").read_bytes())
     design = {"device": effective["device"], "rules": effective["rules"],
               "qubits": result.compilation.target["qubits"], "bits": result.compilation.target["bits"],
@@ -208,8 +209,6 @@ def check_route_searches(run, targets):
 
 
 def module_route_problem(mod, path, tc, *, vary, joint=False):
-    from ..cert.planner import endpoint_request
-
     path.write_text(mod["source"], encoding="utf-8")
     prog = json.loads(tc.run("qccd-dynamic", "pulses", path, "--qasm-profile", "qiskit"))["pulses"]
     tr = translate(mod["layout"].arch, corrected_model(), waveforms(path, tc))
