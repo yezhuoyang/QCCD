@@ -773,7 +773,7 @@ analysis, which is sweepable — *how slow may my decoder be before the backlog 
   the machine on the canvas actually runs (the studio's own priced runtime, via
   `EDITOR.price()`, and nothing shown at all when that price is blocked), the loop drawn
   stage by stage, a decoder to pick, and the two verdicts. It is *injected* by
-  `qccd/site/build.py` (`qccd/site/qec_cycle.py::studio_block`), so the studio's own
+  `qccd/site/sections/home.py` (`qccd/site/qec_cycle.py::studio_block`), so the studio's own
   modules are untouched and the panel cannot disagree with the places;
 * **the leaderboard** (`/board/`) carries each board's QEC clock on its row — the round it
   ranks, cycles per second, the decoder margin and what feedback costs as a fraction of a

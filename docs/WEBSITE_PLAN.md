@@ -216,8 +216,8 @@ shows which entries change verdict. That is the whole governance: the rules are 
 the discussion is a Discussion, the decision is a merge.
 
 ### 6.3 CI (GitHub Actions)
-- `site.yml` — on every pull request and on push to `main`: `python -m qccd site`, then the
-  studio harness on the built page. It never reaches the server (since 2026-12-31; before, it
+- `site.yml` — on every pull request and on push to `main`: the sections of
+  `python -m qccd site`, side by side on several machines, then the Studio harness on the site they make. It never reaches the server (since 2026-12-31; before, it
   had a deploy job that never ran). `qccd/site/deploy/README.md` says how a page goes live.
 - `submission.yml` — on the submission issue form: validate, run the browser bundle
   headless (the `studio.mjs` harness driving the same `studio.html` the visitor used) and
@@ -252,7 +252,7 @@ from `small_codes.py` and `bb_studio.py`, whose `codes()`/`CATALOG` become reade
 ## 8 · Repository layout (new files only)
 
 ```
-qccd/site/                 build.py (python -m qccd site), md.py (the docs renderer), nav.html,
+qccd/site/                 sections/ (python -m qccd site, one builder a section), build.py (page shell), md.py (the docs renderer), nav.html,
                            landing.html, discuss.py + discuss.js + discuss_md.js, vendor/katex
 site/                      the built output (gitignored; the workflow copies it to the server)
 tasks/<id>/                task.json, circuit.qasm; `seed` names the rows (BBResults/SmallCode today)

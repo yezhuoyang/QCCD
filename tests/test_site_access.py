@@ -120,14 +120,15 @@ def test_a_restricted_entry_is_on_the_full_board_only():
         assert key not in index and key in (BOARD / "index.html").read_text(encoding="utf-8")
 
 
-def test_the_section_has_no_form_for_a_visitor():
+def test_the_section_has_no_form_for_a_visitor(section_pages):
     """The index had a second form without the Goal sections (`board/index.public.html`, 2026-12-03).  The
     whole section is for signed-in readers now, so there is one index and one script, and no page a
     visitor can fetch lists the section's pages."""
     from qccd.site import build
     from qccd.site.cowork import board_script
-    src = (SITE / "build.py").read_text(encoding="utf-8")
-    assert 'put("board/index.public.html"' not in src and "HIDE" not in board_script()
+    from qccd.site.sections import board
+    pages = section_pages(board.indexes, tasks=[])
+    assert "board/index.html" in pages and "board/index.public.html" not in pages and "HIDE" not in board_script()
     assert "/board/index.public.html" not in SNIPPET
     tiles = re.findall(r'<a class="tile" href="([^"]*)"', build.landing([]))
     assert len(tiles) >= 3 and all(access.guard_of(u) is None for u in tiles), tiles
@@ -172,14 +173,16 @@ def test_the_planar_reading_is_the_rule_on_a_machine_drawn_in_a_plane():
     assert len(m.arch.device.layers) == 1 and not m.arch.device.risers
 
 
-@pytest.mark.parametrize("make", ["sign_in_page", "not_shared_page"])
-def test_the_sign_in_pages_work_at_any_depth(make):
+@pytest.mark.parametrize("make, rel", [("sign_in_page", "restricted/index.html"),
+                                       ("not_shared_page", "restricted/no/index.html")])
+def test_the_sign_in_pages_work_at_any_depth(make, rel, section_pages):
     """nginx answers a guarded address with these pages at that address (`/hamsim/m/x.html`,
     `/board/goal3/p/...`), not at `/restricted/`, so no link on them may be relative: the
     bar, the footer's logos and the scripts all name the site root as `/`."""
     from qccd.site import build
-    src = (SITE / "build.py").read_text(encoding="utf-8")
-    assert re.search(r'put\("restricted/(no/)?index\.html", access\.' + make + r'\(PAGE, STYLE\), None,', src)
+    from qccd.site.sections import home
+    written = section_pages(home.single_pages)[rel]
+    assert written["page"] == getattr(access, make)(build.PAGE, build.STYLE) and written["depth"] is None
     page = build.with_nav(getattr(access, make)(build.PAGE, build.STYLE), None, None, "[]")
     page = page.replace("__FOOTER__", build.FOOTER).replace("__SITEROOT__", build.site_root(None))
     assert "../" not in page and "__ROOT__" not in page

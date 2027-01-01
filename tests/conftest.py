@@ -167,3 +167,24 @@ def pytest_make_collect_report(collector):
         report.outcome = "skipped"
         report.longrepr = (str(collector.path), 0, f"Skipped: needs {NEEDS['extras'][0]}")
     return report
+
+
+@pytest.fixture
+def section_pages(tmp_path):
+    """Build one section of the website (qccd/site/sections/) and see what it wrote, without the bar
+    and the search index that every page gets: `section_pages(home.build)` is `{address: {page,
+    depth, active, app, extra}}`, and with `whole=True` the `Site` itself.  `tasks=[]` leaves the
+    boards' entries out."""
+    from qccd.site.sections.site import Site
+
+    def run(build, whole: bool = False, **content):
+        site = Site(tmp_path)
+        vars(site).update(content)
+        site.put_pages = {}
+
+        def put(rel, page, depth, active, app=False, extra=""):
+            site.put_pages[rel] = {"page": page, "depth": depth, "active": active, "app": app, "extra": extra}
+        site.put = put
+        build(site)
+        return site if whole else site.put_pages
+    return run

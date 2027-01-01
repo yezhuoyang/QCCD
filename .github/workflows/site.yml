@@ -1,5 +1,6 @@
-# The website, built by `python -m qccd site` and its Studio page opened in Chrome, so a change
-# that breaks either is seen in its pull request (ci.yml calls this).
+# The website, built section by section on machines of their own (`python -m qccd site --list`),
+# then brought together and opened in Chrome, so a change that breaks any of it is seen in its
+# pull request (ci.yml calls this).
 #
 # This workflow only builds.  Nothing here reaches qccd.academy: parts of the live site (the
 # Goal 3 point pages, the Lean lesson engine) are not made by this build, so copying it over
@@ -12,8 +13,21 @@ permissions:
   contents: read
 jobs:
   build:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:         # tests/test_site_sections.py checks that no section is left out
+          - name: pages
+            sections: home,physics,machine,layers,language,compilation,evaluation,gadgets,crypto,research,board
+          - name: reproduce
+            sections: reproduce
+          - name: distributed
+            sections: distributed
+          - name: hamsim
+            sections: hamsim
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,19 +41,50 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      - run: python -m pip install -e ".[site]" pytest pytest-timeout
+      - run: python -m pip install -e ".[site]"
       - name: Lean, which judges the runs the Distributed Computation pages show
+        if: matrix.name == 'distributed'
         run: |
           curl -sSfL https://github.com/leanprover/elan/releases/download/v4.1.2/elan-x86_64-unknown-linux-gnu.tar.gz | tar xz -C "$RUNNER_TEMP"
           "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain none
           "$HOME/.elan/bin/elan" toolchain install "$(cat qccd/distributed/ir/lean/lean-toolchain)"
-      - run: python -u -m qccd site
+      - run: python -u -m qccd site --only ${{ matrix.sections }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: site-${{ matrix.name }}
+          path: site
+          include-hidden-files: true      # the mark that says this folder is ours to write in
+          retention-days: 7
+
+  together:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: python -m pip install -e ".[site]" pytest pytest-timeout
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: site-*
+          merge-multiple: true
+          path: site
+      - run: python -u -m qccd site --only debug
+      - name: The Studio page and its links into the lessons open in Chrome
+        run: node tests/site.mjs site --only studio.html
+      - name: The built Learn pages
+        run: QCCD_SITE_DIR=site python -m pytest tests/test_learn_pages.py -q -rfEs --require node,browser
       - uses: actions/upload-artifact@v7
         with:
           name: site
           path: site
           retention-days: 7
-      - name: The Studio page and its links into the lessons open in Chrome
-        run: node tests/site.mjs site --only studio.html
-      - name: The built Learn pages
-        run: QCCD_SITE_DIR=site python -m pytest tests/test_learn_pages.py -q -rfEs --require node,browser

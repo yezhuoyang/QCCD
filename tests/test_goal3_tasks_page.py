@@ -102,9 +102,12 @@ def test_the_tasks_page_builds_and_declares_every_control():
     for label in ("Take the next task", "Claim a shard", "Download kit", "'Submit'", "Submit result", "Choose result.json",
                   "Submit your result for ", "Submissions (", "Sign in to take tasks"):
         assert label in p, label
-    # the site build puts it beside Goal 3
-    src = (REPO / "qccd" / "site" / "build.py").read_text(encoding="utf-8")
-    assert '"board/goal3/tasks/index.html", goal3_tasks.page(PAGE, STYLE), 3' in src
+
+
+def test_the_site_build_puts_the_page_beside_goal_3(section_pages):
+    from qccd.site.sections import board
+    pages = section_pages(board.goal_3)
+    assert pages["board/goal3/index.html"]["depth"] == 2 and pages["board/goal3/tasks/index.html"]["depth"] == 3
 
 
 # ------------------------------------------------------------------ the real service, and a stand-in for the site
