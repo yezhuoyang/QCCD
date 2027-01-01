@@ -9,6 +9,13 @@
 
   var API = '/api';
   var PAGE = location.pathname.replace(/index\.html$/, '');
+  if(window.QCCD_MIRROR){
+    // a workspace's own copy of the site (qccd/workspace/mirror.py) shows it under /web/; a note is
+    // kept under the site's own address, and the person's agent reaches it through this hook
+    PAGE = PAGE.replace(/^\/web(?=\/)/, '');
+    window.QCCD_COMMENTS_HOOK = function(){ return { api: api, describe: describe, resolveAnchor: resolve, reload: load,
+      me: function(){ return ME; }, page: function(){ return PAGE; }, threads: function(){ return THREADS; } }; };
+  }
   var PALETTE = ['#2a78d6','#d64545','#1baf7a','#eb6834','#4a3aa7','#c2308a','#0e9aa7','#8a6d1e','#5b8c1e','#b5471b','#6b4fbb','#2f7f6e'];
   var ME = null, THREADS = [], NODES = {}, DRAFT = null, PLACING = false, HIDDEN = false, LAYER = null, NAV = null, HINT = null, MENU = null;
   // addressed notes stay on the page, quietly, until a reader asks for them to go away

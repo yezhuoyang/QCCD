@@ -7347,8 +7347,9 @@ def render_html(
 
 
 _PAGE_STAMP = re.compile(r'<meta name="qccd-page" content="([^"]*)">')
-#: what the website puts around a page: its bar, the Debug loader
-_WRAPPERS = ('id="sitenav"', 'id="qdbg-loader"')
+#: what the website puts around a page: its frame (`qccd/site/shell`; a page built before 2027 has the
+#: bar itself), the Debug loader
+_WRAPPERS = ('id="siteframe"', 'id="sitenav"', 'id="qdbg-loader"')
 
 
 def retemplate(page: str, *, parts: "dict | None" = None, layers: "dict | None" = None) -> str:

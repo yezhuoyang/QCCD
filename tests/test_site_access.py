@@ -187,7 +187,7 @@ def test_the_sign_in_pages_work_at_any_depth(make, rel, section_pages):
     from qccd.site.sections import home
     written = section_pages(home.single_pages)[rel]
     assert written["page"] == getattr(access, make)() and written["depth"] is None
-    page = shell.with_nav(getattr(access, make)(), None, None, "[]")
+    page = shell.with_nav(getattr(access, make)(), None, None)
     page = page.replace("__FOOTER__", shell.FOOTER).replace("__SITEROOT__", shell.site_root(None))
     assert "../" not in page and "__ROOT__" not in page
-    assert 'src="/static/ucla.svg"' in page and 'href="/hamsim/"' in page
+    assert 'src="/static/ucla.svg"' in page and 'src="/static/site/frame.js" data-root="/"' in page

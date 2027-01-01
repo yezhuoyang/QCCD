@@ -76,6 +76,7 @@ def build(out: Path, only: Sequence[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     (out / MARKER).write_text("written by `python -m qccd site`\n", encoding="utf-8")
     site = Site(out)
+    site.shared()
     for section in todo:
         start = time.perf_counter()
         section.build(site)

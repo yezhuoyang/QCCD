@@ -55,9 +55,9 @@ def test_documents_name_the_present_address_and_the_folder_a_clone_makes():
 
 def test_every_page_s_set_up_starts_with_the_same_two_commands():
     from qccd.site import agentic, cowork
-    from qccd.site.shell import nav_html
+    from qccd.site import shell
 
-    bar = nav_html(1, None, "[]")
+    bar = shell.files([])["frame.js"]
     for page in (agentic._try_it(), cowork.studio_block("../")):
         assert project.REPOSITORY in page
     assert project.CLONE in agentic._try_it()

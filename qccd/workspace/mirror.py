@@ -246,6 +246,8 @@ class SiteMirror:
 
 # ---------------------------------------------------------------------- the page, with the chat
 
+# the comment layer finds out by itself that it is on a mirror (qccd/site/shell/comments.js); these two
+# lines are changed for it in the pages of a site built before 2027, which hold the layer themselves
 _COMMENTS_API = "var API = '/api';"
 _COMMENTS_PAGE = r"var PAGE = location.pathname.replace(/index\.html$/, '');"
 _SITE_COOKIE = "qccd_site"

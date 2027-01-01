@@ -33,6 +33,7 @@ import json
 import re
 
 from ..repo_paths import PACKAGE
+from .shell import FRAME
 
 TUTORIAL_JS = PACKAGE / "viz" / "js" / "tutorial.js"
 
@@ -1035,8 +1036,8 @@ def course_section(parts: list[dict], less: list[dict], part_art: dict, part_col
 
 
 def sync_script() -> str:
-    """The account sync, for the Learn page and every page the course runs on."""
-    return "<script>" + SYNC_JS + "</script>"
+    """The account sync, for the Learn page; a page the course runs on gets it from its frame."""
+    return f'<script src="__SITEROOT__{FRAME}progress.js"></script>'
 
 
 LEARN_CSS = r"""
