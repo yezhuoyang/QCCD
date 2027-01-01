@@ -274,9 +274,6 @@ class Instruction:
             operating_point=operating_point,
         )
 
-    def moved_ions(self) -> tuple[str, ...]:
-        return tuple(p.ion for p in self.participants)
-
     def to_json(self) -> dict:
         d: dict = {"type": self.type, "id": self.id}
         if self.cls is not None:
@@ -579,7 +576,3 @@ def iter_operands(instr: Instruction) -> Iterable[tuple[str, ...]]:
         yield (instr.ions[0], instr.ions[1])
     elif len(instr.ions) == 1:
         yield (instr.ions[0],)
-
-
-def total_participants(instrs: Sequence[Instruction]) -> int:
-    return sum(len(i.participants) for i in instrs)

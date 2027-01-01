@@ -36,7 +36,7 @@ replay rather than out of a formula.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Mapping, Sequence
 
 from ..arch import Architecture, CurvePoint, OperatingPointPolicy, Segment
@@ -626,9 +626,6 @@ class CorrectedModel(CostModel):
     def max_gate_quanta(self, arch: Architecture) -> float:
         """R7's budget."""
         return float(arch.primitives.scalar("ms_gate").get("max_quanta", float("inf")))
-
-    def with_table(self, table: str) -> "CorrectedModel":
-        return replace(self, policy=replace(self.policy, table=table))
 
     def describe(self) -> dict:
         d = super().describe()

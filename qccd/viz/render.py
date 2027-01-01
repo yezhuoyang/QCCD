@@ -862,14 +862,6 @@ def layers_stamp() -> str:
     return h.hexdigest()[:16]
 
 
-def layers_assets() -> dict[str, str]:
-    """The Layers widget for a page that is not a design page (a co-design's own page shows
-    the same columns): {"css", "js"}, the texts `render_html(layers=...)` inlines.  The page
-    mounts it with `QCCDLayers.mount(element, layers)`."""
-    return {"css": (_JS_DIR / LAYERS_CSS).read_text(encoding="utf-8"),
-            "js": "".join((_JS_DIR / name).read_text(encoding="utf-8") for name in LAYERS_JS)}
-
-
 def _layers_block() -> str:
     css = (_JS_DIR / LAYERS_CSS).read_text(encoding="utf-8")
     return (f'<meta name="qccd-page-layers" content="{layers_stamp()}">\n<style>\n{css}</style>\n'
