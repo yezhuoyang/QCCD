@@ -29,7 +29,7 @@ judged from its Python encoding, as the table below describes.
 | L4 syndrome circuit | an extraction schedule for the code | stim circuits (`qccd/qec/`) | noiseless determinism; `logic/experiment.py` fault distance | circuit-level distance, LER per round |
 | L5 machine and compile | the machine and the compiled programme | `qccd/arch/`, qccdc / QCCDCert | the rules (`qccd/verify/rules.py`, R1–R39); R10 (`check_cert`, Lean) | time per round, per step; ions |
 | L6 evaluation | the metrics as text | `qccd/evalset/library/hamsim.eval` (to come) | the evaluation interpreter, Python and browser | the board's columns |
-| L7 site | forms → Hamiltonians → boards | `qccd/hamsim/catalogue.py`, `qccd/hamsim/site.py` | `tests/test_hamsim_site.py` | the pages |
+| L7 site | forms → Hamiltonians → boards | `qccd/hamsim/catalogue.py`, `qccd/site/hamsim.py` | `tests/test_hamsim_site.py` | the pages |
 | L8 submissions | a bundle with `codesign.json` | `qccd/evalset/bundle.py`, the official service | the evaluator stage | an official row |
 
 ## Each layer's contract

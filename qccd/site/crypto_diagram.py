@@ -11,8 +11,8 @@ from __future__ import annotations
 import html
 import math
 
-from ..site import progress as pd
-from . import catalogue as cg
+from . import progress as pd
+from ..crypto import catalogue as cg
 
 INK, MUTED, LINE = "#182230", "#667085", "#d0d5dd"
 BLUE, ORANGE, AQUA, GREY = "#257de0", "#f47230", "#00b894", "#8a8985"

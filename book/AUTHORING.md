@@ -76,7 +76,7 @@ Wherever a statement is about a concrete device, programme or certificate, put a
   says what its own rule checker thinks.
 * `{{certificates}}` -- the panel proving the Compilation page's 19 published certificates.
 * `{{gadget NAME [focus=ID] [at=US]}}` -- a design page of the gadget level, framed as built
-  (`qccd.gadget.site.embed_page`): `NAME` is `algorithms/<stem>` (the design tool running that
+  (`qccd.site.gadgets.embed_page`): `NAME` is `algorithms/<stem>` (the design tool running that
   example), a place's kind (`msf15`: the town with it selected) or `<place>.<op>` (that op on the
   studio's stage). `focus` is a place (by path or kind) or an instruction (`i5`, or its source
   line `L23`); `at` is the clock in microseconds. No Lean value is behind it, so it does not
