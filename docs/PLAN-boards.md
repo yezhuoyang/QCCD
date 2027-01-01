@@ -23,7 +23,7 @@ page controls), declared **once**.
 ## 0. What was checked before planning
 
 A prototype ran the whole path on real compiler output: a memory-experiment QASM → `qccdc_cli
-compile` → `insert_cooling.py` → replay → a noisy `stim.Circuit` → pymatching / BP-OSD → LER.
+compile` → `qccd.compile.cool` → replay → a noisy `stim.Circuit` → pymatching / BP-OSD → LER.
 
 Surface code d = 3, three rounds, 50 000 shots:
 

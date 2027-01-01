@@ -79,11 +79,10 @@ def one(circuit: Path, device: str, outdir: Path) -> dict:
         return res
 
     cooled = str(prefix) + ".cooled.tsir.json"
-    sh([sys.executable, str(HERE / "insert_cooling.py"), str(prefix) + ".tsir.json",
-        "--arch", f"arch/{device}.arch.json", "-o", cooled])
+    arch = COMPILER.parent / "arch" / f"{device}.arch.json"
+    sh(python_module("qccd.compile.cool", str(prefix) + ".tsir.json", "--arch", arch, "-o", cooled))
 
-    rc, out = sh([sys.executable, str(HERE / "check_tsir.py"), cooled,
-                  "--arch", f"arch/{device}.arch.json", "--model", "corrected"])
+    rc, out = sh(python_module("qccd.verify.check_tsir", cooled, "--arch", arch, "--model", "corrected"))
     for line in out.splitlines():
         if "rules passed" in line:
             res["rules"] = int(line.split("(")[1].split(")")[0])
@@ -97,7 +96,7 @@ def one(circuit: Path, device: str, outdir: Path) -> dict:
     qc = outdir / f"qcheck_{stem}.json"
     sh(python_module("qccd.verify.mk_qcheck_input", prefix,
                      "--arch", COMPILER / "build" / f"{device}.expanded.json", "-o", qc))
-    cmd = python_module("qccd.verify.check_cert", prefix, "--qasm", circuit, "--arch", f"arch/{device}.arch.json")
+    cmd = python_module("qccd.verify.check_cert", prefix, "--qasm", circuit, "--arch", arch)
     if QCHECK and qc.exists():
         cmd += ["--qcheck", str(qc)]
     _, out = sh(cmd)

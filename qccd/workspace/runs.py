@@ -36,6 +36,7 @@ from ..arch import expanded, load as load_arch
 from ..jsonsafe import canonical_bytes, strict_loads
 from .bundle import _FILE_LIMITS as PROGRAM_LIMITS
 from ..releases import board_device
+from ..repo_paths import REPO
 
 __all__ = ["RunsMixin", "program_catalog", "resolve_program"]
 
@@ -44,8 +45,7 @@ _NAME = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 
 
 def _examples_dir() -> Path:
-    from ..toolchain import BRIDGE
-    return Path(BRIDGE).parent / "examples"
+    return REPO / "Compiler" / "examples"
 
 
 def _qubits(qasm: str) -> int:
@@ -194,7 +194,7 @@ class RunsMixin:
                               _refuse_withdrawn_compiler)
         from .metrics import replay_time
         from .perf import performance
-        from ..procs import run_limited
+        from ..procs import python_module, run_limited
 
         from ..cert import toolchain as cert_toolchain
         tc = Toolchain.discover()
@@ -296,12 +296,13 @@ class RunsMixin:
                 return {"_status": cp.status, "summary": f"compiling {cp.status}", "log": log[-6000:]}
             if cp.ok and (work / "prog.tsir.json").exists():
                 self._progress(jid, "stages", "checking stage artifacts, timing, cooling and source semantics")
-                args = [tc.python, tc.bridge / "finish_staged.py", work / "prog",
-                        "--qasm", work / "circuit.qasm", "--arch", work / "device.arch.json",
-                        "--expanded-arch", work / "device.expanded.json", "--qccdc", tc.qccdc,
-                        "--table", self.release.manifest["physics"].get("rank_table", "qccdsim_jones"),
-                        "--timeout", str(compile_budget), "--semantic-timeout", str(semantic_budget),
-                        "--semantic-mem-mb", str(semantic_memory)]
+                args = python_module(
+                    "qccd.compile.finish", work / "prog",
+                    "--qasm", work / "circuit.qasm", "--arch", work / "device.arch.json",
+                    "--expanded-arch", work / "device.expanded.json", "--qccdc", tc.qccdc,
+                    "--table", self.release.manifest["physics"].get("rank_table", "qccdsim_jones"),
+                    "--timeout", compile_budget, "--semantic-timeout", semantic_budget,
+                    "--semantic-mem-mb", semantic_memory)
                 if tc.qcheck is not None:
                     args += ["--qcheck", tc.qcheck]
                 finished = run_limited(args, cwd=work, timeout=verification_budget,

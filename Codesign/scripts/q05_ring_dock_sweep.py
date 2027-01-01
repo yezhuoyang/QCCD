@@ -36,6 +36,7 @@ from qccd.arch import load  # noqa: E402
 from qccd.arch.expanded import write as write_expanded  # noqa: E402
 from qccd.cost import corrected_model, t2_metrics  # noqa: E402
 from qccd.ir.tsir import TSIR  # noqa: E402
+from qccd.procs import python_module  # noqa: E402
 from qccd.verify import replay  # noqa: E402
 
 EXE = ROOT / "Compiler" / "ocaml" / "_build" / "default" / "bin" / "qccdc_cli.exe"
@@ -96,10 +97,8 @@ def one(out: Path, verticals: int, ancillas: int) -> dict:
                     row[key] = int(mm.group(1))
 
     cooled = out / f"{tag}.cooled.tsir.json"
-    sh([sys.executable, "Compiler/bridge/insert_cooling.py", str(prefix) + ".tsir.json",
-        "--arch", str(arch_path), "-o", str(cooled)])
-    rc, rlog = sh([sys.executable, "Compiler/bridge/check_tsir.py", str(cooled),
-                   "--arch", str(arch_path), "--model", "corrected"])
+    sh(python_module("qccd.compile.cool", str(prefix) + ".tsir.json", "--arch", arch_path, "-o", cooled))
+    rc, rlog = sh(python_module("qccd.verify.check_tsir", cooled, "--arch", arch_path, "--model", "corrected"))
     row["rules"] = next((l.strip() for l in rlog.splitlines() if "rules passed" in l), "?")
     row["rules_ok"] = "RULES FAILED" not in rlog
 

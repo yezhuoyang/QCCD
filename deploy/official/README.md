@@ -68,7 +68,7 @@ The upload token comes from `QCCD_UPLOAD_TOKEN` or from `~/.qccd/credentials.jso
 and it also serves other sites.
 
 ```bash
-git archive <commit> -- qccd arch Compiler/bridge Compiler/ocaml Compiler/lean/QCCDC/Cert \
+git archive <commit> -- qccd arch Compiler/ocaml Compiler/lean/QCCDC/Cert \
     Compiler/lean/Main.lean Compiler/lean/lean-toolchain deploy/official | tar -x -C build/
 docker build -f build/deploy/official/Dockerfile -t qccd-official:<commit> build/
 docker save qccd-official:<commit> | gzip -1 | ssh root@qccd.academy 'gunzip | docker load'

@@ -27,7 +27,7 @@ per-pair time and memory limit and a minimal environment.  It must write
 and exit 0.  Exit code 4 means "I cannot compile this pair" -- a refusal, which costs coverage
 but not eligibility.  Any other exit, a timeout, or a missing or malformed program is recorded
 as such.  Cooling is the compiler's decision: R7 (the heating budget) is checked like every
-other rule, and `Compiler/bridge/insert_cooling.py` is there to call.
+other rule, and `python -m qccd.compile.cool` is there to call.
 
 Why a directory and a manifest, not a container image: the grader already runs in a container
 with no network, a read-only root and no credentials; one more process under those limits is

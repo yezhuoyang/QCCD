@@ -44,7 +44,6 @@ from qccd.ir.tsir import TSIR  # noqa: E402
 from qccd.procs import python_module  # noqa: E402
 from qccd.repo_paths import resolve, to_repo  # noqa: E402
 
-BRIDGE = ROOT / "Compiler" / "bridge"
 #: the compiler: QCCD_QCCDC (a published release) if set, else the one built in this tree --
 #: which may carry someone's unfinished edits, so a board of record names a release
 QCCDC = (Path(os.environ["QCCD_QCCDC"]) if os.environ.get("QCCD_QCCDC")
@@ -309,11 +308,11 @@ def compile_point(out: Path, code_key: str, dev: dict, qasm: Path) -> dict:
     ordered.save(str(tsir), indent=None)
     cert_p.write_text(json.dumps(cert_doc), encoding="utf-8")
     cooled = Path(str(prefix) + ".cooled.tsir.json")
-    sh([sys.executable, BRIDGE / "insert_cooling.py", tsir, "--arch", arch_p, "-o", cooled])
+    sh(python_module("qccd.compile.cool", tsir, "--arch", arch_p, "-o", cooled))
     # committed beside the board: no checkout path in its provenance
     from qccd.ir.provenance import blank_root_file
     blank_root_file(cooled)
-    rc, rlog, _ = sh([sys.executable, BRIDGE / "check_tsir.py", cooled, "--arch", arch_p, "--model", "corrected"])
+    rc, rlog, _ = sh(python_module("qccd.verify.check_tsir", cooled, "--arch", arch_p, "--model", "corrected"))
     row["rules"] = next((ln.strip() for ln in rlog.splitlines() if "rules passed" in ln), "?")
     row["rules_ok"] = "RULES FAILED" not in rlog and rc == 0
     row["rules_failed"] = re.findall(r"\[(R[0-9a-z]+)\]", rlog) if not row["rules_ok"] else []

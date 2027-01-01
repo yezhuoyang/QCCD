@@ -82,11 +82,9 @@ for _v in ("35bf68427d9c", "02bceb9117e7", "c7c535380bfb"):
 MANIFEST = Path(__file__).with_name("toolchain.json")
 #: the checker's own package: Lean core only, no Mathlib (its lakefile says why)
 CHECKER_DIR = REPO / "Compiler" / "lean" / "checker"
-#: the scripts that hand a machine to the compiler and check what it made
-BRIDGE = REPO / "Compiler" / "bridge"
 #: what a report names beside the binaries: the Python that prepares their input and checks their result
 CHECK_SOURCES = ("qccd/verify/check_cert.py", "qccd/verify/mk_qcheck_input.py", "qccd/arch/expanded.py",
-                 "qccd/verify/unitary.py", "Compiler/bridge/insert_cooling.py")
+                 "qccd/verify/unitary.py", "qccd/compile/cool.py")
 ELAN_HINT = ("install Lean with elan -- macOS: `brew install elan-init`; Linux: "
              "`curl https://elan.lean-lang.org/elan-init.sh -sSf | sh`; Windows: the installer at "
              "https://github.com/leanprover/elan -- then open a new terminal")
@@ -193,8 +191,6 @@ class Toolchain:
 
     qccdc: Path | None
     qcheck: Path | None
-    python: str
-    bridge: Path
 
     @classmethod
     def discover(cls) -> "Toolchain":
@@ -202,8 +198,7 @@ class Toolchain:
         lean = REPO / "Compiler" / "lean" / ".lake" / "build" / "bin"
         checker = CHECKER_DIR / ".lake" / "build" / "bin"        # without Mathlib
         return cls(qccdc=_find("QCCD_QCCDC", "qccdc_cli", ocaml),
-                   qcheck=_find("QCCD_QCHECK", "qcheck", checker, lean),
-                   python=sys.executable, bridge=BRIDGE)
+                   qcheck=_find("QCCD_QCHECK", "qcheck", checker, lean))
 
     def identity(self) -> dict:
         return {"qccdc": exe_digest(self.qccdc), "qcheck": exe_digest(self.qcheck),

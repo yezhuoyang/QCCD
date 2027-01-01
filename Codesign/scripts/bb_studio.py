@@ -47,13 +47,12 @@ from qccd.qec import reproduce as reproduce_zip  # noqa: E402
 from qccd.repo_paths import resolve, to_repo  # noqa: E402
 
 DATA = ROOT / "Codesign" / "data"
-BRIDGE = ROOT / "Compiler" / "bridge"
 #: every compiled entry's R10 verdict, keyed by a digest of the bytes the check read
 R10_CACHE = DATA / "bb_r10.json"
 #: the board's programmes since 2026-11-02 (bb144@2): `<key>.arch.json` is the device as a
 #: design is entered on the release (`qccd.releases.board_device`), `<key>.qasm` the
 #: release's circuit, `<key>.tsir.json`/`.qcert.json`/`.stages.json` what qccdc wrote, and
-#: `<key>.cooled.tsir.json` that programme with cooling inserted (`insert_cooling.py --table
+#: `<key>.cooled.tsir.json` that programme with cooling inserted (`qccd.compile.cool --table
 #: qccdsim_jones`, the release's one allowed transformation); `<key>.compile.json` records the
 #: modes tried, exit codes, seconds and the compiler's sha256, `<key>.<mode>.log` its output
 BB2 = ROOT / "BBResults" / "programs"
@@ -76,7 +75,7 @@ BB_RELEASE = "bb144@2"
 #: designed by Bravyi", then "Ship with what compiles").  Every compiled entry was compiled from
 #: the release's circuit (`<prefix>.qasm`, a copy of qccd/workspace/releases/bb144@2/circuit.qasm)
 #: by the released qccdc cd3efedbbc10 as the workspace's compile job runs it -- `rotate` first on a
-#: device with a closed loop, else `compile`, with no options -- and cooled by insert_cooling.py at
+#: device with a closed loop, else `compile`, with no options -- and cooled by qccd.compile.cool at
 #: the rank table.  On the release's starter that gives the job's own cooled programme instruction
 #: for instruction (the same cools in the same places, 1,000.77 ms / 1,043.67 ms replayed both
 #: ways).  The devices are `qccd.releases.board_device` of a template plus a generator: the

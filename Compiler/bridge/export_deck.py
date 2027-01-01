@@ -9,7 +9,7 @@ batch-ops, 864 contacts -- and because its replay figures are known exactly:
     total_steps    8808  = 2672 hops x 3 + 792
 
 If the OCaml round-trip perturbs one participant, one `via` list or one template delta,
-those numbers move and `check_tsir.py` says so.  A round-trip test against a program
+those numbers move and `qccd.verify.check_tsir` says so.  A round-trip test against a program
 nobody wrote for the occasion is worth more than any number of synthetic ones.
 
     python Compiler/bridge/export_deck.py -o Compiler/build/deck24.tsir.json
