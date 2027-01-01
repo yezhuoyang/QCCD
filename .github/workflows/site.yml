@@ -1,69 +1,48 @@
-# The website: built by `python -m qccd site`, checked, and copied to qccd.academy.
+# The website, built by `python -m qccd site` and its Studio page opened in Chrome, so a change
+# that breaks either is seen in its pull request.
 #
-# Pure standard-library Python, so the build needs no install.  The check before the
-# deploy is the design-tool harness on the studio page the site ships -- the same
-# `tests/studio.mjs` the test suite drives -- so a page that lost its editor cannot go live.
-#
-# The site is static files served by nginx on the droplet behind qccd.academy (the host
-# that also serves alphata.org) from /var/www/qccd.academy, owned by the user `qccd`.
-# The deploy job rsyncs as that user over SSH; its key is the repository secret
-# DEPLOY_KEY (the private half of ~/.ssh/qccd_deploy on the machine that set it up).
-# Without the secret the build still runs and the deploy step says so and skips.
+# This workflow only builds.  Nothing here reaches qccd.academy: parts of the live site (the
+# Goal 3 point pages, the Lean lesson engine) are not made by this build, so copying it over
+# the server would lose or replace them.  qccd/site/deploy/README.md says how a page goes live.
 name: site
 on:
+  pull_request:
   push:
-    branches: [main, 'website/**']
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: site
-  cancel-in-progress: true
+  group: site-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0       # the Update History page lists every commit
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: python -m qccd site
-      - run: node tests/studio.mjs site/studio.html | python -c "import json,sys; d=json.load(sys.stdin); assert not d.get('fatal'), d.get('fatal'); b=d.get('base', {}); assert b.get('ready', True), b.get('why'); print('studio ok:', b.get('lessons', 0), 'lessons')"
+      - run: python -m pip install -e ".[site]"
+      - name: Lean, which judges the runs the Distributed Computation pages show
+        run: |
+          curl -sSfL https://github.com/leanprover/elan/releases/download/v4.1.2/elan-x86_64-unknown-linux-gnu.tar.gz | tar xz -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain none
+          "$HOME/.elan/bin/elan" toolchain install "$(cat qccd/distributed/ir/lean/lean-toolchain)"
+      - run: python -u -m qccd site
       - uses: actions/upload-artifact@v4
         with:
           name: site
           path: site
           retention-days: 7
-  deploy:
-    needs: build
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: qccd/site/comments_api.py
-          sparse-checkout-cone-mode: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: site
-          path: site
-      - name: rsync to qccd.academy
-        env:
-          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
-        run: |
-          if [ -z "$DEPLOY_KEY" ]; then echo "no DEPLOY_KEY secret: build kept as the artefact, nothing deployed"; exit 0; fi
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
-          echo 'qccd.academy ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAbm6u8UkEk73LltHAvr8FtqUGfT4xbzEWWe5YXoWIwK' >> ~/.ssh/known_hosts
-          rsync -az --delete -e "ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes" site/ qccd@qccd.academy:/var/www/qccd.academy/
-          echo "deployed to https://qccd.academy/"
-          # the accounts and comments API (qccd/site/deploy/README.md): the one file, then a
-          # restart through the single sudo rule the server grants qccd
-          rsync -az -e "ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes" qccd/site/comments_api.py qccd@qccd.academy:/home/qccd/comments_api.py
-          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes qccd@qccd.academy 'sudo /bin/systemctl restart qccd-comments'
-          sleep 2 && curl -fsS https://qccd.academy/api/health && echo " api ok"
+      - name: The Studio page and its links into the lessons open in Chrome
+        run: node tests/site.mjs site --only studio.html

@@ -57,9 +57,11 @@ class Toolchain:
         return done.stdout
 
     def source_files(self) -> list[Path]:
-        """Ordered files covered by this checkout's compiler fingerprint."""
+        """Ordered files covered by this checkout's compiler fingerprint: the same order on every
+        system (paths alone sort by case on Linux only)."""
         return sorted([*self.root.glob("QCCD/**/*.lean"), *self.root.glob("*Main.lean"),
-                       self.root / "lakefile.toml", self.root / "lean-toolchain"])
+                       self.root / "lakefile.toml", self.root / "lean-toolchain"],
+                      key=lambda f: [part.lower() for part in f.relative_to(self.root).parts])
 
     def fingerprint(self) -> dict:
         """sha256 over the compiler's Lean sources (sorted paths + bytes, CRLF-normalised)."""

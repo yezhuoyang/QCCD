@@ -263,7 +263,9 @@ An entry's machine runs one of two things (`Entry.runs`).
 
 **One whole Trotter step** (the ring entry). `python -m qccd.hamsim step ring6-bc42-star` writes
 the step with `step_circuit`, designs one Cyclone ring for it, compiles it with the Cyclone
-router, judges it, and writes the record `qccd/hamsim/points/cyclone126_n2.json`. The ring
+router, judges it, and writes the record `qccd/hamsim/points/cyclone126_n2.json`, with the
+compiled programme beside it (`cyclone126_n2.tar.xz`, 450 MB unpacked), so that the website does
+not compile it again. The ring
 (`qccd/hamsim/step.py`) has 126 traps, a still ion and a turning ion in each, 252 ions and no
 spare:
 

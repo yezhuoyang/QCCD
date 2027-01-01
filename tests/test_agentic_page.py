@@ -19,7 +19,7 @@ from qccd.site.build import PAGE, STYLE  # noqa: E402
 from qccd.workspace.mcp_server import _tools  # noqa: E402
 from qccd.workspace.operations import describe_operations  # noqa: E402
 from qccd.workspace.reference import SECTIONS  # noqa: E402
-from qccd.workspace.service import PAGE_ACTIONS  # noqa: E402
+from qccd.workspace.page_actions import PAGE_ACTIONS  # noqa: E402
 
 
 @pytest.fixture(scope="module")

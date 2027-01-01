@@ -30,7 +30,7 @@ Four kinds of thing are declared:
   which would replace the design with a lesson's, stay off.  The Debug page's API
   (`window.QCCD_DEBUG`) is declared the same way in `qccd/site/debug/debug_api.json`, and an
   agent's `debug` action calls only those verbs.
-* ACTIONS and TOOLS -- the page actions (`service.PAGE_ACTIONS`, implemented in web/pageact.js)
+* ACTIONS and TOOLS -- the page actions (`page_actions.PAGE_ACTIONS`, implemented in web/pageact.js)
   and the MCP tools (`mcp_server._tools`), declared by the code that serves them.
 
 `manifest()` is all of it as one document: `qccd_read_reference(section='interface')`.
@@ -178,7 +178,7 @@ def page_contract(*, site_index: list | None = None, design_page: bool = False, 
 def manifest(ws=None, site_index: list | None = None) -> dict:
     """The whole interface as one document, generated from the code that implements it."""
     from .mcp_server import _tools
-    from .service import PAGE_ACTIONS
+    from .page_actions import PAGE_ACTIONS
     from .site_guide import studio_hints
     api = editor_api()
     return {

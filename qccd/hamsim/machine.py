@@ -19,8 +19,9 @@ shows the programme against the circuit.
 
     python -m qccd.hamsim step ENTRY          # a step: design the ring, compile, judge, write the record
 
-A round is compiled when its page is first built (`site.studio_page`, seconds); a step's page is
-built from the work folder the command left, or compiles the record's own plan again.
+A round is compiled when its page is first built (`site.studio_page`, seconds).  A step takes
+twenty minutes or more, so the command keeps the programme beside its record (`keep`) and the
+page is built from that; a step without one compiles its record's own plan again.
 
 A work folder holds device.arch.json, circuit.qasm, prog.cooled.tsir.json, prog.qcert.json,
 compile.json and result.json (the numbers the catalogue reads).  Like Goal 3's, the compile skips
@@ -28,8 +29,10 @@ the Lean step: R10 is not claimed.
 """
 from __future__ import annotations
 
+import io
 import json
 import sys
+import tarfile
 import time
 from pathlib import Path
 
@@ -60,6 +63,42 @@ def save_record(res: dict, private: bool) -> Path:
     f = d / f"{res['point']}.json"
     f.write_text(json.dumps(res, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     return f
+
+
+#: what a page is drawn from, besides the record
+PROGRAMME = ("circuit.qasm", "device.arch.json", "prog.qcert.json", "prog.cooled.tsir.json")
+
+
+def kept(name: str, private: bool) -> Path:
+    return (PRIVATE / "points" if private else RECORDS) / f"{name}.tar.xz"
+
+
+def keep(work: Path, name: str, private: bool) -> Path:
+    """Pack the point's programme beside its record, without the folder it was compiled in: the same
+    bytes for the same programme."""
+    from ..ir.provenance import blank_root_file
+    target = kept(name, private)
+    with tarfile.open(target, "w:xz", format=tarfile.USTAR_FORMAT) as tar:
+        for file in PROGRAMME:
+            if file.endswith(".json"):
+                blank_root_file(work / file)
+            data = (work / file).read_bytes().replace(b"\r\n", b"\n")
+            info = tarfile.TarInfo(file)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return target
+
+
+def restore(name: str, private: bool, work: Path) -> bool:
+    """Unpack the kept programme and its record into `work`; False if none is kept."""
+    if not kept(name, private).exists():
+        return False
+    work.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(kept(name, private)) as tar:
+        for file in PROGRAMME:
+            (work / file).write_bytes(tar.extractfile(file).read())
+    (work / "result.json").write_text(json.dumps(record(name, private), indent=1), encoding="utf-8")
+    return True
 
 
 #: the physics document every entry's machine is priced by: the one the section's records were compiled on
@@ -174,6 +213,7 @@ def compile_step(st, x: int, work: Path | None = None, *, private: bool = False,
            "plan": ring.to_json(), "compile_seconds": seconds}
     (work / "result.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
     save_record(res, private)
+    keep(work, pt["name"], private)
     return res
 
 

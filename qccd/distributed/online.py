@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
+import math
 import random
 from copy import deepcopy
 from dataclasses import dataclass
@@ -545,6 +546,18 @@ def save_study(path, run, bank, *, limit=64, flight_ns=DEFAULT_FLIGHT_NS):
     return rows
 
 
+def same_rows(a, b):
+    """Two result tables say the same.  A simulated fidelity or probability may differ in its last
+    digits from one Python version or operating system to the next; everything else is exact."""
+    if isinstance(a, float) or isinstance(b, float):
+        return isinstance(a, (int, float)) and isinstance(b, (int, float)) and math.isclose(a, b, rel_tol=1e-12)
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(same_rows(v, b[k]) for k, v in a.items())
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        return len(a) == len(b) and all(map(same_rows, a, b))
+    return a == b
+
+
 def read_study(path, run=None, compiler=None, *, recheck=False, design=None, branch_index=0):
     with ZipFile(path) as archive:
         def read(name):
@@ -569,7 +582,7 @@ def read_study(path, run=None, compiler=None, *, recheck=False, design=None, bra
         if fresh.keys() != expected.keys() or any(not receipt_matches(expected[k], v, updated.get(k))
                                                   for k, v in fresh.items()):
             raise ValueError("archived online certificates differ from verification")
-        if policy != read("policy") or rows != archived_rows or any(v != read(k+"-input") for k, v in inputs.items()):
+        if policy != read("policy") or not same_rows(rows, archived_rows) or any(v != read(k+"-input") for k, v in inputs.items()):
             raise ValueError("stale online controller evidence")
         if design is not None:
             from .continuous import render_machine_design, render_timed_modules

@@ -31,7 +31,8 @@ MODULES = ("Trace", "Lower", "Correct", "Commute", "Tla", "Machine", "Runs", "Al
 @cache
 def fingerprint() -> str:
     h = hashlib.sha256()
-    for f in sorted([*LEAN.glob("*.lean"), LEAN / "lean-toolchain"]):
+    # in the order Windows lists them, whatever the system: paths alone sort by case on Linux only
+    for f in sorted([*LEAN.glob("*.lean"), LEAN / "lean-toolchain"], key=lambda f: f.name.lower()):
         h.update(f.name.encode() + b"\0" + f.read_text(encoding="utf-8").replace("\r\n", "\n").encode() + b"\0")
     return h.hexdigest()
 

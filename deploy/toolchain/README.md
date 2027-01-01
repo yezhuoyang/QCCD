@@ -109,8 +109,8 @@ size and SHA-256). Commit it with the source it was built from.
 
 ## Serving
 
-The files live in `/var/www/qccd-downloads/` on the droplet, outside the site root, because the
-site deploy runs `rsync --delete` into `/var/www/qccd.academy`. nginx serves them through
+The files live in `/var/www/qccd-downloads/` on the droplet, outside the site root
+`/var/www/qccd.academy`, so that no change to the site can touch them. nginx serves them through
 `nginx-qccd-downloads.conf`, installed as `/etc/nginx/snippets/qccd-downloads.conf` and
 included in qccd.academy's HTTPS server block after `qccd-official.conf`.
 

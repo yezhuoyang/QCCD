@@ -388,6 +388,7 @@ def test_ladder_star_compiles_the_same_requests_at_both_factory_sizes():
         assert {row["seed"] for row in trials["completed"]} == set(range(32))
         reference = draws
 
+@pytest.mark.skipif(not available(), reason="requires QCCDCert")
 def test_site_replays_targets_through_shared_renderer(tmp_path):
     from qccd.gadget.bell_factory import attempt_trace
     from qccd.site.distributed_designs import DESIGNS, POLICY_DESIGNS, read_run
