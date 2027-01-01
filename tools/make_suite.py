@@ -67,7 +67,7 @@ sys.path.insert(0, str(REPO))
 from qccd.bench.harness import reference_compiler, run_suite  # noqa: E402
 from qccd.bench.suite import SUITES_DIR, Suite, build_suite  # noqa: E402
 from qccd.qec import get_experiment  # noqa: E402
-from qccd.workspace.tasks import find_release  # noqa: E402
+from qccd.releases import find_release  # noqa: E402
 
 NAME, RELEASE = "suite", "1"
 MEMORY = ["rep3", "rep5", "surface3", "steane"]

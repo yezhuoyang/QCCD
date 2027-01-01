@@ -24,7 +24,7 @@ import pytest
 from qccd.workspace.app import Workspace, WorkspaceError
 from qccd.workspace.bundle import BundleError, archive_bundle, extract_archive, read_bundle, write_bundle
 from qccd.workspace.evaluator import Toolchain, grade
-from qccd.workspace.tasks import find_release
+from qccd.releases import find_release
 
 TC = Toolchain.discover()
 HUMAN = {"kind": "human", "id": "cli"}

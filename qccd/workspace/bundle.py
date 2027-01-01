@@ -40,7 +40,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any, Mapping
 
-from .jsonsafe import Limits, canonical_bytes, digest, normalize_numbers, strict_loads
+from ..jsonsafe import Limits, canonical_bytes, digest, normalize_numbers, strict_loads
 
 __all__ = ["BUNDLE_FILES", "REQUIRED_FILES", "BundleError", "Bundle", "write_bundle",
            "read_bundle", "archive_bundle", "extract_archive"]

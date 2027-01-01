@@ -93,7 +93,7 @@ class Suite:
 
     @property
     def digest(self) -> str:
-        from ..workspace.jsonsafe import digest
+        from ..jsonsafe import digest
         return digest(self.manifest)
 
     @property
@@ -202,7 +202,7 @@ def board_pairs(release, devices: list[Mapping] | None = None) -> tuple["Suite",
     suite has no pair for (the C2LR boards: `qccd bench run --compiler DIR --board X`).  The
     reference compiler has no result there, so nothing is compared: it grades, it does not rank."""
     from ..api import Machine
-    from ..workspace.tasks import board_device
+    from ..releases import board_device
     m = release.manifest
     if not devices:
         st = m.get("starter") or {}
@@ -311,7 +311,7 @@ def build_suite(name: str, release: str, *, out_dir: Path, circuits: list[dict],
     """Write a suite directory.  `circuits`: [{name, qasm, detectors (or None), source}];
     `machines`: [{name, doc, source}].  Every pair is kept: a pair the reference compiler cannot
     compile is exactly where another compiler can do better."""
-    from ..workspace.jsonsafe import normalize_numbers
+    from ..jsonsafe import normalize_numbers
     d = Path(out_dir) / f"{name}@{release}"
     d.mkdir(parents=True, exist_ok=False)
     (d / "circuits").mkdir()

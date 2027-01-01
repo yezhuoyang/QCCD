@@ -1,4 +1,4 @@
-"""Task releases and the workspace lockfile.
+"""Task releases: what a score is measured on.
 
 A TASK RELEASE fixes everything a score depends on that the participant does not choose:
 the circuit, the physics tables, the fixed architecture blocks, the checks an entry must
@@ -37,11 +37,10 @@ from typing import Any, Mapping
 from .jsonsafe import canonical_text, digest, normalize_numbers, strict_loads
 
 __all__ = ["TaskRelease", "ReleaseError", "RELEASES_DIR", "find_release", "list_releases", "find_board",
-           "list_boards", "DEFAULT_BOARD", "write_lock", "read_lock", "LOCK_NAME", "physics_mismatch",
+           "list_boards", "DEFAULT_BOARD", "build_release", "physics_mismatch",
            "FIXED_BLOCKS", "board_device", "scored_device"]
 
-RELEASES_DIR = Path(__file__).resolve().parent / "releases"
-LOCK_NAME = "qccd.lock.json"
+RELEASES_DIR = Path(__file__).resolve().parent / "workspace" / "releases"
 FIXED_BLOCKS = ("primitives", "heating", "species", "budget")
 #: the board a general workspace uses where it needs one without being told (its first device, the
 #: physics and cost tables -- the same on every board); never shown to people
@@ -101,7 +100,7 @@ class TaskRelease:
         pulse is priced and noised as the machine's one two-qubit primitive, so the board's physics
         and noise model read either -- and the grade report and the leaderboard say which an
         entry used.  A release that pins a set says so, and a program in another is refused."""
-        from ..ir.gate_sets import GATE_SETS
+        from .ir.gate_sets import GATE_SETS
         named = self.manifest.get("gate_sets")
         return tuple(named) if named else GATE_SETS
 
@@ -151,7 +150,7 @@ class TaskRelease:
         man = strict_loads((root / "release.json").read_bytes())
         if man.get("kind") != "qccd.task_release" or man.get("version") != 1:
             raise ReleaseError(f"{root}: not a qccd.task_release v1")
-        from ..ir.gate_sets import GATE_SETS
+        from .ir.gate_sets import GATE_SETS
         gs = man.get("gate_sets")
         if gs is not None and (not isinstance(gs, list) or not gs or not set(gs) <= set(GATE_SETS)):
             raise ReleaseError(f"{root}: gate_sets must be a non-empty list of {', '.join(GATE_SETS)}")
@@ -251,7 +250,7 @@ def _paper_scored(arch_doc: Mapping, release: TaskRelease) -> tuple[dict, dict]:
     length, from its family's element sizes), the table's rows composed into its family's steps,
     nothing of the design's own physics used.  A number the design carries that differs from the
     priced machine's is listed in `ignored`, a declared rail length among them."""
-    from ..arch import paper
+    from .arch import paper
     priced = paper.machine(arch_doc, physics_doc=release.physics())
     ignored: list = []
 
@@ -292,7 +291,7 @@ def scored_device(arch_doc: Mapping, release: TaskRelease) -> tuple[dict, dict]:
 
         doc, note = scored_device(design, release)   # note = {"added": [...], "ignored": [...]}
     """
-    from ..arch.template import template_doc
+    from .arch.template import template_doc
 
     if _pricing(release) == "paper":
         return _paper_scored(arch_doc, release)
@@ -340,7 +339,7 @@ def scored_device(arch_doc: Mapping, release: TaskRelease) -> tuple[dict, dict]:
     # entails, and its species pair.  Where the release has other numbers there (a shuttle
     # board), the device's are used and listed in `added`.
     if str((arch_doc.get("control") or {}).get("model", "")) == "c2lr":
-        from ..arch.c2lr import C2LR_PHYSICS, c2lr_primitives, c2lr_species
+        from .arch.c2lr import C2LR_PHYSICS, c2lr_primitives, c2lr_species
         pair = str((arch_doc.get("species") or {}).get("pair", ""))
         own = dict(arch_doc.get("primitives") or {})
         keep = {"primitives": c2lr_primitives(pair) if pair in C2LR_PHYSICS else
@@ -378,7 +377,7 @@ def physics_mismatch(arch_doc: Mapping, release: TaskRelease) -> list:
     steps are the release's, not the design's own)."""
     ref = release.physics()
     if _pricing(release) == "paper":
-        from ..arch import paper
+        from .arch import paper
         ref = paper.machine(arch_doc, physics_doc=ref)
     out = []
     for b in FIXED_BLOCKS:
@@ -387,41 +386,7 @@ def physics_mismatch(arch_doc: Mapping, release: TaskRelease) -> list:
     return out
 
 
-# ------------------------------------------------------------------ the lockfile
-
-def write_lock(root: Path, release: TaskRelease | None, workspace_id: str, *,
-               evaluator: Mapping, schemas: Mapping, mode: str = "task") -> Path:
-    """Version 2 (a general workspace, no board) unless a release is named: then version 1, the
-    old pinned form (kept for tools that still make one)."""
-    if release is None:
-        lock = {"kind": "qccd.lock", "version": 2, "workspace_id": workspace_id,
-                "evaluator": dict(evaluator), "schemas": dict(schemas)}
-        p = Path(root) / LOCK_NAME
-        p.write_text(json.dumps(lock, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        return p
-    lock = {
-        "kind": "qccd.lock", "version": 1,
-        "workspace_id": workspace_id,
-        "mode": mode,                       # task | exploratory
-        "task": {"id": release.id, "digest": release.digest,
-                 "circuit_digest": release.manifest["circuit"]["digest"],
-                 "physics_digest": release.manifest["physics"]["digest"]},
-        "evaluator": dict(evaluator),
-        "schemas": dict(schemas),
-        "numerical_policy": release.manifest.get("numerical_policy"),
-    }
-    p = Path(root) / LOCK_NAME
-    p.write_text(json.dumps(lock, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    return p
-
-
-def read_lock(root: Path) -> dict:
-    p = Path(root) / LOCK_NAME
-    lock = strict_loads(p.read_bytes())
-    if lock.get("kind") != "qccd.lock" or lock.get("version") not in (1, 2):
-        raise ReleaseError(f"{p}: not a qccd.lock (v1 or v2)")
-    return lock
-
+# ------------------------------------------------------------------ a new release
 
 def build_release(task: str, release: str, circuit_text: str, physics: Mapping, *,
                   title: str, description: str, out_dir: Path, metrics: list,
@@ -478,10 +443,10 @@ def build_release(task: str, release: str, circuit_text: str, physics: Mapping, 
     if goal:
         man["goal"] = str(goal)
     if rules:
-        from ..ruleset import load as load_rules
+        from .ruleset import load as load_rules
         man["rules"] = load_rules(str(rules)).name       # refused here if no such set
     if gate_sets:
-        from ..ir.gate_sets import resolve
+        from .ir.gate_sets import resolve
         man["gate_sets"] = sorted({resolve(g) for g in gate_sets})      # refused here if no such set
     if starter:
         man["starter"] = dict(starter)

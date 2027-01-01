@@ -237,7 +237,7 @@ def point_of(row: dict, work: Path, campaign: str, rate: float | None = None):
     """The row and its work folder as the reproduce builder's `Point`, with the campaign's identity."""
     from families import RULES
     from qccd.qec.reproduce import Point
-    from qccd.workspace.tasks import find_release
+    from qccd.releases import find_release
     rel = find_release(row["release"])
     cert = work / "prog.qcert.json"
     case = f"{row['code']}/{row['point']}"
@@ -531,7 +531,7 @@ def renoise_one(row: dict, part: dict, kit: str, work_root: str, campaign: str, 
     cooling pass reads, so the program it would compile is not the kit's: refused, to be compiled again."""
     import sweep
     from qccd.qec.reproduce import noisy_stim
-    from qccd.workspace.tasks import find_release
+    from qccd.releases import find_release
     t0 = time.time()
     gs = row.get("gate_set") or "ms"
     who = f"{row['code']}/{row['point']} {gs}"

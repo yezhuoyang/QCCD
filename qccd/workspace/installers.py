@@ -32,7 +32,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from .jsonsafe import strict_loads
+from ..jsonsafe import strict_loads
 
 __all__ = ["install", "uninstall", "status", "build_skill", "refresh_skills", "write_cursor_mcp", "SKILL_VERSION",
            "SKILL_DIRS", "skill_digest"]
@@ -126,7 +126,7 @@ def _skill_files() -> dict[str, bytes]:
     from . import evaluator as ev
     from .features import tools_json, tools_markdown
     from .operations import describe_operations
-    from .tasks import list_boards
+    from ..releases import list_boards
     files = {
         "SKILL.md": (SKILL_SRC / "SKILL.md").read_bytes(),
         "references/workflow.md": (SKILL_SRC / "references" / "workflow.md").read_bytes(),

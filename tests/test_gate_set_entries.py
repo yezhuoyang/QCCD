@@ -31,7 +31,7 @@ sys.path.insert(0, str(ROOT))
 from qccd.ir import gate_sets  # noqa: E402
 from qccd.workspace.bundle import BundleError, read_bundle, write_bundle  # noqa: E402
 from qccd.workspace.evaluator import Toolchain, grade  # noqa: E402
-from qccd.workspace.tasks import RELEASES_DIR, TaskRelease, board_device  # noqa: E402
+from qccd.releases import RELEASES_DIR, TaskRelease, board_device  # noqa: E402
 
 BOARD = "c2lr_rep5_mem_basr@1"
 TC = Toolchain.discover()

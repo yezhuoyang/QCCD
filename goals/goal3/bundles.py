@@ -99,7 +99,7 @@ def peak_gb() -> float | None:
 def point_of(row: dict, work: Path):
     """The sweep's row and its work folder as the builder's `Point`."""
     from qccd.qec.reproduce import Point
-    from qccd.workspace.tasks import find_release
+    from qccd.releases import find_release
     rel = find_release(row["release"])
     ok = row["status"] == "ok"
     tools = None

@@ -92,9 +92,9 @@ from typing import Any, Callable, Mapping
 
 from . import EVALUATOR_NAME, EVALUATOR_VERSION, evaluator_identity
 from .bundle import Bundle, BundleError, read_bundle
-from .jsonsafe import canonical_text, digest, normalize_numbers
+from ..jsonsafe import canonical_text, digest, normalize_numbers
 from ..procs import run_limited
-from .tasks import FIXED_BLOCKS, TaskRelease, scored_device
+from ..releases import FIXED_BLOCKS, TaskRelease, scored_device
 from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET, label as gate_set_label
 
 __all__ = ["grade", "Toolchain", "PROFILES", "REPORT_KIND", "comparable", "STAGE_STATUSES"]

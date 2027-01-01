@@ -103,7 +103,7 @@ def test_the_default_list_of_campaigns_leaves_the_reproductions_out(tmp_path):
     of the default list: a reproduction published after the board's campaign must not become it."""
     pytest.importorskip("fastapi")
     from qccd.official.service import OfficialService
-    from qccd.workspace.tasks import RELEASES_DIR
+    from qccd.releases import RELEASES_DIR
     svc = OfficialService(f"sqlite:///{tmp_path / 'o.db'}", RELEASES_DIR, tmp_path / "artifacts", kits_dir=tmp_path / "kits")
     svc.add_campaign(copy.deepcopy(BOARD))
     svc.add_campaign(copy.deepcopy(REPRO))

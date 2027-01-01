@@ -356,7 +356,7 @@ def board_script() -> str:
     The page it is on is for members, so it lists every board, a study's own included."""
     import json
     try:
-        from ..workspace.tasks import list_boards
+        from ..releases import list_boards
         boards = list_boards()
     except Exception:                      # the workspace package is optional for a site build
         boards = []

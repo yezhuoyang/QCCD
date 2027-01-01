@@ -36,7 +36,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 
 from .app import Workspace, WorkspaceError
-from .jsonsafe import JSONRejected, Limits, strict_loads
+from ..jsonsafe import JSONRejected, Limits, strict_loads
 from .page_actions import PAGE_ACTIONS
 
 __all__ = ["create_app", "serve", "ServiceState"]
@@ -547,7 +547,7 @@ def create_app(state: ServiceState) -> FastAPI:
         args = b.get("args") or {}
         if not isinstance(args, dict):
             raise WorkspaceError("bad_request", "args must be an object", status=422)
-        from .jsonsafe import check_value
+        from ..jsonsafe import check_value
         try:
             check_value(args, Limits(max_bytes=64 * 1024, max_depth=8, max_items=2000, max_string=20000))
         except JSONRejected as exc:
@@ -1203,7 +1203,7 @@ def _render_run(ws: Workspace, run_id: str) -> tuple:
     from ..verify import verify
     from ..viz.render import render_html
     from ..viz.scale import DEFAULT_TECH
-    from .jsonsafe import strict_loads as _sl
+    from ..jsonsafe import strict_loads as _sl
 
     run = ws.run(run_id)
     arch = Architecture.from_json(_sl(ws.get_artifact(run["artifacts"]["device"])))
@@ -1250,7 +1250,7 @@ def _live_layer(state: ServiceState, mode: str, **extra) -> str:
 
 def _compare_page(state: ServiceState, run_ids: list) -> str:
     from .compare_page import compare_html
-    from .jsonsafe import strict_loads as _sl
+    from ..jsonsafe import strict_loads as _sl
     ws = state.ws
     cmp = ws.compare_runs(run_ids)
     times = [_sl(ws.get_artifact(ws.run(r)["artifacts"]["times"]))["times_us"] for r in run_ids]
@@ -1372,7 +1372,7 @@ def _render(ws: Workspace, snapshot_id: str | None) -> str:
     from ..verify import verify
     from ..viz.render import render_html
     from ..viz.scale import DEFAULT_TECH
-    from .jsonsafe import strict_loads as _sl
+    from ..jsonsafe import strict_loads as _sl
 
     model = corrected_model(ws.release.manifest["physics"].get("rank_table", "qccdsim_jones"))
     tech = load_technology(DEFAULT_TECH)

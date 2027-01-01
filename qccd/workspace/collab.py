@@ -28,7 +28,7 @@ import time
 from typing import Any, Iterable, Mapping
 
 from .design import entities
-from .jsonsafe import canonical_text, check_value, digest, Limits
+from ..jsonsafe import canonical_text, check_value, digest, Limits
 from .store import dumps, loads
 
 __all__ = ["CollabMixin", "ANCHOR_KINDS", "INTENTS", "PROMPT_MODES", "delivery_text"]

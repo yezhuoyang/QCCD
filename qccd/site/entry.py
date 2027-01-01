@@ -29,7 +29,7 @@ from ..repo_paths import REPO as ROOT
 from ..verify import verify
 from ..viz.notes import publishable, study_notes
 from ..viz.render import render_html
-from ..workspace.tasks import find_release
+from ..releases import find_release
 
 __all__ = ["draw", "drawing"]
 

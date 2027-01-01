@@ -19,7 +19,7 @@ import pytest
 
 from qccd.workspace.design import (DesignRefused, DesignState, base_from_arch, diff_designs, empty_design,
                                    entities, record_kind, replay, touched_entities)
-from qccd.workspace.jsonsafe import JSONRejected, Limits, canonical_text, digest, strict_loads
+from qccd.jsonsafe import JSONRejected, Limits, canonical_text, digest, strict_loads
 from qccd.workspace.operations import OperationError, compile_operations
 
 REPO = Path(__file__).resolve().parents[1]

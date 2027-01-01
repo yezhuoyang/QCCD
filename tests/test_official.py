@@ -18,7 +18,7 @@ from qccd.workspace.app import Workspace
 from qccd.workspace.bundle import archive_bundle, read_bundle
 from qccd.workspace.evaluator import Toolchain, comparable
 from qccd.workspace.publish import compare_reports
-from qccd.workspace.tasks import RELEASES_DIR
+from qccd.releases import RELEASES_DIR
 
 TC = Toolchain.discover()
 HUMAN = {"kind": "human", "id": "cli"}
@@ -191,7 +191,7 @@ def test_an_entry_page_shows_the_rules_its_grade_judged(local, tmp_path):
     from qccd.verify import verify
     from qccd.workspace.bundle import extract_archive
     from qccd.workspace.evaluator import entry_rules
-    from qccd.workspace.tasks import TaskRelease
+    from qccd.releases import TaskRelease
     release = TaskRelease.load(RELEASES_DIR / "ghz4@1")
     extract_archive(local["archive"], tmp_path / "b")
     html = render_entry_page(tmp_path / "b", release, tmp_path / "p.html").read_text(encoding="utf-8")

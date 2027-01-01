@@ -462,7 +462,7 @@ def test_a_qcheck_input_with_a_widened_device_is_refused(cc, toffoli, tmp_path):
 def _release(tmp: Path, body: str):
     """A task release like ghz4@1 (its physics and limits), for the circuit `body`."""
     import hashlib
-    from qccd.workspace.tasks import TaskRelease, find_release
+    from qccd.releases import TaskRelease, find_release
     base = find_release("ghz4@1")
     d = tmp / "releases" / "toffoli@1"
     d.mkdir(parents=True)
@@ -480,7 +480,7 @@ def _bundle(tmp: Path, release, name: str):
     and sealed as a bundle for `release`."""
     from qccd.api import Machine
     from qccd.workspace.bundle import write_bundle
-    from qccd.workspace.tasks import FIXED_BLOCKS
+    from qccd.releases import FIXED_BLOCKS
     qccdc = _toolchain()
     if qccdc is None:
         pytest.skip("qccdc_cli is not built")

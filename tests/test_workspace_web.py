@@ -937,7 +937,7 @@ def test_the_agent_draws_a_shape_on_the_persons_studio(tmp_path, monkeypatch):
             pass
     # a new canvas keeps the machine's physics: the drawn design can still be an entry on a board
     # (it used to get the blank canvas's own curves, and failed the physics lock after passing Lean)
-    from qccd.workspace.tasks import find_board, physics_mismatch
+    from qccd.releases import find_board, physics_mismatch
     time.sleep(2)
     ws = Workspace(tmp_path / "ws")
     try:
