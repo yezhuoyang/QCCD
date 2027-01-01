@@ -1,0 +1,20 @@
+name: Something is wrong
+description: A wrong number, a page that doesn't work, an error
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened
+      description: And what you expected instead. Paste the whole error if there is one.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: How to see it
+      description: The command, the page's address, or the design and circuit. The shorter the better.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Where
+      description: For example "Windows 11, Python 3.12, main at 5f9985c5", or "qccd.academy, Firefox"

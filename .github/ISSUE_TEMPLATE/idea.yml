@@ -1,0 +1,13 @@
+name: An idea
+description: Something the project should do, or do differently
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes:
+      label: What you want to do
+      description: The goal, rather than the feature. What stops you today?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: How it could work

@@ -1,0 +1,21 @@
+name: A number or a rule is wrong
+description: A gate time, a noise rate, a hardware rule, or how a paper is reproduced
+labels: [physics]
+body:
+  - type: textarea
+    attributes:
+      label: What the project says
+      description: With the place, such as `qccd-noise@9`, rule R14, or the page's address
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What it should say
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Source
+      description: A paper with its section or table, a data sheet, or your own measurement
+    validations:
+      required: true
