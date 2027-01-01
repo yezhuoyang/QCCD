@@ -1,12 +1,12 @@
 """The machine level: a floorplan of verified places, and a program scheduled on it.
 
-The device-level words (`vocabulary.py`) talk about sites, rails and ions inside one gadget.
+The device-level words (`qccd/ruleset/vocabulary.py`) talk about sites, rails and ions inside one gadget.
 A fault-tolerant machine is one level up: *places* (each a verified gadget), *roads* that
 carry bundles of ions between their *doors*, *junctions* where roads meet, *wires* that
 carry bits, and an execution of a logical program on them -- the GIR the scheduler writes
 (`qccd/gadget/city.py`).  This module reads both into the same `Execution` the rule
 language evaluates, with `kind = "machine"`, and defines the words a machine-level rule may
-use.  The rules themselves (G1-G16, F1-F9) are text, in `library/machine.rules`.
+use.  The rules themselves (G1-G16, F1-F9) are text, in `machine.rules` and `floorplan.rules`.
 
 The objects:
 
@@ -33,8 +33,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
-from .model import Entity, Execution, Hardware, Instant, Ion, Op, Timeline
-from .vocabulary import RELATIONS, TERMS, Ctx, EvalError, NotApplicable, term
+from ...ruleset.model import Entity, Execution, Hardware, Instant, Ion, Op, Timeline
+from ...ruleset.vocabulary import RELATIONS, TERMS, Ctx, EvalError, NotApplicable, term
 
 __all__ = ["Place", "Road", "Door", "WireE", "Block", "Instruction", "Window", "Intake",
            "Handoff", "FrameRow", "Outcome", "machine_execution", "CLASSICAL_FAMILIES",
@@ -183,7 +183,7 @@ def machine_execution(lib, leaves, gir: dict | None = None, *, name: str = "",
                       budget_us: float = 1e6) -> Execution:
     """A floorplan (`lib`, a composite of placed gadgets) and optionally an execution on it
     (`gir`, as `qccd.gadget.city` writes it), ready to be judged by machine-level rules."""
-    from ..gadget.synth import flatten
+    from ..synth import flatten
 
     wires: dict = {}
     leaf, nets, _n = flatten(lib, leaves, wires=wires)
@@ -357,7 +357,7 @@ def _with_program(M: MachineModel, hw: Hardware, gir: dict, name: str) -> Execut
     # it, or for the far side to take it -- is on neither the place nor the road.
     runs = None
     if M.leaves is not None and M.carries:
-        from ..gadget.roads import check_roads
+        from ..roads import check_roads
         r = check_roads(gir, M.lib, M.leaves)
         runs = M._road_runs = r["runs"]
         M._road_bad = set(r["bad"])
@@ -899,7 +899,7 @@ def _followed(M) -> dict:
     """Every ion's n̄ followed through the whole schedule (qccd/gadget/heat.py), once."""
     got = getattr(M, "_heat_followed", None)
     if got is None:
-        from ..gadget.heat import follow
+        from ..heat import follow
         got = follow(M.gir, M.lib, M.leaves) if M.leaves is not None else {"events": {}}
         M._heat_followed = got
     return got
@@ -942,7 +942,7 @@ def _road_ok(ctx: Ctx, c):
     o = _activity(c, "road_ok")
     bad = getattr(M, "_road_bad", None)
     if bad is None:
-        from ..gadget.roads import check_roads
+        from ..roads import check_roads
         r = check_roads(M.gir, M.lib, M.leaves) if M.leaves is not None else {"bad": [], "runs": {}}
         bad = M._road_bad = set(r["bad"])
         M._road_runs = r["runs"]
@@ -959,10 +959,10 @@ def _plane_conflicts(ctx: Ctx):
     if got is None:
         got = 0
         if M.gir.get("planes") and M.leaves is not None:
-            from ..gadget.planes import check_planes
+            from ..planes import check_planes
             runs = getattr(M, "_road_runs", None)
             if runs is None:
-                from ..gadget.roads import check_roads
+                from ..roads import check_roads
                 runs = M._road_runs = check_roads(M.gir, M.lib, M.leaves)["runs"]
             r = check_planes(M.gir, M.lib, M.leaves, runs=runs)
             got = len(r["violations"])
@@ -974,7 +974,7 @@ def _plane_conflicts(ctx: Ctx):
       "85 uncooled junction round trips (arXiv:1210.3655), at 3 quanta a transit.", GROUP_M,
       kinds=K)
 def _ion_loss_limit(ctx: Ctx):
-    from ..gadget.checks import ION_LOSS_QUANTA
+    from ..checks import ION_LOSS_QUANTA
     return float(ION_LOSS_QUANTA)
 
 
@@ -1336,7 +1336,7 @@ def _region(ctx: Ctx, p):
       "in compute; factories and injection in factory; depots in supply; the decoder and the "
       "classical memory in control; junctions in traffic.", GROUP_F, kinds=K)
 def _home_region(ctx: Ctx, f):
-    from ..gadget.floorplan import HOME_REGION
+    from ..floorplan import HOME_REGION
     return HOME_REGION.get(f)
 
 
@@ -1366,7 +1366,7 @@ def _crowd(ctx: Ctx, c):
     if M.leaves is not None:
         runs = getattr(M, "_road_runs", None)
         if runs is None:
-            from ..gadget.roads import check_roads
+            from ..roads import check_roads
             r = check_roads(M.gir, M.lib, M.leaves)
             runs = M._road_runs = r["runs"]
             M._road_bad = set(r["bad"])
