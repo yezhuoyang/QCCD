@@ -160,7 +160,11 @@ def test_a_built_learn_page_carries_the_strip_the_summary_and_the_recap(page):
     assert main.count('aria-current="page"') == 1
     first_h2 = main.find("<h2")
     assert 0 < main.find('<div class="sum">') < first_h2, "the summary comes before the first section"
-    assert '<div class="recap">' in main and main.rfind('<div class="recap">') > main.rfind("<h2")
+    recap = main.rfind('<div class="recap">')
+    later = re.findall(r'<h2 id="([^"]*)"', main[recap:])
+    # the Rules page ends with one appendix, which its recap announces
+    announced = ["architecture-rule-demos"] if "architecture-specific rule demos below" in main[recap:] else []
+    assert recap > 0 and main.count("<h2", recap) == len(later) and later in ([], announced), "the recap comes last"
     assert 'id="glossary"' in main and "a.gl" not in main[:200]
 
 
