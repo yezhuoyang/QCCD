@@ -957,40 +957,28 @@ def board_point(task: Mapping, row: Mapping, *, root: Path = REPO) -> Point | No
         url=f"{SITE_URL}/board/{task['id']}/", numbers=shown)
 
 
-def write_board(task: Mapping, rows: Sequence[Mapping], out_dir: Path, *, prebuilt: Path | None = None,
-                root: Path = REPO, log=None) -> dict:
+def write_board(task: Mapping, rows: Sequence[Mapping], out_dir: Path, *, root: Path = REPO, log=None) -> dict:
     """Every compiled row's zip into `<out_dir>/reproduce/<key>.zip`.
 
-    A zip is built from the row's files; where those are not in this tree (a board whose
-    artifacts are not committed) the zip a generator left in `prebuilt` is copied instead.
-    Returns `{built, copied, missing: [key...], failed: {key: why}, bytes}`; a row that has
-    neither is `missing`, and its page's button then leads nowhere, so a caller says so."""
+    Returns `{built, missing: [key...], failed: {key: why}, bytes, seconds}`.  A row whose files
+    are not in this tree is `missing`: its page's button leads nowhere, so a caller says so."""
     out = Path(out_dir) / FOLDER
-    done = {"built": 0, "copied": 0, "missing": [], "failed": {}, "bytes": 0, "seconds": 0.0}
+    done = {"built": 0, "missing": [], "failed": {}, "bytes": 0, "seconds": 0.0}
     for row in rows:
         if row.get("status") != "ok" or not row.get("prefix"):
             continue
         key = str(row["key"])
-        dst = out / f"{key}.zip"
-        ready = Path(prebuilt) / f"{key}.zip" if prebuilt else None
         try:
             p = board_point(task, row, root=root)
             if p is not None and all(Path(x).is_file() for x in (p.qasm, p.machine, p.program)):
-                info = write(p, dst)
+                info = write(p, out / f"{key}.zip")
                 done["built"] += 1
                 done["bytes"] += info["bytes"]
                 done["seconds"] += info["seconds"]
-                continue
+            else:
+                done["missing"].append(key)
         except Exception as exc:  # noqa: BLE001 -- one row's failure is reported, the board goes on
             done["failed"][key] = f"{type(exc).__name__}: {exc}"[:300]
             if log:
                 log(f"   reproduce {task['id']} {key}: NOT BUILT: {done['failed'][key]}")
-        if ready is not None and ready.is_file():
-            out.mkdir(parents=True, exist_ok=True)
-            dst.write_bytes(ready.read_bytes())
-            done["copied"] += 1
-            done["bytes"] += dst.stat().st_size
-            done["failed"].pop(key, None)
-        elif key not in done["failed"]:
-            done["missing"].append(key)
     return done

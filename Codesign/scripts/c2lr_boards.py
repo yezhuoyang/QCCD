@@ -11,11 +11,11 @@ The reference compiler of these boards is the baseline C2LR router (`qccd.compil
 not qccdc, which emits plain shuttles a C2LR device does not offer.  Every lattice below is
 compiled by it, cooled, replayed against the rules and graded exactly as `memory_boards.py`
 grades a shuttle design (`memory_boards.grade_point`: the release's noise model, budget and
-seed; R10 by check_cert.py and the proved Lean checker), and the pages are the memory boards'
-(`memory_boards.pages`): one studio page per lattice with its Noise panel, and the index.
+seed; R10 by check_cert.py and the proved Lean checker), and the rows and the index are written as
+the memory boards' are (`memory_boards.pages`).
 
     python Codesign/scripts/c2lr_boards.py                    # every board
-    python Codesign/scripts/c2lr_boards.py --board c2lr_rep5_mem_basr --pages-only
+    python Codesign/scripts/c2lr_boards.py --board c2lr_rep5_mem_basr --saved
 
 Set QCCD_QCHECK to the published Lean checker when the tree has none built: R10 is then decided
 by it, as the grader decides it.
@@ -97,7 +97,8 @@ def main(argv=None) -> int:
     from qccd.qec import MemoryExperiment
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--board", default=None)
-    ap.add_argument("--pages-only", action="store_true", help="rebuild pages from rows.json")
+    ap.add_argument("--saved", action="store_true",
+                    help="measure the programmes of rows.json again; compile nothing")
     a = ap.parse_args(argv)
     MB.BOARDS.update({k: {"order": v["order"], "short": v["short"]} for k, v in BOARDS.items()})
     for board in BOARDS:
@@ -108,7 +109,7 @@ def main(argv=None) -> int:
         out = MB.OUT / board
         rj = out / "rows.json"
         out.mkdir(parents=True, exist_ok=True)
-        if a.pages_only:
+        if a.saved:
             rows = resolve(json.loads(rj.read_text(encoding="utf-8")))
         else:
             shutil.rmtree(out / MB.WORK_NEW, ignore_errors=True)

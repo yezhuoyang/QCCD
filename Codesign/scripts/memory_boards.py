@@ -15,12 +15,13 @@ against the rules, and graded exactly as a submission is: the compiled hardware 
 turned into a noisy stim circuit under the board's noise model, checked noiselessly, sampled
 and decoded with the release's budget and seed (`qccd.qec.evaluate_memory`).
 
-Pages land in `MemoryBoard/<board>/`: one studio page per design -- the ion animation, the
-circuit, and the stim program shown instruction by instruction, with the numbers each noise
-line was priced from -- and an index that ranks them by LER per round.
+The rows land in `MemoryBoard/<board>/`, with an index that ranks them by LER per round.  The
+website draws one Studio page per design from them (`qccd/site/entry.py`): the ion animation, the
+circuit, and the stim program shown instruction by instruction, with the numbers each noise line
+was priced from.
 
     python Codesign/scripts/memory_boards.py                 # everything
-    python Codesign/scripts/memory_boards.py --board surface3_mem --pages-only
+    python Codesign/scripts/memory_boards.py --board surface3_mem --saved
 
 Set QCCD_QCCDC to the published compiler: a compiler built in the tree may be someone's
 unfinished work, and the board must show what the official reference gives.
@@ -317,22 +318,6 @@ def waiting_lines(noise_id: str) -> list[str]:
     return out
 
 
-def stim_data(row: dict, release, exp, *, links: dict) -> dict:
-    """What an entry's page shows of the stim circuit its logical error rate was sampled from
-    (`render_html(stim=...)`).  The circuit is written from the row's own program again."""
-    from qccd.qec import extract
-    from qccd.qec.stim_view import view
-    q = release.manifest["qec"]
-    cert = json.loads(Path(row["prefix"] + ".qcert.json").read_text(encoding="utf-8"))
-    program = TSIR.load(row["cooled"])
-    return view(extract(program, row["arch"], exp, noise=q["noise"], cert=cert), program, name=row["key"],
-                noise=q["noise"], estimate=row["ler"], sampling=q.get("ler"), links=links)
-
-
-#: where a board's entry page (board/<task>/<page>) finds the two pages its stim view names
-STIM_LINKS = {"noise": "../noise/", "evaluation": "../../evaluation/"}
-
-
 # --------------------------------------------------------------------------- pages
 
 LER_METRICS = (
@@ -350,7 +335,7 @@ LER_METRICS = (
 
 def pages(board: str, release, exp, rows: list[dict], out: Path, *,
           compiled_by: str = "the reference compiler") -> None:
-    """The board's studio pages and its index; `compiled_by` names, in the index's words, what
+    """The board's `manifest.json` and its index; `compiled_by` names, in the index's words, what
     compiled every design (a C2LR board's is the baseline C2LR router, not qccdc)."""
     ok = [r for r in rows if r["status"] == "ok"]
     # the waiting column is the noise text's time-priced lines, summed from the row's own
@@ -386,13 +371,12 @@ def pages(board: str, release, exp, rows: list[dict], out: Path, *,
                            f"({r['ler']['errors']} errors in {r['ler']['shots']:,} shots)")
         else:
             e["refusal"] = r.get("reason", "refused")
-        stim = stim_data({**r, "key": e["key"]}, release, exp, links=STIM_LINKS) if r["status"] == "ok" else None
-        m = B.build_one(e, out, max_frames=20000, stim=stim)
+        m = B.board_row(e, out)
         m["short"] = e["short"]; m["answer"] = e["answer"]
         if r["status"] == "ok" and m.get("status") == "ok":
             m["ler"] = r["ler"]; m["budget"] = r["budget"]
         manifest.append(m)
-        print(f"   page {m['key']:26s} {m['status']}", flush=True)
+        print(f"   {m['key']:26s} {m['status']}", flush=True)
     # repo-relative: a committed manifest must not spell out the disk it was built on
     (out / "manifest.json").write_text(json.dumps(to_repo(manifest), indent=1, default=str), encoding="utf-8")
     q = release.manifest["qec"]["ler"]
@@ -451,11 +435,12 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--board", default=None)
     ap.add_argument("--device", default=None)
-    ap.add_argument("--pages-only", action="store_true", help="rebuild pages from rows.json")
+    ap.add_argument("--saved", action="store_true",
+                    help="measure the programmes of rows.json again; compile nothing")
     ap.add_argument("--force", action="store_true",
                     help="write a board even if no design compiled, replacing saved results")
     a = ap.parse_args(argv)
-    if not a.pages_only:
+    if not a.saved:
         # The compiler is found BEFORE anything is graded.  A bad QCCD_QCCDC used to turn every
         # design into "refused: the compiler is not installed", and those rows replaced a
         # board's saved results and pages: a typo in a path erased a leaderboard.
@@ -485,13 +470,13 @@ def main(argv=None) -> int:
         exp = MemoryExperiment.from_spec(release.detectors(), release.circuit_text())
         out = OUT / board
         rj = out / "rows.json"
-        if a.pages_only and not rj.exists():
-            # --pages-only redraws saved results; a board never run has none, and running it here
-            # (surface7xz: hours of compiles) is not what a page rebuild asked for
-            print(f"== {board}: no rows.json, so no pages to rebuild (run it without --pages-only)", flush=True)
+        if a.saved and not rj.exists():
+            # --saved measures saved programmes; a board never run has none, and running it here
+            # (surface7xz: hours of compiles) is not what was asked for
+            print(f"== {board}: no rows.json, so nothing to measure (run it without --saved)", flush=True)
             continue
         out.mkdir(parents=True, exist_ok=True)
-        if a.pages_only:
+        if a.saved:
             rows = resolve(json.loads(rj.read_text(encoding="utf-8")))
         else:
             rows = []

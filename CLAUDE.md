@@ -23,8 +23,8 @@ written by `qccd.viz.render.render_html` and by nothing else.
 `source=`, on a file outside the template that names the template's layout elements (apart
 from a short, shrinking list of add-ons), and on the return of the removed overlay's names.
 
-Editing `qccd/viz/render.py` or the JS it inlines changes the page stamp, so every built page
-must be rebuilt (see `tests/test_board_engine.py`).
+**Commit no built page.** The website draws every board entry from its row, its machine and its
+programme (`qccd/site/entry.py`), so a change to the Studio reaches every page with the next build.
 
 ## Update log: every pull request, written for people
 

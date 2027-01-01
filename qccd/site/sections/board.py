@@ -8,23 +8,30 @@ with the sign-in page (qccd/site/access.py, qccd/site/deploy/nginx-access.conf).
 from __future__ import annotations
 
 import json
+from concurrent.futures import Future
+from typing import Mapping
 
 from ...qec import reproduce as repro
-from .. import goal3, goal3_ladder, goal3_tasks, leaderboard, qec_cycle
+from .. import entry, goal3, goal3_ladder, goal3_tasks, leaderboard, qec_cycle
 from .. import boards as lb
 from ..build import BOARD_SKIN, FOOTER_BLOCK, PAGE, ROOT, STYLE, board_index, memory_index, public_paths
+
+#: every entry's page, {(board, entry): the page to come}
+Drawn = Mapping[tuple[str, str], Future]
 
 
 def build(site) -> None:
     indexes(site)
     site.put("board/compiler/index.html", lb.compiler_page(PAGE, STYLE), 2, "board")
     site.put("board/noise/index.html", lb.noise_page(PAGE, STYLE), 2, "board")
+    boards = [t for t in site.tasks if (t["seed_dir"] / "index.html").exists()]
+    with entry.drawing(boards) as drawn:
+        for t in boards:
+            restricted_board(site, t, drawn)
+            public_board(site, t, drawn)
     for t in site.tasks:
-        if (t["seed_dir"] / "index.html").exists():
-            restricted_board(site, t)
-            public_board(site, t)
-        else:
-            print(f"  {t['id']:12s} no seed pages under {t['seed_dir']}")
+        if t not in boards:
+            print(f"  {t['id']:12s} no results under {t['seed_dir']}")
     goal_1(site)
     goal_3(site)
 
@@ -40,17 +47,17 @@ def _json(rows) -> str:
     return json.dumps(public_paths(rows), indent=1, default=str) + "\n"
 
 
-def _entry(site, t: dict, row: dict, folder: str, active: str) -> bool:
-    """An entry's page, as its generator drew it.  It IS a circuit: it gets the classical layer and
+def _entry(site, t: dict, row: dict, folder: str, active: str, drawn: Drawn) -> bool:
+    """An entry's page (`qccd/site/entry.py`).  It IS a circuit: it gets the classical layer and
     the cycle panel too, so the half of the machine that reads the ions is visible there as well."""
     if row.get("status") != "ok" or not row.get("page"):
         return False
-    site.put(f"{folder}/{row['page']}", (t["seed_dir"] / row["page"]).read_text(encoding="utf-8"), 2, active,
+    site.put(f"{folder}/{row['page']}", drawn[t["id"], row["key"]].result(), 2, active,
              app=True, extra=qec_cycle.studio_block())
     return True
 
 
-def restricted_board(site, t: dict) -> None:
+def restricted_board(site, t: dict, drawn: Drawn) -> None:
     """A board with unpublished entries, whole, under the area its permission guards."""
     src = t["seed_dir"]
     for perm in t["restricted"]:
@@ -59,11 +66,11 @@ def restricted_board(site, t: dict) -> None:
                  2, perm, extra=FOOTER_BLOCK + BOARD_SKIN)
         site.write(f"{folder}/manifest.json", _json(t["all_rows"]))
         for r in t["all_rows"]:
-            _entry(site, t, r, folder, perm)
-        repro.write_board(t, t["all_rows"], site.out / folder, prebuilt=src / repro.FOLDER, log=print)
+            _entry(site, t, r, folder, perm, drawn)
+        repro.write_board(t, t["all_rows"], site.out / folder, log=print)
 
 
-def public_board(site, t: dict) -> None:
+def public_board(site, t: dict, drawn: Drawn) -> None:
     """The board without its unpublished entries: its chart, its rows, its entries and their zips."""
     src, folder = t["seed_dir"], f"board/{t['id']}"
     index = src / ("index.public.html" if t["restricted"] else "index.html")
@@ -82,16 +89,15 @@ def public_board(site, t: dict) -> None:
     # the disqualified designs' pages too: the task page links each from its list
     rows = t["rows"] + t["disqualified"]
     for r in rows:
-        if _entry(site, t, r, folder, "board") and r.get("gif") and (src.parent / r["gif"]).exists():
+        if _entry(site, t, r, folder, "board", drawn) and r.get("gif") and (src.parent / r["gif"]).exists():
             site.write(f"board/{r['gif']}", (src.parent / r["gif"]).read_bytes())
     # "Download and reproduce": every compiled entry's zip beside its page, built here from the
-    # entry's tracked files (qccd/qec/reproduce.py); for a board whose programs are not in the
-    # repository, the zips its generator left beside the seed pages.  An entry that has neither is
-    # named: its page's button would lead nowhere.
-    zips = repro.write_board(t, rows, site.out / folder, prebuilt=src / repro.FOLDER, log=print)
+    # entry's tracked files (qccd/qec/reproduce.py).  An entry without one is named: its page's
+    # button would lead nowhere.
+    zips = repro.write_board(t, rows, site.out / folder, log=print)
     lost = sorted(set(zips["missing"]) | set(zips["failed"]))
     print(f"  {t['id']:12s} {sum(r.get('status') == 'ok' for r in t['rows']):3d} entries from {src.relative_to(ROOT)}"
-          f", {zips['built'] + zips['copied']} reproduce zips ({zips['bytes'] / 1e6:.1f} MB)"
+          f", {zips['built']} reproduce zips ({zips['bytes'] / 1e6:.1f} MB)"
           + (f"; NO ZIP for {', '.join(lost)}" if lost else ""))
 
 

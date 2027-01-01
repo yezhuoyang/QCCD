@@ -1,4 +1,4 @@
-"""Four small codes, every architecture, the same clickable pages as the BB study.
+"""Four small codes, every architecture, measured as the BB study measures its designs.
 
     repetition d=9        9 data + 8 ancillas, a path of ZZ checks
     five-qubit [[5,1,3]]  5 data + 4 ancillas, the cyclic XZZXI stabilizers (mixed Paulis)
@@ -10,11 +10,12 @@ small members of the study's own families (a ring with docks, a torus, a cylinde
 planar grid, a random 4-regular graph, the code's Tanner graph), cooled, checked against
 the 20 rules, scored on both cost tables, and -- because the certificates are small --
 put through the proved Lean checker for R10 on every point.  The circuit itself is checked
-in stim to measure exactly the code's stabilizers.  Pages land in `SmallCode/<code>/`,
-an index per code, and one index over the four.
+in stim to measure exactly the code's stabilizers.  The rows land in `SmallCode/<code>/`, with
+an index per code, and one index over the four; the website draws each entry's page from its
+row, its machine and its programme (`qccd/site/entry.py`).
 
     python Codesign/scripts/small_codes.py            # everything
-    python Codesign/scripts/small_codes.py --code steane --pages-only
+    python Codesign/scripts/small_codes.py --code steane --saved
 """
 
 from __future__ import annotations
@@ -381,10 +382,10 @@ def pages(code_key: str, spec: dict, rows: list[dict], out: Path) -> None:
         entries.append(e)
     manifest = []
     for e in entries:
-        m = B.build_one(e, out, max_frames=20000)
+        m = B.board_row(e, out)
         m["short"] = e["short"]; m["answer"] = e["answer"]
         manifest.append(m)
-        print(f"   page {m['key']:26s} {m['status']}", flush=True)
+        print(f"   {m['key']:26s} {m['status']}", flush=True)
     (out / "manifest.json").write_text(json.dumps(to_repo(manifest), indent=1, default=str), encoding="utf-8")
     B.write_index(manifest, out, title=f"{spec['title']} on QCCD — every architecture, ranked",
                   subtitle=f"One syndrome-extraction round of the {spec['title']} compiled onto every architecture, "
@@ -432,7 +433,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--code", default=None, help="one code key")
     ap.add_argument("--device", default=None, help="one device key")
-    ap.add_argument("--pages-only", action="store_true", help="rebuild pages from rows.json")
+    ap.add_argument("--saved", action="store_true",
+                    help="measure the programmes of rows.json again; compile nothing")
     a = ap.parse_args(argv)
     specs = codes()
     all_rows: dict[str, list[dict]] = {}
@@ -444,7 +446,7 @@ def main(argv=None) -> int:
                 all_rows[k] = resolve(json.loads(rj.read_text(encoding="utf-8")))
             continue
         rj = out / "rows.json"
-        if a.pages_only and rj.exists():
+        if a.saved and rj.exists():
             rows = resolve(json.loads(rj.read_text(encoding="utf-8")))
         else:
             rows = run_code(k, spec, out, a.device)
