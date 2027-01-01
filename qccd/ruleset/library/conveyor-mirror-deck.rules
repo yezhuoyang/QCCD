@@ -1,0 +1,26 @@
+# A conveyor machine whose traps between two loops are mirrored docks.
+#
+# R22 and R4d ask that every ion a waveform moves makes the same motion.  At a trap that stands
+# between two closed loops, with a rail to each, "the same motion" has two honest readings, and they
+# are two different sets of electrodes:
+#
+#   * a translation, the reading of `conveyor-deck` and of every rule set that does not say: the
+#     trap's wells all move one way, so an ion may leave the trap for one loop as another enters it
+#     from the other loop, and two ions entering it from its two sides are two motions;
+#   * a mirrored dock, this rule set's: the electrodes squeeze from both ends toward the middle, so
+#     an ion entering from either loop makes one motion and an ion leaving to either loop makes the
+#     reverse one, whatever way the trap points on the chip -- and an ion going in while another
+#     comes out is two motions.  A crossing, in from one loop and out to the other in one step, is
+#     named by its two loops, so opposite crossings never share a waveform.
+#
+# No machine plays both in one step, and a programme compiled for one reading can break the rule
+# under the other; so a design says which it is built for by the rule set it declares.  Everything
+# else is `conveyor-deck`, rule for rule.
+
+ruleset "conveyor-mirror-deck";
+title "Conveyor-belt transport, where a trap between two loops is a mirrored dock";
+about "The rule set conveyor-deck with one reading changed: a trap that stands between two closed loops, with one rail to each, is a dock with mirrored electrodes. Ions stepping into such traps from either loop are carried by one waveform, and so are ions stepping back out; an ion going in while another comes out needs two. Under conveyor-deck the same trap is a translation stage, where the lab-frame direction decides. R22 and R4d read the difference; every other rule is the same.";
+
+include "conveyor-deck";
+
+param lane_dock = "mirror";

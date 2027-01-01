@@ -9,7 +9,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from ..distributed.whole_machine import html_facts, load_bundle, render_bundle, summary as bundle_summary
+from ..distributed.chain_swaps import played_clock
+from ..distributed.whole_machine import CHECKER, html_facts, load_bundle, render_bundle, summary as bundle_summary
 
 
 # Each design uses the source run in its published evidence and its own native animations.
@@ -282,7 +283,8 @@ def factory_gadget(path, bundle):
         facts=["The racetrack prepares two pairs concurrently, one with the chain and one with the docked ring. "
                "Select a factory zone or an ion to inspect it",
                f"The same five-QCCD circuit runs on other hubs in Distributed Computation: {hubs}"],
-        index="../", reproduce={"href": "../../distributed/mixed-ghz.zip", "name": "mixed-ghz.zip"})
+        index="../", reproduce={"href": "../../distributed/mixed-ghz.zip", "name": "mixed-ghz.zip"},
+        check="../../distributed/check/worker.js")
 
 
 def mixed_machine_links():
@@ -372,7 +374,7 @@ def catalog(folder, put):
             for variant, hub in STAR_HUBS.items():
                 with ZipFile(folder / f"{variant}.zip") as archive:
                     other = json.loads(archive.read("source-run.json"))
-                    native_clock = json.loads(archive.read("native-programs.json"))["endpointClock"]
+                    native_clock = played_clock(archive)
                 spec = other["machine"]
                 if (other["source"] != run["source"] or spec["links"] != machine["links"] or
                         [j["prep"]["attempts"] for j in other["jobs"] if j["prep"]] !=
@@ -418,7 +420,7 @@ and a built QCCDCert checkout.</p><pre><code>{html.escape(replay_command(folder 
         rel = f"distributed/designs/{slug}/index.html"
         page = render_bundle(bundle, folder.parent / rel, title=title, lede=html_facts(summary)[0],
                              facts=html_facts(intro.split("</h1>", 1)[-1] + details), index="../../",
-                             reproduce={"href": f"../../{evidence}", "name": evidence})
+                             reproduce={"href": f"../../{evidence}", "name": evidence}, check=CHECKER)
         put(rel, page.read_text(encoding="utf-8"), 3, "distributed")
         for module, file in names:
             native = Path(file)

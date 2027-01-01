@@ -786,6 +786,39 @@
     var rest = !!step.rest;
     var P = this._prep(step);
     var srcOf = P.srcOf, occS = P.occS, occ = P.occ, pass = P.pass;
+    // A STEP IN WHICH NOBODY MOVES IS ONE PICTURE, whatever instant of it is asked for: no
+    // ion has a path, a swap or a C2LR shift, nobody passes anybody, and every ion's slot at
+    // the end of the step is its slot at the start, to the bit -- so the blend between the
+    // two is the slot itself, at every `t` and for `rest` either way.  A gate, a readout or
+    // a cooling step on 10,000 ions was placed again for every frame of its animation (60 to
+    // 100 ms each); it is placed once.
+    //
+    // THE GEOMETRY IS THE CALLER'S AND MAY MOVE UNDER AN UNCHANGED STEP (the editor drags a
+    // trap, the true-scale toggle rescales the drawing), so the answer is kept together
+    // with where every occupied place stood when it was worked out, and is given again only
+    // while each of them still stands there.  Nobody writes to what `place` returns.
+    if (P.still === undefined) {
+      var still = !step.c2lr && !step.swaps && !pass.pairs.length, ik;
+      if (still) for (ik in paths) { if (paths[ik]) { still = false; break; } }
+      if (still) for (ik in srcOf) {
+        var sa = P.A[ik], sb = P.B[ik];
+        if (sa.node !== sb.node || sa.ox !== sb.ox || sa.oy !== sb.oy ||
+            sa.pitch !== sb.pitch) { still = false; break; }
+      }
+      P.still = still;
+    }
+    if (P.still) {
+      var stood = P.stillPlaces || (P.stillPlaces = Object.keys(occS));
+      var at0 = P.stillAt || (P.stillAt = new Float64Array(2 * stood.length));
+      var same = !!P.stillOut;
+      for (var sj = 0; sj < stood.length; sj++) {
+        var sp0 = self.pos(stood[sj]), sx = sp0 ? sp0[0] : NaN, sy = sp0 ? sp0[1] : NaN;
+        if (at0[2 * sj] !== sx || at0[2 * sj + 1] !== sy) {
+          same = false; at0[2 * sj] = sx; at0[2 * sj + 1] = sy;
+        }
+      }
+      if (same) return P.stillOut;
+    }
     var live = {}, flying = {}, base;
     var bow0 = self.bow();
     // OVER HOW MUCH ARC AN END'S SLOT OFFSET IS TAKEN UP.
@@ -1188,7 +1221,9 @@
                                                    : (B.pitch || A.pitch) };
       }
     }
-    return { live: live, flying: flying, occStart: occS, occEnd: occ, passes: pass };
+    var placed = { live: live, flying: flying, occStart: occS, occEnd: occ, passes: pass };
+    if (P.still) P.stillOut = placed;
+    return placed;
   };
 
   // Published on `globalThis`, the way `engine.js` publishes `QCCD`, and NOT on `window`

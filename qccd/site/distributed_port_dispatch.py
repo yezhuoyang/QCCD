@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from ..distributed.admission import run_bytes
+from ..distributed.chain_swaps import played_clock
 from ..distributed.circuit_clock import certify_dispatch, forecast, plan_circuit
 from ..distributed.continuous import render_machine_design, render_timed_modules
 from ..distributed.design_selection import select_design
@@ -56,7 +57,7 @@ def catalog(folder, put):
             raise ValueError("port allocation differs from the installed figure-eight design")
         with ZipFile(folder / f"{slug}.zip") as archive:
             trial = json.loads(archive.read("factory-histories.json"))
-            clock = json.loads(archive.read("native-programs.json"))["endpointClock"]
+            clock = played_clock(archive)
         if timing_sweep(clock, 128, 64, cached_proof=trial["timingProof"]) != trial:
             raise ValueError("paired factory timing trials differ from the native clock")
         histories.append({r["seed"]: r["dataReadyNs"] for r in trial["completed"]})

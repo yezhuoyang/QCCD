@@ -646,6 +646,7 @@ JS = r"""
       box.setAttribute('data-live', '1'); poster.classList.add('loading');
       var f = document.createElement('iframe');
       f.className = 'live'; f.title = box.getAttribute('data-title') || 'the programme, on its page';
+      f.allowFullscreen = true;                      // the Studio's Present mode, from inside the frame
       f.src = box.getAttribute('data-src') + '#embed&step=1&go';
       var gone = function(){ if(poster.parentNode) poster.parentNode.removeChild(poster); };
       f.addEventListener('load', gone);

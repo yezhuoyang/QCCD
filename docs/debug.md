@@ -67,6 +67,22 @@ cookbook of worked rules, pattern by pattern) and **Words** (every word of the l
 | Breakpoints | steps, conditions in the rule language over `t` (`occupancy("J0", t) > 0`), a rule starting to fail, something watched changing; **Continue ▶▶** (F8) runs to the next, **◀◀ back** (Shift+F8) to the previous |
 | Report | what the page shows as Markdown and the link that reopens it exactly here; **Review with my agent** and **Run agent review** |
 
+**A background cooling** (`cool ... in background`, docs/tsir.md) is said at every step it
+touches: This step reads "Background cooling starts here on a, b … the barrier at step 8 closes
+it", "… of step 2 is still running on a, b while this step runs", "… of step 2 ends here", each
+with a button to the other end.  On the stage the cooled ions keep the cooling laser from the
+cooling to its barrier, and their n̄ falls at the barrier, not before.  `Session.step(k)` (and
+`state(k).step_info`) carry the same as `background`: `role` (`opens`, `under`, `closes`),
+`cooling_step`, `closes_at_step`, `ions`, `sites`, on the barrier `waited_us` and `lasted_us`,
+and `not_allowed` with the reasons R0 gives.  The rules that judge it are R0 and, on Helios, HS5.
+
+**A step that follows the one before it** and **a re-cool** (docs/tsir.md) are named in the step's
+own text: `... with train=follow`, `cool a,b with recool=true`.  A page's frames keep both notes and
+the panel writes them back into the programme it hands the rules, so the clock and the verdicts here
+are the grader's: a following step moves the clock only by what it ends later than the step before,
+a re-cool takes the machine's re-cool time, and on Helios HS8 (the rule set `helios-shift`) says which
+ions may have one.
+
 The step bar carries ⏮ ◀ Step [n] ▶ ⏭ (the arrow keys, Home/End, or a click on the timeline),
 **◀ failure / failure ▶** with how many steps start a failure (Shift+arrows), and **Crosses**.
 Notes an agent pins to a step show in This step, beside the rule, as purple diamonds on the

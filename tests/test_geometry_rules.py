@@ -153,6 +153,58 @@ def test_r21_on_a_large_device_is_not_quadratic():
     assert time.perf_counter() - t0 < 60
 
 
+def _r21_in_the_rule_language(m: Machine, scan: bool = False):
+    """R21 of the catalogue judged on an empty programme of `m`; with `scan`, the evaluator walks every pair
+    (the spatial join of `Evaluator._body_join` switched off)."""
+    from qccd.ruleset import check, evaluate, load
+    from qccd.ruleset.programme import programme_execution
+    p = m.program("t", provenance="off")
+    p.init({"d0": sorted(m.arch.device.nodes)[0]})
+    exe = programme_execution(p.build(), m.arch, corrected_model(), check_metrics=False)
+    if not scan:
+        return check(load("standard"), exe, only=["R21"]).results[0]
+    near = evaluate.Evaluator._near_gen
+    evaluate.Evaluator._near_gen = lambda self, have, want, other, dom, nameset: \
+        (lambda env: self.domain(dom, env, nameset))
+    try:
+        return check(load("standard"), exe, only=["R21"]).results[0]
+    finally:
+        evaluate.Evaluator._near_gen = near
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_the_rule_language_r21_finds_exactly_what_scanning_every_pair_finds(seed):
+    """The same tangles as above, judged by the rule language: the rails and nodes it looks at for each rail
+    are the ones drawn near it, and the verdict, the count and the examples are those of looking at all."""
+    rng = random.Random(seed)
+    scale = [1e-3, 0.5, 1.0, 40.0, 3000.0, 1.0][seed]
+    nodes = {f"n{i}": (scale * rng.randint(-30, 30), scale * rng.randint(-30, 30)) for i in range(60)}
+    names = sorted(nodes)
+    rails, seen = [], set()
+    while len(rails) < 70:
+        a, b = rng.sample(names, 2)
+        if nodes[a] != nodes[b] and (a, b) not in seen and (b, a) not in seen:
+            seen.add((a, b))
+            rails.append((f"r{len(rails)}", a, b))
+    m = explicit(nodes, rails)
+    got, want = _r21_in_the_rule_language(m), _r21_in_the_rule_language(m, scan=True)
+    assert want.count > 10 and want.verdict == "fails"
+    assert (got.verdict, got.count, got.examples) == (want.verdict, want.count, want.examples)
+    dev = m.arch.device
+    assert got.count == len(_r21_by_scanning_everything(dev))
+
+
+def test_the_rule_language_r21_on_a_large_device_is_not_quadratic():
+    """6,000 rails in a comb: every pair is 18 million tests of the interpreter, minutes of it."""
+    n = 56
+    nodes = {f"n{c}_{r}": (float(c), float(r)) for c in range(n) for r in range(n)}
+    rails = [(f"h{c}_{r}", f"n{c}_{r}", f"n{c + 1}_{r}") for c in range(n - 1) for r in range(n)]
+    rails += [(f"v{c}_{r}", f"n{c}_{r}", f"n{c}_{r + 1}") for c in range(n) for r in range(n - 1)]
+    t0 = time.perf_counter()
+    assert _r21_in_the_rule_language(explicit(nodes, rails)).verdict == "holds"
+    assert time.perf_counter() - t0 < 60
+
+
 def test_every_shipped_generator_device_passes_the_geometry_rules():
     for m in (Machine.ring(3, 2, 2), Machine.ring(72, 2, 24), Machine.chain(4), Machine.racetrack(4),
               Machine.grid(2, 3), Machine.grid(9, 9), Machine.dual_loop(3, couplings=[1]), Machine.ladder(3)):

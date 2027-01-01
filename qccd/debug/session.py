@@ -236,7 +236,10 @@ def _instr_text(ins) -> str:
         if tpl.get("kind"):
             return f"{head}: {tpl.get('kind')}"
         mv = [f"{p.ion} {p.src}→{p.dst}" for p in ins.participants]
-        return f"{head}: " + ", ".join(mv[:6]) + (", ..." if len(mv) > 6 else "")
+        # a step that follows the one before it (docs/tsir.md)
+        train = (ins.meta or {}).get("train")
+        return (f"{head}: " + ", ".join(mv[:6]) + (", ..." if len(mv) > 6 else "")
+                + (f" with train={train}" if train else ""))
     if t == "gate":
         g = ins.gate or "gate"
         ops = [",".join(p) for p in ins.pairs] or list(ins.ions)
@@ -244,7 +247,9 @@ def _instr_text(ins) -> str:
     if t in ("measure", "reset"):
         return f"{t} " + ",".join(ins.ions[:8]) + (" ..." if len(ins.ions) > 8 else "")
     if t == "cool":
-        return "cool " + (",".join(ins.ions[:8]) if ins.ions else "all")
+        return ("cool " + (",".join(ins.ions[:8]) if ins.ions else "all")
+                + (" in background" if getattr(ins, "background", False) else "")
+                + (" with recool=true" if (ins.meta or {}).get("recool") else ""))
     return t
 
 
@@ -272,6 +277,7 @@ class Session:
             pos_of_id.setdefault(i.id, k)
         #: the position of each of the replay's steps (one per non-init instruction)
         self.step_pos = [pos_of_id.get(s["instr"], 0) for s in self.exe.steps]
+        self._pos_of_id = pos_of_id
         first = self.step_pos[0] if self.step_pos else self.n
         start = max(0, first - 1) if self.n else 0
         #: each instant as (position, phase), and its name in the page's step numbers
@@ -406,7 +412,35 @@ class Session:
         ts = [self.exe.instant_time[i] for i, (q, _) in enumerate(self.instant_at) if q == p]
         if ts:
             rec["ends_at_us"] = round(max(ts), 6)
+        bg = self.background(p + 1)
+        if bg is not None:
+            rec["background"] = bg
         return rec
+
+    def background(self, k: Any) -> dict | None:
+        """The background cooling step k has to do with (docs/tsir.md), or None: whether the step
+        opens it, runs under it or closes it, the step of the cooling, its ions, and the step of
+        the barrier that closes it (None: the programme never does).  On the closing barrier, how
+        long the clock waited there and how long the cooling lasted; on any of them, what the step
+        does that a background cooling does not allow (R0)."""
+        p = self._in(k)
+        for r in self.steps_of.get(p, ()):
+            b = self.views[r].background
+            if b is None:
+                continue
+            closes = self._pos_of_id.get(b.closed_by) if b.closed_by is not None else None
+            out: dict[str, Any] = {"role": b.role, "cooling_step": self._pos_of_id.get(b.cool, 0) + 1,
+                                   "ions": sorted(b.ions), "sites": sorted(b.sites),
+                                   "closes_at_step": closes + 1 if closes is not None else None}
+            if b.role == "closes":
+                out["waited_us"] = round(float(b.waited_us), 6)
+                out["lasted_us"] = round(float(b.lasted_us), 6)
+            why = [m for q in self.steps_of.get(p, ()) if self.views[q].background is not None
+                   for m in self.views[q].background.reasons()]
+            if why:
+                out["not_allowed"] = list(dict.fromkeys(why))
+            return out
+        return None
 
     def _positions(self, i: int) -> dict[str, str | None]:
         out = {}

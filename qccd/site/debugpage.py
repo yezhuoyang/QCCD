@@ -154,7 +154,8 @@ def python_zip() -> bytes:
 #: how a page of the site is grouped in the Open list, by where it lives
 GROUPS = (("board/goal3/", "Goal 3"), ("board/", "Architecture designs"), ("reproduce/", "Reproduce"), ("compilation/", "Compilation"),
           ("gadgets/", "Gadgets"), ("rules/", "Rules examples"), ("language/", "Language examples"),
-          ("book/", "Tutorial examples"), ("physics/", "Physics"), ("", "Design and tutorial"))
+          ("book/", "Tutorial examples"), ("physics/", "Physics"), ("distributed/", "Distributed Computation"),
+          ("", "Design and tutorial"))
 #: what makes a page a Studio page (the Studio's own data block): a board index draws an <svg> too
 STUDIO_MARK = '<script id="data" type="application/json">'
 
@@ -178,13 +179,13 @@ def catalogue(app_pages: list[tuple[str, str]], index: list[dict] | None = None)
             t = "The Design page (a blank canvas, or your own design)"
         out.append({"t": t, "g": g, "u": rel})
     # a title several pages share (every compiled example's is "chain4 - circuit+cooling") says
-    # which page it is by its file name too
+    # which page it is by its file name too (by its folder's, for a page served as one)
     seen_t: dict[str, int] = {}
     for r in out:
         seen_t[r["t"]] = seen_t.get(r["t"], 0) + 1
     for r in out:
         if seen_t[r["t"]] > 1:
-            r["t"] = f"{r['t']} · {r['u'].rsplit('/', 1)[-1].removesuffix('.html')}"
+            r["t"] = f"{r['t']} · {r['u'].removesuffix('/index.html').rsplit('/', 1)[-1].removesuffix('.html')}"
     have = {r["u"]: r for r in out}
     for r in goal3_pages():                   # a Goal 3 page the build saw too keeps Goal 3's own words
         if r["u"] in have:
@@ -198,11 +199,12 @@ def catalogue(app_pages: list[tuple[str, str]], index: list[dict] | None = None)
 
 #: THE GUARDED PROGRAMS (the user, 2026-12-04).  The Debug page and its config.json are for every
 #: visitor, so, like the search index (build.py), they name no page a visitor may not open: no Goal 3
-#: point (members only) and nothing under layers/ (the readers granted `layers`).  Each guard's rows go
+#: point (members only) and nothing under layers/ or hamsim/m/ (the readers granted `layers`, `hamsim`).  Each guard's rows go
 #: to a file under a path the same guard covers (`qccd/site/access.py`); debug.js fetches the files and
 #: adds what the web server lets out to the reader, so a member's Debug page still opens Goal 3 and
 #: takes the tutorial, and a visitor's lists neither the names nor the addresses.
-GUARDED = {"member": "board/goal3/debug-programs.json", "layers": "layers/debug-programs.json"}
+GUARDED = {"member": "board/goal3/debug-programs.json", "layers": "layers/debug-programs.json",
+           "hamsim": "hamsim/m/debug-programs.json"}
 
 
 def guard_of(u: str) -> str | None:
@@ -265,8 +267,9 @@ def goal3_pages(manifest: Path | None = None) -> list[dict]:
              "g": "Goal 3", "u": f"board/goal3/p/{page}", "c": code, "f": fam, "p": point}
         if row.get("instructions"):
             r["n"] = int(row["instructions"])
-        if sets.get((code, fam)):
-            r["s"] = sets[(code, fam)]
+        # the page's own rule set where it names one (a point compiled another way), else its family's
+        if row.get("rule_set") or sets.get((code, fam)):
+            r["s"] = row.get("rule_set") or sets[(code, fam)]
         out.append(r)
     return out
 
@@ -821,7 +824,7 @@ BODY = """<div id="dbg">
 </header>
 <div id="dbgBody">
   <section id="dbgStage">
-    <iframe id="dFrame" title="the program, in the Studio"></iframe>
+    <iframe id="dFrame" title="the program, in the Studio" allowfullscreen></iframe>
     <div id="dStart"></div>
     <div id="dMsg" role="status"></div>
   </section>
@@ -871,6 +874,7 @@ LOADER = r"""<script id="qdbg-loader">
     if(e){ e.preventDefault(); e.stopPropagation(); }
     load().then(function(D){ return D.toggle(); }).catch(function(err){ if(window.console) console.warn(err); });
   }
+__PRESENT_SWITCH__
   function start(){
     var bar = document.querySelector('#stagebar .ctrl');
     if(bar && !document.getElementById('qdbgBtn')){
@@ -882,12 +886,14 @@ LOADER = r"""<script id="qdbg-loader">
       var after = document.getElementById('tLabels');
       if(after && after.parentNode === bar) bar.insertBefore(b, after.nextSibling); else bar.appendChild(b);
     }
+    presentSwitch(function(){ return load().then(function(D){ return D.enter(); }); });
     var link = document.getElementById('sn-debug');
     if(link) link.addEventListener('click', toggle);
     if(/^#debug(&|$)/.test(location.hash)) load().then(function(D){ return D.enter(); }).catch(function(){});
   }
   window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, { 'debug:enter': { t: 'Debug',
-    d: 'debug this program here, beside it: step forward and back, watch ions and places, check rules and your own assertions, see where they fail' } });
+    d: 'debug this program here, beside it: step forward and back, watch ions and places, check rules and your own assertions, see where they fail' },
+    __PRESENT_HINT__ });
   if(!window.QCCD_DEBUG){
     var stub = {};
     VERBS.forEach(function(v){ stub[v] = function(a){ return load().then(function(D){
@@ -903,7 +909,34 @@ LOADER = r"""<script id="qdbg-loader">
 def loader() -> str:
     """The loader with the declared verbs written in (an agent's verbs work before the panel opens)."""
     api = json.loads((SRC / "debug_api.json").read_text(encoding="utf-8"))
-    return LOADER.replace("__VERBS__", json.dumps(sorted(api["verbs"])))
+    return _with_present(LOADER).replace("__VERBS__", json.dumps(sorted(api["verbs"])))
+
+
+#: THE DEBUGGER WHILE A PAGE IS PRESENTED (the Studio's Present mode, `qccd/viz/js/present.js`).
+#: The mode puts everything but the machine away, the panel with it (`inpage.css`).  This asks the
+#: mode for a switch in its bar and a key (`PRESENT.addon`), which bring the panel back beside the
+#: machine; `open` opens the debugger on the page, loading it first where it is not there yet.
+#: Both hosts of the Debug button below carry it.
+PRESENT_SWITCH = r"""  function presentSwitch(open){
+    if(!window.PRESENT || !PRESENT.addon) return;
+    var mark = function(on){
+      if(on) document.body.setAttribute('data-present-debug', '1'); else document.body.removeAttribute('data-present-debug');
+    };
+    PRESENT.addon({ id: 'debug', keys: ['b', 'B'], label: 'B', text: 'Debug', hint: 'debug:present',
+      doc: 'the debugger beside the machine, or put away again',
+      on: function(){ return document.body.getAttribute('data-present-debug') === '1'; },
+      set: function(on){
+        if(!on){ mark(false); return null; }
+        return open().then(function(){ mark(true); window.dispatchEvent(new Event('resize')); });
+      },
+      present: function(on){ if(!on) mark(false); } });
+  }"""
+PRESENT_HINT = ("'debug:present': { t: 'Debug, while presenting', "
+                "d: 'show the debugger beside the presented machine, or put it away again (the B key)' }")
+
+
+def _with_present(script: str) -> str:
+    return script.replace("__PRESENT_SWITCH__", PRESENT_SWITCH).replace("__PRESENT_HINT__", PRESENT_HINT)
 
 
 #: The Debug button in a page of the person's workspace (its Studio, a run's page), where the
@@ -916,6 +949,7 @@ WORKSPACE_BUTTON = r"""<script id="qdbg-workspace">
     if(e){ e.preventDefault(); e.stopPropagation(); }
     window.QCCD_DEBUG_INPAGE.toggle().catch(function(err){ if(window.console) console.warn(err); });
   }
+__PRESENT_SWITCH__
   function start(){
     // debug.js boots on DOMContentLoaded too, and was there first
     if(!window.QCCD_DEBUG_INPAGE || !document.getElementById('svg')) return;
@@ -929,10 +963,12 @@ WORKSPACE_BUTTON = r"""<script id="qdbg-workspace">
       var after = document.getElementById('tLabels');
       if(after && after.parentNode === bar) bar.insertBefore(b, after.nextSibling); else bar.appendChild(b);
     }
+    presentSwitch(function(){ return window.QCCD_DEBUG_INPAGE.enter(); });
     if(/^#debug(&|$)/.test(location.hash)) window.QCCD_DEBUG_INPAGE.enter().catch(function(){});
   }
   window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, { 'debug:enter': { t: 'Debug',
-    d: 'debug this program here, beside it: step forward and back, see each rule at work at every step, check your own assertions, have your agent review it' } });
+    d: 'debug this program here, beside it: step forward and back, see each rule at work at every step, check your own assertions, have your agent review it' },
+    __PRESENT_HINT__ });
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
 </script>"""
@@ -950,7 +986,7 @@ def workspace_inject(endpoint: str = "/api/debug/web") -> str:
     blob = json.dumps(cfg, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     js = (SRC / "debug.js").read_text(encoding="utf-8").replace("</script", "<\\/script")
     return ("<style id=\"qdbg-css\">\n" + css + "</style>\n<script>window.QCCD_DEBUG_CONFIG=" + blob + ";</script>\n"
-            "<script>\n" + js + "\n</script>\n" + WORKSPACE_BUTTON + "\n")
+            "<script>\n" + js + "\n</script>\n" + _with_present(WORKSPACE_BUTTON) + "\n")
 
 
 def page(PAGE: str, STYLE: str, cfg: dict) -> str:

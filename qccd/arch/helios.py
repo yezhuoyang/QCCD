@@ -29,6 +29,7 @@ counts are estimates"); the electrodes are not drawn, as no electrode layout is 
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 from pathlib import Path
@@ -51,6 +52,8 @@ LEG_SPACING_UM = 850.0
 #: the slides' H19: trapping sites a region holds (one ion each), and the 2Q zones (H6), from 1
 RING_SITES, CACHE_SITES, ZONES_PER_LEG, LEG_STORAGE_SITES = 82, 8, 4, 49
 TWO_QUBIT_ZONES = (2, 4)
+#: the short cooling Helios gives a pair it has just shifted one zone (arXiv:2511.05465, Sec. II.3)
+RECOOL_US = 300.0
 
 
 def helios(
@@ -166,8 +169,12 @@ def device_doc(name: str = "helios_98") -> dict:
         "zone_types": {
             "ring_storage": {"capacity": 1, "gate": False, "spam": False, "cool": True},
             "cache": {"capacity": 1, "gate": False, "spam": False, "cool": True},
-            "operation_1q": {"capacity": 2, "gate": True, "gate2": False, "spam": True, "cool": True},
-            "operation_2q": {"capacity": 2, "gate": True, "gate2": True, "spam": True, "cool": True},
+            # the logic region cools in the background while the next batch is sorted through the
+            # ring and into the cache (the slides' H5; arXiv:2511.05465, Sec. II): `background_cool`
+            "operation_1q": {"capacity": 2, "gate": True, "gate2": False, "spam": True, "cool": True,
+                             "background_cool": True},
+            "operation_2q": {"capacity": 2, "gate": True, "gate2": True, "spam": True, "cool": True,
+                             "background_cool": True},
             "leg_storage": {"capacity": 1, "gate": False, "spam": False, "cool": True},
         },
         "primitives": physics["primitives"],
@@ -208,3 +215,68 @@ def device_doc(name: str = "helios_98") -> dict:
 
 def architecture(name: str = "helios_98") -> Architecture:
     return Architecture.from_json(device_doc(name))
+
+
+def shift_machine(doc: dict, *, transport_scale: float = 1.0) -> dict:
+    """A priced Helios machine document with the three steps the dedicated scheduler writes
+    (`qccd.compile.helios_scheduler`), each declared so that the replay plays it and a rule can judge it:
+
+    * the rails between two operation zones carry a pair (`capacity` 2): a pair shifts from one zone to
+      the next as one crystal, in one step (arXiv:2511.05465, Sec. II.3; the slides' H8);
+    * `primitives.recool`: the short cooling after that shift, `RECOOL_US` ("a small (~300 us) additional
+      amount of cooling to remove any energy gained from the shift operation", Sec. II.3), which a `cool`
+      instruction whose meta says `recool` is priced by;
+    * `primitives.train_follow`: how long after the ion before it an ion sets off that follows it
+      through the junction (an instruction whose meta says `train: "follow"`): one ring pitch at the
+      machine's speed plus the junction's time.  Derived, not published.
+
+    `doc` is the machine as the paper's table prices it (`qccd.arch.paper.machine`): its rails carry their
+    real lengths and it declares its speed.  `transport_scale` multiplies the time of every transport
+    step that is not a rail (a split, a merge, an in-chain swap, a junction crossing) and keeps each
+    one's total heat: the rails' own share of the scale is the speed the document was priced at, which
+    the caller divides by the scale (`goals/goal3/sweep.py`, `device_doc`).  A scale of 1 changes no
+    time.  Returns a new document; `doc` is left as it is."""
+    scale = float(transport_scale)
+    if not scale > 0.0:
+        raise ValueError(f"a transport time scale is positive, not {transport_scale!r}")
+    out = copy.deepcopy(doc)
+    prims = out["primitives"]
+    if "shuttle_speed" not in prims:
+        raise ValueError("the Helios scheduler's machine is priced by its rails' real lengths at a declared speed "
+                         "(primitives.shuttle_speed, as qccd.arch.paper.machine writes it)")
+    speed = float(prims["shuttle_speed"]["speed_m_s"])
+    rate = float(out["heating"]["anomalous_rate_quanta_per_ms"]) / 1000.0          # quanta per us
+    if scale != 1.0:
+        points = [prims["split"]["curve"][0], prims["merge"]["curve"][0], prims["ion_swap"]["curve"][0]]
+        points += [c[0] for c in prims["junction_cross"]["curve_by_degree"].values()]
+        for point in points:
+            us = float(point["us"])
+            point["quanta"] = float(point["quanta"]) + rate * (us - us * scale)   # the table's total heat, kept
+            point["us"] = us * scale
+    geometry = out["geometry"]
+    zone_type = {n["id"]: n.get("zone_type") or "" for n in geometry["nodes"]}
+    pair_rails = []
+    for sg in geometry["segments"]:
+        if all(zone_type[e].startswith("operation") for e in sg["ends"]):
+            sg["capacity"] = 2
+            pair_rails.append(sg["id"])
+    ring = next(sg for sg in geometry["segments"] if set(sg["ends"]) == {"R0", "R1"})
+    pitch = float(ring["length"]) * float(prims["shuttle_speed"].get("um_per_length", 1.0))
+    junction_us = float(prims["junction_cross"]["curve_by_degree"]["4"][0]["us"])
+    prims["recool"] = {
+        "us": RECOOL_US, "removes_quanta": "all",
+        "source": "arXiv:2511.05465 Sec. II.3: 'a small (~300 us) additional amount of cooling to remove any "
+                  "energy gained from the shift operation'",
+        "note": "the cooling of a pair that was ground-state cooled and has since shifted, whole, one zone "
+                "(a `cool` whose meta says `recool`; rule HS8)"}
+    prims["train_follow"] = {
+        "us": pitch / speed + junction_us, "spacing": "pitch",
+        "source": "derived, not published: one ring pitch (%.1f um) at the machine's speed plus the junction's "
+                  "time" % pitch,
+        "note": "how long after the ion before it an ion sets off that follows it through the junction (a "
+                "transport step whose meta says `train: \"follow\"`)"}
+    out.setdefault("provenance", {})["shift"] = {
+        "what": "the machine with the dedicated Helios scheduler's steps declared (qccd.arch.helios.shift_machine): "
+                "zone rails that carry a pair, a re-cool, a following time through the junction",
+        "transport_scale": scale, "speed_m_s": speed, "pair_rails": pair_rails}
+    return out

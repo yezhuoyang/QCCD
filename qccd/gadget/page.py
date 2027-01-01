@@ -47,6 +47,26 @@ COLUMN_HINTS = {
                      "d": "Drag up or down to give this section of the panel more or less of its height; "
                           "a double click puts it back."},
     "panel:timeline": {"t": "Timeline's edge", "d": "Drag up or down to make the timeline taller or shorter."},
+    # THE PRESENT MODE (app.js): the machine alone on the whole screen, with the design pages' keys
+    "present": {"t": "Present",
+                "d": "The machine alone on the whole screen, for a talk (alt+Enter). W A S D or the arrows move the "
+                     "view, a drag turns it, the wheel zooms, P brings the program back, ? lists every key, Esc leaves "
+                     "and puts the view back."},
+    "present:bar": {"t": "The Present mode's bar",
+                    "d": "The transport and the mode's switches; it comes with the pointer and goes after it."},
+    "present:play": {"t": "Play / pause", "d": "Plays the run, or pauses it (space)."},
+    "present:prev": {"t": "Previous event", "d": "Back to the previous event on this level (the , key or PgUp)."},
+    "present:next": {"t": "Next event", "d": "On to the next event on this level (the . key or PgDn)."},
+    "present:seek": {"t": "Where the run is", "d": "Drag to any moment of the run."},
+    "present:at": {"t": "The clock", "d": "The machine's time now, of the whole run."},
+    "present:speed": {"t": "Speed", "d": "Simulated time per real second (the [ and ] keys)."},
+    "present:program": {"t": "Program",
+                        "d": "What of the program shows: nothing, what is running now, or the program columns "
+                             "beside the machine (the P key)."},
+    "present:up": {"t": "Up one level", "d": "Out of this gadget to the level that holds it (the U key)."},
+    "present:keys": {"t": "Keys", "d": "Every key and mouse gesture of the Present mode (the ? key)."},
+    "present:full": {"t": "Full screen", "d": "The whole screen, or back into the window (the F key)."},
+    "present:exit": {"t": "Exit", "d": "Leaves the Present mode and puts the view back (Esc)."},
 }
 
 

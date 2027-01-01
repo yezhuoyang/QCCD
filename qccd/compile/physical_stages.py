@@ -283,7 +283,8 @@ def check_schedule(bound: TSIR, timed: TSIR, arch: Architecture, model: CostMode
 
         device = Device(native_target["design"])
         raw = native_target["execution"]["instructions"]
-        ids = [i.id for i in bound if i.type not in ("init", "cool")]
+        # cooling and the swaps inside a trap are written after QCCDCert compiled the program
+        ids = [i.id for i in bound if i.type not in ("init", "cool", "swap")]
         if ids != list(range(1, len(raw)+1)):
             diagnostics.append(_diag("native_lane_mismatch", "timed program differs from the device instruction sequence"))
         device_durations = {i: device.duration(op) for i, op in enumerate(raw, start=1)}

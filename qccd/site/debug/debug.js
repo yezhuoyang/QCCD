@@ -207,6 +207,23 @@ function syncFrames(force) {
 // ------------------------------------------------------------------ reading the Studio
 
 function frameAt(i) { return (S.frames && S.frames[i]) || {}; }
+// THE BACKGROUND COOLING OPEN AT EACH STEP (docs/tsir.md), read off the frames by the rule the
+// replay reads it by: `cool ... in background` opens one, the next barrier closes it, and every
+// step between runs under it.  `{open, close, ions}` in frame positions (close -1: no barrier
+// closes it), or null where none is open.
+function backgroundAt(i) {
+  if (!S.bg || S.bg.frames !== S.frames) {
+    var at = [], open = null;
+    for (var k = 0; k < S.n; k++) {
+      var f = frameAt(k);
+      if (open && f.type === 'barrier') { open.close = k; at[k] = open; open = null; }
+      else if (open) at[k] = open;
+      else if (f.type === 'cool' && f.background && f.ions && f.ions.length) at[k] = open = { open: k, close: -1, ions: f.ions.slice() };
+    }
+    S.bg = { frames: S.frames, at: at };
+  }
+  return S.bg.at[i] || null;
+}
 function posAfter(i) { var st = S.B.states[i]; return (st && st.pos) || {}; }
 function posBefore(i) { return (S.B.before && S.B.before[i]) || {}; }
 function nbarAfter(i) { var st = S.B.states[i]; return (st && st.q) || {}; }
@@ -272,7 +289,8 @@ function describe(f, i) {
       (f.sites && f.sites.length ? ' at ' + f.sites.slice(0, 3).join(', ') : '');
   }
   if (t === 'measure' || t === 'reset' || t === 'decode') return t + ' ' + (f.ions || []).slice(0, 8).join(',');
-  if (t === 'cool') return 'cool ' + ((f.ions && f.ions.length) ? f.ions.slice(0, 8).join(',') : 'every ion');
+  if (t === 'cool') return 'cool ' + ((f.ions && f.ions.length) ? f.ions.slice(0, 8).join(',') : 'every ion') +
+    (f.background ? ' in background' : '');
   return t;
 }
 
@@ -803,7 +821,17 @@ function exported() {
 // compared no angles (found 2026-12-01).  A physical swap and the chain positions an instruction
 // states (`at`) are frame fields, and the export writes them itself.  The frames carry all of it, one frame per instruction: it is put back here, so the
 // rules judge the program the page shows as the grader judges the program it was drawn from.
-var EXPORT_META = ['batch', 'check', 'kind', 'round', 'group', 'phase', 'trigger', 'hops', 'window', 'call'];
+// `c2lr_merge` and `c2lr_merged` are a C2LR cool that merges the legs of the gate after it, and that
+// gate: without them the replay cools unmerged crystals, and R7 failed on every lattice page whose
+// own verdict passes it (found 2026-12-19).  `train` and `recool` are a step that follows the one
+// before it and a re-cool (docs/tsir.md): without them the replay times the first as a step of its own
+// and the second as a full cooling, and HS8 has no re-cool to judge.  The list is every note a frame
+// keeps (qccd/viz/render.py), and tests/test_debug.py holds the two lists together.
+// A machine whose units run side by side has a recorded clock: a frame says how far it moves
+// (`advance`, us).  The starts and ends are written from it, or the replay would add the units' steps
+// up one after another and heat every ion for all of them (R7 failed on 16 units).
+var EXPORT_META = ['batch', 'check', 'kind', 'round', 'group', 'phase', 'trigger', 'hops', 'window', 'call',
+                   'c2lr_merge', 'c2lr_merged', 'train', 'recool'];
 function completeExport(text, frames) {
   var doc;
   try { doc = JSON.parse(text); } catch (e) { return text; }
@@ -823,6 +851,12 @@ function completeExport(text, frames) {
     EXPORT_META.forEach(function (k) { if (f[k] !== undefined && m[k] === undefined) m[k] = f[k]; });
     if (Object.keys(m).length) d.meta = m;
   });
+  if (frames && frames.length && frames.length === (doc.instructions || []).length &&
+      frames.every(function (f) { return f.advance !== undefined; })) {
+    var now = 0;
+    doc.instructions.forEach(function (d, i) { d.t0 = Math.round(now * 1000); now += frames[i].advance; d.t1 = Math.round(now * 1000); });
+    doc.meta = Object.assign({}, doc.meta, { clock: 'recorded' });
+  }
   return JSON.stringify(doc);
 }
 // What the rules judge: the program the page was drawn from.  A page with a "Download and reproduce"
@@ -1017,7 +1051,11 @@ function stateOf(i) {
   });
   var watched = {};
   S.watch.forEach(function (w) { watched[w.id] = lookAt(w, i); });
+  var bg = backgroundAt(i), cooling = null;
+  if (bg) cooling = { role: bg.open === i ? 'opens' : bg.close === i ? 'closes' : 'under', cooling_step: bg.open + 1,
+                      closes_at_step: bg.close < 0 ? null : bg.close + 1, ions: bg.ions.slice() };
   return { step: i + 1, of: S.n, type: f.type, class: f.cls || null, instruction: describe(f, i), moved: movedIn(i),
+           background: cooling,
            over_capacity: over, hottest: hot, watch: watched, failures: fails, notes: notesAt(i + 1),
            checked: !!S.rules.result, stale: !!S.rules.stale };
 }
@@ -1031,6 +1069,19 @@ function renderStep() {
   var h = '<h3>Step ' + st.step + ' <span class="q-mut">/ ' + st.of + '</span> <code>' + esc(st.type) + '</code>' +
           (st.class ? ' <code>' + esc(st.class) + '</code>' : '') + '</h3>';
   h += '<p class="q-what">' + esc(st.instruction) + '</p>';
+  if (st.background) {
+    // which background cooling is open at this step, and where it closes
+    var bgc = st.background, go = function (n) {
+      return '<button type="button" class="q-mini" data-hint="debug:why:gostep" data-go="' + n + '">step ' + n + '</button>';
+    };
+    var who = bgc.ions.slice(0, 6).map(function (x) { return ent(x); }).join(' ') + (bgc.ions.length > 6 ? ' \u2026' : '');
+    var end = bgc.closes_at_step === null ? 'no barrier closes it before the program ends (R0)'
+            : 'the barrier at ' + go(bgc.closes_at_step) + ' closes it';
+    h += '<p class="q-what"><b>Background cooling</b> ' + (
+      bgc.role === 'opens' ? 'starts here on ' + who + ': the steps after it run while it lasts, and ' + end + '. The ions are cold from there on, not before.'
+      : bgc.role === 'closes' ? 'of ' + go(bgc.cooling_step) + ' ends here: the clock waits for what is left of the cooling\u2019s time, and ' + who + ' ' + (bgc.ions.length === 1 ? 'is' : 'are') + ' cold from here on.'
+      : 'of ' + go(bgc.cooling_step) + ' is still running on ' + who + ' while this step runs; ' + end + '. Nothing may reach those ions or their sites until then (R0).') + '</p>';
+  }
   if (S.rules.result) {
     var fl = st.failures;
     h += '<h4>' + (fl.length ? '<span class="q-bad">\u2717 ' + plural(fl.length, 'failure') + ' here</span>' : '<span class="q-ok">\u2713 no rule fails here</span>') +
@@ -1071,6 +1122,7 @@ function renderStep() {
   });
   if ($('sCheck')) $('sCheck').onclick = function () { runCheck({}).catch(function () { /* said */ }); };
   wireWhy(el);
+  wireGo(el);
   wireEnts(el);
   wireNotes(el);
 }
@@ -3054,6 +3106,9 @@ function onKey(e) {
   var t = e.target, tag = t && t.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
   if (!S.B || !S.active) return;
+  // the Studio is presenting and the panel is put away: every key is the Present mode's
+  if (HOST === 'inpage' && document.body.getAttribute('data-present') === '1' &&
+      document.body.getAttribute('data-present-debug') !== '1') return;
   var k = e.key, mod = e.shiftKey || e.altKey, done = true;
   if (k === 'ArrowRight' && e.shiftKey) nextFailure(false);
   else if (k === 'ArrowLeft' && e.shiftKey) nextFailure(true);
@@ -3138,6 +3193,10 @@ function enter(state) {
     S.src = sitePath(); S.kind = 'page'; S.title = document.title;
     $('dSrc').textContent = S.title;
     var st = state || hashState() || {};
+    // the program's own rule set, where its page names one, as the Debug page starts from it: a
+    // design page's Check judges by the rules its verdict was given by.  A set the reader chose
+    // here before, or a check already made, is kept
+    if (S.pageSet && S.rules.set === 'standard' && !S.rules.result) S.rules.set = S.pageSet;
     if (st.rules) S.rules.set = st.rules;
     if (st.assertions) S.rules.assertions = st.assertions;
     syncToggles();

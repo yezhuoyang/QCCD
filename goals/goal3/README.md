@@ -89,6 +89,118 @@ certificate step left out ([sweep.py](sweep.py)):
 
 A size a compiler refuses, or that breaks a rule, is recorded with its reason and counted under its family.
 
+## Break-even
+
+A design is beyond break-even when its logical error rate per round and per logical qubit,
+p1 = 1 - (1 - p_L)^(1/k), is below the error of the physical two-qubit gate it is built from. p_L is the
+LER per round above; k is the code's `qec.logical_qubits` in its release (1 for the surface and colour codes,
+12 for BB [[72,12,6]], 16 for HGP [[58,16,3]]). The gate's error is read from the noise model's own settings,
+`r_2q + leak_2q` of `qccd.qec.noise.describe(<model>)`: its depolarizing error and its leakage, for a gate on
+cold ions (5.39e-4 + 2.4e-4 = 7.79e-4 under qccd-noise@9). So a later model moves the line with it.
+
+The verdict is by the 95% interval: **beyond** when the interval's upper end is below the line, **not
+beyond** when its lower end is above it, **open** in between. A design's margin is the gate's error over p1.
+The study's page (`qccd/site/goal3.py`, `_break_even`) draws it three ways from the same rule: a first
+section with the counts and every design of every code against the line, the line on each code's chart of
+the logical error rate (there at the rate of the whole block, 1 - (1 - p)^k), and a margin beside each rate
+in the tables. It is drawn under the full model only: a ladder rung with a factor switched off is not the
+machine's gate.
+
+The line is each code's own: the model of the campaign that holds its cases, or the model its archive rows
+name. The eight codes stand under one model, and the first section's counts are drawn only then.
+
+## Reproduced experiments
+
+Two published experiments are run again beside the study, to show how close its model comes to a real
+machine before it predicts anything: Quantinuum Helios's colour-code memories (arXiv:2610.24077) and IonQ's
+eight codes on a 40-ion stationary chain (arXiv:2606.06455). They are not among the eight codes. They are a
+campaign of their own kind, `reproduction` ([docs/goal3-tasks.md](../../docs/goal3-tasks.md)), whose manifest
+carries the value each paper measured, and the study's page draws them as one group after the eight codes
+while that campaign is open. A reproduced experiment may be under a noise model of its own, case by case: the
+chain is sampled under its own model and under the study's unchanged. [repro.py](repro.py) holds every name
+(the user's, 2026-12-25) and the chain model's settings as data.
+
+**The chain** is campaign `goal3-repro@1`, and it is made of *recorded rows*, not cases (the user's choice,
+2026-12-25: rows now, a machine page later). Its schedule is hand-built from the paper's Appendix C, so the
+study's compiler did not write it, no rule set checked it, and the grader cannot grade it: the experiment
+rejects shots with a leaked ion and estimates the rate with a fit over six circuits. So the rows are the
+rates one computer sampled, kept as recorded, each with its circuits and the script that samples them as a
+download; nobody claims them. [chain40/](chain40/) is all of it:
+
+- `codes.py`, `schedule.py`, `pricing.py`: the eight codes, the hand-built schedule (its cycle times are the
+  paper's within 0.8%) and its price under a noise model's published numbers;
+- `ionq-chain-noise@1` (`qccd/evalset/library/`, registered in `qccd.qec.noise.MODELS`): the study's channels
+  with the chain's own numbers and one fitted number, the two-qubit gate's error;
+- `recorded.json`: the counts of the recorded runs (16,000 shots a circuit under the chain's model, 600,000
+  under `qccd-noise@9`), and `circuits.sha256.json`: every circuit as those runs sampled it. The build writes
+  the 192 circuits again and stops if one differs;
+- `estimate.py`: the paper's Eq. (1), fitted, with a 95% bootstrap interval; `sample.py`: the script a zip
+  carries.
+
+```
+python goals/goal3/chain40/build.py --out <dir> --created 2026-12-25
+```
+
+writes `<dir>/goal3-repro@1.json` (the manifest: eight tasks, four rows each, X and Z under both models) and
+`<dir>/repro/goal3-repro@1/<task>.zip`. The zips go to the site's `board/goal3/repro/goal3-repro@1/`; the
+manifest is loaded once with `add-campaign`. **Helios** comes later as a campaign beside it,
+`goal3-repro-helios@1`, with real cases; the page draws every open reproduction campaign in the one group.
+
+## Helios, compiled three other ways
+
+The campaign's Helios rows are compiled by the baseline batch router, which sends every ion back to the storage ring
+after each batch. They stay as they are (the project lead, 2026-12-27: "We don't replace, instead we show every
+results on website, with animation (Must be debuggable) and necessary explanation"). Beside them the page shows the
+same circuits on the same machine (`helios98`), under the same physics and noise model, compiled three other ways:
+
+- **the campaign's router with leg storage and background cooling** (`compile_with_router(..., background_cool=True)`,
+  `qccd/compile/helios_background.py`): a finished batch waits in leg storage, and the next batch is sorted into the
+  cache while a region cools (rule HS5);
+- **a dedicated scheduler**, another compiler, written for the reproduction of arXiv:2610.24077 and kept with that
+  reproduction's files. Its programmes are judged by `helios-deck` like any other, and each is in its row's kit;
+- **that scheduler as validated against Helios's experiments**, which is in this repository
+  (`qccd/compile/helios_scheduler.py`; a point with `"scheduler": true`): sixteen ions a cooling, the crystal shift
+  with its short re-cool, trains through the junction. Its machine is `helios98` with the re-cool and the train step
+  declared (`qccd.arch.helios.shift_machine`), and its programmes are judged by `helios-shift`: `helios-deck` and the
+  re-cool's rule, HS8.
+
+These are **recorded rows**, in [helios_routers.json](helios_routers.json): each rate was sampled once, on one computer,
+with the campaign's own kit, to the precision standard. They are in no campaign, nobody cross-checked them, and the
+study's counts, charts and family bests do not count them. Every row has its own design page beside the campaign's
+(`board/goal3/p/<code>/helios98_leg_storage.html`, `helios98_scheduler.html`, `helios98_validated.html`), listed by
+the Debug page under its own rule set, and its kit
+(`board/goal3/routers/<code>/<page name>.zip`). [helios_routers.py](helios_routers.py) makes them:
+
+    python goals/goal3/helios_routers.py compile CODE [WAY] --work W # legs (the default) or validated: compile, judge, circuits
+    python goals/goal3/helios_routers.py sample CODE WAY --work W    # shards of the row's kit, to 400 logical errors
+    python goals/goal3/helios_routers.py pages --work W --out OUT    # each row's design page
+    python goals/goal3/helios_routers.py zips --work W --out OUT     # each row's kit
+    python goals/goal3/helios_routers.py collect --work W --campaign FILE   # helios_routers.json and pages.json
+
+`collect --campaign` copies the campaign's own Helios row and every other family's best from the campaign as the
+official service serves it, for a page that cannot reach the service; a page that can reads them live. A row whose
+folder `--work` does not hold stays as the file has it.
+
+### The scheduler with the shift, in the repository
+
+A later version of that dedicated scheduler is in the repository: `qccd/compile/helios_scheduler.py`. It cools a
+batch of **sixteen** once, gates the four pairs in two-qubit zones, shifts every pair one zone as a crystal, re-cools
+them for 300 us and gates the other four, and it takes ions through the junction one behind another (arXiv:2511.05465,
+Sec. II.3; slide rules H8, H9). Three things go together, and a Helios point that says `"scheduler": true` selects all
+three (`sweep.py`: `device_doc`, `compile_point`, `families.rule_set`):
+
+- the **compiler**: `helios_router.compile_with_router(..., scheduler=True)`;
+- the **machine option** `qccd.arch.helios.shift_machine`: zone rails that carry a pair, `primitives.recool` (300 us,
+  the paper's figure) and `primitives.train_follow` (a ring pitch at the machine's speed plus the junction's time:
+  derived, not published). The replay refuses a re-cool or a following step on a machine that prices none;
+- the **rule set** `helios-shift`: `helios-deck` and HS8 (a re-cool only for a pair that was ground-state cooled and
+  then shifted whole one zone).
+
+`"transport_scale": s` on such a point multiplies every transport time by `s` (the rails through their speed, the
+split, merge, in-chain swap and junction crossing directly, each keeping its heat); without it the times are the
+table's at the point's speed. No point of `families.points_for` asks for the scheduler, so the campaign and the
+recorded rows above are compiled as they were.
+
 ## The shuttling speed
 
 The main figure prices a rail at each family's own fixed time whatever its length: 5 us in the noise model's
@@ -138,6 +250,22 @@ python goals/goal3/campaign.py build --campaign goal3-paper@2 --work goals/goal3
 
 A kit is the case's reproduce zip; `python run.py --seed S --shots N --result result.json` in it samples one shard.
 
+A published campaign never changes. Cases of it compiled again (another compiler for one family) are a campaign
+of their own, a revision (`kind: revision`, docs/goal3-tasks.md): `campaign.py build --of <campaign> --what
+"<how they were compiled again>"` writes its manifest from the rows of those cases alone (`--results`, `--work`).
+The study page draws a revision's case in the place of the case it revises once it has shots, and keeps the
+revised case on the page. The rows of `goal3-paper-helios@1` (Helios's five points compiled by the dedicated
+scheduler, 2026-12-30) are in `results/revised/goal3-paper-helios@1/`.
+
+A revised case's noise runs are a noise campaign of their own, of the revision:
+
+    python goals/goal3/ladder.py run --code CODE --points POINT --prepare-only --final goals/goal3/results/revised/<revision> --rows goals/goal3/results/ladder/revised/<revision> --work W
+    python goals/goal3/ladder_campaign.py build --of <revision> --of-manifest <its manifest> --revises goals/goal3/results/ladder/campaign/index.json --rows goals/goal3/results/ladder/revised/<revision> --work W --gate-sets ms --campaign <id> --seed-base <unused> --out <dir>
+
+The second writes the programs' runs alone (the logical circuit's are the published noise campaign's) and an
+index.json that is the published one with these runs under `revised`; the study page then draws the revised
+case's own runs in its noise sections (docs/goal3-tasks.md).
+
 ## The noise ladder: the gap a uniform model leaves
 
 Resource estimates simulate a code's circuit under one probability p (1e-3 or 1e-4) on every location. [ladder.py](ladder.py)
@@ -158,7 +286,17 @@ takes each family's fastest case of the final run from that uniform model to the
 On the fixed program the heat steps change nothing: the compiler cools before any gate whose ions exceed n-bar 1, and a split
 and a merge leave 2, so the heat a gate meets is about 1e-3 quanta and heat costs only the coolings (3 ms each). Compiled again
 with cold transport, the program cools far less often but its gates meet the background's heat, up to 0.95 quanta at 9.5e-4 a
-quantum, and on surface3 its rate rises. Helios's own HS7 (a pair cooled since it last moved) makes those recompiles break its rules.
+quantum, and on surface3 its rate rises.
+
+These two runs are not the cost of heat alone. A cooling also repumps a leaked ion, and with no heat every program cools once in all
+(24 to 2,855 times under the full model), so leaked ions stay leaked and most cases do worse than under the full model. Checked on
+surface5 `c2lr7x7`: 8.8e-4 a shot without heat against 1.2e-4 under the full model, and 0.92e-4 against 1.0e-4 when every leak is folded
+into depolarizing noise (4,000,000 shots each).
+
+Helios's HS7 asks for a cooling after every move, whatever the heat, so under `helios-deck` these two runs are refused. Since 2026-12-24
+they are judged by [helios-heat-study.rules](helios-heat-study.rules): `helios-deck` with the heat budget every other architecture has
+(R7) in place of HS7's cooling. No other run uses it (`families.rule_set`). Their cases are the campaign `goal3-ladder-helios@1`, which
+the study page reads together with `goal3-ladder@5` (`ladder_campaign.py build --add-to`).
 
 `ladder.py speed` compiles each case again at each speed on the paper's table (`pricing: paper` in `sweep.device_doc`: every rail
 its length over the speed, its heat the background's over its time) and samples the full model and free, cold transport.
@@ -292,7 +430,10 @@ python goals/goal3/pages.py --out <dir> --work goals/goal3/work [<other trees' w
   (`sweep.py --prepare`), its rows in [results/final/](results/final/); the compile behind goal3-paper@7 to @10 is
   kept in [results/final_paper7/](results/final_paper7/). The campaign `goal3-paper@11` samples them and
   `goal3-paper@10` is closed. The noise ladder is taken apart again on the same model (`qccd-noise-ladder@2`,
-  leakage sampled): `goal3-ladder@5`.
+  leakage sampled): `goal3-ladder@5`. 3,553 cases, compiled on 2026-12-19 and 20 for every point in both gate
+  sets and at 1, 2, 8 and 16 m/s in MS; the rows are in [results/ladder/](results/ladder/), the ones behind
+  `goal3-ladder@1` to `@4` (qccd-noise@6) in [results/ladder_paper7/](results/ladder_paper7/). Nothing is sampled
+  here: the campaign's pooled results are the page's numbers.
 - **The gate swap decides Cyclone's error.** At 3 x the two-qubit gate's error on every hop where a data ion stands
   in the way, it is most of Cyclone's budget, and every ring larger than the most compressed is past threshold on
   the larger codes ([DECK.md](DECK.md), reading 4). The paper's logical error rates suggest it does not charge

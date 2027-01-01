@@ -19,7 +19,7 @@ import pytest
 from qccd.hamsim import catalogue as cg, site, syndrome
 from qccd.hamsim.lang import compile as comp
 from qccd.hamsim.lang import ham, logical, qec, stack, web
-from qccd.hamsim.lang.lex import LangError
+from qccd.hamsim.lang.lex import LangError, show
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLISHED = [("xxx-ring-6.ham", "ring6-bc42-star.lq", "bc42.qec"),
@@ -122,6 +122,66 @@ def test_a_layer_the_code_cannot_address_is_refused_at_the_hamiltonian(ring):
     h = ham.parse(ring.texts["ham"].replace("\\bigr)", "\\bigr) + 0.3 \\sum_i Z_i"))
     text = comp.lower(h, ring.qec, comp.head_of(ring.texts["lq"]))
     assert "rz(0.006) A;" in text and stack.load(*PUBLISHED[0], texts={**ring.texts, "ham": h.text, "lq": text}).ok
+
+
+THREE = """\\qubits{9}
+H = 0.5 \\bigl( Z_0 X_3 Z_6 + Z_1 X_4 Z_7 + Z_2 X_5 Z_8 \\bigr)
+\\evolve{t = 1, \\delta t = 0.01, order = 1}
+"""
+THREE_HEAD = """LOGICAL 1.0;
+use "bc42.qec";
+block B[3];
+spin s[2][9];
+place s[c][3*b + r] at B[b][3*c + r]  for c in 0..2, b in 0..3, r in 0..3;
+"""
+
+
+def test_a_term_on_three_spins_is_gathered_on_its_last_block(ring):
+    """Each spin of a term in a block of its own: every block but the last gives the last its parity
+    through one transversal cx, the last is rotated, and the cx are undone in reverse."""
+    h = ham.parse(THREE)
+    text = comp.lower(h, ring.qec, THREE_HEAD)
+    body = [ln.strip() for ln in text.split("repeat")[1].splitlines()[1:-1] if not ln.strip().startswith("//")]
+    assert body == ["h B[1];", "cx B[0], B[2];", "cx B[1], B[2];", "rz(0.01) B[2];", "cx B[1], B[2];", "cx B[0], B[2];", "h B[1];"]
+    st = stack.load("three.ham", "three.lq", "bc42.qec", texts={"ham": THREE, "lq": text})
+    assert st.ok, _fails(st)
+    # a forgotten cx leaves a two-spin rotation, which the Hamiltonian does not ask for
+    worse = text.replace("    cx B[0], B[2];\n", "", 1)
+    assert not stack.load("three.ham", "three.lq", "bc42.qec", texts={"ham": THREE, "lq": worse}).ok
+    # two spins of a term in one block: no transversal cx joins them
+    with pytest.raises(comp.CompileError) as e:
+        comp.lower(ham.parse(THREE.replace("X_3", "X_1").replace("X_4", "X_2").replace("X_5", "X_0")), ring.qec, THREE_HEAD)
+    assert e.value.line == 2 and "both in block B[0]" in e.value.reason
+    # a row of the last block shifted against the others is lined up by one cyclic shift
+    turned = THREE.replace("Z_0 X_3 Z_6 + Z_1 X_4 Z_7 + Z_2 X_5 Z_8", "Z_0 X_3 Z_7 + Z_1 X_4 Z_8 + Z_2 X_5 Z_6")
+    assert turned != THREE
+    text = comp.lower(ham.parse(turned), ring.qec, THREE_HEAD)
+    assert "shift(1, 0) B[0];  shift(1, 0) B[1];" in text
+
+
+def test_a_hamiltonian_in_parts_is_simulated_part_by_part():
+    """`H_1 = ...`, `H_2 = ...`: the groups of the product formula, in the order written."""
+    src = ("\\qubits{4}\n"
+           "H_1 = Z_0 Z_1 + Z_2 Z_3 + X_0 X_1\n"            # commuting: ZZ and XX on one bond
+           "H_2 = Z_1 Z_2\n"
+           "H_3 = X_2 + X_3\n"
+           "\\evolve{t = 1, \\delta t = 0.1, order = 2}\n")
+    h = ham.parse(src)
+    assert h.parts == 3 and [t.part for t in h.terms] == [1, 1, 1, 2, 3, 3] and h.lines["H"] == 2
+    # a part's supports are coloured on their own: Z_1 Z_2 fits beside nothing of H_1, and still comes after it
+    assert [(L.letters, [h.terms[k].part for k in L.terms]) for L in h.layers()] == \
+        [("ZZ", [1, 1]), ("XX", [1]), ("ZZ", [2]), ("X", [3, 3])]
+    whole = ham.parse(src.replace("H_1 =", "H =").replace("\nH_2 =", " +").replace("\nH_3 =", " +"))
+    assert whole.parts == 0 and sorted((t.coef, t.paulis) for t in whole.terms) == sorted((t.coef, t.paulis) for t in h.terms)
+    # written whole, the same terms are grouped by the spins they share, and the one-site terms come last
+    assert [L.letters for L in whole.layers()] == ["ZZ", "XX", "ZZ", "X"]
+    for bad, line, why in ((src.replace("H_2 = Z_1 Z_2", "H_2 = Z_1 Z_2 + Y_2"), 3, "do not commute"),
+                           (src.replace("H_2 =", "H_4 ="), 3, "numbered in order"),
+                           (src.replace("H_3 = X_2 + X_3", "H = X_2 + X_3"), 4, "not both"),
+                           (src.replace("H_3 = X_2 + X_3", "H_3 = X_2 + Z_1 Z_2"), 4, "also in H_2")):
+        with pytest.raises(LangError) as e:
+            ham.parse(bad)
+        assert e.value.line == line and why in e.value.reason, (bad, e.value.reason)
 
 
 def test_a_changed_coupling_needs_the_circuit_compiled_again(ring):
@@ -263,6 +323,24 @@ def test_a_design_page_carries_its_layers_and_every_other_page_is_unchanged(tmp_
     assert {k: v for k, v in data.items() if k != "layers"} == was
     with pytest.raises(ValueError, match="needs source="):
         _small_page(tmp_path, source=None, layers=stack.payload(ring, []))
+
+
+def test_a_built_page_is_given_its_layers_as_render_html_gives_them(tmp_path, ring):
+    """`retemplate(page, layers=...)`: the texts beside a programme (a note, the links between the
+    pages of one step) change without the programme being compiled and judged again."""
+    from qccd.viz import render as R
+    source = {"name": "c.qasm", "lines": ["OPENQASM 2.0;"], "ops": [], "realises": {}, "toward": {}, "after": {}}
+    plain = _small_page(tmp_path, source=source)
+    one = {**stack.payload(ring, []), "note": "one note"}
+    two = {**one, "note": "<a href=\"x.html\">another</a>"}
+    page_one = _small_page(tmp_path, source=source, layers=one)
+    page_two = _small_page(tmp_path, source=source, layers=two)
+    assert R.retemplate(page_one, layers=two) == page_two, "not the page render_html(layers=...) writes"
+    assert R.retemplate(plain, layers=one) == page_one
+    assert R.retemplate(page_two, layers={}) == plain, "the Layers view is taken away again"
+    assert R.retemplate(page_two) == page_two
+    with pytest.raises(ValueError, match="needs a page with its circuit"):
+        R.retemplate(_small_page(tmp_path), layers=one)
 
 
 def _published_stacks():
@@ -426,6 +504,138 @@ def test_the_evolution_circuit_follows_the_compilation_scheme(ring):
     # a circuit that cannot be read has no flow, and the page still has its layers
     broken = stack.payload(_edited(ring, lq=ring.texts["lq"].replace("repeat 100 {", "repeat 100")))
     assert "flow" not in broken and len(broken["layers"]) == 3
+
+
+def _unitary(h, parts, n):
+    """The product of the layers of `parts` (a list of (layers, times)), as a matrix: a rotation of a term
+    is exp(-i coefficient * dt * share * Pauli), as `rz` of twice that angle turns."""
+    import numpy as np
+    one = {"I": np.eye(2), "X": np.array([[0, 1], [1, 0]]), "Y": np.array([[0, -1j], [1j, 0]]), "Z": np.diag([1, -1])}
+    dt = h.evolve["dt"]
+
+    def rot(term, w):
+        P = np.eye(1)
+        on = dict(term.paulis)
+        for q in range(n):
+            P = np.kron(P, one[on.get(q, "I")])
+        a = term.coef * dt * w
+        return np.cos(a) * np.eye(2 ** n) - 1j * np.sin(a) * P
+
+    U = np.eye(2 ** n, dtype=complex)
+    for seq, times in parts:
+        S = np.eye(2 ** n, dtype=complex)
+        for L, w in seq:
+            for k in L.terms:
+                S = rot(h.terms[k], w) @ S
+        U = np.linalg.matrix_power(S, times) @ U
+    return U
+
+
+MERGE_CASES = {
+    # a transverse-field Ising chain: both ZZ layers commute, so a merged step plays every layer once
+    "ising": ("\\qubits{4}\nH = Z_0 Z_1 + Z_2 Z_3 + Z_1 Z_2 + 0.7 X_0 + 0.7 X_1 + 0.7 X_2 + 0.7 X_3\n"
+              "\\evolve{t = 0.5, \\delta t = 0.1, order = 2}\n", [1.0, 1.0, 1.0]),
+    # Heisenberg bonds: the second bond colour does not commute with the first, so it stays in two halves
+    "heisenberg": ("\\qubits{4}\nH = X_0 X_1 + Y_0 Y_1 + Z_0 Z_1 + X_2 X_3 + Y_2 Y_3 + Z_2 Z_3 + X_1 X_2 + Y_1 Y_2 + Z_1 Z_2 + 0.3 Z_0\n"
+                   "\\evolve{t = 0.5, \\delta t = 0.1, order = 2}\n", None),
+    # parts whose layers do not commute with the one before
+    "parts": ("\\qubits{4}\nH_1 = Z_0 Z_1 + Z_2 Z_3 + X_0 X_1\nH_2 = Z_1 Z_2\nH_3 = X_2 + X_3\n"
+              "\\evolve{t = 0.4, \\delta t = 0.1, order = 2}\n", None),
+}
+
+
+@pytest.mark.parametrize("case", sorted(MERGE_CASES))
+def test_a_merged_formula_is_the_same_evolution(case):
+    """`logical.formula(h, True)` is what a merged circuit is held to, so it is held to this: the matrix of
+    `first`, `repeat N - 1`, `last` is the matrix of the N steps as written, to rounding."""
+    import numpy as np
+    src, shares = MERGE_CASES[case]
+    h = ham.parse(src)
+    plain, merged = logical.formula(h), logical.formula(h, True)
+    assert list(plain) == ["body"] and list(merged) == ["first", "body", "last"]
+    N = h.steps
+    U = _unitary(h, [(plain["body"], N)], h.n)
+    V = _unitary(h, [(merged["first"], 1), (merged["body"], N - 1), (merged["last"], 1)], h.n)
+    assert np.abs(U - V).max() < 1e-12
+    # and it is not the same matrix by accident: one more repeat, or an end left out, is another evolution
+    assert np.abs(U - _unitary(h, [(merged["first"], 1), (merged["body"], N), (merged["last"], 1)], h.n)).max() > 1e-3
+    assert np.abs(U - _unitary(h, [(merged["first"], 1), (merged["body"], N - 1)], h.n)).max() > 1e-3
+    # fewer rotations a step than the formula as written, and never more
+    count = lambda seq: sum(len(L.terms) for L, _ in seq)
+    assert count(merged["body"]) < count(plain["body"])
+    if shares is not None:
+        assert [w for _, w in merged["body"]] == shares
+        assert 2 * count(merged["body"]) == count(plain["body"])
+    else:
+        assert 0.5 in [w for _, w in merged["body"]]                      # a layer that does not commute stays in halves
+
+
+def test_a_formula_with_nothing_to_merge_is_refused(ring):
+    with pytest.raises(ValueError, match="order 1"):
+        logical.formula(ring.ham, True)
+    with pytest.raises(comp.CompileError) as e:
+        comp.lower(ring.ham, ring.qec, comp.head_of(ring.texts["lq"]), merge=True)
+    assert "order 1" in e.value.reason
+    one = ham.parse(ring.texts["ham"].replace("order = 1", "order = 2").replace("t = 1,", "t = 0.01,"))
+    assert one.steps == 1
+    with pytest.raises(ValueError, match="two steps"):
+        logical.formula(one, True)
+
+
+def test_the_compiler_writes_a_merged_formula_and_the_checker_holds_the_circuit_to_it(ring):
+    """`lower(..., merge=True)`: `first { }`, `repeat N - 1 { }`, `last { }`.  The default is unchanged."""
+    second = ring.texts["ham"].replace("order = 1", "order = 2")
+    h, head = ham.parse(second), comp.head_of(ring.texts["lq"])
+    plain = comp.lower(h, ring.qec, head)
+    assert "first {" not in plain and plain == comp.lower(h, ring.qec, head, merge=False)
+    text = comp.lower(h, ring.qec, head, merge=True)
+    prog = logical.parse(text, ring.qec.instructions())
+    N = h.steps
+    assert prog.repeat == N - 1 and prog.first and prog.body and prog.last
+    assert prog.written() == [*prog.first, *prog.body, *prog.last] and prog.part("last").body == prog.last
+    rep = logical.verify(prog, ring.qec, h)
+    assert rep.ok and {f.claim.split(":")[0] for f in rep.findings} >= {"first", "repeat", "last"}
+    rz = lambda items: sum(1 for i in items if i.name == "rz")
+    was = rz(logical.parse(plain, ring.qec.instructions()).body)
+    assert rz(prog.body) < was and rz(prog.first) + (N - 1) * rz(prog.body) + rz(prog.last) < N * was
+    assert rep.parts["first"]["rotations"] and rep.parts["last"]["rotations"]
+    # every part is linked to the Hamiltonian's terms, line by line
+    st = _edited(ring, ham=second, lq=text)
+    assert st.ok, _fails(st)
+    assert all(i.line in st.report.links for i in prog.written() if i.name == "rz")
+    # the page draws the two ends once, around the repeat
+    nodes = stack.payload(st)["flow"]["nodes"]
+    tags = [n["tag"] for n in nodes]
+    at = tags.index("repeat")
+    assert tags[0] == "prep" and 1 < at < len(tags) - 1 and nodes[at]["count"] == N - 1
+    shown = {ln for n in nodes for b in (n["body"] if n["tag"] == "repeat" else [n]) for ln in b["lines"]}
+    assert {i.line for i in prog.written()} <= shown
+
+    def refused(wrong: str, why: str):
+        assert wrong != text
+        try:
+            r = logical.verify(logical.parse(wrong, ring.qec.instructions()), ring.qec, h)
+        except LangError as e:
+            assert why in e.reason, e.reason
+            return
+        bad = [f.claim + ": " + f.how for f in r.findings if not f.ok]
+        assert bad and why in bad[0], bad
+
+    a, b, c = text.index("first {"), text.index(f"repeat {N - 1} {{"), text.index("last {")
+    refused(text.replace(f"repeat {N - 1} {{", f"repeat {N} {{"), "steps the evolution asks for")
+    refused(text.replace(f"repeat {N - 1} {{", f"repeat {N - 2} {{"), "steps the evolution asks for")
+    refused(text[:a] + text[b:], "first: no rotation of its layers is left out")
+    refused(text[:c], "last: no rotation of its layers is left out")
+    refused(text[:c] + "last {\n}\n", "last: no rotation of its layers is left out")
+    refused(text[:a] + "first" + text[b + len(f"repeat {N - 1}"):c] + "\n" + text[b:], "first: ")       # a repeat as the first part
+    refused(plain.replace(f"repeat {N} {{", f"first {{\n}}\n\nrepeat {N - 1} {{") + "\nlast {\n}\n", "first: ")   # steps as written
+    m = re.search(r"rz\(([^)]+)\)", text[c:])
+    refused(text[:c] + text[c:].replace(m.group(0), f"rz({show(2 * float(m.group(1)))})", 1), "the Hamiltonian's term needs")
+    refused(text[:c] + text[c:].replace("last {\n", "last {\n    h A;\n", 1), "last: ")
+    refused(text + "\nrepeat 2 {\n}\n", "one `repeat N { ... }`")
+    refused(text[:a] + text[c:].replace("last {", "first {") + "\n" + text[a:c], "comes once, before")
+    refused(text[:b] + text[c:] + "\n" + text[b:c], "comes once, after")
+    refused(text[:b], "comes the `repeat N { ... }`")
 
 
 def test_the_evolution_circuit_is_drawn_left_to_right():

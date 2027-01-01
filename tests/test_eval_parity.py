@@ -131,6 +131,26 @@ def _cases() -> list[dict]:
     t["instructions"] = [i for i in t["instructions"] if i.get("type") != "cool"]
     out.append(_case("goal3:c2lr5x4:uncooled:noise@9", Architecture.from_json(a), load_program(t), "helios",
                      noise="qccd-noise@9"))
+    # A BACKGROUND COOLING (docs/tsir.md) on Helios under qccd-noise@9: its operation sits on the barrier
+    # that closes it, so the repump, the leak windows, the idle channels and the heat the next gate meets
+    # are booked there on both sides -- and a gate under the cooling meets ions that are not cold yet
+    from test_background_cooling import helios_machine, programme as background_programme
+    harch, _ = helios_machine()
+    for plant in (None, "gate", "no_barrier"):
+        out.append(_case(f"helios:background-cool{':' + plant if plant else ''}:noise@9", harch,
+                         background_programme(True, plant), "helios", noise="qccd-noise@9"))
+    # A STEP THAT FOLLOWS and A RE-COOL (docs/tsir.md) on Helios with the scheduler's steps declared, under
+    # qccd-noise@9: a follower's step lasts only what it ends later than the step before, a re-cool the
+    # machine's re-cool time, and every idle channel reads those durations on both sides
+    from test_engine_parity import _scheduler_programmes
+    for name, sarch, sprog, _ in _scheduler_programmes():
+        if name in ("train-of-three", "re-cool", "compiled"):
+            out.append(_case(f"helios:scheduler:{name}:noise@9", sarch, sprog, "helios", noise="qccd-noise@9"))
+    # units that run side by side on a recorded shared clock: a step lasts until the next one starts
+    from qccd.distributed.ir import archive
+    from qccd.distributed.whole_machine import assemble
+    device, prog, _, _ = assemble(archive.load(ROOT / "qccd" / "site" / "compiled" / "distributed" / "ising-4.zip"))
+    out.append(_case("distributed:ising-4", device, prog, "qccdsim_jones", noise="qccd-noise@9"))
     # channels of several probabilities (PAULI_CHANNEL_1, PAULI_CHANNEL_2), booked by their sum
     a = json.loads(gzip.open(fx / "grid5x4.arch.json.gz", "rt", encoding="utf-8").read())
     t = gzip.open(fx / "grid5x4.tsir.json.gz", "rt", encoding="utf-8").read()

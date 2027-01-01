@@ -86,8 +86,8 @@ export function loadPage(file, hook = '') {
   // The native player writes the gate-set tooltip on the enclosing metric card.
   if (html.includes('id="cGateSet"')) {
     const card = mk('div'), value = mk('b'), label = mk('i');
-    card.append(value); value.parentNode = card;
-    value.append(label); label.parentNode = value;
+    card.append(value); value._parent = card;
+    value.append(label); label._parent = value;
     byId.cGateSet = label;
   }
   const dataM = html.match(/<script id="data"[^>]*>([\s\S]*?)<\/script>/);

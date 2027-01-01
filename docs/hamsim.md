@@ -106,10 +106,11 @@ of page and no other: the leaderboard, and each entry's design page, written by 
 with `source=`, as every design page is. Every link of the leaderboard opens the design page;
 the entry's programs are read, edited and checked there (its Layers view).
 
-**Unpublished work.** Readers who are not signed in get `hamsim/index.public.html`, which
-lists only published co-designs. An unpublished design is built from a private folder that is
-never committed, and served under a member-guarded path (`qccd/site/access.py`,
-`deploy/nginx-access.conf`). This is the pattern Goal 1 and Goal 3 use.
+**Unpublished work.** An unpublished design is shown to a few named readers: an account
+must have been given the permission `hamsim`. Everybody else, signed in or not, gets
+`hamsim/index.public.html`, which lists only published co-designs. An unpublished design is
+built from a private folder that is never committed, and served under a path that permission
+guards (`qccd/site/access.py`, `deploy/nginx-access.conf`).
 
 **L8 (later).** A submission is a bundle with `codesign.json`: the Hamiltonian, the
 algorithm, the code, the operations and the machine, each as a reference to an L0–L5 text.

@@ -28,8 +28,10 @@
   "Vector3",
   "Quaternion",
   "Raycaster",
+  "CanvasTexture",
+  "SRGBColorSpace",
   "OrbitControls"
  ],
- "bytes": 568447,
- "sha256": "c36a16e075d9c5fd619b639adfd5e0acf7faf397271b5790afa0e17629e21ae7"
+ "bytes": 568604,
+ "sha256": "4ac7e4001cee0c50e9e0541f6b91d81cdb8bbde4e99f1ce16b3282f8046a6c8f"
 }

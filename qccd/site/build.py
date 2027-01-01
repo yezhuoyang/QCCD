@@ -1919,8 +1919,8 @@ def build(out: Path) -> int:
               for hid, text in certpage.HEADINGS]
     index.append({"t": "Compilation", "d": "QCCDCert: from OpenQASM to verified target code; Meaning, Legality, Time",
                   "u": "compilation/", "k": "page"})
-    index.append({"t": "Distributed Computation", "d": "Bell-pair distillation and a remote CNOT on two QCCDs",
-                  "u": "distributed/", "k": "page"})
+    from . import distributed_boards
+    index += distributed_boards.index_entries()
     # every metric, requirement and noise channel, written in the evaluation language (qccd/site/evaluation.py)
     from . import evaluation
     index += evaluation.index_entries()
@@ -1968,6 +1968,9 @@ def build(out: Path) -> int:
     # the Debug page: any Studio page above, step by step, checked by rules (qccd/site/debugpage.py)
     from . import debugpage
     index += debugpage.index_entries()
+    # Side by side: any two Studio pages above, played on one clock (qccd/site/battlepage.py)
+    from . import battlepage
+    index += battlepage.index_entries()
     # the search box is on every page, a visitor's too: it does not list what a visitor may not open
     from . import access
     index = [e for e in index if access.guard_of(str(e.get("u", ""))) is None]
@@ -2239,6 +2242,8 @@ def build(out: Path) -> int:
     # last, so it offers every Studio page the build wrote
     n_debug = debugpage.write(out, put, PAGE, STYLE, app_pages, index)
     print(f"  debug        {n_debug} programs to open, the rule language and its Python runtime")
+    battlepage.write(out, put, PAGE, STYLE)
+    print("  battle       side by side: two Studio pages on one clock, and the picker the boards include")
     total = sum(p.stat().st_size for p in out.rglob("*") if p.is_file())
     print(f"wrote {out}  ({n_pages} entry pages, {n_zips} reproduce zips, {len(index)} search entries, "
           f"{total / 1e6:.0f} MB)")

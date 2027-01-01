@@ -69,7 +69,12 @@ def reproduce_link(row: dict) -> dict | None:
     return {"href": "../../z/" + z["zip"], "name": z["name"]} if z else None
 
 
-def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000, gz: bool = False) -> dict:
+def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000, gz: bool = False,
+          stem: str | None = None, label: str | None = None, claim: str | None = None,
+          reproduce: dict | None = None) -> dict:
+    """One point's page.  A point compiled a second way (helios_routers.py) is the same point on the same
+    machine: its page takes its own file name (`stem`), says which way it is (`label`), states its own
+    numbers (`claim`) and links its own zip (`reproduce`)."""
     import bb_studio as B
     import memory_boards as M
     from qccd.arch import load
@@ -89,7 +94,9 @@ def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000
     from qccd.ruleset import load as load_rules
     from qccd.ruleset.compile import circuit_of_certificate
     from qccd.ruleset.programme import programme_execution
-    rs = load_rules(RULES[row["family"]])
+    # a point compiled by the dedicated scheduler is judged by the set its row names
+    # (`families.rule_set`), not by its family's
+    rs = load_rules(row["rule_set"] if row.get("scheduler") else RULES[row["family"]])
     plain = TSIR.load(str(work / "prog.cooled.tsir.json"))
     judged = check(rs, programme_execution(plain, arch, model, circuit=circuit_of_certificate(cert),
                                            rule_config=legacy_config(rs) or None, check_metrics=False))
@@ -99,7 +106,9 @@ def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000
         raise ValueError(f"{work}: replays to {t_ms} ms, the sweep's row says {row['T_ms']} ms")
     failed = sorted(x.id for x in judged.results if x.verdict == FAILS)
     rounds = 2 * exp.rounds
-    if row["status"] == "ok":
+    if claim is not None:
+        pass
+    elif row["status"] == "ok":
         ler = row["ler"]
         claim = (f"{row['family']} {row['point']}: {t_ms / rounds:.1f} ms per round over {rounds} rounds "
                  f"({t_ms:.1f} ms in all, {TABLE} table); LER per round {ler['per_round']:.2e}, 95% interval "
@@ -114,7 +123,7 @@ def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000
         claim = f"{row['family']} {row['point']}: breaks {', '.join(failed) or row.get('rules_failed')}. {row.get('why', '')}"
     lede = (f"{claim}  |  {len(prog)} instructions against {len(source['ops'])} circuit statements; rules "
             f"{'all pass' if not failed else 'FAILED ' + ' '.join(failed)}")
-    page = out / row["code"] / f"{row['point']}.html"
+    page = out / row["code"] / f"{stem or row['point']}.html"
     page.parent.mkdir(parents=True, exist_ok=True)
     numbers = {"compiled": f"compiled by {row['compiler']}; the sweep skips the Lean step, so R10 is not "
                            f"claimed here"}
@@ -126,15 +135,15 @@ def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000
     drawn_arch = loads(json.dumps(placed))
     render_html(B._publishable(drawn_arch), prog, report.result, model, page, tech=tech,
                 kicker=f"GOAL 3 · {rel.title.removeprefix('Goal 3: ').upper()}",
-                headline=f"{rel.title} on {row['point']}", lede=lede, source=source,
+                headline=f"{rel.title} on {row['point']}" + (f" ({label})" if label else ""), lede=lede, source=source,
                 template_stems="*", max_frames=max_frames,
                 ruleset={"ruleset": rs.name, "title": rs.title, "results": judged.to_json()["rules"],
                          "note": "A family is judged by its own rule set; the badges below are this "
                                  "website's machine, for comparison."},
                 # the page is served as board/goal3/p/<code>/<point>.html: Goal 3's page is two folders up
-                notes=B.study_notes({"key": row["point"], "claim": claim}, [], numbers,
+                notes=B.study_notes({"key": stem or row["point"], "claim": claim}, [], numbers,
                                     f"../../#{rel.manifest['task']}"),
-                reproduce=reproduce_link(row),
+                reproduce=reproduce or reproduce_link(row),
                 # the noise model the row was judged by (qccd-noise@7 on releases 4, qccd-noise@6 on the
                 # final run's releases 3: the paper's
                 # table); without it the page would read its clock's, qccd-noise@3
@@ -161,8 +170,10 @@ def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000
         page.with_name(page.name + ".gz").write_bytes(gzip.compress(page.read_bytes(), 9, mtime=0))
         page.unlink()
     return {"code": row["code"], "family": row["family"], "point": row["point"], "status": row["status"],
-            "page": f"{row['code']}/{row['point']}.html", "bytes": size,
-            "instructions": len(prog), "rules_failed": failed}
+            "page": f"{row['code']}/{stem or row['point']}.html", "bytes": size,
+            "instructions": len(prog), "rules_failed": failed,
+            # a page judged by another set than its family's says which (the Debug page reads it)
+            **({"rule_set": row["rule_set"]} if row.get("rule_set") and row["rule_set"] != RULES.get(row["family"]) else {})}
 
 
 def _one(code: str, row: dict, work: Path, out: Path, gz: bool) -> dict:

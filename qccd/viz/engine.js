@@ -410,15 +410,38 @@ function _bows(nodes, segments, pos, posOrder, g, pad, clearance, need) {
   var cx = _fsum(xs) / posOrder.length;
   var cy = _fsum(ys) / posOrder.length;
   var amount = Math.min(0.9 * g, Math.max(need, pad - clearance));
+  // Only a node within 0.55 g of a rail can bend it, so a rail looks at the nodes drawn in
+  // the cells of a grid its box (that much wider, and a hair more) touches -- in declaration
+  // order, because the first strict minimum wins.  `layout.py::_bows` does the same.
+  var clear = 0.55 * g, reach = clear * 1.001 + 1e-9, cells = new Map(), all = [], k, key, p;
+  for (k = 0; k < nodes.length; k++) {
+    all.push(k);
+    p = pos.get(nodes[k].id);
+    if (p === undefined) continue;
+    key = Math.floor(p[0] / g) + ',' + Math.floor(p[1] / g);
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(k);
+  }
   var out = {};
   for (var si = 0; si < segments.length; si++) {
     var s = segments[si], sid = s.id;
     var a = pos.get(s.a), b = pos.get(s.b);
     if (sid === undefined || sid === null || a === undefined || b === undefined) continue;
     if (_hyp(b[0] - a[0], b[1] - a[1]) <= _EPS) continue;
+    var c0 = Math.floor((Math.min(a[0], b[0]) - reach) / g), c1 = Math.floor((Math.max(a[0], b[0]) + reach) / g);
+    var r0 = Math.floor((Math.min(a[1], b[1]) - reach) / g), r1 = Math.floor((Math.max(a[1], b[1]) + reach) / g);
+    var near = all;                              // a rail across the whole drawing: read them all
+    if ((c1 - c0 + 1) * (r1 - r0 + 1) <= nodes.length) {
+      near = [];
+      for (var c = c0; c <= c1; c++) for (var r = r0; r <= r1; r++) {
+        var here = cells.get(c + ',' + r);
+        if (here) for (k = 0; k < here.length; k++) near.push(here[k]);
+      }
+      near.sort(function (x, y) { return x - y; });
+    }
     var worst = null;
-    for (var ni = 0; ni < nodes.length; ni++) {
-      var n = nodes[ni];
+    for (var ni = 0; ni < near.length; ni++) {
+      var n = nodes[near[ni]];
       if (n.id === s.a || n.id === s.b) continue;
       var r = _pointSegment(pos.get(n.id), a, b);
       // only a node the rail would run THROUGH bends it (Python: `u <= 1e-6 or u >= 1 - 1e-6`)
@@ -426,7 +449,7 @@ function _bows(nodes, segments, pos, posOrder, g, pad, clearance, need) {
       // strict `<`: the winner is the FIRST strict minimum in node DECLARATION order,
       // exactly as Python's `worst is None or d < worst[0]`.  Comparing sets, or sorting
       // the candidates, would pass a device that then lays out differently.
-      if (r[0] < 0.55 * g && (worst === null || r[0] < worst[0])) worst = r;
+      if (r[0] < clear && (worst === null || r[0] < worst[0])) worst = r;
     }
     if (worst === null) continue;
     var sign;
@@ -528,15 +551,16 @@ function computeLayout(nodes, segments, opts) {
   if (g <= _EPS) g = gd * Math.max(sx, sy);
   g = _trueCap(g, sx, sy, ts);
 
-  var W = Math.min(W_MAX, Math.max(W_MIN, _q(dx * sx + 2 * pad)));
-  var H = Math.min(H_MAX, Math.max(H_MIN, _q(dy * sy + 2 * pad)));
+  // a held view may be of a drawing made larger (`_fullSize`): its box is the drawing's own
+  var w = _q(dx * sx + 2 * pad), h = _q(dy * sy + 2 * pad);
+  var W = hd && w > 2 * W_MAX ? Math.max(W_MIN, w) : Math.min(W_MAX, Math.max(W_MIN, w));
+  var H = hd && h > 2 * H_MAX ? Math.max(H_MIN, h) : Math.min(H_MAX, Math.max(H_MIN, h));
   var ox, oy;
   if (hd) { ox = hd[2]; oy = hd[3]; }
   else { ox = (W - dx * sx) / 2.0 - x0 * sx; oy = (H - dy * sy) / 2.0 - y0 * sy; }
 
   var rIon = Math.min(R_ION_MAX, Math.max(Math.min(R_ION_MIN, 0.45 * g), K_ION * g));
   var rRest = Math.min(rIon, Math.max(Math.min(1.6, 0.30 * g), K_REST * g));
-  var siteT = GEOM.RAIL_W_FRAC * 2.4 * g;
   // `pos` is a Map, never a plain object: JS object keys that look like integers reorder
   // to ascending numeric, and `pos.values()` order is the centroid's summation order and
   // the `_bows` tie-break.
@@ -549,7 +573,7 @@ function computeLayout(nodes, segments, opts) {
     pos.set(nn.id, p);
   }
 
-  return {
+  var lay = {
     sx: R(sx, 4), sy: R(sy, 4),
     ox: R(ox, 4), oy: R(oy, 4),
     x0: x0, y0: y0, x1: x1, y1: y1,
@@ -559,7 +583,21 @@ function computeLayout(nodes, segments, opts) {
     ux: R(ux, 6), uy: R(uy, 6),
     iso: !!iso, axis_aligned: !!axisAligned,
     true_scale: !!ts,
-    n: nodes.length,
+    n: nodes.length
+  };
+  _marks(lay, g, R);
+  lay.bows = _bows(nodes, segments, pos, posOrder, g, pad,
+                   Math.max(rIon, 0.30 * g + 0.10 * g) + 2.0,
+                   rIon + rRest + 3.0);
+  return hd ? lay : _fullSize(lay, R);      // an edit never moves what is on the screen
+}
+
+// every mark of the stage, from `g`: `layout.py::_marks`
+function _marks(lay, g, R) {
+  var rIon = Math.min(R_ION_MAX, Math.max(Math.min(R_ION_MIN, 0.45 * g), K_ION * g));
+  var rRest = Math.min(rIon, Math.max(Math.min(1.6, 0.30 * g), K_REST * g));
+  var siteT = GEOM.RAIL_W_FRAC * 2.4 * g;
+  var m = {
     r_ion: R(rIon, 3),
     r_rest: R(rRest, 3),
     swap_bow: R(Math.min(0.62 * g, 1.9 * (rIon + rRest)), 3),
@@ -578,11 +616,25 @@ function computeLayout(nodes, segments, opts) {
     pad_pitch: R(0.34 * g, 3),
     pad_t: R(0.20 * g, 3),
     pad_off: R(0.30 * g, 3),
-    labels: !!(rIon >= 11.0),
-    bows: _bows(nodes, segments, pos, posOrder, g, pad,
-                Math.max(rIon, 0.30 * g + 0.10 * g) + 2.0,
-                rIon + rRest + 3.0)
+    labels: !!(rIon >= 11.0)
   };
+  for (var k in m) lay[k] = m[k];
+}
+
+// A DRAWING IS MADE AT THE STUDIO'S SIZE: one whose sites come out less than G_THIN apart is made
+// larger until they are G_FULL apart, so its marks keep their proportions.  `layout.py::full_size`,
+// which says why, is the twin.
+var G_THIN = 5.0, G_FULL = 40.0;
+function _fullSize(lay, R) {
+  if (!(lay.g > 0.0 && lay.g < G_THIN)) return lay;
+  var k = G_FULL / lay.g, i;
+  lay.sx = R(lay.sx * k, 4); lay.sy = R(lay.sy * k, 4);
+  lay.ox = R(lay.ox * k, 4); lay.oy = R(lay.oy * k, 4);
+  lay.W = Math.trunc(lay.W * k); lay.H = Math.trunc(lay.H * k); lay.pad = Math.trunc(lay.pad * k);
+  lay.g = G_FULL;
+  _marks(lay, G_FULL, R);
+  for (i in lay.bows) lay.bows[i] = R(lay.bows[i] * k, 3);
+  return lay;
 }
 
 // AT TRUE SCALE A MARK IS NEVER WIDER THAN ONE LATTICE UNIT.  Every mark is a fraction of
@@ -1910,7 +1962,7 @@ var CALLS = {
                           'missing_generator', 'from_template');
     }
     var fresh = _applyTemplate(_templateKey(kw.template),
-                               kw.name === undefined ? 'custom' : String(kw.name));
+                               kw.name === undefined ? String(gen) : String(kw.name));
     var params = {};
     for (var k in kw) if (own(kw, k) && k !== 'name' && k !== 'template' && k !== 'generator') {
       params[k] = kw[k];
@@ -2167,7 +2219,12 @@ function _zonesOfDevice(dev) {
 // `apply(state, {method, args, kwargs})` -- pure in the sense that it never touches the
 // caller's state; the state is deep-copied on entry so a refused statement leaves the
 // last good architecture on the stage rather than a half-applied one.
-function applyCall(state, call) {
+function applyCall(state, call) { return _applyOn(state, call, false); }
+// `owned`: the caller holds the only reference to `state` and drops it if the statement is
+// refused, so the statement may write into it.  `applyProgram` replays a listing that way: a
+// copy per statement is a copy of the whole machine per node, which on a machine of thousands
+// of traps is most of a page's start.
+function _applyOn(state, call, owned) {
   var method = call && call.method;
   // A PROGRAMME STATEMENT IS REFUSED BY MESSAGE, never skipped.  Silence is the enemy this
   // whole page is built against: a `p.rotate(-3)` quietly dropped from an architecture
@@ -2184,7 +2241,7 @@ function applyCall(state, call) {
     throw new EditError(pyRepr(method) + ' is not an editable method (have: ' +
                         methods().join(', ') + ')', 'unknown_method', method);
   }
-  var st = state ? cloneState(state) : _blankState();
+  var st = state ? (owned ? state : cloneState(state)) : _blankState();
   // `apply_call` refuses a MUTATE verb when `machine is None`; nothing here did, so
   // `set_zone` before any seed built a zero-node architecture in the browser and raised
   // `no_machine` in Python.  NOT keyed on `st.device`: `_applyTemplate` legitimately
@@ -2203,7 +2260,7 @@ function applyProgram(calls) {
   var st = null;
   for (var i = 0; i < calls.length; i++) {
     try {
-      st = applyCall(st, calls[i]);
+      st = _applyOn(st, calls[i], true);
     } catch (err) {
       return { error: { code: err.code || 'error', method: (calls[i] || {}).method,
                         index: i, message: err.message } };
@@ -2728,6 +2785,9 @@ function makeModel(prims, deg, ce, segs, opts) {
     _anomalousPerUs: (opts.include_anomalous === false || kind === 'deck')
       ? 0 : (opts.anomalous_per_ms || 0) / 1000.0,
     nonTransport: nonTransport,
+    // `Primitives.scalar`, or null where the machine declares none of that name: a re-cool and a
+    // following step are played only on a machine that prices them (`recool`, `train_follow`)
+    scalarOf: function (name) { return own(prims.scalars, name) ? prims.scalars[name] : null; },
     // `CostModel.swap` / `CorrectedModel.swap`: one `swap` instruction of `n` pairs, a physical
     // swap in each of `n` traps -- one waveform, so one swap's time however many traps play it,
     // and its heat (channel `swap`) on each ion of every pair.  The deck counts one operation a
@@ -3189,6 +3249,46 @@ function priceFrames(frames, loops, model, classes, opts) {
   var c2cx = model._c2lr || null;
   var trk = (c2cx && c2cx.on && c2cx.geo) ? new C2LRTracker(c2cx) : null;
   var c2lrNow = null, assumed = [];
+  // BACKGROUND COOLING (`Instruction.background`, docs/tsir.md; `bg` in replay.py).  A
+  // background cooling starts and the clock does not wait: the frames after it run while it
+  // lasts, and the next barrier closes it -- there the clock waits for what is left of the
+  // cooling's time, and there the cooling takes effect (the n-bar of its ions is reset).  `bg`
+  // is the one open, or null; `bgNow` is what the next cycle hands the rules (`w.background`,
+  // the twin of `CycleView.background`).  Nothing here runs for a programme without one.
+  var bg = null, bgNow = null;
+  function _bgClosedBy(from) {
+    for (var bi = from + 1; bi < frames.length; bi++) {
+      if (frames[bi].type === 'barrier') return frames[bi].id === undefined ? bi : frames[bi].id;
+    }
+    return null;
+  }
+  // this cycle's account of the cooling it runs under (`_under`, replay.py): what it does that
+  // the cooling does not allow -- reach an ion being cooled, or a site one of them stands in
+  function _bgUnder(type, ions, nodes, what) {
+    var problems = [], hit = {}, at = {}, i, any = false;
+    for (i = 0; i < ions.length; i++) if (own(bg.ions, ions[i])) { hit[ions[i]] = true; any = true; }
+    if (any) {
+      problems.push(what + ' reaches ' + Object.keys(hit).sort(_cmpStr).slice(0, 4).join(', ') +
+                    ', which cooling #' + bg.id + ' is still cooling in the background');
+    } else {
+      for (i = 0; i < nodes.length; i++) if (own(bg.sites, nodes[i])) { at[nodes[i]] = true; any = true; }
+      if (any) {
+        problems.push(what + ' enters ' + Object.keys(at).sort(_cmpStr).slice(0, 4).join(', ') +
+                      ', where cooling #' + bg.id + ' is still cooling an ion in the background');
+      }
+    }
+    if (type === 'cool') {
+      problems.push('a cooling starts before a barrier has closed the background cooling #' + bg.id);
+    }
+    return { role: 'under', cool: bg.id, ions: bg.ions, sites: bg.sites, closedBy: bg.closedBy,
+             problems: problems, waited: 0, lasted: 0 };
+  }
+  // close the open background cooling after the clock waited `wait` us for it (`_close`)
+  function _bgClose(wait) {
+    _anom(model, pos, q, life, comp, wait, peak);
+    for (var ion in bg.ions) if (own(bg.ions, ion)) q[ion] = 0;
+    return bg.elapsed + wait;
+  }
   // THE ORDER INSIDE EVERY CHAIN (`Chains`, the twin of the replay's), kept wherever there is a
   // device to read it on: each cycle hands the rules what it did to the order (`w.chain`, the
   // twin of `CycleView.chain`) -- the ions that left a chain from inside it, which R14 judges.
@@ -3253,9 +3353,17 @@ function priceFrames(frames, loops, model, classes, opts) {
   var NONE = [];
   function _fire(f, fid, type, cls, mode, nmoves, participants, posBefore, occBefore,
                  quanta, tr, added) {
-    var facts = c2lrNow, chained = chainNow;
-    c2lrNow = null; chainNow = null;
+    var facts = c2lrNow, chained = chainNow, under = bgNow;
+    c2lrNow = null; chainNow = null; bgNow = null;
     if (!onCycle) return;
+    // a transport cycle that runs while a background cooling lasts: its movers, and every
+    // node a resolved move leaves or reaches
+    if (under === null && bg !== null && type === 'simd') {
+      var bgNodes = [];
+      for (var bn = 0; bn < nmoves; bn++) bgNodes.push(w.moves[bn].src, w.moves[bn].dst);
+      under = _bgUnder(type, participants, bgNodes, 'a transport step');
+    }
+    w.background = under;
     // what this cycle did to the order inside the chains, or null: R14's
     w.chain = chained;
     w.f = f; w.id = fid; w.type = type; w.cls = cls; w.mode = mode;
@@ -3273,19 +3381,67 @@ function priceFrames(frames, loops, model, classes, opts) {
     onCycle();
   }
 
+  // A STEP THAT FOLLOWS (`meta.train`, docs/tsir.md; `leader` and `train` in replay.py).  One
+  // ion's move directly after another ion's, through a junction: its ion sets off one following
+  // time (`primitives.train_follow`) after the ion of the frame before it did, from the site next
+  // behind and along that ion's own route, so the two are on the move together and the clock
+  // advances only by what this step ends later than that one.  `lead` is the frame before, where
+  // that was one ion's move (`{start, nodes}`), and `led` what this frame leaves the next; both
+  // are null on every other frame, and nothing here runs for a programme without the note.
+  var lead = null, led = null;
+  // what the clock advances by for the following step `fid` of `ion` along `nodes` (null: it is
+  // not one ion's move), whose own move takes `ownUs`; the refusals are replay.py's sentences
+  function _follow(fid, ion, nodes, ownUs) {
+    var tf = model.scalarOf ? model.scalarOf('train_follow') : null;
+    if (!tf) {
+      throw new EngineError('instruction ' + fid + ': a following step (meta.train) needs a ' +
+                            'machine that prices one (primitives.train_follow)');
+    }
+    if (lead === null || nodes === null) {
+      throw new EngineError('instruction ' + fid + ": a following step is one ion's move, directly " +
+                            "after another ion's");
+    }
+    var same = nodes.length - 1 <= lead.nodes.length, crosses = false, k;
+    for (k = 1; same && k < nodes.length; k++) same = nodes[k] === lead.nodes[k - 1];
+    if (!same) {
+      throw new EngineError('instruction ' + fid + ': ' + ion + ' follows only an ion that set off ' +
+                            "from the next site, along that ion's own route and no further");
+    }
+    for (k = 1; k < nodes.length - 1; k++) if (deg(model, nodes[k]) >= 3) crosses = true;
+    if (!crosses) throw new EngineError('instruction ' + fid + ': a following step crosses a junction');
+    // never sooner than this ion's own first rail takes: the ion ahead has then left that rail's
+    // far end, whatever the pitch of the sites the train stood in
+    var gap = Math.max(num(tf.us),
+                       model.move(_between(model, nodes[0], nodes[1]), nodes[0], nodes[1], []).us);
+    var setsOff = lead.start + gap;
+    led = { start: setsOff, nodes: nodes };
+    return Math.max(0, setsOff + ownUs - totals.us);
+  }
+
   for (var fi = 0; fi < frames.length; fi++) {
     var f = frames[fi];
     var fid = f.id === undefined ? fi : f.id;
     var fc = 0, fd = 0, fus = 0;
+    // a step that follows is led by the transport frame directly before it, and by no other
+    lead = led; led = null;
+    // A RECORDED SHARED CLOCK (`recorded_advance`, replay.py): the step lasts until the next one
+    // starts, and that is how long every ion on the machine warms.
+    var timed = f.advance !== undefined;
     if (onFrame) onFrame(fi, f, pos, occ, q);
     if (f.type === 'init') {
+      if (bg !== null) {
+        throw new EngineError('instruction ' + fid + ': an init under the background cooling #' +
+                              bg.id + ', which no barrier has closed yet');
+      }
       var placedBefore = trk ? _shallow(pos) : null;
       for (var k in f.place) if (own(f.place, k)) {
         // a later `init` that re-places an ion must VACATE the node it was on, or the
         // occupancy counters leak a phantom ion no later cycle can clear and R1/R2/R13
         // start reading corrupted occupancies
         if (own(pos, k)) _occSet(pos[k], -1);
-        pos[k] = f.place[k]; q[k] = 0; life[k] = 0;
+        pos[k] = f.place[k]; q[k] = f.quanta && own(f.quanta, k) ? f.quanta[k] : 0;
+        if (!own(life, k)) life[k] = 0;       // what it was given before it was placed again stays
+        if (q[k] > peak.v) { peak.v = q[k]; peak.ion = k; }
         _occSet(f.place[k], +1);
       }
       if (trk) trk.init(placedBefore, pos);
@@ -3323,6 +3479,22 @@ function priceFrames(frames, loops, model, classes, opts) {
       var ch0;
       try { ch0 = model.nonTransport(f.type, f.gate, _singleQubit(f)); }
       catch (err) { ch0 = _charge(0, 1, 0, {}); warnings.push(err.message); }
+      if (f.type === 'cool' && f.recool) {
+        // A RE-COOL (`meta.recool`, docs/tsir.md; replay.py): the short cooling a machine gives a
+        // crystal it has just shifted.  It names its ions, is no background cooling, takes the
+        // machine's re-cool time, and only a machine that prices it (`primitives.recool`) plays
+        // it.  Which ions may be re-cooled is a rule's business (HS8).
+        var rc = model.scalarOf ? model.scalarOf('recool') : null;
+        if (!rc) {
+          throw new EngineError('instruction ' + fid + ': a re-cool (meta.recool) needs a machine ' +
+                                'that prices one (primitives.recool)');
+        }
+        if (!(f.ions && f.ions.length) || f.broadcast || f.background) {
+          throw new EngineError('instruction ' + fid + ': a re-cool names its ions, and is neither a ' +
+                                'broadcast nor a background cooling');
+        }
+        ch0 = _charge(0, 1, num(rc.us), {});
+      }
       if (f.type === 'cool' && f.c2lr_merge) {
         // a merging cool (replay.py, `c2lr_merge`): the next gate's merge, then the cool
         var mc = null;
@@ -3334,20 +3506,77 @@ function priceFrames(frames, loops, model, classes, opts) {
                       mg[0].us + ch0.us + mg[1].us, ch0.q);
         for (var ls = 0; ls < inLeg.length; ls++) _deposit(q, life, comp, inLeg[ls], mg[1].q, peak);
       }
-      fc += ch0.cost; fd += ch0.depth; fus += ch0.us;
-      _anom(model, pos, q, life, comp, fus, peak);
-      if (f.type === 'cool') {
+      // a background cooling opens here unless one is open already (then it is an ordinary
+      // cooling under that one, which R0 refuses)
+      var opening = false;
+      if (f.type === 'cool' && f.background) {
+        if (!(f.ions && f.ions.length)) {
+          throw new EngineError('instruction ' + fid + ': a background cooling names its ions');
+        }
+        if (f.c2lr_merge) {
+          throw new EngineError('instruction ' + fid + ': a merging cool (c2lr_merge) cannot be a ' +
+                                'background cooling');
+        }
+        if (timed) {
+          throw new EngineError('a programme with a recorded clock cannot hold a background cooling: ' +
+                                'its times are stated, and a background cooling\'s are computed');
+        }
+        opening = bg === null;
+      }
+      fc += ch0.cost; fd += ch0.depth;
+      if (!opening) {                       // the clock does not wait for a background cooling
+        fus += ch0.us;
+        _anom(model, pos, q, life, comp, timed ? 0 : fus, peak);
+      }
+      if (f.type === 'cool' && !opening) {
         // a cool zeroes the RUNNING n-bar, which is what drives `peak`, but never the
         // lifetime deposit, which is what the checksum sums.  Two accumulators, easy to
         // conflate, and only a per-ion diff catches the conflation.
         var ions = (f.ions && f.ions.length) ? f.ions : Object.keys(pos);
         for (var ci = 0; ci < ions.length; ci++) q[ions[ci]] = 0;
       }
+      var opened = null;
+      if (opening) {
+        // open from here: it takes effect at its barrier, and lasts at least its own time
+        var bgIons = {}, bgSites = {}, bgProblems = [], bgBy = _bgClosedBy(fi);
+        for (var bq = 0; bq < f.ions.length; bq++) {
+          bgIons[f.ions[bq]] = true;
+          if (own(pos, f.ions[bq])) bgSites[pos[f.ions[bq]]] = true;
+        }
+        if (bgBy === null) bgProblems.push('a background cooling that no barrier closes before the programme ends');
+        opened = { id: fid, ions: bgIons, sites: bgSites, closedBy: bgBy, us: ch0.us, elapsed: 0 };
+        bgNow = { role: 'opens', cool: fid, ions: bgIons, sites: bgSites, closedBy: bgBy,
+                  problems: bgProblems, waited: 0, lasted: 0 };
+      } else if (bg !== null) {
+        bg.elapsed += fus;
+        var bgTouch = (f.ions && f.ions.length) ? f.ions : [];
+        if (!bgTouch.length && f.type === 'gate') {
+          var bgOps = (f.acts && f.acts.length) ? f.acts : (f.pairs || []);
+          bgTouch = [];
+          for (var bo = 0; bo < bgOps.length; bo++) for (var bp = 0; bp < bgOps[bo].length; bp++) bgTouch.push(bgOps[bo][bp]);
+        }
+        if (!bgTouch.length && f.type === 'cool') bgTouch = Object.keys(pos);
+        bgNow = _bgUnder(f.type, bgTouch, NONE, f.type);
+      }
       // NOTHING MOVED, so pos_before IS pos and occ_before IS occ.
       _observe(pos, { id: fid, type: f.type, cls: f.cls, template: false });
       _fire(f, fid, f.type, f.cls === undefined ? null : f.cls,
             f.mode === undefined ? null : f.mode, 0, NONE, pos, occ,
             qStart === null ? q : qStart, EMPTY, NONE);
+      if (opened !== null) bg = opened;
+    } else if (f.type === 'barrier' && bg !== null) {
+      // THE BARRIER THAT CLOSES A BACKGROUND COOLING (replay.py).  The clock waits here until
+      // the cooling has lasted the machine's cooling time (nothing, if what ran under it took
+      // longer), every ion warms through the wait as through any other, and then the cooling
+      // takes effect.  A cycle of its own: the rules, the noise and the page see the wait.
+      var bgWait = Math.max(0, bg.us - bg.elapsed);
+      var qWait = onCycle ? _shallow(q) : null;
+      var bgLasted = _bgClose(bgWait);
+      fus += bgWait;
+      bgNow = { role: 'closes', cool: bg.id, ions: bg.ions, sites: bg.sites, closedBy: fid,
+                problems: [], waited: bgWait, lasted: bgLasted };
+      bg = null;
+      _fire(f, fid, 'barrier', null, null, 0, NONE, pos, occ, qWait, EMPTY, NONE);
     } else if (f.type === 'swap') {
       // A PHYSICAL SWAP (`replay.py`): each pair, two neighbouring ions of one chain, exchange
       // places.  Nobody changes site; where in the chain is the chain order's.  One waveform:
@@ -3379,7 +3608,8 @@ function priceFrames(frames, loops, model, classes, opts) {
         for (var sws = 0; sws < swLeg.length; sws++) _deposit(q, life, comp, swLeg[sws], swMg[1].q, peak);
       }
       fc += chSw.cost; fd += chSw.depth; fus += chSw.us;
-      _anom(model, pos, q, life, comp, fus, peak);
+      _anom(model, pos, q, life, comp, timed ? 0 : fus, peak);
+      if (bg !== null) { bg.elapsed += fus; bgNow = _bgUnder('swap', swIons, NONE, 'swap'); }
       if (chn) chainNow = { inside: {}, at: {}, problems: chn.swap(sp, f.at || []) };
       _observe(pos, { id: fid, type: 'swap', cls: null, template: false, pairs: sp });
       _fire(f, fid, 'swap', null, null, 0, swIons, pos, occ, qSw, EMPTY, NONE);
@@ -3389,6 +3619,11 @@ function priceFrames(frames, loops, model, classes, opts) {
       var ent = f.entails || [];
       if (f.cls && classes && own(classes, f.cls) && classes[f.cls].entails) {
         ent = classes[f.cls].entails;
+      }
+      // a step that follows is one ion's move (`_follow`): a C2LR step, a rotation of no slot
+      // and a cycle of no ion are refused as one
+      if (f.train === 'follow' && (f.c2lr || (f.shift ? Number(f.shift[1]) === 0 : !f.moves))) {
+        _follow(fid, null, null, 0);
       }
       if (f.c2lr) {
         // A C2LR STEP, expanded HERE from the template's bits and the device -- never from
@@ -3447,8 +3682,9 @@ function priceFrames(frames, loops, model, classes, opts) {
           for (ck = 0; ck < cParts.length; ck++) _deposit(q, life, comp, cParts[ck].ion, mc.q, peak);
           for (ck = 0; ck < cst.stayers.length; ck++) _deposit(q, life, comp, cst.stayers[ck], sc.q, peak);
         }
-        _anom(model, pos, q, life, comp, cUs, peak);
+        _anom(model, pos, q, life, comp, timed ? 0 : cUs, peak);
         fc += cCost; fd += cD; fus += cUs;
+        if (bg !== null) bg.elapsed += cUs;
         work += cN + 1;
         if (onCycle) c2lrNow = _c2lrFacts(trk, cst, cBefore);
         _chainMove(cParts.map(function (cp) { return [cp.ion, cp.src, cp.dst, cp.via[0], cp.via[1]]; }));
@@ -3537,13 +3773,21 @@ function priceFrames(frames, loops, model, classes, opts) {
                 if (ob[dstNode] === undefined) ob[dstNode] = occ[dstNode] || 0;
               }
             }
+            // a rotation of one slot that carries one ion is one ion's move: it may lead a
+            // train, and may follow one (`_follow`)
+            var oneS = (Math.abs(delta) === 1 && sParts.length === 1 && !timed)
+              ? (sWalks[0] || [sParts[0][1], sParts[0][2]]) : null;
+            if (f.train === 'follow') {
+              subUs = _follow(fid, sParts.length === 1 ? sParts[0][0] : null, oneS, subUs);
+            } else if (oneS !== null) led = { start: totals.us, nodes: oneS };
             for (var m in moved) if (own(moved, m)) {
               _occSet(pos[m], -1);
               pos[m] = moved[m];
             }
             for (var m2 in moved) if (own(moved, m2)) _occSet(moved[m2], +1);
-            _anom(model, pos, q, life, comp, subUs, peak);
+            _anom(model, pos, q, life, comp, timed ? 0 : subUs, peak);
             fc += subC; fd += subD; fus += subUs;
+            if (bg !== null) bg.elapsed += subUs;
             work += nmv + 1;
             if (workCap && work > workCap) {
               throw new EngineError('this programme is too large to rule-check in the ' +
@@ -3635,7 +3879,14 @@ function priceFrames(frames, loops, model, classes, opts) {
           if (origPos[mv] !== null) _occSet(origPos[mv], -1);
         }
         for (mv in finalPos) if (own(finalPos, mv)) _occSet(finalPos[mv], +1);
-        _anom(model, pos, q, life, comp, fus, peak);
+        // one ion's move may lead a train, and may follow one (`_follow`): the clock, the
+        // background heating and a background cooling's time all read what the step ADDS
+        var oneM = (f.moves.length === 1 && !timed) ? f.moves[0][1] : null;
+        if (f.train === 'follow') {
+          fus = _follow(fid, f.moves.length === 1 ? f.moves[0][0] : null, oneM, fus);
+        } else if (oneM !== null) led = { start: totals.us, nodes: oneM };
+        _anom(model, pos, q, life, comp, timed ? 0 : fus, peak);
+        if (bg !== null) bg.elapsed += fus;
         work += nmv2 + 1;
         if (workCap && work > workCap) {
           throw new EngineError('this programme is too large to rule-check in the ' +
@@ -3655,8 +3906,17 @@ function priceFrames(frames, loops, model, classes, opts) {
               f.mode === undefined ? null : f.mode, 0, NONE, pos, occ, q, EMPTY, NONE);
       }
     }
+    if (timed) { fus = f.advance; _anom(model, pos, q, life, comp, fus, peak); }
     totals.cost += fc; totals.steps += fd; totals.us += fus;
     perFrame.push([fc, fd, fus]);
+  }
+  if (bg !== null) {
+    // never closed (R0 says so on the cooling itself): the programme's end closes it, after
+    // the rest of its time
+    var endWait = Math.max(0, bg.us - bg.elapsed);
+    _bgClose(endWait);
+    totals.us += endWait;
+    bg = null;
   }
   return { totals: totals, comp: comp, perFrame: perFrame, life: life, q: q,
            transits: transits, peak: peak.v, peakIon: peak.ion, warnings: warnings,
@@ -4815,6 +5075,66 @@ function parse(src) {
   return { stmts: stmts, errors: errors, arch: arch, prog: prog, progSeed: seed };
 }
 
+// THE PARAMETERS OF A CALL-FORM STATEMENT, written as Python's signatures have them: `x`
+// required, `x=` optional, `*pos` any number by position, `*` keyword-only from here on, `**`
+// any other keyword.  A record holds its leading arguments by position and the rest by
+// keyword, and the interpreter reads it so; text may name any of them.  The parser therefore
+// binds a call the way Python does.  Without it `m.set_curve("split", points=[...])` set an
+// EMPTY curve, and `m.move_site("S0", x=1.0, y=2.0)` left the site with no position, both
+// without a word.  tests/test_engine_parity.py compares the table with `inspect.signature`.
+var CALL_PARAMS = {
+  blank: 'generator * name= zones= **', DeviceBuilder: 'generator= **',
+  chain: 'n * name= template= **', dual_loop: 'width couplings= * name= template= **',
+  grid: 'a b * name= template= **', ladder: 'width rungs= highways= * name= template= **',
+  racetrack: 'straight * name= template= **', ring: 'width height= verticals= * name= template= **',
+  'd.site': 'id *pos zone= labels= capacity=', 'd.junction': 'id *pos labels=',
+  'd.segment': 'id a b * loop= labels= length= capacity=', 'd.loop': 'id nodes * closed= kind= note=',
+  describe: 'description= **', set_zone: 'zone **', set_site_capacity: 'sites capacity',
+  set_segment_length: 'segments length', move_site: 'site *pos',
+  set_curve: 'primitive points table= source=', set_degree_curve: 'primitive degree points table= source=',
+  set_primitive: 'primitive **', declare_class: 'class_id **', set_control: '**', set_wiring: '**',
+  set_heating: '**', set_species: '**', set_budget: '**'
+};
+var PROGRAM_PARAMS = {
+  init: 'placement quanta= **', fill: 'loop= prefix= **', rotate: 'delta loop= cls= **',
+  simd: 'cls moves mode= **', move: 'ion src dst via= cls= **', shuttle: 'ion path cls= **',
+  gate: 'name pairs sites= **', cool: 'ions= * background= **', measure: 'ions **', reset: 'ions **',
+  barrier: '**', decode: 'ions= **', claim: '**', swap: 'pairs at **',
+  swap_or_stay: 'diagonal= toward= * checkerboard= cls= **', reorder_or_not: 'reverse= * cls= **'
+};
+function _params(spec) {
+  var out = { names: [], required: 0, only: [], star: false, any: false }, only = false;
+  spec.split(' ').forEach(function (w) {
+    var optional = w.slice(-1) === '=', name = optional ? w.slice(0, -1) : w;
+    if (w === '**') out.any = true;
+    else if (w[0] === '*') { only = true; out.star = w !== '*'; }
+    else if (only) out.only.push(name);
+    else { out.names.push(name); if (!optional) out.required++; }
+  });
+  return out;
+}
+// `keep`: how many arguments the record holds by position; one beyond them goes by its name
+function _bindCall(spec, what, call, keep) {
+  var p = _params(spec), args = call.args.slice(), kw = {}, k, i;
+  function refuse(why) { throw new EditError(what + '() ' + why, 'TypeError', what); }
+  if (args.length > p.names.length && !p.star) refuse('got too many positional arguments');
+  if (!p.star) args.splice(keep).forEach(function (v, j) { kw[p.names[keep + j]] = v; });
+  for (k in call.kwargs) if (own(call.kwargs, k)) {
+    if (own(kw, k)) refuse('got multiple values for argument ' + pyRepr(k));
+    kw[k] = call.kwargs[k];
+  }
+  for (i = 0; i < p.names.length; i++) {
+    var n = p.names[i];
+    if (i < args.length) { if (own(kw, n)) refuse('got multiple values for argument ' + pyRepr(n)); }
+    else if (own(kw, n)) { if (i === args.length && i < keep) { args.push(kw[n]); delete kw[n]; } }
+    else if (i < p.required) refuse('is missing a required argument: ' + pyRepr(n));
+  }
+  for (k in kw) if (own(kw, k) && !p.any && p.names.indexOf(k) < 0 && p.only.indexOf(k) < 0) {
+    refuse('got an unexpected keyword argument ' + pyRepr(k));
+  }
+  return { args: args, kwargs: kw };
+}
+
 function _parseStatement(text, line) {
   // QCCDCert's target-code syntax (`transport a0:S0->S1[shuttle];` ...), the form every
   // programme is printed in; the `p.verb(...)` call form below is still accepted
@@ -4855,6 +5175,7 @@ function _parseStatement(text, line) {
     }
     var pargs = _parseArgs(p, pv);
     if (p.i < toks.length) throw _perr(toks[p.i].at, 'trailing input after the statement');
+    pargs = _bindCall(PROGRAM_PARAMS[pv], pv, pargs, Infinity);
     return { method: pv, args: pargs.args, kwargs: pargs.kwargs,
              lane: 'prog', text: text, line: line };
   }
@@ -4889,6 +5210,7 @@ function _parseStatement(text, line) {
   if (seed && !own(CALLS, method) && own(GENERATORS, method)) {
     var tcall = _parseArgs(p, 'from_template');
     if (p.i < toks.length) throw _perr(toks[p.i].at, 'trailing input after the statement');
+    if (own(CALL_PARAMS, method)) tcall = _bindCall(CALL_PARAMS[method], method, tcall, 0);
     return { method: 'from_template', args: [method].concat(tcall.args),
              kwargs: tcall.kwargs, lane: 'arch', text: text, line: line };
   }
@@ -4898,6 +5220,11 @@ function _parseStatement(text, line) {
   }
   var call = _parseArgs(p, method);
   if (p.i < toks.length) throw _perr(toks[p.i].at, 'trailing input after the statement');
+  if (own(CALL_PARAMS, method)) {
+    // the required arguments and a lone optional one (`describe`, `DeviceBuilder`) are read by
+    // position, a curve's `table` and `source` by name
+    call = _bindCall(CALL_PARAMS[method], method, call, Math.max(1, _params(CALL_PARAMS[method]).required));
+  }
   return { method: method, args: call.args, kwargs: call.kwargs,
            lane: _kindOf(method) === 'build' ? 'build' : 'arch', text: text, line: line };
 }
@@ -5039,9 +5366,7 @@ function kwd(d) {
   return parts.join(', ');
 }
 
-// Render one statement back to source.  `set_curve` / `set_degree_curve` get the emitter's
-// multi-line `dict(...)` layout, because that is what `listing.py` produces and the byte
-// comparison is against that.
+// Render one statement back to source.
 function renderStmt(s) {
   var method = s.method, args = s.args || [], kw = s.kwargs || {};
   // The programme lane renders through the SAME `lit`/`kwd`, so the round-trip assertion
@@ -5058,19 +5383,8 @@ function renderStmt(s) {
   // below is kept only for a record of a shape the declarations do not write
   var hw = hwStatementText(s);
   if (hw !== null) return hw;
-  if (method === 'set_curve' || method === 'set_degree_curve') {
-    var head = method === 'set_curve'
-      ? 'm.set_curve(' + lit(args[0]) + ', ['
-      : 'm.set_degree_curve(' + lit(args[0]) + ', ' + lit(args[1]) + ', [';
-    var pts = args[method === 'set_curve' ? 1 : 2] || [];
-    var rows = [];
-    for (var i = 0; i < pts.length; i++) rows.push('    dict(' + kwd(pts[i]) + ')');
-    return head + '\n' + rows.join(',\n') + '\n])';
-  }
-  // `from_template` renders as the GENERATOR's name, which is what `listing.py:455`
-  // emits: `m = Machine.ring(width=72, ..., template="ring144_24v")`.  The old chain
-  // omitted it entirely and fell through to the mutate form `m.from_template(...)` --
-  // a second hand-written list of seeds, disagreeing with the first.
+  // `from_template` renders as the GENERATOR's name, as `listing.py::_call_form` does:
+  // `m = Machine.ring(width=72)`, for `Machine` has no method called `from_template`
   if (method === 'from_template') {
     var targs = [];
     for (var t = 1; t < args.length; t++) targs.push(lit(args[t]));
@@ -5634,9 +5948,10 @@ function geometryViolations(st) {
     }
   }
 
-  // BOUNDING BOXES FIRST.  Both passes are quadratic in the segment count and the shipped
-  // deck is 1,000-odd rails; the box reject is what keeps a live geometry edit inside the
-  // existing debounce, and it is in the Python too, so it is mirrored rather than added.
+  // BOUNDING BOXES FIRST, and only against what shares a cell of a uniform grid about one
+  // rail long (`rules._Cells`).  The grid hands over a superset of the pairs whose boxes
+  // meet, in the order the full scan visited them, so the box reject below decides exactly
+  // what it always did: 22,000 rails are 250 million pairs and a few dozen that could meet.
   var boxes = {};
   for (i = 0; i < sids.length; i++) {
     var sg = dev.segments[sids[i]], pa = pos[sg.a], pb = pos[sg.b];
@@ -5667,12 +5982,50 @@ function geometryViolations(st) {
       }
     }
   }
+  var size = 1.0, c, r, key, cell;
+  if (sids.length) {
+    var lox = Infinity, loy = Infinity, hix = -Infinity, hiy = -Infinity, sum = 0.0;
+    for (i = 0; i < sids.length; i++) {
+      var bq = boxes[sids[i]];
+      if (bq[0] < lox) lox = bq[0];
+      if (bq[1] < loy) loy = bq[1];
+      if (bq[2] > hix) hix = bq[2];
+      if (bq[3] > hiy) hiy = bq[3];
+      sum += Math.max(bq[2] - bq[0], bq[3] - bq[1]);
+    }
+    size = Math.max(sum / sids.length, Math.max(hix - lox, hiy - loy) / 1024, 1e-3);
+  }
+  var nodesIn = new Map(), railsIn = new Map();
+  for (k = 0; k < nids.length; k++) {
+    key = Math.floor(pos[nids[k]][0] / size) + ',' + Math.floor(pos[nids[k]][1] / size);
+    cell = nodesIn.get(key);
+    if (cell) cell.push(k); else nodesIn.set(key, [k]);
+  }
+  // the cells a box touches: [c0, r0, c1, r1]
+  var span = {};
+  for (i = 0; i < sids.length; i++) {
+    var bs = boxes[sids[i]];
+    var sp = span[sids[i]] = [Math.floor(bs[0] / size), Math.floor(bs[1] / size),
+                              Math.floor(bs[2] / size), Math.floor(bs[3] / size)];
+    for (c = sp[0]; c <= sp[2]; c++) for (r = sp[1]; r <= sp[3]; r++) {
+      key = c + ',' + r;
+      cell = railsIn.get(key);
+      if (cell) cell.push(i); else railsIn.set(key, [i]);
+    }
+  }
+  var near, q, seen;
   for (i = 0; i < sids.length; i++) {
     sid = sids[i];
     if (riser[sid]) continue;
-    var s1 = dev.segments[sid], bx = boxes[sid];
-    for (k = 0; k < nids.length; k++) {
-      nid = nids[k];
+    var s1 = dev.segments[sid], bx = boxes[sid], sq = span[sid];
+    near = [];
+    for (c = sq[0]; c <= sq[2]; c++) for (r = sq[1]; r <= sq[3]; r++) {
+      cell = nodesIn.get(c + ',' + r);
+      if (cell) for (q = 0; q < cell.length; q++) near.push(cell[q]);
+    }
+    near.sort(_cmpNum);
+    for (q = 0; q < near.length; q++) {
+      nid = nids[near[q]];
       if (nid === s1.a || nid === s1.b) continue;
       if (lay && lay.of[nid] !== lay.of[s1.a]) continue;
       var p = pos[nid];
@@ -5688,7 +6041,18 @@ function geometryViolations(st) {
   for (i = 0; i < sids.length; i++) {
     var ida = sids[i], sa = dev.segments[ida], ba = boxes[ida];
     if (riser[ida]) continue;
-    for (j = i + 1; j < sids.length; j++) {
+    var sw = span[ida];
+    near = []; seen = {};
+    for (c = sw[0]; c <= sw[2]; c++) for (r = sw[1]; r <= sw[3]; r++) {
+      cell = railsIn.get(c + ',' + r);
+      if (cell) for (q = 0; q < cell.length; q++) {
+        j = cell[q];
+        if (j > i && seen[j] !== true) { seen[j] = true; near.push(j); }
+      }
+    }
+    near.sort(_cmpNum);
+    for (q = 0; q < near.length; q++) {
+      j = near[q];
       var idb = sids[j], sb = dev.segments[idb];
       if (riser[idb]) continue;
       if (sa.a === sb.a || sa.a === sb.b || sa.b === sb.a || sa.b === sb.b) continue;
@@ -5923,6 +6287,16 @@ function _emitFrame(ctx, f) {
   return f;
 }
 
+// THE TWO NOTES THE REPLAY TIMES A STEP BY (docs/tsir.md): `train` on a transport step (it
+// follows the step before it) and `recool` on a cooling (the machine's short re-cool).  Python
+// keeps every keyword of a call as the instruction's meta and its page's frames keep these two
+// (`render.py`); so does the frame the statement just emitted.
+function _timedNotes(ctx, kw) {
+  var f = ctx.frames[ctx.frames.length - 1];
+  if (own(kw, 'train')) f.train = unbox(kw.train);
+  if (own(kw, 'recool')) f.recool = unbox(kw.recool);
+}
+
 // `arch.entails(cls)` read from the LIVE class table, never baked.  `render.py` bakes it
 // at emit time, and after `declare_class("dock", entails=[])` the baked list is a lie --
 // the engine already reads the table when pricing, and lowering re-runs on every
@@ -5934,7 +6308,8 @@ function _entailsOf(ctx, cls) {
 }
 
 function _pInit(ctx, args, kw) {
-  var place = args[0] || {}, unknown = [], ion;
+  var place = args[0] === undefined ? (kw.placement || {}) : args[0], unknown = [], ion;
+  var quanta = (args[1] === undefined ? kw.quanta : args[1]) || {}, warm = {}, frame;
   for (ion in place) if (own(place, ion)) {
     if (!own(ctx.dev.nodes, place[ion])) unknown.push(place[ion]);
   }
@@ -5944,7 +6319,11 @@ function _pInit(ctx, args, kw) {
   }
   var p = {};
   for (ion in place) if (own(place, ion)) p[ion] = String(place[ion]);
-  _emitFrame(ctx, { type: 'init', cls: null, mode: null, place: p });
+  frame = { type: 'init', cls: null, mode: null, place: p };
+  // the heat an ion starts with, for the ions that have some (`init d0@S0 | d0=0.5;`)
+  for (ion in p) if (own(quanta, ion) && unbox(quanta[ion])) warm[ion] = unbox(quanta[ion]);
+  if (_nonEmpty(warm)) frame.quanta = warm;
+  _emitFrame(ctx, frame);
   _c2lrInit(ctx, p);
 }
 
@@ -5981,6 +6360,7 @@ function _pRotate(ctx, args, kw) {
                                             : String(cls);
   _emitFrame(ctx, { type: 'simd', cls: cls, mode: 'inter', shift: [loop, delta],
                     kind: 'rotate', hops: Math.abs(delta) });
+  _timedNotes(ctx, kw);
   _c2lrRotate(ctx, loop, delta, cls);
 }
 
@@ -6067,6 +6447,7 @@ function _pSimd(ctx, args, kw) {
   var moves = args[1] === undefined ? (kw.moves || []) : args[1];
   var mode = args[2] === undefined ? (kw.mode === undefined ? 'inter' : kw.mode) : args[2];
   _cycleFrame(ctx, cls, String(mode), moves.map(function (mv) { return _routeMove(ctx, mv); }));
+  _timedNotes(ctx, kw);
 }
 
 // A move written by its sites -- `[ion, [src, ..., dst]]`, QCCDCert's route `src->...->dst`
@@ -6092,6 +6473,7 @@ function _pMove(ctx, args, kw) {
   var via = args[3] === undefined ? (kw.via === undefined ? null : kw.via) : args[3];
   var cls = args[4] === undefined ? (kw.cls === undefined ? 'shuttle' : kw.cls) : args[4];
   _cycleFrame(ctx, cls, 'inter', [[ion, src, dst, via]]);
+  _timedNotes(ctx, kw);
 }
 
 function _pShuttle(ctx, args, kw) {
@@ -6130,11 +6512,19 @@ function _pGate(ctx, args, kw) {
                     sites: (sites || []).map(String), gate: name });
 }
 
+// `Program.cool`.  `background=True` is a BACKGROUND COOLING (docs/tsir.md): it starts here, the
+// statements after it run while it lasts, and the next `barrier` closes it.  It names its ions,
+// and the refusal is Python's sentence.
 function _pCool(ctx, args, kw) {
   var ions = args[0] === undefined ? (kw.ions === undefined ? null : kw.ions) : args[0];
   var list = (ions || []).map(String);
-  _emitFrame(ctx, { type: 'cool', cls: null, mode: null,
-                    broadcast: !list.length, ions: list });
+  var frame = { type: 'cool', cls: null, mode: null, broadcast: !list.length, ions: list };
+  if (unbox(kw.background)) {
+    if (!list.length) throw ProgError('a background cooling names its ions');
+    frame.background = true;
+  }
+  _emitFrame(ctx, frame);
+  _timedNotes(ctx, kw);
 }
 
 function _pMeasure(ctx, args, kw) {
@@ -6238,14 +6628,8 @@ function _provArg(v, depth) {
 
 //: The positional parameter names of each verb, so a call record logs `{"placement": ...}`
 //: rather than `{"0": ...}` -- the same names `@_traced` reads off the Python signature.
-var PARG_NAMES = {
-  init: ['placement', 'quanta'], fill: ['loop', 'prefix'],
-  rotate: ['delta', 'loop', 'cls'], simd: ['cls', 'moves', 'mode'],
-  move: ['ion', 'src', 'dst', 'via', 'cls'], shuttle: ['ion', 'path', 'cls'],
-  gate: ['name', 'pairs', 'sites'], cool: ['ions'], measure: ['ions'], reset: ['ions'],
-  barrier: [], decode: ['ions'], claim: [],
-  swap_or_stay: ['diagonal', 'toward'], reorder_or_not: ['reverse'], swap: ['pairs', 'at']
-};
+var PARG_NAMES = {};
+(function () { for (var v in PROGRAM_PARAMS) if (own(PROGRAM_PARAMS, v)) PARG_NAMES[v] = _params(PROGRAM_PARAMS[v]).names; })();
 
 function lowerProgram(stmts, dev, loops, opts) {
   opts = opts || {};
@@ -6376,17 +6760,21 @@ function framesToInstructions(frames, dev, classes) {
     if (f.ions && f.ions.length) d.ions = f.ions.slice();
     if (f.sites && f.sites.length) d.sites = f.sites.slice();
     if (f.broadcast) d.broadcast = true;
+    if (f.background) d.background = true;
     if (f.at && f.at.length) d.at = f.at.slice();
     if (f.place) d.placement = _shallow(f.place);
     if (f.place) {
       var q = {};
-      for (var k in f.place) if (own(f.place, k)) q[k] = 0.0;
+      for (var k in f.place) if (own(f.place, k)) q[k] = f.quanta && own(f.quanta, k) ? f.quanta[k] : 0.0;
       d.quanta = q;
     }
     var meta = {};
     if (f.kind !== undefined) meta.kind = f.kind;
     if (f.hops !== undefined) meta.hops = f.hops;
     if (f.call !== undefined) meta.call = f.call;
+    // the two notes the replay TIMES a step by (docs/tsir.md)
+    if (f.train !== undefined) meta.train = f.train;
+    if (f.recool !== undefined) meta.recool = f.recool;
     if (_nonEmpty(meta)) d.meta = meta;
     out.push(d);
   }
@@ -6481,7 +6869,10 @@ function renderProgramStmt(s) {
   if (m === 'measure' || m === 'reset' || m === 'decode' || m === 'cool') {
     var word = { measure: 'readout', reset: 'pump', decode: 'decode', cool: 'cool' }[m];
     var ions = _ttArg(a, kw, 0, 'ions', null);
-    return word + (ions && ions.length ? ' ' + _ttIons(ions) : '') + _ttMeta(kw) + ';';
+    // `cool d0,a0 in background;`: the statements after it run while it lasts
+    var inBg = m === 'cool' && own(kw, 'background') ? unbox(kw.background) : false;
+    if (m === 'cool') delete kw.background;
+    return word + (ions && ions.length ? ' ' + _ttIons(ions) : '') + (inBg ? ' in background' : '') + _ttMeta(kw) + ';';
   }
   if (m === 'barrier') return 'barrier' + _ttMeta(kw) + ';';
   if (m === 'fill') {
@@ -6598,6 +6989,13 @@ function parseTargetStatement(text, line) {
     });
     args = [name, pairs]; if (any) args.push(sites);
   } else if (word === 'readout' || word === 'pump' || word === 'decode' || word === 'cool' || word === 'reorder_or_not') {
+    if (word === 'cool' && /(?:^|\s)in\s+background$/.test(rest)) {
+      // `cool d0,a0 in background;`: a background cooling, closed by the next `barrier;`
+      rest = rest.replace(/(?:^|\s+)in\s+background$/, '');
+      var kwb = { background: true }, kb;
+      for (kb in kw) if (own(kw, kb)) kwb[kb] = kw[kb];
+      kw = kwb;
+    }
     var ions = rest.split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; });
     args = ions.length ? [ions] : [];
   } else if (word === 'fill') {
@@ -6777,14 +7175,19 @@ function _r4(w) {
 }
 
 function _r4b(w) {
-  if (w.type !== 'simd') return [];
   var out = [];
-  if (w.mode !== 'intra' && w.mode !== 'inter') {
-    out.push(_v('R4b', w.id, 'transport cycle has mode ' + pyRepr(w.mode === undefined ? null : w.mode)));
+  if (w.type === 'simd') {
+    if (w.mode !== 'intra' && w.mode !== 'inter') {
+      out.push(_v('R4b', w.id, 'transport cycle has mode ' + pyRepr(w.mode === undefined ? null : w.mode)));
+    }
+    if ((w.f.pairs && w.f.pairs.length) || w.f.gate) {
+      out.push(_v('R4b', w.id, 'a cycle carries both transport and gates: intra- and ' +
+                  'inter-trap control pathways are distinct and cannot overlap'));
+    }
   }
-  if ((w.f.pairs && w.f.pairs.length) || w.f.gate) {
-    out.push(_v('R4b', w.id, 'a cycle carries both transport and gates: intra- and ' +
-                'inter-trap control pathways are distinct and cannot overlap'));
+  // a background cooling (`w.background`): what overlaps it in time and may not
+  if (w.background) {
+    for (var i = 0; i < w.background.problems.length; i++) out.push(_v('R4b', w.id, w.background.problems[i]));
   }
   return out;
 }
@@ -6881,6 +7284,15 @@ function _r6(w) {
       if (site === undefined) out.push(_v('R6', w.id, 'cool on unplaced ion ' + cs[i]));
       else if (!_can(w, site, 'cool')) {
         out.push(_v('R6', w.id, 'cool at ' + site + ': no cool capability'));
+      }
+    }
+    // a background cooling only where the machine declares one (`background_cool`)
+    if (w.background && w.background.role === 'opens') {
+      var un = Object.keys(w.background.sites).filter(function (s) { return !_can(w, s, 'background_cool'); })
+                     .sort(_cmpStr);
+      if (un.length) {
+        out.push(_v('R6', w.id, 'a background cooling in ' + un.slice(0, 4).join(', ') + ': the machine ' +
+                    'declares no background cooling there (a zone type\'s `background_cool`)'));
       }
     }
   }
@@ -7869,7 +8281,7 @@ var API = {
   setTemplates: setTemplates, templates: templateNames,
   templateDefault: templateDefault,
   // text surface
-  parse: parse, render: renderStmt, renderProgram: renderProgram, tokenize: tokenize,
+  CALL_PARAMS: CALL_PARAMS, PROGRAM_PARAMS: PROGRAM_PARAMS, parse: parse, render: renderStmt, renderProgram: renderProgram, tokenize: tokenize,
   hwStatementText: hwStatementText, parseHardwareStatement: parseHardwareStatement,
   HW_KEYWORDS: HW_KEYWORDS,
   // the programme lane -- authoring, lowering, and the two projections of a record list

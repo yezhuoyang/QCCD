@@ -198,12 +198,16 @@ def recompiles() -> list[Step]:
     exceed the gate's budget (n-bar 1, the paper's Fig. 3), and a split and a merge alone leave 2 quanta,
     so in the compiled program transport heat reaches almost no gate: its cost is the coolings it forced,
     3 ms each, which every ion idles through.  Switching the heat off on the fixed program keeps those
-    coolings; compiling again on a machine whose transport leaves no heat drops them."""
+    coolings; compiling again on a machine whose transport leaves no heat drops them.
+
+    Neither is the cost of heat alone.  A cooling also repumps a leaked ion (qccd-noise@8 on), so a program
+    with fewer coolings keeps its leaks longer: with almost none (`no_heat`) most cases do worse than under
+    the full model, by leakage and not by heat (2026-12-24; folding the leaks away takes the rise away)."""
     every = tuple(f.key for f in FACTORS)
     heat = ("junction_heat", "split_merge_heat", "swap_heat")
     return [Step("cold_transport", "Transport leaves no heat, compiled again (fewer coolings)", "program", on=every,
                  kind="recompile", off=heat),
-            Step("no_heat", "No heat at all, compiled again (no background or transport heat, no cooling needed)",
+            Step("no_heat", "No heat at all, so almost no cooling, compiled again (a leaked ion stays leaked)",
                  "program", on=every, kind="recompile", off=heat + ("background_heat",))]
 
 
@@ -243,6 +247,10 @@ def machine_variant(doc: Mapping, on: Iterable[str], physics: Mapping | None = N
     (`shuttle_segment` with `shuttle_speed`, `junction_cross`, `split`, `merge`, `ion_swap`, `cool`,
     and C2LR's / Grid's `swap_or_stay` and `reorder_or_not`), so one rule serves all six.
 
+    A Helios machine with the dedicated scheduler's steps declared (`qccd.arch.helios.shift_machine`) prices
+    two more: how long after the ion before it a following ion sets off (`train_follow`, a rail's and a
+    junction's time: shuttle time) and the short cooling after a shift (`recool`: cooling time).
+
     `physics` is the physics document the machine was priced by.  When it prices the transport rows net of
     the background (`composition.transport_heat_net_of_background`, qccd-physics@8: the replay accrues the
     background on every ion, so a split, merge, swap or crossing carries the table's heat less the background
@@ -281,6 +289,8 @@ def machine_variant(doc: Mapping, on: Iterable[str], physics: Mapping | None = N
         zero(("shuttle_segment", "junction_cross"), "us")
         if "swap_or_stay" in pr:
             pr["swap_or_stay"]["us"] = 0.0
+        if "train_follow" in pr:
+            pr["train_follow"]["us"] = 0.0
     if "split_merge_time" not in on:
         zero(("split", "merge"), "us")
     if "swap_time" not in on:
@@ -289,6 +299,8 @@ def machine_variant(doc: Mapping, on: Iterable[str], physics: Mapping | None = N
             pr["reorder_or_not"]["us"] = 0.0
     if "cool_time" not in on:
         pr["cool"]["us"] = 0.0
+        if "recool" in pr:
+            pr["recool"]["us"] = 0.0
     if "junction_heat" not in on:
         zero(("junction_cross",), "quanta")
         if "swap_or_stay" in pr:

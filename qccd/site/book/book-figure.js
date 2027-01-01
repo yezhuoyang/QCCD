@@ -81,6 +81,7 @@
     var box = h('div', 'studiobox'); body.appendChild(box);
     this.frame = document.createElement('iframe');
     this.frame.className = 'studio';
+    this.frame.allowFullscreen = true;                    // the Studio's Present mode, from inside the figure
     this.frame.title = 'the studio, replaying ' + (root.getAttribute('data-name') || 'a certificate');
     this.frame.src = opts.src;
     box.appendChild(this.frame);

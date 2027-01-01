@@ -264,8 +264,10 @@ function checkStructure(dev) {
     // however many pairs are broken.  Reporting every gap agreed on the verdict and
     // disagreed on the count -- which is the shape of drift this whole file exists to
     // make impossible.
+    // `seen` already holds every pair of joined nodes: asking it costs nothing, where
+    // `segmentBetween` reads every rail of the machine for every step of the loop.
     for (const [a, b] of pairs) {
-      if (segmentBetween(dev, a, b) === null) {
+      if (!([a, b].sort().join('\u0000') in seen)) {
         errors.push(`loop '${lid}': "no segment between '${a}' and '${b}'"`);
         break;
       }

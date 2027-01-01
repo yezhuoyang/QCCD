@@ -186,7 +186,7 @@ def test_batch_portfolio_selects_by_native_cost_even_when_round_counts_favor_ano
         return {"worstBlockSumNs": {"early": 20, "late": 10, "critical": 30}[mode]}
 
     monkeypatch.setattr(synthesis, "link_library", priced)
-    monkeypatch.setattr(synthesis, "sequence_inputs", lambda *_: (source, machine, machine, None, {}))
+    monkeypatch.setattr(synthesis, "sequence_inputs", lambda *_, **__: (source, machine, machine, None, {}))
     program = tmp_path / "winner"
     synthesis.synthesize_sequence(source, machine, program, 64, commute_independent=True)
     assert calls == ["early", "late", "critical"]

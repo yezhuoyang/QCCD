@@ -110,7 +110,7 @@ def describe(folder, native):
             f'ordered allocation on {faster} of 32 matched factory histories. '
             f'<a download href="{TIMES}">Download the matched network times</a>.</p>'
             '<p>The joint Design runs the four-site, lane-aware configuration. '
-            'Open “Inspect Bell ports by round” to find the port for either gate. All 64 installed arms use '
+            'In its unit programs, each “deliver” line names the port at either end of a pair. All 64 installed arms use '
             'these four endpoint assignments. Statevector replay checked the '
             f'native program on all 64 signed histories. Its simulated seed-17 completion time, including '
             f'native shuttles, is {native["replay"]["elapsedNs"]/1e6:.6f} ms.</p>'

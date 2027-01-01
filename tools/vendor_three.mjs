@@ -33,6 +33,8 @@ const EXPORTS = [
   'MeshStandardMaterial', 'MeshBasicMaterial', 'DoubleSide',
   'HemisphereLight', 'DirectionalLight',
   'Color', 'Matrix4', 'Vector2', 'Vector3', 'Quaternion', 'Raycaster',
+  // a layer's picture is the flat stage's own drawing of it, carried as a texture (js/stage3d.js)
+  'CanvasTexture', 'SRGBColorSpace',
 ];
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');

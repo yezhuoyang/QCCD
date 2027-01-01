@@ -1,0 +1,879 @@
+{
+ "campaign": "goal3-paper@11",
+ "campaign_read": "2026-12-27",
+ "campaign_rows": {
+  "color3": {
+   "T_round_ms": 176.89663096758002,
+   "contributors": 2,
+   "errors": 951,
+   "per_round": 0.010680330016132555,
+   "per_round_hi": 0.011376697600364194,
+   "per_round_lo": 0.010025725069298552,
+   "shots": 30000
+  },
+  "color5": {
+   "T_round_ms": 654.3984508933152,
+   "contributors": 2,
+   "errors": 986,
+   "per_round": 0.0033084865226080673,
+   "per_round_hi": 0.0035211096763866356,
+   "per_round_lo": 0.0031085827313404035,
+   "shots": 60000
+  },
+  "color7": {
+   "T_round_ms": 1564.0224334187994,
+   "contributors": 2,
+   "errors": 6755,
+   "per_round": 0.02607892515400545,
+   "per_round_hi": 0.02670002969558638,
+   "per_round_lo": 0.025470793758004873,
+   "shots": 40000
+  },
+  "surface3": {
+   "T_round_ms": 176.42706679866413,
+   "contributors": 2,
+   "errors": 596,
+   "per_round": 0.000795298999489602,
+   "per_round_hi": 0.0008617305489844185,
+   "per_round_lo": 0.0007339811925057838,
+   "shots": 250000
+  },
+  "surface5": {
+   "T_round_ms": 684.5030301009489,
+   "contributors": 2,
+   "errors": 3182,
+   "per_round": 0.003202445736115833,
+   "per_round_hi": 0.0033154631157878978,
+   "per_round_lo": 0.0030932450878516926,
+   "shots": 200000
+  }
+ },
+ "others": {
+  "color3": {
+   "C2LR": {
+    "l": {
+     "per_round": 0.007861643474005975,
+     "point": "c2lr4x4"
+    },
+    "t": {
+     "T_round_ms": 56.846000000000004,
+     "point": "c2lr4x3"
+    }
+   },
+   "Conveyor": {
+    "l": {
+     "per_round": 0.008053574838091992,
+     "point": "conveyor8_1L"
+    },
+    "t": {
+     "T_round_ms": 47.50208333333333,
+     "point": "conveyor8_2L"
+    }
+   },
+   "Cyclone": {
+    "l": {
+     "per_round": 0.008991719806264342,
+     "point": "cyclone4_n3"
+    },
+    "t": {
+     "T_round_ms": 31.18958333333333,
+     "point": "cyclone4_n3"
+    }
+   },
+   "Grid": {
+    "l": {
+     "per_round": 0.00827947157572595,
+     "point": "grid3x3"
+    },
+    "t": {
+     "T_round_ms": 42.320875,
+     "point": "grid4x3"
+    }
+   },
+   "WISE": {
+    "l": {
+     "per_round": 0.00820039601212652,
+     "point": "wise_h5_3x2"
+    },
+    "t": {
+     "T_round_ms": 51.70466666666667,
+     "point": "wise_h5_3x2"
+    }
+   }
+  },
+  "color5": {
+   "C2LR": {
+    "l": {
+     "per_round": 0.00036426528174049455,
+     "point": "c2lr7x7"
+    },
+    "t": {
+     "T_round_ms": 60.052,
+     "point": "c2lr7x7"
+    }
+   },
+   "Conveyor": {
+    "l": {
+     "per_round": 0.0006267852271188978,
+     "point": "conveyor20_2L"
+    },
+    "t": {
+     "T_round_ms": 156.9337,
+     "point": "conveyor20_2L"
+    }
+   },
+   "Cyclone": {
+    "l": {
+     "per_round": 0.0008052959591126063,
+     "point": "cyclone10_n3"
+    },
+    "t": {
+     "T_round_ms": 199.15125,
+     "point": "cyclone10_n3"
+    }
+   },
+   "Grid": {
+    "l": {
+     "per_round": 0.0005175354086337514,
+     "point": "grid7x7"
+    },
+    "t": {
+     "T_round_ms": 98.3106,
+     "point": "grid6x5"
+    }
+   },
+   "WISE": {
+    "l": {
+     "per_round": 0.00046202674020634493,
+     "point": "wise_h3_5x4"
+    },
+    "t": {
+     "T_round_ms": 118.9385,
+     "point": "wise_h3_5x5"
+    }
+   }
+  },
+  "color7": {
+   "C2LR": {
+    "l": {
+     "per_round": 0.00015349923939711463,
+     "point": "c2lr10x9"
+    },
+    "t": {
+     "T_round_ms": 158.52610714285714,
+     "point": "c2lr9x9"
+    }
+   },
+   "Conveyor": {
+    "l": {
+     "per_round": 0.0005150809565364067,
+     "point": "conveyor38_2L"
+    },
+    "t": {
+     "T_round_ms": 333.8937142857143,
+     "point": "conveyor38_2L"
+    }
+   },
+   "Cyclone": {
+    "l": {
+     "per_round": 0.0009340418030521214,
+     "point": "cyclone20_n3"
+    },
+    "t": {
+     "T_round_ms": 462.6944642857143,
+     "point": "cyclone20_n3"
+    }
+   },
+   "Grid": {
+    "l": {
+     "per_round": 0.0001603628423930692,
+     "point": "grid9x8"
+    },
+    "t": {
+     "T_round_ms": 125.2789642857143,
+     "point": "grid9x8"
+    }
+   },
+   "WISE": {
+    "l": {
+     "per_round": 0.00018168630134174357,
+     "point": "wise_h3_6x5"
+    },
+    "t": {
+     "T_round_ms": 218.94953571428573,
+     "point": "wise_h3_6x5"
+    }
+   }
+  },
+  "surface3": {
+   "C2LR": {
+    "l": {
+     "per_round": 0.00019621905495481595,
+     "point": "c2lr4x4"
+    },
+    "t": {
+     "T_round_ms": 15.433666666666667,
+     "point": "c2lr5x4"
+    }
+   },
+   "Conveyor": {
+    "l": {
+     "per_round": 0.00022894129900730142,
+     "point": "conveyor10_2L"
+    },
+    "t": {
+     "T_round_ms": 21.867333333333335,
+     "point": "conveyor10_2L"
+    }
+   },
+   "Cyclone": {
+    "l": {
+     "per_round": 0.0004009014412283962,
+     "point": "cyclone8_n3"
+    },
+    "t": {
+     "T_round_ms": 56.925000000000004,
+     "point": "cyclone8_n3"
+    }
+   },
+   "Grid": {
+    "l": {
+     "per_round": 0.0002900841406718868,
+     "point": "grid5x4"
+    },
+    "t": {
+     "T_round_ms": 35.20616666666667,
+     "point": "grid6x5"
+    }
+   },
+   "WISE": {
+    "l": {
+     "per_round": 0.00021004411544145452,
+     "point": "wise_h5_3x2"
+    },
+    "t": {
+     "T_round_ms": 27.140583333333336,
+     "point": "wise_h3_4x3"
+    }
+   }
+  },
+  "surface5": {
+   "C2LR": {
+    "l": {
+     "per_round": 2.178389479190468e-05,
+     "point": "c2lr8x7"
+    },
+    "t": {
+     "T_round_ms": 49.61845,
+     "point": "c2lr7x7"
+    }
+   },
+   "Conveyor": {
+    "l": {
+     "per_round": 9.393068776908375e-05,
+     "point": "conveyor26_2L"
+    },
+    "t": {
+     "T_round_ms": 114.87774999999999,
+     "point": "conveyor26_2L"
+    }
+   },
+   "Cyclone": {
+    "l": {
+     "per_round": 0.0002686443007499095,
+     "point": "cyclone24_n3"
+    },
+    "t": {
+     "T_round_ms": 205.50949999999997,
+     "point": "cyclone26_n2"
+    }
+   },
+   "Grid": {
+    "l": {
+     "per_round": 3.8614093092359525e-05,
+     "point": "grid8x8"
+    },
+    "t": {
+     "T_round_ms": 61.61387499999999,
+     "point": "grid6x6"
+    }
+   },
+   "WISE": {
+    "l": {
+     "per_round": 2.5599601243930792e-05,
+     "point": "wise_h3_6x5"
+    },
+    "t": {
+     "T_round_ms": 59.68150000000001,
+     "point": "wise_h3_6x5"
+    }
+   }
+  }
+ },
+ "point": "helios98",
+ "rows": [
+  {
+   "T_ms": 543.0552045745129,
+   "T_round_ms": 90.50920076241881,
+   "background_coolings": 37,
+   "background_with_nothing_under": 31,
+   "clifft_sha256": "59fa18f6106be4b433324e8edf8a87e1ce90021138154bba2010f0fadee54cd3",
+   "code": "surface3",
+   "cools": 37,
+   "instructions": 5030,
+   "ler": {
+    "decoder": "Minimum-weight perfect matching (pymatching 2.4.0)",
+    "errors": 406,
+    "per_round": 0.0004513147654866545,
+    "per_round_hi": 0.0004973886434136432,
+    "per_round_lo": 0.00040950528518257645,
+    "rounds": 3,
+    "sampler": {
+     "execution": "online",
+     "name": "clifft",
+     "seeded": true,
+     "version": "0.15.0",
+     "workers": 4
+    },
+    "seeds": [
+     20261226000,
+     20261226009
+    ],
+    "shards": 10,
+    "shots": 300000
+   },
+   "noise": "qccd-noise@9",
+   "page": "surface3/helios98_leg_storage.html",
+   "physics": "qccd-physics@8",
+   "release": "goal3_surface3_mem@7",
+   "rule_set": "helios-deck",
+   "rules_failed": [],
+   "stim_sha256": "5438d247603b4baf42c401c1dbbe2160632993744baedeaf7499b657bf353047",
+   "way": "legs",
+   "zip": "routers/surface3/helios98_leg_storage.zip"
+  },
+  {
+   "T_ms": 527.3028560957625,
+   "T_round_ms": 87.88380934929376,
+   "background_coolings": 48,
+   "background_with_nothing_under": 24,
+   "clifft_sha256": "25eb61bc15d83bcd4c8d36b673057dae7003a436b628b3256ba0e254ad06e7ae",
+   "code": "surface3",
+   "cools": 48,
+   "instructions": 4686,
+   "ler": {
+    "decoder": "Minimum-weight perfect matching (pymatching 2.4.0)",
+    "errors": 413,
+    "per_round": 0.0004590996291031768,
+    "per_round_hi": 0.0005055499487574,
+    "per_round_lo": 0.0004169136405860474,
+    "rounds": 3,
+    "sampler": {
+     "execution": "online",
+     "name": "clifft",
+     "seeded": true,
+     "version": "0.15.0",
+     "workers": 4
+    },
+    "seeds": [
+     20261226000,
+     20261226009
+    ],
+    "shards": 10,
+    "shots": 300000
+   },
+   "noise": "qccd-noise@9",
+   "page": "surface3/helios98_scheduler.html",
+   "physics": "qccd-physics@8",
+   "release": "goal3_surface3_mem@7",
+   "rule_set": "helios-deck",
+   "rules_failed": [],
+   "stim_sha256": "5e55b877fdfb94399000f39950f8ad94f35b99bdd3494f2dc7f693c8688561f3",
+   "way": "scheduler",
+   "zip": "routers/surface3/helios98_scheduler.zip"
+  },
+  {
+   "T_ms": 554.6094275857571,
+   "T_round_ms": 92.43490459762619,
+   "clifft_sha256": "5d477eb1811aaaed7338d109805ca43a9a9b8c05961b8200e4d273200054683d",
+   "code": "surface3",
+   "cools": 48,
+   "instructions": 3363,
+   "ler": {
+    "decoder": "Minimum-weight perfect matching (pymatching 2.4.0)",
+    "errors": 22659,
+    "per_round": 0.0004722855184959851,
+    "per_round_hi": 0.00047847356794961104,
+    "per_round_lo": 0.00046617742380938854,
+    "rounds": 3,
+    "sampler": {
+     "name": "scalerqec",
+     "seeded": true,
+     "version": "1.5.0",
+     "workers": 4
+    },
+    "seeds": [
+     20261226000,
+     20261226007
+    ],
+    "shards": 8,
+    "shots": 16000000
+   },
+   "noise": "qccd-noise@9",
+   "page": "surface3/helios98_validated.html",
+   "physics": "qccd-physics@8",
+   "release": "goal3_surface3_mem@7",
+   "rule_set": "helios-shift",
+   "rules_failed": [],
+   "stim_sha256": "ee90f40d5f6eeb378691019bf3255447fd64aa4b9de1bd1692066b45e1445d15",
+   "way": "validated",
+   "zip": "routers/surface3/helios98_validated.zip"
+  },
+  {
+   "T_ms": 2964.0923818399215,
+   "T_round_ms": 296.40923818399216,
+   "background_coolings": 201,
+   "background_with_nothing_under": 50,
+   "clifft_sha256": "23627ecc6c948c7cb6fcf434325d3aa67a51b33734b3060ffe97913b3ce5a240",
+   "code": "surface5",
+   "cools": 201,
+   "instructions": 36347,
+   "ler": {
+    "decoder": "Minimum-weight perfect matching (pymatching 2.4.0)",
+    "errors": 410,
+    "per_round": 0.0003419003784844721,
+    "per_round_hi": 0.0003766271940418564,
+    "per_round_lo": 0.00031037255814636566,
+    "rounds": 5,
+    "sampler": {
+     "execution": "online",
+     "name": "clifft",
+     "seeded": true,
+     "version": "0.15.0",
+     "workers": 3
+    },
+    "seeds": [
+     20261226000,
+     20261226023
+    ],
+    "shards": 24,
+    "shots": 240000
+   },
+   "noise": "qccd-noise@9",
+   "page": "surface5/helios98_leg_storage.html",
+   "physics": "qccd-physics@8",
+   "release": "goal3_surface5_mem@7",
+   "rule_set": "helios-deck",
+   "rules_failed": [],
+   "stim_sha256": "5766aae44deba17bd90d54f90258f0e00f4eecd55b71f0d1aff9364bd906eb67",
+   "way": "legs",
+   "zip": "routers/surface5/helios98_leg_storage.zip"
+  },
+  {
+   "T_ms": 2778.3645702322283,
+   "T_round_ms": 277.8364570232228,
+   "clifft_sha256": "1b690a44158dc19535918f6939c571cef51b8c8b8aefd38fe94d1cf003ab9254",
+   "code": "surface5",
+   "cools": 201,
+   "instructions": 32631,
+   "ler": {
+    "decoder": "Minimum-weight perfect matching (pymatching 2.4.0)",
+    "errors": 410,
+    "per_round": 0.0003282153799686327,
+    "per_round_hi": 0.00036155252222513923,
+    "per_round_lo": 0.00029794935847071713,
+    "rounds": 5,
+    "sampler": {
+     "execution": "online",
+     "name": "clifft",
+     "seeded": true,
+     "version": "0.15.0",
+     "workers": 3
+    },
+    "seeds": [
+     20261226000,
+     20261226024
+    ],
+    "shards": 25,
+    "shots": 250000
+   },
+   "noise": "qccd-noise@9",
+   "page": "surface5/helios98_scheduler.html",
+   "physics": "qccd-physics@8",
+   "release": "goal3_surface5_mem@7",
+   "rule_set": "helios-deck",
+   "rules_failed": [],
+   "stim_sha256": "69a8d24fbe685fbe05100c7658df80cb1ce2658e42312aa34c4c3544ab69b55e",
+   "way": "scheduler",
+   "zip": "routers/surface5/helios98_scheduler.zip"
+  },
+  {
+   "T_ms": 2919.2795336121267,
+   "T_round_ms": 291.92795336121264,
+   "clifft_sha256": "3ef73d21b36ec7e9e2cf004cce0f54af4b78a34b5a8943d5876923ea235dfaae",
+   "code": "surface5",
+   "cools": 201,
+   "instructions": 28601,
+   "ler": {
+    "decoder": "Minimum-weight perfect matching (pymatching 2.4.0)",
+    "errors": 20417,
+    "per_round": 0.0003405151555232466,
+    "per_round_hi": 0.0003452172312001789,
+    "per_round_lo": 0.00033587706053028743,
+    "rounds": 5,
+    "sampler": {
+     "name": "scalerqec",
+     "seeded": true,
+     "version": "1.5.0",
+     "workers": 4
+    },
+    "seeds": [
+     20261226000,
+     20261226005
+    ],
+    "shards": 6,
+    "shots": 12000000
+   },
+   "noise": "qccd-noise@9",
+   "page": "surface5/helios98_validated.html",
+   "physics": "qccd-physics@8",
+   "release": "goal3_surface5_mem@7",
+   "rule_set": "helios-shift",
+   "rules_failed": [],
+   "stim_sha256": "eed1f292b1b993da2e7bbf4188998b0b1326a7ce55c26c688620620985bbd761",
+   "way": "validated",
+   "zip": "routers/surface5/helios98_validated.zip"
+  },
+  {
+   "T_ms": 580.928598445256,
+   "T_round_ms": 96.82143307420932,
+   "background_coolings": 49,
+   "background_with_nothing_under": 49,
+   "clifft_sha256": "ebb338ec6de4de1667584fc801ceb332e311e78e63939ae168aad6f5a30d6109",
+   "code": "color3",
+   "cools": 49,
+   "instructions": 4287,
+   "ler": {
+    "decoder": "BP-OSD (ldpc 2.4.1: product-sum BP, 30 iterations; OSD-CS order 7)",
+    "errors": 595,
+    "per_round": 0.01001666524669409,
+    "per_round_hi": 0.010849423274345349,
+    "per_round_lo": 0.009246634370144724,
+    "rounds": 3,
+    "sampler": {
+     "execution": "online",
+     "name": "clifft",
+     "seeded": true,
+     "version": "0.15.0",
+     "workers": 4
+    },
+    "seeds": [
+     20261226000,
+     20261226001
+    ],
+    "shards": 2,
+    "shots": 20000
+   },
+   "noise": "qccd-noise@9",
+   "page": "color3/helios98_leg_storage.html",
+   "physics": "qccd-physics@8",
+   "release": "goal3_color3_mem@7",
+   "rule_set": "helios-deck",
+   "rules_failed": [],
+   "stim_sha256": "497196377da883c2e8d38fc16641f144207dc0fefebe36275e4c945ca46490ac",
+   "way": "legs",
+   "zip": "routers/color3/helios98_leg_storage.zip"
+  },
+  {
+   "T_ms": 581.7307404735049,
+   "T_round_ms": 96.95512341225081,
+   "background_coolings": 49,
+   "background_with_nothing_under": 49,
+   "clifft_sha256": "652c181c68f6a33a21aa9aeba297624225dcde01e81b880bc283db209864d9b9",
+   "code": "color3",
+   "cools": 49,
+   "instructions": 4290,
+   "ler": {
+    "decoder": "BP-OSD (ldpc 2.4.1: product-sum BP, 30 iterations; OSD-CS order 7)",
+    "errors": 564,
+    "per_round": 0.009489770881908721,
+    "per_round_hi": 0.010301234066087073,
+    "per_round_lo": 0.008741102979261006,
+    "rounds": 3,
+    "sampler": {
+     "execution": "online",
+     "name": "clifft",
+     "seeded": true,
+     "version": "0.15.0",
+     "workers": 4
+    },
+    "seeds": [
+     20261226000,
+     20261226001
+    ],
+    "shards": 2,
+    "shots": 20000
+   },
+   "noise": "qccd-noise@9",
+   "page": "color3/helios98_scheduler.html",
+   "physics": "qccd-physics@8",
+   "release": "goal3_color3_mem@7",
+   "rule_set": "helios-deck",
+   "rules_failed": [],
+   "stim_sha256": "913c7d5b2c09241c46bcd91a27fb67e019742ebc53da5ad9a81bf7cfc8e2ed3f",
+   "way": "scheduler",
+   "zip": "routers/color3/helios98_scheduler.zip"
+  },
+  {
+   "T_ms": 629.1687203352503,
+   "T_round_ms": 104.86145338920839,
+   "clifft_sha256": "522e724fa76572d1985257f4784e50510434ab96d0a64e65988e51e39dbaead3",
+   "code": "color3",
+   "cools": 49,
+   "instructions": 3131,
+   "ler": {
+    "decoder": "BP-OSD (ldpc 2.4.1: product-sum BP, 30 iterations; OSD-CS order 7)",
+    "errors": 21098,
+    "per_round": 0.010149327015401832,
+    "per_round_hi": 0.010286484491677905,
+    "per_round_lo": 0.010013961476022293,
+    "rounds": 3,
+    "sampler": {
+     "name": "scalerqec",
+     "seeded": true,
+     "version": "1.5.0",
+     "workers": 4
+    },
+    "seeds": [
+     20261226000,
+     20261226006
+    ],
+    "shards": 7,
+    "shots": 700000
+   },
+   "noise": "qccd-noise@9",
+   "page": "color3/helios98_validated.html",
+   "physics": "qccd-physics@8",
+   "release": "goal3_color3_mem@7",
+   "rule_set": "helios-shift",
+   "rules_failed": [],
+   "stim_sha256": "245bb4ce093717c6f861b6aa020dc82236ece5db6e174a5557f623ac1cdb8791",
+   "way": "validated",
+   "zip": "routers/color3/helios98_validated.zip"
+  },
+  {
+   "T_ms": 3333.3338309617216,
+   "T_round_ms": 333.33338309617216,
+   "background_coolings": 210,
+   "background_with_nothing_under": 140,
+   "clifft_sha256": "d25cb35b44cf4617ea242d4db0b51e496c055cac1fc9d8d11c455c68cc05caa7",
+   "code": "color5",
+   "cools": 210,
+   "instructions": 38645,
+   "ler": {
+    "decoder": "BP-OSD (ldpc 2.4.1: product-sum BP, 30 iterations; OSD-CS order 7)",
+    "errors": 440,
+    "per_round": 0.001102428016875212,
+    "per_round_hi": 0.0012102806191784943,
+    "per_round_lo": 0.001004157587499943,
+    "rounds": 5,
+    "sampler": {
+     "execution": "online",
+     "name": "clifft",
+     "seeded": true,
+     "version": "0.15.0",
+     "workers": 3
+    },
+    "seeds": [
+     20261226000,
+     20261226007
+    ],
+    "shards": 8,
+    "shots": 80000
+   },
+   "noise": "qccd-noise@9",
+   "page": "color5/helios98_leg_storage.html",
+   "physics": "qccd-physics@8",
+   "release": "goal3_color5_mem@7",
+   "rule_set": "helios-deck",
+   "rules_failed": [],
+   "stim_sha256": "317d14b6ec52d0cffd4ce92c9ceadcaae33d83e5cbcfecb8df7da8e786fa02cc",
+   "way": "legs",
+   "zip": "routers/color5/helios98_leg_storage.zip"
+  },
+  {
+   "T_ms": 3193.399275966846,
+   "T_round_ms": 319.33992759668456,
+   "clifft_sha256": "b098ff27654cc2b6da68939852bb98d14264e738bfd973d9e04ee4fb029e4792",
+   "code": "color5",
+   "cools": 241,
+   "instructions": 34299,
+   "ler": {
+    "decoder": "BP-OSD (ldpc 2.4.1: product-sum BP, 30 iterations; OSD-CS order 7)",
+    "errors": 428,
+    "per_round": 0.0010722971778971413,
+    "per_round_hi": 0.0011787334750354983,
+    "per_round_lo": 0.000975443633664641,
+    "rounds": 5,
+    "sampler": {
+     "execution": "online",
+     "name": "clifft",
+     "seeded": true,
+     "version": "0.15.0",
+     "workers": 3
+    },
+    "seeds": [
+     20261226000,
+     20261226007
+    ],
+    "shards": 8,
+    "shots": 80000
+   },
+   "noise": "qccd-noise@9",
+   "page": "color5/helios98_scheduler.html",
+   "physics": "qccd-physics@8",
+   "release": "goal3_color5_mem@7",
+   "rule_set": "helios-deck",
+   "rules_failed": [],
+   "stim_sha256": "98516c42a0340ea8441685367715e8de1ff60fa2cb1e72f3a1c3a2a90083afb5",
+   "way": "scheduler",
+   "zip": "routers/color5/helios98_scheduler.zip"
+  },
+  {
+   "T_ms": 3306.2774689662324,
+   "T_round_ms": 330.62774689662325,
+   "clifft_sha256": "bbb2da6bcc594521983e805e3fc1c25a38b728d7f3fc50909478905d96a13cba",
+   "code": "color5",
+   "cools": 241,
+   "instructions": 30529,
+   "ler": {
+    "decoder": "BP-OSD (ldpc 2.4.1: product-sum BP, 30 iterations; OSD-CS order 7)",
+    "errors": 2175,
+    "per_round": 0.0010898730588261296,
+    "per_round_hi": 0.001136619354550672,
+    "per_round_lo": 0.0010450432901931705,
+    "rounds": 5,
+    "sampler": {
+     "name": "scalerqec",
+     "seeded": true,
+     "version": "1.5.0",
+     "workers": 2
+    },
+    "seeds": [
+     20261226000,
+     20261226015
+    ],
+    "shards": 16,
+    "shots": 400000
+   },
+   "noise": "qccd-noise@9",
+   "page": "color5/helios98_validated.html",
+   "physics": "qccd-physics@8",
+   "release": "goal3_color5_mem@7",
+   "rule_set": "helios-shift",
+   "rules_failed": [],
+   "stim_sha256": "1823d155322071bf14f9a393a523c8c4820d1b80eab9294a76e9886b0bbf59be",
+   "way": "validated",
+   "zip": "routers/color5/helios98_validated.zip"
+  },
+  {
+   "T_ms": 10486.263574987948,
+   "T_round_ms": 749.0188267848534,
+   "background_coolings": 630,
+   "background_with_nothing_under": 183,
+   "clifft_sha256": "977c2deff0a0b96b472d7b61fb95a55e14325a3e082c976d46a01b8dbead5dc7",
+   "code": "color7",
+   "cools": 630,
+   "instructions": 145548,
+   "ler": {
+    "decoder": "BP-OSD (ldpc 2.4.1: product-sum BP, 30 iterations; OSD-CS order 7)",
+    "errors": 547,
+    "per_round": 0.001965118633369456,
+    "per_round_hi": 0.002136608528523487,
+    "per_round_lo": 0.0018072934034759625,
+    "rounds": 7,
+    "sampler": {
+     "execution": "online",
+     "name": "clifft",
+     "seeded": true,
+     "version": "0.15.0",
+     "workers": 3
+    },
+    "seeds": [
+     20261226000,
+     20261226003
+    ],
+    "shards": 4,
+    "shots": 40000
+   },
+   "noise": "qccd-noise@9",
+   "page": "color7/helios98_leg_storage.html",
+   "physics": "qccd-physics@8",
+   "release": "goal3_color7_mem@7",
+   "rule_set": "helios-deck",
+   "rules_failed": [],
+   "stim_sha256": "b54ae535a08cdd10f9649d0836811c21dd9ad2e60efa1fa60b1b39153f93cb70",
+   "way": "legs",
+   "zip": "routers/color7/helios98_leg_storage.zip"
+  },
+  {
+   "T_ms": 10718.36623039638,
+   "T_round_ms": 765.5975878854557,
+   "clifft_sha256": "51469032940d89e614f28d34829fd8f55b9013b0a1163f18da8c611e0f4d3251",
+   "code": "color7",
+   "cools": 699,
+   "instructions": 122020,
+   "ler": {
+    "decoder": "BP-OSD (ldpc 2.4.1: product-sum BP, 30 iterations; OSD-CS order 7)",
+    "errors": 2225,
+    "per_round": 0.002371300034063939,
+    "per_round_hi": 0.0024717572986017178,
+    "per_round_lo": 0.0022748883916846596,
+    "rounds": 7,
+    "sampler": {
+     "name": "scalerqec",
+     "seeded": true,
+     "version": "1.5.0",
+     "workers": 2
+    },
+    "seeds": [
+     20261226000,
+     20261226026
+    ],
+    "shards": 27,
+    "shots": 135000
+   },
+   "noise": "qccd-noise@9",
+   "page": "color7/helios98_validated.html",
+   "physics": "qccd-physics@8",
+   "release": "goal3_color7_mem@7",
+   "rule_set": "helios-shift",
+   "rules_failed": [],
+   "stim_sha256": "85b144788970ced3f3ab88ea7adb2e5ecf9018692d63ef5bdf21c64dfe4d3750",
+   "way": "validated",
+   "zip": "routers/color7/helios98_validated.zip"
+  }
+ ],
+ "seed0": 20261226000,
+ "ways": {
+  "legs": {
+   "compiler": "the baseline Helios batch router with leg storage and background cooling (qccd/compile/helios_background.py)",
+   "in_repository": true,
+   "name": "the campaign's router, with leg storage and background cooling",
+   "stem": "helios98_leg_storage"
+  },
+  "scheduler": {
+   "compiler": "a dedicated Helios scheduler, written for the reproduction of arXiv:2610.24077 and kept with that reproduction's files (not in this repository)",
+   "in_repository": false,
+   "name": "a dedicated scheduler (another compiler)",
+   "stem": "helios98_scheduler"
+  },
+  "validated": {
+   "compiler": "the dedicated Helios scheduler (qccd/compile/helios_scheduler.py): sixteen a cooling, the crystal shift, trains through the junction",
+   "in_repository": true,
+   "name": "the dedicated scheduler, as validated against Helios's experiments",
+   "sampler": "scalerqec",
+   "stem": "helios98_validated"
+  }
+ }
+}

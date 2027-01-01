@@ -88,7 +88,7 @@ assert R14 "A split takes the ion at the end of its chain, or pays to reorder"
   forall m:splits. at_chain_end(m) or swap_paid(m);
 
 assert R22 "A transport step is one waveform"
-  about "Under broadcast control every ion that moves in a step performs the exact same motion; a site may sit the step out, never do something else. On a machine built in layers each layer has a broadcast of its own, so the rule holds layer by layer: ions moving in different layers may do different things in one step. A swap-or-stay step on a C2LR machine is one shared waveform by construction -- each crystal's only choice is its direction bit -- so the different routes its crystals take are not judged here: its horizontal legs and its vertical legs are two broadcasts, and C11 holds each of them to one motion (C2 and C4 are its other rules)."
+  about "Under broadcast control every ion that moves in a step performs the exact same motion; a site may sit the step out, never do something else. On a machine built in layers each layer has a broadcast of its own, so the rule holds layer by layer: ions moving in different layers may do different things in one step. A machine may declare a broadcast for each of its closed loops (control.channels.broadcast_per is loop), which costs it the declared channels once more for every loop: the rule then holds loop by loop, ions moved by different loops may do different things in one step, and an ion that crosses from one loop to another is moved by both. On a machine built in layers that says so, what is on no closed loop keeps the broadcast of its layer. A swap-or-stay step on a C2LR machine is one shared waveform by construction -- each crystal's only choice is its direction bit -- so the different routes its crystals take are not judged here: its horizontal legs and its vertical legs are two broadcasts, and C11 holds each of them to one motion (C2 and C4 are its other rules)."
   source "collaborator review 2026-09; arXiv:2510.23519; arXiv:2305.12773"
   when control() != "direct":
   forall a, b:transport where simultaneous(a, b) and same_broadcast(a, b) and not exchange(a).
@@ -311,6 +311,16 @@ assert HS3 "Any ion can be cooled in any region"
   when helios_device():
   forall s:sites. can(s, "cool");
 
+assert HS5 "The next batch is sorted while the logic region cools"
+  about "While the batch in the operation zones is cooled, the ring turns and the next batch crosses the junction into the cache. A background cooling runs only on ions standing in the operation zones, and until the barrier that closes it only transport runs, among the storage ring, the junction and the cache: no gate, pulse, measurement, reset or other cooling, and nothing enters or leaves an operation zone or leg storage. The cooling lasts until its barrier and at least the machine's cooling time, and takes effect there. That a barrier closes it, and that nothing reaches the ions being cooled before, is R0's. (H5)"
+  source "Ke Sun, Helios Rules and Layout (2026-12-02); arXiv:2511.05465"
+  when helios_device():
+  (forall c:coolings, i:ions(c) where background(c).
+     zone(position(i, start(c))) in helios_logic_zones)
+  and (forall o:operations where cooling_under(o) != none. is_transport(step(o)))
+  and (forall o:transport, n:path(o) where cooling_under(o) != none.
+         zone(n) not in helios_logic_zones and zone(n) != "leg_storage");
+
 assert HS6 "Two-qubit gates run only in the four two-qubit zones"
   about "Only zones 2 and 4 of each leg, counted from the junction, run a two-qubit gate; zones 1 and 3 run single-qubit gates, preparation and measurement only. The machine says so (gate2 on its zone types), and every two-qubit gate of the programme stands in one of the four. R6 refuses such a gate too, through gate2; this rule names it. (H6)"
   source "Ke Sun, Helios Rules and Layout (2026-12-02); arXiv:2511.05465"
@@ -325,6 +335,13 @@ assert HS7 "A two-qubit gate acts on a cooled pair alone in its zone"
   forall g:two_qubit_gates, i:ions(g).
     position(i, start(g)) = site(g) and occupancy(site(g), start(g)) = 2
     and cooled_since_moved(i, start(g));
+
+assert HS8 "A re-cool is given only to a pair shifted whole one zone"
+  about "Helios cools a batch of sixteen once, gates the four pairs that stand in two-qubit zones, shifts every pair one zone, re-cools briefly (about 300 us) and gates the other four. A re-cool counts as the cooling HS7 asks for after a move, and it is given only to an ion that was ground-state cooled and has since moved exactly once: from one operation zone to the next, in a step that carried every ion of its zone (the pair moved as one crystal, with no split and no merge). No other ion is re-cooled. A machine says it has a re-cool by pricing one (its primitive recool); the replay refuses one elsewhere. (H8, H9; arXiv:2511.05465 Sec. II.3)"
+  source "Ke Sun, Helios Rules and Layout (2026-12-02); arXiv:2511.05465"
+  when helios_device():
+  forall c:coolings, i:ions(c) where recool(c).
+    shifted_whole_since_cooled(i, start(c));
 
 assert HS10 "Single-qubit gates run in all eight zones"
   about "Every operation zone is equipped for the single-qubit pulse U1Q(theta, phi), and every pulse of the programme runs in one of them. (H10)"

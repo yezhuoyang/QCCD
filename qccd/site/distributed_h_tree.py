@@ -9,6 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from ..distributed.admission import DURATION_COMPARISON, JOINT_ITINERARY, RESIDENT_FEEDBACK, checker_hash, checker_sources, run_bytes
 from ..distributed.boundary_replay import simulate_network
+from ..distributed.chain_swaps import RECORD, played, played_clock, swap_record, with_swaps
 from ..distributed.circuit import JOINT_POLICIES, compile_circuit
 from ..distributed.continuous import (
     certify_network, check_route_searches, compile_targets, feedback_schedule, native_route_groups,
@@ -56,10 +57,11 @@ def write_archive(slug, source, machine, *, cache=None, placement=None, requests
         targets = compile_targets(run, tmp, cache=cache)
         if machine.get("endpointRouting") in JOINT_POLICIES:
             check_route_searches(run, targets)
-        _, _, _, _, witness = feedback_schedule(run, targets, DEFAULT_FLIGHT_NS, clock_model="device")
+        _, prepared, graph, starts, witness = feedback_schedule(run, targets, DEFAULT_FLIGHT_NS, clock_model="device")
         clock = dict(witness["clock"], clockModel="device")
         proof = certify_network(run, targets, clock)
         simulate_network(run, proof)
+        swapped = swap_record(*with_swaps(run, targets, prepared, graph["nodes"], starts))
         path = Path(tmp) / f"{slug}.zip"
         with ZipFile(path, "w", compression=ZIP_DEFLATED) as archive:
             archive.writestr("source-run.json", run_bytes(run))
@@ -67,10 +69,13 @@ def write_archive(slug, source, machine, *, cache=None, placement=None, requests
                 targets=targets, endpointClock=clock, networkSemantics=proof)))
             archive.writestr("input.qasm", source)
             archive.writestr("machine.json", run_bytes(machine))
+            if swapped is not None:
+                archive.writestr(RECORD, run_bytes(swapped))
             if timing_trials:
                 from ..distributed.dispatch_order import timing_sweep
 
-                archive.writestr("factory-histories.json", run_bytes(timing_sweep(clock, timing_trials, 64)))
+                archive.writestr("factory-histories.json",
+                                 run_bytes(timing_sweep(swapped["clock"] if swapped else clock, timing_trials, 64)))
             if machine.get("endpointRouting") == "whole-itinerary":
                 include_itinerary_proof(archive, targets)
             if placement is not None:
@@ -187,15 +192,16 @@ def replay_design(folder, slug):
         native = json.loads(archive.read("native-programs.json"))
         if compile_circuit(archive.read("input.qasm").decode(), machine, seed=2) != run:
             raise ValueError(f"{slug} inputs disagree with the saved execution")
-    targets = native["targets"]
-    _, prepared, nodes, starts, witness = feedback_schedule(run, targets, DEFAULT_FLIGHT_NS, clock_model="device")
-    clock = dict(witness["clock"], clockModel="device")
-    if native["endpointClock"] != clock:
-        raise ValueError(f"{slug} replay differs from the native schedule")
-    proof = certify_network(run, targets, clock, cached=native["networkSemantics"])
-    simulate_network(run, proof)
-    done = max(t for n, t in zip(nodes["nodes"], starts, strict=True) if n["kind"] == "done")
-    return machine, run, targets, prepared, nodes["nodes"], starts, done
+        targets = native["targets"]
+        _, prepared, graph, starts, witness = feedback_schedule(run, targets, DEFAULT_FLIGHT_NS, clock_model="device")
+        clock = dict(witness["clock"], clockModel="device")
+        if native["endpointClock"] != clock:
+            raise ValueError(f"{slug} replay differs from the native schedule")
+        proof = certify_network(run, targets, clock, cached=native["networkSemantics"])
+        simulate_network(run, proof)
+        prepared, nodes, starts, _ = played(archive, run, targets, prepared, graph["nodes"], starts)
+    done = max(t for n, t in zip(nodes, starts, strict=True) if n["kind"] == "done")
+    return machine, run, targets, prepared, nodes, starts, done
 
 
 def figure_eight(folder, put):
@@ -228,9 +234,9 @@ def figure_eight(folder, put):
         reference = history
         with ZipFile(folder / f"{slug}.zip") as archive:
             trial = json.loads(archive.read("factory-histories.json"))
-            native = json.loads(archive.read("native-programs.json"))
+            clock = played_clock(archive)
         if (selection["designs"][i]["sha256"] != hashlib.sha256((folder / f"{slug}.zip").read_bytes()).hexdigest()
-                or request["plans"][i] != clock_plan(native["endpointClock"])):
+                or request["plans"][i] != clock_plan(clock)):
             raise ValueError("figure-eight timing proof belongs to a different machine or program")
         bound = receipt["dataReady"]["rows"][i]["maxDelayNs"]
         samples = {r["seed"]: r["dataReadyNs"] for r in trial["completed"]}

@@ -1,0 +1,315 @@
+{
+ "schema": "qccd.goal3_campaign.v1",
+ "id": "repro-fixture@1",
+ "kind": "reproduction",
+ "title": "A fixture: two published experiments run again",
+ "created": "2026-12-25",
+ "source": {
+  "repository": "fixture",
+  "commit": "0000000000000000000000000000000000000000"
+ },
+ "model": {
+  "noise": "qccd-noise@9",
+  "physics": "qccd-physics@8",
+  "speed_m_s": 4.0,
+  "gate_set": "ms"
+ },
+ "seed_base": 20261225,
+ "codes": {
+  "helios_color3_repro": {
+   "title": "Colour code, distance 3, on Helios",
+   "short": "Colour d=3",
+   "logical_qubits": 1,
+   "published": {
+    "value": 0.00055,
+    "source": "arXiv:2610.24077",
+    "what": "logical error per round of the distance-3 colour-code memory on Helios"
+   }
+  },
+  "helios_color5_repro": {
+   "title": "Colour code, distance 5, on Helios",
+   "short": "Colour d=5",
+   "logical_qubits": 1,
+   "published": {
+    "value": 3.8e-05,
+    "source": "arXiv:2610.24077",
+    "what": "logical error per round of the distance-5 colour-code memory on Helios"
+   }
+  },
+  "chain_bb18_repro": {
+   "title": "BB [[18,4,3]] on a 40-ion chain",
+   "short": "BB [[18,4,3]]",
+   "logical_qubits": 4,
+   "published": [
+    {
+     "label": "X memory",
+     "value": 0.01853,
+     "lo": 0.01498,
+     "hi": 0.022,
+     "source": "arXiv:2606.06455",
+     "what": "X memory of the code on a 40-ion chain, six cycles",
+     "reported": "p_L = 1.95e-2 per cycle and logical qubit (± 0.39e-2)",
+     "conversion": "Eq. (1) of the paper at six cycles gives one logical qubit's survival, (1 + (1 - 2 p_L)^6) / 2; the value here is that survival as a rate per round, 1 - s^(1/6)."
+    },
+    {
+     "label": "Z memory",
+     "value": 0.01069,
+     "lo": 0.009272,
+     "hi": 0.0121,
+     "source": "arXiv:2606.06455",
+     "what": "Z memory of the code on a 40-ion chain, six cycles",
+     "reported": "p_L = 1.10e-2 per cycle and logical qubit (± 0.15e-2)",
+     "conversion": "Eq. (1) of the paper at six cycles gives one logical qubit's survival, (1 + (1 - 2 p_L)^6) / 2; the value here is that survival as a rate per round, 1 - s^(1/6)."
+    }
+   ]
+  }
+ },
+ "cases": [
+  {
+   "id": "helios_color3_repro/helios98",
+   "code": "helios_color3_repro",
+   "family": "Helios",
+   "point": "helios98",
+   "release": "helios_color3_repro@1",
+   "rounds": 3,
+   "ions": 13,
+   "T_round_ms": 61.5,
+   "rule_set": "standard",
+   "rules_failed": [],
+   "decoder": {
+    "name": "pymatching",
+    "label": "Minimum-weight perfect matching (pymatching 2.4.0)",
+    "config": {},
+    "version": "2.4.0"
+   },
+   "stim_sha256": "afd8f97863eba326c8bfba1c90ecbbeeebd475d6cc7f041be277c09d951b4a10",
+   "kit": {
+    "url": "kits/helios_color3_repro/helios98.zip",
+    "sha256": "f2a127ea19f07c449ee6bbd168f50542565e8a2d6c765deaa80a717714a742a7",
+    "bytes": 123456
+   },
+   "target": {
+    "errors": 200,
+    "max_shots": 2000000,
+    "shard_shots": 100000,
+    "min_contributors": 2
+   },
+   "gate_sets": {
+    "ms": {
+     "stim_sha256": "afd8f97863eba326c8bfba1c90ecbbeeebd475d6cc7f041be277c09d951b4a10",
+     "kit": {
+      "url": "kits/helios_color3_repro/helios98.zip",
+      "sha256": "f2a127ea19f07c449ee6bbd168f50542565e8a2d6c765deaa80a717714a742a7",
+      "bytes": 123456
+     }
+    }
+   }
+  },
+  {
+   "id": "helios_color5_repro/helios98",
+   "code": "helios_color5_repro",
+   "family": "Helios",
+   "point": "helios98",
+   "release": "helios_color5_repro@1",
+   "rounds": 5,
+   "ions": 37,
+   "T_round_ms": 118.2,
+   "rule_set": "standard",
+   "rules_failed": [],
+   "decoder": {
+    "name": "pymatching",
+    "label": "Minimum-weight perfect matching (pymatching 2.4.0)",
+    "config": {},
+    "version": "2.4.0"
+   },
+   "stim_sha256": "6fdc7708614fb32d868274dd615d2a1b009da92adf41fcf85ff99d5cb0220269",
+   "kit": {
+    "url": "kits/helios_color5_repro/helios98.zip",
+    "sha256": "9a99b7cee06971fd5549352d9d1523fefb4f1369889da7f1c8ae20cb7b1c5f3d",
+    "bytes": 123456
+   },
+   "target": {
+    "errors": 200,
+    "max_shots": 2000000,
+    "shard_shots": 100000,
+    "min_contributors": 2
+   },
+   "gate_sets": {
+    "ms": {
+     "stim_sha256": "6fdc7708614fb32d868274dd615d2a1b009da92adf41fcf85ff99d5cb0220269",
+     "kit": {
+      "url": "kits/helios_color5_repro/helios98.zip",
+      "sha256": "9a99b7cee06971fd5549352d9d1523fefb4f1369889da7f1c8ae20cb7b1c5f3d",
+      "bytes": 123456
+     }
+    }
+   }
+  },
+  {
+   "id": "chain_bb18_repro/chain40_x",
+   "code": "chain_bb18_repro",
+   "family": "Chain",
+   "point": "chain40_x",
+   "release": "chain_bb18_repro@1",
+   "rounds": 6,
+   "ions": 32,
+   "T_round_ms": 42.2,
+   "rule_set": "standard",
+   "rules_failed": [],
+   "decoder": {
+    "name": "pymatching",
+    "label": "Minimum-weight perfect matching (pymatching 2.4.0)",
+    "config": {},
+    "version": "2.4.0"
+   },
+   "stim_sha256": "98ede081ad70851df8b16e239466c7d106ca38dcef38c13bc84650881a010bdb",
+   "kit": {
+    "url": "kits/chain_bb18_repro/chain40_x.zip",
+    "sha256": "bdab96f9774c44c5251ac860d55d68dea1b5eae2d9e664ea20474ed73116202b",
+    "bytes": 123456
+   },
+   "target": {
+    "errors": 200,
+    "max_shots": 2000000,
+    "shard_shots": 100000,
+    "min_contributors": 2
+   },
+   "gate_sets": {
+    "ms": {
+     "stim_sha256": "98ede081ad70851df8b16e239466c7d106ca38dcef38c13bc84650881a010bdb",
+     "kit": {
+      "url": "kits/chain_bb18_repro/chain40_x.zip",
+      "sha256": "bdab96f9774c44c5251ac860d55d68dea1b5eae2d9e664ea20474ed73116202b",
+      "bytes": 123456
+     }
+    }
+   },
+   "noise": "ionq-chain-noise@1",
+   "label": "X memory"
+  },
+  {
+   "id": "chain_bb18_repro/chain40_x_study",
+   "code": "chain_bb18_repro",
+   "family": "Chain",
+   "point": "chain40_x_study",
+   "release": "chain_bb18_repro@1",
+   "rounds": 6,
+   "ions": 32,
+   "T_round_ms": 42.2,
+   "rule_set": "standard",
+   "rules_failed": [],
+   "decoder": {
+    "name": "pymatching",
+    "label": "Minimum-weight perfect matching (pymatching 2.4.0)",
+    "config": {},
+    "version": "2.4.0"
+   },
+   "stim_sha256": "58c1b5904af2feabe2a5ac7686c4c7d6c1a797fe32722617f36b51e8e826aa5c",
+   "kit": {
+    "url": "kits/chain_bb18_repro/chain40_x_study.zip",
+    "sha256": "bdde15c2840dffaf36cca17bb854d0d2eebddb2b02f2f2b57189e0b25e7d8dab",
+    "bytes": 123456
+   },
+   "target": {
+    "errors": 200,
+    "max_shots": 2000000,
+    "shard_shots": 100000,
+    "min_contributors": 2
+   },
+   "gate_sets": {
+    "ms": {
+     "stim_sha256": "58c1b5904af2feabe2a5ac7686c4c7d6c1a797fe32722617f36b51e8e826aa5c",
+     "kit": {
+      "url": "kits/chain_bb18_repro/chain40_x_study.zip",
+      "sha256": "bdde15c2840dffaf36cca17bb854d0d2eebddb2b02f2f2b57189e0b25e7d8dab",
+      "bytes": 123456
+     }
+    }
+   },
+   "label": "X memory"
+  },
+  {
+   "id": "chain_bb18_repro/chain40_z",
+   "code": "chain_bb18_repro",
+   "family": "Chain",
+   "point": "chain40_z",
+   "release": "chain_bb18_repro@1",
+   "rounds": 6,
+   "ions": 32,
+   "T_round_ms": 42.2,
+   "rule_set": "standard",
+   "rules_failed": [],
+   "decoder": {
+    "name": "pymatching",
+    "label": "Minimum-weight perfect matching (pymatching 2.4.0)",
+    "config": {},
+    "version": "2.4.0"
+   },
+   "stim_sha256": "3e31ac494e7ad21c09ea57e4f28027f88369515790cda217056986ddb709ecfa",
+   "kit": {
+    "url": "kits/chain_bb18_repro/chain40_z.zip",
+    "sha256": "65c8d027e62900e95dda6c27279228697f9c4d5b5a0e68d13f6b32fd58958fcc",
+    "bytes": 123456
+   },
+   "target": {
+    "errors": 200,
+    "max_shots": 2000000,
+    "shard_shots": 100000,
+    "min_contributors": 2
+   },
+   "gate_sets": {
+    "ms": {
+     "stim_sha256": "3e31ac494e7ad21c09ea57e4f28027f88369515790cda217056986ddb709ecfa",
+     "kit": {
+      "url": "kits/chain_bb18_repro/chain40_z.zip",
+      "sha256": "65c8d027e62900e95dda6c27279228697f9c4d5b5a0e68d13f6b32fd58958fcc",
+      "bytes": 123456
+     }
+    }
+   },
+   "noise": "ionq-chain-noise@1",
+   "label": "Z memory"
+  },
+  {
+   "id": "chain_bb18_repro/chain40_z_study",
+   "code": "chain_bb18_repro",
+   "family": "Chain",
+   "point": "chain40_z_study",
+   "release": "chain_bb18_repro@1",
+   "rounds": 6,
+   "ions": 32,
+   "T_round_ms": 42.2,
+   "rule_set": "standard",
+   "rules_failed": [],
+   "decoder": {
+    "name": "pymatching",
+    "label": "Minimum-weight perfect matching (pymatching 2.4.0)",
+    "config": {},
+    "version": "2.4.0"
+   },
+   "stim_sha256": "d6e5f63d4f07bab989f9e25932801f7983d5aaef58e71016eb63c2b2cf83d340",
+   "kit": {
+    "url": "kits/chain_bb18_repro/chain40_z_study.zip",
+    "sha256": "166fed0d03e1064cae695804ddb22d8f40daf6697d9eaa0ce37e4b7e345457bb",
+    "bytes": 123456
+   },
+   "target": {
+    "errors": 200,
+    "max_shots": 2000000,
+    "shard_shots": 100000,
+    "min_contributors": 2
+   },
+   "gate_sets": {
+    "ms": {
+     "stim_sha256": "d6e5f63d4f07bab989f9e25932801f7983d5aaef58e71016eb63c2b2cf83d340",
+     "kit": {
+      "url": "kits/chain_bb18_repro/chain40_z_study.zip",
+      "sha256": "166fed0d03e1064cae695804ddb22d8f40daf6697d9eaa0ce37e4b7e345457bb",
+      "bytes": 123456
+     }
+    }
+   },
+   "label": "Z memory"
+  }
+ ]
+}

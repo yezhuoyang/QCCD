@@ -177,6 +177,7 @@ def test_port_allocation_matches_every_feasible_subset_on_small_layouts():
 def test_portable_design_embeds_all_modules_and_archived_factory_times(tmp_path):
     from zipfile import ZipFile
     from qccd.distributed.continuous import render_machine_design, render_timed_modules, replay_targets
+    from test_distributed import machine_of
 
     with ZipFile(EVIDENCE / "mixed-ghz.zip") as evidence:
         run = json.loads(evidence.read("source-run.json"))
@@ -186,7 +187,7 @@ def test_portable_design_embeds_all_modules_and_archived_factory_times(tmp_path)
     frames = tmp_path / "frames"
     view = render_timed_modules(run, targets, prepared, frames, clock["nodes"], clock["starts"])
     page = render_machine_design(run, frames, view, tmp_path / "machine.html").read_text(encoding="utf-8")
-    model = json.loads(page.split('id="joint-model">', 1)[1].split('</script>', 1)[0])
+    model = machine_of(page)
     assert [m["architecture"] for m in model["modules"]] == ["chain4", "race8", "ring6d"]
     assert [(p["start"], p["end"]) for p in model["pairs"]] == [
         (t, t + node["ns"]) for node, t in zip(clock["nodes"], clock["starts"], strict=True)

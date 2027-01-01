@@ -8,6 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from ..arch.generators import chain
 from ..distributed.admission import DURATION_COMPARISON, checker_hash, run_bytes, verification_session
+from ..distributed.chain_swaps import played_clock
 from ..distributed.design_selection import clock_plan, replay_bounds, select_design
 from ..distributed.continuous import render_machine_design, render_timed_modules
 from .distributed_h_tree import ASSETS, replay_design, write_archive
@@ -157,9 +158,9 @@ def checked_floorplan_comparison(folder, name, slugs, jobs):
     for slug, report, plan in zip(slugs, selection["designs"], request["plans"], strict=True):
         path = folder / f"{slug}.zip"
         with ZipFile(path) as archive:
-            native = json.loads(archive.read("native-programs.json"))
+            clock = played_clock(archive)
         if (report["archive"] != path.name or report["sha256"] != sha256(path.read_bytes()).hexdigest()
-                or plan != clock_plan(native["endpointClock"])):
+                or plan != clock_plan(clock)):
             raise ValueError(f"{slug} differs from the hardware comparison")
         filenames.append(path.name)
     with ZipFile(folder / f"{name}.zip", "w", compression=ZIP_DEFLATED) as archive:

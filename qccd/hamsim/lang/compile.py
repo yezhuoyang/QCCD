@@ -57,8 +57,12 @@ def head_of(text: str) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
-def lower(h: hamlang.HamProgram, qecp: QecProgram, head: str) -> str:
-    """The logical circuit of `h`'s product formula on the design `head`; verified."""
+def lower(h: hamlang.HamProgram, qecp: QecProgram, head: str, merge: bool = False) -> str:
+    """The logical circuit of `h`'s product formula on the design `head`; verified.
+
+    `merge` writes a second-order formula merged (`logical.formula(h, True)`): a layer that follows
+    itself, within a step or from one step to the next, is played once at the whole angle, and the
+    circuit is `first { }`, `repeat N - 1 { }`, `last { }`."""
     pre = logical.parse(head, qecp.instructions())
     if pre.spins is None or not pre.places:
         raise CompileError(1, 1, "the design does not say where the spins start: spin s[copies][sites]; place ...")
@@ -78,9 +82,11 @@ def lower(h: hamlang.HamProgram, qecp: QecProgram, head: str) -> str:
     insts = pre.instances()
     rank = {b: k for k, b in enumerate(insts)}
     dt = h.evolve["dt"] if h.evolve else 1.0
-    order = h.evolve["order"] if h.evolve else 1
     hl = h.layers()
-    seq = [(L, 1.0) for L in hl] if order == 1 else [(L, 0.5) for L in hl] + [(L, 0.5) for L in reversed(hl)]
+    try:
+        parts = logical.formula(h, merge)
+    except ValueError as e:
+        raise CompileError(h.lines.get("H", 1), 1, str(e))
     period = qecp.code.l
 
     def need(role: str, line: int, why: str) -> str:
@@ -131,56 +137,67 @@ def lower(h: hamlang.HamProgram, qecp: QecProgram, head: str) -> str:
         aligned.clear()
         aligned.update({b: d for b, d in want.items() if d})
 
-    for L, w in seq:
+    done: dict[str, list[str]] = {}                 # a part of the circuit -> its lines
+    line0 = hl[0].terms and h.terms[hl[0].terms[0]].line or 1
+    now = None
+    for part, L, w in [(part, L, w) for part, seq in parts.items() for L, w in seq]:
+        if part != now:
+            if now is not None:
+                realign({}, line0)                  # every part ends with its blocks back in place
+                done[now] = out[:]
+                out.clear()
+            now = part
         terms = [h.terms[t] for t in L.terms]
         line = terms[0].line
-        if len(L.letters) > 2:
-            raise CompileError(line, 1, f"a rotation of {len(L.letters)} spins ({L.letters}) has no protocol in this code: "
-                                        "its instructions give one- and two-spin rotations")
         need("rz", line, "every term of a Hamiltonian needs")
-        if len(L.letters) == 2:
-            need("cx", line, "a two-spin term needs")
-            pairs: dict[tuple[str, str], list] = {}
+        if len(L.letters) >= 2:
+            # A term on w spins, each in a block of its own: the blocks in the order the design declares
+            # them.  The last is the one that is rotated; every other one is shifted until its logical
+            # qubits face the last one's, and gives it its parity through one transversal cx.
+            need("cx", line, "a term on two or more spins needs")
+            tuples: dict[tuple[str, ...], list] = {}
             for t in terms:
-                (u, pu), (v, pv) = t.paulis
                 for c in range(copies):
-                    (bu, ru), (bv, rv) = where[(c, u)], where[(c, v)]
-                    if bu == bv:
-                        raise CompileError(t.line, 1, f"spins {u} and {v} are both in block {bu}: a transversal cx joins "
-                                                      "two blocks, so the two ends of a bond must be placed in different blocks")
-                    # a pair of blocks is always written in the order the design declares them: the
-                    # first is the one that is shifted, the second the one that is rotated
-                    key, ent = (bu, bv), (ru, rv, t.coef, pu, pv)
-                    if rank[bv] < rank[bu]:
-                        key, ent = (bv, bu), (rv, ru, t.coef, pv, pu)
-                    pairs.setdefault(key, []).append(ent)
+                    at = [(*where[(c, u)], pu) for u, pu in t.paulis]
+                    if len({b for b, _, _ in at}) < len(at):
+                        b2 = next(b for b, _, _ in at if sum(1 for x, _, _ in at if x == b) > 1)
+                        two = [u for u, _ in t.paulis if where[(c, u)][0] == b2][:2]
+                        raise CompileError(t.line, 1, f"spins {two[0]} and {two[1]} are both in block {b2}: a transversal cx joins "
+                                                      "two blocks, so the spins of a term must be placed in different blocks")
+                    at.sort(key=lambda e: rank[e[0]])
+                    tuples.setdefault(tuple(b for b, _, _ in at), []).append(
+                        (tuple(r for _, r, _ in at), t.coef, tuple(pl for _, _, pl in at)))
             used: dict[str, tuple] = {}
             want: dict[str, int] = {}
             plan = []
-            for (X, Y), ents in pairs.items():
-                for b in (X, Y):
+            for blocks_, ents in tuples.items():
+                for b in blocks_:
                     if b in used:
-                        raise CompileError(line, 1, f"block {b} meets two partners ({used[b][1 - used[b].index(b)]} and "
-                                                    f"{Y if b == X else X}) in one layer; group the Hamiltonian's bonds so that "
-                                                    "each block meets one")
-                    used[b] = (X, Y)
-                if len({e[2] for e in ents}) > 1 or len({(e[3], e[4]) for e in ents}) > 1:
-                    raise CompileError(line, 1, f"the bonds between {X} and {Y} have different couplings; `rz` turns every "
-                                                f"logical qubit of a block by one angle")
-                if {e[0] for e in ents} != held.get(X, set()) or {e[1] for e in ents} != held.get(Y, set()):
-                    raise CompileError(line, 1, f"this layer has a bond for only some spins of {X} or {Y}; `cx` and `rz` act on "
-                                                "every logical qubit of a block, so the others would be turned too")
-                d = shift_for(sorted({(e[0], e[1]) for e in ents}), line, X, Y)
-                if d:
-                    want[X] = d
-                plan.append((X, Y, ents[0][2], ents[0][3], ents[0][4]))
+                        other = next(x for x in used[b] if x != b)
+                        mine = next(x for x in blocks_ if x != b)
+                        raise CompileError(line, 1, f"block {b} meets two partners ({other} and {mine}) in one layer; group the "
+                                                    "Hamiltonian's terms so that each block meets one")
+                    used[b] = blocks_
+                Y = blocks_[-1]
+                if len({e[1] for e in ents}) > 1 or len({e[2] for e in ents}) > 1:
+                    raise CompileError(line, 1, f"the terms between {' and '.join(blocks_)} have different couplings; `rz` turns "
+                                                f"every logical qubit of a block by one angle")
+                if any({e[0][i] for e in ents} != held.get(b, set()) for i, b in enumerate(blocks_)):
+                    raise CompileError(line, 1, f"this layer has a term for only some spins of {' or '.join(blocks_)}; `cx` and `rz` "
+                                                "act on every logical qubit of a block, so the others would be turned too")
+                for i, X in enumerate(blocks_[:-1]):
+                    d = shift_for(sorted({(e[0][i], e[0][-1]) for e in ents}), line, X, Y)
+                    if d:
+                        want[X] = d
+                plan.append((blocks_, ents[0][1], ents[0][2]))
             sites = ", ".join("-".join(map(str, t.sites)) for t in terms[:3]) + (", ..." if len(terms) > 3 else "")
-            out.append(f"    // group {L.group + 1}, {L.letters} on bonds {sites}" + (f"  (x{w:g})" if w != 1 else ""))
+            out.append(f"    // group {L.group + 1}, {L.letters} on {'bonds' if len(L.letters) == 2 else 'sites'} {sites}"
+                       + (f"  (x{w:g})" if w != 1 else ""))
             realign(want, line)
             pre_rows: dict[str, list] = {}
             post_rows: dict[str, list] = {}
-            for X, Y, coef, pu, pv in plan:
-                for b, p in ((X, pu), (Y, pv)):
+            for blocks_, coef, letters in plan:
+                for b, p in zip(blocks_, letters):
                     for g in PRE[p]:
                         pre_rows.setdefault(g, []).append((b,))
                     for g in POST[p]:
@@ -189,12 +206,15 @@ def lower(h: hamlang.HamProgram, qecp: QecProgram, head: str) -> str:
                 if g in pre_rows:
                     out.append("    " + stmt(need(g, line, f"a {L.letters} term needs to change basis"), (), pre_rows[g]))
             by_angle: dict[float, list] = {}
-            for X, Y, coef, _, _ in plan:
-                by_angle.setdefault(2 * coef * dt * w, []).append((X, Y))
-            out.append("    " + stmt(roles["cx"], (), [(X, Y) for X, Y, *_ in plan]))
+            for blocks_, coef, _ in plan:
+                by_angle.setdefault(2 * coef * dt * w, []).append(blocks_[-1])
+            gather = [stmt(roles["cx"], (), [(bl[i], bl[-1]) for bl, *_ in plan]) for i in range(len(L.letters) - 1)]
+            for ln in gather:
+                out.append("    " + ln)
             for th, rows in by_angle.items():
-                out.append("    " + stmt(roles["rz"], (th,), [(Y,) for _, Y in rows]))
-            out.append("    " + stmt(roles["cx"], (), [(X, Y) for X, Y, *_ in plan]))
+                out.append("    " + stmt(roles["rz"], (th,), [(Y,) for Y in rows]))
+            for ln in reversed(gather):
+                out.append("    " + ln)
             for g in ("h", "s"):
                 if g in post_rows:
                     out.append("    " + stmt(need(g, line, f"a {L.letters} term needs to change basis"), (), post_rows[g]))
@@ -223,9 +243,14 @@ def lower(h: hamlang.HamProgram, qecp: QecProgram, head: str) -> str:
                 out.append("    " + stmt(roles["rz"], (th,), rs))
             for g in POST[p]:
                 out.append("    " + stmt(need(g, line, f"a {p} term needs to change basis"), (), rows))
-    realign({}, hl[0].terms and h.terms[hl[0].terms[0]].line or 1)
+    realign({}, line0)
+    done[now] = out[:]
     steps = h.steps or 1
-    text = head.rstrip() + "\n\n" + f"repeat {steps} {{\n" + "\n".join(out) + "\n}\n"
+    block = lambda word, part: f"{word} {{\n" + "\n".join(done.get(part, [])) + "\n}\n"
+    if merge:
+        text = head.rstrip() + "\n\n" + block("first", "first") + "\n" + block(f"repeat {steps - 1}", "body") + "\n" + block("last", "last")
+    else:
+        text = head.rstrip() + "\n\n" + block(f"repeat {steps}", "body")
     prog = logical.parse(text, qecp.instructions())
     rep = logical.verify(prog, qecp, h)
     if not rep.ok:
@@ -251,7 +276,8 @@ class Lowered:
 
 def gates(prog: logical.LogicalProgram, qecp: QecProgram) -> list[Lowered]:
     """Every instruction of one step, expanded through its protocol (each distinct instruction
-    is expanded once)."""
+    is expanded once).  Of a merged circuit this is the repeated part; `prog.part("first")` and
+    `prog.part("last")` are the circuits of the other two."""
     cache: dict = {}
     out = []
     for i in prog.body:

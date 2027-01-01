@@ -476,6 +476,9 @@ def _detail(instr: Instruction, arch, mv: Movement, n_from_replay: int,
             shown += f", +{len(ops) - 2}"
         if mv.entails:
             shown += f"  [{'+'.join(mv.entails)}]"
+        if meta.get("train"):
+            # a step that follows the one before it (docs/tsir.md)
+            shown += f"  train={meta['train']}"
         return shown, len(ops), ops, note
 
     # the chain positions an instruction states it reaches (`Instruction.at`), shown after it
@@ -505,6 +508,12 @@ def _detail(instr: Instruction, arch, mv: Movement, n_from_replay: int,
         # a broadcast cool names no ions precisely because it reaches all of them;
         # reporting len(()) as the width printed `.` against a cycle that cools 168
         width = n_ions if instr.broadcast else len(instr.ions)
+        if instr.background:
+            # a background cooling (docs/tsir.md): the rows after it run while it lasts
+            who += "  in background, until the next barrier"
+        if meta.get("recool"):
+            # a re-cool (docs/tsir.md): the machine's short cooling of a crystal it has just shifted
+            who += "  recool=true"
         return (who + (f"  trigger={trig}" if trig else ""),
                 width, tuple(Operand(ion=i) for i in instr.ions), note)
 
@@ -711,6 +720,10 @@ def disassemble(
         if i.type == "init":
             all_ions |= set(i.placement)
 
+    # the barrier that closes each background cooling (docs/tsir.md) says so in its row
+    from ..verify.replay import background_spans
+    closes = {id(b): c for c, b, _ in background_spans(prog).values() if b is not None}
+
     lines: list[Line] = []
     for index, instr in enumerate(prog.instructions):
         meta = dict(instr.meta or {})
@@ -719,6 +732,11 @@ def disassemble(
         n_replay = rec[4] if rec else 0
         detail, width, operands, note = _detail(instr, arch, mv, n_replay,
                                                 n_ions=len(all_ions))
+        if id(instr) in closes:
+            cooled = closes[id(instr)]
+            detail = (f"closes background cooling #{cooled.id}: waits for the rest of its time, "
+                      f"then x{len(cooled.ions)} {_run(list(cooled.ions))} cold")
+            width, operands = len(cooled.ions), tuple(Operand(ion=i) for i in cooled.ions)
         if mv.kind == "template" and rec:
             # the replay expanded |delta| unit cycles; hops = participants x cycles
             mv = Movement(**{**_asdict(mv), "hops": n_replay * rec[3]})

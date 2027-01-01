@@ -451,7 +451,7 @@
     // being slowed through them
     lit: null, slowed: 0,
     showClassical: shownClassical(),
-    cam: { s: 1, x: 0, y: 0 }, tl: { t0: 0, t1: Math.max(1, M.makespan) },
+    cam: { s: 1, x: 0, y: 0, a: 0 }, tl: { t0: 0, t1: Math.max(1, M.makespan) },
   };
 
   // THE READER MAY PUT THE CLASSICAL HALF AWAY: the decoder, the classical memory and the
@@ -607,11 +607,44 @@
     hits.length = 0;
     S.lit = litAt(S.t);
     const node = M.node(S.path);
+    // TURNED (the Present mode): the whole drawing about the middle of the stage, and every
+    // text upright about its own anchor.  `hits` stay in the unturned frame; `hitAt` reads a
+    // pointer back through the turn.
+    const a = S.cam.a || 0;
+    let upright = null;
+    if (a) { ctx.save(); ctx.translate(w / 2, h / 2); ctx.rotate(a); ctx.translate(-w / 2, -h / 2); upright = uprightText(ctx, a); }
     if (node.leaf) drawLeafLevel(ctx, w, h);
     else drawCompositeLevel(ctx, w, h);
     flushMarks(ctx);
     drawOverlays(ctx);
+    if (a) { upright(); ctx.restore(); }
     updateHud();
+  }
+  // while the stage is turned, a text is drawn upright about its anchor: the context's own
+  // `fillText` and `strokeText` are shadowed for the frame, and given back by the result
+  function uprightText(ctx, a) {
+    const wrap = (fn) => function (t, x, y, mw) {
+      this.save(); this.translate(x, y); this.rotate(-a);
+      if (mw === undefined) fn.call(this, t, 0, 0); else fn.call(this, t, 0, 0, mw);
+      this.restore();
+    };
+    ctx.fillText = wrap(CanvasRenderingContext2D.prototype.fillText);
+    ctx.strokeText = wrap(CanvasRenderingContext2D.prototype.strokeText);
+    return () => { delete ctx.fillText; delete ctx.strokeText; };
+  }
+  // a point of the stage (CSS pixels from its corner) read back through the turn, and a
+  // movement on screen as a movement of the unturned drawing
+  function unturn(x, y) {
+    const a = S.cam.a || 0;
+    if (!a) return [x, y];
+    const r = stage.getBoundingClientRect(), cx = r.width / 2, cy = r.height / 2, c = Math.cos(-a), s = Math.sin(-a);
+    return [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c];
+  }
+  function unturnBy(dx, dy) {
+    const a = S.cam.a || 0;
+    if (!a) return [dx, dy];
+    const c = Math.cos(-a), s = Math.sin(-a);
+    return [dx * c - dy * s, dx * s + dy * c];
   }
 
   function rectOf(path, ox, oy) {
@@ -3093,6 +3126,7 @@
   // ------------------------------------------------------------------ input
 
   function hitAt(x, y) {
+    [x, y] = unturn(x, y);
     for (let i = hits.length - 1; i >= 0; i--) {
       const h = hits[i];
       if (x >= h[0] && x <= h[2] && y >= h[1] && y <= h[3]) return h;
@@ -3105,14 +3139,32 @@
     if (editing()) return;
     stage.setPointerCapture(ev.pointerId);
     drag = { x: ev.clientX, y: ev.clientY, cx: S.cam.x, cy: S.cam.y, moved: false };
+    // PRESENTING, the left button turns the machine about the middle of the stage
+    if (PR.on && ev.button === 0) {
+      const r = stage.getBoundingClientRect();
+      drag.turn = { a0: S.cam.a || 0, cx: r.left + r.width / 2, cy: r.top + r.height / 2 };
+      drag.turn.at0 = Math.atan2(ev.clientY - drag.turn.cy, ev.clientX - drag.turn.cx);
+      drag.turn.flat = Math.hypot(ev.clientX - drag.turn.cx, ev.clientY - drag.turn.cy) < 40;
+    }
   });
+  stage.addEventListener("contextmenu", (ev) => { if (PR.on) ev.preventDefault(); });
   stage.addEventListener("pointermove", (ev) => {
     if (editing()) return;
     const r = stage.getBoundingClientRect();
     if (drag) {
       const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
       if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; stage.classList.add("dragging"); }
-      if (drag.moved) { S.cam.x = drag.cx + dx; S.cam.y = drag.cy + dy; S.dirty = true; }
+      if (drag.moved && drag.turn) {
+        const t = drag.turn;
+        // near the middle an angle about it means nothing: there the drag turns by its length
+        S.cam.a = t.flat ? t.a0 + dx * 0.35 * Math.PI / 180
+                         : t.a0 + Math.atan2(ev.clientY - t.cy, ev.clientX - t.cx) - t.at0;
+        PR.moved = true; S.dirty = true;
+      } else if (drag.moved) {
+        const [ux, uy] = unturnBy(dx, dy);
+        S.cam.x = drag.cx + ux; S.cam.y = drag.cy + uy; S.dirty = true;
+        if (PR.on) PR.moved = true;
+      }
       return;
     }
     const h = hitAt(ev.clientX - r.left, ev.clientY - r.top);
@@ -3145,8 +3197,9 @@
   stage.addEventListener("wheel", (ev) => {
     ev.preventDefault();
     const r = stage.getBoundingClientRect();
-    const mx = ev.clientX - r.left, my = ev.clientY - r.top;
+    const [mx, my] = unturn(ev.clientX - r.left, ev.clientY - r.top);
     const k = Math.exp(-ev.deltaY * 0.0015);
+    if (PR.on) PR.moved = true;
     S.cam.x = mx - (mx - S.cam.x) * k;
     S.cam.y = my - (my - S.cam.y) * k;
     S.cam.s *= k;
@@ -3304,8 +3357,14 @@
   }
 
   window.addEventListener("keydown", (ev) => {
+    if (PR.on && !(ev.target.tagName === "INPUT" && ev.target.type !== "range")) {
+      const r = presentPress(ev.key, { shift: ev.shiftKey, ctrl: ev.ctrlKey, alt: ev.altKey, meta: ev.metaKey });
+      if (r.verb) ev.preventDefault();
+      return;
+    }
     if (ev.target.tagName === "INPUT" || ev.target.tagName === "SELECT") return;
     if (editing()) return;
+    if (ev.altKey && ev.key === "Enter") { ev.preventDefault(); presentEnter(); return; }
     if (ev.key === " ") { ev.preventDefault(); $("bPlay").onclick(); }
     else if (ev.key === "Escape") { if ($("library").classList.contains("open")) $("bLib").onclick(); else up(); }
     else if (ev.key === "ArrowRight") { ev.preventDefault(); stepEvent(+1); }
@@ -3338,12 +3397,273 @@
       `${len.toFixed(1)} µs${slowed}`;
   }
 
+  // ------------------------------------------------------------------ the Present mode
+  //
+  // The machine alone on the whole screen, for a talk -- as on a design page (the Studio's
+  // js/present.js), with the same keys.  Everything but the stage is put away
+  // (body[data-present], page.html).  The keys move the view, the mouse turns it, the wheel
+  // zooms; P brings back what is running (the stage's heading), then the program columns
+  // beside the machine; a bar with the transport comes with the pointer and goes after it.
+  // Leaving puts the view back.  `PR_KEYS` is the only reading of a key while presenting, and
+  // the key card is written from it.  State is attributes on <body>: `data-present`,
+  // `data-present-prog` (off | now | col), `data-present-bar`, `data-present-idle`.
+  const PR = { on: false, prog: "off", held: {}, saved: null, keys: false, full: false, bar: false, over: false, moved: false, idle: 0 };
+  const PR_KEYS = [
+    { keys: ["w", "W", "ArrowUp"], hold: "move", dir: [0, 1], label: "W  \u2191", doc: "move up the machine" },
+    { keys: ["s", "S", "ArrowDown"], hold: "move", dir: [0, -1], label: "S  \u2193", doc: "move down" },
+    { keys: ["a", "A", "ArrowLeft"], hold: "move", dir: [-1, 0], label: "A  \u2190", doc: "move left" },
+    { keys: ["d", "D", "ArrowRight"], hold: "move", dir: [1, 0], label: "D  \u2192", doc: "move right \u00b7 hold a key to keep moving, with shift three times as fast" },
+    { keys: ["q", "Q"], hold: "turn", dir: -1, label: "Q", doc: "turn the machine anticlockwise" },
+    { keys: ["e", "E"], hold: "turn", dir: 1, label: "E", doc: "turn it clockwise" },
+    { keys: ["+", "="], hold: "zoom", dir: 1, label: "+", doc: "zoom in" },
+    { keys: ["-", "_"], hold: "zoom", dir: -1, label: "\u2212", doc: "zoom out" },
+    { keys: ["0"], verb: "fit", label: "0", doc: "the whole level, upright" },
+    { keys: [" "], verb: "toggle-play", label: "space", doc: "play / pause" },
+    { keys: [".", "j", "J", "PageDown"], verb: "seek-next", label: ".  pgdn", doc: "next event on this level (a presenter\u2019s clicker sends this)" },
+    { keys: [",", "k", "K", "PageUp"], verb: "seek-prev", label: ",  pgup", doc: "previous event" },
+    { keys: ["Home"], verb: "seek-first", label: "home", doc: "the start" },
+    { keys: ["End"], verb: "seek-last", label: "end", doc: "the end" },
+    { keys: ["]"], verb: "faster", label: "]", doc: "play faster" },
+    { keys: ["["], verb: "slower", label: "[", doc: "play slower" },
+    { keys: ["Enter"], verb: "into", label: "enter", doc: "go into the selected gadget (or double-click it)" },
+    { keys: ["Backspace", "u", "U"], verb: "out", label: "U", doc: "up one level" },
+    { keys: ["p", "P"], verb: "program", label: "P", doc: "the program: nothing, what is running now, the program columns beside the machine" },
+    { keys: ["i", "I"], verb: "ions", label: "I", doc: "every resting ion, on or off" },
+    { keys: ["c", "C"], verb: "classical", label: "C", doc: "the classical wires, on or off" },
+    { keys: ["f", "F"], verb: "full", label: "F", doc: "the whole screen, or back into the window" },
+    { keys: ["?", "h", "H"], verb: "keys", label: "?", doc: "this card" },
+    { keys: ["Escape"], verb: "exit", label: "esc", doc: "put this card away \u00b7 otherwise leave the Present mode" },
+  ];
+  const PR_POINTER = [["drag", "turn the machine about the middle of the screen (its names stay upright)"],
+                      ["right-drag", "move it"], ["wheel", "zoom at the pointer"],
+                      ["click, double-click", "select a gadget; go into it"],
+                      ["move the pointer", "the bar: play, the clock, speed, Program, Up, Full screen, Exit"]];
+  const PR_RATE = { move: 0.85, turn: 80, zoom: 2.6 };
+  const prRow = (key) => PR_KEYS.find((r) => r.keys.includes(key)) || null;
+  const prMark = (name, v) => { if (v === null) document.body.removeAttribute(name); else document.body.setAttribute(name, String(v)); };
+
+  // the three verbs of the view.  `right` and `up` are fractions of the stage's shorter side:
+  // the eye moves that way, so the machine goes the other, as it stands on screen
+  function presentMove(right, up) {
+    const r = stage.getBoundingClientRect(), side = Math.min(r.width, r.height) || 600;
+    const [ux, uy] = unturnBy(-right * side, up * side);
+    S.cam.x += ux; S.cam.y += uy; S.dirty = true;
+    return [S.cam.x, S.cam.y];
+  }
+  function presentTurn(degrees) { S.cam.a = ((S.cam.a || 0) + degrees * Math.PI / 180) % (2 * Math.PI); S.dirty = true; return S.cam.a * 180 / Math.PI; }
+  function presentZoom(factor) {
+    if (!(factor > 0)) return S.cam.s;
+    const r = stage.getBoundingClientRect(), cx = r.width / 2, cy = r.height / 2;
+    S.cam.x = cx - (cx - S.cam.x) * factor; S.cam.y = cy - (cy - S.cam.y) * factor; S.cam.s *= factor; S.dirty = true;
+    return S.cam.s;
+  }
+  // one frame of the held keys, `ms` long: opposite keys cancel, a diagonal is no faster
+  function presentStep(ms) {
+    const dt = Math.max(0, Math.min(100, +ms || 0)) / 1000;
+    let mx = 0, my = 0, tn = 0, zm = 0, fast = 1;
+    for (const k in PR.held) {
+      const h = PR.held[k];
+      if (h.fast) fast = 3;
+      if (h.row.hold === "move") { mx += h.row.dir[0]; my += h.row.dir[1]; }
+      else if (h.row.hold === "turn") tn += h.row.dir;
+      else zm += h.row.dir;
+    }
+    if (mx || my || tn || zm) PR.moved = true;
+    const n = Math.hypot(mx, my);
+    if (n > 0) presentMove(mx / n * PR_RATE.move * fast * dt, my / n * PR_RATE.move * fast * dt);
+    if (tn) presentTurn(tn * PR_RATE.turn * fast * dt);
+    if (zm) presentZoom(Math.pow(PR_RATE.zoom, zm * fast * dt));
+    return { move: [mx, my], turn: tn, zoom: zm };
+  }
+  function presentPress(key, mods) {
+    mods = mods || {};
+    if (!PR.on) return { verb: null, result: null };
+    if (mods.alt && key === "Enter") return { verb: "exit", result: presentLeave() };
+    if (mods.ctrl || mods.meta || mods.alt) return { verb: null, result: null };
+    const row = prRow(key);
+    if (!row) return { verb: null, result: null };
+    if (PR.keys && !row.hold && row.verb !== "keys" && row.verb !== "exit") presentKeyCard(false);
+    if (row.hold) { PR.held[key] = { row, fast: !!mods.shift }; return { verb: row.hold, result: true }; }
+    return { verb: row.verb, result: presentAct(row.verb) };
+  }
+  function presentRelease(key) {
+    delete PR.held[key];
+    if (key && key.length === 1) { delete PR.held[key.toLowerCase()]; delete PR.held[key.toUpperCase()]; }
+  }
+  function presentRate(dir) {
+    const sel = $("rate"), i = sel.selectedIndex + dir;
+    if (i >= 0 && i < sel.options.length) { sel.selectedIndex = i; sel.onchange(); }
+    return sel.value;
+  }
+  function presentAct(verb) {
+    switch (verb) {
+      case "fit": S.cam.a = 0; fit(); PR.moved = false; return true;
+      case "toggle-play": $("bPlay").onclick(); return S.playing;
+      case "seek-next": stepEvent(+1); return S.t;
+      case "seek-prev": stepEvent(-1); return S.t;
+      case "seek-first": seek(0); return S.t;
+      case "seek-last": seek(M.makespan); return S.t;
+      case "faster": return presentRate(+1);
+      case "slower": return presentRate(-1);
+      case "into": if (S.sel && S.sel.kind === "inst") { go(S.sel.path); return S.path; } return null;
+      case "out": up(); return S.path;
+      case "program": return presentProgram();
+      case "ions": $("bIons").onclick(); return S.showIons;
+      case "classical": $("bClassical").onclick(); return S.showClassical;
+      case "full": return presentFull();
+      case "keys": return presentKeyCard();
+      case "exit": if (PR.keys) return presentKeyCard(false); return presentLeave();
+    }
+    return null;
+  }
+  // the program, three ways: nothing, what runs now (the stage's heading), the columns
+  const PR_PROGS = ["off", "now", "col"];
+  function presentProgram(which) {
+    if (which === undefined) which = PR_PROGS[(PR_PROGS.indexOf(PR.prog) + 1) % PR_PROGS.length];
+    if (!PR_PROGS.includes(which)) return null;
+    PR.prog = which;
+    if (!PR.on) return PR.prog;
+    prMark("data-present-prog", PR.prog);
+    if (which === "col" && APP.classList.contains("nocols")) { PR.unfolded = true; $("colsRail").onclick(); }
+    presentRelaid();
+    return PR.prog;
+  }
+  // the stage has another size: the columns take their room, and the level is fitted again
+  // unless the reader has taken the view somewhere
+  function presentRelaid() {
+    requestAnimationFrame(() => { colsApply(); if (!PR.moved) fit(); S.dirty = true; presentSync(); });
+  }
+  const prFs = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  function presentFull(on) {
+    const want = on === undefined ? !prFs() : !!on, el = document.documentElement;
+    if (document.fullscreenEnabled === false || !(el.requestFullscreen || el.webkitRequestFullscreen)) return false;
+    try {
+      if (want && !prFs()) {
+        const p = el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen();
+        PR.full = true;
+        if (p && p.catch) p.catch(() => { PR.full = false; });
+      } else if (!want && prFs()) {
+        PR.full = false;
+        const q = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen();
+        if (q && q.catch) q.catch(() => {});
+      }
+    } catch (e) { PR.full = false; }
+    return want;
+  }
+  // the reader took the screen back with Esc, which a page in full screen never sees as a key
+  const prFsChanged = () => { if (PR.on && PR.full && !prFs()) { PR.full = false; presentLeave(); } };
+  document.addEventListener("fullscreenchange", prFsChanged);
+  document.addEventListener("webkitfullscreenchange", prFsChanged);
+
+  function presentSync() {
+    if (!PR.on) return;
+    const play = $("pbPlay"), at = $("pbAt"), sk = $("pbSeek"), rt = $("pbRate"), pg = $("pbProg");
+    const w = S.playing ? "Pause" : "Play";
+    if (play.textContent !== w) play.textContent = w;
+    const words = `${fmtTime(S.t)} / ${fmtTime(M.makespan)}`;
+    if (at.textContent !== words) at.textContent = words;
+    const v = String(Math.round(1000 * S.t / Math.max(1e-9, M.makespan)));
+    if (document.activeElement !== sk && sk.value !== v) sk.value = v;
+    if (rt.value !== $("rate").value) rt.value = $("rate").value;
+    pg.textContent = PR.prog === "off" ? "Program" : PR.prog === "now" ? "Program: now" : "Program: all";
+    pg.setAttribute("aria-pressed", PR.prog === "off" ? "false" : "true");
+    const n = M.node(S.path);
+    $("pbUp").hidden = !(n && n.parent !== null);
+    $("pbFull").setAttribute("aria-pressed", prFs() ? "true" : "false");
+  }
+  function presentBar(on, stay) {
+    if (!PR.on) return;
+    PR.bar = !!on;
+    $("presentBar").setAttribute("data-show", on ? "1" : "0");
+    prMark("data-present-bar", on ? "1" : null);
+    prMark("data-present-idle", on ? null : "1");
+    clearTimeout(PR.idle);
+    if (on) { presentSync(); if (!stay) PR.idle = setTimeout(() => { if (!PR.over && !PR.keys) presentBar(false); }, 2600); }
+  }
+  function presentKeyCard(on) {
+    PR.keys = on === undefined ? !PR.keys : !!on;
+    const card = $("presentKeys");
+    if (PR.keys && !card.firstChild) {
+      const line = (k, d) => `<div class="pkrow"><b>${escapeHtml(k)}</b><span>${escapeHtml(d)}</span></div>`;
+      card.innerHTML = `<div class="pk"><h3>Present: the keys</h3><div class="pkcols">${PR_KEYS.map((r) => line(r.label, r.doc)).join("")}</div>` +
+        `<h3>The mouse</h3><div class="pkcols">${PR_POINTER.map((r) => line(r[0], r[1])).join("")}</div></div>`;
+    }
+    card.hidden = !(PR.keys && PR.on);
+    presentBar(true, PR.keys);
+    return PR.keys;
+  }
+  // `o.link`: opened by `#present`, so no key or click stands behind the call and the browser
+  // will not give the screen yet (F, or the bar's Full screen, does)
+  function presentEnter(o) {
+    o = o || {};
+    if (PR.on) return true;
+    if (editing()) return false;
+    PR.saved = { cam: { ...S.cam }, path: S.path, rate: $("rate").value };
+    PR.on = true; PR.held = {}; PR.keys = false; PR.moved = false; PR.unfolded = false;
+    closeLibrary();
+    $("tip").style.display = "none";
+    prMark("data-present", "1"); prMark("data-present-prog", PR.prog);
+    if (PR.prog === "col" && APP.classList.contains("nocols")) { PR.unfolded = true; $("colsRail").onclick(); }
+    $("presentBar").hidden = false;
+    $("bPresent").className = "on";
+    presentRelaid();
+    if (!o.link) presentFull(true);
+    presentBar(true);
+    return true;
+  }
+  function presentLeave() {
+    if (!PR.on) return false;
+    const sv = PR.saved || {}, wasFull = PR.full;
+    PR.held = {}; presentKeyCard(false);
+    clearTimeout(PR.idle);
+    PR.on = false; PR.full = false; PR.bar = false;
+    for (const a of ["data-present", "data-present-prog", "data-present-bar", "data-present-idle"]) prMark(a, null);
+    $("presentBar").hidden = true; $("presentKeys").hidden = true;
+    $("bPresent").className = "";
+    if (PR.unfolded) { APP.classList.add("nocols"); PR.unfolded = false; }
+    if (sv.rate && $("rate").value !== sv.rate) { $("rate").value = sv.rate; $("rate").onchange(); }
+    if (wasFull && prFs()) { try { const q = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen(); if (q && q.catch) q.catch(() => {}); } catch (e) { /* gone */ } }
+    // the view as it was, once the page has its own size again (leaving the screen fits it)
+    const back = () => {
+      if (PR.on) return;
+      colsApply();
+      if (sv.cam && sv.path === S.path) Object.assign(S.cam, sv.cam); else { S.cam.a = 0; fit(); }
+      S.dirty = true;
+    };
+    requestAnimationFrame(back); setTimeout(back, 350);
+    PR.saved = null;
+    return false;
+  }
+  function presentState() {
+    return { on: PR.on, program: PR.prog, fullScreen: !!prFs(), keys: PR.keys, bar: PR.bar, held: Object.keys(PR.held),
+             view: { x: S.cam.x, y: S.cam.y, s: S.cam.s, turn: (S.cam.a || 0) * 180 / Math.PI }, path: S.path };
+  }
+  (function presentWire() {
+    const q = (id, fn) => { $(id).onclick = () => { $(id).blur(); fn(); if (PR.on) presentBar(true); }; };
+    $("bPresent").onclick = () => { $("bPresent").blur(); if (PR.on) presentLeave(); else presentEnter(); };
+    q("pbPlay", () => presentAct("toggle-play")); q("pbPrev", () => presentAct("seek-prev")); q("pbNext", () => presentAct("seek-next"));
+    q("pbProg", () => presentProgram()); q("pbUp", () => up()); q("pbKeys", () => presentKeyCard());
+    q("pbFull", () => presentFull()); q("pbExit", () => presentLeave());
+    $("pbSeek").oninput = () => { seek(M.makespan * (+$("pbSeek").value) / 1000); presentBar(true, true); };
+    $("pbSeek").onchange = () => { $("pbSeek").blur(); presentBar(true); };
+    const rt = $("pbRate");
+    rt.innerHTML = $("rate").innerHTML; rt.value = $("rate").value;
+    rt.onchange = () => { $("rate").value = rt.value; $("rate").onchange(); rt.blur(); };
+    $("presentKeys").onclick = () => presentKeyCard(false);
+    $("presentBar").addEventListener("pointerenter", () => { PR.over = true; presentBar(true, true); });
+    $("presentBar").addEventListener("pointerleave", () => { PR.over = false; presentBar(true); });
+    document.addEventListener("pointermove", (ev) => { if (PR.on && !PR.over && !PR.keys && !ev.buttons) presentBar(true); });
+    window.addEventListener("keyup", (ev) => { if (PR.on) presentRelease(ev.key); });
+    window.addEventListener("blur", () => { PR.held = {}; });
+  })();
+
   // ------------------------------------------------------------------ the loop
 
   let last = performance.now(), lastPanel = 0, lastHash = 0, panelDue = false;
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
+    if (PR.on) { presentStep(dt * 1000); if (PR.bar) presentSync(); }
     if (S.playing) {
       let step = dt * S.rate;
       S.slowed = 0;
@@ -3410,6 +3730,7 @@
   fit();
   if (ASKED.focus) focusOn(ASKED.focus);
   if (ASKED.t !== null) seek(ASKED.t);
+  if (/(^|[#&])present(&|$)/.test(location.hash)) presentEnter({ link: true });
   requestAnimationFrame(frame);
 
   // the handle a headless test drives
@@ -3419,6 +3740,10 @@
     portXY, portCache, COLOR, FAMILY, ROLE, CATS, styleOf, shapeD, shapeSvg, roundRect, haloText, clip, sizeCanvas, stage, sctx,
     X, Y, fmtTime, escapeHtml, renderLibrary, renderInspector, renderTree, crumbs,
     redraw: () => { S.dirty = true; },
+    // the Present mode: in and out, its state, its keys as functions (no event needed)
+    present: { enter: presentEnter, leave: presentLeave, state: presentState, press: presentPress, release: presentRelease,
+               step: presentStep, act: presentAct, program: presentProgram, move: presentMove, turn: presentTurn, zoom: presentZoom,
+               keys: () => PR_KEYS.map((r) => ({ ...r })), hitAt },
     ready: () => Object.keys(D.leafFiles || {}).every((m) => M.leafData[m]),
     // the columns as they stand, and the hardware instruction the panels describe
     cols: () => COLS.map((c) => ({ key: c.key, on: !!c.on && !APP.classList.contains("nocols"), cur: c.cur || 0,

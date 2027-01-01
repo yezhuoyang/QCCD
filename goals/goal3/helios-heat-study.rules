@@ -1,0 +1,22 @@
+# Helios in the noise study's two "compiled again" runs, cold_transport and no_heat (ladder.py), and nowhere
+# else.  Every point of Goal 3, and every other run of the noise study, is judged by `helios-deck`.
+#
+# The two runs ask what a machine without transport heat, or without any heat, would need: the cooling pass
+# drops the coolings such a machine has no use for.  HS7 (Ke Sun, "Helios Rules and Layout", 2026-12-02) asks
+# for a cooling after every move, however cold the ions are, so on helios-deck no cooling could be dropped and
+# the question has no answer.  Every other architecture is held to the standard heat budget (R7: n-bar at most
+# 1 as a two-qubit gate starts), and here Helios is too.  The rest of HS7, a pair alone in its zone, stays.
+
+ruleset "helios-heat-study";
+title "Quantinuum Helios, a gate's pair within the heat budget";
+about "The rule set helios-deck with one rule changed, for the noise study's runs without transport heat or without any heat: a two-qubit gate's pair stands alone in its zone and is within the machine's heat budget (R7), as on every other architecture, instead of being cooled after every move (HS7). Every other rule is the same.";
+
+include "helios-deck";
+drop HS7;
+
+assert HS7a "A two-qubit gate acts on a pair alone in its zone"
+  about "A two-qubit gate acts on a pair of ions standing alone in one zone. This is HS7 without its cooling: how cold the pair must be is R7's, the machine's heat budget. (H7)"
+  source "Ke Sun, Helios Rules and Layout (2026-12-02); arXiv:2511.05465"
+  when helios_device():
+  forall g:two_qubit_gates, i:ions(g).
+    position(i, start(g)) = site(g) and occupancy(site(g), start(g)) = 2;

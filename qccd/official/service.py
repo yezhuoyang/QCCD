@@ -61,9 +61,9 @@ SUITES_DEFAULT = str(Path(__file__).resolve().parents[1] / "bench" / "suites")
 
 try:  # the HTTP layer is optional; the service class works without it (worker, tests)
     from fastapi import FastAPI, Request
-    from fastapi.responses import FileResponse, JSONResponse, Response
+    from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 except ImportError:  # pragma: no cover
-    FastAPI = Request = JSONResponse = FileResponse = Response = None
+    FastAPI = Request = JSONResponse = FileResponse = Response = StreamingResponse = None
 
 __all__ = ["OfficialService", "OfficialError", "create_app"]
 
@@ -1053,6 +1053,19 @@ def create_app(svc: OfficialService):
         token = auth[7:] if auth.startswith("Bearer ") else None
         return svc.task_person(token, request.client.host if request.client else None, body.get("grant"))
 
+    def pieces(body: list):
+        """JSON sent piece by piece as the reader takes it: never one copy more of megabytes."""
+        async def send():
+            block = bytearray()
+            for b in body:
+                block += b
+                if len(block) >= 1 << 16:
+                    yield bytes(block)
+                    block.clear()
+            yield bytes(block)
+        return StreamingResponse(send(), media_type="application/json",
+                                 headers={"Content-Length": str(sum(len(b) for b in body))})
+
     @app.get("/v1/campaigns")
     async def campaigns(request: Request):
         try:
@@ -1063,14 +1076,14 @@ def create_app(svc: OfficialService):
     @app.get("/v1/campaigns/{cid}/rates")
     async def campaign_rates(cid: str):
         try:
-            return svc.rates(cid)
+            return pieces(svc.rates_body(cid))
         except OfficialError as e:
             return err(e)
 
     @app.get("/v1/campaigns/{cid}")
     async def campaign(cid: str):
         try:
-            return svc.campaign(cid)
+            return pieces(svc.campaign_body(cid))
         except OfficialError as e:
             return err(e)
 

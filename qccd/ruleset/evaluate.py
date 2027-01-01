@@ -33,7 +33,7 @@ from .syntax import (
     BinOp, Binder, Call, Const, Gen, Name, Node, Not, Num, Quant, Rule, SetLit, Str, free_names,
     show,
 )
-from .vocabulary import RELATIONS, TERMS, Ctx, EvalError, NotApplicable
+from .vocabulary import ALWAYS_TRUE, RELATIONS, SHARES, TERMS, Ctx, EvalError, NotApplicable
 
 __all__ = ["RuleResult", "Report", "Evaluator", "HOLDS", "FAILS", "NOT_APPLICABLE", "UNCHECKED"]
 
@@ -151,7 +151,9 @@ class Evaluator:
 
     def __init__(self, exe: Execution, params: dict[str, Node] | None = None):
         self.exe = exe
-        self.ctx = Ctx(exe)
+        # a term reads a parameter only where it is a plain name or number (`lane_dock`)
+        self.ctx = Ctx(exe, {k: n.value for k, n in (params or {}).items()
+                             if hasattr(n, "value") and isinstance(n.value, (str, int, float, bool))})
         self._param_nodes = dict(params or {})
         self._param_vals: dict[str, Any] = {}
         self._sets: dict[int, tuple] = {}
@@ -580,6 +582,19 @@ class Evaluator:
                 other = names_[1 - names_.index(name)]
                 if other in earlier:
                     return ("sim", other)
+        # `not cross(r1, r2)` and `not lies_on(n, r)` can fail only for two things drawn in one
+        # place: a machine of thousands of rails has millions of pairs and a handful that are near
+        if isinstance(b, Not) and isinstance(b.arg, Call) and b.arg.fn in ("cross", "lies_on") and \
+                len(b.arg.args) == 2 and self.exe.kind == "programme" and \
+                all(isinstance(a, Name) for a in b.arg.args):
+            names_ = [a.id for a in b.arg.args]
+            if name in names_ and names_[0] != names_[1]:
+                other = names_[1 - names_.index(name)]
+                if other in earlier:
+                    # which of the two `name` is: a rail, or `lies_on`'s node (its first argument)
+                    want = "node" if b.arg.fn == "lies_on" and names_[0] == name else "rail"
+                    have = "node" if b.arg.fn == "lies_on" and names_[0] == other else "rail"
+                    return ("rel", self._near_gen(have, want, other, dom, nameset))
         if isinstance(b, Not) and isinstance(b.arg, BinOp) and b.arg.op == "=":
             b = BinOp("!=", b.arg.left, b.arg.right, b.line)
         if isinstance(b, BinOp) and b.op == "!=":
@@ -695,6 +710,62 @@ class Evaluator:
             return sorted(out.values(), key=_order)
         return gen
 
+    def _near_gen(self, have: str, want: str, other: str, dom: Node, nameset: set):
+        """The members of the domain `dom` (rails, or nodes: `want`) drawn where the thing bound to
+        `other` (a rail or a node: `have`) is, in the domain's own order.  Near means sharing a cell
+        of the grid the legacy checker uses (`qccd.verify.rules._Cells`, boxes a `RAIL_EPS` wider than
+        the rail): two rails that cross have boxes that meet, and a node on a rail's line lies in
+        the rail's box, so nothing `cross` or `lies_on` says yes to is left out."""
+        from ..verify.rules import RAIL_EPS, _Cells, _xy
+        key = ("near", id(dom), want)
+
+        def build(env):
+            hw = self.exe.hardware
+            dev = hw.arch.device
+            xy = {nid: _xy(n.pos) for nid, n in dev.nodes.items()}
+
+            def box(r):
+                a, b = hw.ends[r]
+                pa, pb = xy[a.id], xy[b.id]
+                return (min(pa[0], pb[0]) - RAIL_EPS, min(pa[1], pb[1]) - RAIL_EPS,
+                        max(pa[0], pb[0]) + RAIL_EPS, max(pa[1], pb[1]) + RAIL_EPS)
+            boxes = {r: box(r) for r in hw.ends}
+            cells = _Cells(boxes)
+            members = self.domain(dom, env, nameset)
+            by_cell: dict = {}
+            for k, v in enumerate(members):
+                if want == "rail":
+                    if v not in boxes:
+                        return None                      # not a set of rails: walk it whole
+                    for c in cells.of_box(boxes[v]):
+                        by_cell.setdefault(c, []).append(k)
+                else:
+                    if getattr(v, "id", None) not in xy:
+                        return None
+                    by_cell.setdefault(cells.of_point(xy[v.id]), []).append(k)
+            return members, by_cell, cells, boxes, xy
+
+        def gen(env):
+            idx = self._sim_index.get(key)
+            if idx is None:
+                idx = self._sim_index[key] = build(env) or ()
+            if not idx:
+                return self.domain(dom, env, nameset)
+            members, by_cell, cells, boxes, xy = idx
+            a = env[other]
+            if have == "rail":
+                if a not in boxes:
+                    return members
+                where = cells.of_box(boxes[a])
+            else:
+                if getattr(a, "id", None) not in xy:
+                    return members
+                where = [cells.of_point(xy[a.id])]
+            if len(where) == 1:
+                return [members[k] for k in by_cell.get(where[0], ())]
+            return [members[k] for k in sorted({k for c in where for k in by_cell.get(c, ())})]
+        return gen
+
     def _sim_gen(self, other: str, dom: Node, nameset: set):
         exe = self.exe
 
@@ -754,6 +825,7 @@ class Evaluator:
         if free_names(vs[0][1]) & {a, b}:
             return None
         keys: list[Node] = []
+        shares: list = []                              # what each operation belongs to (`SHARES`)
         only: dict[str, list[Node]] = {a: [], b: []}   # conditions on one of the pair
         sim = False
         for c in _split_and(q.where):
@@ -767,6 +839,17 @@ class Evaluator:
                     {show(x) for x in c.args} == {a, b}:
                 sim = True
                 continue
+            # a condition on the pair that every pair of this execution meets is no condition
+            if isinstance(c, Call) and c.fn in ALWAYS_TRUE and len(c.args) == 2 and \
+                    {show(x) for x in c.args} == {a, b} and ALWAYS_TRUE[c.fn](self.ctx):
+                continue
+            # a condition that says the pair share something: the groups it makes (`SHARES`)
+            if isinstance(c, Call) and c.fn in SHARES and len(c.args) == 2 and \
+                    {show(x) for x in c.args} == {a, b}:
+                of = SHARES[c.fn](self.ctx)
+                if of is not None:
+                    shares.append(of)
+                    continue
             if isinstance(c, BinOp) and c.op == "=":
                 l, r = c.left, c.right
                 if free_names(l) & {a, b} == {b}:
@@ -789,6 +872,8 @@ class Evaluator:
             return None
         if not sim and not keys:
             return None
+        if shares and len(eqs) != len(_split_and(q.body)):
+            return None
 
         def gen():
             groups: dict = {}
@@ -801,21 +886,44 @@ class Evaluator:
                 except (EvalError, NotApplicable):
                     continue
                 groups.setdefault(tuple(k), []).append(v)
+            from ..verify.rules import broadcast_groups
+            parts = []                      # (members, the pairs of them that are related or None for all)
             for k in sorted(groups, key=lambda k: tuple(map(str, k))):
-                members = groups[k]
+                members = [(groups[k], None)]
+                for of in shares:
+                    nxt = []
+                    for m, rel in members:
+                        sets = {v: of(v) for v in m}
+                        for g in broadcast_groups(sets):
+                            # a group whose members each belong to one thing is a class: every
+                            # two of it are related.  One with a member on two things (a
+                            # crossing) is judged pair by pair, as the rule is written.
+                            if all(len(sets[v]) == 1 for v in g):
+                                nxt.append((g, rel))
+                            else:
+                                nxt.append((g, (lambda x, y, sets=sets, rel=rel:
+                                                bool(sets[x] & sets[y]) and (rel is None or rel(x, y)))))
+                    members = nxt
+                parts += members
+            for members, related in parts:
                 side_a = [v for v in members if all(self.ev(c, {**env, a: v}) for c in only[a])]
                 side_b = [v for v in members if all(self.ev(c, {**env, b: v}) for c in only[b])]
                 if not side_a or not side_b:
                     continue
                 for f in eqs:
-                    va: dict = {}
-                    for v in side_a:
-                        va.setdefault(_hashable(self.ev(f, {**env, a: v})), v)
-                    vb: dict = {}
-                    for v in side_b:
-                        vb.setdefault(_hashable(self.ev(f, {**env, a: v})), v)
-                    pair = next(((x, y) for kx, x in va.items() for ky, y in vb.items()
-                                 if kx != ky), None)
+                    if related is not None:
+                        val = {v: _hashable(self.ev(f, {**env, a: v})) for v in {*side_a, *side_b}}
+                        pair = next(((x, y) for x in side_a for y in side_b
+                                     if val[x] != val[y] and related(x, y)), None)
+                    else:
+                        va: dict = {}
+                        for v in side_a:
+                            va.setdefault(_hashable(self.ev(f, {**env, a: v})), v)
+                        vb: dict = {}
+                        for v in side_b:
+                            vb.setdefault(_hashable(self.ev(f, {**env, a: v})), v)
+                        pair = next(((x, y) for kx, x in va.items() for ky, y in vb.items()
+                                     if kx != ky), None)
                     if pair is not None:
                         yield {**env, a: pair[0], b: pair[1]}
                         break
@@ -903,6 +1011,12 @@ class Evaluator:
                 b = self.ev(n.args[1], env)
                 return (f"{show(n.args[0])} is {_brief(self, a)} and {show(n.args[1])} is "
                         f"{_brief(self, b)}")
+            if isinstance(n, Call) and n.fn == "well_formed" and len(n.args) == 1:
+                # what a background cooling does not allow, in the replay's words
+                o = self.ev(n.args[0], env)
+                said = getattr(o, "facts", {}).get("background_problem")
+                if said:
+                    return f"{show(n)} is false: {said}"
         except (EvalError, NotApplicable):
             pass
         return f"{show(n)} is false"

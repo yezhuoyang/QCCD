@@ -298,7 +298,7 @@ def build_run(prog, arch, clock: str = "qccdsim_jones", *, experiment=None, qasm
     from ..arch.c2lr import is_c2lr
     from ..cost.models import corrected_model
     from ..qec.extract import load_arch, load_program, resolve_qubit_map
-    from ..verify.replay import replay
+    from ..verify.replay import recorded_advance, replay
 
     prog = load_program(prog)
     arch = load_arch(arch)
@@ -330,6 +330,11 @@ def build_run(prog, arch, clock: str = "qccdsim_jones", *, experiment=None, qasm
     # meets.  Every other device's gates are read from the probe, as they always were.
     c2lr_gates: dict[int, Heat] = {}
     on_c2lr = is_c2lr(arch)
+    # A BACKGROUND COOLING (`Instruction.background`, docs/tsir.md) takes effect at the barrier
+    # that closes it, so the run holds its cooling operation THERE: the repump and the reset come
+    # after everything that ran under the cooling and after the barrier's wait.  The replay's
+    # account of each (`CycleView.background`), by the instruction it rides on.
+    backgrounds: dict[int, Any] = {}
     kept = {"pos": {}, "occ": {}}
 
     def keep(d: dict, kind: str) -> dict:
@@ -347,7 +352,11 @@ def build_run(prog, arch, clock: str = "qccdsim_jones", *, experiment=None, qasm
         c.durs.append(float(v.duration_us))
         c.moves.extend(v.moves)
         c.cycles += 1
-        if v.instr.type == "simd":
+        if v.background is not None and v.background.role != "under":
+            backgrounds[id(v.instr)] = v.background
+        if v.instr.type == "barrier":
+            pass                                 # a wait: no machine step of its own
+        elif v.instr.type == "simd":
             charged = _view_entails(arch, v, tables)
             for ion, ch in charged.items():
                 c.entails.setdefault(ion, []).extend(ch)
@@ -389,6 +398,9 @@ def build_run(prog, arch, clock: str = "qccdsim_jones", *, experiment=None, qasm
         return prev if d == prev else d
 
     t = 0.0
+    recorded = recorded_advance(prog)      # how far a recorded shared clock moves during each step
+    open_cool: tuple | None = None         # the ions of the background cooling no barrier has closed
+    resets: set[int] = set()               # the steps a cooling takes effect at the end of
     for k, ins in enumerate(prog.instructions):
         st = Step(k, ins, ins.type)
         c = cyc.pop(id(ins), None)
@@ -432,7 +444,8 @@ def build_run(prog, arch, clock: str = "qccdsim_jones", *, experiment=None, qasm
             else:
                 st.pos0, st.occ0 = pos, occ
             st.pos1, st.occ1 = pos, occ
-            st.t1 = t
+            st.dt = recorded[k] if recorded is not None else 0.0
+            st.t1 = t + st.dt
         t = st.t1
         # -- the operations of the step
         if ins.type == "simd":
@@ -461,15 +474,25 @@ def build_run(prog, arch, clock: str = "qccdsim_jones", *, experiment=None, qasm
                 st.ops.append(ops[-1])
         elif ins.type == "cool":
             cooled = tuple(ins.ions) if ins.ions else (tuple(st.pos0) if ins.broadcast else ())
-            ops.append(Op(len(ops), st, "cool", cooled))
+            opened = backgrounds.get(id(ins))
+            if opened is not None and opened.closed_by is not None:
+                open_cool = cooled               # its operation is its barrier's (below)
+            else:
+                ops.append(Op(len(ops), st, "cool", cooled))
+                st.ops.append(ops[-1])
+                resets.add(k)
+        elif ins.type == "barrier" and open_cool is not None and id(ins) in backgrounds:
+            ops.append(Op(len(ops), st, "cool", open_cool))
             st.ops.append(ops[-1])
+            resets.add(k)
+            open_cool = None
         steps.append(st)
 
     # n-bar at the end of a step: the start of the next one, except across a cooling, whose
     # reset takes effect at the boundary -- its end is the heat the step itself added
     for k, st in enumerate(steps):
         nxt = steps[k + 1].nbar0 if k + 1 < len(steps) else dict(res.final_quanta)
-        if st.kind == "cool":
+        if k in resets:
             st.nbar1 = Heat(ion_ix, [st.nbar0.get(i, 0.0) + gamma * st.duration if i in st.pos0 else 0.0
                                      for i in ion_order])
         else:

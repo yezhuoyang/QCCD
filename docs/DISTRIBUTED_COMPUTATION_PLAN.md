@@ -1,5 +1,9 @@
 # Distributed Computation in QCCD Studio
 
+Every Design shows its programs beside the moving ions: the circuit, the distributed circuit (which unit does each gate, and which Bell pair serves it), the program of each unit and factory link, and the hardware instructions. [The languages, the compiler that writes them, and what is proved, checked and assumed](distributed-languages.md)
+
+Times in this file are those of the compiled programs. In some runs an ion must pass another one inside a trap. The website plays those runs with the physical swaps this needs, 18 µs each, so its times can be slightly longer. [How the swaps are added](distributed-languages.md#runs-recorded-before-these-languages)
+
 ## Choosing the QCCD floorplan, factory size and controller memory
 
 The comb and figure-eight Designs run the same remote CNOT with one preparation lane on one module and two on the other. Swapping the lane counts keeps the circuit and physical ports fixed. The five-QCCD wheel uses an H-tree, comb, racetrack, chain and figure-eight with four, three, two, one and two lanes respectively. Each Design uses one playhead for every module and factory. [Compare the two wirings](https://qccd.academy/distributed/#comb-figure-eight) · [Play the wheel](https://qccd.academy/distributed/designs/wheel-mixed/)

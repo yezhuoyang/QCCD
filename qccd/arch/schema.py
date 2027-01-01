@@ -60,6 +60,9 @@ _ZONE_TYPE = {
         "gate2": {"type": "boolean"},
         "spam": {"type": "boolean"},
         "cool": {"type": "boolean"},
+        # a background cooling may run here: the ions of this zone cool while transport runs
+        # elsewhere (`Instruction.background`, docs/tsir.md; Helios's operation zones)
+        "background_cool": {"type": "boolean"},
         "photoionization": {"type": "boolean"},
         "note": {"type": "string"},
     },
@@ -425,6 +428,8 @@ def export_consumers() -> dict:
         F("zone_types.*.gate2", "boolean", None, "qccd.verify.rules.r6_capability"),
         F("zone_types.*.spam", "boolean", False, "qccd.verify.rules.r6_capability"),
         F("zone_types.*.cool", "boolean", False, "qccd.verify.rules.r6_capability"),
+        # a background cooling (`Instruction.background`) may run on the ions standing here
+        F("zone_types.*.background_cool", "boolean", False, "qccd.verify.replay.replay"),
         F("zone_types.*.photoionization", "boolean", False, None),
         F("zone_types.*.note", "string", None, None),
         # -- scalar primitives (OPEN) --------------------------------------------------
@@ -502,6 +507,8 @@ def export_consumers() -> dict:
           "qccd.verify.rules.r4_drivable"),
         F("control.channels.explicit", "any", None,
           "qccd.arch.control.build_control_plane"),
+        F("control.channels.broadcast_per", "string", "machine",
+          "qccd.verify.rules.broadcasts_of"),
         F("control.optical.addressing", "string", None, None),
         F("control.optical.per_zone_switch", "boolean", False, None),
         F("control.classes.count", "integer", None, None),

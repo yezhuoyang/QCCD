@@ -15,13 +15,14 @@ Every number says whether it is concrete, composed or quoted, and how it was mad
 section has total errors (`boards.py`), they lead: a section for each class of Hamiltonians, a
 leaderboard for each Hamiltonian, ranked by the total error of the whole simulation.  The web server
 picks the index form (qccd/site/deploy/nginx-access.conf); `qccd/site/access.py` lists the guarded
-path.
+path and the permission (`hamsim`) an account needs to read the unpublished co-designs.
 """
 from __future__ import annotations
 
 import html
 import json
 import math
+import re
 
 from . import boards as bd, catalogue as cg
 from .lang import ham as hamlang
@@ -259,11 +260,39 @@ def index_body(cat: dict, boards: dict | None = None) -> str:
 BOARDS, BOARD_PAGES = cg.PRIVATE.parent / "boards.json", cg.PRIVATE.parent / "pages"
 
 
+_ROW_LINK = re.compile(r'<a href="((?:%s|%s)/[^"]+\.studio\.html)"([^>]*)>(.*?)</a>' % (PUBLIC_DIR, MEMBER_DIR), re.S)
+
+
+def _task(page: str) -> str:
+    """What a row's design page plays, so that Side by side can say when two rows' pages play different things."""
+    name = page.rsplit("/", 1)[-1].removesuffix(".studio.html")
+    part = re.fullmatch(r"(.*)-seg-\d+", name)
+    if part:                                    # two machines cut their steps at different places
+        return f"a segment of one Trotter step of {part[1]}"
+    return "one Trotter step" if name.endswith("-step") else "one round of error correction"
+
+
+def offer_compare(text: str) -> str:
+    """`text` with every link to a design page naming that page to the Side by side picker (docs/side-by-side.md),
+    which puts its control beside the link.  A text that has them already comes back as it is."""
+    def one(m):
+        page, rest, label = m.groups()
+        if "data-compare-page" in rest:
+            return m[0]
+        name = " ".join(html.unescape(re.sub(r"<[^>]+>", "", label)).split())
+        attrs = "".join(f' data-compare-{k}="{html.escape(v, quote=True)}"'
+                        for k, v in (("page", page), ("name", name), ("group", _task(page))))
+        return f'<a href="{page}"{rest}{attrs}>{label}</a>'
+    return _ROW_LINK.sub(one, text)
+
+
 def _page(PAGE: str, STYLE: str, title: str, body: str) -> str:
+    from ..site import battlepage
+    body = offer_compare(body)
     hints = ("<script>window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, "
              + json.dumps(HINTS | bd.HINTS) + ");</script>")
     return PAGE.replace("<main>", '<main class="wide">', 1).format(
-        title=f"{title} - QCCD studio", style=STYLE, extra_css=CSS + bd.CSS, body=body + hints + "<script>" + RANK_JS + bd.JS + "</script>")
+        title=f"{title} - QCCD studio", style=STYLE, extra_css=CSS + bd.CSS, body=body + hints + "<script>" + RANK_JS + bd.JS + "</script>" + battlepage.picker(1))
 
 
 def build_section(out, put) -> dict:

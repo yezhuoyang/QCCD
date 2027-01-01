@@ -206,6 +206,46 @@ def _cooled_since_moved(ctx: Ctx, i, t):
     return any(start >= last for _, start in cs[:upto])
 
 
+@term("shifted_whole_since_cooled(i, t)", "true or false", "Whether, by instant t, ion i was ground-state "
+      "cooled (a full cooling, not a re-cool) and has since moved exactly once: from one operation zone to "
+      "the next one along its leg, in a step that carried every ion of its zone the same way (the crystal "
+      "moved whole, with no split and no merge).", "time", kinds=("programme",))
+def _shifted_whole_since_cooled(ctx: Ctx, i, t):
+    from .model import TRANSPORT_KINDS
+    from .vocabulary import _instant, _is_recool
+
+    def make():
+        moves: dict = {}
+        cools: dict = {}
+        leaving: dict = {}
+        for o in ctx.exe.ops_of(TRANSPORT_KINDS):
+            if o.kind != "move":
+                continue
+            for ion in o.ions:
+                moves.setdefault(ion, []).append(o)
+            if o.path:
+                key = (o.step, o.path[0], o.path[-1])
+                leaving[key] = leaving.get(key, 0) + len(o.ions)
+        for o in ctx.exe.ops_of(("cool",)):
+            if not _is_recool(ctx, o):
+                for ion in o.ions:
+                    cools.setdefault(ion, []).append(o)
+        return moves, cools, leaving, set(_helios_regions(ctx)[2])
+    moves, cools, leaving, zones = ctx.once("shifted_whole_since_cooled", make)
+    k = _instant(ctx, t, "shifted_whole_since_cooled")
+    full = [c for c in cools.get(i, []) if c.start <= k]
+    if not full:
+        return False
+    last = max(full, key=lambda c: c.start)
+    since = [m for m in moves.get(i, []) if m.start >= last.start and m.end <= k]
+    if len(since) != 1:
+        return False
+    m = since[0]
+    if len(m.path) != 2 or m.path[0] not in zones or m.path[1] not in zones:
+        return False
+    return leaving[(m.step, m.path[0], m.path[-1])] == ctx.exe.occupancy.at(m.path[0], m.start)
+
+
 @term("one_parity(k)", "true or false", "Whether WISE step k plays one kind of pair at one parity, "
       "one way: its class names the kind and a half (the merge half `a`, one ion of a pair moving into "
       "its partner's zone, or the split half `b`, one moving out), and each of its moves is one of the "

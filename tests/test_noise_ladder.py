@@ -301,7 +301,7 @@ def test_the_goal3_page_draws_the_ladder_of_a_code_that_has_one(tmp_path, monkey
         # the shuttling speed is a section of its own (goal3_ladder.SPEED_SECTION), not a plot inside this one
         for el in ("g3-speed", "g3-spd-st", "g3-spd-codes", "g3-spd-what", "g3-spd", "g3-spd-sum", "g3-spd-table"):
             assert f'id="{el}"' in page, el
-        assert page.index('<h2 id="gap"') < page.index('<h2 id="speed" data-n="3">The shuttling speed</h2>') < page.index('id="g3-speed"')
+        assert page.index('<h2 id="gap"') < page.index('<h2 id="speed" data-n="4">The shuttling speed</h2>') < page.index('id="g3-speed"')
         assert "function speed()" in page and "function spdPts(c)" in page and "var SPC = 'all', SPW = 'l'" in page
         for gone in ("g3-lad-plots", "g3-lad-speedbox", "LPLOT", "goal3:ladplot", "c.ladder.speed", "Lr.speed"):
             assert gone not in page, gone
@@ -315,6 +315,58 @@ def test_the_goal3_page_draws_the_ladder_of_a_code_that_has_one(tmp_path, monkey
         for hint in ("goal3:ladcode", "goal3:ladopen", "goal3:spdcode", "goal3:spdplot", "goal3:spdopen", "goal3:spdtask"):
             assert f"'{hint}'" in page and hint in goal3.HINTS, hint
         assert 'data-hint="goal3:speed"' in page and "goal3:speed" in goal3.HINTS and "goal3:ladplot" not in goal3.HINTS
+
+
+def test_the_ladder_compiles_a_case_the_way_its_final_row_says(tmp_path, monkeypatch):
+    """A final row of the dedicated Helios scheduler says `scheduler` (sweep.py): the ladder's point for it
+    carries the word, and so do the recompiled counterfactuals and the other speeds, which are built from
+    that point.  A row's last line is the case; a folder compiled the other way is compiled again."""
+    import ladder
+    import sweep
+    row = next(r for r in ladder.final_rows("surface3", "ms") if r["family"] == "Helios")
+    assert "scheduler" not in ladder.point_of(row)                       # the campaign's router: as before
+    sched = {**row, "scheduler": True, "rule_set": "helios-shift"}
+    point = ladder.point_of(sched)
+    assert point["scheduler"] is True and "transport_scale" not in point
+    assert ladder.point_of({**sched, "transport_scale": 0.5})["transport_scale"] == 0.5
+    # the recompiles and the speeds are `{**point, ...}`: machine, compiler and rule set go with the word
+    for more in ({"pricing": "paper", "ladder_off": list(L.recompiles()[0].off)}, {"speed_m_s": 2.0, "pricing": "paper"}):
+        doc = sweep.device_doc({**point, **more}, None)
+        assert "recool" in doc["primitives"] and "train_follow" in doc["primitives"]
+    # the factors switch the scheduler's two steps with the rest: a following time is shuttle time, a
+    # re-cool's time is cooling time (the ladder's program steps read the machine the case was compiled on)
+    doc = sweep.device_doc({**point, "pricing": "paper"}, None)
+    every = [f.key for f in L.FACTORS]
+    assert doc["primitives"]["train_follow"]["us"] > 0 and doc["primitives"]["recool"]["us"] == 300.0
+    assert L.machine_variant(doc, every) == doc
+    for factor, key in (("shuttle_time", "train_follow"), ("cool_time", "recool")):
+        off = L.machine_variant(doc, [k for k in every if k != factor])["primitives"]
+        other = "recool" if key == "train_follow" else "train_follow"
+        assert off[key]["us"] == 0.0 and off[other] == doc["primitives"][other]
+    # the last line of a point wins
+    monkeypatch.setattr(ladder, "HERE", tmp_path)
+    (tmp_path / "results" / "final").mkdir(parents=True)
+    (tmp_path / "results" / "final" / "surface3.jsonl").write_text(
+        json.dumps(row) + "\n" + json.dumps({**sched, "T_round_ms": 1.0}) + "\n", encoding="utf-8")
+    assert [r.get("scheduler") for r in ladder.final_rows("surface3", "ms")] == [True]
+    # a folder the campaign's router compiled is not the scheduler's case: it is compiled again
+    seen = []
+
+    def grade(code, pt, work_root, prepare=False, noise=None):
+        seen.append(pt)
+        return {"status": "refused", "why": "(the test compiles nothing)", "scheduler": pt.get("scheduler")}
+    monkeypatch.setattr(sweep, "grade", grade)
+    work = tmp_path / "w" / "surface3" / row["point"] / "ms"
+    work.mkdir(parents=True)
+    (work / "circuit.stim").write_text("", encoding="utf-8")
+    (work / "grade.json").write_text(json.dumps({"status": "prepared"}), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="refused"):
+        ladder._compiled("surface3", point, tmp_path / "w", None)
+    assert [p.get("scheduler") for p in seen] == [True]
+    # ... and one compiled the same way is taken as it is
+    (work / "grade.json").write_text(json.dumps({"status": "prepared", "scheduler": True}), encoding="utf-8")
+    ladder._compiled("surface3", point, tmp_path / "w", None)
+    assert len(seen) == 1
 
 
 def test_topup_pools_shards_by_their_counts():
@@ -358,15 +410,33 @@ def test_a_ladder_case_is_sampled_to_the_precision_standard_at_its_own_rate():
 
 def test_the_speed_cases_are_sized_by_their_base_case_s_pooled_rate():
     """ladder_campaign build --of-rates: the shuttling-speed cases (compiled, never sampled by the ladder) take
-    their base case's pooled rate as the expected rate; every other case keeps the target it had."""
+    their base case's pooled rate as the expected rate."""
     import ladder_campaign as LC
     rates = {"surface3/grid4x4": {"ms": 1e-3, "rzz": 2e-3}, "surface3/c2lr5x4": {"rzz": 4e-3}}
     speed = {"ladder": {"kind": "speed"}}
     assert LC.expected_rate(speed, {"id": "surface3/grid4x4"}, rates) == 1e-3          # its MS rate
     assert LC.expected_rate(speed, {"id": "surface3/c2lr5x4"}, rates) == 4e-3          # else its lowest
     assert LC.expected_rate(speed, {"id": "surface3/wise_h3_3x3"}, rates) is None      # none pooled yet
-    for kind in ("loo", "recompile", "logical"):
-        assert LC.expected_rate({"ladder": {"kind": kind}}, {"id": "surface3/grid4x4"}, rates) is None
+
+
+def test_a_run_with_a_factor_off_is_sized_to_reach_the_target():
+    """--prior-rates: a factor that carried most of the error leaves a low rate, and the release's ceiling would end
+    such a case far short of the target's errors (2026-12-19: 550 cases of goal3-ladder@5, most of surface5 and 7)."""
+    import ladder_campaign as LC
+    base, cid = {"id": "surface7/c2lr9x9"}, "surface7/c2lr9x9@-crosstalk"
+    of, prior, then = {base["id"]: {"ms": 1e-4}}, {cid: {"ms": 1e-5}}, {base["id"]: {"ms": 2e-4}}
+    for kind in ("loo", "recompile"):
+        case = {"id": cid, "ladder": {"kind": kind}}
+        assert LC.expected_rate(case, base, of) == 1e-4                                   # no earlier campaign
+        assert LC.expected_rate(case, base, of, prior, then) == pytest.approx(5e-6)       # the share it had there
+        assert LC.expected_rate(case, base, of, {cid: {"ms": 9e-4}}, then) == 1e-4        # never above the full model
+        assert LC.expected_rate(case, base, {}, prior, then) is None
+    assert LC.expected_rate({"id": cid, "ladder": {"kind": "speed"}}, base, of, prior, then) == 1e-4
+    logical = {"id": "surface7/logical@uniform_0.0001", "ladder": {"kind": "logical"}}
+    assert LC.expected_rate(logical, base, of, {logical["id"]: {"ms": 3e-7}}) == 3e-7
+    files = {"ms": (None, {"clifft_sha256": "x"})}
+    t = LC.case_target("surface7", {"max_shots": 2_000_000, "decoder": "pymatching"}, files, 5e-6)
+    assert t["max_shots"] * 5e-6 >= t["errors"]
 
 
 def test_the_ladder_campaign_is_one_case_per_distinct_circuit(monkeypatch):
@@ -417,6 +487,40 @@ def test_the_ladder_campaign_is_one_case_per_distinct_circuit(monkeypatch):
         assert index["points"]["grid4x4"]["ms"][s.key] == v["id"] and s.key not in index["points"]["grid4x4"]["rzz"]
     # every program step but the two that are the case, the shared one and the one MS could not make
     assert len(cases) == len(logical) + len(prog) - 2 - 1 - 1
+
+
+def test_helios_without_heat_is_held_to_the_budget_every_architecture_has():
+    """The two runs compiled again without heat drop coolings, which Helios's HS7 forbids whatever the heat: in
+    them only, Helios is judged by helios-heat-study, helios-deck with R7's budget in place of HS7's cooling."""
+    import families
+    from qccd.ruleset import load
+    deck, study = load("helios-deck"), load(families.rule_spec("helios-heat-study"))
+    assert set(study.ids) == set(deck.ids) - {"HS7"} | {"HS7a"} and "R7" in study.ids
+    text = {r.id: r.text for r in deck.rules}
+    assert all(r.text == text[r.id] for r in study.rules if r.id != "HS7a")
+    for s in L.recompiles():
+        assert families.rule_set({"family": "Helios", "ladder_off": list(s.off)}) == "helios-heat-study"
+    for fam in families.FAMILIES:
+        assert families.rule_set({"family": fam}) == families.rule_set({"family": fam, "speed_m_s": 8.0}) == families.RULES[fam]
+        if fam != "Helios":
+            assert families.rule_set({"family": fam, "ladder_off": ["junction_heat"]}) == families.RULES[fam]
+
+
+def test_runs_added_to_a_published_noise_campaign():
+    """ladder_campaign.added: the published index with a further campaign's runs in it, and who samples them; a
+    run the published campaign has already, or one of another model, is refused."""
+    import ladder_campaign as LC
+    of = {"of": "p@1", "noise": "n@9", "physics": "q@8"}
+    old = {"campaign": "l@5", **of, "codes": {"surface3": {"uniform": {}, "points": {"h": {"ms": {"full": "base"}}}}}}
+    new = {"campaign": "l-h@1", **of, "codes": {"surface3": {"uniform": {}, "points": {"h": {"ms": {"no_heat": "surface3/h@no_heat"}}}}}}
+    got = LC.added(old, new, ["surface3/h@no_heat"])
+    assert got["codes"]["surface3"]["points"]["h"]["ms"] == {"full": "base", "no_heat": "surface3/h@no_heat"}
+    assert got["campaign"] == "l@5" and got["extra"] == {"l-h@1": ["surface3/h@no_heat"]} and "extra" not in old
+    with pytest.raises(SystemExit):
+        LC.added({**old, "noise": "n@8"}, new, [])
+    new["codes"]["surface3"]["points"]["h"]["ms"] = {"full": "surface3/h@full"}
+    with pytest.raises(SystemExit):
+        LC.added(old, new, [])
 
 
 def test_the_speed_section_s_data(tmp_path, monkeypatch):
@@ -508,3 +612,132 @@ def test_the_noise_menu_and_the_case_files_the_page_fetches(tmp_path, monkeypatc
     (tmp_path / "bb72.jsonl").write_text(json.dumps(prep[0]), encoding="utf-8")
     assert goal3_ladder.sampled("surface3") and not goal3_ladder.sampled("bb72") and not goal3_ladder.sampled("surface9")
     assert goal3_ladder.case_file("bb72") is None and "ladder/bb72.json" not in goal3_ladder.write_files(out, ["bb72"])
+
+
+# ---- a revision's noise runs (2026-12-30): cases of the base campaign compiled again have a ladder of their own
+
+
+def test_the_ladder_takes_a_revision_s_cases_from_their_own_rows(tmp_path):
+    """ladder.final_rows(final=): the rows of the cases to take apart are the final run's unless a folder is named
+    (a revision's cases, `campaign.py build --of`, are rows of their own); the last line of a point wins."""
+    import ladder
+    row = {"code": "surface3", "family": "Helios", "point": "helios98", "gate_set": "ms", "status": "prepared",
+           "T_round_ms": 92.4, "scheduler": True}
+    (tmp_path / "surface3.jsonl").write_text("\n".join(json.dumps(r) for r in (
+        {**row, "T_round_ms": 99.0}, row, {**row, "gate_set": "rzz", "T_round_ms": 92.3})), encoding="utf-8")
+    got = ladder.final_rows("surface3", "ms", tmp_path)
+    assert [(r["point"], r["T_round_ms"], r["scheduler"]) for r in got] == [("helios98", 92.4, True)]
+    assert [r["T_round_ms"] for r in ladder.cases("surface3", "rzz", ["helios98"], "fastest", tmp_path)] == [92.3]
+    assert ladder.final_rows("surface9", "ms", tmp_path) == []
+    # the default is the final run's folder, and the options name the two folders
+    assert {r["point"] for r in ladder.final_rows("surface3", "ms")} >= {"helios98"}
+    src = (GOAL / "ladder.py").read_text(encoding="utf-8")
+    assert 'p.add_argument("--final"' in src and 'p.add_argument("--rows"' in src
+
+
+def test_a_revision_s_noise_campaign_is_its_programs_runs_in_the_gate_sets_it_was_made_in(monkeypatch):
+    """ladder_campaign.plan(gate_sets, logical_too=False): the runs of a revised program, made in MS alone, are
+    cases in MS alone (the base case's RZZ is not asked for and not refused); a run that IS the revised case's
+    circuit is 'base'; the logical circuit's runs are left to the published campaign."""
+    import ladder
+    import ladder_campaign as LC
+    monkeypatch.setattr(ladder, "_stim_of", lambda work, r: Path(work) / (r["stim_sha256"] + ".stim"))
+    prog = [s for s in L.steps() + L.leave_one_out() + L.recompiles() + L.speeds() if s.track == "program"]
+    logical = [s for s in L.steps() if s.track != "program"]
+    shas = {s.key: f"m{i}" for i, s in enumerate(prog)}
+    for k in ("full", "-swap_time", "cold_transport"):                       # the case's own circuit
+        shas[k] = "A"
+    shas["no_heat"] = shas["-background_heat"]                               # one circuit, two runs
+    rows = {("helios98", "ms", s.key): {"stim_sha256": shas[s.key], "status": "prepared"} for s in prog}
+    for s in logical:
+        rows[("helios98", "ms", s.key)] = {"stim_sha256": "u" + s.key, "status": "prepared"}
+    base = [{"id": "surface3/helios98", "point": "helios98", "family": "Helios",
+             "gate_sets": {"ms": {"stim_sha256": "A"}, "rzz": {"stim_sha256": "B"}}}]
+    cases, index = LC.plan("surface3", base, rows, (), ("ms",), Path("W"), False)
+    assert index["uniform"] == {} and not any("logical" in c["id"] for c in cases)
+    ix = index["points"]["helios98"]
+    assert set(ix) == {"ms"} and {k for k, v in ix["ms"].items() if v == "base"} == {"full", "-swap_time", "cold_transport"}
+    assert ix["ms"]["no_heat"] == ix["ms"]["-background_heat"] == "surface3/helios98@-background_heat"
+    assert all(set(c["_files"]) == {"ms"} and "gate_sets_refused" not in c for c in cases)
+    assert all(c["_files"]["ms"][0].parent == Path("W") for c in cases)       # the circuits' folder is the one named
+    assert len(cases) == len(prog) - 3 - 1 and all(c["ladder"]["base_case"] == "surface3/helios98" for c in cases)
+    # in both gate sets (the default) the same rows would refuse RZZ, run by run
+    both, _ = LC.plan("surface3", base, rows)
+    assert any("rzz" in (c.get("gate_sets_refused") or {}) for c in both)
+
+
+def test_a_revision_s_noise_runs_in_the_published_index():
+    """ladder_campaign.revised: the published index with the runs of a revision's noise campaign under `revised`
+    (the revision -> its noise campaign and its runs); only of a revision of the campaign the index takes apart,
+    under the same model, the programs' runs alone, and one noise campaign a revision."""
+    import ladder_campaign as LC
+    old = {"campaign": "l@5", "of": "p@1", "noise": "n@9", "physics": "q@8", "extra": {"l-h@1": ["surface3/h@no_heat"]},
+           "codes": {"surface3": {"uniform": {"uniform_0.001": "surface3/logical@uniform_0.001"},
+                                  "points": {"h": {"ms": {"full": "base", "-cool_time": "surface3/h@-cool_time"}}}}}}
+    new = {"campaign": "l-r@1", "of": "p-r@1", "noise": "n@9", "physics": "q@8",
+           "codes": {"surface3": {"uniform": {}, "points": {"h": {"ms": {"full": "base", "-cool_time": "surface3/h@-cool_time"}}}}}}
+    base = {"id": "p-r@1", "kind": "revision", "of": "p@1"}
+    got = LC.revised(old, new, base)
+    assert got["revised"] == {"p-r@1": {"campaign": "l-r@1", "codes": {"surface3": {"points": new["codes"]["surface3"]["points"]}}}}
+    # the published campaign's own runs, and the runs added to it, are as they were
+    assert {k: v for k, v in got.items() if k != "revised"} == old and "revised" not in old
+    for bad_base in ({**base, "kind": "goal3"}, {**base, "of": "p@0"}):
+        with pytest.raises(SystemExit):
+            LC.revised(old, new, bad_base)
+    with pytest.raises(SystemExit):
+        LC.revised({**old, "physics": "q@7"}, new, base)
+    with pytest.raises(SystemExit):
+        LC.revised(got, new, base)                                            # it has its noise campaign already
+    with pytest.raises(SystemExit):                                           # a case the published index has not
+        LC.revised(old, {**new, "codes": {"surface3": {"uniform": {}, "points": {"z": {"ms": {}}}}}}, base)
+    with pytest.raises(SystemExit):                                           # the logical circuit's runs are not its own
+        LC.revised(old, {**new, "codes": {"surface3": {"uniform": {"uniform_0.001": "x"}, "points": {}}}}, base)
+    src = (GOAL / "ladder_campaign.py").read_text(encoding="utf-8")
+    assert all(f'b.add_argument("--{o}"' in src for o in ("revises", "rows", "work", "gate-sets", "measured"))
+
+
+def test_the_page_s_data_of_a_revised_case_s_noise_runs(tmp_path, monkeypatch):
+    """goal3_ladder.data, case_file and speed_data: the runs of a case a revision compiled again are beside the
+    campaign's own (`rev`: the revision -> the same family / case / point), for the revisions the index publishes
+    (`revised`) whose rows are in results/ladder/revised/<revision>; nothing of them otherwise."""
+    from qccd.site import goal3_ladder
+    row = lambda point, step, **k: {"code": "surface3", "point": point, "family": "Helios", "gate_set": "ms", "step": step,
+                                    "rounds": 6, "status": "prepared", "T_round_ms_final": 176.0, **k}
+    own = [row("helios98", "full", T_round_ms=176.0, stim_sha256="f"), row("helios98", "-cool_time", T_round_ms=152.0),
+           row("helios98", "speed_1", T_round_ms=570.0), {**row("helios98", "full", T_round_ms=176.5), "gate_set": "rzz"}]
+    mine = [row("helios98", "full", T_round_ms=92.4, T_round_ms_final=92.4, stim_sha256="g", cools=48),
+            row("helios98", "-cool_time", T_round_ms=79.2, T_round_ms_final=92.4),
+            row("helios98", "speed_1", T_round_ms=281.0, T_round_ms_final=92.4),
+            row("other98", "full", T_round_ms=1.0, T_round_ms_final=1.0)]      # no case of the campaign's ladder
+    (tmp_path / "surface3.jsonl").write_text("\n".join(json.dumps(r) for r in own), encoding="utf-8")
+    monkeypatch.setattr(goal3_ladder, "RESULTS", tmp_path)
+    monkeypatch.setattr(goal3_ladder, "CAMPAIGN_INDEX", tmp_path / "campaign" / "index.json")
+    (tmp_path / "campaign").mkdir()
+    index = {"campaign": "l@5", "of": "p@1", "codes": {}}
+    (tmp_path / "campaign" / "index.json").write_text(json.dumps(index), encoding="utf-8")
+    rev = tmp_path / "revised" / "p-r@1"
+    rev.mkdir(parents=True)
+    (rev / "surface3.jsonl").write_text("\n".join(json.dumps(r) for r in mine), encoding="utf-8")
+    # the index does not publish the revision's runs: nothing of them on the page
+    assert goal3_ladder.revisions() == []
+    assert "rev" not in goal3_ladder.data("surface3", ["Helios"]) and "rev" not in goal3_ladder.case_file("surface3")
+    assert "rev" not in goal3_ladder.speed_data("surface3")
+    (tmp_path / "campaign" / "index.json").write_text(json.dumps({**index, "revised": {
+        "p-r@1": {"campaign": "l-r@1", "codes": {}}, "p-r@2": {"campaign": "l-r@2", "codes": {}}}}), encoding="utf-8")
+    assert goal3_ladder.revisions() == ["p-r@1"]                             # the other has no rows here
+    d = goal3_ladder.data("surface3", ["Helios"])
+    assert d["pooled"] and d["fams"]["Helios"]["T"] == 176.0 and d["fams"]["Helios"]["r"]["-cool_time"][5] == 152.0
+    x = d["rev"]["p-r@1"]["Helios"]
+    assert (x["n"], x["gs"], x["T"]) == ("helios98", "ms", 92.4) and set(x["r"]) == {"full", "-cool_time"}
+    assert x["r"]["-cool_time"][5] == 79.2 and x["r"]["full"][6] == 48 and x["r"]["full"][0] is None
+    cf = goal3_ladder.case_file("surface3")
+    assert set(cf["cases"]) == {"helios98|ms", "helios98|rzz"} and cf["cases"]["helios98|ms"]["T"] == 176.0
+    assert set(cf["rev"]["p-r@1"]) == {"helios98|ms"} and cf["rev"]["p-r@1"]["helios98|ms"]["T"] == 92.4
+    assert cf["rev"]["p-r@1"]["helios98|ms"]["r"]["-cool_time"][5] == 79.2
+    sp = goal3_ladder.speed_data("surface3")
+    assert sp["pts"]["helios98"]["T"] == [570.0, None, 176.0, None, None]
+    assert set(sp["rev"]["p-r@1"]) == {"helios98"} and sp["rev"]["p-r@1"]["helios98"]["T"] == [281.0, None, 92.4, None, None]
+    out = tmp_path / "site"
+    goal3_ladder.write_files(out, ["surface3"])
+    assert json.loads((out / "ladder" / "campaign.json").read_text(encoding="utf-8"))["revised"]["p-r@1"]["campaign"] == "l-r@1"
+    assert "rev" in json.loads((out / "ladder" / "surface3.json").read_text(encoding="utf-8"))

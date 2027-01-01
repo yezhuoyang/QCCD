@@ -568,3 +568,30 @@ def test_a_website_links_the_3d_stage_where_a_page_would_inline_it(grid_under_ri
     old = text.replace('id="stage3d"', 'id="no-stage"')
     assert R.link_stage3d(old, "x/") == old
 
+
+
+def test_a_page_takes_the_current_3d_stage_without_being_rendered_again(grid_under_ring, tmp_path):
+    """`restage3d`: the stage has a stamp of its own, so a page written with an older stage is
+    given the current one where it stands -- the inlined block for the inlined block, the
+    folder a linked page names for the current folder -- and nothing else of it moves."""
+    stamp, older = R.stage3d_stamp(), "0123456789abcdef"
+    inline = _page(grid_under_ring, tmp_path).read_text(encoding="utf-8")
+    assert R.restage3d(inline) == inline, "a page with the current stage comes back as it is"
+    block = R._stage3d_block()
+    assert inline.count(block) == 1
+    was = inline.replace(block, f'<meta name="qccd-page-3d" content="{older}">\n'
+                                "<script>/* the stage of another day */</script>\n"
+                                "<script>document.body.setAttribute('data-3d-ready','1'); "
+                                "STAGE3D.wire();</script>")
+    assert was != inline and R.restage3d(was) == inline
+    # a page of a website, linked to the folder of the stage of the day it was built
+    planar = Machine.grid(3, 3, name="flat")
+    page = tmp_path / "flat.html"
+    planar.render(planar.program("p").build(), page, source=None)
+    text = page.read_text(encoding="utf-8")
+    assert R.restage3d(text) == text, "a page with no stage comes back as it is"
+    linked = R.link_stage3d(text, f"../static/3d/{stamp}/")
+    assert R.restage3d(linked) == linked
+    was = linked.replace(stamp, older)
+    assert was.count(older) == 3 and R.restage3d(was) == linked
+    assert f'content="{R.page_stamp()}"' in R.restage3d(was)

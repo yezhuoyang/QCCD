@@ -56,7 +56,9 @@ INSTRUCTION_TYPES = (
     "measure",
     "reset",
     "cool",  # broadcast or per-ion sympathetic/Doppler cooling
-    "barrier",  # explicit synchronization; costs nothing
+    # explicit synchronization.  It costs nothing, except where it closes a background cooling
+    # (`Instruction.background`): there the clock waits until the cooling has lasted its time
+    "barrier",
     # call the decoder on the outcomes of the named ions: their syndrome bits go down the
     # wire from where they were measured, and the decoder's frame update goes on to the
     # classical memory.  CLASSICAL -- it moves no ion and costs no machine time, because
@@ -228,6 +230,14 @@ class Instruction:
 
     # --- cooling -----------------------------------------------------------
     broadcast: bool = False
+    #: A BACKGROUND COOLING (docs/tsir.md, "Background cooling"): the cooling starts here and the
+    #: clock does not wait for it -- the instructions after it run while it lasts, until the next
+    #: `barrier`, which closes it.  It lasts from here to that barrier and at least the machine's
+    #: cooling time (the barrier waits for the rest), and its effects (the n-bar reset, the repump)
+    #: take effect at the barrier.  It names its ions; only a machine that declares it may run one
+    #: (a zone type's `background_cool`), and nothing reaches the ions it cools, or the sites they
+    #: stand in, until it is closed (R0).
+    background: bool = False
 
     # --- init --------------------------------------------------------------
     placement: Mapping[str, str] = field(default_factory=dict)
@@ -295,6 +305,8 @@ class Instruction:
             d["at"] = list(self.at)
         if self.broadcast:
             d["broadcast"] = True
+        if self.background:
+            d["background"] = True
         if self.placement:
             d["placement"] = dict(self.placement)
         if self.quanta:
@@ -330,6 +342,7 @@ class Instruction:
             sites=tuple(str(s) for s in d.get("sites", ())),
             at=tuple(int(x) for x in d.get("at", ())),
             broadcast=bool(d.get("broadcast", False)),
+            background=bool(d.get("background", False)),
             placement=dict(d.get("placement", {})),
             quanta=dict(d.get("quanta", {})),
             t0=d.get("t0"),

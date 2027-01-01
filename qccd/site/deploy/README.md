@@ -75,6 +75,9 @@ granted a named permission. `../access.py` says what each is refused; this is ho
 - **For members:** the 3-D stage's two files (`/static/3d/`), so a visitor's page shows no 3D
   switch; the Goal pages (`/board/goal1/`, `/board/goal3/`); and the Leaderboard's index with
   its Goal sections (a visitor gets `board/index.public.html`).
+- **For the permission `hamsim`:** `/hamsim/m/`, the unpublished co-designs of Fault-tolerant
+  Hamiltonian Simulation, and the full form of that section's index (everybody else gets
+  `hamsim/index.public.html`).
 - **For the permission `layers`:** `/layers/`, which holds everything compiled onto a machine
   built in layers: the pages, and the BB board with its unpublished entries. A board entry
   marked `"restricted": "layers"` in its catalogue is on no public page.

@@ -380,6 +380,17 @@ def _bows(nodes, segments, pos, g, pad, clearance=0.0, need=0.0):
     # at least what it takes to clear an ion sitting at the apex, never more than the
     # margin can hold -- the fixed point above sizes the margin so both can be true
     amount = min(0.9 * g, max(need, pad - clearance))
+    # Only a node within 0.55 g of a rail can bend it, so a rail looks at the nodes drawn in the
+    # cells of a grid its box (that much wider, and a hair more) touches -- in declaration order,
+    # because the first strict minimum wins.  Every rail against every node is the square of the
+    # machine: 4 * 10^8 tests on one of twenty thousand rails.  `engine.js::_bows` does the same.
+    clear = 0.55 * g
+    reach = clear * 1.001 + 1e-9
+    cells: dict[tuple, list[int]] = {}
+    for k, n in enumerate(nodes):
+        p = pos.get(n["id"])
+        if p is not None:
+            cells.setdefault((math.floor(p[0] / g), math.floor(p[1] / g)), []).append(k)
     out: dict[str, float] = {}
     for s in segments:
         sid = s.get("id")
@@ -388,8 +399,15 @@ def _bows(nodes, segments, pos, g, pad, clearance=0.0, need=0.0):
             continue
         if _hyp(b[0] - a[0], b[1] - a[1]) <= _EPS:
             continue
+        c0, c1 = math.floor((min(a[0], b[0]) - reach) / g), math.floor((max(a[0], b[0]) + reach) / g)
+        r0, r1 = math.floor((min(a[1], b[1]) - reach) / g), math.floor((max(a[1], b[1]) + reach) / g)
+        if (c1 - c0 + 1) * (r1 - r0 + 1) > len(nodes):
+            near = nodes                         # a rail across the whole drawing: read them all
+        else:
+            near = [nodes[k] for k in sorted(k for c in range(c0, c1 + 1) for r in range(r0, r1 + 1)
+                                             for k in cells.get((c, r), ()))]
         worst = None
-        for n in nodes:
+        for n in near:
             if n["id"] == s["a"] or n["id"] == s["b"]:
                 continue
             d, side, u = _point_segment(pos[n["id"]], a, b)
@@ -399,7 +417,7 @@ def _bows(nodes, segments, pos, g, pad, clearance=0.0, need=0.0):
             # detour around the junction instead of walking through it (2026-09-15)
             if u <= 1e-6 or u >= 1.0 - 1e-6:
                 continue
-            if d < 0.55 * g and (worst is None or d < worst[0]):
+            if d < clear and (worst is None or d < worst[0]):
                 worst = (d, side)
         if worst is None:
             continue
@@ -429,6 +447,77 @@ def _true_cap(g: float, sx: float, sy: float, ts) -> float:
         return g
     unit = min(sx, sy) * TRUE_G_UNITS
     return unit if (unit > _EPS and g > unit) else g
+
+
+def _marks(g: float, R) -> dict:
+    """Every mark of the stage, from `g`, the distance between two neighbouring sites as drawn."""
+    r_ion = min(R_ION_MAX, max(min(R_ION_MIN, 0.45 * g), K_ION * g))
+    r_rest = min(r_ion, max(min(1.6, 0.30 * g), K_REST * g))
+    site_t = _G["RAIL_W_FRAC"] * 2.4 * g          # deck rail thickness, scaled to a bar
+    return {
+        "r_ion": R(r_ion, 3),          # in flight / in the current gate
+        "r_rest": R(r_rest, 3),        # a resting spectator ion
+        # How far an ion detours sideways to get PAST a trap-mate. Sized to clear a
+        # resting neighbour outright, so the two circles never touch. It is deliberately
+        # a visible detour: two ions exchanging order inside one trap is a swap, and a
+        # swap is not free -- drawing it as a straight line would misreport the physics.
+        "swap_bow": R(min(0.62 * g, 1.9 * (r_ion + r_rest)), 3),
+        "r_junc": R(0.30 * g, 3),      # half-side of the junction square
+        "r_active": R(0.46 * g, 3),    # 'site in play' highlight
+        "site_t": R(site_t, 3),        # trapping-site bar thickness
+        "site_max": R(0.88 * g, 3),
+        "slot_r": R(0.085 * g, 3),   # one ring per ion the site holds
+        # the deck's own rail and rung widths, rather than a guess: with the ions now at
+        # the deck's proportions too, a 0.15*g rail read as a slab the ions sat *in*
+        # rather than a wire they are beaded onto (invariant I5)
+        "sw_rail": R(max(1.2, _G["RAIL_W_FRAC"] * g), 3),
+        "sw_thin": R(max(1.0, _G["RUNG_W_FRAC"] * g), 3),
+        "sw_halo": R(max(0.7, 0.055 * g), 3),
+        "sw_node": R(max(1.0, 0.05 * g), 3),
+        "sw_loop": R(max(3.0, 0.44 * g), 3),
+        "well_rx": R(0.44 * g, 3),
+        "well_ry": R(0.30 * g, 3),
+        # 0.34 rather than 0.50 so a ONE-lattice-step segment carries three pads per
+        # side instead of two -- a travelling ramp needs a pad ahead, one under and one
+        # behind to read as travelling at all.
+        "pad_pitch": R(0.34 * g, 3),   # DC electrode tiling pitch
+        "pad_t": R(0.20 * g, 3),       # pad thickness across the axis
+        "pad_off": R(0.30 * g, 3),     # pad offset normal to the trap axis
+        "labels": bool(r_ion >= 11.0),     # fallback; the page re-decides on css size
+    }
+
+
+#: A DRAWING IS MADE AT THE STUDIO'S SIZE.  Strokes and writing have least widths in the drawing's
+#: own units (a rail 1.2, a frame 1, a layer's name 10), which are right while a site is tens of
+#: units from the next.  A machine of thousands of sites fitted into `W_MAX` by `H_MAX` has them a
+#: unit or two apart, and there the least widths were wider than the traps: rails like walls, a
+#: letter over ten sites.  Below `G_THIN`, where a rail's least width is several times its own, the
+#: whole drawing is made larger until its sites are `G_FULL` apart, so every mark has the
+#: proportions it has on a small machine; the view shows more of it, and zooming in finds the same
+#: trap, rail and junction as anywhere else.  `engine.js::_fullSize` is the twin.
+G_THIN = 5.0
+G_FULL = 40.0
+
+
+def full_size(lay: dict, *, raw: bool = False) -> dict:
+    """`lay`, or the same drawing made larger when its sites are drawn less than `G_THIN` apart.
+
+    Reads nothing but the layout, so a page built before this rule gets it from its own data
+    (`render.retemplate`), and a drawing that is large enough comes back as it is."""
+    g = lay["g"]
+    if not 0.0 < g < G_THIN:
+        return lay
+    R = (lambda v, nd=None: v) if raw else _q
+    k = G_FULL / g
+    out = dict(lay)
+    for name in ("sx", "sy", "ox", "oy"):
+        out[name] = R(lay[name] * k, 4)
+    for name in ("W", "H", "pad"):
+        out[name] = int(lay[name] * k)
+    out["g"] = G_FULL
+    out.update(_marks(G_FULL, R))
+    out["bows"] = {i: R(v * k, 3) for i, v in lay["bows"].items()}
+    return out
 
 
 def compute_layout(nodes: Sequence[Mapping], segments: Sequence[Mapping] = (),
@@ -533,8 +622,10 @@ def compute_layout(nodes: Sequence[Mapping], segments: Sequence[Mapping] = (),
         g = gd * max(sx, sy)
     g = _true_cap(g, sx, sy, ts)
 
-    W = min(W_MAX, max(W_MIN, _q(dx * sx + 2 * pad)))
-    H = min(H_MAX, max(H_MIN, _q(dy * sy + 2 * pad)))
+    # a held view may be of a drawing made larger (`full_size`): its box is the drawing's own
+    w, h = _q(dx * sx + 2 * pad), _q(dy * sy + 2 * pad)
+    W = max(W_MIN, w) if hd and w > 2 * W_MAX else min(W_MAX, max(W_MIN, w))
+    H = max(H_MIN, h) if hd and h > 2 * H_MAX else min(H_MAX, max(H_MIN, h))
     # centre the REAL extent, not the padded span -- unless the view is held, when the
     # origin is the caller's and nothing on the screen moves
     if hd:
@@ -549,7 +640,6 @@ def compute_layout(nodes: Sequence[Mapping], segments: Sequence[Mapping] = (),
     # floor against the measured gap; the page offers zoom when it bites.
     r_ion = min(R_ION_MAX, max(min(R_ION_MIN, 0.45 * g), K_ION * g))
     r_rest = min(r_ion, max(min(1.6, 0.30 * g), K_REST * g))
-    site_t = _G["RAIL_W_FRAC"] * 2.4 * g          # deck rail thickness, scaled to a bar
     pos = {n["id"]: (ox + float(n["x"]) * sx, oy + float(n["y"]) * sy) for n in nodes}
 
     lay = {
@@ -571,35 +661,7 @@ def compute_layout(nodes: Sequence[Mapping], segments: Sequence[Mapping] = (),
         "true_scale": bool(ts is not None),
         "n": len(nodes),
         # -- every mark, as a fraction of g --------------------------------
-        "r_ion": R(r_ion, 3),          # in flight / in the current gate
-        "r_rest": R(r_rest, 3),        # a resting spectator ion
-        # How far an ion detours sideways to get PAST a trap-mate. Sized to clear a
-        # resting neighbour outright, so the two circles never touch. It is deliberately
-        # a visible detour: two ions exchanging order inside one trap is a swap, and a
-        # swap is not free -- drawing it as a straight line would misreport the physics.
-        "swap_bow": R(min(0.62 * g, 1.9 * (r_ion + r_rest)), 3),
-        "r_junc": R(0.30 * g, 3),      # half-side of the junction square
-        "r_active": R(0.46 * g, 3),    # 'site in play' highlight
-        "site_t": R(site_t, 3),        # trapping-site bar thickness
-        "site_max": R(0.88 * g, 3),
-        "slot_r": R(0.085 * g, 3),   # one ring per ion the site holds
-        # the deck's own rail and rung widths, rather than a guess: with the ions now at
-        # the deck's proportions too, a 0.15*g rail read as a slab the ions sat *in*
-        # rather than a wire they are beaded onto (invariant I5)
-        "sw_rail": R(max(1.2, _G["RAIL_W_FRAC"] * g), 3),
-        "sw_thin": R(max(1.0, _G["RUNG_W_FRAC"] * g), 3),
-        "sw_halo": R(max(0.7, 0.055 * g), 3),
-        "sw_node": R(max(1.0, 0.05 * g), 3),
-        "sw_loop": R(max(3.0, 0.44 * g), 3),
-        "well_rx": R(0.44 * g, 3),
-        "well_ry": R(0.30 * g, 3),
-        # 0.34 rather than 0.50 so a ONE-lattice-step segment carries three pads per
-        # side instead of two -- a travelling ramp needs a pad ahead, one under and one
-        # behind to read as travelling at all.
-        "pad_pitch": R(0.34 * g, 3),   # DC electrode tiling pitch
-        "pad_t": R(0.20 * g, 3),       # pad thickness across the axis
-        "pad_off": R(0.30 * g, 3),     # pad offset normal to the trap axis
-        "labels": bool(r_ion >= 11.0),     # fallback; the page re-decides on css size
+        **_marks(g, R),
         # the apex must reserve room for whatever rides the curve -- the ion and the
         # DC pads -- or it pushes them outside the viewBox (measured: an ion drawn 17 px
         # off the edge of verify/05, and four pad rects past the right margin)
@@ -607,4 +669,4 @@ def compute_layout(nodes: Sequence[Mapping], segments: Sequence[Mapping] = (),
                       clearance=max(r_ion, 0.30 * g + 0.10 * g) + 2.0,
                       need=r_ion + r_rest + 3.0),
     }
-    return lay
+    return lay if hd else full_size(lay, raw=raw)      # an edit never moves what is on the screen

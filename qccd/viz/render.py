@@ -56,16 +56,16 @@ from ..arch.schema import (
 from ..api import DEFAULT_TEMPLATE
 from ..cost.hardware import hardware_report
 from ..arch.c2lr import is_c2lr
-from ..cost.models import C2LR_COMPONENT, CostModel
+from ..cost.models import C2LR_COMPONENT, SWAP_COMPONENT, CostModel
 from ..ir.listing import disassemble, to_page_model
 from ..ir.provenance import log_of, thin
 from ..ir.tsir import C2LR_TEMPLATES, TSIR, iter_operands, iter_pairs
 from ..verify.control import ControlTrace, control_trace
-from ..verify.replay import ReplayResult
+from ..verify.replay import ReplayResult, recorded_advance
 from ..verify.rules import rule_statements
 from . import course as _course
 from .layout import (H_MAX, H_MIN, ISO_ASPECT, K_ANISO, K_ION, K_REST, PAD_A, PAD_B,
-                     PITCH_CAP, R_ION_MAX, R_ION_MIN, W_MAX, W_MIN, compute_layout,
+                     PITCH_CAP, R_ION_MAX, R_ION_MIN, W_MAX, W_MIN, compute_layout, full_size,
                      panel_offsets)
 # THE SCALE, and the only thing in this module that knows a technology exists.  Node
 # positions are lattice units, which are not lengths; `qccd/viz/scale.py` is the one
@@ -198,6 +198,26 @@ def _with_panels(layout: dict, panels) -> dict:
     return layout
 
 
+def shown_prefix(prog: TSIR, max_frames: int) -> int:
+    """How many of a programme's instructions a page of at most `max_frames` frames shows.
+
+    A page past `max_frames` shows the programme's first instructions.  It never stops inside a
+    background cooling (docs/tsir.md): a cooling whose closing barrier is not shown is one "that no
+    barrier closes", which R0 refuses, so Debug would fail the part shown of a programme whose whole
+    holds every rule.  The cut therefore moves back to just before that cooling."""
+    ins = prog.instructions
+    if len(ins) <= max_frames:
+        return max_frames
+    opened = None
+    for k, instr in enumerate(ins[:max_frames]):
+        if opened is None:
+            if instr.type == "cool" and instr.background:
+                opened = k
+        elif instr.type == "barrier":
+            opened = None
+    return opened if opened else max_frames
+
+
 def build_view_model(
     arch: Architecture,
     prog: TSIR,
@@ -322,14 +342,19 @@ def build_view_model(
     if any((i.template or {}).get("kind") in C2LR_TEMPLATES for i in prog.instructions):
         from ..verify.c2lr import page_steps
         c2lr_steps = page_steps(prog, arch)
+    recorded = recorded_advance(prog)
+    limit = shown_prefix(prog, max_frames)
     for instr in prog.instructions:
-        if len(frames) >= max_frames:
+        if len(frames) >= limit:
             truncated = True
             break
         f: dict = {"id": instr.id, "type": instr.type, "cls": instr.cls,
                    "mode": instr.mode}
         if instr.type == "init":
             f["place"] = dict(instr.placement)
+            warm = {ion: n for ion, n in instr.quanta.items() if n}   # the heat an ion starts with
+            if warm:
+                f["quanta"] = warm
         elif instr.type == "simd":
             if instr.template and instr.template.get("kind") == "loop_shift":
                 f["shift"] = [str(instr.template["loop"]), int(instr.template["delta"])]
@@ -365,6 +390,10 @@ def build_view_model(
         elif instr.type == "cool":
             f["broadcast"] = bool(instr.broadcast)
             f["ions"] = list(instr.ions)
+            # a background cooling (docs/tsir.md): the frames after it run while it lasts,
+            # until the next barrier closes it
+            if instr.background:
+                f["background"] = True
         elif instr.type in ("measure", "reset", "decode"):
             # a decode names the ions whose outcomes it sends; the classical layer lights
             # the wires from where each was measured to the decoder
@@ -375,8 +404,10 @@ def build_view_model(
         if instr.at:
             f["at"] = list(instr.at)
         meta = instr.meta or {}
+        # `train` (a step that follows the one before it) and `recool` (a re-cool) are notes the
+        # replay TIMES a step by (docs/tsir.md), as `c2lr_merge` is: the browser's engine reads them
         for key in ("batch", "check", "kind", "round", "group", "phase", "trigger",
-                    "hops", "window", "c2lr_merge", "c2lr_merged"):
+                    "hops", "window", "c2lr_merge", "c2lr_merged", "train", "recool"):
             if key in meta:
                 f[key] = meta[key]
         if isinstance(meta.get("call"), int) and not isinstance(meta.get("call"), bool):
@@ -384,6 +415,9 @@ def build_view_model(
         rec = by_instr.get(instr.id)
         if rec:
             f["cost"], f["steps"] = rec
+        # on a recorded shared clock a step lasts until the next one starts (`recorded_advance`)
+        if recorded is not None:
+            f["advance"] = recorded[len(frames)]
         frames.append(f)
 
     # ---- the constants the page needs to reproduce the replay ----------------
@@ -436,13 +470,16 @@ def build_view_model(
     # every other device the channel never exists and nothing here changes
     if is_c2lr(arch):
         checked_components += (C2LR_COMPONENT,)
+    # a physical swap's heat, which the page's `applyFrame` adds to both ions of every pair
+    if any(i.type == "swap" for i in prog.instructions):
+        checked_components += (SWAP_COMPONENT,)
     # A page past `max_frames` animates, and so replays, only its first frames, so it is checked
     # against the verifier's replay of those same frames.  Against the whole programme's heat it
     # would print "self-check FAILED" over a replay that agrees.
     checked = res
     if truncated:
         from ..verify.replay import replay
-        shown = TSIR(name=prog.name, arch_spec=prog.arch_spec)
+        shown = TSIR(name=prog.name, arch_spec=prog.arch_spec, meta=dict(prog.meta))
         for instr in prog.instructions[:len(frames)]:
             shown.add(instr)
         checked = replay(shown, arch, model, check_rules=False, keep_cycles=False)
@@ -737,7 +774,7 @@ ENGINE_JS = ("js/transit.js", "js/edit.js", "engine.js", "js/evaluate.js")
 #: at its last line, so it must come after `editor.js` and needs nothing else.
 #: `noise.js` is the Noise mode (heat, Pauli channels, their formulas); it reads the editor's
 #: evaluation session and the page's own globals, so it comes after `editor.js`.
-EDITOR_JS = ("js/editor.js", "js/noise.js", "js/tutorial.js")
+EDITOR_JS = ("js/editor.js", "js/noise.js", "js/tutorial.js", "js/present.js")
 #: THE 3-D STAGE, inlined only into a page that shows one (`render_html(stage3d=...)`):
 #: the vendored part of three.js (`tools/vendor_three.mjs`; 568 KB, which is why it is not
 #: in every page) and the stage itself, which reads the page's own globals and so comes
@@ -827,6 +864,35 @@ def link_stage3d(page: str, prefix: str) -> str:
     return page[:i] + block + page[i:]
 
 
+def restage3d(page: str) -> str:
+    """`page` with the 3-D stage it carries replaced by this checkout's.
+
+    A page of a machine built in layers INLINES the stage (`render_html(stage3d="auto")`), so it
+    keeps the stage of the day it was rendered, and a page of a website names the folder of the
+    stage it was linked to.  The stage has a stamp of its own (`stage3d_stamp`) so that a change to
+    it need not render any such page again: this swaps what `_stage3d_block` wrote (the stamp, the
+    two scripts, the line that shows the switch) for the current block, or the stamp in what
+    `link_stage3d` wrote for the current stamp, and touches nothing else of the page.
+
+    A page with no stage, or with the current one, comes back as it is.
+    """
+    stamp = stage3d_stamp()
+    meta, end = '<meta name="qccd-page-3d" content="', "STAGE3D.wire();</script>"
+    i = page.find(meta)
+    if i >= 0:
+        if page.startswith(stamp, i + len(meta)):
+            return page
+        j = page.index(end, i) + len(end)
+        return page[:i] + _stage3d_block() + page[j:]
+    head, tail = "<!-- the 3-D stage ", ", served beside the page -->"
+    i = page.find(head)
+    if i < 0:
+        return page
+    old = page[i + len(head): page.index(tail, i)]
+    j = page.index("STAGE3D.wire();}</script>", i)
+    return page if old == stamp else page[:i] + page[i:j].replace(old, stamp) + page[j:]
+
+
 #: THE LAYERS OF A CO-DESIGN, inlined only into a page that was given some
 #: (`render_html(layers=...)`): the Layers view of the Program pane -- the Hamiltonian, the
 #: logical circuit and the QEC protocols, a column each beside the gates and the hardware
@@ -857,6 +923,131 @@ def _layers_block() -> str:
     css = (_JS_DIR / LAYERS_CSS).read_text(encoding="utf-8")
     return (f'<meta name="qccd-page-layers" content="{layers_stamp()}">\n<style>\n{css}</style>\n'
             + _js_block(LAYERS_JS))
+
+
+#: THE PARTS OF A LARGE MACHINE, NAMED, inlined only into a page that was given some
+#: (`render_html(parts=...)`): the "Logical labels" mode -- every part of the machine drawn in
+#: the colour of its role with its name on it (a block of logical qubits, a resource-state
+#: factory, ancillas, transport), and a dock under the stage where pointing at a part lights
+#: its statements in the logical circuit and pointing at a statement lights its parts.  It has
+#: a stamp of its own, `parts_stamp()`, like the 3-D stage and the Layers view.
+PARTS_JS = ("js/parts.js",)
+PARTS_CSS = "js/parts.css"
+#: the roles a part can have without declaring one (js/parts.js draws them)
+PART_ROLES = ("data", "factory", "ancilla", "transport", "other")
+
+
+def parts_stamp() -> str:
+    """`page_stamp`, for the two files of the Logical labels mode.  A page that names its
+    parts writes it into `<meta name="qccd-page-parts">`; a page that does not has no such tag."""
+    h = hashlib.sha256()
+    for name in (PARTS_CSS,) + PARTS_JS:
+        h.update((_JS_DIR / name).read_bytes().replace(b"\r\n", b"\n"))
+    return h.hexdigest()[:16]
+
+
+def _parts_block() -> str:
+    css = (_JS_DIR / PARTS_CSS).read_text(encoding="utf-8")
+    return (f'<meta name="qccd-page-parts" content="{parts_stamp()}">\n<style>\n{css}</style>\n'
+            + _js_block(PARTS_JS))
+
+
+def check_parts(parts: dict, view: dict) -> dict:
+    """`parts` as a page carries it, or ValueError saying what is wrong with it.
+
+    `view` is the page's data (`build_view_model`, with its layers).  A part names ions and
+    sites of THIS machine and statements of THIS listing, so every name is looked up: an ion
+    the programme does not place, a site the machine does not have, a statement past the end of
+    its line, a role nobody declared, or an ion or a site claimed twice is refused here, not
+    drawn wrong.  Returns {v, roles?, listing?, parts, named: {ions, of, nodes, of_nodes}}."""
+    if not isinstance(parts, dict) or not isinstance(parts.get("parts"), list) or not parts["parts"]:
+        raise ValueError("parts must be {parts: [...]} with at least one part")
+    nodes = {n["id"] for n in view["arch"]["nodes"]}
+    frames = view["program"]["frames"]
+    ions = set(frames[0].get("place") or {}) if frames else set()
+    roles = set(PART_ROLES)
+    out: dict = {"v": 1}
+    if parts.get("roles"):
+        out["roles"] = []
+        for r in parts["roles"]:
+            if not r.get("id") or not r.get("name") or not re.fullmatch(r"#[0-9a-fA-F]{6}", str(r.get("color", ""))):
+                raise ValueError(f"a role needs id, name and a #rrggbb color: {r!r}")
+            roles.add(r["id"])
+            out["roles"].append({"id": str(r["id"]), "name": str(r["name"]), "color": str(r["color"]),
+                                 "about": str(r.get("about") or "")})
+    lines: "list[str] | None" = None
+    src = parts.get("listing")
+    if src:
+        if src.get("lines") is not None:
+            lines = [str(t) for t in src["lines"]]
+            out["listing"] = {"title": str(src.get("title") or "Listing"), "lines": lines}
+        else:
+            lay = [x for x in ((view.get("layers") or {}).get("layers") or []) if x.get("id") == src.get("layer")]
+            if not lay:
+                raise ValueError(f"parts.listing names the layer {src.get('layer')!r}, which the page does not carry")
+            lines = ["".join(str(tok[1]) for tok in ln) for ln in lay[0]["lines"]]
+            out["listing"] = {"layer": str(src["layer"])}
+    seen: set = set()
+    ion_of: dict = {}
+    node_of: dict = {}
+    out["parts"] = []
+    for part in parts["parts"]:
+        pid = part.get("id")
+        if not pid or pid in seen:
+            raise ValueError(f"a part needs an id of its own: {pid!r}")
+        seen.add(pid)
+        if part.get("role") not in roles:
+            raise ValueError(f"part {pid}: role {part.get('role')!r} is not one of {sorted(roles)}")
+        if part.get("outline", "none") not in ("box", "none") or part.get("anchor", "top") not in ("top", "center"):
+            raise ValueError(f"part {pid}: outline is 'box' or 'none', anchor is 'top' or 'center'")
+        groups = []
+        for g in [{"role": part["role"], "ions": part.get("ions") or [], "nodes": part.get("nodes") or []}] + list(part.get("groups") or []):
+            if g.get("role") not in roles:
+                raise ValueError(f"part {pid}: a group's role {g.get('role')!r} is not one of {sorted(roles)}")
+            for q in g.get("ions") or []:
+                if q not in ions:
+                    raise ValueError(f"part {pid}: the programme places no ion {q!r}")
+                if q in ion_of:
+                    raise ValueError(f"ion {q} is in two parts: {ion_of[q]} and {pid}")
+                ion_of[q] = pid
+            for n in g.get("nodes") or []:
+                if n not in nodes:
+                    raise ValueError(f"part {pid}: the machine has no site {n!r}")
+                if n in node_of:
+                    raise ValueError(f"site {n} is in two parts: {node_of[n]} and {pid}")
+                node_of[n] = pid
+            groups.append(g)
+        if not any(g.get("nodes") for g in groups):
+            raise ValueError(f"part {pid} names no site of the machine, so it has no place on the picture")
+        spans = []
+        for sp in part.get("spans") or []:
+            if lines is None:
+                raise ValueError(f"part {pid} has statements but parts.listing names no listing")
+            ln, c0, c1 = (int(x) for x in sp)
+            if not (1 <= ln <= len(lines)) or not (0 <= c0 < c1 <= len(lines[ln - 1])):
+                raise ValueError(f"part {pid}: statement {sp!r} is not inside the listing")
+            spans.append([ln, c0, c1])
+        one = {"id": str(pid), "label": str(part.get("label") or pid), "role": part["role"]}
+        for key in ("short", "title"):
+            if part.get(key):
+                one[key] = str(part[key])
+        for key in ("outline", "anchor"):
+            if part.get(key):
+                one[key] = part[key]
+        head, rest = groups[0], groups[1:]
+        if head["ions"]:
+            one["ions"] = list(head["ions"])
+        if head["nodes"]:
+            one["nodes"] = list(head["nodes"])
+        if rest:
+            one["groups"] = [{k: v for k, v in (("role", g["role"]), ("name", g.get("name")), ("ions", list(g.get("ions") or [])),
+                                                ("nodes", list(g.get("nodes") or []))) if v} for g in rest]
+        if spans:
+            one["spans"] = spans
+        out["parts"].append(one)
+    # how much of the machine has a name: the page says so, and draws the rest grey
+    out["named"] = {"ions": len(ion_of), "of": len(ions), "nodes": len(node_of), "of_nodes": len(nodes)}
+    return out
 
 
 def _js_block(names) -> str:
@@ -1383,6 +1574,55 @@ body[data-embed="1"] main{height:100vh!important}
 body[data-embed="1"] #ebar,body[data-embed="1"] #glide,body[data-embed="1"] #phase,body[data-embed="1"] #mode,
 body[data-embed="1"] #stagebar label,body[data-embed="1"] #rail,body[data-embed="1"] #toasts,
 body[data-embed="1"] #eCount,body[data-embed="1"] #eProb{display:none!important}
+/* THE PRESENT MODE (js/present.js): the machine alone, on the whole screen.  <main> covers
+   the window (in an embed, the frame), so whatever a site puts around the page is under it;
+   inside it only the stage's canvas is left, and what `data-present-prog` asks for: `now`, the
+   executing instruction's card; `col`, the Program column beside the machine.  The bar comes
+   with the pointer and goes after it (`data-show`); the pointer goes with it. */
+body[data-present="1"] main{position:fixed;inset:0;height:auto!important;z-index:2147483000;background:var(--bg)}
+body[data-present="1"] .head,body[data-present="1"] #tools,body[data-present="1"] #rail,
+body[data-present="1"] #dock,body[data-present="1"] #notes,body[data-present="1"] #notesPill,
+body[data-present="1"] .edgegrip,body[data-present="1"] .railgrip,body[data-present="1"] #pPin,
+body[data-present="1"] .stage>:not(#canvas),body[data-present="1"] #toasts,
+body[data-present="1"] #stage3d .s3note{display:none!important}
+body[data-present="1"]:not([data-present-prog="col"]) #progcol{display:none!important}
+body[data-present="1"][data-present-prog="col"] .row .progcol{display:flex!important}
+body[data-present="1"]:not([data-present-prog="now"]) #stageNow{display:none!important}
+body[data-present="1"][data-present-prog="now"] #stageNow{display:block!important;left:16px;top:16px;
+  font-size:15px;max-width:min(70%,900px);max-height:11em;padding:10px 14px}
+body[data-present="1"][data-present-prog="now"] #stageNow:empty{display:none!important}
+body[data-present="1"] #stageNow .k{font-size:12px}
+body[data-present="1"][data-present-idle="1"] #svg,
+body[data-present="1"][data-present-idle="1"] #stage3d .s3canvas{cursor:none!important}
+body[data-present="1"]:not([data-present-bar="1"]) #stage3d .s3bar{display:none}
+body[data-present="1"] #stage3d .s3bar{bottom:66px}
+@media (max-width:899px){body[data-present="1"][data-present-prog="col"] .row .progcol{width:min(360px,60vw)}}
+#presentBar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:20;
+  display:flex;align-items:center;gap:6px;max-width:calc(100% - 28px);padding:7px 10px;
+  border:1px solid var(--line);border-radius:12px;
+  background:color-mix(in srgb,var(--panel) 94%,transparent);box-shadow:0 6px 24px rgba(0,0,0,.18);
+  font-size:12.5px;color:var(--ink);opacity:0;pointer-events:none;transition:opacity .25s}
+#presentBar[data-show="1"]{opacity:1;pointer-events:auto}
+#presentBar button,#presentBar select{font:inherit;padding:4px 9px;border:1px solid var(--line);
+  border-radius:7px;background:var(--panel);color:var(--ink);cursor:pointer;margin:0;flex:0 0 auto}
+#presentBar button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+#presentBar #pbPlay{min-width:58px;font-weight:650}
+#presentBar #pbSeek{flex:1 1 240px;min-width:80px;width:min(34vw,520px);margin:0}
+#presentBar #pbAt{white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+#presentBar #pbExtra{display:contents}
+#presentKeys{position:absolute;inset:0;z-index:40;background:rgba(8,12,20,.72);padding:4vh 4vw;overflow:auto}
+#presentKeys .pk{max-width:1040px;margin:0 auto;background:var(--panel);border-radius:12px;
+  padding:16px 22px 18px;color:var(--ink);box-shadow:0 12px 40px rgba(0,0,0,.3)}
+#presentKeys h3{margin:0 0 8px;font-size:16px;color:var(--navy)}
+#presentKeys h3+.pkcols+h3{margin-top:14px}
+#presentKeys .pkcols{columns:2;column-gap:30px}
+#presentKeys .pkrow{display:flex;gap:12px;align-items:baseline;padding:4px 0;border-top:1px solid var(--line);
+  break-inside:avoid;font-size:13.5px;line-height:1.4;text-align:left}
+#presentKeys .pkrow b{flex:0 0 128px;white-space:nowrap;color:var(--navy);
+  font:600 12.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (max-width:820px){#presentKeys .pkcols{columns:1}}
+/* a name stays upright while the picture is turned (`applyTurn`) */
+#svg[data-turn] text{transform-box:fill-box;transform-origin:50% 50%;transform:rotate(var(--unturn,0deg))}
 .stage{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative;
   grid-column:2;grid-row:1}
 .stage[data-drop="1"] svg{outline:2px dashed var(--accent);outline-offset:-4px}
@@ -1940,6 +2180,9 @@ body:not([data-noprog="1"]) .lede{display:none}
 #stage3d{position:absolute;inset:0;display:none;overflow:hidden}
 #stage3d[data-on="1"]{display:block}
 .canvas[data-3d="1"] #svg{visibility:hidden}
+#ionCanvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;display:none}
+.canvas[data-ions="canvas"] #ionCanvas{display:block}
+.canvas[data-3d="1"] #ionCanvas{visibility:hidden}
 #stage3d .s3canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 #stage3d .s3canvas:active{cursor:grabbing}
 #stage3d .s3bar{position:absolute;right:10px;bottom:32px;display:flex;gap:6px;align-items:center;
@@ -2086,6 +2329,9 @@ textarea.src.out{min-height:120px;opacity:.85}
            refusal is drawn over the picture it refers to and not below the legend. -->
       <div class="canvas" id="canvas">
         <svg id="svg" preserveAspectRatio="xMidYMid meet"></svg>
+        <!-- THE IONS OF A LARGE MACHINE are painted here, over the drawing, and not kept as
+             elements of it (`ionCanvas` in the script): shown only on such a machine. -->
+        <canvas id="ionCanvas" aria-hidden="true"></canvas>
         <!-- THE 3-D STAGE.  Empty, and its switch (#t3d) hidden, on a page built without
              it (`render_html(stage3d=...)`); `js/stage3d.js` puts its canvas here when 3D
              is shown and takes it away when it is hidden. -->
@@ -2106,6 +2352,24 @@ textarea.src.out{min-height:120px;opacity:.85}
         <!-- THE EXECUTING INSTRUCTION, filled by `syncCursor()`: #snHw the hardware line,
              #snQ the circuit statement (empty without a circuit). -->
         <div id="stageNow" data-hint="stagenow"></div>
+        <!-- THE PRESENT MODE'S BAR (js/present.js): the transport and the mode's own switches,
+             over the bottom of the machine while the pointer moves.  Shown and hidden through
+             `style.display` and `data-show`, never a class.  `#pbExtra` is where an add-on that
+             opens beside the page (the debugger) puts its own switch. -->
+        <div id="presentBar" data-show="0" style="display:none" data-hint="present:bar">
+          <button id="pbPlay" type="button" data-hint="present:play">Play</button>
+          <button id="pbPrev" type="button" data-hint="present:prev" aria-label="previous instruction">&#9664;</button>
+          <button id="pbNext" type="button" data-hint="present:next" aria-label="next instruction">&#9654;</button>
+          <input type="range" id="pbSeek" min="0" value="0" data-hint="present:seek" aria-label="where the program is">
+          <span id="pbAt" data-hint="present:at"></span>
+          <select id="pbSpeed" data-hint="present:speed" aria-label="speed"></select>
+          <button id="pbProg" type="button" data-hint="present:program">Program</button>
+          <button id="pb3d" type="button" data-hint="present:3d" aria-pressed="false" style="display:none">3D</button>
+          <span id="pbExtra"></span>
+          <button id="pbKeys" type="button" data-hint="present:keys">Keys</button>
+          <button id="pbFull" type="button" data-hint="present:full" aria-pressed="false">Full screen</button>
+          <button id="pbExit" type="button" data-hint="present:exit">Exit</button>
+        </div>
         <div class="cap" id="capStage"></div>
         <div class="cap" id="capBar"></div>
         <div class="hud off" id="hud"></div>
@@ -2196,6 +2460,10 @@ textarea.src.out{min-height:120px;opacity:.85}
              (`js/stage3d.js`).  Shown only on a page that carries the 3-D stage. -->
         <button class="tgl" id="t3d" aria-pressed="false" data-hint="stage3d"
                 title="show the machine in 3D: drag to turn it, wheel to zoom">3D</button>
+        <!-- PRESENT (js/present.js): the machine alone on the whole screen, for a talk.  The
+             keys move the view, the mouse turns it, the wheel zooms, P brings the program back. -->
+        <button class="tgl" id="tPresent" aria-pressed="false" data-hint="present"
+                title="present: the machine alone on the whole screen (alt+enter); esc leaves">Present</button>
         <!-- HARDWARE LABELS: the names a hardware programme is written in, on the picture.
              On by default and on every page (here, not in #etools, which the view-only
              embeds hide); the choice is remembered (`qccd.studio.hwlabels`). -->
@@ -2413,6 +2681,8 @@ textarea.src.out{min-height:120px;opacity:.85}
 <!-- THE HINT CARD: one element, filled by `EDITOR.hintShow` from HINTS, positioned at
      the pointer, hidden through `style.display`.  Text only, never markup. -->
 <div class="hint" id="hint" style="display:none" data-on="0"><b id="hintT"></b><span id="hintD"></span><i id="hintK"></i></div>
+<!-- the Present mode's keys, written from its own table (js/present.js) -->
+<div id="presentKeys" style="display:none"></div>
 </main>
 <script id="data" type="application/json">__DATA__</script>
 __ENGINE__
@@ -2501,8 +2771,9 @@ const clamp = (lo,v,hi) => Math.max(lo, Math.min(hi, v));
 const px = n => L.ox + n.x*L.sx, py = n => L.oy + n.y*L.sy;
 const svg=document.getElementById('svg'), NS='http://www.w3.org/2000/svg';
 const el=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e;};
-const gMetal=el('g',{}), gLoop=el('g',{}), gSeg=el('g',{}), gElec=el('g',{}),
-      gHilite=el('g',{}), gNode=el('g',{}), gWell=el('g',{}), gIon=el('g',{}),
+const MKEL=el;      // `ionMarks` makes its marks with this, or with records on a large machine
+const gMetal=el('g',{}), gLoop=el('g',{class:'g-loop'}), gSeg=el('g',{class:'g-seg'}), gElec=el('g',{}),
+      gHilite=el('g',{}), gNode=el('g',{class:'g-node'}), gWell=el('g',{}), gIon=el('g',{}),
       gTop=el('g',{});
 // gHilite sits BELOW gNode so the active-site disc never paints over the marker it is
 // highlighting; gIon sits above everything structural.  gMetal is first and therefore
@@ -2728,7 +2999,7 @@ function buildStatic(S){
         PAD_BY_JUNC=S.reg.PAD_BY_JUNC || {}, JUNC_SPAN=S.reg.JUNC_SPAN || {};
   const siteLen=c=>_siteLen(c,L), slots=c=>_slots(c);
   // --- loops: which segments form one closed orbit, and which way it is indexed -----
-  const LOOPC=[C.anc, C.teal, C.accent, C.rotate_alt]; let li=0;
+  const LOOPC=[C.anc, C.teal, C.accent, C.rotate_alt], named=[]; let li=0;
   for (const lid in (A.loops||{})){
     const seq=A.loops[lid]; if(!seq || seq.length<3) continue;
     const pts=[]; let cx=0, cy=0;
@@ -2739,7 +3010,10 @@ function buildStatic(S){
       stroke:LOOPC[li%4], 'stroke-width':L.sw_loop, opacity:0.15,
       'stroke-linejoin':'round','stroke-linecap':'round'}));
     const fs=Math.max(11, L.g*0.34);
-    const t=el('text',{x:cx/pts.length, y:cy/pts.length + (li-0.5)*1.25*fs,
+    // the names of loops around one centre stand under each other; any other loop's is its own
+    const mx=cx/pts.length, my=cy/pts.length;
+    const under=named.filter(p=>Math.hypot(p[0]-mx, p[1]-my)<2*L.g).length; named.push([mx,my]);
+    const t=el('text',{x:mx, y:my + (under-0.5)*1.25*fs,
       'text-anchor':'middle',
       'dominant-baseline':'central', fill:LOOPC[li%4], 'fill-opacity':0.55,
       'font-size':fs, 'font-weight':700, 'pointer-events':'none'});
@@ -2759,7 +3033,7 @@ function buildStatic(S){
     const m=0.62*L.g, fs=Math.max(10, L.g*0.26);
     for(const k in box){ const q=box[k];
       gLoop.append(el('rect',{x:q.x0-m, y:q.y0-m, width:(q.x1-q.x0)+2*m, height:(q.y1-q.y0)+2*m,
-        rx:0.18*L.g, fill:C.navy, 'fill-opacity':0.025, stroke:C.grid_faint,
+        class:'lay-ground', rx:0.18*L.g, fill:C.navy, 'fill-opacity':0.025, stroke:C.grid_faint,
         'stroke-width':Math.max(1, L.sw_node), 'pointer-events':'none'}));
       const t=el('text',{x:q.x0-m+0.35*fs, y:q.y0-m+0.95*fs, fill:C.navy, 'fill-opacity':0.7,
         'font-size':fs, 'font-weight':700, 'pointer-events':'none'});
@@ -3173,11 +3447,30 @@ const junctionQ = d => { const e = PH.junction_by_degree[String(d)]; return e ? 
 
 // `st.q` is the RUNNING n-bar, which a cool zeroes; `st.gone` keeps what each zeroing took,
 // so `q + gone` is the lifetime deposit -- what `D.checksum` is (`per_ion_quanta`)
-function _zeroQ(st, ion){ st.gone[ion]=(st.gone[ion]||0)+(st.q[ion]||0); st.q[ion]=0; }
+//
+// EVERY WRITE TO THE STAGE GOES THROUGH THESE THREE.  `deriveStage` keeps what a frame changed
+// and not a copy of the whole stage, so it has to be told of each change: `st.dp` and `st.dq`,
+// while it listens, take every ion whose site or n-bar a write set first or set differently.
+// The arithmetic stays the caller's, term for term.
+function _setPos(st, ion, v){
+  if(st.dp && !(Object.is(st.pos[ion], v) && (ion in st.pos))) st.dp.set(ion, v);
+  st.pos[ion]=v; }
+function _setQ(st, ion, v){
+  if(st.dq && !(Object.is(st.q[ion], v) && (ion in st.q))) st.dq.set(ion, v);
+  st.q[ion]=v; }
+function _zeroQ(st, ion){ st.gone[ion]=(st.gone[ion]||0)+(st.q[ion]||0); _setQ(st, ion, 0); }
 function applyFrame(st, f) {
-  if (f.type==='init'){ for(const k in f.place){ st.pos[k]=f.place[k]; _zeroQ(st,k); } return; }
-  if (f.type==='cool'){ const ions=(f.ions&&f.ions.length)?f.ions:Object.keys(st.pos);
+  // the heat an ion starts with is on the ion and is no deposit: `q + gone` leaves it out
+  if (f.type==='init'){ for(const k in f.place){ _setPos(st, k, f.place[k]); _zeroQ(st,k);
+    const warm=(f.quanta||{})[k]; if(warm){ _setQ(st, k, warm); st.gone[k]-=warm; } } return; }
+  // A BACKGROUND COOLING (docs/tsir.md) takes effect at the barrier that closes it: `st.bg` is
+  // the one open while the frames are walked (`priceFrames`' `bg`), and a second one under it
+  // is an ordinary cooling (which R0 refuses)
+  if (f.type==='cool'){
+    if(f.background && !st.bg && f.ions && f.ions.length){ st.bg=f.ions.slice(); return; }
+    const ions=(f.ions&&f.ions.length)?f.ions:Object.keys(st.pos);
     for(const i of ions) _zeroQ(st,i); return; }
+  if (f.type==='barrier' && st.bg){ for(const i of st.bg) _zeroQ(st,i); st.bg=null; return; }
   // C2LR (docs/c2lr.md): a two-qubit gate on the two crystals of one leg is merge, MS,
   // split, and the merge and the split heat both of them (`replay.py`)
   if (f.type==='gate' && PH.c2lr){
@@ -3185,12 +3478,12 @@ function applyFrame(st, f) {
     const both={};
     for(const [a,b] of (f.pairs||[])){ const s=st.pos[a];
       if(s!==undefined && s===st.pos[b] && (nodeById[s]||{}).kind==='site'){ both[a]=1; both[b]=1; } }
-    for(const ion in both) st.q[ion]=(st.q[ion]||0)+mergeQ+splitQ;
+    for(const ion in both) _setQ(st, ion, (st.q[ion]||0)+mergeQ+splitQ);
     return;
   }
   // A PHYSICAL SWAP heats each ion of every pair by the machine's `ion_swap` (`replay.py`)
   if (f.type==='swap'){ const sq=PH.ion_swap ? PH.ion_swap.quanta : 0;
-    for(const [a,b] of (f.pairs||[])){ st.q[a]=(st.q[a]||0)+sq; st.q[b]=(st.q[b]||0)+sq; }
+    for(const [a,b] of (f.pairs||[])){ _setQ(st, a, (st.q[a]||0)+sq); _setQ(st, b, (st.q[b]||0)+sq); }
     return; }
   if (f.type!=='simd') return;
   if (f.c2lr){
@@ -3206,8 +3499,8 @@ function applyFrame(st, f) {
            stayed=has('quanta_stay')?+sp.quanta_stay:q0; }
     const hot={};
     for(const ion of (f.c2lr.reverse||[])) hot[ion]=1;
-    for(const [ion,path] of (f.moves||[])){ st.pos[ion]=path[path.length-1]; hot[ion]=1; }
-    for(const ion in st.pos) st.q[ion]=(st.q[ion]||0)+(hot[ion]?moved:stayed);
+    for(const [ion,path] of (f.moves||[])){ _setPos(st, ion, path[path.length-1]); hot[ion]=1; }
+    for(const ion in st.pos) _setQ(st, ion, (st.q[ion]||0)+(hot[ion]?moved:stayed));
     return;
   }
   if (f.shift){
@@ -3217,8 +3510,8 @@ function applyFrame(st, f) {
     const walks=globalThis.QCCD.rotationPaths(seq, bendSet(), st.pos, delta);
     for(const ion in walks){ const w=walks[ion];
       for(let i=1;i<w.length;i++)
-        st.q[ion]=(st.q[ion]||0)+shuttleQ+junctionQ((nodeById[w[i]]||{deg:0}).deg);
-      st.pos[ion]=w[w.length-1];
+        _setQ(st, ion, (st.q[ion]||0)+shuttleQ+junctionQ((nodeById[w[i]]||{deg:0}).deg));
+      _setPos(st, ion, w[w.length-1]);
     }
   } else if (f.moves){
     // what each move splits and merges is the ENGINE's answer (`QCCD.moveEntails`, the twin
@@ -3237,7 +3530,7 @@ function applyFrame(st, f) {
     let mi=0;
     for(const [ion,path] of f.moves){
       const entM=per[mi++][0];
-      st.pos[ion]=path[path.length-1];
+      _setPos(st, ion, path[path.length-1]);
       // A node the programme names may not exist on the device CURRENTLY on the stage --
       // that is precisely the state `PROGRAM_STALE` freezes the animation on, and the
       // freeze happens after this table is built.  Charging zero for a hop across a node
@@ -3245,7 +3538,7 @@ function applyFrame(st, f) {
       let dq=0; for(let i=1;i<path.length;i++) dq+=shuttleQ+junctionQ((nodeById[path[i]]||{deg:0}).deg);
       if(entM.includes('split')) dq+=splitQ;
       if(entM.includes('merge')) dq+=mergeQ;
-      st.q[ion]=(st.q[ion]||0)+dq;
+      _setQ(st, ion, (st.q[ion]||0)+dq);
     }
   }
 }
@@ -3256,6 +3549,13 @@ function applyFrame(st, f) {
 // three of them and forgetting the fourth is exactly the shape of change that produced the
 // 14.68 px overlap defect, and `tests/census.mjs --program` is what would see it.
 let states=[], before=[], cum=[], SLOTS=[], FINAL={pos:{},q:{},gone:{}};
+// THE BACKGROUND COOLING OPEN AT EACH FRAME (docs/tsir.md): `{open, close, ions}` -- the frame of
+// the cooling, the frame of the barrier that closes it (-1: the programme never does) and the
+// ions it cools -- on the cooling's own frame, on every frame under it and on its barrier; no
+// entry on any other frame, which is every frame of a programme without one.  Read off the
+// frames by the same rule as the engine's `priceFrames`, with the other stage tables.
+let BG_AT=[];
+function backgroundAt(i){ return BG_AT[i] || null; }
 // THE RUNNING TOTALS.  `cum` sums the cost Python stamped on each SHIPPED frame; an
 // authored frame carries none, so the head counted 0 of a shipped total under a
 // programme the user had just typed.  For an authored programme the numerators are the
@@ -3294,19 +3594,181 @@ function spurContext(){
   const onLoop=globalThis.QCCD.conveyorNodes(A.loops, segs);
   return {segs, pair, onLoop, rails: globalThis.QCCD.spurRails(onLoop, segs)};
 }
+// counts the programmes the stage has been derived from: what is kept per programme (how the
+// ions are drawn, below) is looked at again when it moves
+let STAGE_EPOCH = 0;
+// THE STAGE TABLES ARE NOT KEPT FRAME BY FRAME.  `states[i]`, `before[i]` and `SLOTS[i]` were
+// three copies of the whole stage for every frame: 540 MB of a 2,016-ion step's page, and more
+// than a browser gives a page at 11,000 ions.  What is kept is the stage every STAGE_KEY frames
+// and, for each frame, what it changed (the ions `applyFrame` wrote, the chains that are drawn
+// differently).  Entry i of a table is made when it is asked for, from the snapshot before it,
+// and is the same object while the last few frames asked for are remembered -- `transit.js`
+// keys its own memory on that.  Everything is derived HERE, once, against the device the page
+// has now: reading a table later walks no frame and looks at no device.
+const STAGE_KEY = 64;
+let STAGE_MOST = {};
+function stageMaxOcc(){ return Object.assign({}, STAGE_MOST); }
+function stageTable(n, get){
+  // an array to its readers: a length, and entry i made on reading it
+  const at = k => { if(typeof k!=='string') return -1; const i=+k;
+    return (i>=0 && i<n && (i|0)===i && String(i)===k) ? i : -1; };
+  return new Proxy([], {
+    get(t, k){ if(k==='length') return n; const i=at(k); return i<0 ? t[k] : get(i); },
+    has(t, k){ return at(k)>=0 || (k in t); }
+  });
+}
+// what turns the drawn chains `prev` into `now`, key order and all: the places to take away,
+// then [place, list, ...] to set.  The places no move emptied stand first, in the order they
+// had; a place a move emptied and filled again comes after them, as it does in `now`.
+function slotDelta(prev, now){
+  const pk=Object.keys(prev), nk=Object.keys(now), del=[], set=[];
+  let p=0, j=0;
+  for(; j<nk.length; j++){
+    const k=nk[j]; let q=p;
+    while(q<pk.length && pk[q]!==k) q++;
+    if(q===pk.length) break;
+    for(let x=p;x<q;x++) del.push(pk[x]);
+    p=q+1;
+    const a=prev[k], b=now[k]; let same=a.length===b.length;
+    for(let x=0; same && x<a.length; x++) if(a[x]!==b[x]) same=false;
+    if(!same) set.push(k, b);
+  }
+  for(let x=p;x<pk.length;x++) del.push(pk[x]);
+  for(; j<nk.length; j++) set.push(nk[j], now[nk[j]]);
+  return (del.length || set.length) ? [del, set] : null;
+}
 function deriveStage(frames){
+  STAGE_EPOCH++;
   SPUR_CTX = spurContext();
   const st={pos:{},q:{},gone:{}}, running={cost:0,steps:0};
-  states=[]; before=[]; cum=[]; SLOTS=[];
-  for(const f of frames){
-    before.push(Object.assign({},st.pos));   // where everything was when the frame began
+  cum=[];
+  const n=frames.length, keys=[], changes=[];
+  // ---------- slot order: the programme's own order inside every chain (`chainView`, below) ----------
+  const cv=chainView(), ch=cv.chains;
+  const rail=(a,b)=>{ const s=SPUR_CTX.pair[a+'>'+b]; return s===undefined ? null : s; };
+  const flat = m => { const out=[]; m.forEach((v,k)=>{ out.push(k, v); }); return out; };
+  let slots={};                              // the chains as drawn when the frame begins
+  // THE DRAWN CHAINS ARE KEPT UP, NOT DRAWN AGAIN EVERY FRAME.  A step touches the traps its
+  // movers leave and reach (a swap, the traps of its pairs); only those are read again.  The
+  // key order of `slots` is the order the chains hold their traps in, as `drawnChains` gives
+  // it: a trap whose chain changed where it stands keeps its place, and a trap a move emptied
+  // and filled again goes to the end -- the chains hold a NEW list for it, which is how it is
+  // told from the first kind (`held`).  Sites stacked on one place share an entry, and an
+  // `init` re-places ions from anywhere: both are drawn whole, as before.
+  let stacked=false;
+  for(const id in SITE_OF) if(SITE_OF[id]!==id){ stacked=true; break; }
+  let held={};
+  const hold=()=>{ held={}; for(const id in ch.order) held[id]=ch.order[id]; };
+  const drawn = id => { const L0=ch.order[id]; return cv.first[id]==='end' ? L0.slice().reverse() : L0.slice(); };
+  function touchedDelta(ids){
+    const del=[], set=[], fresh=[], seen={};
+    for(const id of ids){
+      if(seen[id]) continue; seen[id]=1;
+      const c=Object.prototype.hasOwnProperty.call(ch.order, id) ? ch.order[id] : undefined;
+      if(c===undefined || !c.length || !nodeById[id]){ if(id in slots) del.push(id); delete held[id]; continue; }
+      if(c===held[id] && (id in slots)){
+        const a=slots[id], b=drawn(id); let same=a.length===b.length;
+        for(let x=0; same && x<a.length; x++) if(a[x]!==b[x]) same=false;
+        if(!same) set.push(id, b);
+      } else { fresh.push(id); held[id]=c; }
+    }
+    if(fresh.length>1){
+      // in the order the chains hold them
+      const want={}, order=[]; for(const id of fresh) want[id]=1;
+      const all=Object.keys(ch.order);
+      for(let x=all.length-1; x>=0 && order.length<fresh.length; x--) if(want[all[x]]) order.push(all[x]);
+      order.reverse(); fresh.length=0; for(const id of order) fresh.push(id);
+    }
+    for(const id of fresh){ if(id in slots) del.push(id); set.push(id, drawn(id)); }
+    if(!del.length && !set.length) return null;
+    for(const k of del) delete slots[k];
+    for(let x=0;x<set.length;x+=2) slots[set[x]]=set[x+1];
+    return [del, set];
+  }
+  // the most ions each site ever holds at the end of a frame (the editor asks: `stageMaxOcc`)
+  const occ={}, where={}, most={};
+  const bgAt=[]; let bgOpen=null;
+  for(let i=0;i<n;i++){
+    const f=frames[i];
+    if(i%STAGE_KEY===0) keys.push({pos:Object.assign({},st.pos), q:Object.assign({},st.q), slots:Object.assign({},slots)});
+    let mv=null;
+    if(f.type==='simd'){
+      // each mover as the replay hands it to the chains: where it leaves, where it stops, and
+      // the rails it leaves and arrives by; a rotation's movers in ion order, as the engine
+      // lists them.  Read off where everything was when the frame began.
+      const paths=pathsOf(f, st.pos);
+      const ions = f.moves ? f.moves.map(m=>m[0]) : Object.keys(paths).sort((a,b)=>a<b?-1:a>b?1:0);
+      mv=[];
+      for(const ion of ions){ const w=paths[ion]; if(!w || w.length<2) continue;
+        mv.push([ion, w[0], w[w.length-1], rail(w[0], w[1]), rail(w[w.length-2], w[w.length-1])]); }
+    }
+    st.dp=new Map(); st.dq=new Map();
+    if(bgOpen && f.type==='barrier'){ bgOpen.close=i; bgAt[i]=bgOpen; bgOpen=null; }
+    else if(bgOpen) bgAt[i]=bgOpen;
+    else if(f.type==='cool' && f.background && f.ions && f.ions.length)
+      bgAt[i]=bgOpen={open:i, close:-1, ions:new Set(f.ions)};
     applyFrame(st,f);
     running.cost += (f.cost||0); running.steps += (f.steps||0);
-    states.push({pos:Object.assign({},st.pos), q:Object.assign({},st.q)});
     cum.push({cost:running.cost, steps:running.steps});
+    let ds=null;
+    if(f.type==='init' || stacked){
+      if(f.type==='init') ch.start(f.place||{});
+      else if(f.type==='swap') ch.swap(f.pairs||[], f.at||[]);
+      else if(mv) ch.move(mv);
+      if(f.type==='init' || f.type==='swap' || mv){
+        const now=drawnChains(ch, cv.first);
+        ds=slotDelta(slots, now); slots=now; hold();
+      }
+    } else if(f.type==='swap'){
+      const ids=[];
+      for(const pr of (f.pairs||[])) for(const ion of pr) if(Object.prototype.hasOwnProperty.call(ch.at, ion)) ids.push(ch.at[ion]);
+      ch.swap(f.pairs||[], f.at||[]);
+      ds=touchedDelta(ids);
+    } else if(mv){
+      // a mover the chains hold somewhere else than where its path begins leaves THAT trap
+      const ids=[];
+      for(const m of mv){ if(Object.prototype.hasOwnProperty.call(ch.at, m[0])) ids.push(ch.at[m[0]]); ids.push(m[1], m[2]); }
+      ch.move(mv);
+      ds=touchedDelta(ids);
+    }
+    st.dp.forEach((site, ion)=>{
+      const was=where[ion]; if(was!==undefined) occ[was]--;
+      occ[site]=(occ[site]||0)+1; where[ion]=site; });
+    st.dp.forEach(site=>{ if(!(most[site]>=occ[site])) most[site]=occ[site]; });
+    changes.push([flat(st.dp), flat(st.dq), ds]);
   }
-  deriveSlots(frames);
+  STAGE_MOST = most;
+  BG_AT = bgAt;
+  delete st.dp; delete st.dq;
+  // a background cooling no barrier closed takes effect as the programme ends (`priceFrames`)
+  if(st.bg){ for(const i of st.bg) _zeroQ(st,i); }
+  delete st.bg;
   FINAL = st;
+  // the stage after frame `cur.i`, walked forward a frame at a time or set back to a snapshot
+  const cur={i:-1, pos:{}, q:{}, slots:{}}, memo=new Map();
+  function rec(i){
+    let r=memo.get(i); if(r) return r;
+    if(i<cur.i || i-cur.i>STAGE_KEY){
+      const k=Math.min(Math.floor((i+1)/STAGE_KEY), keys.length-1), K=keys[k];
+      cur.pos=Object.assign({},K.pos); cur.q=Object.assign({},K.q); cur.slots=Object.assign({},K.slots);
+      cur.i=k*STAGE_KEY-1;
+    }
+    while(cur.i<i){
+      const [dp,dq,ds]=changes[++cur.i];
+      for(let x=0;x<dp.length;x+=2) cur.pos[dp[x]]=dp[x+1];
+      for(let x=0;x<dq.length;x+=2) cur.q[dq[x]]=dq[x+1];
+      if(ds){ for(const k of ds[0]) delete cur.slots[k];
+        for(let x=0;x<ds[1].length;x+=2) cur.slots[ds[1][x]]=ds[1][x+1]; }
+    }
+    const sl={}; for(const k in cur.slots) sl[k]=cur.slots[k].slice();
+    r={st:{pos:Object.assign({},cur.pos), q:Object.assign({},cur.q)}, slots:sl};
+    memo.set(i, r);
+    if(memo.size>6) memo.delete(memo.keys().next().value);
+    return r;
+  }
+  states=stageTable(n, i=>rec(i).st);
+  before=stageTable(n, i=>i>0 ? rec(i-1).st.pos : {});   // where everything was when the frame began
+  SLOTS=stageTable(n, i=>rec(i).slots);
   return {states, before, SLOTS, cum, final: st};
 }
 
@@ -3401,27 +3863,6 @@ function drawnChains(ch, first){
     out[place] = out[place] ? out[place].concat(list) : list; }
   return out;
 }
-function deriveSlots(frames){
-  SLOTS.length = 0;
-  const cv=chainView(), ch=cv.chains;
-  const rail=(a,b)=>{ const s=SPUR_CTX.pair[a+'>'+b]; return s===undefined ? null : s; };
-  for(let i=0;i<frames.length;i++){
-    const f=frames[i]||{};
-    if(f.type==='init') ch.start(f.place||{});
-    else if(f.type==='swap') ch.swap(f.pairs||[], f.at||[]);
-    else if(f.type==='simd'){
-      // each mover as the replay hands it to the chains: where it leaves, where it stops, and
-      // the rails it leaves and arrives by; a rotation's movers in ion order, as the engine
-      // lists them
-      const paths=pathsOf(f, before[i]||{}), mv=[];
-      const ions = f.moves ? f.moves.map(m=>m[0]) : Object.keys(paths).sort((a,b)=>a<b?-1:a>b?1:0);
-      for(const ion of ions){ const w=paths[ion]; if(!w || w.length<2) continue;
-        mv.push([ion, w[0], w[w.length-1], rail(w[0], w[1]), rail(w[w.length-2], w[w.length-1])]); }
-      ch.move(mv);
-    }
-    SLOTS[i]=drawnChains(ch, cv.first);
-  }
-}
 deriveStage(P.frames);
 
 // THE SELF-CHECK IS THREE-VALUED, keyed on the SIZE of the evidence set.
@@ -3477,15 +3918,60 @@ function heat(q){
   const a=HEAT_STOPS[k-1], b=HEAT_STOPS[k], u=(t-a[0])/Math.max(1e-9,b[0]-a[0]);
   return `rgb(${Math.round(a[1][0]+u*(b[1][0]-a[1][0]))},${Math.round(a[1][1]+u*(b[1][1]-a[1][1]))},${Math.round(a[1][2]+u*(b[1][2]-a[1][2]))})`; }
 
-function ionColour(ion, f, stt){
+function ionColour(ion, f, stt, noisy, hot){
+  // `noisy` and `hot` are the page's two colour modes; `draw` reads them once a frame and
+  // hands them over, any other caller leaves them out and they are read here
+  if(noisy === undefined){ noisy = document.body.getAttribute('data-noise') === '1';
+                           hot = MODE.value === 'heat'; }
   // IN THE NOISE MODE, THE n-bar THE NOISE MODEL READS (the evaluation's replay, js/noise.js):
   // the number written over the ion, plotted in the timeline and read by its gates' error
-  if (document.body.getAttribute('data-noise') === '1' && globalThis.NOISE){
+  if (noisy && globalThis.NOISE){
     const q = NOISE.nbar(ion); if(q !== null) return heat(q); }
-  if (MODE.value === 'heat' || document.body.getAttribute('data-noise') === '1') return heat(stt.q[ion]||0);
-  const act = (f.pairs||[]).some(p => p[0]===ion || p[1]===ion);
+  if (hot || noisy) return heat(stt.q[ion]||0);
+  const act = f.pairs ? pairEnds(f.pairs).has(ion) : false;
   if (act) return f.check && f.check[0]==='Z' ? C.z : C.x;
   return C.data;
+}
+
+// WHO A STEP ACTS ON, LOOKED UP.  The frame used to ask every ion to search every operand of
+// the step for its own name: a layer of 5,000 gates on 10,000 ions is fifty million
+// comparisons a frame.  One pass over the step's list answers all of them, in the list's own
+// order; the answer is kept beside the list and made again if the list is another one or has
+// grown (an edit makes new frames).
+const _BY_ION = new WeakMap(), _ENDS = new WeakMap(), _NAMED = new WeakMap(), NO_OPS = [];
+function opsByIon(list){
+  let m = _BY_ION.get(list);
+  if(!m || m.n !== list.length){
+    m = {n: list.length, by: new Map(), plain: true};
+    for(const q of list){
+      if(!Array.isArray(q)){ m.plain = false; break; }
+      for(let i=0;i<q.length;i++){
+        if(q.indexOf(q[i]) !== i) continue;
+        const l = m.by.get(q[i]);
+        if(l) l.push(q); else m.by.set(q[i], [q]);
+      }
+    }
+    _BY_ION.set(list, m);
+  }
+  return m;
+}
+function opsOn(list, ion){
+  const m = opsByIon(list);
+  return m.plain ? (m.by.get(ion) || NO_OPS) : list.filter(q=>q.indexOf(ion)>=0);
+}
+function pairEnds(list){
+  let m = _ENDS.get(list);
+  if(!m || m.n !== list.length){
+    m = new Set(); m.n = list.length;
+    for(const q of list){ m.add(q[0]); m.add(q[1]); }
+    _ENDS.set(list, m);
+  }
+  return m;
+}
+function namedIn(list){
+  let m = _NAMED.get(list);
+  if(!m || m.n !== list.length){ m = new Set(list); m.n = list.length; _NAMED.set(list, m); }
+  return m;
 }
 
 let frame=0, phase=1;   // phase: 0 = frame just started, 1 = frame complete
@@ -3494,9 +3980,77 @@ slider.max=String(Math.max(0,P.frames.length-1));
 
 // pooled marks: created on first sight of an ion, thereafter only mutated
 const IONP={}, HALO=[]; let lastHot=[], lastSegHot=[], showLabels=L.labels;
+// ---------- THE IONS OF A LARGE MACHINE ARE PAINTED, NOT KEPT AS ELEMENTS ----------
+// An ion is eight elements of the drawing (its disc, its well, the laser's spot and beam,
+// the tie of an entangler, two labels, the Noise mode's ring), and the browser restyles
+// and repaints every one a frame moves: 10,752 ions were 86,000 elements and a frame took
+// 650 ms, where painting the same discs on one canvas takes 13 ms.  So from
+// `ION_CANVAS_FROM` ions on, a mark is a RECORD with the attributes the element would
+// have had -- `draw` writes it exactly as it writes an element, and everything that reads
+// an ion's place off its mark (the qubit labels, the Noise mode's labels, the tests' census)
+// reads the same attributes -- and `paintIonCanvas` paints the records in the drawing's
+// order: wells, spots and beams; then the discs; then rings and labels.  The canvas lies
+// over the drawing, so on such a machine an ion is painted over a label that crosses it.
+// `?ions=canvas` and `?ions=svg` in the page's address choose for any machine.
+const ION_CANVAS_FROM = 4000;
+let ION_CANVAS = null;
+// every record has every attribute a mark is ever given, in one order: the painter reads
+// 10,000 of them a frame, and reads them fast only while they all have one shape
+const ionAttrs = () => ({display: undefined, cx: undefined, cy: undefined, r: undefined, rx: undefined,
+  ry: undefined, x: undefined, y: undefined, x1: undefined, y1: undefined, x2: undefined, y2: undefined,
+  fill: undefined, opacity: undefined, stroke: undefined, 'stroke-width': undefined,
+  'stroke-dasharray': undefined, 'font-size': undefined});
+const ION_LIST = [];
+// THE CHOICE FOLLOWS THE PROGRAMME ON THE PAGE.  In the Studio a programme is edited, loaded
+// or written by the agent after the page opened, so a design that grows past
+// `ION_CANVAS_FROM` ions (or shrinks under it) changes how its ions are drawn at the next
+// frame.  Nothing is removed from the drawing: the marks of the way left are hidden and
+// kept, and taken up again if the page comes back to it.
+const ION_KEPT = {svg: {}, canvas: {}};
+let ION_EPOCH = -1;
+function ionModeFollows(){
+  if(ION_CANVAS === null) return;                 // no ion drawn yet: chosen at the first one
+  const want = ionCanvasWanted();
+  if(want === ION_CANVAS) return;
+  const kept = ION_KEPT[ION_CANVAS ? 'canvas' : 'svg'];
+  for(const ion in IONP){
+    const p = IONP[ion];
+    for(const k in p.on) markOff(p, k);
+    hide(p.n);
+    kept[ion] = p; delete IONP[ion];
+  }
+  ION_LIST.length = 0;
+  ION_CANVAS = want;
+  const box = document.getElementById('canvas');
+  if(box){ if(want) box.setAttribute('data-ions', 'canvas'); else box.removeAttribute('data-ions'); }
+}
+class IonMark {
+  constructor(tag, a){ this.tag = tag; this.attrs = ionAttrs(); for(const k in a) this.attrs[k] = a[k]; this.textContent = ''; }
+  setAttribute(k, v){ this.attrs[k] = v; }
+  getAttribute(k){ const v = this.attrs[k]; return v === undefined ? null : String(v); }
+  removeAttribute(k){ if(this.attrs[k] !== undefined) this.attrs[k] = undefined; }
+}
+function ionCanvasWanted(){
+  try { const q = /(?:\?|&)ions=(canvas|svg)/.exec(location.search || ''); if(q) return q[1] === 'canvas'; } catch(e){}
+  const seen = new Set();
+  for(const f of P.frames) if(f.type === 'init' && f.place) for(const k in f.place) seen.add(k);
+  return seen.size >= ION_CANVAS_FROM;
+}
 function ionMarks(ion){
   let p=IONP[ion];
   if(!p){
+    if(ION_CANVAS === null){
+      ION_CANVAS = ionCanvasWanted();
+      if(ION_CANVAS){ const box = document.getElementById('canvas'); if(box) box.setAttribute('data-ions', 'canvas'); }
+    }
+    const kept = ION_KEPT[ION_CANVAS ? 'canvas' : 'svg'];
+    if(kept[ion]){
+      p = kept[ion]; delete kept[ion];
+      if(ION_CANVAS) ION_LIST.push(p);
+      IONP[ion] = p;
+      return p;
+    }
+    const el = ION_CANVAS ? ((t, a) => new IonMark(t, a)) : MKEL;
     // `s` is the laser spot and `l` the beam reaching it.  Pooled with the rest: one
     // pair of elements per ion for the life of the page, hidden unless this frame is
     // doing something to that ion.  A parallel set created per frame would leak.
@@ -3515,15 +4069,189 @@ function ionMarks(ion){
              stroke:'#ffffff','stroke-linejoin':'round','paint-order':'stroke'}),
         // the Noise mode's ring: a Pauli channel hits this ion at the step on screen
         n: el('circle',{fill:'none','pointer-events':'none', display:'none'}) };
+    p.on = {w: undefined, s: false, l: false, k: false, c: undefined, t: undefined, h: false};
+    // what each mark was last told: a record's own attributes, or a note beside an element
+    p.at = ION_CANVAS ? {w: p.w.attrs, s: p.s.attrs, l: p.l.attrs, k: p.k.attrs, c: p.c.attrs, t: p.t.attrs, h: p.h.attrs}
+                      : {w: {}, s: {}, l: {}, k: {}, c: {}, t: {}, h: {}};
+    if(ION_CANVAS) ION_LIST.push(p);
+    p.tn = ion.replace(/^[da]/,'').length;
     p.t.textContent = ion.replace(/^[da]/,'');
     p.h.textContent = ion;
-    gWell.append(p.w); gWell.append(p.s); gWell.append(p.k); gWell.append(p.l);
-    gIon.append(p.c); gTop.append(p.n); gTop.append(p.t); gTop.append(p.h);
+    if(!ION_CANVAS){
+      gWell.append(p.w); gWell.append(p.s); gWell.append(p.k); gWell.append(p.l);
+      gIon.append(p.c); gTop.append(p.n); gTop.append(p.t); gTop.append(p.h);
+    }
     IONP[ion]=p;
   }
   return p;
 }
 const hide=e=>e.setAttribute('display','none'), show=e=>e.removeAttribute('display');
+// AN ION'S MARKS ARE WRITTEN ONLY WHEN WHAT THEY SHOW CHANGED.  `draw` is their only writer
+// (the Noise mode's ring `n` is the Noise mode's), so each pooled mark remembers what it was
+// last told: at 10,000 ions a frame was 130,000 attribute writes, nearly all of them the
+// value already there, and the browser restyles what is written whether it changed or not.
+function markOff(p, k){ if(p.on[k] !== false){ hide(p[k]); p.on[k] = false; } }
+function markOn(p, k){ if(p.on[k] !== true){ show(p[k]); p.on[k] = true; } }
+function markSet(p, k, name, v){
+  const m = p.at[k];
+  if(m[name] !== v){ m[name] = v; if(!ION_CANVAS) p[k].setAttribute(name, v); }
+}
+// THE TEXTS BESIDE THE STAGE, written only when they change.  With a hundred thousand
+// elements in the drawing the browser spends a fifth of a second on ANY change to the page
+// (measured: one counter's text, 220 ms a frame at 10,752 ions), so a redraw that changes
+// nothing must write nothing: within one step of the programme only the ions move, and on a
+// large machine they are on the canvas.
+function stText(id, v){ const e = document.getElementById(id); if(e && e.textContent !== v) e.textContent = v; }
+function stHTML(id, html){
+  const e = document.getElementById(id); if(!e) return;
+  if(e._src === html && e.firstChild === e._first) return;
+  e.innerHTML = html; e._src = html; e._first = e.firstChild;
+}
+function capText(id, v){ const t = CAPTXT[id]; if(t._s !== v){ t.textContent = v; t._s = v; } }
+function padIdle(q){
+  q.el.setAttribute('fill',C.dc_idle);
+  q.el.setAttribute('opacity',0.42); q.el.setAttribute('y',q.cy-L.pad_t/2);
+  q.el.setAttribute('height',L.pad_t); q._lit = 0;
+}
+function segIdle(sid){
+  const e=SEGEL[sid]; if(!e) return;
+  const role=ROLE[sid]||'rail', thin=role==='compute';
+  e.setAttribute('stroke', C[role]||C.rail);
+  e.setAttribute('stroke-width', thin?L.sw_thin:L.sw_rail);
+}
+function siteIdle(id){ markSite(id, false, false); if(NODEEL[id]) NODEEL[id].mk = 0; }
+// THE RECORDS, PAINTED.  One pass a layer of the drawing, in the order the ions were first
+// seen (the order their elements would stand in).  The view box is mapped as the drawing
+// maps it (`xMidYMid meet`), in device pixels, and an ion outside it is not painted.
+let ION_PAINT = 0, ION_FONT = null, ION_TEXT_K = 0;
+const shownMark = m => m.attrs.display !== 'none';
+function paintIonCanvas(){
+  if(!ION_CANVAS) return;
+  const cv = document.getElementById('ionCanvas');
+  if(!cv || !cv.getContext) return;
+  let vb;
+  try { vb = VB; } catch(e){ return; }          // a frame drawn before the view box exists
+  const r = svg.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, r.width), h = Math.max(1, r.height);
+  const W = Math.max(1, Math.round(w*dpr)), H = Math.max(1, Math.round(h*dpr));
+  if(cv.width !== W) cv.width = W;
+  if(cv.height !== H) cv.height = H;
+  const k = Math.min(w/Math.max(1e-9, vb.w), h/Math.max(1e-9, vb.h));
+  const ox = (w - vb.w*k)/2 - vb.x*k, oy = (h - vb.h*k)/2 - vb.y*k;
+  const g = cv.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, W, H);
+  // THE TURN (`applyTurn`), as the drawing under this canvas carries it: about the middle of
+  // the view, which `meet` puts at the middle of the box.  A name is painted upright.
+  const turn = TURN ? TURN*Math.PI/180 : 0;
+  if(turn){ g.translate(W/2, H/2); g.rotate(turn); g.translate(-W/2, -H/2); }
+  g.transform(k*dpr, 0, 0, k*dpr, ox*dpr, oy*dpr);
+  const upright = (text, x, y, paint) => {
+    if(!turn){ paint(text, x, y); return; }
+    g.save(); g.translate(x, y); g.rotate(-turn); paint(text, 0, 0); g.restore();
+  };
+  // what the view shows, in the drawing's units, and a margin of one full-size mark; turned,
+  // the box that holds the view whichever way it stands
+  const m = 4*L.r_ion;
+  let x0 = -ox/k - m, x1 = (w - ox)/k + m, y0 = -oy/k - m, y1 = (h - oy)/k + m;
+  if(turn){
+    const mx = (x0 + x1)/2, my = (y0 + y1)/2, rad = Math.hypot(w, h)/(2*k) + m;
+    x0 = mx - rad; x1 = mx + rad; y0 = my - rad; y1 = my + rad;
+  }
+  // the ions in view, and beside them the few that carry a well, a spot, a tie or a label
+  const seen = [], under = [], top = [], TAU = 2*Math.PI;
+  for(let i = 0; i < ION_LIST.length; i++){
+    const p = ION_LIST[i], on = p.on, a = p.c.attrs;
+    if(on.c !== true || !(a.cx >= x0 && a.cx <= x1 && a.cy >= y0 && a.cy <= y1)) continue;
+    seen.push(a);
+    if(on.w === true || on.s === true || on.k === true || on.l === true) under.push(p);
+    if(on.t === true || on.h === true || p.n.attrs.display !== 'none') top.push(p);
+  }
+  // 1. under the ions: the well of one in flight, the laser's spot, the tie, the beam
+  const stroke = a => {
+    g.globalAlpha = +a.opacity; g.strokeStyle = a.stroke; g.lineWidth = +a['stroke-width'];
+    g.beginPath(); g.moveTo(+a.x1, +a.y1); g.lineTo(+a.x2, +a.y2); g.stroke();
+  };
+  g.lineCap = 'round';
+  for(const p of under){
+    let a = p.w.attrs;
+    if(p.on.w === true && a.cx !== undefined){
+      g.globalAlpha = +a.opacity; g.fillStyle = a.fill;
+      g.beginPath(); g.ellipse(+a.cx, +a.cy, +a.rx, +a.ry, 0, 0, TAU); g.fill();
+    }
+    a = p.s.attrs;
+    if(p.on.s === true){
+      g.globalAlpha = +a.opacity; g.fillStyle = a.fill;
+      g.beginPath(); g.arc(+a.cx, +a.cy, +a.r, 0, TAU); g.fill();
+    }
+    if(p.on.k === true) stroke(p.k.attrs);
+    if(p.on.l === true) stroke(p.l.attrs);
+  }
+  g.globalAlpha = 1; g.lineCap = 'butt';
+  // 2. the ions: marks of one colour and one outline are one path
+  const runs = new Map();
+  for(let i = 0; i < seen.length; i++){
+    const a = seen[i];
+    let byW = runs.get(a.fill);
+    if(byW === undefined){ byW = new Map(); runs.set(a.fill, byW); }
+    const sw = a['stroke-width'];
+    let run = byW.get(sw);
+    if(run === undefined){ run = []; byW.set(sw, run); }
+    run.push(a);
+  }
+  g.strokeStyle = C.ion_stroke;
+  for(const [fill, byW] of runs) for(const [sw, run] of byW){
+    g.beginPath();
+    for(let i = 0; i < run.length; i++){ const a = run[i]; g.moveTo(a.cx + a.r, a.cy); g.arc(a.cx, a.cy, a.r, 0, TAU); }
+    g.fillStyle = fill; g.fill();
+    g.lineWidth = +sw; g.stroke();
+  }
+  // 3. over the ions: the Noise mode's ring, the number inside, the hardware label above
+  // a label stands on the drawing's `central` baseline: midway between the font's ascent and
+  // its descent, which is not the middle of the em square a canvas offers
+  if(ION_FONT === null){
+    try { ION_FONT = getComputedStyle(svg).fontFamily || 'sans-serif'; } catch(e){ ION_FONT = 'sans-serif'; }
+    g.font = '700 100px ' + ION_FONT;
+    const tm = g.measureText('0');
+    ION_TEXT_K = tm.fontBoundingBoxAscent !== undefined ? (tm.fontBoundingBoxAscent - tm.fontBoundingBoxDescent)/200 : 0.35;
+  }
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
+  for(const p of top){
+    let a = p.n.attrs;
+    if(a.display !== 'none' && a.cx !== undefined){
+      const dash = a['stroke-dasharray'];
+      g.setLineDash(dash && dash !== 'none' ? String(dash).split(/[ ,]+/).map(Number) : []);
+      g.strokeStyle = a.stroke; g.lineWidth = +a['stroke-width'];
+      g.beginPath(); g.arc(+a.cx, +a.cy, +a.r, 0, TAU); g.stroke();
+      g.setLineDash([]);
+    }
+    a = p.t.attrs;
+    if(p.on.t === true && a.x !== undefined){
+      g.font = '700 ' + a['font-size'] + 'px ' + ION_FONT;
+      const dy = ION_TEXT_K*a['font-size'];
+      g.fillStyle = a.fill; upright(p.t.textContent, +a.x, +a.y, (s, x, y) => g.fillText(s, x, y + dy));
+    }
+    a = p.h.attrs;
+    if(p.on.h === true && a.x !== undefined){
+      g.font = '700 ' + a['font-size'] + 'px ' + ION_FONT;
+      const dy = ION_TEXT_K*a['font-size'];
+      g.strokeStyle = a.stroke; g.lineWidth = +a['stroke-width']; g.fillStyle = a.fill;
+      upright(p.h.textContent, +a.x, +a.y, (s, x, y) => { g.strokeText(s, x, y + dy); g.fillText(s, x, y + dy); });
+    }
+  }
+  ION_PAINT++;
+}
+// a new view box or a new size of the stage moves the drawing under the canvas: paint again,
+// once a frame however many of them arrive
+let ionPaintQueued = false;
+function ionCanvasLater(){
+  if(!ION_CANVAS || ionPaintQueued) return;
+  ionPaintQueued = true;
+  requestAnimationFrame(() => { ionPaintQueued = false; paintIonCanvas(); });
+}
+if(typeof MutationObserver !== 'undefined')
+  new MutationObserver(ionCanvasLater).observe(svg, {attributes: true, attributeFilter: ['viewBox']});
+if(typeof ResizeObserver !== 'undefined') new ResizeObserver(ionCanvasLater).observe(svg);
 let lastMark=[];
 function markSite(id, act, over){
   const e=NODEEL[id]; if(!e || e.kind!=='site') return;
@@ -3547,18 +4275,11 @@ function hopsIn(i){ let m=1; const ps=pathsFor(i);
 // second copy of "undo the last frame" is exactly the kind of duplication that lets one
 // copy keep a pad lit while the other believes the stage is clear.
 function clearTransients(){
-  for(const p of lastHot){ p.el.setAttribute('fill',C.dc_idle);
-    p.el.setAttribute('opacity',0.42); p.el.setAttribute('y',p.cy-L.pad_t/2);
-    p.el.setAttribute('height',L.pad_t); }
+  for(const q of lastHot) padIdle(q);
   lastHot=[];
-  for(const sid of lastSegHot){
-    const e=SEGEL[sid]; if(!e) continue;
-    const role=ROLE[sid]||'rail', thin=role==='compute';
-    e.setAttribute('stroke', C[role]||C.rail);
-    e.setAttribute('stroke-width', thin?L.sw_thin:L.sw_rail);
-  }
+  for(const sid of lastSegHot) segIdle(sid);
   lastSegHot=[];
-  for(const id of lastMark) markSite(id, false, false);
+  for(const id of lastMark) siteIdle(id);
   lastMark=[];
 }
 
@@ -3572,18 +4293,17 @@ function clearTransients(){
 // programme and drawable on the current device.
 function drawInvalid(){
   clearTransients();
-  for(const ion in IONP){ const p=IONP[ion]; hide(p.w); hide(p.c); hide(p.t); hide(p.h); hide(p.n); }
-  for(const c of HALO) hide(c);
-  for(const id in CAPTXT) CAPTXT[id].textContent =
-    '–/' + ((nodeById[id]||{}).cap ?? '?');
-  document.getElementById('cSteps').textContent = '—';
-  document.getElementById('cCost').textContent  = '—';
-  document.getElementById('status').innerHTML =
-    `<b>programme invalid</b> &mdash; ${esc(PROGRAM_STALE.why)}`;
-  document.getElementById('why').textContent =
+  for(const ion in IONP){ const p=IONP[ion]; markOff(p,'w'); markOff(p,'c'); markOff(p,'t'); markOff(p,'h'); hide(p.n); }
+  paintIonCanvas();
+  for(const c of HALO){ hide(c); c._key = ''; }
+  for(const id in CAPTXT) capText(id, '–/' + ((nodeById[id]||{}).cap ?? '?'));
+  stText('cSteps', '—');
+  stText('cCost', '—');
+  stHTML('status', `<b>programme invalid</b> &mdash; ${esc(PROGRAM_STALE.why)}`);
+  stText('why',
     `These ${P.frames.length} frames were compiled against the machine as it was before `
     + `this edit; nothing on the stage would be where the programme says. Undo, or `
-    + `recompile: python -m qccd run ${A.name} --program ${P.name}`;
+    + `recompile: python -m qccd run ${A.name} --program ${P.name}`);
 }
 
 function draw(){
@@ -3656,9 +4376,11 @@ function draw(){
   for(let i=0;i<Math.max(sites.length, HALO.length);i++){
     if(i>=HALO.length){ const c=el('circle',{fill:C.active, opacity:0.5});
       HALO.push(c); gHilite.append(c); }
-    const c=HALO[i];
-    if(i<sites.length && nodeById[sites[i]]){
-      const n=nodeById[sites[i]];
+    const c=HALO[i], n=i<sites.length ? nodeById[sites[i]] : null;
+    const key = n ? px(n)+'|'+py(n)+'|'+L.r_active : '';
+    if(c._key === key) continue;                  // where it was, or as hidden as it was
+    c._key = key;
+    if(n){
       c.setAttribute('cx',px(n)); c.setAttribute('cy',py(n));
       c.setAttribute('r',L.r_active); show(c);
     } else hide(c);
@@ -3677,16 +4399,12 @@ function draw(){
   //
   // A PAIR at a time, never a rectangle at a time: the old flat list made "the three
   // nearest pads" mean one side of one position and both sides of the next.
-  clearTransients();
-  const litPair = (pair, peak) => {
-    for(const q of pair.pads){
-      const h=L.pad_t*(peak?1.45:1.2);
-      q.el.setAttribute('fill',C.dc_hot);
-      q.el.setAttribute('opacity', peak ? 0.95 : 0.55);     // the ramp has a peak
-      q.el.setAttribute('y',q.cy-h/2); q.el.setAttribute('height',h);
-      lastHot.push(q);
-    }
-  };
+  // WHAT THIS FRAME LIGHTS IS COLLECTED, THEN ONLY THE DIFFERENCE FROM THE FRAME BEFORE IS
+  // WRITTEN (the pads below, then the rails and the sites): a pad lit as it was is not
+  // touched, one no longer lit goes back to idle.  The picture is the one "undo the last
+  // frame, then light this one" drew.
+  const wantHot = new Map();                      // pad -> 1 lit, 2 the peak of the ramp
+  const litPair = (pair, peak) => { for(const q of pair.pads) wantHot.set(q, peak ? 2 : 1); };
   for(const ion in flying){
     const q=flying[ion]; if(!q.a||!q.b) continue;
     // over a site, or between two?  Measured against the span that site's own electrodes
@@ -3737,33 +4455,59 @@ function draw(){
   // --- R3: at most `segment.capacity` ions on one shuttling segment.  The number is
   // exported and the rule is live, so a violation should be as loud on the stage as it
   // is in the verifier's badge.
+  for(const q of lastHot) if(!wantHot.has(q)) padIdle(q);
+  for(const [q, lit] of wantHot){
+    if(q._lit === lit) continue;
+    const peak = lit === 2, h=L.pad_t*(peak?1.45:1.2);
+    q.el.setAttribute('fill',C.dc_hot);
+    q.el.setAttribute('opacity', peak ? 0.95 : 0.55);     // the ramp has a peak
+    q.el.setAttribute('y',q.cy-h/2); q.el.setAttribute('height',h);
+    q._lit = lit;
+  }
+  lastHot = Array.from(wantHot.keys());
+  const wantSeg = [];
   for(const sid in segLoad){
     const sg=segById[sid], e=SEGEL[sid];
     if(!sg || !e || segLoad[sid] <= (sg.cap==null?1:sg.cap)) continue;
+    wantSeg.push(sid);
+    if(lastSegHot.indexOf(sid) >= 0) continue;
     e.setAttribute('stroke', C.z);
     e.setAttribute('stroke-width', L.sw_rail+2);
-    lastSegHot.push(sid);
   }
+  for(const sid of lastSegHot) if(wantSeg.indexOf(sid) < 0) segIdle(sid);
+  lastSegHot = wantSeg;
 
   // --- a site in play, or one over its capacity, restrokes its own bar ------------
   // Only the marks whose state changed are written; the other 287 stay untouched.
-  for(const id of sites) if(NODEEL[id] && NODEEL[id].kind==='site'){
-    markSite(id, true, over[id]!==undefined); lastMark.push(id); }
-  for(const id in over) if(NODEEL[id] && NODEEL[id].kind==='site' && lastMark.indexOf(id)<0){
-    markSite(id, false, true); lastMark.push(id); }
-  for(const id in CAPTXT) CAPTXT[id].textContent=((occ[id]||[]).length)+'/'+nodeById[id].cap;
+  const wantMark = new Map();                     // site -> 1 in play, 2 over capacity, 3 both
+  for(const id of sites) if(NODEEL[id] && NODEEL[id].kind==='site')
+    wantMark.set(id, over[id]!==undefined ? 3 : 1);
+  for(const id in over) if(NODEEL[id] && NODEEL[id].kind==='site' && !wantMark.has(id))
+    wantMark.set(id, 2);
+  for(const id of lastMark) if(!wantMark.has(id)) siteIdle(id);
+  for(const [id, m] of wantMark){
+    const e = NODEEL[id];
+    if(e.mk !== m){ markSite(id, m !== 2, m !== 1); e.mk = m; }
+  }
+  lastMark = Array.from(wantMark.keys());
+  for(const id in CAPTXT) capText(id, ((occ[id]||[]).length)+'/'+nodeById[id].cap);
 
   // --- ions ----------------------------------------------------------------------
   const nMoving=Object.keys(flying).length;
   const wells = nMoving<=40;   // a 144-ion rigid rotation must not become one indigo slab
-  for(const ion in IONP){ if(!(ion in live)){const p=IONP[ion]; hide(p.w);hide(p.c);hide(p.t);hide(p.h);hide(p.s);hide(p.l);hide(p.k);hide(p.n);} }
+  if(ION_EPOCH !== STAGE_EPOCH){ ION_EPOCH = STAGE_EPOCH; ionModeFollows(); }
+  for(const ion in IONP){ if(!(ion in live)){const p=IONP[ion]; markOff(p,'w');markOff(p,'c');markOff(p,'t');markOff(p,'h');markOff(p,'s');markOff(p,'l');markOff(p,'k');hide(p.n);} }
+  const measured = (f.type==='measure' || f.type==='reset') ? namedIn(f.ions||NO_OPS) : null;
+  const noisy = document.body.getAttribute('data-noise') === '1', hot = MODE.value === 'heat';
+  // the cooling that lasts through this frame, if one does: its ions keep the cooling laser
+  const cooling = backgroundAt(frame);
   for(const ion in live){
     const pt=live[ion], p=ionMarks(ion);
     // WHO IS BEING ACTED ON.  `acts` carries every operand tuple; `pairs` is kept as the
     // fallback for a page built before the frame carried them, where a one-qubit gate is
     // still invisible.
-    const ops = (f.acts && f.acts.length) ? f.acts : (f.pairs||[]);
-    const mine = ops.filter(q=>q.indexOf(ion)>=0);
+    const ops = (f.acts && f.acts.length) ? f.acts : (f.pairs||NO_OPS);
+    const mine = opsOn(ops, ion);
     const act = mine.length>0;
     // A LASER IS DOING SOMETHING TO THIS ION, and the picture should say which.  One
     // beam on one ion is a single-qubit pulse; a beam on each of two co-located ions is
@@ -3771,9 +4515,12 @@ function draw(){
     // be drawn as nothing at all: blue for measurement, green for init and reset.
     let beam = null;
     if(f.type==='gate' && act) beam = mine.some(q=>q.length>1) ? C.beam_two : C.beam_one;
-    else if(f.type==='measure' && (f.ions||[]).indexOf(ion)>=0) beam = C.beam_meas;
-    else if(f.type==='reset' && (f.ions||[]).indexOf(ion)>=0) beam = C.beam_init;
+    else if(f.type==='measure' && measured.has(ion)) beam = C.beam_meas;
+    else if(f.type==='reset' && measured.has(ion)) beam = C.beam_init;
     else if(f.type==='init' && f.place && Object.prototype.hasOwnProperty.call(f.place, ion)) beam = C.beam_init;
+    // A BACKGROUND COOLING lasts while other steps run: its ions stay lit, in the colour the
+    // listing and the timeline give a cooling, from the cooling to the barrier that closes it
+    if(!beam && cooling && cooling.ions.has(ion)) beam = C.highway;
     // an ion in flight, or one taking part in this gate, is the mark the eye should
     // find: it gets the full radius.  A spectator at rest is a bead on the rail, and
     // shrinks further when it has to share a site with another ion.
@@ -3806,6 +4553,7 @@ function draw(){
     }
     // what the 3-D stage draws this ion with: the same radius and the same beam
     p.r3 = r; p.b3 = beam;
+    if(FAR_S){ r = farRadius(r, FAR_S); r0 = Math.max(r0, r); }      // seen from afar
     // ON A RISER the ion leaves one panel and arrives in the other: the mark closes into
     // its port over the first half of the hop and opens out of the matching port over the
     // second.  (In 3D it simply rides the riser.)
@@ -3814,10 +4562,10 @@ function draw(){
         if(rs!==undefined && SEGINFO[rs] && SEGINFO[rs].riser){
           const k=Math.max(0.1, Math.abs(1-2*q.u)); r*=k; r0*=k; } } }
     if(pt.fly && wells){
-      p.w.setAttribute('cx',pt.x); p.w.setAttribute('cy',pt.y); show(p.w);
-    } else hide(p.w);
-    p.c.setAttribute('cx',pt.x); p.c.setAttribute('cy',pt.y);
-    p.c.setAttribute('r', r);
+      markSet(p,'w','cx',pt.x); markSet(p,'w','cy',pt.y); markOn(p,'w');
+    } else markOff(p,'w');
+    markSet(p,'c','cx',pt.x); markSet(p,'c','cy',pt.y);
+    markSet(p,'c','r', r);
     // A MARK SQUEEZED TO MAKE ROOM SHRINKS WHOLE, HALO AND ALL.  The white halo is a fixed
     // 0.055 g stroke, so two ions going round each other in a trap -- each drawn at half a
     // bar's thickness, which is as large as two fit side by side across it -- came out as
@@ -3829,8 +4577,8 @@ function draw(){
     // at most 0.44 of its radius, so capping at 0.45 r leaves every ordinary mark as it was.
     const sw = Math.min(r < r0 ? L.sw_halo*r/r0 : L.sw_halo, 0.45*r);
     if(p.sw !== sw){ p.c.setAttribute('stroke-width', sw); p.sw = sw; }
-    p.c.setAttribute('fill', ionColour(ion,f,stt));
-    show(p.c);
+    markSet(p,'c','fill', ionColour(ion,f,stt,noisy,hot));
+    markOn(p,'c');
     if(globalThis.NOISE) NOISE.ring(ion, p.n, pt, r); else hide(p.n);
     // THE LASER, on the ion it is actually addressing.  The spot sits under the ion so
     // the ion stays the mark the eye finds, and the beam comes in from up and left at a
@@ -3839,44 +4587,46 @@ function draw(){
     // one for a single-qubit pulse, two for the entangler.
     if(beam){
       const rs = r*2.05, d = rs*2.6;
-      p.s.setAttribute('cx',pt.x); p.s.setAttribute('cy',pt.y); p.s.setAttribute('r',rs);
-      p.s.setAttribute('fill',beam); p.s.setAttribute('opacity',0.26); show(p.s);
-      p.l.setAttribute('x1',pt.x-d); p.l.setAttribute('y1',pt.y-d);
-      p.l.setAttribute('x2',pt.x-rs*0.62); p.l.setAttribute('y2',pt.y-rs*0.62);
-      p.l.setAttribute('stroke',beam); p.l.setAttribute('stroke-width',Math.max(1.1, r*0.34));
-      p.l.setAttribute('opacity',0.72); show(p.l);
-    } else { hide(p.s); hide(p.l); }
+      markSet(p,'s','cx',pt.x); markSet(p,'s','cy',pt.y); markSet(p,'s','r',rs);
+      markSet(p,'s','fill',beam); markSet(p,'s','opacity',0.26); markOn(p,'s');
+      markSet(p,'l','x1',pt.x-d); markSet(p,'l','y1',pt.y-d);
+      markSet(p,'l','x2',pt.x-rs*0.62); markSet(p,'l','y2',pt.y-rs*0.62);
+      markSet(p,'l','stroke',beam); markSet(p,'l','stroke-width',Math.max(1.1, r*0.34));
+      markSet(p,'l','opacity',0.72); markOn(p,'l');
+    } else { markOff(p,'s'); markOff(p,'l'); }
     // ONE laser across TWO ions: tie the pair together, drawn once from the first of the
     // two.  Without this the only thing separating an entangler from a broadcast pulse on
     // two ions is the colour, and a broadcast R can light two dozen at once.
     const pair2 = (f.type==='gate') ? mine.find(q=>q.length>1) : null;
     if(pair2 && pair2[0]===ion && live[pair2[1]]){
       const o=live[pair2[1]];
-      p.k.setAttribute('x1',pt.x); p.k.setAttribute('y1',pt.y);
-      p.k.setAttribute('x2',o.x);  p.k.setAttribute('y2',o.y);
-      p.k.setAttribute('stroke',C.beam_two);
-      p.k.setAttribute('stroke-width',Math.max(1.3, r*0.55));
-      p.k.setAttribute('opacity',0.5); show(p.k);
-    } else hide(p.k);
+      markSet(p,'k','x1',pt.x); markSet(p,'k','y1',pt.y);
+      markSet(p,'k','x2',o.x);  markSet(p,'k','y2',o.y);
+      markSet(p,'k','stroke',C.beam_two);
+      markSet(p,'k','stroke-width',Math.max(1.3, r*0.55));
+      markSet(p,'k','opacity',0.5); markOn(p,'k');
+    } else markOff(p,'k');
     if(HWL_SHOWN){
       // the hardware label replaces the number inside the ion: one name, the whole name,
       // just above it (its site's label is across the bar, below), at the size the site
       // labels have at this zoom (`hwlRefresh` keeps it)
       const fs=HWL_FS || hwlFont();
-      p.h.setAttribute('x',pt.x); p.h.setAttribute('y',pt.y - r - 0.6*fs);
-      p.h.setAttribute('font-size',fs); p.h.setAttribute('stroke-width',fs*0.28);
-      show(p.h); hide(p.t);
+      markSet(p,'h','x',pt.x); markSet(p,'h','y',pt.y - r - 0.6*fs);
+      markSet(p,'h','font-size',fs); markSet(p,'h','stroke-width',fs*0.28);
+      markOn(p,'h'); markOff(p,'t');
     } else if(showLabels && r >= 6){
-      hide(p.h);
-      const fs=Math.min(0.66*r, 1.5*r/Math.max(2, p.t.textContent.length));
-      p.t.setAttribute('x',pt.x); p.t.setAttribute('y',pt.y);
-      p.t.setAttribute('font-size',fs); show(p.t);
-    } else { hide(p.t); hide(p.h); }
+      markOff(p,'h');
+      const fs=Math.min(0.66*r, 1.5*r/Math.max(2, p.tn));
+      markSet(p,'t','x',pt.x); markSet(p,'t','y',pt.y);
+      markSet(p,'t','font-size',fs); markOn(p,'t');
+    } else { markOff(p,'t'); markOff(p,'h'); }
   }
+  paintIonCanvas();
+  FAR_DRAWN = true;
 
   const c=cumAt(frame);
-  document.getElementById('cSteps').textContent=c?c.steps.toLocaleString():'—';
-  document.getElementById('cCost').textContent=c?c.cost.toLocaleString():'—';
+  stText('cSteps', c?c.steps.toLocaleString():'—');
+  stText('cCost', c?c.cost.toLocaleString():'—');
 
   // THE STANDING REFUSAL of an authored programme ('' while nothing is refused): the
   // editor's one sentence for it, so the strip, the toast and the Write pane agree
@@ -3884,7 +4634,7 @@ function draw(){
         refused=(authored && ED.refusedLine) ? ED.refusedLine() : '';
   // the Test drive button is the strip's own flex item, shown while there are no frames
   document.getElementById('stDrive').style.display = P.frames.length ? 'none' : '';
-  document.getElementById('status').innerHTML =
+  stHTML('status',
     // `Step 1 / 0 - undefined` is what this printed with no programme: `f` was `{}` and
     // `frame+1` counted a step that does not exist.  A design tool opens on exactly that
     // state, so it is the first sentence a new user reads.
@@ -3902,8 +4652,8 @@ function draw(){
          `<b>Step ${frame+1}</b> / ${P.frames.length} &mdash; <code>${esc(opText(f))} ${argsHTML(f)};</code>`)) +
     (f.hops?` &middot; ${f.hops} hop${f.hops>1?'s':''}`:'') +
     (f.check?` &middot; <b>${f.check}</b>`:'') +
-    (f.batch!==undefined?` &middot; batch ${f.batch+1}`:'') +
-    (f.cost!==undefined?` <span style="color:var(--muted)">[cost ${f.cost} &middot; steps ${f.steps}]</span>`:'');
+    (f.batch!=null?` &middot; batch ${f.batch+1}`:'') +
+    (f.cost!==undefined?` <span style="color:var(--muted)">[cost ${f.cost} &middot; steps ${f.steps}]</span>`:''));
   const nMoved=f.shift?Object.keys(stt.pos).length:(f.moves?f.moves.length:0);
   const why =
     f.type==='simd'
@@ -3913,13 +4663,22 @@ function draw(){
         ? `${(f.pairs||[]).length} contact${(f.pairs||[]).length===1?'':'s'} in this batch`
         : f.type==='swap' ? `physical swap: ${(f.pairs||[]).length} pair${(f.pairs||[]).length===1?'':'s'} of neighbours exchange places`
           + ((f.at&&f.at.length)?` at positions ${f.at.join(' and ')} of every chain`:'')
-        : f.type==='cool' ? 'global cooling: one operation, every ion'
+        : f.type==='cool' ? ((f.ions||[]).length ? 'cooling: '+f.ions.length+' ion'+(f.ions.length===1?'':'s')
+                                                 : 'global cooling: one operation, every ion')
         : f.type==='measure' ? 'readout' : (f.type==='reset'?'reset':'');
+  const whyBg = !cooling ? ''
+    : cooling.open===frame
+      ? 'in the background: the steps after it run while it lasts, until '
+        + (cooling.close<0 ? 'a barrier closes it (none does: R0)' : 'the barrier at step '+(cooling.close+1)+' closes it')
+    : cooling.close===frame
+      ? 'closes the background cooling of step '+(cooling.open+1)+': the clock waits for what is left of its time, then its '
+        + cooling.ions.size+' ion'+(cooling.ions.size===1?' is':'s are')+' cold'
+      : 'runs while step '+(cooling.open+1)+' cools '+cooling.ions.size+' ion'+(cooling.ions.size===1?'':'s')+' in the background';
   // a refused statement stands on the stage, not only in the Write pane: an edit that
   // dropped statement 2 of an authored programme used to leave the strip reading
   // "Step 1 / 1" with nothing to say that the programme had been cut
-  document.getElementById('why').textContent =
-    refused ? refused + ' · see the Write pane' + (why ? ' · ' + why : '') : why;
+  const whyAll = [why, whyBg].filter(Boolean).join(' · ');
+  stText('why', refused ? refused + ' · see the Write pane' + (whyAll ? ' · ' + whyAll : '') : whyAll);
   slider.value=String(frame);
   syncCursor();
   paintQLabels();
@@ -3928,6 +4687,10 @@ function draw(){
   // THE SAME FRAME, to the 3-D stage: where `TRANSIT.place` put every ion, as drawn above.
   // It computes no position of its own (`js/stage3d.js`).
   if(globalThis.STAGE3D) STAGE3D.frame(live, flying, f, stt);
+  // a mark the frame added to the drawing takes the turn the rest of it has, and the Present
+  // mode's bar follows the frame (js/present.js)
+  if(TURN) applyTurn();
+  if(globalThis.PRESENT && PRESENT.on()) PRESENT.frame();
 }
 
 // ---------- drop a design onto the page ----------
@@ -4004,6 +4767,28 @@ function relayout(){
 
 // ---------- fit, zoom, pan: the viewBox is the only thing that moves ----------
 let VB={x:0,y:0,w:L.W,h:L.H};
+// ---------- THE TURN: the picture spun in its own plane, about the middle of the view ----
+// Degrees, clockwise on screen.  It is the Present mode's (js/present.js) and is 0 everywhere
+// else, so a page that is not being presented draws exactly as it always did.  No position is
+// computed again for it: every child of the drawing carries one `rotate` about the middle of
+// the view box, every name is turned back about its own middle by the stylesheet
+// (`#svg[data-turn] text`), the ions of a large machine are painted through the same turn
+// (`paintIonCanvas`), and a pointer is read back through it (`EDITOR.toModel`).
+let TURN = 0;
+function applyTurn(){
+  const want = TURN ? `rotate(${TURN} ${VB.x+VB.w/2} ${VB.y+VB.h/2})` : null;
+  const kids = svg.children || [];
+  for(let i = 0; i < kids.length; i++){
+    const g = kids[i];
+    if(want === null){ if(g._turn){ g.removeAttribute('transform'); g._turn = null; } }
+    else if(g._turn !== want){ g.setAttribute('transform', want); g._turn = want; }
+  }
+  if(want === null){ if(svg._turned){ svg.removeAttribute('data-turn'); svg._turned = false; } }
+  else {
+    svg.setAttribute('data-turn', String(TURN)); svg._turned = true;
+    if(svg.style && svg.style.setProperty) svg.style.setProperty('--unturn', (-TURN) + 'deg');
+  }
+}
 
 // ---------- THE SCALE BAR: the one mark on the page whose LENGTH means a distance ----
 // Its length is a ROUND physical number (100 um, 1 mm) chosen to sit near a fifth of what
@@ -4065,8 +4850,41 @@ function placeScaleBar(){
                          ' · ' + TECH.preset + (flat ? '' : ' · x only');
   return ch;
 }
+// ---------- SEEN FROM AFAR ----------------------------------------------------------------
+// A machine of thousands of sites is drawn at the studio's size (`layout.full_size`), so near
+// it looks as any machine does; seen whole, its rail is a small part of a pixel and the
+// picture would be all but white.  There a stroke has a least width ON THE SCREEN, up to a
+// share of the distance between two sites, and an ion a least radius.  One rule for both
+// stages: `farCss(s)` is the stylesheet of the drawing at `s` pixels a unit, for this view
+// box here and for each of the 3-D stage's pictures there (js/stage3d.js); `farRadius` is the
+// ions'.  A drawing that was not made larger has none of it.
+let FAR_S = 0, FAR_AT = null, FAR_DRAWN = false;
+const FAR_STYLE = el('style',{});
+svg.append(FAR_STYLE);
+function isFar(){ return L.W > 3200 || L.H > 1800; }
+function farWidth(own, least, most, s){ return Math.max(own, Math.min(most*L.g, least/s)); }
+function farRadius(r, s){ return (s > 0 && isFar()) ? Math.max(r, Math.min(0.30*L.g, 1.1/s)) : r; }
+function farCss(s){
+  if(!isFar() || !(s > 0)) return '';
+  const w = [farWidth(L.sw_loop, 2.2, 2.1, s), farWidth(L.sw_node, 0.6, 0.6, s),
+             farWidth(L.sw_rail, 1.0, 0.8, s), farWidth(L.sw_thin, 0.8, 0.7, s)].map(v => +v.toFixed(3));
+  if(w[0] === L.sw_loop && w[1] === L.sw_node && w[2] === L.sw_rail && w[3] === L.sw_thin) return '';
+  return `.g-loop polyline{stroke-width:${w[0]}}.g-loop rect,.g-node rect{stroke-width:${w[1]}}` +
+         `.g-seg line,.g-seg path,.g-seg circle{stroke-width:${w[2]}}` +
+         `.g-seg [stroke-width="${L.sw_thin}"]{stroke-width:${w[3]}}`;
+}
+// by half octaves of the zoom, so that a wheel does not restyle the drawing at every notch
+function farRefresh(){
+  const at = isFar() ? Math.round(2*Math.log2(Math.max(1e-9, vbPerPx()))) : null;
+  if(at === FAR_AT) return;
+  FAR_AT = at; FAR_S = at === null ? 0 : Math.pow(2, -at/2);
+  FAR_STYLE.textContent = farCss(FAR_S);
+  if(FAR_DRAWN) draw();
+}
 const applyVB=()=>{
   svg.setAttribute('viewBox',`${VB.x} ${VB.y} ${VB.w} ${VB.h}`);
+  farRefresh();
+  if(TURN || svg._turned) applyTurn();      // the turn is about the middle of this box
   placeScaleBar();
   hwlRefresh();                  // the drawing's label size at this view box
   if(!hwlRefresh.repainted) ionLabels();
@@ -4100,10 +4918,13 @@ function hwlScale(){
 }
 // the closest two nodes of the device, in user units: the room a label has
 function hwlGap(){
-  const P = A.nodes.map(n => [px(n), py(n)]);
+  // a sweep along x: a pair further apart in x alone than the best so far cannot be closer,
+  // so the minimum is the one every pair gave (17,000 nodes are 145 million pairs)
+  const P = A.nodes.map(n => [px(n), py(n)]).sort((a,b) => a[0]-b[0]);
   let best = Infinity;
   for(let i=0;i<P.length;i++) for(let j=i+1;j<P.length;j++){
-    const dx=P[i][0]-P[j][0], dy=P[i][1]-P[j][1], d=dx*dx+dy*dy; if(d<best) best=d; }
+    const dx=P[j][0]-P[i][0]; if(dx*dx >= best) break;
+    const dy=P[j][1]-P[i][1], d=dx*dx+dy*dy; if(d<best) best=d; }
   return P.length < 2 ? Infinity : Math.sqrt(best);
 }
 function hwlLegible(){
@@ -4368,8 +5189,8 @@ function zoomAt(clientX, clientY, deltaY){
   })();
   const m = (typeof EDITOR !== 'undefined' && EDITOR.toModel)
     ? EDITOR.toModel(clientX, clientY)
-    : { x: VB.x + (clientX - fit.r.left - fit.ox) / fit.s,
-        y: VB.y + (clientY - fit.r.top  - fit.oy) / fit.s };
+    : unturn({ x: VB.x + (clientX - fit.r.left - fit.ox) / fit.s,
+               y: VB.y + (clientY - fit.r.top  - fit.oy) / fit.s });
   // the outer bound admits where `fit()` put the box: on a small device that is wider
   // than 2.5 x the device, and the first wheel notch must not snap the view in
   // the outer bound: twelve times the device, never under sixty grid steps -- it was
@@ -4390,6 +5211,56 @@ function zoomAt(clientX, clientY, deltaY){
   VB.w = k; VB.h = nh; applyVB();
   return { x: VB.x, y: VB.y, w: VB.w, h: VB.h };
 }
+// ---------- the view's other verbs: move it, turn it (the Present mode, js/present.js) ----------
+// Each is callable without an Event, as `zoomAt` is and for its reason.  A turned picture
+// (`TURN`) is turned about the middle of the view, so a point of the model stands on screen at
+//     middle of the stage + k * R(TURN) * (point - middle of the view box)
+// with k the drawing's `meet` scale; `unturn` takes a point read off the unturned box back to
+// the model, and `EDITOR.toModel` does the same for every pointer the editor reads.
+function unturn(p){
+  if(!TURN) return p;
+  const a = -TURN*Math.PI/180, c = Math.cos(a), s = Math.sin(a);
+  const cx = VB.x + VB.w/2, cy = VB.y + VB.h/2, dx = p.x - cx, dy = p.y - cy;
+  return { x: cx + dx*c - dy*s, y: cy + dx*s + dy*c };
+}
+// the drawing's scale on screen, and where the middle of the view stands
+function viewFit(){
+  const r = svg.getBoundingClientRect ? svg.getBoundingClientRect() : {left: 0, top: 0, width: L.W, height: L.H};
+  const w = Math.max(1, r.width), h = Math.max(1, r.height);
+  return { k: Math.min(w/Math.max(1e-9, VB.w), h/Math.max(1e-9, VB.h)),
+           cx: (r.left || 0) + w/2, cy: (r.top || 0) + h/2, w: w, h: h };
+}
+// MOVE THE PICTURE by a number of screen pixels, whichever way it is turned: the point under
+// the pointer stays under it
+function panBy(dx, dy){
+  const f = viewFit(), a = -TURN*Math.PI/180, c = Math.cos(a), s = Math.sin(a);
+  VB.x -= (dx*c - dy*s)/f.k; VB.y -= (dx*s + dy*c)/f.k;
+  applyVB();
+  return { x: VB.x, y: VB.y, w: VB.w, h: VB.h };
+}
+// TURN IT, to an angle or by one; kept in (-180, 180], and exactly 0 when it is upright
+function turnTo(deg){
+  deg = +deg || 0;
+  deg = ((deg % 360) + 540) % 360 - 180;
+  TURN = (Math.abs(deg) < 1e-6 || Math.abs(Math.abs(deg) - 360) < 1e-6) ? 0 : (deg === -180 ? 180 : deg);
+  applyVB();
+  ionCanvasLater();            // the view box did not change, so nothing else asks for a repaint
+  return TURN;
+}
+function turnBy(d){ return turnTo(TURN + (+d || 0)); }
+// A TURNING DRAG: the picture follows the pointer round the middle of the stage.  A press too
+// near the middle for an angle to mean anything turns it by the pointer's sideways travel.
+function turnDragStart(x, y){
+  const f = viewFit(), dx = x - f.cx, dy = y - f.cy;
+  return { t0: TURN, x0: x, cx: f.cx, cy: f.cy, a0: Math.atan2(dy, dx), last: TURN,
+           flat: Math.hypot(dx, dy) < 40 };
+}
+function turnDragAt(t, x, y){
+  const dx = x - t.cx, dy = y - t.cy;
+  if(t.flat) t.last = t.t0 + (x - t.x0)*0.35;
+  else if(Math.hypot(dx, dy) >= 8) t.last = t.t0 + (Math.atan2(dy, dx) - t.a0)*180/Math.PI;
+  return t.last;
+}
 svg.addEventListener('wheel', e=>{
   // A PLAIN WHEEL ZOOMS AT THE POINTER.  It used to need ctrl or shift and otherwise
   // scrolled the page out from under the stage, which nobody guessed; a wheel that only
@@ -4399,6 +5270,11 @@ svg.addEventListener('wheel', e=>{
 }, {passive:false});
 // published so a harness can zoom, and so the editor can fit to a selection
 window.VIEW = { zoomAt: zoomAt, fit: fit, vb: () => ({x:VB.x,y:VB.y,w:VB.w,h:VB.h}),
+  // move, turn, and the whole view as one value a caller can put back
+  panBy: panBy, turnTo: turnTo, turnBy: turnBy, turn: () => TURN,
+  pose: () => ({x:VB.x, y:VB.y, w:VB.w, h:VB.h, turn:TURN}),
+  setPose: (p) => { if(!p) return null; VB = {x:+p.x, y:+p.y, w:+p.w, h:+p.h}; return turnTo(p.turn || 0); },
+  turnDragStart: turnDragStart, turnDragAt: turnDragAt,
   // the scale bar as NUMBERS, so a harness can assert what the page claims a distance is
   // rather than reading a rectangle back off the DOM
   bar: () => { const c=scaleBarChoice();
@@ -4411,7 +5287,9 @@ svg.addEventListener('pointerdown', e=>{
   // same time -- both handlers ran, and the picture slid out from under the gesture.
   // `EDITOR.claimEvent` is the only rule; nothing here restates it.
   if (window.EDITOR && EDITOR.claimEvent && EDITOR.claimEvent(e) !== 'pan') return;
-  drag={x:e.clientX,y:e.clientY,vx:VB.x,vy:VB.y};
+  drag={x:e.clientX,y:e.clientY,vx:VB.x,vy:VB.y,lx:e.clientX,ly:e.clientY};
+  // PRESENTING (js/present.js), the left button TURNS the picture; the other two move it
+  if(globalThis.PRESENT && PRESENT.on() && e.button === 0) drag.turn = turnDragStart(e.clientX, e.clientY);
   svg.setPointerCapture(e.pointerId);
   // the cursor is editor state written to `style`, never a class (unreadable in the shim)
   if (window.EDITOR && EDITOR.panning) EDITOR.panning(true);});
@@ -4419,6 +5297,9 @@ svg.addEventListener('pointermove', e=>{ if(!drag) return;
   // the same 4 px the editor's click threshold uses: a press that never travels is a
   // click (clear the selection, place the stamp), and it must not nudge the view either
   if(!drag.live){ if(Math.hypot(e.clientX-drag.x, e.clientY-drag.y) < 4) return; drag.live=true; }
+  if(drag.turn){ turnTo(turnDragAt(drag.turn, e.clientX, e.clientY)); return; }
+  // a turned picture is moved through the turn, a step at a time
+  if(TURN){ panBy(e.clientX-drag.lx, e.clientY-drag.ly); drag.lx=e.clientX; drag.ly=e.clientY; return; }
   const r=svg.getBoundingClientRect();
   VB.x=drag.vx-(e.clientX-drag.x)*VB.w/r.width;
   VB.y=drag.vy-(e.clientY-drag.y)*VB.h/r.height; applyVB();});
@@ -4992,7 +5873,9 @@ function argsHTML(f){
       const ion=f.moves[j][0], pa=f.moves[j][1];
       out.push(ref('ion',ion)+':'+pa.map(x=>ref('site',x)).join('-&gt;')+cls);
     }
-    return out.join(', ')+(n>2?' <i class="mut">+'+(n-2)+'</i>':'');
+    // `... with train=follow`: a step that follows the one before it through a junction
+    return out.join(', ')+(n>2?' <i class="mut">+'+(n-2)+'</i>':'')
+      +(f.train?' with train='+esc(String(f.train)):'');
   }
   // the chain positions an instruction states it reaches (`at`), after its operands
   const atTxt = (f.at && f.at.length) ? ' <i class="mut">at '+f.at.join(',')+'</i>' : '';
@@ -5003,18 +5886,26 @@ function argsHTML(f){
   }
   if(f.type==='gate'){
     const kw=opText(f), S=f.sites||[], at=i=>(S[i]||S[0]);
-    const ops=gateOps(f).map((xs,i)=>[xs.map(q=>ref('ion',q)).join(','), at(i)]);
-    if(!ops.length) return waveText(f,0);
-    const n=ops.length, show=ops.slice(0,2);
+    // only the two operands the row shows are written out: a layer of 5,000 gates is one row
+    const all=gateOps(f), n=all.length;
+    if(!n) return waveText(f,0);
+    const show=all.slice(0,2).map((xs,i)=>[xs.map(q=>ref('ion',q)).join(','), at(i)]);
     let txt;
     if(kw==='pulse') txt=waveText(f,0)+' '+show[0][0]+(show[0][1]?' @'+ref('site',show[0][1]):'');
     else if(kw==='broadcast') txt=show.map((o,i)=>waveText(f,i)+' '+o[0]+(o[1]?'@'+ref('site',o[1]):'')).join(', ');
     else txt=waveText(f,0)+' '+show.map(o=>o[0]+(o[1]?' @'+ref('site',o[1]):'')).join(' / ');
     return txt+(n>2?' <i class="mut">+'+(n-2)+'</i>':'')+atTxt;
   }
-  if(f.type==='cool')
-    return (f.broadcast?'':(f.ions||[]).slice(0,2).map(i=>ref('ion',i)).join(','))
+  if(f.type==='cool'){
+    // `cool d0,a0 in background`: the rows after it run while it lasts, until the next barrier
+    const n=(f.ions||[]).length;
+    return (f.broadcast?'':(f.ions||[]).slice(0,2).map(i=>ref('ion',i)).join(',')
+              +(f.background && n>2?' <i class="mut">+'+(n-2)+'</i>':''))
+      +(f.background?' in background':'')
+      // `cool d0,a0 with recool=true`: the machine's short re-cool
+      +(f.recool?' with recool=true':'')
       +(f.trigger?' <i class="mut">// '+esc(f.trigger)+'</i>':'');
+  }
   if(f.ions && f.ions.length){
     const n=f.ions.length;
     return f.ions.slice(0,2).map(i=>ref('ion',i)).join(',')
@@ -5160,7 +6051,7 @@ function nowHTML(f){
   const li = listingRow(f);
   const where = [];
   if(f.group!==undefined) where.push('group '+f.group);
-  if(f.batch!==undefined) where.push('batch '+f.batch);
+  if(f.batch!=null) where.push('batch '+f.batch);
   if(f.check) where.push('check <b>'+esc(f.check)+'</b>');
   // the statement as QCCDCert writes it (opText + argsHTML), then where it sits
   let h = '<b>#'+f.id+'</b> &nbsp;<code>'+esc(opText(f))+' '+argsHTML(f)+';</code>'
@@ -5291,6 +6182,22 @@ function seek(i, o){
   // advertises (and its aria-pressed state) could never actually be held off.
   if(VIEWPOS[frame]>=0) PLIST.scrollToRow(VIEWPOS[frame], CENTRE);
   if(o.glide) runGlide(); else if(o.play) playBtn.onclick();
+}
+// THE FUNNEL'S SECOND ENTRY, for a page that drives this one from its own clock (two machines
+// side by side: `QCCD_PLAYER.show`, js/present.js).  Step `i`, `part` of the way through it: 0
+// at its start, 1 when it is done.  Nothing plays here -- the host draws every frame it wants.
+function showAt(i, part){
+  if(PROGRAM_STALE) return null;
+  if(raf) stop();
+  i = clamp(0, Math.round(+i) || 0, lastFrame());
+  part = +part;
+  part = isFinite(part) ? Math.max(0, Math.min(1, part)) : 1;
+  const moved = frame !== i;
+  if(!moved && phase === part) return frame;
+  frame = i; phase = part;
+  draw();
+  if(moved && VIEWPOS[frame] >= 0) PLIST.scrollToRow(VIEWPOS[frame], CENTRE);
+  return frame;
 }
 function pickProg(row, ev, r){
   const t = ev && ev.target;
@@ -5500,7 +6407,9 @@ function placeProgram(){
     let s = null; try { s = localStorage.getItem('qccd.studio.progpin'); } catch (e) { s = null; }
     PROG_PIN = s === null ? progPinDefault() : s === '1';
   }
-  const col = mode === 'wide' || (mode === 'tall' && PROG_PIN);
+  // presenting (js/present.js), the pane stands in the column whatever the regime, and the
+  // Present mode shows or hides the column itself
+  const col = (globalThis.PRESENT && PRESENT.on()) || mode === 'wide' || (mode === 'tall' && PROG_PIN);
   const pc = document.getElementById('progcol'), panes = document.getElementById('panes'),
         pp = document.getElementById('paneP'), dock = document.getElementById('dock');
   if(!pc || !pp) return false;
@@ -5748,6 +6657,10 @@ function pressKey(key, mods, ctx){
   // `globalThis`, not `window`: the harness's window is a plain object, the editor
   // publishes on globalThis, and in a browser the two are the same object
   const ED = globalThis.EDITOR || window.EDITOR;
+  // PRESENTING, the keys are the Present mode's own table (js/present.js): the letters and
+  // the arrows move the view there, so none of the editor's meanings applies.  A text field
+  // keeps its keys as everywhere; the mode's own bar (#pb...) is no text field.
+  if(globalThis.PRESENT && PRESENT.on() && (!ctx.field || /^pb[A-Z]/.test(String(ctx.field)))) return PRESENT.press(key, mods, ctx);
   const verb = (ED && ED.keyGesture) ? ED.keyGesture(key, mods, ctx) : null;
   let result = null;
   if(!verb) return { verb: null, result: null };
@@ -5776,6 +6689,7 @@ function pressKey(key, mods, ctx){
     case 'seek-last': seek(lastFrame(),{}); result=frame; break;
     case 'glide': seek(frame,{glide:true}); result=frame; break;
     case 'fit': fit(); break;
+    case 'present': result = globalThis.PRESENT ? PRESENT.enter() : null; break;
     case 'explain': result = ED.explainToggle ? ED.explainToggle() : null; break;
     case 'measure': result = ED.measureToggle ? ED.measureToggle() : null; break;
     // the sketch: the mode, the four shape tools, and the key that ends a polyline
@@ -6120,7 +7034,10 @@ const OPS = {
   RESET: { name: 'pump — prepare ions in |0⟩ (reset)', what: 'Re-initialises the listed ions, mid-circuit; an ancilla is reset before every check it serves.', formal: 'pump q153;', costk: 'gate' },
   MEAS:  { name: 'readout — read ions out (measure)', what: 'Projective readout of the listed ions into classical bits; the syndrome.', formal: 'readout q153 -> c0;', costk: 'gate' },
   SWAP:  { name: 'swap — two neighbours of a chain exchange places (a physical swap)', what: 'The only way the order inside a trap changes where it stands. Each listed pair is two ions next to each other in one chain; the electrodes turn the pair about their middle and they trade places. One waveform, so every pair stands at the same two chain positions (at k,k+1) and the step lasts one swap however many traps play it. It costs time and heats both ions; it is no gate, and moves no qubit from one ion to another. A broadcast laser reaches one chain position a step, and an ion leaves its trap only by the end facing its rail, so the compiler swaps ions into place before they leave.', formal: 'swap q0,q1 at 2,3;', costk: 'swap' },
-  BARRIER: { name: 'barrier — an explicit synchronisation', what: 'Costs nothing; marks a point everything before must finish by.', formal: 'barrier;', costk: '' }
+  COOLBG: { name: 'cool … in background — a cooling that lasts while the next steps run', what: 'A background cooling of the listed ions. It starts here and the clock does not wait for it: the steps after it run while it lasts, and the next barrier closes it. There the clock waits for whatever is left of the machine’s cooling time (nothing, if the steps under it took longer), and there the cooling takes effect: the ions are cold from the barrier on, not before. Until then nothing may reach the ions being cooled or the sites they stand in (R0), and only a machine that declares background cooling may run one. On Helios this is how the next batch is sorted while the logic region cools (HS5).', formal: 'cool q0,q1 in background;   …   barrier;', costk: 'gate' },
+  RECOOL: { name: 'cool … with recool=true — the machine’s short re-cool', what: 'The short cooling a machine gives a crystal it has just moved, in place of a full cooling: it takes the machine’s re-cool time (primitives.recool) and the listed ions are cold after it. Only a machine that prices one plays it; which ions may have one is a rule of that machine (Helios: HS8, a pair that was cooled and has since shifted, whole, one zone).', formal: 'cool q0,q1 with recool=true;', costk: 'gate' },
+  TRAIN: { name: 'transport … with train=follow — an ion that follows the one before it', what: 'One ion’s move directly after another ion’s, through a junction: a train. Its ion sets off one following time (primitives.train_follow) after the ion of the step before it did, from the site next behind and along that ion’s own route, so the two are on the move together. The clock advances only by what this step ends later than the one before, which is often nothing; its heat is its own move’s. Only a machine that prices the following time plays it.', formal: 'transport q1:S1->J0->S2[shuttle] with train=follow;', costk: 'shuttle' },
+  BARRIER: { name: 'barrier — an explicit synchronisation', what: 'Costs nothing; marks a point everything before must finish by. After a background cooling it is where that cooling ends: the clock waits here for what is left of the cooling’s time, and the cooled ions are cold from here on.', formal: 'barrier;', costk: '' }
 };
 function opCost(kind){
   try {
@@ -6133,11 +7050,12 @@ function opCost(kind){
 }
 function opKey(f){
   if(!f) return null;
-  if(f.type === 'init') return 'INIT'; if(f.type === 'cool') return 'COOL'; if(f.type === 'reset') return 'RESET';
+  if(f.type === 'init') return 'INIT'; if(f.type === 'cool') return f.background ? 'COOLBG' : f.recool ? 'RECOOL' : 'COOL'; if(f.type === 'reset') return 'RESET';
   if(f.type === 'measure') return 'MEAS'; if(f.type === 'barrier') return 'BARRIER';
   if(f.type === 'swap') return 'SWAP';
   if(f.type === 'gate') return OPS[f.gate] ? f.gate : 'MS';
   if(f.type === 'simd'){ const c = String(f.cls || '');
+    if(f.train) return 'TRAIN';
     return { rotate_cw: 'ROT.CW', rotate_ccw: 'ROT.CCW', dock: 'DOCK', undock: 'UNDOCK', sort_merge: 'SORT.M', sort_split: 'SORT.S' }[c] || 'SHUT'; }
   return null;
 }
@@ -6262,6 +7180,9 @@ function fromHash(){
   const h = (location.hash || '').replace(/^#/, ''), parts = h.split('&'), dk = document.getElementById('dock');
   let m;
   if(parts.indexOf('embed') >= 0) embedMode(parts.indexOf('play') >= 0, parts.indexOf('go') >= 0);
+  // #present opens the page presenting (js/present.js): the machine alone, filling the window.
+  // A link cannot ask the browser for the whole screen; F, or the bar's Full screen, does.
+  if(parts.indexOf('present') >= 0 && globalThis.PRESENT && !PRESENT.on()) PRESENT.enter({ link: true });
   if(parts.indexOf('noise') >= 0 && globalThis.NOISE && !NOISE.on()) NOISE.set(true);
   else if(h === 'design'){
     // the canvas, not the course: a lesson left open is folded away, the canvas untouched
@@ -6304,6 +7225,31 @@ def _gate_set_of(prog) -> str:
         return gate_sets.DEFAULT
 
 
+def _fill(title: str, blob: str, stage: bool, layers: bool, parts: bool = False) -> str:
+    """The template around a page's own parts: its title and its data (both escaped already),
+    with the 3-D stage, the Layers view and the Logical labels where the page carries them.  `render_html` ends
+    with this and `retemplate` is this, so the two cannot write different pages."""
+    html = _TEMPLATE.replace("__TITLE__", title)
+    html = html.replace("__STAMP__", page_stamp())
+    html = html.replace("__CSSVARS__", css_vars())
+    html = html.replace("__DATA__", blob)
+    html = html.replace("__ENGINE__", _js_block(ENGINE_JS))
+    html = html.replace("__EDITOR__", _js_block(EDITOR_JS))
+    # the optional parts, after everything every page has: a page without them is
+    # byte-identical to before they existed.  The labels come last: they draw on the 3-D stage
+    # and read the layers.
+    html = html.replace("__STAGE3D__", "\n".join(
+        part for part in (_stage3d_block() if stage else "", _layers_block() if layers else "",
+                          _parts_block() if parts else "") if part))
+    for bad in FORBIDDEN:
+        if bad in html:
+            at = html.index(bad)
+            raise ValueError(
+                f"page would not be self-contained: {bad!r} at {at}: "
+                f"...{html[max(0, at - 60):at + 80]}...")
+    return html
+
+
 def render_html(
     arch: Architecture,
     prog: TSIR,
@@ -6328,6 +7274,7 @@ def render_html(
     reproduce: dict | None = None,
     noise: str | None = None,
     layers: dict | None = None,
+    parts: dict | None = None,
 ) -> Path:
     """Write the self-contained page.  Returns the path written.
 
@@ -6357,7 +7304,12 @@ def render_html(
     beside the gates and the hardware programme, linked line to line -- and opens on it.  With
     `check` (the address of the texts' checker, a worker) the view also edits the texts and
     checks them again in the page.  It needs `source`: the circuit is the layer that joins
-    them to the machine."""
+    them to the machine.  `parts` names the parts of a large machine (`check_parts` says what
+    is accepted): {parts: [{id, label, short, title, role, outline, anchor, ions, nodes,
+    groups: [{role, name, ions, nodes}], spans: [[line, col0, col1]]}], listing: {layer} or
+    {title, lines}, roles}.  The page then has a "Logical labels" switch: every part in the
+    colour of its role with its name on it, in 2D and in 3D, and a dock under the stage where
+    pointing at a part lights its statements of the listing, and the other way round."""
     if layers and not source:
         raise ValueError("render_html(layers=...) needs source=: the circuit joins the layers to the machine")
     view = build_view_model(arch, prog, res, model, max_frames=max_frames,
@@ -6376,28 +7328,87 @@ def render_html(
         view["reproduce"] = {"href": str(reproduce["href"]), "name": str(reproduce.get("name") or "")}
     if layers:
         view["layers"] = layers
+    if parts:
+        view["parts"] = check_parts(parts, view)
     # names come from the device and programme files, which can be anyone's (a leaderboard entry)
-    html = _TEMPLATE.replace("__TITLE__", _escape_text(f"{arch.name} - {prog.name}"))
-    html = html.replace("__STAMP__", page_stamp())
-    html = html.replace("__CSSVARS__", css_vars())
     blob = json.dumps(view, separators=(",", ":"))
     _refuse_repository_paths(blob)
-    html = html.replace("__DATA__", _escape_blob(blob))
-    html = html.replace("__ENGINE__", _js_block(ENGINE_JS))
-    html = html.replace("__EDITOR__", _js_block(EDITOR_JS))
-    # the two optional parts, after everything every page has: a page without them is
-    # byte-identical to before they existed
-    html = html.replace("__STAGE3D__", "\n".join(
-        part for part in (_stage3d_block() if wants_stage3d(arch, stage3d) else "",
-                          _layers_block() if layers else "") if part))
-    for bad in FORBIDDEN:
-        if bad in html:
-            at = html.index(bad)
-            raise ValueError(
-                f"page would not be self-contained: {bad!r} at {at}: "
-                f"...{html[max(0, at - 60):at + 80]}...")
+    html = _fill(_escape_text(f"{arch.name} - {prog.name}"), _escape_blob(blob),
+                 stage=wants_stage3d(arch, stage3d), layers=bool(layers), parts=bool(parts))
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     # newline="" so the page is byte-identical on every platform
     p.write_text(html, encoding="utf-8", newline="")
     return p
+
+
+_PAGE_STAMP = re.compile(r'<meta name="qccd-page" content="([^"]*)">')
+_DATA_OPEN = '<script id="data" type="application/json">'
+#: what the website puts around a page: its bar, the Debug loader, a 3-D stage served beside it
+_WRAPPERS = ('id="sitenav"', 'id="qdbg-loader"', "<!-- the 3-D stage ")
+
+
+def retemplate(page: str, *, parts: "dict | None" = None, layers: "dict | None" = None) -> str:
+    """`page`, which `render_html` wrote with an earlier template, as this checkout's writes it.
+
+    A page is the template around what is its own: its title, ONE block of data (the view
+    model, `build_view_model`), and whether it carries the 3-D stage and the Layers view.  So a
+    change to the template or to a script it inlines need not compile and replay every
+    programme again: this reads those four off the page and fills the current template with
+    them (`_fill`, the same lines `render_html` ends with), which is byte for byte the page
+    `render_html` would write from the same machine and programme.  The page's stamp, its 3-D
+    stage and its Layers view all come out current.
+
+    What it cannot see is a change to what the data HOLDS, and neither can the stamp: a page
+    whose view model this checkout would build differently must be rendered again.  A page the
+    website has wrapped is refused: re-template the page `render_html` wrote and wrap that.
+
+    `parts` gives the page the names of its parts (`render_html(parts=...)`), which are data
+    about the machine and the programme the page already holds: they are checked against them
+    (`check_parts`) and written where `render_html` writes them, so the page is the one
+    `render_html(..., parts=parts)` would have written.  `parts={}` takes them away.
+
+    `layers` gives the page its Layers view (`render_html(layers=...)`): the texts beside the
+    programme, a payload written by the caller and not read off the machine, so a page whose
+    texts changed (a note, a link between pages) need not be compiled and judged again.  It
+    needs the page's circuit (`source=`), as `render_html` does; `layers={}` takes the view away.
+    """
+    if not _PAGE_STAMP.search(page):
+        raise ValueError("not a page `render_html` wrote: it carries no page stamp")
+    for mark in _WRAPPERS:
+        if mark in page:
+            raise ValueError(f"a page the website wrapped (it holds {mark!r}): re-template the page "
+                             f"`render_html` wrote, then wrap it again")
+    try:
+        i = page.index("<title>") + len("<title>")
+        title = page[i:page.index("</title>", i)]
+        j = page.index(_DATA_OPEN) + len(_DATA_OPEN)
+        blob = page[j:page.index("</script>", j)]
+        view = json.loads(blob)                         # the whole block, and nothing after it
+    except ValueError:
+        raise ValueError("a page of a template too old to read its data from: render it again") from None
+    named = '<meta name="qccd-page-parts" content="' in page
+    texts = '<meta name="qccd-page-layers" content="' in page
+    if parts is not None or layers is not None:
+        kept = view.pop("parts", None)
+        if layers is not None:
+            if layers and not view.get("source"):
+                raise ValueError("retemplate(layers=...) needs a page with its circuit (render_html(source=...))")
+            view.pop("layers", None)
+            if layers:
+                view["layers"] = layers                  # after the notes, as `render_html` writes it
+            texts = bool(layers)
+        if parts is not None:
+            kept = check_parts(parts, view) if parts else None
+        if kept:
+            view["parts"] = kept                         # last, as `render_html` writes it
+        named = bool(kept)
+    # a drawing from before `layout.full_size` whose traps were thinner than its strokes
+    laid = {k: full_size(view[k]) for k in ("layout", "layout_true") if view.get(k)}
+    grown = any(v is not view[k] for k, v in laid.items())
+    if grown:
+        view.update(laid)
+    if parts is not None or layers is not None or grown:
+        blob = json.dumps(view, separators=(",", ":"))
+    return _fill(title, _escape_blob(blob), stage='<meta name="qccd-page-3d" content="' in page,
+                 layers=texts, parts=named)

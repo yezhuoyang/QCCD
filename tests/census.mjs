@@ -134,10 +134,19 @@ function main() {
   // EXPLICIT parsing: `--edit` is a flag, never a third positional, so the existing
   // `[page, frames]` call sites keep meaning what they meant.
   const argv = process.argv.slice(2);
-  let file = null, maxArg = null, editFile = null, progFile = null;
+  let file = null, maxArg = null, editFile = null, progFile = null, flipEvery = 0;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--edit') { editFile = argv[++i]; continue; }
     if (argv[i] === '--program') { progFile = argv[++i]; continue; }
+    // `--ions canvas|svg`: the page's own `?ions=` switch (the shim has no address of its own),
+    // so the census can read the same frames off the painted records and off the elements
+    if (argv[i] === '--ions') {
+      globalThis.location = { search: '?ions=' + argv[++i], hash: '', href: 'http://localhost/' };
+      continue;
+    }
+    // `--flip N` (with `--ions`): every N-th probe the page is told the other way and its stage
+    // derived again, as the Studio does when the programme on the page changes
+    if (argv[i] === '--flip') { flipEvery = +argv[++i] || 0; continue; }
     if (file === null) { file = argv[i]; continue; }
     if (maxArg === null) { maxArg = argv[i]; continue; }
   }
@@ -151,17 +160,32 @@ function main() {
   if (script || progSrc) globalThis.__QCCD_SYNC = true;
 
   const driver = PAGE_HOOK + `
-;globalThis.__probe = (fi, ph) => {
+;let __probes = 0, __flips = 0, __seen = {};
+globalThis.__probe = (fi, ph) => {
+  if (${flipEvery} && ++__probes % ${flipEvery} === 0 && ION_CANVAS !== null) {
+    globalThis.location.search = '?ions=' + (ION_CANVAS ? 'svg' : 'canvas');
+    deriveStage(P.frames); __flips++;
+  }
   frame = fi; phase = ph; draw();
+  if (ION_CANVAS !== null) __seen[ION_CANVAS ? 'canvas' : 'svg'] = (__seen[ION_CANVAS ? 'canvas' : 'svg'] || 0) + 1;
   const out = [];
   for (const ion in IONP) {
     const c = IONP[ion].c;
     if (!c || c.attrs.display === 'none') continue;
     out.push([ion, +c.attrs.cx, +c.attrs.cy, +c.attrs.r]);
+    // every mark of every frame probed, folded into one number (FNV-1a): two runs that drew
+    // the same ions at the same places and sizes, in the same order, agree on it
+    const s = ion + '|' + c.attrs.cx + '|' + c.attrs.cy + '|' + c.attrs.r + '|' + c.attrs.fill;
+    for (let i = 0; i < s.length; i++) { __digest ^= s.charCodeAt(i); __digest = Math.imul(__digest, 16777619) >>> 0; }
   }
   return out;
 };
+let __digest = 2166136261;
+globalThis.__marksDigest = () => __digest;
+// how this page keeps its ions: elements of the drawing, or records painted on the canvas
+globalThis.__ionMarks = () => (ION_CANVAS === null ? null : ION_CANVAS ? 'canvas' : 'svg');
 globalThis.__nframes = () => P.frames.length;
+globalThis.__flipped = () => ({ flips: __flips, probes: __seen });
 `;
 
   try { loadPage(file, driver); }
@@ -207,7 +231,9 @@ globalThis.__nframes = () => P.frames.length;
 
   console.log(JSON.stringify(Object.assign(
     { file: file.split(/[\\/]/).pop() }, r,
-    { program_stale: globalThis.__stale ? globalThis.__stale() : null,
+    { marks_digest: globalThis.__marksDigest(), ion_marks: globalThis.__ionMarks(),
+      ion_flips: globalThis.__flipped(),
+      program_stale: globalThis.__stale ? globalThis.__stale() : null,
       banner: globalThis.__banner ? globalThis.__banner() : '',
       edit_log: log, program: prog }), null, 1));
 }

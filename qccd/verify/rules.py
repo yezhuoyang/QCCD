@@ -53,6 +53,12 @@ __all__ = [
     "enters_bend",
     "direction_label",
     "rails_to_loop",
+    "is_lane_dock",
+    "broadcasts_of",
+    "broadcast_groups",
+    "lane_docks",
+    "is_dock_end",
+    "lane_dock_mirrored",
     "conveyor_nodes",
     "loop_node_set",
 ]
@@ -146,6 +152,45 @@ class ResolvedMove:
     entails: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True, slots=True)
+class Background:
+    """What one cycle has to do with a background cooling (`Instruction.background`,
+    docs/tsir.md): kept by the replay and never read from the programme's own claims.
+
+    `role` is "opens" on the cooling itself, "under" on every cycle that runs while it lasts,
+    and "closes" on the barrier that ends it.  `problems` says, in words, what the cycle does
+    that a background cooling does not allow (R0)."""
+
+    role: str
+    #: the instruction id of the cooling this cycle opens, runs under or closes
+    cool: int
+    #: the ions it cools, and the sites they stand in
+    ions: frozenset = frozenset()
+    sites: frozenset = frozenset()
+    #: the id of the barrier that closes the cooling (None: the programme never closes it)
+    closed_by: int | None = None
+    #: what the cycle does that the cooling does not allow, in words (R4b reports each)
+    problems: tuple[str, ...] = ()
+    #: on the cooling itself: the sites it cools in where the machine declares no background
+    #: cooling (a zone type's `background_cool`; R6 reports them)
+    undeclared: tuple[str, ...] = ()
+    #: on the closing barrier: how long the clock waited there, and how long the cooling lasted
+    waited_us: float = 0.0
+    lasted_us: float = 0.0
+
+    def undeclared_reason(self) -> str | None:
+        """R6's sentence for `undeclared`, or None."""
+        if not self.undeclared:
+            return None
+        return (f"a background cooling in {', '.join(self.undeclared[:4])}: the machine declares no "
+                f"background cooling there (a zone type's `background_cool`)")
+
+    def reasons(self) -> tuple[str, ...]:
+        """Everything this cycle does that a background cooling does not allow."""
+        first = self.undeclared_reason()
+        return ((first,) if first else ()) + tuple(self.problems)
+
+
 @dataclass
 class CycleView:
     """Everything a per-cycle rule needs about one instruction."""
@@ -171,6 +216,10 @@ class CycleView:
     #: (`qccd.verify.chains.ChainStep`), kept by the replay from the programme's start; None
     #: only for a view built by hand.
     chain: object = None
+    #: What this cycle has to do with a background cooling (`Background`): set on the cooling
+    #: that opens one, on every cycle under it and on the barrier that closes it; None on every
+    #: other cycle, which is every cycle of a programme without one.
+    background: object = None
 
     def gate_sites(self) -> tuple[str, ...]:
         """Where the gates of this instruction actually happen.
@@ -454,15 +503,24 @@ def spur_actions(v: CycleView) -> tuple[dict[str, str], frozenset[str]]:
     """
     dev = v.arch.device
     on_loop = loop_node_set(dev)
-    spur_sites: set[str] = set()
-    for sg in dev.segments.values():
-        if sg.loop is not None:
-            continue
-        a, b = sg.ends
-        if dev.nodes[a].kind == "site" and dev.nodes[b].kind == "site" \
-                and (a in on_loop) != (b in on_loop) \
-                and rails_to_loop(dev, on_loop, b if a in on_loop else a) == 1:
-            spur_sites.update((a, b))
+
+    def sites_with_a_spur() -> frozenset[str]:
+        out: set[str] = set()
+        for sg in dev.segments.values():
+            if sg.loop is not None:
+                continue
+            a, b = sg.ends
+            if dev.nodes[a].kind == "site" and dev.nodes[b].kind == "site" \
+                    and (a in on_loop) != (b in on_loop) \
+                    and rails_to_loop(dev, on_loop, b if a in on_loop else a) == 1:
+                # a DEAD END only.  A lane dock (`is_lane_dock`) is not a spur site here, whatever
+                # the rule set's `lane_dock` says: its two spurs are two rails, which a machine may
+                # wire to two channels, and this clause would make every rider of BOTH lanes dock
+                # together.  Its moves are judged by the off-path clause, by their motion
+                # signatures (`motion_signatures`).
+                out.update((a, b))
+        return frozenset(out)
+    spur_sites = _of_device(dev, "spur_sites", sites_with_a_spur)
     acts: dict[str, str] = {}
     for m in v.moves:
         seg = m.seg
@@ -471,7 +529,7 @@ def spur_actions(v: CycleView) -> tuple[dict[str, str], frozenset[str]]:
         label = "spur:inward" if (m.src in on_loop and m.dst not in on_loop) else "spur:outward"
         acts[m.src] = label
         acts[m.dst] = label
-    return acts, frozenset(spur_sites)
+    return acts, spur_sites
 
 
 def r4_drivable(v: CycleView) -> list[Violation]:
@@ -683,6 +741,9 @@ def r4b_intra_inter(v: CycleView) -> list[Violation]:
                     "control pathways are distinct and cannot overlap",
                 )
             )
+    # a background cooling (`CycleView.background`): what overlaps it in time and may not
+    if v.background is not None:
+        out.extend(Violation("R4b", v.instr.id, m) for m in v.background.problems)
     return out
 
 
@@ -750,6 +811,10 @@ def r6_capability(v: CycleView) -> list[Violation]:
                 out.append(Violation("R6", v.instr.id, f"cool on unplaced ion {ion}"))
             elif not arch.can(site, "cool"):
                 out.append(Violation("R6", v.instr.id, f"cool at {site}: no cool capability"))
+        # a background cooling only where the machine declares one
+        why = v.background.undeclared_reason() if v.background is not None else None
+        if why:
+            out.append(Violation("R6", v.instr.id, why))
     return out
 
 
@@ -1181,12 +1246,20 @@ def motion_signature(v: CycleView, ion: str) -> str:
     A slot move round a junction corner is ONE hop along the loop, like a straight one:
     the rail into the bend (`enters_bend`) adds no label, and the rail out of it carries
     the loop step, so the ion beside a corner rides the same `L0:+1` waveform as the rest.
+
+    A trap between two closed loops (`is_lane_dock`) is read as the rule set's `lane_dock`
+    parameter says (`lane_dock_mirrored`): by lab-frame direction unless it says "mirror",
+    and then as a dock, with a crossing -- in from one lane and out to the other -- labelled
+    by the two lanes (`_relabel_crossings`).
     """
     dev = v.arch.device
     on_loop = loop_node_set(dev)
-    hops = [hop_label(dev, on_loop, m.src, m.dst, m.seg) for m in v.moves
+    mirror = lane_dock_mirrored(v)
+    hops = [(m, hop_label(dev, on_loop, m.src, m.dst, m.seg, mirror=mirror)) for m in v.moves
             if m.ion == ion and not enters_bend(dev, m.src, m.dst, m.seg)]
-    return f"{v.instr.cls or 'shuttle'} {','.join(hops)}"
+    if mirror:
+        hops = _relabel_crossings(dev, hops)
+    return f"{v.instr.cls or 'shuttle'} {','.join(l for _, l in hops)}"
 
 
 def motion_signatures(v: CycleView, ions=None,
@@ -1203,10 +1276,12 @@ def motion_signatures(v: CycleView, ions=None,
     function of the device and the hop -- so a caller replaying one device for a whole
     programme pays for each distinct hop once (`hop_label` scans the loop's node list,
     which on a 288-slot ring is most of a rotation's cost).  It must not be shared
-    between devices."""
+    between devices, nor between two readings of a lane dock (`lane_dock_mirrored`)."""
     dev = v.arch.device
     on_loop = None
-    hops: dict[str, list[str]] = {}
+    mirror = lane_dock_mirrored(v)
+    hops: dict[str, list] = {}
+    docks = False                    # a spur:inward was seen: a crossing is possible
     for m in v.moves:
         if ions is not None and m.ion not in ions:
             continue
@@ -1217,22 +1292,38 @@ def motion_signatures(v: CycleView, ions=None,
                 on_loop = loop_node_set(dev)
             # "" for the rail into a bend, which `motion_signature` leaves out
             label = ("" if enters_bend(dev, m.src, m.dst, m.seg)
-                     else hop_label(dev, on_loop, m.src, m.dst, m.seg))
+                     else hop_label(dev, on_loop, m.src, m.dst, m.seg, mirror=mirror))
             if cache is not None:
                 cache[key] = label
         mine = hops.setdefault(m.ion, [])
         if label:
-            mine.append(label)
+            mine.append((m, label))
+            docks = docks or (mirror and label == "spur:inward")
     cls = v.instr.cls or "shuttle"
-    return {ion: f"{cls} {','.join(h)}" for ion, h in hops.items()}
+    fix = (lambda h: _relabel_crossings(dev, h)) if docks else (lambda h: h)
+    return {ion: f"{cls} {','.join(l for _, l in fix(h))}" for ion, h in hops.items()}
+
+
+def _of_device(dev, name: str, make):
+    """A fact of the device alone, worked out once.  A `Device` is immutable and keeps its own
+    derived quantities the same way (`cached_property`); the rules ask for theirs at every step
+    of a programme, and a machine of thousands of traps has thousands of rails to read each
+    time."""
+    memo = dev.__dict__
+    key = "_rules_" + name
+    if key not in memo:
+        memo[key] = make()
+    return memo[key]
 
 
 def loop_node_set(dev) -> frozenset[str]:
     """Every node that lies on a named loop or path."""
-    out: set[str] = set()
-    for lp in dev.loops.values():
-        out.update(lp.nodes)
-    return frozenset(out)
+    def make() -> frozenset[str]:
+        out: set[str] = set()
+        for lp in dev.loops.values():
+            out.update(lp.nodes)
+        return frozenset(out)
+    return _of_device(dev, "loop_node_set", make)
 
 
 def conveyor_nodes(dev) -> frozenset[str]:
@@ -1260,6 +1351,100 @@ def rails_to_loop(dev, on_loop, node: str) -> int:
     what a spur is.
     """
     return sum(1 for sid in dev.incidence[node] if dev.segments[sid].other(node) in on_loop)
+
+
+def is_lane_dock(dev, node: str, closed_ids=None) -> bool:
+    """Is `node` a LANE DOCK: a trap between two transport lanes, entered from either?
+
+    Its shape: on no named path; exactly two rails, neither on a path; the far end of each on
+    exactly one named path, that path a closed loop, the two loops different -- a data
+    trap between the two loops of a two-loop conveyor, say.  Two rails to the path make it a chord, which
+    `rails_to_loop` alone reads as a translation (#18).
+
+    What one waveform does at such a trap is a fact about its electrodes, and there are two
+    answers.  Both are one waveform; no machine plays both in one step.  A rule set says which
+    one its machines are built for, with its `lane_dock` parameter (`lane_dock_mirrored`):
+
+    * "translate", the reading of every rule set that does not say: the trap's wells move one
+      way.  An ion may leave it for one lane as another enters it from the other lane, both
+      moving the same way in the lab frame, and a hop is labelled by that direction.  Goal 3's
+      two-loop Conveyor points are compiled for this.
+    * "mirror": mirror-symmetric electrodes squeeze the wells at both ends toward the middle,
+      so a rider stepping in from EITHER lane makes the same motion in the dock's own frame,
+      as a dock above a rail and one below it do (`hop_label`); the reverse sends each ion
+      back out of the end of the chain it stands at (R14's chain-end rule decides which side
+      that is).  A single hop in or out is labelled like a dead-end spur's, whatever its
+      lab-frame direction -- where a loop bends, its docks point different ways.  What stays a
+      translation is a CROSSING, in from one lane and out to the other in one cycle, which no
+      mirrored waveform does: it is labelled by its two lanes (`_relabel_crossings`).
+
+    `closed_ids`: the loops that count as closed; `Loop.closed` by default.
+
+    Only the motion LABEL reads the parameter (R22, and R4d's off-path clause).  R4d's spur
+    clause takes dead ends alone under both readings (see `spur_actions`), and the replay
+    prices a hop into a lane dock by its chains, not as a dock: whether docking off a moving
+    lane into a trap between two lanes must pay a split and a merge is a cost-model question,
+    left as it was."""
+    if closed_ids is None:
+        closed_ids = dev.closed_loops
+    sids = dev.incidence.get(node, ())
+    if len(sids) != 2:
+        return False
+    member = lambda n: dev.loops_of.get(n, ())
+    if member(node):
+        return False
+    lanes = []
+    for sid in sids:
+        sg = dev.segments[sid]
+        if sg.loop is not None:
+            return False
+        ls = member(sg.other(node))
+        if len(ls) != 1 or ls[0] not in closed_ids:
+            return False
+        lanes.append(ls[0])
+    return lanes[0] != lanes[1]
+
+
+def lane_docks(dev, closed_ids=None) -> frozenset[str]:
+    """Every lane dock of the device (`is_lane_dock`).  Only a node with two rails to the
+    path can be one, so the full test runs on chords alone."""
+    on_loop = loop_node_set(dev)
+    return frozenset(n for n in dev.nodes if n not in on_loop
+                     and rails_to_loop(dev, on_loop, n) == 2 and is_lane_dock(dev, n, closed_ids))
+
+
+def lane_dock_mirrored(v) -> bool:
+    """Does the rule set judging this cycle read a lane dock as mirrored (`is_lane_dock`)?
+    It says so with `param lane_dock = "mirror";`, which reaches a rule as `config`."""
+    config = getattr(v, "config", None)
+    return isinstance(config, Mapping) and config.get("lane_dock") == "mirror"
+
+
+def is_dock_end(dev, on_loop, node: str, mirror: bool = False) -> bool:
+    """The off-path end of a dock: a dead end (one rail to the path) or, where lane docks are
+    read as mirrored (`mirror`), a lane dock."""
+    r = rails_to_loop(dev, on_loop, node)
+    return r == 1 or (mirror and r == 2 and is_lane_dock(dev, node))
+
+
+def _relabel_crossings(dev, hops: list) -> list:
+    """`hops`: one ion's (move, label) in the order it makes them in a cycle.  A lane-dock
+    CROSSING -- `spur:inward` into a dock, then `spur:outward` out of it to the OTHER lane --
+    is no dock and undock: it is a translation through the dock, from lane P to lane Q.  Both
+    its hops are labelled `across:P>Q`, in the dock's own frame like the dock itself: every
+    crossing from P to Q is one waveform (the same way through every dock between the two loops), and
+    one from Q to P is another -- so two opposite crossings never share one (#18).  A dead
+    end has one neighbour, so an in-and-out there returns where it came from and is never a
+    crossing: on a device without lane docks this changes nothing.  Called only where lane
+    docks are read as mirrored (`lane_dock_mirrored`)."""
+    out = list(hops)
+    for k in range(len(out) - 1):
+        (a, la), (b, lb) = out[k], out[k + 1]
+        if la == "spur:inward" and lb == "spur:outward" and a.dst == b.src and a.src != b.dst:
+            lane = lambda n: min(dev.loops_of.get(n, ()))
+            label = f"across:{lane(a.src)}>{lane(b.dst)}"
+            out[k], out[k + 1] = (a, label), (b, label)
+    return out
 
 
 #: Added before `direction_label` rounds an angle to whole degrees, so that a rail at
@@ -1304,10 +1489,12 @@ def direction_label(dx: float, dy: float, dz: float = 0.0) -> str:
     return f"{sx}{sy}@{math.floor(deg + 0.5 + HOP_ANGLE_TIE) % 360}"
 
 
-def hop_label(dev, on_loop, src: str, dst: str, seg) -> str:
+def hop_label(dev, on_loop, src: str, dst: str, seg, mirror: bool = False) -> str:
     """One hop's motion label, the unit R22's signature is made of: `L0:+1` along a
     named path, `spur:inward` / `spur:outward` on a spur, else the lab-frame direction
-    (`direction_label`)."""
+    (`direction_label`).  `mirror`: a trap between two closed loops is a dock too
+    (`is_lane_dock`, the rule set's `lane_dock = "mirror"`); a router that compiles for such
+    a rule set passes it, so what it packs into a cycle is what R22 reads."""
     # A riser first: a hop between two layers is `+z` or `-z` whatever stands at its ends.
     # It is never a dock -- a spur's label says which way a mirrored pair of electrodes is
     # taken, and up is not the mirror image of down.
@@ -1333,9 +1520,12 @@ def hop_label(dev, on_loop, src: str, dst: str, seg) -> str:
     # That holds only for a DEAD END, whose off-path end has one rail to the path.  A trap
     # between two path nodes is a chord, and labelling it this way gave J1->T->J2 and
     # J2->T->J1 the same signature `spur:inward,spur:outward` -- two opposite
-    # translations on one waveform (issue #18).  A chord is labelled by direction.
+    # translations on one waveform (issue #18).  A chord is labelled by direction --
+    # except, under `mirror`, a LANE DOCK (`is_lane_dock`), a trap between two loops: one
+    # hop into it or out of it is a dock, and the crossing that #18 is about is relabelled
+    # by its two lanes where the whole trip is seen (`_relabel_crossings`).
     if loop is None and (src in on_loop) != (dst in on_loop):
-        if rails_to_loop(dev, on_loop, dst if src in on_loop else src) == 1:
+        if is_dock_end(dev, on_loop, dst if src in on_loop else src, mirror):
             return "spur:inward" if src in on_loop else "spur:outward"
     a, b = _xy(dev.nodes[src].pos), _xy(dev.nodes[dst].pos)
     return direction_label(b[0] - a[0], b[1] - a[1])
@@ -1361,6 +1551,56 @@ def enters_bend(dev, src: str, dst: str, seg) -> bool:
     return dst in seq and src in seq
 
 
+def broadcasts_of(dev, nodes) -> frozenset[str]:
+    """The broadcasts that drive a move through `nodes`, on a machine that declares one for
+    each closed loop (`Architecture.broadcast_per_loop`): the closed loops the move touches.
+
+    A turn of a loop touches that loop alone.  So does a dock or an undock, whose rail has a
+    slot of the loop at one end: a loop's broadcast drives its slots, the traps beside them
+    included.  A crossing, in from one loop and out to another, is moved by both.  A move
+    that touches no closed loop is on the broadcast of the rest of the machine, named ""."""
+    loops_of, closed = dev.loops_of, dev.closed_loops
+    out = {lid for n in nodes for lid in loops_of.get(n, ()) if lid in closed}
+    if out:
+        return frozenset(out)
+    if dev.dim == 3 and len(dev.layers) > 1:
+        # on a machine built in layers the rest of each layer is that layer's broadcast
+        return frozenset(_LAYER + dev.layer_name(dev.layer_of(n)) for n in nodes)
+    return _REST
+
+
+_REST = frozenset({""})
+#: how the broadcast of the rest of a layer is named (no loop's id begins so)
+_LAYER = "/layer "
+
+
+def broadcast_groups(sets: Mapping) -> list[list]:
+    """`sets`: mover -> the broadcasts that drive it (`broadcasts_of`).  The movers in groups,
+    each group the movers that one waveform reaches directly or through a mover on two
+    broadcasts: "moved by a common broadcast" is not transitive when a crossing is on two, but
+    "does the same thing as" is, so the movers of one group must all do one thing, and movers
+    of two groups are driven apart.  Groups and members keep the order they were given in."""
+    parent: dict = {}
+
+    def find(x):
+        while parent.setdefault(x, x) != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for bs in sets.values():
+        first = None
+        for b in sorted(bs):
+            if first is None:
+                first = find(b)
+            else:
+                parent[find(b)] = first
+    groups: dict = {}
+    for mover, bs in sets.items():
+        groups.setdefault(find(min(bs)), []).append(mover)
+    return list(groups.values())
+
+
 def r22_uniform_motion(v: CycleView) -> list[Violation]:
     """R22.  Under broadcast control one cycle is one waveform, so every ion that moves in
     a cycle must do the exact same thing; a site may opt out, never do something else."""
@@ -1371,7 +1611,7 @@ def r22_uniform_motion(v: CycleView) -> list[Violation]:
     if device_exchange(v):
         return []                # one waveform by construction; see `device_exchange`
     dev = v.arch.device
-    if dev.dim == 3 and len(dev.layers) > 1:
+    if dev.dim == 3 and len(dev.layers) > 1 and not v.arch.broadcast_per_loop:
         # EACH LAYER HAS A BROADCAST OF ITS OWN.  Two layers are two sets of electrodes on
         # two sets of DACs, so one cycle is one waveform PER LAYER: the ions that move in
         # layer A do one thing, and those in layer B may do another.  An ion on a riser
@@ -1399,6 +1639,28 @@ def r22_uniform_motion(v: CycleView) -> list[Violation]:
     sigs = sorted(set(each.values()))
     if len(sigs) <= 1:
         return []
+    if v.arch.broadcast_per_loop:
+        # EACH CLOSED LOOP HAS A BROADCAST OF ITS OWN, because the machine says so.  One cycle
+        # is then one waveform PER LOOP: the ions one loop's electrodes move do one thing, and
+        # those of another loop may do another.  An ion that crosses from one loop to another
+        # is moved by both (`broadcasts_of`, `broadcast_groups`).
+        touched: dict[str, set[str]] = {}
+        for m in v.moves:
+            touched.setdefault(m.ion, set()).update((m.src, m.dst))
+        out = []
+        for group in broadcast_groups({i: broadcasts_of(dev, ns) for i, ns in touched.items()}):
+            mine = sorted({each[i] for i in group})
+            if len(mine) > 1:
+                on = sorted(set().union(*(broadcasts_of(dev, touched[i]) for i in group)))
+                off = [x for x in on if x == "" or x.startswith(_LAYER)]
+                where = ("off every closed loop" if off == on else
+                         "on loop " + ", ".join(x for x in on if x not in off))
+                out.append(Violation(
+                    "R22", v.instr.id,
+                    f"{where}, {len(group)} ions move in {len(mine)} different ways in one "
+                    f"cycle ({mine[0]} and {mine[1]}); one cycle is one waveform a loop, so "
+                    f"unlike motions on one loop need {len(mine)} cycles"))
+        return out
     return [Violation(
         "R22", v.instr.id,
         f"{len(each)} ions move in {len(sigs)} different ways in one cycle "

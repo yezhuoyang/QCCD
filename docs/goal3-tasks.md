@@ -132,6 +132,11 @@ not allowed to change the circuit and noise model."
   case (gate set, decoder, its own rate, status, contributors), and the Goal 3 page has a selector
   to draw the points of one gate set and one decoder instead. Nothing is ranked across variants
   without saying so.
+- **Another version of the reference decoder** (2026-12-20, a colleague's question on PyMatching 2.3.1
+  beside 2.4.0): the server marks every version of the case's own decoder `reference` and pools the
+  one with the most shots. The pages label only that one reference; the others are folded under
+  "Show N other versions of PyMatching, not counted" on the Tasks page and are not offered by the Goal 3
+  page's selector. Their results stay on the server.
 - **Claims** name the gate set (`{case, gate_set}`; default `ms`); the decoder is declared only
   when the result is submitted. Seeds stay one sequence per case, so no two shards of a case, in
   any variant, share a seed.
@@ -274,6 +279,32 @@ million shots at most and minutes of work. Made from `@9`'s kits by the same two
 manifest.json>`, `build --campaign goal3-paper@10 --seed-base 20261218`); the rows are in
 `goals/goal3/results/noise8/`, each naming the `@9` kit circuit it came from (`renoised_from`).
 
+**On production since 2026-12-18**: `goal3-paper@11`, 234 cases (the 231 and the three Helios cases left out of `@6`
+to `@10`), every point compiled again under releases 7 (BB72: 8): `qccd-noise@9` on `qccd-physics@8`, the paper's
+error model as Ke Sun read it against `qccd-noise@8` (seed base 20261219), and `goal3-paper@10` is closed. Programs
+and circuits are new, so every case started with no shots. Leakage is sampled by Clifft, as in `@10`.
+
+**On production since 2026-12-20**: `goal3-ladder@5`, the noise campaign of `goal3-paper@11` (seed base 20261220;
+3,553 cases: 2,133 with one factor off, 936 at another shuttling speed, 452 compiled again without heat
+and 32 logical circuits). It takes the place of `goal3-ladder@4`, which was `qccd-noise@6`'s and closed on
+2026-12-17. Every program is compiled for it under `qccd-physics@8` and every circuit written by
+`qccd-noise-ladder@2`, `qccd-noise@9` with a switch on each channel, its leakage sampled by Clifft. Only the logical
+circuits are `@4`'s (a uniform model has no machine in it), so only their results count in both. A case is sized by
+its base case's pooled rate in `@11` times the share of it the same step had in `@4`
+(`ladder_campaign.py build --of-rates --prior-rates --prior-of-rates`): before this a run with a factor off kept the
+release's 2,000,000 shots, at which many cases of distance 5 and 7 would have counted as finished with some 50
+logical errors. **When the error model changes, its noise campaign is part of the same rollout**: the study page
+draws the two side by side.
+
+**Beside it, `goal3-ladder-helios@1`** (made 2026-12-24, seed base 20261224): the ten Helios cases `goal3-ladder@5` left out,
+its programs compiled again without transport heat and without any heat. Helios's rule HS7 asks a pair to be cooled
+after every move, whatever its heat, and these two runs drop the coolings the heat budget does not need, so
+every such program broke it. In these two runs alone Helios is judged by `goals/goal3/helios-heat-study.rules`: all of
+its deck but that clause, with the heat budget every other machine has (R7). A published campaign cannot take new
+cases, so they are a campaign of their own, and the study page reads the two together: `ladder_campaign.py build
+--points helios98 --steps cold_transport no_heat --add-to <@5's published index.json>` writes the extra cases into that
+index under `extra`.
+
 ### Kinds: the leaderboard's campaign and its noise ladder (2026-12-05)
 
 A manifest's `kind` is `goal3` (the default: the leaderboard's own, each case at the graded noise model)
@@ -289,12 +320,114 @@ compiles, with lean kits (`kits/ladder/<code>/<point>@<step>/<gs>.zip`) and an i
 gate set, step -> case) that the Goal 3 page reads. Each case's target is the precision standard's (400
 pooled logical errors, two people); its shard and ceiling are sized by the rate the ladder measured on
 the case's MS circuit when that counted ten errors or more (`ladder_campaign.case_target`), and are the
-table's and the release's otherwise.
+table's and the release's otherwise. Since `goal3-ladder@5` the rate is the base campaign's pooled one, scaled as told above.
 
 The default `GET /v1/campaigns` lists only `goal3`, so the board, the Tasks page and `qccd task` keep
 taking the leaderboard's campaign: a ladder is taken only when named (`?campaign=goal3-ladder@1` on
 the Tasks page; `qccd task next --campaign goal3-ladder@1`).
 Its cases are claimed, sampled, submitted and judged as any campaign's.
+
+### Kind `reproduction`: published experiments run again (2026-12-25)
+
+A manifest of kind `reproduction` holds published experiments run again here, each beside the value its
+paper measured. The default list leaves it out, as it does a ladder, so nothing that takes "the newest
+campaign" takes it. It differs from the leaderboard's campaign in three fields:
+
+- `codes`, required: `{<code>: {title, short, logical_qubits, published, about?, noise?}}`, exactly the codes
+  of the cases. A case's `code` is its experiment (its task's name). `short` is the chart's label;
+  `logical_qubits` is the code's k, since the page compares a rate per logical qubit.
+- `published`: `{value, source, what, lo?, hi?, reported?, conversion?}`. `value` is a logical error rate per
+  round and per logical qubit, the page's own metric, with `lo` and `hi` its interval where the paper gives
+  one. `source` names the paper (`arXiv:2511.05465` or `doi:...`) and `what` says what was measured. Where the
+  paper's own number is another metric, `reported` is that number as printed and `conversion` says how
+  `value` follows from it; the two come together. A paper that measured several values of one experiment (a
+  rate in each memory basis) gives a list of such records, each with a `label`, and each case of that
+  experiment names in its own `label` the value it stands beside.
+- a case may name its own `noise` model. An experiment may be sampled under its paper's noise as well as the
+  study's, so one experiment may have a case under each. In every other kind a case's `noise`, if given, must
+  be the campaign's `model.noise`: one campaign, one model.
+
+**Recorded rows.** Some reproductions cannot be cases. A case is a release the grader compiles and prices,
+and its shards are pooled from several people. A schedule built by hand, with an estimator and a
+post-selection of its own, is none of that. Such a result is a **recorded row** of the manifest: a rate that
+was sampled once, kept as recorded, which nobody claims and nothing pools. A reproduction manifest may hold
+them in a top-level `recorded` list, with `cases` empty if it has nothing else:
+
+- `recorded`: `[{code, point, noise, family, label?, value, lo, hi, ions, T_round_ms?, two_qubit_error?,
+  schedule, schedule_about?, estimator, decoder, shots, circuits, computers, when, rejected?,
+  rejected_measured?, notes?, files}]`. `value` is the rate per round and per logical qubit with its
+  interval; `schedule` says in a few words what the schedule is ("hand-built schedule") and the page prints
+  it on the row; `estimator` and `decoder` say how the rate was got; `shots` is a circuit's, `circuits` how
+  many circuits the estimate uses, `computers` how many computers sampled it and `when` the day.
+  `two_qubit_error` is the row's own break-even reference where its noise model gives every code its own
+  gate. `files` is what to download to run it again, each a kit record (`url`, `sha256`, `bytes`) with a
+  `what`. (`code`, `point`, `label`, `noise`) names a row once.
+- `notes`, optional, at most twelve short texts: what a reader must know of the whole reproduction. The study
+  page shows them in the group's fold and the Tasks page above the rows.
+
+A recorded row has no status and no claim: `GET /v1/campaigns?kind=all` counts them apart (`recorded`), and
+they are no data points of the study's progress. The study page draws one as a hollow mark with "recorded"
+where a case has its status; its link opens its task's block on the Tasks page (`#rec-<code>`), which lists
+the rows, what each rests on and the files, and has no claim button. The 40-ion chain's reproduction,
+`goal3-repro@1`, is made of such rows alone (`goals/goal3/chain40/build.py`).
+
+The study page reads every open campaign of kinds `goal3`, `revision` (below) and `reproduction` (`loadOpen` of the shared
+reader, from `GET /v1/campaigns?kind=all`). The newest open `goal3` campaign is the board's; another open one
+under the same noise model and physics adds the cases the newest does not have, each keeping its own campaign
+for its task link and kit. The reproductions are a group of their own after the eight codes, drawn only while
+one is open: a row a measured value, the paper's value as its own mark, the rates sampled here beside it, the
+break-even line of each case's own noise model where the page's build can describe that model, and a table
+that states the conversion. Several reproduction campaigns may be open at once (one opened later for another
+paper joins the same group). With none open the page has no such heading, chart or contents link. The group's
+heading and the Tasks page's card take one name, `goal3_tasks.EXPERIMENTS["reproduction"]`; it answers no
+research question and carries no experiment number.
+
+### Kind `revision`: cases of a campaign compiled again (2026-12-29)
+
+A published campaign never changes. When some of its cases are compiled again (another compiler for one
+family, say), those are a campaign of their own, of kind `revision`. Its manifest is a board campaign's with
+three more fields: `kind`, `of` (the campaign it revises) and `what` (how its cases were compiled again, a
+sentence or two that the pages print). `goals/goal3/campaign.py build --of <campaign> --what "..."` writes one
+from the rows of the cases compiled again. Every case of it is a case of `of` under the same id: the same code,
+point, family, memory and ions, under the same noise model and physics. The server checks this when the
+campaign is loaded and refuses anything else, and it refuses a revision of anything but a board's campaign.
+
+Because it is a kind of its own, `GET /v1/campaigns`, the Tasks page and `qccd task` keep taking the
+leaderboard's campaign; a revision's cases are taken with `qccd task --campaign <id>` or from its card on the
+Tasks page (`goal3_tasks.EXPERIMENTS["revision"]`, part of Experiment 1). Claims, results and pooling are
+every campaign's.
+
+The study page reads every open revision with the board's campaign. A revision's case stands in the place of
+the case it revises on every chart, table and count once it has shots, and not before: a case nobody sampled
+yet would take its family off the charts. It keeps its own campaign for its task link and its kit, and its
+card says in the revision's words how it was compiled. The case it revises stays on the page: as the campaign's
+own row in the group of its family's other compiles, in any variant (a gate set and decoder) nobody ran of the
+revision yet, and in the noise ladder until the revision has noise runs of its own (below). A revised case opens
+its own design page, found by its circuit: the recorded row of `goals/goal3/helios_routers.json` whose
+`stim_sha256` is the case's.
+
+**A revision's noise runs (2026-12-30).** The noise campaign takes the board's cases apart, so the runs of a case
+compiled again are a noise campaign of their own, of the revision. `ladder.py run --final
+goals/goal3/results/revised/<revision> --rows goals/goal3/results/ladder/revised/<revision>` writes the rows of the
+revised programs, and `ladder_campaign.py build --of <revision> --of-manifest <its manifest> --revises <the
+published index.json> --rows ... --work ... [--gate-sets ms]` writes the campaign and its index: the programs' runs
+alone (the logical circuit's are the published campaign's), and the published index with them under `revised`
+(the revision -> its noise campaign and its runs). A run that is the revised case's own circuit is `base`: its rate
+is the revision's. The study page reads that campaign's rates with the noise campaign's (`ladRev` in
+qccd/site/goal3.py). Once it draws a revised case and those rates are read, the case's noise runs, their times,
+their heat and their kits are its own, gate set by gate set: in the noise menu, in "What a uniform noise model
+misses" and in the shuttling speed. Until then, and in a gate set the revision's noise campaign was not made in,
+they are the runs of the case it revises, whole, so a run with a factor off always stands beside the full run of
+the same program.
+
+**`goal3-paper-helios@1`** (made 2026-12-30, seed base 20261230) is the first revision: Helios's five points of
+`goal3-paper@11` compiled by the dedicated Helios scheduler, the one validated against Helios's published
+experiments (rule set `helios-shift`), in both gate sets: five cases, ten kits. Its rows are
+`goals/goal3/results/revised/goal3-paper-helios@1/`. **`goal3-ladder-helios@2`** (seed base 20261231) is its noise
+campaign: 65 cases in MS, thirteen a code (nine with one factor or all of shuttling off, four at another speed);
+the two runs compiled again without heat need no case of their own, because the scheduler's program does not
+change (without transport heat it is the revised case's circuit, without any heat the run without background
+heating). Each case is sized by the rate one computer measured on its circuit (`--measured`).
 
 ### Experiments and levels on the Tasks page (2026-12-12)
 
@@ -401,6 +534,12 @@ reports, and decodes it with the case's decoder on `circuit.stim`. Every batch t
 and batches, on any number of threads. The result names the circuit it sampled (`"clifft_sha256"`) and the
 sampler (`{"name": "clifft", "version": "0.14.0", "workers": 16, "seeded": true, "execution": "online"}`).
 
+`run.py --sampler scalerqec` draws the same `circuit.clifft` with ScaLERQEC's leakage sampler
+(`scalerqec.leakage`; `pip install scalerqec`), seeded and batched the same way, and its result names
+`{"name": "scalerqec", ...}`. The server takes a leaking case's shard from either sampler
+(`qccd.official.campaigns.LEAK_SAMPLERS`) and from no other. The two were compared on every case of
+`goal3-paper@11`: their pooled counts agree.
+
 ## A result (`qccd.goal3_result.v1`)
 
 ```json
@@ -472,10 +611,10 @@ claim is `claim`'s own, with its checks and limits. `results/batch` takes at mos
 checked and kept as `results` checks and keeps one, and each record carries the result's `index`. A
 result the server cannot take at all is listed as `error` with why, and the rest go on. A decoder of
 the person's own travels once: `sources` maps a file's SHA-256 to its text, and a result whose
-decoder source names that SHA-256 without a text takes it from there. Per person: 500 open claims
-at once, enough for one shard of every case in both gate sets; reaching it stops a batch of claims,
-and the cases left are listed (`rate_limited`). Claims and results a day are not limited (the project
-lead, 2026-12-12: "There shouldn't be such a limit"; until then 1,000 of each a day).
+decoder source names that SHA-256 without a text takes it from there. A person may hold any number of
+claims open (the project lead, 2026-12-22, after a cap of 500 stopped a contributor; it was 20 until
+2026-12-05, then 500). Claims and results a day are not limited either (the project lead,
+2026-12-12: "There shouldn't be such a limit"; until then 1,000 of each a day).
 
 A case's **status** pools its accepted results: `shots`, `errors`, the rate per shot and per
 round (`qccd.qec.decode.per_round`) with Wilson's 95% interval, the contributors (account names)

@@ -356,10 +356,11 @@ def blank_root(doc: dict) -> dict:
 
     `root` is the absolute path of the checkout that built the program -- this machine's user
     folder, in a file the public repository ships or a leaderboard serves.  Every other field
-    of the log is relative to it already.  In place; returns `doc`."""
+    of the log is relative to it already.  In place; returns `doc`.  The log itself is copied:
+    `TSIR.to_json` hands out the one its program keeps, whose next stamps still need the root."""
     log = (doc.get("meta") or {}).get(PROV_KEY)
     if isinstance(log, dict) and log.get("root"):
-        log["root"] = ""
+        doc["meta"] = {**doc["meta"], PROV_KEY: {**log, "root": ""}}
     return doc
 
 

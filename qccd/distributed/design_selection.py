@@ -7,6 +7,7 @@ from tempfile import NamedTemporaryFile
 from zipfile import BadZipFile, ZipFile
 
 from .admission import DURATION_COMPARISON, NETWORK_RETIMING, NETWORK_SEMANTICS, SOURCE_REQUESTS, certify, receipt_matches, run_bytes, verification_session
+from .chain_swaps import RECORD, swap_record, with_swaps
 from .circuit import compile_circuit, source_gates
 from .continuous import certify_network, check_declared_devices, feedback_schedule, network_checker, price_order
 from .handoff import DEFAULT_FLIGHT_NS
@@ -60,12 +61,14 @@ def logical_requests(run):
     return source, requests
 
 
-def _checked_native_plan(path, *, statevector=False):
+def _checked_native_plan(path, *, statevector=False, swaps=True):
+    """A design's certified run and its issue order: with the swaps its ions need, or as compiled."""
     data = path.read_bytes()
     try:
         with ZipFile(BytesIO(data)) as archive:
             run = json.loads(archive.read("source-run.json"))
             native = json.loads(archive.read("native-programs.json"))
+            saved = json.loads(archive.read(RECORD)) if RECORD in archive.namelist() else None
             source = run.get("routing", {}).get("source", run["source"])
             if "input.qasm" in archive.namelist() and source_gates(archive.read("input.qasm").decode()) != source_gates(source):
                 raise ValueError("archived input circuit differs from the native program")
@@ -83,8 +86,8 @@ def _checked_native_plan(path, *, statevector=False):
     if len(flights) > 1:
         raise ValueError("the compiler requires a common classical flight time on this design")
     targets = native["targets"]
-    _, _, _, _, witness = feedback_schedule(run, targets, next(iter(flights), DEFAULT_FLIGHT_NS),
-                                             clock_model="device")
+    _, prepared, graph, starts, witness = feedback_schedule(run, targets, next(iter(flights), DEFAULT_FLIGHT_NS),
+                                                            clock_model="device")
     if clock != dict(witness["clock"], clockModel="device"):
         raise ValueError("saved issue order differs from the native compiler")
     check_declared_devices(run, [witness])
@@ -104,6 +107,13 @@ def _checked_native_plan(path, *, statevector=False):
         from .boundary_replay import simulate_network
 
         report["networkReplay"] = simulate_network(run, network)
+    if swaps:
+        swapped = with_swaps(run, targets, prepared, graph["nodes"], starts)
+        if saved is not None and swap_record(*swapped) != saved:
+            raise ValueError("the archive's swaps differ from the ones its run needs")
+        if swapped[3]:
+            clock = dict(nodes=swapped[1])
+            report["swaps"] = swapped[3]
     return run, clock_plan(clock), report, witness
 
 
@@ -187,8 +197,8 @@ def replay_bounds(plans, intervals, receipt, *, branch_plan=None):
             raise ValueError("selected design differs from the certified minimum")
 
 
-def matched_native_clocks(paths, *, statevector):
-    native = [_checked_native_plan(path, statevector=statevector) for path in paths]
+def matched_native_clocks(paths, *, statevector, swaps):
+    native = [_checked_native_plan(path, statevector=statevector, swaps=swaps) for path in paths]
     checked = [(logical_requests(run), clock, report) for run, clock, report, _ in native]
     plans, labels = align_requests(checked)
     reports = [report for _, _, report in checked]
@@ -205,7 +215,7 @@ def select_design(paths, default, overrides=(), *, objective="dataReady", select
     paths = [Path(p) for p in paths]
     if selected_out is not None and Path(selected_out).resolve() in {p.resolve() for p in paths}:
         raise ValueError("write the selected archive to a separate output path")
-    runs, plans, labels, reports, matched, _ = matched_native_clocks(paths, statevector=statevector)
+    runs, plans, labels, reports, matched, _ = matched_native_clocks(paths, statevector=statevector, swaps=True)
     extra = {}
     if factory_budget is not None:
         from .factory_budget import bind_runs

@@ -14,6 +14,7 @@ from ..distributed.native_sequence import (
     playback_segments,
 )
 from ..gadget.logic.statevec import SparseState
+from .distributed_boards import NAMES
 from .distributed_h_tree import ASSETS
 
 FOURIER = "two-qubit-fourier"
@@ -137,7 +138,8 @@ def catalog(folder, put):
     export_machine(archive, folder)
     rel = f"distributed/designs/{FOURIER}/index.html"
     page = folder.parent / rel
-    result = check_sequence(archive, design=page, source_file=SOURCE, factory_seed=17, archive_href=f"../../{name}",
+    result = check_sequence(archive, design=page, design_title=NAMES[FOURIER], source_file=SOURCE, factory_seed=17,
+                            archive_href=f"../../{name}",
                             library_heat=True, heat_proof_out=folder / f"{FOURIER}-heat.zip")
     proof = check_language(folder, FOURIER)
     missing = check_language(folder, OPEN_RACK)

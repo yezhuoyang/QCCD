@@ -72,12 +72,17 @@ def test_the_visitor_index_links_only_published_pages(public):
 
 
 def test_the_unpublished_pages_are_guarded():
-    assert f"hamsim/{site.MEMBER_DIR}/" in access.MEMBERS
+    """The user, 2026-12-25: the unpublished co-designs are for a few named readers, so being a
+    member is not enough.  Their pages ask for the permission `hamsim`, and so does the full
+    index; a visitor and a member without it are both served the public index."""
+    assert access.GRANTED["hamsim"] == (f"hamsim/{site.MEMBER_DIR}/",)
+    assert access.guard_of(f"hamsim/{site.MEMBER_DIR}/x.studio.html") == "hamsim"
+    assert not [p for p in access.MEMBERS if p.startswith("hamsim/")]
     conf = (ROOT / "qccd" / "site" / "deploy" / "nginx-access.conf").read_text(encoding="utf-8")
     for loc in ("location = /hamsim/ {", "location = /hamsim/index.html {"):
         block = conf[conf.index(loc):conf.index("}", conf.index(loc))]
-        assert "auth_request /_authz_member;" in block
-        assert "error_page 401 = /hamsim/index.public.html;" in block
+        assert "auth_request /_authz_hamsim;" in block and "_authz_member" not in block
+        assert "error_page 401 403 = /hamsim/index.public.html;" in block
 
 
 def test_the_search_index_names_only_published_pages():
@@ -131,3 +136,20 @@ def test_an_entry_without_a_compiled_machine_is_not_listed(monkeypatch):
     monkeypatch.setattr(cg, "ENTRIES", [*cg.ENTRIES, unbuilt])
     cat = cg.catalogue(private=False)
     assert "unbuilt" in {j.entry.id for j in cat["refused"]}
+
+
+def test_every_row_that_opens_a_design_page_can_be_put_side_by_side(public):
+    """Each such link names its page, its row and what the page plays, and the page ends with the picker."""
+    page = site._page("{body}", "", site.TITLE, site.index_body(public))
+    links = re.findall(r'<a href="([em]/[^"]+\.studio\.html)"([^>]*)>', page)
+    assert links
+    for href, rest in links:
+        assert f'data-compare-page="{href}"' in rest and 'data-compare-name="' in rest and 'data-compare-group="' in rest, href
+    assert page.count('<script src="../battle/pick.js"></script>') == 1
+    assert site.offer_compare(page) == page                         # said once, however often it is asked
+
+
+def test_a_round_and_a_piece_of_a_step_are_different_tasks():
+    assert site._task("m/chain3x13-ring-18.studio.html") == site._task("e/torus6x6-bc42-star.studio.html")
+    a, b, c = (site._task(f"m/{n}.studio.html") for n in ("x-seg-0000", "x-seg-0001", "y-seg-0000"))
+    assert a == b != c and a != site._task("m/x.studio.html")

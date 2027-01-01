@@ -50,6 +50,13 @@ family is data here, a generator and a rule for which sizes to try for a code; i
 
 Each family is judged by its own rule set (`RULES`).  What a family does not capture is listed in
 `README.md` under "open".
+
+`REPRODUCED` names the machines that stand only among the study's reproduced experiments (`repro.py`): none
+is one of `FAMILIES`, so none is a column of the eight codes or a point of the sweep.
+
+* Chain   -- one trap that holds every ion and moves none: the 40-ion stationary chain of
+             arXiv:2606.06455.  The name is the user's (2026-12-25).  It has no generator, rule set or
+             prices here yet; `repro.py` says what each needs.
 """
 
 from __future__ import annotations
@@ -63,11 +70,43 @@ RULES = {"Grid": "grid-deck",           # this website's standard rules and F2's
          "Cyclone": "cyclone-deck",
          "Helios": "helios-deck",          # helios (HL1-HL4), F2's R34 and Ke's slides (HS1-HS13)
          "Conveyor": "conveyor-deck"}      # conveyor (the standard rules), F2's R34, R39, R40 and R41
+#: the machines of the reproduced experiments alone (`repro.py`): on the study's page each has a colour of its
+#: own after the six (qccd/site/goal3.py, SERIES) and no column among the eight codes
+REPRODUCED = ("Chain",)
+#: Helios's rule set in the noise study's runs compiled again without transport heat or without any heat
+#: (`rule_set`): HS7 asks for a cooling after every move, whatever the heat, which those runs are about
+HEAT_STUDY_RULES = {"Helios": "helios-heat-study"}
+#: Helios's rule set for a point compiled by the dedicated scheduler (a point that says `scheduler`,
+#: sweep.py): helios-deck and HS8, which says which ions a re-cool may be given to
+SCHEDULER_RULES = {"Helios": "helios-shift"}
+
+
+def rule_set(point: dict) -> str:
+    """The rule set a point is judged by: its family's, or in a run compiled again with a heat switched off
+    (`ladder_off`, ladder.py) the family's of `HEAT_STUDY_RULES`, or for a point compiled by the dedicated
+    scheduler (`scheduler`) the family's of `SCHEDULER_RULES`."""
+    fam = point["family"]
+    if point.get("ladder_off") and fam in HEAT_STUDY_RULES:
+        return HEAT_STUDY_RULES[fam]
+    if point.get("scheduler") and fam in SCHEDULER_RULES:
+        return SCHEDULER_RULES[fam]
+    return RULES[fam]
+
+
+def rule_spec(name: str) -> str:
+    """What `qccd.ruleset.load` takes for a rule set's name: a study's own is a file beside this one."""
+    from pathlib import Path
+    f = Path(__file__).resolve().parent / f"{name}.rules"
+    return str(f) if f.exists() else name
+
+
 #: which compiler a family's points come from
 COMPILERS = {"Grid": "qccdc (the released compiler), its general router",
              "C2LR": "the baseline C2LR router", "WISE": "the baseline WISE router",
              "Cyclone": "the baseline Cyclone router", "Helios": "the baseline Helios batch router",
              "Conveyor": "the baseline conveyor router"}
+#: ... and a Helios point that says `scheduler` (sweep.py) from this one
+SCHEDULER_COMPILER = "the dedicated Helios scheduler (qccd/compile/helios_scheduler.py)"
 #: what a family's points do not yet show; the figures print these under the panels
 CAVEATS = {
     "Grid": "compiled by qccdc as the board entries are, one ion shuttled at a time; not one of the deck's "

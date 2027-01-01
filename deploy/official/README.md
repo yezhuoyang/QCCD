@@ -128,6 +128,85 @@ the `include snippets/qccd-official.conf;` line and `nginx -t && systemctl reloa
 The site file as it was before the include was added is
 `/root/qccd.academy.nginx.bak-20260923-000848`.
 
+**Image `bfd7f8c` and campaign `goal3-repro@1`** 2026-12-26, on the maintainer's word (2026-12-25: published experiments
+reproduced on the Goal 3 page, "everyone should see the reproduction result"). The image, 05:21 UTC: a campaign of kind
+`reproduction` may hold recorded rows (rates one person sampled on one computer, nobody claims them) and the service knows
+the noise model `ionq-chain-noise@1`. Derived from `qccd-official:529537e` on the droplet, COPY of
+`qccd/official/campaigns.py`, `qccd/qec/noise.py` and `qccd/evalset/library/ionq-chain-noise@1.eval` at `bfd7f8ce`. The
+campaign, 05:23 UTC, loaded once: 32 recorded rows and no case, the eight codes of the 40-ion chain experiment (two memory
+bases, under `ionq-chain-noise@1` and under `qccd-noise@9`), built by `goals/goal3/chain40/build.py` at `bfd7f8ce` (seed base
+20261225, 1,000 bootstrap draws); manifest in `/opt/qccd-official/kits/goal3-repro@1/manifest.json` (file sha256
+`bb9affb2...9ac09`, the service's `4c037d7d...65d3`). It is listed under `?kind=all` and `?kind=reproduction`, not by default,
+and takes no claim. Rehearsal on a copy of the database (`/root/qccd-repro1/repro1.log`: old and new image say the same of
+each of the 17 campaigns and their 20,128 cases; the manifest loads once; nothing to claim); after the switch the live
+listing was compared again (`live-before.json`, `live-after.json`: the same) before the campaign went in. Database before
+the switch and before the campaign: `/root/qccd-repro1/official-before-bfd7f8c.db`, `official-before-repro1.db`; to go back
+to the image, `.env.bak-529537e` and `VERSION.bak-529537e` in `/opt/qccd-official`. A loaded campaign is not changed or
+removed: a correction is `goal3-repro@2`, and this one closed.
+
+**Site**, with it: `board/goal3/index.html` (the group "Reproduced experiments"), `board/goal3/tasks/index.html` (a
+reproduction's recorded rows), the eight zips of `board/goal3/repro/goal3-repro@1/` (circuits, the sampling script, the
+recorded counts; each the manifest's sha256) and `evaluation/ionq-chain-noise@1.eval`. Only these, no site-wide build; pages
+rendered from the merge of `goal3-breakeven` into `compiler`. Backup of the two pages
+`/root/qccd-site-backups/before-repro1-20261226.tgz`.
+
+**Campaign `goal3-ladder-helios@1`** loaded 2026-12-25 00:49 UTC, on the maintainer's word (2026-12-24: "1. Yes 2. Yes", to
+building Helios's runs without heat and to explaining on the study page what they measure). Ten cases that `goal3-ladder@5`
+had left out because Helios's cooling rule HS7 failed: surface d=3 and d=5 and colour d=3, d=5 and d=7 on `helios98`, compiled
+again with no transport heat (`cold_transport`) and with no heat at all (`no_heat`), both gate sets, judged by
+`goals/goal3/helios-heat-study.rules`. It is a campaign of its own because a published one never changes; `goal3-ladder@5` stays
+open beside it and the study page reads both. Built by `ladder_campaign.py build` at `a26245cb` (seed base 20261224); 20 kits
+in `/opt/qccd-official/kits/goal3-ladder-helios@1/` (4 MB), hard-linked into the site's `board/goal3/kits/ladder/`. Same image,
+nothing restarted. Rehearsal on a copy of the database, and the database before: `/root/qccd-helios1`
+(`helios1.log`, `official-before-helios1.db`).
+
+**Site**, with it: `board/goal3/index.html`, `board/goal3/tasks/index.html` and six files of `board/goal3/ladder/` (the campaign
+list and the five codes). Backup `/root/qccd-site-backups/before-helios1-20261225.tgz`.
+
+**Image `529537e`** 2026-12-22 18:19 UTC, on the maintainer's word ("make sure no memory are wasted"): the api, killed at
+its 256 MB limit 13 times since 2026-12-18, reads the case a request is about instead of the whole campaign. Derived
+from `qccd-official:a2e8ac1` on the droplet, COPY of `qccd/official/campaigns.py`, `db.py` and `service.py`. Its limit
+went to 512 MB at 17:50 UTC (`docker update`, then `mem_limit`). Rehearsal `/root/qccd-mem` (old and new under those
+limits on a copy of the database, the same requests): peak 255 -> 115 MB, a repeated reading of `goal3-ladder@5`
+10.4 -> 0.2 s, 89 kits 26.5 -> 1.7 s. The setting `QCCD_TASK_MAX_OPEN_CLAIMS` is out of the compose file, and `.env` names
+the new tag. After a start the first `GET /v1/campaigns?kind=all` takes about 40 s (every case of every campaign once) and
+holds other requests meanwhile: ask for it right after a deploy, as `golive.sh` does. Database before:
+`/root/qccd-529537e/official-before-529537e.db`; to go back, `*.bak-a2e8ac1` in `/opt/qccd-official`.
+
+**No cap on open claims** 2026-12-22 16:10 UTC, on the maintainer's word ("Why there is a limit????", then "Yes do
+both"): a contributor held 500 open claims of `goal3-ladder@5` (one forgotten batch) and was refused more. The api's
+`environment` in `docker-compose.prod.yml` now sets `QCCD_TASK_MAX_OPEN_CLAIMS: "1000000"` and only the api was
+recreated (`up -d --no-deps api`), on the same image `a2e8ac1`; the file before is
+`docker-compose.prod.yml.bak-claimcap`. The code no longer has the cap at all; the next image drops the setting.
+
+**Site** 2026-12-20 21:35 UTC: `board/goal3/index.html` and `board/goal3/tasks/index.html` again from `313fc7d0`, so that
+only the version of a case's own decoder that the server pools (the one with the most shots) is labelled reference; another
+version (PyMatching 2.3.1, from `goal3-ladder@3`, beside 2.4.0) is folded and marked not counted. Rendered on the live
+pages' search index; the only change is this one. Backup `/root/qccd-site-backups/before-oldversions-20261220.tgz`.
+
+**Campaign `goal3-ladder@5`** loaded 2026-12-20 20:11 UTC, on the maintainer's word (2026-12-19: "Then you should update!!", and
+"Yes" to putting it live after a rehearsal on a copy of the database). The one-factor-off and shuttling-speed runs of
+`goal3-paper@11`, under `qccd-noise@9` (as `qccd-noise-ladder@2`) and `qccd-physics@8`; they had stayed on
+`goal3-ladder@4`'s `qccd-noise@6` while the main campaign moved on. Built by `ladder_campaign.py build` at
+`db3b880a` (seed base 20261220): 3,553 cases, 2,133 with one factor off, 936 at another speed,
+452 compiled again without heat and 32 logical. 6,138 kits in `/opt/qccd-official/kits/goal3-ladder@5/` (1812 MB),
+hard-linked into the site's `board/goal3/kits/ladder/` in place of `@4`'s links; `@4`'s kits stay. Rehearsal and the
+database before: `/root/qccd-ladder5` (`l5full.log`: the live image on a database copy, every kit's hash and circuits,
+only logical circuits shared with an earlier campaign, every other campaign's statuses unchanged, a claim and a
+Clifft result taken for a factor-off and a speed case of every code). `VERSION.bak-ladder4` is `VERSION` before the line.
+
+**Site**, with it: `board/goal3/index.html`, `board/goal3/tasks/index.html`, `board/goal3/ladder/*.json` and the 234
+point pages of `goal3-paper@11`'s cases. The site step of `goal3-paper@11` had not been run on 2026-12-18 (its BB72
+pages were cut off at 25 of 32), so until now the study page and its point pages still named `qccd-noise@8`. Every
+point page was checked for its end, the page stamp and "judged by qccd-noise@9"; the other 165 under
+`board/goal3/p/`, of points no page links to, are as they were. Backup
+`/root/qccd-site-backups/before-ladder5-20261220.tgz`.
+
+**Campaign `goal3-paper@11`** loaded 2026-12-18 17:54 UTC and `goal3-paper@10` closed (225 finished, 6 unfinished).
+234 cases: `@10`'s 231 and the three Helios cases left out of `@6` to `@10`, every point compiled again on
+`qccd-physics@8` under releases 7 (BB72: 8) at `921a43ce` (seed base 20261219), served by `qccd-official:a2e8ac1`.
+The full record is `/opt/qccd-official/VERSION`; the rehearsal is in `/root/qccd-paper11`.
+
 **Site** 2026-12-17 21:20 UTC: the same 231 point pages of `goal3-paper@10`'s cases drawn again from `b7f9559e`, at
 page stamp `8cb5735927881310`, so that their Noise mode follows each ion's leak (the chance it is leaked now, a
 repump and a leaked ion's partner told apart from an error, and a leak lane under the timeline). Same programs, same
@@ -1305,8 +1384,8 @@ version; the case's status is the reference variant with the most shots.
 | `GET /official/v1/decoder-sources/<sha256>` | anyone: a custom decoder's source as uploaded |
 | `POST /official/v1/campaigns/<cid>/claim` `{case?, gate_set?}`, `/results` `{result}`, and many at once: `/claims` `{gate_set?, cases?}`, `/results/batch` `{results, sources?}` (docs/goal3-tasks.md, Many at once) | a person's key (`qccd login`), the site's grant of purpose `tasks` in the body (the Tasks page), or an operator token (`add-uploader`, credited to its name) |
 
-Limits per person: 500 open claims, room for one shard of every case in both gate sets
-(`QCCD_TASK_MAX_OPEN_CLAIMS`; 20 until 2026-12-05). Claims and results a day are not limited since
+No limit on the claims a person holds open since 2026-12-22 (20 until 2026-12-05, then 500 by
+`QCCD_TASK_MAX_OPEN_CLAIMS`, which the service no longer reads). Claims and results a day are not limited since
 2026-12-12 (until then 1,000 of each in any 24 hours, `QCCD_TASK_CLAIMS_PER_DAY` and
 `QCCD_TASK_RESULTS_PER_DAY`, which the service no longer reads). A result body is at most 3 MB (a
 custom decoder's file, at most 1 MB, rides along; nginx allows 64 MB); a batch holds at most 500
@@ -1390,3 +1469,18 @@ limits, and bugs in the checkers themselves remain risks.
   found a bug and fixed it: a Lean stage under the grader's inherited address-space limit
   could not start.
 - **Not run:** the PostgreSQL path (`docker-compose.yml`, `FOR UPDATE SKIP LOCKED`).
+
+**Image `ca1d0c9`, campaigns `goal3-paper-helios@1` and `goal3-ladder-helios@2`** 2026-12-30, on the maintainer's word (the
+Goal 3 page is to show Helios compiled by its validated scheduler, and its cases are to be sampled by contributors). The
+image, 21:19 UTC: a campaign may be a `revision` (cases of a loaded campaign compiled again), and a leaking case's shard may
+be drawn by ScaLERQEC as well as by Clifft. Derived from `qccd-official:bfd7f8c` on the droplet, COPY of
+`qccd/official/campaigns.py` at `ca1d0c9d`. `goal3-paper-helios@1`: Helios's five cases of `goal3-paper@11`, MS and RZZ, ten
+kits, built at `ca1d0c9d`, seed base 20261230, manifest file sha256 `78beaf30...f51f`. `goal3-ladder-helios@2`: their noise
+runs, 65 cases in MS, built at `5e6ed8d2`, seed base 20261231, manifest file sha256 `fc87fb78...899d`. Both are listed under
+`?kind=all`, not by default. Rehearsed on copies of the database (`/root/qccd-helios-rev1/rev1.log`, `rev2.log`); after the
+switch every one of the 18 campaigns read as before. With them 23 site files, built at `df226827`: the Goal 3 page and its
+Tasks page, the noise runs' data, five point pages and their kits, and the Debug page's rule sets. To go back to the image:
+`.env.bak-bfd7f8c` and `VERSION.bak-bfd7f8c` in `/opt/qccd-official`; the database before the switch and before the campaigns
+is `/root/qccd-helios-rev1/official-before-ca1d0c9.db` and `official-before-rev1.db`; the 13 site files that were replaced are
+in `/root/qccd-site-backups/before-helios-rev1-20261230.tgz`. The image before knows no revision, so a way back past the
+campaigns needs the database from before them, and loses the results submitted since.

@@ -61,6 +61,7 @@ H = J \sum_{\langle i,j \rangle} \bigl(
 | `\qubits{n}` | sites with no lattice; every term is written out |
 | `name = value` | a coupling; several on a line, separated by `,` or `\quad` |
 | `H = ...` | the Hamiltonian; it may run over several lines |
+| `H_1 = ...`, `H_2 = ...` | the Hamiltonian in parts: their sum, simulated part by part in the order written |
 | `\evolve{t = .., \delta t = .., order = ..}` | what to simulate: `exp(-iHt)` by a product formula |
 
 Inside `H`: numbers, couplings, `\frac{a}{b}`, the Paulis `X_i`, `Y_i`, `Z_i` (or
@@ -75,6 +76,22 @@ logical rotation is linked to on the page.
 **Checks.** Every coefficient is real after the Paulis on one site are multiplied. The product
 formula's layers each hold terms on disjoint spins (the lattice's bond colouring, split by
 Pauli letters).
+
+**Parts.** Written whole, a Hamiltonian's terms are grouped by the lattice. To say the groups
+yourself, write it in parts:
+
+```latex
+\qubits{4}
+H_1 = Z_0 Z_1 + Z_2 Z_3
+H_2 = Z_1 Z_2
+H_3 = X_0 + X_1 + X_2 + X_3
+\evolve{t = 1, \delta t = 0.1, order = 2}
+```
+
+The parts are the groups of the product formula, in the order written; with `order = 2` the
+step runs through them and back. The terms of one part are done together, so they must commute:
+two that do not are refused at the second one's line. A term is written in one part. Inside a
+part the terms are still split into layers on disjoint spins, and its one-site terms come last.
 
 ## The logical circuit (`.lq`)
 
@@ -112,6 +129,25 @@ file defines, and it acts on a whole code block.**
   (below), so a logical circuit has no syndrome instruction. `syndrome A;` is refused: "error
   correction, which a logical circuit does not write: the protocol of every instruction ends with
   it".
+- **A merged formula is written in three parts.** A second-order step plays every layer at half
+  the angle and then every layer again in reverse, so the last layer of the first half is
+  followed by itself, and the last layer of a step by the first layer of the next. Rotations that
+  commute may change places, so such a pair is one rotation at the whole angle. The steps are
+  then not all alike, and the circuit says so:
+
+  ```
+  first { ... }        // once: the first half of step 1 and the middle layer
+  repeat 99 { ... }    // the second half of a step with the first half of the next, merged
+  last { ... }         // once: the second half of the last step
+  ```
+
+  `first`, `repeat N` and `last` are N + 1 steps. `python -m qccd.hamsim lower ... --merge`
+  writes it (`lower(h, q, head, merge=True)`); the default is the formula as written, every step
+  alike. The checker works out the merged layers from the Hamiltonian by itself
+  (`logical.formula(h, merged=True)`: a layer is merged only when all its terms commute with
+  every term between its two halves) and holds each of the three parts to them, so a circuit that
+  merges what does not commute, leaves an end out or repeats once too often is refused. For the
+  transverse-field Ising chain a merged step is every layer once: half the rotations.
 - There is no T gate and no magic-state factory. A small rotation is the `rz` instruction, which
   the protocol file performs by STAR injection. Moving logical qubits inside a block is `shift`,
   cyclic movement by the code's own symmetry.
@@ -190,8 +226,10 @@ its declaration and to give the sets its protocols range over (`data`, `sites`, 
 
 `lower` (Hamiltonian to logical circuit). For each layer of the product formula it finds, for
 every pair of blocks, the one cyclic shift that brings the two ends of every bond face to face.
-It changes basis on whole blocks and writes `cx; rz; cx`. It writes no error correction: each of
-these instructions ends with its own round.
+It changes basis on whole blocks and writes `cx; rz; cx`. A term on three or more spins, each in a
+block of its own, takes one `cx` from every block but the last onto the last, the `rz` there, and
+the same `cx` in reverse. It writes no error correction: each of these instructions ends with its
+own round.
 What it writes is then verified against the Hamiltonian, so a wrong lowering is an error and
 never an output.
 

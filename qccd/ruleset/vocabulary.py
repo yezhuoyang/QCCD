@@ -295,6 +295,17 @@ def _rotated(ctx: Ctx, n):
     return n in ctx.exe.facts.get("rotated_nodes", frozenset())
 
 
+@term("delivery(r)", "true or false", "Whether the machine marks rail r as a delivery rail: one "
+      "that brings ions from a Bell factory to a loading port of a unit, and takes spent ones away "
+      "(the machine's document gives it the label \"delivery\").", "hardware",
+      schedule="A paper's machine marks no rail so.")
+def _delivery(ctx: Ctx, r):
+    if ctx.hw.arch is None:
+        return False
+    seg = ctx.hw.arch.device.segments.get(r.id)
+    return seg is not None and "delivery" in seg.labels
+
+
 # ------------------------------------------------------------------- C2LR (docs/c2lr.md)
 
 @term("legs", "a set of sites", "The legs of a C2LR lattice: the trap at the centre of every "
@@ -544,13 +555,26 @@ def _shift(ctx: Ctx, h):
     return h.shift
 
 
+def _mirrored(ctx: Ctx) -> bool:
+    """Does the rule set read a trap between two closed loops as a mirrored dock?  It says so with
+    `param lane_dock = "mirror";` (`qccd.verify.rules.is_lane_dock` has both readings)."""
+    return ctx.params.get("lane_dock") == "mirror"
+
+
 @term("motion(o)", "a name", "The waveform transport operation o needs: its movement class and, "
       "hop by hop, its direction -- along a loop as \"+1\"/\"-1\", on a spur as inward/outward, "
-      "elsewhere as the lab-frame axis.  Two ions with the same motion can ride one waveform.",
+      "elsewhere as the lab-frame axis.  Two ions with the same motion can ride one waveform.  "
+      "A trap between two closed loops is read as the rule set's parameter lane_dock says: as a "
+      "translation, by its lab-frame axis, unless it says \"mirror\", and then as a dock entered "
+      "from either loop by one mirrored waveform (inward/outward), with a crossing from one loop "
+      "to the other named by its two loops.",
       "execution",
       schedule="The class the paper's schedule records for the operation.")
 def _motion(ctx: Ctx, o):
-    return _op(o, "motion").facts.get("motion")
+    facts = _op(o, "motion").facts
+    if _mirrored(ctx) and "motion_mirror" in facts:
+        return facts["motion_mirror"]
+    return facts.get("motion")
 
 
 @term("axis(o)", "a name", "The axis transport operation o leaves its site along: \"horizontal\" "
@@ -572,20 +596,72 @@ def _axis(ctx: Ctx, o):
 @term("same_broadcast(a, b)", "true or false", "Whether transport operations a and b are "
       "driven by one broadcast. Each layer of a machine built in layers has a broadcast of "
       "its own, so this is whether a and b move in a layer they share; an ion on a riser "
-      "moves in both of its layers. Always true on a machine drawn in one plane.",
+      "moves in both of its layers. A machine may declare a broadcast for "
+      "each of its closed loops (control.channels.broadcast_per = \"loop\"): then it is "
+      "whether a and b touch a closed loop they share, or both touch none (on a machine built "
+      "in layers: none, in a layer they share); an ion that crosses "
+      "from one loop to another is moved by both. Always true on a machine drawn in one plane "
+      "that declares nothing.",
       "execution",
-      programme="Their routes pass through a common layer.",
+      programme="Their routes pass through a common layer, or a common closed loop where the "
+                "machine declares a broadcast a loop.",
       schedule="Always: a schedule's machine is one plane.")
 def _same_broadcast(ctx: Ctx, a, b):
     a, b = _op(a, "same_broadcast"), _op(b, "same_broadcast")
     if ctx.exe.kind != "programme":
         return True
     dev = ctx.hw.arch.device
+    if ctx.hw.arch.broadcast_per_loop:
+        return bool(_loop_broadcasts(ctx, a) & _loop_broadcasts(ctx, b))
     if dev.dim != 3 or len(dev.layers) < 2:
         return True
     la = {dev.layer_of(s.id) for s in (getattr(a, "path", None) or ())}
     lb = {dev.layer_of(s.id) for s in (getattr(b, "path", None) or ())}
     return bool(la & lb) if (la and lb) else True
+
+
+def _loop_broadcasts(ctx: Ctx, o) -> frozenset:
+    """The closed loops operation `o` touches (`qccd.verify.rules.broadcasts_of`): the
+    broadcasts that move it on a machine that declares one a loop."""
+    from ..verify.rules import broadcasts_of
+    return broadcasts_of(ctx.hw.arch.device, [s.id for s in (getattr(o, "path", None) or ())])
+
+
+def _one_broadcast(ctx: Ctx) -> bool:
+    """Is `same_broadcast` true of every two operations of this execution?  On every machine
+    drawn in one plane that declares no broadcast of its loops' own, as the word itself says
+    first."""
+    if ctx.exe.kind != "programme":
+        return True
+    if ctx.hw.arch.broadcast_per_loop:
+        return False
+    dev = ctx.hw.arch.device
+    return dev.dim != 3 or len(dev.layers) < 2
+
+
+def _broadcast_sets(ctx: Ctx):
+    """On a machine that declares a broadcast a loop: the function that gives an operation the
+    broadcasts that move it.  None on every other execution."""
+    if ctx.exe.kind != "programme" or not ctx.hw.arch.broadcast_per_loop:
+        return None
+    return lambda o: _loop_broadcasts(ctx, _op(o, "same_broadcast"))
+
+
+#: Words of two operations that hold of EVERY pair on some executions, each with the test that
+#: says whether this is one.  A rule that names such a word among its conditions is then the
+#: rule without it, and the evaluator may judge it by groups (`Evaluator._same_value_groups`)
+#: where it would otherwise weigh every pair of a step: R22 on a planar machine of thousands of
+#: ions is one value per step, not millions of pairs.
+ALWAYS_TRUE: dict[str, Callable[[Ctx], bool]] = {"same_broadcast": _one_broadcast}
+
+#: Words of two operations that on some executions say "they share one of the things each
+#: belongs to", each with the function that gives an operation those things (or None where the
+#: word is not of that kind).  Two operations then stand in the word's relation directly or
+#: through others exactly when `qccd.verify.rules.broadcast_groups` puts them in one group, and
+#: a rule that asks operations so related for one value asks each group for one value, because
+#: equality passes along the chain.  So R22 on a machine with a broadcast a loop is judged by
+#: groups too, not pair by pair.
+SHARES: dict[str, Callable[[Ctx], Callable | None]] = {"same_broadcast": _broadcast_sets}
 
 
 @term("displacement(o)", "a name", "Primitive and directed leg derived from the machine's coordinates, "
@@ -698,6 +774,10 @@ def _class_declared(ctx: Ctx, k):
       "and a site may sit a step out only if it has its own switch.", "execution",
       kinds=("programme",))
 def _drivable(ctx: Ctx, k):
+    if _mirrored(ctx):
+        mirrored = _stepfact(ctx, k, "drivable_mirror", "drivable")
+        if mirrored is not None:              # a machine with a trap between two loops
+            return bool(mirrored)
     return bool(_stepfact(ctx, k, "drivable", "drivable"))
 
 
@@ -897,9 +977,48 @@ def _setup_ok(ctx: Ctx):
 
 
 @term("well_formed(o)", "true or false", "Whether operation o names ions, sites and rails that "
-      "exist and ends no earlier than it starts.", "execution")
+      "exist and ends no earlier than it starts.", "execution",
+      programme="Also what a background cooling asks: one runs only where the machine declares it "
+                "(a zone type's `background_cool`) and is closed by a barrier, and until that barrier "
+                "no operation reaches an ion it cools or enters a site where one stands, and no other "
+                "cooling starts.")
 def _well_formed(ctx: Ctx, o):
     return not _op(o, "well_formed").facts.get("malformed")
+
+
+@term("background(o)", "true or false", "Whether cooling o is a background cooling: it starts and the "
+      "clock does not wait for it, the steps after it run while it lasts, and the next barrier closes "
+      "it. It lasts from its start to that barrier and at least the machine's cooling time, and it "
+      "takes effect there.", "execution", kinds=("programme",),
+      programme="A `cool` instruction that says `background`.")
+def _background(ctx: Ctx, o):
+    ctx.need("programme", "background coolings")
+    return bool(_op(o, "background").facts.get("background"))
+
+
+@term("cooling_under(o)", "an operation", "The background cooling operation o runs under: the one "
+      "that had started and that no barrier had closed when o's step ran. None for every other "
+      "operation, the background cooling itself included.", "execution", kinds=("programme",))
+def _cooling_under(ctx: Ctx, o):
+    ctx.need("programme", "background coolings")
+    step = _op(o, "cooling_under").step
+    return ctx.exe.steps[step].get("under") if step is not None else None
+
+
+def _is_recool(ctx: Ctx, o: Op) -> bool:
+    step = o.step
+    ins = ctx.exe.steps[step].get("instruction") if step is not None else None
+    return bool(ins is not None and (ins.meta or {}).get("recool"))
+
+
+@term("recool(c)", "true or false", "Whether cooling c is a re-cool: the short cooling a machine gives a "
+      "crystal it has just shifted to the next zone, in place of a ground-state cooling.", "execution",
+      kinds=("programme",),
+      programme="A `cool` instruction whose meta says `recool`, priced by the machine's `recool`; the "
+                "replay refuses one on a machine that declares none.")
+def _recool(ctx: Ctx, c):
+    ctx.need("programme", "re-cools")
+    return _is_recool(ctx, _op(c, "recool"))
 
 
 @term("clock(o)", "microseconds", "How long the execution's clock says operation o takes: the "
@@ -1031,19 +1150,65 @@ def _circuit_ops(ctx: Ctx):
 _CARRY = frozenset(("gate1", "gate2", "measure", "reset"))
 
 
-def _performers(ctx: Ctx) -> dict[int, list[Op]]:
-    def make():
-        by: dict[int, list[Op]] = {}
-        for o in ctx.exe.ops:
-            if o.kind not in _CARRY:
+class _Performers:
+    """Which operations carry out which circuit operation.
+
+    An instruction is stamped with every circuit operation it carries out, and each of its
+    operations is said to serve them all: a gate layer of five thousand gates is five thousand
+    operations serving five thousand circuit operations.  Written out, that is a list of every
+    operation of the layer for every circuit operation of the layer -- the square of the machine.
+    So the operations are kept once per stamp (`groups`), each circuit operation knows its stamps
+    (`by`), and what the rules ask of a circuit operation -- is it performed, by how many
+    two-ion gates, where does it start and end -- is read off the stamps' summaries.  The list
+    itself (`of`) is built only for the circuit operation that is asked for it."""
+
+    def __init__(self, ops) -> None:
+        self.groups: list[list[Op]] = []          # the carrying operations of one stamp, in order
+        self.by: dict[int, list[int]] = {}        # circuit operation -> its stamps, with repeats
+        at: dict[int, int] = {}                   # id(stamp) -> its group
+        stamps = []                               # the stamps themselves, kept so ids stay theirs
+        for o in ops:
+            if o.kind not in _CARRY or not o.serves:
                 continue
-            for c in o.serves:
-                by.setdefault(c, []).append(o)
-        for v in by.values():
-            v.sort(key=lambda o: (o.start, o.index))
-        return by
+            g = at.get(id(o.serves))
+            if g is None:
+                g = at[id(o.serves)] = len(self.groups)
+                self.groups.append([])
+                stamps.append(o.serves)
+                for c in o.serves:
+                    self.by.setdefault(c, []).append(g)
+            self.groups[g].append(o)
+        self.gates = [sum(1 for o in v if o.kind == "gate2") for v in self.groups]
+        self.firsts = [min(v, key=lambda o: (o.start, o.index)) for v in self.groups]
+        self.lasts = [max(v, key=lambda o: (o.end, o.index)) for v in self.groups]
+        self._stamps = stamps
+
+    def of(self, c: int) -> list[Op]:
+        gs = self.by.get(c)
+        if not gs:
+            return []
+        if len(gs) == 1:
+            return sorted(self.groups[gs[0]], key=lambda o: (o.start, o.index))
+        return sorted((o for g in gs for o in self.groups[g]), key=lambda o: (o.start, o.index))
+
+    def performed(self, c: int) -> bool:
+        return bool(self.by.get(c))
+
+    def gate_count(self, c: int) -> int:
+        return sum(self.gates[g] for g in self.by.get(c, ()))
+
+    def first(self, c: int):
+        gs = self.by.get(c)
+        return min((self.firsts[g] for g in gs), key=lambda o: (o.start, o.index)) if gs else None
+
+    def last(self, c: int):
+        gs = self.by.get(c)
+        return max((self.lasts[g] for g in gs), key=lambda o: (o.end, o.index)) if gs else None
+
+
+def _performers(ctx: Ctx) -> _Performers:
     _circuit(ctx)
-    return ctx.once("performers", make)
+    return ctx.once("performers", lambda: _Performers(ctx.exe.ops))
 
 
 @term("performers(c)", "a set of operations", "The operations of the execution that carry out "
@@ -1053,35 +1218,31 @@ def _performers(ctx: Ctx) -> dict[int, list[Op]]:
       schedule="The two-qubit gate matched to c: the k-th gate on a pair of ions is the circuit's "
                "k-th gate on that pair.")
 def _performers_of(ctx: Ctx, c):
-    return _performers(ctx).get(c.id, [])
+    return _performers(ctx).of(c.id)
 
 
 @term("first(c)", "an operation", "The first operation that carries out circuit operation c.",
       "circuit")
 def _first(ctx: Ctx, c):
-    v = _performers(ctx).get(c.id)
-    return v[0] if v else None
+    return _performers(ctx).first(c.id)
 
 
 @term("last(c)", "an operation", "The last operation that carries out circuit operation c.",
       "circuit")
 def _last(ctx: Ctx, c):
-    v = _performers(ctx).get(c.id)
-    if not v:
-        return None
-    return max(v, key=lambda o: (o.end, o.index))
+    return _performers(ctx).last(c.id)
 
 
 @term("performed(c)", "true or false", "Whether some operation of the execution carries out "
       "circuit operation c.", "circuit")
 def _performed(ctx: Ctx, c):
-    return bool(_performers(ctx).get(c.id))
+    return _performers(ctx).performed(c.id)
 
 
 @term("gate_count(c)", "a number", "How many two-qubit gates of the execution carry out circuit "
       "operation c.", "circuit")
 def _gate_count(ctx: Ctx, c):
-    return sum(1 for o in _performers(ctx).get(c.id, []) if o.kind == "gate2")
+    return _performers(ctx).gate_count(c.id)
 
 
 @term("needs_gate(c)", "true or false", "Whether circuit operation c is a two-qubit gate, which "

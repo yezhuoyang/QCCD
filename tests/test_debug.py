@@ -353,6 +353,11 @@ def test_the_page_section(tmp_path):
     assert [(r["g"], r["t"]) for r in cat if r["g"] != "Goal 3"] == [
         ("Architecture designs", "A ring"), ("Reproduce", "j"), ("Compilation", "bell"),
         ("Design and tutorial", "The Design page (a blank canvas, or your own design)")]
+    # designs with one title between them are told apart by their folder: each is an index.html
+    linked = dp.catalogue([(f"distributed/designs/{d}/index.html", t) for d, t in
+                           (("chain", "Circuit on 2 QCCDs"), ("comb", "Circuit on 2 QCCDs"), ("star", "GHZ"))])
+    assert [(r["g"], r["t"]) for r in linked if r["g"] != "Goal 3"] == [
+        ("Distributed Computation", t) for t in ("Circuit on 2 QCCDs · chain", "Circuit on 2 QCCDs · comb", "GHZ")]
     cfg = dp.config(cat)
     api = json.loads((dp.SRC / "debug_api.json").read_text(encoding="utf-8"))
     assert cfg["verbs"] == sorted(api["verbs"]) and cfg["rulesets"][0]["name"] == "standard"
@@ -394,14 +399,15 @@ def test_the_public_page_names_no_guarded_program(tmp_path, monkeypatch):
     written = {}
     put = lambda rel, pg, depth, active, app=False, extra="": written.__setitem__(rel, pg)
     app = [("studio.html", "x"), ("board/rep5_mem/01_ring.html", "ring"), ("board/goal1/one.html", "goal one"),
-           ("layers/bb144/sandwich72_L3.html", "a sandwich"), ("static/3d/x.html", "stage")]
+           ("layers/bb144/sandwich72_L3.html", "a sandwich"), ("static/3d/x.html", "stage"),
+           ("hamsim/m/one.studio.html", "an unpublished co-design")]
     page = "<html><head><style>{style}{extra_css}</style></head><body>{body}__FOOTER__</body></html>"
     n = dp.write(tmp_path, put, page, "", app)
     cfg = json.loads((tmp_path / "debug" / "config.json").read_text(encoding="utf-8"))
     html = written["debug/index.html"]
     guarded = access.MEMBERS + tuple(p for ps in access.GRANTED.values() for p in ps)
     assert cfg["catalogue"] and not [r for r in cfg["catalogue"] if r["u"].startswith(guarded)]
-    for u in ("board/goal3/p/", "board/goal1/one.html", "layers/bb144/", "static/3d/x.html"):
+    for u in ("board/goal3/p/", "board/goal1/one.html", "layers/bb144/", "static/3d/x.html", "hamsim/m/one"):
         assert u not in html and u not in json.dumps(cfg), u
     assert cfg["guarded"] == sorted(dp.GUARDED.values())
     members = json.loads((tmp_path / dp.GUARDED["member"]).read_text(encoding="utf-8"))
@@ -409,7 +415,10 @@ def test_the_public_page_names_no_guarded_program(tmp_path, monkeypatch):
     assert len([r for r in members if r["g"] == "Goal 3"]) == len(dp.goal3_pages())
     assert {r["u"] for r in members if r["g"] != "Goal 3"} == {"board/goal1/one.html", "static/3d/x.html"}
     assert [r["u"] for r in layers] == ["layers/bb144/sandwich72_L3.html"]
-    assert n == len(cfg["catalogue"]) + len(members) + len(layers), "every program is offered to someone"
+    # the unpublished co-designs of Hamiltonian simulation are in a file of their own, not in the members'
+    hamsim = json.loads((tmp_path / dp.GUARDED["hamsim"]).read_text(encoding="utf-8"))
+    assert [r["u"] for r in hamsim] == ["hamsim/m/one.studio.html"]
+    assert n == len(cfg["catalogue"]) + len(members) + len(layers) + len(hamsim), "every program is offered to someone"
 
 
 def test_goal3_pages_offers_the_latest_compile_only(tmp_path):
@@ -658,3 +667,42 @@ def test_the_page_in_a_browser(tmp_path):
             assert r.returncode == 0 and not out["fails"], f"{where}: {json.dumps(out)}"
             assert "A1" in out["failing"] and out["crosses"] > 0, where
             assert inpage or out["steps"] == 12
+
+
+def test_the_panel_puts_back_every_note_a_page_s_frames_keep():
+    """A Studio page keeps some of an instruction's notes in its frames (`qccd/viz/render.py`), and the
+    Debug panel writes the program back from those frames (`completeExport`, EXPORT_META).  A note the
+    replay reads and the panel drops is a verdict the page does not have: without `c2lr_merge` a C2LR
+    cool merges nothing, and R7 failed in the panel on pages that pass it (2026-12-19)."""
+    import re
+    render = (REPO / "qccd" / "viz" / "render.py").read_text(encoding="utf-8")
+    m = re.search(r'for key in \(("batch".*?)\):\s+if key in meta:', render, re.S)
+    kept = set(re.findall(r'"(\w+)"', m.group(1))) | {"call"}
+    js = (REPO / "qccd" / "site" / "debug" / "debug.js").read_text(encoding="utf-8")
+    m = re.search(r"var EXPORT_META = \[(.*?)\];", js, re.S)
+    put_back = set(re.findall(r"'(\w+)'", m.group(1)))
+    assert {"c2lr_merge", "c2lr_merged"} <= kept and kept == put_back, (kept - put_back, put_back - kept)
+
+
+def test_the_panel_puts_back_the_clock_of_units_that_run_side_by_side():
+    """A frame of such a machine says how far the shared clock moves (`advance`).  The panel writes the
+    starts and ends from it, so the replay heats an ion for the time that passes on the machine, not
+    for the sum of every unit's steps (R7 failed in the panel on 16 units, and only there)."""
+    from qccd.ir import TSIR
+    from qccd.verify.replay import recorded_advance
+    js = (REPO / "qccd" / "site" / "debug" / "debug.js").read_text(encoding="utf-8")
+    code = js[js.index("var EXPORT_META = ["):]
+    code = code[:code.index("\n}\n") + 3]
+    advances = [0, 12.5, 0, 95.0, 0.125]
+    doc = {"name": "side by side", "arch_spec": "", "meta": {}, "instructions": [
+        {"id": i, "type": "init" if not i else "barrier"} for i in range(len(advances))]}
+
+    def panel(frames):
+        run = subprocess.run(["node", "-"], capture_output=True, text=True, timeout=60, encoding="utf-8",
+                             input=f"{code}\nconsole.log(completeExport({json.dumps(json.dumps(doc))}, {json.dumps(frames)}));")
+        assert run.returncode == 0, run.stderr
+        return TSIR.from_json(json.loads(run.stdout))
+
+    assert recorded_advance(panel([{"advance": a} for a in advances])) == pytest.approx(advances)
+    # one frame without it: the page has no shared clock, and none is made up
+    assert recorded_advance(panel([{"advance": a} for a in advances[:-1]] + [{}])) is None

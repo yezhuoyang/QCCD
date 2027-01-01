@@ -8,6 +8,7 @@ import json
 from ..distributed.admission import run_bytes
 from ..distributed.native_codesign import check_codesign, codesign
 from ..distributed.native_sequence import check_sequence
+from .distributed_boards import NAMES
 from .distributed_h_tree import ASSETS
 
 
@@ -128,7 +129,7 @@ def seat_comparison(folder, put):
         raise ValueError("expected two co-located data ions on the selected disconnected machine")
     rel = f"distributed/designs/{LOCAL_DESIGN}/index.html"
     page = folder.parent / rel
-    checked = check_sequence(controller, design=page, simulate_all=1, factory_seed=17,
+    checked = check_sequence(controller, design=page, design_title=NAMES[LOCAL_DESIGN], simulate_all=1, factory_seed=17,
                              archive_href=f"../../{controller.name}",
                              related_designs=[(name, f"../{slug}/") for slug, name in DESIGNS.values()])
     if (checked["remoteCalls"] != 0 or checked["replay"]["elapsedNs"] != result["worstNs"]
@@ -177,7 +178,7 @@ def entry_comparison(folder, put):
         program.write_bytes(archive.read(f'designs/{result["inputs"][3]["design"]}.zip'))
     rel = f"distributed/designs/{PORT_DESIGN}/index.html"
     page = folder.parent / rel
-    remote = check_sequence(program, design=page, simulate_all=8, factory_seed=17,
+    remote = check_sequence(program, design=page, design_title=NAMES[PORT_DESIGN], simulate_all=8, factory_seed=17,
                             archive_href=f"../../{program.name}",
                             related_designs=[("two data traps on the chain", f"../{LOCAL_DESIGN}/")])
     _, local_ns, _, remote_ns = coverage["costs"]
@@ -216,7 +217,7 @@ def reserved_line_demo(folder, put):
         schedule = json.loads(archive.read("relay-run.json"))
         if machine != reserved_line() or archive.read("input.qasm").decode() != SOURCE:
             raise ValueError("reserved relay line differs from the submitted machine or circuit")
-    result = check_sequence(program, design=page, simulate_all=8, factory_seed=17,
+    result = check_sequence(program, design=page, design_title=NAMES[RESERVED_LINE], simulate_all=8, factory_seed=17,
                             archive_href=f"../../{program.name}", related_designs=[("chain and ring", f"../{PORT_DESIGN}/")])
     proof = result["relayConsumption"]
     if (schedule["routing"].get("policy") != "reserved-ports" or schedule["machine"]["homes"] != [1, 2]
@@ -244,7 +245,7 @@ def _rail_programs(folder, put, bundle, report, proposals, slugs, ports, peer_ti
             rel = f"distributed/designs/{slug}/index.html"
             page = folder.parent / rel
             peer = slugs[2-i]
-            result = check_sequence(program, design=page, factory_seed=17, simulate_all=8,
+            result = check_sequence(program, design=page, design_title=NAMES[slug], factory_seed=17, simulate_all=8,
                                     archive_href=f"../../{program.name}",
                                     related_designs=[(peer_title, f"../{peer}/")])
             fidelity = result["exhaustiveSimulation"]
@@ -354,7 +355,7 @@ def catalog(folder, put):
                 rel = f"distributed/designs/{slug}/index.html"
                 page = folder.parent / rel
                 related = [(label, f"../{peer}/") for peer, label in DESIGNS.values() if peer != slug]
-                checked = check_sequence(program, design=page, factory_seed=17, simulate_all=8,
+                checked = check_sequence(program, design=page, design_title=NAMES[slug], factory_seed=17, simulate_all=8,
                                          archive_href=f"../../{program.name}", related_designs=related)
                 cost = result["coverage"]["costs"][i]
                 if cost != checked["worstBlockSumNs"] or checked["exhaustiveSimulation"]["branches"] != 8:

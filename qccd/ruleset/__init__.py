@@ -268,8 +268,9 @@ def check(ruleset: RuleSet, exe: Execution, *, only: Iterable[str] | None = None
 
 
 #: The parameters the legacy verifier (`qccd.verify`) reads too, from its `rule_config`:
-#: C6's `c2lr_forms`, which `c2lr-demonstrated` narrows to the single diagonals.
-LEGACY_PARAMS = ("c2lr_forms",)
+#: C6's `c2lr_forms`, which `c2lr-demonstrated` narrows to the single diagonals, and
+#: `lane_dock`, how a trap between two closed loops moves its ions (R22, R4d).
+LEGACY_PARAMS = ("c2lr_forms", "lane_dock")
 
 
 def legacy_config(ruleset: RuleSet) -> dict:

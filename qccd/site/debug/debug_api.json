@@ -42,7 +42,7 @@
   },
   "state": {
    "kind": "read",
-   "does": "the state after a step: the instruction and what it did, the ions that moved, places over capacity, the hottest ions' n-bar, what you watch, and the rule failures crossed out there",
+   "does": "the state after a step: the instruction and what it did, the ions that moved, the background cooling open at the step (whether the step opens it, runs under it or closes it, its ions, the step of the cooling and of the barrier that closes it), places over capacity, the hottest ions' n-bar, what you watch, and the rule failures crossed out there",
    "args": {
     "step": "which step (default the current one)"
    }

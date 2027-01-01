@@ -1,0 +1,6 @@
+% 64 spins in a line, in a transverse field
+\lattice{chain}{64}
+J = 1, \quad h = 1
+H = J \sum_{\langle i,j \rangle} Z_i Z_j
+  + h \sum_{i} X_i
+\evolve{t = 0.1, \delta t = 0.05, order = 1}

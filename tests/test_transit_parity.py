@@ -381,3 +381,23 @@ def test_a_c2lr_swap_passes_its_junction_on_two_sides_and_a_stayer_shifts_and_re
     # the inside of the W-S corner is south-west of J: the naturally-first crystal cuts it
     mid = T.place(st, 0.5, {}, {})
     assert mid["a"].x < 0 < mid["a"].y and mid["b"].x > 0 > mid["b"].y
+
+
+def test_a_step_in_which_nobody_moves_is_placed_once_and_follows_the_geometry():
+    """`place` keeps its answer for a still step: the same numbers, dropped when a trap moves.
+
+    A gate layer on 10,000 ions was placed again for every frame of its animation, 60 to
+    100 ms each.  The answer is now kept per step, which is only a saving while three things
+    hold (`tests/transit_still.mjs` states them): the kept answer is what a transit that
+    keeps nothing places, at every instant; it is worked out again when the caller's
+    geometry moves under the same step; and a step with one moving ion is never kept.
+    """
+    out = subprocess.run([NODE, str(Path(__file__).parent / "transit_still.mjs")],
+                         capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0, f"harness failed:\n{out.stdout}\n{out.stderr}"
+    got = json.loads(out.stdout)
+    assert got["ions"] == 120
+    assert got["same"], "the kept placement differs from one worked out afresh"
+    assert got["reused"] == 5, "six instants of one still step were not one placement"
+    assert got["follows"], "a trap moved under the step and its ions stayed behind"
+    assert got["moving"], "a step with a moving ion was kept as if it were still"

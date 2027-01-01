@@ -437,7 +437,7 @@ def test_a_custom_decoders_source_is_kept_once_and_packed_into_its_variants_zip(
 
 # ---------------------------------------------------------------------- claims
 
-def test_the_next_task_spreads_the_work_and_limits_hold(svc, client, monkeypatch):
+def test_the_next_task_spreads_the_work_and_no_cap_on_open_claims(svc, client):
     ada, bob = key(svc), key(svc, sub="8", name="Bob Babbage")
     first = claim(client, ada)                    # both cases are empty: the first in the manifest
     assert first["case"] == "surface3/grid4x4" and first["seed"] == BASE + 0
@@ -449,11 +449,12 @@ def test_the_next_task_spreads_the_work_and_limits_hold(svc, client, monkeypatch
     submit(client, ada, result(first, errors=1))
     b = claim(client, bob)
     assert b["case"] == "surface3/grid4x4" and b["seed"] == BASE + 1
-    # limits per person
-    monkeypatch.setattr(C, "MAX_OPEN_CLAIMS", 2)
-    claim(client, bob, "bb72/ring6")
+    # no cap on the claims a person holds open (the maintainer, 2026-12-22: a cap of 500 stopped a contributor)
+    assert not hasattr(C, "MAX_OPEN_CLAIMS")
+    for _ in range(5):
+        claim(client, bob, "bb72/ring6")
     r = client.post("/v1/campaigns/goal3-test@1/claim", headers=bob, json={"case": "bb72/ring6"})
-    assert r.status_code == 429
+    assert r.status_code == 200, r.json()
 
 
 def test_the_kit_is_served_only_when_it_is_the_manifests(svc, client, tmp_path):
@@ -579,14 +580,13 @@ def test_the_list_of_campaigns_computes_a_case_again_only_when_its_results_chang
     results, and the bar stayed hidden while a page waited.  The list now keeps each case's status with
     the number and the newest time of its case id's accepted results, and computes it again only when
     they changed.  At every step here it must say what a computation from nothing says."""
-    from qccd.official import campaigns as C
     ada, bob = key(svc), key(svc, sub="8", name="Bob Babbage")
     svc.add_campaign(copy.deepcopy(MANIFEST2))          # shares surface3/grid4x4's MS circuit with goal3-test@1
 
     def from_nothing():
         out = {}
         for c in svc.db.all("SELECT id FROM campaigns"):
-            st = [x for _, x in svc._statuses(c["id"])]
+            st = [real(c["id"], spec, svc._accepted(c["id"], spec["id"]), n) for spec, n in svc._specs(c["id"])]
             counts = {"finished": 0, "unfinished": 0, "disputed": 0}
             for x in st:
                 counts[x["status"]] += 1
@@ -631,11 +631,10 @@ def test_the_list_of_campaigns_computes_a_case_again_only_when_its_results_chang
     # a rejected result changes nothing, and nothing is computed
     bad = submit(client, ada, result(claim(client, ada, "surface3/grid4x4"), stim_sha256="0" * 64))
     assert bad["status"] == "rejected" and listed()[1] == []
-    # many changed cases at once are computed in one pass over the campaign, with the same answer
-    monkeypatch.setattr(C, "SUMMARY_ONE_BY_ONE", 0)
+    # another gate set's result changes its case, and that case alone is computed
     submit(client, ada, result(claim(client, ada, "surface3/grid4x4", gate_set="rzz"), errors=3))
     got, mine = listed()
-    assert ("goal3-test@1", "bb72/ring6") in mine                           # the whole campaign this time
+    assert {i for _, i in mine} == {"surface3/grid4x4"}
     # a service started on the same database (a restart) says the same from nothing
     again = OfficialService(svc.db.url, RELEASES_DIR, svc.artifacts, kits_dir=svc.kits_dir)
     assert {c["id"]: (c["cases"], c["counts"], c["reached"]) for c in again.campaigns("all")["campaigns"]} == got
@@ -702,6 +701,60 @@ def test_refusals_keep_their_codes_when_the_service_runs_as_main(tmp_path, monke
 
 # ---------------------------------------------------------------------- batches (2026-12-05)
 
+def test_a_campaign_s_kept_answer_is_never_an_old_one(svc, client, tmp_path):
+    """2026-12-22: a campaign and its rates are sent from each case's kept JSON, made again only when the case
+    changed.  After every claim and result, in this campaign or in one that shares a circuit, the answer is
+    the one a server that has just started gives."""
+    from qccd.official.service import OfficialService
+    ada, bob = key(svc), key(svc, sub="8", name="Bob Babbage")
+    svc.add_campaign(copy.deepcopy(MANIFEST2))
+
+    def fresh_agrees():
+        new = OfficialService(svc.db.url, svc.releases_dir, svc.artifacts, kits_dir=svc.kits_dir)
+        try:
+            for cid in ("goal3-test@1", "goal3-test@2"):
+                for u, want in ((f"/v1/campaigns/{cid}", new.campaign(cid)), (f"/v1/campaigns/{cid}/rates", new.rates(cid))):
+                    r = client.get(u)
+                    assert r.status_code == 200 and r.json() == want, u
+                    assert r.headers["content-type"] == "application/json" and int(r.headers["content-length"]) == len(r.content)
+        finally:
+            new.db.conn.close()
+    fresh_agrees()
+    m = client.get("/v1/campaigns/goal3-test@1").json()
+    assert m["manifest"] == json.loads(svc._manifest_text("goal3-test@1")) and len(m["cases"]) == 2
+    c = claim(client, ada, "surface3/grid4x4")
+    fresh_agrees()                                              # a claim changes shards_issued
+    submit(client, ada, result(c, errors=30))
+    fresh_agrees()
+    submit_to(client, "goal3-test@2", bob, result(claim_in(client, "goal3-test@2", bob, "surface3/grid4x4"), errors=31))
+    fresh_agrees()
+    submit(client, ada, result(claim(client, ada, "bb72/ring6"), errors=5))
+    fresh_agrees()
+    assert client.get("/v1/campaigns/nope@1").status_code == client.get("/v1/campaigns/nope@1/rates").status_code == 404
+
+
+def test_a_request_about_one_case_reads_that_case_alone(svc, client):
+    """2026-12-22: every kit download and claim parsed the campaign's whole manifest (5 MB), and a claim of one
+    case read every result of the campaign, until the api was killed at its memory limit.  What a request
+    about one case reads is that case."""
+    ada = key(svc)
+    submit(client, ada, result(claim(client, ada, "surface3/grid4x4"), errors=3))        # the seed base is read once
+    client.get("/v1/campaigns/goal3-test@1/cases/surface3/grid4x4")
+    ran = []
+    svc.db.conn.set_trace_callback(ran.append)
+    c = claims(client, ada, cases=["bb72/ring6"])["claims"][0]
+    submit(client, ada, result(c, errors=4))
+    client.get("/v1/campaigns/goal3-test@1/cases/bb72/ring6")
+    client.get("/v1/campaigns/goal3-test@1/kits/bb72/ring6.zip")
+    svc.db.conn.set_trace_callback(None)
+    reads = [q for q in ran if q.startswith("SELECT")]
+    assert any("FROM task_results" in q for q in reads)
+    for q in reads:
+        assert "manifest FROM campaigns" not in q and "* FROM campaigns" not in q, q
+        if "FROM task_results" in q:
+            assert "case_id='bb72/ring6'" in q or "WHERE id=" in q, q
+
+
 def claims(client, hdr, **body):
     r = client.post("/v1/campaigns/goal3-test@1/claims", headers=hdr, json=body)
     assert r.status_code == 200, r.text
@@ -736,11 +789,12 @@ def test_a_batch_claims_one_shard_of_every_case_in_a_gate_set(svc, client, monke
     assert client.post("/v1/campaigns/goal3-test@1/claims", headers=bob,
                        json={"cases": ["bb72/ring6", "surface3/grid4x4"]}).status_code == 413
     monkeypatch.setattr(C, "MAX_BATCH", 500)
-    # a limit reached stops the batch: the cases left are skipped with that reason
+    # no cap stops a batch: a person holding many claims open still gets one of every case
     cat = key(svc, sub="9", name="Cat Hopper")
-    monkeypatch.setattr(C, "MAX_OPEN_CLAIMS", 1)
-    lim = claims(client, cat)
-    assert len(lim["claims"]) == 1 and [s["code"] for s in lim["skipped"]] == ["rate_limited"]
+    for _ in range(3):
+        claim(client, cat, "bb72/ring6")
+    got = claims(client, cat, cases=["bb72/ring6", "surface3/grid4x4"])
+    assert sorted(c["case"] for c in got["claims"]) == ["bb72/ring6", "surface3/grid4x4"] and got["skipped"] == [], got
     # a closed campaign takes no batch either
     svc.close_campaign("goal3-test@1", "replaced")
     r = client.post("/v1/campaigns/goal3-test@1/claims", headers=ada, json={})
@@ -885,8 +939,8 @@ def test_a_leaking_case_takes_only_clifft_s_shards_of_its_circuit_clifft_and_poo
     wrong = [(result(c), "clifft_sha256"),
              (result(c, clifft_sha256="d" * 64, sampler=clifft), "clifft_sha256"),
              (result(c, clifft_sha256=LEAK, sampler={"name": "sinter", "version": "1.15.0", "workers": 4,
-                                                      "seeded": False}), "not sampled by Clifft"),
-             (result(c, clifft_sha256=LEAK), "not sampled by Clifft")]
+                                                      "seeded": False}), "not sampled by Clifft or ScaLERQEC"),
+             (result(c, clifft_sha256=LEAK), "not sampled by Clifft or ScaLERQEC")]
     for res, why in wrong:
         rec = submit_to(client, "goal3-test@3", ada, res)
         assert rec["status"] == "rejected" and why in rec["reason"], (why, rec["reason"])
@@ -894,6 +948,14 @@ def test_a_leaking_case_takes_only_clifft_s_shards_of_its_circuit_clifft_and_poo
     assert rec["status"] == "accepted", rec
     one = client.get(url).json()
     assert (one["shots"], one["errors"], one["campaigns"]) == (100, 7, ["goal3-test@3"])
+    # ScaLERQEC's leakage sampler draws the same circuit.clifft (run.py --sampler scalerqec): its shard pools too
+    assert C.LEAK_SAMPLERS == ("clifft", "scalerqec")
+    c2 = claim_in(client, "goal3-test@3", ada, "surface3/grid4x4")
+    scaler = {"name": "scalerqec", "version": "1.5.0", "workers": 4, "seeded": True}
+    rec = submit_to(client, "goal3-test@3", ada, result(c2, clifft_sha256=LEAK, sampler=scaler, errors=5))
+    assert rec["status"] == "accepted", rec
+    one = client.get(url).json()
+    assert (one["shots"], one["errors"]) == (200, 12)
     # and the Stim-sampled case keeps its own
     assert client.get("/v1/campaigns/goal3-test@1/cases/surface3/grid4x4").json()["errors"] == 60
 

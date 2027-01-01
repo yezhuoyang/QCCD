@@ -1,0 +1,34 @@
+# A distributed machine: units that share Bell pairs, each beside its own Bell factory.
+#
+# A unit is a QCCD of its own, and its programs were compiled and judged on it alone, by the
+# standard rules.  On the whole machine a delivery rail joins the factory to each loading port.  A
+# port at an end of a rail, or beside a junction, takes the delivery without a third rail.  A port in
+# the middle of a chain or a racetrack does not: there the delivery rail is the port's third.
+#
+# This rule set reads such a port the way its unit does, as a trap between the unit's own rails, and
+# asks for what that assumes: the delivery rail is held closed by its own electrodes except while it
+# is used, and while it is used the port is a junction like any other, one ion at a time (D1).
+# A machine whose ports all have a delivery without a third rail keeps the standard rules as they are.
+
+ruleset "distributed";
+title "A distributed machine's rules";
+about "The website's standard rules for a machine of several units, each with a Bell factory. One reading changes: a delivery rail counts at a loading port only while an ion is on it. In between, R2 and R23 take the port for what it is in its unit, a trap between two rails. While a Bell ion comes in or a spent one leaves, the port is a junction and holds that ion alone (D1).";
+
+include "standard";
+
+assert R2 "A junction holds one ion at a time, a closed delivery rail aside"
+  about "Where three or more rails meet, only one ion may be at any moment, resting or passing through. A delivery rail is not counted: it is closed except during a delivery, and D1 says what a port holds then.":
+  forall j:junctions, t:instants where not exchange(t) and count(r:rails_at(j) where not delivery(r)) >= 3.
+    occupancy(j, t) <= 1;
+
+assert R23 "A junction is crossed, not rested on, a closed delivery rail aside"
+  about "No ion stops where three or more rails meet while the traps elsewhere have room for every ion. A delivery rail is not counted: it is closed except during a delivery."
+  when count(ions) <= sum(min(capacity(s), max_chain) for s:sites where s not in junctions):
+  forall i:ions, t:instants.
+    position(i, t) in junctions and count(r:rails_at(position(i, t)) where not delivery(r)) >= 3
+      => rotated(position(i, t));
+
+assert D1 "A loading port holds one ion while its delivery rail is open"
+  about "While a Bell ion is brought to a loading port, or a spent one is taken from it, over a delivery rail that ends there, no other ion is on the port: the open rail makes it a junction.":
+  forall h:hops, n:ends(rail(h)) where delivery(rail(h)) and n in sites.
+    occupancy(n, start(h)) <= 1 and occupancy(n, end(h)) <= 1;

@@ -75,7 +75,8 @@ def hardware_of(arch) -> Hardware:
         except KeyError:
             abilities[Site(n)] = frozenset()
             continue
-        abilities[Site(n)] = frozenset([k for k in ("gate", "spam", "cool", "measure", "reset")
+        abilities[Site(n)] = frozenset([k for k in ("gate", "spam", "cool", "measure", "reset",
+                                                    "background_cool")
                                         if z.get(k, False)]
                                        # a two-ion gate: the zone's `gate` unless it says `gate2`
                                        + (["gate2"] if arch.can(n, "gate2") else []))
@@ -139,7 +140,9 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
     each step's state from them without replaying a second time."""
     from ..verify import verify_metrics
     from ..verify.replay import replay
-    from ..verify.rules import motion_signature, r4_drivable, r4_simd_classes, hop_label, loop_node_set
+    from dataclasses import replace as _with
+    from ..verify.rules import (lane_docks, motion_signatures, r4_drivable, r4_simd_classes, hop_label,
+                                loop_node_set)
 
     hw = hardware_of(arch)
     dev = arch.device
@@ -150,12 +153,32 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
     # that places one there, names a stop the device does not have (R0's `well_formed`,
     # `setup_ok`).  Empty on every device without junction corners.
     bends = frozenset(n for lp in dev.loops.values() for n in lp.nodes if dev.is_bend(n))
+    # A trap between two closed loops (`qccd.verify.rules.is_lane_dock`) has two readings, and the
+    # rule set chosen AFTER this replay says which (`param lane_dock`).  So a step and a move on a
+    # machine that has one carry both: `motion` and `drivable` as a translation reads them, the
+    # reading of every rule set that does not say, and `motion_mirror` and `drivable_mirror` as
+    # mirrored docks read them.  Whatever `rule_config` says of it is left to the legacy verifier.
+    lanes = bool(lane_docks(dev))
+    readings: dict = {}
+    # What a hop is called depends on the device and the hop alone, and a loop is thousands of
+    # slots long: each distinct hop is named once for the whole programme (one memo per reading of
+    # a lane dock, `motion_signatures`), and a node's place on its loop is looked up, not searched.
+    hop_names: dict[bool, dict] = {False: {}, True: {}}
+    hop_labels: dict[tuple, str] = {}
+    place_on: dict[str, dict[str, int]] = {}
+    for lid, lp in dev.loops.items():
+        at = place_on[lid] = {}
+        for j, n in enumerate(lp.nodes):
+            at.setdefault(n, j)
+
+    def read_as(v, mirror: bool):
+        """`v` judged with lane docks read one way: the same view under another configuration, one
+        per reading for the whole programme, so the rules' memos in it last as long as they do."""
+        if not readings:
+            plain = {k: x for k, x in dict(v.config or {}).items() if k != "lane_dock"}
+            readings[False], readings[True] = plain, {**plain, "lane_dock": "mirror"}
+        return _with(v, config=readings[mirror])
     keep = views
-    views = []
-    res = replay(prog, arch, model, check_rules=False, keep_cycles=True,
-                 rule_config=rule_config, on_cycle=views.append)
-    if keep is not None:
-        keep.extend(views)
 
     occ = Timeline(0)
     pos = Timeline(None)
@@ -173,13 +196,32 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             x = ions_seen[i] = Ion(i)
         return x
 
-    if views:
-        for n, c in views[0].occ_before.items():
-            occ.set(Site(n), 0, c)
-        for i, s in views[0].pos_before.items():
-            pos.set(ion(i), 0, Site(s))
-    cur_occ: dict[str, int] = dict(views[0].occ_before) if views else {}
-    cur_pos: dict[str, str] = dict(views[0].pos_before) if views else {}
+    # What each timeline last heard of a node or an ion.  Most of a machine does not change in a
+    # step, and `Timeline.set` with the value it already holds changes nothing: asking these two
+    # first spares a call, a `Site` and two hashes for every node and ion of every step.
+    said_occ: dict[str, int] = {}
+    said_pos: dict[str, str | None] = {}
+    sites: dict[str, Site] = {}
+
+    def place(n: str) -> Site:
+        x = sites.get(n)
+        if x is None:
+            x = sites[n] = Site(n)
+        return x
+
+    def occupies(n: str, i: int, c: int) -> None:
+        if said_occ.get(n, said_occ) != c:
+            said_occ[n] = c
+            occ.set(place(n), i, c)
+
+    def stands(i: str, k: int, s: str | None) -> None:
+        if said_pos.get(i, said_pos) != s:
+            said_pos[i] = s
+            pos.set(ion(i), k, place(s) if s is not None else None)
+
+    cur_occ: dict[str, int] = {}
+    cur_pos: dict[str, str] = {}
+    seen = 0
     from ..verify.chains import laser_operands
     t = 0.0
     budget_known = None
@@ -188,6 +230,9 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
     entered = Timeline(False)
     cur_exc: set[str] = set()
     exchange_instants: set[int] = set()
+    # the background cooling that is open (`Instruction.background`): its operation, which ends
+    # where its barrier closes it, and its step
+    open_cool: list = []
 
     def excepted(i: int, legs) -> None:
         nonlocal cur_exc
@@ -196,7 +241,21 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             entered.set(Site(leg), i, leg in legs)
         cur_exc = legs
 
-    for k, v in enumerate(views):
+    def take(v) -> None:
+        """One step, read as the replay plays it.  A step's view holds where every ion stands
+        before and after it; the execution keeps what changed, and the view is let go, so a
+        programme is read in the memory of its machine and not of its length times that."""
+        nonlocal t, cur_occ, cur_pos, budget_known, seen
+        k = seen
+        seen += 1
+        if keep is not None:
+            keep.append(v)
+        if k == 0:
+            for n, c in v.occ_before.items():
+                occupies(n, 0, c)
+            for i, s in v.pos_before.items():
+                stands(i, 0, s)
+            cur_occ, cur_pos = v.occ_before, v.pos_before
         ins = v.instr
         cs = v.chain
         before = len(instants) - 1
@@ -206,25 +265,40 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
         # an `init` between steps re-places ions: the step's own view says where they are
         if v.occ_before != cur_occ:
             for n in set(cur_occ) | set(v.occ_before):
-                occ.set(Site(n), before, v.occ_before.get(n, 0))
+                occupies(n, before, v.occ_before.get(n, 0))
         if v.pos_before != cur_pos:
             for i in set(cur_pos) | set(v.pos_before):
-                s = v.pos_before.get(i)
-                pos.set(ion(i), before, Site(s) if s is not None else None)
+                stands(i, before, v.pos_before.get(i))
         t0, t1 = t, t + float(v.duration_us or 0.0)
         moving = ins.type == "simd" and bool(v.moves)
+        transit = v.transits or {}
+        # The nodes and ions this step can have changed.  A transport step changes the count at
+        # the ends of its hops and where it passes through, and the place of the ions it moves;
+        # every other node and ion holds what the timelines last heard of it (`said_occ`,
+        # `said_pos`), so naming it again would change nothing.  A step that moves nothing and
+        # still differs before and after is read in full, as every step once was.
+        if moving:
+            touched = set(transit)
+            carried = set()
+            for m in v.moves:
+                touched.add(m.src)
+                touched.add(m.dst)
+                carried.add(m.ion)
+        else:
+            touched = (set(v.occ_before) | set(v.occ_after) | set(transit)
+                       if transit or v.occ_before != v.occ_after else ())
+            carried = (set(v.pos_before) | set(v.pos_after)
+                       if v.pos_before != v.pos_after else ())
         if moving:
             during = len(instants)
             instants.append(f"during step {k}")
             times.append(t0)
-            transit = v.transits or {}
-            for n in set(v.occ_before) | set(v.occ_after) | set(transit):
-                val = max(v.occ_before.get(n, 0), v.occ_after.get(n, 0)) + transit.get(n, 0)
-                occ.set(Site(n), during, val)
+            for n in touched:
+                occupies(n, during, max(v.occ_before.get(n, 0), v.occ_after.get(n, 0)) + transit.get(n, 0))
             for sid, c in Counter(m.seg.id for m in v.moves).items():
                 occ.set(Rail(sid), during, c)
             for m in v.moves:
-                pos.set(ion(m.ion), during, None)
+                stands(m.ion, during, None)
             if c2 is not None:
                 excepted(during, c2.excepted_before | c2.excepted_after)
                 if c2.exchange:
@@ -234,16 +308,15 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
         times.append(t1)
         if c2 is not None:
             excepted(after, c2.excepted_after)
-        for n in set(v.occ_before) | set(v.occ_after) | set(v.transits or {}):
-            occ.set(Site(n), after, v.occ_after.get(n, 0))
+        for n in touched:
+            occupies(n, after, v.occ_after.get(n, 0))
         if moving:
             for sid in {m.seg.id for m in v.moves}:
                 occ.set(Rail(sid), after, 0)
-        for i in set(v.pos_before) | set(v.pos_after):
+        for i in carried:
             if v.pos_before.get(i) != v.pos_after.get(i) or moving:
-                s = v.pos_after.get(i)
-                pos.set(ion(i), after, Site(s) if s is not None else None)
-        cur_occ, cur_pos = dict(v.occ_after), dict(v.pos_after)
+                stands(i, after, v.pos_after.get(i))
+        cur_occ, cur_pos = v.occ_after, v.pos_after
 
         serves = tuple(int(x) for x in ((ins.meta or {}).get("op") or ())
                        if isinstance(x, (int, float)) or str(x).isdigit()) \
@@ -264,6 +337,15 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
                               "type": ins.type, "cls": ins.cls,
                               "mode": ins.mode, "carries_gates": bool(ins.pairs or ins.gate)
                               if ins.type == "simd" else False}
+        # A BACKGROUND COOLING (docs/tsir.md): the replay's account of it rides on the view.  A step
+        # under one knows which (`cooling_under`); what the step does that the cooling does not
+        # allow makes the operations that do it ill formed (R0's `well_formed`), each with its reason.
+        bgv = v.background
+        first_op = len(ops)
+        if bgv is not None:
+            st["background"] = bgv
+            if bgv.role == "under" and open_cool:
+                st["under"] = open_cool[0]
         if c2 is not None:
             st["exchange"] = c2.exchange
             st["c2lr_template"] = c2.template
@@ -272,10 +354,15 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             st["c9"] = sorted(set(v.pos_before) - set(c2.heated)) if c2.template else []
         if ins.type == "simd":
             st["class_declared"] = not r4_simd_classes(v)
-            st["drivable"] = not r4_drivable(v)
+            vt, vm = (read_as(v, False), read_as(v, True)) if lanes else (v, None)
+            st["drivable"] = not r4_drivable(vt)
+            if vm is not None:
+                st["drivable_mirror"] = not r4_drivable(vm)
             # one operation per participant: a participant's route is contiguous, so an ion's
             # next hop that does not start where its last one ended is a second listing of
             # the same ion in this step -- which R8 must see as two operations, not one walk
+            motion = motion_signatures(vt, cache=hop_names[False])
+            motion_mirror = motion_signatures(vm, cache=hop_names[True]) if vm is not None else None
             routes: list[tuple[str, list]] = []
             last: dict[str, tuple[int, str]] = {}
             for m in v.moves:
@@ -292,7 +379,8 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             for i, ms in routes:
                 path = [Site(ms[0].src)] + [Site(m.dst) for m in ms]
                 entails = ms[0].entails
-                o = mk("move", [i], None, motion=motion_signature(v, i),
+                o = mk("move", [i], None, motion=motion[i],
+                       **({"motion_mirror": motion_mirror[i]} if motion_mirror is not None else {}),
                        split="split" in entails, merge="merge" in entails,
                        # a reorder is a swap instruction of its own, never paid inside a move
                        swap_paid=False, at_chain_end=i not in inside,
@@ -317,15 +405,18 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
                     # along the loop, as a straight rail is, so R11 sees one direction
                     loop = m.seg.loop
                     shift = None
-                    if loop is not None and loop in dev.loops:
-                        lp = dev.loops[loop]
-                        if m.src in lp.nodes and m.dst in lp.nodes:
-                            n = len(lp.nodes)
-                            d = (lp.nodes.index(m.dst) - lp.nodes.index(m.src)) % n
-                            shift = d if d <= n // 2 else d - n
+                    at = place_on.get(loop) if loop is not None else None
+                    if at is not None and m.src in at and m.dst in at:
+                        n = len(dev.loops[loop].nodes)
+                        d = (at[m.dst] - at[m.src]) % n
+                        shift = d if d <= n // 2 else d - n
+                    named = (m.src, m.dst, m.seg.id)
+                    label = hop_labels.get(named)
+                    if label is None:
+                        label = hop_labels[named] = hop_label(dev, on_loop, m.src, m.dst, m.seg)
                     hops.append(Hop(len(hops), o, ion(i), Site(m.src), Site(m.dst), Rail(m.seg.id),
                                     loop=loop, shift=shift,
-                                    label_=hop_label(dev, on_loop, m.src, m.dst, m.seg)))
+                                    label_=label))
         elif ins.type == "swap":
             bad = list(cs.problems) if cs is not None else []
             for a, b in ins.pairs:
@@ -364,10 +455,45 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             cooled = ins.ions or (tuple(v.pos_before) if ins.broadcast else ())
             o = mk("cool", cooled, None)
             o.text = "cool" + (" all" if not ins.ions else " " + ",".join(ins.ions[:4]))
+            if bgv is not None and bgv.role == "opens":
+                o.facts["background"] = True
+                o.facts["closed_by"] = bgv.closed_by
+                o.text += " in background"
+                if bgv.reasons():
+                    o.facts["malformed"] = True
+                    o.facts["background_problem"] = "; ".join(bgv.reasons())
+                open_cool[:] = [o]
+        if bgv is not None and bgv.role == "under":
+            for o in ops[first_op:]:
+                why = None
+                reached = [str(i.id) for i in o.ions if i.id in bgv.ions]
+                entered = [str(s.id) for s in o.path if s.id in bgv.sites]
+                if o.kind == "cool":
+                    why = (f"a cooling starts before a barrier has closed the background cooling "
+                           f"#{bgv.cool}")
+                elif reached:
+                    why = (f"{o.text or o.kind} reaches {', '.join(reached[:4])}, which cooling "
+                           f"#{bgv.cool} is still cooling in the background")
+                elif entered:
+                    why = (f"{o.text or o.kind} enters {', '.join(entered[:4])}, where cooling "
+                           f"#{bgv.cool} is still cooling an ion in the background")
+                if why is not None:
+                    o.facts["malformed"] = True
+                    o.facts["background_problem"] = why
+        elif bgv is not None and bgv.role == "closes" and open_cool:
+            # the cooling ends here: it lasted from its own step to the end of this wait
+            open_cool[0].end = after
+            open_cool[0].t1 = t1
+            open_cool[0].facts["closed_at_step"] = k
+            st["closes"] = open_cool[0]
+            del open_cool[:]
         steps.append(st)
         t = t1
         if budget_known is None:
             budget_known = v.gate_budget()
+
+    res = replay(prog, arch, model, check_rules=False, keep_cycles=True,
+                 rule_config=rule_config, on_cycle=take)
 
     exe = Execution(kind="programme", hardware=hw, ions=sorted(ions_seen.values()), ops=ops,
                     instants=instants, instant_time=times, occupancy=occ, position=pos,

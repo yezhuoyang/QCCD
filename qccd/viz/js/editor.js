@@ -891,10 +891,18 @@ function fitBox() {
   var k = Math.min(w / Math.max(1e-9, VB.w), h / Math.max(1e-9, VB.h));  // 'meet'
   return { r: r, k: k, ox: (w - VB.w * k) / 2, oy: (h - VB.h * k) / 2 };
 }
+// A TURNED PICTURE (the page's `TURN`, the Present mode's) is turned about the middle of the
+// view box, so a pointer is read off the unturned box and then turned back.
+function turnAbout(x, y, deg) {
+  var a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  var cx = VB.x + VB.w / 2, cy = VB.y + VB.h / 2, dx = x - cx, dy = y - cy;
+  return { x: cx + dx * c - dy * s, y: cy + dx * s + dy * c };
+}
+function turnNow() { return (typeof TURN === 'number' && TURN) ? TURN : 0; }
 function toModel(clientX, clientY) {
   var f = fitBox();
-  return { x: VB.x + (clientX - f.r.left - f.ox) / f.k,
-           y: VB.y + (clientY - f.r.top - f.oy) / f.k };
+  var x = VB.x + (clientX - f.r.left - f.ox) / f.k, y = VB.y + (clientY - f.r.top - f.oy) / f.k;
+  return turnNow() ? turnAbout(x, y, -turnNow()) : { x: x, y: y };
 }
 function userPerPx() {
   // one screen pixel in user units, along the axis the fit is driven by
@@ -1124,6 +1132,7 @@ function setViewOnly(on) {
 }
 var VIEW_ONLY_VERBS = { 'toggle-play': 1, 'glide': 1, 'escape': 1, 'seek-first': 1, 'seek-last': 1,
                         'seek-back': 1, 'seek-ahead': 1, 'seek-next': 1, 'seek-prev': 1, 'fit': 1,
+                        'present': 1,
                         'follow': 1, 'help': 1, 'explain': 1 };
 function claim(mx, my, mod) {
   mod = mod || {};
@@ -1401,6 +1410,13 @@ function groupCheck(p0, ox, oy) {
 // once.  A per-frame occupancy table would be 1,975 x 168 on the deck page.
 var MAXOCC = {};
 function buildMaxOcc() {
+  // the page's stage counts this while it walks the frames (`stageMaxOcc`, the page script):
+  // walking them again here would be a second pass over every ion of every frame
+  if (typeof stageMaxOcc === 'function') {
+    var m = stageMaxOcc();
+    for (var k in m) if (has(m, k) && !(MAXOCC[k] >= m[k])) MAXOCC[k] = m[k];
+    return;
+  }
   if (typeof states === 'undefined' || !states) return;
   for (var i = 0; i < states.length; i++) {
     var occ = {}, pos = states[i].pos;
@@ -4365,6 +4381,8 @@ var KEYMAP = [
   { keys: ['j', '.'], verb: 'seek-next', label: 'j  .', doc: 'next instruction' },
   { keys: ['k', ','], verb: 'seek-prev', label: 'k  ,', doc: 'previous instruction' },
   { keys: ['f', '0'], verb: 'fit', label: 'f  0', doc: 'fit the stage' },
+  { keys: ['Enter'], alt: true, verb: 'present', label: 'alt+enter',
+    doc: 'Present: the machine alone on the whole screen \u00b7 there the keys move the view, the mouse turns it, the wheel zooms, P shows the program and ? lists its keys \u00b7 esc leaves' },
   { keys: ['F'], verb: 'follow', label: 'F', doc: 'toggle Follow in the programme listing' },
   { keys: ['1'], verb: 'pane-P', label: '1', doc: 'Program pane' },
   { keys: ['2'], verb: 'pane-A', label: '2', doc: 'Machine pane' },
@@ -4433,7 +4451,8 @@ function keyGesture(key, mods, ctx) {
     if (accel && !mods.alt && (key === 's' || key === 'S')) return 'save';
     return null;
   }
-  if (mods.alt) return null;
+  // alt belongs to the browser, but for the one row that asks for it
+  if (mods.alt) return (key === 'Enter' && !accel) ? 'present' : null;
   // ENTER ENDS THE POLYLINE while one is being drawn.  Its other meaning -- glide the
   // instruction -- is what it keeps everywhere else, and the KEYMAP row still documents it.
   if (key === 'Enter' && !accel && SKETCH === 'poly' && SKPTS.length && !VIEW_ONLY) {
@@ -4441,7 +4460,7 @@ function keyGesture(key, mods, ctx) {
   }
   for (var i = 0; i < KEYMAP.length; i++) {
     var row = KEYMAP[i];
-    if (!!row.ctrl !== accel || row.keys.indexOf(key) < 0) continue;
+    if (row.alt || !!row.ctrl !== accel || row.keys.indexOf(key) < 0) continue;
     if (row.verb === 'undo') return mods.shift ? 'redo' : 'undo';
     // a fold moves the stage under a live drag, and the drop would land a lattice step
     // from the pointer: the fold keys wait.  (The arrows do not: a nudge or a seek moves
@@ -4672,6 +4691,20 @@ var HINTS = {
   'zoom:out': { t: 'Zoom out', d: 'Further away, about the middle of the canvas, as far out as twelve machines wide.' },
   'slider': { t: 'Position', d: 'Where you are in the programme. Drag to scrub.' },
   'speed':  { t: 'Speed', d: 'How fast the animation plays, relative to real time.' },
+  // THE PRESENT MODE (js/present.js): its door, its bar over the machine, and its key card
+  'present': { t: 'Present', d: 'The machine alone on the whole screen, for a talk: everything else on the page is put away and nothing can be edited. The keys W A S D or the arrows move the view, dragging turns it, the wheel zooms, P shows the program, ? lists every key. Esc leaves and puts the page back as it was.', k: 'alt+enter' },
+  'present:bar': { t: 'Present: the bar', d: 'The transport and the Present mode\u2019s switches. It comes when the pointer moves and goes a moment after it stops.' },
+  'present:play': { t: 'Play / Pause', d: 'Run the program as an animation, or stop it where it is.', k: 'space' },
+  'present:prev': { t: 'Previous instruction', d: 'One instruction back.', k: ',' },
+  'present:next': { t: 'Next instruction', d: 'One instruction on.', k: '.' },
+  'present:seek': { t: 'Position', d: 'Where the program is. Drag to go anywhere in it.' },
+  'present:at': { t: 'Step', d: 'The instruction on screen and how many the program has.' },
+  'present:speed': { t: 'Speed', d: 'How fast the animation plays.', k: '[  ]' },
+  'present:program': { t: 'Program', d: 'What the program is doing, three ways in turn: nothing; the instruction being executed, in a card over the machine; the whole program in a column beside the machine, following the step.', k: 'p' },
+  'present:3d': { t: '3D', d: 'Show the machine as a stack of layers you can turn, or flat again. Only on a machine built in layers.', k: 't' },
+  'present:keys': { t: 'Keys', d: 'Every key and mouse gesture of the Present mode, on a card over the machine. Click the card, or press ? or Esc, to put it away.', k: '?' },
+  'present:full': { t: 'Full screen', d: 'Give the page the whole screen, or take it back into the window. A page opened by a link starts in the window: the browser gives the screen only after a key or a click.', k: 'f' },
+  'present:exit': { t: 'Exit', d: 'Leave the Present mode: the page comes back with its view, its panels and its speed as they were.', k: 'esc' },
   'stage3d': { t: '3D', d: 'The same machine and the same programme, drawn as a stack of layers you can turn: drag to rotate, wheel to zoom, right-drag to move. Every ion is where the flat picture has it; only the layers are laid out differently \u2014 one above another here, side by side there. Press again to go back.' },
   's3view': { t: 'View', d: 'Look at the stack from a corner, straight down, or from the front. Double-click the picture for the corner view.' },
   's3gap': { t: 'Layer spacing', d: 'How far apart the layers are drawn. It is not to scale: on the chip the layers are far closer than they are wide, and a riser drawn that short could not be seen.' },
@@ -4769,12 +4802,12 @@ var HINTS = {
   'p:move': { t: 'transport', d: 'One ion, one event: transport d0:S0->S1[shuttle];. The route names the sites it passes, as a QCCDCert path does.' },
   'p:simd': { t: 'transport', d: 'Several ions in one event: transport d0:S0->S1[shuttle], d1:S2->S3[shuttle];. One class for every move (R4), one waveform per channel (R22) -- QCCDCert\'s broadcast transport.' },
   'p:gate': { t: 'gate', d: 'A named gate: gate CX d0,d1; -- both ions in one site, control first; a CX is the five pulses QCCDCert\'s stage 4 emits for it. Single-qubit: gate H @S0; names the site.' },
-  'p:cool': { t: 'cool', d: 'Cools ions back toward the ground state: cool; for all of them, cool d0; for some. Transport heats; a gate on a hot ion is refused (R7, R7c).' },
+  'p:cool': { t: 'cool', d: 'Cools ions back toward the ground state: cool; for all of them, cool d0; for some. Transport heats; a gate on a hot ion is refused (R7, R7c). cool d0,a0 in background; starts a cooling the next statements run under, until a barrier; closes it -- only on a machine that declares background cooling.' },
   'p:measure': { t: 'readout', d: 'Reads ions out: readout d0,d1; (QCCDCert\'s readout). Needs a site whose zone has spam (state preparation and measurement).' },
   'p:reset': { t: 'pump', d: 'Puts ions back to |0>: pump d0; (QCCDCert\'s optical pumping). Same zone requirement as readout.' },
   'p:fill': { t: 'fill', d: 'Puts one ion on every site of a loop, d0 on its first site and so on: fill; for the only loop, fill L0; to name it.' },
   'p:rotate': { t: 'rotate', d: 'Turns a closed loop: rotate +2; moves every ion on it two sites forward, rotate -1; one site back -- in QCCDCert, transports on the loop\'s mandatory broadcast channel.' },
-  'p:barrier': { t: 'barrier', d: 'A step in which nothing happens; a marker between phases of a programme.' },
+  'p:barrier': { t: 'barrier', d: 'A step in which nothing happens; a marker between phases of a programme. After cool ... in background; it closes that cooling: the clock waits for what is left of the cooling\'s time, and the ions are cold from here on.' },
   'p:decode': { t: 'decode', d: 'Calls the decoder: decode; sends the outcomes of every ion measured since the last decode down the wires to the decoder, and its correction on to the classical memory. decode a0; names them. It moves no ion and takes no machine time -- the decoder works alongside the ions -- and the wires light while it runs.' },
   'tab:R': { t: 'Report', d: 'The verdict: every cost figure with its provenance, and each hardware rule \u2014 passed, failed, partly checked, or not checked on this page.' },
   'follow': { t: 'Follow', d: 'Keep the executing instruction scrolled into view.', k: 'F' },
@@ -9932,6 +9965,7 @@ var MDLG = null;          // the Modify panel, anchored where the menu was
 // under the pointer without the caller having to carry client coordinates
 function toClient(x, y) {
   var f = fitBox();
+  if (turnNow()) { var q = turnAbout(x, y, turnNow()); x = q.x; y = q.y; }
   return { x: (f.r.left || 0) + f.ox + (x - VB.x) * f.k,
            y: (f.r.top || 0) + f.oy + (y - VB.y) * f.k };
 }
@@ -11707,6 +11741,13 @@ var API = {
   },
   // verbs the lessons drive that the pointer adapters reach by other names
   setSelection: setSelection, seekTo: seekTo, fit: fitStage,
+  // the Present mode and the view's own verbs (js/present.js), by the names an agent calls
+  present: function (on) { return globalThis.PRESENT ? PRESENT.set(on) : null; },
+  presentState: function () { return globalThis.PRESENT ? PRESENT.state() : null; },
+  presentProgram: function (which) { return globalThis.PRESENT ? PRESENT.program(which) : null; },
+  viewMove: function (right, up) { return globalThis.PRESENT ? PRESENT.move(right, up) : null; },
+  viewTurn: function (degrees) { return globalThis.PRESENT ? PRESENT.turn(degrees) : null; },
+  viewZoom: function (factor) { return globalThis.PRESENT ? PRESENT.zoom(factor) : null; },
   // persistence -- pure functions; storage is a three-line adapter over them
   snapshot: snapshot, restore: restore, autosave: autosave, autoload: autoload,
   autosaveSoon: autosaveSoon, importText: importText, snapshotOf: snapshotOf,

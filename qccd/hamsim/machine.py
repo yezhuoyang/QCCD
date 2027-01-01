@@ -177,7 +177,10 @@ def compile_step(st, x: int, work: Path | None = None, *, private: bool = False,
     return res
 
 
-def _judged(work: Path, family: str):
+def _judged(work: Path, family: str, rules: str | None = None):
+    """The point's programme replayed and judged.  `rules` names the rule set the design declares
+    where it is not its family's own (a conveyor whose traps between two loops are mirrored docks
+    declares `conveyor-mirror-deck`)."""
     from qccd.arch import load
     from qccd.compile.decode import insert_decodes
     from qccd.cost.models import corrected_model
@@ -193,17 +196,28 @@ def _judged(work: Path, family: str):
     prog = insert_decodes(TSIR.load(str(work / "prog.cooled.tsir.json")))
     cert = json.loads((work / "prog.qcert.json").read_text(encoding="utf-8"))
     model = corrected_model(TABLE)
-    rs = load_rules(families.RULES[family])
+    rs = load_rules(rules or families.RULES[family])
     judged = check(rs, programme_execution(plain, arch, model, circuit=circuit_of_certificate(cert),
                                            rule_config=legacy_config(rs) or None, check_metrics=False))
     report = verify(prog, arch, model, check_metrics=False, rule_config=legacy_config(rs) or None)
     return arch, prog, cert, model, rs, judged, report
 
 
-def measure(work: Path, family: str) -> dict:
-    """The numbers of a compiled point, by replay: time, instructions, and every rule's verdict."""
+def rules_note(rs) -> str:
+    """What a page says of the rule set that judged it: the family's own, or the one the design
+    declares and what it reads differently."""
+    _, families = _goal3()
+    if rs.name in families.RULES.values():
+        return "The machine's family is judged by its own rule set, as on Goal 3."
+    return (f"The design declares the rule set {rs.name}, which is not its family's own on Goal 3: "
+            + rs.about)
+
+
+def measure(work: Path, family: str, rules: str | None = None) -> dict:
+    """The numbers of a compiled point, by replay: time, instructions, and every rule's verdict
+    (`rules`: the rule set the design declares, the family's own by default)."""
     from qccd.ruleset import FAILS
-    _, prog, _, _, rs, judged, report = _judged(work, family)
+    _, prog, _, _, rs, judged, report = _judged(work, family, rules)
     failed = sorted(x.id for x in judged.results if x.verdict == FAILS)
     return {"T_ms": report.result.total_us / 1000.0, "instructions": len(prog), "rule_set": rs.name,
             "rules": len(judged.results), "rules_failed": failed, "table": TABLE}
@@ -265,7 +279,8 @@ def render(work: Path, page: Path, *, title: str, index_href: str, max_frames: i
     _goal3()                     # puts Codesign/scripts on the path
     import bb_studio as B
     res = json.loads((work / "result.json").read_text(encoding="utf-8"))
-    arch, prog, cert, model, rs, judged, report = _judged(work, res["family"])
+    # by the rule set the record names: the family's own unless the design declared another
+    arch, prog, cert, model, rs, judged, report = _judged(work, res["family"], res.get("rule_set"))
     source = B.build_source(prog, cert, work / "circuit.qasm")
     whole = res.get("what") == "step"
     if max_frames is None:
@@ -339,7 +354,7 @@ def render(work: Path, page: Path, *, title: str, index_href: str, max_frames: i
                 kicker="FAULT-TOLERANT HAMILTONIAN SIMULATION", headline=f"{title} on {res['point']}",
                 lede=lede, source=source, template_stems="*", max_frames=max_frames,
                 ruleset={"ruleset": rs.name, "title": rs.title, "results": judged.to_json()["rules"],
-                         "note": "The machine's family is judged by its own rule set, as on Goal 3."},
+                         "note": rules_note(rs)},
                 notes=B.study_notes({"key": res["point"], "claim": claim}, [], numbers, index_href),
                 layers=layers)
     return {"page": str(page), "bytes": page.stat().st_size, "instructions": len(prog), "rules_failed": failed}

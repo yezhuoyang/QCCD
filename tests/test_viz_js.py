@@ -57,14 +57,55 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def census(page: Path, frames: int = 100_000) -> dict:
-    """Run the page and report what it drew."""
+def census(page: Path, frames: int = 100_000, ions: str | None = None, flip: int = 0) -> dict:
+    """Run the page and report what it drew.  `ions` is the page's own `?ions=` switch; `flip`
+    tells the page the other way every so many probes, as a programme that grows or shrinks would."""
     out = subprocess.run(
-        [NODE, str(HARNESS), str(page), str(frames)],
+        [NODE, str(HARNESS), str(page), str(frames)] + (["--ions", ions] if ions else [])
+        + (["--flip", str(flip)] if flip else []),
         capture_output=True, text=True, timeout=600,
     )
     assert out.returncode == 0, f"harness failed: {out.stdout}\n{out.stderr}"
     return json.loads(out.stdout)
+
+
+@pytest.mark.parametrize("name", ["ring144_24v", "grid9x9", "cyclone_dual_loop"])
+def test_ions_painted_on_the_canvas_are_the_ions_kept_as_elements(tmp_path, name):
+    """A large machine's ions are records painted on one canvas, not elements of the drawing.
+
+    The frame writes a record exactly as it writes an element, so the same page drawn both
+    ways must put every ion of every frame at the same place, the same size and the same
+    colour -- and a small page must still choose elements by itself.
+    """
+    page = _page(tmp_path, name, lambda m: program_for(m, name))
+    by_itself = census(page)
+    drawn, painted = census(page, ions="svg"), census(page, ions="canvas")
+    assert by_itself["ion_marks"] == "svg" and drawn["ion_marks"] == "svg", (by_itself["ion_marks"], drawn["ion_marks"])
+    assert painted["ion_marks"] == "canvas", painted["ion_marks"]
+    assert painted["probed"] > 0 and painted["probed"] == drawn["probed"]
+    assert painted["marks_digest"] == drawn["marks_digest"] == by_itself["marks_digest"], (
+        f"{name}: the painted ions are not the drawn ones")
+    for key in ("overlap_frames", "worst_overlap_px", "worst_boundary_snap_px"):
+        assert painted.get(key) == drawn.get(key), (key, painted.get(key), drawn.get(key))
+
+
+@pytest.mark.parametrize("name", ["ring144_24v", "grid9x9"])
+def test_how_the_ions_are_drawn_follows_the_programme_on_the_page(tmp_path, name):
+    """The Studio's programme changes after the page opened, and the ions' drawing with it.
+
+    A design that grows past the canvas threshold is painted from its next frame, and one
+    that shrinks under it is drawn as elements again.  Going back and forth all through a
+    run must draw every ion of every frame where a page that never changed draws it.
+    """
+    page = _page(tmp_path, name, lambda m: program_for(m, name))
+    steady, there_and_back = census(page, ions="svg"), census(page, ions="svg", flip=2)
+    seen = there_and_back["ion_flips"]
+    assert seen["flips"] >= 2 and seen["probes"].get("svg", 0) > 0 and seen["probes"].get("canvas", 0) > 0, seen
+    assert there_and_back["probed"] == steady["probed"] > 0
+    assert there_and_back["marks_digest"] == steady["marks_digest"], (
+        f"{name}: ions drawn after the drawing changed way are not where a steady page draws them")
+    for key in ("overlap_frames", "worst_overlap_px", "worst_boundary_snap_px"):
+        assert there_and_back.get(key) == steady.get(key), (key, there_and_back.get(key), steady.get(key))
 
 
 def _page(tmp_path, name, make, model=None):
@@ -181,10 +222,10 @@ def test_a_c2lr_swap_or_stay_programme_draws_no_overlap_and_no_jump(tmp_path, sp
         # and the swap drawn as a swap must keep its marks several times that size.
         if name == "tour":
             html = dest.read_text(encoding="utf-8")
-            anchor = "c2lr: f.c2lr || null});"
+            anchor = "c2lr: f.c2lr || null, swaps:"
             assert html.count(anchor) == 1, "the stage's C2LR hand-off moved; update this probe"
             bare = tmp_path / "c2lr_unmarked.html"
-            bare.write_text(html.replace(anchor, "c2lr: null});"), encoding="utf-8")
+            bare.write_text(html.replace(anchor, "c2lr: null, swaps:"), encoding="utf-8")
             squeezed = census(bare)["smallest_mark_px"]
             assert r["smallest_mark_px"] > 3 * squeezed, (r["smallest_mark_px"], squeezed,
                                                           r["smallest_mark_at"])

@@ -664,6 +664,7 @@ def physical_graph(run, modules, prepared, *, prefetch=True, network_lookahead=F
                 moves, = _resolve_participants(layout.arch, step, before)
                 batches[step.id] = moves
                 before.update((move.ion, move.dst) for move in moves)
+        steps = {step.id: step for step in prog.instructions}
         owner = None
         for step in reversed(prog.instructions):
             if step.type in ("gate", "measure", "reset"):
@@ -688,6 +689,16 @@ def physical_graph(run, modules, prepared, *, prefetch=True, network_lookahead=F
                     raise ValueError("extra module initialization")
             elif ins.type == "cool":
                 sites.update(positions.values() if ins.broadcast else (positions[q] for q in ins.ions))
+            elif ins.type == "swap":
+                # The swap serves the move it stands before, so it waits for the same pair.
+                served = steps[ins.meta["before"]]
+                origins = parking.get(served.id, served.meta.get("op", []))
+                if len(origins) != 1 or not 0 <= origins[0] < len(mod["statements"]):
+                    raise ValueError(f"native swap has ambiguous source on module {m}")
+                idx = mod["statements"][origins[0]][0]
+                if jobs[idx]["prep"]:
+                    deps.add(f"pair/{idx}")
+                sites.update(positions[q] for pair in ins.pairs for q in pair)
             else:
                 origins = parking.get(ins.id, ins.meta.get("op", []))
                 if len(origins) != 1 or not 0 <= origins[0] < len(mod["statements"]):
@@ -1214,7 +1225,7 @@ def render_machine_design(run, frames, clock, path, *, network_routing=None, fee
                           title="Distributed computation", description="", reproduction=None, related_designs=(),
                           request_map=None):
     from html import escape
-    from .whole_machine import html_facts, load_bundle, render_bundle, summary
+    from .whole_machine import CHECKER, html_facts, load_bundle, render_bundle, summary
 
     bundle = load_bundle(frames)
     scene = summary(bundle)
@@ -1335,7 +1346,8 @@ def render_machine_design(run, frames, clock, path, *, network_routing=None, fee
     if related_designs:
         facts.append("Same circuit on another machine: " + ", ".join(label for label, _ in related_designs))
     return render_bundle(bundle, path, title=title, lede=description or title, facts=facts,
-                         index="../../" if reproduction else None, reproduce=reproduce)
+                         index="../../" if reproduction else None, reproduce=reproduce,
+                         check=CHECKER if reproduction else None)
 
 
 def render_timed_modules(run, targets, prepared, folder, nodes, starts):

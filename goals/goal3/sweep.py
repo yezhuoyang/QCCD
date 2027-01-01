@@ -44,6 +44,12 @@ SHA-256), or `refused` (a set the family's compiler cannot lower to, with why), 
 `not_the_experiment` or `error`.  Rows go to `results/final/<code>.jsonl`, and each point's folder for
 a gate set, `work_final/<code>/<point>/<gate_set>/`, keeps the compile and `circuit.stim`, from which
 `campaign.py build` makes that gate set's kit.
+
+A Helios point that says `scheduler` is compiled by the dedicated Helios scheduler
+(`qccd.compile.helios_scheduler`) on the machine that declares its steps (`qccd.arch.helios.shift_machine`)
+and judged by the rule set `helios-shift` (`families.SCHEDULER_RULES`): the three go together, and no
+point of `families.points_for` asks for them.  With `transport_scale` such a point's every transport time
+is multiplied by that factor (1: the table's times at the point's speed).
 """
 
 from __future__ import annotations
@@ -138,6 +144,17 @@ def device_doc(point: dict, exp, phys: dict | None = None) -> dict:
     phys = copy.deepcopy(phys) if phys is not None else physics()
     p = point["params"]
     heating = phys["heating"]
+    scale = transport_scale(point)
+    if point.get("scheduler") or scale != 1.0:
+        if point["generator"] != "helios" or not point.get("scheduler"):
+            raise ValueError("`scheduler` and `transport_scale` are a Helios point's, and go together")
+        if point.get("speed_m_s") is None or point.get("cool_us") is not None:
+            raise ValueError("the Helios scheduler's machine is priced by the paper's table on its real lengths: "
+                             "the point needs `speed_m_s` and no `cool_us`")
+        if scale != 1.0:
+            # every transport time times the scale: a rail's is its length over the speed, so the table at
+            # speed / scale (`pricing: paper`); the other steps' in `helios.shift_machine`
+            point = {**point, "speed_m_s": float(point["speed_m_s"]) / scale, "pricing": "paper"}
     if point["generator"] == "grid":
         doc = Machine.grid(p["a"], p["b"], name=point["name"]).arch.to_json()
         doc["control"] = c2lr.c2lr_control(checkerboard=False, wiring=True)
@@ -198,6 +215,14 @@ def device_doc(point: dict, exp, phys: dict | None = None) -> dict:
             doc = noise_ladder.machine_variant(
                 doc, [f.key for f in noise_ladder.FACTORS if f.key not in set(point["ladder_off"])], phys)
         doc["description"] = point.get("about", "")
+        if point.get("scheduler"):
+            # the steps the dedicated scheduler writes, declared: zone rails that carry a pair, a re-cool,
+            # a following time through the junction (qccd.arch.helios.shift_machine)
+            from qccd.arch import helios
+            doc = helios.shift_machine(doc, transport_scale=scale)
+            doc["description"] += (". With the dedicated scheduler's steps declared: zone rails that carry a "
+                                   "pair, a re-cool, trains through the junction"
+                                   + (f"; every transport time x {scale:g}." if scale != 1.0 else "."))
         return doc
     # the table's `shuttle_speed` (1 um a unit) holds only for rails in um, which `paper.machine` writes;
     # the deck's own times and the speed law price rails their own way
@@ -211,6 +236,12 @@ def device_doc(point: dict, exp, phys: dict | None = None) -> dict:
     doc.update(primitives=prims, heating=heating, species=species, budget=phys["budget"])
     doc["description"] = point.get("about", "")
     return doc
+
+
+def transport_scale(point: dict) -> float:
+    """The factor a point's transport times are multiplied by (`transport_scale`; 1 where it has none)."""
+    scale = point.get("transport_scale")
+    return 1.0 if scale is None else float(scale)
 
 
 def census(point: dict, exp) -> dict:
@@ -241,7 +272,13 @@ def compile_point(point: dict, exp, arch_p: Path, work: Path) -> tuple[Path, Pat
     # the native gate set: left out, each compiler's default (Molmer-Sorensen)
     gs = {"gate_set": point["gate_set"]} if point.get("gate_set") else {}
     if point["generator"] == "helios":
-        return helios_router.compile_with_router(exp.qasm, arch_p, work, table=TABLE, **gs)
+        # a point may ask for the router's other way (helios_routers.py): finished batches wait in leg
+        # storage and the next batch is sorted under a background cooling.  The campaign's points do not
+        bg = {"background_cool": True} if point.get("background_cool") else {}
+        # ... or for the dedicated scheduler (qccd/compile/helios_scheduler.py), on the machine that
+        # declares its steps (`device_doc`)
+        sched = {"scheduler": True} if point.get("scheduler") else {}
+        return helios_router.compile_with_router(exp.qasm, arch_p, work, table=TABLE, **gs, **bg, **sched)
     if point["generator"] in ("ring", "lattice"):
         return conveyor_compile(exp, arch_p, work, **gs)
     if point["generator"] == "conveyor":
@@ -319,17 +356,21 @@ def grade(code: str, point: dict, work_root: str, prepare: bool = False, noise: 
     (`prepare_stim`) and the row is `prepared`.  `noise` is the model the point is judged by, and
     the release is the code's that pins it (`release`): NOISE and the current release by default."""
     noise = noise or NOISE
-    from families import COMPILERS, RULES
+    from families import COMPILERS, SCHEDULER_COMPILER, rule_set
     from qccd.compile.c2lr_router import Refused
     from qccd.qec import evaluate_memory
     rel = release(code, noise)
     row = {"code": code, "release": rel.id, "noise": noise, "physics": physics_id(rel), "family": point["family"],
            "point": point["name"], "generator": point["generator"], "params": point["params"],
-           "deck": point.get("deck") or {}, "compiler": COMPILERS[point["family"]],
-           "rule_set": RULES[point["family"]],
+           "deck": point.get("deck") or {},
+           "compiler": SCHEDULER_COMPILER if point.get("scheduler") else COMPILERS[point["family"]],
+           "rule_set": rule_set(point),
            **({"cool_us": point["cool_us"]} if point.get("cool_us") is not None else {}),
            **({"speed_m_s": point["speed_m_s"]} if point.get("speed_m_s") is not None else {}),
-           **({"gate_set": point["gate_set"]} if point.get("gate_set") else {})}
+           **({"gate_set": point["gate_set"]} if point.get("gate_set") else {}),
+           **({"background_cool": True} if point.get("background_cool") else {}),
+           **({"scheduler": True} if point.get("scheduler") else {}),
+           **({"transport_scale": point["transport_scale"]} if point.get("transport_scale") is not None else {})}
     t0 = time.time()
     work = Path(work_root) / code / point["name"]
     if prepare:
@@ -347,7 +388,8 @@ def grade(code: str, point: dict, work_root: str, prepare: bool = False, noise: 
             # common rail and its time, and every distinct length the machine has
             from qccd.arch import sizes
             us = float(doc["primitives"]["shuttle_segment"]["curve"][0]["us"])
-            row["rail_um"] = round(us * float(point["speed_m_s"]), 6)        # 1 m/s is 1 um/us
+            # 1 m/s is 1 um/us; a scaled point's rails run at speed / scale
+            row["rail_um"] = round(us * float(point["speed_m_s"]) / transport_scale(point), 6)
             row["rail_us"] = round(us, 6)
             row["rails_um"] = sorted({round(v, 3) for v in
                                       sizes.segment_um(doc, point["family"], point.get("params")).values()})
@@ -361,7 +403,7 @@ def grade(code: str, point: dict, work_root: str, prepare: bool = False, noise: 
         row["compile_seconds"] = round(time.time() - t0, 1)
         row["compiler_mode"] = json.loads((work / "compile.json").read_text(encoding="utf-8")).get("mode")
         cert = json.loads(cert_p.read_text(encoding="utf-8"))
-        row.update(replayed(point["family"], exp, arch_p, cooled, cert))
+        row.update(replayed(point["family"], exp, arch_p, cooled, cert, rules=row["rule_set"]))
         if row["rules_failed"]:
             # a program that breaks a rule is not a design: the figure never plots it, so its
             # LER is not sampled
@@ -417,13 +459,13 @@ def drop_start_cool(cooled: Path) -> int:
     return 1
 
 
-def replayed(family: str, exp, arch_p: Path, cooled: Path, cert: dict) -> dict:
+def replayed(family: str, exp, arch_p: Path, cooled: Path, cert: dict, rules: str | None = None) -> dict:
     """What a replay of a compiled program on its machine says of it, as a row's fields in a row's
     order: the rules it breaks (and why), its metrics, its time and its time per round, its counts.
     The machine file is the priced one (`device.arch.json`), so the same program on the same machine
     under another physics document is timed and judged again by this and nothing else
     (`campaign.py renoise`)."""
-    from families import RULES
+    from families import RULES, rule_spec
     from qccd.arch import load
     from qccd.cost.models import corrected_model
     from qccd.ir.tsir import TSIR
@@ -434,7 +476,7 @@ def replayed(family: str, exp, arch_p: Path, cooled: Path, cert: dict) -> dict:
     from qccd.workspace.metrics import compute_metrics
     arch = load(str(arch_p))
     prog = TSIR.load(str(cooled))
-    rs = load_rules(RULES[family])
+    rs = load_rules(rule_spec(rules or RULES[family]))
     exe = programme_execution(prog, arch, corrected_model(TABLE), circuit=circuit_of_certificate(cert),
                               rule_config=legacy_config(rs) or None, check_metrics=False)
     rep = check(rs, exe)

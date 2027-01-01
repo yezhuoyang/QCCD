@@ -88,7 +88,11 @@ if (INPAGE) {
     await ev('seek(2, {})');
     // an agent's verb before the panel exists: it opens the panel and runs
     const st = await ev('QCCD_DEBUG.status()');
-    out.status = { host: st.host, open: st.panel_open, step: st.step };
+    out.status = { host: st.host, open: st.panel_open, step: st.step, rules: st.rules.set };
+    // Check starts from the rule set the page's own verdict was given by, where the page names one
+    // the site ships; any other page starts from the standard set
+    const own = await ev("(function(){ var r = window.D && D.ruleset && D.ruleset.ruleset; return r && QCCD_DEBUG_CONFIG.rulesets.some(function (x) { return x.name === r; }) ? r : 'standard'; })()");
+    expect(st.rules.set === own, 'the panel starts from the page\'s own rule set (' + own + '), not ' + st.rules.set);
     expect(st.panel_open === true && st.step === 3, 'the first verb opened the panel at the reader\'s step (3)');
     const w1 = await ev("document.querySelector('main').getBoundingClientRect().width");
     expect(w1 < w0 - 300, 'the Studio gave the panel its width');

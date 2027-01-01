@@ -240,6 +240,22 @@ class Device:
                 inc[end].append(seg.id)
         return {k: tuple(v) for k, v in inc.items()}
 
+    @cached_property
+    def loops_of(self) -> Mapping[str, tuple[str, ...]]:
+        """node id -> the ids of the loops and paths it lies on, in declaration order; a node on
+        none has no entry.  Asked for every hop of a programme, where reading every loop's node
+        list each time is the whole machine per hop."""
+        out: dict[str, list[str]] = {}
+        for lid, lp in self.loops.items():
+            for n in dict.fromkeys(lp.nodes):
+                out.setdefault(n, []).append(lid)
+        return {k: tuple(v) for k, v in out.items()}
+
+    @cached_property
+    def closed_loops(self) -> frozenset[str]:
+        """The ids of the loops declared closed (`Loop.closed`)."""
+        return frozenset(lid for lid, lp in self.loops.items() if lp.closed)
+
     def degree(self, node_id: str) -> int:
         """Segment incidence count.  A self-loop would count twice, by construction."""
         return len(self.incidence[node_id])
@@ -778,6 +794,22 @@ class Architecture:
         an undeclared plane -- counts still work, drivability is simply not judged.
         """
         return build_control_plane(self.device, self.control)
+
+    @cached_property
+    def broadcast_per_loop(self) -> bool:
+        """Does the machine declare a broadcast for each closed loop?
+
+        `control.channels.broadcast_per = "loop"`: every closed loop, with the traps its
+        slots dock into, is driven by channels of its own, so two loops may turn differently
+        in one step (R22 holds loop by loop, as it holds layer by layer on a machine built in
+        layers).  It is a claim about the hardware that costs channels: the declared set once
+        for every closed loop (`qccd.arch.control.build_control_plane`).  A machine that does
+        not say has one broadcast, and a machine with fewer than two closed loops has nothing
+        to drive apart.  A machine built in layers may say it too: a loop lies in one layer,
+        its broadcast drives its slots and the traps beside them (a trap at the foot of a
+        riser included), and what is on no closed loop keeps its layer's broadcast."""
+        per = str((self.control.get("channels") or {}).get("broadcast_per", "machine"))
+        return per == "loop" and len(self.device.closed_loops) > 1
 
     @cached_property
     def simd_classes(self) -> Mapping[str, Mapping]:
