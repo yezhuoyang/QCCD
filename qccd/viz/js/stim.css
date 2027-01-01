@@ -1,0 +1,31 @@
+/* THE STIM CIRCUIT BEHIND A LOGICAL ERROR RATE (js/stim.js): the button at the foot of the page and
+   the panel it opens -- the estimate, the error budget, and the circuit block by block. */
+#stimOpen{position:fixed;right:132px;bottom:12px;z-index:59;background:#fff;color:#1c2a4a;border:1px solid #cfceca;
+  border-radius:16px;padding:6px 12px;font:600 12.5px ui-sans-serif,system-ui,sans-serif;cursor:pointer;
+  box-shadow:0 1px 4px rgba(0,0,0,.12)}
+#stimOpen[data-open="1"]{display:none}
+#stimBox{position:fixed;right:12px;bottom:52px;top:140px;width:min(470px,36vw);z-index:60;background:#fff;color:#0b0b0b;
+  border:1px solid #cfceca;border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.18);display:none;flex-direction:column;
+  font:12.5px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+#stimBox[data-open="1"]{display:flex}
+#stimBox .st-head{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #e6e5e1}
+#stimBox .st-head b{flex:1;font-size:13px}
+#stimBox .st-head button,#stimBox .st-head a{font:inherit;font-size:12px;border:1px solid #cfceca;background:#fff;
+  border-radius:6px;padding:3px 8px;cursor:pointer;color:#1c2a4a;text-decoration:none}
+#stimBox .st-sum{padding:8px 10px;border-bottom:1px solid #e6e5e1;max-height:44%;overflow:auto}
+#stimBox .st-big{font-size:15px;font-weight:600}
+#stimBox .st-sum small{color:#52514e}
+#stimBox table{border-collapse:collapse;width:100%;margin-top:6px}
+#stimBox td,#stimBox th{padding:2px 4px;border-bottom:1px solid #efeeeb;text-align:left;vertical-align:top}
+#stimBox th{color:#8a8985;font-weight:500}
+#stimBox td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#stimBox td code,#stimBox .st-list pre{font:11.5px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace}
+#stimBox .st-list{flex:1;overflow:auto;padding:4px 0}
+#stimBox .st-blk{padding:4px 10px;border-left:3px solid transparent;cursor:pointer}
+#stimBox .st-blk:hover{background:#f6f8fc}
+#stimBox .st-blk.cur{background:#eef3fb;border-left-color:#2a78d6}
+#stimBox .st-h{color:#1c2a4a;font-weight:600}
+#stimBox .st-h span{color:#8a8985;font-weight:400}
+#stimBox .st-why{color:#52514e;margin:1px 0}
+#stimBox .st-blk pre{margin:2px 0 0;white-space:pre-wrap;word-break:break-word;color:#0b0b0b}
+#stimBox .st-blk pre i{font-style:normal;color:#b3261e}

@@ -438,7 +438,7 @@ def test_every_generator_passes_the_button_through_the_template():
     """No generator draws the button itself: the board entries' and Goal 3's pages hand
     `render_html` the link, and nothing writes the label into a page after it is rendered."""
     bb = (ROOT / "Codesign" / "scripts" / "bb_studio.py").read_text(encoding="utf-8")
-    assert "reproduce=zip_link)" in bb and "reproduce_zip.link(board, entry[\"key\"])" in bb
+    assert "reproduce=zip_link" in bb and "reproduce_zip.link(board, entry[\"key\"])" in bb
     for f in ("Codesign/scripts/memory_boards.py", "Codesign/scripts/small_codes.py", "Codesign/scripts/c2lr_boards.py"):
         text = (ROOT / f).read_text(encoding="utf-8")
         assert "tbReproduce" not in text, f

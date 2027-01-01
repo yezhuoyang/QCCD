@@ -133,6 +133,16 @@ def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000
     placed, tech = sizes.drawn(json.loads((work / "device.arch.json").read_text(encoding="utf-8")),
                                row["family"], row.get("params") or {})
     drawn_arch = loads(json.dumps(placed))
+    stim = None
+    if row["status"] == "ok":
+        # the sweep's noise model, on the experiment the release fixes
+        judged_on = SimpleNamespace(manifest={**rel.manifest, "qec": {**rel.manifest["qec"], "noise": row["noise"]}},
+                                    id=rel.id, title=rel.title)
+        # a point's page is two folders deeper than a board's
+        stim = M.stim_data({"prefix": str(work / "prog"), "cooled": str(work / "prog.cooled.tsir.json"),
+                            "arch": str(work / "device.arch.json"), "ler": row["ler"],
+                            "key": f"{row['code']}_{row['point']}"}, judged_on, exp,
+                           links={k: "../../" + v for k, v in M.STIM_LINKS.items()})
     render_html(B._publishable(drawn_arch), prog, report.result, model, page, tech=tech,
                 kicker=f"GOAL 3 · {rel.title.removeprefix('Goal 3: ').upper()}",
                 headline=f"{rel.title} on {row['point']}" + (f" ({label})" if label else ""), lede=lede, source=source,
@@ -147,22 +157,7 @@ def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000
                 # the noise model the row was judged by (qccd-noise@7 on releases 4, qccd-noise@6 on the
                 # final run's releases 3: the paper's
                 # table); without it the page would read its clock's, qccd-noise@3
-                noise=row.get("noise"))
-    if row["status"] == "ok":
-        lr = json.loads((work / "ler_report.json").read_text(encoding="utf-8"))
-        # the sweep's noise model, on the experiment the release fixes
-        judged_on = SimpleNamespace(manifest={**rel.manifest, "qec": {**rel.manifest["qec"], "noise": row["noise"]}},
-                                    id=rel.id, title=rel.title)
-        panel = M.noise_panel({"prefix": str(work / "prog"), "cooled": str(work / "prog.cooled.tsir.json"),
-                               "arch": str(work / "device.arch.json"), "ler": row["ler"], "budget": lr["budget"],
-                               "stats": lr["stats"], "key": f"{row['code']}_{row['point']}"}, judged_on, exp)
-        # the panel links as a board's seed page does (board/<task>/<page>); this one is two deeper
-        for a, b in (('href="../noise/"', 'href="../../../noise/"'),
-                     ('href="../../evaluation/"', 'href="../../../../evaluation/"')):
-            assert panel.count(a) == 1, a
-            panel = panel.replace(a, b)
-        src = page.read_text(encoding="utf-8")
-        page.write_text(src.replace("</body>", panel + "</body>", 1), encoding="utf-8", newline="")
+                noise=row.get("noise"), stim=stim)
     size = page.stat().st_size
     if gz:
         # stored compressed only: nginx serves board/goal3/p/ with gzip_static (a 45 MB BB page is 3 MB)
