@@ -315,13 +315,13 @@ def render(work: Path, page: Path, *, title: str, index_href: str, max_frames: i
     then shows them as the layers above the circuit, each circuit operation linked to the protocol
     line it comes from.  `check` is the address of the page checker's worker (`lang.web`), relative
     to `page`: with it the reader can edit the texts and check them again in the page."""
+    from qccd.ir.source_map import build as build_source
+    from qccd.viz.notes import publishable, study_notes
     from qccd.viz.render import render_html
-    _goal3()                     # puts Codesign/scripts on the path
-    import bb_studio as B
     res = json.loads((work / "result.json").read_text(encoding="utf-8"))
     # by the rule set the record names: the family's own unless the design declared another
     arch, prog, cert, model, rs, judged, report = _judged(work, res["family"], res.get("rule_set"))
-    source = B.build_source(prog, cert, work / "circuit.qasm")
+    source = build_source(prog, cert, work / "circuit.qasm")
     whole = res.get("what") == "step"
     if max_frames is None:
         max_frames = None if whole else 20000         # a step: `step_frames`, once its links are known
@@ -390,11 +390,11 @@ def render(work: Path, page: Path, *, title: str, index_href: str, max_frames: i
                   "programme is not compiled yet."))
         if check:
             layers["check"] = check
-    render_html(B._publishable(arch), prog, report.result, model, page,
+    render_html(publishable(arch), prog, report.result, model, page,
                 kicker="FAULT-TOLERANT HAMILTONIAN SIMULATION", headline=f"{title} on {res['point']}",
                 lede=lede, source=source, template_stems="*", max_frames=max_frames,
                 ruleset={"ruleset": rs.name, "title": rs.title, "results": judged.to_json()["rules"],
                          "note": rules_note(rs)},
-                notes=B.study_notes({"key": res["point"], "claim": claim}, [], numbers, index_href),
+                notes=study_notes({"key": res["point"], "claim": claim}, [], numbers, index_href),
                 layers=layers)
     return {"page": str(page), "bytes": page.stat().st_size, "instructions": len(prog), "rules_failed": failed}

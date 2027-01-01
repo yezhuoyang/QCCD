@@ -156,3 +156,13 @@ def test_the_deep_links_wait_for_the_editor():
     assert len(calls) == 1, calls
     guard = main[calls[0] - 200:calls[0]]
     assert "addEventListener('DOMContentLoaded', fromHash)" in guard, guard
+
+
+def test_the_inlined_javascript_is_clean_text():
+    """No stray control bytes in the files every page is given: `transit.js` carried two NUL bytes for
+    part of 2026-09-19, which parse, pass every other test and are invisible in an editor."""
+    from qccd.viz.render import EDITOR_JS, ENGINE_JS
+    for name in (*ENGINE_JS, *EDITOR_JS):
+        text = (ROOT / "qccd" / "viz" / name).read_bytes().decode("utf-8")
+        stray = re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", text)
+        assert not stray, f"{name}: {stray.group()!r} on line {text[:stray.start()].count(chr(10)) + 1}"

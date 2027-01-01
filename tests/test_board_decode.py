@@ -28,7 +28,6 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -37,51 +36,25 @@ ROOT = Path(__file__).resolve().parents[1]
 PROBE = ROOT / "tests" / "board_decode_browser.mjs"
 TOGGLE = ROOT / "tests" / "classical_toggle_browser.mjs"
 NODE = shutil.which("node")
-SCRIPTS = ROOT / "Codesign" / "scripts"
 
 # the classical layer is the site's (`qccd/site/qec_cycle.js`), which lives on the website
 # branch: in a checkout without it there is no page to look at
 pytest.importorskip("qccd.site.qec_cycle", reason="the site package is not in this tree")
 
-pytestmark = [pytest.mark.browser,
-              pytest.mark.skipif(not (SCRIPTS / "bb_studio.py").exists(),
-                                 reason="the leaderboard page builder is not in this tree")]
-
-
-def _entry():
-    """The smallest compiled small-code entry with a few sites, so the build is quick."""
-    best = None
-    for fam in ("steane", "five_qubit", "surface17", "repetition"):
-        man = ROOT / "SmallCode" / fam / "manifest.json"
-        if not man.exists():
-            continue
-        from qccd.repo_paths import resolve
-        for e in resolve(json.loads(man.read_text(encoding="utf-8"))):
-            if e.get("status") != "ok" or not e.get("prefix") or (e.get("sites") or 0) < 4:
-                continue
-            if not Path(str(e["prefix"]) + ".cooled.tsir.json").exists():
-                continue
-            if best is None or e.get("instructions", 1e9) < best.get("instructions", 1e9):
-                best = e
-    return best
+pytestmark = pytest.mark.browser
 
 
 @pytest.fixture(scope="module")
 def page(tmp_path_factory):
-    entry = _entry()
-    if entry is None:
-        pytest.skip("no compiled small-code programme in this tree")
-    sys.path.insert(0, str(SCRIPTS))
-    import bb_studio as B
+    """The page of the smallest compiled small-code entry with a few sites, as the website writes it."""
     from qccd.site import qec_cycle
-    from qccd.site.build import with_nav
-    out = tmp_path_factory.mktemp("board_decode")
-    res = B.build_one(dict(entry), out, max_frames=20000)
-    assert res["status"] == "ok", res
-    p = out / res["page"]
-    # the classical layer, exactly as the site build gives an entry page it
-    p.write_text(with_nav(p.read_text(encoding="utf-8"), 2, "board", "[]", app=True,
-                          extra=qec_cycle.studio_block()),
+    from qccd.site.build import tasks, with_nav
+    from qccd.site.entry import draw
+    board, row = min(((t, r) for t in tasks() if t["seed"].startswith("SmallCode/")
+                      for r in t["all_rows"] if r.get("prefix") and r["sites"] >= 4),
+                     key=lambda found: found[1]["instructions"])
+    p = tmp_path_factory.mktemp("board_decode") / row["page"]
+    p.write_text(with_nav(draw(board, row), 2, "board", "[]", app=True, extra=qec_cycle.studio_block()),
                  encoding="utf-8", newline="")
     return p
 

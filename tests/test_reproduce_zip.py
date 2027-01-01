@@ -383,19 +383,12 @@ def test_a_board_s_zips_are_written_beside_its_pages(tmp_path):
     gone = {**rows[1], "key": "99_not_here", "prefix": "MemoryBoard/surface3_mem/work/no_such/prog"}
     refused = {"key": "98_refused", "status": "ok"}                 # no program: no zip, and not missing
     done = R.write_board(t, rows + [gone, refused], tmp_path)
-    assert (done["built"], done["copied"], done["missing"], done["failed"]) == (2, 0, ["99_not_here"], {})
+    assert (done["built"], done["missing"], done["failed"]) == (2, ["99_not_here"], {})
     for r in rows:
         z = tmp_path / "reproduce" / f"{r['key']}.zip"
         assert zipfile.ZipFile(z).namelist() == LER_FILES
         assert R.link("surface3_mem", r["key"]) == {"href": f"reproduce/{r['key']}.zip",
                                                     "name": f"surface3_mem-{r['key']}-reproduce.zip"}
-    # a board whose programs are not in the repository: the zip its generator left is copied
-    pre = tmp_path / "pre"
-    pre.mkdir()
-    (pre / "99_not_here.zip").write_bytes(b"PK-prebuilt")
-    done = R.write_board(t, [gone], tmp_path / "b", prebuilt=pre)
-    assert (done["built"], done["copied"], done["missing"]) == (0, 1, [])
-    assert (tmp_path / "b" / "reproduce" / "99_not_here.zip").read_bytes() == b"PK-prebuilt"
 
 
 @pytest.fixture(scope="module")
@@ -434,16 +427,6 @@ def test_the_design_page_s_button_is_the_template_s_own(pages):
     assert R.LABEL == "Download and reproduce"
 
 
-def test_every_generator_passes_the_button_through_the_template():
-    """No generator draws the button itself: the board entries' and Goal 3's pages hand
-    `render_html` the link, and nothing writes the label into a page after it is rendered."""
-    bb = (ROOT / "Codesign" / "scripts" / "bb_studio.py").read_text(encoding="utf-8")
-    assert "reproduce=zip_link" in bb and "reproduce_zip.link(board, entry[\"key\"])" in bb
-    for f in ("Codesign/scripts/memory_boards.py", "Codesign/scripts/small_codes.py", "Codesign/scripts/c2lr_boards.py"):
-        text = (ROOT / f).read_text(encoding="utf-8")
-        assert "tbReproduce" not in text, f
-
-
 def test_a_board_s_index_offers_the_zip_on_every_compiled_row(tmp_path):
     """The seed index (`bb_studio.write_index`): the button in a row's detail panel and a link
     in the table's last column, and on a memory board the decoder of the rate."""
@@ -466,23 +449,6 @@ def test_a_board_s_index_offers_the_zip_on_every_compiled_row(tmp_path):
     assert "z.textContent='Download and reproduce'" in page and "z.setAttribute('download', d.zipname||'')" in page
     assert "if (d.zip) btns.appendChild(zipLink(d, 'btn dl'));" in page
     assert "tb.appendChild(row('Logical error rate: decoder', d.decoder))" in page
-
-
-def test_the_bb_board_writes_its_zips_beside_its_seed_pages(tmp_path, monkeypatch):
-    """The BB board's programs are not in the repository (Compiler/build/), so its generator
-    writes the zips where the programs are, beside the seed pages, and the site build copies
-    them.  Shown here on a board whose programs are in the tree."""
-    sys.path.insert(0, str(ROOT / "Codesign" / "scripts"))
-    import bb_studio as B
-    assert B.task_of(ROOT / "BBResults" / "studio")["id"] == "bb144"
-    assert B.task_of(tmp_path) is None and B.write_reproduce_zips([], tmp_path) is None
-    monkeypatch.setattr(B, "task_of", lambda out_dir: _task("steane"))
-    rows = [_row("steane", "grid5x5")]
-    done = B.write_reproduce_zips(rows, tmp_path)
-    assert done["built"] == 1 and not done["missing"] and not done["failed"]
-    assert zipfile.ZipFile(tmp_path / "reproduce" / f"{rows[0]['key']}.zip").namelist() == TIME_FILES
-    src = (ROOT / "Codesign" / "scripts" / "bb_studio.py").read_text(encoding="utf-8")
-    assert '"--zips-only"' in src and '"--no-zips"' in src
 
 
 def _scripts_parse(page: str, tmp_path: Path) -> int:
