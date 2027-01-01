@@ -16,7 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from qccd.hamsim import catalogue as cg, site, syndrome
+from qccd.hamsim import catalogue as cg, syndrome
+from qccd.site import hamsim as site
 from qccd.hamsim.lang import compile as comp
 from qccd.hamsim.lang import ham, logical, qec, stack, web
 from qccd.hamsim.lang.lex import LangError, show

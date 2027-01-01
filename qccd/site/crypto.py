@@ -9,7 +9,7 @@ through the full stack, the two RSA-2048 pages) were removed on 2026-12-16, to b
 scratch, and the page says so (`catalogue.RETIRED`).  The rows keep the records of their last build.
 
 The leaderboards are drawn and ranked as the Hamiltonian Simulation page's are (its table, its
-ranking script, its number kinds): `qccd.hamsim.site` is the one place those are written.
+ranking script, its number kinds): `qccd.site.hamsim` is the one place those are written.
 """
 from __future__ import annotations
 
@@ -17,8 +17,9 @@ import html
 import json
 from pathlib import Path
 
-from ..hamsim import site as hs
-from . import catalogue as cg, diagram as dg
+from ..crypto import catalogue as cg
+from ..hamsim import catalogue as ham
+from . import crypto_diagram as dg, hamsim as hs
 
 TITLE = "Break Crypto"
 HEADLINE = "Accurately assess the power and limitation of QCCD to break public-key encryption schemes"
@@ -197,7 +198,7 @@ def _board(key: cg.Key, rows: list[cg.Row]) -> str:
 def scale_point() -> dict | None:
     """What the chart compares the attacks' scale with: the largest program of the Hamiltonian
     Simulation section that runs whole on a machine, read from its record."""
-    p = Path(hs.__file__).resolve().parent / "points" / "cyclone126_n2.json"
+    p = Path(ham.__file__).resolve().parent / "points" / "cyclone126_n2.json"
     if not p.exists():
         return None
     rec = json.loads(p.read_text(encoding="utf-8"))
@@ -316,7 +317,7 @@ def _page(PAGE: str, STYLE: str, body: str) -> str:
 
 def build_section(out, put) -> dict:
     """Write the section with the site's `put`."""
-    from ..site.build import PAGE, STYLE
+    from .build import PAGE, STYLE
     cat = cg.catalogue()
     put(f"{SECTION}/index.html", _page(PAGE, STYLE, index_body(cat)), 1, SECTION)
     s = cg.summary(cat)

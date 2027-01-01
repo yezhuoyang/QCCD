@@ -1,5 +1,5 @@
 """qccd.academy/architecture/: the section's theme is the architecture of a fault-tolerant QCCD
-computer at scale (qccd/gadget/site.py; the user, 2026-12-12).
+computer at scale (qccd/site/gadgets.py; the user, 2026-12-12).
 
 * The front page is Architecture, a place of the bar of its own: the machine, what it is built
   from, what a designer decides, how a design is judged, and the designs measured; the places
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from qccd.gadget import site
+from qccd.site import gadgets as site
 from qccd.gadget.categories import ORDER
 from qccd.gadget.floorplan import FLOORPLANS_DIR, load_file
 from qccd.gadget.library import LeafLibrary

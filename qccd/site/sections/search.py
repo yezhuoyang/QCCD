@@ -5,16 +5,13 @@ from __future__ import annotations
 import html
 import re
 
-from .. import (access, agentic, battlepage, boards, certpage, debugpage, discuss, distributed_boards,
-                evaluation, machinepage, progress, reproduce, videos)
+from .. import (access, agentic, battlepage, boards, certpage, crypto, debugpage, discuss, distributed_boards,
+                evaluation, gadgets, hamsim, machinepage, progress, reproduce, videos)
 from ..build import DOC_NAMES, PARTS, reproduce_enabled
 from ..examples import RULES, VERBS, cards_phrase, rule_meta
 from ..md import slug
 from ..people import PEOPLE
 from ..publications import PUBS
-from ...crypto import site as crypto
-from ...gadget import site as gadgets
-from ...hamsim import site as hamsim
 from ...ir.target_text import KEYWORD_OF
 
 

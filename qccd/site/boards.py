@@ -184,7 +184,7 @@ MEMORY_DIR = "memory/"
 MEMORY_GOAL = ("Keep a logical qubit alive on a QCCD machine: for each QEC code, find the machine and the compiler with the "
                "shortest syndrome round and the lowest logical error rate per round.")
 
-#: the index's look: the Fault-tolerant Hamiltonian Simulation section's (qccd/hamsim/site.py): a goal line, chips,
+#: the index's look: the Fault-tolerant Hamiltonian Simulation section's (qccd/site/hamsim.py): a goal line, chips,
 #: a heading a group, and under it one bordered card a study with its title, chips and table
 GOALS_CSS = """
 .cd-goal{font-size:19px;line-height:1.45;max-width:880px;margin:6px 0 12px;color:var(--ink,#0b0b0b)}

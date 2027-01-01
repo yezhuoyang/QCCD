@@ -1,4 +1,4 @@
-"""The tutorial's gadget figures: `qccd.gadget.site.embed_page`.
+"""The tutorial's gadget figures: `qccd.site.gadgets.embed_page`.
 
 A figure is one page and nothing beside it -- every script and all its data inline -- that a
 cross-origin-isolated page can hold in an <iframe>: it fetches nothing, never navigates the
@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from qccd.gadget.site import embed_page
+from qccd.site.gadgets import embed_page
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / "out" / "gadgets" / "cache"
@@ -93,7 +93,7 @@ def test_a_place_figure_opens_on_that_place(figures):
 
 def test_a_place_device_goes_to_the_studio_as_any_device(tmp_path):
     from qccd.arch.device import Architecture
-    from qccd.gadget.site import export_place_arch
+    from qccd.site.gadgets import export_place_arch
     p = export_place_arch("msf15", tmp_path / "place-msf15.arch.json", cache_dir=CACHE)
     doc = json.loads(p.read_text(encoding="utf-8"))
     assert doc["name"] == "msf15"

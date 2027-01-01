@@ -76,7 +76,7 @@ def test_a_circuit_needs_two_architectures_and_a_design_needs_a_board(one_board)
 def test_a_reader_ranks_a_board_and_opens_it_whole(one_board, tmp_path):
     designs = {f"d{i}": design(f"d{i}", [["chain4", "race8", "ring6d"][i % 3]], ms=1 + i / 4, pairs=20 - i) for i in range(9)}
     body = boards.index_body(designs, {"d3": "native-ghz"})
-    from qccd.hamsim.site import CSS, RANK_JS
+    from qccd.site.hamsim import CSS, RANK_JS
     page = tmp_path / "index.html"
     page.write_text(f"<!doctype html><meta charset=utf-8><style>{CSS}{boards.CSS}</style>{body}<script>{RANK_JS}{boards.JS}</script>", encoding="utf-8")
     r = subprocess.run(["node", str(Path(__file__).with_name("distributed_boards.mjs")), str(page)], capture_output=True, text=True,

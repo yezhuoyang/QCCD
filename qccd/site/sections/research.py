@@ -35,20 +35,20 @@ def distributed(site) -> None:
 
 
 def gadgets(site) -> None:
-    from ...gadget.site import build_section
+    from ..gadgets import build_section
     build_section(site.out, site.put)
 
 
 def hamsim(site) -> None:
     """Two index forms, the member one with unpublished co-designs, chosen by the web server."""
-    from ...hamsim.site import build_section
+    from ..hamsim import build_section
     made = build_section(site.out, site.put)
     print(f"  hamsim       {made['entries']} co-designs ({made['public']} published)"
           + (f", refused: {', '.join(made['refused'])}" if made["refused"] else ""))
 
 
 def crypto(site) -> None:
-    from ...crypto.site import build_section
+    from ..crypto import build_section
     made = build_section(site.out, site.put)
     print(f"  crypto       {made['keys']} keys: {made['compiled']} attacks compiled, {made['projected']} projected, "
           f"{made['published']} published estimates")

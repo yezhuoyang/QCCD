@@ -1,4 +1,4 @@
-"""The Fault-tolerant Hamiltonian Simulation section (qccd/hamsim/site.py, docs/hamsim.md L7).
+"""The Fault-tolerant Hamiltonian Simulation section (qccd/site/hamsim.py, docs/hamsim.md L7).
 
 What a visitor reads holds only published co-designs; a form is shown only with a checked entry;
 an entry whose check fails is refused, not listed; every number says its kind and how it was
@@ -12,7 +12,8 @@ import tarfile
 
 import pytest
 
-from qccd.hamsim import catalogue as cg, machine as mc, site
+from qccd.hamsim import catalogue as cg, machine as mc
+from qccd.site import hamsim as site
 from qccd.site import access
 
 ROOT = cg.ROOT
