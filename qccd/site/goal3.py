@@ -519,6 +519,7 @@ CSS = """
 .g3-repro[hidden]{display:none}
 .g3-repro .g3-panel text.lbl{fill:var(--ink)}
 .g3 table.g3-rep td{vertical-align:top}
+.g3 table.g3-rep th,.g3 table.g3-rep td{padding-left:6px;padding-right:6px}
 .g3 table.g3-rep td small.src{display:block;color:var(--ink2);font-size:12px;margin-top:3px;white-space:normal;max-width:170px}
 .g3 table.g3-rep td:first-child{max-width:150px}
 .g3 table.g3-rep td small.hb{color:var(--ink);font-weight:600}

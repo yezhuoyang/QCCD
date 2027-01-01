@@ -1449,7 +1449,8 @@ def test_the_agents_work_happens_in_the_persons_studio(tmp_path, site, monkeypat
         state, clock, final = st[17]["value"].split("|")
         assert state == "final result" and clock == total and final == "true", diag         # skipped to the result
         assert st[19]["ok"], diag
-        assert st[21]["ok"] and json.loads(st[23]["value"]) == [], diag                     # nothing out of sight
+        late = json.dumps(st[18:24])[:6000]
+        assert st[21]["ok"] and json.loads(st[23]["value"]) == [], late                     # nothing out of sight
         ol = json.loads(st[24]["body"])
         assert not ol["ok"] and "person's own Studio" in ol["error"] and "/web/studio.html#learn=A1" in ol["error"], diag
         assert st[26]["value"] == "2 /studio", diag                                     # the design is untouched

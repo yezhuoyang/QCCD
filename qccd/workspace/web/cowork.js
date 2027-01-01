@@ -2876,7 +2876,10 @@ function boot() {
   pair().then(function (ok) {
     if (!ok) return;
     return registerView().then(function () {
-      return api('GET', '/api/whoami').then(function () {
+      // where the events are read from, taken before the design is: a change that lands between the two is
+      // then told again, where the other order lost it and left the page a revision behind
+      return api('GET', '/api/context').then(function (c) {
+        if (c.ok) S.cursor = c.data.cursor || 0;
         if (CFG.mode === 'design') return loadHead().then(function () {
           lbButton();
           var fb = boardParam();                  // the website's "Try your own design": one board, in focus
@@ -2891,12 +2894,10 @@ function boot() {
       });
     }).then(function () {
       return api('GET', '/api/whoami').then(function (w) {
-        if (w.ok) api('GET', '/api/context').then(function (c) {
-          if (c.ok) S.cursor = c.data.cursor || 0;
-          openEvents(); refreshAll();
-          if (!S.debug) { loadConv(); loadBranches();
-            loadAgents().then(function () { renderChatHead(); renderConv(); }); }
-        });
+        if (!w.ok) return;
+        openEvents(); refreshAll();
+        if (!S.debug) { loadConv(); loadBranches();
+          loadAgents().then(function () { renderChatHead(); renderConv(); }); }
       });
     });
   });

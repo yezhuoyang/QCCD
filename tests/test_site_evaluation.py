@@ -55,7 +55,7 @@ def test_the_recomputed_entry_agrees_with_its_report(page_html):
     the page's side by channel name (ms, readout_z) while the circuit books each channel under
     the lines its `counted as` names (ms_base + ms_heating + ms_chain, measure), and showed
     0 against 0.0201."""
-    assert "the error budget" in page_html.lower()
+    assert "The error budget" in re.sub(r"<[^>]+>", "", page_html)      # a glossary word in it is a link
     assert 'class="bad"' not in page_html
 
 
