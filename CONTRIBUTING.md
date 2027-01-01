@@ -7,7 +7,7 @@ Thank you for helping. People and coding agents follow the same path; the last s
 ```bash
 git clone https://github.com/QCCDStudio/qccdstudio.git && cd qccdstudio
 python3 -m venv .venv && source .venv/bin/activate    # Windows: py -m venv .venv; .venv\Scripts\activate
-pip install -e ".[agent,official,site]" pytest pytest-timeout ruff
+pip install -e ".[agent,official,site]" pytest pytest-timeout ruff import-linter
 qccd toolchain install                                 # the compiler and the Lean checker, prebuilt
 ```
 
@@ -21,6 +21,12 @@ Python 3.10 or newer. Node.js and Chrome are needed for the browser tests only.
 4. **Add a test** that fails without your change.
 5. **Delete what you replace**, in the same pull request.
 6. **Write the description for a reader who doesn't know the code**, ending with the update log (below).
+
+### Which part may use which
+
+The package is a stack of layers, and a part may import only from its own layer and the ones below. So a machine description never depends on the website, and each part can be used and tested without what is above it. The order is at the end of [`pyproject.toml`](pyproject.toml).
+
+`ignored_imports` there lists the imports that still break the order. Take lines out when you can, and never add one. If you need something from a higher layer, move the shared code down.
 
 ### Write a design first
 
@@ -39,6 +45,7 @@ A published model is never edited. A change to `qccd-noise@9` is `qccd-noise@10`
 python -m pytest $(python tools/ci/shard.py quick) -q   # a few minutes, needs nothing but Python
 python -m pytest tests/test_rules.py -q                 # the file about what you changed
 ruff check
+lint-imports                                            # which part of the package may use which
 ```
 
 All tests take over half an hour on one computer. GitHub runs them in parts on your pull request in about fifteen minutes, so there is no need to run them all yourself. It also builds the whole website.

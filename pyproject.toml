@@ -60,3 +60,69 @@ extend-exclude = ["qccd/workspace/releases", "Reproduce"]
 
 [tool.ruff.lint]
 select = ["E9", "F63", "F7", "F82"]
+
+# WHO MAY IMPORT WHOM.  A part of `qccd` imports its own row and the rows below it, never one
+# above, also not from inside a function (`lint-imports`; the lint job of ci.yml runs it).  A new
+# subpackage must be given a row.  `ignored_imports` is what still goes against the order: take
+# lines out, never add one (a line that is no longer needed is an error).
+[tool.importlinter]
+root_package = "qccd"
+
+[[tool.importlinter.contracts]]
+name = "Each layer imports only from its own row and the rows below it"
+type = "layers"
+containers = ["qccd"]
+exhaustive = true
+layers = [
+  "__main__",
+  "site",
+  "gadget : hamsim : distributed : repro : crypto",
+  "workspace : bench : review : official",
+  "viz : debug",
+  "api",
+  "compile : cert : qec : evalset : analysis",
+  "verify : ruleset : cost",
+  "arch : ir : phys : codes : history : project : repo_paths",
+]
+ignored_imports = [
+  "qccd.arch.cyclone -> qccd.api",
+  "qccd.arch.edit -> qccd.api",
+  "qccd.arch.sandwich -> qccd.api",
+  "qccd.arch.listing -> qccd.cost.hardware",
+  "qccd.ir.listing -> qccd.verify.replay",
+  "qccd.ruleset.compile -> qccd.compile.cooling",
+  "qccd.ruleset.machine -> qccd.gadget.checks",
+  "qccd.ruleset.machine -> qccd.gadget.floorplan",
+  "qccd.ruleset.machine -> qccd.gadget.heat",
+  "qccd.ruleset.machine -> qccd.gadget.planes",
+  "qccd.ruleset.machine -> qccd.gadget.roads",
+  "qccd.ruleset.machine -> qccd.gadget.synth",
+  "qccd.ruleset.schedule -> qccd.repro.timed",
+  "qccd.cert.planner -> qccd.distributed.admission",
+  "qccd.cert.planner -> qccd.distributed.shuttles",
+  "qccd.cert.studio_examples -> qccd.viz.course",
+  "qccd.compile.c2lr_router -> qccd.bench.contract",
+  "qccd.compile.driver -> qccd.workspace.procs",
+  "qccd.compile.tiled_cat -> qccd.gadget.surface",
+  "qccd.compile.tiled_surface -> qccd.api",
+  "qccd.evalset.__main__ -> qccd.workspace.tasks",
+  "qccd.evalset.bundle -> qccd.workspace.tasks",
+  "qccd.qec -> qccd.workspace.evaluator",
+  "qccd.qec.experiments -> qccd.gadget.codes",
+  "qccd.qec.experiments -> qccd.gadget.gf2",
+  "qccd.qec.experiments -> qccd.gadget.surface",
+  "qccd.qec.reproduce -> qccd.workspace.tasks",
+  "qccd.api -> qccd.viz",
+  "qccd.workspace.cli -> qccd.__main__",
+  "qccd.workspace.service -> qccd.site.debugpage",
+  "qccd.crypto.diagram -> qccd.site.progress",
+  "qccd.crypto.site -> qccd.site.build",
+  "qccd.gadget.site -> qccd.site.build",
+  "qccd.gadget.site -> qccd.site.md",
+  "qccd.gadget.site -> qccd.site.prose",
+  "qccd.hamsim.site -> qccd.site.battlepage",
+  "qccd.hamsim.site -> qccd.site.build",
+  "qccd.site.architecture_compilation -> qccd.__main__",
+  "qccd.site.book -> qccd.__main__",
+  "qccd.site.sections.home -> qccd.__main__",
+]
