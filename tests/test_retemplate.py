@@ -110,13 +110,13 @@ def test_full_size_keeps_a_small_drawing_and_gives_a_large_one_its_proportions()
 def test_the_stage_and_the_layers_view_are_found_by_what_their_blocks_write(pages):
     """`retemplate` knows a page carries the 3-D stage or the Layers view by the tag each block
     begins with: the blocks must still begin with them."""
-    from qccd.viz import render
+    from qccd.viz import linked, render
     assert render._stage3d_block().startswith('<meta name="qccd-page-3d" content="')
     assert render._layers_block().startswith('<meta name="qccd-page-layers" content="')
     assert '<meta name="qccd-page-3d" content="' not in pages["flat"]["fresh"]
     assert '<meta name="qccd-page-3d" content="' in pages["flat_stage"]["fresh"]
     assert '<meta name="qccd-page-3d" content="' in pages["layered"]["fresh"]
-    assert render._DATA_OPEN + "__DATA__</script>" in render._TEMPLATE
+    assert linked.DATA_OPEN + "__DATA__</script>" in render._TEMPLATE
     assert "<title>__TITLE__</title>" in render._TEMPLATE
 
 
@@ -134,16 +134,16 @@ def test_render_html_and_retemplate_end_with_the_same_lines():
 def test_a_wrapped_page_and_a_stranger_are_refused(pages):
     from qccd.site import build as B
     from qccd.site import debugpage
-    from qccd.viz import render
-    page = pages["flat"]["fresh"]            # a page without the stage: the website links it one
-    for wrapped in (B.with_nav(page, 1, None, "[]", app=True), debugpage.with_loader(page),
-                    render.link_stage3d(page, "static/3d/x/")):
+    from qccd.viz import linked, render
+    page = pages["flat"]["fresh"]
+    for wrapped in (B.with_nav(page, 1, None, "[]", app=True), debugpage.with_loader(page)):
         assert wrapped != page
         with pytest.raises(ValueError, match="wrapped"):
             render.retemplate(wrapped)
-    with pytest.raises(ValueError, match="no page stamp"):
-        render.retemplate("<!doctype html><title>hello</title>")
-    gutted = page.replace(render._DATA_OPEN, '<script id="data">')
+    for other in ("<!doctype html><title>hello</title>", linked.link(page, "static/studio/")):
+        with pytest.raises(ValueError, match="no page stamp"):
+            render.retemplate(other)
+    gutted = page.replace(linked.DATA_OPEN, '<script id="data">')
     with pytest.raises(ValueError, match="too old"):
         render.retemplate(gutted)
 

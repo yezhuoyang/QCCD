@@ -7,11 +7,13 @@ import subprocess
 
 from ... import project
 from ...viz.course import MICRO_QASM, matrix_file
+from ...viz.linked import files as studio_files
 from ...viz.render import stage3d_files
 from .. import access, agentic, cowork, discuss, leaderboard, qec_cycle, videos
 from .. import history as update_history
 from ..build import (DOC_NAMES, HERE, PAGE, STYLE, credit_page, doc_page, favicon, landing, learn_page,
                      people_page, publications_page)
+from .site import STUDIO
 
 
 def build(site) -> None:
@@ -25,8 +27,11 @@ def shared_files(site) -> None:
     """What every page of the site links."""
     site.write("favicon.ico", favicon())
     shutil.copytree(HERE / "static", site.out / "static", dirs_exist_ok=True)
+    for name, text in studio_files().items():
+        site.write(STUDIO + name, text)
+    # the 3-D stage has a folder of its own: it is for members (`../deploy/nginx-access.conf`)
     for name, text in stage3d_files().items():
-        site.write(site.stage3d + name, text)
+        site.write("static/3d/" + name, text)
 
 
 def single_pages(site) -> None:
