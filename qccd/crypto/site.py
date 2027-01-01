@@ -323,29 +323,6 @@ def build_section(out, put) -> dict:
     return {"keys": s["keys"], "compiled": s["compiled"], "projected": s["projected"], "published": s["published"]}
 
 
-def standalone(out, index_json: str) -> Path:
-    """Only crypto/ into the site directory `out`, wrapped as the site wraps its pages: for a
-    deploy that rebuilds nothing else."""
-    from ..site.build import FOOTER, with_nav
-    idx = index_json.replace("</", "<\\/")
-
-    def put(rel, page_, depth, active, app=False, extra=""):
-        p = Path(out) / rel
-        p.parent.mkdir(parents=True, exist_ok=True)
-        page_ = with_nav(page_, depth, active, idx, app=app, extra=extra)
-        p.write_text(page_.replace("__FOOTER__", FOOTER).replace("__SITEROOT__", "../" * depth),
-                     encoding="utf-8", newline="")
-    build_section(out, put)
-    return Path(out) / SECTION / "index.html"
-
-
-def standalone_index(path) -> None:
-    """The index alone, to look at: the site's shell and bar, an empty search index."""
-    out = Path(path)
-    made = standalone(out.parent / ".crypto-look", "[]")
-    out.write_text(made.read_text(encoding="utf-8"), encoding="utf-8", newline="")
-
-
 def index_entries() -> list[dict]:
     """The site search's entries: the section, its schemes and its keys."""
     cat = cg.catalogue()
