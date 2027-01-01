@@ -15,7 +15,7 @@ import pytest
 
 from qccd.workspace.app import Workspace
 from qccd.workspace.evaluator import Toolchain, metrics_agree
-from qccd.workspace.tasks import build_release, find_release
+from qccd.releases import build_release, find_release
 
 TC = Toolchain.discover()
 HUMAN = {"kind": "human", "id": "cli"}

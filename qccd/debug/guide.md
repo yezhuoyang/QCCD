@@ -135,7 +135,7 @@ from qccd.arch.device import Architecture
 from qccd.compile.cooling import CoolingPolicy, insert_cooling
 from qccd.cost.models import corrected_model
 from qccd.ir.tsir import TSIR
-from qccd.workspace.tasks import find_board, scored_device
+from qccd.releases import find_board, scored_device
 rel = find_board("<board>")
 arch = Architecture.from_json(scored_device(device_doc, rel)[0])
 model = corrected_model(rel.manifest["physics"]["rank_table"])

@@ -738,7 +738,7 @@ def test_the_noise7_rows_are_the_final_run_s_programs_under_the_new_model():
     proved against.  Its release is the one that put qccd-noise@7 on qccd-physics@6 (releases 4; BB72's 5)."""
     import campaign
     import sweep
-    from qccd.workspace.tasks import find_release
+    from qccd.releases import find_release
     new_dir, old_dir = GOAL / "results" / "noise7", GOAL / "results" / "final_paper7"
     codes = sorted(f.stem for f in new_dir.glob("*.jsonl"))
     assert codes == ["bb72", "color3", "color5", "color7", "hgp58", "surface3", "surface5", "surface7"]
@@ -771,7 +771,7 @@ def test_the_physics7_rows_are_the_same_programs_timed_by_the_new_table():
     new, and the row says which circuit, table and round it came from.  The noise model is the same qccd-noise@7."""
     import campaign
     import sweep
-    from qccd.workspace.tasks import find_release
+    from qccd.releases import find_release
     new_dir, old_dir = GOAL / "results" / "physics7", GOAL / "results" / "noise7"
     codes = sorted(f.stem for f in new_dir.glob("*.jsonl"))
     assert codes == ["bb72", "color3", "color5", "color7", "hgp58", "surface3", "surface5", "surface7"]
@@ -818,7 +818,7 @@ def test_the_noise8_rows_are_the_same_programs_under_leakage_sampled():
     releases 6 (BB72: 7): a new circuit.stim (the decoder's prior) and a circuit.clifft beside it, which Clifft
     samples; the row says which circuit it came from.  The physics is the same qccd-physics@7."""
     import campaign
-    from qccd.workspace.tasks import find_release
+    from qccd.releases import find_release
     new_dir, old_dir = GOAL / "results" / "noise8", GOAL / "results" / "physics7"
     codes = sorted(f.stem for f in new_dir.glob("*.jsonl"))
     assert codes == ["bb72", "color3", "color5", "color7", "hgp58", "surface3", "surface5", "surface7"]

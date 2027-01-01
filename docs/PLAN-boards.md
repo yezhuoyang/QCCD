@@ -259,7 +259,7 @@ The board is `surface5xz` (98 ions) under `qccd-noise@2` and `qccd-physics@2`. I
 the `quantinuum` table (`T_quantinuum`), ranked by the LER per round, and sampled up to 2,000,000
 shots or 400 logical errors (seed 20261021). The starter is grid(9, 9).
 
-A design is entered on a board with that board's physics (`qccd.workspace.tasks.board_device`).
+A design is entered on a board with that board's physics (`qccd.releases.board_device`).
 A design still carrying the template's fixed blocks takes the board's, and one whose physics was
 edited keeps it and is exploratory, as before. This applies to the compile job, the frozen
 bundle, program runs and a board's LER job. Every earlier board's physics is the template's, so

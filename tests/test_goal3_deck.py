@@ -1358,7 +1358,7 @@ def test_the_grader_prices_a_goal3_design_by_the_paper_s_table():
     rails of one that declares other lengths (2026-12-01)."""
     import sweep
     from qccd.arch import paper
-    from qccd.workspace.tasks import find_release, physics_mismatch, scored_device
+    from qccd.releases import find_release, physics_mismatch, scored_device
     rel = find_release(sweep.release("surface3").id)
     assert rel.manifest["physics"]["pricing"] == paper.PRICING
     assert (rel.manifest["physics"]["rank_table"], rel.manifest["qec"]["noise"]) == ("helios", sweep.NOISE)

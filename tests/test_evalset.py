@@ -32,7 +32,7 @@ OURS = {"T_quantinuum": "T"}
 def _entry(sid: str):
     from qccd.qec import MemoryExperiment
     from qccd.qec.extract import load_arch, load_program
-    from qccd.workspace.tasks import find_release
+    from qccd.releases import find_release
 
     b = open_bundle(EXAMPLES / f"{sid}.zip")
     rel = find_release(b.task)

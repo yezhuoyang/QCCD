@@ -9,7 +9,7 @@ import unittest
 
 from qccd.compile.stages import STAGE_IDS, StageCheck, StageRecorder
 from qccd.workspace.compilation import has_stage_evidence
-from qccd.workspace.jsonsafe import canonical_bytes
+from qccd.jsonsafe import canonical_bytes
 
 
 class MemoryWorkspace:

@@ -6,7 +6,7 @@
                    (98 ions), under qccd-noise@2 and its cited physics: Goal 1's board
 
 A board with physics of its own (`qccd-physics@2`) is entered by every design with that physics
-(`qccd.workspace.tasks.board_device`), and its times come from the release's own tables.
+(`qccd.releases.board_device`), and its times come from the release's own tables.
 
 Each board's memory experiment (the release's own circuit and detectors) is compiled onto
 every shipped device and onto small members of the study's families with the REFERENCE
@@ -67,7 +67,7 @@ def entered(doc: dict, release) -> dict:
     its own (qccd-physics@2) they carry it even where a generator wrote slightly different
     blocks (random16's).  On a board whose physics is the template's, as before."""
     from qccd.arch.template import template_doc
-    from qccd.workspace.tasks import FIXED_BLOCKS, board_device, physics_mismatch
+    from qccd.releases import FIXED_BLOCKS, board_device, physics_mismatch
     out = board_device(doc, release)
     ref = release.physics()
     own = physics_mismatch({b: template_doc().get(b) for b in FIXED_BLOCKS}, release)
@@ -79,7 +79,7 @@ def entered(doc: dict, release) -> dict:
 def board_release(board: str):
     """The release a board is built from: its task's (tasks/<board>/task.json `release`), so a
     board follows its task to a new release; a board with no task yet starts at `@1`."""
-    from qccd.workspace.tasks import find_release
+    from qccd.releases import find_release
     tj = TASKS / board / "task.json"
     rid = json.loads(tj.read_text(encoding="utf-8")).get("release") if tj.is_file() else None
     return find_release(rid or board + "@1")

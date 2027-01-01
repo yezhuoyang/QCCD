@@ -92,7 +92,7 @@ def release(code: str, noise: str | None = None):
     (the noise ladder takes qccd-noise@6 apart, the model its campaign sampled) reads the release
     that campaign ran on, not today's."""
     from boards import release_id
-    from qccd.workspace.tasks import ReleaseError, find_release
+    from qccd.releases import ReleaseError, find_release
     rel = find_release(release_id(code))
     if noise is None or rel.manifest["qec"]["noise"] == noise:
         return rel

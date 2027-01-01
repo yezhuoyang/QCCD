@@ -80,9 +80,9 @@ layers = [
   "workspace : bench : review : official",
   "viz : debug",
   "api",
-  "compile : cert : qec : evalset : analysis",
+  "compile : cert : qec : evalset : analysis : releases",
   "verify : ruleset : cost",
-  "arch : ir : phys : codes : sim : history : project : repo_paths : procs",
+  "arch : ir : phys : codes : sim : history : project : repo_paths : procs : jsonsafe",
 ]
 ignored_imports = [
   "qccd.arch.edit -> qccd.api",
@@ -99,10 +99,7 @@ ignored_imports = [
   "qccd.cert.planner -> qccd.distributed.shuttles",
   "qccd.cert.studio_examples -> qccd.viz.course",
   "qccd.compile.c2lr_router -> qccd.bench.contract",
-  "qccd.evalset.__main__ -> qccd.workspace.tasks",
-  "qccd.evalset.bundle -> qccd.workspace.tasks",
   "qccd.qec -> qccd.workspace.evaluator",
-  "qccd.qec.reproduce -> qccd.workspace.tasks",
   "qccd.api -> qccd.viz",
   "qccd.workspace.cli -> qccd.__main__",
   "qccd.workspace.service -> qccd.site.debugpage",

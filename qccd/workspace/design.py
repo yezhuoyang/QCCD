@@ -32,7 +32,7 @@ from ..arch import validate_document
 from ..arch.device import Architecture
 from ..arch.edit import (BUILD, MUTATE, SEED, EditError, TopologyError, apply_call,
                          apply_edit, apply_program)
-from .jsonsafe import canonical_text, digest
+from ..jsonsafe import canonical_text, digest
 
 __all__ = [
     "STUDIO_KIND",

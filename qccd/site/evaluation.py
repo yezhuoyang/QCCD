@@ -399,7 +399,7 @@ def _mutant(entry: dict) -> dict:
 
 def _releases() -> list[dict]:
     from ..qec import MemoryExperiment
-    from ..workspace.tasks import list_boards
+    from ..releases import list_boards
 
     out = []
     for rel in list_boards():           # the newest release of each task, as the boards show
