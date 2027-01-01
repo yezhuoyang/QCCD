@@ -6,6 +6,7 @@ import shutil
 import subprocess
 
 from ... import project
+from ...viz import studio as studio_page
 from ...viz.course import MICRO_QASM, matrix_file
 from ...viz.linked import files as studio_files
 from ...viz.render import stage3d_files
@@ -66,9 +67,7 @@ def single_pages(site) -> None:
 
 def studio(site) -> None:
     """The one page Learn and Design both are, and the compiled page Part D of the course runs on."""
-    from ...__main__ import main as qccd
-    path = site.out / "studio.html"
-    qccd(["studio", "-o", str(path)])
+    path = studio_page.write(site.out / "studio.html")
     # the QEC-cycle panel rides in with the hash router: the studio itself is untouched, and the
     # panel reads the page's own priced round (qccd/site/qec_cycle.py); the Agent button is the way
     # from this page to a local co-design workspace (qccd/site/cowork.py)
@@ -82,8 +81,7 @@ def studio(site) -> None:
     if not (tsir.exists() and MICRO_QASM.exists()):
         print(f"  companion    SKIPPED, {MICRO_QASM if tsir.exists() else tsir} is missing -- Part D will 404")
         return
-    path = site.out / "micro_grid9x9.html"
-    qccd(["studio", "-o", str(path), "--tsir", str(tsir), "--qasm", str(MICRO_QASM)])
+    path = studio_page.write(site.out / "micro_grid9x9.html", *studio_page.compiled(tsir, MICRO_QASM))
     site.put("micro_grid9x9.html", path.read_text(encoding="utf-8"), 0, None, app=True)
     print("  companion    micro_grid9x9.html, the page Part D runs on")
 

@@ -15,6 +15,7 @@ from typing import Callable
 
 from ..api import Machine
 from ..arch import Architecture, load as load_arch, sizes
+from ..compile import build as build_program
 from ..cost.models import corrected_model
 from ..ir.source_map import build as build_source
 from ..ir.tsir import TSIR
@@ -123,10 +124,8 @@ def _compile_circuit(kind: str, arch: Architecture, work: Path) -> tuple[TSIR, d
 
 
 def _conveyor() -> tuple[Architecture, TSIR]:
-    from ..__main__ import program_for
-
     arch = load_arch(str(ROOT / "arch" / "h2_racetrack.arch.json"))
-    return arch, program_for(arch, "rotate", "")
+    return arch, build_program(arch, "rotate")
 
 
 def _judge(arch: Architecture, prog: TSIR, ruleset: str, model, cert: dict | None):
