@@ -17,7 +17,8 @@ import pytest
 
 pytest.importorskip("numpy")
 
-from qccd.crypto import catalogue as cg, diagram as dg, site
+from qccd.crypto import catalogue as cg
+from qccd.site import crypto as site, crypto_diagram as dg
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -188,7 +189,7 @@ def test_every_control_is_declared(cat):
 
 
 def test_the_page_is_ranked_and_drawn_as_the_hamiltonian_simulation_page_is(cat):
-    from qccd.hamsim import site as hs
+    from qccd.site import hamsim as hs
     page = site._page("{body}", "", site.index_body(cat))
     assert hs.RANK_JS in page and hs.CSS in site.CSS          # one table, one ranking script, for both sections
     assert 'class="hs bc"' in page
@@ -265,13 +266,13 @@ def test_shor_is_only_on_break_crypto():
     that in the Break Crypto page".  No page of the gadget section lists or names an attack, its
     search rows do not find one, and the leaderboard index has no card for one."""
     import re
-    from qccd.gadget import site as gs
+    from qccd.site import gadgets as gs
     from qccd.gadget.categories import CATEGORIES
     from qccd.site import boards
     word = re.compile(r"\bShor\b|shor15|RSA|rsa2048")
     rows = gs.index_entries()
     assert not [r for r in rows if word.search(r["t"] + r["d"] + r["u"])]
-    src = (ROOT / "qccd" / "gadget" / "site.py").read_text(encoding="utf-8")
+    src = Path(gs.__file__).read_text(encoding="utf-8")
     for fn in ("_landing", "_algorithms_page", "_places_page"):
         text = src[src.index(f"def {fn}("):]
         text = text[:text.index("\ndef ", 10)]
@@ -285,6 +286,6 @@ def test_shor_is_only_on_break_crypto():
 
 
 def test_architecture_does_not_say_it_is_under_break_crypto():
-    from qccd.gadget import site as gs
+    from qccd.site import gadgets as gs
     # Architecture is a page of its own (the user, 2026-12-12)
     assert "Break Crypto" not in gs._landing({}, None, {}, {})

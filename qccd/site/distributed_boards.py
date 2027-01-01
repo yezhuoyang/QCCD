@@ -1,6 +1,6 @@
 """The Distributed Computation page: a section for each kind of algorithm, a leaderboard for each circuit.
 
-The page is laid out as Fault-tolerant Hamiltonian Simulation is (`hamsim/site.py`), with its style and
+The page is laid out as Fault-tolerant Hamiltonian Simulation is (`site/hamsim.py`), with its style and
 its ranking script.  A board names one design for each circuit it takes; every other design joins the
 board of the circuit it runs, whatever its wires are called.  All the numbers of a row are read off the
 design's own page, so a board cannot differ from the page it links to.  The build stops at a design one
@@ -355,7 +355,7 @@ def board_card(b: Board, rows: list, guide: dict) -> str:
         chips.append(f"<b>{first.gates}</b> gates, <b>{first.joint}</b> of them on two qubits")
     if first.ham:
         from ..hamsim.lang import ham as hamlang
-        from ..hamsim.site import _statement
+        from .hamsim import _statement
         prog = hamlang.parse(first.ham)
         says, ev = hamlang.to_html(_statement(prog, "H")), prog.evolve
         chips += [", ".join(f"{hamlang_name(k)} = {v:g}" for k, v in prog.params.items()),
@@ -414,7 +414,7 @@ def index_body(designs: dict, guide: dict, complete: bool = True) -> str:
 
 def index_html(folder: Path, body: str, complete: bool = True) -> dict:
     """The page's body, style and hints: `body` is the guide's, whose links say which designs there are."""
-    from ..hamsim.site import CSS as SHARED, RANK_JS
+    from .hamsim import CSS as SHARED, RANK_JS
     guide: dict = {}
     for section in re.split(r"(?=<h2[ >])", body)[1:]:
         if m := re.match(r'<h2 id="([^"]*)">', section):

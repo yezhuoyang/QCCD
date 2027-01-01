@@ -426,7 +426,7 @@ def gadget_file(name: str) -> str:
 def figure_html(name: str, params: str, kind: str = "figure") -> str:
     kv = dict(p.split("=", 1) for p in params.split())
     if kind == "gadget":
-        # a design page of the gadget level (qccd.gadget.site.embed_page): no Lean value behind
+        # a design page of the gadget level (qccd.site.gadgets.embed_page): no Lean value behind
         # it, so it is drawn as the page is built; `focus` and `at` (microseconds) go in its address
         frag = "&".join(f"{k}={v}" for k, v in (("f", kv.get("focus")), ("t", kv.get("at"))) if v)
         src = gadget_file(name) + ("#" + frag if frag else "")
@@ -686,9 +686,9 @@ def build(out: Path, packs: Path | None = None, studio: bool = True, drafts: boo
         (dst / f'{c["slug"]}.html').write_text(page.replace("__FOOTER__", ""), encoding="utf-8")
         written.append(dst / f'{c["slug"]}.html')
     if gadgets:
-        # the gadget level's own pages (qccd.gadget.site.embed_page): one self-contained file
+        # the gadget level's own pages (qccd.site.gadgets.embed_page): one self-contained file
         # each, served beside the studio pages so they share the lesson's isolation headers
-        from ..gadget.site import embed_page
+        from .gadgets import embed_page
         (dst / "ex").mkdir(exist_ok=True)
         for name in sorted(gadgets):
             written.append(embed_page(name, dst / gadget_file(name)))
