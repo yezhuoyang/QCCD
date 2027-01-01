@@ -15,8 +15,8 @@ against the rules, and graded exactly as a submission is: the compiled hardware 
 turned into a noisy stim circuit under the board's noise model, checked noiselessly, sampled
 and decoded with the release's budget and seed (`qccd.qec.evaluate_memory`).
 
-The rows land in `MemoryBoard/<board>/`, with an index that ranks them by LER per round.  The
-website draws one Studio page per design from them (`qccd/site/entry.py`): the ion animation, the
+The rows land in `MemoryBoard/<board>/`.  The website draws the board's chart from them
+(`qccd/site/chartpage.py`) and one Studio page per design (`qccd/site/entry.py`): the ion animation, the
 circuit, and the stim program shown instruction by instruction, with the numbers each noise line
 was priced from.
 
@@ -89,7 +89,7 @@ def time_key(release) -> str:
     """The number a board's round time is reported under: its rank table's."""
     table = release.manifest["physics"].get("rank_table", "qccdsim_jones")
     return "T_" + TABLE_TAGS.get(table, table)
-SCALE = 1e4          # the index shows rates in units of 1e-4
+SCALE = 1e4          # the chart shows rates in units of 1e-4
 WORK_NEW = "work.new"  # where a run grades; it replaces `work` only when the run is kept
 
 
@@ -318,25 +318,10 @@ def waiting_lines(noise_id: str) -> list[str]:
     return out
 
 
-# --------------------------------------------------------------------------- pages
+# --------------------------------------------------------------------------- the board's rows
 
-LER_METRICS = (
-    " {k:'ler_round_1e4', name:'Logical error rate per round (×10⁻⁴)', unit:'', better:'low', nd:3},\n"
-    " {k:'ler_round_lo_1e4', name:'Logical error rate per round — 95% low (×10⁻⁴)', unit:'', better:'low', nd:3},\n"
-    " {k:'ler_round_hi_1e4', name:'Logical error rate per round — 95% high (×10⁻⁴)', unit:'', better:'low', nd:3},\n"
-    " {k:'ler_shot_1e4', name:'Logical error rate per shot (×10⁻⁴)', unit:'', better:'low', nd:3},\n"
-    " {k:'noise_total', name:'Noise — expected errors in the circuit', unit:'', better:'low', nd:4},\n"
-    " {k:'noise_ms', name:'Noise — from two-qubit gates', unit:'', better:'low', nd:4},\n"
-    " {k:'noise_heating', name:'Noise — from transport heating', unit:'', better:'low', nd:4},\n"
-    " {k:'noise_chain', name:'Noise — from chain length', unit:'', better:'low', nd:4},\n"
-    " {k:'noise_idle', name:'Noise — from waiting (the lines priced by elapsed time)', unit:'', better:'low', nd:4},\n"
-    " {k:'nbar_max', name:'Heating — highest n̄ at a gate', unit:'quanta', better:'low', nd:3},\n")
-
-
-def pages(board: str, release, exp, rows: list[dict], out: Path, *,
-          compiled_by: str = "the reference compiler") -> None:
-    """The board's `manifest.json` and its index; `compiled_by` names, in the index's words, what
-    compiled every design (a C2LR board's is the baseline C2LR router, not qccdc)."""
+def write_manifest(board: str, release, rows: list[dict], out: Path) -> None:
+    """The board, `manifest.json`: every entry, the lowest logical error rate first."""
     ok = [r for r in rows if r["status"] == "ok"]
     # the waiting column is the noise text's time-priced lines, summed from the row's own
     # budget: rows saved before it was read off the text summed a line @2 does not have
@@ -379,36 +364,6 @@ def pages(board: str, release, exp, rows: list[dict], out: Path, *,
         print(f"   {m['key']:26s} {m['status']}", flush=True)
     # repo-relative: a committed manifest must not spell out the disk it was built on
     (out / "manifest.json").write_text(json.dumps(to_repo(manifest), indent=1, default=str), encoding="utf-8")
-    q = release.manifest["qec"]["ler"]
-    from qccd.qec.reproduce import decoder_label
-    title = f"{release.title} on QCCD — every design, ranked"
-    from qccd.api import _template_doc
-    from qccd.workspace.tasks import FIXED_BLOCKS, physics_mismatch
-    own = physics_mismatch({b: _template_doc(None).get(b) for b in FIXED_BLOCKS}, release)
-    physics = ("the board's own physics, which every design is entered with" if own
-               else "each machine's own physics")
-    idx = B.write_index(
-        manifest, out, title=title,
-        subtitle=f"{release.manifest.get('description', '')} Every design ran the same experiment, compiled by "
-                 f"{compiled_by}; its hardware program was turned into a noisy stim circuit by the noise model "
-                 f"{release.manifest['qec']['noise']} (a text, on the Evaluation page) read over {physics}, and sampled "
-                 f"(up to {int(q['max_shots']):,} shots or {int(q['max_errors'])} logical "
-                 f"errors, fixed seed) and decoded by {decoder_label(None, q)}. Ranked by the logical error rate "
-                 f"per round, lower is better; click a dot to watch the ions and read the stim program that was "
-                 f"sampled, and Download and reproduce for the files and scripts behind its number."
-                 + (" At this budget the designs give at most a few logical errors each, so their 95% intervals "
-                    "overlap: the order among them is not significant." if few else ""))
-    s = idx.read_text(encoding="utf-8")
-    # a board timed on another table (qccd-physics@2: "quantinuum") names that time too
-    extra = ("" if tk in ("T_jones", "T_transport") else
-             f" {{k:'{tk}', name:'Total running time — {tk[2:]} table', unit:'ms', better:'low', log:true}},\n")
-    for a, b in (("var METRICS = [\n", "var METRICS = [\n" + LER_METRICS + extra),
-                 (": 'T_jones'; xsel.value", ": 'ler_round_1e4'; xsel.value"),
-                 ("var cols=['T_jones',", "var cols=['ler_round_1e4','ler_round_lo_1e4','ler_round_hi_1e4','noise_heating','nbar_max',"
-                                         f"'{tk}',")):
-        assert s.count(a) == 1, a
-        s = s.replace(a, b)
-    idx.write_text(s, encoding="utf-8")
 
 
 def write_task(board: str, release, exp) -> None:
@@ -508,10 +463,10 @@ def main(argv=None) -> int:
                 continue
             rows = _keep_work(out, rows, a.device)
             rj.write_text(json.dumps(to_repo(rows), indent=1, default=str), encoding="utf-8")
-        # the task first: the pages read it (bb_studio.release_of decides which release's budget
+        # the task first: the rows are made from it (bb_studio.release_of decides which release's budget
         # judges a device, through tasks/*/task.json)
         write_task(board, release, exp)
-        pages(board, release, exp, rows, out)
+        write_manifest(board, release, rows, out)
     return 1 if failed else 0
 
 

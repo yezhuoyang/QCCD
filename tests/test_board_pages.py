@@ -4,7 +4,8 @@ Until 2027 a page was written once by a board's script, committed, and copied by
 stayed as it was while the Studio moved on: eleven of sixty-nine could not open their editor
 (2026-09-17), and the stim circuit behind every logical error rate was lost from all of them
 (2026-12-26).  Now the repository keeps a design's machine, programme and measured row, and a page
-is refused when they do not agree.
+is refused when they do not agree.  A board's chart is drawn from the same rows
+(`qccd/site/chartpage.py`).
 """
 
 from __future__ import annotations
@@ -87,7 +88,7 @@ def test_a_page_refused_stops_the_build(monkeypatch):
 
 @pytest.mark.skipif(not (shutil.which("git") and (REPO / ".git").exists()), reason="not a git checkout")
 def test_every_entry_can_be_drawn_from_this_repository_alone():
-    """Its files are committed, and no drawn page is (a board's index is still written by its script)."""
+    """Its files are committed, and no drawn page is."""
     kept = set(subprocess.run(["git", "-C", str(REPO), "ls-files"], capture_output=True, text=True).stdout.splitlines())
     lost, drawn = [], []
     for t in BOARDS.values():
@@ -99,7 +100,7 @@ def test_every_entry_can_be_drawn_from_this_repository_alone():
                 files += [r["prefix"] + ".cooled.tsir.json", r["prefix"] + ".qcert.json", r.get("qasm") or r["prefix"] + ".qasm"]
             lost += [f"{t['id']}/{r['key']}: {f}" for f in files if f not in kept]
         folder = t["seed_dir"].relative_to(REPO).as_posix()
-        drawn += [f for f in kept if re.fullmatch(re.escape(folder) + r"/(?!index)[^/]+\.html", f)]
+        drawn += [f for f in kept if re.fullmatch(re.escape(folder) + r"/[^/]+\.html", f)]
     assert sum(len(t["all_rows"]) for t in BOARDS.values()) >= 140
     assert not lost, lost
     assert not drawn, drawn
