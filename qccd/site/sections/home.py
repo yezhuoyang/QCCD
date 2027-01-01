@@ -6,8 +6,9 @@ import shutil
 import subprocess
 
 from ... import project
+from ...repo_paths import MICRO_QASM
 from ...viz import studio as studio_page
-from ...viz.course import MICRO_QASM, matrix_file
+from ...viz.course import matrix_file
 from ...viz.linked import files as studio_files
 from ...viz.render import stage3d_files
 from .. import access, agentic, cowork, discuss, leaderboard, qec_cycle, videos
