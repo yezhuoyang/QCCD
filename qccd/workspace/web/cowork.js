@@ -754,7 +754,7 @@ function present(p, branch) {
 
 // ------------------------------------------------------------------ loaders
 function loadSessions() {
-  return api('GET', '/api/sessions').then(function (r) {
+  var got = api('GET', '/api/sessions').then(function (r) {
     if (!r.ok) return;
     S.sessions = r.data.sessions || [];
     return api('GET', '/api/views').then(function (v) {
@@ -780,6 +780,8 @@ function loadSessions() {
       if (S.chats) loadChats();
     });
   });
+  S.firstSessions = S.firstSessions || got;
+  return got;
 }
 function loadPrompts() {
   return api('GET', '/api/prompts?limit=100').then(function (r) {
@@ -1920,6 +1922,11 @@ function chatSend(textArg) {
   });
 }
 function ensureAgent() {
+  // a page just opened does not know yet which conversation it is in: a message sent in that moment
+  // started a second agent beside the one already running
+  return (S.firstSessions || loadSessions()).then(ensureNow);
+}
+function ensureNow() {
   var s = agentSession();
   if (s && (s.status === 'connected' || s.mode === 'pull' || s.mode === 'channel')) return Promise.resolve(s);
   if (S.ensuring) return S.ensuring;            // one start at a time: typing began it, the send joins it
