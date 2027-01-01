@@ -44,6 +44,7 @@ include = ["qccd*"]
 "qccd.workspace" = ["web/*", "skill/**/*", "releases/**/*", "releases/.gitattributes"]
 "qccd.viz" = ["*.js", "js/*.js", "js/*.css", "js/*.json", "vendor/*"]
 "qccd.debug" = ["guide.md"]
+"qccd.debug.panel" = ["*.js", "*.css", "*.json"]
 "qccd.review" = ["image/*"]
 "qccd.site" = ["chart/*", "debug/*", "compiled/*.arch.json", "compiled/cx/circuit.qasm", "compiled/distributed-cnot.json", "compiled/distributed/*.json", "compiled/distributed/*.qasm", "compiled/distributed/*.zip", "compiled/distributed/*.png"]
 "qccd.distributed" = ["lean/*.lean", "lean/compact/*.lean", "lean/serial/*.lean"]
@@ -91,5 +92,4 @@ ignored_imports = [
   "qccd.cert.planner -> qccd.distributed.shuttles",
   "qccd.cert.studio_examples -> qccd.viz.course",
   "qccd.workspace.cli -> qccd.__main__",
-  "qccd.workspace.service -> qccd.site.debugpage",
 ]
