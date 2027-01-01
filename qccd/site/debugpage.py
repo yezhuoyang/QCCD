@@ -52,7 +52,7 @@ CACHE = ROOT / "out" / "debug-cache"
 #: and the Studio's renderer (an uploaded device and programme are drawn as the site draws them)
 PY_PACKAGES = ("debug", "ruleset", "verify", "arch", "ir", "cost", "viz", "evalset", "phys", "qec", "codes")
 PY_MODULES = ("__init__.py", "api.py", "repo_paths.py")
-#: the one device the renderer reads off disk (`qccd.api.DEFAULT_TEMPLATE`)
+#: the one device the renderer reads off disk (`qccd.arch.template.DEFAULT_TEMPLATE`)
 PY_ARCH = ("ring144_24v",)
 
 

@@ -64,11 +64,11 @@ def device(rows: int, cols: int | None = None, *, name: str | None = None,
     import json
     from pathlib import Path
 
-    from ..api import Machine
     from ..arch import Architecture
+    from ..arch.template import generated
     cols = cols or rows
     tag = f"d{rows}" if cols == rows else f"{rows}x{cols}"
-    arch = Machine.grid(cols + 1, rows + 2, name=name or f"tiled_{tag}", spacing=2).arch
+    arch = generated("grid", {"a": cols + 1, "b": rows + 2, "spacing": 2}, name=name or f"tiled_{tag}")
     if physics is None:
         return arch
     ref = json.loads((Path(__file__).resolve().parents[1] / "workspace" / "physics" /
