@@ -1,25 +1,18 @@
 # Every test there is, on a clean Linux machine with every optional part installed: the compiler
 # and the Lean checker (`qccd toolchain install`), Lean, the decoders, the services, Node and Chrome.
-# `--require` makes a test fail, rather than skip, when one of these is missing.  What is left
+# `--require` makes a run fail, rather than skip tests, when one of these is missing.  What is left
 # skipped needs the QCCDCert build, which is private until its paper is out.
-# It runs each night, by hand, and on a pull request that carries the label `ci:full`.
 #
-# The test files are dealt over the shards by how long each took (tools/ci/shard.py).
-name: full
+# ci.yml runs it on every pull request, and nightly.yml each night.  The test files are dealt over
+# the shards by how long each took (tools/ci/shard.py).
+name: tests
 on:
-  schedule:
-    - cron: '17 9 * * *'
+  workflow_call:
   workflow_dispatch:
-  pull_request:
-    types: [labeled, synchronize, reopened]
 permissions:
   contents: read
-concurrency:
-  group: full-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
-  tests:
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full')
+  shard:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -62,7 +55,7 @@ jobs:
       - name: Tests
         run: >-
           python -m pytest $(python tools/ci/shard.py ${{ matrix.shard }}/6)
-          -v -rfEs --require node,browser,compiler,checker,lean --timeout 900 --timeout-method thread --durations 15 --junitxml junit.xml
+          -v -rfEs --require node,browser,compiler,checker,lean,extras --timeout 900 --timeout-method thread --durations 15 --junitxml junit.xml
       - uses: actions/upload-artifact@v4
         if: always()
         with:

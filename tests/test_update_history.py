@@ -3,9 +3,9 @@
 Held here:
   * a message's log is three trailers -- Keywords (one to three known), Why, What -- and the
     contributor is a person: an agent author needs `Contributor:`, and an agent is never one;
-  * the commit-msg hook refuses a commit without its log and lets one with it through, in a
-    real repository (the hook is a shell script with LF endings, executable in the index);
-  * every commit reachable from HEAD has a log: in its message, or in backfill.jsonl; none is
+  * a pull request is refused without the log in its description, and a branch's own commits
+    need none: they are squashed;
+  * every commit on main has a log: in its message, or in backfill.jsonl; none is
     left to the page's fallback ("auto"), and every commit after the rule passes the check;
   * the page lists every update with its keywords, links a keyword strand, names no agent
     and no e-mail address, and is a members' page.
@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -41,6 +40,8 @@ def test_a_complete_log_passes():
     assert hlog.problems(GOOD, "Jane Doe") == []
     t = hlog.trailers(GOOD)
     assert t["Keywords"] == "Noise model, Physics & timing" and t["What"].startswith("a dephasing")
+    # what GitHub puts below a description when it squashes does not hide the log
+    assert hlog.trailers(GOOD + "\n---------\n\nCo-authored-by: Jane Roe <jane@example.com>\n") == t
 
 
 @pytest.mark.parametrize("message,author,needle", [
@@ -51,8 +52,8 @@ def test_a_complete_log_passes():
     (GOOD.replace("What: a dephasing", "What: " + "x" * 300), "Jane Doe", "one short sentence"),
     (GOOD, "Claude", "add 'Contributor: <the person>'"),
     (GOOD.replace("Co-Authored-By", "Contributor: Codex\nCo-Authored-By"), "Jane Doe", "AI agent or a bot"),
-    # trailers belong to the LAST paragraph: a log in the body is not a log
-    (GOOD.replace("\nCo-Authored-By: Some Agent <noreply@example.com>\n", "\n\nSee the notes.\n"), "Jane Doe", "no 'Keywords:'"),
+    # its lines stand together: a Why in another paragraph is not part of it
+    (GOOD.replace("\nWhat: a", "\n\nWhat: a"), "Jane Doe", "no 'What:'"),
 ])
 def test_an_incomplete_log_is_refused(message, author, needle):
     assert any(needle in p for p in hlog.problems(message, author)), hlog.problems(message, author)
@@ -87,37 +88,37 @@ def test_keywords_are_matched_whatever_their_case():
     assert hlog.log_of(msg, "Jane", hlog.load_keywords())["keywords"] == ["Noise model"]
 
 
-def test_the_hook_is_a_shell_script_git_runs():
-    hook = ROOT / ".githooks" / "commit-msg"
-    assert b"\r\n" not in hook.read_bytes()
-    mode = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-s", ".githooks/commit-msg"],
-                          capture_output=True, text=True, check=True).stdout.split()[0]
-    assert mode == "100755"
+def check_pr(monkeypatch, body, author="janedoe", title="A change"):
+    for k, v in {"PR_TITLE": title, "PR_BODY": body, "PR_AUTHOR": author}.items():
+        monkeypatch.setenv(k, v)
+    return hlog.main(["check-pr"])
 
 
-@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
-def test_the_hook_refuses_a_commit_without_its_log(tmp_path):
-    repo = tmp_path / "r"
-    (repo / "qccd" / "history").mkdir(parents=True)
-    shutil.copytree(ROOT / ".githooks", repo / ".githooks")
-    for name in ("log.py", "keywords.txt"):
-        shutil.copy(ROOT / "qccd" / "history" / name, repo / "qccd" / "history" / name)
-    g = lambda *a, **k: subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, **k)
-    g("init", "-q", check=True)
-    g("config", "user.name", "Jane Doe", check=True)
-    g("config", "user.email", "jane@example.com", check=True)
-    g("config", "core.hooksPath", ".githooks", check=True)
-    g("add", "-A", check=True)
-    bad = g("commit", "-q", "-m", "No log here")
-    assert bad.returncode != 0 and "update log" in bad.stderr, bad.stderr
-    ok = g("commit", "-q", "-m", "With its log\n\nKeywords: Docs\nWhy: to test the hook\nWhat: a commit with its log")
-    assert ok.returncode == 0, ok.stderr
-    # an AI agent committing in its own name must say who it worked for
-    g("config", "user.name", "Claude", check=True)
-    (repo / "x.txt").write_text("x")
-    g("add", "-A", check=True)
-    agent = g("commit", "-q", "-m", "Agent\n\nKeywords: Docs\nWhy: a reason\nWhat: a change")
-    assert agent.returncode != 0 and "Contributor" in agent.stderr
+def test_a_pull_request_is_refused_without_its_log(monkeypatch, capsys):
+    log = "Keywords: Docs\r\nWhy: to test the check\r\nWhat: a description with its log"
+    assert check_pr(monkeypatch, "What it does.\r\n\r\n" + log) == 0
+    assert check_pr(monkeypatch, log + "\r\n\r\nMade with an agent.") == 0
+    capsys.readouterr()
+    assert check_pr(monkeypatch, "What it does.") == 1
+    assert "no 'Keywords:'" in capsys.readouterr().out
+    assert check_pr(monkeypatch, "") == 1
+    # an AI agent opening one in its own name must say who it worked for
+    assert check_pr(monkeypatch, log, author="claude[bot]") == 1
+    assert check_pr(monkeypatch, log + "\r\nContributor: Jane Doe", author="claude[bot]") == 0
+
+
+def test_a_branch_is_not_history_until_it_is_merged(tmp_path):
+    """Only what is on `main` is listed and checked: a branch's commits are squashed."""
+    up, repo = tmp_path / "up", tmp_path / "r"
+    g = lambda where, *a: subprocess.run(["git", "-C", str(where), "-c", "user.name=Jane Doe", "-c",
+                                          "user.email=jane@example.com", *a], capture_output=True, text=True, check=True)
+    up.mkdir()
+    g(up, "init", "-q", "-b", "main")
+    g(up, "commit", "-q", "--allow-empty", "-m", "On main\n\nKeywords: Docs\nWhy: a reason\nWhat: a change")
+    g(tmp_path, "clone", "-q", str(up), str(repo))
+    g(repo, "switch", "-q", "-c", "work")
+    g(repo, "commit", "-q", "--allow-empty", "-m", "wip")
+    assert [e["subject"] for e in hlog.history(repo=repo)] == ["On main"]
 
 
 @pytest.fixture(scope="module")

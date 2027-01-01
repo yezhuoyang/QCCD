@@ -1,0 +1,63 @@
+# The compiler (Compiler/ocaml) and the Lean checker (Compiler/lean/checker), built from source and
+# tested on Linux and on a Mac with Apple silicon.  ci.yml calls it when their sources change.
+#
+# The artifacts are release candidates: deploy/toolchain/README.md says how a release is checked and
+# published.  Nothing here publishes.
+name: toolchain
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, system: linux-x86_64 }
+          - { os: macos-14, system: macos-arm64 }
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11.0'      # read on a Mac only: the oldest macOS the binaries start on
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: 5.3.0
+      - run: opam install --yes dune yojson.2.2.2
+      - name: The compiler
+        working-directory: Compiler/ocaml
+        run: opam exec -- dune build && opam exec -- dune test
+      - name: The Lean checker
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.1.2/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          cd Compiler/lean/checker && "$HOME/.elan/bin/lake" build
+      - run: python -m pip install pytest pytest-timeout
+      - name: The tests that need a build from source
+        run: python -m pytest tests/test_workspace_toolchain.py tests/test_gate_set.py tests/test_book.py -q -rfEs --timeout 600
+      - name: Pack
+        run: |
+          mkdir -p out/toolchain
+          cp Compiler/ocaml/_build/default/bin/qccdc_cli.exe out/toolchain/qccdc_cli-${{ matrix.system }}
+          cp Compiler/lean/checker/.lake/build/bin/qcheck out/toolchain/qcheck-${{ matrix.system }}
+          cd out/toolchain
+          chmod u+w *
+          if [ "$(uname)" = Darwin ]; then
+            otool -l qccdc_cli-* | grep minos
+            strip -x qcheck-* && codesign -s - -f qcheck-*
+          fi
+          shasum -a 256 * > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: toolchain-${{ matrix.system }}
+          path: out/toolchain
+          retention-days: 30

@@ -235,11 +235,13 @@ def _rows(keys, d) -> str:
         rated = [p for p in pts if p.get("l") is not None]
         fast = min(timed, key=lambda p: p["t"]) if timed else None
         best = min(rated, key=lambda p: p["l"]) if rated else None
+        t = f'{fast["t"]:.1f} ms' if fast else ""
+        ler = f'{best["l"]:.1e}' if best else ""
         out.append(
             f'<tr><td class="qe-mono"><a href="{study}">{e(f["nkd"])}</a></td><td class="n">{f["ions"]}</td>'
             f'<td class="n">{f["x"] + f["z"]}</td><td class="n">{f["gates2"] // f["rounds"]}</td>'
-            f'<td>{_point(fast, f"{fast['t']:.1f} ms" if fast else "", study)}</td>'
-            f'<td>{_point(best, f"{best['l']:.1e}" if best else "", study)}</td>'
+            f'<td>{_point(fast, t, study)}</td>'
+            f'<td>{_point(best, ler, study)}</td>'
             f'<td class="n">{len(pts) or "&ndash;"}</td></tr>')
     if not out:
         return ""

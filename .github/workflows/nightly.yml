@@ -1,0 +1,16 @@
+# Each night, and by hand: every test and both builds from source with the newest packages that fit,
+# so a release of somebody else's that breaks this project is seen here and not in a pull request.
+name: nightly
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+  site:
+    uses: ./.github/workflows/site.yml
+  toolchain:
+    uses: ./.github/workflows/toolchain.yml

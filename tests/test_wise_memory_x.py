@@ -4,7 +4,8 @@ import subprocess
 import sys
 
 import pytest
-import stim
+
+stim = pytest.importorskip("stim")
 
 
 @pytest.mark.parametrize("distance", [2, 3, 6, 12])

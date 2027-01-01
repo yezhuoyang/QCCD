@@ -38,7 +38,7 @@ if str(ROOT) not in sys.path:
 
 from qccd.arch import load  # noqa: E402
 from qccd.codes.bb import gross_code  # noqa: E402
-from qccd.compile.order import bind_dynamic, bind_fixed_waves  # noqa: E402
+from qccd.compile.order import Binding, bind_dynamic, bind_fixed_waves  # noqa: E402
 from qccd.compile.place import (  # noqa: E402
     anneal,
     identity_seed,

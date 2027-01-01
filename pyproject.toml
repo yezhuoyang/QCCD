@@ -51,3 +51,12 @@ include = ["qccd*"]
 "qccd.ruleset" = ["library/*.rules"]
 "qccd.evalset" = ["library/*.eval", "examples/*"]
 "qccd.qec" = ["inplace_y/*"]
+
+# The first step: what is a fault in any style (syntax a supported Python refuses, unknown names).
+# The list grows when the code is formatted, in the move to src/.
+[tool.ruff]
+target-version = "py310"
+extend-exclude = ["qccd/workspace/releases", "Reproduce"]
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82"]

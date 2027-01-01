@@ -6,6 +6,8 @@ import math
 
 import pytest
 
+pytest.importorskip("numpy")
+
 from qccd.gadget import codes, gf2
 from qccd.hamsim import bicycle, hamiltonian as hm, star
 

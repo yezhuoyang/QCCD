@@ -1,2 +1,0 @@
-# the commit-msg hook is a shell script: LF on every platform
-.githooks/* text eol=lf

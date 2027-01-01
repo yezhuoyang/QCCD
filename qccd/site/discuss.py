@@ -64,7 +64,7 @@ def page(PAGE: str, STYLE: str) -> str:
         '<p class="sub">Questions, designs, rules and bugs. A post is Markdown with equations, figures, '
         "citations of any page of the site, and designs that play.</p>"
         '<p class="note">Loading the discussions&hellip; This page needs scripts, and the site\'s own service.</p></div>'
-        f'<script>window.QCCD_DISCUSS = {json.dumps(cfg, ensure_ascii=False).replace("</", "<\\/")};</script>'
+        '<script>window.QCCD_DISCUSS = ' + json.dumps(cfg, ensure_ascii=False).replace("</", "<\\/") + ';</script>'
         + "".join(f'<script src="{name}?v={_stamp(name)}"></script>' for name in SCRIPTS))
     return PAGE.format(title="Discuss - QCCD studio", style=STYLE,
                        extra_css=(HERE / "discuss.css").read_text(encoding="utf-8"), body=body)

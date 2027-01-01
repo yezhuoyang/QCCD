@@ -1,4 +1,5 @@
-"""Which test files belong to shard K of N: `python tools/ci/shard.py 3/6`.
+"""Which test files belong to shard K of N: `python tools/ci/shard.py 3/6`; or `quick`, those that
+take no more than three seconds each.
 
 The files are dealt by how long they took on GitHub (`seconds.json`, written by `seconds.py`),
 longest first, each to the shard with the least work so far, so the shards finish together.  A
@@ -15,14 +16,24 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SECONDS = Path(__file__).with_name("seconds.json")
 UNKNOWN = 20.0
+QUICK = 3.0
 
 
 def files() -> list[str]:
     return sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "tests").glob("test_*.py"))
 
 
+def seconds() -> dict[str, float]:
+    return json.loads(SECONDS.read_text(encoding="utf-8")) if SECONDS.exists() else {}
+
+
+def quick() -> list[str]:
+    took = seconds()
+    return [f for f in files() if took.get(f, UNKNOWN) <= QUICK]
+
+
 def deal(n: int) -> list[list[str]]:
-    took = json.loads(SECONDS.read_text(encoding="utf-8")) if SECONDS.exists() else {}
+    took = seconds()
     shards: list[list[str]] = [[] for _ in range(n)]
     load = [0.0] * n
     for f in sorted(files(), key=lambda f: (-took.get(f, UNKNOWN), f)):
@@ -33,6 +44,9 @@ def deal(n: int) -> list[list[str]]:
 
 
 def main(argv: list[str]) -> int:
+    if argv == ["quick"]:
+        print("\n".join(quick()))
+        return 0
     k, n = (int(x) for x in argv[0].split("/"))
     if not 1 <= k <= n:
         raise SystemExit(f"shard {k} of {n} does not exist")

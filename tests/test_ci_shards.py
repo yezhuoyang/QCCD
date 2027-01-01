@@ -1,4 +1,4 @@
-"""Every test file runs in exactly one shard of the nightly run (tools/ci/shard.py)."""
+"""Every test file runs in exactly one shard (tools/ci), and the workflows run every shard."""
 
 import re
 import sys
@@ -16,8 +16,18 @@ def test_every_test_file_is_in_exactly_one_shard():
         assert sorted(dealt) == shard.files()
 
 
+def test_the_quick_files_are_a_part_of_all():
+    assert 50 < len(shard.quick()) < len(shard.files()) and set(shard.quick()) <= set(shard.files())
+
+
+def test_a_change_to_the_compiler_builds_it():
+    import changed
+    assert changed.areas(["Compiler/ocaml/lib/route.ml"]) == {"toolchain": True}
+    assert changed.areas(["docs/debug.md", "qccd/api.py"]) == {"toolchain": False}
+
+
 def test_the_workflow_runs_every_shard():
-    text = (ROOT / ".github" / "workflows" / "full.yml").read_text(encoding="utf-8")
+    text = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
     ks = [int(k) for k in re.search(r"shard: \[([\d, ]+)\]", text).group(1).split(",")]
     n = int(re.search(r"matrix\.shard \}\}/(\d+)", text).group(1))
     assert ks == list(range(1, n + 1))

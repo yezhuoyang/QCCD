@@ -7,8 +7,8 @@ On a machine that is meant to have a need, its absence is a fault and not a reas
 
     python -m pytest --require node,browser,compiler
 
-makes a test that lacks one of them fail.  The nightly run requires all it installs, so a tool
-that stops being found there cannot quietly switch its tests off.
+stops at once when one of them is missing.  GitHub requires all it installs, so a tool that stops
+being found there cannot quietly switch its tests off.
 
 Three needs are also recognised when a test runs into them: code that looks for the QCCDCert build,
 for the third-party schedule or for Lean raises an error of its own, and that error is the same skip.
@@ -17,6 +17,7 @@ for the third-party schedule or for Lean raises an error of its own, and that er
 from __future__ import annotations
 
 import functools
+import importlib.util
 import shutil
 import sys
 from pathlib import Path
@@ -60,8 +61,18 @@ def _deck() -> bool:
     return (ROOT / DEFAULT_HTML).exists()
 
 
+#: what `pip install -e ".[agent,official,site]"` brings that the tests import themselves
+EXTRAS = ("numpy", "scipy", "stim", "pymatching", "ldpc", "sinter", "qiskit", "fastapi", "uvicorn", "pydantic", "mcp",
+          "psycopg")
+
+
+def _extras() -> bool:
+    return all(importlib.util.find_spec(m) for m in EXTRAS)
+
+
 #: the need -> (what the skip says, whether this machine has it)
 NEEDS = {
+    "extras": ("the optional packages: `pip install -e \".[agent,official,site]\"`", _extras),
     "node": ("Node.js", _node),
     "browser": ("Node.js and Chrome", _browser),
     "compiler": ("the compiler: `qccd toolchain install`", lambda: _tool("qccdc")),
@@ -92,6 +103,9 @@ def pytest_configure(config):
     unknown = config.required - set(NEEDS)
     if unknown:
         raise pytest.UsageError(f"--require: no such need {sorted(unknown)}; there are {list(NEEDS)}")
+    absent = [f"{need} ({NEEDS[need][0]})" for need in sorted(config.required) if not has(need)]
+    if absent:
+        raise pytest.UsageError("--require: this machine lacks " + ", ".join(absent))
 
 
 def _missing(item, need: str):
@@ -104,6 +118,10 @@ def _missing(item, need: str):
 def _run(item):
     try:
         return (yield)
+    except ModuleNotFoundError as exc:
+        if (exc.name or "").split(".")[0] in EXTRAS:
+            _missing(item, "extras")
+        raise
     except Exception as exc:
         for (module, name), need in RAISED.items():
             kind = getattr(sys.modules.get(module), name, None)

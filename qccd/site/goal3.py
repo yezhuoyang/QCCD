@@ -2170,7 +2170,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
         return (f'<label title="{_e(m["about"])}"><input type="radio" name="g3-nz-p" value="{_e(m["k"])}" '
                 f'data-f="{_e(m["f"])}" data-hint="goal3:factor"><span>{_e(m["name"])}</span></label>')
     groups = "".join(
-        f'<fieldset{" class=\"tr\"" if g in ("time", "heat") else ""}><legend>{_e(title)}</legend>'
+        ('<fieldset class="tr">' if g in ("time", "heat") else "<fieldset>") + f'<legend>{_e(title)}</legend>'
         + "".join(one(m) for m in N["off"] if m["g"] == g) + "</fieldset>" for g, title in N["groups"])
     sh = N["shuttling"]
 

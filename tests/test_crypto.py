@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+pytest.importorskip("numpy")
+
 from qccd.crypto import catalogue as cg, diagram as dg, site
 
 ROOT = Path(__file__).resolve().parents[1]

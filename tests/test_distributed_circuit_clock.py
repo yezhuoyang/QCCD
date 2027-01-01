@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+pytest.importorskip("numpy")
+
 from qccd.cert.toolchain import available
 from qccd.distributed.__main__ import main
 from qccd.distributed.admission import CIRCUIT_CLOCK, certify, verification_session

@@ -16,7 +16,8 @@ import re
 from pathlib import Path
 
 import pytest
-import stim
+
+stim = pytest.importorskip("stim")
 
 from qccd.arch import Architecture
 from qccd.evalset import EvalSyntaxError, load

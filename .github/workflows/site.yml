@@ -1,20 +1,15 @@
 # The website, built by `python -m qccd site` and its Studio page opened in Chrome, so a change
-# that breaks either is seen in its pull request.
+# that breaks either is seen in its pull request (ci.yml calls this).
 #
 # This workflow only builds.  Nothing here reaches qccd.academy: parts of the live site (the
 # Goal 3 point pages, the Lean lesson engine) are not made by this build, so copying it over
 # the server would lose or replace them.  qccd/site/deploy/README.md says how a page goes live.
 name: site
 on:
-  pull_request:
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: site-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   build:
     runs-on: ubuntu-latest

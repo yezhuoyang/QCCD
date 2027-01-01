@@ -28,7 +28,7 @@ from .program import (Event, Operand, ProgramError, lower, make_net, name_steps,
                       print_dqc, print_net)
 from .schedule import best, plan
 
-__all__ = ["check", "bundle", "FILES"]
+__all__ = ["check", "bundle"]
 
 #: package markers are written empty: the real ones import the whole compiler
 _EMPTY = ("qccd/__init__.py", "qccd/distributed/__init__.py")
