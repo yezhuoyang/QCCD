@@ -30,13 +30,12 @@ counts are estimates"); the electrodes are not drawn, as no electrode layout is 
 from __future__ import annotations
 
 import copy
-import json
 import math
-from pathlib import Path
 
 from .device import Architecture, Device, ExpansionError, Loop, Node, Segment
+from .physics_tables import physics_table
 
-PHYSICS = Path(__file__).resolve().parents[1] / "workspace" / "physics" / "qccd-physics@3.json"
+PHYSICS_ID = "qccd-physics@3"
 
 SLIDES = "Ke Sun, Helios Rules and Layout (2026-12-02); arXiv:2511.05465"
 #: micrometres per drawing unit: a rail's drawn length times this is its real length
@@ -144,7 +143,7 @@ def helios(
 
 
 def device_doc(name: str = "helios_98") -> dict:
-    physics = json.loads(PHYSICS.read_text(encoding="utf-8"))
+    physics = physics_table(PHYSICS_ID)
     geometry = helios().to_json()
     # Keep the public architecture self-contained for the browser and schema.  ``helios``
     # remains the Python authoring helper; an exported document carries its explicit graph.

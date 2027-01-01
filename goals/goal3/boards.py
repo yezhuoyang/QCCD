@@ -56,6 +56,7 @@ for p in (ROOT, ROOT / "tools"):
 
 from make_releases import LER_METRICS, METRICS_2, PER_LOGICAL  # noqa: E402
 
+from qccd.arch.physics_tables import physics_table  # noqa: E402
 from qccd.qec.experiments import MemoryExperiment  # noqa: E402
 from qccd.qec.stim_import import memory_seq  # noqa: E402
 from qccd.releases import RELEASES_DIR, build_release, find_release  # noqa: E402
@@ -85,7 +86,7 @@ _NOISE = ("Goal 3 fixes this code and compares architectures by the time per rou
 METRICS_G3 = [{"name": "T_helios", "unit": "ms", "better": "low",
                "about": "replayed time under corrected_model('helios'), the paper's table"}] + METRICS_2[1:]
 #: the physics document the current releases carry (sweep.py PHYSICS_ID; a test holds them equal)
-PHYSICS = ROOT / "qccd" / "workspace" / "physics" / "qccd-physics@8.json"
+PHYSICS_ID = "qccd-physics@8"
 _SCHEDULE = {
     "surface": "the hook-safe N-Z schedule (circuit distance {d})",
     "color": "the off-the-hook schedule with one auxiliary per plaquette (circuit distance {cd}, "
@@ -155,7 +156,7 @@ def describe(code: str, exp: MemoryExperiment) -> tuple[str, str]:
 
 
 def main() -> int:
-    physics = json.loads(PHYSICS.read_text(encoding="utf-8"))
+    physics = physics_table(PHYSICS_ID)
     for code, release, order, start, limits in RELEASES:
         task = task_id(code)
         if (RELEASES_DIR / f"{task}@{release}").exists():

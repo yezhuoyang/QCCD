@@ -21,8 +21,9 @@ for p in (str(ROOT), str(GOAL)):
         sys.path.insert(0, p)
 
 from qccd.arch import speed  # noqa: E402
+from qccd.arch.physics_tables import physics_table  # noqa: E402
 
-PHYSICS = json.loads((ROOT / "qccd" / "workspace" / "physics" / "qccd-physics@3.json").read_text(encoding="utf-8"))
+PHYSICS = physics_table("qccd-physics@3")
 
 
 def test_a_rail_takes_its_length_over_the_speed():

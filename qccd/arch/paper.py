@@ -65,10 +65,10 @@ none from the architecture deck's own numbers:
 from __future__ import annotations
 
 import copy
-import json
 import math
-from pathlib import Path
 from typing import Mapping
+
+from .physics_tables import physics_table
 
 __all__ = ["PHYSICS_ID", "PRICING", "SPEED_M_S", "physics", "family_of", "params_of", "lengths_um", "primitives",
            "machine", "SOURCE"]
@@ -78,12 +78,11 @@ PHYSICS_ID = "qccd-physics@8"
 PRICING = "paper"
 SPEED_M_S = 4.0
 SOURCE = "the paper's Helios-based timing and noise table (tab:error_model, as of 2026-12-01)"
-_FILE = Path(__file__).resolve().parents[1] / "workspace" / "physics" / f"{PHYSICS_ID}.json"
 
 
 def physics() -> dict:
     """The table as a machine's physics blocks (primitives, heating, species, budget)."""
-    return json.loads(_FILE.read_text(encoding="utf-8"))
+    return physics_table(PHYSICS_ID)
 
 
 def family_of(doc: Mapping) -> str | None:
