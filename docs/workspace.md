@@ -25,7 +25,7 @@ bundle.
 | program | `qccd/ir/tsir.py` (TSIR, stable instruction ids), `qccd/author/program.py::Program.apply_calls` | |
 | rules, replay | `qccd/verify/` (28 rules; passed/failed/skipped/partial) | R10 is decided outside Python |
 | compiler | `Compiler/ocaml` → `qccdc_cli` (compile/rotate/parse), `Compiler/bridge/*.py` | Python has no QASM compiler |
-| proved checker | `Compiler/lean` → `qcheck` (`QCCDC.Cert.check_sound`), `Compiler/bridge/check_cert.py` (O1 + O2) | the certificate's FNV hashes were never checked; `circuit_ops` came from the compiler |
+| proved checker | `Compiler/lean` → `qcheck` (`QCCDC.Cert.check_sound`), `qccd/verify/check_cert.py` (O1 + O2) | the certificate's FNV hashes were never checked; `circuit_ops` came from the compiler |
 | boards | `Codesign/scripts/small_codes.py`, `bb_studio.py`, `qccd/site/sections/board.py` | maintainer scripts; no submission path; `tasks/*/task.json` is mostly unread metadata |
 | server-side | `qccd/site/comments_api.py` (stdlib, accounts/comments) | nothing resembling a submission API |
 

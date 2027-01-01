@@ -28,7 +28,7 @@ echo "=== 1. expand every architecture ==="
 mkdir -p "$BUILD"
 for f in "$ROOT"/arch/*.arch.json; do
   n=$(basename "$f" .arch.json)
-  out=$(PYTHONPATH=$ROOT $PY -m qccd.arch.expanded "$f" -o "$BUILD/$n.expanded.json")
+  out=$($PY -m qccd.arch.expanded "$f" -o "$BUILD/$n.expanded.json")
   echo "$out" | sed -n 1p
 done
 

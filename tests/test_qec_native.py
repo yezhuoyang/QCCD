@@ -1,9 +1,8 @@
-"""The pulse table `qccd.qec.native` copies from `Compiler/bridge/check_cert.py`.
+"""The pulse table `qccd.qec.native` copies from `qccd/verify/check_cert.py`.
 
-The copy exists so a library imported by a server never edits `sys.path`; this test is
-what keeps it a copy.  Two independent statements are checked:
+This test is what keeps it a copy.  Two independent statements are checked:
 
-* the copy emits exactly what the bridge emits, for all 16 `(quarter turns, axis)` cases
+* the copy emits exactly what the checker emits, for all 16 `(quarter turns, axis)` cases
   of `R` and all 4 of each entangling pulse, `MS` and `RZZ` (the two gate sets'
   `qccd.ir.gate_sets`) -- so a sign fixed in one place and not the other fails here;
 * each emitted Clifford IS the rotation the TSIR names, compared with the unitary written
@@ -26,18 +25,9 @@ stim = pytest.importorskip("stim")
 np = pytest.importorskip("numpy")
 
 from qccd.qec import native  # noqa: E402
+from qccd.verify import check_cert  # noqa: E402
 
 PI = math.pi
-
-
-@pytest.fixture(scope="module")
-def check_cert():
-    sys.path.insert(0, str(ROOT / "Compiler" / "bridge"))
-    try:
-        import check_cert as cc
-    finally:
-        sys.path.remove(str(ROOT / "Compiler" / "bridge"))
-    return cc
 
 
 def _circ(fn, *args) -> str:
@@ -66,7 +56,7 @@ def _expm_pauli(theta: float, P) -> np.ndarray:
 
 @pytest.mark.parametrize("k", range(4))
 @pytest.mark.parametrize("axis", range(4))
-def test_r_agrees_with_check_cert(check_cert, k, axis):
+def test_r_agrees_with_check_cert(k, axis):
     th, ph = k * PI / 2, axis * PI / 2
     assert _circ(native.emit_r, 0, th, ph) == _circ(check_cert._emit_r, 0, th, ph)
     # and with a negative spelling of the same angles
@@ -84,7 +74,7 @@ def test_r_is_the_rotation_it_names(k, axis):
 
 
 @pytest.mark.parametrize("k", range(4))
-def test_ms_agrees_with_check_cert_and_is_the_rotation(check_cert, k):
+def test_ms_agrees_with_check_cert_and_is_the_rotation(k):
     th = k * PI / 2
     assert _circ(native.emit_ms, 0, 1, th) == _circ(check_cert._emit_ms, 0, 1, th)
     U = _expm_pauli(th, np.kron(X, X))
@@ -93,7 +83,7 @@ def test_ms_agrees_with_check_cert_and_is_the_rotation(check_cert, k):
 
 
 @pytest.mark.parametrize("k", range(4))
-def test_rzz_agrees_with_check_cert_and_is_the_rotation(check_cert, k):
+def test_rzz_agrees_with_check_cert_and_is_the_rotation(k):
     th = k * PI / 2
     assert _circ(native.emit_rzz, 0, 1, th) == _circ(check_cert._emit_rzz, 0, 1, th)
     assert _circ(native.emit_rzz, 0, 1, th - 2 * PI) == _circ(check_cert._emit_rzz, 0, 1, th - 2 * PI)
@@ -102,7 +92,7 @@ def test_rzz_agrees_with_check_cert_and_is_the_rotation(check_cert, k):
         stim.Tableau.from_unitary_matrix(U, endian="little")
 
 
-def test_the_entangling_pulses_are_the_gate_sets_and_the_bridges(check_cert):
+def test_the_entangling_pulses_are_the_gate_sets_and_the_bridges():
     """One table of entangling pulses in three places: the gate sets, the copy, the bridge."""
     from qccd.ir import gate_sets
 
@@ -123,7 +113,7 @@ def test_vz_is_the_phase_it_names(k):
         stim.Tableau.from_unitary_matrix(U, endian="little")
 
 
-def test_right_angle_predicate_is_the_bridges(check_cert):
+def test_right_angle_predicate_is_the_bridges():
     for x in (0.0, PI / 2, -PI, 3 * PI / 2 + 1e-12, 0.3, PI / 4):
         assert native.is_right_angle(x) == check_cert.is_right_angle(x)
 

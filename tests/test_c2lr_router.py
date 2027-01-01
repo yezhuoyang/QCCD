@@ -19,11 +19,9 @@ Held here:
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -31,43 +29,31 @@ import pytest
 from qccd.api import Machine
 from qccd.compile.c2lr_router import (Refused, compile_c2lr, compile_with_router, layers, parse_qasm)
 from qccd.cost.models import corrected_model
-from qccd.verify import verify
+from qccd.procs import python_module
+from qccd.verify import check_cert, verify
 from qccd.releases import find_release
 
 ROOT = Path(__file__).resolve().parents[1]
-BRIDGE = ROOT / "Compiler" / "bridge"
 REP5 = find_release("rep5_mem@1")
 SURFACE3 = find_release("surface3_mem@1")
 
 
-def _cc():
-    spec = importlib.util.spec_from_file_location("check_cert_router", BRIDGE / "check_cert.py")
-    mod = importlib.util.module_from_spec(spec)
-    sys.path.insert(0, str(BRIDGE))
-    try:
-        spec.loader.exec_module(mod)
-    finally:
-        sys.path.remove(str(BRIDGE))
-    return mod
-
-
 def _r10(prog, cert, arch, qasm: str, tmp_path: Path) -> None:
     """Every check of check_cert.py that does not need the Lean checker."""
-    cc = _cc()
     p = tmp_path / "c.qasm"
     p.write_text(qasm, encoding="utf-8")
-    qc = cc.load_source(p)
-    src = cc.source_ops(qc)
-    assert cc.check_binding(cert, qc, src) == []
-    assert cc.check_o1(cert, arch) == []
-    assert cc.check_witnesses(cert, prog) == []
-    assert cc.check_program_transport(cert, prog, arch) == []
-    assert cc.check_program_order(cert, prog) == []
+    qc = check_cert.load_source(p)
+    src = check_cert.source_ops(qc)
+    assert check_cert.check_binding(cert, qc, src) == []
+    assert check_cert.check_o1(cert, arch) == []
+    assert check_cert.check_witnesses(cert, prog) == []
+    assert check_cert.check_program_transport(cert, prog, arch) == []
+    assert check_cert.check_program_order(cert, prog) == []
     qubit_of = {ion: int(q) for q, ion in cert["map"].items()}
-    anc, problems = cc.readout_plan(src, list(cc.program_steps(prog, qubit_of)), cert["n_qubits"])
+    anc, problems = check_cert.readout_plan(src, list(check_cert.program_steps(prog, qubit_of)), cert["n_qubits"])
     assert problems == []
-    assert cc.tableau_from_program(prog, cert, cert["n_qubits"], anc) == \
-        cc.circuit_tableau(p, cert["n_qubits"], src, anc)
+    assert check_cert.tableau_from_program(prog, cert, cert["n_qubits"], anc) == \
+        check_cert.circuit_tableau(p, cert["n_qubits"], src, anc)
 
 
 class _Part:
@@ -86,16 +72,15 @@ def _r10_blocks(prog, cert, arch, qasm: str, tmp_path: Path, block_ops: int = 20
     disjoint qubits and commute -- the program is the blocks in order, and equal blocks multiply
     to equal wholes; deferring every readout (`_r10` drops a qubit's last on both sides) only
     adds to what is compared.  Returns the number of blocks."""
-    cc = _cc()
     p = tmp_path / "c.qasm"
     p.write_text(qasm, encoding="utf-8")
-    qc = cc.load_source(p)
-    src = cc.source_ops(qc)
-    assert cc.check_binding(cert, qc, src) == []
-    assert cc.check_o1(cert, arch) == []
-    assert cc.check_witnesses(cert, prog) == []
-    assert cc.check_program_transport(cert, prog, arch) == []
-    assert cc.check_program_order(cert, prog) == []
+    qc = check_cert.load_source(p)
+    src = check_cert.source_ops(qc)
+    assert check_cert.check_binding(cert, qc, src) == []
+    assert check_cert.check_o1(cert, arch) == []
+    assert check_cert.check_witnesses(cert, prog) == []
+    assert check_cert.check_program_transport(cert, prog, arch) == []
+    assert check_cert.check_program_order(cert, prog) == []
     n = cert["n_qubits"]
     qubit_of = {ion: int(q) for q, ion in cert["map"].items()}
     work = [ins for ins in prog.instructions if ins.type in ("gate", "measure", "reset")]
@@ -122,13 +107,13 @@ def _r10_blocks(prog, cert, arch, qasm: str, tmp_path: Path, block_ops: int = 20
         for o in ops:
             if o["name"] in ("measure", "reset"):
                 mine.setdefault(o["qubits"][0], []).append(o["name"])
-        for gate, qs, _ in cc.program_steps(part, qubit_of):
+        for gate, qs, _ in check_cert.program_steps(part, qubit_of):
             if gate in ("measure", "reset"):
                 theirs.setdefault(qs[0], []).append(gate)
         assert mine == theirs, f"block {k}: the readouts differ"
         events = [(q, j) for q, seq in mine.items() for j in range(len(seq))]
         anc = {e: n + i for i, e in enumerate(events)}
-        assert cc.tableau_from_program(part, cert, n, anc) == cc.circuit_tableau(p, n, ops, anc), \
+        assert check_cert.tableau_from_program(part, cert, n, anc) == check_cert.circuit_tableau(p, n, ops, anc), \
             f"block {k} (ops {cuts[k]}..{cuts[k + 1]}): the tableaux differ"
     return len(cuts) - 1
 
@@ -186,8 +171,8 @@ def test_the_proved_checker_accepts_the_routers_certificate(tmp_path):
     arch_p.write_text(json.dumps(m.arch.to_json()), encoding="utf-8")
     compile_with_router(REP5.circuit_text(), arch_p, tmp_path / "w")
     w = tmp_path / "w"
-    subprocess.run([sys.executable, str(BRIDGE / "mk_qcheck_input.py"), str(w / "prog"), "--arch",
-                    str(w / "device.expanded.json"), "-o", str(w / "q.json")], check=True, capture_output=True)
+    subprocess.run(python_module("qccd.verify.mk_qcheck_input", w / "prog", "--arch", w / "device.expanded.json",
+                                 "-o", w / "q.json"), check=True, capture_output=True)
     out = subprocess.run([str(exe), str(w / "q.json")], capture_output=True, text=True, timeout=600)
     assert "ACCEPTED" in out.stdout, out.stdout + out.stderr
 
@@ -213,7 +198,7 @@ def test_commuting_cnots_on_one_qubit_keep_their_order(tmp_path):
     prog, cert = compile_c2lr(qasm, m.arch)
     t = {g["dag"]: g["t"] for g in cert["gates"]}
     assert t[0] < t[1] and t[0] < t[2]
-    assert _cc().check_program_order(cert, prog) == []
+    assert check_cert.check_program_order(cert, prog) == []
     _r10(prog, cert, m.arch, qasm, tmp_path)
 
 

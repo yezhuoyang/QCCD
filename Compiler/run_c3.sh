@@ -45,7 +45,7 @@ for q in $CIRCUITS; do
       rulefail=$((rulefail + 1)); bad=" RULES FAILED"
     else bad=""; fi
 
-    v=$($PY bridge/check_cert.py "build/out/${q}_$d" --qasm "bench/$q.qasm" \
+    v=$($PY -m qccd.verify.check_cert "build/out/${q}_$d" --qasm "bench/$q.qasm" \
           --arch "arch/$d.arch.json" 2>&1 | grep -o '> R10 [a-zA-Z]*' | sed 's/> R10 //')
     [ "$v" = "partial" ] && ok=$((ok + 1)) || r10fail=$((r10fail + 1))
 

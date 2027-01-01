@@ -8,3 +8,4 @@ if [ -z "${PYTHON:-}" ]; then
   done
 fi
 PY=${PYTHON:?no Python 3.10 or newer on PATH: activate the venv, or set PYTHON}
+export PYTHONPATH=..        # the package, for `$PY -m qccd...`: these scripts run in Compiler/
