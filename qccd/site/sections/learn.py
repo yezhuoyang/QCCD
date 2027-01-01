@@ -7,8 +7,11 @@ import shutil
 from .. import architecture_compilation, certpage, machinepage, rulespage
 from .. import evaluation as evalpage
 from .. import layers as layerspage
-from ..build import (build_examples, build_phys_runs, compilation_page, device_svg, language_page, physics_page,
-                     poster, rules_page)
+from ..certpage import compilation_page
+from ..languagepage import build_examples, language_page
+from ..machinesvg import device_svg, poster
+from ..physicspage import build_phys_runs, physics_page
+from ..rulespage import rules_page
 from ..shell import PAGE, STYLE
 
 

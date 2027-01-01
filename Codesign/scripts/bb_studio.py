@@ -760,7 +760,7 @@ def board_row(entry: dict, out_dir: Path) -> dict:
             "rules_failed": rules["failed"], "rules_passed": len(rules["passed"]),
             "disqualified": bool(rules["failed"]),
             "marks": marks, "numbers": numbers,
-            # the website reads the top-level flag too (qccd/site/build.py::_r10)
+            # the website reads the top-level flag too (qccd/site/boardrows.py::proved)
             "r10": numbers.get("r10"),
             "over_budget": over_budget(arch_p, release_of(out_dir)),
             "sites": sum(1 for n in arch.device.nodes.values() if n.kind == "site"),

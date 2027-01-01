@@ -86,26 +86,26 @@ def test_a_board_record_is_published_without_the_paths_of_the_machine_that_built
     and nothing above it."""
     import json
     import re
-    build = pytest.importorskip("qccd.site.build", reason="the site package is not in this tree")
+    from qccd.site import boardrows
     row = {"key": "01_ring", "page": "01_ring.html", "numbers": {"T_jones": 1.5},
            "arch": r"C:\Users\someone\QCCD\arch\ring144_24v.arch.json",
            "prefix": "/home/someone/QCCD/SmallCode/steane/chain_steane",
            "qasm": ROOT / "SmallCode" / "steane" / "steane.qasm",
            "note": "arch/ring144_24v.arch.json is the device"}
-    got = build.public_paths([row])[0]
+    got = boardrows.public_paths([row])[0]
     assert (got["arch"], got["prefix"], got["qasm"]) == ("ring144_24v.arch.json", "chain_steane", "steane.qasm")
     assert {k: got[k] for k in ("key", "page", "numbers", "note")} == {k: row[k] for k in ("key", "page", "numbers", "note")}
     # the pattern sees a planted path, so its silence below means something
     assert re.search(ABSOLUTE, json.dumps(row, default=str))
     # a seed written since `qccd.repo_paths` names its files relative to the repository;
     # published, those are file names too
-    rel = build.public_paths([{"arch": "arch/ring144_24v.arch.json", "cooled": "SmallCode/steane/x.cooled.tsir.json",
+    rel = boardrows.public_paths([{"arch": "arch/ring144_24v.arch.json", "cooled": "SmallCode/steane/x.cooled.tsir.json",
                                "note": "arch/ring144_24v.arch.json is the device"}])[0]
     assert rel == {"arch": "ring144_24v.arch.json", "cooled": "x.cooled.tsir.json",
                    "note": "arch/ring144_24v.arch.json is the device"}
     # and the records the build publishes today carry no path above a file name
-    for t in build.tasks():
-        pub = build.public_paths(t["rows"])
+    for t in boardrows.tasks():
+        pub = boardrows.public_paths(t["rows"])
         assert not re.search(ABSOLUTE, json.dumps(pub, default=str)), t["id"]
         for r in pub:
             for k in ("arch", "prefix", "qasm", "cooled"):

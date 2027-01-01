@@ -19,6 +19,8 @@ from ..ruleset.syntax import KEYWORDS, assertion_text
 from ..ruleset.vocabulary import TERMS
 from .access import UNPUBLISHED_WORDS, planar_about, planar_formula
 from . import learn
+from .examples import RULES
+from .shell import PAGE, STYLE
 
 #: The order and the plain names of the shipped rule sets.
 SETS = (
@@ -172,6 +174,21 @@ def _card(ex: dict, rid: str, device: str | None) -> str:
             f'<div class="verdict">{"".join(parts)}</div>'
             + learn.runbox(ex["page"], ex.get("poster", ""), "the example, on its page")
             + f'<a class="open" href="{ex["page"]}#step=1">open the page, with its Report pane</a></div>')
+
+
+def rules_page(built: dict, architecture_runs: list[dict] | None = None) -> str:
+    """The page, with the published papers that each rule set judges on the Reproduce page."""
+    from ..repro import catalog
+    from ..repro.__main__ import RULESETS
+    papers: dict[str, list] = {}
+    for p in catalog.PAPERS:
+        for prof in {r.get("profile") for r in p.get("runs", [])}:
+            n = RULESETS.get(prof)
+            if n and (p["key"], p.get("short", p["key"])) not in papers.setdefault(n, []):
+                papers[n].append((p["key"], p.get("short", p["key"])))
+        for n in MODEL_PAPER_SETS.get(p["key"], ()):
+            papers.setdefault(n, []).append((p["key"], p.get("short", p["key"])))
+    return page(built, {R["id"]: R for R in RULES}, PAGE, STYLE, papers, architecture_runs)
 
 
 def page(built: dict, examples_by_rule: dict, PAGE: str, STYLE: str, papers_by_set: dict,

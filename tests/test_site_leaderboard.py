@@ -10,14 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from qccd.site import build, leaderboard
+from qccd.site import boardrows, leaderboard
 from qccd.site.sections import board
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_a_ranking_page_takes_the_official_entries_into_its_chart():
-    t = next(t for t in build.tasks() if t["id"] == "surface5xz_mem")
+    t = next(t for t in boardrows.tasks() if t["id"] == "surface5xz_mem")
     src = board._chart(t, t["all_rows"])
     out = leaderboard.with_submissions(src, "surface5xz_mem", "Surface code memory")
     # "Try your own design" sits right under the detail panel, before the disqualified list

@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from qccd.site import access, build, videos
+from qccd.site import access, boardrows, homepage, physicspage, videos
 
 SITE = Path(__file__).resolve().parents[1] / "qccd" / "site"
 NAV = (SITE / "shell" / "nav.html").read_text(encoding="utf-8")
@@ -28,9 +28,9 @@ def test_the_page_lists_every_video_with_its_chapters():
 
 def test_the_home_page_shows_the_newest_and_physics_its_own():
     v = videos.newest()
-    home = build.landing(build.tasks())
+    home = homepage.landing(boardrows.tasks())
     assert home.count(f'data-yt="{v["youtube"]}"') == 1 and 'href="videos/"' in home and "__VIDEO" not in home
-    phys = build.physics_page(build.render_physics(), {k: {"page": k + ".html"} for k in build.PHYS_RUNS})
+    phys = physicspage.physics_page(physicspage.render_physics(), {k: {"page": k + ".html"} for k in physicspage.PHYS_RUNS})
     p = videos.for_physics()
     assert phys.count(f'data-yt="{p["youtube"]}"') == 1 and "../videos/#" + p["key"] in phys
     assert phys.index('class="film"') < phys.index('id="trapping-a-single-ion"')
