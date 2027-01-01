@@ -7,7 +7,7 @@
       "path": "Compiler/ocaml",
       "tree": "a4521c30406da511892e12d20a4a458cfdbd3ddf"
     },
-    "build": "OCaml 5.3.0, yojson 2.2.2 (dune 3.19.1 on Windows, 3.23.1 on Linux): dune build bin/qccdc_cli.exe, from git archive of the commit; the Linux one is deploy/toolchain/Dockerfile.linux's ocaml stage in ocaml/opam:debian-12-ocaml-5.3, run with docker run (the build host has no buildx); no macOS build of this version yet (deploy/toolchain/README.md)",
+    "build": "OCaml 5.3.0, yojson 2.2.2 (dune 3.19.1 on Windows, 3.23.1 on Linux): dune build bin/qccdc_cli.exe, from git archive of the commit; the Linux one is deploy/toolchain/Dockerfile.linux's ocaml stage in ocaml/opam:debian-12-ocaml-5.3, run with docker run (the build host has no buildx); the macOS one is toolchain.yml's, from the same tree (macos-15, for macOS 11.0 and newer)",
     "assets": {
       "windows-x86_64": {
         "url": "https://qccd.academy/downloads/toolchain/qccdc/a4521c30406d/qccdc_cli-windows-x86_64.exe",
@@ -18,6 +18,11 @@
         "url": "https://qccd.academy/downloads/toolchain/qccdc/a4521c30406d/qccdc_cli-linux-x86_64",
         "bytes": 5432008,
         "sha256": "f614b6872af9383df1dd9855b09c68cbe226920a036f6c59cf42d5b921f2ddd3"
+      },
+      "macos-arm64": {
+        "url": "https://qccd.academy/downloads/toolchain/qccdc/a4521c30406d/qccdc_cli-macos-arm64",
+        "bytes": 3154080,
+        "sha256": "1676e0c576c9a6e3f0969f08b7ba21d3aa0210e00fc9bb0d38d6cda1f9b30930"
       }
     }
   },
@@ -32,7 +37,7 @@
         "Compiler/lean/checker/lakefile.toml": "6cf4e425c1be91c1aa331d6b2679f4a3fc349b62"
       }
     },
-    "build": "Lean leanprover/lean4:v4.29.0-rc2: lake build in Compiler/lean/checker (no Mathlib), from git archive 1f80ea8bfd; Windows natively, Linux in deploy/toolchain/Dockerfile.qcheck-linux (debian:12-slim; runs on Debian 12 and Ubuntu 22.04); gzipped. No macOS build of this version yet: on a Mac, `qccd toolchain build-checker` (deploy/toolchain/README.md)",
+    "build": "Lean leanprover/lean4:v4.29.0-rc2: lake build in Compiler/lean/checker (no Mathlib), from git archive 1f80ea8bfd; Windows natively, Linux in deploy/toolchain/Dockerfile.qcheck-linux (debian:12-slim; runs on Debian 12 and Ubuntu 22.04); macOS in toolchain.yml, from the same files (macos-15, for macOS 11.0 and newer); gzipped",
     "assets": {
       "windows-x86_64": {
         "url": "https://qccd.academy/downloads/toolchain/qcheck/e8acd6640fd3/qcheck-windows-x86_64.exe.gz",
@@ -49,6 +54,14 @@
         "sha256": "8ce37e113b654d0942fbc117976b5ae30c2e53297513c6f824d65698fb80f3f5",
         "unpacked_bytes": 147378488,
         "unpacked_sha256": "c18484bd7b807ed63edacfe61be87143729ee188fe6cddcbede6bdcec34c050e"
+      },
+      "macos-arm64": {
+        "url": "https://qccd.academy/downloads/toolchain/qcheck/e8acd6640fd3/qcheck-macos-arm64.gz",
+        "encoding": "gzip",
+        "bytes": 37602659,
+        "sha256": "05a9f910977a93378d8249cfaa589fd16762c143ac0b0195ba05ad1b20bc2599",
+        "unpacked_bytes": 105830480,
+        "unpacked_sha256": "da48bc1e439c6d5b4d3674da1f45bf998262c93561e106041d557d043f3d7383"
       }
     }
   }
