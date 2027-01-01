@@ -602,12 +602,12 @@ def studio_pages(dst: Path) -> list[Path]:
     * ex/<id>.html: a published example's REAL compiled programme with its circuit through the
       checked source map, rendered with the one design-page template."""
     from . import build as site
-    from ..__main__ import main as qccd_main
-    from ..arch import Architecture
+    from ..arch import Architecture, load
     from ..cost import corrected_model
     from ..ir.source_map import build as build_source
     from ..ir.tsir import TSIR
     from ..verify import verify
+    from ..viz import studio
     from ..viz.render import render_html
     ex = dst / "ex"
     ex.mkdir(parents=True, exist_ok=True)
@@ -620,11 +620,8 @@ def studio_pages(dst: Path) -> list[Path]:
     for f in sorted(COMPILED.glob("*.arch.json")):
         if f.name.endswith(".expanded.json"):
             continue
-        arch = json.loads(f.read_text(encoding="utf-8"))["name"]
-        p = ex / f"dev-{arch}.html"
-        if qccd_main(["studio", "--seed", str(f), "--no-all-templates", "-o", str(p)]) not in (0, None):
-            raise RuntimeError(f"qccd studio failed for {f.name}")
-        embed(p)
+        arch = load(f)
+        embed(studio.write(ex / f"dev-{arch.name}.html", arch, templates=False))
     wanted = {c["id"] for c in published_cases()}
     model, archs = corrected_model(), {}
     from .compile_examples import load_algo, load_compiled

@@ -42,7 +42,7 @@ from qccd.ir.listing import disassemble, quanta_trace, render  # noqa: E402
 from qccd.verify.control import control_trace  # noqa: E402
 from qccd.verify import replay, verify  # noqa: E402
 from qccd.verify.replay import ReplayError  # noqa: E402
-from qccd.viz import render_html  # noqa: E402
+from qccd.viz import render_html, studio  # noqa: E402
 from qccd.viz.render import build_view_model  # noqa: E402
 
 ARCH_DIR = ROOT / "arch"
@@ -71,6 +71,10 @@ def program_for(arch: Architecture, kind: str, spec: str = "") -> TSIR:
 
 
 # --------------------------------------------------------------------------- commands
+
+
+def _model(args):
+    return deck_model() if args.model == "deck" else corrected_model(args.table)
 
 
 def cmd_devices(args) -> int:
@@ -126,7 +130,7 @@ def cmd_show(args) -> int:
 def cmd_arch(args) -> int:
     """Print the architecture as the Python program that rebuilds it."""
     arch = _load(args.device)
-    model = deck_model() if args.model == "deck" else corrected_model(args.table)
+    model = _model(args)
     listing = architecture_listing(
         arch, mode=args.mode, policy=None if args.no_policy
         else getattr(model, "policy", None), verify=args.verify,
@@ -161,7 +165,7 @@ def cmd_run(args) -> int:
     # promise the CLI cannot keep: `run` had no way to load a program from a file at all.
     prog = (TSIR.load(args.tsir) if getattr(args, "tsir", None)
             else program_for(arch, args.program, args.k or ""))
-    model = deck_model() if args.model == "deck" else corrected_model(args.table)
+    model = _model(args)
 
     if args.cool and model.models_heating:
         result = insert_cooling(prog, arch, model, policy=CoolingPolicy())
@@ -221,7 +225,7 @@ def cmd_listing(args) -> int:
     """Disassemble the hardware program: one line per instruction, folded by round."""
     arch = _load(args.device)
     prog = program_for(arch, args.program, args.k or "")
-    model = deck_model() if args.model == "deck" else corrected_model(args.table)
+    model = _model(args)
     if args.cool and model.models_heating:
         prog = insert_cooling(prog, arch, model, policy=CoolingPolicy()).program
 
@@ -293,91 +297,27 @@ def cmd_verify(args) -> int:
 
 
 def cmd_studio(args) -> int:
-    """`qccd studio` -- the design tool, as ONE self-contained page.
-
-    `--tsir`/`--qasm` open it on a COMPILED program with its circuit beside it, which is
-    the shape debugging a compiler actually takes: the animation says where the ions are,
-    the Program pane says which instruction is executing, and the Circuit pane says which
-    statement of the user's QASM that instruction is discharging -- or, while the machine
-    is only shuttling, which statement it is travelling towards. Clicking a statement
-    jumps to the instruction that discharges it.
-
-    The join is checked before it is drawn: every gate witness in the certificate must
-    agree with the stamp on the instruction it names, or `qccd.ir.source_map` raises. A
-    page that showed an unverified correspondence would be worse than one that showed
-    none, because it would be believed.
-
-    Not a second page kind.  `render_html` is already a renderer over `(arch, prog)`, and
-    `(empty arch, empty prog)` became a legal pair the moment `Architecture.from_json`
-    started testing for the PRESENCE of `nodes` rather than its truthiness.  What the
-    studio changes is two PARAMETERS: it starts from an empty explicit machine, and it
-    carries every `arch/*.arch.json` as a template so the start gallery has nine physics
-    packages to offer rather than a pair.
-    """
-    model = deck_model() if args.model == "deck" else corrected_model(args.table)
-    # THE SCALE.  Node positions are lattice units and carry no length; the nanometres
-    # live in the technology sidecar, exactly as `qccd phys` reads them.  The studio
-    # loaded none at all, so nothing on its page could be measured -- a design tool for
-    # hardware in which no distance and no angle had a value.  Default rather than
-    # optional: `surface_default` is the reference process built from the collaborator's
-    # own rule defaults, and it is isotropic, so a page that says nothing about its
-    # process still says something true about its proportions.
+    """`qccd studio` -- the design tool, as one self-contained page (`qccd.viz.studio`): an empty
+    canvas, a machine (`--seed`), or a compiled program with its circuit (`--tsir`, `--qasm`)."""
     from .phys.tech import load_technology
-    from .viz.scale import DEFAULT_TECH
-    # `getattr`, because `cmd_tutorial` builds this Namespace by hand out of the arguments
-    # IT takes and cannot know about every flag the studio parser grows.  The default is
-    # the renderer's own, so the tutorial page measures in the same process the studio
-    # does rather than in whatever this line happened to name.
-    tech = load_technology(getattr(args, "tech", None) or DEFAULT_TECH)
-    source = None
+    prog = source = None
+    arch = _load(args.seed) if args.seed else None
     if args.tsir:
-        prog = TSIR.load(args.tsir)
-        # `arch_spec` is whatever the producer wrote: the compiler records the path it
-        # was given, the Python builders record a bare device name.  Both are common,
-        # so both resolve -- and neither is invented when it does not exist.
-        arch = _load(args.seed) if args.seed else _load(str(_arch_of(prog)))
-        if args.qasm:
-            source = _compiled_source(args, prog)
-    elif args.seed:
-        arch = _load(args.seed)
-        prog = program_for(arch, args.program, args.k or "") if args.program else \
-            TSIR(name="empty", arch_spec=str(args.seed))
-    else:
-        # A REAL control block, not an empty one.  `Machine.blank_device` declares
-        # `primitives: {}` and `control: {}`, and a device with no `shuttle_segment` curve
-        # cannot be priced at all -- the first `run()` dies with
-        # `KeyError: architecture declares no 'shuttle_segment' curve`.  The empty canvas
-        # therefore seeds from a TEMPLATE, so capability 4 is reachable from capability 1.
-        m = Machine.from_device(DeviceBuilder("explicit").build(),
-                                name=args.name, template=args.template)
-        arch = m.arch
-        prog = TSIR(name="empty", arch_spec=args.name)
-    report = verify(prog, arch, model)
-    path = render_html(arch, prog, report.result, model, args.out,
-                       tech=tech,
-                       stage3d=getattr(args, "stage3d", "auto"),
-                       kicker="QCCD STUDIO",
-                       open_pane=getattr(args, "open_pane", None),
-                       headline=(f"{arch.name} - {prog.name}" if args.tsir
-                                 else f"{arch.name} - design"),
-                       lede=(f"a compiled program, step by step: {len(prog)} hardware "
-                             f"instructions against "
-                             f"{len(source['ops'])} circuit statements"
-                             if source else
-                             # a seeded page describes its device (the renderer falls
-                             # back to `arch.description`); only the blank canvas
-                             # carries the onboarding sentence
-                             None if args.seed else
-                             "an empty canvas: build a machine, write a test programme, "
-                             "and see what can and cannot be checked here"),
-                       template_stems="*" if args.all_templates else None,
-                       max_frames=args.max_frames,
-                       source=source)
+        try:
+            arch, prog, source = studio.compiled(args.tsir, args.qasm, args.cert, arch)
+        except FileNotFoundError as exc:
+            raise SystemExit(f"{exc}; --seed names the machine, --cert the certificate") from None
+    elif arch and args.program:
+        prog = program_for(arch, args.program, args.k or "")
+    arch = arch or studio.blank(args.name, args.template)
+    tech = load_technology(args.tech)
+    path = studio.write(args.out, arch, prog, source, model=_model(args), templates=args.all_templates,
+                        max_frames=args.max_frames, tech=tech, stage3d=args.stage3d)
     print(f"  scale         {tech.name}: {tech.nm_per_unit_x.nm / 1000:g} x "
           f"{tech.nm_per_unit_y.nm / 1000:g} um per lattice unit, "
           f"{tech.n_dc_pairs} DC pairs per site")
     print(f"wrote {path}  ({path.stat().st_size:,} bytes, "
-          f"{len(arch.device.nodes)} nodes, {len(prog)} instructions)")
+          f"{len(arch.device.nodes)} nodes, {len(prog) if prog else 0} instructions)")
     if source:
         print(f"  circuit       {source['name']}: {len(source['ops'])} statements, "
               f"{len(source['realises'])} instructions discharge one, "
@@ -387,76 +327,22 @@ def cmd_studio(args) -> int:
 
 
 def cmd_tutorial(args) -> int:
-    '''`qccd tutorial` -- the studio page with its course, plus the compiled companion
-    page Part D steps through, in one directory with relative links between them.
-
-    The browser cannot run the compiler, so the course's compiled lesson lives on a page
-    built from a shipped artifact (`micro.qasm` on `grid9x9`, with its certificate); the
-    studio page links to it by file name.  Both pages carry the whole course.
-    '''
+    """`qccd tutorial` -- the studio page with its course, and the compiled companion page that the
+    course's Part D steps through (the browser cannot run the compiler).  The studio page links to
+    the companion by file name, so both go into one directory."""
+    from .viz.course import MICRO_QASM, matrix_file
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    common = dict(seed=None, name="studio", template=None, program=None, tsir=None,
-                  qasm=None, cert=None, k="", model=args.model, table=args.table,
-                  all_templates=True, max_frames=args.max_frames, open_pane="L")
-    cmd_studio(argparse.Namespace(out=str(out / "studio.html"), **common))
-    # the compiled programme ships with the repository (`Compiler/examples/micro/`); a newer
-    # one from the compiler's own build directory wins when there is one
-    from qccd.viz.course import MICRO_QASM, matrix_file
-    tsir, qasm = matrix_file("micro_grid9x9.cooled.tsir.json"), MICRO_QASM
-    if tsir.exists() and qasm.exists():
-        cmd_studio(argparse.Namespace(**{**common, "out": str(out / "micro_grid9x9.html"),
-                                         "tsir": str(tsir), "qasm": str(qasm)}))
+    page = dict(model=_model(args), max_frames=args.max_frames, open_pane="L")
+    print(f"wrote {studio.write(out / 'studio.html', **page)}")
+    tsir = matrix_file("micro_grid9x9.cooled.tsir.json")
+    missing = next((f for f in (tsir, MICRO_QASM) if not f.exists()), None)
+    if missing is None:
+        print(f"wrote {studio.write(out / 'micro_grid9x9.html', *studio.compiled(tsir, MICRO_QASM), **page)}")
     else:
-        missing = (tsir if not tsir.exists() else qasm).relative_to(ROOT).as_posix()
-        print(f"  companion page skipped: {missing} is missing from this copy of the "
+        print(f"  companion page skipped: {missing.relative_to(ROOT).as_posix()} is missing from this copy of the "
               f"repository; the same page is at https://qccd.academy/micro_grid9x9.html")
     return 0
-
-
-def _arch_of(prog) -> Path:
-    """The machine a compiled program names, as a path that exists.
-
-    `arch_spec` is a free-text field and its producers disagree: the compiler records the
-    path it was handed (`arch/grid9x9.arch.json`), the Python builders record a bare name
-    (`grid9x9`). Rather than pick a winner, resolve both -- and refuse rather than fall
-    back to some default, because opening a compiled program against the WRONG machine
-    would replay, would draw, and would be nonsense.
-    """
-    spec = str(prog.arch_spec or "")
-    for cand in (Path(spec), ROOT / spec,
-                 ARCH_DIR / f"{Path(spec).name.split('.')[0]}.arch.json"):
-        if cand.suffix and cand.is_file():
-            return cand
-    raise SystemExit(
-        f"the program names machine {spec!r}, which is not a file and is not in "
-        f"{ARCH_DIR}; pass --seed <arch.json>")
-
-
-def _compiled_source(args, prog):
-    """The circuit pane's payload, or a refusal that says which file is missing.
-
-    The certificate is looked for beside the program rather than demanded, because the
-    compiler always writes the two together -- but it is never GUESSED at loosely: an
-    unexpected filename asks for `--cert` instead of picking a certificate that might
-    belong to a different compilation.
-    """
-    from .ir.source_map import build as build_source
-
-    cert_path = Path(args.cert) if args.cert else None
-    if cert_path is None:
-        stem = Path(args.tsir).name
-        for suffix in (".cooled.tsir.json", ".tsir.json"):
-            if stem.endswith(suffix):
-                cert_path = Path(args.tsir).with_name(
-                    stem[: -len(suffix)] + ".qcert.json")
-                break
-    if cert_path is None or not cert_path.exists():
-        raise SystemExit(
-            f"--qasm needs the compiler certificate; "
-            f"{'no --cert given and none found beside ' + str(args.tsir) if cert_path is None else str(cert_path) + ' does not exist'}")
-    return build_source(prog, json.loads(cert_path.read_text(encoding="utf-8")),
-                        args.qasm)
 
 
 def cmd_open(args) -> int:
@@ -480,7 +366,7 @@ def cmd_open(args) -> int:
         studio_calls = (doc.get("program") or {}).get("calls") or None
     else:
         arch = Architecture.from_json(doc)
-    model = deck_model() if args.model == "deck" else corrected_model(args.table)
+    model = _model(args)
     if prog_path:
         prog = TSIR.load(prog_path)
     elif studio_calls:
