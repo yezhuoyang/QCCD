@@ -292,21 +292,18 @@ def measure(work: Path, family: str, rules: str | None = None) -> dict:
 
 def against_circuit(work: Path) -> dict:
     """The compiled programme against the circuit its certificate holds, by the certificate
-    checks that need no Clifford circuit (Compiler/bridge/check_cert.py): every circuit operation
+    checks that need no Clifford circuit (qccd/verify/check_cert.py): every circuit operation
     has its instruction in the programme, of its kind and on its own ions (`check_witnesses`), and
     every qubit's operations run in the circuit's order, even where two commute
     (`check_program_order`).  The numbers of problems, and the first when there is one."""
-    import importlib.util
     import re
     from qccd.ir.tsir import TSIR
-    spec = importlib.util.spec_from_file_location("hamsim_check_cert", ROOT / "Compiler" / "bridge" / "check_cert.py")
-    cc = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(cc)
+    from qccd.verify.check_cert import check_program_order, check_witnesses
     cert = json.loads((work / "prog.qcert.json").read_text(encoding="utf-8"))
     prog = TSIR.load(str(work / "prog.cooled.tsir.json"))
     out: dict = {}
-    for key, probs in (("witness_problems", cc.check_witnesses(cert, prog)),
-                       ("order_violations", cc.check_program_order(cert, prog))):
+    for key, probs in (("witness_problems", check_witnesses(cert, prog)),
+                       ("order_violations", check_program_order(cert, prog))):
         out[key] = next((int(m.group(1)) for p in probs for m in [re.match(r"\.\.\. (\d+) ops in all", p)] if m), len(probs))
         if probs:
             out.setdefault("against_circuit_first", probs[0][:240])

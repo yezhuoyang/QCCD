@@ -1,6 +1,6 @@
 """R10's semantic half compares the emitted pulses with the SOURCE circuit, on both routes.
 
-Outside the Clifford fragment `Compiler/bridge/check_cert.py` used to build its reference
+Outside the Clifford fragment `qccd/verify/check_cert.py` used to build its reference
 unitary from the certificate's `circuit_ops` -- the compiler's own lowering of the circuit --
 and only hashed the QASM.  So a compiled Toffoli, checked with `--qasm` replaced by
 `t q[0];` or by a Toffoli on other operands, reported "R10 passed", and the composite
@@ -9,20 +9,15 @@ lowering table was never checked against the source of any non-Clifford circuit 
 defining matrices, and `circuit_ops` is itself checked against the QASM (`check_binding`),
 because the witnesses -- and so O1 and the Lean verdict -- index it.
 
-The planted faults below FAIL on the old checker.  To see that, point the tests at another
-copy of it:
-
-    QCCD_CHECK_CERT=/path/to/old/check_cert.py python -m pytest tests/test_check_cert_source.py
+The planted faults below fail on the checker of before that date.
 """
 
 from __future__ import annotations
 
 import contextlib
 import copy
-import importlib.util
 import io
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -36,40 +31,14 @@ pytest.importorskip("qiskit")
 
 from qccd.arch import load as load_arch  # noqa: E402
 from qccd.arch.expanded import write as write_expanded  # noqa: E402
+from qccd.procs import python_module  # noqa: E402
+from qccd.toolchain import Toolchain  # noqa: E402
+from qccd.verify import check_cert as cc, unitary as U  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 BRIDGE = REPO / "Compiler" / "bridge"
-CHECK_CERT = Path(os.environ.get("QCCD_CHECK_CERT") or BRIDGE / "check_cert.py")
 
 HEADER = 'OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[{n}];\ncreg c[{n}];\n'
-
-
-@contextlib.contextmanager
-def _bridge_on_path():
-    """The checker imports `unitary` from its directory when run as a script; in-process it
-    needs that directory on `sys.path` (the old checker did) -- for the call only."""
-    sys.path.insert(0, str(BRIDGE))
-    try:
-        yield
-    finally:
-        sys.path.remove(str(BRIDGE))
-
-
-@pytest.fixture(scope="module")
-def cc():
-    spec = importlib.util.spec_from_file_location("check_cert_under_test", CHECK_CERT)
-    mod = importlib.util.module_from_spec(spec)
-    with _bridge_on_path():
-        spec.loader.exec_module(mod)
-    return mod
-
-
-@pytest.fixture(scope="module")
-def U():
-    spec = importlib.util.spec_from_file_location("unitary_for_test", BRIDGE / "unitary.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
 
 
 def _qasm(tmp: Path, body: str, n: int = 3, name: str = "c.qasm") -> Path:
@@ -78,13 +47,13 @@ def _qasm(tmp: Path, body: str, n: int = 3, name: str = "c.qasm") -> Path:
     return p
 
 
-def r10(cc, prefix: Path, qasm: Path, arch: Path, qcheck: Path | None = None) -> tuple[int, dict]:
+def r10(prefix: Path, qasm: Path, arch: Path, qcheck: Path | None = None) -> tuple[int, dict]:
     """`check_cert.py <prefix> --qasm <qasm> --arch <arch> [--qcheck <input>] --json`, in-process."""
     out = io.StringIO()
     argv = [str(prefix), "--qasm", str(qasm), "--arch", str(arch), "--json"]
     if qcheck is not None:
         argv += ["--qcheck", str(qcheck)]
-    with _bridge_on_path(), contextlib.redirect_stdout(out):
+    with contextlib.redirect_stdout(out):
         rc = cc.main(argv)
     return rc, json.loads(out.getvalue())
 
@@ -93,7 +62,6 @@ def r10(cc, prefix: Path, qasm: Path, arch: Path, qcheck: Path | None = None) ->
 
 
 def _toolchain():
-    from qccd.toolchain import Toolchain
     return Toolchain.discover().qccdc
 
 
@@ -113,8 +81,7 @@ def _compile(tmp: Path, body: str, n: int, device) -> dict:
     assert cp.returncode == 0, cp.stdout[-800:] + cp.stderr[-800:]
     cert = json.loads((tmp / "prog.qcert.json").read_text(encoding="utf-8"))
     qcheck = tmp / "prog.qcheck.json"
-    subprocess.run([sys.executable, str(BRIDGE / "mk_qcheck_input.py"), str(tmp / "prog"), "--arch", str(exp),
-                    "-o", str(qcheck)], check=True, capture_output=True)
+    subprocess.run(python_module("qccd.verify.mk_qcheck_input", tmp / "prog", "--arch", exp, "-o", qcheck), check=True, capture_output=True)
     return {"dir": tmp, "prefix": tmp / "prog", "qasm": qasm, "arch": arch, "cert": cert, "qcheck": qcheck}
 
 
@@ -141,9 +108,9 @@ def bell(tmp_path_factory):
                     Machine.chain(n=4, name="chain4"))
 
 
-def test_the_compiled_toffoli_passes_against_its_own_qasm(cc, toffoli):
+def test_the_compiled_toffoli_passes_against_its_own_qasm(toffoli):
     assert [o["name"] for o in toffoli["cert"]["circuit_ops"]].count("cx") == 6, "the Toffoli was not lowered"
-    rc, v = r10(cc, toffoli["prefix"], toffoli["qasm"], toffoli["arch"])
+    rc, v = r10(toffoli["prefix"], toffoli["qasm"], toffoli["arch"])
     assert rc == 0, v
     assert v["R10"] == "partial", v               # no --qcheck here: the fast checkers only
     assert v["o2_semantics"].startswith("ok"), v
@@ -161,9 +128,9 @@ PLANTED = {
 
 
 @pytest.mark.parametrize("fault", list(PLANTED))
-def test_the_compiled_toffoli_fails_against_a_planted_fault(cc, toffoli, fault, tmp_path):
+def test_the_compiled_toffoli_fails_against_a_planted_fault(toffoli, fault, tmp_path):
     body, n = PLANTED[fault]
-    rc, v = r10(cc, toffoli["prefix"], _qasm(tmp_path, body, n), toffoli["arch"])
+    rc, v = r10(toffoli["prefix"], _qasm(tmp_path, body, n), toffoli["arch"])
     assert rc == 1 and v["R10"] == "FAILED", v
     if n == 3:
         # the SEMANTIC half refuses it on its own: the pulses are not this circuit
@@ -174,14 +141,14 @@ def test_the_compiled_toffoli_fails_against_a_planted_fault(cc, toffoli, fault, 
     assert v["binding"] != "ok" and v["o1_transport"] != "ok", v
 
 
-def test_a_clifford_example_still_goes_the_stabilizer_route(cc, bell, tmp_path):
+def test_a_clifford_example_still_goes_the_stabilizer_route(bell, tmp_path):
     """As before the fix: the right QASM passes, a wrong one is a tableau mismatch."""
-    rc, v = r10(cc, bell["prefix"], bell["qasm"], bell["arch"])
+    rc, v = r10(bell["prefix"], bell["qasm"], bell["arch"])
     assert rc == 0 and v["R10"] == "partial", v
     assert v["o2_semantics"] == "ok" and v["method"].startswith("stabilizer tableau"), v
     assert v.get("binding", "ok") == "ok", v
     wrong = _qasm(tmp_path, "h q[1];\ncx q[1],q[0];\nmeasure q -> c;", 2)
-    rc, v = r10(cc, bell["prefix"], wrong, bell["arch"])
+    rc, v = r10(bell["prefix"], wrong, bell["arch"])
     assert rc == 1 and v["R10"] == "FAILED", v
     assert v["o2_semantics"] == "TABLEAU MISMATCH", v
 
@@ -211,14 +178,14 @@ LIES = {
 
 
 @pytest.mark.parametrize("lie", list(LIES))
-def test_a_certificate_whose_circuit_ops_is_not_the_qasm_is_refused(cc, toffoli, bell, lie, tmp_path):
+def test_a_certificate_whose_circuit_ops_is_not_the_qasm_is_refused(toffoli, bell, lie, tmp_path):
     which, edit = LIES[lie]
     ex = {"toffoli": toffoli, "bell": bell}[which]
     cert = copy.deepcopy(ex["cert"])
     edit(cert)
     shutil.copy(str(ex["prefix"]) + ".tsir.json", tmp_path / "p.tsir.json")
     (tmp_path / "p.qcert.json").write_text(json.dumps(cert), encoding="utf-8")
-    rc, v = r10(cc, tmp_path / "p", ex["qasm"], ex["arch"])
+    rc, v = r10(tmp_path / "p", ex["qasm"], ex["arch"])
     assert rc == 1 and v["R10"] == "FAILED", v
     assert v.get("binding", "ok") != "ok", v
     assert v["o1_transport"] != "ok", v           # where the workspace evaluator looks
@@ -305,7 +272,7 @@ def _other_ions(t, c, ex):
     (2026-10-18) held each witness to its op's own ions -- now both halves refuse it."""
     from qccd.arch import Architecture
     arch = Architecture.from_json(json.loads(ex["arch"].read_text(encoding="utf-8")))
-    snaps, _ = ex["cc"].replay_positions(c, arch)
+    snaps, _ = cc.replay_positions(c, arch)
     g = next(g for g in c["gates"] if len(g["ions"]) == 1)
     other = c["map"]["1"] if g["ions"][0] == c["map"]["0"] else c["map"]["0"]
     g["ions"], g["site"] = [other], snaps[g["t"]][other]
@@ -335,19 +302,19 @@ def _planted(ex, tmp_path, tsir_edit=None, cert_edit=None):
     (tmp_path / "p.tsir.json").write_text(json.dumps(t), encoding="utf-8")
     (tmp_path / "p.qcert.json").write_text(json.dumps(c), encoding="utf-8")
     qcheck = tmp_path / "p.qcheck.json"
-    subprocess.run([sys.executable, str(BRIDGE / "mk_qcheck_input.py"), str(tmp_path / "p"), "--arch",
-                    str(ex["dir"] / "device.expanded.json"), "-o", str(qcheck)], check=True, capture_output=True)
+    subprocess.run(python_module("qccd.verify.mk_qcheck_input", tmp_path / "p", "--arch",
+                                 ex["dir"] / "device.expanded.json", "-o", qcheck), check=True, capture_output=True)
     return tmp_path / "p", qcheck
 
 
-def test_the_honest_midcircuit_program_passes(cc, midcircuit):
-    rc, v = r10(cc, midcircuit["prefix"], midcircuit["qasm"], midcircuit["arch"],
-                midcircuit["qcheck"] if _qcheck_built(cc) else None)
+def test_the_honest_midcircuit_program_passes(midcircuit):
+    rc, v = r10(midcircuit["prefix"], midcircuit["qasm"], midcircuit["arch"],
+                midcircuit["qcheck"] if _qcheck_built() else None)
     assert rc == 0 and v["R10"] in ("passed", "partial") and v["o2_semantics"] == "ok", v
     assert v.get("readout", "ok").startswith("ok"), v
 
 
-def test_a_measurement_moved_past_a_gate_it_commutes_with_fails_on_order(cc, midcircuit, tmp_path):
+def test_a_measurement_moved_past_a_gate_it_commutes_with_fails_on_order(midcircuit, tmp_path):
     """Measuring a CNOT's control before the CNOT instead of after it means the same, and
     the semantic half still says so.  But it is not the circuit's order, and the compiler
     may not reorder a qubit's ops even where they commute (2026-10-19): R10 fails on it."""
@@ -359,7 +326,7 @@ def test_a_measurement_moved_past_a_gate_it_commutes_with_fails_on_order(cc, mid
                        and ins[k].get("gate") == "VZ") + 1
         ins.insert(cx_start, m)
     prefix, _ = _planted(midcircuit, tmp_path, edit)
-    rc, v = r10(cc, prefix, midcircuit["qasm"], midcircuit["arch"])
+    rc, v = r10(prefix, midcircuit["qasm"], midcircuit["arch"])
     assert v["o2_semantics"] == "ok", v
     assert rc == 1 and v["R10"] == "FAILED" and v["order"] != "ok", v
 
@@ -378,12 +345,12 @@ def _ops_of(t, i):
     return [k for k, ins in enumerate(t["instructions"]) if i in ((ins.get("meta") or {}).get("op") or [])]
 
 
-def test_the_honest_commuting_program_keeps_the_order(cc, commuting):
-    rc, v = r10(cc, commuting["prefix"], commuting["qasm"], commuting["arch"])
+def test_the_honest_commuting_program_keeps_the_order(commuting):
+    rc, v = r10(commuting["prefix"], commuting["qasm"], commuting["arch"])
     assert rc == 0 and v["order"] == "ok" and v["o2_semantics"] == "ok", v
 
 
-def test_two_commuting_cnots_swapped_fail_r10_on_order(cc, commuting, tmp_path):
+def test_two_commuting_cnots_swapped_fail_r10_on_order(commuting, tmp_path):
     """The second CNOT's pulses moved ahead of the first's: the same tableau, so the
     semantic half cannot tell -- and the order check must."""
     def edit(t, c, ex):
@@ -395,22 +362,22 @@ def test_two_commuting_cnots_swapped_fail_r10_on_order(cc, commuting, tmp_path):
         first = _ops_of(t, 0)[0]
         ins[first:first] = second
     prefix, _ = _planted(commuting, tmp_path, edit)
-    rc, v = r10(cc, prefix, commuting["qasm"], commuting["arch"])
+    rc, v = r10(prefix, commuting["qasm"], commuting["arch"])
     assert v["o2_semantics"] == "ok", v
     assert rc == 1 and v["R10"] == "FAILED" and v["order"] != "ok", v
     assert "op 1" in v["order"][0], v
 
 
 @pytest.mark.parametrize("fault", list(READOUT_FAULTS))
-def test_a_misplaced_measurement_or_reset_fails_r10(cc, midcircuit, fault, tmp_path):
+def test_a_misplaced_measurement_or_reset_fails_r10(midcircuit, fault, tmp_path):
     tsir_edit, cert_edit = READOUT_FAULTS[fault]
-    prefix, qcheck = _planted(dict(midcircuit, cc=cc), tmp_path, tsir_edit, cert_edit)
-    rc, v = r10(cc, prefix, midcircuit["qasm"], midcircuit["arch"], qcheck if _qcheck_built(cc) else None)
+    prefix, qcheck = _planted(midcircuit, tmp_path, tsir_edit, cert_edit)
+    rc, v = r10(prefix, midcircuit["qasm"], midcircuit["arch"], qcheck if _qcheck_built() else None)
     assert rc == 1 and v["R10"] == "FAILED", v
-    if _qcheck_built(cc) and cert_edit is _other_ions:
+    if _qcheck_built() and cert_edit is _other_ions:
         assert v["lean"] == "REJECTED", v          # `OwnIons`: the proved checker sees this one
         assert any("other ions than" in w for w in v.get("lean_why", [])), v
-    elif _qcheck_built(cc):
+    elif _qcheck_built():
         assert v["lean"] == "accepted", v          # the proved checker does not see these
     if cert_edit:
         assert v["o1_transport"] != "ok", v        # the witness is not the program's
@@ -421,34 +388,34 @@ def test_a_misplaced_measurement_or_reset_fails_r10(cc, midcircuit, fault, tmp_p
 # ------------------------------------------------------------------ the qcheck input is this certificate's
 
 
-def _qcheck_built(cc):
-    return cc.find_qcheck(REPO / "Compiler" / "lean") is not None
+def _qcheck_built():
+    return Toolchain.discover().qcheck is not None
 
 
-def test_the_honest_qcheck_input_lets_the_proved_checker_decide(cc, toffoli):
-    if not _qcheck_built(cc):
+def test_the_honest_qcheck_input_lets_the_proved_checker_decide(toffoli):
+    if not _qcheck_built():
         pytest.skip("the Lean checker is not built")
-    rc, v = r10(cc, toffoli["prefix"], toffoli["qasm"], toffoli["arch"], toffoli["qcheck"])
+    rc, v = r10(toffoli["prefix"], toffoli["qasm"], toffoli["arch"], toffoli["qcheck"])
     assert rc == 0 and v["R10"] == "passed" and v["lean"] == "accepted", v
 
 
-def test_a_qcheck_input_for_another_program_on_the_same_device_is_refused(cc, toffoli, other_on_grid):
+def test_a_qcheck_input_for_another_program_on_the_same_device_is_refused(toffoli, other_on_grid):
     """The Lean checker accepts the other program's input -- it is a good certificate, for
     another circuit -- so the old checker reported R10 passed for the Toffoli on it."""
-    rc, v = r10(cc, toffoli["prefix"], toffoli["qasm"], toffoli["arch"], other_on_grid["qcheck"])
+    rc, v = r10(toffoli["prefix"], toffoli["qasm"], toffoli["arch"], other_on_grid["qcheck"])
     assert rc == 1 and v["R10"] == "FAILED", v
     assert v["lean"].startswith("REFUSED"), v
     assert "not made from this certificate" in v["R10_reason"], v
 
 
-def test_a_qcheck_input_with_a_widened_device_is_refused(cc, toffoli, tmp_path):
+def test_a_qcheck_input_with_a_widened_device_is_refused(toffoli, tmp_path):
     """The device facts are what the compiler must not get to assert: one more hop in the
     input is a device the architecture does not describe."""
     doc = json.loads(toffoli["qcheck"].read_text(encoding="utf-8"))
     doc["hops"].append({"from": doc["gate_sites"][0], "to": doc["gate_sites"][-1]})
     wide = tmp_path / "wide.qcheck.json"
     wide.write_text(json.dumps(doc), encoding="utf-8")
-    rc, v = r10(cc, toffoli["prefix"], toffoli["qasm"], toffoli["arch"], wide)
+    rc, v = r10(toffoli["prefix"], toffoli["qasm"], toffoli["arch"], wide)
     assert rc == 1 and v["R10"] == "FAILED" and v["lean"].startswith("REFUSED"), v
     assert "hops" in " ".join(v["lean_why"]), v
 
@@ -546,18 +513,18 @@ TABLE = [("x", 1, []), ("y", 1, []), ("z", 1, []), ("h", 1, []), ("s", 1, []), (
          ("crz", 2, [0.7]), ("cu1", 2, [0.8]), ("rzz", 2, [0.9]), ("ccx", 3, []), ("cswap", 3, [])]
 
 
-def _src(cc, tmp: Path, body: str, n: int = 3):
+def _src(tmp: Path, body: str, n: int = 3):
     qc = cc.load_source(_qasm(tmp, body, n))
     return qc, cc.source_ops(qc)
 
 
 @pytest.mark.parametrize("name,k,params", TABLE)
-def test_the_source_matrix_is_in_the_bridges_bit_order(cc, U, tmp_path, name, k, params):
+def test_the_source_matrix_is_in_the_bridges_bit_order(tmp_path, name, k, params):
     """qiskit orders an operator's qubits least-significant first, `unitary.py` most
     significant first; an asymmetric gate on reversed operands would hide a mix-up."""
     ps = "(" + ",".join(map(str, params)) + ")" if params else ""
     qs = ",".join(f"q[{q}]" for q in range(k))
-    _, ops = _src(cc, tmp_path, f"{name}{ps} {qs};", k)
+    _, ops = _src(tmp_path, f"{name}{ps} {qs};", k)
     ok, _alpha, worst = U.same_up_to_phase(cc.source_matrix(ops[0]), U.gate_matrix(name, params)[0])
     assert ok, (name, worst)
 
@@ -575,8 +542,8 @@ def _cert(n, ops):
             "circuit_ops": [dict(o, i=i) for i, o in enumerate(ops)]}
 
 
-def test_the_binding_accepts_the_compilers_lowerings(cc, tmp_path):
-    qc, src = _src(cc, tmp_path, "h q[0];\nccx q[0],q[1],q[2];\ncswap q[2],q[0],q[1];\nmeasure q -> c;")
+def test_the_binding_accepts_the_compilers_lowerings(tmp_path):
+    qc, src = _src(tmp_path, "h q[0];\nccx q[0],q[1],q[2];\ncswap q[2],q[0],q[1];\nmeasure q -> c;")
     a, b, c = 2, 0, 1
     cswap = [{"name": "cx", "qubits": [c, b], "params": []}] + _ccx_lowering(a, b, c) + \
             [{"name": "cx", "qubits": [c, b], "params": []}]
@@ -586,16 +553,16 @@ def test_the_binding_accepts_the_compilers_lowerings(cc, tmp_path):
 
 
 @pytest.mark.parametrize("k", range(15))
-def test_the_binding_refuses_a_lowering_with_any_one_op_changed(cc, tmp_path, k):
-    qc, src = _src(cc, tmp_path, "ccx q[0],q[1],q[2];")
+def test_the_binding_refuses_a_lowering_with_any_one_op_changed(tmp_path, k):
+    qc, src = _src(tmp_path, "ccx q[0],q[1],q[2];")
     ops = _ccx_lowering(0, 1, 2)
     swap = {"h": "s", "cx": "cz", "t": "tdg", "tdg": "t"}
     ops[k] = dict(ops[k], name=swap[ops[k]["name"]])
     assert cc.check_binding(_cert(3, ops), qc, src), f"op {k} changed and the binding still holds"
 
 
-def test_a_conditioned_gate_is_never_compared_as_if_it_always_ran(cc, tmp_path):
-    _, src = _src(cc, tmp_path, "if (c == 1) x q[0];\nt q[1];")
+def test_a_conditioned_gate_is_never_compared_as_if_it_always_ran(tmp_path):
+    _, src = _src(tmp_path, "if (c == 1) x q[0];\nt q[1];")
     assert [o["cond"] for o in src] == [True, False]
     with pytest.raises(NotImplementedError):
         cc.source_unitary(src, 3)
@@ -603,7 +570,7 @@ def test_a_conditioned_gate_is_never_compared_as_if_it_always_ran(cc, tmp_path):
         cc.circuit_tableau(None, 3, src)
 
 
-def test_a_pulse_the_checker_cannot_model_is_never_skipped(cc):
+def test_a_pulse_the_checker_cannot_model_is_never_skipped():
     from qccd.ir.tsir import TSIR
     prog = TSIR.from_json({"name": "p", "arch_spec": "a", "instructions": [
         {"type": "gate", "id": 0, "mode": "intra", "gate": "CX", "arity": 2, "params": [],
@@ -617,7 +584,7 @@ def test_a_pulse_the_checker_cannot_model_is_never_skipped(cc):
 
 @pytest.mark.parametrize("edit", ["the certificate drops the move", "the certificate moves another ion too",
                                   "the programme carries the ion elsewhere"])
-def test_a_programme_that_moves_ions_other_than_its_certificate_says_fails(cc, bell, edit, tmp_path):
+def test_a_programme_that_moves_ions_other_than_its_certificate_says_fails(bell, edit, tmp_path):
     """The proved checker replays the certificate's moves; the programme's own transport must be
     those moves, or what O1 proves of the one says nothing of the other (2026-10-19)."""
     for ext in (".tsir.json", ".qcert.json"):
@@ -636,7 +603,7 @@ def test_a_programme_that_moves_ions_other_than_its_certificate_says_fails(cc, b
         p["to"], p["via"] = "C3", []
     (tmp_path / "prog.qcert.json").write_text(json.dumps(cert), encoding="utf-8")
     (tmp_path / "prog.tsir.json").write_text(json.dumps(prog), encoding="utf-8")
-    rc, v = r10(cc, tmp_path / "prog", bell["qasm"], bell["arch"])
+    rc, v = r10(tmp_path / "prog", bell["qasm"], bell["arch"])
     assert v["transport"] != "ok" and v["R10"] == "FAILED", v
-    rc, v = r10(cc, bell["prefix"], bell["qasm"], bell["arch"])
+    rc, v = r10(bell["prefix"], bell["qasm"], bell["arch"])
     assert v["transport"] == "ok", v

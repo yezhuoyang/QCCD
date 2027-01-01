@@ -37,6 +37,8 @@ from qccd.arch.expanded import expand, write as write_expanded
 from qccd.arch.device import Architecture
 from qccd.cost.models import corrected_model
 from qccd.ir.tsir import TSIR
+from qccd.procs import python_module
+from qccd.verify.mk_qcheck_input import loop_slots
 from qccd.verify.replay import replay
 from qccd.toolchain import Toolchain
 
@@ -143,8 +145,8 @@ def _compile(name: str, circuit: str, mode: str, tmp_path: Path):
 def _accepted_by_qcheck(exp: Path, tmp_path: Path) -> None:
     if TOOLS.qcheck is None:
         pytest.skip("the Lean checker is not built")
-    subprocess.run([sys.executable, str(BRIDGE / "mk_qcheck_input.py"), str(tmp_path / "prog"), "--arch",
-                    str(exp), "-o", str(tmp_path / "qin.json")], check=True, capture_output=True)
+    subprocess.run(python_module("qccd.verify.mk_qcheck_input", tmp_path / "prog", "--arch", exp,
+                                 "-o", tmp_path / "qin.json"), check=True, capture_output=True)
     qc = subprocess.run([str(TOOLS.qcheck), str(tmp_path / "qin.json")], capture_output=True, text=True,
                         timeout=900)
     assert "ACCEPTED" in qc.stdout, (qc.stdout + qc.stderr)[-600:]
@@ -240,9 +242,6 @@ def test_a_corner_hop_is_one_slot_along_the_loop(tmp_path):
 def test_the_checker_input_gives_the_slots():
     """The Lean checker replays a rotation in the slot order `mk_qcheck_input.py` reads off
     the device: the nodes less the bends -- and, on a loop without bends, the nodes exactly."""
-    sys.path.insert(0, str(BRIDGE))
-    from mk_qcheck_input import loop_slots
-
     for name, n_slots in (("ring", 10), ("cyclone", 14)):
         src, params = DEVICES[name]
         doc = json.loads((REPO / "arch" / f"{src}.arch.json").read_text(encoding="utf-8"))

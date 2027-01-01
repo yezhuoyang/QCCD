@@ -85,8 +85,8 @@ CHECKER_DIR = REPO / "Compiler" / "lean" / "checker"
 #: the scripts that hand a machine to the compiler and check what it made
 BRIDGE = REPO / "Compiler" / "bridge"
 #: what a report names beside the binaries: the Python that prepares their input and checks their result
-CHECK_SOURCES = ("Compiler/bridge/check_cert.py", "Compiler/bridge/mk_qcheck_input.py", "qccd/arch/expanded.py",
-                 "Compiler/bridge/unitary.py", "Compiler/bridge/insert_cooling.py")
+CHECK_SOURCES = ("qccd/verify/check_cert.py", "qccd/verify/mk_qcheck_input.py", "qccd/arch/expanded.py",
+                 "qccd/verify/unitary.py", "Compiler/bridge/insert_cooling.py")
 ELAN_HINT = ("install Lean with elan -- macOS: `brew install elan-init`; Linux: "
              "`curl https://elan.lean-lang.org/elan-init.sh -sSf | sh`; Windows: the installer at "
              "https://github.com/leanprover/elan -- then open a new terminal")
