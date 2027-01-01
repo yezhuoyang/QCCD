@@ -84,11 +84,11 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Callable, Mapping
 
-from . import EVALUATOR_NAME, EVALUATOR_VERSION, evaluator_identity
+from . import evaluator_identity
 from .bundle import Bundle, BundleError, read_bundle
-from ..jsonsafe import canonical_text, digest, normalize_numbers
+from ..jsonsafe import canonical_text, normalize_numbers
 from ..procs import python_module, run_limited
 from ..releases import FIXED_BLOCKS, TaskRelease, scored_device
 from ..toolchain import Toolchain

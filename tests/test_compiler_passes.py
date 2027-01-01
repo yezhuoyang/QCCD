@@ -199,7 +199,7 @@ def test_the_compiled_contacts_are_exactly_the_codes(compiled, code):
 
 
 def test_transport_and_optics_are_separate_pathways(machine):
-    from qccd.ir import Instruction, Participant, loop_shift
+    from qccd.ir import Instruction, loop_shift
 
     rot = Instruction(type="simd", id=1, cls="rotate_cw", mode="inter",
                       template=loop_shift("L0", 1))

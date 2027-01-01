@@ -48,7 +48,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Callable, Mapping
 
 __all__ = ["PURPOSES", "Dim", "Count", "Layer", "Rule", "TECH_RULES", "TechnologyError",
            "Technology", "load_technology", "preset_names", "PRESET_DIR"]

@@ -69,7 +69,7 @@ class Hardware:
 
     def names(self, p: Dqc) -> dict[tuple, str]:
         """("q", qubit) and ("e", pair, unit) -> the ion's name in the whole machine's program."""
-        out, seen, count = {}, {}, [0] * len(p.units)
+        out, count = {}, [0] * len(p.units)
         for q, u in enumerate(p.homes):
             out["q", q] = f"M{u}.q{count[u]}"
             count[u] += 1
@@ -202,7 +202,7 @@ def simulate(hw: Hardware, p: Dqc, net: Net, source: list[Source], attempts, see
         want = _apply(want, matrix(g.name + (f"({g.params})" if g.params else "")), list(g.args))
 
     axis = {names["q", q]: q for q in range(n)}
-    state, known, off, reads = start, {}, 0.0, 0
+    state, off, reads = start, 0.0, 0
     pending: dict[int, int] = {}
     steps = []
     for ins in hw.prog.instructions:

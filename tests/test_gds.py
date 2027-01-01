@@ -38,7 +38,6 @@ from qccd.phys.build import build_layout  # noqa: E402
 from qccd.phys.gds import (  # noqa: E402
     COORD_MAX,
     COORD_MIN,
-    GdsBoundary,
     bytes_to_real8,
     library_bytes,
     read_gds,

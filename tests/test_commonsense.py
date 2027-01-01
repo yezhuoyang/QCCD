@@ -13,7 +13,6 @@ Sources are arXiv ids and deck page numbers; `python Knowledge/kg/query.py rules
 from __future__ import annotations
 
 import sys
-from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -26,7 +25,7 @@ from qccd.arch import OperatingPointPolicy, load  # noqa: E402
 from qccd.codes import gross_code  # noqa: E402
 from qccd.compile import CompilePolicy, build, compile_code  # noqa: E402
 from qccd.compile.oddeven import cyclic_shift_target, odd_even_sort_program  # noqa: E402
-from qccd.cost import corrected_model, deck_model, t1_metrics, t2_metrics  # noqa: E402
+from qccd.cost import corrected_model, deck_model, t2_metrics  # noqa: E402
 from qccd.cost.hardware import deck_unit_cell_report, hardware_report  # noqa: E402
 from qccd.ir import Instruction, Participant  # noqa: E402
 from qccd.verify import replay, verify  # noqa: E402

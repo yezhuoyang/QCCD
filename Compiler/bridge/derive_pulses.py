@@ -153,7 +153,7 @@ def as_pi_multiple(a, denom=8):
                 return "0"
             g = math.gcd(abs(num), denom)
             n, d = num // g, denom // g
-            return f"pi" if (n, d) == (1, 1) else f"{n}*pi/{d}" if d != 1 else f"{n}*pi"
+            return "pi" if (n, d) == (1, 1) else f"{n}*pi/{d}" if d != 1 else f"{n}*pi"
     return f"{a!r}"
 
 
@@ -173,7 +173,7 @@ def main(argv=None) -> int:
         err = np.max(np.abs(u3_as_pulse(th, ph, la) - u3(th, ph, la)))
         worst = max(worst, err)
     ok = worst < 1e-12
-    print(f"u3(θ,φ,λ) = e^{{i(φ+λ)/2}}·RZ(φ+λ)·R(θ, π/2−λ)")
+    print("u3(θ,φ,λ) = e^{i(φ+λ)/2}·RZ(φ+λ)·R(θ, π/2−λ)")
     print(f"  {args.trials:,} random angle triples, max error {worst:.3e}  "
           f"{'OK' if ok else 'FAIL'}")
     bad += 0 if ok else 1
@@ -204,7 +204,7 @@ def main(argv=None) -> int:
     # --- CX ------------------------------------------------------------------------
     err = np.max(np.abs(cx_as_pulses() - CX))
     ok = err < 1e-12
-    print(f"\nCX = e^{{-iπ/4}}·[Ry(−π/2)⊗I]·[Rx(−π/2)⊗Rx(−π/2)]·MS(π/2)·[Ry(π/2)⊗I]")
+    print("\nCX = e^{-iπ/4}·[Ry(−π/2)⊗I]·[Rx(−π/2)⊗Rx(−π/2)]·MS(π/2)·[Ry(π/2)⊗I]")
     print(f"  max error {err:.3e}  {'OK' if ok else 'FAIL'}")
     bad += 0 if ok else 1
     if ok:

@@ -29,7 +29,7 @@ for p in (ROOT, GOAL):
 pytest.importorskip("stim")
 
 from qccd.arch import Architecture, c2lr, cyclone, wise  # noqa: E402
-from qccd.compile import c2lr_router, cyclone_router, wise_router  # noqa: E402
+from qccd.compile import c2lr_router, wise_router  # noqa: E402
 from qccd.cost.models import corrected_model  # noqa: E402
 from qccd.ir.tsir import TSIR, Instruction, Participant  # noqa: E402
 from qccd.procs import python_module  # noqa: E402
@@ -1202,7 +1202,7 @@ def test_c11_catches_a_step_whose_crystals_on_one_axis_go_two_ways():
     """C11: the horizontal legs share one set of waveforms, so a step in which two horizontal
     crystals turn different ways -- here a checkerboard step, two diagonals at once -- breaks it,
     though R22 (which leaves swap-or-stay steps to the C rules) holds."""
-    from qccd.arch.c2lr import Variation, geometry
+    from qccd.arch.c2lr import geometry
     import boards
     import sweep
     point = {"family": "C2LR", "name": "c2lr5x4", "generator": "grid", "params": {"a": 5, "b": 4}, "species": "Yb-Ba"}

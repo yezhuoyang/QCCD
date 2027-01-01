@@ -466,7 +466,6 @@ def _with_program(M: MachineModel, hw: Hardware, gir: dict, name: str) -> Execut
     queue: dict = defaultdict(list)
     for m in syn:
         queue[m.facts["instruction"]].append(m)
-    arrivals = [m.t1 for m in syn]
     for j in jobs:
         mine = queue.get(j.facts["instruction"])
         if not mine:

@@ -228,7 +228,7 @@ class _Build:
         until it arrives, so two qubits cannot push each other back and forth.  Its path avoids
         qubits already home where it can; one it cannot avoid is displaced, and goes home on its
         own turn."""
-        z, pos = self.z, self.em.pos
+        pos = self.em.pos
         steps = 0
         while True:
             todo = sorted(i for i in want if pos[i] != want[i])

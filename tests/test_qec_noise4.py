@@ -8,7 +8,8 @@ from qccd.arch import Architecture
 from qccd.ir.tsir import TSIR
 from qccd.qec.experiments import MemoryExperiment
 from qccd.qec.extract import extract
-from qccd.qec.noise import NoiseModel3, NoiseModel4, NoiseAt4Config
+from qccd.qec.noise import NoiseModel3, NoiseModel4
+from qccd.qec.noise_at4 import NoiseAt4Config
 
 FIXTURE = Path(__file__).parent/'fixtures/noise_at3'
 OFF = NoiseAt4Config(thermal_gate_error='linear', idle_policy='per_interval', meas_crosstalk_scope='chip')
@@ -193,7 +194,7 @@ def test_d1_missing_or_ambiguous_native_angles_fail():
 
 def test_d1_cannot_silently_emit_from_an_unprepared_run(frozen_case):
     from qccd.evalset import load
-    from qccd.qec import noise_at4_idle  # register the pure lookup words
+    from qccd.qec import noise_at4_idle  # noqa: F401  (registers the pure lookup words)
     _,prog,arch,exp,cert=frozen_case
     old_run=load("qccd-noise@3").run(prog,arch,experiment=exp,cert=cert)
     with pytest.raises(ValueError,match="not prepared"):
@@ -242,7 +243,6 @@ def test_same_trap_parallel_rule_and_event_coverage(same_site):
 
 def test_helios_report_uses_executable_model_fields(frozen_case):
     from qccd.qec.noise import describe,NoiseModel2
-    from dataclasses import replace
     _,prog,arch,exp,cert=frozen_case
     settings=describe('qccd-noise@3')['settings']
     assert settings['r_2q']==pytest.approx(5.39e-4)

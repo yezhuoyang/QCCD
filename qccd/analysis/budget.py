@@ -32,7 +32,6 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
-from typing import Mapping
 
 from ..arch import Architecture
 from ..cost.models import CostModel

@@ -22,7 +22,7 @@ odd-even sort shows a column of `SORT.S` / `SORT.M`.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field, is_dataclass, replace
-from typing import Iterable, Iterator, Mapping, Sequence
+from typing import Iterator, Mapping, Sequence
 
 from ..ir.tsir import TSIR, Instruction, iter_operands, iter_pairs
 from ..verify.replay import background_spans, replay

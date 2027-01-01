@@ -32,7 +32,7 @@ from __future__ import annotations
 import copy
 import traceback
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any, Callable, Iterable, Mapping
 
 __all__ = ["QCCDAnalysis", "SweepResult", "SweepPoint"]
 

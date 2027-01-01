@@ -16,7 +16,7 @@ from qccd.gadget.logic.experiment import (Block, LogicalFlow, build_experiment, 
 from qccd.gadget.logic.faults import propagate
 from qccd.gadget.logic.spec import Flow, Spec, verify_flows
 from qccd.sim.statevec import qubit_state, run_postselected
-from qccd.sim.tableau import bits, pauli_bits, simulate
+from qccd.sim.tableau import pauli_bits, simulate
 from qccd.codes.surface import Check, merged_patch, patch
 
 try:

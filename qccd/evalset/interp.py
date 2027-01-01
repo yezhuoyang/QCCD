@@ -35,8 +35,8 @@ from typing import Any, Iterator, Mapping
 
 from ..ruleset.syntax import BinOp, Binder, Call, Const, Gen, Name, Node, Not, Num, Quant, SetLit, Str
 from .model import Instant, Op, Run, Step, build_run
-from .syntax import NOISE_OPS, Channel, Define, If, Metric, Requirement, show
-from .words import WORDS, Absent, Ctx, Hop, WordError
+from .syntax import NOISE_OPS, Channel, If, show
+from .words import WORDS, Absent, Ctx, WordError
 
 __all__ = ["Evaluator", "EvalError", "Circuit", "emit_circuit", "TRANSLATION"]
 

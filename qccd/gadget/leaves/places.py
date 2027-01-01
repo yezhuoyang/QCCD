@@ -39,7 +39,7 @@ from ...codes.surface import merged_patch, patch
 from .bay import BayProgram, bay, place
 from .common import (LeafBuild, TrackedProgram, add_port_stub, declare_port_classes,
                      declare_port_zone, tidy)
-from .factory import PROTOCOLS, read_circuit, ring_circuit, rm15_circuit, source_order
+from .factory import PROTOCOLS, read_circuit, ring_circuit, source_order
 
 __all__ = ["prep", "clinic", "zone", "memory", "workshop", "bridge", "post_office",
            "pharmacy", "factory", "depot", "junction9", "PLACES", "D"]

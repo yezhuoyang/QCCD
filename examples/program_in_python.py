@@ -100,8 +100,8 @@ def main() -> int:
     print(f"  {out}")
     print(f"  {result.hops} rotate hops over {result.batches} batches, "
           f"{result.contacts} contacts")
-    print(f"  the shipped hand-made schedule needs 2672 hops / 396 batches / "
-          f"864 contacts for the same code")
+    print("  the shipped hand-made schedule needs 2672 hops / 396 batches / "
+          "864 contacts for the same code")
     return 0
 
 

@@ -25,7 +25,6 @@ decode frame, the stage rasterises to exactly the page with the layer cut out of
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import subprocess
 from pathlib import Path

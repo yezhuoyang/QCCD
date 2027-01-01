@@ -537,7 +537,6 @@ def _nbar(c: Ctx, i, t):
 def _waited(c: Ctx, i, o):
     o = _op(o, "waited")
     def table():
-        last: dict[str, float] = {}
         out: dict[tuple, float] = {}
         acc: dict[str, float] = {ion: 0.0 for ion in c.run.ions}
         for st in c.run.all_steps:

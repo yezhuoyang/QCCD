@@ -262,7 +262,7 @@ def load(fp: Floorplan | str, leaves: LeafLibrary, *, name: str | None = None) -
     masters = {}
     for nm, master, *_ in fp.places:
         masters[nm] = d.leaf(leaves.place(master))
-    jm = d.leaf(leaves.place(JUNCTION))
+    d.leaf(leaves.place(JUNCTION))
     instances = []
     for nm, master, x, y, _region, _line in fp.places:
         m = d.lib[master]

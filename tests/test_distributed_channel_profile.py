@@ -4,7 +4,7 @@ from zipfile import ZipFile
 
 import pytest
 
-from qccd.distributed.admission import BLOCK_LIMITED_MACHINES, CHANNEL_MACHINES, CHANNEL_PROFILE, certify, verification_session
+from qccd.distributed.admission import BLOCK_LIMITED_MACHINES, CHANNEL_MACHINES, certify, verification_session
 from qccd.distributed.channel_profile import compile_channel_profile, validate_profile
 from qccd.distributed.controller_bundle import check_profile_program
 from qccd.site.distributed_factory_deadline import ASSETS, channel_archive, channel_profile, paired_channel_trials

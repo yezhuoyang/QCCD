@@ -115,7 +115,7 @@ def test_the_checker_sees_an_ion_driven_through_another():
     for a, b in (("LO2", "LO1"), ("LO1", "LO0")):
         prog.add(Instruction(type="simd", id=prog.next_id(), cls="helios_shuttle", mode="inter",
                              participants=(Participant("q2", a, b),)))
-    assert passings(prog, arch) == [f"instruction 2: q2 leaves LO1 past ['q1']"]
+    assert passings(prog, arch) == ["instruction 2: q2 leaves LO1 past ['q1']"]
 
 
 def test_a_full_ring_is_refused():
