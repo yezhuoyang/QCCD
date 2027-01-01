@@ -34,7 +34,7 @@ _ABS = re.compile(r"^(?:[A-Za-z]:[\\/]|/|\\\\)")
 
 def _relative(text: str, roots: Iterable[str]) -> str:
     """`text` relative to the first root it lies under, with forward slashes; a path under
-    none of them keeps only its file name, as `qccd.site.build.public_paths` publishes it.
+    none of them keeps only its file name, as `qccd.site.boardrows.public_paths` publishes it.
     A path is read by the rules of the system that wrote it, whichever system reads it."""
     windows = text[:1] != "/"
     for root in roots:

@@ -104,7 +104,7 @@ def test_a_board_is_published_with_its_zips_and_without_its_unpublished_entries(
         zipped[folder.relative_to(tmp_path).as_posix()] = [r["key"] for r in listed]
         return {"built": 1, "bytes": 0, "missing": ["lost-one"], "failed": []}
     monkeypatch.setattr(board.repro, "write_board", write_board)
-    monkeypatch.setattr(board, "ROOT", tmp_path)
+    monkeypatch.setattr(board, "REPO", tmp_path)
     monkeypatch.setattr(board, "_chart", lambda task, listed: "<html><head></head><body>"
                         + " ".join(r["key"] for r in listed) + "</body></html>")
     public, whole = "board/toy", "hamsim/m/toy"

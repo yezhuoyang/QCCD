@@ -9,7 +9,7 @@ from qccd.ruleset import NOT_APPLICABLE
 
 
 def test_the_gallery_builds_real_runs_with_each_architecture_rule_set(tmp_path):
-    from qccd.site.build import device_svg
+    from qccd.site.machinesvg import device_svg
 
     written = {}
 

@@ -259,7 +259,7 @@ def _figures(p: dict) -> str:
     from ..repro import importers
     from ..repro.__main__ import _open
     from ..repro.devices import layout, to_machine
-    from .build import device_svg
+    from .machinesvg import device_svg
 
     out = []
     runs = {r["id"]: r for r in p["runs"]}
@@ -708,7 +708,7 @@ def _design_section(p: dict) -> str:
     """A design reproduction: the machine in our language, the paper's own counts against
     the circuits it published, and what our compiler made of them."""
     from ..api import Machine
-    from .build import device_svg
+    from .machinesvg import device_svg
 
     key = p["key"]
     res = json.loads((ROOT / key / "results.json").read_text(encoding="utf-8"))
@@ -1726,7 +1726,7 @@ def _ionshuttler_section(p: dict) -> str:
         from ..repro.__main__ import _open
         from ..repro.devices import layout, to_arch_doc
         from ..verify.timed import TimedSchedule
-        from .build import device_svg
+        from .machinesvg import device_svg
         s = _ish_load(first)
         doc = to_arch_doc(s.device, {n: (x, -y) for n, (x, y) in layout(s.device, "ionshuttler").items()},
                           name="ionshuttler_L4411", table=key)
