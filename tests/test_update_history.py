@@ -59,6 +59,24 @@ def test_an_incomplete_log_is_refused(message, author, needle):
     assert any(needle in p for p in hlog.problems(message, author)), hlog.problems(message, author)
 
 
+def test_a_sentence_github_wrapped_is_read_whole():
+    """GitHub breaks a description's lines at 72 characters as it merges; the page showed half sentences."""
+    log = hlog.log_of("""A change (#1)
+
+Keywords: Noise model,
+Machines
+Why: A rate was read from the wrong table, so
+two designs changed places: nobody saw it
+What: The rate comes from the release, and a test
+compares the two
+Co-authored-by: Someone <a@b.c>
+
+Generated with a tool""", "Jane Doe", hlog.load_keywords())
+    assert log == {"keywords": ["Noise model", "Machines"], "contributor": "Jane Doe",
+                   "why": "A rate was read from the wrong table, so two designs changed places: nobody saw it",
+                   "what": "The rate comes from the release, and a test compares the two"}
+
+
 def test_an_agent_author_names_its_person():
     msg = GOOD.replace("Co-Authored-By", "Contributor: Jane Doe\nCo-Authored-By")
     assert hlog.problems(msg, "claude[bot]") == []

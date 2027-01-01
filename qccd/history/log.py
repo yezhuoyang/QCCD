@@ -106,16 +106,21 @@ def clean_message(text: str) -> str:
 def trailers(message: str) -> dict[str, str]:
     """The log's fields: the last paragraph with a `Keywords:` line.  Other lines, such as
     Co-Authored-By, may sit beside them, and other paragraphs may follow: GitHub puts a squashed
-    commit's co-authors below the description."""
+    commit's co-authors below the description.  GitHub also wraps a description at 72 characters as
+    it merges, so a line that names no field goes on with the one above it."""
     paras = [p for p in re.split(r"\n\s*\n", clean_message(message)) if p.strip()][1:]   # not the subject
     log = next((p for p in reversed(paras) if re.search(r"^\s*Keywords\s*:", p, re.M | re.I)), "")
     out: dict[str, str] = {}
+    name = None
     for line in log.split("\n"):
         m = re.match(r"^([A-Za-z][A-Za-z-]*)\s*:\s*(.*)$", line.strip())
-        if m:
-            name = next((f for f in FIELDS if f.lower() == m.group(1).lower()), None)
+        field = m and next((f for f in FIELDS if f.lower() == m.group(1).lower()), None)
+        if field or (m and "-" in m.group(1)):          # a field of the log, or a line such as Co-Authored-By
+            name = field
             if name and m.group(2).strip():
                 out[name] = m.group(2).strip()
+        elif name in out and line.strip():
+            out[name] += " " + line.strip()
     return out
 
 
