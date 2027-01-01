@@ -32,13 +32,12 @@ from __future__ import annotations
 
 import hashlib
 import io
-import json
 import os
 import stat
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Any, Mapping
+from typing import Mapping
 
 from ..jsonsafe import Limits, canonical_bytes, digest, normalize_numbers, strict_loads
 

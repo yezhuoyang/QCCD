@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from .model import (
-    GATE_KINDS, TRANSPORT_KINDS, CircuitOp, Execution, Hop, Instant, Ion, Op, Rail, Site, Step,
+    GATE_KINDS, TRANSPORT_KINDS, CircuitOp, Execution, Hop, Instant, Ion, Op, Site, Step,
 )
 
 __all__ = ["Term", "TERMS", "NotApplicable", "EvalError", "Ctx", "term"]

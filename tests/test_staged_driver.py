@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from qccd.arch import load as load_arch
 from qccd.arch.expanded import write as write_expanded
 from qccd.compile import driver
-from qccd.compile.physical_stages import ANNOTATIONS, finish_program
+from qccd.compile.physical_stages import finish_program
 from qccd.compile.stages import STAGE_IDS, verify_manifest
 from qccd.cost import corrected_model
 from qccd.ir import TSIR, Instruction

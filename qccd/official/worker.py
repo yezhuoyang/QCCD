@@ -28,12 +28,10 @@ from __future__ import annotations
 
 import json
 import os
-import secrets
 import shutil
 import socket
 import sys
 import tempfile
-import threading
 import time
 from pathlib import Path
 
@@ -245,7 +243,6 @@ def _requeue_stale(svc) -> int:
 
 
 def process_one(svc, spool: Path, *, inline: bool, releases: Path, timeout: float = 3600.0) -> bool:
-    import zipfile
     from ..workspace.bundle import extract_archive
     _requeue_stale(svc)
     job = _claim(svc)

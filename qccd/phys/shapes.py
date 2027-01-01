@@ -29,7 +29,7 @@ erosion this package does not have.  Saying which is which is cheaper than prete
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Iterable, Iterator, Mapping, Sequence
+from typing import Mapping, Sequence
 
 from ..arch.component import translate_point
 from .tech import Technology

@@ -503,7 +503,7 @@ class NoiseModel3(NoiseModel2):
 MODELS: dict[str, NoiseModel] = {"qccd-noise@1": NoiseModel(), "qccd-noise@2": NoiseModel2(),
                                  "qccd-noise@3": NoiseModel3()}
 
-from .noise_at4 import NoiseModel4, NoiseAt4Config
+from .noise_at4 import NoiseModel4
 MODELS["qccd-noise@4"] = NoiseModel4()
 
 #: The paper's Helios-based table (2026-11-30), Goal 3's final campaign: qccd-noise@3's channels

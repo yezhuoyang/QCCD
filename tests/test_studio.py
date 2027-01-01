@@ -33,7 +33,6 @@ from pathlib import Path
 import pytest
 
 from qccd.arch import load
-from qccd.arch.device import ExpansionError
 from qccd.ir.tsir import TSIR
 from qccd.verify import verify
 from qccd.verify.rules import rule_statements
@@ -181,7 +180,6 @@ def test_the_export_still_accepts_what_python_accepts(tmp_path):
     assert after["export_error"] is None, after["export_error"]
     assert after["schema_errors"] == []
     assert after["hardware"]["total_capacity"] > 0
-    doc = tmp_path / "tpl.arch.json"
     # the harness reports the byte count; re-derive the document itself the same way the
     # page would hand it over, and load it
     r2 = drive(STUDIO, [{"do": "generator", "gen": "ring",

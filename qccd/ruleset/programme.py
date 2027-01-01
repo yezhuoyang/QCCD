@@ -23,7 +23,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any, Mapping, Sequence
 
-from ..ir.tsir import iter_operands, iter_pairs
+from ..ir.tsir import iter_operands
 from .model import (
     CircuitOpData, Execution, Hardware, Hop, Ion, Op, Rail, Site, Timeline,
 )

@@ -17,7 +17,6 @@ are conjunctions (`a & b`: not affine).
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 
 from ..algorithm import Algorithm

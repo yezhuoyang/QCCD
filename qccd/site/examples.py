@@ -16,9 +16,6 @@ ring with dock spurs the course stands on, and wide-trap variants for the crowdi
 from __future__ import annotations
 
 import copy
-import dataclasses
-import json
-from typing import Any
 
 from ..api import Machine
 from ..arch.template import template_doc

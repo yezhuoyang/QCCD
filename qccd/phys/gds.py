@@ -35,7 +35,6 @@ from __future__ import annotations
 import struct
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Sequence
 
 from .shapes import Layout, Poly
 from .tech import Technology

@@ -202,7 +202,7 @@ def test_the_canvas_is_sized_from_the_device_not_hard_coded(device, page):
     text, view = page(device)
     lay = view["layout"]
     assert 'viewBox="0 0 1000 460"' not in text
-    assert f'`0 0 ${{L.W}} ${{L.H}}`' in text, "the viewBox must come from the layout"
+    assert '`0 0 ${L.W} ${L.H}`' in text, "the viewBox must come from the layout"
     assert 240 <= lay["W"] <= W_MAX and 120 <= lay["H"] <= 900
     # a real reserved margin, big enough for the largest thing drawn outside the bbox
     assert lay["pad"] >= lay["r_active"], (lay["pad"], lay["r_active"])

@@ -26,9 +26,9 @@ from __future__ import annotations
 import bisect
 import math
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterator
+from typing import Any, Iterator
 
-from .model import CircuitOp, Entity, Execution, Hop, Instant, Ion, Op, Site, Step
+from .model import CircuitOp, Entity, Execution, Hop, Instant, Op, Step
 from .syntax import (
     BinOp, Binder, Call, Const, Gen, Name, Node, Not, Num, Quant, Rule, SetLit, Str, free_names,
     show,

@@ -55,7 +55,7 @@ sys.path.insert(0, str(ROOT))
 
 from qccd import Machine  # noqa: E402
 from qccd.compile.programs import build as build_program  # noqa: E402
-from qccd.cost import corrected_model, deck_model  # noqa: E402
+from qccd.cost import corrected_model  # noqa: E402
 
 HARNESS = Path(__file__).parent / "on_rail.mjs"
 METAL = Path(__file__).parent / "on_metal.mjs"

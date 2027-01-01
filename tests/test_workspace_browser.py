@@ -102,7 +102,6 @@ def test_live_studio_end_to_end(live, tmp_path):
     again = service_request(info, "GET", f"/api/context-snapshots/{sent['context_snapshot_id']}", token="owner")
     assert again == ctx
     assert service_request(info, "GET", "/api/design", token="owner")["qccd_workspace"]["revision"] == 3
-    view_a = s[14]["value"]
     assert out1["logs"]["a"] == [], out1["logs"]
 
 

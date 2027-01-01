@@ -64,7 +64,7 @@ def test_a_memory_board_ranks_by_the_logical_error_rate(memory_ws):
     t = ws.submit_design(HUMAN, board="rep3_mem@1", request_id="m1")
     j = _wait(ws, t["job_id"])
     assert j["status"] == "succeeded", j
-    g = _wait(ws, j["result"]["grading_job"])
+    _wait(ws, j["result"]["grading_job"])
     sub = ws.submission(j["result"]["submission_id"])
     rep = sub["report"]
     stages = {s["id"]: s for s in rep["stages"]}

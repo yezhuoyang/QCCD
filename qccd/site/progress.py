@@ -143,7 +143,6 @@ def pill(x, y, s, c, w=19) -> str:
 def ring6(top=22, bot=58, zone="trap", xs=(30, 60, 90)) -> tuple[str, list[tuple[float, float]]]:
     """A racetrack of six one-ion sites, S0..S5 clockwise from the top left; the sites'
     centres come back so the ions can be put in them."""
-    mid = (top + bot) / 2
     r = (bot - top) / 2
     left, right = xs[0] - 8.5, xs[-1] + 8.5
     g = (rail(xs[0], top, xs[-1], top) + rail(xs[0], bot, xs[-1], bot)
@@ -180,7 +179,7 @@ def _diagrams() -> dict[str, str]:
                + text(22, 60, "trap · 2", 7.5, ZONE["trap"][1]) + text(58, 60, "data · 2", 7.5, ZONE["data"][1])
                + text(96, 60, "load · 8", 7.5, ZONE["load"][1]) + text(22, 71, "gate", 6.5) + text(58, 71, "cool", 6.5)
                + text(96, 71, "new ions", 6.5))
-    d["A3"] = (f'<rect x="12" y="10" width="96" height="60" rx="14" fill="none" stroke="#2e8b57" stroke-width="1.6" stroke-dasharray="4 3"/>'
+    d["A3"] = ('<rect x="12" y="10" width="96" height="60" rx="14" fill="none" stroke="#2e8b57" stroke-width="1.6" stroke-dasharray="4 3"/>'
                + rail(30, 24, 90, 24) + rail(30, 56, 90, 56) + rail(30, 24, 30, 56) + rail(90, 24, 90, 56)
                + site(30, 24) + site(90, 24) + site(30, 56) + site(90, 56)
                + text(60, 43, "loop", 8, "#2e8b57")
@@ -188,7 +187,7 @@ def _diagrams() -> dict[str, str]:
     d["A4"] = (rail(22, 50, 98, 50) + site(22, 50) + site(98, 50)
                + ion(22, 50, D0, ghost=True) + ion(98, 50, D0, hot=True)
                + arrow("M30 38Q60 26 88 38") + heat(98, 37)
-               + f'<circle cx="38" cy="15" r="6" fill="#fff" stroke="#182230" stroke-width="1.4"/>'
+               + '<circle cx="38" cy="15" r="6" fill="#fff" stroke="#182230" stroke-width="1.4"/>'
                + f'<path d="M38 15v-3.4M38 15l2.4 1.4" stroke="{BAD}" stroke-width="1.4" stroke-linecap="round"/>'
                + text(47, 18, "2 µs", 8, "#182230", "start") + text(98, 24, "+0.2 n̄", 7.5, BAD) + text(60, 70, "one push = time + heat", 7))
     els = "".join(f'<rect x="{_n(x - 3)}" y="31" width="6" height="5" rx="1" fill="#c3cbd8"/>'
@@ -216,7 +215,7 @@ def _diagrams() -> dict[str, str]:
     d["B2"] = (rail(18, 36, 102, 36) + site(18, 36, n=2) + site(60, 36, n=2) + site(102, 36, n=2)
                + ion(13.5, 36, D0) + ion(22.5, 36, D1) + ion(102, 36, D1, ghost=True)
                + arrow("M98 47Q60 72 27 47") + beam(18, 6, 28) + text(28, 13, "CX", 8, GATE, "start", 700))
-    d["B3"] = (f'<path d="M22 28H110M22 54H110" stroke="#182230" stroke-width="1.4"/>'
+    d["B3"] = ('<path d="M22 28H110M22 54H110" stroke="#182230" stroke-width="1.4"/>'
                + text(14, 31, "d0", 7, anchor="middle") + text(14, 57, "d1", 7, anchor="middle")
                + f'<rect x="31" y="20" width="16" height="16" rx="2.5" fill="{D1}"/>' + text(39, 31, "H", 9, "#fff", weight=800)
                + f'<path d="M64 28V60" stroke="{GATE}" stroke-width="1.8"/><circle cx="64" cy="28" r="3.6" fill="{GATE}"/>'
@@ -258,7 +257,7 @@ def _diagrams() -> dict[str, str]:
                + rail(18, 38, 102, 38) + site(18, 38) + site(46, 38) + site(74, 38) + site(102, 38)
                + ion(18, 38, D0) + ion(74, 38, D1) + arrow("M23 28H40") + arrow("M79 28H96")
                + pill(32, 47, "shuttle", GOOD, 30) + pill(88, 47, "shuttle", GOOD, 30)
-               + pill(60, 68, "teleport", BAD, 38) + f'<path d="M40 68h40" stroke="#fff" stroke-width="1.4"/>'
+               + pill(60, 68, "teleport", BAD, 38) + '<path d="M40 68h40" stroke="#fff" stroke-width="1.4"/>'
                + bad(87, 68, 5))
     g, pos = ring6(16, 44)
     d["R5"] = (g + "".join(f'<path d="M{_n(a)} {_n(b + 5)}L60 64" stroke="#98a2b3" stroke-width=".8"/>' for a, b in pos)
@@ -308,7 +307,7 @@ def _diagrams() -> dict[str, str]:
     d["C4"] = (g + ion(pos["L"][0], 40, DATA) + ion(pos["R"][0], 40, DATA) + ion(36, pos["U"][1], DATA) + ion(36, pos["D"][1], DATA)
                + snow(50, 26, 4) + snow(50, 54, 4) + snow(22, 26, 4)
                + text(92, 26, "× 2", 13, "#182230", weight=800)
-               + f'<circle cx="74" cy="50" r="6.5" fill="#fff" stroke="#182230" stroke-width="1.4"/>'
+               + '<circle cx="74" cy="50" r="6.5" fill="#fff" stroke="#182230" stroke-width="1.4"/>'
                + f'<path d="M74 50v-3.6M74 50l2.8 1.5" stroke="{BAD}" stroke-width="1.4" stroke-linecap="round"/>'
                + text(83, 53, "< 3.5 ms", 7.5, "#182230", "start", 700) + text(88, 70, "reset, round again", 6.5))
     # ---- D: the compiler ------------------------------------------------------------------------
@@ -458,10 +457,10 @@ def _diagrams() -> dict[str, str]:
                + text(62, 54.5, "kernel computes it", 5.8, "#182230", "start")
                + box(3, 62, 114, 14, "", fill="#fdf3d9") + text(8, 71.5, "native_decide", 6.2, "#8a6d1f", "start", 700, True)
                + text(58, 71.5, "trusts the compiler", 5.8, "#8a6d1f", "start"))
-    d["F4"] = (f'<rect x="4" y="24" width="40" height="32" rx="4" fill="#fff" stroke="#6a4fd0" stroke-width="1.4"/>'
+    d["F4"] = ('<rect x="4" y="24" width="40" height="32" rx="4" fill="#fff" stroke="#6a4fd0" stroke-width="1.4"/>'
                + text(24, 37, "check c", 6.6, "#182230", weight=700, mono=True) + text(24, 46, "= true", 6.6, "#182230", weight=700, mono=True)
                + text(24, 64, "a Bool", 6, "#667085")
-               + f'<rect x="76" y="24" width="40" height="32" rx="4" fill="#fff" stroke="#0f766e" stroke-width="1.4"/>'
+               + '<rect x="76" y="24" width="40" height="32" rx="4" fill="#fff" stroke="#0f766e" stroke-width="1.4"/>'
                + text(96, 37, "Implements", 6.2, "#182230", weight=700, mono=True) + text(96, 46, "c", 6.6, "#182230", weight=700, mono=True)
                + text(96, 64, "a Prop", 6, "#667085")
                + arrow("M46 32H73", GOOD, w=1.6) + arrow("M74 48H47", CHK, w=1.6)
@@ -502,7 +501,7 @@ def _diagrams() -> dict[str, str]:
                + "".join(f'<path d="M{a} 46Q{(a + b) / 2} 38 {b} 46" stroke="{GATE}" stroke-width="1.4" fill="none"/>'
                          for a, b in ((14, 22), (22, 46), (46, 74), (74, 102)))
                + text(60, 74, "the GHZ chain: four CNOT meetings", 6))
-    d["H2"] = (f'<rect x="4" y="6" width="84" height="16" rx="4" fill="#fff" stroke="#d0d5dd" stroke-width="1.1"/>'
+    d["H2"] = ('<rect x="4" y="6" width="84" height="16" rx="4" fill="#fff" stroke="#d0d5dd" stroke-width="1.1"/>'
                + '<circle cx="13" cy="14" r="5.5" fill="#0b7a4b"/>' + text(13, 16.5, "1", 6.5, "#fff", weight=800)
                + text(22, 16.6, "rep9", 6.8, "#182230", "start", 700) + '<rect x="40" y="11" width="24" height="5.5" rx="2.5" fill="#e4e7ec"/>'
                + pill(77, 14, "R10", GOOD, 17)
@@ -577,8 +576,8 @@ def _diagrams() -> dict[str, str]:
                + tile(48, 19, 10, 2) + tile(48, 45, 10, 2) + tile(61, 19, 10, 2)
                + text(37, 64, "MS(π/2)", 5.6, "#c2308a", weight=800)
                + text(80, 40, "=", 11, "#182230", weight=700)
-               + f'<path d="M92 24H112M92 50H112M102 24V56" stroke="#182230" stroke-width="1.3"/>'
-               + f'<circle cx="102" cy="24" r="3" fill="#182230"/><circle cx="102" cy="50" r="6" fill="#fff" stroke="#182230" stroke-width="1.3"/>'
+               + '<path d="M92 24H112M92 50H112M102 24V56" stroke="#182230" stroke-width="1.3"/>'
+               + '<circle cx="102" cy="24" r="3" fill="#182230"/><circle cx="102" cy="50" r="6" fill="#fff" stroke="#182230" stroke-width="1.3"/>'
                + '<path d="M96 50h12M102 44v12" stroke="#182230" stroke-width="1.3"/>'
                + '<circle cx="104" cy="70" r="6" fill="#fff" stroke="#98a2b3" stroke-width="1"/>'
                + '<path d="M104 70L108.2 74.2" stroke="#c2308a" stroke-width="1.6" stroke-linecap="round"/>'
@@ -591,7 +590,7 @@ def _diagrams() -> dict[str, str]:
     d["G5"] = table(4, "the circuit") + text(60, 44, "=", 11, GOOD, weight=800) + table(68, "the pulses")
     d["G6"] = ('<path d="M10 16H54M10 32H54" stroke="#98a2b3" stroke-width="1"/>'
                + text(8, 18, "q", 5.6, D0, "end", 700) + text(8, 34, "|0⟩", 5.2, "#667085", "end", 600)
-               + f'<path d="M24 16V35" stroke="#182230" stroke-width="1.2"/><circle cx="24" cy="16" r="2.4" fill="#182230"/>'
+               + '<path d="M24 16V35" stroke="#182230" stroke-width="1.2"/><circle cx="24" cy="16" r="2.4" fill="#182230"/>'
                + '<circle cx="24" cy="32" r="4.4" fill="#fff" stroke="#182230" stroke-width="1.2"/><path d="M19.6 32h8.8M24 27.6v8.8" stroke="#182230" stroke-width="1.2"/>'
                + f'<rect x="40" y="26" width="12" height="11" rx="2" fill="#fff" stroke="{MEAS}" stroke-width="1.2"/>'
                + f'<path d="M42.5 34.5a3.5 3.5 0 0 1 7 0M46 34.5l2.2-3.8" stroke="{MEAS}" stroke-width="1" fill="none"/>'
@@ -729,7 +728,7 @@ def _diagrams() -> dict[str, str]:
     jx = (19, 45, 71, 97)
     street = "".join(rail(jx[i], 24, jx[i + 1], 24) for i in (0, 1)) + "".join(rail(x, 24, x, 42) for x in jx)
     d["J3"] = (street
-               + f'<path d="M71 24H97" stroke="#f2b8b5" stroke-width="4.5" stroke-dasharray="2 4" opacity=".7"/>'
+               + '<path d="M71 24H97" stroke="#f2b8b5" stroke-width="4.5" stroke-dasharray="2 4" opacity=".7"/>'
                + "".join(jsq(x, 24) for x in jx)
                + place("factory", 8, 42, 22, 18) + place("surgery", 34, 42, 22, 18) + place("memory", 60, 42, 22, 18)
                + place("readout", 86, 42, 22, 18)
@@ -1012,7 +1011,7 @@ def course_section(parts: list[dict], less: list[dict], part_art: dict, part_col
                     f'<span class="lgo">Start</span></span></a>')
             out.append("</div>")
         if p.get("coming"):
-            out.append(f'<p class="coming"><b>Coming next in this part:</b> '
+            out.append('<p class="coming"><b>Coming next in this part:</b> '
                        + " &middot; ".join(html.escape(t) for t in p["coming"]) + "</p>")
         out.append("</section>")
 

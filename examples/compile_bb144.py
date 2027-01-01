@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 from qccd import Machine  # noqa: E402
 from qccd.codes import gross_code  # noqa: E402
 from qccd.compile import CompilePolicy, build, compile_code  # noqa: E402
-from qccd.cost import corrected_model, deck_model, t1_metrics  # noqa: E402
+from qccd.cost import t1_metrics  # noqa: E402
 
 HTML = ROOT / "visualizer_24_ancillas_24_junctions_standalone.html"
 
