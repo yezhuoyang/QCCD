@@ -19,7 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _read(p: Path) -> str:
-    return p.read_text(encoding="utf-8", newline="")
+    with p.open(encoding="utf-8", newline="") as f:      # read_text(newline=) needs Python 3.13
+        return f.read()
 
 
 def _machines():

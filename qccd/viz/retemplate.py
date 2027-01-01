@@ -39,7 +39,8 @@ JOBS = 8
 
 
 def _read(p: Path) -> str:
-    return p.read_text(encoding="utf-8", newline="")
+    with p.open(encoding="utf-8", newline="") as f:      # read_text(newline=) needs Python 3.13
+        return f.read()
 
 
 def retemplate_file(p: Path, write: bool = True) -> tuple[str, int]:
