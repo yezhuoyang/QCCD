@@ -61,6 +61,7 @@ from ..cost.models import C2LR_COMPONENT, SWAP_COMPONENT, CostModel
 from ..author.program_listing import disassemble, to_page_model
 from ..ir.provenance import log_of, thin
 from ..ir.tsir import C2LR_TEMPLATES, TSIR, iter_operands, iter_pairs
+from ..repo_paths import REPO
 from ..verify.control import ControlTrace, control_trace
 from ..verify.replay import ReplayResult, recorded_advance
 from ..verify.rules import rule_statements
@@ -1101,7 +1102,7 @@ def _template_archs(arch: Architecture, stems: "Sequence[str] | str | None" = No
 
     out: dict[str, Architecture] = {}
     cache = {arch.name: arch}
-    root = Path(__file__).resolve().parents[2] / "arch"
+    root = REPO / "arch"
     if stems == "*" or (stems is not None and "*" in tuple(stems)):
         want = [arch.name, DEFAULT_TEMPLATE]
         want += sorted(f.name[: -len(".arch.json")] for f in root.glob("*.arch.json"))

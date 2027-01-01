@@ -13,17 +13,16 @@ from __future__ import annotations
 import html
 import json
 import re
-from pathlib import Path
 from types import SimpleNamespace
 
 from ..evalset import GROUPS, WORDS, load
 from ..evalset.interp import CALL_ALIAS
 from ..evalset.syntax import ITEM_NAMES, NOISE_OPS, parse_term
 from . import learn
+from ..repo_paths import REPO as ROOT
 from ..ruleset.syntax import KEYWORDS
 from .shell import document
 
-ROOT = Path(__file__).resolve().parents[2]
 
 #: The search index's entries for this page: (anchor, heading).
 HEADINGS = (

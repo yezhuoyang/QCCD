@@ -35,6 +35,8 @@ import sys
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from ..repo_paths import REPO
+
 __all__ = [
     "PROV_KEY", "CALL_KEY", "LEVELS", "SCHEMA_VERSION", "REPO_ROOT",
     "CallLog", "capture_site", "invalidate", "attach", "note", "tag", "thin",
@@ -67,7 +69,7 @@ _SHORT_CACHE: dict[tuple[str, str], str] = {}
 #: default display root for logs a generator creates: the repo, so a builder's site
 #: reads "qccd/compile/programs.py:66" rather than an absolute path that means nothing
 #: on anyone else's machine
-REPO_ROOT = str(Path(__file__).resolve().parents[2])
+REPO_ROOT = str(REPO)
 
 
 # --------------------------------------------------------------------- capture

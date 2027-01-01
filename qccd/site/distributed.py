@@ -63,6 +63,7 @@ from ..distributed.protocol import simulate
 from ..distributed.shared_clock import (
     check_retry_timings, factory_trials, read_study as read_clock_study, thermal_replay, write_study as write_clock_study,
 )
+from ..repo_paths import REPO
 from .shell import document
 
 CACHE = Path(__file__).parent / "compiled" / "distributed-cnot.json"
@@ -100,7 +101,7 @@ def refresh_feedback_designs():
     from ..distributed.policy_selection import select_policies
     from .distributed_designs import COMPARED_CONTROLLERS, POLICY_DESIGNS, SERVICE_NS
 
-    inputs = Path(__file__).resolve().parents[2] / "examples" / "distributed"
+    inputs = REPO / "examples" / "distributed"
     for slug, _, bits in POLICY_DESIGNS:
         source = COMPARED_CONTROLLERS[0] if slug in COMPARED_CONTROLLERS else slug
         run = compile_circuit((inputs / f"{source}.qasm").read_text(encoding="utf-8"),

@@ -17,10 +17,11 @@ from ..distributed.continuous import (
 from ..distributed.online import digest
 from ..distributed.optical_cut import OpticalPlacementError, assess_relays, check_regions, verify_cut
 from ..distributed.handoff import DEFAULT_FLIGHT_NS
+from ..repo_paths import REPO
 
 ARCHIVE = "ghz-link-repair.zip"
 PAGE = "distributed/designs/ghz-link-repair/index.html"
-INPUTS = Path(__file__).resolve().parents[2] / "examples" / "distributed"
+INPUTS = REPO / "examples" / "distributed"
 
 
 def machines(machine):

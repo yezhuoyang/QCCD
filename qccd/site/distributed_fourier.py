@@ -13,13 +13,14 @@ from ..distributed.native_sequence import (
     plan_archived_cover,
     playback_segments,
 )
+from ..repo_paths import REPO
 from ..sim.statevec import SparseState
 from .distributed_boards import NAMES
 from .distributed_h_tree import ASSETS
 
 FOURIER = "two-qubit-fourier"
 OPEN_RACK = "fanout-register-two"
-SOURCE = Path(__file__).resolve().parents[2] / "examples/distributed/two-qubit-fourier.qasm"
+SOURCE = REPO / "examples/distributed/two-qubit-fourier.qasm"
 
 
 def fragments(request, *, single_gates=False):

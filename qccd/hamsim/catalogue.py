@@ -36,11 +36,11 @@ from functools import cached_property
 from pathlib import Path
 from typing import Callable
 
+from ..repo_paths import REPO as ROOT
 from . import hamiltonian as hm, star
 from .bicycle import BicycleChain, code_42_6_6
 from .lang import stack as lstack
 
-ROOT = Path(__file__).resolve().parents[2]
 #: unpublished entries: a folder kept out of the repository, read when it is there
 PRIVATE = ROOT / "hamsim-private" / "catalogue.py"
 

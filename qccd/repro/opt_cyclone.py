@@ -68,6 +68,7 @@ from typing import Any, Mapping, Sequence
 
 from .importers import cyclone_circuit, cyclone_device
 from .models import CYCLONE, cyclone_duration
+from ..repo_paths import REPO
 from ..verify.timed import Event, Report, TimedSchedule, check
 
 __all__ = ["Plan", "gate_us", "ring_device", "naive_plan", "write", "circuit_for",
@@ -1104,7 +1105,7 @@ if __name__ == "__main__":
     import argparse
 
     ap = argparse.ArgumentParser(description="Our strict-order Cyclone rounds (Reproduce/khan2026cyclone/ours)")
-    ap.add_argument("root", nargs="?", default=str(Path(__file__).resolve().parents[2] / "Reproduce" / "khan2026cyclone"))
+    ap.add_argument("root", nargs="?", default=str(REPO / "Reproduce" / "khan2026cyclone"))
     ap.add_argument("--codes", default="")
     ap.add_argument("--plans", default=None, help="a directory of <code>_ours.plan.json to write "
                     "instead of searching (the root's ours/ re-writes the published ones)")

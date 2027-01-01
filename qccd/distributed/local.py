@@ -13,9 +13,9 @@ from pathlib import Path
 from ..arch import Architecture
 from ..cert.driver import SPREAD
 from ..cert.extensions import heat
-from ..cert.toolchain import ROOT
 from ..cost import corrected_model
 from ..ir.source_map import build as source_map
+from ..repo_paths import PACKAGE
 from ..verify import verify
 from ..viz.render import render_html
 from .admission import certify, run_bytes
@@ -52,7 +52,7 @@ def local_sources(run):
 
 
 def architecture(name):
-    machine = ROOT / "qccd" / "site" / "compiled" / f"{name}.arch.json"
+    machine = PACKAGE / "site" / "compiled" / f"{name}.arch.json"
     return Architecture.from_json(json.loads(machine.read_text(encoding="utf-8")))
 
 

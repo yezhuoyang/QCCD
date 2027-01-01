@@ -14,6 +14,7 @@ from ..distributed.native_codesign import check_codesign, codesign, prove_compil
 from ..distributed.native_sequence import check_sequence, placements, plan_archived_cover, sample_clock, sequence_draws
 from ..distributed.sequence_synthesis import plan_native_registers, synthesize_sequence
 from ..distributed.sequence_design import shuttle_choices
+from ..repo_paths import REPO
 from .distributed_boards import NAMES
 from .distributed_h_tree import ASSETS
 
@@ -45,7 +46,7 @@ FACTORY_SEED = 17
 
 
 def fanout_register_inputs():
-    examples = Path(__file__).resolve().parents[2] / "examples" / "distributed"
+    examples = REPO / "examples" / "distributed"
     machine = json.loads((examples / "fanout-independent.machine.json").read_bytes())
     del machine["reservedWorkPorts"]
     return (examples / "factory-fanout.qasm").read_text(encoding="utf-8"), machine
@@ -62,7 +63,7 @@ def refresh():
     from .distributed_screening import refresh as refresh_screening
     from .distributed_screening import SOURCE as bell_source
     refresh_screening()
-    examples = Path(__file__).resolve().parents[2] / "examples" / "distributed"
+    examples = REPO / "examples" / "distributed"
     window_machine = json.loads((examples / "feedback-chain-racetrack.machine.json").read_bytes())
     window_machine["reservedWorkPorts"] = [[0], [0]]
     synthesize_sequence(bell_source, window_machine, ASSETS / f"{WINDOW_BELL}.zip", 8,
@@ -294,7 +295,7 @@ def window_section(folder, put):
 
 
 def joint_return_section(folder, case):
-    examples = Path(__file__).resolve().parents[2] / "examples" / "distributed"
+    examples = REPO / "examples" / "distributed"
     name = JOINT_REPAIR + ".zip"
     with ZipFile(copyfile(ASSETS / name, folder / name)) as archive:
         original = json.loads(archive.read("sequence.json"))
@@ -671,7 +672,7 @@ def register_family_section(folder, cases):
 
 
 def fanout_comparison(folder):
-    examples = Path(__file__).resolve().parents[2] / "examples" / "distributed"
+    examples = REPO / "examples" / "distributed"
     archive = Path(copyfile(ASSETS / f"{FANOUT_COMPARISON}.zip", folder / f"{FANOUT_COMPARISON}.zip"))
     proof = folder / f"{FANOUT_COMPARISON}-proof.zip"
     with ZipFile(archive) as z:
@@ -685,7 +686,7 @@ def fanout_comparison(folder):
 
 
 def relay_portfolio(folder):
-    source = Path(__file__).resolve().parents[2] / "examples" / "distributed" / f"{RELAY_PARALLEL}.qasm"
+    source = REPO / "examples" / "distributed" / f"{RELAY_PARALLEL}.qasm"
     proof = prove_compiled_controllers(source.read_text(encoding="utf-8"),
                                        [folder / f"{slug}.zip" for slug in (RELAY_PARALLEL, RELAY_PLACED)],
                                        folder / RELAY_PROOF)

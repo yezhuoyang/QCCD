@@ -36,14 +36,15 @@ import tarfile
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from ..repo_paths import PACKAGE, REPO as ROOT
+
 GOAL3 = ROOT / "goals" / "goal3"
 TABLE = "helios"
 ROUNDS = 1
 BASIS = "Z"
 #: the record of each published point, committed: what the catalogue ranks by, and what a page must
 #: replay to.  An unpublished entry's records and work stay in the private folder.
-RECORDS = ROOT / "qccd" / "hamsim" / "points"
+RECORDS = PACKAGE / "hamsim" / "points"
 PRIVATE = ROOT / "hamsim-private"
 
 
