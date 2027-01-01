@@ -33,10 +33,11 @@ sys.path.insert(0, str(ROOT))
 
 from qccd.arch import Architecture  # noqa: E402
 from qccd.arch.component import (  # noqa: E402
-    CompError, Component, component_records, instance_of, instantiate, translate_point)
+    CompError, Component, instance_of, instantiate, translate_point)
 from qccd.arch.edit import apply_call  # noqa: E402
-from qccd.arch.listing import TEMPLATE_SKIP_SECTIONS, template_records  # noqa: E402
 from qccd.arch.schema import export_schema  # noqa: E402
+from qccd.author.machine_listing import (  # noqa: E402
+    TEMPLATE_SKIP_SECTIONS, component_records, template_records)
 from qccd.verify.rules import architecture_violations  # noqa: E402
 
 NODE = shutil.which("node")
@@ -151,7 +152,7 @@ def test_the_two_filters_partition_the_listing():
     """`template_records` and `component_records` share one frozenset on purpose: a
     section added to the schema must not land in neither half, or in both."""
     from qccd.arch import load
-    from qccd.arch.listing import architecture_listing
+    from qccd.author.machine_listing import architecture_listing
 
     arch = load(ROOT / "arch" / "ring144_24v.arch.json")
     listing = architecture_listing(arch, verify=False)

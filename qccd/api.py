@@ -488,8 +488,8 @@ class Program:
         return self._prog
 
     def listing(self, **kw):
-        """Disassemble this program.  See `qccd.ir.listing.disassemble`."""
-        from .ir.listing import disassemble
+        """Disassemble this program.  See `qccd.author.program_listing.disassemble`."""
+        from .author.program_listing import disassemble
 
         return disassemble(self._prog, self._m.arch, **kw)
 
@@ -687,7 +687,7 @@ class Machine:
         The control declaration is one text, instantiated once a layer.
         """
         from .arch.layers import layer_names, merge_zone_types, stack
-        from .arch.listing import class_participants
+        from .author.machine_listing import class_participants
 
         layers = list(layers)
         names = list(names) if names is not None else list(layer_names(len(layers)))
@@ -1069,7 +1069,7 @@ class Machine:
         `p.rotate(+1)` fails at `p.fill("L0")` with a bare KeyError, hundreds of lines
         from the click that caused it.  So the edit says it at the moment it happens.
         """
-        from .arch.listing import class_participants
+        from .author.machine_listing import class_participants
 
         out: list[str] = []
         gone = set(rep.loops_removed)
@@ -1363,14 +1363,14 @@ class Machine:
 
     def listing(self, **kw):
         """This architecture as a structured, round-trippable program listing."""
-        from .arch.listing import architecture_listing
+        from .author.machine_listing import architecture_listing
 
         return architecture_listing(self.arch, **kw)
 
     def source(self, **kw) -> str:
         """This machine's specification in QCCDCert's hardware syntax
         (`qccd.arch.hardware_text`); `Machine.read(text)` reads it back."""
-        from .arch.listing import architecture_listing
+        from .author.machine_listing import architecture_listing
 
         return architecture_listing(self.arch, mode=kw.pop("mode", "full"),
                                     **kw).source()

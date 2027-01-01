@@ -80,14 +80,12 @@ layers = [
   "workspace : bench : review : official",
   "viz : debug",
   "api",
-  "compile : cert : qec : evalset : analysis : releases",
+  "author : compile : cert : qec : evalset : analysis : releases",
   "verify : ruleset : cost",
   "arch : ir : phys : codes : sim : history : project : repo_paths : procs : jsonsafe",
 ]
 ignored_imports = [
   "qccd.arch.edit -> qccd.api",
-  "qccd.arch.listing -> qccd.cost.hardware",
-  "qccd.ir.listing -> qccd.verify.replay",
   "qccd.ruleset.compile -> qccd.compile.cooling",
   "qccd.ruleset.machine -> qccd.gadget.checks",
   "qccd.ruleset.machine -> qccd.gadget.floorplan",

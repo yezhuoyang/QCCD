@@ -1,6 +1,6 @@
 """The architecture listing -- "the program for the Architecture".
 
-`qccd.ir.listing` disassembles the hardware *program*.  This is its twin for the
+`qccd.author.program_listing` disassembles the hardware *program*.  This is its twin for the
 *machine*: the Python that would rebuild this architecture, emitted as a list of
 structured records rather than as a blob of text.
 
@@ -46,15 +46,19 @@ import json
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
 
-from .curves import OperatingPointPolicy
-from .device import Architecture, Device
-from .generators import GENERATORS
-from .hardware_text import parse as parse_hardware, statement_text, value_text
+from ..arch import devices_equal
+from ..arch.component import GEOMETRY_METHODS
+from ..arch.curves import OperatingPointPolicy
+from ..arch.device import Architecture, Device
+from ..arch.edit import apply_program
+from ..arch.generators import GENERATORS
+from ..arch.hardware_text import parse as parse_hardware, statement_text, value_text
+from ..cost.hardware import hardware_report
 
 __all__ = [
     "ArchLine", "ArchListing", "architecture_listing", "emit_source", "rebuild",
     "architecture_diff", "round_trip_check", "class_participants",
-    "template_records", "TEMPLATE_SKIP_SECTIONS",
+    "template_records", "component_records", "statement_vocabulary", "TEMPLATE_SKIP_SECTIONS",
 ]
 
 #: The listing sections that describe the GEOMETRY -- i.e. exactly the keys
@@ -80,6 +84,22 @@ def template_records(arch, *, listing=None) -> tuple[dict, ...]:
     return tuple(
         dict(line.call) for line in listing.lines
         if line.call and line.section not in TEMPLATE_SKIP_SECTIONS
+    )
+
+
+def component_records(arch, *, listing=None) -> tuple[dict, ...]:
+    """The geometry half of an architecture's listing -- a template's exact complement.
+
+    `template_records` keeps everything OUTSIDE `TEMPLATE_SKIP_SECTIONS`; this keeps
+    everything inside it.  The two share that one frozenset deliberately, so a section
+    added to the schema cannot end up in neither half or in both.
+    """
+    if listing is None:
+        listing = architecture_listing(arch, verify=False)
+    return tuple(
+        dict(line.call) for line in listing.lines
+        if line.call and line.section in TEMPLATE_SKIP_SECTIONS
+        and str(line.call.get("method", "")) in GEOMETRY_METHODS
     )
 
 
@@ -852,8 +872,6 @@ def _emit_physics(b, arch) -> None:
 
 
 def _emit_budget(b, arch) -> None:
-    from ..cost.hardware import hardware_report
-
     b.rule("budget", "budget, and what it is measured against")
     hw = hardware_report(arch)
     if arch.budget:
@@ -898,14 +916,12 @@ def rebuild(text: str) -> Architecture:
     (`hardware_text.parse`) and the records run through `edit.apply_program`'s method
     whitelist, the same path the studio's Write tab takes.
     """
-    from .edit import apply_program
 
     return apply_program(parse_hardware(text)).arch
 
 
 def architecture_diff(a: Architecture, b: Architecture) -> list[str]:
     """Structural difference between two architectures.  Empty means identical."""
-    from . import devices_equal
 
     out: list[str] = []
     if a.name != b.name:
@@ -944,3 +960,19 @@ def round_trip_check(arch: Architecture, *, listing: ArchListing | None = None,
         return False, [f"{type(exc).__name__}: {exc}"]
     diff = architecture_diff(arch, rebuilt)
     return (not diff), diff
+
+
+def statement_vocabulary(archs) -> set[str]:
+    """Every `call.method` the shipped listings actually emit.
+
+    COMPUTED, never hand-listed.  Add a thirteenth method to `listing.py` and the shipped
+    architectures start emitting it, and `test_the_js_covers_every_emitted_statement` goes
+    red NAMING the method before any numeric diff runs.  That costs zero maintenance and
+    is the difference between a corpus and a fixture.
+    """
+    out: set[str] = set()
+    for arch in archs:
+        for line in architecture_listing(arch, verify=False).lines:
+            if line.kind == "call" and line.call:
+                out.add(str(line.call["method"]))
+    return out
