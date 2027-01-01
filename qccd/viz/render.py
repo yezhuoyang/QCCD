@@ -40,6 +40,7 @@ import hashlib
 import json
 import math
 import re
+from functools import lru_cache
 from pathlib import Path
 from typing import Sequence
 
@@ -1172,7 +1173,15 @@ def _template_devices(arch: Architecture, stems: "Sequence[str] | str | None" = 
 
 
 def _component_registry() -> dict:
-    """The shipped component catalogue, as the records that build each one.
+    """The shipped component catalogue, each page's own copy of it (`_component_registry_text`)."""
+    return json.loads(_component_registry_text())
+
+
+@lru_cache(maxsize=1)
+def _component_registry_text() -> str:
+    """The shipped component catalogue, as the records that build each one: JSON, made once in
+    a process.  It depends on the code alone, takes over a second, and a website build writes
+    hundreds of pages.
 
     Exactly the shape `_template_registry` uses, and for the same reason: a component
     travels as the PROGRAM THAT DECLARES IT, in the one language both halves already
@@ -1216,7 +1225,7 @@ def _component_registry() -> dict:
         }
         for r in out[name]["records"]:
             assert str(r["method"]) in GEOMETRY_METHODS, (name, r["method"])
-    return out
+    return json.dumps(out)
 
 
 #: Substrings that would make the page reach the network, forbidden anywhere in the
