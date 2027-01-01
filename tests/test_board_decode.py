@@ -43,15 +43,25 @@ pytestmark = pytest.mark.browser
 def page(tmp_path_factory):
     """The page of the smallest compiled small-code entry with a few sites, as the website writes it."""
     from qccd.site.boardrows import tasks
-    from qccd.site.shell import with_nav
     from qccd.site.entry import draw
+    from small_site import small_site
     board, row = min(((t, r) for t in tasks() if t["seed"].startswith("SmallCode/")
                       for r in t["all_rows"] if r.get("prefix") and r["sites"] >= 4),
                      key=lambda found: found[1]["instructions"])
-    p = tmp_path_factory.mktemp("board_decode") / row["page"]
-    p.write_text(with_nav(draw(board, row), 2, "board", "[]", app=True),
-                 encoding="utf-8", newline="")
-    return p
+    site = small_site(tmp_path_factory.mktemp("board_decode"))
+    site.put(f"board/one/{row['page']}", draw(board, row), 2, "board", app=True)
+    return site.out / "board" / "one" / row["page"]
+
+
+def with_broken_studio(page: Path, where: Path, old: str, new: str) -> Path:
+    """The same page on a copy of its site whose Studio has `new` where the code says `old`."""
+    site = page.parents[2]
+    copy = shutil.copytree(site, where / "site")
+    studio = copy / "static" / "studio" / "studio.js"
+    code = studio.read_text(encoding="utf-8")
+    assert old in code, "the code moved; update this mutation"
+    studio.write_text(code.replace(old, new), encoding="utf-8", newline="")
+    return copy / page.relative_to(site)
 
 
 def probe(p: Path, shot: Path | None = None) -> dict:
@@ -102,12 +112,8 @@ def test_playing_lands_on_the_decode_frame_and_lights_it(seen):
 def test_the_probe_would_see_a_highlight_that_never_comes_on(page, tmp_path):
     """A test that cannot fail is not a test: switch the lit layer off and the pixel
     assertion above must go red."""
-    html = page.read_text(encoding="utf-8")
-    needle = 'el.innerHTML = key ? buildLit(decodeSites(at, at.fi), geo) : "";'
-    assert needle in html, "the lit layer moved; update this mutation"
-    broken = tmp_path / page.name
-    broken.write_text(html.replace(needle, 'el.innerHTML = "";'), encoding="utf-8", newline="")
-    off = probe(broken)
+    off = probe(with_broken_studio(page, tmp_path, 'el.innerHTML = key ? buildLit(decodeSites(at, at.fi), geo) : "";',
+                                   'el.innerHTML = "";'))
     px = off["pixels"]
     assert not (px["during"][0] - px["before"][0] > 200
                 and px["during"][0] >= 5 * max(1, px["before"][0])), px
@@ -166,10 +172,6 @@ def test_a_reader_who_has_zoomed_in_keeps_their_view(put_away):
 def test_the_probe_would_see_a_layer_left_behind(page, tmp_path):
     """Unticking must CLEAR the layer, not merely stop redrawing it: leave it drawn and
     the pixel comparison above must go red."""
-    html = page.read_text(encoding="utf-8")
-    needle = 'if (!LAYER.on) { el.innerHTML = ""; return; }'
-    assert needle in html, "the layer's off branch moved; update this mutation"
-    broken = tmp_path / page.name
-    broken.write_text(html.replace(needle, "if (!LAYER.on) { return; }"),
-                      encoding="utf-8", newline="")
+    broken = with_broken_studio(page, tmp_path, 'if (!LAYER.on) { el.innerHTML = ""; return; }',
+                                "if (!LAYER.on) { return; }")
     assert toggle_probe(broken)["hidden"]["left_px"] > 1000

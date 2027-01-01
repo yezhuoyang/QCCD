@@ -1,4 +1,4 @@
-"""The search index every page carries: one entry for each page, lesson, rule, keyword, paper, board ..."""
+"""The search index of the site: one entry for each page, lesson, rule, keyword, paper, board ..."""
 
 from __future__ import annotations
 

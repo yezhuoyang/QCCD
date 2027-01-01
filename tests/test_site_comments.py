@@ -38,14 +38,12 @@ PARAS = [
 
 
 def fixture_page(tmp_path: Path) -> Path:
-    from qccd.site.shell import document, with_nav
+    from qccd.site.shell import document
+    from small_site import small_site
     body = "<h1>Fixture</h1>" + "".join(f'<p id="p{i + 1}">{t}</p>' for i, t in enumerate(PARAS))
-    page = with_nav(document("Fixture", body=body), 0, "physics", "[]")
-    page = page.replace("__FOOTER__", "").replace("__SITEROOT__", "")
-    out = tmp_path / "site"
-    out.mkdir()
-    (out / "fixture.html").write_text(page, encoding="utf-8")
-    return out
+    site = small_site(tmp_path / "site")
+    site.put("fixture.html", document("Fixture", body=body), 0, "physics")
+    return site.out
 
 
 def test_pin_a_comment_and_manage_it(tmp_path: Path):

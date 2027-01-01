@@ -599,12 +599,12 @@ blocks in their own font and environment with keywords coloured; and `/compilati
 where the right-hand diagram dwarfed the text beside it, the columns did not align, and the
 rules ran together with nothing between them.
 
-**Built.** (1) Three depths and no more, in `build.py::STYLE`: `--surface` the desk the page
+**Built.** (1) Three depths and no more, in `shell/site.css`: `--surface` the desk the page
 lies on, `--paper` the sheet `main` is (the lightest thing on screen, so the eye goes to the
 words), `--card` for the cards that carry one item each. Prose and headings are a system
 serif at 16px/1.68 with a measure; anything that is a control, a label or a table of numbers
 is pinned to the sans by an explicit selector list, because it is interface and not prose.
-(2) The contents rail, in `READING_JS`, injected by `with_nav` into every non-app page: built
+(2) The contents rail, in `shell/reading.js`, linked by `with_nav` from every non-app page: built
 from the page's own `h2`/`h3` with ids, three or more or it does nothing, `position:fixed`,
 the section you are in picked out on scroll, `scrollIntoView` with `behavior:smooth` and
 `scroll-margin-top` under the now-sticky bar. A wide page has no gutter, so the rail and the
@@ -730,7 +730,7 @@ Compilation, a section of Physics, a rule's card, a statement's card, an Evaluat
 and the spellings that are matched. `learn.mark` wraps the first mention of each word in each
 section (a new `h2`/`h3` starts the count again) as `<a class="gl">`, never inside code, links,
 headings, drawings, formulas or the studio's own `.h` hover spans; `card_data` appends the
-page's words as JSON, and `learn.JS` (appended to `READING_JS`) shows a card on hover or focus
+page's words as JSON, and `learn.JS` (appended to `shell/reading.js`) shows a card on hover or focus
 with the explanation and a "Go to the definition" link, and on a touch screen explains on the
 first tap and goes on the second. One table means the five pages cannot explain a word five
 ways; `tests/test_learn_pages.py` holds that every anchor the table names is one a page builder
