@@ -100,7 +100,7 @@ def test_the_top_menu_names_the_section_as_asked():
 
 
 def test_every_control_is_declared(public):
-    page = site._page("{body}", "", site.TITLE, site.index_body(public))
+    page = site._page(site.TITLE, site.index_body(public))
     used = set(re.findall(r'data-hint="([\w:-]+)"', page))
     assert used and used <= set(site.HINTS)
 
@@ -176,7 +176,7 @@ def test_an_entry_without_a_compiled_machine_is_not_listed(monkeypatch):
 
 def test_every_row_that_opens_a_design_page_can_be_put_side_by_side(public):
     """Each such link names its page, its row and what the page plays, and the page ends with the picker."""
-    page = site._page("{body}", "", site.TITLE, site.index_body(public))
+    page = site._page(site.TITLE, site.index_body(public))
     links = re.findall(r'<a href="([em]/[^"]+\.studio\.html)"([^>]*)>', page)
     assert links
     for href, rest in links:

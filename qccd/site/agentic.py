@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 
 from .. import project
+from .shell import document
 
 __all__ = ["page", "index_entries", "PAGE_ACTION_ABOUT", "SECTION_ABOUT", "OP_EXAMPLES"]
 
@@ -521,7 +522,7 @@ def _try_it() -> str:
 
 # ---------------------------------------------------------------------------- the page
 
-def page(PAGE: str, STYLE: str) -> str:
+def page() -> str:
     from ..workspace.interface import editor_api
     from ..workspace.mcp_server import _tools
     from ..workspace.page_actions import PAGE_ACTIONS
@@ -585,7 +586,7 @@ def page(PAGE: str, STYLE: str) -> str:
              '<h2 id="skills">Skills and knowledge</h2>', _skills(),
              '<h2 id="building">Building on it</h2>', _build_rules(),
              '<h2 id="try">Try it</h2>', _try_it()]
-    return PAGE.format(title="Agentic Design - QCCD studio", style=STYLE, extra_css=CSS, body="\n".join(body))
+    return document("Agentic Design", css=CSS, body="\n".join(body))
 
 
 def index_entries() -> list:

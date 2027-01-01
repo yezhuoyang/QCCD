@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from urllib.parse import quote
 
 from ..history import log as hlog
+from .shell import document
 
 __all__ = ["page", "CSS"]
 
@@ -105,7 +106,7 @@ def _card(e: dict, repo: str) -> str:
             f'<p class="what">{html.escape(e["what"])}</p>{why}</article>')
 
 
-def page(PAGE: str, STYLE: str, repo: str, entries: list[dict] | None = None) -> str:
+def page(repo: str, entries: list[dict] | None = None) -> str:
     entries = hlog.history() if entries is None else entries
     known = hlog.load_keywords()
     counts = Counter(k for e in entries for k in e["keywords"])
@@ -137,7 +138,7 @@ def page(PAGE: str, STYLE: str, repo: str, entries: list[dict] | None = None) ->
                 f"<pre><code>{html.escape(hlog.TEMPLATE)}</code></pre>"
                 f'<p>The keywords: {", ".join(html.escape(k) for k in known)}.</p></section>')
     body.append(f"<script>{JS}</script>")
-    return PAGE.format(title="Update History - QCCD studio", style=STYLE, extra_css=CSS, body="\n".join(body))
+    return document("Update History", css=CSS, body="\n".join(body))
 
 
 def data(entries: list[dict] | None = None) -> str:

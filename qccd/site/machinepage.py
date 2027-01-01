@@ -25,6 +25,7 @@ import html
 from . import learn
 from .formal import eg, esc, fig, tbl
 from .examples import CHAIN, DUAL, GRID, GRID3, RACE, RING, build_example, machine, rec
+from .shell import document
 
 # --------------------------------------------------------------------------- anchors
 
@@ -456,7 +457,7 @@ budget     ::= { max_dacs, max_junctions, max_junction_degree, min_rail_angle_de
 pos        ::= (x, y)        id ::= a name        zone ::= a name declared in zone_types"""
 
 
-def page(PAGE: str, STYLE: str, built: dict) -> str:
+def page(built: dict) -> str:
     from .formal import CSS as ALGO_CSS
     ms = _machines()
     ring, chain, grid, race, dual, grid3, tee = (ms[k] for k in ("ring6d", "chain4", "grid2x3", "race8", "dual3", "grid3x3", "tee"))
@@ -977,7 +978,7 @@ def page(PAGE: str, STYLE: str, built: dict) -> str:
                        "space this page defined, on the machines this page drew."))
     body = "".join(b)
     css = ALGO_CSS + CSS + learn.LAYOUT_CSS
-    return PAGE.format(title="Machine - QCCD studio", style=STYLE, extra_css=css, body=learn.apply(body, "machine/", 1))
+    return document("Machine", css=css, body=learn.apply(body, "machine/", 1))
 
 
 LISTING_GRAMMAR = """listing     ::= (declaration | comment | blank)*

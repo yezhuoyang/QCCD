@@ -26,6 +26,7 @@ import json
 import re
 
 from . import paper
+from .shell import document
 
 __all__ = ["memory_boards", "board_href", "goals_section", "benchmark_head", "memory_section", "c2lr_section",
            "compiler_section", "compiler_page", "noise_page", "declare_board_controls", "index_entries", "CSS"]
@@ -377,11 +378,11 @@ def compiler_section() -> str:
 
 # ---------------------------------------------------------------------- the Compiler board's own page
 
-def compiler_page(PAGE: str, STYLE: str) -> str:
+def compiler_page() -> str:
     s = _suite()
     if s is None:
         body = "<h1>Compiler benchmark</h1><p>The benchmark suite is not in this build.</p>"
-        return PAGE.format(title="Compiler benchmark - QCCD studio", style=STYLE, extra_css=CSS, body=body)
+        return document("Compiler benchmark", css=CSS, body=body)
     from ..bench.contract import describe
     c = describe()
     base = s.baseline()
@@ -436,7 +437,7 @@ def compiler_page(PAGE: str, STYLE: str) -> str:
         "the compiler's digest and asks you to type it back. On the server the compiler runs in a separate sandbox "
         "container with no network and no secrets.</p>",
     ]
-    return PAGE.format(title="Compiler benchmark - QCCD studio", style=STYLE, extra_css=CSS, body="\n".join(body))
+    return document("Compiler benchmark", css=CSS, body="\n".join(body))
 
 
 # ---------------------------------------------------------------------- the noise model's page
@@ -492,12 +493,12 @@ def _physics2_rows() -> str:
     return "".join(rows)
 
 
-def noise_page(PAGE: str, STYLE: str) -> str:
+def noise_page() -> str:
     models = [(mid, anchor, _noise(mid)) for mid, anchor in NOISE_MODELS]
     models = [(mid, anchor, n) for mid, anchor, n in models if n is not None]
     if not models:
         body = "<h1>The noise model</h1><p>The noise model is not in this build.</p>"
-        return PAGE.format(title="Noise model - QCCD studio", style=STYLE, extra_css=CSS, body=body)
+        return document("Noise model", css=CSS, body=body)
     used: dict = {}
     for b in memory_boards():
         used.setdefault(b.manifest["qec"]["noise"], []).append(b)
@@ -579,7 +580,7 @@ def noise_page(PAGE: str, STYLE: str) -> str:
         "cannot measure an ion that rides the loop. This is an approximation: the readout's own transport is not "
         "charged.</p>",
     ]
-    return PAGE.format(title="Noise models - QCCD studio", style=STYLE, extra_css=CSS, body="\n".join(body))
+    return document("Noise models", css=CSS, body="\n".join(body))
 
 
 def _decoders_section() -> list:

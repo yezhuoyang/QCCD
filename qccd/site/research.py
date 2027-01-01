@@ -21,6 +21,7 @@ from __future__ import annotations
 import html
 
 from . import access, qec_art as art
+from .shell import document
 
 TITLE = "Research"
 SECTION = "research"
@@ -149,19 +150,17 @@ def body(member: bool) -> str:
             "its machine.</p></div>")
 
 
-def _page(PAGE: str, STYLE: str, member: bool) -> str:
+def _page(member: bool) -> str:
     from .qecpage import CSS as QEC_CSS
-    return PAGE.replace("<main>", '<main class="wide">', 1).format(
-        title=f"{TITLE} - QCCD studio", style=STYLE, extra_css=CSS + QEC_CSS, body=body(member))
+    return document(TITLE, css=CSS + QEC_CSS, wide=True, body=body(member))
 
 
 def build_section(out, put) -> dict:
     """Write the page's two forms with the site's `put`."""
-    from .shell import PAGE, STYLE
-    public = _page(PAGE, STYLE, member=False)
+    public = _page(member=False)
     for s in sections(member=True):
         if access.guard_of(s["href"]) is not None and (f'href="../{s["href"]}"' in public or s["title"] + "<" in public):
             raise ValueError(f"the visitor's Research page names {s['href']}, which is for members")
-    put(f"{SECTION}/index.html", _page(PAGE, STYLE, member=True), 1, SECTION)
+    put(f"{SECTION}/index.html", _page(member=True), 1, SECTION)
     put(f"{SECTION}/index.public.html", public, 1, SECTION)
     return {"sections": len(sections(True)), "public": len(sections(False))}

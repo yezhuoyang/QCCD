@@ -7,9 +7,8 @@ footer, and the contents rail of a document page.
     reading.html    the contents rail and the code blocks of a document page
     footer.html     who leads the project and who funds it, and footer.css
 
-A page is `PAGE.format(title=..., style=STYLE, extra_css=..., body=...)`; `Site.put`
-(`qccd/site/sections/site.py`) gives it the bar, the comment layer and the footer.  Nothing here
-knows a page.
+A page is `document(name, css=..., body=...)`; `Site.put` (`qccd/site/sections/site.py`) gives it the
+bar, the comment layer and the footer.  Nothing here knows a page.
 """
 
 from __future__ import annotations
@@ -22,8 +21,8 @@ from ...repo_paths import REPO
 from ...viz.linked import DATA_OPEN
 from .. import learn
 
-__all__ = ["FOOTER", "FOOTER_BLOCK", "PAGE", "STYLE", "comments_html", "favicon", "nav_html", "reproduce_enabled",
-           "site_root", "with_nav"]
+__all__ = ["FOOTER", "FOOTER_BLOCK", "STYLE", "comments_html", "document", "favicon", "nav_html",
+           "reproduce_enabled", "site_root", "with_nav"]
 
 HERE = Path(__file__).resolve().parent
 
@@ -50,10 +49,14 @@ STYLE = "\n" + _asset("site.css") + FOOTER_CSS + learn.CSS
 # a paragraph still finds that paragraph after it runs.
 READING_JS = "\n" + _asset("reading.html").rstrip("\n") + learn.JS
 
-PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+
+def document(name: str, *, body: str, css: str = "", wide: bool = False) -> str:
+    """A document page: `body` in the site's frame, with `css` after the site's own style sheet.
+    `name` is what the browser's tab shows before the site's; `wide` is for a page of wide tables."""
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{title}</title><style>{style}{extra_css}</style></head><body>
-<main>{body}</main>__FOOTER__</body></html>"""
+<title>{name} - QCCD studio</title><style>{STYLE}{css}</style></head><body>
+<main{' class="wide"' if wide else ''}>{body}</main>__FOOTER__</body></html>"""
 
 
 def reproduce_enabled() -> bool:

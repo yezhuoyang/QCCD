@@ -13,7 +13,7 @@ from .docspage import DOC_NAMES
 from .examples import build_example
 from .machinesvg import device_svg, poster, zone_legend
 from .md import Renderer, hints
-from .shell import PAGE, STYLE
+from .shell import document
 
 HERE = Path(__file__).resolve().parent
 
@@ -213,6 +213,6 @@ def physics_page(d: dict, runs: dict[str, dict] | None = None) -> str:
     css = (".gallery{grid-template-columns:repeat(2,minmax(0,1fr))}"
            "@media (max-width:640px){.gallery{grid-template-columns:minmax(0,1fr)}}"
            + videos.PHYSICS_CSS + learn.LAYOUT_CSS)
-    return PAGE.format(title=f'{html.escape(d["title"])} - QCCD studio', style=STYLE, extra_css=css,
+    return document(html.escape(d["title"]), css=css,
                        body=learn.apply(body, "physics/", 1).replace("<!--video-->", videos.physics_block())
                             + videos.JS)      # put in after the glossary pass, whose first mentions are the text's

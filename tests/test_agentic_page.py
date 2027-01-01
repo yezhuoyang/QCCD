@@ -15,7 +15,6 @@ import pytest
 
 agentic = pytest.importorskip("qccd.site.agentic", reason="the site package is not in this tree")
 from qccd.site import prose  # noqa: E402
-from qccd.site.shell import PAGE, STYLE  # noqa: E402
 from qccd.workspace.mcp_server import _tools  # noqa: E402
 from qccd.workspace.operations import describe_operations  # noqa: E402
 from qccd.workspace.reference import SECTIONS  # noqa: E402
@@ -24,7 +23,7 @@ from qccd.workspace.page_actions import PAGE_ACTIONS  # noqa: E402
 
 @pytest.fixture(scope="module")
 def page() -> str:
-    return agentic.page(PAGE, STYLE)
+    return agentic.page()
 
 
 def test_every_declared_thing_has_its_line(page):

@@ -645,7 +645,7 @@ def build(out: Path, packs: Path | None = None, studio: bool = True, drafts: boo
     """`drafts`: also lessons whose status is "draft" (an author's preview, never deployed);
     `only`: just these lesson ids; `solutions`: book/_solutions/<slug>.json, each exercise's solved
     code, for the browser harness (never deployed)."""
-    from .shell import PAGE, STYLE            # the site's own document page and stylesheet
+    from .shell import document            # the site's own document page and stylesheet
     parts = outline()["parts"]
     css = (ASSETS / "book.css").read_text(encoding="utf-8")
     dst = out / "book"
@@ -672,8 +672,7 @@ def build(out: Path, packs: Path | None = None, studio: bool = True, drafts: boo
             (dst / "_solutions" / f'{c["slug"]}.json').write_text(json.dumps(sol, ensure_ascii=False), encoding="utf-8")
         body = chapter_body(ch, part, c, order[k - 1][1] if k else None,
                             order[k + 1][1] if k + 1 < len(order) else None)
-        page = PAGE.format(title=f'{c["id"]} {html.escape(ch.title)} - QCCD studio', style=STYLE,
-                           extra_css=css, body=body)
+        page = document(f'{c["id"]} {html.escape(ch.title)}', css=css, body=body)
         # the Lean runtime first (it defines window.Book), the figures, then the page
         page = page.replace("</body>", '<script src="engine/book-runtime.js" defer></script>'
                                        '<script src="book-progress.js" defer></script>'
