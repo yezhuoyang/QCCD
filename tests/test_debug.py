@@ -225,8 +225,10 @@ def test_the_review_guide_says_what_every_rule_of_every_set_means():
     row (what its failure usually means, and the fix).  The page shows a person those words, so they
     name no file of the repository."""
     from qccd.debug import guide
+    from qccd.gadget.rules import rule_set
     from qccd.ruleset import catalogue, load, names
-    ids = [r.id for r in catalogue().rules] + [i for n in names("device") + names("machine") for i in load(n).ids]
+    ids = ([r.id for r in catalogue().rules] + [i for n in names() for i in load(n).ids]
+           + [i for n in ("floorplan", "machine") for i in rule_set(n).ids])
     missing = sorted(set(ids) - set(guide()))
     assert not missing, ("qccd/debug/guide.md has no row for " + ", ".join(missing)
                          + ": add one to its section 2 (rule | usually means | fix)")
