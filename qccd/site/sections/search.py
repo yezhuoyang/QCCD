@@ -7,7 +7,8 @@ import re
 
 from .. import (access, agentic, battlepage, boards, certpage, crypto, debugpage, discuss, distributed_boards,
                 evaluation, gadgets, hamsim, machinepage, progress, reproduce, videos)
-from ..build import DOC_NAMES, PARTS, reproduce_enabled
+from ..build import DOC_NAMES, PARTS
+from ..shell import reproduce_enabled
 from ..examples import RULES, VERBS, cards_phrase, rule_meta
 from ..md import slug
 from ..people import PEOPLE

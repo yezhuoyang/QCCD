@@ -601,7 +601,6 @@ def studio_pages(dst: Path) -> list[Path]:
       Lean's replay of a certificate describes;
     * ex/<id>.html: a published example's REAL compiled programme with its circuit through the
       checked source map, rendered with the one design-page template."""
-    from . import build as site
     from ..arch import Architecture, load
     from ..cost import corrected_model
     from ..ir.source_map import build as build_source
@@ -646,7 +645,7 @@ def build(out: Path, packs: Path | None = None, studio: bool = True, drafts: boo
     """`drafts`: also lessons whose status is "draft" (an author's preview, never deployed);
     `only`: just these lesson ids; `solutions`: book/_solutions/<slug>.json, each exercise's solved
     code, for the browser harness (never deployed)."""
-    from .build import PAGE, STYLE            # the site's own document page and stylesheet
+    from .shell import PAGE, STYLE            # the site's own document page and stylesheet
     parts = outline()["parts"]
     css = (ASSETS / "book.css").read_text(encoding="utf-8")
     dst = out / "book"

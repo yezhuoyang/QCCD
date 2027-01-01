@@ -252,7 +252,7 @@ from `small_codes.py` and `bb_studio.py`, whose `codes()`/`CATALOG` become reade
 ## 8 · Repository layout (new files only)
 
 ```
-qccd/site/                 sections/ (python -m qccd site, one builder a section), build.py (page shell), md.py (the docs renderer), nav.html,
+qccd/site/                 sections/ (python -m qccd site, one builder a section), shell/ (the frame of every page: bar, footer, style), md.py (the docs renderer),
                            landing.html, discuss.py + discuss.js + discuss_md.js, vendor/katex
 site/                      the built output (gitignored; the workflow copies it to the server)
 tasks/<id>/                task.json, circuit.qasm; `seed` names the rows (BBResults/SmallCode today)

@@ -317,7 +317,7 @@ def _page(PAGE: str, STYLE: str, body: str) -> str:
 
 def build_section(out, put) -> dict:
     """Write the section with the site's `put`."""
-    from .build import PAGE, STYLE
+    from .shell import PAGE, STYLE
     cat = cg.catalogue()
     put(f"{SECTION}/index.html", _page(PAGE, STYLE, index_body(cat)), 1, SECTION)
     s = cg.summary(cat)

@@ -132,11 +132,11 @@ def test_render_html_and_retemplate_end_with_the_same_lines():
 
 
 def test_a_wrapped_page_and_a_stranger_are_refused(pages):
-    from qccd.site import build as B
+    from qccd.site import shell
     from qccd.site import debugpage
     from qccd.viz import linked, render
     page = pages["flat"]["fresh"]
-    for wrapped in (B.with_nav(page, 1, None, "[]", app=True), debugpage.with_loader(page)):
+    for wrapped in (shell.with_nav(page, 1, None, "[]", app=True), debugpage.with_loader(page)):
         assert wrapped != page
         with pytest.raises(ValueError, match="wrapped"):
             render.retemplate(wrapped)
