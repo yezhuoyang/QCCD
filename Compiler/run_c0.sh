@@ -3,7 +3,7 @@
 #
 # The loop this closes:
 #
-#   Python  export_arch.py     arch/*.arch.json  ->  build/*.expanded.json
+#   Python  qccd.arch.expanded arch/*.arch.json  ->  build/*.expanded.json
 #   Python  export_deck.py     the shipped schedule  ->  build/deck24.tsir.json
 #   OCaml   qccdc arch         reads every expanded architecture
 #   OCaml   qccdc roundtrip    reads and rewrites every TSIR fixture
@@ -28,7 +28,7 @@ echo "=== 1. expand every architecture ==="
 mkdir -p "$BUILD"
 for f in "$ROOT"/arch/*.arch.json; do
   n=$(basename "$f" .arch.json)
-  out=$($PY bridge/export_arch.py "$f" -o "$BUILD/$n.expanded.json")
+  out=$(PYTHONPATH=$ROOT $PY -m qccd.arch.expanded "$f" -o "$BUILD/$n.expanded.json")
   echo "$out" | sed -n 1p
 done
 

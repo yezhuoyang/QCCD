@@ -63,7 +63,7 @@ from pathlib import Path
 from typing import Mapping, Sequence
 
 from . import REFUSED_EXIT
-from ..arch import Architecture
+from ..arch import Architecture, expanded
 from ..arch.c2lr import DIAGONALS, NotC2LR, Variation, declared, geometry, is_c2lr
 from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET, ENTANGLER, ENTANGLERS, GATE_SETS, KIND
 from ..ir.gate_sets import resolve as resolve_gate_set
@@ -902,7 +902,6 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, table: str = "qcc
     `compile.json` names it when it is not the default.  `pack` runs broadcast packing
     (`qccd.compile.broadcast_pack`) on the certified programme, and `one_axis` is
     `compile_c2lr`'s, both as Goal 3 does; the C2LR boards keep the programmes they were ranked on."""
-    import subprocess
     import time
 
     from ..compile.cooling import CoolingPolicy, insert_cooling
@@ -915,11 +914,7 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, table: str = "qcc
     arch_path = Path(arch_path).resolve()
     arch = Architecture.from_json(json.loads(arch_path.read_text(encoding="utf-8")))
     (work / "circuit.qasm").write_text(qasm_text, encoding="utf-8")
-    bridge = Path(__file__).resolve().parents[2] / "Compiler" / "bridge"
-    ex = subprocess.run([sys.executable, str(bridge / "export_arch.py"), str(arch_path), "-o",
-                         str(work / "device.expanded.json")], capture_output=True, text=True)
-    if ex.returncode:
-        raise RouteError(f"export_arch failed: {(ex.stdout + ex.stderr)[-400:]}")
+    expanded.write(arch, work / "device.expanded.json")
     gate_set = resolve_gate_set(gate_set)
     prog, cert = compile_c2lr(qasm_text, arch, name=name, reads_together=reads_together,
                               gate_set=gate_set, one_axis=one_axis)

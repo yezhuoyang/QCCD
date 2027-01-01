@@ -38,14 +38,12 @@ replayed and rule-checked.  At most 81 qubits: the ring keeps a free site to tur
 from __future__ import annotations
 
 import json
-import subprocess
-import sys
 import time
 from collections import deque
 from pathlib import Path
 from typing import Sequence
 
-from ..arch import Architecture
+from ..arch import Architecture, expanded
 from ..cost.models import corrected_model
 from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET, resolve as resolve_gate_set
 from ..ir.tsir import Participant, TSIR
@@ -409,11 +407,7 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, table: str = "hel
     arch_path = Path(arch_path).resolve()
     arch = Architecture.from_json(json.loads(arch_path.read_text(encoding="utf-8")))
     (work / "circuit.qasm").write_text(qasm_text, encoding="utf-8")
-    bridge = Path(__file__).resolve().parents[2] / "Compiler" / "bridge"
-    ex = subprocess.run([sys.executable, str(bridge / "export_arch.py"), str(arch_path), "-o",
-                         str(work / "device.expanded.json")], capture_output=True, text=True)
-    if ex.returncode:
-        raise RouteError(f"export_arch failed: {(ex.stdout + ex.stderr)[-400:]}")
+    expanded.write(arch, work / "device.expanded.json")
     prog, cert = compile_helios(qasm_text, arch, name=name, gate_set=gate_set,
                                 **({"background_cool": True} if background_cool else {}),
                                 **({"scheduler": True} if scheduler else {}))
