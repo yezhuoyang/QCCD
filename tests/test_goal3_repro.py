@@ -172,12 +172,12 @@ def test_the_study_page_has_no_such_group_until_a_reproduction_is_open():
     import families
     from qccd.official.campaigns import REPRODUCTION
     from qccd.qec.noise import MODELS
-    from qccd.site import goal3, goal3_tasks, shell
+    from qccd.site import goal3, goal3_tasks
     d = goal3.data()
     E = goal3_tasks.EXPERIMENTS[REPRODUCTION]
     assert d["repro"] == {"kind": REPRODUCTION, "heading": E["name"], "what": E["what"], "id": "reproduced", "pages": {}}
     assert E["href"] == "../#" + d["repro"]["id"]
-    page = goal3.page(shell.PAGE, shell.STYLE)
+    page = goal3.page()
     # the group's place: after the eight codes' tables, before the next section, and empty
     at = [page.index(x) for x in ('<div id="g3-table"></div>', '<div class="g3-repro" id="g3-repro" hidden></div>',
                                   '<h2 id="gap" data-n="3">')]

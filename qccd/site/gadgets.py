@@ -36,6 +36,7 @@ from ..gadget.build import build
 from ..gadget.categories import CATEGORIES, ORDER
 from ..gadget.logicq import parse, parse_file
 from ..gadget.programs import showcase
+from .shell import document
 
 __all__ = ["index_entries", "build_section", "SECTION", "embed_page", "export_place_arch"]
 
@@ -138,7 +139,6 @@ def index_entries() -> list[dict]:
 
 def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print) -> dict:
     """Write `architecture/` and `gadgets/` under the site directory `out` through the site's `put`."""
-    from .shell import PAGE, STYLE
     from ..gadget.floorplan import FLOORPLANS_DIR, load_file
     from ..gadget.library import LeafLibrary
     from ..gadget.verified import build_algorithm
@@ -183,24 +183,23 @@ def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print) -
 
     town_lib = next(iter(algs.values()))["library"] if algs else None
     put(f"{HOME}/index.html",
-        PAGE.format(title=f"{TITLE} - QCCD studio", style=STYLE, extra_css=EXTRA_CSS,
+        document(TITLE, css=EXTRA_CSS,
                     body=_landing(machines, town_lib, algs, beta)), 1, HOME)
     # the address the front page had: a link kept from before lands on the page it is now
-    put(f"{SECTION}/index.html", moved_page(PAGE, STYLE), 1, HOME)
+    put(f"{SECTION}/index.html", moved_page(), 1, HOME)
     put(f"{SECTION}/places/index.html",
-        PAGE.format(title=f"{TITLE}: the places - QCCD studio", style=STYLE, extra_css=EXTRA_CSS,
+        document(f"{TITLE}: the places", css=EXTRA_CSS,
                     body=_places_page(town_lib, algs, beta, studio, more=machines.values(), watch=algs)),
         2, HOME)
     if algs:
         put(f"{SECTION}/algorithms/index.html",
-            PAGE.format(title="Logical Algorithm - QCCD studio", style=STYLE, extra_css=EXTRA_CSS,
+            document("Logical Algorithm", css=EXTRA_CSS,
                         body=_algorithms_page(town_lib, algs)), 2, HOME)
     if PLAN.exists():
         body, heads = _render_plan()
         toc = "".join(f'<li><a href="#{sid}">{text}</a></li>' for lvl, sid, text in heads if lvl == 2)
         put(f"{SECTION}/plan/index.html",
-            PAGE.format(title=f"{TITLE}: the design document - QCCD studio", style=STYLE, extra_css="",
-                        body=f'{_crumb("the design document")}<ul class="toc">{toc}</ul>{body}'),
+            document(f"{TITLE}: the design document", body=f'{_crumb("the design document")}<ul class="toc">{toc}</ul>{body}'),
             2, HOME)
     n_studio = len(list(studio.glob("*.html"))) if studio.exists() else 0
     log(f"  gadgets      {len(algs)} verified algorithms, beta "
@@ -599,12 +598,10 @@ GROUPS = (
 )
 
 
-def moved_page(PAGE: str, STYLE: str) -> str:
+def moved_page() -> str:
     """gadgets/, the address the front page had: it sends the reader on to architecture/."""
     to = f"../{HOME}/"
-    return PAGE.format(
-        title=f"{TITLE} - QCCD studio", style=STYLE, extra_css="",
-        body=f'<p class="sub">This page is now <a href="{to}">{TITLE}</a>.</p>').replace(
+    return document(TITLE, body=f'<p class="sub">This page is now <a href="{to}">{TITLE}</a>.</p>').replace(
             "<title>", f'<meta http-equiv="refresh" content="0; url={to}"><link rel="canonical" href="{to}"><title>', 1)
 
 

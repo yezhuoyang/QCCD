@@ -22,6 +22,7 @@ from ..evalset.interp import CALL_ALIAS
 from ..evalset.syntax import ITEM_NAMES, NOISE_OPS, parse_term
 from . import learn
 from ..ruleset.syntax import KEYWORDS
+from .shell import document
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -594,7 +595,7 @@ def files() -> list[tuple[str, bytes]]:
 
 # ============================================================================ the page
 
-def page(PAGE: str, STYLE: str, device_svg=None) -> str:
+def page(device_svg=None) -> str:
     from ..evalset.interp import TRANSLATION, Evaluator
     from ..evalset.syntax import __doc__ as SYNTAX_DOC
 
@@ -1252,5 +1253,5 @@ def page(PAGE: str, STYLE: str, device_svg=None) -> str:
                           '<a href="../studio.html#design">Design Studio</a>, where your own machine is scored by the '
                           'same texts as you draw it.'))
     w('</div>')
-    return PAGE.format(title="Evaluation - QCCD studio", style=STYLE, extra_css=CSS + learn.LAYOUT_CSS,
+    return document("Evaluation", css=CSS + learn.LAYOUT_CSS,
                        body=learn.apply(_anchor_declarations("\n".join(b)), "evaluation/", 1))

@@ -1,5 +1,5 @@
 /* The Discuss page (qccd/site/discuss.py).  Everything here is prefixed dq-; the sheet, the
-   type and the colours are the site's own (build.py STYLE). */
+   type and the colours are the site's own (shell/site.css). */
 main{max-width:1120px}
 #dq{font-family:var(--sans);font-size:14.5px;line-height:1.55}
 #dq h1{font-family:var(--serif)}

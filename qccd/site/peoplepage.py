@@ -7,7 +7,7 @@ import html
 from .. import project
 from .md import Renderer, slug
 from .people import GROUPS as PEOPLE_GROUPS, INSTITUTIONS, JOIN, PEOPLE
-from .shell import PAGE, STYLE
+from .shell import document
 
 
 def people_page() -> str:
@@ -53,4 +53,4 @@ def people_page() -> str:
                  ".person .ph{width:72px;height:72px;border-radius:50%;object-fit:cover;flex:none;"
                  "border:1px solid var(--line);background:#e9e7e1}"
                  ".person .phead .aff{margin-bottom:0}")
-    return PAGE.format(title="People - QCCD studio", style=STYLE, extra_css=photo_css, body="\n".join(body))
+    return document("People", css=photo_css, body="\n".join(body))

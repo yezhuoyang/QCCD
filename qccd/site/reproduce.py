@@ -14,6 +14,7 @@ from pathlib import Path
 
 from ..repro import catalog
 from . import learn
+from .shell import document
 
 ROOT = Path(__file__).resolve().parents[2] / "Reproduce"
 
@@ -1062,7 +1063,7 @@ def _count_word(n: int) -> str:
             if 0 <= n <= 12 else str(n))
 
 
-def page(PAGE: str, STYLE: str) -> str:
+def page() -> str:
     """The index: one table, one row per paper; the details are a click away."""
     papers = _papers()
     rows = ['<table class="rp rp-index"><tr><th>paper</th><th>their code</th>'
@@ -1100,11 +1101,10 @@ def page(PAGE: str, STYLE: str) -> str:
         "r.addEventListener('click',function(e){if(e.target.closest('a'))return;"
         "location.href=r.getAttribute('data-href');});});</script>",
     ]
-    return PAGE.format(title="Reproducing the literature — QCCD", style=STYLE,
-                       extra_css=CSS, body="\n".join(body))
+    return document("Reproducing the literature", css=CSS, body="\n".join(body))
 
 
-def _method_page(PAGE: str, STYLE: str) -> str:
+def _method_page() -> str:
     papers = _papers()
     body = [
         '<p class="rp-back"><a href="../">← all papers</a></p>',
@@ -1156,11 +1156,11 @@ def _method_page(PAGE: str, STYLE: str) -> str:
                   f'{_e(c["arxiv"])}">arXiv:{_e(c["arxiv"])}</a></small></td>'
                   f'<td>{_e(c["why"])}</td></tr>' for c in catalog.CONSIDERED) + "</table>",
     ]
-    return PAGE.format(title="How a paper is checked — QCCD", style=STYLE, extra_css=CSS,
+    return document("How a paper is checked", css=CSS,
                        body="\n".join(body))
 
 
-def _paper_page(p: dict, PAGE: str, STYLE: str) -> str:
+def _paper_page(p: dict) -> str:
     """One paper's details, at /reproduce/<key>/: the section the index used to carry, with its
     links made relative to the paper's own folder."""
     key = p["key"]
@@ -1170,15 +1170,15 @@ def _paper_page(p: dict, PAGE: str, STYLE: str) -> str:
     body = ['<p class="rp-back"><a href="../">← all papers</a></p>', sec,
             '<p class="rp-more"><a href="../method/">How a paper is checked</a> · '
             '<a href="../">all papers</a></p>']
-    return PAGE.format(title=f"{p['short']}: reproduction — QCCD", style=STYLE, extra_css=CSS,
+    return document(f"{p['short']}: reproduction", css=CSS,
                        body="\n".join(body))
 
 
-def document_pages(PAGE: str, STYLE: str):
+def document_pages():
     """Every page of the section besides the index and the Studio pages: (site path, page, depth)."""
     for p in _papers():
-        yield f"reproduce/{p['key']}/index.html", _paper_page(p, PAGE, STYLE), 2
-    yield "reproduce/method/index.html", _method_page(PAGE, STYLE), 2
+        yield f"reproduce/{p['key']}/index.html", _paper_page(p), 2
+    yield "reproduce/method/index.html", _method_page(), 2
 
 
 def index_entries() -> list:

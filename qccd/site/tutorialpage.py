@@ -8,7 +8,7 @@ import re
 from ..repo_paths import REPO
 from .boardrows import entry_ok, proved, round_ms, short_name
 from .docspage import DOC_BLURBS, DOC_NAMES, DOC_TAGS
-from .shell import PAGE, STYLE
+from .shell import document
 
 TUTORIAL_JS = REPO / "qccd" / "viz" / "js" / "tutorial.js"
 
@@ -103,4 +103,4 @@ def learn_page(parts: list[dict], less: list[dict], docs: dict, ts: list[dict]) 
                         f'<span style="color:#0b7a4b;font-weight:600">{round_ms(b):.2f} ms</span> '
                         f'<span style="color:var(--ink3)">&middot; {b.get("instructions")} instructions</span></li>')
     body.append("</ul>")
-    return PAGE.format(title="Tutorial - QCCD studio", style=STYLE, extra_css=progress.LEARN_CSS, body="\n".join(body))
+    return document("Tutorial", css=progress.LEARN_CSS, body="\n".join(body))

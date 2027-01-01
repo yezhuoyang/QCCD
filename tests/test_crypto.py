@@ -183,14 +183,14 @@ def test_no_repository_path_is_on_the_page(body):
 
 
 def test_every_control_is_declared(cat):
-    page = site._page("{body}", "", site.index_body(cat))
+    page = site._page(site.index_body(cat))
     used = set(re.findall(r'data-hint="([\w:-]+)"', page))
     assert used and used <= set(site.HINTS)
 
 
 def test_the_page_is_ranked_and_drawn_as_the_hamiltonian_simulation_page_is(cat):
     from qccd.site import hamsim as hs
-    page = site._page("{body}", "", site.index_body(cat))
+    page = site._page(site.index_body(cat))
     assert hs.RANK_JS in page and hs.CSS in site.CSS          # one table, one ranking script, for both sections
     assert 'class="hs bc"' in page
 

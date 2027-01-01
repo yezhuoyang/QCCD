@@ -51,9 +51,8 @@ def test_markdown_becomes_a_tree_and_never_markup():
 
 def test_the_page_loads_its_own_scripts_and_nobody_elses():
     from qccd.site import discuss, prose
-    from qccd.site.shell import PAGE, STYLE
     from qccd.site.comments_api import DISCUSS_CATEGORIES
-    page = discuss.page(PAGE, STYLE)
+    page = discuss.page()
     assert prose.audit(page) == []
     srcs = re.findall(r'<script[^>]*\bsrc="([^"]+)"', page)
     assert [s.split("?")[0] for s in srcs] == ["discuss_md.js", "discuss.js"]
@@ -135,7 +134,7 @@ def build_fixture(out: Path) -> Path:
     """A small site: the Discuss page, the Studio page, a page that plays a design, a page to cite."""
     from qccd.__main__ import main as qccd_main
     from qccd.site import discuss
-    from qccd.site.shell import PAGE, STYLE, with_nav
+    from qccd.site.shell import document, with_nav
     out.mkdir(parents=True, exist_ok=True)
     index = [{"t": "The rules of a QCCD machine", "d": "every rule a programme is checked against", "u": "rules/", "k": "docs"},
              {"t": "Physics background", "d": "heating, cooling and the gate", "u": "physics/", "k": "docs"},
@@ -147,12 +146,12 @@ def build_fixture(out: Path) -> Path:
         (out / rel).parent.mkdir(parents=True, exist_ok=True)
         (out / rel).write_text(page, encoding="utf-8", newline="")
 
-    put("discuss/index.html", discuss.page(PAGE, STYLE), 1, "discuss")
+    put("discuss/index.html", discuss.page(), 1, "discuss")
     for rel, blob in discuss.files():
         (out / rel).parent.mkdir(parents=True, exist_ok=True)
         (out / rel).write_bytes(blob)
     for name in ("rules", "physics"):
-        put(f"{name}/index.html", PAGE.format(title=name, style=STYLE, extra_css="", body=f"<h1>{name}</h1><p>A page to cite.</p>"), 1, None)
+        put(f"{name}/index.html", document(name, body=f"<h1>{name}</h1><p>A page to cite.</p>"), 1, None)
     studio = out / "_studio.html"
     qccd_main(["studio", "-o", str(studio)])
     text = studio.read_text(encoding="utf-8")

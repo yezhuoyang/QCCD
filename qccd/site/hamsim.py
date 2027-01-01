@@ -26,6 +26,7 @@ import re
 
 from ..hamsim import boards as bd, catalogue as cg
 from ..hamsim.lang import ham as hamlang
+from .shell import document
 
 TITLE = "Fault-tolerant Hamiltonian Simulation"
 PUBLIC_DIR, MEMBER_DIR = "e", "m"
@@ -286,18 +287,16 @@ def offer_compare(text: str) -> str:
     return _ROW_LINK.sub(one, text)
 
 
-def _page(PAGE: str, STYLE: str, title: str, body: str) -> str:
+def _page(title: str, body: str) -> str:
     from . import battlepage
     body = offer_compare(body)
     hints = ("<script>window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, "
              + json.dumps(HINTS | bd.HINTS) + ");</script>")
-    return PAGE.replace("<main>", '<main class="wide">', 1).format(
-        title=f"{title} - QCCD studio", style=STYLE, extra_css=CSS + bd.CSS, body=body + hints + "<script>" + RANK_JS + bd.JS + "</script>" + battlepage.picker(1))
+    return document(title, css=CSS + bd.CSS, wide=True, body=body + hints + "<script>" + RANK_JS + bd.JS + "</script>" + battlepage.picker(1))
 
 
 def build_section(out, put) -> dict:
     """Write the section with the site's `put`.  Returns what was written, for the build log."""
-    from .shell import PAGE, STYLE
     full = cg.catalogue(private=True)
     public = cg.catalogue(private=False)
     # what a design page checks edited texts with: the worker and the languages' own sources
@@ -310,8 +309,8 @@ def build_section(out, put) -> dict:
     (check / "lang.json").write_text(json.dumps(web.bundle(), ensure_ascii=False, separators=(",", ":")),
                                      encoding="utf-8", newline="\n")
     boards = bd.load(BOARDS)
-    put("hamsim/index.html", _page(PAGE, STYLE, TITLE, index_body(full, boards)), 1, "hamsim")
-    put("hamsim/index.public.html", _page(PAGE, STYLE, TITLE, index_body(public)), 1, "hamsim")
+    put("hamsim/index.html", _page(TITLE, index_body(full, boards)), 1, "hamsim")
+    put("hamsim/index.public.html", _page(TITLE, index_body(public)), 1, "hamsim")
     for j in full["entries"]:
         put(f"hamsim/{_studio(j)}", studio_page(j, out), 2, "hamsim", app=True)
     for page in sorted({r["page"] for h in bd.hamiltonians(boards) for r in h["rows"]}) if boards else ():

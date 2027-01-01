@@ -7,7 +7,7 @@ import shutil
 from .. import distributed as distributed_pages
 from .. import reproduce as papers
 from .. import research as research_page
-from ..shell import PAGE, STYLE, reproduce_enabled
+from ..shell import reproduce_enabled
 
 
 def reproduce(site) -> None:
@@ -15,9 +15,9 @@ def reproduce(site) -> None:
     whose schedule it is and which clock and rules the Studio shows."""
     if not reproduce_enabled():
         return
-    site.put("reproduce/index.html", papers.page(PAGE, STYLE), 1, "reproduce")
+    site.put("reproduce/index.html", papers.page(), 1, "reproduce")
     # one page per paper, and the method, beside the index's single table
-    for rel, page, depth in papers.document_pages(PAGE, STYLE):
+    for rel, page, depth in papers.document_pages():
         site.put(rel, page, depth, "reproduce")
     tmp, runs = site.out / ".reproduce_tmp", 0
     for rel, page, card in papers.studio_pages(tmp):
