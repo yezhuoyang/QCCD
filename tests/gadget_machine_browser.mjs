@@ -10,30 +10,15 @@
 //   traffic    the traffic panel's rows
 //   floorplan  the Floorplan button: does it open the floorplan's text, and its download name
 //   exported   the floorplan text the editor writes for the top gadget
-import { spawn } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import http from "node:http";
 import { pathToFileURL } from "node:url";
-import { findChrome } from "./chrome_path.mjs";
+import { startChrome } from "./chrome_path.mjs";
 
 const dir = path.resolve(process.argv[2]);
 const shot = process.argv[3] || null;
-const CHROME = findChrome();
-if (!CHROME) { console.error("no Chrome found; set CHROME"); process.exit(2); }
-const port = 9950 + Math.floor(Math.random() * 40);
-const udd = fs.mkdtempSync(path.join(os.tmpdir(), "qccd-machine-"));
-const chrome = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${udd}`,
-  "--disable-extensions", "--no-first-run", "--no-default-browser-check", "--window-size=1600,1000",
-  "--allow-file-access-from-files", "about:blank"], { stdio: "ignore" });
-const getJSON = (u) => new Promise((res, rej) => http.get(u, (r) => { let s = ""; r.on("data", (d) => (s += d)); r.on("end", () => { try { res(JSON.parse(s)); } catch (e) { rej(e); } }); }).on("error", rej));
-let targets = null;
-for (let i = 0; i < 100 && !targets; i++) {
-  try { const t = await getJSON(`http://127.0.0.1:${port}/json/list`); if (t.length) targets = t; } catch (e) { /* not up yet */ }
-  if (!targets) await new Promise((r) => setTimeout(r, 100));
-}
-const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+const { chrome, udd, debugUrl } = await startChrome("qccd-machine-", ["--window-size=1600,1000", "--allow-file-access-from-files"]);
+const ws = new WebSocket(debugUrl);
 await new Promise((r) => ws.addEventListener("open", r, { once: true }));
 let seq = 0;
 const pending = new Map();

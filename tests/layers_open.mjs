@@ -8,24 +8,16 @@
 // remembered state and prints one JSON line of the columns in view.  Exit 2: no Chrome.
 import http from 'node:http';
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { findChrome } from './chrome_path.mjs';
+import { startChrome } from './chrome_path.mjs';
 
-const CHROME = findChrome();
-if (!CHROME) { console.error('no Chrome found; set CHROME'); process.exit(2); }
 const html = fs.readFileSync(process.argv[2]);
 const server = http.createServer((req, res) => {
   const page = req.url === '/'; res.writeHead(page ? 200 : 404, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(page ? html : '');
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const port = 9900 + Math.floor(Math.random() * 90), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qccd-layers-'));
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, '--no-first-run', '--window-size=1536,730', 'about:blank'], { stdio: 'ignore' });
-let tabs = null;
-for (let i = 0; i < 150 && !tabs; i++) { try { tabs = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json(); } catch { await sleep(100); } }
-const ws = new WebSocket(tabs.find((t) => t.type === 'page').webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
+const { chrome, debugUrl } = await startChrome('qccd-layers-', ['--window-size=1536,730']);
+const ws = new WebSocket(debugUrl); await new Promise((r) => (ws.onopen = r));
 let seq = 0; const wait = {};
 ws.onmessage = (m) => { const d = JSON.parse(m.data); if (wait[d.id]) { wait[d.id](d.result); delete wait[d.id]; } };
 const send = (method, params = {}) => new Promise((r) => { wait[++seq] = r; ws.send(JSON.stringify({ id: seq, method, params })); });

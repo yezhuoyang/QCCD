@@ -7,32 +7,17 @@
 //             and how long one frame took
 //   editor    group row 0 with its factory into a new composite gadget, a refused
 //             connection, undo/redo, and the exported design JSON
-import { spawn } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import http from "node:http";
 import { pathToFileURL } from "node:url";
-import { findChrome } from "./chrome_path.mjs";
+import { startChrome } from "./chrome_path.mjs";
 
 const args = process.argv.slice(2);
 const dir = path.resolve(args[0]);
 const shots = args.includes("--shots") ? args[args.indexOf("--shots") + 1] : null;
-const CHROME = findChrome();
-if (!CHROME) { console.error("no Chrome found; set CHROME"); process.exit(2); }
 
-const port = 9800 + Math.floor(Math.random() * 150);
-const udd = fs.mkdtempSync(path.join(os.tmpdir(), "qccd-gadget-"));
-const chrome = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${udd}`,
-  "--disable-extensions", "--no-first-run", "--no-default-browser-check", "--window-size=1600,1000",
-  "--allow-file-access-from-files", "about:blank"], { stdio: "ignore" });
-const getJSON = (u) => new Promise((res, rej) => http.get(u, (r) => { let s = ""; r.on("data", (d) => (s += d)); r.on("end", () => { try { res(JSON.parse(s)); } catch (e) { rej(e); } }); }).on("error", rej));
-let targets = null;
-for (let i = 0; i < 100 && !targets; i++) {
-  try { const t = await getJSON(`http://127.0.0.1:${port}/json/list`); if (t.length) targets = t; } catch (e) { /* not up yet */ }
-  if (!targets) await new Promise((r) => setTimeout(r, 100));
-}
-const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+const { chrome, debugUrl } = await startChrome("qccd-gadget-", ["--window-size=1600,1000", "--allow-file-access-from-files"]);
+const ws = new WebSocket(debugUrl);
 await new Promise((r) => ws.addEventListener("open", r, { once: true }));
 let seq = 0;
 const pending = new Map();

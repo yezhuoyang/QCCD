@@ -19,32 +19,17 @@
 //              each the widths or heights before and after
 //   kept       the page reloaded: the columns and the right panel as the drags left them
 //   errors     console errors and uncaught exceptions (must be none)
-import { spawn } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import http from "node:http";
 import { pathToFileURL } from "node:url";
-import { findChrome } from "./chrome_path.mjs";
+import { startChrome } from "./chrome_path.mjs";
 
 const dir = path.resolve(process.argv[2]);
 const W = +(process.argv[3] || 1600), H = +(process.argv[4] || 900);
 const shot = process.argv[5] || null;
-const CHROME = findChrome();
-if (!CHROME) { console.error("no Chrome found; set CHROME"); process.exit(2); }
 
-const port = 9700 + Math.floor(Math.random() * 200);
-const udd = fs.mkdtempSync(path.join(os.tmpdir(), "qccd-cols-"));
-const chrome = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${udd}`,
-  "--disable-extensions", "--no-first-run", "--no-default-browser-check", `--window-size=${W},${H}`,
-  "--allow-file-access-from-files", "about:blank"], { stdio: "ignore" });
-const getJSON = (u) => new Promise((res, rej) => http.get(u, (r) => { let s = ""; r.on("data", (d) => (s += d)); r.on("end", () => { try { res(JSON.parse(s)); } catch (e) { rej(e); } }); }).on("error", rej));
-let targets = null;
-for (let i = 0; i < 100 && !targets; i++) {
-  try { const t = await getJSON(`http://127.0.0.1:${port}/json/list`); if (t.length) targets = t; } catch (e) { /* not up yet */ }
-  if (!targets) await new Promise((r) => setTimeout(r, 100));
-}
-const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+const { chrome, debugUrl } = await startChrome("qccd-cols-", [`--window-size=${W},${H}`, "--allow-file-access-from-files"]);
+const ws = new WebSocket(debugUrl);
 await new Promise((r) => ws.addEventListener("open", r, { once: true }));
 let seq = 0;
 const pending = new Map();

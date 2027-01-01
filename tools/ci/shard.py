@@ -1,8 +1,9 @@
-"""Which test files belong to shard K of N: `python tools/ci/shard.py 3/20`.
+"""Which test files belong to shard K of N: `python tools/ci/shard.py 3/6`.
 
-The files are dealt by how long they took on GitHub (`seconds.json`), longest first, each to the
-shard with the least work so far, so the shards finish together.  A file with no time yet counts
-as 20 seconds.  Every file under tests/ is in exactly one shard; `tests/test_ci_shards.py` checks.
+The files are dealt by how long they took on GitHub (`seconds.json`, written by `seconds.py`),
+longest first, each to the shard with the least work so far, so the shards finish together.  A
+file with no time yet counts as 20 seconds.  Every file under tests/ is in exactly one shard;
+`tests/test_ci_shards.py` checks.
 """
 
 from __future__ import annotations

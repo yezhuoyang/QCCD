@@ -1,0 +1,125 @@
+"""What a test needs beyond the repository and standard Python, said in one place.
+
+Mark a test with the need (`@pytest.mark.node`, or `pytestmark = pytest.mark.browser` for a whole
+file).  Where the need is not met the test is skipped, with the need's name as the reason.
+
+On a machine that is meant to have a need, its absence is a fault and not a reason to skip:
+
+    python -m pytest --require node,browser,compiler
+
+makes a test that lacks one of them fail.  The nightly run requires all it installs, so a tool
+that stops being found there cannot quietly switch its tests off.
+
+Three needs are also recognised when a test runs into them: code that looks for the QCCDCert build,
+for the third-party schedule or for Lean raises an error of its own, and that error is the same skip.
+"""
+
+from __future__ import annotations
+
+import functools
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from chrome_path import CHROME  # noqa: E402
+
+
+def _node() -> bool:
+    return shutil.which("node") is not None
+
+
+def _browser() -> bool:
+    return _node() and CHROME is not None
+
+
+def _tool(name: str) -> bool:
+    from qccd.workspace.evaluator import Toolchain
+    return getattr(Toolchain.discover(), name) is not None
+
+
+def _cert() -> bool:
+    from qccd.cert.toolchain import available
+    return available()
+
+
+def _lean() -> bool:
+    from qccd.distributed.ir import proof
+    try:
+        return bool(proof._lean())
+    except proof.LeanMissing:
+        return False
+
+
+def _deck() -> bool:
+    from qccd.ir.import_deck import DEFAULT_HTML
+    return (ROOT / DEFAULT_HTML).exists()
+
+
+#: the need -> (what the skip says, whether this machine has it)
+NEEDS = {
+    "node": ("Node.js", _node),
+    "browser": ("Node.js and Chrome", _browser),
+    "compiler": ("the compiler: `qccd toolchain install`", lambda: _tool("qccdc")),
+    "checker": ("the Lean checker: `qccd toolchain install`", lambda: _tool("qcheck")),
+    "lean": ("the Lean release that qccd/distributed/ir/lean/lean-toolchain names", _lean),
+    "cert": ("a QCCDCert build, which is private until its paper is out", _cert),
+    "deck": ("the 24-ancilla schedule's page, which is third-party and not in the repository", _deck),
+}
+#: the error that says a need is missing, met while the test runs -> the need
+RAISED = {("qccd.cert.toolchain", "ToolchainMissing"): "cert", ("qccd.ir.import_deck", "DeckMissing"): "deck",
+          ("qccd.distributed.ir.proof", "LeanMissing"): "lean"}
+
+
+@functools.cache
+def has(need: str) -> bool:
+    return bool(NEEDS[need][1]())
+
+
+def pytest_addoption(parser):
+    parser.addoption("--require", default="", metavar="NEED[,NEED]",
+                     help="fail, instead of skipping, a test whose need is missing: " + ", ".join(NEEDS))
+
+
+def pytest_configure(config):
+    for need, (what, _) in NEEDS.items():
+        config.addinivalue_line("markers", f"{need}: needs {what}")
+    config.required = {n.strip() for n in config.getoption("--require").split(",") if n.strip()}
+    unknown = config.required - set(NEEDS)
+    if unknown:
+        raise pytest.UsageError(f"--require: no such need {sorted(unknown)}; there are {list(NEEDS)}")
+
+
+def _missing(item, need: str):
+    message = f"needs {NEEDS[need][0]}"
+    if need in item.config.required:
+        pytest.fail(f"{message}, and --require says this machine has it", pytrace=False)
+    pytest.skip(message)
+
+
+def _run(item):
+    try:
+        return (yield)
+    except Exception as exc:
+        for (module, name), need in RAISED.items():
+            kind = getattr(sys.modules.get(module), name, None)
+            if kind is not None and isinstance(exc, kind):
+                _missing(item, need)
+        raise
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_setup(item):
+    for need in NEEDS:
+        if item.get_closest_marker(need) is not None and not has(need):
+            _missing(item, need)
+    return (yield from _run(item))
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item):
+    return (yield from _run(item))

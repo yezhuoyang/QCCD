@@ -79,6 +79,7 @@ def test_all_fourier_native_signs_and_readouts_against_the_analytic_transform():
     assert paths == 32768 and minimum > 1 - 1e-10
 
 @verification_session()
+@pytest.mark.cert
 def test_compile_a_different_qasm_file_on_the_downloaded_fourier_library(tmp_path):
     from qccd.distributed.__main__ import main
     from qccd.site.distributed_fourier import FOURIER

@@ -37,6 +37,7 @@ from qccd.cost import corrected_model, deck_model, t1_metrics, t2_metrics  # noq
 from qccd.cost.hardware import hardware_report  # noqa: E402
 from qccd.ir import TSIR  # noqa: E402
 from qccd.arch.listing import architecture_listing, round_trip_check  # noqa: E402
+from qccd.ir.import_deck import DeckMissing  # noqa: E402
 from qccd.ir.listing import disassemble, quanta_trace, render  # noqa: E402
 from qccd.verify.control import control_trace  # noqa: E402
 from qccd.verify import replay, verify  # noqa: E402
@@ -59,9 +60,10 @@ HTML = ROOT / "visualizer_24_ancillas_24_junctions_standalone.html"
 def program_for(arch: Architecture, kind: str, spec: str = "") -> TSIR:
     """Build a program by name.  See `qccd.compile.programs` for what each one is."""
     if kind == "deck":
-        if not HTML.exists():
-            raise SystemExit(f"{HTML.name} is not here; it is third-party material and not in the repository")
-        return build(arch, "deck", html_path=HTML)
+        try:
+            return build(arch, "deck", html_path=HTML)
+        except DeckMissing as exc:
+            raise SystemExit(str(exc)) from None
     k = int(spec) if spec else None
     if kind == "walk":
         return build(arch, "walk", k or 4)

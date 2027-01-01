@@ -143,6 +143,7 @@ def test_sweeping_an_undeclared_key_raises_before_running_anything():
         a.sweep("buget", [0.1, 0.2])
 
 
+@pytest.mark.deck
 def test_a_nested_key_can_be_swept():
     b = BudgetAnalysis(device=DEV)
     r = b.sweep("scale.shuttle", [1.0, 0.5])

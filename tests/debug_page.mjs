@@ -12,9 +12,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
-import { spawn } from 'node:child_process';
-import { findChrome } from './chrome_path.mjs';
+import { startChrome } from './chrome_path.mjs';
 
 const argv = process.argv.slice(2);
 const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
@@ -36,17 +34,8 @@ const server = http.createServer((req, res) => {
   });
 });
 if (!BASE) await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const CHROME = findChrome();
-if (!CHROME) { console.error('no Chrome found; set CHROME'); process.exit(2); }
-const cport = 9500 + Math.floor(Math.random() * 400);
-const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'qccd-debug-'));
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${cport}`, `--user-data-dir=${udd}`,
-  '--disable-extensions', '--no-first-run', '--window-size=1600,1000', 'about:blank'], { stdio: 'ignore' });
-let list = null;
-for (let i = 0; i < 150 && !list; i++) {
-  try { list = await (await fetch(`http://127.0.0.1:${cport}/json/list`)).json(); } catch { await new Promise((r) => setTimeout(r, 100)); }
-}
-const ws = new WebSocket(list.find((t) => t.type === 'page').webSocketDebuggerUrl);
+const { chrome, debugUrl } = await startChrome('qccd-debug-', ['--window-size=1600,1000']);
+const ws = new WebSocket(debugUrl);
 await new Promise((r) => (ws.onopen = r));
 let seq = 0; const wait = {}; const errors = [];
 ws.onmessage = (m) => {

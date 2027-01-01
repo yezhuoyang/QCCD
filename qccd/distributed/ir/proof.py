@@ -37,13 +37,17 @@ def fingerprint() -> str:
     return h.hexdigest()
 
 
+class LeanMissing(FileNotFoundError):
+    """The Lean release that checks these proofs is not installed."""
+
+
 def _lean() -> str:
     version = (LEAN / "lean-toolchain").read_text().split(":")[1].strip()
     exe = Path.home() / ".elan" / "toolchains" / f"leanprover--lean4---{version}" / "bin" / "lean"
     for p in (exe, exe.with_suffix(".exe")):
         if p.is_file():
             return str(p)
-    raise FileNotFoundError(f"Lean {version} is not installed: elan toolchain install leanprover/lean4:{version}")
+    raise LeanMissing(f"Lean {version} is not installed: elan toolchain install leanprover/lean4:{version}")
 
 
 def _run(args, folder, timeout=600):

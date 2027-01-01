@@ -14,6 +14,7 @@ import os from 'os';
 import path from 'path';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
+import { startChrome } from './chrome_path.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const API_PY = path.join(HERE, '..', 'qccd', 'site', 'comments_api.py');
@@ -23,11 +24,6 @@ export const ADMIN = { email: 'admin@example.org', password: 'admin-pass-123', n
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 export async function start({ site, python = process.env.PYTHON || 'python', serve = [], shots = null, quiet = [] }) {
-  const CHROME = process.env.CHROME || [
-    'C:/Program Files/Google/Chrome/Application/chrome.exe',
-    '/usr/bin/google-chrome', '/usr/bin/chromium-browser', '/usr/bin/chromium',
-  ].find(p => fs.existsSync(p));
-  if (!CHROME) { console.error('no Chrome found; set CHROME'); process.exit(2); }
 
   // -------- the API on a temporary database
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qccd-site-'));
@@ -72,14 +68,8 @@ export async function start({ site, python = process.env.PYTHON || 'python', ser
   const BASE = `http://127.0.0.1:${server.address().port}/`;
 
   // -------- Chrome over CDP
-  const port = 9300 + Math.floor(Math.random() * 500);
-  const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'qccd-site-chrome-'));
-  const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${udd}`,
-    '--disable-extensions', '--no-first-run', '--no-default-browser-check', '--window-size=1440,900', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
-  let targets = null;
-  for (let i = 0; i < 100 && !targets; i++) { try { targets = await getJSON(`http://127.0.0.1:${port}/json/list`); } catch { await sleep(100); } }
-  const tab = targets.find(t => t.type === 'page');
-  const ws = new WebSocket(tab.webSocketDebuggerUrl);
+  const { chrome, udd, debugUrl } = await startChrome('qccd-site-chrome-', ['--window-size=1440,900', '--hide-scrollbars']);
+  const ws = new WebSocket(debugUrl);
   await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
   let seq = 0; const pending = new Map(); const listeners = new Map();
   ws.onmessage = (ev) => {

@@ -113,6 +113,7 @@ def test_a_pair_search_submission_needs_the_native_request_certificate(tmp_path)
         _candidate(path, path.name, dict(receipt, relayConsumption={}), machine=free, submission=True)
 
 
+@pytest.mark.cert
 def test_hardware_comparison_passes_repeat_and_shuttle_search_to_each_machine(tmp_path, monkeypatch):
     import json
     from io import BytesIO

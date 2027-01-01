@@ -14,14 +14,12 @@
 // page on stdout unless --quiet, then a summary.
 import fs from 'fs';
 import http from 'http';
-import os from 'os';
 import path from 'path';
-import { spawn } from 'child_process';
 // the rendered-page path probe: `PROBE` is taken under another name because this
 // file already has one, and the two ask different questions of the same page
 import { PROBE as PATH_PROBE, describe as describePaths, PLANT, UNPLANT }
   from './_rendered_paths.mjs';
-import { findChrome } from './chrome_path.mjs';
+import { startChrome } from './chrome_path.mjs';
 //: The studio's pane buttons, read out of the page so a new pane is covered the day it is
 //: added.  `OPEN_PANES` from the module clicks them all at once, which is the wrong shape
 //: here -- see the loop in `visit`.
@@ -37,8 +35,6 @@ const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : nu
 const SHOTS = opt('--shots'), ONLY = opt('--only'), QUIET = args.includes('--quiet');
 const LIVE = opt('--base'), RESOLVE = opt('--resolve');
 const CALIBRATE = args.includes('--calibrate');
-const CHROME = findChrome();
-if (!CHROME) { console.error('no Chrome found; set CHROME'); process.exit(2); }
 
 // -------- a static server ------------------------------------------------------------
 const MIME = { '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.gif': 'image/gif',
@@ -62,19 +58,8 @@ if (!LIVE) await new Promise(r => server.listen(0, '127.0.0.1', r));
 const BASE = LIVE ? LIVE.replace(/\/?$/, '/') : `http://127.0.0.1:${server.address().port}/`;
 
 // -------- Chrome over CDP ---------------------------------------------------------------
-const port = 9300 + Math.floor(Math.random() * 500);
-const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'qccd-site-'));
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${udd}`,
-  '--disable-extensions', '--no-first-run', '--no-default-browser-check', '--window-size=1440,900',
-  '--hide-scrollbars', ...(RESOLVE ? [`--host-resolver-rules=MAP ${RESOLVE.split('=')[0]} ${RESOLVE.split('=')[1]}`] : []),
-  'about:blank'], { stdio: 'ignore' });
-const getJSON = (u) => new Promise((res, rej) => http.get(u, r => { let s = ''; r.on('data', d => s += d); r.on('end', () => { try { res(JSON.parse(s)); } catch (e) { rej(e); } }); }).on('error', rej));
-let targets = null;
-for (let i = 0; i < 100 && !targets; i++) {
-  try { targets = await getJSON(`http://127.0.0.1:${port}/json/list`); } catch { await new Promise(r => setTimeout(r, 100)); }
-}
-const page = targets.find(t => t.type === 'page');
-const ws = new WebSocket(page.webSocketDebuggerUrl);
+const { chrome, udd, debugUrl } = await startChrome('qccd-site-', ['--window-size=1440,900', '--hide-scrollbars', ...(RESOLVE ? [`--host-resolver-rules=MAP ${RESOLVE.split('=')[0]} ${RESOLVE.split('=')[1]}`] : [])]);
+const ws = new WebSocket(debugUrl);
 await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
 let seq = 0; const pending = new Map(); const listeners = new Map();
 ws.onmessage = (ev) => {

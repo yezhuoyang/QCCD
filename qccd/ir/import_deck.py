@@ -31,6 +31,7 @@ from . import provenance as prov
 from .tsir import TSIR, Instruction, Participant, loop_shift
 
 __all__ = [
+    "DeckMissing",
     "extract_inline_data",
     "import_schedule",
     "completeness_report",
@@ -42,6 +43,10 @@ DEFAULT_HTML = "visualizer_24_ancillas_24_junctions_standalone.html"
 INLINE_PREFIX = "const INLINE_DATA = "
 
 
+class DeckMissing(FileNotFoundError):
+    """The schedule's page is not here.  It is third-party material, so a clone does not have it."""
+
+
 def extract_inline_data(path: str | Path = DEFAULT_HTML) -> dict:
     """Pull `INLINE_DATA` out of the standalone HTML.
 
@@ -49,6 +54,8 @@ def extract_inline_data(path: str | Path = DEFAULT_HTML) -> dict:
     by its prefix rather than by its number so that an edit above it cannot silently
     change what gets imported.
     """
+    if not Path(path).exists():
+        raise DeckMissing(f"{Path(path).name} is not here; it is third-party material and not in the repository")
     text = Path(path).read_text(encoding="utf-8")
     for lineno, line in enumerate(text.splitlines(), start=1):
         stripped = line.strip()
