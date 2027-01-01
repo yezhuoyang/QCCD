@@ -2162,7 +2162,7 @@ function stateParams() {
   if (S.lesson) q.set('lesson', S.lesson.id + '.' + (S.lesson.at + 1));
   return q;
 }
-// this page, as a path under the site's root (board/five_qubit/08_torus4x4.html)
+// this page, as a path under the site's root (board/steane/01_stationary_chain.html)
 function sitePath() {
   try {
     var root = new URL(CFG.root, location.href).pathname;
