@@ -50,6 +50,7 @@ jobs:
       - name: The pages several tests open
         run: |
           python -m qccd regen
+          python -m qccd demo
           python -m qccd tutorial -o out/tutorial
           python -m qccd studio --seed arch/grid9x9.arch.json --program walk -o out/studio_grid.html
       - name: Tests

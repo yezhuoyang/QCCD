@@ -115,6 +115,12 @@ DECK_PAGE = OUT / "ring144_24v__deck__deck.html"
 CORR_PAGE = OUT / "ring144_24v__deck__corrected.html"
 
 
+def _need(page: Path) -> None:
+    if not page.exists():
+        pytest.skip("needs the 24-ancilla schedule, which is third-party and not in the repository"
+                    if "__deck__" in page.name else "run `python -m qccd demo`")
+
+
 # ======================================================================================
 # THE LOOP THAT WAS NEVER CLOSED
 # ======================================================================================
@@ -416,8 +422,7 @@ def test_retuning_a_zone_and_the_wiring_reprices_live(tmp_path):
     reason the whole family is worth its serialization penalty, and it is a number the
     editor can put next to the user's cursor because it is pure counting.
     """
-    if not CORR_PAGE.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(CORR_PAGE)
     script = [
         {"do": "mode", "mode": "edit"},
         {"do": "emit", "op": {"method": "set_zone", "args": ["trap"],
@@ -459,8 +464,7 @@ def test_a_topology_edit_blocks_the_price_instead_of_guessing(tmp_path):
     showing a number would be showing a confidently wrong one.  `validateProgram` runs
     BEFORE pricing for exactly this reason, and it names the node.
     """
-    if not CORR_PAGE.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(CORR_PAGE)
     script = [{"do": "mode", "mode": "edit"},
               {"do": "remove", "sel": [{"kind": "site", "id": "S0"}], "label": "remove S0"},
               {"do": "undo", "label": "undo"}]
@@ -541,8 +545,7 @@ def census(page: Path, *, tmp_path: Path = None, edit=None, frames=None) -> dict
 def test_deleting_a_site_stops_the_animation_instead_of_drawing_a_stale_programme(
         tmp_path, stem):
     page = OUT / f"{stem}.html"
-    if not page.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(page)
     clean = census(page, frames=40)
     assert clean["overlap_frames"] == 0 and clean["ions_visible_max"] > 0
     assert clean["program_stale"] is None, "the unedited page is already frozen"
@@ -578,8 +581,7 @@ def test_removing_a_rail_the_rotation_shuttles_over_stops_the_animation(tmp_path
     not from the checker -- while `edgePoint` flew all 72 ions across a rail that was gone.
     """
     page = OUT / "cyclone_base__rotate__corrected.html"
-    if not page.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(page)
     r = census(page, tmp_path=tmp_path, frames=40, edit=[
         {"do": "mode", "mode": "edit"},
         {"do": "remove", "sel": [{"kind": "segment", "id": "E0"}]}])
@@ -599,8 +601,7 @@ def test_moving_a_site_keeps_the_animation_running(tmp_path):
     one-sided test would be satisfied by "hide the ions always".
     """
     page = OUT / "cyclone_base__rotate__corrected.html"
-    if not page.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(page)
     x, y = load(ROOT / "arch" / "cyclone_base.arch.json").device.nodes["S5"].pos
     r = census(page, tmp_path=tmp_path, frames=40, edit=[
         {"do": "mode", "mode": "edit"},
@@ -614,8 +615,7 @@ def test_moving_a_site_keeps_the_animation_running(tmp_path):
 @requires_node
 def test_undo_restores_the_animation(tmp_path):
     page = OUT / "cyclone_base__rotate__corrected.html"
-    if not page.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(page)
     site = _an_ion_site(page)
     r = census(page, tmp_path=tmp_path, frames=40, edit=[
         {"do": "mode", "mode": "edit"},
@@ -637,8 +637,7 @@ def test_pricing_never_discovers_a_topology_break_the_structural_check_missed(tm
     model, the stage silently goes back to animating a stale programme.
     """
     page = OUT / "cyclone_base__rotate__corrected.html"
-    if not page.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(page)
     checked = 0
     for kind, ident in ([("node", f"S{i}") for i in range(12)]
                         + [("segment", f"E{i}") for i in range(8)]):
@@ -727,8 +726,7 @@ def test_the_census_catches_a_page_that_freezes_when_it_should_not(tmp_path):
     emitted page rather than on a sibling copy of the source.
     """
     page = OUT / "cyclone_base__rotate__corrected.html"
-    if not page.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(page)
     x, y = load(ROOT / "arch" / "cyclone_base.arch.json").device.nodes["S5"].pos
     edit = [{"do": "mode", "mode": "edit"},
             {"do": "emit", "op": {"method": "move_site", "args": ["S5", x + 0.5, y]}}]
@@ -760,8 +758,7 @@ def test_the_side_editor_round_trips_the_listing_byte_for_byte(tmp_path):
     and it must equal `ArchListing.source()` character for character.  One assertion, and
     the editor's language can never drift from `_lit` / `_kwd`.
     """
-    if not CORR_PAGE.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(CORR_PAGE)
     from qccd.arch.listing import architecture_listing
     r = drive(CORR_PAGE, [], tmp_path)
     want = architecture_listing(load(ARCH), verify=False).source()
@@ -783,8 +780,7 @@ def test_typing_into_the_side_editor_changes_the_machine(tmp_path):
     a form or a drag would -- there is only one applier, so there is nothing for the lanes
     to disagree about.
     """
-    if not CORR_PAGE.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(CORR_PAGE)
     from qccd.arch.listing import architecture_listing
     src = architecture_listing(load(ARCH), verify=False).source()
     assert 'zone trap ' in src, src[:400]
@@ -812,8 +808,7 @@ def test_the_export_loads_back_into_python(tmp_path):
     the closed loop: edit in the browser, serialize in the browser, parse and structurally
     validate in Python.
     """
-    if not CORR_PAGE.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(CORR_PAGE)
     script = [{"do": "mode", "mode": "edit"},
               {"do": "emit", "op": {"method": "set_zone", "args": ["trap"],
                                     "kwargs": {"capacity": 4}}},
@@ -847,8 +842,7 @@ def test_the_editor_harness_catches_a_layout_that_stops_recomputing(tmp_path):
     `rebuild()` could quietly become a no-op and every assertion above would still pass,
     because a device that never changed still prices correctly.
     """
-    if not CORR_PAGE.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(CORR_PAGE)
     html = CORR_PAGE.read_text(encoding="utf-8")
     # The call now carries `layoutOpts()` -- the stage's "true scale" state -- so the
     # anchor is the call without its argument list, which matches either spelling.  A
@@ -886,8 +880,7 @@ def test_the_editor_harness_catches_a_price_that_stops_following(tmp_path):
     shipped numbers unchanged would pass every totals-based check while being completely
     inert.
     """
-    if not CORR_PAGE.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(CORR_PAGE)
     html = CORR_PAGE.read_text(encoding="utf-8")
     anchor = "      var jp = jpoint(deg.get(dst) || 0);"
     assert anchor in html, "the mutation anchor moved"
@@ -914,8 +907,7 @@ def test_a_drop_onto_another_node_is_refused_outright(tmp_path):
     the bottom-row slot at x=5 runs inward to the mid-line.  Dragging `S5` there looks
     entirely reasonable on screen.
     """
-    if not CORR_PAGE.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(CORR_PAGE)
     arch = load(ARCH)
     assert arch.device.nodes["A138"].pos == (5.0, 0.5), (
         "the fixture moved; pick another pair of nodes that share a position")
@@ -952,8 +944,7 @@ def test_the_browser_edit_list_replays_in_python_to_the_same_device(tmp_path):
     the browser would keep showing a perfectly plausible number for a machine that cannot
     be built.
     """
-    if not CORR_PAGE.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(CORR_PAGE)
     script = [
         {"do": "mode", "mode": "edit"},
         {"do": "drag", "id": "S1", "to": [1.0, 0.35], "free": True},
@@ -1022,8 +1013,7 @@ def test_an_edit_RE_DERIVES_the_rule_verdicts_and_names_what_it_cannot(tmp_path)
         Python (R4d, R7b, R9, R10, R15, R16) and R23, which `engine.js` does not mirror --
         and they stay grey no matter what the user does.
     """
-    if not CORR_PAGE.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(CORR_PAGE)
     r = drive(CORR_PAGE, [{"do": "mode", "mode": "edit"},
                           {"do": "emit", "op": {"method": "set_zone", "args": ["trap"],
                                                 "kwargs": {"capacity": 4}}},
@@ -1059,8 +1049,7 @@ def test_the_exported_specification_reads_back(tmp_path):
     renderer.  A topology edit lands as the sites and rails it made, and nothing on this
     path is executed: each declaration is one record through `apply_program`'s whitelist.
     """
-    if not CORR_PAGE.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(CORR_PAGE)
     r = drive(CORR_PAGE, [
         {"do": "mode", "mode": "edit"},
         {"do": "drag", "id": "S1", "to": [1.0, 0.35], "free": True},
@@ -1123,8 +1112,7 @@ AVATAR_PAGES = ["ring144_24v__deck__corrected", "cyclone_base__rotate__corrected
 @pytest.mark.parametrize("stem", AVATAR_PAGES)
 def test_the_palette_avatar_is_the_stage_s_own_mark(stem, tmp_path):
     page = OUT / f"{stem}.html"
-    if not page.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(page)
     r = drive(page, [], tmp_path)
     p = r["avatar_parity"]
     assert p and p["n"] > 0, "no site to compare -- the census measured nothing"
@@ -1148,8 +1136,7 @@ def test_an_unsaturated_capacity_is_actually_covered(tmp_path):
     through the ordinary edit verbs and re-checks.
     """
     page = OUT / "ring144_24v__deck__corrected.html"
-    if not page.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(page)
     assert drive(page, [], tmp_path)["avatar_parity"]["unsaturated"], (
         "every site on this page is at or above the capacity where the bar saturates; "
         "the parity sweep cannot distinguish a forked renderer here")
@@ -1228,8 +1215,7 @@ def test_every_element_on_the_stage_is_clickable(stem, node_min, seg_min, tmp_pa
     the segment it sits on.  Measured before: cyclone 13/25 of a node's own body (48%),
     the deck page 5/51 of a segment's own length (10%)."""
     page = OUT / f"{stem}.html"
-    if not page.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(page)
     r = drive(page, [], tmp_path)
     reach = r["reach_base"]
     assert reach["threw"] == 0, reach["msg"]
@@ -1287,8 +1273,7 @@ def test_transport_is_owned_by_programme_validity_not_by_a_mode(tmp_path):
     story depending on which had spoken last.  One rule now: disabled iff the programme no
     longer fits the device."""
     page = OUT / "ring144_24v__deck__corrected.html"
-    if not page.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(page)
     x, y = load(ARCH).device.nodes["S1"].pos
     # a free 0.3-step nudge, as the pricing tests use: one full step lands S1 on a
     # neighbour and is refused as `coincident`, which would prove nothing here
@@ -1310,8 +1295,7 @@ def test_dragging_a_node_does_not_pan_the_stage(tmp_path):
     picture slid out from under the gesture.  Measured on a replayed drag: the viewBox
     went from x=0 to x=-8.96 while the node was moving."""
     page = OUT / "ring144_24v__deck__corrected.html"
-    if not page.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(page)
     x, y = load(ARCH).device.nodes["S1"].pos
     r = drive(page, [{"do": "mode", "mode": "edit"},
                      {"do": "drag", "id": "S1", "to": [x, y + 1]}], tmp_path)
@@ -1324,8 +1308,7 @@ def test_a_segment_and_a_loop_can_be_moved(tmp_path):
     """`begin('segment', ...)` returned null -- `nodeById[id]` is never a segment id -- so
     a segment could be selected and never dragged, and a loop could be neither."""
     page = OUT / "cyclone_base__rotate__corrected.html"
-    if not page.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(page)
     dev = load(ROOT / "arch" / "cyclone_base.arch.json").device
     sid = sorted(dev.segments)[0]
     x, y = dev.nodes[dev.segments[sid].ends[0]].pos
@@ -1345,8 +1328,7 @@ def test_escape_cancels_a_live_drag(tmp_path):
     and never told the editor -- so `EDITOR.selection()` was unchanged after Escape and
     `drop()` still committed the move."""
     page = OUT / "ring144_24v__deck__corrected.html"
-    if not page.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(page)
     x, y = load(ARCH).device.nodes["S1"].pos
     base = drive(page, [], tmp_path)["steps"][0]
     r = drive(page, [{"do": "mode", "mode": "edit"},
@@ -1529,8 +1511,7 @@ def test_deleting_a_node_does_not_break_every_later_mouse_move(tmp_path):
     `nodeById[<gone>]` and threw -- killing hover, dragging and selection for the rest of
     the session."""
     page = OUT / "cyclone_base__rotate__corrected.html"
-    if not page.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(page)
     r = drive(page, [{"do": "mode", "mode": "edit"},
                      {"do": "remove", "sel": [{"kind": "node", "id": "S5"}]}], tmp_path)
     assert r["reach_edited"]["threw"] == 0, r["reach_edited"]["msg"]
@@ -1542,8 +1523,7 @@ def test_the_selection_panel_describes_the_thing_you_clicked(tmp_path):
     `removeSelected` tested `kind === 'segment'` -- three functions, three vocabularies,
     and the panel was blank for every node on the stage."""
     page = OUT / "ring144_24v__deck__corrected.html"
-    if not page.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(page)
     r = drive(page, [{"do": "mode", "mode": "edit"},
                      {"do": "select", "sel": [{"kind": "site", "id": "S1"}]}], tmp_path)
     assert "S1" in r["inspector"], r["inspector"][:200]
@@ -1556,8 +1536,7 @@ def test_the_selection_panel_describes_the_thing_you_clicked(tmp_path):
 @requires_node
 def test_a_marquee_selects_what_it_encloses(tmp_path):
     page = OUT / "cyclone_base__rotate__corrected.html"
-    if not page.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(page)
     dev = load(ROOT / "arch" / "cyclone_base.arch.json").device
     xs = [n.pos[0] for n in dev.nodes.values()]
     ys = [n.pos[1] for n in dev.nodes.values()]
@@ -1578,8 +1557,7 @@ def test_a_loop_refuses_deletion_by_name_rather_than_leaking_topology(tmp_path):
     `edit.js` has no `remove_loop` op -- so it would have issued `remove_node` with a loop
     id and shown the mirror's bare `topology` refusal."""
     page = OUT / "cyclone_base__rotate__corrected.html"
-    if not page.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(page)
     lid = sorted(load(ROOT / "arch" / "cyclone_base.arch.json").device.loops)[0]
     r = drive(page, [{"do": "mode", "mode": "edit"},
                      {"do": "remove", "sel": [{"kind": "loop", "id": lid}]}], tmp_path)
@@ -1656,8 +1634,7 @@ def test_the_avatar_guard_catches_a_second_renderer(tmp_path):
     defect the design forbids -- by forking `siteLen` inside `buildStatic`.  The palette
     still renders a perfectly plausible bar, which is the whole danger."""
     page = OUT / "ring144_24v__deck__corrected.html"
-    if not page.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(page)
     assert drive(page, [], tmp_path)["avatar_parity"]["all_match"] is True
 
     html = page.read_text(encoding="utf-8")
@@ -1712,8 +1689,7 @@ def test_the_pan_guard_can_fail(tmp_path):
     under the drag again -- while the reach numbers stay put, which is what proves the
     viewBox assertion is the one carrying this property."""
     page = OUT / "ring144_24v__deck__corrected.html"
-    if not page.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(page)
     x, y = load(ARCH).device.nodes["S1"].pos
     script = [{"do": "mode", "mode": "edit"}, {"do": "drag", "id": "S1", "to": [x, y + 1]}]
     assert drive(page, script, tmp_path)["vb_base"] == drive(page, script, tmp_path)["vb_edited"]
@@ -1759,8 +1735,7 @@ def test_the_hit_shape_guard_can_fail(tmp_path):
     for stem, key, floor in [("cyclone_base__rotate__corrected", "node", 1.0),
                              ("ring144_24v__deck__corrected", "seg", 0.35)]:
         page = OUT / f"{stem}.html"
-        if not page.exists():
-            pytest.skip("run `python -m qccd demo`")
+        _need(page)
         good = drive(page, [], tmp_path)["reach_base"][key]
         assert good[0] / good[1] >= floor
 
@@ -1848,8 +1823,7 @@ def test_a_drag_keeps_a_bowed_rail_bowed_and_its_electrodes_on_screen(tmp_path):
     first of the collaborator's three requests ("ions move only along the RF rails")
     failing on the one gesture a designer makes constantly.
     """
-    if not CORR_PAGE.exists():
-        pytest.skip("run `python -m qccd demo`")
+    _need(CORR_PAGE)
     r = drive(CORR_PAGE, [], tmp_path)
     b = r.get("bow_probe")
     assert b is not None, "the bowed-rail probe did not run"
