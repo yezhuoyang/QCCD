@@ -48,7 +48,7 @@ ruff check
 lint-imports                                            # which part of the package may use which
 ```
 
-All tests take over half an hour on one computer. GitHub runs them in parts on your pull request in about fifteen minutes, so there is no need to run them all yourself. It also builds the whole website.
+All tests take over half an hour on one computer. GitHub runs them in parts on your pull request in about twenty-five minutes, so there is no need to run them all yourself. It also builds the whole website.
 
 To see a page of the website you changed, build its section: `python -m qccd site --list` names them, and `python -m qccd site --only home` writes one into `site/`.
 
