@@ -37,7 +37,7 @@ sys.path.insert(0, str(ROOT))
 from qccd import Machine                                    # noqa: E402
 from qccd.cost.models import corrected_model                # noqa: E402
 from qccd.ir.tsir import TSIR                               # noqa: E402
-from qccd.ruleset.compile import compile_under              # noqa: E402
+from qccd.compile.under_rules import compile_under              # noqa: E402
 
 QCCDC = ROOT / "Compiler" / "ocaml" / "_build" / "default" / "bin" / "qccdc_cli.exe"
 WORK = ROOT / "out" / "q07"
@@ -242,7 +242,7 @@ def goal3_point(code: str, *, layers: int = 3, per_trap: int = 1, cooling: str =
     from qccd.compile.c2lr_router import Refused
     from qccd.ruleset import FAILS, HOLDS, check, legacy_config
     from qccd.ruleset import load as load_rules
-    from qccd.ruleset.compile import circuit_of_certificate
+    from qccd.ruleset.model import circuit_of_certificate
     from qccd.ruleset.programme import programme_execution
 
     rel = G.release(code)

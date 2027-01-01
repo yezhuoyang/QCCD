@@ -62,6 +62,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping, Sequence
 
+from . import REFUSED_EXIT
 from ..arch import Architecture
 from ..arch.c2lr import DIAGONALS, NotC2LR, Variation, declared, geometry, is_c2lr
 from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET, ENTANGLER, ENTANGLERS, GATE_SETS, KIND
@@ -962,7 +963,6 @@ def main(argv: list[str] | None = None) -> int:
                     help="the native gate set the gates are lowered to: ms (R, VZ, MS; the default) or "
                          "rzz (R, VZ, RZZ: Quantinuum's)")
     a = ap.parse_args(argv)
-    from ..bench.contract import REFUSED_EXIT
     out = Path(a.out)
     try:
         final, cert = compile_with_router(Path(a.circuit).read_text(encoding="utf-8"), a.device,

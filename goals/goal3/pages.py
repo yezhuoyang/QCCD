@@ -92,7 +92,7 @@ def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000
     from families import RULES
     from qccd.ruleset import FAILS, check, legacy_config
     from qccd.ruleset import load as load_rules
-    from qccd.ruleset.compile import circuit_of_certificate
+    from qccd.ruleset.model import circuit_of_certificate
     from qccd.ruleset.programme import programme_execution
     # a point compiled by the dedicated scheduler is judged by the set its row names
     # (`families.rule_set`), not by its family's

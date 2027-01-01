@@ -455,7 +455,7 @@ it: R13's `max_chain` bounds a gate's chain (without R13 only
 the trap's capacity does), and without R22 a transport cycle may carry unlike motions.
 Everything else it obeys whatever the set says, since a programme that keeps stricter rules
 keeps weaker ones. Then the programme is judged by **every** rule of the set, including rules
-the compiler has never heard of: `python -m qccd.ruleset compile <circuit> --arch <machine> -o
+the compiler has never heard of: `python -m qccd.compile <circuit> --arch <machine> -o
 <out> --rules <set>` does both, and `python -m qccd.ruleset check <programme> --arch <machine>
 --rules <set>` judges a programme you already have.
 

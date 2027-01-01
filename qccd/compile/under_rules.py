@@ -1,9 +1,11 @@
 """Compiling under a rule set: the rule set goes in, and every rule of it is checked on what
 comes out.
 
-    from qccd.ruleset.compile import compile_under
+    from qccd.compile.under_rules import compile_under
     out = compile_under("bell.qasm", "arch/chain.arch.json", "standard", "out/bell")
     out["report"].summary()
+
+or, in a terminal, `python -m qccd.compile bell.qasm --arch arch/chain.arch.json -o out/bell`.
 
 The compiler is given the rule set itself (`qccdc ... --rules`), resolved into one file, and
 plans with what it knows how to satisfy (`Compiler/ocaml/lib/rules.ml`).  The programme is
@@ -20,24 +22,16 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from . import RuleSet, check, load
-from .model import CircuitOpData
+from .cooling import CoolingPolicy, insert_cooling
+from ..arch import load as load_arch
+from ..cost.models import corrected_model
+from ..ir.tsir import TSIR
+from ..ruleset import RuleSet, check, load
+from ..ruleset.model import circuit_of_certificate
+from ..ruleset.programme import programme_execution
+from ..toolchain import BRIDGE, Toolchain
 
-__all__ = ["compile_under", "circuit_of_certificate"]
-
-
-def circuit_of_certificate(cert: dict) -> list[CircuitOpData]:
-    """The circuit the certificate says it compiled, with each qubit named by its ion."""
-    ion = {int(k): str(v) for k, v in (cert.get("map") or {}).items()}
-    out = []
-    for op in cert.get("circuit_ops", ()):
-        qs = tuple(ion.get(int(q), f"q{q}") for q in op.get("qubits", ()))
-        roles = ("control", "target") if op.get("name") in ("cx", "CX") and len(qs) == 2 else ()
-        args = ",".join(f"q[{q}]" for q in op.get("qubits", ()))
-        out.append(CircuitOpData(int(op["i"]), str(op["name"]), qs, roles,
-                                 text=f"{op['name']} {args}"))
-    out.sort(key=lambda c: c.index)
-    return out
+__all__ = ["compile_under"]
 
 
 def compile_under(qasm: str | Path, arch_path: str | Path, ruleset: RuleSet | str | Path,
@@ -48,13 +42,6 @@ def compile_under(qasm: str | Path, arch_path: str | Path, ruleset: RuleSet | st
 
     The compiler is `qccdc`, else the one every command uses (`Toolchain.discover`).  One released
     before rule sets ignores `--rules`; the check afterwards is what reports the difference."""
-    from ..arch import load as load_arch
-    from ..compile.cooling import CoolingPolicy, insert_cooling
-    from ..cost.models import corrected_model
-    from ..ir.tsir import TSIR
-    from ..toolchain import BRIDGE, Toolchain
-    from .programme import programme_execution
-
     exe_path = qccdc or Toolchain.discover().qccdc
     if exe_path is None:
         raise RuntimeError("the compiler (qccdc_cli) is not installed: run `qccd toolchain install`, "
