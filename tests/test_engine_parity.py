@@ -63,8 +63,9 @@ from qccd.arch import GENERATORS, TABLES, load
 from qccd.arch.device import ExpansionError
 from qccd.arch.edit import BUILD as BUILD_METHODS
 from qccd.arch.edit import SEED as SEED_METHODS
-from qccd.arch.edit import EditError, apply_program, arch_fingerprint, canonical
+from qccd.arch.edit import EditError, arch_fingerprint, canonical
 from qccd.arch.generators import expand_generator
+from qccd.author.calls import apply_program
 from qccd.author.machine_listing import (architecture_diff, architecture_listing,
                                          class_participants, statement_vocabulary, template_records)
 from qccd.api import DEFAULT_TEMPLATE, PROGRAM_METHODS
@@ -1220,7 +1221,7 @@ def _replay(calls, edits=()):
     to continue the same state the setup produced, or a `set_site_capacity` arrives with
     no geometry behind it.
     """
-    from qccd.arch.edit import apply_call
+    from qccd.author.calls import apply_call
 
     state = None
     for c in list(calls) + list(edits):

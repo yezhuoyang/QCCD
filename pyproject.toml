@@ -78,14 +78,13 @@ layers = [
   "site",
   "gadget : hamsim : distributed : repro : crypto",
   "workspace : bench : review : official",
-  "viz : debug",
   "api",
+  "viz : debug",
   "author : compile : cert : qec : evalset : analysis : releases",
   "verify : ruleset : cost",
   "arch : ir : phys : codes : sim : history : project : repo_paths : procs : jsonsafe",
 ]
 ignored_imports = [
-  "qccd.arch.edit -> qccd.api",
   "qccd.ruleset.compile -> qccd.compile.cooling",
   "qccd.ruleset.machine -> qccd.gadget.checks",
   "qccd.ruleset.machine -> qccd.gadget.floorplan",
@@ -98,7 +97,6 @@ ignored_imports = [
   "qccd.cert.studio_examples -> qccd.viz.course",
   "qccd.compile.c2lr_router -> qccd.bench.contract",
   "qccd.qec -> qccd.workspace.evaluator",
-  "qccd.api -> qccd.viz",
   "qccd.workspace.cli -> qccd.__main__",
   "qccd.workspace.service -> qccd.site.debugpage",
 ]
