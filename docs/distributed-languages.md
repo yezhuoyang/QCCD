@@ -58,9 +58,9 @@ M1: h q[0];
 share e0: q[0] from M1 to M0;
 M0: cx q[0]@e0, q[1];
 M0: cx q[0]@e0, q[2];
+close e0;
 M1: cx q[0], q[3];
 M0: rzz(0.3) q[1], q[2];
-close e0;
 M0: rx(0.4) q[1];
 ```
 

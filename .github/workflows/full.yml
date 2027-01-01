@@ -44,15 +44,25 @@ jobs:
       - name: Lean, in the release the distributed compiler's proofs name
         run: |
           curl -sSfL https://github.com/leanprover/elan/releases/download/v4.1.2/elan-x86_64-unknown-linux-gnu.tar.gz | tar xz -C "$RUNNER_TEMP"
-          "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain "$(cat qccd/distributed/ir/lean/lean-toolchain)"
+          "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain none
+          "$HOME/.elan/bin/elan" toolchain install "$(cat qccd/distributed/ir/lean/lean-toolchain)"
+      - name: A text font of ordinary width, as on a Linux desktop (the runner's own is a fifth wider)
+        run: |
+          sudo apt-get install -y fonts-liberation
+          mkdir -p ~/.config/fontconfig
+          for f in system-ui ui-sans-serif sans-serif; do
+            echo "<alias binding='same'><family>$f</family><prefer><family>Liberation Sans</family></prefer></alias>"
+          done | (echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>'; cat; echo '</fontconfig>') > ~/.config/fontconfig/fonts.conf
+          fc-match system-ui
       - name: The pages several tests open
         run: |
           python -m qccd regen
+          python -m qccd tutorial -o out/tutorial
           python -m qccd studio --seed arch/grid9x9.arch.json --program walk -o out/studio_grid.html
       - name: Tests
         run: >-
           python -m pytest $(python tools/ci/shard.py ${{ matrix.shard }}/6)
-          -q -rfEs --require node,browser,compiler,checker,lean --timeout 900 --durations 15 --junitxml junit.xml
+          -v -rfEs --require node,browser,compiler,checker,lean --timeout 900 --timeout-method thread --durations 15 --junitxml junit.xml
       - uses: actions/upload-artifact@v4
         if: always()
         with:

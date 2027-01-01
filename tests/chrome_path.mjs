@@ -23,19 +23,21 @@ export function findChrome() {
 // switches the driver adds (its window size).  Chrome picks a free port itself and writes it into
 // its profile folder, so drivers that run side by side never meet on one port.  The first Chrome
 // on a fresh machine can take well over ten seconds, hence the long wait.
-export async function startChrome(prefix, args = [], { wait = 60_000 } = {}) {
-  const exe = findChrome();
+export async function startChrome(prefix, args = [], { exe = findChrome(), wait = 60_000 } = {}) {
   if (!exe) { console.error('no Chrome found; set CHROME'); process.exit(2); }
   const udd = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   const chrome = spawn(exe, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${udd}`,
-    '--disable-extensions', '--no-first-run', '--no-default-browser-check', ...args, 'about:blank'], { stdio: 'ignore' });
+    '--disable-extensions', '--no-first-run', '--no-default-browser-check',
+    '--enable-unsafe-swiftshader',      // 3-D drawing in software, on a machine with no graphics card
+    ...args, 'about:blank'], { stdio: 'ignore' });
   const until = Date.now() + wait;
   while (Date.now() < until && chrome.exitCode === null) {
     try {
       const port = fs.readFileSync(path.join(udd, 'DevToolsActivePort'), 'utf8').split('\n')[0];
-      const tabs = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      const api = `http://127.0.0.1:${port}/json`;
+      const tabs = await (await fetch(`${api}/list`)).json();
       const page = tabs.find((t) => t.type === 'page');
-      if (page) return { chrome, udd, debugUrl: page.webSocketDebuggerUrl };
+      if (page) return { chrome, udd, api, debugUrl: page.webSocketDebuggerUrl };
     } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 100));
   }

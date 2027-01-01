@@ -183,7 +183,7 @@ def build_pages(out: Path, put: Callable, device_svg: Callable) -> list[dict]:
         helios_prog, helios_cert, helios_qasm = _compile_circuit(
             "helios", helios_arch, helios_work)
         compiled.append(("helios", helios_arch, helios_prog, helios_cert, helios_qasm,
-                         "helios"))
+                         "helios-deck"))
 
         for kind, arch, prog, cert, qasm, ruleset in compiled:
             profile = profiles[kind]
