@@ -15,6 +15,7 @@ import json
 import time
 from pathlib import Path
 
+from ..repo_paths import REPO
 from .algorithm import Algorithm, parse_algorithm, parse_algorithm_file
 from .categories import CATEGORIES, ORDER
 from .city import schedule
@@ -25,7 +26,7 @@ from .town import town
 
 __all__ = ["build_algorithm", "ALGORITHMS_DIR"]
 
-ALGORITHMS_DIR = Path(__file__).resolve().parents[2] / "examples" / "gadgets" / "algorithms"
+ALGORITHMS_DIR = REPO / "examples" / "gadgets" / "algorithms"
 
 
 def _load(alg) -> Algorithm:

@@ -8,6 +8,7 @@ import json
 from ..distributed.admission import run_bytes
 from ..distributed.native_codesign import check_codesign, codesign
 from ..distributed.native_sequence import check_sequence
+from ..repo_paths import REPO
 from .distributed_boards import NAMES
 from .distributed_h_tree import ASSETS
 
@@ -28,7 +29,7 @@ DESIGNS = {1: ("bell-link-chain", "Chain and racetrack"), 3: ("bell-link-junctio
 
 
 def machines():
-    examples = Path(__file__).resolve().parents[2] / "examples" / "distributed"
+    examples = REPO / "examples" / "distributed"
     chain = json.loads((examples / "feedback-chain-racetrack.machine.json").read_bytes())
     junction = json.loads((examples / "feedback-junction-ring.machine.json").read_bytes())
     cut = dict(chain, links=[])
@@ -37,7 +38,7 @@ def machines():
 
 
 def seat_proposals():
-    examples = Path(__file__).resolve().parents[2] / "examples" / "distributed"
+    examples = REPO / "examples" / "distributed"
     one_seat = machines()[0][1]
     two_seats = json.loads((examples / "resident-routing.machine.json").read_bytes())
     return [("m0.json", one_seat), ("two-seats.json", dict(two_seats, capacity=[2, 1], links=[]))]
@@ -66,7 +67,7 @@ def reserved_line():
 
 
 def rail_proposals():
-    path = Path(__file__).resolve().parents[2] / "examples/distributed/h-tree.machine.json"
+    path = REPO / "examples/distributed/h-tree.machine.json"
     proposals = []
     for name, removed in (("closed", "Store_Gate"), ("east", "NW_Left"), ("open", None)):
         reference = json.loads(path.read_bytes())
@@ -81,7 +82,7 @@ def rail_proposals():
 
 
 def comb_proposals():
-    path = Path(__file__).resolve().parents[2] / "examples/distributed/comb-oracle.machine.json"
+    path = REPO / "examples/distributed/comb-oracle.machine.json"
     proposals = []
     for name in ("occupied-output", "gate-entry", "repaired-spine"):
         machine = json.loads(path.read_bytes())

@@ -89,6 +89,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from ..repo_paths import REPO
 from ..verify.timed import Context, Event, PortGraph, Profile, Report, TimedSchedule, Violation, check
 
 __all__ = [
@@ -1376,5 +1377,5 @@ if __name__ == "__main__":
 
     ap = argparse.ArgumentParser(description="Replay MQT IonShuttler's schedules in the timed checker")
     ap.add_argument("out", nargs="?",
-                    default=str(Path(__file__).resolve().parents[2] / "Reproduce" / "schoenberger2024"))
+                    default=str(REPO / "Reproduce" / "schoenberger2024"))
     reproduce(ap.parse_args().out)

@@ -31,9 +31,10 @@ from __future__ import annotations
 import html
 import json
 import re
-from pathlib import Path
 
-TUTORIAL_JS = Path(__file__).resolve().parents[2] / "qccd" / "viz" / "js" / "tutorial.js"
+from ..repo_paths import PACKAGE
+
+TUTORIAL_JS = PACKAGE / "viz" / "js" / "tutorial.js"
 
 #: What finishing each part makes the reader.  The levels are these names, reached at the
 #: number of lessons the parts before have in all; a lesson done out of order still counts.

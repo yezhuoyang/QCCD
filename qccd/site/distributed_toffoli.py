@@ -18,10 +18,11 @@ from ..distributed.controller_bundle import write_bundle
 from ..distributed.gate_library import build_library
 from ..distributed.library_codesign import read_candidate, read_heat, verify_portfolio
 from ..distributed.native_sequence import check_sequence, playback_segments
+from ..repo_paths import REPO
 from ..sim.statevec import SparseState
 from .distributed_h_tree import ASSETS
 
-EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "distributed"
+EXAMPLES = REPO / "examples" / "distributed"
 SOURCE = EXAMPLES / "relay-toffoli.qasm"
 DESIGNS = {"toffoli-line": "Optical line", "toffoli-triangle": "Optical triangle"}
 BOUND_NS = 5_000_000

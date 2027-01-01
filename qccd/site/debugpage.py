@@ -34,12 +34,12 @@ import zipfile
 from pathlib import Path
 
 from ..debug import panel
+from ..repo_paths import PACKAGE, REPO as ROOT
 from ..viz.linked import DATA_OPEN
 from .shell import document
 
 HERE = Path(__file__).parent
 SRC = HERE / "debug"
-ROOT = HERE.parents[1]
 
 PYODIDE_VERSION = "314.0.7"
 PYODIDE_URL = (f"https://github.com/pyodide/pyodide/releases/download/{PYODIDE_VERSION}/"
@@ -132,18 +132,17 @@ def python_zip() -> bytes:
     rule sets, the Studio's scripts and schema), the top-level modules, and the template
     machine the renderer reads."""
     buf = io.BytesIO()
-    pkg = ROOT / "qccd"
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         def add(p: Path):
-            rel = p.relative_to(ROOT).as_posix()
+            rel = f"{PACKAGE.name}/{p.relative_to(PACKAGE).as_posix()}"
             info = zipfile.ZipInfo(rel, date_time=(2020, 1, 1, 0, 0, 0))   # same bytes every build
             info.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(info, p.read_bytes())
         for m in PY_MODULES:
-            if (pkg / m).exists():
-                add(pkg / m)
+            if (PACKAGE / m).exists():
+                add(PACKAGE / m)
         for name in PY_PACKAGES:
-            for p in sorted((pkg / name).rglob("*")):
+            for p in sorted((PACKAGE / name).rglob("*")):
                 if panel.SRC in p.parents:                       # the panel is the page's, not the worker's
                     continue
                 if p.is_file() and "__pycache__" not in p.parts and p.suffix in (".py", ".rules", ".eval", ".js", ".json"):

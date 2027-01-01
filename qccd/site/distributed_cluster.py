@@ -1,6 +1,5 @@
 """Compare a four-cycle graph state on matched QCCD floorplans and Bell factories."""
 import json
-from pathlib import Path
 from shutil import copyfile
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
@@ -9,10 +8,11 @@ from ..distributed.admission import verification_session
 from ..distributed.circuit_replay import simulate_output
 from ..distributed.continuous import render_machine_design, render_timed_modules
 from ..distributed.dispatch_order import timing_sweep
+from ..repo_paths import REPO
 from .distributed_h_tree import ASSETS, replay_design, write_archive
 
 
-EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "distributed"
+EXAMPLES = REPO / "examples" / "distributed"
 DESIGNS = {
     "cluster-chain": "Chain with one lane per factory",
     "cluster-ladder-shared": "Ladder with one lane per factory",
