@@ -17,9 +17,10 @@ import time
 from pathlib import Path
 
 from . import catalog, importers, models
+from ..repo_paths import REPO
 from ..verify.timed import TimedSchedule, check
 
-ROOT = Path(__file__).resolve().parents[2] / "Reproduce"
+ROOT = REPO / "Reproduce"
 
 PROFILES = {"QCCDSIM": models.QCCDSIM, "QCCDSIM_PHYSICAL": models.QCCDSIM_PHYSICAL,
             "JONES_WISE_ARTIFACT": models.JONES_WISE_ARTIFACT,

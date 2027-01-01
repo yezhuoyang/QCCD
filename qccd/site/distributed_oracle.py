@@ -2,17 +2,17 @@
 import hashlib
 import json
 import math
-from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from ..distributed.admission import DURATION_COMPARISON, checker_hash, run_bytes
 from ..distributed.circuit_replay import simulate_output
 from ..distributed.continuous import render_machine_design, render_timed_modules
 from ..distributed.design_selection import align_requests, clock_plan, logical_requests, replay_bounds, select_design, service_intervals
+from ..repo_paths import REPO
 from .distributed_h_tree import ASSETS, replay_design, write_archive
 
 
-EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "distributed"
+EXAMPLES = REPO / "examples" / "distributed"
 SERVICE_NS = (750_000, 15_000_000)
 DESIGNS = (
     ("bv-chain", "Four-site chain", 1),

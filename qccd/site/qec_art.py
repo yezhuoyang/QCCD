@@ -24,12 +24,12 @@ import math
 import re
 from dataclasses import dataclass
 from functools import lru_cache
-from pathlib import Path
 
 from ..codes import gf2
+from ..repo_paths import REPO
 from . import progress as pd
 
-CODES = Path(__file__).resolve().parents[2] / "goals" / "goal3" / "codes"
+CODES = REPO / "goals" / "goal3" / "codes"
 
 INK, MUTED, LINE = "#182230", "#667085", "#d0d5dd"
 #: a check's colour by its type, in every drawing

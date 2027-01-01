@@ -1,13 +1,13 @@
 """Compare optical connectivity on the same three-module machine and input circuit."""
 import hashlib
 import json
-from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from ..distributed.admission import DURATION_COMPARISON, SOURCE_REQUESTS, checker_hash, checker_sources, run_bytes
 from ..distributed.continuous import render_machine_design, render_timed_modules
 from ..distributed.design_selection import align_requests, clock_plan, logical_requests, replay_bounds, select_design, source_request_input
+from ..repo_paths import REPO
 from .distributed_h_tree import ASSETS, replay_design, write_archive
 
 
@@ -17,7 +17,7 @@ INTERVAL = (750_000, 15_000_000)
 
 
 def route_machines():
-    examples = Path(__file__).resolve().parents[2] / "examples" / "distributed"
+    examples = REPO / "examples" / "distributed"
     chain, race = json.loads((examples / "feedback-chain-racetrack.machine.json").read_bytes())["endpoints"]
     junction = json.loads((examples / "feedback-junction-ring.machine.json").read_bytes())["endpoints"][0]
     source = (examples / "source-request-routes.qasm").read_text(encoding="utf-8")

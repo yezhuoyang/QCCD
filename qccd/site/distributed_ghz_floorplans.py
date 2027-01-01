@@ -1,7 +1,6 @@
 """A matched five-QCCD experiment varying hub geometry and Bell preparation capacity."""
 import json
 from hashlib import sha256
-from pathlib import Path
 from shutil import copyfile
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -11,10 +10,11 @@ from ..distributed.admission import DURATION_COMPARISON, checker_hash, run_bytes
 from ..distributed.chain_swaps import played_clock
 from ..distributed.design_selection import clock_plan, replay_bounds, select_design
 from ..distributed.continuous import render_machine_design, render_timed_modules
+from ..repo_paths import REPO
 from .distributed_h_tree import ASSETS, replay_design, write_archive
 
 
-EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "distributed"
+EXAMPLES = REPO / "examples" / "distributed"
 HUBS = {
     "ghz-chain6": ("Six-site chain", 1),
     "ghz-racetrack8": ("Eight-site racetrack", 2),

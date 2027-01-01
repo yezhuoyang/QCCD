@@ -36,6 +36,7 @@ from ..gadget.build import build
 from ..gadget.categories import CATEGORIES, ORDER
 from ..gadget.logicq import parse, parse_file
 from ..gadget.programs import showcase
+from ..repo_paths import REPO as ROOT
 from .shell import document
 
 __all__ = ["index_entries", "build_section", "SECTION", "embed_page", "export_place_arch"]
@@ -45,7 +46,6 @@ __all__ = ["index_entries", "build_section", "SECTION", "embed_page", "export_pl
 SECTION = "gadgets"
 #: the section's front page, and its place in the bar (every page of the section is marked as it)
 HOME = "architecture"
-ROOT = Path(__file__).resolve().parents[2]
 PLAN = ROOT / "docs" / "GADGETS.md"
 DEMO = ROOT / "examples" / "gadgets" / "demo.lq"
 ALGORITHMS = ROOT / "examples" / "gadgets" / "algorithms"

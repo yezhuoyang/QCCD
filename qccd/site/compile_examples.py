@@ -33,9 +33,9 @@ from pathlib import Path
 
 from ..arch import expanded, load as load_arch
 from ..procs import python_module
+from ..repo_paths import REPO as ROOT
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
 COMPILER = ROOT / "Compiler"
 QCCDC = COMPILER / "ocaml" / "_build" / "default" / "bin" / "qccdc_cli.exe"
 QCHECK = COMPILER / "lean" / ".lake" / "build" / "bin" / "qcheck.exe"

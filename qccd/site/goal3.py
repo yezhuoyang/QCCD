@@ -39,12 +39,11 @@ import html
 import json
 import re
 import sys
-from pathlib import Path
 
 from ..qec.precision import COMPARE_ERRORS
+from ..repo_paths import REPO as ROOT
 from .shell import document
 
-ROOT = Path(__file__).resolve().parents[2]
 GOAL = ROOT / "goals" / "goal3"
 
 _e = html.escape

@@ -17,6 +17,7 @@ from ..distributed.continuous import (
 )
 from ..distributed.handoff import DEFAULT_FLIGHT_NS
 from ..distributed.endpoints import layouts
+from ..repo_paths import REPO
 
 
 SIZES = (4, 1)
@@ -24,7 +25,7 @@ ASSETS = Path(__file__).parent / "compiled" / "distributed"
 
 
 def figure_eight_machines():
-    path = Path(__file__).resolve().parents[2] / "examples/distributed/figure-eight.machine.json"
+    path = REPO / "examples/distributed/figure-eight.machine.json"
     for lanes in (2, 3):
         machine = json.loads(path.read_bytes())
         if lanes == 3:
@@ -93,7 +94,7 @@ def write_archive(slug, source, machine, *, cache=None, placement=None, requests
 def refresh():
     from ..distributed.design_selection import select_design
 
-    inputs = Path(__file__).resolve().parents[2] / "examples" / "distributed"
+    inputs = REPO / "examples" / "distributed"
     source = (inputs / "h-tree-ghz5.qasm").read_text(encoding="utf-8")
     native_cache = {}
     for lanes, design in figure_eight_machines():

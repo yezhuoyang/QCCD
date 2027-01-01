@@ -38,7 +38,6 @@ the secular frequency is inversely proportional to it.  The key is declared so i
 from __future__ import annotations
 
 import math
-from pathlib import Path
 
 from ..arch import load
 from ..phys.build import build_layout, rects_for_field
@@ -55,11 +54,12 @@ from ..phys.field import (
 )
 from ..phys.shapes import union_rects
 from ..phys.tech import Technology, load_technology
+from ..repo_paths import REPO
 from .base import QCCDAnalysis
 
 __all__ = ["PhysicalAnalysis", "naive_crossing_rects", "confinement_meV_per_um2"]
 
-ARCH_DIR = Path(__file__).resolve().parents[2] / "arch"
+ARCH_DIR = REPO / "arch"
 
 
 def confinement_meV_per_um2(hessian) -> float:

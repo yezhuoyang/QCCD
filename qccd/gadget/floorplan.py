@@ -49,6 +49,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..repo_paths import REPO
 from .designs import Designer
 from .library import LeafLibrary
 from .model import Instance, Library
@@ -56,7 +57,7 @@ from .model import Instance, Library
 __all__ = ["Floorplan", "FloorplanError", "parse_floorplan", "load", "load_file", "write",
            "REGIONS", "HOME_REGION", "MASTER_OF", "FLOORPLANS_DIR"]
 
-FLOORPLANS_DIR = Path(__file__).resolve().parents[2] / "examples" / "gadgets" / "floorplans"
+FLOORPLANS_DIR = REPO / "examples" / "gadgets" / "floorplans"
 
 #: the region kinds, and what each is for
 REGIONS = {
