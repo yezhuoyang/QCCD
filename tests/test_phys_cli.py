@@ -22,7 +22,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from qccd.__main__ import build_parser, main  # noqa: E402
+from qccd.cli import build_parser, main  # noqa: E402
 
 #: every verb the CLI had before this feature, plus the two it adds
 BEFORE = {"devices", "show", "arch", "source", "run", "listing", "disasm", "verify",
@@ -30,23 +30,21 @@ BEFORE = {"devices", "show", "arch", "source", "run", "listing", "disasm", "veri
 ADDED = {"phys", "gds"}
 
 
-def _verbs() -> set[str]:
+def _verbs() -> dict:
+    """Every command and its parser."""
     parser = build_parser()
     sub = next(a for a in parser._actions if getattr(a, "choices", None)
                and hasattr(a, "add_parser"))
-    return set(sub.choices)
+    return sub.choices
 
 
 def test_the_two_verbs_are_there_and_none_from_before_is_gone():
-    assert BEFORE | ADDED <= _verbs()
+    assert BEFORE | ADDED <= set(_verbs())
 
 
 def test_every_verb_still_dispatches_to_something():
-    """A subparser with no entry in the dispatch table raises `KeyError` at run time."""
-    import qccd.__main__ as m
-    src = (ROOT / "qccd/__main__.py").read_text(encoding="utf-8")
-    for verb in _verbs():
-        assert f'"{verb}":' in src, f"{verb} has a parser but no dispatch entry"
+    for verb, parser in _verbs().items():
+        assert callable(parser.get_default("run")), f"{verb} has a parser but runs nothing"
 
 
 def test_phys_prints_the_derived_metal_and_the_drc(capsys):

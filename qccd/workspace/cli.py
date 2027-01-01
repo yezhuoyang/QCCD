@@ -1284,11 +1284,11 @@ def main(argv=None) -> int:
         except FileNotFoundError:
             if all(x in ("studio", "--no-open", "--keep-alive") for x in argv):
                 return _not_a_workspace("studio")
-            from ..__main__ import main as legacy
+            from ..cli import main as legacy
             return legacy(argv)
     if argv and argv[0] not in COMMANDS and argv[0] not in ("-h", "--help"):
         # everything else is the existing toolchain CLI
-        from ..__main__ import main as legacy
+        from ..cli import main as legacy
         return legacy(argv)
     a = build_parser().parse_args(argv)
     fn = {"init": cmd_init, "serve": cmd_serve, "studio": cmd_studio, "web": cmd_web, "toolchain": cmd_toolchain,

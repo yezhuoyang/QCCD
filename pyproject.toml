@@ -79,6 +79,7 @@ containers = ["qccd"]
 exhaustive = true
 layers = [
   "__main__",
+  "cli",
   "site",
   "gadget : hamsim : distributed : repro : crypto",
   "workspace : bench : review : official",
@@ -89,5 +90,5 @@ layers = [
   "arch : ir : phys : codes : sim : history : project : repo_paths : procs : jsonsafe : toolchain",
 ]
 ignored_imports = [
-  "qccd.workspace.cli -> qccd.__main__",
+  "qccd.workspace.cli -> qccd.cli",
 ]
