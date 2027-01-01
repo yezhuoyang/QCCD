@@ -20,7 +20,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -30,8 +29,6 @@ import pytest
 from qccd.workspace import interface as iface
 
 REPO = Path(__file__).resolve().parents[1]
-from chrome_path import CHROME  # noqa: E402
-needs_chrome = pytest.mark.skipif(not (shutil.which("node") and CHROME and Path(CHROME).exists()), reason="needs node and Chrome")
 
 #: the out-of-line list's length (11 when the gate was introduced, 2026-09-24; 10 once the site's
 #: search box was declared inline the same day).  It may go DOWN -- move an entry inline (data-hint
@@ -148,7 +145,7 @@ def test_every_debug_control_is_described():
     assert not described - used, f"QCCD_HINTS in debug.js describes controls the page no longer has: {sorted(described - used)}"
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_every_control_in_the_studio_is_declared(tmp_path, monkeypatch):
     """The Studio as it renders (every panel's controls are in the page, open or not)."""
     from qccd.workspace.app import Workspace

@@ -52,9 +52,7 @@ HARNESS = Path(__file__).parent / "census.mjs"
 NODE = shutil.which("node")
 ARCH = ROOT / "arch"
 
-pytestmark = pytest.mark.skipif(
-    NODE is None, reason="node is not on PATH; the emitted page cannot be executed"
-)
+pytestmark = pytest.mark.node
 
 
 def census(page: Path, frames: int = 100_000, ions: str | None = None, flip: int = 0) -> dict:

@@ -6,7 +6,6 @@ from zipfile import ZipFile
 
 import pytest
 
-from qccd.cert.toolchain import available
 from qccd.cost import corrected_model
 from qccd.distributed.__main__ import main
 from qccd.distributed.admission import FACTORY_PROJECTION, ROUTED_HANDOFF, certify
@@ -101,13 +100,13 @@ def test_independent_replay_rejects_corruption(mutation):
         check(run)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_factory_certificate_accepts_unequal_raw_purities():
     proof = certify({"goodFractions": [[2, 3], [3, 4]]}, checker=FACTORY_PROJECTION)
     assert proof["probability"] == [1, 4]
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 @pytest.mark.parametrize("fault,reason", [
     ("junction", "raw transport path lacks site reservation"),
     ("late_herald", "work-ion access outside its owner's factory lifetime"),
@@ -388,7 +387,7 @@ def test_ladder_star_compiles_the_same_requests_at_both_factory_sizes():
         assert {row["seed"] for row in trials["completed"]} == set(range(32))
         reference = draws
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_site_replays_targets_through_shared_renderer(tmp_path):
     from qccd.gadget.bell_factory import attempt_trace
     from qccd.site.distributed_designs import DESIGNS, POLICY_DESIGNS, read_run
@@ -762,7 +761,7 @@ def test_native_replay_detects_a_wrong_entangling_angle():
         native_branch(run, programs, record["clock"])
 
 
-@pytest.mark.skipif(not available(), reason="requires the QCCDCert artifact")
+@pytest.mark.cert
 def test_reverse_cnot_routes_and_waits_for_return(tmp_path):
     run = simulate(REVERSE, seed=1, limit=20)
     run["consumer"]["bits"] = [1, 1]  # both corrections must execute on this valid branch
@@ -775,7 +774,7 @@ def test_reverse_cnot_routes_and_waits_for_return(tmp_path):
         certify(trace, handoff=True)
 
 
-@pytest.mark.skipif(not available(), reason="requires the QCCDCert artifact")
+@pytest.mark.cert
 def test_lean_rejects_consumption_of_the_rejected_pair():
     run = simulate(SOURCE, seed=1, limit=20)
     run["consumer"]["pair"] = 1

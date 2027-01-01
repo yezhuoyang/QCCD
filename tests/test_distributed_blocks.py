@@ -3,7 +3,6 @@ from copy import deepcopy
 
 import pytest
 
-from qccd.cert.toolchain import available
 from qccd.distributed.admission import BLOCKS, certify
 from qccd.distributed.blocks import (
     bind_calls,
@@ -45,7 +44,7 @@ def test_ordered_operands_and_work_slot_reuse_survive_relabeling():
         simulate_blocks(run, calls, codes)
 
 
-@pytest.mark.skipif(not available(), reason="requires the QCCDCert Lean artifact")
+@pytest.mark.cert
 @pytest.mark.parametrize("defect", ["dirty ion", "wrong slot"])
 def test_lean_rejects_incorrect_blocks_or_bindings(defect):
     codes, _ = load_blocks()

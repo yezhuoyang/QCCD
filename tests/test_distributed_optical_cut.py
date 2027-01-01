@@ -4,7 +4,6 @@ import json
 
 import pytest
 
-from qccd.cert.toolchain import available
 from qccd.distributed.admission import verification_session
 from qccd.distributed.circuit import compile_circuit, source_gates
 from qccd.distributed.circuit_replay import check_clifford, simulate_output, simulate_process
@@ -57,7 +56,7 @@ def test_packing_matches_all_load_distributions_on_small_regions():
                         assert all(n <= c for n, c in zip(used, caps))
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_large_disconnected_design_certifies_all_interacting_pairs():
     width = 512
     machine = dict(design([1]*width), links=[
@@ -134,7 +133,7 @@ def test_requested_replacement_can_move_an_overcrowded_initial_register(mode):
     assert simulate_output(run)[0] == pytest.approx(1)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_lean_certifies_constructive_relay_placement_and_rejects_forged_forests(tmp_path):
     from qccd.distributed.__main__ import main
 
@@ -204,7 +203,7 @@ def test_lean_certifies_constructive_relay_placement_and_rejects_forged_forests(
             assess_relays(source + " creg c[1]; measure q[0] -> c[0];", machine)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_compiler_proves_fixed_and_free_cuts_and_replays_the_original_source(tmp_path):
     from qccd.distributed.__main__ import main
     source = clusters([4,3])

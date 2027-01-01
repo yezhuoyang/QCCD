@@ -207,7 +207,7 @@ def test_a_lesson_page_reads_as_the_tutorial_not_a_book(tmp_path):
     assert "../learn/#part-E" in index and "refresh" in index      # the first part with a live lesson
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+@pytest.mark.node
 def test_the_studios_learn_tab_names_the_lean_parts_as_book_json_does():
     """The studio's Learn tab links to the Lean parts (tutorial.js `continues`): one link per
     part, in order, with the title the Learn page shows -- book.json's, for every part that is

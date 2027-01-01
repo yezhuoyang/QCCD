@@ -5,7 +5,6 @@ from zipfile import ZipFile
 
 import pytest
 
-from qccd.cert.toolchain import available
 from qccd.cost import corrected_model
 from qccd.distributed.admission import verification_session
 from qccd.distributed.continuous import price_order
@@ -75,7 +74,7 @@ def test_scheduler_moves_only_the_independent_wait_that_heats_the_gate():
             assert report["violations"][0]["quanta"] == pytest.approx(4.7235652)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_lean_binds_cooling_positions_operands_and_heat_deadlines():
     case, _, _, _, remote = parallel_case()
     model = case["modules"][0]
@@ -109,7 +108,7 @@ def test_lean_binds_cooling_positions_operands_and_heat_deadlines():
             verify_thermal([case, changed])
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_exact_heat_budget_allows_a_fixed_wait_at_the_boundary():
     case, _, _, _, _ = parallel_case()
     model = case["modules"][0]

@@ -15,7 +15,6 @@ it all and closes her account.  Skipped without node or Chrome.
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -25,13 +24,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 RUNNER = ROOT / "tests" / "comments.mjs"
-CHROME = os.environ.get("CHROME") or next((p for p in (
-    "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/google-chrome",
-    "/usr/bin/chromium-browser", "/usr/bin/chromium") if Path(p).exists()), None)
 node = shutil.which("node")
 
-pytestmark = [pytest.mark.skipif(node is None, reason="node is not on PATH"),
-              pytest.mark.skipif(CHROME is None, reason="no Chrome; set CHROME")]
+pytestmark = [pytest.mark.node,
+              pytest.mark.browser]
 
 PARAS = [
     "The trap is a set of electrodes; the ions sit where the potential is lowest.",

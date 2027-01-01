@@ -41,7 +41,7 @@ SHIM = (Path(__file__).parent / "shim.mjs").as_uri()
 EDITOR_JS = ROOT / "qccd" / "viz" / "js" / "editor.js"
 RENDER_PY = ROOT / "qccd" / "viz" / "render.py"
 
-pytestmark = pytest.mark.skipif(NODE is None, reason="node is not on PATH")
+pytestmark = pytest.mark.node
 
 
 def build(tmp: Path) -> Path:

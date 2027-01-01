@@ -18,7 +18,6 @@ one's stars, and nothing is sent when nobody is signed in.  Skipped without node
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -35,9 +34,6 @@ from qccd.site.build import PAGE, PART_ART, PART_COLOR, STYLE, lessons, with_nav
 
 ROOT = Path(__file__).resolve().parent.parent
 RUNNER = ROOT / "tests" / "progress.mjs"
-CHROME = os.environ.get("CHROME") or next((p for p in (
-    "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/google-chrome",
-    "/usr/bin/chromium-browser", "/usr/bin/chromium") if Path(p).exists()), None)
 node = shutil.which("node")
 
 parts, less = lessons()
@@ -167,8 +163,8 @@ def fixture_site(tmp_path: Path) -> Path:
 
 
 @needs_course
-@pytest.mark.skipif(node is None, reason="node is not on PATH")
-@pytest.mark.skipif(CHROME is None, reason="no Chrome; set CHROME")
+@pytest.mark.node
+@pytest.mark.browser
 def test_the_learn_page_and_the_account_in_a_real_browser(tmp_path: Path):
     site = fixture_site(tmp_path)
     r = subprocess.run([node, str(RUNNER), str(site), "--python", sys.executable],

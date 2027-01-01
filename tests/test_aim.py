@@ -40,7 +40,7 @@ NODE = shutil.which("node")
 AIM = Path(__file__).parent / "aim.mjs"
 ARCH = ROOT / "arch"
 
-pytestmark = pytest.mark.skipif(NODE is None, reason="node is not on PATH")
+pytestmark = pytest.mark.node
 
 #: Sites and rails are what a user aims at. Below these, aiming is guesswork.
 MIN_BAR_COVER = 90.0

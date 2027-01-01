@@ -85,7 +85,7 @@ def _chrome():
     return find_chrome()
 
 
-@pytest.mark.skipif(node is None, reason="node is not installed")
+@pytest.mark.node
 def test_the_page_agrees_and_colours_the_two_kinds_of_site(tmp_path):
     if not _chrome():
         pytest.skip("no Chrome")

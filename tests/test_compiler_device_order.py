@@ -36,7 +36,7 @@ EXAMPLES = REPO / "Compiler" / "examples"
 SUITE = REPO / "qccd" / "bench" / "suites" / "suite@1" / "devices"
 HILLCLIMB = Path(__file__).resolve().parent / "fixtures" / "hillclimb_bb144_01-a03-c2b22c83.arch.json"
 QCCDC = Toolchain.discover().qccdc
-pytestmark = pytest.mark.skipif(QCCDC is None, reason="qccdc_cli is not built")
+pytestmark = pytest.mark.compiler
 
 SEEDS = (1, 2)
 

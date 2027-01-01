@@ -50,18 +50,7 @@ def lean_missing() -> bool:
     return False
 
 
-def compiler_missing() -> bool:
-    from qccd.cert.toolchain import ToolchainMissing, find
-
-    try:
-        find()
-    except ToolchainMissing:
-        return True
-    return False
-
-
 needs_lean = pytest.mark.skipif(lean_missing(), reason="needs the checker's Lean toolchain")
-needs_compiler = pytest.mark.skipif(compiler_missing(), reason="needs QCCDCert (QCCD_CERT)")
 
 
 def machine(units=2, ports=2, links=None) -> dict:
@@ -363,7 +352,7 @@ def test_a_published_case_passes_every_check(slug):
     assert abs(said.get("simulation", {"fidelity": 1})["fidelity"] - 1) < 1e-9
 
 
-@needs_compiler
+@pytest.mark.cert
 @pytest.mark.parametrize("slug", SLUGS)
 def test_the_compiler_makes_the_published_case_again(slug):
     x = next(x for x in site.CASES if x.slug == slug)
@@ -372,7 +361,7 @@ def test_the_compiler_makes_the_published_case_again(slug):
     assert json.loads(json.dumps(made)) == kept
 
 
-@needs_compiler
+@pytest.mark.cert
 @pytest.mark.parametrize("name", sorted({x.machine for x in site.CASES}))
 @pytest.mark.parametrize("seed", range(3))
 def test_any_circuit_becomes_ion_movement_under_the_rules(name, seed):
@@ -396,7 +385,7 @@ def goes_down(gates, n, m, seed):
     assert print_dqc(best(c.source, dict(c.machine, name=c.p.machine), c.p.homes).p) == c.dqc
 
 
-@needs_compiler
+@pytest.mark.cert
 def test_a_machine_that_places_more_qubits_than_the_circuit_has_holds_only_the_circuits():
     m = json.loads((INPUTS / "grid-16-h-trees.machine.json").read_bytes())
     head = 'OPENQASM 2.0;\ninclude "qelib1.inc";\n'
@@ -415,7 +404,7 @@ TOO_SMALL = {"feedback-parallel": "no way from", "critical-bell-chain": "one mor
              "relay-and-independent-cnot": "one more loading port"}
 
 
-@needs_compiler
+@pytest.mark.cert
 @pytest.mark.parametrize("name", FLOORPLANS)
 def test_every_machine_of_the_library_runs_a_circuit_or_says_why_not(name):
     m = FLOORPLANS[name]
@@ -428,7 +417,7 @@ def test_every_machine_of_the_library_runs_a_circuit_or_says_why_not(name):
         goes_down(gates, n, m, 2)
 
 
-@needs_compiler
+@pytest.mark.cert
 def test_a_unit_whose_waiting_ions_block_the_way_is_planned_again_with_its_ports_in_turn():
     """Two ports of a chain, one behind the other: the pair that stays has to come to the inner one, also
     when the outer one is free first."""
@@ -790,7 +779,7 @@ def test_the_section_writes_the_checker_and_says_what_it_shows(tmp_path):
     assert json.loads((tmp_path / "lang.json").read_text(encoding="utf-8")) == web.bundle()
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+@pytest.mark.node
 def test_a_design_opens_on_its_programs_whatever_the_browser_remembers(tmp_path):
     x = next(x for x in site.CASES if x.slug == "shared-control")
     page = render_bundle(archive.load(site.CASES_DIR / f"{x.slug}.zip"), tmp_path / "p.html", title=x.title, lede=x.watch)

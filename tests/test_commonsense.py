@@ -38,9 +38,7 @@ HTML = ROOT / "visualizer_24_ancillas_24_junctions_standalone.html"
 #: THIRD-PARTY SOURCE MATERIAL and is deliberately not tracked in this repository.
 #: Without it these tests cannot run at all, so they skip by name rather than fail --
 #: a clone that is missing a private input should say so, not report a broken suite.
-pytestmark = pytest.mark.skipif(
-    not HTML.exists(),
-    reason=f"{HTML.name} is not present; it is third-party material and untracked")
+pytestmark = pytest.mark.deck
 JONES = OperatingPointPolicy("qccdsim_jones", "fastest")
 
 

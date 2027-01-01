@@ -52,6 +52,11 @@ def _tool(name: str) -> bool:
     return getattr(Toolchain.discover(), name) is not None
 
 
+def _compiler() -> bool:
+    """The compiler, and qiskit: the check of what it made reads the source circuit with it."""
+    return _tool("qccdc") and importlib.util.find_spec("qiskit") is not None
+
+
 def _cert() -> bool:
     from qccd.cert.toolchain import available
     return available()
@@ -85,7 +90,7 @@ NEEDS = {
     "extras": ("the optional packages: `pip install -e \".[agent,official,site]\"`", _extras),
     "node": ("Node.js", _node),
     "browser": ("Node.js and Chrome", _browser),
-    "compiler": ("the compiler: `qccd toolchain install`", lambda: _tool("qccdc")),
+    "compiler": ("the compiler and qiskit: `qccd toolchain install` and `pip install qiskit`", _compiler),
     "checker": ("the Lean checker: `qccd toolchain install`", lambda: _tool("qcheck")),
     "lean": ("the Lean release that qccd/distributed/ir/lean/lean-toolchain names", _lean),
     "cert": ("a QCCDCert build, which is private until its paper is out", _cert),

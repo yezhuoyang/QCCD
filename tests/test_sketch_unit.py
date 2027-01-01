@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
 SHIM = (Path(__file__).parent / "shim.mjs").as_uri()
 
-pytestmark = pytest.mark.skipif(NODE is None, reason="node is not on PATH")
+pytestmark = pytest.mark.node
 
 SIDE, CUT = 20.0, 2.0
 HEIGHT = SIDE * 3 ** 0.5 / 2

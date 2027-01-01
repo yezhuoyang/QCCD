@@ -10,7 +10,6 @@ text to the machine it declares.
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -94,7 +93,7 @@ def test_a_mistake_is_named():
         parse("zone trap capacity 2;\nrail E0 S0--S1;\n")
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+@pytest.mark.node
 def test_the_browser_prints_and_reads_the_same_text():
     """engine.js parses every shipped listing line to Python's record and prints it back
     byte for byte; JS-made records print as Python prints them."""

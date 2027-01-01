@@ -33,9 +33,7 @@ HARNESS = Path(__file__).parent / "stage_tables.mjs"
 NODE = shutil.which("node")
 ARCH = ROOT / "arch"
 
-pytestmark = pytest.mark.skipif(
-    NODE is None, reason="node is not on PATH; the emitted page cannot be executed"
-)
+pytestmark = pytest.mark.node
 
 #: `ring144_24v` turns its loop 150 times, now one way and now the other; `cyclone_base`'s
 #: odd-even sort passes trap-mates round each other hundreds of times

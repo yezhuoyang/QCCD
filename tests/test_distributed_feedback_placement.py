@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from qccd.cert.toolchain import available, find
+from qccd.cert.toolchain import find
 from qccd.distributed.admission import FEEDBACK_PLACEMENT, certify, verification_session
 from qccd.distributed.circuit import compile_circuit
 from qccd.distributed.continuous import module_route_problem, projections
@@ -56,7 +56,7 @@ def test_replay_checks_both_physical_initials_and_transport_streams():
     assert not common_initials(bank)
 
 
-@pytest.mark.skipif(not available(), reason="needs a built QCCDCert")
+@pytest.mark.cert
 def test_minimax_chooses_a_compromise_and_detects_incompatible_origins(tmp_path):
     root = Path(__file__).resolve().parents[1]
     machine = json.loads((root / "examples/distributed/resident-routing.machine.json").read_bytes())

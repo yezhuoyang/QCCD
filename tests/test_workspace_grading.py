@@ -27,8 +27,6 @@ from qccd.workspace.evaluator import Toolchain, grade
 from qccd.workspace.tasks import find_release
 
 TC = Toolchain.discover()
-needs_toolchain = pytest.mark.skipif(TC.qccdc is None or TC.qcheck is None,
-                                     reason="the OCaml compiler and the Lean checker are not built")
 HUMAN = {"kind": "human", "id": "cli"}
 AGENT = {"kind": "agent", "id": "agent:t"}
 
@@ -58,7 +56,8 @@ def graded(tmp_path_factory):
     ws.close()
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_the_starter_design_is_eligible_under_the_reference_profile(graded):
     ws, sub = graded
     s = ws.submission(sub["submission_id"])
@@ -75,7 +74,8 @@ def test_the_starter_design_is_eligible_under_the_reference_profile(graded):
     assert ws.submit_local(HUMAN, profile="reference", request_id="s1")["duplicate"]
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_a_local_result_is_immutable_and_goes_stale(graded):
     ws, sub = graded
     s0 = ws.submission(sub["submission_id"])
@@ -114,7 +114,8 @@ def frozen(graded):
     return ws.root / ws.submission(sub["submission_id"])["snapshot"]["dir"] / "bundle"
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_changed_physics_buys_nothing(graded, frozen, tmp_path):
     """A number the task has is the task's (the user's decision of 2026-10-29): a design that
     declares a 1000x faster shuttle is scored with the task's shuttle, exactly as if it had not,
@@ -141,7 +142,8 @@ def _direct_wiring(per_trap: int):
     return mutate
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_an_over_budget_device_is_graded_but_never_eligible(frozen, tmp_path):
     # #15: the budget (128 DACs) is the task's; `over_budget` was computed and never read
     rep = grade(find_release("ghz4@1"), _reseal(frozen, tmp_path / "b", _direct_wiring(40)), "reference",
@@ -152,7 +154,8 @@ def test_an_over_budget_device_is_graded_but_never_eligible(frozen, tmp_path):
     assert rep["metrics"]["T_jones"]["value"] > 0          # still graded: listed, with its numbers
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_declaring_cheap_wiring_buys_nothing(frozen, tmp_path):
     rep = grade(find_release("ghz4@1"), _reseal(frozen, tmp_path / "b", _direct_wiring(1)), "reference",
                 workdir=tmp_path / "w")
@@ -162,7 +165,8 @@ def test_declaring_cheap_wiring_buys_nothing(frozen, tmp_path):
     assert any("declares 1; counted at the physics' 24" in n for n in dev["detail"]["wiring_notes"])
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_a_certificate_for_another_circuit_is_not_bound(frozen, tmp_path):
     def other(docs, man):
         docs["certificate"]["circuit_ops"][1]["qubits"] = [0, 2]
@@ -172,7 +176,8 @@ def test_a_certificate_for_another_circuit_is_not_bound(frozen, tmp_path):
     assert not rep["eligibility"]["eligible"]
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_an_altered_final_program_breaks_correspondence(frozen, tmp_path):
     def swap(docs, man):
         gates = [i for i in docs["program"]["instructions"] if i.get("type") == "gate"]
@@ -181,7 +186,8 @@ def test_an_altered_final_program_breaks_correspondence(frozen, tmp_path):
     assert _stages(rep)["correspondence"] == "failed" and not rep["eligibility"]["eligible"]
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_a_foreign_instruction_type_is_not_an_allowed_insertion(frozen, tmp_path):
     def add(docs, man):
         ins = docs["program"]["instructions"]
@@ -193,7 +199,8 @@ def test_a_foreign_instruction_type_is_not_an_allowed_insertion(frozen, tmp_path
     assert _stages(rep)["correspondence"] == "failed"
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_digests_and_task_binding_are_checked(frozen, tmp_path):
     b = tmp_path / "b"
     shutil.copytree(frozen, b)
@@ -211,7 +218,8 @@ def test_digests_and_task_binding_are_checked(frozen, tmp_path):
     assert _stages(rep)["bundle"] == "failed"
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_skipped_or_unsupported_required_checks_are_never_eligible(frozen, tmp_path):
     rep = grade(find_release("ghz4@1"), frozen, "draft", workdir=tmp_path / "d")
     assert not rep["eligibility"]["eligible"] and _stages(rep)["lean_certificate"] == "skipped"
@@ -220,7 +228,8 @@ def test_skipped_or_unsupported_required_checks_are_never_eligible(frozen, tmp_p
     assert _stages(rep)["lean_certificate"] == "unsupported" and not rep["eligibility"]["eligible"]
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_publication_needs_a_person_and_binds_the_digest_and_parameters(graded, tmp_path):
     ws, sub = graded
     rv = ws.prepare_publish(AGENT, sub["submission_id"], visibility="public")
@@ -268,7 +277,8 @@ def test_unsafe_archives_are_refused_before_extraction(tmp_path, entries, code):
     assert not (tmp_path / "evil.json").exists()
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_archives_are_deterministic(frozen):
     b = read_bundle(frozen)
     assert archive_bundle(b) == archive_bundle(b)

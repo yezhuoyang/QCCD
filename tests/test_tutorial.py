@@ -25,7 +25,6 @@ PAGE = OUT / "studio.html"
 HARNESS = ROOT / "tests" / "editor.mjs"
 
 node = shutil.which("node")
-requires_node = pytest.mark.skipif(node is None, reason="node is not on PATH")
 
 
 TUTORIAL_DIR = OUT / "tutorial"
@@ -61,7 +60,7 @@ def lessons(tmp_path: Path) -> list[dict]:
     return ids
 
 
-@requires_node
+@pytest.mark.node
 def test_the_tutorial_command_builds_the_studio_and_its_companion(tmp_path):
     """`qccd tutorial` writes the course page and the compiled page D1 steps through."""
     cli = subprocess.run([sys.executable, "-m", "qccd", "tutorial", "-o", str(TUTORIAL_DIR)],
@@ -77,7 +76,7 @@ def test_the_tutorial_command_builds_the_studio_and_its_companion(tmp_path):
     assert r["log"][1]["result"]["ok"]
 
 
-@requires_node
+@pytest.mark.node
 def test_the_course_registers_and_every_lesson_has_a_part(tmp_path):
     ls = lessons(tmp_path)
     parts = {l["part"] for l in ls}
@@ -88,7 +87,7 @@ def test_the_course_registers_and_every_lesson_has_a_part(tmp_path):
     assert r["steps"][0]["lessons"] == len(ls)
 
 
-@requires_node
+@pytest.mark.node
 def test_every_lesson_fails_before_and_passes_after_its_solution(tmp_path):
     """The two halves of an honest exercise.
 
@@ -123,7 +122,7 @@ def test_every_lesson_fails_before_and_passes_after_its_solution(tmp_path):
     assert not bad, "\n".join(bad)
 
 
-@requires_node
+@pytest.mark.node
 def test_a_lesson_s_device_loads_back_into_python(tmp_path):
     """What a lesson leaves on the stage is a real document: `qccd open` accepts it."""
     for l in lessons(tmp_path):
@@ -143,7 +142,7 @@ def test_a_lesson_s_device_loads_back_into_python(tmp_path):
         assert "nodes " in cli.stdout, f"{l['id']}: {cli.stdout[-800:]} {cli.stderr[-800:]}"
 
 
-@requires_node
+@pytest.mark.node
 def test_hint_is_free_and_the_third_miss_starts_the_walkthrough(tmp_path):
     """Three misses in a row start the Hint walk-through on their own -- nobody should have
     to ask.  Starting it is what `lessonState().hints` counts, and it costs no star."""
@@ -160,7 +159,7 @@ def test_hint_is_free_and_the_third_miss_starts_the_walkthrough(tmp_path):
     assert texts[0] != texts[1] or texts[1] != texts[2], texts
 
 
-@requires_node
+@pytest.mark.node
 def test_rule_lessons_break_what_they_say_they_break(tmp_path):
     """A rule lesson opens on a programme that breaks the rule it teaches -- live in the
     browser for the rules it checks, by Python's shipped verdict for the ones it cannot.
@@ -192,7 +191,7 @@ def test_rule_lessons_break_what_they_say_they_break(tmp_path):
     assert not bad, "\n".join(bad)
 
 
-@requires_node
+@pytest.mark.node
 def test_shipped_verdicts_match_a_fresh_python_run(tmp_path):
     """The verdicts the page carries for the rules it cannot judge are recomputed here
     from `qccd.viz.course` under the page's own cost model, and must agree."""
@@ -299,7 +298,7 @@ def _reader_strings(course: dict) -> list[tuple[str, str]]:
     return out
 
 
-@requires_node
+@pytest.mark.node
 def test_lessons_name_the_tabs_the_page_shows():
     """Every name the course gives a pane -- in its text, its exercises, its nudges and
     praise, and the sentences its Hint walk-through says -- is the label on the tab that
@@ -323,7 +322,7 @@ def test_lessons_name_the_tabs_the_page_shows():
     assert not bad, "\n".join(bad)
 
 
-@requires_node
+@pytest.mark.node
 def test_no_lesson_ships_text_nobody_is_shown():
     """Hint is the walk-through now; the paragraph `hints` a lesson used to carry are shown
     nowhere, so none may ship, and no sentence may send the reader to one ("the hint knows
@@ -358,7 +357,7 @@ def test_hover_cards_key_help_and_pane_headings_name_the_tabs_the_page_shows():
     assert not bad, "\n".join(bad)
 
 
-@requires_node
+@pytest.mark.node
 def test_a2_the_zone_capacity_step_works_the_way_the_lesson_says(tmp_path):
     """Lesson A2, step 2, done as the text says: Source has no line for the load zone,
     so the reader adds `m.set_zone("load", capacity=4)` as a new last line.  The check

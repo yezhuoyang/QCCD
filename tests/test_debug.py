@@ -33,7 +33,6 @@ C = REPO / "qccd" / "site" / "compiled"
 ARCH, PROG, CERT = C / "chain4.arch.json", C / "bell" / "prog.tsir.json", C / "bell" / "prog.qcert.json"
 PYODIDE = REPO / "out" / "debug-cache"
 
-from chrome_path import CHROME  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -443,10 +442,6 @@ def test_the_mirror_lets_the_rule_language_compile():
     assert "'wasm-unsafe-eval'" in script and "'unsafe-eval'" not in script.replace("'wasm-unsafe-eval'", "")
 
 
-def _node():
-    return shutil.which("node")
-
-
 def _pyodide_dir():
     """The runtime exactly as the page serves it (renamed and patched, debugpage.served), made from
     the cached release; None when there is no cached release (a site build fetches it)."""
@@ -462,7 +457,7 @@ def _pyodide_dir():
     return d
 
 
-@pytest.mark.skipif(not _node(), reason="needs node")
+@pytest.mark.node
 def test_the_rule_language_runs_in_the_browser_runtime(tmp_path):
     """The zip the page ships, under the pinned Pyodide (in Node): the same verdicts as here."""
     d = _pyodide_dir()
@@ -493,7 +488,7 @@ def test_the_rule_language_runs_in_the_browser_runtime(tmp_path):
     assert got["a1"] == next(x for x in native["rules"] if x["id"] == "A1")["failures"][0]
 
 
-@pytest.mark.skipif(not (_node() and CHROME and Path(CHROME).exists()), reason="needs node and Chrome")
+@pytest.mark.browser
 def test_the_workspace_studio_debugs_and_hands_a_review_to_the_agent(tmp_path, monkeypatch):
     """The person's own Studio: the Debug button opens the panel beside the design, its rule
     language is the workspace's (POST /api/debug/web, nothing downloaded), and "Review with my
@@ -572,7 +567,7 @@ def _bell_site(site: Path) -> Path:
     return site
 
 
-@pytest.mark.skipif(not (_node() and CHROME and Path(CHROME).exists()), reason="needs node and Chrome")
+@pytest.mark.browser
 def test_a_website_page_opened_with_my_agent_is_reviewed_in_its_panel(tmp_path, monkeypatch):
     """A Studio page of the website, opened through the person's workspace (`qccd web`): "Review
     with my agent" writes the request into the chat frame (another origin, by message) and does not
@@ -645,7 +640,7 @@ def test_a_website_page_opened_with_my_agent_is_reviewed_in_its_panel(tmp_path, 
             pass
 
 
-@pytest.mark.skipif(not (_node() and CHROME and Path(CHROME).exists()), reason="needs node and Chrome")
+@pytest.mark.browser
 def test_the_page_in_a_browser(tmp_path):
     """The Debug page hosting a Studio page: open, step, watch, check, crosses, report -- and the
     same under the workspace mirror's security policy."""

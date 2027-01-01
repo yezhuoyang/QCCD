@@ -7,7 +7,6 @@ from zipfile import ZipFile
 
 import pytest
 
-from qccd.cert.toolchain import available
 from qccd.distributed.admission import NATIVE_BRANCH, NATIVE_CLOCK, certify
 from qccd.distributed.circuit import compile_circuit
 from qccd.distributed.boundary_replay import simulate_boundaries, simulate_network
@@ -73,7 +72,7 @@ def test_grover_endpoint_receipts_cover_actual_devices_and_bind_native_instructi
             certify_endpoints(run, targets, cached=proof, clock=record["endpointClock"])
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_endpoint_clock_rejects_correction_before_delivery_even_when_resources_fit():
     n, _, run = next(design for design in grover_designs() if design[0] == 2)
     record = read_native_record(CIRCUITS / f"grover4-{n}-native.zip")
@@ -89,7 +88,7 @@ def test_endpoint_clock_rejects_correction_before_delivery_even_when_resources_f
         certify_endpoints(run, record["targets"], clock=clock)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_empty_network_program_requires_no_endpoint_or_bell_pair():
     machine = dict(homes=[], capacity=[], slots=[], links=[], singleNs=1, localCxNs=1, remoteCxNs=1)
     run = compile_circuit("OPENQASM 2.0;", machine)
@@ -101,7 +100,7 @@ def test_empty_network_program_requires_no_endpoint_or_bell_pair():
     assert simulate_network(run, joint)["processFidelity"] == 1
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_endpoint_checker_rejects_an_altered_physical_pulse():
     n, _, run = next(grover_designs())
     targets = read_native_record(CIRCUITS / f"grover4-{n}-native.zip")["targets"]
@@ -121,7 +120,7 @@ def test_endpoint_checker_rejects_an_altered_physical_pulse():
         certify_endpoints(run, targets)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_native_t_gates_across_a_link_for_every_feedback_branch(tmp_path):
     source = "qreg q[2]; h q[0]; t q[0]; cx q[0],q[1]; tdg q[1]; h q[1];"
     machine = dict(example("ghz")["machine"], homes=[0, 1], capacity=[1, 1], slots=[1, 1],
@@ -146,7 +145,7 @@ def test_native_t_gates_across_a_link_for_every_feedback_branch(tmp_path):
         assert probability == 1.0
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_exact_diagonal_pi_pulses_preserve_phase_and_reject_nearby_axes(tmp_path):
     cases = []
     for name in ("s", "sdg"):
@@ -266,7 +265,7 @@ def test_chain_gate_rejects_a_long_wait_after_cooling():
         endpoint_witness(case["circuit"], targets, clock=clock)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_placement_keeps_residents_clear_of_active_ports(tmp_path):
     from qccd.distributed.circuit import check_performance
     from qccd.site.distributed import chain_grid_run
@@ -299,7 +298,7 @@ def test_placement_keeps_residents_clear_of_active_ports(tmp_path):
     assert clock[reset][1] <= clock["pair/1"][0]
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_embedded_device_and_ports_bind_the_target_cache_and_effective_rules(tmp_path):
     from qccd.distributed.continuous import endpoint_witness
     from qccd.site.distributed import chain_grid_run
@@ -345,7 +344,7 @@ def test_search_can_delay_a_factory_to_unblock_cooling():
     assert price_order(best["nodes"], estimate=True)[0] < price_order(greedy["nodes"], estimate=True)[0]
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_independent_remote_calls_can_reverse_their_shared_slot_order(tmp_path):
     machine = dict(example("ghz")["machine"], homes=[0, 1, 0, 2], capacity=[2, 1, 1], slots=[1, 1, 1],
                    links=[dict(a=0, b=1, channel=0), dict(a=0, b=2, channel=1)])
@@ -364,7 +363,7 @@ def test_independent_remote_calls_can_reverse_their_shared_slot_order(tmp_path):
     assert replay["branchProbability"] == pytest.approx(1/16)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_reusing_one_factory_slot_waits_for_physical_reset(tmp_path):
     original = example("ghz")
     machine = deepcopy(original["machine"])
@@ -378,7 +377,7 @@ def test_reusing_one_factory_slot_waits_for_physical_reset(tmp_path):
     assert native_output(run, mods, prep, graph, starts)["processFidelity"] == pytest.approx(1)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_spectator_can_move_before_its_next_remote_pair_is_ready(tmp_path):
     from qccd.distributed.shared_clock import simulate
 
@@ -400,7 +399,7 @@ def test_spectator_can_move_before_its_next_remote_pair_is_ready(tmp_path):
     assert native_output(run, modules, programs, graph, starts)["processFidelity"] == pytest.approx(1)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_lean_rejects_a_branch_relative_phase_and_forward_dependency():
     src = {"kind":"I","q":0,"t":0,"turn":0,"axis":0}
     # Acting on |0> alone misses this defect. The second input column has a different sign.

@@ -37,8 +37,7 @@ from qccd.viz import render_html  # noqa: E402
 HARNESS = Path(__file__).parent / "srcpane.mjs"
 NODE = shutil.which("node")
 
-pytestmark = pytest.mark.skipif(
-    NODE is None, reason="node is not on PATH; the emitted page cannot be executed")
+pytestmark = pytest.mark.node
 
 QASM = """OPENQASM 2.0;
 include "qelib1.inc";

@@ -34,17 +34,12 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-CHROME = os.environ.get("CHROME") or next((p for p in (
-    "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/google-chrome",
-    "/usr/bin/chromium-browser", "/usr/bin/chromium") if Path(p).exists()), None)
 node = shutil.which("node")
-needs_node = pytest.mark.skipif(node is None, reason="node is not on PATH")
-needs_chrome = pytest.mark.skipif(CHROME is None, reason="no Chrome; set CHROME")
 
 
 # ---------------------------------------------------------------- the parser
 
-@needs_node
+@pytest.mark.node
 def test_markdown_becomes_a_tree_and_never_markup():
     r = subprocess.run([node, str(ROOT / "tests" / "discuss_md.mjs")], capture_output=True, text=True, timeout=120, cwd=str(ROOT))
     lines = [json.loads(l) for l in r.stdout.splitlines() if l.startswith("{")]
@@ -182,8 +177,8 @@ def _story(tmp_path: Path, policy: str) -> tuple[list[dict], dict, subprocess.Co
     return [l for l in lines if "step" in l], lines[-1], r
 
 
-@needs_node
-@needs_chrome
+@pytest.mark.node
+@pytest.mark.browser
 def test_anybody_starts_a_discussion_with_everything_in_it(tmp_path: Path):
     steps, summary, r = _story(tmp_path, "anyone")
     failed = [s for s in steps if not s["ok"]]
@@ -214,8 +209,8 @@ def test_anybody_starts_a_discussion_with_everything_in_it(tmp_path: Path):
         assert want in names, f"the story did not reach: {want}\n" + json.dumps(steps[-3:], indent=1)
 
 
-@needs_node
-@needs_chrome
+@pytest.mark.node
+@pytest.mark.browser
 def test_where_only_members_write_a_visitor_reads_and_is_asked_to_sign_in(tmp_path: Path):
     steps, summary, r = _story(tmp_path, "members")
     failed = [s for s in steps if not s["ok"]]

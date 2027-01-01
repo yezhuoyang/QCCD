@@ -41,9 +41,7 @@ HARNESS = Path(__file__).parent / "stage_scale.mjs"
 NODE = shutil.which("node")
 ARCH = ROOT / "arch"
 
-pytestmark = pytest.mark.skipif(
-    NODE is None, reason="node is not on PATH; the emitted page cannot be executed"
-)
+pytestmark = pytest.mark.node
 
 #: One device with two ions to a trap (the ring's docks) and one lattice, because the two
 #: stack their slots along different axes.

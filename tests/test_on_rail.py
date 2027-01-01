@@ -62,9 +62,7 @@ METAL = Path(__file__).parent / "on_metal.mjs"
 NODE = shutil.which("node")
 ARCH = ROOT / "arch"
 
-pytestmark = pytest.mark.skipif(
-    NODE is None, reason="node is not on PATH; the emitted page cannot be executed"
-)
+pytestmark = pytest.mark.node
 
 #: Out on the rail an ion is on the metal.  The tolerance is a twelfth of a lattice step,
 #: which is thinner than the rail is drawn -- it is here for floating point, not for slack.

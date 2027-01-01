@@ -3,7 +3,6 @@ from zipfile import ZipFile
 
 import pytest
 
-from qccd.cert.toolchain import available
 from qccd.distributed.admission import ADAPTIVE, TIMEOUT, certify
 from qccd.distributed.online import (
     Exhausted,
@@ -36,7 +35,7 @@ def test_multiple_residents_preserve_gate_operands_and_factory_bits():
     assert all(p["processFidelity"] == pytest.approx(1) for p in paths)
 
 
-@pytest.mark.skipif(not available(), reason="requires the QCCDCert artifact")
+@pytest.mark.cert
 @pytest.mark.parametrize("defect", ["other resident", "data capacity", "work slots"])
 def test_lean_checks_resident_addresses_and_capacity(defect):
     from qccd.distributed.admission import RAW_EXECUTION
@@ -67,7 +66,7 @@ def read(name):
         return json.loads(archive.read(name + ".json"))
 
 
-@pytest.mark.skipif(not available(), reason="requires the QCCDCert artifact")
+@pytest.mark.cert
 def test_online_reliability_includes_early_exhaustion_and_both_successors():
     from qccd.distributed.admission import ONLINE_RELIABILITY, verification_session
     from qccd.distributed.reliability import request_profiles
@@ -140,7 +139,7 @@ def test_empty_circuit_has_a_single_adaptive_terminal_path(tmp_path):
     assert witness["cases"][0]["run"] == {"events": [], "replies": []}
 
 
-@pytest.mark.skipif(not available(), reason="requires the QCCDCert artifact")
+@pytest.mark.cert
 def test_adaptive_checker_rejects_an_issued_pulse_on_another_calibration():
     with ZipFile(CIRCUITS / "remote-cx-block.zip") as archive:
         witness = json.loads(archive.read("adaptive-input.json"))
@@ -238,7 +237,7 @@ def test_timeout_preserves_independent_work_and_hides_pending_readouts():
     assert early["factoryReadouts"].keys() == {"pair/1"} and early["replies"] == []
 
 
-@pytest.mark.skipif(not available(), reason="requires the QCCDCert artifact")
+@pytest.mark.cert
 def test_timeout_checker_rejects_converting_a_failed_readout_into_an_accepted_pair():
     with ZipFile(CIRCUITS / "remote-cx-block.zip") as archive:
         adaptive = json.loads(archive.read("adaptive-input.json"))
@@ -249,7 +248,7 @@ def test_timeout_checker_rejects_converting_a_failed_readout_into_an_accepted_pa
         certify({"adaptive": adaptive, "stop": stopped}, checker=TIMEOUT)
 
 
-@pytest.mark.skipif(not available(), reason="requires the QCCDCert artifact")
+@pytest.mark.cert
 def test_retiming_proof_rejects_an_unguarded_native_transport():
     with ZipFile(CIRCUITS / "remote-cx-block.zip") as archive:
         adaptive = json.loads(archive.read("adaptive-input.json"))
@@ -260,7 +259,7 @@ def test_retiming_proof_rejects_an_unguarded_native_transport():
         certify({"adaptive": adaptive}, checker=TIMEOUT)
 
 
-@pytest.mark.skipif(not available(), reason="requires the QCCDCert artifact")
+@pytest.mark.cert
 @pytest.mark.parametrize("defect", ["early pulse", "missing branch"])
 def test_lean_rejects_premature_action_and_incomplete_coverage(defect):
     payload = read("controller-input")

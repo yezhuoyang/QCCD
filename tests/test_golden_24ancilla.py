@@ -35,9 +35,7 @@ ARCH = ROOT / "arch" / "ring144_24v.arch.json"
 #: THIRD-PARTY SOURCE MATERIAL and is deliberately not tracked in this repository.
 #: Without it these tests cannot run at all, so they skip by name rather than fail --
 #: a clone that is missing a private input should say so, not report a broken suite.
-pytestmark = pytest.mark.skipif(
-    not HTML.exists(),
-    reason=f"{HTML.name} is not present; it is third-party material and untracked")
+pytestmark = pytest.mark.deck
 
 # ---- the artifact's own figures, quoted ------------------------------------
 GOLDEN_COST = 397184

@@ -24,14 +24,6 @@ from qccd.bench.suite import Suite, build_suite, hidden_pairs
 REPO = Path(__file__).resolve().parents[1]
 
 
-def _qccdc_available() -> bool:
-    from qccd.workspace.evaluator import Toolchain
-    return Toolchain.discover().qccdc is not None
-
-
-needs_toolchain = pytest.mark.skipif(not _qccdc_available(), reason="no compiler: `qccd toolchain install`")
-
-
 @pytest.fixture(scope="module")
 def suite(tmp_path_factory) -> Suite:
     pytest.importorskip("stim")
@@ -117,7 +109,7 @@ def test_the_hidden_split_is_fixed_by_its_seed_and_unknown_without_it(suite):
 
 # ---------------------------------------------------------------------- the harness's verdicts
 
-@needs_toolchain
+@pytest.mark.compiler
 def test_the_reference_compiler_against_itself(tmp_path, suite):
     from qccd.bench.harness import reference_compiler, run_suite
     base = run_suite(suite, reference_compiler(), workdir=tmp_path / "ref", reference={})
@@ -132,7 +124,7 @@ def test_the_reference_compiler_against_itself(tmp_path, suite):
     assert any("profile" in x for x in again["eligibility"]["reasons"])
 
 
-@needs_toolchain
+@pytest.mark.compiler
 @pytest.mark.parametrize("body,status", [
     # a Pauli-frame slip: one MS angle negated.  The tableau differs; the rules do not notice.
     ("rc = ref(argv)\np = out / 'program.tsir.json'\nd = json.loads(p.read_text())\n"
@@ -160,7 +152,7 @@ def test_a_broken_compiler_is_caught_for_what_it_is(tmp_path, suite, body, statu
         assert any("wrong" in x for x in rep["eligibility"]["reasons"])
 
 
-@needs_toolchain
+@pytest.mark.compiler
 def test_the_sandbox_spool_gives_the_same_verdicts_as_a_local_run(tmp_path, suite):
     from qccd.bench import sandbox
     from qccd.bench.harness import reference_compiler, run_suite
@@ -188,7 +180,7 @@ def test_the_sandbox_spool_gives_the_same_verdicts_as_a_local_run(tmp_path, suit
 
 # ---------------------------------------------------------------------- the official service
 
-@needs_toolchain
+@pytest.mark.compiler
 def test_a_compiler_is_graded_by_the_official_service_and_ranked(tmp_path, suite, monkeypatch):
     from qccd.bench.harness import reference_compiler, run_suite
     from qccd.official.service import OfficialService
@@ -239,7 +231,7 @@ def test_a_compiler_is_graded_by_the_official_service_and_ranked(tmp_path, suite
         assert lb["rows"] == []
 
 
-@needs_toolchain
+@pytest.mark.compiler
 def test_the_documents_match_their_published_schemas(tmp_path, suite):
     jsonschema = pytest.importorskip("jsonschema")
     from qccd.bench.harness import reference_compiler, run_suite
@@ -314,7 +306,7 @@ def readout_suite(tmp_path_factory) -> Suite:
     return Suite.load(root)
 
 
-@needs_toolchain
+@pytest.mark.compiler
 @pytest.mark.parametrize("plant", list(READOUT_PLANTS))
 def test_the_grader_judges_where_a_program_measures_and_resets(tmp_path, readout_suite, plant):
     from qccd.bench.harness import run_suite

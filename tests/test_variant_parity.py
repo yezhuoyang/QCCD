@@ -40,7 +40,7 @@ from qccd.arch import variants as V  # noqa: E402
 from qccd.arch.library import VARIANT_DOMAINS  # noqa: E402
 
 NODE = shutil.which("node")
-pytestmark = pytest.mark.skipif(NODE is None, reason="node is not on PATH")
+pytestmark = pytest.mark.node
 
 #: hostile doubles the multiply has to survive
 HOSTILE = [

@@ -48,7 +48,7 @@ from qccd.workspace.evaluator import Toolchain
 REPO = Path(__file__).resolve().parents[1]
 BRIDGE = REPO / "Compiler" / "bridge"
 QCCDC = Toolchain.discover().qccdc
-pytestmark = pytest.mark.skipif(QCCDC is None, reason="qccdc_cli is not built")
+pytestmark = pytest.mark.compiler
 
 
 def _fresh(doc):

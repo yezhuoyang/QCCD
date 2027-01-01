@@ -21,7 +21,6 @@ from qccd.workspace.publish import compare_reports
 from qccd.workspace.tasks import RELEASES_DIR
 
 TC = Toolchain.discover()
-needs_toolchain = pytest.mark.skipif(TC.qccdc is None or TC.qcheck is None, reason="toolchain not built")
 HUMAN = {"kind": "human", "id": "cli"}
 
 
@@ -86,7 +85,8 @@ def test_a_compiler_boards_leaderboard_names_no_gate_set(svc):
     assert svc.leaderboard("ghz4@1")["gate_sets"]
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_upload_is_idempotent_and_graded_independently(svc, local, tmp_path):
     token = svc.create_uploader("alice")
     up = svc.authenticate(token, "10.0.0.1")
@@ -107,7 +107,8 @@ def test_upload_is_idempotent_and_graded_independently(svc, local, tmp_path):
     assert board["evaluator_policy"] == svc.evaluator_policy
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_a_leaderboard_entry_opens_its_animation_its_files_and_its_bundle(svc, local, tmp_path):
     """A public entry: the leaderboard carries every metric (a reader ranks by any of them), and
     the entry opens the studio page the grader drew from the graded bundle, each bundle file and
@@ -153,7 +154,8 @@ def test_a_leaderboard_entry_opens_its_animation_its_files_and_its_bundle(svc, l
         assert c.get(f"/v1/submissions/{q['submission_id']}/{path}").status_code == 404
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_a_page_drawn_from_a_bundle_escapes_the_names_in_it(local, tmp_path):
     """The page is drawn from an uploaded bundle: a name made to end the <title> early stays text.
     (A device's name is held to an identifier by its schema; a programme's name is free text.)"""
@@ -174,7 +176,8 @@ def test_a_page_drawn_from_a_bundle_escapes_the_names_in_it(local, tmp_path):
     assert "<script>alert(1)" not in page and "&lt;/title&gt;&lt;script&gt;alert(1)" in page
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_an_entry_page_shows_the_rules_its_grade_judged(local, tmp_path):
     """The page's Rules pane carries the graded rule set rule by rule, as the grade judged it,
     with the rules only the rule language has (R0, R24, R25, R34, R42, R44): the legacy verifier
@@ -212,7 +215,8 @@ def test_an_entry_page_shows_the_rules_its_grade_judged(local, tmp_path):
     assert "R24" not in (verify(prog, arch, model).rules.summary().get("failed") or [])
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_qccd_grade_reproduces_a_downloaded_entry(svc, local, tmp_path, capsys):
     """Reproduce: download an entry's bundle.zip and `qccd grade` it here; on the same machine
     the metrics are the server's (a logical error rate elsewhere is a sample of its own)."""
@@ -229,7 +233,8 @@ def test_qccd_grade_reproduces_a_downloaded_entry(svc, local, tmp_path, capsys):
     assert comparable(mine)["metrics"] == comparable(svc.report(sid, None))["metrics"]
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_a_new_template_redraws_every_entry_page_without_grading_again(svc, local, tmp_path):
     """`worker redraw`: every graded entry's page drawn again from its stored archive, and the
     reports untouched (a regrade would sample the logical error rate again)."""
@@ -246,7 +251,8 @@ def test_a_new_template_redraws_every_entry_page_without_grading_again(svc, loca
     assert svc.db.all("SELECT id FROM reports WHERE submission=?", (sid,)) == reports
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_stored_bundles_lose_the_submitters_checkout_path_and_are_graded_again(svc, local, tmp_path):
     """A bundle uploaded before c230f11 carried the submitter's checkout in its program's
     provenance (`meta.prov.root`), served to anyone.  `thin_stored_provenance` stores it thinned
@@ -288,7 +294,8 @@ def test_stored_bundles_lose_the_submitters_checkout_path_and_are_graded_again(s
     assert svc.thin_stored_provenance()["changed"] == []                                  # nothing left to thin
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_wrong_task_and_tampered_archives_are_refused(svc, local):
     up = svc.authenticate(svc.create_uploader("bob"), "10.0.0.1")
     z = zipfile.ZipFile(io.BytesIO(local["archive"]))
@@ -306,7 +313,8 @@ def test_wrong_task_and_tampered_archives_are_refused(svc, local):
     assert e.value.code == "bundle_digest_mismatch"
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_private_submissions_are_hidden_and_regrades_keep_history(svc, local, tmp_path):
     t1, t2 = svc.create_uploader("carol"), svc.create_uploader("dave")
     carol, dave = svc.authenticate(t1, "10.0.0.1"), svc.authenticate(t2, "10.0.0.2")

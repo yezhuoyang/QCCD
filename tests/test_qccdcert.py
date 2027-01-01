@@ -17,7 +17,6 @@ import pytest
 
 from qccd.cert import frames as F
 from qccd.cert.examples import OUT, examples, read
-from qccd.cert.toolchain import available
 
 PAPER_EX1_TIMED = """init q0@S,q1@G;
 transport q0:S->G[p0];                 // t=0, d=2
@@ -100,10 +99,9 @@ def test_every_studio_example_passes_the_studio_rules_after_cooling():
 
 
 # ------------------------------------------------------------------ with the toolchain
-needs_cert = pytest.mark.skipif(not available(), reason="QCCDCert toolchain not available")
 
 
-@needs_cert
+@pytest.mark.cert
 def test_recompiling_gives_the_committed_output(tmp_path):
     from qccd.cert.compile import compile_dir
     for ex in examples():
@@ -113,7 +111,7 @@ def test_recompiling_gives_the_committed_output(tmp_path):
             assert c.lines == read(ex["key"], suffix).lines, ex["key"] + suffix
 
 
-@needs_cert
+@pytest.mark.cert
 def test_the_workspace_engine_compiles_a_studio_design(tmp_path):
     from qccd.workspace.runs import _qccdcert_compile
     src = Path(__file__).resolve().parents[1] / "qccd" / "site" / "compiled"
@@ -179,7 +177,7 @@ def test_rotations_reserve_every_bend_between_neighboring_traps():
         assert len(tr.path_segments[i]) == 3
 
 
-@needs_cert
+@pytest.mark.cert
 def test_a_full_gate_zone_is_routed_by_a_proposal_qccdcert_checks(tmp_path):
     """ring6d has two gate zones of two ions: QCCDCert's search cannot make room, so this
     site's router proposes routes and QCCDCert's routing-proposal stage admits them."""

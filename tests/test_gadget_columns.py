@@ -34,9 +34,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "qccd" / "gadget" / "web"
 NODE = shutil.which("node")
-from chrome_path import CHROME  # noqa: E402
 
-requires_node = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
 
 def _langs(*pairs) -> dict:
@@ -61,7 +59,7 @@ def page(tmp_path_factory):
 # --------------------------------------------------------------------------- the languages
 
 
-@requires_node
+@pytest.mark.node
 def test_every_line_of_every_language_reads_as_written_and_every_marked_word_is_explained(page):
     files = [("alg", p) for p in sorted((ROOT / "examples" / "gadgets" / "algorithms").glob("*.alg"))]
     files += [("alg", ROOT / "tests" / "fixtures" / "folded_program.alg")]
@@ -81,7 +79,7 @@ def test_every_line_of_every_language_reads_as_written_and_every_marked_word_is_
     assert {"simd", "gate_", "cool", "init"} <= tagged["tsir"]
 
 
-@requires_node
+@pytest.mark.node
 def test_a_word_is_a_statement_only_where_a_statement_starts(tmp_path):
     """`chan9.carry` names a road's gadget; `carry 12 …` is a carry row.  `x q0` is a logical
     Pauli; the `x` of `if x:` is not."""
@@ -215,7 +213,7 @@ def check_columns(out: dict, expect: list[str]) -> None:
     assert near(k["now"]["right"][0], k["left"]["right"][0], 2) and near(k["now"]["left"][0], k["left"]["left"][0], 2), k
 
 
-@pytest.mark.skipif(NODE is None or CHROME is None, reason="node and Chrome are needed")
+@pytest.mark.browser
 def test_the_program_stands_in_a_column_of_its_own(page):
     out = _probe(page)
     check_columns(out, ["alg"])

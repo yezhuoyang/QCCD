@@ -46,7 +46,7 @@ from qccd.arch.library import CATALOG  # noqa: E402
 NODE = shutil.which("node")
 SHIM = (Path(__file__).parent / "shim.mjs").as_uri()
 
-pytestmark = pytest.mark.skipif(NODE is None, reason="node is not on PATH")
+pytestmark = pytest.mark.node
 
 WALK = """
 const walk = (n, out = []) => {

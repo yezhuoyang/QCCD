@@ -5,7 +5,6 @@ from zipfile import ZipFile
 
 import pytest
 
-from qccd.cert.toolchain import available
 from qccd.distributed.admission import (
     CAUSAL_FEEDBACK, FEEDBACK_DISPATCH, FEEDBACK_POLICY, LOCAL_FEEDBACK, NATIVE_LOCAL_FEEDBACK, RETIMED_DISPATCH, SCHEDULED_FEEDBACK,
     NETWORK_BATCH, RETIMED_CHANNEL, certify, verification_session,
@@ -30,7 +29,7 @@ def parallel_pairs(count):
     return compile_circuit("\n".join(source), machine, seed=2)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_local_selector_agrees_with_every_joint_source_and_scales():
     with verification_session():
         for count in (2, 16):
@@ -124,7 +123,7 @@ def test_feedback_dependency_moves_only_the_first_divergent_command():
                           dict(jobs=jobs), bank, {"0": programs[1]})
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_timing_sweep_reports_exhaustion_separately_from_completion():
     from statistics import median
 
@@ -165,7 +164,7 @@ def test_timing_sweep_reports_exhaustion_separately_from_completion():
                 assert observed[seed] == ns
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_policy_rejects_an_early_branch_specific_cooling_reservation(tmp_path):
     from itertools import product
     from qccd.distributed.continuous import price_order
@@ -203,7 +202,7 @@ def test_policy_rejects_an_early_branch_specific_cooling_reservation(tmp_path):
             certify(dict(bank=table, networks=networks[:-1]), checker=FEEDBACK_POLICY)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_retimed_channel_rejects_a_timer_in_place_of_a_bell_delivery(tmp_path):
     from itertools import product
     from qccd.distributed.continuous import price_order
@@ -244,7 +243,7 @@ def test_retimed_channel_rejects_a_timer_in_place_of_a_bell_delivery(tmp_path):
             certify(payload, checker=RETIMED_CHANNEL)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_native_feedback_rejects_a_legal_program_selected_for_the_wrong_readout(tmp_path):
     with verification_session():
         bank = compile_local_bank(parallel_pairs(1), tmp_path, 4)
@@ -296,7 +295,7 @@ def test_native_feedback_rejects_a_legal_program_selected_for_the_wrong_readout(
             certify(dict(bank=cfg, network=network), checker=CAUSAL_FEEDBACK)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_installed_clock_uses_shared_calibrations_and_rejects_an_extra_waveform():
     from qccd.site.distributed import CIRCUITS
 

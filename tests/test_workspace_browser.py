@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -25,9 +24,7 @@ from qccd.workspace.app import Workspace  # noqa: E402
 from qccd.workspace.runtime import ensure_service, service_request  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
-from chrome_path import CHROME  # noqa: E402
-pytestmark = pytest.mark.skipif(not (shutil.which("node") and CHROME and Path(CHROME).exists()),
-                                reason="needs node and Chrome")
+pytestmark = pytest.mark.browser
 
 
 @pytest.fixture

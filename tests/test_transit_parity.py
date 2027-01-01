@@ -31,9 +31,7 @@ from qccd.viz.transit import Geometry, Step, Transit  # noqa: E402
 HARNESS = Path(__file__).parent / "transit.mjs"
 NODE = shutil.which("node")
 
-pytestmark = pytest.mark.skipif(
-    NODE is None, reason="node is not on PATH; the JavaScript twin cannot be run"
-)
+pytestmark = pytest.mark.node
 
 PITCH = 0.3
 BOW = 0.5

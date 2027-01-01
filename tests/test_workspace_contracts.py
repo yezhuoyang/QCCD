@@ -12,7 +12,6 @@ pytest.importorskip("pydantic")
 
 from qccd.workspace.app import Workspace  # noqa: E402
 from qccd.workspace.contracts import SCHEMA_DIR, main as contracts_main  # noqa: E402
-from qccd.workspace.evaluator import Toolchain  # noqa: E402
 from qccd.workspace.tasks import RELEASES_DIR  # noqa: E402
 
 
@@ -47,7 +46,7 @@ def test_real_documents_validate(tmp_path):
     ws.close()
 
 
-@pytest.mark.skipif(Toolchain.discover().qccdc is None, reason="the compiler is not built")
+@pytest.mark.compiler
 def test_manifests_and_reports_validate(tmp_path):
     ws = Workspace.init(tmp_path / "ws", "ghz4@1")
     actor = {"kind": "human", "id": "cli"}

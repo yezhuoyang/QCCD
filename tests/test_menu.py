@@ -47,7 +47,7 @@ sys.path.insert(0, str(ROOT))
 NODE = shutil.which("node")
 SHIM = (Path(__file__).parent / "shim.mjs").as_uri()
 
-pytestmark = pytest.mark.skipif(NODE is None, reason="node is not on PATH")
+pytestmark = pytest.mark.node
 
 
 @pytest.fixture(scope="module")
