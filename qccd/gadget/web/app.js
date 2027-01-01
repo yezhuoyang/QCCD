@@ -457,7 +457,7 @@
   // THE READER MAY PUT THE CLASSICAL HALF AWAY: the decoder, the classical memory and the
   // wires to them, and a decode's glow with them -- together, because a wire drawn to a
   // place that is not there reads as a bug.  One setting with the studio's "Classical" box
-  // (`qccd/site/qec_cycle.js`, the same key), remembered per viewer where the browser keeps
+  // (`qccd/viz/js/cycle.js`, the same key), remembered per viewer where the browser keeps
   // anything at all.  Only the drawing changes: the programme, the listing and the checks
   // still say what the decoder does.
   function shownClassical() {
