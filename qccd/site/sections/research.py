@@ -7,7 +7,7 @@ import shutil
 from .. import distributed as distributed_pages
 from .. import reproduce as papers
 from .. import research as research_page
-from ..build import PAGE, STYLE, reproduce_enabled
+from ..shell import PAGE, STYLE, reproduce_enabled
 
 
 def reproduce(site) -> None:

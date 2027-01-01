@@ -1,4 +1,4 @@
-"""THE COMMENT LAYER IN A REAL BROWSER (`qccd/site/comments.html` over `comments_api.py`).
+"""THE COMMENT LAYER IN A REAL BROWSER (`qccd/site/shell/comments.html` over `comments_api.py`).
 
 `tests/comments.mjs` serves one page the site build wrote -- here a small document page
 made through the same `with_nav` every site page passes through -- with `/api/` proxied to
@@ -38,7 +38,7 @@ PARAS = [
 
 
 def fixture_page(tmp_path: Path) -> Path:
-    from qccd.site.build import PAGE, STYLE, with_nav
+    from qccd.site.shell import PAGE, STYLE, with_nav
     body = "<h1>Fixture</h1>" + "".join(f'<p id="p{i + 1}">{t}</p>' for i, t in enumerate(PARAS))
     page = with_nav(PAGE.format(title="Fixture - QCCD studio", style=STYLE, extra_css="", body=body), 0, "physics", "[]")
     page = page.replace("__FOOTER__", "").replace("__SITEROOT__", "")

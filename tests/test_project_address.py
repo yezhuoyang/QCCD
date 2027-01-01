@@ -55,7 +55,7 @@ def test_documents_name_the_present_address_and_the_folder_a_clone_makes():
 
 def test_every_page_s_set_up_starts_with_the_same_two_commands():
     from qccd.site import agentic, cowork
-    from qccd.site.build import nav_html
+    from qccd.site.shell import nav_html
 
     bar = nav_html(1, None, "[]")
     for page in (agentic._try_it(), cowork.studio_block("../")):

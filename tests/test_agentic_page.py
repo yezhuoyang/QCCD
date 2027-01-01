@@ -15,7 +15,7 @@ import pytest
 
 agentic = pytest.importorskip("qccd.site.agentic", reason="the site package is not in this tree")
 from qccd.site import prose  # noqa: E402
-from qccd.site.build import PAGE, STYLE  # noqa: E402
+from qccd.site.shell import PAGE, STYLE  # noqa: E402
 from qccd.workspace.mcp_server import _tools  # noqa: E402
 from qccd.workspace.operations import describe_operations  # noqa: E402
 from qccd.workspace.reference import SECTIONS  # noqa: E402

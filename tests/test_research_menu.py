@@ -17,7 +17,7 @@ from qccd.site import access, boards, comments_api as capi, qec_art as art, qecp
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "qccd" / "site"
-NAV = (SITE / "nav.html").read_text(encoding="utf-8")
+NAV = (SITE / "shell" / "nav.html").read_text(encoding="utf-8")
 SNIPPET = (SITE / "deploy" / "nginx-access.conf").read_text(encoding="utf-8")
 
 
@@ -51,7 +51,7 @@ def test_qec_joins_the_research_menu_for_a_signed_in_reader():
     assert (link["title"], link["href"], link["menu"]) == ("QEC", "/board/", "research")
     assert access.guard_of(link["href"].lstrip("/")) == "member"
     assert "/board/" not in NAV and ">QEC<" not in NAV                # the bar itself names no members' page
-    bar = (SITE / "comments.html").read_text(encoding="utf-8")
+    bar = (SITE / "shell" / "comments.html").read_text(encoding="utf-8")
     assert "links[i].menu" in bar and "'.sn-menu > .sn-mbtn[data-part=\"'" in bar
     assert "setAttribute('data-current', '1')" in bar                 # on a QEC page the menu is marked as the place
 

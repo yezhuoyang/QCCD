@@ -7,7 +7,7 @@ from pathlib import Path
 from qccd.site import access, build, videos
 
 SITE = Path(__file__).resolve().parents[1] / "qccd" / "site"
-NAV = (SITE / "nav.html").read_text(encoding="utf-8")
+NAV = (SITE / "shell" / "nav.html").read_text(encoding="utf-8")
 
 
 def test_every_entry_is_complete():

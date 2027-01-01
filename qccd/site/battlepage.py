@@ -239,7 +239,7 @@ def main(argv=None) -> int:
     """`python -m qccd.site.battlepage -o DIR`: the section alone, without the site's bar, for a look
     beside the pages of an existing build."""
     import argparse
-    from . import build
+    from . import shell
     ap = argparse.ArgumentParser()
     ap.add_argument("-o", "--out", type=Path, required=True)
     a = ap.parse_args(argv)
@@ -247,9 +247,9 @@ def main(argv=None) -> int:
     def put(rel, pg, depth, active, app=False, extra=""):
         p = a.out / rel
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(pg.replace("__SITEROOT__", build.site_root(depth)), encoding="utf-8", newline="")
+        p.write_text(pg.replace("__SITEROOT__", shell.site_root(depth)), encoding="utf-8", newline="")
 
-    write(a.out, put, build.PAGE, build.STYLE)
+    write(a.out, put, shell.PAGE, shell.STYLE)
     print(f"wrote {a.out / 'battle' / 'index.html'} and pick.js")
     return 0
 

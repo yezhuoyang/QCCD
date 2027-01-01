@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .. import battlepage, debugpage
-from ..build import PAGE, STYLE
+from ..shell import PAGE, STYLE
 
 
 def build(site) -> None:
