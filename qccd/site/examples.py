@@ -20,7 +20,8 @@ import dataclasses
 import json
 from typing import Any
 
-from ..api import Machine, _template_doc
+from ..api import Machine
+from ..arch.template import template_doc
 from ..cost import corrected_model, deck_model
 from ..ir import TSIR, Instruction, Participant
 from ..verify import verify
@@ -129,7 +130,7 @@ def machine(dev: dict) -> Machine:
     if dev["name"] not in _MACHINES:
         template = None
         if dev.get("template") == "big":
-            template = copy.deepcopy(_template_doc(None))
+            template = template_doc()
             template["zone_types"]["big"] = {"capacity": 32, "gate": True, "spam": True, "cool": True,
                                              "note": "a wide trap for the crowding rules"}
         elif dev.get("template"):

@@ -42,6 +42,7 @@ from __future__ import annotations
 
 from .builder import DeviceBuilder
 from .device import Architecture, Device
+from .template import template_doc
 
 __all__ = ["conveyor_sandwich", "sandwich_roles", "CONVEYOR", "HOP", "SLOT_ZONE"]
 
@@ -165,7 +166,7 @@ def conveyor_sandwich(positions: int, *, layers: int = 3, loops: int = 2,
                       template="cyclone_base", zone: str = "trap", capacity: int | None = None,
                       name: str | None = None):
     """A sandwich with `positions` data traps (rounded up to an even number) and `loops`
-    conveyor loops (1 or 2), built in `layers` layers.  Returns a `qccd.Machine`.
+    conveyor loops (1 or 2), built in `layers` layers.
 
     `layers`: 1 is the planar machine; 2 puts the second loop (or the only one) a layer above
     the data; 3 puts one loop below the data and one above.
@@ -174,8 +175,6 @@ def conveyor_sandwich(positions: int, *, layers: int = 3, loops: int = 2,
     `arch/`, or a document); `capacity`, when given, is the capacity of the `zone` every
     node is in.  A data trap must hold its own ions and one visiting ancilla.
     """
-    from ..api import Machine, _template_doc
-
     if loops not in (1, 2):
         raise ValueError(f"a sandwich has one loop or two, not {loops}")
     if layers not in (1, 2, 3) or (layers == 3 and loops != 2):
@@ -188,7 +187,7 @@ def conveyor_sandwich(positions: int, *, layers: int = 3, loops: int = 2,
         dev, roles = _mixed(width, zone)
     else:
         dev, roles = _layered(width, loops, zone)
-    doc = dict(_template_doc(template))
+    doc = template_doc(template)
     doc["name"] = name or f"sandwich{2 * width}_L{layers}"
     doc["geometry"] = dev.to_json()
     zones = {k: dict(v) for k, v in doc.get("zone_types", {}).items()}
@@ -217,7 +216,7 @@ def conveyor_sandwich(positions: int, *, layers: int = 3, loops: int = 2,
         f"conveyor sandwich: {roles['positions']} data traps that never move, and {loops} "
         f"conveyor loop(s) with a slot facing each, "
         + (f"in {layers} layers" if layers > 1 else "in one plane"))
-    return Machine(Architecture.from_json(doc))
+    return Architecture.from_json(doc)
 
 
 def sandwich_roles(arch: Architecture) -> dict:
