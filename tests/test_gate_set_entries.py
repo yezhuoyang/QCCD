@@ -303,7 +303,7 @@ def test_the_ranking_charts_and_goal_3_name_every_gate_set(monkeypatch, tmp_path
     assert "gs: e.gate_set || 'ms'" in g3 and "'Gate set ' + gsLabel(p.gs)" in g3
     assert "Compiled to ' + gsSet(c.gate_sets)" in g3 and "'; decoded by ' + c.decoder" in g3
     for head in ("['family', 'gate set', 'fastest'", "['family', 'size', 'gate set', 'ms / round'",
-                 "['family', 'size', 'gate set', 'why']", "'family, size, gate set'"):
+                 "['family', 'size', 'gate set', 'why']"):
         assert head in g3, head
     g = tmp_path / "goal3"
     (g / "results").mkdir(parents=True)

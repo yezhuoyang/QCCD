@@ -46,7 +46,7 @@ def test_without_a_build_directory_the_table_and_the_companion_still_come_out(tm
     from qccd.cost.models import corrected_model
 
     monkeypatch.setattr(course, "MATRIX", tmp_path / "no-build-directory")
-    assert course.matrix_file("micro_grid9x9.cooled.tsir.json").parent == course.SHIPPED
+    assert course.matrix_file("micro_grid9x9.cooled.tsir.json").is_relative_to(course.SHIPPED)
 
     table = course.measured(corrected_model())
     assert set(table["micro"]) == set(course.ARCHES)

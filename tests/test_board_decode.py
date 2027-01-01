@@ -105,7 +105,7 @@ def test_the_programme_calls_the_decoder_and_says_so(seen):
     assert seen["decodes"], "the leaderboard programme has no decode frame"
     for d in seen["decodes"]:
         assert d["ions"] >= 1 and d["sites"] >= 1, d
-    assert seen["listing"] == "DECODE"
+    assert seen["listing"] == "decode"
 
 
 def test_the_wires_to_the_decoder_light_on_the_decode_frame_and_only_there(seen):

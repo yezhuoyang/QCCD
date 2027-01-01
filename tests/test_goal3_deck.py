@@ -1379,7 +1379,8 @@ def test_the_grader_prices_a_goal3_design_by_the_paper_s_table():
     cheat["geometry"]["segments"][0]["length"] = 1.0
     cheat["primitives"]["swap_or_stay"]["us"] = 1.0
     scored, own = scored_device(cheat, rel)
-    assert scored["geometry"]["segments"][0]["length"] == 187.5 and scored["primitives"]["swap_or_stay"]["us"] == 187.5
+    assert scored["geometry"]["segments"][0]["length"] == doc["geometry"]["segments"][0]["length"] != 1.0
+    assert scored["primitives"]["swap_or_stay"]["us"] == doc["primitives"]["swap_or_stay"]["us"] != 1.0
     assert "primitives.swap_or_stay.us" in own["ignored"]
     assert f"geometry.segments.{cheat['geometry']['segments'][0]['id']}.length" in own["ignored"]
 
@@ -1466,8 +1467,10 @@ def test_helios_runs_two_qubit_gates_in_zones_2_and_4_of_each_leg():
     doc = _helios_doc()
     arch = Architecture.from_json(doc)
     zt = doc["zone_types"]
-    assert zt["operation_1q"] == {"capacity": 2, "gate": True, "gate2": False, "spam": True, "cool": True}
-    assert zt["operation_2q"] == {"capacity": 2, "gate": True, "gate2": True, "spam": True, "cool": True}
+    assert zt["operation_1q"] == {"capacity": 2, "gate": True, "gate2": False, "spam": True, "cool": True,
+                                  "background_cool": True}
+    assert zt["operation_2q"] == {"capacity": 2, "gate": True, "gate2": True, "spam": True, "cool": True,
+                                  "background_cool": True}
     assert sorted(n for n in arch.device.nodes if arch.can(n, "gate2")) == ["LO1", "LO3", "UO1", "UO3"]
     assert sorted(n for n in arch.device.nodes if arch.can(n, "gate")) == sorted(
         f"{leg}O{i}" for leg in "UL" for i in range(4))

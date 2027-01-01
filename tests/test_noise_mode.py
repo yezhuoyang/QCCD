@@ -84,10 +84,12 @@ def test_every_channel_the_mode_books_is_a_place_of_the_graders_budget(cases, bo
         if leaks != (lk is not None):
             problems.append(f"{c['name']}: the model {'leaks' if leaks else 'does not leak'}, the mode's track is {lk}")
         elif lk is not None:
-            # a programme with no cooling has no repump (the parity cases' uncooled one, qccd-noise@9)
-            repumps_due = ":uncooled:" not in c["name"]
-            if lk["unmarked"] or lk["outside"] or lk["mismatch"] or (repumps_due and not lk["repumps"]) \
-                    or (not repumps_due and lk["repumps"]) or not 0 < lk["total"]:
+            # a programme with no cooling has no repump (the parity cases' uncooled one, qccd-noise@9),
+            # and one of moves alone has no gate to leak at either
+            moves_only = ":train-of-three:" in c["name"]
+            repumps_due = ":uncooled:" not in c["name"] and not moves_only
+            if lk["unmarked"] or lk["outside"] or lk["mismatch"] or bool(lk["repumps"]) != repumps_due \
+                    or (lk["total"] > 0) == moves_only:
                 problems.append(f"{c['name']}: leak track {dict((k, v) for k, v in lk.items() if k != 'snaps')}")
     assert not problems, "\n".join(problems[:30])
     assert any(r.get("leak") for r in booked.values()), "no case leaks"

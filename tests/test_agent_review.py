@@ -25,9 +25,11 @@ from qccd.review import agents, container, engine
 
 REPO = Path(__file__).resolve().parents[1]
 C = REPO / "qccd" / "site" / "compiled"
+BELL = (C / "bell" / "prog.tsir.json").read_text(encoding="utf-8")
+STEPS = len(json.loads(BELL)["instructions"])
 REQUEST = {"title": "Bell pair, before cooling", "arch": (C / "chain4.arch.json").read_text(encoding="utf-8"),
-           "program": (C / "bell" / "prog.tsir.json").read_text(encoding="utf-8"), "model": None, "rules": "standard",
-           "assertions": "", "steps": 11, "link": "http://127.0.0.1:47100/web/debug/?src=compiled%2Fbell.html",
+           "program": BELL, "model": None, "rules": "standard",
+           "assertions": "", "steps": STEPS, "link": "http://127.0.0.1:47100/web/debug/?src=compiled%2Fbell.html",
            "source": {"kind": "page", "path": "compiled/bell.html"}}
 
 
@@ -196,14 +198,14 @@ def test_a_review_checks_every_rule_then_the_agent_explains_in_docker(docker, tm
     said = []
     res = engine.run_review(job=tmp_path / "job", request=REQUEST, reviewer="claude", on_progress=said.extend)
     assert res["status"] == "done", res["error"]
-    assert res["check"]["failing"] == ["R7"] and res["summary"]["steps"] == 11
+    assert res["check"]["failing"] == ["R7"] and res["summary"]["steps"] == STEPS
     r7 = [r for r in res["check"]["rules"] if r["id"] == "R7"][0]
     assert r7["failures"][0]["step"] == 7
     assert "step 7" in res["review_md"] and res["model"] == "claude-test-model"
     assert "TTTT" not in res["review_md"] and res["redacted"] == 1
     assert res["notes"] == [{"step": 7, "rule": "R7", "text": "q0 is hot here"}]
     assert res["egress"] == {"allowed": ["api.anthropic.com:443"], "refused": ["example.com:443"]}
-    assert res["usage"]["tokens"] == 150 and any("Rule check: 31 rules" in s for s in said)
+    assert res["usage"]["tokens"] == 150 and any(f"Rule check: {len(res['check']['rules'])} rules" in s for s in said)
     assert not (tmp_path / "job").exists()                       # the folder is temporary
     log = calls(docker)
     agent = [c for c in log if c["argv"][:1] == ["run"] and "--network" in c["argv"] and "-d" not in c["argv"]][0]

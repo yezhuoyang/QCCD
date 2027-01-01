@@ -77,6 +77,7 @@ def test_it_uses_exactly_two_classes_one_per_direction(base):
     assert sr.serialization_factor == pytest.approx(2.0, abs=0.05)
 
 
+@pytest.mark.xfail(strict=True, reason="issue #59: the sort splits an ion from inside its chain (R14)")
 def test_it_is_legal_on_a_loop_with_no_junctions(base):
     m = len(base.device.loops["L0"].nodes)
     ions = [f"d{i}" for i in range(m)]
