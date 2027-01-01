@@ -84,7 +84,7 @@ def test_the_campaign_s_own_numbers_are_copied_not_changed():
 
 
 def test_the_page_draws_the_group_and_counts_the_rows_nowhere():
-    from qccd.site import goal3, shell
+    from qccd.site import goal3
     d = goal3.data()
     hr = d["routers"]
     assert hr["id"] == "helios-routers" and hr["rules"] == "helios-deck" and hr["campaign"]
@@ -106,7 +106,7 @@ def test_the_page_draws_the_group_and_counts_the_rows_nowhere():
         assert not any(p["n"] != "helios98" and p["n"].startswith("helios98") for p in by[c["code"]]["points"])
         assert by[c["code"]]["counts"]["Helios"]["tried"] == 1
     assert rows == len(DOC["rows"])
-    page = goal3.page(shell.PAGE, shell.STYLE)
+    page = goal3.page()
     i = page.index('<div class="g3-hrs">')
     part = page[i:page.index("</details></div>", i)]
     assert f'<h3 id="{hr["id"]}">{hr["heading"]}</h3>' in part and 'id="g3-routers"' in part

@@ -7,7 +7,7 @@ workspace submit in their name.
                                boards alike)
     SCRIPT / CSS               fill every such block from the official service (/official/v1/),
                                newest data each visit; the popover the button opens
-    connect_page(PAGE, STYLE)  /connect/: a signed-in person allows ONE workspace's sign-in code
+    connect_page()  /connect/: a signed-in person allows ONE workspace's sign-in code
                                (qccd/official/accounts.py), and sees and revokes the workspaces that
                                can submit as them, and what they submitted
 
@@ -31,6 +31,7 @@ from dataclasses import replace
 
 from ..releases import find_release
 from . import board_texts, chartpage
+from .shell import document
 
 __all__ = ["board_block", "SCRIPT", "CSS", "HINTS", "connect_page", "board_ids", "script", "with_submissions", "goal_page", "goal_info", "goal_table"]
 
@@ -919,8 +920,8 @@ window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, {
 </script>"""
 
 
-def connect_page(PAGE: str, STYLE: str) -> str:
-    return PAGE.format(title="Connect a workspace - QCCD studio", style=STYLE, extra_css=CONNECT_CSS, body=CONNECT_BODY)
+def connect_page() -> str:
+    return document("Connect a workspace", css=CONNECT_CSS, body=CONNECT_BODY)
 
 
 # every script names a gate set in qccd.ir.gate_sets' words, from its one table

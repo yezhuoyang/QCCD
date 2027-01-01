@@ -40,6 +40,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .shell import document
+
 #: contributors whose results Goal 3 and this page draw in a colour of their own, by the name the official
 #: server gives them (the account's).  The user, 2026-12-05: "Yuewen is using RZZ gate set with Leakage
 #: error, please use different color to show his results".  The colour is the name's dot and the
@@ -1739,7 +1741,7 @@ def _codes() -> list[dict]:
     return [{"code": c["code"], "short": c["short"], "title": c["title"]} for c in (d or {}).get("codes", [])]
 
 
-def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict] | None = None) -> str:
+def page(*, campaign: str | None = None, codes: list[dict] | None = None) -> str:
     """board/goal3/tasks/index.html.  `campaign` pins one campaign id; by default the page shows
     the newest the server lists."""
     from . import goal3
@@ -1857,7 +1859,7 @@ def page(PAGE: str, STYLE: str, *, campaign: str | None = None, codes: list[dict
     )
     js = SCRIPT.replace("__DATA__", json.dumps(data, separators=(",", ":")).replace("</", "<\\/"))
     hints = "<script>window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, " + json.dumps(HINTS) + ");</script>"
-    out = PAGE.format(title="Joint-contribution tasks - QCCD studio", style=STYLE, extra_css=goal3.CSS + CSS, body=body)
+    out = document("Joint-contribution tasks", css=goal3.CSS + CSS, body=body)
     # the site's wide sheet: a case's row carries six columns and three controls
     out = out.replace("<main>", '<main class="wide">', 1)
     return out.replace("</body>", hints + f"<script>{SHARED_JS}{js}</script></body>", 1)

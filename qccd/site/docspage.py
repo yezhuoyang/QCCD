@@ -10,7 +10,7 @@ from .. import project
 from ..repo_paths import REPO
 from . import prose
 from .md import Renderer, hints
-from .shell import PAGE, STYLE
+from .shell import document
 
 DOCS = REPO / "docs"
 DOC_NAMES = ("adl", "tsir", "rules", "phys")
@@ -52,4 +52,4 @@ def render_docs() -> dict[str, dict]:
 def doc_page(name: str, d: dict) -> str:
     body = (f'<p class="sub"><a href="../../learn/">Tutorial</a> &rsaquo; reference</p>'
             f'<ul class="toc">{d["toc"]}</ul>{d["body"]}')
-    return PAGE.format(title=f'{html.escape(d["title"])} - QCCD studio', style=STYLE, extra_css="", body=body)
+    return document(html.escape(d["title"]), body=body)

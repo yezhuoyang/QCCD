@@ -20,7 +20,7 @@ Markdown never becomes markup: `discuss_md.js` parses it to a tree and `discuss.
 every element from the tree, so a post cannot carry a script, a style or a frame of another
 site (tests/discuss_md.mjs holds the tree to that).
 
-    page(PAGE, STYLE)     the page's HTML, for the site's `put`
+    page()     the page's HTML, for the site's `put`
     files()               what is served beside it: the two scripts, and KaTeX under static/
     studio_block()        what rides on the Design page so that it opens a post's design
     index_entries()       what the site's search finds here
@@ -33,6 +33,7 @@ import json
 from pathlib import Path
 
 from .comments_api import DISCUSS_CATEGORIES
+from .shell import document
 
 __all__ = ["page", "files", "index_entries", "studio_block", "KATEX_DIR"]
 
@@ -55,7 +56,7 @@ def _stamp(name: str) -> str:
     return hashlib.sha256((HERE / name).read_bytes()).hexdigest()[:10]
 
 
-def page(PAGE: str, STYLE: str) -> str:
+def page() -> str:
     cfg = {"root": "../", "katex": "../" + KATEX_DIR,
            "categories": [{"key": k, "title": t, "about": a, "n": 0} for k, (t, a) in DISCUSS_CATEGORIES.items()]}
     body = (
@@ -66,8 +67,7 @@ def page(PAGE: str, STYLE: str) -> str:
         '<p class="note">Loading the discussions&hellip; This page needs scripts, and the site\'s own service.</p></div>'
         '<script>window.QCCD_DISCUSS = ' + json.dumps(cfg, ensure_ascii=False).replace("</", "<\\/") + ';</script>'
         + "".join(f'<script src="{name}?v={_stamp(name)}"></script>' for name in SCRIPTS))
-    return PAGE.format(title="Discuss - QCCD studio", style=STYLE,
-                       extra_css=(HERE / "discuss.css").read_text(encoding="utf-8"), body=body)
+    return document("Discuss", css=(HERE / "discuss.css").read_text(encoding="utf-8"), body=body)
 
 
 def files() -> list[tuple[str, bytes]]:

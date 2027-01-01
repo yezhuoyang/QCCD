@@ -270,8 +270,7 @@ def test_the_site_keeps_goal_3_boards_together():
     assert any(k == "Goal 3" and href == "goal3/" for k, _, _, href, _ in lb.GOALS)
     d = goal3.data()
     assert [c["task"] for c in d["codes"]] == [f"goal3_{c}_mem" for c in CODES]
-    from qccd.site import shell
-    page = goal3.page(shell.PAGE, shell.STYLE)
+    page = goal3.page()
     # the study's title is its paper's, and the page is in the paper's order, a section an id
     from qccd.site import paper
     assert f"<h1>{paper.TITLE}</h1>" in page and "/official/v1" in page
@@ -333,7 +332,7 @@ def test_the_study_page_draws_break_even_from_the_noise_models_own_settings(tmp_
     import subprocess
 
     from qccd.qec.noise import describe
-    from qccd.site import goal3, paper, shell
+    from qccd.site import goal3, paper
     d = goal3.data()
     st = describe(d["noise_id"])["settings"]
     be = d["breakeven"][d["noise_id"]]
@@ -347,7 +346,7 @@ def test_the_study_page_draws_break_even_from_the_noise_models_own_settings(tmp_
     for c in d["codes"]:
         assert c["k"] == find_release(c["id"]).manifest["qec"]["logical_qubits"]
 
-    page = goal3.page(shell.PAGE, shell.STYLE)
+    page = goal3.page()
     # 1. the summary: the page's first section, in its contents, with the definition, the counts' place, the
     #    chart's, its legend, and under a fold each code's best margin on each family and how it is computed
     assert next(iter(paper.REF)) == "breakeven" and '<li><a href="#breakeven">Break-even</a></li>' in page
@@ -417,7 +416,6 @@ def test_board_goal3_judges_each_submission_by_its_own_rule_set():
 
     import rules as judged_rules
     from families import RULES
-    from qccd.ruleset import load
     from qccd.site import goal3
     judged = json.loads((GOAL / "rules.json").read_text(encoding="utf-8"))
     # every compiled point of every code, judged by its family's own set, and no other
