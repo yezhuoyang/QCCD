@@ -16,8 +16,8 @@ turned into a noisy stim circuit under the board's noise model, checked noiseles
 and decoded with the release's budget and seed (`qccd.qec.evaluate_memory`).
 
 Pages land in `MemoryBoard/<board>/`: one studio page per design -- the ion animation, the
-circuit, and a Noise panel that shows the stim program instruction by instruction, with the
-numbers each noise line was priced from -- and an index that ranks them by LER per round.
+circuit, and the stim program shown instruction by instruction, with the numbers each noise
+line was priced from -- and an index that ranks them by LER per round.
 
     python Codesign/scripts/memory_boards.py                 # everything
     python Codesign/scripts/memory_boards.py --board surface3_mem --pages-only
@@ -29,7 +29,6 @@ unfinished work, and the board must show what the official reference gives.
 from __future__ import annotations
 
 import argparse
-import html
 import json
 import os
 import shutil
@@ -306,83 +305,6 @@ def grade_point(out: Path, release, exp, dev: dict, compile=None) -> dict:
     return row
 
 
-# --------------------------------------------------------------------------- the Noise panel
-
-PANEL_CSS = """
-#mbpill{position:fixed;right:132px;bottom:12px;z-index:59;background:#fff;color:#1c2a4a;border:1px solid #cfceca;
- border-radius:16px;padding:6px 12px;font:600 12.5px ui-sans-serif,system-ui,sans-serif;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.12)}
-#mbpill[data-open="1"]{display:none}
-#mbnoise{position:fixed;right:12px;bottom:52px;top:140px;width:min(470px,36vw);z-index:60;background:#fff;color:#0b0b0b;
- border:1px solid #cfceca;border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.18);display:none;flex-direction:column;
- font:12.5px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
-#mbnoise[data-open="1"]{display:flex}
-#mbnoise .mbh{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid #e6e5e1}
-#mbnoise .mbh b{flex:1;font-size:13px} #mbnoise .mbh button,#mbnoise .mbh a{font:inherit;font-size:12px;border:1px solid #cfceca;
- background:#fff;border-radius:6px;padding:3px 8px;cursor:pointer;color:#1c2a4a;text-decoration:none}
-#mbnoise .mbs{padding:8px 10px;border-bottom:1px solid #e6e5e1;max-height:44%;overflow:auto}
-#mbnoise .mbs .big{font-size:15px;font-weight:600} #mbnoise .mbs small{color:#52514e}
-#mbnoise table{border-collapse:collapse;width:100%;margin-top:6px} #mbnoise td,#mbnoise th{padding:2px 4px;border-bottom:1px solid #efeeeb;text-align:left;vertical-align:top}
-#mbnoise th{color:#8a8985;font-weight:500} #mbnoise td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-#mbnoise td code,#mbnoise .mbl pre{font:11.5px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace}
-#mbnoise .mbl{flex:1;overflow:auto;padding:4px 0}
-#mbnoise .blk{padding:4px 10px;border-left:3px solid transparent;cursor:pointer}
-#mbnoise .blk:hover{background:#f6f8fc} #mbnoise .blk.cur{background:#eef3fb;border-left-color:#2a78d6}
-#mbnoise .blk .hd{color:#1c2a4a;font-weight:600} #mbnoise .blk .hd span{color:#8a8985;font-weight:400}
-#mbnoise .blk .why{color:#52514e;margin:1px 0}
-#mbnoise .blk pre{margin:2px 0 0;white-space:pre-wrap;word-break:break-word;color:#0b0b0b}
-#mbnoise .blk pre i{font-style:normal;color:#b3261e}
-"""
-
-PANEL_JS = r"""
-(function(){
-  var D = window.MB_NOISE; if(!D) return;
-  function $(id){ return document.getElementById(id); }
-  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
-  function cur(){ try { return (typeof frame === 'number') ? frame : 0; } catch(e){ return 0; } }
-  function go(i){ try { if(typeof seek === 'function') seek(i); } catch(e){} }
-  var box = $('mbnoise'), pill = $('mbpill'), list = $('mblist');
-  function open(on){ box.setAttribute('data-open', on ? '1' : '0'); pill.setAttribute('data-open', on ? '1' : '0');
-    try { localStorage.setItem('mb.noise', on ? '1' : '0'); } catch(e){} if(on) mark(true); }
-  pill.addEventListener('click', function(){ open(true); });
-  $('mbx').addEventListener('click', function(){ open(false); });
-  var NOISE = /^(DEPOLARIZE1|DEPOLARIZE2|X_ERROR|Z_ERROR)/;
-  var h = '';
-  for(var i=0;i<D.blocks.length;i++){ var b = D.blocks[i];
-    var pre = b.s.map(function(l){ return NOISE.test(l) ? '<i>' + esc(l) + '</i>' : esc(l); }).join('\n');
-    h += '<div class="blk" data-i="' + i + '"' + (b.f != null ? ' data-f="' + b.f + '"' : '') + '><div class="hd">' + esc(b.h) +
-         (b.f != null ? ' <span>step ' + (b.f + 1) + '</span>' : '') + '</div>' +
-         b.why.map(function(w){ return '<div class="why">' + esc(w) + '</div>'; }).join('') +
-         (b.s.length ? '<pre>' + pre + '</pre>' : '<div class="why">no stim line: it changes no qubit and takes no time</div>') + '</div>'; }
-  list.innerHTML = h;
-  list.addEventListener('click', function(ev){ var t = ev.target; while(t && t !== list && !(t.classList && t.classList.contains('blk'))) t = t.parentElement;
-    if(t && t !== list && t.getAttribute('data-f') != null) go(parseInt(t.getAttribute('data-f'), 10)); });
-  var byF = {}; var els = list.children; for(var j=0;j<els.length;j++){ var f = els[j].getAttribute('data-f'); if(f != null) byF[f] = els[j]; }
-  var last = -1;
-  function mark(force){ var f = cur(); if(f === last && !force) return; last = f;
-    var old = list.querySelector('.cur'); if(old) old.classList.remove('cur');
-    var el = byF[String(f)]; if(!el) return; el.classList.add('cur');
-    if(box.getAttribute('data-open') === '1'){ var top = el.offsetTop - list.offsetTop; if(top < list.scrollTop || top > list.scrollTop + list.clientHeight - 60) list.scrollTop = Math.max(0, top - 40); } }
-  setInterval(function(){ mark(false); }, 200);
-  $('mbdl').addEventListener('click', function(ev){ var txt = D.blocks.map(function(b){ return (b.s.length ? '# ' + b.h + '\n' + b.s.join('\n') : '# ' + b.h); }).join('\n') + '\n';
-    try { ev.currentTarget.href = URL.createObjectURL(new Blob([txt], {type: 'text/plain'})); } catch(e){} });
-  window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, {
-    'noise:open': {t: 'Noise model', d: 'Opens the panel that shows how this hardware program becomes a noisy stim circuit, instruction by instruction, and the logical error rate measured from it.'},
-    'noise:close': {t: 'Close the noise panel', d: 'Hides the noise panel; the program and the animation are unchanged.'},
-    'noise:download': {t: 'Download the stim circuit', d: 'Saves the noisy stim circuit this page was graded on, annotated with the hardware instruction each block came from.'}});
-  var want = null; try { want = localStorage.getItem('mb.noise'); } catch(e){}
-  if(want === '1' || /[#&]noise\b/.test(location.hash)) open(true);
-})();
-"""
-
-
-def _head(ins) -> str:
-    g = getattr(ins, "gate", None) or getattr(ins, "cls", None) or ""
-    n = len(getattr(ins, "participants", None) or []) or len(getattr(ins, "pairs", None) or []) or len(getattr(ins, "ions", None) or [])
-    what = {"simd": "transport", "gate": "gate", "cool": "cooling", "measure": "measure", "reset": "reset", "init": "load"}.get(ins.type, ins.type)
-    unit = {"simd": "ion(s) move", "gate": "operand(s)", "measure": "ion(s)", "reset": "ion(s)"}.get(ins.type, "")
-    return f"{what}{(' ' + str(g)) if g else ''}{(' · %d %s' % (n, unit)) if n and unit else ''}"
-
-
 def waiting_lines(noise_id: str) -> list[str]:
     """The budget lines whose channels the noise model's text prices by elapsed time -- its
     clause reads `duration(` or `waited(`: qccd-noise@1's `idle`, qccd-noise@2's `memory` and
@@ -395,82 +317,20 @@ def waiting_lines(noise_id: str) -> list[str]:
     return out
 
 
-def budget_rows(noise_id: str) -> dict:
-    """Each budget line of the noise model, as its text names it: the clauses that book it
-    (their titles), the stim operation each writes, and the clauses themselves for a tooltip."""
-    import re
-    from qccd.qec import describe_noise
-    out: dict = {}
-    for c in describe_noise(noise_id)["clauses"]:
-        m = re.search(r":\s*([A-Z][A-Z0-9_]*)\(", c["clause"])
-        op = m.group(1) if m else ""
-        for k in c["budget"]:
-            r = out.setdefault(k, {"titles": [], "ops": [], "clauses": [], "channels": []})
-            title = c["title"] + (f" ({k})" if len(c["budget"]) > 1 else "")
-            if title not in r["titles"]:
-                r["titles"].append(title)
-            if op and op not in r["ops"]:
-                r["ops"].append(op)
-            r["clauses"].append(c["clause"] + (f"  [{c['source']}]" if c.get("source") else ""))
-            r["channels"].append(c["channel"])
-    return out
-
-
-def noise_panel(row: dict, release, exp) -> str:
-    """The panel for one entry: the LER, the error budget by channel, and the stim program
-    block by block, each block one hardware instruction with what its noise was priced from."""
-    from qccd.compile.decode import insert_decodes
+def stim_data(row: dict, release, exp, *, links: dict) -> dict:
+    """What an entry's page shows of the stim circuit its logical error rate was sampled from
+    (`render_html(stim=...)`).  The circuit is written from the row's own program again."""
     from qccd.qec import extract
-    from qccd.qec.reproduce import decoder_label
+    from qccd.qec.stim_view import view
     q = release.manifest["qec"]
     cert = json.loads(Path(row["prefix"] + ".qcert.json").read_text(encoding="utf-8"))
-    ex = extract(row["cooled"], row["arch"], exp, noise=q["noise"], cert=cert)
-    prog = TSIR.load(row["cooled"])
-    by_id = {ins.id: ins for ins in prog.instructions}
-    shown = insert_decodes(prog)                       # the page's frame i is instruction i of this
-    frame_of = {ins.id: i for i, ins in enumerate(shown.instructions)}
-    names = {"prepare": "prepare", "readout": "final data readout (appended by the grader)",
-             "detectors": "detectors and the logical observable"}
-    blocks = []
-    for t in ex.trace:
-        ins = by_id.get(t["id"]) if t["id"] is not None else None
-        blocks.append({"f": frame_of.get(t["id"]) if ins is not None else None,
-                       "h": _head(ins) if ins is not None else names.get(t["type"], t["type"]),
-                       "why": t["why"], "s": ex.lines[t["a"]:t["b"]]})
-    est, bud = row["ler"], row["budget"]
-    tot = bud.get("total") or 1.0
-    # every row is a budget line of the noise model's TEXT (`counted as`), named by the clauses
-    # that book it and the stim operation they write -- read from the text, not restated here
-    lines = budget_rows(q["noise"])
-    rows = "".join(
-        f'<tr title="{html.escape(chr(10).join(lines.get(k, {}).get("clauses", [])))}">'
-        f'<td>{html.escape(" + ".join(lines.get(k, {}).get("titles", [])) or k)}</td>'
-        f'<td><code>{html.escape(", ".join(lines.get(k, {}).get("ops", [])))}</code></td>'
-        f'<td class="n">{v:.4f}</td><td class="n">{100 * v / tot:.0f}%</td></tr>'
-        for k, v in bud.items() if k != "total")
-    st = row["stats"]
-    summary = (
-        f'<div class="big">LER per round {est["per_round"]:.2e} '
-        f'<small>(95%: {est["per_round_lo"]:.2e} to {est["per_round_hi"]:.2e})</small></div>'
-        f'<small>{est["errors"]} logical errors in {est["shots"]:,} shots of {est["rounds"]} rounds, decoded by '
-        f'{html.escape(decoder_label(est, q.get("ler")))}, '
-        f'seed {est["seed"]}; noise model {html.escape(q["noise"])}. The stim circuit below has {st.get("detectors")} detectors '
-        f'and {st.get("ions")} qubits, one per ion. Highest n&#772; at a two-qubit gate: {st.get("nbar_max", 0):.3g}; '
-        f'longest chain at a gate: {st.get("chain_max")}.</small>'
-        f'<table><tr><th>where the error comes from</th><th>stim</th><th>expected errors</th><th>share</th></tr>{rows}'
-        f'<tr><td><b>total</b></td><td></td><td class="n"><b>{tot:.4f}</b></td><td></td></tr></table>'
-        f'<small>Hover a row for the clauses of the noise model\'s text that book it; <a href="../noise/">the noise model, clause by clause</a>, '
-        f'and every term it uses on <a href="../../evaluation/">the Evaluation page</a>. '
-        f'Red lines below are noise. Each block is one hardware instruction: click it to move the animation there; '
-        f'the block of the current step is highlighted as the program plays.</small>')
-    data = json.dumps({"blocks": blocks}, separators=(",", ":")).replace("</", "<\\/")
-    return (f"<style>{PANEL_CSS}</style>"
-            f'<button id="mbpill" data-open="0" data-hint="noise:open" title="how this program becomes a noisy stim circuit">Noise model &middot; stim</button>'
-            f'<div id="mbnoise" data-open="0"><div class="mbh"><b>From ions to noise: the stim program</b>'
-            f'<a id="mbdl" data-hint="noise:download" download="{html.escape(row["key"])}.stim" href="#">download .stim</a>'
-            f'<button id="mbx" data-hint="noise:close" title="close">&times;</button></div>'
-            f'<div class="mbs">{summary}</div><div class="mbl" id="mblist"></div></div>'
-            f"<script>window.MB_NOISE={data};</script><script>{PANEL_JS}</script>")
+    program = TSIR.load(row["cooled"])
+    return view(extract(program, row["arch"], exp, noise=q["noise"], cert=cert), program, name=row["key"],
+                noise=q["noise"], estimate=row["ler"], sampling=q.get("ler"), links=links)
+
+
+#: where a board's entry page (board/<task>/<page>) finds the two pages its stim view names
+STIM_LINKS = {"noise": "../noise/", "evaluation": "../../evaluation/"}
 
 
 # --------------------------------------------------------------------------- pages
@@ -526,15 +386,11 @@ def pages(board: str, release, exp, rows: list[dict], out: Path, *,
                            f"({r['ler']['errors']} errors in {r['ler']['shots']:,} shots)")
         else:
             e["refusal"] = r.get("reason", "refused")
-        m = B.build_one(e, out, max_frames=20000)
+        stim = stim_data({**r, "key": e["key"]}, release, exp, links=STIM_LINKS) if r["status"] == "ok" else None
+        m = B.build_one(e, out, max_frames=20000, stim=stim)
         m["short"] = e["short"]; m["answer"] = e["answer"]
         if r["status"] == "ok" and m.get("status") == "ok":
-            page = out / m["page"]
-            src = page.read_text(encoding="utf-8")
-            page.write_text(src.replace("</body>", noise_panel({**r, "key": e["key"]}, release, exp) + "</body>", 1),
-                            encoding="utf-8", newline="")
             m["ler"] = r["ler"]; m["budget"] = r["budget"]
-            m["bytes"] = page.stat().st_size
         manifest.append(m)
         print(f"   page {m['key']:26s} {m['status']}", flush=True)
     # repo-relative: a committed manifest must not spell out the disk it was built on

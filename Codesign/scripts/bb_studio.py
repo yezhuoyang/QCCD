@@ -823,7 +823,7 @@ def _publishable(arch):
     return dataclasses.replace(arch, provenance={**prov, **bare}) if bare else arch
 
 
-def build_one(entry: dict, out_dir: Path, *, max_frames: int) -> dict:
+def build_one(entry: dict, out_dir: Path, *, max_frames: int, stim: dict | None = None) -> dict:
     if entry.get("make"):
         _make_sandwich(entry)
     arch_p = Path(entry["arch"])
@@ -893,7 +893,7 @@ def build_one(entry: dict, out_dir: Path, *, max_frames: int) -> dict:
     render_html(_publishable(arch), prog, report.result, model, page, kicker=entry.get("kicker") or "BB CODESIGN",
                 headline=headline, lede=lede, source=source,
                 template_stems="*", max_frames=max_frames,
-                notes=study_notes(entry, marks, numbers, "index.html"), reproduce=zip_link)
+                notes=study_notes(entry, marks, numbers, "index.html"), reproduce=zip_link, stim=stim)
     return {**{k: (str(v) if isinstance(v, Path) else v) for k, v in entry.items()},
             **({"reproduce": zip_link} if zip_link else {}),
             "status": "ok", "page": page.name, "instructions": len(prog),
