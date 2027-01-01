@@ -12,7 +12,7 @@ from concurrent.futures import Future
 from typing import Mapping
 
 from ...qec import reproduce as repro
-from .. import entry, goal3, goal3_ladder, goal3_tasks, leaderboard, qec_cycle
+from .. import board_texts, chartpage, entry, goal3, goal3_ladder, goal3_tasks, leaderboard, qec_cycle
 from .. import boards as lb
 from ..build import BOARD_SKIN, FOOTER_BLOCK, PAGE, ROOT, STYLE, board_index, memory_index, public_paths
 
@@ -24,7 +24,7 @@ def build(site) -> None:
     indexes(site)
     site.put("board/compiler/index.html", lb.compiler_page(PAGE, STYLE), 2, "board")
     site.put("board/noise/index.html", lb.noise_page(PAGE, STYLE), 2, "board")
-    boards = [t for t in site.tasks if (t["seed_dir"] / "index.html").exists()]
+    boards = [t for t in site.tasks if t["all_rows"]]
     with entry.drawing(boards) as drawn:
         for t in boards:
             restricted_board(site, t, drawn)
@@ -47,6 +47,11 @@ def _json(rows) -> str:
     return json.dumps(public_paths(rows), indent=1, default=str) + "\n"
 
 
+def _chart(t: dict, rows: list[dict]) -> str:
+    """The board's chart page for the rows a reader may see."""
+    return chartpage.render(rows, board_texts.about(t, rows))
+
+
 def _entry(site, t: dict, row: dict, folder: str, active: str, drawn: Drawn) -> bool:
     """An entry's page (`qccd/site/entry.py`).  It IS a circuit: it gets the classical layer and
     the cycle panel too, so the half of the machine that reads the ions is visible there as well."""
@@ -59,10 +64,9 @@ def _entry(site, t: dict, row: dict, folder: str, active: str, drawn: Drawn) -> 
 
 def restricted_board(site, t: dict, drawn: Drawn) -> None:
     """A board with unpublished entries, whole, under the area its permission guards."""
-    src = t["seed_dir"]
     for perm in t["restricted"]:
         folder = f"{perm}/{t['id']}"
-        site.put(f"{folder}/index.html", lb.declare_board_controls((src / "index.html").read_text(encoding="utf-8")),
+        site.put(f"{folder}/index.html", lb.declare_board_controls(_chart(t, t["all_rows"])),
                  2, perm, extra=FOOTER_BLOCK + BOARD_SKIN)
         site.write(f"{folder}/manifest.json", _json(t["all_rows"]))
         for r in t["all_rows"]:
@@ -73,11 +77,11 @@ def restricted_board(site, t: dict, drawn: Drawn) -> None:
 def public_board(site, t: dict, drawn: Drawn) -> None:
     """The board without its unpublished entries: its chart, its rows, its entries and their zips."""
     src, folder = t["seed_dir"], f"board/{t['id']}"
-    index = src / ("index.public.html" if t["restricted"] else "index.html")
-    # the chart's controls are declared as the page is copied, and the official leaderboard's
-    # entries join its chart, live
+    # the disqualified designs are on the page and have pages of their own: the chart lists each
+    rows = t["rows"] + t["disqualified"]
+    # the official leaderboard's entries join the chart, live
     site.put(f"{folder}/index.html",
-             lb.declare_board_controls(leaderboard.with_submissions(index.read_text(encoding="utf-8"), t["id"], t["title"])),
+             lb.declare_board_controls(leaderboard.with_submissions(_chart(t, rows), t["id"], t["title"])),
              2, "board", extra=FOOTER_BLOCK + BOARD_SKIN)
     # only the listed designs; the seed directory keeps the full record, disqualified rows included
     site.write(f"{folder}/manifest.json", _json(t["rows"]))
@@ -86,8 +90,6 @@ def public_board(site, t: dict, drawn: Drawn) -> None:
         raw = json.loads((src / "rows.json").read_text(encoding="utf-8"))
         site.write(f"{folder}/rows.json",
                    _json([r for r in raw if not isinstance(r, dict) or r.get("key") is None or r["key"] in listed]))
-    # the disqualified designs' pages too: the task page links each from its list
-    rows = t["rows"] + t["disqualified"]
     for r in rows:
         if _entry(site, t, r, folder, "board", drawn) and r.get("gif") and (src.parent / r["gif"]).exists():
             site.write(f"board/{r['gif']}", (src.parent / r["gif"]).read_bytes())
@@ -105,9 +107,7 @@ def goal_1(site) -> None:
     """Every implementation under 200 ions on one ranking, every code's official entries together,
     drawn in a memory board's chart."""
     goal = leaderboard.goal_info("goal1") or {}
-    seeds = {t["id"]: t["seed_dir"] / "index.html" for t in site.tasks}
-    chart = next((seeds[task] for task, _, _ in goal.get("boards", []) if task in seeds and seeds[task].exists()), None)
-    page = leaderboard.goal_page(chart.read_text(encoding="utf-8"), "goal1") if chart else None
+    page = leaderboard.goal_page("goal1")
     if page:
         site.put("board/goal1/index.html", lb.declare_board_controls(page), 2, "board", extra=FOOTER_BLOCK + BOARD_SKIN)
         print(f"  goal1        {len(goal['boards'])} board(s): {', '.join(t for t, _, _ in goal['boards'])}")

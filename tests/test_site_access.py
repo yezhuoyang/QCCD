@@ -8,15 +8,14 @@ says what the guarded pages hold.
 
   * every guarded prefix has an `auth_request` in `deploy/nginx-access.conf`;
   * the bar and the search index name no guarded page;
-  * a board entry marked `restricted` is in the board's full manifest and index only, and the
-    public index does not so much as name its family;
+  * a board entry marked `restricted` is on the whole board only, and the public chart does not so
+    much as name its family;
   * the documents and the Rules page print their planar reading: no passage, word or sentence
     about machines built in layers.
 """
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 
@@ -27,7 +26,6 @@ access = pytest.importorskip("qccd.site.access", reason="the site package is not
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "qccd" / "site"
 SNIPPET = (SITE / "deploy" / "nginx-access.conf").read_text(encoding="utf-8")
-BOARD = ROOT / "BBResults" / "studio"
 
 #: what a public page must not say: the unpublished family, and the words for layered machines
 UNPUBLISHED = re.compile(r"sandwich|built in layers|\briser|upright\(|same_broadcast\(")
@@ -109,15 +107,17 @@ def test_the_bar_names_no_guarded_page():
 
 
 def test_a_restricted_entry_is_on_the_full_board_only():
-    full = json.loads((BOARD / "manifest.json").read_text(encoding="utf-8"))
-    public = json.loads((BOARD / "manifest.public.json").read_text(encoding="utf-8"))
-    kept_back = [r["key"] for r in full if r.get("restricted")]
-    assert kept_back and all(r.get("restricted") in access.GRANTED for r in full if r.get("restricted"))
-    assert [r["key"] for r in public] == [r["key"] for r in full if not r.get("restricted")]
-    index = (BOARD / "index.public.html").read_text(encoding="utf-8")
-    assert not UNPUBLISHED.search(index), UNPUBLISHED.search(index).group(0)
+    from qccd.site.build import tasks
+    from qccd.site.sections.board import _chart
+    t = next(t for t in tasks() if t["id"] == "bb144")
+    public = t["rows"] + t["disqualified"]
+    kept_back = [r["key"] for r in t["all_rows"] if r.get("restricted")]
+    assert kept_back and set(t["restricted"]) <= set(access.GRANTED)
+    assert {r["key"] for r in public} == {r["key"] for r in t["all_rows"]} - set(kept_back)
+    chart, whole = _chart(t, public), _chart(t, t["all_rows"])
+    assert not UNPUBLISHED.search(chart), UNPUBLISHED.search(chart).group(0)
     for key in kept_back:
-        assert key not in index and key in (BOARD / "index.html").read_text(encoding="utf-8")
+        assert key not in chart and key in whole
 
 
 def test_the_section_has_no_form_for_a_visitor(section_pages):
@@ -138,8 +138,12 @@ def test_the_section_has_no_form_for_a_visitor(section_pages):
 
 
 def test_no_other_board_names_the_unpublished_family():
-    for index in list((ROOT / "SmallCode").glob("*/index.html")) + list((ROOT / "MemoryBoard").glob("*/index.html")):
-        assert not UNPUBLISHED.search(index.read_text(encoding="utf-8")), index
+    from qccd.site.build import tasks
+    from qccd.site.sections.board import _chart
+    others = [t for t in tasks() if t["all_rows"] and t["id"] != "bb144"]
+    assert len(others) >= 12
+    for t in others:
+        assert not UNPUBLISHED.search(_chart(t, t["all_rows"])), t["id"]
 
 
 @pytest.mark.parametrize("name", ["adl", "rules"])

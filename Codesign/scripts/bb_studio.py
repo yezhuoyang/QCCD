@@ -1,4 +1,4 @@
-"""The BB board: every design that runs the board's round, measured, and the board's index.
+"""The BB board: every design that runs the board's round, measured into the board's rows.
 
 Since 2026-11-02 the board is release bb144@2: Bravyi et al.'s syndrome round (one ancilla
 per check, 288 ions, the depth-8 schedule of Fig. 5 of arXiv:2308.07915), compiled from the
@@ -14,8 +14,9 @@ the steps it drew conclusions from.
 
     python Codesign/scripts/bb_studio.py -o BBResults/studio
 
-No page of a design is written here: the website draws it from the row, the machine and the
-programme (`qccd/site/entry.py`), so it is never older than the Studio.
+No page is written here.  The website draws a design's page from its row, its machine and its
+programme (`qccd/site/entry.py`), and the board's chart from the rows (`qccd/site/chartpage.py`).
+The name a design wears on the chart is in `qccd/site/board_texts.py`.
 """
 
 from __future__ import annotations
@@ -23,7 +24,6 @@ from __future__ import annotations
 import argparse
 import datetime
 import hashlib
-import html
 import json
 import subprocess
 import sys
@@ -59,8 +59,6 @@ BB2 = ROOT / "BBResults" / "programs"
 QCCDC = "cd3efedbbc10"
 #: what a refused device's compile was given: the release's own limit
 TIME_LIMIT = "30 minutes (the release's compile_timeout_s, 1800 s)"
-#: the colours of the families that are not on every board (`write_index`)
-FAMHEX_MORE = {"conveyor sandwich": "#b5357f"}
 #: the release every entry of this board is compiled from
 BB_RELEASE = "bb144@2"
 
@@ -70,7 +68,7 @@ BB_RELEASE = "bb144@2"
 #: (`<prefix>.cooled.tsir.json`, `.qcert.json`, and `.qasm` beside it unless `qasm` overrides);
 #: an entry with no prefix is a device the compiler could not serve, and gets a page of the
 #: device alone with the refusal as its lede: the compiler's own words and the time it had.
-#: `"draft": True` keeps an entry off the board (pages, manifest, index) unless `--drafts`.
+#: `"draft": True` keeps an entry off the board (its manifest) unless `--drafts`.
 #:
 #: SINCE 2026-11-02 THE BOARD IS RELEASE bb144@2 (the user: "for BBCode, we should use the order
 #: designed by Bravyi", then "Ship with what compiles").  Every compiled entry was compiled from
@@ -158,9 +156,8 @@ CATALOG: tuple[dict, ...] = (
     # (`qccd.compile.conveyor_router`), NOT by qccdc.  Their files are made here, from the
     # release (`make`, `_make_sandwich`), so these three rebuild on any checkout.
     # UNPUBLISHED (the user, 2026-11-10): `"restricted": "layers"` keeps an entry off the board
-    # every visitor reads.  The folder holds two boards: `index.html` and `manifest.json` with
-    # every entry, which the website serves only to readers granted `layers` (under /layers/),
-    # and `index.public.html` and `manifest.public.json` without the restricted ones.
+    # every reader sees: the website draws the board twice, whole for readers granted `layers`
+    # (under /layers/) and without these entries for the others.
     {"key": "sandwich72_L3", "family": "conveyor sandwich", "restricted": "layers",
      "title": "conveyor sandwich on three layers: 72 data traps between a loop below and a loop above",
      "arch": BB2 / "sandwich72_L3.arch.json", "prefix": BB2 / "sandwich72_L3",
@@ -250,25 +247,6 @@ CATALOG: tuple[dict, ...] = (
                "own shim drivers would need 332 DACs here, against the task's 128). The 288 ions nearly "
                "fill it, and neither the router nor the race track finishes.")},
 )
-
-#: the name a dot wears on the plot and in the table: short, and distinct between designs
-SHORT = {
-    "ring146_h2_d144": "ring(146,2,144) junction",
-    "ring145_h3_d144": "ring(145,3,144) junction",
-    "ring144_h4_d144": "ring(144,4,144) junction",
-    "ring218_h2_d144": "ring(218,2,144) junction",
-    "cyc148_h2": "ring(148,2,0) 4-ion traps",
-    "cyc148_h3": "ring(148,3,0) 4-ion traps",
-    "cyc120_h2": "ring(120,2,0) 4-ion traps",
-    "cyc100_h2": "ring(100,2,0) 4-ion traps",
-    "grid13x13": "grid13x13",
-    "ring146_h2_d72": "ring(146,2,72) junction",
-    "cyc76_h2": "ring(76,2,0) 4-ion traps",
-    "racetrack150": "racetrack(150)",
-    "sandwich72_L3": "sandwich(72) on 3 layers",
-    "sandwich72_L2": "sandwich(72) on 2 layers",
-    "sandwich72_L1": "sandwich(72) in a plane",
-}
 
 #: each family's transport mechanism, and what the shape must have for it
 FAMILY_NOTE = {
@@ -790,483 +768,6 @@ def board_row(entry: dict, out_dir: Path) -> dict:
             "loops": sum(1 for lp in arch.device.loops.values() if lp.closed)}
 
 
-# --------------------------------------------------------------------------- index
-
-def _fmt(v, nd=1):
-    if v is None:
-        return "–"
-    if isinstance(v, bool):
-        return "yes" if v else "no"
-    if isinstance(v, float):
-        return f"{v:,.{nd}f}"
-    return f"{v:,}" if isinstance(v, int) else str(v)
-
-
-def write_index(rows: list[dict], out_dir: Path, *, title: str | None = None,
-                subtitle: str | None = None, intro: str | None = None,
-                name: str = "index.html") -> Path:
-    """One white page, one plot: every design is a dot, ranked by whatever the reader picks.
-
-    The chart is the page.  A `Rank by` control chooses the measure (running time on
-    either cost table, error, DACs, die area, electrodes per trap, parallelism, batches,
-    hops, the schedule's distance from its bound); the dots are laid out best-to-worst
-    left to right, or against a second measure as a scatter.  Colour is the FAMILY only
-    (three, the slots that validate all-pairs), filled marks are buildable and hollow
-    ones are not, and the designs the compiler refused stand as crosses in their own
-    column, because "no result" is a result.  A click fills the detail panel with the
-    numbers, the claim, and the step links into the studio page.  A table view carries
-    every value, which the aqua slot's contrast requires.
-    """
-    records = []
-    budget = _ler_budget(out_dir)
-    for r in rows:
-        if r.get("status") != "ok":
-            continue
-        # A design that fails any rule is DISQUALIFIED, not ranked: the ranking holds only
-        # candidates that obey every rule (2026-09-15).  Since 2026-10-20 the page lists
-        # it apart, with the rules it breaks (`_disqualified_html`), instead of omitting it.
-        if r.get("rules_failed") or r.get("over_budget"):
-            continue
-        n = r.get("numbers") or {}
-        records.append({
-            "key": r["key"], "title": r["title"], "family": r["family"],
-            "short": r.get("short") or SHORT.get(r["key"], r["title"]),
-            "answer": bool(r.get("answer")), "page": r.get("page"), "gif": r.get("gif"),
-            "claim": r.get("claim", ""), "refusal": r.get("refusal"),
-            "compiled": bool(r.get("prefix")),
-            "rules_failed": r.get("rules_failed") or [],
-            "rules_passed": r.get("rules_passed"),
-            "instructions": r.get("instructions"),
-            "sites": r.get("sites"), "junctions": r.get("junctions"), "loops": r.get("loops"),
-            "numbers": {k: v for k, v in n.items() if k not in ("batch_sizes", "drc")},
-            "drc": sum((n.get("drc") or {}).values()) if n.get("drc") else None,
-            "marks": [{"step": m["step"], "label": m["label"], "kind": m["kind"]}
-                      for m in (r.get("marks") or [])],
-            # "Download and reproduce": the row's zip, beside the pages; and, where the row is a
-            # logical error rate, the decoder that produced it, with its parameters
-            **({"zip": r["reproduce"]["href"], "zipname": r["reproduce"]["name"]} if r.get("reproduce") else {}),
-            **({"decoder": reproduce_zip.decoder_label(r["ler"], budget)} if r.get("ler") else {}),
-        })
-    data = json.dumps(records, separators=(",", ":")).replace("</", "<\\/")
-    page = _INDEX_TEMPLATE.replace("__DATA__", data)
-    # a family that is on this page only: its colour is written here and nowhere else, so a
-    # board without it does not name it
-    more = "".join(f"'{f}':'{c}'," for f, c in FAMHEX_MORE.items() if any(r.get("family") == f for r in rows))
-    page = page.replace("__FAMHEX_MORE__", more)
-    dq = [r for r in rows if r.get("status") == "ok" and (r.get("rules_failed") or r.get("over_budget"))]
-    page = page.replace("\n</main>", _disqualified_html(dq) + "\n</main>", 1)
-    if title:
-        page = page.replace("BB [[144,12,12]] on QCCD — every design, ranked", title)
-    if subtitle:
-        page = page.replace("One syndrome round of the gross code compiled onto every architecture the study reached.", subtitle)
-    if intro:
-        # the board's own account of itself, under the subtitle and above the controls (HTML)
-        page = page.replace('\n<div class="controls">', f'\n<div class="intro">{intro}</div>\n<div class="controls">', 1)
-    p = out_dir / name
-    p.write_text(page, encoding="utf-8")
-    return p
-
-
-def _ler_budget(out_dir: Path) -> dict:
-    """The sampling budget of the board written to `out_dir` (its release's), or {}: what a
-    decoder's label reads BP-OSD's iteration cap from."""
-    rid = release_of(out_dir)
-    if not rid:
-        return {}
-    try:
-        from qccd.workspace.tasks import find_release
-        return dict((find_release(rid).manifest.get("qec") or {}).get("ler") or {})
-    except Exception:  # noqa: BLE001 -- a board without a release names no budget
-        return {}
-
-
-def _disqualified_html(rows: list[dict]) -> str:
-    """The designs that break a rule, listed apart and never ranked: each with the rules it
-    breaks (linked to the Rules page, which states them) and a way into its programme, where
-    every violation is shown on its step.  Empty when every design obeys every rule."""
-    if not rows:
-        return ""
-
-    def broken(r):
-        rules = " ".join(f'<a href="../../rules/#{html.escape(x)}">{html.escape(x)}</a>'
-                         for x in r.get("rules_failed") or [])
-        # the task's hardware budget is not a rule of the programme: it is the grader's
-        # refusal of the device (DEVICE.OVER_BUDGET), said as the grader says it
-        budget = "; ".join(f"over budget: {html.escape(x)}" for x in r.get("over_budget") or [])
-        return " ".join(x for x in (rules, budget) if x)
-
-    def r10(r):
-        v = (r.get("numbers") or {}).get("r10")
-        return "passed" if v is True else "FAILED" if v is False else "not run"
-
-    trs = "".join(
-        f'<tr><td><a href="{html.escape(r["page"])}">{html.escape(r["title"])}</a>'
-        f'<div class="dqc">{html.escape(r.get("claim") or "")}</div></td>'
-        f'<td>{html.escape(r.get("family") or "")}</td><td class="dqr">{broken(r)}</td>'
-        f'<td>{r10(r)}</td></tr>'
-        for r in sorted(rows, key=lambda r: r["key"]))
-    n = len(rows)
-    return ('<section class="dq" id="disqualified"><h2>Disqualified &mdash; not ranked</h2>'
-            f'<p class="sub">{n} design{"s" if n != 1 else ""} ran the same circuit but '
-            f'break{"s" if n == 1 else ""} at least one rule or need{"s" if n == 1 else ""} more hardware than the task '
-            f'allows, so {"it is" if n == 1 else "they are"} not ranked above. Each is listed with '
-            'what it breaks; open one to see every violation on its step in the design '
-            'tool.</p><div class="dqw"><table class="tbl dqt"><tr><th>design</th><th>family</th>'
-            '<th>breaks</th><th>R10</th></tr>' + trs + '</table></div></section>')
-
-
-_INDEX_TEMPLATE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BB [[144,12,12]] on QCCD — every design, ranked</title>
-<style>
-:root{color-scheme:light;
- --surface:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--ink3:#8a8985;--line:#e6e5e1;--grid:#efeeeb;
- --ring:#2a78d6;--lattice:#eb6834;--loops:#1baf7a;--refused:#8a8985;--accent:#2a78d6}
-*{box-sizing:border-box}
-body{margin:0;background:var(--surface);color:var(--ink);
- font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:1280px;margin:0 auto;padding:26px 28px 60px}
-h1{font-size:22px;font-weight:600;margin:0 0 2px;letter-spacing:-.01em}
-.sub{color:var(--ink2);margin:0 0 18px;max-width:80ch}
-.intro{color:var(--ink2);max-width:80ch;margin:-8px 0 16px;font-size:13.5px}.intro p{margin:0 0 8px}.intro b{color:var(--ink);font-weight:600}
-.controls{display:flex;flex-wrap:wrap;gap:18px;align-items:center;padding:10px 0 6px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:8px}
-.controls label{display:flex;gap:8px;align-items:center;color:var(--ink2);font-size:13px}
-select{font:inherit;font-size:13px;padding:5px 8px;border:1px solid #cfceca;border-radius:6px;background:#fff;color:var(--ink)}
-.seg{display:inline-flex;border:1px solid #cfceca;border-radius:6px;overflow:hidden}
-.seg button{font:inherit;font-size:13px;padding:5px 10px;border:0;background:#fff;color:var(--ink2);cursor:pointer}
-.seg button[aria-pressed="true"]{background:#eef3fb;color:var(--ink);font-weight:600}
-.chartwrap{position:relative}
-svg{display:block;width:100%;height:auto}
-.axis text{font-size:12px;fill:var(--ink2)} .axis line{stroke:var(--line)}
-.grid line{stroke:var(--grid)}
-.axtitle{font-size:12.5px;fill:var(--ink2)}
-.dot{cursor:pointer} .dot circle.hit{fill:transparent}
-.dot circle.mark{fill:currentColor;stroke:var(--surface);stroke-width:2}
-.dot.hollow circle.mark{fill:var(--surface);stroke:currentColor;stroke-width:2.5}
-.dot circle.halo{fill:none;stroke:none} .dot.sel circle.halo{stroke:var(--ink);stroke-width:1.5}
-.dot text{font-size:12px;fill:var(--ink);pointer-events:none}
-.dot text.mut{fill:var(--ink2)}
-.cross{cursor:pointer} .cross line{stroke:var(--refused);stroke-width:2}
-.cross.sel line{stroke:var(--ink)}
-.legend{display:flex;flex-wrap:wrap;gap:18px;color:var(--ink2);font-size:12.5px;margin:4px 0 14px;align-items:center}
-.legend .sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
-.legend .sw.hollow{background:#fff!important;border:2px solid var(--ink2)}
-.legend .x{display:inline-block;width:10px;height:10px;margin-right:6px;position:relative;vertical-align:-1px}
-.legend .x:before,.legend .x:after{content:"";position:absolute;left:4px;top:-1px;width:2px;height:12px;background:var(--refused);transform:rotate(45deg)}
-.legend .x:after{transform:rotate(-45deg)}
-.tip{position:absolute;pointer-events:none;background:#fff;border:1px solid #cfceca;border-radius:6px;padding:6px 9px;font-size:12.5px;box-shadow:0 2px 10px rgba(0,0,0,.08);display:none;max-width:320px}
-.tip b{font-size:13px}
-.detail{border-top:1px solid var(--line);padding-top:16px;display:grid;grid-template-columns:minmax(300px,1fr) minmax(340px,1.3fr);gap:28px}
-.detail.empty{color:var(--ink3);display:block}
-.detail h2{font-size:17px;margin:0 0 4px;font-weight:600}
-.detail .fam{color:var(--ink2);font-size:12.5px;margin-bottom:8px}
-.detail p{margin:0 0 10px;color:var(--ink2)}
-.detail table{width:100%;border-collapse:collapse;font-size:13px}
-.detail td{padding:4px 0;border-bottom:1px solid var(--grid)}
-.detail td:last-child{text-align:right;font-variant-numeric:tabular-nums}
-.ok{color:#008300} .bad{color:#c62828}
-.btns{display:flex;gap:10px;margin:8px 0 14px;flex-wrap:wrap}
-.btn{display:inline-block;padding:7px 12px;border-radius:6px;border:1px solid #cfceca;background:#fff;color:var(--ink);text-decoration:none;font-size:13px}
-.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
-.btn.dl{border-color:var(--accent);color:var(--accent);font-weight:600} .tbl td a.dl{color:var(--accent);font-weight:600}
-.steps{list-style:none;margin:0;padding:0;font-size:13px}
-.steps li{padding:3px 0;border-bottom:1px solid var(--grid)}
-.steps a{color:var(--accent);text-decoration:none;font-variant-numeric:tabular-nums;margin-right:8px}
-.steps li[data-kind=fail] a{color:#c62828} .steps li[data-kind=warn] a{color:#9a6b00}
-.tbl{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
-#tablewrap{overflow-x:auto}
-.tbl th,.tbl td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.tbl th:first-child,.tbl td:first-child{text-align:left} .tbl th{color:var(--ink2);font-weight:500;cursor:pointer}
-.tbl tr{cursor:pointer} .tbl tr:hover td{background:#f4f6fa} .tbl tr.sel td{background:#eef3fb}
-[hidden]{display:none!important}
-.dq{margin-top:30px;border-top:1px solid var(--line);padding-top:14px}
-.dq h2{font-size:17px;margin:0 0 4px;font-weight:600}
-.dqw{overflow-x:auto}.dqt td{vertical-align:top;white-space:normal;overflow-wrap:anywhere;text-align:left}.dqt th{text-align:left;cursor:default}.dqt tr{cursor:default}.dqt td a{color:inherit}.dq .dqc{color:var(--ink3);font-size:12px;margin-top:2px;max-width:640px}
-.dq .dqr a{margin-right:6px}
-</style></head><body><main>
-<h1>BB [[144,12,12]] on QCCD — every design, ranked</h1>
-<p class="sub">One syndrome round of the gross code compiled onto every architecture the study reached. Each dot is a design; pick what to rank by, click a dot for its numbers and the steps in the design tool where each claim can be checked.</p>
-<div class="controls">
- <label>Rank by <select id="ysel"></select></label>
- <label>against <select id="xsel"><option value="rank">rank (best → worst)</option></select></label>
- <label><input type="checkbox" id="log"> log scale</label>
- <span class="seg" role="group" aria-label="view"><button id="vchart" aria-pressed="true">chart</button><button id="vtable" aria-pressed="false">table</button></span>
- <span id="count" style="color:var(--ink3);font-size:12.5px;margin-left:auto"></span>
-</div>
-<div class="chartwrap" id="chartwrap"><svg id="svg" viewBox="0 0 1224 560" aria-label="ranking plot"></svg><div class="tip" id="tip"></div></div>
-<div class="legend" id="legend"></div>
-<div id="tablewrap" hidden></div>
-<div class="detail empty" id="detail">Click a dot to see the design's numbers, its claim, and the steps to check it on.</div>
-</main>
-<script>
-var DATA = __DATA__;
-var METRICS = [
- {k:'T_jones', name:'Total running time — jones table', unit:'ms', better:'low', log:true},
- {k:'T_transport', name:'Total running time — transport table', unit:'ms', better:'low', log:true},
- {k:'p_eff_vs_threshold', name:'Error — p_eff / threshold', unit:'', better:'low', nd:3},
- {k:'dacs', name:'Resource — DACs', unit:'', better:'low', log:true, nd:0},
- {k:'select_bits_per_cycle', name:'Control — select bits per cycle', unit:'', better:'low', nd:0, opt:true},
- {k:'shim_charge_ms', name:'Control — shim charging, declared demux', unit:'ms', better:'low', log:true, opt:true},
- {k:'shim_charge_m16_ms', name:'Control — shim charging at 1:16', unit:'ms', better:'low', log:true, opt:true},
- {k:'area_mm2', name:'Resource — die area', unit:'mm²', better:'low'},
- {k:'pads_per_trap', name:'Resource — control electrodes per trap', unit:'', better:'high', nd:2},
- {k:'ions_per_instruction', name:'Parallelism — ions per transport instruction', unit:'', better:'high'},
- {k:'pairs_per_gate', name:'Parallelism — pairs per gate instruction', unit:'', better:'high'},
- {k:'batches', name:'Schedule — batches', unit:'', better:'low', nd:0},
- {k:'hops', name:'Schedule — rigid hops', unit:'', better:'low', nd:0},
- {k:'rotation_gap_pct', name:'Schedule — rotation above its lower bound', unit:'%', better:'low'},
- {k:'us_per_ion', name:'Transport — µs per ion moved', unit:'µs', better:'low', nd:2, log:true},
- {k:'diameter', name:'Graph — diameter (hops)', unit:'', better:'low', nd:0}
-];
-// the control measures (opt) are offered only on a board whose rows carry them
-METRICS = METRICS.filter(function(m){ return !m.opt || DATA.some(function(d){ return d.numbers && typeof d.numbers[m.k] === 'number'; }); });
-var FAMHEX = {'ring + docks':'#2a78d6','lattice':'#eb6834','torus':'#1baf7a','random graph':'#4a3aa7',__FAMHEX_MORE__'two loops':'#8a8985'};
-var $ = function(id){ return document.getElementById(id); };
-var ysel = $('ysel'), xsel = $('xsel'), logbox = $('log');
-METRICS.forEach(function(m){ var o = document.createElement('option'); o.value = m.k; o.textContent = m.name; ysel.appendChild(o);
-  var o2 = document.createElement('option'); o2.value = m.k; o2.textContent = m.name; xsel.appendChild(o2); });
-var SEL = null, VIEW = 'chart';
-function metric(k){ for (var i=0;i<METRICS.length;i++) if (METRICS[i].k===k) return METRICS[i]; return null; }
-function val(d, k){ var v = d.numbers ? d.numbers[k] : null; return (typeof v === 'number' && isFinite(v)) ? v : null; }
-function fmt(v, m){ if (v==null) return '–'; var nd = (m && m.nd!=null) ? m.nd : (Math.abs(v)>=100?0:1); return v.toLocaleString(undefined,{maximumFractionDigits:nd, minimumFractionDigits:nd}) + (m && m.unit ? ' '+m.unit : ''); }
-function ranked(k){
-  var m = metric(k), xs = DATA.filter(function(d){ return d.compiled && val(d,k)!=null; });
-  xs.sort(function(a,b){ return m.better==='low' ? val(a,k)-val(b,k) : val(b,k)-val(a,k); });
-  return xs;
-}
-function svgEl(n, attrs){ var e = document.createElementNS('http://www.w3.org/2000/svg', n); for (var a in attrs) e.setAttribute(a, attrs[a]); return e; }
-function ticks(lo, hi, log){
-  if (log){ var t=[], p=Math.pow(10, Math.floor(Math.log10(lo))); while (p<=hi*1.0001){ [1,2,5].forEach(function(f){ var v=p*f; if (v>=lo*0.999 && v<=hi*1.001) t.push(v); }); p*=10; } return t; }
-  var span = hi-lo, step = Math.pow(10, Math.floor(Math.log10(span/5))); var err = span/5/step; step *= err>=5?5:err>=2?2:1;
-  var t=[], v=Math.ceil(lo/step)*step; while (v<=hi+1e-9){ t.push(+v.toFixed(10)); v+=step; } return t;
-}
-function draw(){
-  var yk = ysel.value, xk = xsel.value, ym = metric(yk), xm = xk==='rank' ? null : metric(xk);
-  var rows = ranked(yk); if (xm) rows = rows.filter(function(d){ return val(d,xk)!=null; });
-  var refused = DATA.filter(function(d){ return !d.compiled; });
-  var missing = DATA.filter(function(d){ return d.compiled && rows.indexOf(d)<0; });
-  var svg = $('svg'); while (svg.firstChild) svg.removeChild(svg.firstChild);
-  var W=1224, H=560, L=78, R=refused.length?150:28, T=26, B=52, pw=W-L-R, ph=H-T-B;
-  var useLog = logbox.checked;
-  var yv = rows.map(function(d){ return val(d,yk); }), ylo=Math.min.apply(null,yv), yhi=Math.max.apply(null,yv);
-  if (ylo===yhi){ if (ylo===0){ yhi=1; } else { ylo*=0.9; yhi*=1.1; } }
-  if (useLog && ylo<=0) useLog=false;
-  var ypad = useLog ? 1 : (yhi-ylo)*0.1;
-  var y0 = useLog ? ylo/1.4 : (ylo-ypad < 0 && ylo>=0 ? 0 : ylo-ypad), y1 = useLog ? yhi*1.4 : yhi+ypad;
-  var Y = function(v){ return useLog ? T + ph - (Math.log(v)-Math.log(y0))/(Math.log(y1)-Math.log(y0))*ph : T + ph - (v-y0)/(y1-y0)*ph; };
-  var X;
-  if (!xm){ X = function(d,i){ return L + 24 + (rows.length>1 ? i/(rows.length-1) : 0.5)*(pw-48); }; }
-  else { var xv = rows.map(function(d){ return val(d,xk); }), xlo=Math.min.apply(null,xv), xhi=Math.max.apply(null,xv); if (xlo===xhi){ if (xlo===0){ xhi=1; } else { xlo*=0.9; xhi*=1.1; } }
-    var xlog = useLog && xlo>0; var x0 = xlog? xlo/1.4 : xlo-(xhi-xlo)*0.1, x1 = xlog? xhi*1.4 : xhi+(xhi-xlo)*0.1;
-    X = function(d){ var v=val(d,xk); return xlog ? L + (Math.log(v)-Math.log(x0))/(Math.log(x1)-Math.log(x0))*pw : L + (v-x0)/(x1-x0)*pw; };
-    var xt = ticks(xlo, xhi, xlog), gx = svgEl('g',{class:'axis'});
-    xt.forEach(function(v){ var o={}; o[xk]=v; var x = X({numbers:o}); if (x<L||x>L+pw) return;
-      gx.appendChild(svgEl('line',{x1:x,x2:x,y1:T+ph,y2:T+ph+5})); var t=svgEl('text',{x:x,y:T+ph+18,'text-anchor':'middle'}); t.textContent=fmt(v,xm); gx.appendChild(t); });
-    svg.appendChild(gx);
-  }
-  var g = svgEl('g',{class:'grid'}), ga = svgEl('g',{class:'axis'});
-  ticks(ylo, yhi, useLog).forEach(function(v){ var y=Y(v); if (y<T||y>T+ph) return; g.appendChild(svgEl('line',{x1:L,x2:L+pw,y1:y,y2:y}));
-    var t=svgEl('text',{x:L-8,y:y+4,'text-anchor':'end'}); t.textContent=fmt(v,ym); ga.appendChild(t); });
-  svg.appendChild(g); svg.appendChild(ga);
-  svg.appendChild(svgEl('line',{x1:L,x2:L+pw,y1:T+ph,y2:T+ph,stroke:'#cfceca'}));
-  var yt = svgEl('text',{x:L,y:14,class:'axtitle'}); yt.textContent = ym.name + (ym.unit?' ('+ym.unit+')':'') + ' — ' + (ym.better==='low'?'lower is better':'higher is better'); svg.appendChild(yt);
-  var xt2 = svgEl('text',{x:L+pw/2,y:H-8,class:'axtitle','text-anchor':'middle'}); xt2.textContent = xm ? xm.name + (xm.unit?' ('+xm.unit+')':'') : 'rank (best on the left)'; svg.appendChild(xt2);
-  var best = rows[0];
-  rows.forEach(function(d,i){
-    var x = X(d,i), y = Y(val(d,yk)), col = FAMHEX[d.family]||'#8a8985';
-    var gd = svgEl('g',{class:'dot'+(d.numbers.buildable?'':' hollow')+(SEL===d.key?' sel':''),'data-key':d.key,style:'color:'+col});
-    gd.appendChild(svgEl('circle',{class:'halo',cx:x,cy:y,r:11}));
-    gd.appendChild(svgEl('circle',{class:'mark',cx:x,cy:y,r:d.answer?7.5:5.5}));
-    gd.appendChild(svgEl('circle',{class:'hit',cx:x,cy:y,r:16}));
-    if (d.answer || d===best){ var lab = svgEl('text',{x:x, y:y-15, 'text-anchor':'middle', class:d.answer?'':'mut'}); lab.textContent = (d.answer?'recommended · ':'') + shortName(d); gd.appendChild(lab); }
-    gd.addEventListener('mousemove', function(ev){ tip(ev, d, yk, xk); });
-    gd.addEventListener('mouseleave', hideTip);
-    gd.addEventListener('click', function(){ select(d.key); });
-    svg.appendChild(gd);
-  });
-  if (refused.length){
-    var cx = L+pw+34, t=svgEl('text',{x:cx-6,y:T+8,class:'axtitle'}); t.textContent='compiler refused'; svg.appendChild(t);
-    svg.appendChild(svgEl('line',{x1:L+pw+16,x2:L+pw+16,y1:T,y2:T+ph,stroke:'#e6e5e1','stroke-dasharray':'3 4'}));
-    refused.forEach(function(d,i){ var y = T+44+i*((ph-70)/Math.max(1,refused.length-1));
-      var gc = svgEl('g',{class:'cross'+(SEL===d.key?' sel':''),'data-key':d.key});
-      gc.appendChild(svgEl('line',{x1:cx-5,y1:y-5,x2:cx+5,y2:y+5})); gc.appendChild(svgEl('line',{x1:cx-5,y1:y+5,x2:cx+5,y2:y-5}));
-      gc.appendChild(svgEl('circle',{cx:cx,cy:y,r:14,fill:'transparent'}));
-      var lab = svgEl('text',{x:cx+12,y:y+4,style:'font-size:11.5px;fill:#52514e'}); lab.textContent = shortName(d); gc.appendChild(lab);
-      gc.addEventListener('mousemove', function(ev){ tip(ev, d, yk, xk); }); gc.addEventListener('mouseleave', hideTip);
-      gc.addEventListener('click', function(){ select(d.key); }); svg.appendChild(gc); });
-  }
-  $('count').textContent = rows.length + ' designs plotted' + (missing.length ? ' · ' + missing.length + (missing.length===1?' has':' have') + ' no value for this measure (see the table)' : '') + (refused.length ? ' · ' + refused.length + ' refused' : '');
-  legend(); if (VIEW==='table') table();
-}
-function shortName(d){ return d.short || d.title; }
-function legend(){ var el=$('legend'); el.innerHTML='';
-  Object.keys(FAMHEX).forEach(function(f){ var s=document.createElement('span'); var sw=document.createElement('i'); sw.className='sw'; sw.style.background=FAMHEX[f]; s.appendChild(sw); s.appendChild(document.createTextNode(f)); el.appendChild(s); });
-  var h=document.createElement('span'); var hs=document.createElement('i'); hs.className='sw hollow'; h.appendChild(hs); h.appendChild(document.createTextNode('hollow = not buildable in this technology')); el.appendChild(h);
-  var x=document.createElement('span'); var xs=document.createElement('i'); xs.className='x'; x.appendChild(xs); x.appendChild(document.createTextNode('the compiler could not serve the device')); el.appendChild(x);
-  var g=document.createElement('span'); var gs=document.createElement('i'); gs.className='sw'; gs.style.background='#8a8985'; g.appendChild(gs); g.appendChild(document.createTextNode('grey = a loop without docks, a line, rails, or two loops')); el.appendChild(g);
-  var a=document.createElement('span'); a.textContent='larger dot = the recommended design'; el.appendChild(a); }
-function tip(ev, d, yk, xk){ var t=$('tip'), ym=metric(yk), xm=xk==='rank'?null:metric(xk); t.innerHTML='';
-  var b=document.createElement('b'); b.textContent=shortName(d); t.appendChild(b); t.appendChild(document.createElement('br'));
-  if (d.compiled){ var v=document.createElement('b'); v.textContent=fmt(val(d,yk),ym); t.appendChild(v); t.appendChild(document.createTextNode(' '+(ym.name.split(' — ')[1]||ym.name)));
-    if (xm){ t.appendChild(document.createElement('br')); t.appendChild(document.createTextNode(fmt(val(d,xk),xm)+' '+(xm.name.split(' — ')[1]||xm.name))); } }
-  else t.appendChild(document.createTextNode(d.refusal||'refused'));
-  t.appendChild(document.createElement('br')); var s=document.createElement('span'); s.style.color='#8a8985'; s.textContent=d.family+' · click for details'; t.appendChild(s);
-  var w=$('chartwrap').getBoundingClientRect(); t.style.display='block'; t.style.left=(ev.clientX-w.left+14)+'px'; t.style.top=(ev.clientY-w.top+14)+'px'; }
-function hideTip(){ $('tip').style.display='none'; }
-function select(key){ SEL=key; draw(); detail(DATA.filter(function(d){return d.key===key;})[0]); pushState(); }
-// "Download and reproduce": one zip with the row's circuit, machine, hardware program, noisy stim circuit and scripts
-function zipLink(d, cls){ var z=document.createElement('a'); z.className=cls; z.href=d.zip; z.setAttribute('download', d.zipname||''); z.textContent='Download and reproduce';
-  z.title='one zip: the input circuit, the machine, the hardware program, ' + (d.decoder ? 'the noisy stim circuit, ' : '') + 'and the scripts that reproduce this number'; return z; }
-function row(k,v,cls){ var tr=document.createElement('tr'), a=document.createElement('td'), b=document.createElement('td'); a.textContent=k; if (cls) b.className=cls; b.textContent=v; tr.appendChild(a); tr.appendChild(b); return tr; }
-function detail(d){ var el=$('detail'); el.className='detail'; el.innerHTML='';
-  var left=document.createElement('div'), right=document.createElement('div');
-  var h=document.createElement('h2'); h.textContent=d.title; left.appendChild(h);
-  var f=document.createElement('div'); f.className='fam'; f.textContent=d.family + (d.compiled ? ' · '+d.instructions+' instructions' : ' · '+d.sites+' sites, '+d.junctions+' junctions, '+d.loops+' closed loops'); left.appendChild(f);
-  var c=document.createElement('p'); c.textContent=d.claim; left.appendChild(c);
-  if (d.refusal){ var rf=document.createElement('p'); rf.className='bad'; rf.textContent='Compiler: '+d.refusal; left.appendChild(rf); }
-  var btns=document.createElement('div'); btns.className='btns';
-  var a=document.createElement('a'); a.className='btn primary'; a.href=d.page; a.textContent=d.compiled?'Open in studio — step every instruction':'Open in studio — inspect the device'; btns.appendChild(a);
-  if (d.gif){ var g=document.createElement('a'); g.className='btn'; g.href='../'+d.gif; g.textContent='animated clip'; btns.appendChild(g); }
-  if (d.zip) btns.appendChild(zipLink(d, 'btn dl'));
-  left.appendChild(btns);
-  if (d.marks && d.marks.length){ var sh=document.createElement('div'); sh.style.cssText='font-size:12.5px;color:#52514e;margin-bottom:4px'; sh.textContent='Check each claim on its step:'; left.appendChild(sh);
-    var ul=document.createElement('ul'); ul.className='steps'; d.marks.forEach(function(m){ var li=document.createElement('li'); li.setAttribute('data-kind',m.kind); var la=document.createElement('a'); la.href=d.page+'#step='+m.step; la.textContent='step '+m.step; li.appendChild(la); li.appendChild(document.createTextNode(m.label)); ul.appendChild(li); }); left.appendChild(ul); }
-  if (d.compiled){ var tb=document.createElement('table'); var n=d.numbers;
-    METRICS.forEach(function(m){ if (val(d,m.k)!=null) tb.appendChild(row(m.name.replace(' — ',': '), fmt(val(d,m.k),m))); });
-    if (d.decoder) tb.appendChild(row('Logical error rate: decoder', d.decoder));
-    // what the programme asks of the control hardware: the waveform census (qccd/cost/waveforms.py)
-    if (n.waveforms_max!=null) tb.appendChild(row('Control: waveforms played at once', n.waveforms_max + ' (' + n.motions_max + ' motion' + (n.motions_max===1?'':'s') + (n.waveforms_max>n.motions_max?' + the hold':'') + ')'));
-    if (n.dacs_census!=null) tb.appendChild(row('Control: DACs with the census', fmt(n.dacs_census,{nd:0})));
-    if (n.select_rate_mbit_s) tb.appendChild(row('Control: select rate at the shortest cycle', fmt(n.select_rate_mbit_s,{nd:1,unit:'Mbit/s'})));
-    if (n.demux_order!=null) tb.appendChild(row('Control: declared shim demultiplexer', '1:' + n.demux_order + ', ' + fmt(n.shim_charge_us_per_layer,{nd:0,unit:'µs'}) + ' a charge'));
-    if (n.shim_charge_every_layer_ms!=null) tb.appendChild(row('Control: shim charging every gate layer (WISER), declared / 1:16', fmt(n.shim_charge_every_layer_ms,{nd:1,unit:'ms'}) + ' / ' + fmt(n.shim_charge_every_layer_m16_ms,{nd:1,unit:'ms'})));
-    if (n.shim_dacs_m16!=null) tb.appendChild(row('Control: shim DACs at 1:16 (deck / WISE)', n.shim_dacs_m16 + ' / ' + n.shim_dacs_m16_wise));
-    tb.appendChild(row('buildable', n.buildable ? 'yes' : (n.drc_clean ? 'DRC clean, but no control electrodes survive' : 'no'+(d.drc?' ('+d.drc+' design-rule violations)':'')), n.buildable?'ok':'bad'));
-    tb.appendChild(row('rules', d.rules_failed.length ? d.rules_failed.join(' ')+' FAILED' : d.rules_passed+' passed', d.rules_failed.length?'bad':'ok'));
-    tb.appendChild(row('R10: Lean checker + tableau', n.r10 === true ? 'passed' : n.r10 === false ? (n.r10_verdict ? n.r10_verdict.replace(/^-> R10 /, '') : 'FAILED') : 'not run', n.r10 === true ? 'ok' : n.r10 === false ? 'bad' : ''));
-    // which engine wrote the programme, and whether each qubit keeps the circuit's order (check_cert)
-    if (n.engine) tb.appendChild(row('compiler engine', n.engine));
-    if (n.order_violations != null) tb.appendChild(row('gate order (each qubit, as the circuit writes it)', n.order_violations === 0 ? 'kept' : n.order_violations + ' operations out of order', n.order_violations === 0 ? 'ok' : 'bad'));
-    right.appendChild(tb); }
-  el.appendChild(left); el.appendChild(right); }
-function table(){ var w=$('tablewrap'); w.innerHTML=''; var yk=ysel.value;
-  var cols=['T_jones','T_transport','p_eff_vs_threshold','dacs','select_bits_per_cycle','shim_charge_ms','shim_charge_m16_ms','area_mm2','pads_per_trap','ions_per_instruction','batches','hops'].map(metric).filter(Boolean);
-  var t=document.createElement('table'); t.className='tbl'; var tr=document.createElement('tr');
-  ['design','family','buildable'].concat(cols.map(function(m){ return m.name.split(' — ')[1]||m.name; })).forEach(function(h,i){ var th=document.createElement('th'); th.textContent=h; if (i>=3){ th.onclick=function(){ ysel.value=cols[i-3].k; draw(); }; th.title='rank by this'; if (cols[i-3].k===yk) th.style.color='#0b0b0b'; } tr.appendChild(th); });
-  var zh=document.createElement('th'); zh.textContent='files'; zh.style.cursor='default'; tr.appendChild(zh); t.appendChild(tr);
-  var rows = ranked(yk).concat(DATA.filter(function(d){ return d.compiled && val(d,yk)==null; }), DATA.filter(function(d){ return !d.compiled; }));
-  rows.forEach(function(d){ var r=document.createElement('tr'); if (SEL===d.key) r.className='sel';
-    [shortName(d), d.family, d.compiled ? (d.numbers.buildable?'yes':(d.numbers.drc_clean?'no wells':'no')) : 'refused'].concat(cols.map(function(m){ return fmt(val(d,m.k),m); })).forEach(function(v){ var td=document.createElement('td'); td.textContent=v; r.appendChild(td); });
-    var zc=document.createElement('td'); if (d.zip){ var zl=zipLink(d, 'dl'); zl.onclick=function(ev){ ev.stopPropagation(); }; zc.appendChild(zl); } else zc.textContent='–'; r.appendChild(zc);
-    r.onclick=function(){ select(d.key); }; t.appendChild(r); });
-  w.appendChild(t); }
-function setView(v){ VIEW=v; if (typeof pushState==='function') setTimeout(pushState,0); $('vchart').setAttribute('aria-pressed', v==='chart'); $('vtable').setAttribute('aria-pressed', v==='table'); $('chartwrap').hidden = v!=='chart'; $('legend').hidden = v!=='chart'; $('tablewrap').hidden = v!=='table'; if (v==='table') table(); }
-ysel.onchange = function(){ var m=metric(ysel.value); logbox.checked=!!m.log; draw(); }; xsel.onchange=draw; logbox.onchange=draw;
-$('vchart').onclick=function(){ setView('chart'); }; $('vtable').onclick=function(){ setView('table'); };
-// a view is shareable: ?y=<measure>&x=<measure|rank>&log=0|1&sel=<key>
-var Q = {}; try { location.search.replace(/^\?/,'').split('&').forEach(function(kv){ if(!kv) return; var i=kv.indexOf('='); Q[decodeURIComponent(kv.slice(0,i))]=decodeURIComponent(kv.slice(i+1)); }); } catch(e){}
-ysel.value = metric(Q.y||'') ? Q.y : 'T_jones'; xsel.value = (Q.x==='rank' || metric(Q.x||'')) ? Q.x : 'rank';
-logbox.checked = Q.log!=null ? Q.log==='1' : !!metric(ysel.value).log; draw(); if (Q.view==='table') setView('table');
-function pushState(){ try { var q='?y='+ysel.value+'&x='+xsel.value+'&log='+(logbox.checked?1:0)+(SEL?'&sel='+SEL:'')+(VIEW==='table'?'&view=table':''); history.replaceState(null,'',q); } catch(e){} }
-[ysel,xsel,logbox].forEach(function(el){ el.addEventListener('change', pushState); });
-var ans = DATA.filter(function(d){ return d.key===Q.sel; })[0] || DATA.filter(function(d){ return d.answer; })[0]; if (ans) select(ans.key);
-</script></body></html>
-"""
-
-
-BB_TITLE = "BB [[144,12,12]] on QCCD — Bravyi's syndrome round, every design ranked"
-BB_SUBTITLE_PUBLIC = ("One syndrome round of the [[144,12,12]] bivariate-bicycle code in Bravyi et al.'s "
-                      "schedule (release bb144@2), on every design our compiler serves today.")
-BB_SUBTITLE = ("One syndrome round of the [[144,12,12]] bivariate-bicycle code in Bravyi et al.'s "
-               "schedule (release bb144@2), on every design our compiler serves today, and on one "
-               "machine that has a router of its own.")
-
-
-def board_intro(rows: list[dict]) -> str:
-    """The board's account of itself, above the plot: what is compiled, what is ranked, and
-    which shapes do not compile yet.  Every count and name is read off the rows."""
-    ok = [r for r in rows if r.get("status") == "ok"]
-    compiled = [r for r in ok if r.get("prefix")]
-    ranked = [r for r in compiled if not r.get("rules_failed") and not r.get("over_budget")]
-    order = {e["key"]: i for i, e in enumerate(CATALOG)}
-    refused = sorted((r for r in ok if not r.get("prefix")), key=lambda r: order.get(r["key"], 99))
-    kept = [r for r in compiled if (r.get("numbers") or {}).get("order_violations") == 0]
-    lean = [r for r in compiled if (r.get("numbers") or {}).get("r10") is True]
-    fams = sorted({r.get("family") for r in ranked})
-    words = {"ring + docks": "rings with a dock for every check, which rigid rotation serves",
-             "loop without docks": "loops without docks whose traps hold four ions, which the general "
-                                   "router serves",
-             "conveyor sandwich": "the conveyor sandwich on three layers, on two and in a plane, which "
-                                  "its own router serves"}
-    n_ = lambda k: {1: "One", 2: "Two", 3: "Three"}.get(k, str(k))
-    own = [r for r in compiled if (r.get("numbers") or {}).get("engine") == "conveyor"]
-    theirs = ("" if not own else
-              f" {n_(len(own))} of them, the conveyor sandwich's, come from a router written for that one "
-              "machine instead (its data ions stand still and its check ions ride two conveyor loops); "
-              "it keeps the same order and writes the same certificate, and its machines may be built "
-              "in layers, each layer with a broadcast of its own.")
-    n = lambda k, one, many: f"{k} {one if k == 1 else many}"
-    out = [
-        "<p><b>What is compiled.</b> Bravyi et al.'s depth-8 round (Fig. 5 of arXiv:2308.07915) as "
-        "published: one ancilla per check, so 144 data ions and 144 check ions, 288 in all, and its 864 "
-        f"CNOTs in the schedule's order. Every programme here was compiled from that circuit"
-        + (f", {len(compiled) - len(own)} of them" if own else "") + " by the "
-        f"released compiler, qccdc {QCCDC}, which keeps each qubit's gates in the circuit's order; the "
-        f"checker confirms it on {len(kept)} of {len(compiled)}: no operation starts before the one "
-        "before it on the same qubit has finished." + theirs + " Cooling is inserted where the heating model needs "
-        "it, the one change the release allows, and R10 is decided by the proved Lean checker and the "
-        f"stabilizer tableau (passed on {len(lean)} of {len(compiled)}).</p>",
-        f"<p><b>What is ranked.</b> {n(len(ranked), 'design', 'designs')} whose programme passes every "
-        "rule on the replay and whose machine fits the task's hardware budget"
-        + (": " + "; ".join(html.escape(words.get(f, f)) for f in fams) if fams else "")
-        + ". " + _fastest(ranked) + "Pick a measure to rank by, and click a dot for its numbers and the "
-        "steps where each claim can be checked."
-        + (f" {n(len(compiled) - len(ranked), 'more design runs', 'more designs run')} the round but "
-           f"{'breaks a rule or needs' if len(compiled) - len(ranked) == 1 else 'break a rule or need'} "
-           "more hardware than the task allows: listed under Disqualified, below, never ranked."
-           if len(compiled) > len(ranked) else "") + "</p>",
-    ]
-    if refused:
-        names = ", ".join(html.escape(r.get("short") or SHORT.get(r["key"], r["title"])) for r in refused)
-        out.append(f"<p><b>What does not compile yet.</b> {names}: our compiler does not compile "
-                   f"{'it' if len(refused) == 1 else 'them'} within the release's 30 minutes, and "
-                   f"{'its page gives' if len(refused) == 1 else 'each one&rsquo;s page gives'} the "
-                   f"compiler's own reason. {'It is' if len(refused) == 1 else 'They are'} listed as "
-                   "refused, at the right of the plot, and never ranked; the router work for these "
-                   "shapes is a separate follow-up.</p>")
-    return "".join(out)
-
-
-def _fastest(ranked: list[dict]) -> str:
-    """The fastest ranked round on the jones table, and each family's fastest, read off the rows."""
-    timed = [r for r in ranked if isinstance((r.get("numbers") or {}).get("T_jones"), (int, float))]
-    if not timed:
-        return ""
-    name = lambda r: html.escape(r.get("short") or SHORT.get(r["key"], r["title"]))
-    t = lambda r: f"{r['numbers']['T_jones']:,.1f} ms"
-    def fastest(rs):   # every design at the least time: a tie is said as one
-        lo = min(r["numbers"]["T_jones"] for r in rs)
-        tied = [r for r in rs if abs(r["numbers"]["T_jones"] - lo) < 1e-6]
-        return " and ".join(name(r) for r in tied) + ", " + t(tied[0]), tied[0]
-    words, best = fastest(timed)
-    out = f"The fastest round on the jones table: {words}"
-    for fam in sorted({r.get("family") for r in timed} - {best.get("family")}):
-        out += f"; among the {html.escape(fam)} designs, " + fastest([r for r in timed if r.get("family") == fam])[0]
-    return out + ". "
-
-
-def write_board_index(rows: list[dict], out_dir: Path) -> Path:
-    """The BB board's two indexes (`write_index` with the board's title, subtitle and intro):
-    `index.html` with every entry, and `index.public.html` with the entries any visitor may
-    see, each with the manifest it is drawn from.  Returns the first."""
-    public = [r for r in rows if not r.get("restricted")]
-    (out_dir / "manifest.public.json").write_text(json.dumps(to_repo(public), indent=1, default=str),
-                                                  encoding="utf-8")
-    write_index(public, out_dir, title=BB_TITLE, subtitle=BB_SUBTITLE_PUBLIC, intro=board_intro(public),
-                name="index.public.html")
-    return write_index(rows, out_dir, title=BB_TITLE, subtitle=BB_SUBTITLE, intro=board_intro(rows))
-
-
 # --------------------------------------------------------------------------- main
 
 def main(argv=None) -> int:
@@ -1274,20 +775,13 @@ def main(argv=None) -> int:
     ap.add_argument("-o", "--out", default=str(ROOT / "BBResults" / "studio"))
     ap.add_argument("--only", default=None, help="one catalogue key")
     ap.add_argument("--drafts", action="store_true", help="also build the entries marked draft")
-    ap.add_argument("--index-only", action="store_true",
-                    help="rewrite index.html from manifest.json without measuring the entries again")
     a = ap.parse_args(argv)
     out_dir = Path(a.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     drafts = set() if a.drafts else {e["key"] for e in CATALOG if e.get("draft")}
-    if a.index_only:
-        rows = [r for r in resolve(json.loads((out_dir / "manifest.json").read_text(encoding="utf-8")))
-                if r["key"] not in drafts]
-        print(f"-> {write_board_index(rows, out_dir)}")
-        return 0
     rows = []
     if a.only and (out_dir / "manifest.json").exists():
-        # one entry measured again, the others kept: the manifest is the index's record
+        # one entry measured again, the others kept: the manifest is the board's record
         # (a key the catalogue no longer names is not kept: its design has left the board)
         keys = {e["key"] for e in CATALOG}
         rows = [r for r in resolve(json.loads((out_dir / "manifest.json").read_text(encoding="utf-8")))
@@ -1303,13 +797,10 @@ def main(argv=None) -> int:
               + (f" {r['instructions']:5d} instr  {len(r['marks']):2d} notes"
                  + (f"  RULES FAILED {r['rules_failed']}" if r.get('rules_failed') else "")
                  if r["status"] == "ok" else ""), flush=True)
-    # the manifest first: it is the record the index is rebuilt from (`--index-only`),
-    # so a fault in the index must not lose the entries' evidence
     rows.sort(key=lambda r: r["key"])
     manifest = out_dir / "manifest.json"
     manifest.write_text(json.dumps(to_repo(rows), indent=1, default=str), encoding="utf-8")
     print(f"-> {manifest}")
-    print(f"-> {write_board_index(rows, out_dir)}")
     return 0
 
 
