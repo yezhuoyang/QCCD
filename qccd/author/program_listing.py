@@ -1114,7 +1114,3 @@ def to_page_model(listing: Listing) -> dict:
                      for s in listing.sections],
         "fold": listing.summary.fold,
     }
-
-
-def _path_str(g: GroupKey) -> str:
-    return "/".join(f"{k}={v}" for k, v in g.path())

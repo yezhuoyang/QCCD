@@ -685,9 +685,3 @@ def render_bundle(bundle, path, *, title, lede, facts=(), index=None, reproduce=
     return render_html(arch, prog, result, model, Path(path), headline=title, lede=lede,
                        notes=notes, source=source, layers=layers, reproduce=reproduce,
                        ruleset=judge(arch, prog, model))
-
-
-def render_whole_machine(run, targets, prepared, nodes, starts, path, *, title, lede, **page):
-    bundle = dict(modules=machine_modules(run["machine"]), links=machine_links(run["machine"]),
-                  segments=[run_segment(run, targets, prepared, nodes, starts)])
-    return render_bundle(bundle, path, title=title, lede=lede, **page)

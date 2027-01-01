@@ -158,9 +158,6 @@ class Circuit:
             out[op.name] = out.get(op.name, 0) + w
         return out
 
-    def is_clifford(self) -> bool:
-        return not any(op.name in NON_CLIFFORD for op in self.ops)
-
     def to_stim(self, *, noise: float = 0.0) -> str:
         """Stim text (for cross-checks).  `noise` > 0 adds the fault model of `faults`."""
         lines = []
