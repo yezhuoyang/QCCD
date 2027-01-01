@@ -32,7 +32,7 @@ const ids = sites.map((r) => r.id);
 const segs = ids.map((a, i) => E.addSegment(a, ids[(i + 1) % 4]));
 out.lesson = { sites: sites.map((r) => r.ok), segs: segs.map((r) => r.ok),
                loop: E.closeLoop('L0', ids, true, 'ring'), check: E.lessonCheck(),
-               source_sites: (E.source().match(/d\.site\(/g) || []).length };
+               source_sites: (E.source().match(/^site \w+ at /gm) || []).length };
 console.log(JSON.stringify(out));
 """
 

@@ -99,13 +99,14 @@ def test_a_memory_point_s_zip_has_the_whole_experiment(memory_zip):
     point, data, info, folder = memory_zip
     z = zipfile.ZipFile(io.BytesIO(data))
     assert z.namelist() == LER_FILES
-    assert info["name"] == "surface3_mem-01_ring24_8_j-reproduce.zip" == point.name
+    # the row's key: its rank on the board, then its machine
+    assert re.fullmatch(r"surface3_mem-\d\d_ring24_8_j-reproduce\.zip", point.name) and info["name"] == point.name
     spec = json.loads((folder / "experiment.json").read_text(encoding="utf-8"))
     assert spec["reproduces"] == "ler"
     assert spec["board"]["release"] == "surface3_mem@1" and spec["circuit"]["matches_release"] is True
     assert spec["noise"]["id"] == "qccd-noise@1" and spec["noise"]["digest"].startswith("sha256:")
     assert spec["decoder"]["name"] == "pymatching"
-    assert spec["decoder"]["label"] == "Minimum-weight perfect matching (pymatching)"
+    assert re.fullmatch(r"Minimum-weight perfect matching \(pymatching( [\d.]+)?\)", spec["decoder"]["label"])
     # the budget with every default written out: a script must not need one
     assert spec["sampling"] == {**spec["sampling"], "seed": 20260928, "max_shots": 200000, "max_errors": 200,
                                 "batch": 10000, "time_limit_s": None}
@@ -127,7 +128,7 @@ def test_a_memory_point_s_zip_has_the_whole_experiment(memory_zip):
     assert len((folder / "hardware_program.txt").read_text(encoding="utf-8").splitlines()) == spec["program"]["instructions"]
     readme = (folder / "README.md").read_text(encoding="utf-8")
     for needle in ("python run.py", "python regenerate.py", "pip install -r requirements.txt",
-                   "Minimum-weight perfect matching (pymatching)", "20260928", "204 logical errors in 170,000 shots",
+                   spec["decoder"]["label"], "20260928", f"{point.ler['errors']} logical errors in {point.ler['shots']:,} shots",
                    "lies inside the 95% interval of your run, or the two intervals overlap", "**Exactly:**"):
         assert needle in readme, needle
     assert "stim==" in (folder / "requirements.txt").read_text(encoding="utf-8")
@@ -471,7 +472,7 @@ def test_a_board_s_index_offers_the_zip_on_every_compiled_row(tmp_path):
     assert len(data) == 2
     for d, r in zip(data, rows):
         assert d["zip"] == f"reproduce/{r['key']}.zip" and d["zipname"] == f"surface3_mem-{r['key']}-reproduce.zip"
-        assert d["decoder"] == "Minimum-weight perfect matching (pymatching)"
+        assert re.fullmatch(r"Minimum-weight perfect matching \(pymatching( [\d.]+)?\)", d["decoder"])
     assert "z.textContent='Download and reproduce'" in page and "z.setAttribute('download', d.zipname||'')" in page
     assert "if (d.zip) btns.appendChild(zipLink(d, 'btn dl'));" in page
     assert "tb.appendChild(row('Logical error rate: decoder', d.decoder))" in page
@@ -605,7 +606,7 @@ def test_a_goal_3_point_s_page_gets_its_button_once_its_zip_is_built():
     assert pages.reproduce_link({"code": "surface3", "point": "c2lr4x4"}) == {
         "href": "../../z/surface3/c2lr4x4.zip", "name": "goal3-surface3-c2lr4x4-reproduce.zip"}
     assert pages.reproduce_link({"code": "surface3", "point": "no_such_size"}) is None
-    assert "reproduce=reproduce_link(row))" in (GOAL3 / "pages.py").read_text(encoding="utf-8")
+    assert "reproduce=reproduce or reproduce_link(row)" in (GOAL3 / "pages.py").read_text(encoding="utf-8")
 
 
 def test_a_goal_3_zip_is_the_row_s_own_sample_from_the_folder_that_holds_it(tmp_path):

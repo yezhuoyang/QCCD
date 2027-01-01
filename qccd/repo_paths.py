@@ -11,7 +11,8 @@ record written before this.
 
 from __future__ import annotations
 
-import os
+import ntpath
+import posixpath
 import re
 from pathlib import Path
 from typing import Any, Iterable
@@ -27,12 +28,16 @@ PATH_KEYS = ("arch", "prefix", "qasm", "cooled")
 _ABS = re.compile(r"^(?:[A-Za-z]:[\\/]|/|\\\\)")
 
 
-def _relative(text: str, roots: Iterable[Path]) -> str:
+def _relative(text: str, roots: Iterable[str]) -> str:
     """`text` relative to the first root it lies under, with forward slashes; a path under
-    none of them keeps only its file name, as `qccd.site.build.public_paths` publishes it."""
+    none of them keeps only its file name, as `qccd.site.build.public_paths` publishes it.
+    A path is read by the rules of the system that wrote it, whichever system reads it."""
+    windows = text[:1] != "/"
     for root in roots:
+        if (str(root)[:1] != "/") != windows:
+            continue                            # written on the other kind of system
         try:
-            rel = os.path.relpath(text, root)
+            rel = (ntpath if windows else posixpath).relpath(text, root)
         except ValueError:                      # another drive
             continue
         if not rel.startswith(".."):
@@ -47,7 +52,7 @@ def to_repo(obj: Any, *, roots: Iterable[str | Path] = (), keys: Iterable[str] =
 
     `roots` adds checkouts the paths may have been written in besides this one (the shared
     tree and its worktrees name the same files from different folders)."""
-    rs = [REPO, *(Path(r) for r in roots)]
+    rs = [str(REPO), *(str(r) for r in roots)]
     keys = tuple(keys)
 
     def conv(o: Any, key: str | None) -> Any:

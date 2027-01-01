@@ -716,7 +716,7 @@ FEATURES: tuple[Feature, ...] = (
         ("POST /api/debug",), read_only=True, group="runs"),
     Feature(
         "qccd_task_list",
-        "Goal 3 as shared tasks (docs/goal3-tasks.md): the campaign's cases (default the newest campaign with "
+        "Goal 3 as shared tasks: the campaign's cases (default the newest campaign with "
         "unfinished cases; campaign: its id) with each one's status -- finished (its target reached by at least two "
         "people whose results agree), unfinished, or disputed (a result disagrees; the operator looks) -- its pooled "
         "errors and shots, the logical error rate per round with its 95% interval, and who contributed; the gate sets "
@@ -751,8 +751,8 @@ FEATURES: tuple[Feature, ...] = (
         _task_next, ("POST /api/jobs", "GET /api/jobs/{jid}"), cli=("task",), job_kinds=("task",), group="boards"),
     Feature(
         "qccd_task_submit",
-        "Submit a Goal 3 task result that was run by hand (`python run.py --seed S --shots N --result result.json` "
-        "in a kit): path, the result file in this workspace. The server checks it against its case and the claim of "
+        "Submit a Goal 3 task result that was run by hand. In a kit, `python run.py --seed S --shots N --result result.json` "
+        "writes it; path is that file, in this workspace. The server checks it against its case and the claim of "
         "the person signed in here and keeps it either way; returns the record (accepted, or rejected with why) and "
         "the case's status after it. A result declares its gate set and decoder itself; for a decoder the project "
         "does not ship, decoder_description and decoder_url are written into it before it is sent.",

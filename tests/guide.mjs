@@ -17,9 +17,8 @@
 // per lesson on stdout, then a summary.  No npm: Node's own WebSocket speaks CDP.
 import fs from 'fs';
 import http from 'http';
-import os from 'os';
 import path from 'path';
-import { spawn } from 'child_process';
+import { startChrome } from './chrome_path.mjs';
 
 const args = process.argv.slice(2);
 const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
@@ -27,11 +26,6 @@ const PAGE = path.resolve(args[0] || 'out/tutorial/studio.html');
 const ONLY = opt('--only') ? opt('--only').split(',') : null;
 const SHOTS = opt('--shots');
 const [W, H] = (opt('--size') || '1440x900').split('x').map(Number);
-const CHROME = process.env.CHROME || [
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  '/usr/bin/google-chrome', '/usr/bin/chromium-browser', '/usr/bin/chromium',
-].find(p => fs.existsSync(p));
-if (!CHROME) { console.error('no Chrome found; set CHROME'); process.exit(2); }
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 
 // -------- the page's directory over HTTP --------------------------------------------------
@@ -49,14 +43,8 @@ await new Promise(r => server.listen(0, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${server.address().port}/`;
 
 // -------- Chrome ---------------------------------------------------------------------------
-const getJSON = (u) => new Promise((res, rej) => http.get(u, r => { let s = ''; r.on('data', d => s += d); r.on('end', () => { try { res(JSON.parse(s)); } catch (e) { rej(e); } }); }).on('error', rej));
-const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'qccd-guide-'));
-const port = 9200 + Math.floor(Math.random() * 600);
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`,
-  '--disable-extensions', '--no-first-run', '--no-default-browser-check', `--window-size=${W},${H}`, 'about:blank'], { stdio: 'ignore' });
-let tabs = null;
-for (let i = 0; i < 150 && !tabs; i++) { try { tabs = await getJSON(`http://127.0.0.1:${port}/json/list`); } catch { await new Promise(r => setTimeout(r, 100)); } }
-const ws = new WebSocket(tabs.find(t => t.type === 'page').webSocketDebuggerUrl);
+const { chrome, udd: prof, debugUrl } = await startChrome('qccd-guide-', [`--window-size=${W},${H}`]);
+const ws = new WebSocket(debugUrl);
 await new Promise(r => ws.addEventListener('open', r));
 let seq = 0; const pend = {}; let errors = [];
 ws.addEventListener('message', e => {
@@ -124,9 +112,13 @@ async function follow(id, file) {
   const tab = shown ? null : await evaluate(`(function(){ var b = document.getElementById('tabL'); var r = b && b.getBoundingClientRect();
     return r && r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; })()`);
   if (tab) { await click(tab); await sleep(350); }
+  // a lesson whose text is longer than its panel (D4) is scrolled down to its Hint, as a reader scrolls it
   const hint = await evaluate(`(function(){ var b = document.getElementById('lnHint'); if (!b) return { why: 'no Hint button' };
     if (b.disabled) return { why: 'no Hint to press: this step has no guide' };
+    b.scrollIntoView({ block: 'nearest' });
     var r = b.getBoundingClientRect(); if (!r.width) return { why: 'the Hint button is not on the screen' };
+    var at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (!at || !b.contains(at)) return { why: 'the Hint button cannot be reached (under the pointer: ' + (at ? at.id || at.className || at.tagName : 'nothing') + ')' };
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   if (hint.why) return { id, ok: false, why: hint.why };
   await click(hint);

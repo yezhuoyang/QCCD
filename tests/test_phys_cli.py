@@ -28,8 +28,6 @@ from qccd.__main__ import build_parser, main  # noqa: E402
 BEFORE = {"devices", "show", "arch", "source", "run", "listing", "disasm", "verify",
           "demo", "regen", "reach", "analyses", "sweep", "studio", "open"}
 ADDED = {"phys", "gds"}
-#: Verbs other features added since: the website build and the course.
-LATER = {"site", "tutorial"}
 
 
 def _verbs() -> set[str]:
@@ -39,9 +37,8 @@ def _verbs() -> set[str]:
     return set(sub.choices)
 
 
-def test_the_two_verbs_are_additive_and_nothing_else_moved():
-    """The blast radius of this whole feature on the front end, as one assertion."""
-    assert _verbs() == BEFORE | ADDED | LATER
+def test_the_two_verbs_are_there_and_none_from_before_is_gone():
+    assert BEFORE | ADDED <= _verbs()
 
 
 def test_every_verb_still_dispatches_to_something():

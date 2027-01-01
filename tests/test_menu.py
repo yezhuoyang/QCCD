@@ -375,7 +375,7 @@ say({ fields: fields, was: was, ok: !!r0.ok,
       cap: dev().nodes['N0'].cap,
       closed: !E.menuState().dialog,
       edits: E.edits().length,
-      source: E.source().indexOf('set_site_capacity') >= 0 });
+      source: E.source().split('\\n').indexOf('capacity [N0] 7;') >= 0 });
 """)
     assert [f[0] for f in r["fields"]] == ["capacity", "x", "y", "zone", "labels"], r["fields"]
     assert r["fields"][0][1] == "mutate" and r["fields"][0][2] is True
@@ -461,13 +461,13 @@ const r0 = E.menuInvoke('zone:' + target);
 say({ zones: zones, was: st.subject, target: target, ok: !!r0.ok,
       zone: dev().nodes['N0'].zone,
       closed: !E.menuState().open,
-      statements: (E.source().match(/d\\.site\\("N0"/g) || []).length });
+      statements: (E.source().match(/^site N0 at /gm) || []).length });
 """)
     assert r["ok"] is True, r
     assert r["zone"] == r["target"], r
     assert r["closed"] is True
     assert r["statements"] == 2, (
-        "the rewrite is one more d.site statement; the builder keys on the id and the "
+        "the rewrite is one more declaration of the site; the builder keys on the id and the "
         "later one is the one in force")
 
 

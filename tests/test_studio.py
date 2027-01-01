@@ -901,13 +901,13 @@ def test_the_programme_pane_describes_the_authored_programme_not_the_shipped_one
     # number is the SHIPPED programme's instruction count, read off the page that was
     # regenerated from the current builder, and the claim under test is that an authored
     # programme replaces it -- not what it happens to be.
-    assert base["p_count"] == "19 / 19 instructions" and base["authored"] is False
+    assert base["p_count"].startswith("19 / 19 instructions") and base["authored"] is False
 
     ok = r["steps"][0]
     assert ok["result"] == {"ok": True, "parsed": True, "ran": 2, "statements": 2,
                             "frames": 2, "problems": []}, ok["result"]
     after = ok["after"]
-    assert after["p_count"] == "2 / 2 instructions", after["p_count"]
+    assert after["p_count"].startswith("2 / 2 instructions"), after["p_count"]
     assert "#undefined" not in after["p_now"] and "105 us" not in after["p_now"], after["p_now"]
     assert after["counters"]["stepsOf"] == "/" + str(after["price"]["steps"]), after["counters"]
     assert after["counters"]["costOf"] == "/" + str(after["price"]["cost"]), after["counters"]
@@ -927,7 +927,7 @@ def test_the_programme_pane_describes_the_authored_programme_not_the_shipped_one
     assert t["kind"] == "bad", t
     assert t["message"].startswith("statement 2: "), t
     assert t["message"].endswith("1 of 2 statements run"), t
-    assert cut_step["after"]["p_count"] == "1 / 1 instructions"
+    assert cut_step["after"]["p_count"].startswith("1 / 1 instructions")
 
     # a parse error is AT its line, in the pane and not only in a toast that fades
     parse = r["steps"][2]
@@ -938,7 +938,7 @@ def test_the_programme_pane_describes_the_authored_programme_not_the_shipped_one
     # an empty text clears the programme; the shipped one and the shipped head come back
     cleared = r["steps"][3]["after"]
     assert cleared["toasts"][-1] == {"kind": "ok", "message": "programme cleared"}
-    assert cleared["authored"] is False and cleared["p_count"] == "19 / 19 instructions"
+    assert cleared["authored"] is False and cleared["p_count"] == base["p_count"]
     assert cleared["counters"] == base["counters"] and cleared["lede"] == base["lede"]
 
     # THE BLANK PAGE'S HEADLINE is true of nothing once a site is on the stage: two stamps

@@ -84,7 +84,8 @@ def test_results_json_regenerates_from_the_artifact_folder(tmp_path):
     assert shipped["summary"] == res["summary"]
     assert shipped["ours"]["summary"] == res["ours"]["summary"]
     for f in (ROOT / "ours").glob("*.gz"):                 # our schedules regenerate byte for byte
-        assert (tmp_path / "ours" / f.name).read_bytes() == f.read_bytes(), f.name
+        again = gzip.decompress((tmp_path / "ours" / f.name).read_bytes())      # (how gzip packs them varies)
+        assert again == gzip.decompress(f.read_bytes()), f.name
     assert [c["printed"] for c in shipped["configs"]] == [json.loads(json.dumps(c["printed"])) for c in res["configs"]]
 
 

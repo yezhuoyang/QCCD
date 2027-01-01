@@ -140,7 +140,8 @@ NOT_PROGRAMMES = {
 
 def _lessons() -> list[dict]:
     """Every lesson in the course, with its extras and its own stage answers."""
-    src = TUTORIAL_JS.read_text(encoding="utf-8", newline="")
+    with TUTORIAL_JS.open(encoding="utf-8", newline="") as f:
+        src = f.read()
     ids = [(m.start(), m.group(1)) for m in
            re.finditer(r"\{ id: '([A-Za-z0-9]+)', part: '[A-Z]',", src)]
     ends = [p for p, _ in ids[1:]] + [len(src)]

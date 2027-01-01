@@ -12,7 +12,6 @@ what the page does (C4's runtime bound was such a lesson) fails here.
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -23,20 +22,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 RUNNER = ROOT / "tests" / "guide.mjs"
 
-node = shutil.which("node")
-CHROME = [p for p in ("C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/google-chrome",
-                      "/usr/bin/chromium-browser", "/usr/bin/chromium") if Path(p).exists()]
-needs_browser = pytest.mark.skipif(node is None or not CHROME, reason="node and Chrome are needed")
 
-
-@needs_browser
+@pytest.mark.browser
 def test_every_lesson_is_finished_by_following_its_hint(tmp_path: Path):
     out = tmp_path / "tutorial"
     built = subprocess.run([sys.executable, "-m", "qccd", "tutorial", "-o", str(out)],
                            capture_output=True, text=True, timeout=900, cwd=str(ROOT))
     assert built.returncode == 0, built.stderr[-2000:]
     assert (out / "micro_grid9x9.html").exists(), "the companion page D1 runs on was not built"
-    r = subprocess.run([node, str(RUNNER), str(out / "studio.html")],
+    r = subprocess.run(["node", str(RUNNER), str(out / "studio.html")],
                        capture_output=True, text=True, timeout=3600, cwd=str(ROOT))
     lines = [json.loads(l) for l in r.stdout.splitlines() if l.startswith("{")]
     assert lines, r.stderr[-3000:]

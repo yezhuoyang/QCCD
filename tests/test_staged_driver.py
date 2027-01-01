@@ -379,7 +379,7 @@ def test_studio_run_stores_the_checked_bytes_when_files_change_during_ingestion(
     changed = []
 
     def change_after_device(data, media_type, label=""):
-        if label.startswith("run ") and label.endswith(": device"):
+        if label.startswith("run ") and label.endswith(": machine"):
             target = next((workspace.root / ".qccd" / "runs").glob("*/prog.cooled.tsir.json"))
             document = json.loads(target.read_text(encoding="utf-8"))
             document["meta"]["changed_during_ingestion"] = True

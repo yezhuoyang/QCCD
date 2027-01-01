@@ -14,7 +14,7 @@ import os from 'os';
 import path from 'path';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
-import { findChrome } from './chrome_path.mjs';
+import { startChrome } from './chrome_path.mjs';
 
 const args = process.argv.slice(2);
 const site = path.resolve(args[0] || 'site');
@@ -22,8 +22,6 @@ const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : nu
 const PYTHON = opt('--python') || process.env.PYTHON || 'python';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const API_PY = path.join(HERE, '..', 'qccd', 'site', 'comments_api.py');
-const CHROME = findChrome();
-if (!CHROME) { console.error('no Chrome found; set CHROME'); process.exit(2); }
 const ADA = { email: 'ada@example.org', password: 'ada-pass-1234', name: 'Ada Lovelace' };
 const BOB = { email: 'bob@example.org', password: 'bob-pass-1234', name: 'Bob Builder' };
 
@@ -71,13 +69,8 @@ await new Promise(r => server.listen(0, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${server.address().port}/`;
 
 // -------- Chrome over CDP -------------------------------------------------------------
-const port = 9300 + Math.floor(Math.random() * 500);
-const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'qccd-progress-chrome-'));
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${udd}`,
-  '--disable-extensions', '--no-first-run', '--no-default-browser-check', '--window-size=1400,900', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
-let targets = null;
-for (let i = 0; i < 100 && !targets; i++) { try { targets = await getJSON(`http://127.0.0.1:${port}/json/list`); } catch { await new Promise(r => setTimeout(r, 100)); } }
-const ws = new WebSocket(targets.find(t => t.type === 'page').webSocketDebuggerUrl);
+const { chrome, debugUrl } = await startChrome('qccd-progress-chrome-', ['--window-size=1400,900', '--hide-scrollbars']);
+const ws = new WebSocket(debugUrl);
 await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
 let seq = 0; const pending = new Map(); const listeners = new Map();
 ws.onmessage = (ev) => { const m = JSON.parse(ev.data);

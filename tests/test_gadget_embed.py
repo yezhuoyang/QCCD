@@ -40,9 +40,10 @@ def test_a_figure_is_one_file_and_names_nothing_outside_it(figures):
                              html, re.I), name
         assert not re.search(r"@import|url\(\s*['\"]?https?:", html), name
         assert "window.top" not in html and "window.opener" not in html, name
-        # every link the page itself writes opens elsewhere
+        # every link the page itself writes opens elsewhere (a figure has no study notes, whose
+        # box would link to the study's index)
         for a in re.findall(r"<a [^>]*href=[^>]*>", html):
-            assert 'href="#"' in a or "target=" in a, (name, a)
+            assert 'href="#"' in a or "target=" in a or "NOTES.index" in a, (name, a)
 
 
 def test_the_names_a_figure_may_have(tmp_path):

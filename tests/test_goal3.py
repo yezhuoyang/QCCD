@@ -403,6 +403,14 @@ def test_the_study_page_draws_break_even_from_the_noise_models_own_settings(tmp_
     assert got[9:] == ["313×", "0.10×", "10×"]
 
 
+@pytest.mark.xfail(strict=True, reason="issue #60: the Helios points were judged before helios-deck had HS5")
+def test_the_recorded_rule_sets_are_today_s():
+    from families import RULES
+    from qccd.ruleset import load
+    judged = json.loads((GOAL / "rules.json").read_text(encoding="utf-8"))
+    assert {n: s["ids"] for n, s in judged["sets"].items()} == {n: load(n).ids for n in set(RULES.values())}
+
+
 def test_board_goal3_judges_each_submission_by_its_own_rule_set():
     pytest.importorskip("qccd.site.boards", reason="the site package is not in this tree")
     import os
@@ -420,7 +428,7 @@ def test_board_goal3_judges_each_submission_by_its_own_rule_set():
             want.setdefault(r["family"], set()).add(r["point"])
         assert {f: set(d["points"]) for f, d in got.items()} == want, code
         assert all(d["set"] == RULES[f] for f, d in got.items()), code
-    assert {n: s["ids"] for n, s in judged["sets"].items()} == {n: load(n).ids for n in set(RULES.values())}
+    assert set(judged["sets"]) == set(RULES.values())
     # a point's work folder lives outside the repository; where one is at hand, judge it again
     roots = [Path(p) for p in os.environ.get("QCCD_GOAL3_WORK", "").split(os.pathsep) if p]
     rows = {(r["family"], r["point"]): r for r in judged_rules.compiled("surface3")}
@@ -437,7 +445,7 @@ def test_board_goal3_judges_each_submission_by_its_own_rule_set():
         R, code = c["rules"], c["task"].removeprefix("goal3_").removesuffix("_mem")
         assert R["board"] == "standard"
         for fam, F in R["fams"].items():
-            own, pts = load(RULES[fam]).ids, judged["codes"][code][fam]["points"]
+            own, pts = judged["sets"][RULES[fam]]["ids"], judged["codes"][code][fam]["points"]
             assert F["set"] == RULES[fam] and sorted(F["cells"]) == sorted(own), (code, fam)
             assert set(own) <= set(R["ids"])
             for rid in own:

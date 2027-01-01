@@ -207,14 +207,14 @@ def names() -> list[str]:
 
 
 def _source(spec: str) -> tuple[str, Path | None]:
+    if "\n" in spec or spec.lstrip().startswith("evaluation"):
+        return spec, None                 # before any look at the disk: Linux refuses so long a file name
     p = LIBRARY / f"{spec}.eval"
     if p.exists():
         return p.read_text(encoding="utf-8"), p
     q = Path(spec)
     if q.suffix == ".eval" and q.exists():
         return q.read_text(encoding="utf-8"), q
-    if "\n" in spec or spec.lstrip().startswith("evaluation"):
-        return spec, None
     raise FileNotFoundError(f"no evaluation {spec!r} (shipped: {', '.join(names())})")
 
 

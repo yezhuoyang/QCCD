@@ -440,20 +440,24 @@ console.log(JSON.stringify({ ok: drew.ok, nodes: nodeIds().length,
 
 
 def test_a_crossing_past_the_degree_ceiling_is_refused_and_names_R19(blank, tmp_path):
+    """On a machine whose junctions join at most 4 rails.  (The default of 6 is never met by
+    drawing straight lines: R20's 60 degrees between rails leaves no room for a seventh.)"""
     r = drive(blank, tmp_path, NEW + """
+const limit = E.applyBlock('budget', { max_junction_degree: 4 });
 E.sketchDraw('line', [0, 0], [4, 0], {});
 E.sketchDraw('line', [2, -2], [2, 2], {});
 const at2 = degrees()['k1.s2'];
 const plan = E.sketchPlan('line', { x: 0, y: -2 }, { x: 4, y: 2 }, {});
 const before = nodeIds().length;
 const drew = E.sketchDraw('line', [0, -2], [4, 2], {});
-console.log(JSON.stringify({ at2: at2, plan: { ok: plan.ok, rule: plan.rule, why: plan.why },
+console.log(JSON.stringify({ limit: limit.ok, at2: at2, plan: { ok: plan.ok, rule: plan.rule, why: plan.why },
                              ok: drew.ok,
                              problems: (drew.problems||[]).map(p => p.code + ': ' + p.message),
                              before: before, after: nodeIds().length,
                              max_deg: Math.max(...Object.values(degrees())),
                              lints: geomLints() }));
 """)
+    assert r["limit"] is True
     assert r["at2"] == 4, "the crossed node is already at the ceiling"
     assert r["plan"]["ok"] is False
     assert r["plan"]["rule"] == "R19", r["plan"]

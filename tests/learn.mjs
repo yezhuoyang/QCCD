@@ -9,18 +9,14 @@
 // the DevTools protocol over Node's built-in WebSocket (as tests/site.mjs does).
 import fs from 'fs';
 import http from 'http';
-import os from 'os';
 import path from 'path';
-import { spawn } from 'child_process';
-import { findChrome } from './chrome_path.mjs';
+import { startChrome } from './chrome_path.mjs';
 
 const args = process.argv.slice(2);
 const site = path.resolve(args[0] || 'site');
 const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 const LIVE = opt('--base'), ONLY = opt('--only'), SHOTS = opt('--shots');
 const PAGES = ['physics/', 'machine/', 'language/', 'rules/', 'compilation/', 'evaluation/'].filter(p => !ONLY || p.includes(ONLY));
-const CHROME = findChrome();
-if (!CHROME) { console.error('no Chrome found; set CHROME'); process.exit(2); }
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.css': 'text/css', '.js': 'text/javascript' };
 const server = http.createServer((req, res) => {
@@ -35,15 +31,8 @@ const server = http.createServer((req, res) => {
 if (!LIVE) await new Promise(r => server.listen(0, '127.0.0.1', r));
 const BASE = LIVE ? LIVE.replace(/\/?$/, '/') : `http://127.0.0.1:${server.address().port}/`;
 
-const port = 9400 + Math.floor(Math.random() * 400);
-const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'qccd-learn-'));
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${udd}`,
-  '--disable-extensions', '--no-first-run', '--window-size=1440,900', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
-const getJSON = (u) => new Promise((res, rej) => http.get(u, r => { let s = ''; r.on('data', d => s += d); r.on('end', () => { try { res(JSON.parse(s)); } catch (e) { rej(e); } }); }).on('error', rej));
-let targets = null;
-for (let i = 0; i < 100 && !targets; i++) { try { targets = await getJSON(`http://127.0.0.1:${port}/json/list`); } catch { await new Promise(r => setTimeout(r, 100)); } }
-const page = targets.find(t => t.type === 'page');
-const ws = new WebSocket(page.webSocketDebuggerUrl);
+const { chrome, debugUrl } = await startChrome('qccd-learn-', ['--window-size=1440,900', '--hide-scrollbars']);
+const ws = new WebSocket(debugUrl);
 await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
 let seq = 0; const pending = new Map(); const listeners = new Map();
 ws.onmessage = (ev) => { const m = JSON.parse(ev.data);

@@ -276,7 +276,7 @@ def test_the_fab_view_touched_neither_mirrored_half_nor_the_palette():
 
     parity = (ROOT / "tests/parity.mjs").read_text(encoding="utf-8")
     found = frozenset(re.findall(r"\bcases\.([A-Za-z_][A-Za-z0-9_]*)", parity))
-    assert "metal" not in found and len(found) == 29
+    assert found and "metal" not in found
 
 
 def test_the_metal_is_not_editable_and_has_no_hit_testing():

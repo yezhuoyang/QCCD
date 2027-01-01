@@ -2,8 +2,8 @@
 //
 //   node tests/workspace_browser.mjs <script.json>   ->  one JSON line on stdout
 //
-// No npm packages: Chrome is launched with --remote-debugging-port and spoken to over
-// Node's global WebSocket.  The script is
+// No npm packages: Chrome (chrome_path.mjs starts it) is spoken to over Node's global
+// WebSocket.  The script is
 //   {"chrome": "<path?>", "pages": {"a": "<url>", ...}, "steps": [ ... ]}
 // and each step is one of
 //   {"page": "a", "eval": "<js expression>"}                     record the value
@@ -15,30 +15,13 @@
 //   {"http": {"method": "POST", "url": "...", "headers": {}, "body": {}}}   a raw request
 //   {"page": "a", "mouse": [["down", x, y], ["move", x, y], ["up", x, y]]}  a real pointer drag
 // Every page is its own tab (its own view), so multi-tab behaviour is testable.
-import { spawn } from 'child_process';
 import fs from 'fs';
-import os from 'os';
-import path from 'path';
-import { findChrome } from './chrome_path.mjs';
+import { findChrome, startChrome } from './chrome_path.mjs';
 
 const spec = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-const CHROME = spec.chrome || findChrome();
-if (!CHROME) { console.error('no Chrome found; set CHROME'); process.exit(2); }
-const port = 9300 + Math.floor(Math.random() * 500);
-const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'qccd-cdp-'));
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`,
-  '--disable-extensions', '--no-first-run', '--no-default-browser-check', '--window-size=1500,950', 'about:blank'],
-  { stdio: 'ignore' });
+const { chrome, udd: prof, api } = await startChrome('qccd-cdp-', ['--window-size=1500,950'], { exe: spec.chrome || findChrome() });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function json(u) { const r = await fetch(u); return r.json(); }
-async function target() {
-  // up to 30 s: on a loaded machine a headless Chrome can take well over 10 s to open its port
-  for (let i = 0; i < 300; i++) {
-    try { await json(`http://127.0.0.1:${port}/json/version`); return; } catch (e) { await sleep(100); }
-  }
-  throw new Error('chrome did not start');
-}
 class Tab {
   constructor(ws) { this.ws = ws; this.id = 0; this.pending = new Map(); this.logs = []; this.net = []; this.ctx = new Map();
     ws.onmessage = m => { const d = JSON.parse(m.data);
@@ -71,7 +54,7 @@ class Tab {
   }
 }
 async function open(url) {
-  const t = await (await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })).json();
+  const t = await (await fetch(`${api}/new?${encodeURIComponent(url)}`, { method: 'PUT' })).json();
   const ws = new WebSocket(t.webSocketDebuggerUrl);
   await new Promise(r => ws.onopen = r);
   const tab = new Tab(ws);
@@ -81,7 +64,6 @@ async function open(url) {
 
 const out = { steps: [], logs: {}, net: {} };
 try {
-  await target();
   const tabs = {};
   for (const [k, u] of Object.entries(spec.pages || {})) { tabs[k] = await open(u); }
   for (const step of spec.steps) {

@@ -11,6 +11,7 @@ schedulers never change the order of a qubit's gates, commuting or not.
 from __future__ import annotations
 
 import dataclasses
+import gzip
 import json
 
 import pytest
@@ -237,7 +238,7 @@ def test_tiscc_planted_faults_are_found():
 
 
 @pytest.mark.parametrize("key,mod", [("jones2025", sched_jones), ("khan2025moveless", sched_moveless)])
-def test_published_ours_rebuild_byte_for_byte_and_keep_the_circuits_order(key, mod, tmp_path):
+def test_published_ours_rebuild_exactly_and_keep_the_circuits_order(key, mod, tmp_path):
     """The files on the page are what the scheduler builds today (``publish`` writes them),
     and each passes its paper's profile with the circuit's order made strict."""
     p = catalog.paper(key)
@@ -245,7 +246,8 @@ def test_published_ours_rebuild_byte_for_byte_and_keep_the_circuits_order(key, m
     assert len(published) == 4
     mod.publish(tmp_path)
     for f in published:
-        assert (tmp_path / f.name).read_bytes() == f.read_bytes(), f.name
+        # what is packed, not the packing: zlib releases pack the same bytes differently
+        assert gzip.decompress((tmp_path / f.name).read_bytes()) == gzip.decompress(f.read_bytes()), f.name
     for o in catalog.OURS[key]["runs"]:
         spec = next(r for r in p["runs"] if r["id"] == o["against"])
         sched = TimedSchedule.load(_open(ROOT / key / o["file"]))

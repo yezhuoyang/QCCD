@@ -1442,7 +1442,8 @@ _REP_STATE = ("JSON.stringify((function(){ var g = document.getElementById('g3-r
               " links: [].map.call(g.querySelectorAll('table.g3-rep a, p a'), function(a){ return [a.textContent, a.getAttribute('href')]; }),"
               " notes: [].map.call(g.querySelectorAll('details li'), function(x){ return x.textContent; }),"
               " lead: g.querySelector('p') ? g.querySelector('p').innerText : null,"
-              " wide: [].filter.call(g.querySelectorAll('.tw'), function(w){ return w.scrollWidth > w.clientWidth + 1; }).length,"
+              " wide: [].filter.call(g.querySelectorAll('.tw'), function(w){ return w.scrollWidth > w.clientWidth + 1; })"
+              "   .map(function(w){ return w.scrollWidth + ' px in ' + w.clientWidth + ', columns ' + [].map.call(w.querySelectorAll('th'), function(h){ return h.offsetWidth; }); }),"
               " prog: document.getElementById('g3-progress').innerText.replace(/\\s+/g, ' ')}; })())")
 _REP_TIP = ("(function(){ var g = [].filter.call(document.querySelectorAll('#g3-repro svg g.pt'), function(g){"
             " return /__WHAT__/.test(g.getAttribute('aria-label') || ''); })[0];"
@@ -1542,7 +1543,7 @@ def test_goal3_draws_the_reproduced_experiments_only_while_their_campaign_is_ope
                             "here ÷ measured", "status"], got["heads"]
     rows = got["rows"]
     assert len(rows) == 6, rows
-    assert got["wide"] == 0                                      # the table fits the sheet
+    assert got["wide"] == []                                     # the table fits the sheet
     # Helios, distance 3: 330 errors in 200,000 shots of three rounds is 5.50e-4 a round, the measured value
     assert rows[0].startswith("Colour code, distance 3, on Helios 5.50×10⁻⁴ arXiv:2610.24077 Helios · helios98 "), rows[0]
     assert f"under {sn} 61.5 5.50×10⁻⁴" in rows[0] and "1.4× ✓ beyond 1.0× ✓ Finished Ada Lovelace, Grace Hopper" in rows[0], rows[0]
@@ -1710,7 +1711,7 @@ def test_goal3_draws_the_chain_s_recorded_rows_and_a_second_reproduction_joins_t
     lo, hi = (min(repro.chain_r_2q(t) for t in repro.CHAIN), max(repro.chain_r_2q(t) for t in repro.CHAIN))
     assert f"two-qubit gate’s error under {own}: 5.87×10⁻³ to 1.07×10⁻², each code its own" in key, key
     assert (round(lo, 5), round(hi, 4)) == (0.00587, 0.0107) and lo < goal3._break_even(own)["p"] < hi
-    assert got["heads"][-1] == "status" and got["wide"] == 0, got["heads"]
+    assert got["heads"][-1] == "status" and got["wide"] == [], got["wide"]
     rows = got["rows"]
     assert len(rows) == 32, rows
     # BB[[18,4,3]], X memory: the measured value, then the study's model unchanged and the chain's own

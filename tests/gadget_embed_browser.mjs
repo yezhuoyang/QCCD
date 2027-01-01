@@ -17,19 +17,15 @@
 //              after load, after each focus and with every pane open (must be none); and
 //              `planted`, the probe finding a path planted to prove it can
 // SHOT=<dir> also writes a picture of each framed figure there.
-import { spawn } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import http from "node:http";
-import { findChrome } from "./chrome_path.mjs";
+import { startChrome } from "./chrome_path.mjs";
 import { OPEN_PANES, PLANT, PROBE, UNPLANT } from "./_rendered_paths.mjs";
 
 const dir = path.resolve(process.argv[2]);
 const pages = process.argv.slice(3);
 const FOCUS = (process.env.FOCUS || "").split(",").filter(Boolean);
-const CHROME = findChrome();
-if (!CHROME) { console.error("no Chrome found; set CHROME"); process.exit(2); }
 
 const ISOLATED = { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp",
   "Cross-Origin-Resource-Policy": "same-origin" };
@@ -50,18 +46,8 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const origin = `http://127.0.0.1:${server.address().port}`;
 
-const port = 9990 + Math.floor(Math.random() * 40);
-const udd = fs.mkdtempSync(path.join(os.tmpdir(), "qccd-embed-"));
-const chrome = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${udd}`,
-  "--disable-extensions", "--no-first-run", "--no-default-browser-check", "--window-size=1300,900",
-  "about:blank"], { stdio: "ignore" });
-const getJSON = (u) => new Promise((res, rej) => http.get(u, (r) => { let s = ""; r.on("data", (d) => (s += d)); r.on("end", () => { try { res(JSON.parse(s)); } catch (e) { rej(e); } }); }).on("error", rej));
-let targets = null;
-for (let i = 0; i < 100 && !targets; i++) {
-  try { const t = await getJSON(`http://127.0.0.1:${port}/json/list`); if (t.length) targets = t; } catch (e) { /* not up yet */ }
-  if (!targets) await new Promise((r) => setTimeout(r, 100));
-}
-const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+const { chrome, udd, debugUrl } = await startChrome("qccd-embed-", ["--window-size=1300,900"]);
+const ws = new WebSocket(debugUrl);
 await new Promise((r) => ws.addEventListener("open", r, { once: true }));
 let seq = 0;
 const pending = new Map();

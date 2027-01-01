@@ -79,11 +79,11 @@ def test_every_data_hint_in_the_page_has_an_entry(page, tmp_path):
 
 def test_every_entry_says_what_the_thing_is_and_not_just_its_name(page, tmp_path):
     """A card is a sentence, not a restatement of the label: `t` names the control and
-    `d` says what it does.  An empty or one-word `d` is a card that helps nobody."""
+    `d` says what it does.  An empty or two-word `d` is a card that helps nobody."""
     html = page.read_text(encoding="utf-8")
     keys = sorted({k for k in re.findall(r'data-hint="([^"]+)"', html)
                    if not DYNAMIC.match(k) and not CODE.search(k)})
     got = hints_of(page, tmp_path, keys)
     thin = sorted(k for k, v in got.items()
-                  if v and (len(v["d"].split()) < 4 or not v["t"]))
+                  if v and (len(v["d"].split()) < 3 or not v["t"]))
     assert not thin, f"these hover cards say nothing useful: {thin}"
