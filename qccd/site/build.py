@@ -39,6 +39,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from .. import project
 from .compile_examples import OUT as COMPILED
 from . import learn
 from . import machinepage
@@ -56,7 +57,6 @@ HERE = Path(__file__).resolve().parent
 DOCS = ROOT / "docs"
 TASKS = ROOT / "tasks"
 TUTORIAL_JS = ROOT / "qccd" / "viz" / "js" / "tutorial.js"
-REPO = "https://github.com/yezhuoyang/QCCD"
 DOC_NAMES = ("adl", "tsir", "rules", "phys")
 MARKER = ".qccd-site"
 
@@ -641,7 +641,8 @@ def nav_html(depth: int | None, active: str | None, index_json: str) -> str:
         nav = nav.replace("text-decoration:none;padding:0 6px;height:40px;",
                           "text-decoration:none;padding:0 9px;height:40px;")
     return (nav.replace("__ROOT__", root).replace("__ACTIVE__", active or "")
-            .replace("__INDEX__", index_json))
+            .replace("__CLONE__", project.CLONE.replace("\n", "\\n"))
+            .replace("__WORKSPACE_DOC__", project.source("docs/workspace.md")).replace("__INDEX__", index_json))
 
 
 def comments_html() -> str:
@@ -687,7 +688,7 @@ def _doc_link(target: str) -> str:
     if stem in DOC_NAMES:
         return f"../{stem}/{frag}"
     rel = Path(path[3:]).as_posix() if path.startswith("../") else (Path("docs") / path).as_posix()
-    return f"{REPO}/blob/main/{rel}{frag}"
+    return project.source(rel) + frag
 
 
 def render_docs() -> dict[str, dict]:
@@ -731,7 +732,8 @@ def landing(ts: list[dict]) -> str:
             .replace("__EXAMPLE_PAGE__", page + "#step=2").replace("__EXAMPLE_URL__", url)
             .replace("__EXAMPLE_CAPTION__", cap).replace("__EXAMPLE_ALT__", html.escape(ex["what"]))
             .replace("__VIDEO__", videos.home_block()).replace("__VIDEO_CSS__", videos.CSS + videos.HOME_CSS)
-            .replace("__VIDEO_JS__", videos.JS).replace("__FOOTER__", FOOTER_BLOCK))
+            .replace("__VIDEO_JS__", videos.JS).replace("__FOOTER__", FOOTER_BLOCK)
+            .replace("__REPOSITORY__", project.REPOSITORY))
 
 
 def learn_page(parts: list[dict], less: list[dict], docs: dict, ts: list[dict]) -> str:
@@ -1345,7 +1347,7 @@ def _phys_link(target: str) -> str:
     stem = Path(path).name[:-3] if path.endswith(".md") else None
     if stem in DOC_NAMES:
         return f"../docs/{stem}/{frag}"
-    return f"{REPO}/blob/main/{path}{frag}"
+    return project.source(path) + frag
 
 
 
@@ -1803,7 +1805,7 @@ def people_page() -> str:
                     else f'<div class="card">{inner}</div>')
     body.append("</div>")
     body.append(f'<p class="note">{Renderer({}, lambda t: t).inline(JOIN, hint=False)} '
-                f'<a href="{REPO}/graphs/contributors">Contributors on GitHub &rarr;</a></p>')
+                f'<a href="{project.REPOSITORY}/graphs/contributors">Contributors on GitHub &rarr;</a></p>')
     # the photo beside the name: this page's own rules, so no other page changes
     photo_css = (".person .phead{display:flex;gap:14px;align-items:center;margin:0 0 10px}"
                  ".person .ph{width:72px;height:72px;border-radius:50%;object-fit:cover;flex:none;"
@@ -2099,7 +2101,7 @@ def build(out: Path) -> int:
     except (OSError, subprocess.CalledProcessError) as e:     # no git, or no repository: say so, build the rest
         print(f"  history      skipped: no git history here ({e})")
     else:
-        put("history/index.html", update_history.page(PAGE, STYLE, REPO, updates), 1, "history")
+        put("history/index.html", update_history.page(PAGE, STYLE, project.REPOSITORY, updates), 1, "history")
         (out / "history" / "updates.json").write_text(update_history.data(updates), encoding="utf-8", newline="\n")
         print(f"  history      {len(updates)} updates, {sum(e['source'] == 'log' for e in updates)} logged in their commit")
     lang, rules = build_examples(out, put)

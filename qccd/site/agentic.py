@@ -14,11 +14,12 @@ import html
 import json
 from pathlib import Path
 
+from .. import project
+
 __all__ = ["page", "index_entries", "PAGE_ACTION_ABOUT", "SECTION_ABOUT", "OP_EXAMPLES"]
 
 HERE = Path(__file__).resolve().parent
 MEASURED = HERE / "agentic_measured.json"
-GITHUB = "https://github.com/yezhuoyang/QCCD/blob/compiler"
 
 #: every page action, in words (a new one without a line here fails the page's test)
 PAGE_ACTION_ABOUT = {
@@ -506,7 +507,7 @@ def _build_rules() -> str:
 
 
 def _try_it() -> str:
-    return ("<pre>git clone -b compiler https://github.com/yezhuoyang/QCCD\ncd QCCD\npython3.13 -m venv .venv\n"
+    return (f"<pre>{project.CLONE}\npython3.13 -m venv .venv\n"
             "source .venv/bin/activate\npip install -e \".[agent]\"\nqccd toolchain install\ncd ..\n"
             "qccd init \"My QCCD designs\"\ncd \"My QCCD designs\"\nqccd agent install --client claude\nqccd studio</pre>"
             "<p>Any Python 3.10 or newer (on a Mac, <code>brew install python@3.13</code> first: the one it comes "
@@ -514,8 +515,8 @@ def _try_it() -> str:
             "<p><b>Yours to name, anything you like:</b> the workspace folder (\"My QCCD designs\" is only an example) "
             "and every design. <b>Type as shown:</b> everything else. Then ask in the Studio's chat, and open "
             "<code>qccd trace --open</code> to watch the run as a program. The full account, including what is and is "
-            f'not tested, is in <a href="{GITHUB}/docs/workspace.md">the workspace\'s documentation</a> and '
-            f'<a href="{GITHUB}/docs/agent-interface.md">the agent interface\'s</a>.</p>')
+            f'not tested, is in <a href="{project.source("docs/workspace.md")}">the workspace\'s documentation</a> and '
+            f'<a href="{project.source("docs/agent-interface.md")}">the agent interface\'s</a>.</p>')
 
 
 # ---------------------------------------------------------------------------- the page

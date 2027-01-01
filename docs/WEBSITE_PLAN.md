@@ -33,7 +33,7 @@ executing session (§12).
 | Five tasks with results: BB[[144,12,12]] (29 designs), repetition d = 9, five-qubit, Steane, surface-17 (15 designs each) | `BBResults/`, `SmallCode/` (`rows.json`, `manifest.json`, pages) | shipped | the leaderboards' seed entries |
 | Reference docs: device language, control IR, rules, physics | `docs/adl.md`, `tsir.md`, `rules.md`, `phys.md` (823 lines) | shipped | the **Learn** reference, rendered to HTML |
 | Browser test harness: headless Chrome + CDP, `tests/studio.mjs`, `tests/drive.mjs` | `tests/` | shipped | CI's browser re-verification (§6.3) |
-| The repository on GitHub | `github.com/yezhuoyang/QCCD` | exists; no `.github/` yet | Pages hosting, Discussions, Issues, Actions |
+| The repository on GitHub | `github.com/QCCDStudio/qccdstudio` | exists; no `.github/` yet | Pages hosting, Discussions, Issues, Actions |
 
 Nothing in the website is a second implementation of any of these. The website is a
 build target that arranges them, plus the few missing pieces named in §4.

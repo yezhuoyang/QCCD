@@ -68,12 +68,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from ..project import REPOSITORY
+
 __all__ = ["Point", "build", "write", "board_point", "write_board", "replay", "noisy_stim", "clifft_text",
            "decoder_config", "decoder_label", "decoder_labels", "decoder_run_config", "link", "zip_name",
-           "LABEL", "REPO_URL", "ReproduceError"]
+           "LABEL", "ReproduceError"]
 
 REPO = Path(__file__).resolve().parents[2]
-REPO_URL = "https://github.com/yezhuoyang/QCCD"
 SITE_URL = "https://qccd.academy"
 
 #: the button, word for word, wherever it is drawn
@@ -564,7 +565,7 @@ def build(point: Point) -> tuple[bytes, dict]:
         record["campaign"] = str(point.campaign["campaign"])
         record["case"] = str(point.campaign["case"])
         record["target"] = dict(point.campaign["target"])
-    record["built"] = {"repository": REPO_URL, "commit": source_commit(), "builder": "qccd/qec/reproduce.py",
+    record["built"] = {"repository": REPOSITORY, "commit": source_commit(), "builder": "qccd/qec/reproduce.py",
                        **({"uncommitted_changes": True} if source_dirty() else {})}
     tools = {**TESTED, **{k: v for k, v in (point.tools or {}).items() if v and k in TESTED}}
     record["requirements"] = tools
@@ -637,7 +638,7 @@ def retarget(kit: bytes, *, campaign: str, target: Mapping, note: str = "") -> t
         record["sampling"]["parallel"] = _CLIFFT_PARALLEL
     record["campaign"], record["target"] = str(campaign), dict(target)
     record["requirements"] = {**TESTED, **{k: v for k, v in (record.get("requirements") or {}).items() if v}}
-    record["rekit"] = {"from": was, "repository": REPO_URL, "commit": source_commit(),
+    record["rekit"] = {"from": was, "repository": REPOSITORY, "commit": source_commit(),
                        "builder": "qccd/qec/reproduce.py retarget",
                        "note": "run.py, requirements.txt, the target and the README are this commit's; every "
                                "other file is the kit's of the campaign named in `from`, byte for byte"}
@@ -668,12 +669,12 @@ def write(point: Point, path: Path) -> dict:
 
 def _requirements(record: dict) -> str:
     t = record["requirements"]
-    pip = f'pip install "qccd @ git+{REPO_URL}@{record["built"]["commit"] or "main"}"'
+    pip = f'pip install "qccd @ git+{REPOSITORY}@{record["built"]["commit"] or "main"}"'
     if record["reproduces"] != "ler":
         return ("# This point is a replay of the hardware program: regenerate.py needs only the QCCD package\n"
                 "# (standard-library Python, 3.10 or newer), from the public repository at the commit this zip\n"
                 f"# was built from:   {pip}\n"
-                f"qccd @ git+{REPO_URL}@{record['built']['commit'] or 'main'}\n")
+                f"qccd @ git+{REPOSITORY}@{record['built']['commit'] or 'main'}\n")
     dec = record["decoder"]["name"]
     leak = record.get("leakage")
     lines = ["# What run.py needs: the versions the published number was made and tested with.",
@@ -703,7 +704,7 @@ def _readme(point: Point, r: dict) -> str:
     kit = r.get("campaign")
     commit = b["commit"] or "main"
     # with run.py's requirements, so that this step works on its own in a fresh environment
-    pip_qccd = f'pip install -r requirements.txt "qccd @ git+{REPO_URL}@{commit}"'
+    pip_qccd = f'pip install -r requirements.txt "qccd @ git+{REPOSITORY}@{commit}"'
     L: list[str] = [f"# Download and reproduce: {point.board_title}", "",
                     f"**{point.title}**", "",
                     "This folder holds one data point of the QCCD leaderboard"
@@ -898,7 +899,7 @@ def _readme(point: Point, r: dict) -> str:
     L += ["| `regenerate.py` | replays the program" + (" and rebuilds `circuit.stim`" if noisy else "")
           + " with the QCCD package |",
           "| `requirements.txt` | the tested versions |", "",
-          f"Source: {REPO_URL} at commit `{commit}`"
+          f"Source: {REPOSITORY} at commit `{commit}`"
           + (" (built from a working tree with changes not yet committed)" if b.get("uncommitted_changes") else "")
           + ". The zip is built by `qccd/qec/reproduce.py`"
           + ("; the sampling procedure `run.py` implements is `qccd/qec/decode.py::estimate_ler`." if noisy

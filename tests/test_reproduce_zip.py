@@ -36,6 +36,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from qccd.project import REPOSITORY  # noqa: E402
 from qccd.qec import reproduce as R  # noqa: E402
 
 LER_FILES = ["README.md", "circuit.qasm", "machine.arch.json", "hardware_program.tsir.json",
@@ -111,7 +112,7 @@ def test_a_memory_point_s_zip_has_the_whole_experiment(memory_zip):
     pub = spec["published"]
     assert pub["ler"] == point.ler and pub["time"]["total_ms"] == point.time_ms
     assert pub["time"]["per_round_ms"] == pytest.approx(point.time_ms / 3)
-    assert pub["tools"]["stim"] and spec["built"]["repository"] == "https://github.com/yezhuoyang/QCCD"
+    assert pub["tools"]["stim"] and spec["built"]["repository"] == REPOSITORY
     assert re.fullmatch(r"[0-9a-f]{40}", spec["built"]["commit"] or ""), "the commit the zip was built from"
     # every file's digest is the file's
     import hashlib

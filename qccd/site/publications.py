@@ -9,6 +9,8 @@ itself belongs in the group `this`; until there is one the page cites the softwa
 
 from __future__ import annotations
 
+from .. import project
+
 GROUPS = (
     ("this", "From this project", "Papers about the tool and the studies run with it."),
     ("arch", "Architectures and cost tables",
@@ -51,7 +53,7 @@ SOFTWARE = {
   author = {Ye, Zhuoyang},
   title  = {QCCD: a fault-tolerant algorithm and trapped-ion architecture codesign tool},
   year   = {2026},
-  url    = {https://github.com/yezhuoyang/QCCD},
+  url    = {__REPOSITORY__},
   note   = {https://qccd.academy/}
-}""",
+}""".replace("__REPOSITORY__", project.REPOSITORY),
 }

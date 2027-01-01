@@ -14,12 +14,13 @@ from __future__ import annotations
 
 import html
 
+from .. import project
+
 __all__ = ["TITLE", "SHORT", "DRAFT", "QUESTIONS", "REF", "MAP", "map_table", "CSS"]
 
 TITLE = "Co-Designing Fault-Tolerant QCCD Quantum Memories under Realistic Noise and Shuttling"
 SHORT = "QCCDStudio"
 DRAFT = "the draft of December 2026"
-REPO = "https://github.com/yezhuoyang/QCCD/blob/compiler/"
 
 #: the paper's two research questions, each with the section of the study's page that answers it
 QUESTIONS = (
@@ -64,7 +65,7 @@ MAP = (
       ("Evaluation: the noisy circuit a run becomes", "evaluation/"))),
     ("§III-C · Table II", "The eight QEC codes and their memory experiments",
      (("One tab a code, with its circuit's size and decoder", G3 + "#results"),
-      ("The codes and their sources (repository)", REPO + "goals/goal3/CODES.md"))),
+      ("The codes and their sources (repository)", project.source("goals/goal3/CODES.md")))),
     ("§III-C · Eq. 3", "The compilation pipeline, decoding and the logical error rate per round",
      (("Compilation", "compilation/"), ("Decoders, rules and failed sizes", G3 + "#methods"))),
     ("§III-D · Fig. 4", "Logical error rate per round against time per round, every code and architecture",
@@ -85,7 +86,7 @@ MAP = (
      (("Every cost term, with what is charged", G3 + "#g3-costs"), ("The noise model, channel by channel", "board/noise/"))),
     ("App. C · Table VI", "Syndrome-extraction circuits",
      (("Each point's kit holds its circuit (circuit.qasm)", G3 + "#every-point"),
-      ("The codes and their sources (repository)", REPO + "goals/goal3/CODES.md"))),
+      ("The codes and their sources (repository)", project.source("goals/goal3/CODES.md")))),
     ("App. D", "Simulation and decoding: shots, logical errors, decoders",
      (("Reproduce a point, and the precision standard", G3 + "#reproduce"), ("Tasks: sample a case", G3 + "tasks/"))),
     ("App. E", "Extended results: every size of every family",

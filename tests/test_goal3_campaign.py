@@ -123,13 +123,14 @@ def test_prepare_compiles_both_gate_sets_judges_and_samples_nothing(built):
 
 def test_the_manifest_is_the_contract_s(built):
     from qccd.official.campaigns import check_manifest
+    from qccd.project import REPOSITORY
     rows, _work, out, m = built
     check_manifest(json.loads(json.dumps(m)))           # what the server loads
     assert set(m) == {"schema", "id", "title", "created", "source", "model", "seed_base", "cases"}
     assert m["schema"] == "qccd.goal3_campaign.v1" and m["id"] == "goal3-paper@2"
     assert m["title"] == "Goal 3, final run: the paper's table, every family at 4 m/s"
     assert m["created"] == "2026-12-01" and m["seed_base"] == 20261201
-    assert m["source"]["repository"] == "https://github.com/yezhuoyang/QCCD"
+    assert m["source"]["repository"] == REPOSITORY
     assert m["model"] == {"noise": "qccd-noise@9", "physics": "qccd-physics@8", "speed_m_s": 4.0, "gate_set": "ms",
                           "gate_sets": ["ms", "rzz"]}
     [c] = m["cases"]

@@ -65,7 +65,8 @@ def _crumb(here: str, depth: int = 2) -> str:
 
 def _render_plan():
     from ..site.md import Renderer, hints
-    from ..site.build import DOC_NAMES, REPO
+    from ..project import source
+    from ..site.build import DOC_NAMES
 
     def link(target: str) -> str:
         if re.match(r"^(https?:|#|mailto:)", target):
@@ -75,7 +76,7 @@ def _render_plan():
         stem = Path(path).name[:-3] if path.endswith(".md") else None
         if stem in DOC_NAMES:
             return f"../../docs/{stem}/{frag}"
-        return f"{REPO}/tree/compiler/{path}{frag}"
+        return source(path) + frag
 
     r = Renderer(hints(), link)
     from ..site import prose

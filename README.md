@@ -38,7 +38,7 @@ No dependencies — pure standard-library Python 3.10 or newer. On macOS the com
 `python3` (and the system one is 3.9: `brew install python@3.13`); on Windows, `py` or `python`.
 
 ```bash
-git clone https://github.com/yezhuoyang/QCCD.git && cd QCCD
+git clone https://github.com/QCCDStudio/qccdstudio.git && cd qccdstudio
 python3 -m qccd devices         # every architecture, and what it costs to wire
 python3 -m qccd studio          # the Studio, as one self-contained page
 ```
