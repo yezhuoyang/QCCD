@@ -36,7 +36,7 @@ from qccd.arch.device import Architecture
 from qccd.cost.models import corrected_model
 from qccd.ir.tsir import TSIR
 from qccd.verify.replay import replay
-from qccd.workspace.evaluator import Toolchain
+from qccd.toolchain import Toolchain
 
 REPO = Path(__file__).resolve().parents[1]
 BRIDGE = REPO / "Compiler" / "bridge"

@@ -49,7 +49,7 @@ def ghz_tree(n: int) -> str:
 
 def release_of(exe: Path) -> str | None:
     import hashlib
-    man = json.loads((ROOT / "qccd" / "workspace" / "toolchain.json").read_text(encoding="utf-8"))
+    man = json.loads((ROOT / "qccd" / "toolchain.json").read_text(encoding="utf-8"))
     d = hashlib.sha256(exe.read_bytes()).hexdigest()
     q = man["qccdc_cli"]
     return q["version"] if any(a.get("sha256") == d for a in q["assets"].values()) else None

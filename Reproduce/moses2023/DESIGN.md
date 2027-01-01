@@ -204,7 +204,7 @@ website's H2 section shows them against Table I. Each of M1–M5 is a regression
 `tests/test_compiler_new_designs.py`.
 
 Published compiler 35bf68427d9c (windows-x86_64, sha256 `95951a42…fc0fc`, the digest
-`qccd/workspace/toolchain.json` pins), called as `compile_with_qccdc(qasm, h2.arch.json,
+`qccd/toolchain.json` pins), called as `compile_with_qccdc(qasm, h2.arch.json,
 workdir, mode="compile")`. 248 of 248 circuits refused:
 
 | circuits | how |

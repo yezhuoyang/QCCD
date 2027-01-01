@@ -509,7 +509,7 @@ def r10_verdict(entry: dict) -> dict | None:
     prefix = entry.get("prefix")
     if not prefix or not Path(str(prefix) + ".qcert.json").is_file():
         return None
-    from qccd.workspace.evaluator import Toolchain
+    from qccd.toolchain import Toolchain
     qcheck = Toolchain.discover().qcheck
     qasm = Path(entry.get("qasm") or str(prefix) + ".qasm")
     arch = Path(entry["arch"])

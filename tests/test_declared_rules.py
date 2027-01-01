@@ -177,7 +177,7 @@ def test_an_entry_on_a_c2lr_board_may_start_from_the_boards_set():
 # ---------------------------------------------------------------------- graded for real
 
 def _toolchain():
-    from qccd.workspace.evaluator import Toolchain
+    from qccd.toolchain import Toolchain
     tc = Toolchain.discover()
     if tc.qccdc is None or tc.qcheck is None:
         pytest.skip("toolchain not built")
@@ -238,7 +238,8 @@ def test_a_device_that_breaks_a_board_rule_is_eligible_under_rules_that_drop_it(
     fails); refused under the board's rules, eligible under a set without R20 and R21, and tagged
     as not keeping the board's rules -- so the board's own ranking leaves it out."""
     from qccd.workspace.bundle import read_bundle, write_bundle
-    from qccd.workspace.evaluator import Toolchain, grade
+    from qccd.toolchain import Toolchain
+    from qccd.workspace.evaluator import grade
     tc = _toolchain()
     sub = _graded(ws)
     b = read_bundle(ws.root / sub["snapshot"]["dir"] / "bundle")

@@ -10,7 +10,7 @@ import subprocess
 
 #: output -> the paths that set it
 AREAS = {
-    "toolchain": ("Compiler/ocaml/", "Compiler/lean/", "qccd/workspace/toolchain", ".github/workflows/toolchain.yml"),
+    "toolchain": ("Compiler/ocaml/", "Compiler/lean/", "qccd/toolchain", ".github/workflows/toolchain.yml"),
 }
 
 
