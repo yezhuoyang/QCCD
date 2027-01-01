@@ -20,6 +20,7 @@
  "tests/test_board_engine.py": 1,
  "tests/test_board_physics.py": 1,
  "tests/test_book.py": 19,
+ "tests/test_broken_on_purpose.py": 1,
  "tests/test_budget.py": 1,
  "tests/test_build.py": 3,
  "tests/test_c2lr.py": 1,
