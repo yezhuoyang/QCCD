@@ -342,7 +342,7 @@ def test_a_drag_moves_the_deck_price_and_not_the_corrected_one(tmp_path):
               {"do": "drag", "id": "S1", "to": [1.0, 0.35], "free": True, "label": "drag"},
               {"do": "undo", "label": "undo"}]
 
-    from qccd.__main__ import program_for
+    from qccd.cli.common import program_for
     arch = load(ARCH)
     prog = program_for(arch, "deck", "")
 
@@ -659,7 +659,7 @@ def _demo_page(tmp_path: Path, device: str, kind: str) -> Path:
     tree's page and not whatever `out/` was left holding (that file is stale the moment the
     engine changes, and `demo` itself is no way to refresh it in a shared tree: it unlinks
     every `out/*__*.html`, other tools' pages included)."""
-    from qccd.__main__ import program_for
+    from qccd.cli.common import program_for
     from qccd.viz.render import render_html
     arch = load(ROOT / "arch" / f"{device}.arch.json")
     prog = program_for(arch, kind, "")
@@ -816,7 +816,7 @@ def test_the_export_loads_back_into_python(tmp_path):
     assert m.arch.device.nodes["S5"].pos == (5.0, 0.15)
     assert m.arch.zone_types["trap"]["capacity"] == 4
     # and it prices, which is the only proof that what came back is a real machine
-    from qccd.__main__ import program_for
+    from qccd.cli.common import program_for
     prog = program_for(m.arch, "rotate", "")
     res = verify(prog, m.arch, corrected_model(), check_metrics=False).result
     assert res.total_cost > 0
