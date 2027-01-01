@@ -20,7 +20,7 @@ import pytest
 
 from qccd.repo_paths import REPO
 from qccd.site import entry
-from qccd.site.build import tasks
+from qccd.site.boardrows import tasks
 from qccd.viz import linked
 
 BOARDS = {t["id"]: t for t in tasks() if t["all_rows"]}

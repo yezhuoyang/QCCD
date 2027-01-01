@@ -25,6 +25,8 @@ from . import learn
 from ..cert import frames as FR
 from ..cert.examples import OUT as CERT, read
 from ..cert.syntax import Names, lowered, rules_program
+from .machinesvg import device_svg
+from .shell import PAGE, STYLE
 
 STUDIO = CERT / "studio"
 
@@ -900,3 +902,9 @@ svg.circ .gbox{fill:#fff;stroke:#223;stroke-width:1.2}svg.circ .glab{font:12px v
 table.trust td:first-child{white-space:nowrap}
 @media (max-width:700px){.strip2,.stages,.snaps{grid-template-columns:1fr}}
 """
+
+
+def compilation_page(rows: list[dict]) -> str:
+    """The Compilation page: QCCDCert, its inputs, frames, stages and theorem, on the compiler's own output."""
+    return PAGE.format(title="Compilation - QCCD studio", style=STYLE, extra_css=CSS + learn.LAYOUT_CSS,
+                       body=learn.apply(body(rows, device_svg), "compilation/", 1))
