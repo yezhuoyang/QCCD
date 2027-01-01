@@ -16,7 +16,7 @@ from typing import NamedTuple
 from ..distributed.ir import archive
 from ..distributed.ir.case import compile_case
 from ..distributed.whole_machine import CHECKER, render_bundle
-from .agentic import GITHUB
+from .. import project
 
 INPUTS = Path(__file__).resolve().parents[2] / "examples" / "distributed"
 CASES_DIR = Path(__file__).parent / "compiled" / "distributed"
@@ -242,7 +242,7 @@ def catalog(folder: Path, put) -> str:
             '<th>Factory attempts</th><th>Time, ms</th><th>What to watch</th></tr></thead><tbody>' + "".join(rows) + '</tbody></table></div>'
             '<details><summary>What each program says, and what it is checked against</summary><div class="tw"><table><thead><tr>'
             '<th>Program</th><th>File</th><th>What it says</th><th>What is checked</th></tr></thead><tbody>' + layers +
-            f'</tbody></table></div><p><a href="{GITHUB}/docs/distributed-languages.md">The languages in full, and what is proved, '
+            f'</tbody></table></div><p><a href="{project.source("docs/distributed-languages.md")}">The languages in full, and what is proved, '
             'checked and assumed</a></p></details>'
             '<details id="recorded-swaps"><summary>The designs below, and the swaps inside their traps</summary>'
             '<p>The designs below were compiled before these programs existed, each for the detector outcomes of its own '
