@@ -26,7 +26,7 @@ from qccd.official.accounts import sign_grant  # noqa: E402
 from qccd.official.service import OfficialService, create_app  # noqa: E402
 from qccd.official.worker import process_one  # noqa: E402
 from qccd.workspace.app import Workspace  # noqa: E402
-from qccd.workspace.evaluator import Toolchain  # noqa: E402
+from qccd.toolchain import Toolchain  # noqa: E402
 from qccd.workspace.runtime import ensure_service, service_request  # noqa: E402
 from qccd.releases import RELEASES_DIR  # noqa: E402
 

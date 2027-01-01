@@ -90,7 +90,7 @@ def r10(cc, prefix: Path, qasm: Path, arch: Path, qcheck: Path | None = None) ->
 
 
 def _toolchain():
-    from qccd.workspace.evaluator import Toolchain
+    from qccd.toolchain import Toolchain
     return Toolchain.discover().qccdc
 
 
@@ -508,7 +508,7 @@ def _grade(release, bundle, tmp):
 
 
 def test_the_evaluator_binds_an_honest_toffoli_certificate(tmp_path):
-    from qccd.workspace.evaluator import Toolchain
+    from qccd.toolchain import Toolchain
     if Toolchain.discover().qcheck is None:
         pytest.skip("the Lean checker is not built")
     rel = _release(tmp_path / "r", "ccx q[0],q[1],q[2];\nmeasure q -> c;")

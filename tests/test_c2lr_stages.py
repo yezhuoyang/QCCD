@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT))
 from qccd.api import Machine  # noqa: E402
 from qccd.compile import c2lr_stages as CS  # noqa: E402
 from qccd.compile.c2lr_router import STAGE_ENGINE, compile_with_stages  # noqa: E402
-from qccd.workspace.evaluator import Toolchain  # noqa: E402
+from qccd.toolchain import Toolchain  # noqa: E402
 
 #: every kind of op the router lowers, a measurement of a whole register and a reset
 CIRCUIT = ('OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[3];\ncreg c[3];\nh q[0];\ncx q[0],q[1];\n'

@@ -150,7 +150,7 @@ def _env(workdir: Path) -> dict:
         env["USERPROFILE"] = str(workdir)
     # the toolchain this process resolved: a `qccd toolchain install` lives under the REAL home,
     # which the child's is not, so it would find no qccdc where the parent found one
-    from ..workspace.evaluator import Toolchain
+    from ..toolchain import Toolchain
     tc = Toolchain.discover()
     for key, exe in (("QCCD_QCCDC", tc.qccdc), ("QCCD_QCHECK", tc.qcheck)):
         if exe is not None and key not in env:

@@ -68,7 +68,7 @@ def worktree_object_id(repo: Path, rel: str) -> str:
 
 def qcheck_provenance(repo: Path) -> dict:
     sys.path.insert(0, str(repo))
-    from qccd.workspace import toolchain  # the repo's own definition of the checker's version
+    from qccd import toolchain  # the repo's own definition of the checker's version
     paths = toolchain.QCHECK_SOURCES
     work = {p: worktree_object_id(repo, p) for p in paths}
     head = {}

@@ -43,7 +43,7 @@ _NAME = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 
 
 def _examples_dir() -> Path:
-    from .evaluator import BRIDGE
+    from ..toolchain import BRIDGE
     return Path(BRIDGE).parent / "examples"
 
 
@@ -188,7 +188,7 @@ class RunsMixin:
         from ..ir.tsir import TSIR
         from ..verify.replay import replay
         from .core import WorkspaceError
-        from .evaluator import Toolchain
+        from ..toolchain import Toolchain
         from .results import (_compiler_fault, _compiler_reason, _gate_set_args, _gate_set_words,
                               _refuse_withdrawn_compiler)
         from .metrics import replay_time

@@ -47,7 +47,7 @@ def test_no_committed_file_names_a_user_folder():
     # the pin (test_workspace_toolchain).  It stays as released until the next qccdc release,
     # and the moment the pin moves this exception stops applying -- clean it in that release
     # (the portable script is ../ocamlenv.sh).
-    pinned = json.loads((REPO / "qccd" / "workspace" / "toolchain.json").read_text(encoding="utf-8"))
+    pinned = json.loads((REPO / "qccd" / "toolchain.json").read_text(encoding="utf-8"))
     if pinned["qccdc_cli"]["source"]["tree"].startswith("b4a003dbb4ae"):
         found.discard("Compiler/ocaml/ocamlenv.sh")
     assert not found, sorted(found)
