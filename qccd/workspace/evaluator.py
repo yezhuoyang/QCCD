@@ -77,6 +77,7 @@ ranks the entries that conform unless a reader asks for every entry (the user's 
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import os
 import platform
@@ -84,6 +85,7 @@ import shutil
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Mapping
@@ -776,6 +778,20 @@ def _check_cert(tc: Toolchain):
     return _CHECK_CERT[path]
 
 
+#: one idle thread that lasts as long as the process
+_STAYS = ThreadPoolExecutor(1, thread_name_prefix="qiskit")
+
+
+def _read_circuit(cc, qasm: Path):
+    """The task circuit, read by Qiskit (`check_cert.load_source`).
+
+    Qiskit is imported on a thread that never ends.  Its compiled part (seen with 2.6.3, not with
+    2.3.1) brings the whole process down when it is used after the thread that imported it has
+    ended, and the thread of a job ends with its workspace."""
+    _STAYS.submit(importlib.import_module, "qiskit.qasm2").result()
+    return cc.load_source(qasm)
+
+
 def _binding_stage(st: _Stage, release: TaskRelease, tc: Toolchain, cw: Path, cert: Mapping,
                    certified, limits: Mapping, cancel) -> None:
     # `circuit_ops` is the LOWERED circuit -- a `ccx` is fifteen 1- and 2-qubit ops -- so
@@ -784,7 +800,7 @@ def _binding_stage(st: _Stage, release: TaskRelease, tc: Toolchain, cw: Path, ce
     # the run of ops whose product is its defining unitary, plus the qubit count and map.
     try:
         cc = _check_cert(tc)
-        qc = cc.load_source(cw / "circuit.qasm")
+        qc = _read_circuit(cc, cw / "circuit.qasm")
         src = cc.source_ops(qc)
     except ImportError as exc:
         st.diag("TOOLCHAIN.QISKIT_MISSING", f"the circuit reader is not installed ({exc.name}): "

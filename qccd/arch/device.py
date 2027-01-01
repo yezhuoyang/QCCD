@@ -195,9 +195,6 @@ class Loop:
     def __len__(self) -> int:
         return len(self.nodes)
 
-    def index_of(self) -> dict[str, int]:
-        return {n: i for i, n in enumerate(self.nodes)}
-
     def to_json(self) -> dict:
         d = {"id": self.id, "kind": self.kind, "nodes": list(self.nodes), "closed": self.closed}
         if self.note:
@@ -250,6 +247,16 @@ class Device:
             for n in dict.fromkeys(lp.nodes):
                 out.setdefault(n, []).append(lid)
         return {k: tuple(v) for k, v in out.items()}
+
+    @cached_property
+    def loop_positions(self) -> Mapping[str, Mapping[str, int]]:
+        """loop id -> node id -> its place in the loop's declared order.  Asked for every ion a
+        programme moves, where searching the loop's nodes is the whole loop per ion."""
+        return {lid: {n: i for i, n in enumerate(lp.nodes)} for lid, lp in self.loops.items()}
+
+    @cached_property
+    def _slots(self) -> Mapping[str, tuple[str, ...]]:
+        return {lid: tuple(n for n in lp.nodes if not self.is_bend(n)) for lid, lp in self.loops.items()}
 
     @cached_property
     def closed_loops(self) -> frozenset[str]:
@@ -442,7 +449,7 @@ class Device:
         A loop with no bend on it -- every loop written before junction corners -- has
         every node as a slot, so this is `loops[loop_id].nodes` exactly.
         """
-        return tuple(n for n in self.loops[loop_id].nodes if not self.is_bend(n))
+        return self._slots[loop_id]
 
     def slot_walk(self, loop_id: str, src: str, step: int) -> tuple[str, ...]:
         """The nodes one slot of rotation carries an ion through: from slot `src` to the

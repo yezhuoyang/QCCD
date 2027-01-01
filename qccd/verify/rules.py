@@ -921,10 +921,8 @@ def r11_unidirectional(v: CycleView) -> list[Violation]:
         loop = m.seg.loop
         if loop is None:
             continue
-        seq = v.arch.device.loops[loop].nodes
-        idx = {n: i for i, n in enumerate(seq)}
-        k = len(seq)
-        per_loop[loop].add((idx[m.dst] - idx[m.src]) % k)
+        at = v.arch.device.loop_positions[loop]
+        per_loop[loop].add((at[m.dst] - at[m.src]) % len(at))
     for loop, deltas in per_loop.items():
         if len(deltas) > 1:
             out.append(
@@ -1509,10 +1507,10 @@ def hop_label(dev, on_loop, src: str, dst: str, seg, mirror: bool = False) -> st
     # labelling those `TOP:+1` and `BOTTOM:+1` invents a difference the electrodes do not
     # have, and made R22 refuse a legal shift of both rails of a ladder.
     if loop is not None and loop in dev.loops and dev.loops[loop].closed:
-        seq = dev.loops[loop].nodes
-        if src in seq and dst in seq:
-            k = len(seq)
-            d = (seq.index(dst) - seq.index(src)) % k
+        at = dev.loop_positions[loop]
+        if src in at and dst in at:
+            k = len(at)
+            d = (at[dst] - at[src]) % k
             d = d if d <= k // 2 else d - k
             return action_label(loop, d)
     # A spur is labelled by which way it is taken, not by where it points: one waveform
