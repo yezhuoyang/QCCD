@@ -230,7 +230,7 @@ body.qc-placing,body.qc-placing *{cursor:crosshair!important}
   function renderNav(){
     showGranted();
     if(!NAV) return;
-    NAV.innerHTML = ''; MENU = null;
+    var kept = MENU; closeMenu(); NAV.innerHTML = '';       // an open menu is put back: the bar is drawn again whenever notes arrive
     if(!ME){
       var s = el('button', 'qc-btn', 'Sign in'); s.id = 'qc-signin'; s.type = 'button';
       s.title = 'Sign in to read and leave comments'; s.addEventListener('click', function(){ openAuth('login'); });
@@ -266,6 +266,7 @@ body.qc-placing,body.qc-placing *{cursor:crosshair!important}
     me.appendChild(avatar(ME)); me.appendChild(el('b', null, ME.name));
     me.addEventListener('click', function(ev){ ev.stopPropagation(); MENU ? closeMenu() : openMenu(); });
     NAV.appendChild(me);
+    if(kept){ MENU = kept; NAV.appendChild(kept); }
     fitNav();
   }
   function setHidden(on){
@@ -867,7 +868,7 @@ body.qc-placing,body.qc-placing *{cursor:crosshair!important}
   // ---- loading -------------------------------------------------------------------------
   function load(){
     if(!ME) return;
-    api('GET', '/threads?page=' + encodeURIComponent(PAGE)).then(function(d){
+    return api('GET', '/threads?page=' + encodeURIComponent(PAGE)).then(function(d){
       THREADS = d.threads || []; renderAll();
       var m = /[?&]c=(\d+)/.exec(location.search);
       if(m){ var id = +m[1]; if(FOLDED[id]){ delete FOLDED[id]; saveFold(); } var th = THREADS.filter(function(t){ return t.id === id; })[0];
