@@ -126,10 +126,12 @@ def updates():
     return hlog.history()
 
 
+@pytest.mark.history
 def test_every_commit_after_the_rule_carries_its_log():
     assert hlog.check_history() == []
 
 
+@pytest.mark.history
 def test_every_commit_has_a_log_none_left_to_the_fallback(updates):
     auto = [e["commit"][:10] + " " + e["subject"][:50] for e in updates if e["source"] == "auto"]
     assert not auto, f"{len(auto)} commits without a log; add them to qccd/history/backfill.jsonl: {auto[:5]}"
@@ -146,10 +148,12 @@ def test_the_backfill_is_short_known_and_names_no_agent():
             assert not re.search(r"[\w.%+-]+@[\w-]+\.[a-z]{2,}|\b\d{1,3}(\.\d{1,3}){3}\b", b[f], re.I), (h, b[f])
 
 
+@pytest.mark.history
 def test_no_contributor_is_an_agent(updates):
     assert not [e for e in updates if hlog.is_agent(e["contributor"])]
 
 
+@pytest.mark.history
 def test_the_page_lists_every_update_and_its_keywords(updates):
     PAGE = "<html><head><title>{title}</title><style>{style}{extra_css}</style></head><body><main>{body}</main></body></html>"
     page = hpage.page(PAGE, "", "https://github.com/x/y", updates)
@@ -160,6 +164,7 @@ def test_the_page_lists_every_update_and_its_keywords(updates):
     assert {d["commit"] for d in data} == {e["commit"] for e in updates}
 
 
+@pytest.mark.history
 def test_the_noise_model_strand_is_there(updates):
     """The user's example: every change made to the noise model is found under one keyword."""
     assert sum("Noise model" in e["keywords"] for e in updates) >= 10

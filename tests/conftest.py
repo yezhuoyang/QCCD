@@ -19,6 +19,7 @@ from __future__ import annotations
 import functools
 import importlib.util
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -28,6 +29,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from chrome_path import CHROME  # noqa: E402
+
+
+def _history() -> bool:
+    if shutil.which("git") is None:
+        return False
+    shallow = subprocess.run(["git", "rev-parse", "--is-shallow-repository"], cwd=ROOT, capture_output=True, text=True)
+    return shallow.returncode == 0 and shallow.stdout.strip() == "false"
 
 
 def _node() -> bool:
@@ -72,6 +80,7 @@ def _extras() -> bool:
 
 #: the need -> (what the skip says, whether this machine has it)
 NEEDS = {
+    "history": ("every commit: `git fetch --unshallow`", _history),
     "extras": ("the optional packages: `pip install -e \".[agent,official,site]\"`", _extras),
     "node": ("Node.js", _node),
     "browser": ("Node.js and Chrome", _browser),

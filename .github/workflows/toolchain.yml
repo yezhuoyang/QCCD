@@ -18,15 +18,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, system: linux-x86_64 }
-          - { os: macos-14, system: macos-arm64 }
+          - { os: ubuntu-22.04, system: linux-x86_64 }      # a binary starts on its builder's glibc or a newer one
+          - { os: macos-15, system: macos-arm64 }
     env:
       MACOSX_DEPLOYMENT_TARGET: '11.0'      # read on a Mac only: the oldest macOS the binaries start on
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - uses: ocaml/setup-ocaml@v3
@@ -56,7 +56,7 @@ jobs:
             strip -x qcheck-* && codesign -s - -f qcheck-*
           fi
           shasum -a 256 * > SHA256SUMS && cat SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: toolchain-${{ matrix.system }}
           path: out/toolchain
