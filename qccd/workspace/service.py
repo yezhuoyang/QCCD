@@ -1358,8 +1358,8 @@ def _studio_page(state: ServiceState, snapshot_id: str | None) -> str:
 
 
 def _debugger() -> str:
-    """The Debug panel beside the program (qccd/site/debug), its rule language this service's."""
-    from ..site.debugpage import workspace_inject
+    """The Debug panel beside the program (qccd/debug/panel), its rule language this service's."""
+    from ..debug.panel import workspace_inject
     return workspace_inject("/api/debug/web")
 
 

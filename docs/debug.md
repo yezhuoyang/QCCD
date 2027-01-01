@@ -90,7 +90,7 @@ timeline and in the report.
 
 ## The tutorial
 
-Nine lessons (`qccd/site/debugpage.py` `LESSONS`), each on a real Goal 3 program of one
+Nine lessons (`qccd/debug/panel/lessons.py`), each on a real Goal 3 program of one
 architecture: find your way around; your first rule and how to test a rule; broadcasting (Grid);
 broadcasting on C2LR (why R22 leaves exchanges out, one waveform per axis, laser chain positions); WISE's odd-even
 swaps; WISE's one angle a layer; Cyclone's in-chain swap; conveyor and Helios loops; loading a
@@ -217,7 +217,7 @@ A review:
     {"action": "debug", "verb": "note",    "args": [{"step": 41, "rule": "R7", "text": "q3 reaches the gate after three junction crossings: cool it at C4"}]}
     {"action": "debug", "verb": "closest", "args": [{"rule": "R1"}]}              a near miss of a rule that holds
 
-The verbs are declared in `qccd/site/debug/debug_api.json` (verb `verbs` lists them); the
+The verbs are declared in `qccd/debug/panel/debug_api.json` (verb `verbs` lists them); the
 controls are declared with `data-hint` and `window.QCCD_HINTS`, so `click`/`fill` work too.
 A note is signed with the agent's name (`pageact.js` adds it).  A Studio page built before a verb
 existed carries a stand-in without it; the page action opens the panel first, which loads the
@@ -238,14 +238,15 @@ diff, rules_at, inspect, closest.  A compiler bug hunt is usually: `check`, then
 |---|---|
 | the model: steps, states, located failures, conditions, expressions | `qccd/debug/session.py` |
 | JSON in/out for the page's worker | `qccd/debug/web.py` |
-| the page: markup, config, the Python zip, the pinned runtime; the loader every Studio page carries | `qccd/site/debugpage.py` (`LOADER`, `with_loader`) |
-| the script (both hosts: `CFG.host` frame or inpage) and the styles | `qccd/site/debug/debug.js`; `panel.css` (the controls, all under `#dbg`), `debug.css` (the Debug page), `inpage.css` (the panel in a Studio page) |
+| the page: markup, the Python zip, the pinned runtime; the loader every Studio page carries | `qccd/site/debugpage.py` (`LOADER`, `with_loader`) |
+| the script (both hosts: `CFG.host` frame or inpage) and the styles | `qccd/debug/panel/`: `debug.js`, `panel.css` (the controls, all under `#dbg`), `inpage.css` (the panel in a Studio page); `qccd/site/debug/debug.css` (the Debug page) |
+| the panel's settings, its button, what it teaches | `qccd/debug/panel/__init__.py` (`config`, `with_button`), `lessons.py` |
 | what a Studio page loads when Debug is pressed | `debug/inpage.js` (= debug.js), `debug/inpage.css`, `debug/config.json` |
 | the worker (Pyodide, a module worker) | `qccd/site/debug/worker.js` |
-| the agent verbs | `qccd/site/debug/debug_api.json` (+ `qccd/workspace/interface.py`, `web/pageact.js`) |
+| the agent verbs | `qccd/debug/panel/debug_api.json` (+ `qccd/workspace/interface.py`, `web/pageact.js`) |
 | the headless tool | `qccd/workspace/debugging.py`, `features.py` (`qccd_debug`) |
 | the review guide | `qccd/debug/guide.md` (hand-written), `qccd/debug/guide.py`; the page gets it in `config.json`, the skill as `references/review-guide.md` |
-| the panel in the person's workspace | `debugpage.workspace_inject` (the Studio and every run's page, `service.py`), its Python behind `POST /api/debug/web` |
+| the panel in the person's workspace | `panel.workspace_inject` (the Studio and every run's page, `service.py`), its Python behind `POST /api/debug/web` |
 | Run agent review: the review page, the agents, Docker | `qccd/review/`, `qccd/workspace/reviews.py`, `web/review.js` (docs/agent-review.md) |
 
 * **In a Studio page**, the site build appends `LOADER` (after the hash router): a Debug button in

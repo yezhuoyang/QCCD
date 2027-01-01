@@ -113,7 +113,7 @@ usage, egress, error), `summary.json` and `check.json` (the rule check), `review
 | one review: stage, rule check, the agent, what is kept | `qccd/review/engine.py` |
 | the workspace's reviews, sign-ins and their routes | `qccd/workspace/reviews.py`, `service.py` (`/review/new`, `/reviewview/{id}`, `/api/reviews`, `/api/reviewers`, `/api/signins`) |
 | the review page | `qccd/workspace/web/review.js`, `review.css` |
-| the button and the hand-over | `qccd/site/debug/debug.js` (`runAgentReview`); the hosts say where the page is: `web/cowork.js` (Studio), `web/mirror.js` (website) |
+| the button and the hand-over | `qccd/debug/panel/debug.js` (`runAgentReview`); the hosts say where the page is: `web/cowork.js` (Studio), `web/mirror.js` (website) |
 | the agent tool, the CLI | `features.py` (`qccd_get_review`), `cli.py` (`qccd review`) |
 | tests | `tests/test_agent_review.py`, with a stand-in Docker (`tests/fake_docker.py`) |
 
