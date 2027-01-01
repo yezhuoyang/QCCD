@@ -17,7 +17,7 @@ import pytest
 
 from qccd.api import Machine
 from qccd.arch.hardware_text import HardwareSyntaxError, parse, parse_statement, statement_text
-from qccd.arch.listing import architecture_listing, round_trip_check
+from qccd.author.machine_listing import architecture_listing, round_trip_check
 
 ROOT = Path(__file__).resolve().parents[1]
 ARCHS = sorted((ROOT / "arch").glob("*.arch.json"))

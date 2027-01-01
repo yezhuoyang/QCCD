@@ -40,7 +40,7 @@ from typing import Iterable, Mapping, Sequence
 
 __all__ = [
     "Component", "CompError", "GEOMETRY_METHODS", "LABEL_PREFIX",
-    "instantiate", "component_records", "label_of", "instance_of", "translate_point",
+    "instantiate", "label_of", "instance_of", "translate_point",
 ]
 
 #: The verbs a component may contain.  Anything else belongs to the machine, not to a
@@ -180,21 +180,3 @@ def instantiate(comp: Component, instance: str, dx: float = 0.0, dy: float = 0.0
             kwargs["labels"] = labels
         out.append({"method": method, "args": args, "kwargs": kwargs})
     return out
-
-
-def component_records(arch, *, listing=None) -> tuple[dict, ...]:
-    """The geometry half of an architecture's listing -- a template's exact complement.
-
-    `template_records` keeps everything OUTSIDE `TEMPLATE_SKIP_SECTIONS`; this keeps
-    everything inside it.  The two share that one frozenset deliberately, so a section
-    added to the schema cannot end up in neither half or in both.
-    """
-    from .listing import TEMPLATE_SKIP_SECTIONS, architecture_listing
-
-    if listing is None:
-        listing = architecture_listing(arch, verify=False)
-    return tuple(
-        dict(line.call) for line in listing.lines
-        if line.call and line.section in TEMPLATE_SKIP_SECTIONS
-        and str(line.call.get("method", "")) in GEOMETRY_METHODS
-    )

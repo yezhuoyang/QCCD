@@ -67,7 +67,6 @@ __all__ = [
     "BUILD",
     "apply_call",
     "apply_program",
-    "statement_vocabulary",
     "canonical",
     "arch_fingerprint",
 ]
@@ -954,7 +953,7 @@ OPS = {
 def apply_edit(dev: Device, edit: Mapping) -> tuple[Device, EditReport]:
     """Run one `{"op": ..., "args": {...}}` record.  The editor's whitelist entry point.
 
-    `qccd.arch.listing.rebuild` warns that `exec` on user-edited text is arbitrary code
+    `qccd.author.machine_listing.rebuild` warns that `exec` on user-edited text is arbitrary code
     execution and that a design tool must route edits through a method whitelist instead.
     This is that whitelist for topology: nothing here can name a Python attribute.
     """
@@ -1002,7 +1001,7 @@ def trace(dev: Device, script: Sequence[Mapping]) -> list[dict]:
 # `Machine`, because it *is* `Machine`, and only the JS half can be wrong -- which is
 # exactly the property the parity test needs to be able to localise a failure.
 #
-# `qccd.arch.listing.rebuild`'s own docstring demands this ("A design tool must apply
+# `qccd.author.machine_listing.rebuild`'s own docstring demands this ("A design tool must apply
 # `ArchLine.call` records through a method whitelist instead of routing edits back through
 # here", because `exec` on user-edited text is arbitrary code execution).  This is that
 # whitelist for architecture commands; `apply_edit` above is its twin for topology.
@@ -1034,23 +1033,6 @@ class EditError(ValueError):
     def to_json(self) -> dict:
         return {"code": self.code, "method": self.method, "index": self.index,
                 "message": str(self)}
-
-
-def statement_vocabulary(archs) -> set[str]:
-    """Every `call.method` the shipped listings actually emit.
-
-    COMPUTED, never hand-listed.  Add a thirteenth method to `listing.py` and the shipped
-    architectures start emitting it, and `test_the_js_covers_every_emitted_statement` goes
-    red NAMING the method before any numeric diff runs.  That costs zero maintenance and
-    is the difference between a corpus and a fixture.
-    """
-    from .listing import architecture_listing
-    out: set[str] = set()
-    for arch in archs:
-        for line in architecture_listing(arch, verify=False).lines:
-            if line.kind == "call" and line.call:
-                out.add(str(line.call["method"]))
-    return out
 
 
 def apply_call(state, call: Mapping):
