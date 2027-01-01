@@ -22,19 +22,6 @@ from ..shell import FOOTER_BLOCK
 #: every entry's page, {(board, entry): the page to come}
 Drawn = Mapping[tuple[str, str], Future]
 
-#: what the site's own look adds to a board's chart page, which has a style sheet of its own
-BOARD_SKIN = """<style>
-:root{--surface:#eceae3;--ink:#15141a;--ink2:#56545e;--ink3:#8a8892;--line:#e4e2db;--grid:#efeee9;--accent:#1f5bb5;
- --serif:"Iowan Old Style","Palatino Linotype",Palatino,Charter,"Bitstream Charter","Sitka Text",Cambria,Georgia,serif}
-body{background:var(--surface)}
-main{background:#fff;border:1px solid var(--line);border-radius:16px;margin:26px auto 44px;padding:34px 40px 44px;
- box-shadow:0 1px 2px rgba(18,16,28,.05),0 12px 34px rgba(18,16,28,.07)}
-h1{font-family:var(--serif);font-size:33px;font-weight:600;letter-spacing:-.02em;line-height:1.14;margin:0 0 8px;color:#1a2540}
-h2,h3{font-family:var(--serif);color:#1a2540}
-.sub{font-family:var(--serif);font-size:17px;line-height:1.6;color:var(--ink2)}
-#sitefoot{background:transparent;border-top:0}
-</style>"""
-
 
 def build(site) -> None:
     indexes(site)
@@ -81,7 +68,7 @@ def restricted_board(site, t: dict, drawn: Drawn) -> None:
     for perm in t["restricted"]:
         folder = f"{perm}/{t['id']}"
         site.put(f"{folder}/index.html", lb.declare_board_controls(_chart(t, t["all_rows"])),
-                 2, perm, extra=FOOTER_BLOCK + BOARD_SKIN)
+                 2, perm, extra=FOOTER_BLOCK)
         site.write(f"{folder}/manifest.json", _json(t["all_rows"]))
         for r in t["all_rows"]:
             _entry(site, t, r, folder, perm, drawn)
@@ -96,7 +83,7 @@ def public_board(site, t: dict, drawn: Drawn) -> None:
     # the official leaderboard's entries join the chart, live
     site.put(f"{folder}/index.html",
              lb.declare_board_controls(leaderboard.with_submissions(_chart(t, rows), t["id"], t["title"])),
-             2, "board", extra=FOOTER_BLOCK + BOARD_SKIN)
+             2, "board", extra=FOOTER_BLOCK)
     # only the listed designs; the seed directory keeps the full record, disqualified rows included
     site.write(f"{folder}/manifest.json", _json(t["rows"]))
     if (src / "rows.json").exists():
@@ -123,7 +110,7 @@ def goal_1(site) -> None:
     goal = leaderboard.goal_info("goal1") or {}
     page = leaderboard.goal_page("goal1")
     if page:
-        site.put("board/goal1/index.html", lb.declare_board_controls(page), 2, "board", extra=FOOTER_BLOCK + BOARD_SKIN)
+        site.put("board/goal1/index.html", lb.declare_board_controls(page), 2, "board", extra=FOOTER_BLOCK)
         print(f"  goal1        {len(goal['boards'])} board(s): {', '.join(t for t, _, _ in goal['boards'])}")
 
 
