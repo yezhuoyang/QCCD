@@ -12,8 +12,9 @@ the toolchain the proved checker is built with):
   solves, or a statement the grader cannot restate, fails here.
 
 The browser runs a newer Lean (the WebAssembly build); `tests/book.mjs` is the in-browser
-counterpart.  This test needs `lake` on PATH and the checker package built
-(`cd Compiler/lean/checker && lake build`); without them it skips, saying so.
+counterpart.  This test needs `lake` on PATH and the checker package built, with the one module
+of it that only the chapters use (`cd Compiler/lean/checker && lake build qcheck QCCDC.Cert.Commute`);
+without them it skips, saying so.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ LIVE = [(pt["part"], c) for pt in json.loads((book.BOOK / "book.json").read_text
         for c in pt["lessons"] if c.get("status") == "live"]
 
 def _lean_available() -> bool:
-    return shutil.which("lake") is not None and (CHECKER / ".lake" / "build" / "lib" / "lean" / "QCCDC").is_dir()
+    return shutil.which("lake") is not None and (CHECKER / ".lake/build/lib/lean/QCCDC/Cert/Commute.olean").exists()
 
 
 SEVERITY = {"error": "error", "warning": "warning", "information": "info"}
@@ -77,7 +78,7 @@ def grader_lines(text: str) -> int:
 @pytest.fixture(scope="module")
 def lean():
     if not _lean_available():
-        pytest.skip("no `lake` on PATH or the checker package is not built (cd Compiler/lean/checker && lake build)")
+        pytest.skip("no `lake` on PATH or the checker package is not built (cd Compiler/lean/checker && lake build qcheck QCCDC.Cert.Commute)")
 
 
 @pytest.mark.parametrize("vol,c", LIVE, ids=[c["slug"] for _, c in LIVE])

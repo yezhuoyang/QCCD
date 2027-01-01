@@ -1,0 +1,100 @@
+# What a pull request must pass.  `ci-ok` is the one check the rules of `main` name: it waits for
+# every other job here, so a job can be added without changing the rules.
+name: ci
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      toolchain: ${{ steps.changed.outputs.toolchain }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2       # the change is the newest commit against the one before
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ruff==0.17.8
+      - run: ruff check --output-format github
+      - id: changed
+        run: python tools/ci/changed.py >> "$GITHUB_OUTPUT"
+
+  # the core with nothing else installed, on the oldest and the newest Python
+  quick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.14']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0         # some tests read the history: every commit,
+          filter: blob:none      # without the files of the old ones
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install pytest pytest-timeout
+      - run: python -m pytest $(python tools/ci/shard.py quick) --require history -q -rfE --timeout 120
+
+  # the wheel, used from outside the repository
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.10'
+      - run: python -m pip install build
+      - run: python -m build --wheel -o "$RUNNER_TEMP/wheel"
+      - run: |
+          cp tools/ci/installed_package.py "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+          python -m venv clean
+          clean/bin/python -m pip install wheel/*.whl
+          clean/bin/python installed_package.py
+
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  site:
+    uses: ./.github/workflows/site.yml
+
+  toolchain:
+    needs: lint
+    if: needs.lint.outputs.toolchain == 'true'
+    uses: ./.github/workflows/toolchain.yml
+
+  ci-ok:
+    if: always()
+    needs: [lint, quick, package, tests, site, toolchain]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          results = {job: r["result"] for job, r in json.loads(os.environ["RESULTS"]).items()}
+          print(*(f"{job}: {result}" for job, result in results.items()), sep="\n")
+          # only the toolchain may be skipped: it runs when its sources change
+          bad = [j for j, r in results.items() if r != "success" and not (j == "toolchain" and r == "skipped")]
+          sys.exit(f"not passed: {', '.join(bad)}" if bad else 0)
+          PY

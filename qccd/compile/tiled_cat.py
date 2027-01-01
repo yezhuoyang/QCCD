@@ -36,7 +36,7 @@ from dataclasses import dataclass
 from typing import Mapping, Sequence
 
 from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET, resolve as resolve_gate_set
-from ..ir.tsir import TSIR, Participant
+from ..ir.tsir import TSIR, Instruction, Participant
 from .c2lr_router import _parse, pulse_claims
 from .tiled_surface import COMPILER_NAME, TiledError, _Build, _data_trap, _face_trap
 

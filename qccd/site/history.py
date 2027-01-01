@@ -1,4 +1,4 @@
-"""The Update History page: every commit's update log, newest first (qccd/history).
+"""The Update History page: the update log of every change on `main`, newest first (qccd/history).
 
 Each update shows what it changed, why, when (UTC) and who: the person, never an AI agent.  A
 reader narrows the list by keyword (`#k=Noise%20model` links straight to one strand), by
@@ -131,7 +131,7 @@ def page(PAGE: str, STYLE: str, repo: str, entries: list[dict] | None = None) ->
             body.append(f'<h3 class="hist-day">{d:%A %d %B %Y}</h3>')
         body.append(_card(e, repo))
     body.append('<section class="hist-how"><h2 id="how">How an update is logged</h2>'
-                "<p>Every commit ends with three short lines, and the commit is refused without them. "
+                "<p>Every pull request's description carries three short lines, and it is not merged without them. "
                 "The contributor is the person who made the change; when an AI agent did the typing, "
                 "it is the person who used it.</p>"
                 f"<pre><code>{html.escape(hlog.TEMPLATE)}</code></pre>"

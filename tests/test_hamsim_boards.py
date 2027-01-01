@@ -9,6 +9,8 @@ import re
 
 import pytest
 
+pytest.importorskip("numpy")
+
 from qccd.hamsim import boards as bd, catalogue as cg, site
 
 

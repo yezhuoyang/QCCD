@@ -74,6 +74,7 @@ def test_wise_first_step_and_planted_faults():
 @pytest.mark.parametrize("mode,cycles,transport,makespan", [
     ("split", 72, [540, 1080, 1080, 540], 4120),
 ])
+@pytest.mark.extras
 def test_wise_round_and_order(mode, cycles, transport, makespan, tmp_path):
     dev, chains, qubits, stim = _source()
     sched = build(dev, chains, qubits, stim)

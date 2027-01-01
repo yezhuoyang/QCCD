@@ -1090,9 +1090,10 @@ def poster(m, init: dict | None, fit: tuple[int, int] = (640, 280)) -> str:
 def _example_card(ex: dict, focus: str | None, root: str, device: str | None = None) -> str:
     cls, tag, verdict = _verdict(ex["verdict"], focus, ex.get("expect"), ex.get("tag"))
     dev = f'<p class="src">device: {html.escape(device)}</p>' if device else ""
+    ir = ' class="ir"' if ex.get("ir") else ""
     return (f'<div class="ex {cls}"><span class="tag">{tag}</span>'
             f'<p class="why">{ex["why"]}</p>{dev}'
-            f'<pre{" class=\"ir\"" if ex.get("ir") else ""}><code>{html.escape(ex["text"])}</code></pre>'
+            f'<pre{ir}><code>{html.escape(ex["text"])}</code></pre>'
             f'<div class="verdict">{verdict}</div>'
             + learn.runbox(ex["page"], ex.get("poster", ""), "the example, on its page")
             + f'<a class="open" href="{ex["page"]}#step=1">open the page, with its Report pane</a></div>')

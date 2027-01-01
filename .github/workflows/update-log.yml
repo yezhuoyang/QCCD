@@ -1,0 +1,33 @@
+# Every pull request's description carries a short update log (Keywords / Why / What), because the
+# description becomes the message of the one commit it is merged as, and the website's Update
+# History page lists those (qccd/history/log.py).  On `main`, the same log is checked in the
+# commits themselves; one that lacks it gets a line in qccd/history/backfill.jsonl.
+name: update-log
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+  merge_group:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  update-log:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - if: github.event_name == 'pull_request'
+        env:                   # read from the environment: a title is text anybody can write
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: python qccd/history/log.py check-pr
+      - if: github.event_name == 'push'
+        run: python qccd/history/log.py check

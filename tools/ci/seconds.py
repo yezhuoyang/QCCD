@@ -1,6 +1,6 @@
 """Records how long each test file took on GitHub, for `shard.py` to deal by.
 
-    gh run download <run id> --dir junit        # the artifacts of a run of full.yml
+    gh run download <run id> --dir junit        # the artifacts of a run of tests.yml
     python tools/ci/seconds.py junit
 
 Writes `seconds.json` beside this file: whole seconds per file, one at the least.
