@@ -39,8 +39,8 @@ No dependencies — pure standard-library Python 3.10 or newer. On macOS the com
 
 ```bash
 git clone https://github.com/QCCDStudio/qccdstudio.git && cd qccdstudio
-python3 -m qccd devices         # every architecture, and what it costs to wire
-python3 -m qccd studio          # the Studio, as one self-contained page
+python3 -m qccd devices                  # every architecture, and what it costs to wire
+python3 -m qccd studio -o studio.html    # the Studio, as one self-contained page
 ```
 
 The workspace (the Studio paired with your own agent, compiling and local grading) installs
