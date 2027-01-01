@@ -163,18 +163,8 @@ The nine reference architectures, all from published designs, are in
 - **Long term** — which code *and* architecture together give the cheapest demonstration
   of break-even?
 
-Contributions welcome — see [qccd/README.md](qccd/README.md#tests).
-
-Every pull request's description carries a three-line update log, shown on the website's Update
-History page:
-
-```
-Keywords: Noise model, Physics & timing
-Why: <the motivation, one short sentence>
-What: <what changed, one short sentence>
-```
-
-The keywords come from [qccd/history/keywords.txt](qccd/history/keywords.txt).
+Contributions are welcome, from people and from their agents:
+[CONTRIBUTING.md](CONTRIBUTING.md) says how, and [CITATION.cff](CITATION.cff) how to cite.
 
 ## License
 

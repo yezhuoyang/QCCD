@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+title: "QCCD Studio: a fault-tolerant algorithm and trapped-ion architecture codesign tool"
+message: "For the website and the design tool, cite the software. For the verified compiler and the co-design method, cite the QCCDCert paper (references)."
+type: software
+authors:
+  - family-names: Ye
+    given-names: Zhuoyang
+repository-code: "https://github.com/QCCDStudio/qccdstudio"
+url: "https://qccd.academy/"
+license: Apache-2.0
+references:
+  - type: article
+    title: "QCCDCert: Formally Verified Compilation for QCCD Co-Design"
+    status: preprint
+    year: 2026
+    authors:
+      - family-names: Ye
+        given-names: John Zhuoyang
+      - family-names: Palsberg
+        given-names: Jens
+      - family-names: Sun
+        given-names: Ke
+      - family-names: Häffner
+        given-names: Hartmut

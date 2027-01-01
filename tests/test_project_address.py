@@ -15,7 +15,8 @@ from qccd import project
 
 ROOT = Path(__file__).resolve().parents[1]
 #: text a person reads outside the website, which cannot import: it may write the present address
-DOCUMENTS = ("README.md", "CLAUDE.md", "docs/", "book/chapters/", "Codesign/", ".github/")
+DOCUMENTS = ("README.md", "CLAUDE.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md", "CHANGELOG.md",
+             "docs/", "book/chapters/", "Codesign/", ".github/")
 #: records of what was built, and from where: they keep the address of their day
 RECORDS = ("qccd/workspace/toolchain.json", "qccd/workspace/releases/", "qccd/history/",
            "goals/goal3/results/", "tests/fixtures/")

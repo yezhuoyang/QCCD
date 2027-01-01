@@ -1,0 +1,3 @@
+# Who reviews what.  A pull request needs the approval of one owner of every file it changes; the
+# last line that matches a file decides.  CONTRIBUTING.md says how to become an owner.
+*                        @yezhuoyang
