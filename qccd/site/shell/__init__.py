@@ -2,9 +2,10 @@
 footer, and the contents rail of a document page.
 
     site.css        the style sheet of a document page
-    nav.html        the bar, with its menus and its search box
-    comments.html   the comment layer: the Sign-in control, and the pins for a signed-in reader
-    reading.html    the contents rail and the code blocks of a document page
+    bar.*           the bar (html, css, js), with its menus and its search box
+    agent.*         its Agent button
+    comments.*      the comment layer: the Sign-in control, and the pins for a signed-in reader
+    reading.*       the contents rail and the code blocks of a document page
     footer.html     who leads the project and who funds it, and footer.css
 
 A page is `document(name, css=..., body=...)`; `Site.put` (`qccd/site/sections/site.py`) gives it the
@@ -31,6 +32,11 @@ def _asset(name: str) -> str:
     return (HERE / name).read_text(encoding="utf-8")
 
 
+def _part(name: str, markup: str = "") -> str:
+    """One part of the frame: its styles, its markup, its script."""
+    return f"<style>\n{_asset(name + '.css')}</style>\n{markup}<script>\n{_asset(name + '.js')}</script>\n"
+
+
 # the site's bar goes in embed mode too (the studio page's #embed, qccd/viz/render.py)
 APP_CSS = ("<style>main{height:calc(100vh - 40px)!important}"
            "body[data-embed=\"1\"] #sitenav{display:none!important}</style>")
@@ -47,7 +53,7 @@ STYLE = "\n" + _asset("site.css") + FOOTER_CSS + learn.CSS
 # The reading furniture every document page carries: the contents rail and the code
 # blocks.  It is appended to `<body>`, never woven into the words, so a comment pinned to
 # a paragraph still finds that paragraph after it runs.
-READING_JS = "\n" + _asset("reading.html").rstrip("\n") + learn.JS
+READING_JS = "\n" + _part("reading").rstrip("\n") + learn.JS
 
 
 def document(name: str, *, body: str, css: str = "", wide: bool = False) -> str:
@@ -80,7 +86,7 @@ def site_root(depth: int | None) -> str:
 
 def nav_html(depth: int | None, active: str | None, index_json: str) -> str:
     root = site_root(depth)
-    nav = _asset("nav.html")
+    nav = _part("bar", _asset("bar.html")) + _part("agent")
     if not reproduce_enabled():
         # exactly the bar as it was before the section: no link, the old link padding
         nav = "".join(ln for ln in nav.splitlines(keepends=True) if 'data-part="reproduce"' not in ln)
@@ -92,13 +98,13 @@ def nav_html(depth: int | None, active: str | None, index_json: str) -> str:
 
 
 def comments_html() -> str:
-    """The comment layer (`comments.html`): the Sign-in control in the bar, and for a
+    """The comment layer (`comments.js`): the Sign-in control in the bar, and for a
     signed-in reader the pins and chat boxes anchored in the page.  It also carries the
     one way an account is made -- a page opened as `?invite=<token>` asks for a name and
     a password and makes it -- and, for the admin, the panel that sends those links.  It
     talks to `/api/` (`comments_api.py` behind nginx) and does nothing on a copy served
     without it."""
-    return _asset("comments.html")
+    return _part("comments")
 
 
 def with_nav(page: str, depth: int | None, active: str | None, index_json: str,

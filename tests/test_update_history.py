@@ -191,7 +191,7 @@ def test_the_page_is_for_members():
     link = next(l for l in comments_api.MEMBER_LINKS if l["href"] == "/history/")
     # a place of the bar a member sees, not a line hidden in a menu; and the place it goes before exists
     assert link["bar"] == "people" and "menu" not in link
-    assert 'data-part="people"' in (ROOT / "qccd" / "site" / "shell" / "nav.html").read_text(encoding="utf-8")
+    assert 'data-part="people"' in (ROOT / "qccd" / "site" / "shell" / "bar.html").read_text(encoding="utf-8")
 
 
 def test_the_rule_is_written_for_every_agent():

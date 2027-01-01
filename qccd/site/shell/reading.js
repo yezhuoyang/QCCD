@@ -1,19 +1,3 @@
-<style>
-#sitetoc{position:fixed;top:58px;width:218px;max-height:calc(100vh - 92px);overflow:auto;z-index:40;
- font:13px/1.4 var(--sans,ui-sans-serif,system-ui,sans-serif);padding-right:6px}
-#sitetoc .tc-l{margin:0 0 10px 13px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:var(--ink3,#8a8892)}
-#sitetoc a{display:block;color:var(--ink2,#56545e);text-decoration:none;padding:5px 10px 5px 13px;
- border-left:2px solid var(--line,#e4e2db);border-radius:0 7px 7px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#sitetoc a:hover{color:var(--ink,#15141a);border-left-color:var(--ink3,#8a8892);background:rgba(21,20,26,.04);text-decoration:none}
-#sitetoc a.tc-3{padding-left:26px;font-size:12.2px;color:var(--ink3,#8a8892)}
-#sitetoc a.tc-on{color:var(--accent,#1f5bb5);border-left-color:var(--accent,#1f5bb5);background:var(--soft,#eaf0fa);font-weight:600}
-#sitetoc::-webkit-scrollbar{width:7px} #sitetoc::-webkit-scrollbar-thumb{background:#d8d5cc;border-radius:4px}
-@media (max-width:1159px){#sitetoc{display:none!important}}
-@media (min-width:1160px){main>.toc{display:none}}
-.tk-k{color:#6d28d9;font-weight:600} .tk-s{color:#0b7a4b} .tk-n{color:#b05a00}
-.tk-c{color:#8a8892;font-style:italic} .tk-t{color:#1f5bb5}
-</style>
-<script>
 (function(){
   if(typeof document === 'undefined' || !document.querySelector) return;
   var main = document.querySelector('main');
@@ -140,4 +124,3 @@
   measure();
   spy();
 })();
-</script>
