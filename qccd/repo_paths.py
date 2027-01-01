@@ -17,10 +17,14 @@ import re
 from pathlib import Path
 from typing import Any, Iterable
 
-__all__ = ["REPO", "PATH_KEYS", "to_repo", "from_repo", "resolve"]
+__all__ = ["REPO", "MICRO_QASM", "MICRO_QCCDCERT", "PATH_KEYS", "to_repo", "from_repo", "resolve"]
 
 #: the root of this checkout
 REPO = Path(__file__).resolve().parents[1]
+#: the circuit Part D of the course compares machines with, and QCCDCert's compiles of it:
+#: `python -m qccd.cert.studio_examples --micro` writes them, `qccd.viz.course` reads them
+MICRO_QASM = REPO / "Compiler" / "examples" / "micro.qasm"
+MICRO_QCCDCERT = REPO / "Compiler" / "examples" / "micro" / "qccdcert"
 
 #: the keys of a board row that name a file or a file prefix
 PATH_KEYS = ("arch", "prefix", "qasm", "cooled")
