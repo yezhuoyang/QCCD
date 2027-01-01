@@ -40,6 +40,7 @@ from pathlib import Path
 from .. import project
 from . import learn
 from ..ir.target_text import KEYWORD_OF
+from ..viz.linked import DATA_OPEN
 from .examples import (GRAMMAR, IR_TABLE, RULES, VERBS, build_example, core_form, judge, machine,
                        text_of)
 from .md import Renderer, hints, slug
@@ -659,11 +660,11 @@ def with_nav(page: str, depth: int | None, active: str | None, index_json: str,
     i = page.index("<body", page.index("</head>"))
     i = page.index(">", i) + 1
     # a document page also gets the contents rail and the code blocks; an app page is its
-    # own thing and gets neither.  Every studio page carries the course (tutorial.js), so a
+    # own thing and gets neither.  Every design page has the course (tutorial.js), so a
     # lesson can be done on any of them: each sends the stars it awards to a signed-in
     # reader's account (qccd/site/progress.py)
     tail = extra + ("" if app else READING_JS)
-    if app and "var QCCD_TUTORIAL" in page:
+    if app and DATA_OPEN in page:
         from . import progress
         tail += progress.sync_script()
     if tail:

@@ -31,6 +31,7 @@ pytest.importorskip("qccd.site.progress", reason="the site package is not in thi
 
 from qccd.site import progress  # noqa: E402
 from qccd.site.build import PAGE, PART_ART, PART_COLOR, STYLE, lessons, with_nav  # noqa: E402
+from qccd.viz.linked import DATA_OPEN  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 RUNNER = ROOT / "tests" / "progress.mjs"
@@ -122,7 +123,7 @@ def test_every_studio_page_sends_its_stars_and_no_other_page_does():
     entry, a gadget's studio -- so `with_nav` gives each of them the sync, once; a document page,
     or an app page without the course (a gadget viewer), gets none."""
     shell = '<!doctype html><html><head><title>t</title></head><body><main>{}</main></body></html>'
-    course = shell.format('<script>var QCCD_TUTORIAL = { lessons: [] };</script>')
+    course = shell.format(DATA_OPEN + "{}</script>")          # a design page, which has the course
     marker = "window.QCCDPROGRESS = {"
     assert with_nav(course, 2, None, "[]", app=True, extra="<script>/*hash*/</script>").count(marker) == 1
     assert with_nav(shell.format("<p>viewer</p>"), 2, None, "[]", app=True).count(marker) == 0
@@ -142,7 +143,7 @@ def fixture_site(tmp_path: Path) -> Path:
     # the studio, as far as the sync can tell: the course's global and an EDITOR that counts
     # how often it is asked to read the stars again
     studio = ('<!doctype html><html><head><meta charset="utf-8"><title>studio</title></head><body><main><p>studio</p></main>'
-              '<script>var QCCD_TUTORIAL = { lessons: [] };'
+              + DATA_OPEN + '{}</script><script>var QCCD_TUTORIAL = { lessons: [] };'
               'window.EDITOR = { lessonsReady: function(){ window.__refreshed = (window.__refreshed || 0) + 1; return 0; } };</script>'
               '</body></html>')
     page = with_nav(studio, 0, None, "[]", app=True)         # the course is on it, so the sync is added

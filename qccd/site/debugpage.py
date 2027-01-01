@@ -33,6 +33,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from ..viz.linked import DATA_OPEN
+
 HERE = Path(__file__).parent
 SRC = HERE / "debug"
 ROOT = HERE.parents[1]
@@ -157,7 +159,7 @@ GROUPS = (("board/goal3/", "Goal 3"), ("board/", "Architecture designs"), ("repr
           ("book/", "Tutorial examples"), ("physics/", "Physics"), ("distributed/", "Distributed Computation"),
           ("", "Design and tutorial"))
 #: what makes a page a Studio page (the Studio's own data block): a board index draws an <svg> too
-STUDIO_MARK = '<script id="data" type="application/json">'
+STUDIO_MARK = DATA_OPEN
 
 
 def catalogue(app_pages: list[tuple[str, str]], index: list[dict] | None = None) -> list[dict]:
