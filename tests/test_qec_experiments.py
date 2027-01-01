@@ -153,9 +153,9 @@ def test_the_parser_refuses_what_it_does_not_know():
 
 
 def _qccdc():
-    from qccd.qec import _toolchain
+    from qccd.toolchain import Toolchain
 
-    qccdc, _, _ = _toolchain()
+    qccdc = Toolchain.discover().qccdc
     if qccdc is None:
         pytest.skip("qccdc_cli is not built")
     return qccdc

@@ -123,9 +123,10 @@ def surface3(tmp_path_factory):
     """(experiment, @2 device, cooled program) for a Z and an X memory on cyclone_base."""
     from qccd.compile.cooling import insert_cooling
     from qccd.ir.tsir import TSIR
-    from qccd.qec import _toolchain, compile_with_qccdc, rotated_surface
+    from qccd.qec import compile_with_qccdc, rotated_surface
+    from qccd.toolchain import Toolchain
 
-    if _toolchain()[0] is None:
+    if Toolchain.discover().qccdc is None:
         pytest.skip("qccdc_cli is not built")
     out = {}
     doc = _with_physics2("cyclone_base")

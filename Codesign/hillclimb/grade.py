@@ -30,7 +30,7 @@ from qccd.arch.device import Architecture  # noqa: E402
 from qccd.workspace import evaluator_identity  # noqa: E402
 from qccd.workspace.app import Workspace  # noqa: E402
 from qccd.workspace.design import base_from_arch  # noqa: E402
-from qccd.workspace.evaluator import Toolchain  # noqa: E402
+from qccd.toolchain import Toolchain  # noqa: E402
 
 USER = {"kind": "human", "id": "cli"}
 DONE = ("succeeded", "failed", "cancelled", "timeout", "internal_error")

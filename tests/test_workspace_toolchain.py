@@ -17,8 +17,8 @@ from pathlib import Path
 
 import pytest
 
-from qccd.workspace import evaluator, toolchain
-from qccd.workspace.toolchain import ToolchainError
+from qccd import toolchain
+from qccd.toolchain import ToolchainError
 
 REPO = Path(__file__).resolve().parents[1]
 BUILT = next((p for p in (REPO / "Compiler/ocaml/_build/default/bin/qccdc_cli.exe",
@@ -116,14 +116,14 @@ def test_install_checks_the_bytes_then_runs_it_once(served, monkeypatch):
     assert toolchain.install(man=man, say=lambda *_: None)["status"] == "already_installed"
     assert toolchain.installed(man) == p
     # a checkout without its own build uses the installed one
-    monkeypatch.setattr(evaluator, "REPO", tmp / "no-checkout")
+    monkeypatch.setattr(toolchain, "REPO", tmp / "no-checkout")
     monkeypatch.setattr(toolchain, "manifest", lambda path=None: man)
-    assert evaluator.Toolchain.discover().qccdc == p
+    assert toolchain.Toolchain.discover().qccdc == p
     s = toolchain.status(man)
     assert s["installed"]["matches_manifest"] and s["in_use"]["from"] == "installed"
     # an explicit QCCD_QCCDC still wins, even when it names nothing
     monkeypatch.setenv("QCCD_QCCDC", str(tmp / "nothing.exe"))
-    assert evaluator.Toolchain.discover().qccdc is None
+    assert toolchain.Toolchain.discover().qccdc is None
 
 
 def test_the_checker_is_installed_beside_the_compiler_and_used(served, monkeypatch):
@@ -139,10 +139,10 @@ def test_the_checker_is_installed_beside_the_compiler_and_used(served, monkeypat
     q = Path(r["qcheck"]["path"])
     assert r["qcheck"]["status"] == "installed" and q.parent.name == "testq1"   # it accepted and rejected
     assert toolchain.installed_qcheck(man) == q
-    monkeypatch.setattr(evaluator, "REPO", tmp / "no-checkout")
+    monkeypatch.setattr(toolchain, "REPO", tmp / "no-checkout")
     monkeypatch.setattr(toolchain, "manifest", lambda path=None: man)
     monkeypatch.delenv("QCCD_QCHECK", raising=False)
-    assert evaluator.Toolchain.discover().qcheck == q
+    assert toolchain.Toolchain.discover().qcheck == q
     assert toolchain.status(man)["qcheck"]["in_use"]["from"] == "installed"
 
 

@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DOCUMENTS = ("README.md", "CLAUDE.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md", "CHANGELOG.md",
              "docs/", "book/chapters/", "Codesign/", ".github/")
 #: records of what was built, and from where: they keep the address of their day
-RECORDS = ("qccd/workspace/toolchain.json", "qccd/workspace/releases/", "qccd/history/",
+RECORDS = ("qccd/toolchain.json", "qccd/workspace/releases/", "qccd/history/",
            "goals/goal3/results/", "tests/fixtures/")
 HERE = "qccd/project.py"
 ADDRESS = re.compile(r"github\.com/(?:yezhuoyang/QCCD|QCCDStudio/)", re.I)

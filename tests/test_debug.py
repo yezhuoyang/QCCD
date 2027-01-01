@@ -18,6 +18,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
@@ -332,6 +333,28 @@ def test_the_agents_tool_reads_runs_and_files(tmp_path):
 
 
 # ------------------------------------------------------------------ the website's page
+
+def test_the_browsers_python_imports_on_its_own(tmp_path):
+    """The page ships some of `qccd`: what it ships may import no other part of `qccd` at its top."""
+    from qccd.site import debugpage as dp
+    zipfile.ZipFile(io.BytesIO(dp.python_zip())).extractall(tmp_path)
+    files = [p.relative_to(tmp_path) for p in tmp_path.rglob("*.py") if p.name != "__main__.py"]
+    modules = sorted(".".join(f.parent.parts if f.name == "__init__.py" else f.with_suffix("").parts) for f in files)
+    script = ("import importlib, sys\n"
+              f"sys.path.insert(0, {str(tmp_path)!r})\n"
+              # a `pip install -e` of this repository would find the parts that are missing
+              "sys.meta_path = [f for f in sys.meta_path if 'Editable' not in getattr(f, '__name__', '')]\n"
+              f"for m in {modules!r}:\n"
+              "    try:\n"
+              "        importlib.import_module(m)\n"
+              "    except ModuleNotFoundError as exc:\n"
+              "        if (exc.name or '').startswith('qccd'):\n"
+              "            print(m)\n")
+    r = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True, cwd=tmp_path, timeout=120)
+    assert r.returncode == 0, r.stderr[-800:]
+    # the decoders' comparison with the papers and the Stim circuit view: the page opens neither
+    assert r.stdout.split() == ["qccd.qec.reproduce", "qccd.qec.stim_view"]
+
 
 def test_the_page_section(tmp_path):
     from qccd.site import debugpage as dp

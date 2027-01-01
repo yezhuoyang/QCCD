@@ -193,7 +193,7 @@ class ResultsMixin:
         if params.get("gate_set"):
             # a compiler older than the option is refused HERE, with the way out: the caller hears it
             # at once, not from a job that failed (and the job asks again before it compiles)
-            from .evaluator import Toolchain
+            from ..toolchain import Toolchain
             design = self.replayed(branch, rev)
             _gate_set_args(params, Toolchain.discover(), design.arch if design.ok else None, router=kind != "ler")
         jid = new_id("job")
@@ -302,7 +302,7 @@ class ResultsMixin:
         design is a separate change set (`set_final_program`), so compiling never edits the
         design behind anyone's back."""
         from .core import WorkspaceError
-        from .evaluator import Toolchain
+        from ..toolchain import Toolchain
         from ..procs import run_limited
         tc = Toolchain.discover()
         if tc.qccdc is None:
@@ -991,7 +991,7 @@ def _refuse_withdrawn_compiler(tc) -> None:
     """Stop before compiling with a compiler release that was withdrawn (toolchain.RETIRED_QCCDC):
     what it makes breaks a rule, and the person would see the illegal program as their design's."""
     from .core import WorkspaceError
-    from .toolchain import retired, upgrade_hint
+    from ..toolchain import retired, upgrade_hint
     why = retired(tc.qccdc)
     if why:
         raise WorkspaceError("toolchain_withdrawn", f"{why}. Nothing was compiled: {upgrade_hint()}", status=424)
@@ -1012,7 +1012,7 @@ def _compiler_fault(res, tc, *, design: str, program: str) -> dict | None:
         return None
     rules = sorted({v.rule for v in faults})
     first = faults[0]
-    from .evaluator import _exe_digest
+    from ..toolchain import exe_digest
     return {"_status": "failed",
             "summary": f"the compiler made a program for {program} on {design} that breaks rule "
                        f"{', '.join(rules)} ({len(faults)} violation(s); the first, at instruction "
@@ -1021,7 +1021,7 @@ def _compiler_fault(res, tc, *, design: str, program: str) -> dict | None:
                        f"{tc.qccdc}; `qccd toolchain status` says which one it is",
             "compiler_fault": {"rules": rules, "violations": len(faults),
                                "examples": [str(v) for v in faults[:5]],
-                               "compiler": str(tc.qccdc), "compiler_digest": _exe_digest(tc.qccdc)}}
+                               "compiler": str(tc.qccdc), "compiler_digest": exe_digest(tc.qccdc)}}
 
 
 def _replay_for_rules(work: Path, table: str):

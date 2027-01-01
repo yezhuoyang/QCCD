@@ -79,14 +79,10 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
-import os
-import platform
 import shutil
-import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -95,16 +91,15 @@ from .bundle import Bundle, BundleError, read_bundle
 from ..jsonsafe import canonical_text, digest, normalize_numbers
 from ..procs import run_limited
 from ..releases import FIXED_BLOCKS, TaskRelease, scored_device
+from ..toolchain import Toolchain
 from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET, label as gate_set_label
 
-__all__ = ["grade", "Toolchain", "PROFILES", "REPORT_KIND", "comparable", "STAGE_STATUSES"]
+__all__ = ["grade", "PROFILES", "REPORT_KIND", "comparable", "STAGE_STATUSES"]
 
 REPORT_KIND = "qccd.evaluation_report"
 PROFILES = ("draft", "reference")
 STAGE_STATUSES = ("passed", "failed", "partial", "skipped", "unsupported", "timeout",
                   "cancelled", "internal_error")
-REPO = Path(__file__).resolve().parents[2]
-BRIDGE = REPO / "Compiler" / "bridge"
 
 #: rules the replay reports as skipped for reasons that are properties of the checker,
 #: not of the entry: R7b is uncheckable by design, R9 checks claims an entry need not
@@ -114,71 +109,6 @@ ALLOWED_SKIPS = {"R7b", "R9", "R10"}
 #: bound; C8 (a C2LR shift holds the COM frequency) is the primitive's property, recorded from
 #: it and not decided -- judged on C2LR devices only, so no other entry's verdict moves
 ALLOWED_PARTIAL = {"R15", "C8"}
-
-_EXE_CACHE: dict = {}
-
-
-@dataclass
-class Toolchain:
-    qccdc: Path | None
-    qcheck: Path | None
-    python: str
-    bridge: Path
-
-    @classmethod
-    def discover(cls) -> "Toolchain":
-        def pick(env, *cands):
-            v = os.environ.get(env)
-            if v:
-                p = Path(v)
-                return p if p.is_file() else None
-            for c in cands:
-                if c.is_file():
-                    return c
-            return None
-        ob = REPO / "Compiler" / "ocaml" / "_build" / "default" / "bin"
-        lb = REPO / "Compiler" / "lean" / ".lake" / "build" / "bin"
-        cb = REPO / "Compiler" / "lean" / "checker" / ".lake" / "build" / "bin"   # without Mathlib
-        qccdc = pick("QCCD_QCCDC", ob / "qccdc_cli.exe", ob / "qccdc_cli")
-        if qccdc is None and not os.environ.get("QCCD_QCCDC"):
-            # a fresh clone has no build: the prebuilt one `qccd toolchain install` fetched
-            from .toolchain import installed
-            qccdc = installed()
-        qcheck = pick("QCCD_QCHECK", cb / "qcheck.exe", cb / "qcheck", lb / "qcheck.exe", lb / "qcheck")
-        if qcheck is None and not os.environ.get("QCCD_QCHECK"):
-            from .toolchain import installed_qcheck
-            qcheck = installed_qcheck()
-        return cls(qccdc=qccdc, qcheck=qcheck, python=sys.executable, bridge=BRIDGE)
-
-    def identity(self) -> dict:
-        return {"qccdc": _exe_digest(self.qccdc), "qcheck": _exe_digest(self.qcheck),
-                "python": platform.python_version(),
-                "bridge": _dir_digest(self.bridge, ("check_cert.py", "mk_qcheck_input.py",
-                                                    "export_arch.py", "unitary.py", "insert_cooling.py"))}
-
-
-def _exe_digest(p: Path | None) -> str | None:
-    if p is None or not p.is_file():
-        return None
-    st = p.stat()
-    key = (str(p), st.st_size, st.st_mtime)
-    if key not in _EXE_CACHE:
-        h = hashlib.sha256()
-        with open(p, "rb") as f:
-            for chunk in iter(lambda: f.read(1 << 20), b""):
-                h.update(chunk)
-        _EXE_CACHE[key] = "sha256:" + h.hexdigest()
-    return _EXE_CACHE[key]
-
-
-def _dir_digest(root: Path, names) -> str:
-    h = hashlib.sha256()
-    for n in names:
-        p = root / n
-        if p.is_file():
-            h.update(n.encode())
-            h.update(p.read_bytes().replace(b"\r\n", b"\n"))
-    return "sha256:" + h.hexdigest()
 
 
 class _Stage:

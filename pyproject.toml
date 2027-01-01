@@ -40,7 +40,8 @@ qccd = "qccd.workspace.cli:main"
 include = ["qccd*"]
 
 [tool.setuptools.package-data]
-"qccd.workspace" = ["web/*", "skill/**/*", "releases/**/*", "releases/.gitattributes", "toolchain.json"]
+"qccd" = ["toolchain.json"]
+"qccd.workspace" = ["web/*", "skill/**/*", "releases/**/*", "releases/.gitattributes"]
 "qccd.viz" = ["*.js", "js/*.js", "js/*.css", "js/*.json", "vendor/*"]
 "qccd.debug" = ["guide.md"]
 "qccd.review" = ["image/*"]
@@ -82,7 +83,7 @@ layers = [
   "viz : debug",
   "author : compile : cert : qec : evalset : analysis : releases",
   "verify : ruleset : cost",
-  "arch : ir : phys : codes : sim : history : project : repo_paths : procs : jsonsafe",
+  "arch : ir : phys : codes : sim : history : project : repo_paths : procs : jsonsafe : toolchain",
 ]
 ignored_imports = [
   "qccd.ruleset.compile -> qccd.compile.cooling",
@@ -96,7 +97,6 @@ ignored_imports = [
   "qccd.cert.planner -> qccd.distributed.shuttles",
   "qccd.cert.studio_examples -> qccd.viz.course",
   "qccd.compile.c2lr_router -> qccd.bench.contract",
-  "qccd.qec -> qccd.workspace.evaluator",
   "qccd.workspace.cli -> qccd.__main__",
   "qccd.workspace.service -> qccd.site.debugpage",
 ]
