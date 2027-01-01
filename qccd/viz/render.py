@@ -729,8 +729,7 @@ def build_view_model(
         # this verdict labelled as computed at build time.  `tests/test_tutorial.py`
         # recomputes it from `qccd.viz.course` and compares.
         "tutorial_cases": _course.cases_for_page(),
-        "tutorial_verdicts": _course.verdicts(model),
-        "tutorial_measured": _course.measured(model),
+        **_course_numbers(model),
         # THE RULE HALF OF THE CHECKSUM.  Twenty-one integers: how many violations Python
         # found for each rule the browser can also check.  COUNTS, not verdicts --
         # `architectureViolations` once reported 2 where Python reported 77 and the
@@ -1170,6 +1169,20 @@ def _template_devices(arch: Architecture, stems: "Sequence[str] | str | None" = 
             continue
         out[stem] = {"generator": dev.generator, "params": _nondefault_params(dev)}
     return out
+
+
+def _course_numbers(model: CostModel) -> dict:
+    """What the course shows under this clock: Python's verdict on each of its cases, and Part D's
+    measurements.  Like the component catalogue they belong to the clock and not to the page, so a
+    build that writes hundreds of pages makes them once for each; a page gets a copy of its own."""
+    frozen = getattr(getattr(type(model), "__dataclass_params__", None), "frozen", False)
+    # only a frozen model is its value: one that can change is asked again
+    return json.loads((_course_text if frozen else _course_text.__wrapped__)(model))
+
+
+@lru_cache(maxsize=16)
+def _course_text(model: CostModel) -> str:
+    return json.dumps({"tutorial_verdicts": _course.verdicts(model), "tutorial_measured": _course.measured(model)})
 
 
 def _component_registry() -> dict:

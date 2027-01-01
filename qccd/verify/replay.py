@@ -594,6 +594,17 @@ def replay(
             bg["record"].t1 = bg["t0"] + lasted
         return lasted
 
+    # WHAT A HOP COSTS depends on the machine, the model and the hop alone (`CostModel.move`), and a
+    # programme drives the same hops thousands of times: each is priced once in a replay.
+    priced: dict[tuple, Charge] = {}
+
+    def hop(seg, src: str, dst: str, entails: tuple[str, ...]) -> Charge:
+        key = (seg.id, src, dst, entails)
+        cost = priced.get(key)
+        if cost is None:
+            cost = priced[key] = Charge().then(model.move(arch, seg, src, dst, entails=entails))
+        return cost
+
     leader = train = None
     for index, instr in enumerate(prog.instructions):
         t0 = t
@@ -790,12 +801,8 @@ def replay(
                     for i, seg in enumerate(segs):
                         nxt = seg.other(node)
                         if c2lr_step is None:
-                            charge = charge.then(
-                                model.move(
-                                    arch, seg, node, nxt,
-                                    entails=entails if i == 0 else (),
-                                )
-                            )
+                            cost = hop(seg, node, nxt, entails if i == 0 else ())
+                            charge = cost if i == 0 else charge.then(cost)
                         moves.append(
                             ResolvedMove(p.ion, node, nxt, seg, judged)
                         )
