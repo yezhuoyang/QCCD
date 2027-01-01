@@ -59,7 +59,7 @@ SHIM = (Path(__file__).parent / "shim.mjs").as_uri()
 ARCH = ROOT / "arch"
 STEMS = sorted(p.stem.replace(".arch", "") for p in ARCH.glob("*.arch.json"))
 
-pytestmark = pytest.mark.skipif(NODE is None, reason="node is not on PATH")
+pytestmark = pytest.mark.node
 
 DRIVER = """
 import fs from 'fs';

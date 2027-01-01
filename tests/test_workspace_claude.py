@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import sys
 import time
 from pathlib import Path
@@ -360,9 +359,7 @@ def test_a_page_that_opens_starts_its_agent_and_an_idle_one_stops_counted_from_i
         ws.close()
 
 
-from chrome_path import CHROME  # noqa: E402
 
-needs_chrome = pytest.mark.skipif(not (shutil.which("node") and CHROME), reason="needs node and Chrome")
 
 
 def _chrome(info, steps, tmp_path, name):
@@ -382,7 +379,7 @@ def _chrome(info, steps, tmp_path, name):
 TYPE = "var t = document.getElementById('qcl-text'); t.value = 'W'; t.dispatchEvent(new Event('input')); 1"
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_typing_starts_the_agent_so_the_message_does_not_wait_for_its_start_up(svc, tmp_path):
     """The first message of a new chat waited for Claude Code's start-up (7 s in a live run,
     2026-09-26).  The chat now starts the agent at the person's first keystroke: its process is
@@ -406,7 +403,7 @@ def test_typing_starts_the_agent_so_the_message_does_not_wait_for_its_start_up(s
     assert len([x for x in own("GET", "/api/sessions")["sessions"] if x["client"] == "claude"]) == 1
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_typing_and_sending_at_once_starts_one_agent(svc, tmp_path):
     """The keystroke starts the agent and the send joins that start: never two conversations."""
     info, log = svc

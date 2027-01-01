@@ -25,7 +25,6 @@ import ast
 import io
 import json
 import re
-import shutil
 import subprocess
 import sys
 import zipfile
@@ -507,7 +506,7 @@ def _scripts_parse(page: str, tmp_path: Path) -> int:
     return n
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+@pytest.mark.node
 def test_the_pages_scripts_parse(tmp_path):
     """The index's chart script with the zip link, the official layer over it, and Goal 3's."""
     from qccd.site import build, goal3, leaderboard

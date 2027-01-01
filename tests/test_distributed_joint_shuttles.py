@@ -4,7 +4,6 @@ from pathlib import Path
 
 import pytest
 
-from qccd.cert.toolchain import available
 from qccd.distributed.admission import JOINT_SHUTTLES, certify, verification_session
 from qccd.distributed.boundary_replay import simulate_network
 from qccd.distributed.circuit import compile_circuit
@@ -16,7 +15,7 @@ from qccd.distributed.shuttles import assess
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples" / "distributed"
-pytestmark = pytest.mark.skipif(not available(), reason="requires the QCCDCert Lean build")
+pytestmark = pytest.mark.cert
 
 
 @verification_session()

@@ -88,7 +88,6 @@ N_FUZZ = int(os.environ.get("QCCD_FUZZ", "220"))
 N_DRAG = int(os.environ.get("QCCD_DRAG", "60"))
 
 node = shutil.which("node")
-requires_node = pytest.mark.skipif(node is None, reason="node is not on PATH")
 
 ARCH_FILES = sorted(ARCH_DIR.glob("*.arch.json"))
 
@@ -1021,7 +1020,7 @@ def scheduler_only_cases(engine: Path = ENGINE, edit_js: Path = EDIT_JS) -> dict
     }
 
 
-@requires_node
+@pytest.mark.node
 def test_the_following_step_and_re_cool_cases_are_bit_identical_and_not_vacuous(tmp_path):
     """The browser's clock for a step that follows the one before it and for a re-cool, against the replay's.
 
@@ -1059,7 +1058,7 @@ _SCHEDULER_MUTATIONS = [
 
 
 @pytest.mark.parametrize("anchor,replacement,why", _SCHEDULER_MUTATIONS)
-@requires_node
+@pytest.mark.node
 def test_the_following_step_and_re_cool_cases_catch_a_planted_drift(tmp_path, anchor, replacement, why):
     src = ENGINE.read_text(encoding="utf-8")
     assert src.count(anchor) == 1, f"the mutation anchor moved: {why}"
@@ -1134,7 +1133,7 @@ _RULE_COMBOS = [
 ]
 
 
-@pytest.mark.skipif(not HAVE_DECK, reason=NO_DECK + "; the deck price and rule cases did not run")
+@pytest.mark.deck
 def test_the_deck_cases_are_in_the_corpus():
     """The deck programme is the case that carries gates (396), so it is the only one that
     reaches the corrected model's gate / cool / measure / reset pricing.  Without the
@@ -3068,7 +3067,7 @@ def c2lr_only_cases(engine: Path = ENGINE, edit_js: Path = EDIT_JS) -> dict:
     }
 
 
-@requires_node
+@pytest.mark.node
 def test_the_c2lr_cases_are_bit_identical_and_not_vacuous(tmp_path):
     """The browser's C2LR twin against `qccd.verify.c2lr`, on every C2LR programme here.
 
@@ -3094,7 +3093,7 @@ def test_the_c2lr_cases_are_bit_identical_and_not_vacuous(tmp_path):
     assert r["compared"] > 1000, r
 
 
-@requires_node
+@pytest.mark.node
 def test_the_browser_c2lr_rule_set_is_derived_on_both_sides(tmp_path):
     """`BROWSER_C2LR_SET` against `mirroredC2LRRules()`, which is derived from its dispatcher,
     and both against the rules `qccd.verify.rules` defines."""
@@ -3128,7 +3127,7 @@ _C2LR_MUTATIONS = [
 
 
 @pytest.mark.parametrize("anchor,replacement,why", _C2LR_MUTATIONS)
-@requires_node
+@pytest.mark.node
 def test_the_c2lr_cases_catch_a_planted_drift(tmp_path, anchor, replacement, why):
     src = ENGINE.read_text(encoding="utf-8")
     assert src.count(anchor) == 1, f"the mutation anchor moved: {why}"
@@ -3455,7 +3454,7 @@ def _report(r: dict) -> str:
 # --------------------------------------------------------------------------- the tests
 
 
-@requires_node
+@pytest.mark.node
 def test_the_engine_is_bit_identical_to_python(tmp_path):
     """Every layout scalar, every generator field, every count: exact, tolerance ZERO."""
     cases = build_cases()
@@ -3488,7 +3487,7 @@ def test_the_engine_is_bit_identical_to_python(tmp_path):
     assert r["compared"] > 300000, r
 
 
-@requires_node
+@pytest.mark.node
 def test_the_unquantized_intermediates_agree_too(tmp_path):
     """Quantization is a mask: rounding to 3-4 dp hides the great majority of real
     divergence, so a round-only harness would shrug at drift one edit away from visible."""
@@ -3516,7 +3515,7 @@ def test_the_unquantized_intermediates_agree_too(tmp_path):
      "                                        1.0, segCap, prefix, ['highway']);",
      "the ladder highway lane's `loop` field"),
 ])
-@requires_node
+@pytest.mark.node
 def test_the_parity_harness_catches_a_planted_drift(tmp_path, mutation, why):
     """A parity test with no mutation guard is a golden vector wearing a disguise.
 
@@ -3591,7 +3590,7 @@ def test_the_parity_harness_catches_a_planted_drift(tmp_path, mutation, why):
     ("    refuse('got an unexpected keyword argument ' + pyRepr(k));\n", "",
      "a keyword Python's method does not take", {"calltyped": "calltyped"}),
 ])
-@requires_node
+@pytest.mark.node
 def test_the_new_buckets_catch_a_planted_drift(tmp_path, anchor, replacement, why, buckets):
     """MUTATION GUARD for buckets 11, 12, the listing corpus and the call form.
 
@@ -3639,7 +3638,7 @@ def _bucket_hits(r: dict, kind: str) -> int:
     return sum(n for sig, n in r.get("shapes", []) if sig.split("|", 1)[0] == kind)
 
 
-@requires_node
+@pytest.mark.node
 def test_the_build_bucket_is_not_vacuous(tmp_path):
     """ONE BUCKET, BOTH SIGNS.  A build corpus that quietly stopped emitting refusals --
     or stopped emitting acceptances -- would read as a clean pass, and the refusal half is
@@ -3668,7 +3667,7 @@ def test_every_build_verb_is_actually_exercised():
     assert {"blank_device", "from_device"} <= used
 
 
-@requires_node
+@pytest.mark.node
 def test_the_js_advertises_the_python_build_vocabulary(tmp_path):
     """Derived from the dispatcher on BOTH sides, so drift is impossible by construction."""
     assert set(_js_eval(tmp_path, "QCCD.BUILD_METHODS")) == set(BUILD_METHODS)
@@ -3706,7 +3705,7 @@ _BUILD_MUTATIONS = [
 
 
 @pytest.mark.parametrize("anchor,replacement,why", _BUILD_MUTATIONS)
-@requires_node
+@pytest.mark.node
 def test_the_build_bucket_catches_a_planted_drift(tmp_path, anchor, replacement, why):
     """Each mutation must be caught, and caught BY BUCKET 14 rather than by a neighbour."""
     src = ENGINE.read_text(encoding="utf-8")
@@ -3721,7 +3720,7 @@ def test_the_build_bucket_catches_a_planted_drift(tmp_path, anchor, replacement,
         f"about {why}: {r.get('shapes')}")
 
 
-@requires_node
+@pytest.mark.node
 def test_deleting_the_seal_makes_the_refusal_half_go_red(tmp_path):
     """THE GUARD THAT WOULD HAVE CAUGHT TODAY'S STATE.
 
@@ -3779,7 +3778,7 @@ def rules_only_cases(engine: Path = ENGINE, edit_js: Path = EDIT_JS) -> dict:
     }
 
 
-@requires_node
+@pytest.mark.node
 def test_the_rules_bucket_is_not_vacuous(tmp_path):
     """A corpus of clean architectures compares two empty lists and calls that agreement.
 
@@ -3904,7 +3903,7 @@ _RULE_MUTATIONS_JS = [
 
 
 @pytest.mark.parametrize("anchor,replacement,why", _RULE_MUTATIONS_JS)
-@requires_node
+@pytest.mark.node
 def test_the_rules_bucket_catches_a_planted_drift(tmp_path, anchor, replacement, why):
     src = ENGINE.read_text(encoding="utf-8")
     assert src.count(anchor) == 1, f"the mutation anchor moved: {why}"
@@ -3922,7 +3921,7 @@ def test_the_rules_bucket_catches_a_planted_drift(tmp_path, anchor, replacement,
         f"about {why}: {r.get('shapes')}")
 
 
-@requires_node
+@pytest.mark.node
 def test_the_browser_rule_set_is_derived_on_both_sides(tmp_path):
     """`BROWSER_SET` in Python and `mirroredRules()` in JS must be the same 21 rules.
 
@@ -3962,7 +3961,7 @@ def test_every_program_verb_is_exercised():
     assert not missing, sorted(missing)
 
 
-@requires_node
+@pytest.mark.node
 def test_the_prog_bucket_is_not_vacuous(tmp_path):
     """BOTH SIGNS.  Programmes Python lowers AND programmes Python refuses before any
     replay -- the second half is where the browser's error strip either says what
@@ -4004,7 +4003,7 @@ _PROG_MUTATIONS = [
 
 
 @pytest.mark.parametrize("anchor,replacement,why", _PROG_MUTATIONS)
-@requires_node
+@pytest.mark.node
 def test_the_prog_bucket_catches_a_planted_drift(tmp_path, anchor, replacement, why):
     src = ENGINE.read_text(encoding="utf-8")
     assert src.count(anchor) == 1, f"the mutation anchor moved: {why}"
@@ -4021,7 +4020,7 @@ def test_the_prog_bucket_catches_a_planted_drift(tmp_path, anchor, replacement, 
     ("  if (tw && own(TT_KEYWORDS, tw[1])) return parseTargetStatement(text, line);", "", "progtext"),
     ("  if (_isName(p, 'p') && _peekOp(p, 1) === '.') {", "  if (false) {", "calltext"),
 ], ids=["the printed form", "the call form"])
-@requires_node
+@pytest.mark.node
 def test_deleting_a_reader_of_programmes_breaks_the_text_lane(tmp_path, anchor, replacement, bucket):
     """THE TEXT-LANE GUARD.  A programme is read in two forms, `gate MS d0,d1 @S0;` and
     `p.gate("MS", ...)`.  Remove either production from `_parseStatement` and its statements stop
@@ -4057,7 +4056,7 @@ def _signature_text(fn, skip: tuple[str, ...] = ()) -> str:
     return " ".join(out)
 
 
-@requires_node
+@pytest.mark.node
 def test_the_call_form_binds_arguments_as_python_does(tmp_path):
     """The parser's table of parameters IS Python's signatures, name for name."""
     from qccd.api import Machine, Program
@@ -4073,7 +4072,7 @@ def test_the_call_form_binds_arguments_as_python_does(tmp_path):
         n: _signature_text(getattr(Program, n), ("self",)) for n in PROGRAM_METHODS}
 
 
-@requires_node
+@pytest.mark.node
 def test_advertised_methods_are_dispatchable(tmp_path):
     """ADVERTISED IMPLIES DISPATCHABLE, probed directly rather than diffed.
 
@@ -4111,7 +4110,7 @@ def test_advertised_methods_are_dispatchable(tmp_path):
     assert set(got["mutate"]) == set(MUTATE)
 
 
-@requires_node
+@pytest.mark.node
 def test_the_js_covers_every_emitted_statement(tmp_path):
     """L0: the vocabulary is COMPUTED from the shipped listings, never hand-listed.
 
@@ -4203,7 +4202,7 @@ def _command_for(page: Path) -> str:
     return "python -m qccd regen"
 
 
-@requires_node
+@pytest.mark.node
 def test_the_page_inlines_this_exact_engine():
     """The bytes under test must be the bytes that ship.
 
@@ -4315,7 +4314,7 @@ _SCHEMA_MUTATIONS_JS = [
 ]
 
 
-@requires_node
+@pytest.mark.node
 @pytest.mark.parametrize("mutation, why", _SCHEMA_MUTATIONS_JS,
                          ids=[m[0][:28] for m in _SCHEMA_MUTATIONS_JS])
 def test_the_schema_bucket_catches_a_planted_drift(tmp_path, mutation, why):
@@ -4353,7 +4352,7 @@ def test_the_schema_bucket_catches_a_planted_drift(tmp_path, mutation, why):
         f"about the walker. shapes={shapes}")
 
 
-@requires_node
+@pytest.mark.node
 def test_the_engine_carries_no_schema_constant_of_its_own(tmp_path):
     """The structural half of the anti-drift argument, as an assertion.
 

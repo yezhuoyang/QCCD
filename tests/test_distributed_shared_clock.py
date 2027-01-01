@@ -3,7 +3,6 @@ from zipfile import ZipFile
 
 import pytest
 
-from qccd.cert.toolchain import available
 from qccd.distributed import shared_clock
 from qccd.distributed.admission import CONTINUOUS_BRANCH, OPTIMAL_CLOCK, RAW_EXECUTION, RETRY_CLOCK, SHARED_CLOCK, certify
 from qccd.distributed.continuous import PORTS, dispatch, physical_graph, replay_targets
@@ -17,7 +16,7 @@ def prepared_ghz():
     return run, modules, original
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_retry_clock_changes_critical_path_with_factory_duration():
     plan = [{"kind": "factory", "key": "pair", "job": 2, "ns": 4, "parents": [], "locks": ["port"]},
             {"kind": "gate", "key": "gate", "job": 1, "ns": 10, "parents": [], "locks": ["zone"]},
@@ -30,7 +29,7 @@ def test_retry_clock_changes_critical_path_with_factory_duration():
         certify(witness, checker=RETRY_CLOCK)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_earliest_clock_rejects_a_legal_but_delayed_gate():
     plan = [{"key": "pair", "ns": 8, "locks": ["port"], "parents": []},
             {"key": "local", "ns": 3, "locks": ["zone"], "parents": []},
@@ -42,7 +41,7 @@ def test_earliest_clock_rejects_a_legal_but_delayed_gate():
         certify({"policies": [policy]}, checker=OPTIMAL_CLOCK)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_raw_target_rejects_an_angle_below_float_resolution():
     from qccd.cert.tsir import angle
 
@@ -59,7 +58,7 @@ def test_raw_target_rejects_an_angle_below_float_resolution():
         certify(shared_clock.raw_witness(executions, records), checker=RAW_EXECUTION)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 @pytest.mark.parametrize("damage", ["wrong phase", "overlapping inversion", "dirty return"])
 def test_pulse_checker_rejects_semantic_and_order_faults(damage):
     run, modules, original = prepared_ghz()
@@ -109,7 +108,7 @@ def test_shared_clock_repairs_late_gate_after_wait(monkeypatch):
     assert shared_clock.simulate(run, modules, prepared, graph, starts)["referenceStabilizers"] == 6
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_lean_clock_accepts_module_specific_port_and_gate_names():
     run, modules, original = prepared_ghz()
     graph, starts = dispatch(physical_graph(run, modules, original, prefetch=True, network_lookahead=True))
@@ -123,7 +122,7 @@ def test_lean_clock_accepts_module_specific_port_and_gate_names():
     assert receipt["starts"] == starts and receipt["leases"] == 4
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_lean_rejects_reuse_while_the_first_half_is_away_from_its_port():
     run, modules, original = prepared_ghz()
     graph, _ = dispatch(physical_graph(run, modules, original, prefetch=True, network_lookahead=True))

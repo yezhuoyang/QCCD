@@ -26,8 +26,6 @@ from qccd.workspace.tasks import ReleaseError, find_board, list_boards
 
 REPO = Path(__file__).resolve().parents[1]
 TC = Toolchain.discover()
-needs_toolchain = pytest.mark.skipif(TC.qccdc is None or TC.qcheck is None,
-                                     reason="the OCaml compiler and the Lean checker are not built")
 ME = {"kind": "human", "id": "cli"}
 AGENT = {"kind": "agent", "id": "agent:t"}
 
@@ -94,7 +92,8 @@ def test_an_old_pinned_workspace_and_an_old_database_still_open(tmp_path):
     again.close()
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_one_call_submits_a_design_to_a_board_and_another_board_compiles_again(tmp_path):
     ws = Workspace.init(tmp_path / "ws")
     d = ws.create_candidate(ME, title="Little ring")
@@ -127,7 +126,8 @@ def test_one_call_submits_a_design_to_a_board_and_another_board_compiles_again(t
     ws.close()
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_a_submission_compiles_in_the_gate_set_it_names_and_is_graded_in_it(tmp_path):
     """Submit with gate_set rzz: the board's circuit is compiled to R, VZ and RZZ, the entry is graded
     in that set and says so; submitting again in rzz reuses it, and in ms compiles again."""
@@ -156,7 +156,8 @@ def test_a_submission_compiles_in_the_gate_set_it_names_and_is_graded_in_it(tmp_
     ws.close()
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_the_chat_follows_a_submission_to_its_verdict_on_one_card(tmp_path):
     """A live agent polled a BB grade 14 times over 11 minutes, one model call each, while the chat
     stayed busy (2026-09-26).  The chat's card follows a submission from its compile to the verdict by
@@ -193,7 +194,8 @@ def test_the_chat_follows_a_submission_to_its_verdict_on_one_card(tmp_path):
         ws.close()
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_a_submission_right_after_a_run_adopts_the_runs_compile_instead_of_compiling_again(tmp_path):
     """A live agent ran BB on its design and then submitted it; the submission compiled the same
     circuit on the same device again, 29 s (2026-09-26).  It now adopts the run's compile when the
@@ -230,7 +232,8 @@ def test_a_submission_right_after_a_run_adopts_the_runs_compile_instead_of_compi
         ws.close()
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_the_cli_submits_by_board_title(tmp_path):
     env = dict(os.environ, QCCD_RUNTIME_DIR=str(tmp_path / "rt"), QCCD_CODEX="none", QCCD_CLAUDE="none", QCCD_WEB="0",
                PYTHONPATH=str(REPO) + os.pathsep + os.environ.get("PYTHONPATH", ""), PYTHONIOENCODING="utf-8")

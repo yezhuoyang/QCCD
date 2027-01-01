@@ -26,7 +26,6 @@ import copy
 import json
 import os
 import re
-import shutil
 import socket
 import subprocess
 import threading
@@ -55,8 +54,6 @@ PEOPLE = {"ada": {"id": "site:3", "name": "Ada Lovelace", "uploader": None},
 BASE = MANIFEST["seed_base"] * 1_000_000
 
 from chrome_path import CHROME  # noqa: E402
-needs_chrome = pytest.mark.skipif(not (shutil.which("node") and CHROME and Path(CHROME).exists()),
-                                  reason="needs node and Chrome")
 
 
 def _site_page(page: str, depth: int) -> str:
@@ -318,7 +315,7 @@ DECLARED = ("JSON.stringify([].filter.call(document.querySelectorAll('#g3t butto
             " return !k || !(window.QCCD_HINTS || {})[k]; }).map(function(e){ return e.outerHTML.slice(0, 120); }))")
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_the_tasks_page_lists_claims_and_submits(world, tmp_path):
     shots = _shots(tmp_path)
     # the next task for Ada is surface5/grid6x6 (nobody on it yet), its first shard: seed BASE + 0
@@ -456,7 +453,7 @@ def test_the_tasks_page_lists_claims_and_submits(world, tmp_path):
     assert [(r["status"], r["by"], r["seed"]) for r in rec["results"]] == [("accepted", "Ada Lovelace", BASE)]
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_signed_out_and_server_down(world, tmp_path):
     world.signed = False
     steps = [
@@ -504,7 +501,7 @@ ONE_PERSON = (
     " h.remove(); return JSON.stringify({text: text, bars: bars, plain: plain}); })()")
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_goal3_reads_the_campaign(world, tmp_path):
     shots = _shots(tmp_path)
     marks = ("JSON.stringify((function(){ var svg = document.querySelectorAll('#g3-panels svg')[1];"
@@ -592,7 +589,7 @@ def test_goal3_reads_the_campaign(world, tmp_path):
     assert o["plain"] == ["25%", 1, None], o["plain"]
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_the_noise_runs_stand_beside_the_campaign_they_take_apart(world, tmp_path, monkeypatch):
     """The board's campaign moved to a new noise model before the noise campaign did (2026-12-14, qccd-noise@7).
     The full model then draws the new campaign's cases, and a noise run draws the cases of the campaign it
@@ -683,7 +680,7 @@ def test_the_noise_runs_stand_beside_the_campaign_they_take_apart(world, tmp_pat
     assert "kits/surface3/c2lr4x4.zip" in full["zips"], full["zips"]
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_the_gap_section_draws_the_noise_campaign_s_pooled_rates(world, tmp_path, monkeypatch):
     """A code whose noise runs are compiled and not sampled on one computer (goal3-ladder@5, 2026-12-19): "What a
     uniform noise model misses" takes every rate from the campaigns.  The full model's is the board's campaign's, so
@@ -777,7 +774,7 @@ def test_the_gap_section_draws_the_noise_campaign_s_pooled_rates(world, tmp_path
     assert _val(out, 7) == [E["goal3"]["name"], E["noise_ladder"]["name"], E["goal3-ladder-helios"]["name"]]
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_an_open_goal3_page_draws_a_result_submitted_elsewhere(world, tmp_path):
     """The maintainer, 2026-12-04: "make sure all users can see the updated LER leaderboard as soon as a
     user submits a result".  An open Goal 3 page reads the campaign again every minute while it is in view
@@ -829,7 +826,7 @@ GIVE_MANY = ("(function(id, files){ var inp = document.getElementById(id), dt = 
              " inp.files = dt.files; inp.dispatchEvent(new Event('change')); return 'given'; })")
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_claim_every_case_then_submit_the_batch_at_once(world, tmp_path):
     """Claim every case asks first, then claims one shard of each case in the gate set in one request; the
     batch stays on the page with its claims file and run_all.py.  Submit results takes every result file at
@@ -935,7 +932,7 @@ def test_claim_every_case_then_submit_the_batch_at_once(world, tmp_path):
     assert [(r["status"], r["by"], r["seed"]) for r in rec["results"]] == [("accepted", "Ada Lovelace", BASE)]
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_one_persons_results_wear_their_colour(world, tmp_path):
     """The user, 2026-12-05: "Yuewen is using RZZ gate set with Leakage error, please use different color to
     show his results" -- by person, whatever was submitted.  On Goal 3 a point whose results are all the
@@ -1010,7 +1007,7 @@ def _set(sel, value, event="input"):
             f" e.dispatchEvent(new Event({json.dumps(event)})); return 1; }})()")
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_variants_gate_sets_and_the_submit_form(world, tmp_path):
     """Variants on the real service: a case lists its gate sets and decoders, the reference marked, each
     with Download and reproduce; claiming asks the gate set (RZZ disabled, with why, where a case has
@@ -1139,7 +1136,7 @@ def test_variants_gate_sets_and_the_submit_form(world, tmp_path):
     assert len(v) == 1 and v[0]["gate_set"] == "rzz" and v[0]["contributors"] == ["Ada Lovelace"], v
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_goal3_shows_one_variant_at_a_time(world, tmp_path):
     vids = _seed_variants(world.svc)
     marks = ("JSON.stringify((function(){ var svg = document.querySelectorAll('#g3-panels svg')[1];"
@@ -1179,7 +1176,7 @@ def test_goal3_shows_one_variant_at_a_time(world, tmp_path):
     assert _val(out, 5) == []
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_another_version_of_the_reference_decoder_is_folded_and_not_counted(world, tmp_path):
     """The server marks every version of a case's own decoder `reference` and pools the one with the most
     shots.  Only that one is labelled reference; another version (PyMatching 2.3.1 beside 2.4.0) is folded
@@ -1221,7 +1218,7 @@ def test_another_version_of_the_reference_decoder_is_folded_and_not_counted(worl
     assert got["hidden"] and not any("2.3.1" in o for o in got["opts"]), got
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_a_closed_campaign_reads_but_takes_no_claims(world, tmp_path):
     """The operator closed the campaign (close-campaign, 2026-12-01): the Tasks page still lists its cases
     and says it is closed and why, with no Take button and no claim on any row; the Goal 3 page then shows
@@ -1335,7 +1332,7 @@ def _ladder_manifest() -> dict:
     return m
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_the_noise_experiment_is_taken_level_by_level(world, tmp_path):
     """Both experiments are cards at the top of the page.  On the noise experiment the cases are listed by
     level; Take the next task takes the lowest level that still needs a shard, one code after another, and
@@ -1475,7 +1472,7 @@ def _seed_repro(svc) -> None:
     run("ada", "helios_color5_repro/helios98", 20)
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_goal3_draws_the_reproduced_experiments_only_while_their_campaign_is_open(world, tmp_path):
     """The group is a separate one after the eight codes.  With no campaign of that kind open the page has no
     such heading, chart or contents link; once one is open each measured value is a row: the paper's value as
@@ -1606,7 +1603,7 @@ _REC_STATE = ("JSON.stringify((function(){ var r = document.getElementById('g3t-
               " at: Math.round(b.getBoundingClientRect().top)}; })())")
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_goal3_draws_the_chain_s_recorded_rows_and_a_second_reproduction_joins_them(world, tmp_path):
     """The 40-ion chain's reproduction (the user, 2026-12-25: "rows now, machine page later"): a campaign of
     recorded rows alone.  The group draws a row a measured value, X and Z apart, each with the rate under the

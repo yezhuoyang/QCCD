@@ -11,12 +11,10 @@ import time
 import pytest
 
 from qccd.workspace.app import Workspace, WorkspaceError
-from qccd.workspace.evaluator import Toolchain
 from qccd.workspace.perf import compare, frame_at
 from qccd.workspace.runs import program_catalog, resolve_program
 
 HUMAN = {"kind": "human", "id": "cli"}
-needs_compiler = pytest.mark.skipif(Toolchain.discover().qccdc is None, reason="qccdc_cli is not built")
 
 
 @pytest.fixture
@@ -45,7 +43,7 @@ def test_the_catalogue_and_what_people_call_its_programs():
     assert e.value.code == "unknown_program" and "bb144_esm" in str(e.value)
 
 
-@needs_compiler
+@pytest.mark.compiler
 def test_a_run_says_where_the_time_goes(ws):
     j = _wait(ws, ws.start_job(HUMAN, "run", {"program": "ghz4"})["job_id"])
     assert j["status"] == "succeeded", j
@@ -62,7 +60,7 @@ def test_a_run_says_where_the_time_goes(ws):
     assert ws.runs()[0]["run_id"] == j["id"] and ws.runs()[0]["total_ms"] == perf["total"]["ms"]
 
 
-@needs_compiler
+@pytest.mark.compiler
 def test_a_design_too_small_is_refused_with_the_reason(ws):
     j = _wait(ws, ws.start_job(HUMAN, "run", {"program": "bb code"})["job_id"])
     assert j["status"] == "failed"
@@ -72,7 +70,7 @@ def test_a_design_too_small_is_refused_with_the_reason(ws):
     assert e.value.code == "not_ready"
 
 
-@needs_compiler
+@pytest.mark.compiler
 def test_two_drafts_compared(ws):
     ws.create_candidate(HUMAN, name="B")
     ws.apply_change_set({"branch": "cand/B", "expected_revision": 0, "request_id": "b", "mode": "apply",

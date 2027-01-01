@@ -57,7 +57,6 @@ SEED = int(os.environ.get("QCCD_PARITY_SEED", "20260819"))
 N_RANDOM = int(os.environ.get("QCCD_PARITY_EDITS", "24"))
 
 node = shutil.which("node")
-requires_node = pytest.mark.skipif(node is None, reason="node is not on PATH")
 
 
 # --------------------------------------------------------------------- the corpus
@@ -269,7 +268,7 @@ def run_js(corpus: dict, tmp_path: Path) -> dict:
 # ----------------------------------------------------------------------- the tests
 
 
-@requires_node
+@pytest.mark.node
 def test_python_and_js_topology_edits_agree(tmp_path):
     """Every edit, on every shipped architecture, produces the same device on both sides."""
     corpus = build_corpus()
@@ -302,7 +301,7 @@ def test_python_and_js_topology_edits_agree(tmp_path):
     assert n_refused > 10, f"only {n_refused} edits were refused; validation is untested"
 
 
-@requires_node
+@pytest.mark.node
 def test_js_derive_matches_python_on_every_shipped_device(tmp_path):
     """The three derived maps the page ships precomputed, recomputed in JS, must match.
 
@@ -333,7 +332,7 @@ def test_js_derive_matches_python_on_every_shipped_device(tmp_path):
         assert not d, f"{name}: JS derive() disagrees with Python\n  " + "\n  ".join(d[:8])
 
 
-@requires_node
+@pytest.mark.node
 def test_generated_devices_too(tmp_path):
     """The generators, not just the shipped files -- more shapes, including no loops."""
     from qccd.arch.edit import device_from_wire

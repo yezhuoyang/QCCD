@@ -22,7 +22,6 @@ from qccd.workspace.tasks import RELEASES_DIR
 
 SECRET = "s" * 40
 TC = Toolchain.discover()
-needs_toolchain = pytest.mark.skipif(TC.qccdc is None or TC.qcheck is None, reason="toolchain not built")
 HUMAN = {"kind": "human", "id": "cli"}
 
 
@@ -160,7 +159,8 @@ def test_sign_ins_are_rate_limited_per_address(svc):
     svc.start_link("box", "10.9.9.8")                                # another reader is not affected
 
 
-@needs_toolchain
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_the_leaderboard_credits_the_person_and_their_keys_share_it(svc, archive, tmp_path):
     k1 = sign_in(svc, label="laptop")
     k2 = sign_in(svc, label="desktop")

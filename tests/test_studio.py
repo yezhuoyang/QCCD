@@ -50,7 +50,6 @@ STUDIO = OUT / "studio.html"
 RUNNER = Path(__file__).resolve().parent / "studio.mjs"
 
 node = shutil.which("node")
-requires_node = pytest.mark.skipif(node is None, reason="node is not on PATH")
 requires_studio = pytest.mark.skipif(not STUDIO.exists(),
                                      reason="run `python -m qccd studio`")
 
@@ -78,7 +77,7 @@ def drive(page: Path, script=(), tmp_path: Path | None = None) -> dict:
 # ======================================================================================
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_the_empty_canvas_loads_and_claims_nothing_it_did_not_check(tmp_path):
     r = drive(STUDIO, [], tmp_path)
@@ -114,7 +113,7 @@ def test_the_empty_canvas_loads_and_claims_nothing_it_did_not_check(tmp_path):
     assert b["data_layout"] == "tall"
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 @pytest.mark.parametrize("anchor,replacement,why", [
     ("""    ? (EV.self_check_ions === 0""", "    ? (false", "the evidence guard on the self-check"),
@@ -142,7 +141,7 @@ def test_the_empty_start_guard_can_fail(tmp_path, anchor, replacement, why):
 # ======================================================================================
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_the_export_refuses_a_document_python_would_refuse(tmp_path):
     """`Machine.blank(<generator>)` declares no zone types, so every site comes out with
@@ -166,7 +165,7 @@ def test_the_export_refuses_a_document_python_would_refuse(tmp_path):
     assert after["schema_errors"], "schemaErrors() is still schema-only"
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_the_export_still_accepts_what_python_accepts(tmp_path):
     """THE CONVERSE GUARD, in the same file, so the fix cannot pass by refusing everything.
@@ -191,7 +190,7 @@ def test_the_export_still_accepts_what_python_accepts(tmp_path):
     assert r2["steps"][-1]["after"]["export_bytes"] > 1000
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_the_export_guard_can_fail(tmp_path):
     """MUTATION GUARD M2.  Delete the structural half of `schemaErrors` from the emitted
@@ -262,7 +261,7 @@ _PROGRAM = (
 )
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_a_device_built_by_clicking_loads_in_python(tmp_path):
     r = drive(STUDIO, _SCRATCH, tmp_path)
@@ -318,7 +317,7 @@ def _export(tmp_path: Path, script) -> str:
     return out.stdout
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_the_scratch_round_trip_compares_structure_and_not_just_loading(tmp_path):
     """MUTATION GUARD M3.  Perturb one exported coordinate by 1e-9 before handing the file
@@ -337,7 +336,7 @@ def test_the_scratch_round_trip_compares_structure_and_not_just_loading(tmp_path
     assert bad == [clean["geometry"]["nodes"][0]["id"]], bad
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_a_transaction_is_atomic(tmp_path):
     """MUTATION GUARD M4.  `d.site` alone, with no `DeviceBuilder` before it, must roll the
@@ -372,7 +371,7 @@ def test_a_transaction_is_atomic(tmp_path):
 # ======================================================================================
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_a_programme_written_here_is_priced_and_judged_and_python_agrees(tmp_path):
     """THE WHOLE POINT.  Build a device from nothing, write a test programme against it,
@@ -448,7 +447,7 @@ def _export_pair(tmp_path: Path, script) -> tuple[str, str]:
     return a, t
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_the_programme_lane_refuses_a_programme_python_cannot_run(tmp_path):
     """An ion declared to move from where it is NOT stops `replay.py` dead, so no rule
@@ -465,7 +464,7 @@ def test_the_programme_lane_refuses_a_programme_python_cannot_run(tmp_path):
     assert after["n_unchecked"] == N_RULES
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_the_programme_lane_guard_can_fail(tmp_path):
     """MUTATION GUARD M5.  Remove the position check and the page prices a programme
@@ -489,7 +488,7 @@ def test_the_programme_lane_guard_can_fail(tmp_path):
 # ======================================================================================
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_a_snapshot_restores_to_the_same_device_and_the_same_price(tmp_path):
     """`tests/shim.mjs` deliberately does not stub `localStorage`, and must not start:
@@ -511,7 +510,7 @@ def test_a_snapshot_restores_to_the_same_device_and_the_same_price(tmp_path):
     assert r["autosave_ok"] is True and r["autoload_matches"] is True
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_the_persistence_guard_can_fail(tmp_path):
     """MUTATION GUARD M6.  Make `restore` assign the record lists WITHOUT rebuilding, and
@@ -544,7 +543,7 @@ def test_the_persistence_guard_can_fail(tmp_path):
 # ======================================================================================
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_the_layout_regime_is_an_attribute_and_follows_the_window(tmp_path):
     """`classList.add('wide')` ran ONCE at load, so a device that BECAME long-and-thin
@@ -559,7 +558,7 @@ def test_the_layout_regime_is_an_attribute_and_follows_the_window(tmp_path):
         assert w["layout_regimes"] == {"800": "narrow", "1000": "tall", "1400": "wide"}
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_the_layout_guard_can_fail(tmp_path):
     """MUTATION GUARD M7.  Put the load-time `classList.add('wide')` back.  The regime
@@ -586,7 +585,7 @@ def test_the_layout_guard_can_fail(tmp_path):
 # ======================================================================================
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_the_palette_is_derived_from_the_shipped_schema(tmp_path):
     """MUTATION GUARD M8 is `test_a_new_schema_field_reaches_the_palette` below; this is
@@ -615,7 +614,7 @@ def test_the_palette_is_derived_from_the_shipped_schema(tmp_path):
                                    "zone_type", "labels"}, site["fields"]
 
 
-@requires_node
+@pytest.mark.node
 def test_a_new_schema_field_reaches_the_palette_without_touching_javascript(tmp_path):
     """MUTATION GUARD M8, and the one that proves the palette is not hand-written.
 
@@ -677,7 +676,7 @@ def _census(page: Path, tmp_path: Path, program: str) -> dict:
     return json.loads(r.stdout)
 
 
-@requires_node
+@pytest.mark.node
 def test_the_stage_redraws_a_programme_written_in_the_browser(tmp_path):
     """`states`, `before`, `SLOTS` and `cum` were four page-scope CONSTANTS computed once
     against the frames the page was emitted for.  A programme written here produces a
@@ -701,7 +700,7 @@ def test_the_stage_redraws_a_programme_written_in_the_browser(tmp_path):
     assert r["program"]["blocked"] == []
 
 
-@requires_node
+@pytest.mark.node
 def test_the_program_census_catches_a_stage_that_stops_following_the_frames(tmp_path):
     """MUTATION GUARD.  Stop re-deriving the four stage tables when the frame list changes,
     and the stage animates the SHIPPED programme's positions over the AUTHORED programme's
@@ -770,7 +769,7 @@ def test_the_sweep_below_actually_found_pages():
         f"-- an empty sweep is not a pass")
 
 
-@requires_node
+@pytest.mark.node
 @pytest.mark.parametrize("page", _pages_this_build_made(), ids=lambda p: p.stem)
 def test_every_page_agrees_with_the_rule_counts_python_shipped(page, tmp_path):
     """`D.rule_checksum` is SEVENTEEN INTEGERS -- how many violations Python found for each
@@ -797,7 +796,7 @@ def test_every_page_agrees_with_the_rule_counts_python_shipped(page, tmp_path):
     assert b["says_rule_count"] is True
 
 
-@requires_node
+@pytest.mark.node
 def test_the_rule_self_check_withdraws_the_verdicts_when_it_disagrees(tmp_path):
     """MUTATION GUARD.  Change one shipped rule count in the page's data block; the page's
     own pass now disagrees with it, and every browser-set badge must drop to `unchecked`
@@ -823,7 +822,7 @@ def test_the_rule_self_check_withdraws_the_verdicts_when_it_disagrees(tmp_path):
 # ======================================================================================
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_qccd_open_replays_a_browser_design_and_reports_all_27_rules(tmp_path):
     """`qccd studio` without `qccd open` is a ONE-WAY DOOR: designs leave for the browser
@@ -874,7 +873,7 @@ def test_qccd_open_replays_a_browser_design_and_reports_all_27_rules(tmp_path):
     assert cli.returncode == 1
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_the_programme_pane_describes_the_authored_programme_not_the_shipped_one(tmp_path):
     """After Evaluate of a two-statement programme the Program pane must describe THAT
@@ -979,7 +978,7 @@ def test_the_programme_pane_describes_the_authored_programme_not_the_shipped_one
 # harness can assert rather than a picture someone has to look at.
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_every_page_carries_the_scale_it_is_drawn_in(tmp_path):
     """The technology reaches the page, and the page is fitted to it.
@@ -1011,7 +1010,7 @@ def test_every_page_carries_the_scale_it_is_drawn_in(tmp_path):
             "the page is at true scale, so one length means the same in both directions")
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_the_ruler_measures_in_micrometres_and_degrees(tmp_path):
     """Two clicks are a distance, three are an angle, two rails are the angle between them.
@@ -1041,7 +1040,7 @@ def test_the_ruler_measures_in_micrometres_and_degrees(tmp_path):
     assert ruler["off"] is False, "pressing the button again leaves the tool"
 
 
-@requires_node
+@pytest.mark.node
 def test_a_right_click_offers_every_verb_that_applies_to_what_is_under_it(tmp_path):
     """The element menu, on the page `qccd studio` ships.
 
@@ -1087,7 +1086,7 @@ def test_a_right_click_offers_every_verb_that_applies_to_what_is_under_it(tmp_pa
     assert r["restored"] is True, "the probe left the page as it found it"
 
 
-@requires_node
+@pytest.mark.node
 def test_the_page_can_draw_a_shape_and_not_only_measure_one(tmp_path):
     """SKETCH MODE, end to end on the page `qccd studio` ships.
 
@@ -1123,7 +1122,7 @@ def test_the_page_can_draw_a_shape_and_not_only_measure_one(tmp_path):
     assert sk["restored"] is True, "the probe left the page as it found it"
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_true_scale_is_a_toggle_and_the_fit_is_the_other_setting(tmp_path):
     """Off, `sx` and `sy` may differ by up to K_ANISO; on, their ratio is the technology's.
@@ -1146,7 +1145,7 @@ def test_true_scale_is_a_toggle_and_the_fit_is_the_other_setting(tmp_path):
     assert abs(kx - ky) <= 1e-9 * kx, t
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_the_scale_guard_can_fail(tmp_path):
     """MUTATION GUARD.  Take the technology away and the readouts must stop claiming one.

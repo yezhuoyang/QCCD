@@ -25,7 +25,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "tests" / "eval_page.mjs"
 node = shutil.which("node")
-pytestmark = pytest.mark.skipif(node is None, reason="node is not installed")
+pytestmark = pytest.mark.node
 
 DIRECT = [{"do": "mode", "mode": "edit"},
           {"do": "emit", "op": {"method": "set_control", "args": [],

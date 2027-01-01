@@ -5,7 +5,6 @@ page, files and bundle an entry opens) is tests/test_official.py."""
 from __future__ import annotations
 
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -36,7 +35,7 @@ def test_a_ranking_page_takes_the_official_entries_into_its_chart():
     assert leaderboard.with_submissions(src, "no_such_board", "x") == src
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+@pytest.mark.node
 def test_the_layer_scripts_parse(tmp_path):
     js = [leaderboard.SCRIPT.replace("__BOARDS__", "{}").replace("__LOCAL__", '""').replace("__CHARTS__", "[]"),
           leaderboard.CHART_SCRIPT.replace("__BOARD__", "null").replace("__FILES__", "[]"),

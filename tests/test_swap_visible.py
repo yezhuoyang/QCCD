@@ -36,8 +36,7 @@ PROBE = Path(__file__).parent / "swap_visible.mjs"
 NODE = shutil.which("node")
 ARCH = ROOT / "arch"
 
-pytestmark = pytest.mark.skipif(
-    NODE is None, reason="node is not on PATH; the emitted page cannot be executed")
+pytestmark = pytest.mark.node
 
 #: half the bar's half-thickness, in lattice steps, on the shipped layout: the amplitude
 #: every swap reaches at its crossing (sampled, so a little short of it)

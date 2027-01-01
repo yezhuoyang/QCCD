@@ -4,7 +4,6 @@ import random
 
 import pytest
 
-from qccd.cert.toolchain import available
 from qccd.distributed.admission import certify
 from qccd.distributed.circuit import check_performance, compile_circuit
 
@@ -155,7 +154,7 @@ def test_layout_placement_matches_exhaustive_data_and_port_choices():
                 compile_circuit(source, machine)
 
 
-@pytest.mark.skipif(not available(), reason="requires the QCCDCert artifact")
+@pytest.mark.cert
 def test_lean_rejects_claim_of_optimality_for_a_slower_placement():
     from qccd.distributed.admission import PLACEMENT
     from qccd.distributed.placement import placement_witness
@@ -273,7 +272,7 @@ def test_broken_link_phase_timeout_and_explicit_barrier():
         check_inputs(run)
 
 
-@pytest.mark.skipif(not available(), reason="requires the QCCDCert artifact")
+@pytest.mark.cert
 @pytest.mark.parametrize("defect", ["reused_pair", "occupied_memory", "early_gate", "optical_conflict"])
 def test_lean_refuses_forged_circuit(defect):
     run = example("contention" if defect == "optical_conflict" else "ghz")

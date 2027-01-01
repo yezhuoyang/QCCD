@@ -35,7 +35,6 @@ from qccd.gadget.logicq import parse
 from qccd.gadget.programs import showcase
 
 node = shutil.which("node")
-requires_node = pytest.mark.skipif(node is None, reason="node is not on PATH")
 HARNESS = Path(__file__).parent / "gadget_stage.mjs"
 
 
@@ -55,7 +54,7 @@ def stage(built):
     return json.loads(run.stdout.strip().splitlines()[-1])
 
 
-@requires_node
+@pytest.mark.node
 def test_the_design_canvas_never_draws_one_ion_through_another(stage):
     assert stage["total"]["samples"] > 0, "the harness sampled nothing"
     w = stage["worst_overlap"]
@@ -65,7 +64,7 @@ def test_the_design_canvas_never_draws_one_ion_through_another(stage):
         f"{w and w['step']}, t={w and w['t']}")
 
 
-@requires_node
+@pytest.mark.node
 def test_no_ion_jumps_between_one_instruction_and_the_next(stage):
     """The end of instruction *k* must be exactly where *k+1* starts.
 
@@ -80,7 +79,7 @@ def test_no_ion_jumps_between_one_instruction_and_the_next(stage):
         f"{s and s['between']})")
 
 
-@requires_node
+@pytest.mark.node
 def test_the_measurement_actually_meets_the_case_it_is_about(stage):
     """A run in which no ion ever had to get past another proves nothing.
 
@@ -94,7 +93,7 @@ def test_the_measurement_actually_meets_the_case_it_is_about(stage):
         "untested by it")
 
 
-@requires_node
+@pytest.mark.node
 def test_every_leaf_of_the_build_was_walked(stage):
     assert stage["leaves"], "no leaf data was loaded"
     for name, rec in stage["leaves"].items():

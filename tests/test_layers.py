@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -35,7 +34,6 @@ from qccd.verify.rules import (direction_label, geometry_violations, hop_label,
 from qccd.viz import render as R
 
 REPO = Path(__file__).resolve().parents[1]
-requires_node = pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
 
 
 def by_rule(vs) -> dict:
@@ -404,7 +402,7 @@ def test_the_page_stamp_does_not_move_with_the_3d_files():
 
 # ----------------------------------------------------------------------------- one position law
 
-@requires_node
+@pytest.mark.node
 def test_the_3d_stage_puts_every_ion_where_the_flat_stage_has_it(grid_under_ring, tmp_path):
     page = _page(grid_under_ring, tmp_path)
     r = subprocess.run(["node", str(REPO / "tests" / "stage3d.mjs"), str(page)],
@@ -499,7 +497,7 @@ def _layered_zoo() -> list[Machine]:
     ]
 
 
-@requires_node
+@pytest.mark.node
 def test_the_browser_lays_a_layered_machine_out_exactly_as_python_does(tmp_path):
     """`layout.panel_offsets` against `engine.js::panelOffsets`, the drawn nodes against
     `drawnOf`, and the whole layout against `layoutOf`: equal, not close."""

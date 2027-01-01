@@ -34,7 +34,7 @@ for p in (ROOT, TESTS):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 node = shutil.which("node")
-pytestmark = pytest.mark.skipif(node is None, reason="node is not installed")
+pytestmark = pytest.mark.node
 
 
 @pytest.fixture(scope="module")

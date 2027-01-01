@@ -24,11 +24,10 @@ from qccd.gadget.programs import showcase
 
 ROOT = Path(__file__).resolve().parent.parent
 RUNNER = ROOT / "tests" / "gadget_browser.mjs"
-from chrome_path import CHROME  # noqa: E402
 node = shutil.which("node")
 
-pytestmark = [pytest.mark.skipif(node is None, reason="node is not on PATH"),
-              pytest.mark.skipif(CHROME is None, reason="no Chrome; set CHROME")]
+pytestmark = [pytest.mark.node,
+              pytest.mark.browser]
 
 
 @pytest.fixture(scope="module")

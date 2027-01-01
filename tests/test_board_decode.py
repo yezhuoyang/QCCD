@@ -36,7 +36,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 PROBE = ROOT / "tests" / "board_decode_browser.mjs"
 TOGGLE = ROOT / "tests" / "classical_toggle_browser.mjs"
-from chrome_path import CHROME  # noqa: E402
 NODE = shutil.which("node")
 SCRIPTS = ROOT / "Codesign" / "scripts"
 
@@ -44,8 +43,7 @@ SCRIPTS = ROOT / "Codesign" / "scripts"
 # branch: in a checkout without it there is no page to look at
 pytest.importorskip("qccd.site.qec_cycle", reason="the site package is not in this tree")
 
-pytestmark = [pytest.mark.skipif(NODE is None or CHROME is None,
-                                 reason="node and Chrome are needed to look at the page"),
+pytestmark = [pytest.mark.browser,
               pytest.mark.skipif(not (SCRIPTS / "bb_studio.py").exists(),
                                  reason="the leaderboard page builder is not in this tree")]
 

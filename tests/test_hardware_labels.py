@@ -12,7 +12,8 @@ from __future__ import annotations
 import json
 import subprocess
 
-from test_studio import ROOT, STUDIO, _url, node, requires_node, requires_studio
+import pytest
+from test_studio import ROOT, STUDIO, _url, node, requires_studio
 
 _DESIGN = [
     {"do": "canvas", "opts": {"name": "tee", "template": "ring144_24v"}},
@@ -48,7 +49,7 @@ def _run(tmp_path):
     return json.loads(r.stdout)
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_every_site_junction_and_ion_is_named_on_the_canvas_by_default(tmp_path):
     out = _run(tmp_path)
@@ -61,7 +62,7 @@ def test_every_site_junction_and_ion_is_named_on_the_canvas_by_default(tmp_path)
     assert out["button"] == ["tgl on", "true"]           # its hint is markup, which the shim does not read
 
 
-@requires_node
+@pytest.mark.node
 @requires_studio
 def test_the_labels_button_hides_them_and_brings_them_back(tmp_path):
     out = _run(tmp_path)

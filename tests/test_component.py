@@ -168,7 +168,7 @@ def test_the_two_filters_partition_the_listing():
 # ----------------------------------------------------------------- the parity claim
 
 
-@pytest.mark.skipif(NODE is None, reason="node is not on PATH")
+@pytest.mark.node
 def test_a_component_adds_no_verb_and_the_two_halves_agree():
     """THE CLAIM THE WHOLE DESIGN RESTS ON. Feed the identical instantiated records to
     the JS interpreter: it must need no new verb, and must produce the same document."""

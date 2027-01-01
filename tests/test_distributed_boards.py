@@ -5,7 +5,6 @@ import html
 import json
 import random
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -73,7 +72,7 @@ def test_a_circuit_needs_two_architectures_and_a_design_needs_a_board(one_board)
         boards.assign({"d2": b})
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+@pytest.mark.node
 def test_a_reader_ranks_a_board_and_opens_it_whole(one_board, tmp_path):
     designs = {f"d{i}": design(f"d{i}", [["chain4", "race8", "ring6d"][i % 3]], ms=1 + i / 4, pairs=20 - i) for i in range(9)}
     body = boards.index_body(designs, {"d3": "native-ghz"})

@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import sys
 import time
 from pathlib import Path
@@ -355,12 +354,10 @@ def test_the_chat_starts_cursor_when_this_workspace_was_set_up_for_it(svc):
     assert "'/api/sessions/cursor/connect'" in js and "New conversation with Cursor" in js
 
 
-from chrome_path import CHROME  # noqa: E402
-
-needs_chrome = pytest.mark.skipif(not (shutil.which("node") and CHROME), reason="needs node and Chrome")
 
 
-@needs_chrome
+
+@pytest.mark.browser
 def test_the_studio_chat_offers_cursor_and_talks_to_it(svc, tmp_path):
     """In the person's Studio, with only Cursor on the computer: the header says Cursor starts when
     they send, the ⋯ menu offers a new conversation with Cursor, and a message comes back as its answer."""

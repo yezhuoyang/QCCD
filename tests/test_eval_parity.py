@@ -27,7 +27,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "tests" / "eval_parity.mjs"
 node = shutil.which("node")
-pytestmark = pytest.mark.skipif(node is None, reason="node is not installed")
+pytestmark = pytest.mark.node
 
 
 def _model_opts(model, vm) -> dict:

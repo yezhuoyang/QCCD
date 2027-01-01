@@ -7,7 +7,6 @@ import pytest
 
 pytest.importorskip("numpy")
 
-from qccd.cert.toolchain import available
 from qccd.distributed.__main__ import main
 from qccd.distributed.admission import CIRCUIT_CLOCK, certify, verification_session
 from qccd.distributed.circuit import MEAN_PAIR_NS, compile_circuit, usable_slots
@@ -93,7 +92,7 @@ def test_rail_cut_binds_native_geometry_source_and_parked_ports():
     assert rail_cut(source, dict(candidate, capacity=[2, 1]), *args) is None
 
 
-@pytest.mark.skipif(not available(), reason="requires a built QCCDCert")
+@pytest.mark.cert
 def test_round_port_uses_the_uncut_branch_of_the_actual_floorplan():
     from qccd.distributed.sequence_synthesis import plan_native_rounds
 
@@ -122,7 +121,7 @@ def test_placement_and_relay_routing_avoid_a_cut_factory():
         assert simulate_output(run)[0] == pytest.approx(1)
 
 
-@pytest.mark.skipif(not available(), reason="requires a built QCCDCert")
+@pytest.mark.cert
 def test_transport_cut_and_directed_walks_bind_to_the_native_geometry():
     from qccd.distributed.admission import FACTORY_PORTS
 
@@ -211,7 +210,7 @@ def test_plan_is_independent_of_optical_observations(monkeypatch):
         certify_dispatch(forged)
 
 
-@pytest.mark.skipif(not available(), reason="requires a built QCCDCert")
+@pytest.mark.cert
 def test_certified_clock_cli_forecast_execution_and_invalid_order(tmp_path, capsys):
     path = tmp_path / "plan.json"
     with verification_session():
@@ -240,7 +239,7 @@ def test_certified_clock_cli_forecast_execution_and_invalid_order(tmp_path, caps
                          pairNs=MEAN_PAIR_NS, candidates=proposals, jobs=None), checker=CIRCUIT_CLOCK)
 
 
-@pytest.mark.skipif(not available(), reason="requires a built QCCDCert")
+@pytest.mark.cert
 def test_port_certificate_checks_seats_lanes_and_every_gate_binding():
     source, machine = crowded()
     plan = plan_circuit(source, machine)

@@ -62,7 +62,6 @@ RUNNER = Path(__file__).resolve().parent / "editor.mjs"
 ARCH = ROOT / "arch" / "ring144_24v.arch.json"
 
 node = shutil.which("node")
-requires_node = pytest.mark.skipif(node is None, reason="node is not on PATH")
 
 
 #: Directories under `out/` that hold a COPY of a past website build rather than this
@@ -167,7 +166,7 @@ def _export_script(stem, script, page):
     return script
 
 
-@requires_node
+@pytest.mark.node
 @pytest.mark.parametrize("stem, script, why", _EXPORT_SCRIPTS,
                          ids=[f"{r[0].split('__')[0]}:{r[2][:30]}" for r in _EXPORT_SCRIPTS])
 def test_an_edit_never_exports_a_document_python_refuses(stem, script, why, tmp_path):
@@ -211,7 +210,7 @@ def test_an_edit_never_exports_a_document_python_refuses(stem, script, why, tmp_
     assert arch.device.check_structure() == []
 
 
-@requires_node
+@pytest.mark.node
 def test_the_export_harness_catches_a_document_python_refuses(tmp_path):
     """MUTATION GUARD for the test above.
 
@@ -259,7 +258,7 @@ def test_the_export_harness_catches_a_document_python_refuses(tmp_path):
         Architecture.from_json(bad2, validate=True)
 
 
-@requires_node
+@pytest.mark.node
 def test_the_browser_never_writes_a_fraction_into_an_integer_slot(tmp_path):
     """The containment for the one asymmetry a JS mirror provably cannot close.
 
@@ -295,7 +294,7 @@ def test_the_browser_never_writes_a_fraction_into_an_integer_slot(tmp_path):
     assert checked > 100, f"only {checked} integer slots checked; the scan found nothing"
 
 
-@requires_node
+@pytest.mark.node
 @pytest.mark.parametrize("page", _pages(), ids=lambda p: p.stem)
 def test_every_page_can_rebuild_its_own_architecture(page, tmp_path):
     """The page re-runs its OWN interpreter over its OWN listing, from scratch, before the
@@ -326,15 +325,8 @@ def test_every_page_can_rebuild_its_own_architecture(page, tmp_path):
     assert r["census_base"]["overlap_frames"] == 0
 
 
-#: The deck price is the shipped schedule's, imported from a standalone visualizer HTML
-#: that is THIRD-PARTY SOURCE MATERIAL and deliberately not tracked; without it the test
-#: skips by name, as test_golden_24ancilla.py does.
-DECK_HTML = ROOT / "visualizer_24_ancillas_24_junctions_standalone.html"
-
-
-@requires_node
-@pytest.mark.skipif(not DECK_HTML.exists(),
-                    reason=f"{DECK_HTML.name} is not present; it is third-party material and untracked")
+@pytest.mark.node
+@pytest.mark.deck
 def test_a_drag_moves_the_deck_price_and_not_the_corrected_one(tmp_path):
     """THE WORKED EXAMPLE, and the single most useful thing this editor can show.
 
@@ -413,7 +405,7 @@ def test_a_drag_moves_the_deck_price_and_not_the_corrected_one(tmp_path):
         assert r["census_edited"]["overlap_frames"] == 0, r["census_edited"]
 
 
-@requires_node
+@pytest.mark.node
 def test_retuning_a_zone_and_the_wiring_reprices_live(tmp_path):
     """`set_zone` and `set_control` from the browser, diffed against `hardware_report`.
 
@@ -455,7 +447,7 @@ def test_retuning_a_zone_and_the_wiring_reprices_live(tmp_path):
         "channel arithmetic is wrong")
 
 
-@requires_node
+@pytest.mark.node
 def test_a_topology_edit_blocks_the_price_instead_of_guessing(tmp_path):
     """Removing a node the programme uses must make the page REFUSE to show a cost.
 
@@ -540,7 +532,7 @@ def census(page: Path, *, tmp_path: Path = None, edit=None, frames=None) -> dict
     return json.loads(r.stdout)
 
 
-@requires_node
+@pytest.mark.node
 @pytest.mark.parametrize("stem", _STALE_PAGES)
 def test_deleting_a_site_stops_the_animation_instead_of_drawing_a_stale_programme(
         tmp_path, stem):
@@ -570,7 +562,7 @@ def test_deleting_a_site_stops_the_animation_instead_of_drawing_a_stale_programm
     assert site in r["banner"] and "recompile" in r["banner"], r["banner"]
 
 
-@requires_node
+@pytest.mark.node
 def test_removing_a_rail_the_rotation_shuttles_over_stops_the_animation(tmp_path):
     """The wider hole, and it was wider than the ion-on-a-deleted-node case.
 
@@ -591,7 +583,7 @@ def test_removing_a_rail_the_rotation_shuttles_over_stops_the_animation(tmp_path
     assert r["overlap_frames"] == 0, r["worst_pair"]
 
 
-@requires_node
+@pytest.mark.node
 def test_moving_a_site_keeps_the_animation_running(tmp_path):
     """The other half of the property, and the reason the freeze predicate is the
     STRUCTURAL break list and not `PRICE_STATUS == 'blocked'`.
@@ -612,7 +604,7 @@ def test_moving_a_site_keeps_the_animation_running(tmp_path):
     assert r["banner"] == ""
 
 
-@requires_node
+@pytest.mark.node
 def test_undo_restores_the_animation(tmp_path):
     page = OUT / "cyclone_base__rotate__corrected.html"
     _need(page)
@@ -626,7 +618,7 @@ def test_undo_restores_the_animation(tmp_path):
     assert r["overlap_frames"] == 0, r["worst_pair"]
 
 
-@requires_node
+@pytest.mark.node
 def test_pricing_never_discovers_a_topology_break_the_structural_check_missed(tmp_path):
     """The invariant that keeps the two surfaces in sync as the code evolves.
 
@@ -678,7 +670,7 @@ def _demo_page(tmp_path: Path, device: str, kind: str) -> Path:
     return out
 
 
-@requires_node
+@pytest.mark.node
 def test_the_census_catches_ions_drawn_on_a_deleted_node(tmp_path):
     """A test that cannot fail is not a test.  Delete the guard from the emitted page and
     confirm the census reports exactly the defect it exists to catch: ion-on-ion overlap
@@ -715,7 +707,7 @@ def test_the_census_catches_ions_drawn_on_a_deleted_node(tmp_path):
     assert {r["worst_pair"]["a"], r["worst_pair"]["b"]} == {"d5", "d14"}, r["worst_pair"]
 
 
-@requires_node
+@pytest.mark.node
 def test_the_census_catches_a_page_that_freezes_when_it_should_not(tmp_path):
     """The other half.  `if (edited) freeze` would pass every assertion above and destroy
     the editor, so this is the negative control for
@@ -750,7 +742,7 @@ def test_the_census_catches_a_page_that_freezes_when_it_should_not(tmp_path):
         "the mutation did not actually over-freeze; the guard proves nothing")
 
 
-@requires_node
+@pytest.mark.node
 def test_the_side_editor_round_trips_the_listing_byte_for_byte(tmp_path):
     """What the user types is exactly what `m.source()` prints.
 
@@ -772,7 +764,7 @@ def test_the_side_editor_round_trips_the_listing_byte_for_byte(tmp_path):
                     f"\n  browser: {a[i] if i < len(a) else '<eof>'}")
 
 
-@requires_node
+@pytest.mark.node
 def test_typing_into_the_side_editor_changes_the_machine(tmp_path):
     """The text lane and the mouse lane write through the SAME applier.
 
@@ -800,7 +792,7 @@ def test_typing_into_the_side_editor_changes_the_machine(tmp_path):
     assert typed["problems"] == 0
 
 
-@requires_node
+@pytest.mark.node
 def test_the_export_loads_back_into_python(tmp_path):
     """The .arch.json the browser hands over must be a document `Machine.load` accepts.
 
@@ -833,7 +825,7 @@ def test_the_export_loads_back_into_python(tmp_path):
 # --------------------------------------------------------------- the mutation guards
 
 
-@requires_node
+@pytest.mark.node
 def test_the_editor_harness_catches_a_layout_that_stops_recomputing(tmp_path):
     """A harness that cannot fail is decoration.
 
@@ -872,7 +864,7 @@ def test_the_editor_harness_catches_a_layout_that_stops_recomputing(tmp_path):
         "as axis-aligned -- which is the stale layout this guard exists to detect")
 
 
-@requires_node
+@pytest.mark.node
 def test_the_editor_harness_catches_a_price_that_stops_following(tmp_path):
     """Break the re-pricer's junction term and the hardware/price assertions must move.
 
@@ -894,7 +886,7 @@ def test_the_editor_harness_catches_a_price_that_stops_following(tmp_path):
         "self-check is not actually comparing anything")
 
 
-@requires_node
+@pytest.mark.node
 def test_a_drop_onto_another_node_is_refused_outright(tmp_path):
     """The one validation that CANNOT be a warning.
 
@@ -930,7 +922,7 @@ def test_a_drop_onto_another_node_is_refused_outright(tmp_path):
     assert nudge["ready"] is True
 
 
-@requires_node
+@pytest.mark.node
 def test_the_browser_edit_list_replays_in_python_to_the_same_device(tmp_path):
     """THE ROUND TRIP, closed.
 
@@ -993,7 +985,7 @@ def test_the_browser_edit_list_replays_in_python_to_the_same_device(tmp_path):
         assert js_loop["closed"] == loop.closed
 
 
-@requires_node
+@pytest.mark.node
 def test_an_edit_RE_DERIVES_the_rule_verdicts_and_names_what_it_cannot(tmp_path):
     """A green tick for a check that did not run is worse than no tick.
 
@@ -1040,7 +1032,7 @@ def test_an_edit_RE_DERIVES_the_rule_verdicts_and_names_what_it_cannot(tmp_path)
     assert undone["price"] == base["price"], "undo did not restore the price"
 
 
-@requires_node
+@pytest.mark.node
 def test_the_exported_specification_reads_back(tmp_path):
     """The specification the browser hands over must READ BACK as the same machine.
 
@@ -1108,7 +1100,7 @@ AVATAR_PAGES = ["ring144_24v__deck__corrected", "cyclone_base__rotate__corrected
                 "deck_unit_cell__walk__corrected", "h2_racetrack__rotate__corrected"]
 
 
-@requires_node
+@pytest.mark.node
 @pytest.mark.parametrize("stem", AVATAR_PAGES)
 def test_the_palette_avatar_is_the_stage_s_own_mark(stem, tmp_path):
     page = OUT / f"{stem}.html"
@@ -1126,7 +1118,7 @@ def test_the_palette_avatar_is_the_stage_s_own_mark(stem, tmp_path):
     assert p["sample"]["ticks"] == (cap if cap <= 24 else 0)
 
 
-@requires_node
+@pytest.mark.node
 def test_an_unsaturated_capacity_is_actually_covered(tmp_path):
     """THE SWEEP MUST INCLUDE A CAPACITY BELOW 4, or it passes on a fork.
 
@@ -1150,7 +1142,7 @@ def test_an_unsaturated_capacity_is_actually_covered(tmp_path):
         assert row and p["caps"], p
 
 
-@requires_node
+@pytest.mark.node
 def test_every_palette_element_has_a_tile_with_a_real_avatar_in_it(tmp_path):
     """`pal-item` 0, `avatar` 0, `data-add` 0: the palette data was computed and thrown
     away, and the menu was eleven rows of a name and a field count."""
@@ -1201,7 +1193,7 @@ def test_every_palette_element_has_a_tile_with_a_real_avatar_in_it(tmp_path):
         assert e["avatar_len"] > 100, f"{e['type']} has no avatar"
 
 
-@requires_node
+@pytest.mark.node
 @pytest.mark.parametrize("stem,node_min,seg_min", [
     ("cyclone_base__rotate__corrected", 1.0, 0.10),
     ("deck_unit_cell__walk__corrected", 0.95, 0.30),
@@ -1232,7 +1224,7 @@ def test_every_element_on_the_stage_is_clickable(stem, node_min, seg_min, tmp_pa
     assert r["outline_is_mark"]["all"], r["outline_is_mark"]["first"]
 
 
-@requires_node
+@pytest.mark.node
 def test_who_owns_a_press_is_decided_in_one_place(tmp_path):
     """Six presses, six verdicts, one arbiter -- and the right button now has two answers.
 
@@ -1266,7 +1258,7 @@ def test_who_owns_a_press_is_decided_in_one_place(tmp_path):
         "moved without leaving a tool")
 
 
-@requires_node
+@pytest.mark.node
 def test_transport_is_owned_by_programme_validity_not_by_a_mode(tmp_path):
     """`setMode('edit')` used to disable Play/Step/Glide/Phase and `onProgramValidity`
     re-enabled them after the first drop -- two owners, and the buttons told a different
@@ -1289,7 +1281,7 @@ def test_transport_is_owned_by_programme_validity_not_by_a_mode(tmp_path):
     assert r["banner"], "the red banner must say why the transport is withdrawn"
 
 
-@requires_node
+@pytest.mark.node
 def test_dragging_a_node_does_not_pan_the_stage(tmp_path):
     """The page's pan handler had NO mode guard, so a node drag ran both handlers and the
     picture slid out from under the gesture.  Measured on a replayed drag: the viewBox
@@ -1303,7 +1295,7 @@ def test_dragging_a_node_does_not_pan_the_stage(tmp_path):
         f"the stage panned while a node was dragged: {r['vb_base']} -> {r['vb_edited']}")
 
 
-@requires_node
+@pytest.mark.node
 def test_a_segment_and_a_loop_can_be_moved(tmp_path):
     """`begin('segment', ...)` returned null -- `nodeById[id]` is never a segment id -- so
     a segment could be selected and never dragged, and a loop could be neither."""
@@ -1322,7 +1314,7 @@ def test_a_segment_and_a_loop_can_be_moved(tmp_path):
     assert step["result"]["problems"] == [], step
 
 
-@requires_node
+@pytest.mark.node
 def test_escape_cancels_a_live_drag(tmp_path):
     """Escape was bound only in the page's own handler, which cleared the programme filter
     and never told the editor -- so `EDITOR.selection()` was unchanged after Escape and
@@ -1339,7 +1331,7 @@ def test_escape_cancels_a_live_drag(tmp_path):
     assert r["steps"][-1]["edits"] == base["edits"]
 
 
-@requires_node
+@pytest.mark.node
 def test_the_declared_length_note_never_outlives_the_geometry(tmp_path):
     """The price strip's declared-length note is READ OFF THE DEVICE on every rebuild,
     not remembered from the last drop.  Stored, it outlived what it described: ctrl+Z
@@ -1370,7 +1362,7 @@ def test_the_declared_length_note_never_outlives_the_geometry(tmp_path):
     assert r["steps"][-1]["edits"] == 0
 
 
-@requires_node
+@pytest.mark.node
 def test_escape_cancels_a_live_band(tmp_path):
     """Shift-drag from a node draws the dashed segment-to-be.  Escape used to fall through
     to the selection branch: the line stayed drawn and the release still made the
@@ -1396,7 +1388,7 @@ def test_escape_cancels_a_live_band(tmp_path):
     assert r["steps"][5]["segs"] == base["segs"] + 1
 
 
-@requires_node
+@pytest.mark.node
 def test_the_arrows_nudge_a_selection_and_scrub_without_one(tmp_path):
     """ONE keymap.  Two keydown listeners used to share the arrows -- the editor's nudged
     the selection while the page's scrubbed the programme -- so every nudge also moved the
@@ -1427,7 +1419,7 @@ def test_the_arrows_nudge_a_selection_and_scrub_without_one(tmp_path):
     assert redo["edits"] == base["edits"] + 3
 
 
-@requires_node
+@pytest.mark.node
 def test_a_refused_nudge_says_so(tmp_path):
     """`nudge()` used to drop `emit()`'s verdict on the floor, so nudging a selection into
     a neighbour did nothing and said nothing.  Moving J4_4/T4_4h/J5_4 one step right puts
@@ -1445,7 +1437,7 @@ def test_a_refused_nudge_says_so(tmp_path):
     assert r["steps"][-1]["edits"] == r["steps"][0]["edits"]
 
 
-@requires_node
+@pytest.mark.node
 def test_escape_in_the_write_pane_only_leaves_the_field(tmp_path):
     """Escape in a text field used to run `e.target.value = \'\'` for EVERY field, which
     erased a half-written programme in #pwText.  Now it clears only the two listing
@@ -1470,7 +1462,7 @@ def test_escape_in_the_write_pane_only_leaves_the_field(tmp_path):
     assert log[4]["result"] == "help" and r["steps"][5]["help_on"] is False
 
 
-@requires_node
+@pytest.mark.node
 def test_the_help_is_rendered_from_the_keymap(tmp_path):
     """The `?` overlay is generated from the same table `keyGesture` reads: every row has
     a line in #helpBody and no key label appears twice.  A binding without help, or two
@@ -1483,7 +1475,7 @@ def test_the_help_is_rendered_from_the_keymap(tmp_path):
     assert h["every_row_shown"], h["first_missing"]
 
 
-@requires_node
+@pytest.mark.node
 def test_a_node_stays_clickable_after_it_is_added(tmp_path):
     """DEFECT: `hit()` built `GRID` once, lazily, and `rebuild()` never cleared it -- the
     comment on `GRID` claimed it did.  On a device built in the studio the index had been
@@ -1505,7 +1497,7 @@ def test_a_node_stays_clickable_after_it_is_added(tmp_path):
     assert got and got["kind"] == "site" and got["id"] == "N0", got
 
 
-@requires_node
+@pytest.mark.node
 def test_deleting_a_node_does_not_break_every_later_mouse_move(tmp_path):
     """The stale index still named the removed node, so the next pointermove dereferenced
     `nodeById[<gone>]` and threw -- killing hover, dragging and selection for the rest of
@@ -1517,7 +1509,7 @@ def test_deleting_a_node_does_not_break_every_later_mouse_move(tmp_path):
     assert r["reach_edited"]["threw"] == 0, r["reach_edited"]["msg"]
 
 
-@requires_node
+@pytest.mark.node
 def test_the_selection_panel_describes_the_thing_you_clicked(tmp_path):
     """`hit()` returns 'site'/'junction'; `renderInspector` tested `kind === 'node'` and
     `removeSelected` tested `kind === 'segment'` -- three functions, three vocabularies,
@@ -1533,7 +1525,7 @@ def test_the_selection_panel_describes_the_thing_you_clicked(tmp_path):
     assert r2["log"][-1]["result"]["kind"] == "site"
 
 
-@requires_node
+@pytest.mark.node
 def test_a_marquee_selects_what_it_encloses(tmp_path):
     page = OUT / "cyclone_base__rotate__corrected.html"
     _need(page)
@@ -1551,7 +1543,7 @@ def test_a_marquee_selects_what_it_encloses(tmp_path):
         f"must come with them: {sorted(kinds)}")
 
 
-@requires_node
+@pytest.mark.node
 def test_a_loop_refuses_deletion_by_name_rather_than_leaking_topology(tmp_path):
     """Making a loop selectable makes Delete-on-a-loop reachable for the FIRST time, and
     `edit.js` has no `remove_loop` op -- so it would have issued `remove_node` with a loop
@@ -1566,7 +1558,7 @@ def test_a_loop_refuses_deletion_by_name_rather_than_leaking_topology(tmp_path):
     assert r["steps"][-1]["nodes"] == r["steps"][0]["nodes"], "a refusal must change nothing"
 
 
-@requires_node
+@pytest.mark.node
 def test_a_stamp_is_placed_and_deleted_and_undone(tmp_path):
     """The whole gesture, through the palette's own verbs: arm, ghost, drop, select,
     delete, undo -- and the model must come back bit for bit."""
@@ -1590,7 +1582,7 @@ def test_a_stamp_is_placed_and_deleted_and_undone(tmp_path):
     assert r["steps"][-1]["nodes"] == 2, r["steps"][-1]["nodes"]
 
 
-@requires_node
+@pytest.mark.node
 def test_two_double_clicked_sites_can_be_joined_and_test_driven(tmp_path):
     """The un-armed double-click takes THE SAME APPLIER as the armed click.  It used to
     pick by node count -- the first site through the builder (`d.site`), every later one
@@ -1628,7 +1620,7 @@ def test_two_double_clicked_sites_can_be_joined_and_test_driven(tmp_path):
 # of them at once is not telling you which one broke.
 
 
-@requires_node
+@pytest.mark.node
 def test_the_avatar_guard_catches_a_second_renderer(tmp_path):
     """MUTATION.  Give the avatar path its own copy of the site-bar rule -- the exact
     defect the design forbids -- by forking `siteLen` inside `buildStatic`.  The palette
@@ -1658,7 +1650,7 @@ def test_the_avatar_guard_catches_a_second_renderer(tmp_path):
         "the same answer -- the sweep is not proving anything")
 
 
-@requires_node
+@pytest.mark.node
 def test_the_clickability_guard_can_fail(tmp_path):
     """MUTATION.  Delete the one line that invalidates the spatial index."""
     page = OUT / "studio.html"
@@ -1683,7 +1675,7 @@ def test_the_clickability_guard_can_fail(tmp_path):
         "the test passed a page on which every node is permanently unclickable")
 
 
-@requires_node
+@pytest.mark.node
 def test_the_pan_guard_can_fail(tmp_path):
     """MUTATION.  Take the arbiter out of the page's pan handler and the stage must pan
     under the drag again -- while the reach numbers stay put, which is what proves the
@@ -1712,7 +1704,7 @@ def test_the_pan_guard_can_fail(tmp_path):
         "independent and neither assertion is proving what it claims")
 
 
-@requires_node
+@pytest.mark.node
 def test_the_hit_shape_guard_can_fail(tmp_path):
     """MUTATION, TWO-SIDED, because the property is two-sided.
 
@@ -1772,7 +1764,7 @@ def _regen_pages():
             if '<script id="data"' in p.read_text(encoding="utf-8")]
 
 
-@requires_node
+@pytest.mark.node
 @pytest.mark.parametrize("page", _regen_pages(), ids=lambda p: p.stem)
 def test_every_trapping_site_carries_its_technology_s_dc_pairs(page, tmp_path):
     """`n_dc_pairs` per site, and the pitch between two electrodes is `l_dc + g_dc`.
@@ -1811,7 +1803,7 @@ def test_every_trapping_site_carries_its_technology_s_dc_pairs(page, tmp_path):
         assert abs(rng[1] - pads["dc_pitch_um"]) < 1e-6, (key, rng, pads)
 
 
-@requires_node
+@pytest.mark.node
 def test_a_drag_keeps_a_bowed_rail_bowed_and_its_electrodes_on_screen(tmp_path):
     """`liveMove` used to rewrite every incident segment to a straight line and hide its
     pads for the duration of the drag.
@@ -1840,7 +1832,7 @@ def test_a_drag_keeps_a_bowed_rail_bowed_and_its_electrodes_on_screen(tmp_path):
     assert r["edits"] == [], "the probe must leave no edit behind"
 
 
-@requires_node
+@pytest.mark.node
 def test_applying_the_source_text_keeps_a_device_built_by_hand(tmp_path):
     """DEFECT, found 2026-09-16 through a reader's comment on lesson A2: `applySource`
     rebuilt the edit list from topology edits and CHANGED lines only, so every `{build}`

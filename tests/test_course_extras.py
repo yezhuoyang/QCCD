@@ -38,7 +38,7 @@ NODE = shutil.which("node")
 TUTORIAL_JS = ROOT / "qccd" / "viz" / "js" / "tutorial.js"
 DRIVER = Path(__file__).parent / "course_extras.mjs"
 
-pytestmark = pytest.mark.skipif(NODE is None, reason="node is not on PATH")
+pytestmark = pytest.mark.node
 
 #: A single-quoted JavaScript string, escapes intact.
 QUOTED = r"'((?:[^'\\]|\\.)*)'"

@@ -9,7 +9,7 @@ import pytest
 from qccd.distributed.circuit import compile_circuit
 from qccd.distributed.circuit_replay import check_inputs
 from qccd.cert.frames import Device
-from qccd.cert.toolchain import available, find
+from qccd.cert.toolchain import find
 from qccd.distributed.admission import NETWORK_RETIMING, PRE_PROTOCOL_TIMING_HASH, SHARED_CLOCK, certify, receipt_matches, verification_session
 from qccd.distributed.continuous import feedback_runs, feedback_schedule, price_order
 from qccd.distributed.factory import branches
@@ -104,7 +104,7 @@ def device_case(design="chain-grid", branch_number=0):
     return witness
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_network_clock_binds_each_native_lane_even_if_nominal_starts_match():
     witness = device_case()
     unreserved = deepcopy(witness)
@@ -164,7 +164,7 @@ def test_factory_retiming_exposes_missing_ghz_feedback():
     assert times[by_key["local/0/19"]] >= times[by_key["m2/1"]] + nodes[by_key["m2/1"]]["ns"]
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_two_preparations_cannot_claim_the_same_drive():
     from qccd.distributed.continuous import projections
     from qccd.distributed.shared_clock import endpoint_layout
@@ -182,7 +182,7 @@ def test_two_preparations_cannot_claim_the_same_drive():
             certify(graph, checker=SHARED_CLOCK)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_factory_delay_can_land_in_a_single_forbidden_nanosecond():
     witness = device_case()
 

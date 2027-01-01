@@ -481,11 +481,9 @@ def test_the_mcp_page_tools_are_page_actions():
 
 # ---------------------------------------------------------------------- real Chrome
 
-from chrome_path import CHROME  # noqa: E402
-needs_chrome = pytest.mark.skipif(not (shutil.which("node") and CHROME and Path(CHROME).exists()), reason="needs node and Chrome")
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_the_website_with_the_chat_in_chrome(tmp_path, site, monkeypatch):
     from qccd.workspace.runtime import ensure_service, service_request
     monkeypatch.setenv("QCCD_RUNTIME_DIR", str(tmp_path / "runtime"))
@@ -612,7 +610,7 @@ def test_the_website_with_the_chat_in_chrome(tmp_path, site, monkeypatch):
             pass
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_the_chat_folds_to_its_bar_wherever_the_person_put_it(tmp_path, site, monkeypatch):
     """"-" folds the chat to its header bar, and "-" again gives back the size the person chose.
     Once they had clicked or dragged its header, or sized it from the corner, that size sat inline
@@ -709,7 +707,7 @@ def test_the_chat_folds_to_its_bar_wherever_the_person_put_it(tmp_path, site, mo
             pass
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_the_studio_page_takes_page_actions_too(tmp_path, monkeypatch):
     from qccd.workspace.runtime import ensure_service, service_request
     monkeypatch.setenv("QCCD_RUNTIME_DIR", str(tmp_path / "runtime"))
@@ -784,7 +782,7 @@ def test_the_panels_gate_sets_are_the_compilers():
     assert all(s[1].startswith(f"{s[2]} (R, VZ, {s[2]})") for s in sets)
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_the_panels_compile_takes_the_gate_set_chosen(tmp_path, monkeypatch):
     """The Results tab's Gate set choice: MS, the default, posts the compile job it always did (no
     gate_set); RZZ posts `gate_set: "rzz"`, says QCCDCert lowers to MS only, and the job list
@@ -863,7 +861,7 @@ def test_the_panels_compile_takes_the_gate_set_chosen(tmp_path, monkeypatch):
             pass
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_the_agent_draws_a_shape_on_the_persons_studio(tmp_path, monkeypatch):
     """Asked for "a triangle", the agent draws it with the Studio's own sketch verb on the person's
     design page, where they watch it happen; the page commits what the verb drew as the AGENT's
@@ -971,7 +969,7 @@ def _mcp_python():
     return None
 
 
-@needs_chrome
+@pytest.mark.browser
 @pytest.mark.skipif(_mcp_python() is None, reason="the MCP SDK is not installed (requirements-agent.txt)")
 def test_an_mcp_agent_answers_a_question_from_the_page(tmp_path, site, monkeypatch):
     """The whole loop with a real MCP client standing in for Claude Code (pull mode): the
@@ -1090,7 +1088,7 @@ def test_the_mirror_leads_to_the_studio(svc):
     assert "internet connection" not in r.text and 'href="/web/"' in r.text and f'href="{BASE}/studio"' in r.text
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_an_agent_that_goes_the_wrong_way_is_not_stranded(tmp_path, site, monkeypatch):
     """The reported case: asked to "go to the design page", an agent navigated to /web/studio/,
     which the site did not have, and was stranded on an error page without the chat.  Now a
@@ -1157,7 +1155,7 @@ def test_an_agent_that_goes_the_wrong_way_is_not_stranded(tmp_path, site, monkey
             pass
 
 
-@needs_chrome
+@pytest.mark.browser
 def test_the_agent_works_visibly_and_designs_in_the_studio(tmp_path, site, monkeypatch):
     """What a person watching sees: a cursor with the agent's name that moves to what it acts
     on, and the Studio being driven through its own API; plus scroll-by and wait for pacing."""
@@ -1272,13 +1270,8 @@ def test_a_comment_the_agent_posts_shows_in_the_chat(svc):
     assert item["prompt_id"] == r["prompt_id"]
 
 
-def _qccdc_built():
-    from qccd.workspace.evaluator import Toolchain
-    return Toolchain.discover().qccdc is not None
-
-
-@needs_chrome
-@pytest.mark.skipif(not _qccdc_built(), reason="qccdc_cli is not built or installed")
+@pytest.mark.browser
+@pytest.mark.compiler
 def test_the_trace_keeps_mcp_calls_and_page_actions(svc, capsys):
     ws, state, c, w = svc
     csrf = _paired(state, c)

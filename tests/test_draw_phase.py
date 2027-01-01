@@ -28,7 +28,7 @@ sys.path.insert(0, str(ROOT))
 NODE = shutil.which("node")
 SHIM = (Path(__file__).parent / "shim.mjs").as_uri()
 
-pytestmark = pytest.mark.skipif(NODE is None, reason="node is not on PATH")
+pytestmark = pytest.mark.node
 
 #: The prelude hands out the two page internals this asks about, plus a setter for the
 #: playhead: `frame` and `phase` are `let` bindings of the page script, so only a closure

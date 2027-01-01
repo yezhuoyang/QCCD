@@ -263,7 +263,7 @@ def test_one_label_names_every_set():
     assert leaderboard.takes_words(["ms"]) == "Gate set: MS (R, VZ, MS) only."
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+@pytest.mark.node
 def test_the_board_s_list_names_every_entry_s_gate_set(tmp_path):
     """The board's list: a gate set column on every row, an ms entry (and one from before the API
     named it) as plainly as an rzz one, and the sets the board takes in its bar."""

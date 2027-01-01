@@ -43,7 +43,7 @@ BRIDGE = REPO / "Compiler" / "bridge"
 EXAMPLES = REPO / "Compiler" / "examples"
 TOOLS = Toolchain.discover()
 QCCDC = TOOLS.qccdc
-pytestmark = pytest.mark.skipif(QCCDC is None, reason="qccdc_cli is not built")
+pytestmark = pytest.mark.compiler
 
 #: (shipped document whose zones, physics and control are kept, generator params)
 DEVICES = {

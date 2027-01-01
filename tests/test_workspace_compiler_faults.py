@@ -31,7 +31,6 @@ from qccd.workspace.evaluator import Toolchain
 
 REPO = Path(__file__).resolve().parents[1]
 HUMAN = {"kind": "human", "id": "cli"}
-needs_compiler = pytest.mark.skipif(Toolchain.discover().qccdc is None, reason="qccdc_cli is not built")
 
 
 def _two_way_cycle():
@@ -119,7 +118,7 @@ def _always_a_fault(res, tc, *, design, program):
             "compiler_fault": {"rules": ["R22"]}}
 
 
-@needs_compiler
+@pytest.mark.compiler
 def test_a_run_whose_program_breaks_a_rule_fails_and_is_never_adopted(ws, monkeypatch):
     monkeypatch.setattr(results, "_compiler_fault", _always_a_fault)
     j = _wait(ws, ws.start_job(HUMAN, "run", {"program": "ghz4"})["job_id"])
@@ -132,7 +131,7 @@ def test_a_run_whose_program_breaks_a_rule_fails_and_is_never_adopted(ws, monkey
     assert ws._run_to_adopt("main", rel, ws.replayed("main", head.revision).arch_digest(), head.revision) is None
 
 
-@needs_compiler
+@pytest.mark.compiler
 def test_a_submission_whose_program_breaks_a_rule_is_not_graded(ws, monkeypatch):
     monkeypatch.setattr(results, "_compiler_fault", _always_a_fault)
     out = ws.submit_design(HUMAN, design="main")

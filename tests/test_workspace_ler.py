@@ -18,7 +18,6 @@ from qccd.workspace.evaluator import Toolchain, metrics_agree
 from qccd.workspace.tasks import build_release, find_release
 
 TC = Toolchain.discover()
-needs = pytest.mark.skipif(TC.qccdc is None or TC.qcheck is None, reason="the compiler and the Lean checker are not built")
 HUMAN = {"kind": "human", "id": "cli"}
 AGENT = {"kind": "agent", "id": "agent:t"}
 
@@ -57,7 +56,8 @@ def memory_ws(tmp_path_factory):
     ws.close()
 
 
-@needs
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_a_memory_board_ranks_by_the_logical_error_rate(memory_ws):
     ws = memory_ws
     t = ws.submit_design(HUMAN, board="rep3_mem@1", request_id="m1")
@@ -88,7 +88,8 @@ def test_two_graders_agree_on_a_stochastic_metric_within_a_factor():
     assert metrics_agree(m(0.0), m(0.0), pol) == []
 
 
-@needs
+@pytest.mark.compiler
+@pytest.mark.checker
 def test_the_ler_job_measures_any_design(memory_ws):
     ws = memory_ws
     j = _wait(ws, ws.start_job(AGENT, "ler", {"experiment": "rep3", "max_shots": 5000})["job_id"])

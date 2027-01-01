@@ -6,7 +6,6 @@ from zipfile import ZipFile
 
 import pytest
 
-from qccd.cert.toolchain import available
 from qccd.distributed.admission import BRIDGE, BRIDGE_CONNECTIVITY, certify, checker_hash, run_bytes
 from qccd.distributed.boundary_replay import simulate_network
 from qccd.distributed.circuit import compile_circuit
@@ -131,7 +130,7 @@ def test_independent_bridges_overlap_factory_preparation_on_the_same_machine():
     assert times[0] == (44_927_891, 30_994_765)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_lean_refuses_a_bridge_that_fails_to_restore_the_relay():
     run = compile_circuit("qreg q[3]; cx q[0],q[2];", line(3))
     run["source"] = run["source"].rsplit("cx ", 1)[0]
@@ -140,7 +139,7 @@ def test_lean_refuses_a_bridge_that_fails_to_restore_the_relay():
         certify(run, checker=BRIDGE)
 
 
-@pytest.mark.skipif(not available(), reason="requires QCCDCert")
+@pytest.mark.cert
 def test_lean_refuses_an_equivalent_bridge_on_a_missing_optical_link():
     run = example("bridge")
     run["machine"]["links"].pop()

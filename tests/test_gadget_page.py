@@ -23,7 +23,6 @@ from qccd.ir.tsir import TSIR
 from qccd.verify.replay import replay
 
 node = shutil.which("node")
-requires_node = pytest.mark.skipif(node is None, reason="node is not on PATH")
 HARNESS = Path(__file__).parent / "gadget_core.mjs"
 
 
@@ -71,7 +70,7 @@ def test_a_leaf_file_carries_no_path_of_the_machine_that_built_it(built):
     assert thinned, "no provenance log was found to thin; the check would pass on anything"
 
 
-@requires_node
+@pytest.mark.node
 def test_the_page_replays_every_leaf_program_exactly_as_the_verifier(built):
     out, _ = built
     run = subprocess.run([node, str(HARNESS), str(out)], capture_output=True, text=True,
@@ -93,7 +92,7 @@ def test_the_page_replays_every_leaf_program_exactly_as_the_verifier(built):
     assert checked >= 10
 
 
-@requires_node
+@pytest.mark.node
 def test_the_page_model_agrees_with_the_schedule(built):
     out, _ = built
     run = subprocess.run([node, str(HARNESS), str(out)], capture_output=True, text=True,

@@ -22,12 +22,10 @@ from qccd.official.accounts import sign_grant  # noqa: E402
 from qccd.official.service import OfficialService, create_app  # noqa: E402
 from qccd.official.worker import process_one  # noqa: E402
 from qccd.workspace.app import Workspace, WorkspaceError  # noqa: E402
-from qccd.workspace.evaluator import Toolchain  # noqa: E402
 from qccd.workspace.tasks import RELEASES_DIR  # noqa: E402
 
 SECRET = "w" * 40
-TC = Toolchain.discover()
-pytestmark = pytest.mark.skipif(TC.qccdc is None or TC.qcheck is None, reason="toolchain not built")
+pytestmark = [pytest.mark.compiler, pytest.mark.checker]
 HUMAN = {"kind": "human", "id": "view:studio", "label": "Studio"}
 AGENT = {"kind": "agent", "id": "agent:test", "label": "Claude"}
 

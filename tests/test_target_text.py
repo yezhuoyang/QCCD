@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import json
 import math
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -101,7 +100,7 @@ def test_a_compiled_transport_names_the_sites_it_passes():
     assert instruction_text(sh) == "transport q1:T0_0v->T0_1h[shuttle] along (T0_0v.b,T0_1h.a);"
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+@pytest.mark.node
 def test_the_browser_prints_and_reads_the_same_text():
     """engine.js's renderProgramStmt / parse agree with call_text / parse_call."""
     script = (

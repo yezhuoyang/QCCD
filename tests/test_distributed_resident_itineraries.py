@@ -5,14 +5,14 @@ from pathlib import Path
 
 import pytest
 
-from qccd.cert.toolchain import available, find
+from qccd.cert.toolchain import find
 from qccd.distributed.admission import RESIDENT_FEEDBACK, RESIDENT_ITINERARIES, certify, verification_session
 from qccd.distributed.circuit import compile_circuit
 from qccd.distributed.continuous import module_route_problem, projections
 from qccd.distributed.resident_itineraries import optimize_residents, recheck
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples" / "distributed"
-pytestmark = pytest.mark.skipif(not available(), reason="requires the QCCDCert Lean build")
+pytestmark = pytest.mark.cert
 
 
 @verification_session()

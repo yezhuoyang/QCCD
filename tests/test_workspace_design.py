@@ -48,7 +48,7 @@ def _snapshot(page: Path, script: str) -> dict:
     return [rec["snap"] for rec in out["log"] if "snap" in rec][-1]
 
 
-@pytest.mark.skipif(NODE is None, reason="node is not installed")
+@pytest.mark.node
 @pytest.mark.parametrize("script,kinds", [("explicit_edits.json", {"build", "mutate"}),
                                           ("generator_edits.json", {"topology", "mutate"})])
 def test_python_replays_what_the_browser_built(studio_page, script, kinds):

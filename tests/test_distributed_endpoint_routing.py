@@ -4,7 +4,6 @@ from pathlib import Path
 
 import pytest
 
-from qccd.cert.toolchain import available
 from qccd.distributed.admission import ENDPOINT_ROUTE, certify, verification_session
 from qccd.distributed.circuit import compile_circuit
 from qccd.distributed.continuous import (
@@ -43,7 +42,7 @@ def test_route_groups_preserve_scalar_pulse_boundaries():
         native_route_groups(execution)
 
 
-@pytest.mark.skipif(not available(), reason="needs a built QCCDCert")
+@pytest.mark.cert
 def test_minimum_round_trip_through_occupied_chain(tmp_path):
     run = narrow_chain()
     with verification_session():
@@ -68,7 +67,7 @@ def test_minimum_round_trip_through_occupied_chain(tmp_path):
             check_route_searches(run, targets)
 
 
-@pytest.mark.skipif(not available(), reason="needs a built QCCDCert")
+@pytest.mark.cert
 def test_joint_search_routes_from_another_declared_seat(tmp_path):
     run = narrow_chain()
     spec = run["machine"]["endpoints"][0]
