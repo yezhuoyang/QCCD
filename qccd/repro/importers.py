@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from .models import TISCC_US, QCCDSimParams
-from .timed import Event, PortGraph, TimedSchedule
+from ..verify.timed import Event, PortGraph, TimedSchedule
 
 __all__ = ["tiscc_adjacent", "tiscc_grid", "import_tiscc", "qccdsim_device",
            "import_qccdsim", "qccdsim_params", "qasm_cx", "jones_device", "import_jones",

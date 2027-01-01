@@ -13,7 +13,7 @@ from qccd.repro.models import JONES, JONES_WISE, jones_duration
 from qccd.repro.sched_jones import stim_program
 from qccd.repro.sched_wise import build
 from qccd.repro.__main__ import ours_profile
-from qccd.repro.timed import Event, PortGraph, TimedSchedule, check
+from qccd.verify.timed import Event, PortGraph, TimedSchedule, check
 
 
 def test_wise_profile_and_broadcast_faults():

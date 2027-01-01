@@ -2,7 +2,7 @@
 
 Until 2026-10-19 the rules were fixed: twenty-odd Python checks (`qccd/verify/rules.py`), the
 same for every programme, plus a separate set of boolean switches for the papers on Reproduce
-(`qccd/repro/timed.py`'s `Profile`).  Papers assume different rules, and the compiler could
+(`qccd/verify/timed.py`'s `Profile`).  Papers assume different rules, and the compiler could
 not be told which to obey.  Now:
 
 * a **rule** is one assertion about the hardware and the execution, written in a small
