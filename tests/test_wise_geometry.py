@@ -19,7 +19,7 @@ import pytest
 
 from qccd.repro.models import JONES_WISE, jones_duration
 from qccd.repro.sched_jones import stim_program
-from qccd.repro.timed import TimedSchedule, check
+from qccd.verify.timed import TimedSchedule, check
 
 
 TRANSPORT = {"split", "transit", "j_enter", "j_exit", "merge"}

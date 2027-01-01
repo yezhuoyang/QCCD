@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 from typing import Any, Mapping
 
-from .timed import Report, TimedSchedule
+from ..verify.timed import Report, TimedSchedule
 
 __all__ = ["PAPERS", "timeline", "dumps", "paper_timelines"]
 
@@ -130,7 +130,7 @@ def paper_timelines(key: str) -> list[tuple[str, dict[str, Any]]]:
     check`: the paper's runs as the artifact wrote them, ours with strict durations)."""
     from . import catalog, importers, models
     from .__main__ import PROFILES, ROOT, _circuit, _law_and_observers, _open
-    from .timed import check
+    from ..verify.timed import check
 
     laws = {"tiscc": models.TISCC_US}
     p = catalog.paper(key)

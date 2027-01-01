@@ -1479,7 +1479,7 @@ def _ours_programme(p: dict, o: dict, spec: dict):
     from ..repro.__main__ import _open
     from ..repro.devices import layout
     from ..repro.studio import named_after_qubits, studio_arch_doc, to_tsir
-    from ..repro.timed import TimedSchedule
+    from ..verify.timed import TimedSchedule
 
     s = named_after_qubits(TimedSchedule.load(_open(ROOT / p["key"] / o["file"])))
     fam, kw = _layout_for(p, spec)
@@ -1656,7 +1656,7 @@ def _model_studio(p: dict, run: dict, tmp: Path, model):
     from ..repro.__main__ import _open
     from ..repro.devices import layout
     from ..repro.studio import gate_label, studio_arch_doc, to_tsir
-    from ..repro.timed import TimedSchedule
+    from ..verify.timed import TimedSchedule
 
     s = TimedSchedule.load(_open(ROOT / p["key"] / run["file"]))
     pos = layout(s.device, "trapsimd")
@@ -1725,7 +1725,7 @@ def _ionshuttler_section(p: dict) -> str:
         from ..arch import Architecture
         from ..repro.__main__ import _open
         from ..repro.devices import layout, to_arch_doc
-        from ..repro.timed import TimedSchedule
+        from ..verify.timed import TimedSchedule
         from .build import device_svg
         s = _ish_load(first)
         doc = to_arch_doc(s.device, {n: (x, -y) for n, (x, y) in layout(s.device, "ionshuttler").items()},

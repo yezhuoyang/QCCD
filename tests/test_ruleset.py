@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _wise_schedule(d=3, kind="wise"):
-    from qccd.repro.timed import TimedSchedule
+    from qccd.verify.timed import TimedSchedule
     from qccd.repro.sched_jones import stim_program
     base = ROOT / "Reproduce/jones2025"
     with gzip.open(base / f"ours/grid_rot_d{d}_c2_{kind}.schedule.json.gz", "rt") as f:
@@ -94,7 +94,7 @@ def test_jones_wise_opt_out_requires_each_idle_site_switch():
 
 
 def test_jones_wise_transport_excludes_gates_on_idle_traps():
-    from qccd.repro.timed import Event
+    from qccd.verify.timed import Event
     sched, circuit = _wise_schedule()
     ion = sched.qubits["1"]  # idle data qubit during the first layer
     trap = next(t for t, ch in sched.chains.items() if ion in ch)
@@ -338,7 +338,7 @@ def test_a_rule_that_needs_what_an_execution_lacks_does_not_apply():
 # ------------------------------------------------------------------------- schedules
 
 def _line_schedule(gates_on_one_trap_overlap: bool):
-    from qccd.repro.timed import Event, PortGraph, TimedSchedule
+    from qccd.verify.timed import Event, PortGraph, TimedSchedule
     dev = PortGraph(sites={"T0": {"capacity": 3, "ports": {"s0": "R"}},
                            "T1": {"capacity": 3, "ports": {"s0": "L"}}},
                     segments={"s0": ("T0", "T1")})
@@ -351,7 +351,7 @@ def _line_schedule(gates_on_one_trap_overlap: bool):
 @pytest.mark.parametrize("overlap", [False, True])
 def test_a_papers_rule_set_agrees_with_the_timed_checker(overlap):
     from qccd.repro import models
-    from qccd.repro.timed import check as timed_check
+    from qccd.verify.timed import check as timed_check
     from qccd.ruleset import check_schedule
     sched = _line_schedule(overlap)
     circ = [("a", "b"), ("a", "c")]

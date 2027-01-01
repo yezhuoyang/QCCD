@@ -6,7 +6,7 @@ import dataclasses
 
 from qccd.repro import catalog, importers, models
 from qccd.repro.__main__ import ROOT, _open, check_ours
-from qccd.repro.timed import TimedSchedule, check
+from qccd.verify.timed import TimedSchedule, check
 
 
 def test_checks_may_sit_on_any_ancilla_but_must_be_the_true_rows():
