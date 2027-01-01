@@ -15,7 +15,7 @@ from ..distributed.join_capacity import block_graph
 from ..distributed.library_codesign import compile_portfolio
 from ..distributed.native_codesign import _export_files
 from ..distributed.native_sequence import check_sequence
-from ..gadget.logic.statevec import SparseState
+from ..sim.statevec import SparseState
 from .distributed_partial import (
     ASSETS,
     BOUND_NS,

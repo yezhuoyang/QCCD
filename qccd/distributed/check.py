@@ -9,7 +9,7 @@ import cmath
 import math
 from itertools import product
 
-from ..gadget.logic.statevec import SparseState
+from ..sim.statevec import SparseState
 from .factory import branches
 from .protocol import ARCH, FORMAT, operands
 

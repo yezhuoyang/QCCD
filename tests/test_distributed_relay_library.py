@@ -8,7 +8,7 @@ from qccd.distributed.bridge import installed_route
 from qccd.distributed.circuit import NoPhysicalPlacement, source_gates
 from qccd.distributed.circuit_replay import local_gate
 from qccd.distributed.gate_library import clifford_t_alphabet, prepare_library
-from qccd.gadget.logic.statevec import SparseState
+from qccd.sim.statevec import SparseState
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples" / "distributed"
 

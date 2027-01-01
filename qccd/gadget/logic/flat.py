@@ -47,11 +47,11 @@ import time
 from itertools import product
 
 from ...ir.tsir import TSIR
-from .. import gf2
+from ...codes import gf2
 from ..algorithm import Algorithm
-from .circuit import Circuit, from_tsir
+from ...sim.circuit import Circuit, from_tsir
 from .faults import low_weight_logical, propagate
-from .tableau import bits, pauli_bits, simulate
+from ...sim.tableau import bits, pauli_bits, simulate
 
 __all__ = ["flatten_schedule", "sign_off"]
 
@@ -522,7 +522,7 @@ def _sign_off_branch(alg: Algorithm, gir: dict, lib, leaves, branch: dict, *,
     basis_vecs = []
     out_flows: list = []
     if lq:
-        from ..surface import surface_code
+        from ...codes.surface import surface_code
         code = surface_code(3)
         sup = {s: code.logical_support(0, s) for s in ("X", "Z")}
         for letters in product("IXZY", repeat=len(lq)):
@@ -621,7 +621,7 @@ def _schedule_distance(flat, gir, outcome_recs, frame_sets, event_ops, itab, rec
     decoders (their stabilizers, then each output flow's logical operator), so a fault that
     corrupts a surviving block counts like one that corrupts an outcome."""
     t0 = time.time()
-    from ..surface import surface_code
+    from ...codes.surface import surface_code
     code = surface_code(3)
     sup = {s: code.logical_support(0, s) for s in ("X", "Z")}
     exp = Circuit()

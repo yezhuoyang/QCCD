@@ -15,6 +15,6 @@ Each file has (d - 1) / 2 padding rounds. Its graphlike circuit distance is d, a
 than (d - 3) / 2 padding rounds it is not.
 
 `qccd.qec.experiments.y_memory` reads them as our experiments. Transposed, Gidney's patch is the
-standard patch of `qccd.gadget.surface` (Z̄ along a row, X̄ down a column). Every two-qubit gate
+standard patch of `qccd.codes.surface` (Z̄ along a row, X̄ down a column). Every two-qubit gate
 is a CZ between a data qubit and a measure qubit beside it, so the tiled compiler plays them as
 they are.

@@ -7,7 +7,7 @@ as any hand-written program, never as instruction objects built behind the parse
 
 from __future__ import annotations
 
-from .codes import TUTORIAL_BB
+from ..codes.css import TUTORIAL_BB
 
 __all__ = ["showcase", "declarations"]
 

@@ -23,10 +23,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .. import gf2
-from .circuit import Circuit
+from ...codes import gf2
+from ...sim.circuit import Circuit
 from .faults import low_weight_logical, propagate
-from .tableau import NotClifford, simulate
+from ...sim.tableau import NotClifford, simulate
 
 __all__ = ["Block", "LogicalFlow", "Experiment", "build_experiment", "distance_report",
            "logical_pauli", "to_stim_experiment"]
