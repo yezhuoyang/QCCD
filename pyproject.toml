@@ -103,7 +103,4 @@ ignored_imports = [
   "qccd.api -> qccd.viz",
   "qccd.workspace.cli -> qccd.__main__",
   "qccd.workspace.service -> qccd.site.debugpage",
-  "qccd.site.architecture_compilation -> qccd.__main__",
-  "qccd.site.book -> qccd.__main__",
-  "qccd.site.sections.home -> qccd.__main__",
 ]
