@@ -244,7 +244,7 @@ def test_one_document_holds_the_two_durations():
     are composed from (a published document is never edited: a change is its next version)."""
     from qccd.arch import paper
 
-    doc = json.loads((ROOT / "qccd" / "workspace" / "physics" / f"{paper.PHYSICS_ID}.json").read_text(encoding="utf-8"))
+    doc = paper.physics()
     prim = doc["primitives"]
     # qccd-physics@7 set them; qccd-physics@8 (2026-12-17) keeps them
     assert (paper.PHYSICS_ID, prim["measure"]["us"], prim["reset"]["us"]) == ("qccd-physics@8", 120, 10)

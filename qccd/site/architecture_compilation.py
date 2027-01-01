@@ -15,6 +15,7 @@ from typing import Callable
 
 from ..api import Machine
 from ..arch import Architecture, load as load_arch, sizes
+from ..arch.physics_tables import physics_table
 from ..compile import build as build_program
 from ..cost.models import corrected_model
 from ..ir.source_map import build as build_source
@@ -27,7 +28,6 @@ from ..verify import verify
 from ..viz.render import render_html
 
 ROOT = Path(__file__).resolve().parents[2]
-PHYSICS = ROOT / "qccd" / "workspace" / "physics" / "qccd-physics@3.json"
 
 QASM = """OPENQASM 2.0;
 include "qelib1.inc";
@@ -59,7 +59,7 @@ CSS = r"""
 
 
 def _physics() -> dict:
-    return json.loads(PHYSICS.read_text(encoding="utf-8"))
+    return physics_table("qccd-physics@3")
 
 
 def _wise_arch() -> Architecture:

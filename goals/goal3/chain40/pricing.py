@@ -26,7 +26,6 @@ chain's own model, or the study's graded model with nothing changed.
 from __future__ import annotations
 
 import functools
-import json
 import math
 import sys
 from decimal import Decimal
@@ -39,7 +38,7 @@ __all__ = ["settings", "price"]
 
 ROOT = Path(__file__).resolve().parents[3]
 #: the physics table whose background heating the study's models heat the chain by
-PHYSICS = ROOT / "qccd" / "workspace" / "physics" / "qccd-physics@8.json"
+PHYSICS_ID = "qccd-physics@8"
 
 
 @functools.lru_cache(maxsize=None)
@@ -68,7 +67,8 @@ def settings(model: str, task: str | None = None) -> dict:
         if task is not None:
             P["r_2q"] = repro.chain_r_2q(task)
     elif P["heating"]:
-        physics = json.loads(PHYSICS.read_text(encoding="utf-8"))
+        from qccd.arch.physics_tables import physics_table
+        physics = physics_table(PHYSICS_ID)
         # quanta per millisecond in the table: per second, exactly
         P["gamma_bg_per_s"] = float(Decimal(repr(physics["heating"]["anomalous_rate_quanta_per_ms"])) * 1000)
     return P
