@@ -751,7 +751,7 @@ def test_the_side_editor_round_trips_the_listing_byte_for_byte(tmp_path):
     the editor's language can never drift from `_lit` / `_kwd`.
     """
     _need(CORR_PAGE)
-    from qccd.arch.listing import architecture_listing
+    from qccd.author.machine_listing import architecture_listing
     r = drive(CORR_PAGE, [], tmp_path)
     want = architecture_listing(load(ARCH), verify=False).source()
     got = r["source"]
@@ -773,7 +773,7 @@ def test_typing_into_the_side_editor_changes_the_machine(tmp_path):
     to disagree about.
     """
     _need(CORR_PAGE)
-    from qccd.arch.listing import architecture_listing
+    from qccd.author.machine_listing import architecture_listing
     src = architecture_listing(load(ARCH), verify=False).source()
     assert 'zone trap ' in src, src[:400]
     edited = "\n".join(

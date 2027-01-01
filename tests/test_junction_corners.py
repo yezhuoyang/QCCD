@@ -446,8 +446,8 @@ def test_the_language_core_form_walks_round_the_corner():
 
 
 def test_the_listings_count_slots():
-    from qccd.arch.listing import class_participants
-    from qccd.ir.listing import disassemble
+    from qccd.author.machine_listing import class_participants
+    from qccd.author.program_listing import disassemble
     m = dev("ring4x3")
     d = m.arch.device
     assert class_participants(m.arch, "rotate_cw") == d.loop_slots("L0")

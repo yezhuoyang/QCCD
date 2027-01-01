@@ -429,7 +429,7 @@ def test_the_proved_checker_accepts_a_trade_written_as_its_moves(tmp_path):
 # ------------------------------------------------------------------------- the other readers
 
 def test_the_text_form_listing_and_page_read_a_c2lr_programme():
-    from qccd.ir.listing import disassemble
+    from qccd.author.program_listing import disassemble
     from qccd.ir.tsir_text import parse_program, program_text
     from qccd.viz.render import build_view_model
     prog = build(TOUR + [dict(type="simd", cls="reorder_or_not", mode="inter",

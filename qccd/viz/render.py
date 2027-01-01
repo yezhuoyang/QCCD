@@ -47,7 +47,7 @@ from typing import Sequence
 from ..arch import Architecture
 from ..arch.edit import arch_fingerprint, device_to_wire
 from ..arch.generators import GENERATORS
-from ..arch.listing import architecture_listing
+from ..author.machine_listing import architecture_listing
 from ..arch.schema import (
     export_consumers,
     export_defaults,
@@ -58,7 +58,7 @@ from ..api import DEFAULT_TEMPLATE
 from ..cost.hardware import hardware_report
 from ..arch.c2lr import is_c2lr
 from ..cost.models import C2LR_COMPONENT, SWAP_COMPONENT, CostModel
-from ..ir.listing import disassemble, to_page_model
+from ..author.program_listing import disassemble, to_page_model
 from ..ir.provenance import log_of, thin
 from ..ir.tsir import C2LR_TEMPLATES, TSIR, iter_operands, iter_pairs
 from ..verify.control import ControlTrace, control_trace
@@ -245,10 +245,10 @@ def build_view_model(
     all of it is keyed by `Instruction.id` / namespaced object id rather than by
     position, so a future editor can map a click back to the object:
 
-    * `listing` -- the hardware program, disassembled by `qccd.ir.listing` and
+    * `listing` -- the hardware program, disassembled by `qccd.author.program_listing` and
       compressed columnar (~119 KB for the 1,579-instruction deck program);
     * `arch.listing` -- the machine as the declarations that rebuild it (QCCDCert's hardware syntax), from
-      `qccd.arch.listing`, with the same `class:`/`loop:`/`site:` id namespace the
+      `qccd.author.machine_listing`, with the same `class:`/`loop:`/`site:` id namespace the
       program listing joins on;
     * `control` -- one deduplicated control-plane record per instruction from
       `qccd.verify.control`, plus one integer per frame pointing into the table.
@@ -1076,7 +1076,7 @@ def _template_registry(arch: Architecture, stems: "Sequence[str] | str | None" =
     bytes for all nine against ~15 KB for the pair, i.e. about +12% on a 362-420 KB page.
     A PARAMETER, never a branch -- two page kinds would be two implementations of one page.
     """
-    from ..arch.listing import template_records
+    from ..author.machine_listing import template_records
 
     return {stem: [dict(r) for r in template_records(a)]
             for stem, a in _template_archs(arch, stems).items()}
@@ -1121,7 +1121,7 @@ def _template_devices(arch: Architecture, stems: "Sequence[str] | str | None" = 
     way `listing.py` prints them: the non-default parameters only.  An explicit-geometry
     template has no generator to expand and is left out, so the gallery cannot offer it.
     """
-    from ..arch.listing import _nondefault_params
+    from ..author.machine_listing import _nondefault_params
 
     out: dict[str, dict] = {}
     for stem, a in _template_archs(arch, stems).items():

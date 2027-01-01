@@ -36,7 +36,7 @@ sys.path.insert(0, str(ROOT))
 
 from qccd import Machine  # noqa: E402
 from qccd.arch import load  # noqa: E402
-from qccd.arch.listing import (  # noqa: E402
+from qccd.author.machine_listing import (  # noqa: E402
     architecture_listing,
     class_participants,
     round_trip_check,
@@ -44,7 +44,7 @@ from qccd.arch.listing import (  # noqa: E402
 from qccd.compile import build  # noqa: E402
 from qccd.cost import corrected_model, deck_model  # noqa: E402
 from qccd.ir import provenance as prov  # noqa: E402
-from qccd.ir.listing import (  # noqa: E402
+from qccd.author.program_listing import (  # noqa: E402
     disassemble,
     render,
     render_line,

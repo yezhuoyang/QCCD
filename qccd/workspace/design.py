@@ -241,7 +241,7 @@ def base_from_arch(arch: Architecture, policy=None) -> DesignState:
     its call lines into geom/seed/post; this is that split, so a workspace seeded from an
     architecture holds exactly what a page rendered from it holds.
     """
-    from ..arch.listing import architecture_listing
+    from ..author.machine_listing import architecture_listing
 
     lines = architecture_listing(arch, mode="full", policy=policy,
                                  verify=False).to_json(refs=False)["lines"]

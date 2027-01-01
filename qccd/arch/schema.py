@@ -519,7 +519,7 @@ def export_consumers() -> dict:
         F("control.classes.extra.<id>.type", "string", "shift",
           "qccd.api.Machine._orbit_warnings"),
         F("control.classes.extra.<id>.orbit", "string", "any",
-          "qccd.arch.listing.class_participants"),
+          "qccd.author.machine_listing.class_participants"),
         F("control.classes.extra.<id>.entails", "any", None,
           "qccd.cost.models (split/merge charge)"),
         F("control.classes.extra.<id>.delta", "integer", None, None),
