@@ -7,6 +7,7 @@ several machines; so a section must not need another one, and none may be left o
 from __future__ import annotations
 
 import json
+from concurrent.futures import Future
 from pathlib import Path
 
 import pytest
@@ -91,22 +92,25 @@ def test_a_board_is_published_with_its_zips_and_without_its_unpublished_entries(
         return [{"key": k, "status": "ok", "page": f"{k}.studio.html"} for k in keys]
     seed = tmp_path / "seed"
     seed.mkdir()
-    for name in ("index", "index.public", "fast", "slow", "broken", "secret"):
-        suffix = "" if name.startswith("index") else ".studio"
-        (seed / f"{name}{suffix}.html").write_text(f"<html><head></head><body>{name}</body></html>", encoding="utf-8")
+    for name in ("index", "index.public"):
+        (seed / f"{name}.html").write_text(f"<html><head></head><body>{name}</body></html>", encoding="utf-8")
     t = {"id": "toy", "title": "Toy", "seed_dir": seed, "restricted": ["hamsim/m"], "rows": rows("fast", "slow"),
          "disqualified": rows("broken"), "all_rows": rows("fast", "slow", "broken", "secret")}
+    drawn = {}
+    for r in t["all_rows"]:
+        drawn["toy", r["key"]] = page = Future()
+        page.set_result(f"<html><head></head><body>{r['key']}</body></html>")
     zipped = {}
 
     def write_board(task, listed, folder, **kw):
         zipped[folder.relative_to(tmp_path).as_posix()] = [r["key"] for r in listed]
-        return {"built": 1, "copied": 0, "bytes": 0, "missing": ["lost-one"], "failed": []}
+        return {"built": 1, "bytes": 0, "missing": ["lost-one"], "failed": []}
     monkeypatch.setattr(board.repro, "write_board", write_board)
     monkeypatch.setattr(board, "ROOT", tmp_path)
     public, whole = "board/toy", "hamsim/m/toy"
-    shown = section_pages(lambda site: board.restricted_board(site, t))
+    shown = section_pages(lambda site: board.restricted_board(site, t, drawn))
     assert {p["active"] for p in shown.values()} == {"hamsim/m"} and f"{whole}/secret.studio.html" in shown
-    shown = section_pages(lambda site: board.public_board(site, t))
+    shown = section_pages(lambda site: board.public_board(site, t, drawn))
     assert set(shown) == {f"{public}/{name}" for name in ("index.html", "fast.studio.html", "slow.studio.html",
                                                           "broken.studio.html")}
     assert "index.public" in shown[f"{public}/index.html"]["page"]

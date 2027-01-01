@@ -536,7 +536,7 @@ R20/R21 caught on every shipped ring; fixed in the generators. The OCaml router 
 uniform cycles; the 28 board programmes it had batched were rewritten by
 `qccd/compile/uniform.py` or recompiled (`Codesign/scripts/uniformize_entries.py`,
 `recompile_entries.py`), the small codes fully recompiled, and every board page now takes
-its running time from the replay of the programme it shows (`bb_studio.py::build_one`,
+its running time from the replay of the programme it shows (`bb_studio.py::board_row`,
 `numbers.T_source == "replay"`). Consequences on the boards: the torus, annulus, random
 and Tanner designs fail geometry and stay listed as failing; the BB lattices cost ~3x more
 transport time under R22 and the ring answer is unchanged; the site's three-per-task view
