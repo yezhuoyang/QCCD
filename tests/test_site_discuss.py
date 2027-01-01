@@ -107,13 +107,15 @@ def test_a_strangers_design_is_opened_apart_from_the_site():
     assert not re.search(r"getElementById|querySelector|innerHTML|style\.", block)
 
 
-def test_the_build_writes_the_page_and_drops_what_it_replaced():
-    src = (ROOT / "qccd" / "site" / "build.py").read_text(encoding="utf-8")
-    assert 'put("discuss/index.html", discuss.page(PAGE, STYLE), 1, "discuss")' in src and "discuss.files()" in src
-    # the Design page carries the listener that opens a post's design
-    assert "cowork.studio_block() + discuss_studio_block())" in src
-    assert "giscus" not in src and not (ROOT / "qccd" / "site" / "giscus.json").exists()
+def test_the_build_writes_the_page_and_drops_what_it_replaced(section_pages):
     from qccd.site import discuss
+    from qccd.site.sections import home
+    site = section_pages(home.single_pages, whole=True)
+    assert site.put_pages["discuss/index.html"]["active"] == "discuss"
+    assert all((site.out / rel).read_bytes() == blob for rel, blob in discuss.files())
+    # the Design page carries the listener that opens a post's design
+    assert discuss.studio_block() in section_pages(home.studio)["studio.html"]["extra"]
+    assert not (ROOT / "qccd" / "site" / "giscus.json").exists()
     rows = discuss.index_entries()
     assert rows[0]["u"] == "discuss/?new=" and all(r["u"].startswith("discuss/") for r in rows)
 

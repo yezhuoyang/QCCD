@@ -189,6 +189,10 @@ def test_the_goal3_page_offers_compare_on_every_row_that_opens_a_page():
     assert "a.setAttribute('data-compare-page', to)" in page and "'data-compare-group'" in page
 
 
-def test_the_site_build_writes_the_section():
-    src = (ROOT / "qccd" / "site" / "build.py").read_text(encoding="utf-8")
-    assert "battlepage.index_entries()" in src and "battlepage.write(out, put, PAGE, STYLE)" in src
+def test_the_site_build_writes_the_section(section_pages, monkeypatch):
+    from qccd.site import battlepage, debugpage
+    from qccd.site.sections import play
+    monkeypatch.setattr(debugpage, "write", lambda *a: 0)               # the debugger's own files: tests/test_debug.py
+    site = section_pages(play.build, whole=True)
+    assert "battle/index.html" in site.put_pages and (site.out / "battle" / "pick.js").exists()
+    assert battlepage.index_entries()[0] in site.index

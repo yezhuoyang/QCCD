@@ -40,6 +40,7 @@ import hashlib
 import json
 import math
 import re
+from functools import lru_cache
 from pathlib import Path
 from typing import Sequence
 
@@ -728,8 +729,7 @@ def build_view_model(
         # this verdict labelled as computed at build time.  `tests/test_tutorial.py`
         # recomputes it from `qccd.viz.course` and compares.
         "tutorial_cases": _course.cases_for_page(),
-        "tutorial_verdicts": _course.verdicts(model),
-        "tutorial_measured": _course.measured(model),
+        **_course_numbers(model),
         # THE RULE HALF OF THE CHECKSUM.  Twenty-one integers: how many violations Python
         # found for each rule the browser can also check.  COUNTS, not verdicts --
         # `architectureViolations` once reported 2 where Python reported 77 and the
@@ -1171,8 +1171,30 @@ def _template_devices(arch: Architecture, stems: "Sequence[str] | str | None" = 
     return out
 
 
+def _course_numbers(model: CostModel) -> dict:
+    """What the course shows under this clock: Python's verdict on each of its cases, and Part D's
+    measurements.  Like the component catalogue they belong to the clock and not to the page, so a
+    build that writes hundreds of pages makes them once for each; a page gets a copy of its own."""
+    frozen = getattr(getattr(type(model), "__dataclass_params__", None), "frozen", False)
+    # only a frozen model is its value: one that can change is asked again
+    return json.loads((_course_text if frozen else _course_text.__wrapped__)(model))
+
+
+@lru_cache(maxsize=16)
+def _course_text(model: CostModel) -> str:
+    return json.dumps({"tutorial_verdicts": _course.verdicts(model), "tutorial_measured": _course.measured(model)})
+
+
 def _component_registry() -> dict:
-    """The shipped component catalogue, as the records that build each one.
+    """The shipped component catalogue, each page's own copy of it (`_component_registry_text`)."""
+    return json.loads(_component_registry_text())
+
+
+@lru_cache(maxsize=1)
+def _component_registry_text() -> str:
+    """The shipped component catalogue, as the records that build each one: JSON, made once in
+    a process.  It depends on the code alone, takes over a second, and a website build writes
+    hundreds of pages.
 
     Exactly the shape `_template_registry` uses, and for the same reason: a component
     travels as the PROGRAM THAT DECLARES IT, in the one language both halves already
@@ -1216,7 +1238,7 @@ def _component_registry() -> dict:
         }
         for r in out[name]["records"]:
             assert str(r["method"]) in GEOMETRY_METHODS, (name, r["method"])
-    return out
+    return json.dumps(out)
 
 
 #: Substrings that would make the page reach the network, forbidden anywhere in the

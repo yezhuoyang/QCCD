@@ -279,6 +279,19 @@ def page_title(page: str) -> str:
     return html.unescape(m.group(1)).strip() if m else ""
 
 
+def studio_pages(site: Path) -> list[tuple[str, str]]:
+    """Every page of a built site the debugger can open, as `(path, title)`: the Studio pages, which
+    carry the loader.  Its own page is none of them, nor is Side by side, which plays two of them."""
+    found = []
+    for p in sorted(site.rglob("*.html")):
+        rel = p.relative_to(site).as_posix()
+        if not rel.startswith(("debug/", "battle/")):
+            page = p.read_text(encoding="utf-8")
+            if 'id="qdbg-loader"' in page:
+                found.append((rel, page_title(page)))
+    return found
+
+
 def rulesets() -> list[dict]:
     """Every rule set the website ships, written out whole, for the Rules tab."""
     from ..ruleset import load, names

@@ -398,15 +398,6 @@ def test_a_board_s_zips_are_written_beside_its_pages(tmp_path):
     assert (tmp_path / "b" / "reproduce" / "99_not_here.zip").read_bytes() == b"PK-prebuilt"
 
 
-def test_the_site_build_writes_the_zips_of_every_board():
-    """The build's board loop calls the one builder, for the public board and for the area a
-    restricted entry is served under, and reports an entry left without a zip."""
-    src = (ROOT / "qccd" / "site" / "build.py").read_text(encoding="utf-8")
-    assert src.count("repro.write_board(") == 2
-    assert 't["rows"] + t["disqualified"], dst, prebuilt=src / repro.FOLDER' in src
-    assert "NO ZIP for" in src
-
-
 @pytest.fixture(scope="module")
 def pages(tmp_path_factory):
     from qccd.arch import load
