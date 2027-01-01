@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 
 from ..arch import Architecture
-from ..cert.driver import SPREAD, compile_for_machine
+from ..cert.driver import SPREAD
 from ..cert.extensions import heat
 from ..cert.toolchain import ROOT
 from ..cost import corrected_model
@@ -20,6 +20,7 @@ from ..verify import verify
 from ..viz.render import render_html
 from .admission import certify, run_bytes
 from .check import check, native_branch
+from .endpoint_routing import compile_endpoint
 from .handoff import DEFAULT_FLIGHT_NS, GATE, PORT, STORE, lane, witness
 
 
@@ -99,8 +100,8 @@ def compile_local(run: dict, folder: Path, *, flight_ns=DEFAULT_FLIGHT_NS) -> di
         local.mkdir(parents=True, exist_ok=True)
         qasm = local / "endpoint.qasm"
         qasm.write_text(source, encoding="utf-8")
-        result = compile_for_machine(arch, model, qasm, local, extra_rules=[SPREAD],
-                                     initial_sites=(GATE, PORT), waypoints=((1, STORE), (1, GATE)))
+        result = compile_endpoint(arch, model, qasm, local, extra_rules=[SPREAD],
+                                  initial_sites=(GATE, PORT), waypoints=((1, STORE), (1, GATE)))
         prepared[module] = prepare_consumer(module, arch, model, result.tsir, run["consumer"]["pair"])
         targets[module] = arch, result.certificate, qasm
         endpoints[module] = {"source": source, "target": result.tsir, "certificate": result.certificate,
