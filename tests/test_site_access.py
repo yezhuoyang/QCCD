@@ -94,7 +94,7 @@ def test_co_design_research_is_for_signed_in_readers(path, guard):
 
 
 def test_the_bar_names_no_guarded_page():
-    nav = (SITE / "nav.html").read_text(encoding="utf-8")
+    nav = (SITE / "shell" / "nav.html").read_text(encoding="utf-8")
     assert not UNPUBLISHED.search(nav)
     for prefix in access.MEMBERS + tuple(p for ps in access.GRANTED.values() for p in ps):
         assert prefix not in nav, prefix
@@ -102,7 +102,7 @@ def test_the_bar_names_no_guarded_page():
         assert access.guard_of(href) is None, href
     assert nav.count('data-part="distributed"') == 1                # Distributed Computation: one entry of the bar, on every page
     # a granted reader's links come from the accounts service, with who they are
-    bar = (SITE / "comments.html").read_text(encoding="utf-8")
+    bar = (SITE / "shell" / "comments.html").read_text(encoding="utf-8")
     assert "ME.links" in bar and not UNPUBLISHED.search(bar)
 
 
@@ -183,11 +183,11 @@ def test_the_sign_in_pages_work_at_any_depth(make, rel, section_pages):
     """nginx answers a guarded address with these pages at that address (`/hamsim/m/x.html`,
     `/board/goal3/p/...`), not at `/restricted/`, so no link on them may be relative: the
     bar, the footer's logos and the scripts all name the site root as `/`."""
-    from qccd.site import build
+    from qccd.site import shell
     from qccd.site.sections import home
     written = section_pages(home.single_pages)[rel]
-    assert written["page"] == getattr(access, make)(build.PAGE, build.STYLE) and written["depth"] is None
-    page = build.with_nav(getattr(access, make)(build.PAGE, build.STYLE), None, None, "[]")
-    page = page.replace("__FOOTER__", build.FOOTER).replace("__SITEROOT__", build.site_root(None))
+    assert written["page"] == getattr(access, make)(shell.PAGE, shell.STYLE) and written["depth"] is None
+    page = shell.with_nav(getattr(access, make)(shell.PAGE, shell.STYLE), None, None, "[]")
+    page = page.replace("__FOOTER__", shell.FOOTER).replace("__SITEROOT__", shell.site_root(None))
     assert "../" not in page and "__ROOT__" not in page
     assert 'src="/static/ucla.svg"' in page and 'href="/hamsim/"' in page
