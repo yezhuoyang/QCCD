@@ -20,9 +20,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .. import gf2
-from .circuit import Circuit
-from .tableau import NotClifford, pauli_bits, simulate
+from ...codes import gf2
+from ...sim.circuit import Circuit
+from ...sim.tableau import NotClifford, pauli_bits, simulate
 
 __all__ = ["Flow", "Spec", "verify_flows"]
 

@@ -25,7 +25,7 @@ judged from its Python encoding, as the table below describes.
 | L0 Hamiltonian | terms, lattice, symmetry | `qccd/hamsim/hamiltonian.py` `Hamiltonian` | exact matrix for small n (`matrix`) | n, bonds, groups |
 | L1 algorithm | a product formula: groups of commuting terms, order, steps | `hamiltonian.trotter_unitary` | `trotter_error` against `expm` (small n), each group a matching | rotations and rotation layers per step, error at t |
 | L2 logical program | rotations, automorphisms, Clifford layers on named logical qubits | LogicQ `.lq` (`qccd/gadget/logicq.py`), extended below | the logic flows and statevector (`qccd/gadget/logic/`) | logical depth by kind |
-| L3 code and logical operations | a CSS code; each operation as a gadget with a contract | `qccd/gadget/codes.py` `CSSCode`; leaves in `qccd/gadget/leaves/` | `CSSCode.valid`, `transversal_preserves`, `permutation_preserves`, `logical_action`; `logic/contract.py` | n, k, d; which logical map each operation is |
+| L3 code and logical operations | a CSS code; each operation as a gadget with a contract | `qccd/codes/css.py` `CSSCode`; leaves in `qccd/gadget/leaves/` | `CSSCode.valid`, `transversal_preserves`, `permutation_preserves`, `logical_action`; `logic/contract.py` | n, k, d; which logical map each operation is |
 | L4 syndrome circuit | an extraction schedule for the code | stim circuits (`qccd/qec/`) | noiseless determinism; `logic/experiment.py` fault distance | circuit-level distance, LER per round |
 | L5 machine and compile | the machine and the compiled programme | `qccd/arch/`, qccdc / QCCDCert | the rules (`qccd/verify/rules.py`, R1–R39); R10 (`check_cert`, Lean) | time per round, per step; ions |
 | L6 evaluation | the metrics as text | `qccd/evalset/library/hamsim.eval` (to come) | the evaluation interpreter, Python and browser | the board's columns |
@@ -131,4 +131,4 @@ checker):
 
 `qccd/hamsim/`: `hamiltonian.py` (L0–L1), `bicycle.py` (the bicycle-chain layout over
 `CSSCode`), `star.py` (STAR's exact formulas and the quoted fits). The code layer is
-`qccd/gadget/codes.py`. Tests are `tests/test_hamsim.py`.
+`qccd/codes/css.py`. Tests are `tests/test_hamsim.py`.

@@ -29,7 +29,7 @@ from ...api import Machine
 from ...arch.builder import DeviceBuilder
 from ..logic.spec import Flow, Spec
 from ..model import Master, Port
-from ..surface import patch
+from ...codes.surface import patch
 from .bay import Bay, BayProgram
 from .common import (LeafBuild, add_port_stub, declare_port_classes, declare_port_zone, tidy)
 

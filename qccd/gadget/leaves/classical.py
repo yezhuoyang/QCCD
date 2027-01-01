@@ -87,7 +87,7 @@ def decoder(*, name: str = "dec_d3", se_circuit=None, latency: dict | None = Non
     check = None
     if se_circuit is not None:
         from ..logic.experiment import Block, LogicalFlow, build_experiment
-        from ..surface import surface_code
+        from ...codes.surface import surface_code
         code = surface_code(3)
         data = [f"d{q}" for q in range(code.n)]
         blk = Block(code, data, "A")

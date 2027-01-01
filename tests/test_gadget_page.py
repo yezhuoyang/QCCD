@@ -110,7 +110,7 @@ def test_the_page_model_agrees_with_the_schedule(built):
 
 def _arch_of(data: dict, out: Path):
     """The testbench device of a leaf, rebuilt from the characterized library's builders."""
-    from qccd.gadget.codes import TUTORIAL_BB, bivariate_bicycle, parse_poly
+    from qccd.codes.css import TUTORIAL_BB, bivariate_bicycle, parse_poly
     from qccd.gadget.leaves import memory, transport
     name = data["master"]
     if name.startswith("mem_"):

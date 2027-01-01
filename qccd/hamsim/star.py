@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import math
 
-from ..gadget import gf2
+from ..codes import gf2
 from .bicycle import BicycleChain
 
 #: Ismail et al. 2026, distance-6 eight-logical-qubit bicycle chain instance, circuit-level

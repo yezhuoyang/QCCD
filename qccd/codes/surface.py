@@ -38,7 +38,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from functools import cached_property
 
-from .codes import CSSCode
+from .css import CSSCode
 
 __all__ = ["Check", "Patch", "patch", "surface_code", "merged_patch", "Contact"]
 

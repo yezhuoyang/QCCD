@@ -12,11 +12,11 @@ so the X and Z checks have the same support: the code is self-dual, and every ch
 weight-2|a| pattern, translated.  Each row of each block carries one logical qubit: X (or Z) on
 the row's m qubits.  The worked example is [[42,6,6]]: l = 3, m = 7, a = 1 + y^3 + x y^2 + x y^4.
 
-The code itself is `qccd.gadget.codes.CSSCode` (built by `codes.bicycle_chain`), the object the
+The code itself is `qccd.codes.css.CSSCode` (built by `codes.bicycle_chain`), the object the
 gadget layer and LogicQ agree on; this module adds only the names a simulation needs: data qubit
 (block, i, j) with block 0 = H, 1 = V, i in Z_l the row and j in Z_m the column, indexed
 block*l*m + i*m + j (the same order as the code's columns), and the row logicals.  Vectors are
-bitsets (bit q = data qubit q), as in `qccd.gadget.gf2`.
+bitsets (bit q = data qubit q), as in `qccd.codes.gf2`.
 """
 from __future__ import annotations
 
@@ -24,8 +24,8 @@ from dataclasses import dataclass
 from functools import cached_property
 from itertools import combinations
 
-from ..gadget import codes, gf2
-from ..gadget.codes import CSSCode
+from ..codes import css as codes, gf2
+from ..codes.css import CSSCode
 
 #: the worked example of the family: a(x, y) = 1 + y^3 + x y^2 + x y^4, as (power of x, power of y)
 A_42_6_6 = ((0, 0), (0, 3), (1, 2), (1, 4))

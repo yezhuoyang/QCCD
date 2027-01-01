@@ -196,7 +196,7 @@ def auto_ccx_check() -> dict:
 
 def ccz_factory(*, name: str = "msccz"):
     from ..logic.faults import propagate
-    from ..logic.statevec import run_postselected
+    from ...sim.statevec import run_postselected
     from .places import KEEP, _cooled, _master
 
     W = 10

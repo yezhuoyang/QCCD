@@ -38,7 +38,7 @@ from pathlib import Path
 from ...api import Machine
 from ...compile.cooling import CoolingPolicy, insert_cooling
 from ...cost.models import corrected_model
-from .. import gf2
+from ...codes import gf2
 from ..model import Master, Port
 from .common import LeafBuild, add_port_stub, declare_port_classes, declare_port_zone, tidy
 from .memory import RingProgram

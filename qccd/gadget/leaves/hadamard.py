@@ -22,7 +22,7 @@ from __future__ import annotations
 from ..logic.experiment import Block, LogicalFlow
 from ..logic.spec import Flow, Spec
 from ..model import Port
-from ..surface import patch
+from ...codes.surface import patch
 from .bay import BayProgram, bay, place
 from .common import LeafBuild, tidy
 

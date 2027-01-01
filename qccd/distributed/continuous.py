@@ -15,7 +15,7 @@ from ..cert.extensions import heat
 from ..cert.machine import translate, waveforms
 from ..cert.toolchain import find
 from ..cost import corrected_model
-from ..gadget.logic.statevec import SparseState
+from ..sim.statevec import SparseState
 from ..ir.source_map import build as source_map
 from ..verify import verify
 from ..verify.replay import _resolve_participants
