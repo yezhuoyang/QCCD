@@ -45,7 +45,8 @@ try {
   }
   out.ready = ready;
   out.town = await evaluate(`(() => { const G = window.GADGETS; G.go(""); G.seek(G.M.makespan * 0.3); G.fit();
-    const t0 = performance.now(); G.drawStage(); G.drawTimeline(); const ms = performance.now() - t0;
+    // the best of three: how long the drawing takes, not what else the machine was doing
+    const ms = Math.min(...[1, 2, 3].map(() => { const t0 = performance.now(); G.drawStage(); G.drawTimeline(); return performance.now() - t0; }));
     const legend = [...document.querySelectorAll("#legend .lg-cats span")].map((s) => s.textContent);
     const shapes = Object.fromEntries(Object.entries(G.CATS).map(([k, c]) => [k, c.shape]));
     return { what: document.getElementById("hudWhat").textContent, legend, ms, shapes,
