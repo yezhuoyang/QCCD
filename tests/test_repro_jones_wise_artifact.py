@@ -14,7 +14,7 @@ from qccd.repro.importers import import_jones, stim_cx
 from qccd.repro import catalog
 from qccd.repro.__main__ import check_run
 from qccd.repro.models import JONES, JONES_WISE, JONES_WISE_ARTIFACT, QCCDSIM, jones_duration
-from qccd.repro.timed import Event, check
+from qccd.verify.timed import Event, check
 
 
 BASE = Path(__file__).resolve().parents[1] / "Reproduce/jones2025"
@@ -118,7 +118,7 @@ def test_wise_catalog_replay_has_exact_tool_comparison(distance):
 
 
 def test_zero_time_disconnected_reconfiguration_is_rejected():
-    from qccd.repro.timed import PortGraph, TimedSchedule
+    from qccd.verify.timed import PortGraph, TimedSchedule
     dev = PortGraph({"A": {"capacity": 1}, "B": {"capacity": 1}})
     event = Event(0, "reconfigure", 0, 0, ("i",), meta={
         "chains_before": {"A": ["i"], "B": []},
@@ -142,7 +142,7 @@ def test_ordinary_profiles_reject_global_reconfiguration(profile, strict, tmp_pa
 
 
 def _junction_overlap_schedule():
-    from qccd.repro.timed import PortGraph, TimedSchedule
+    from qccd.verify.timed import PortGraph, TimedSchedule
     dev = PortGraph({"A": {"capacity": 1, "ports": {"s": "R"}},
                      "B": {"capacity": 1, "ports": {"t": "L"}},
                      "C": {"capacity": 1}}, {"J": {}},

@@ -1451,7 +1451,7 @@ site answers 400 for that purpose, and the command line (account keys) works reg
 
 All three drop every capability and run with `no-new-privileges` as an unprivileged user.
 Inside the grader, the evaluator runs each external tool as a subprocess with its own
-timeout and address-space limit (`qccd/workspace/procs.py`). Containers reduce the attack
+timeout and address-space limit (`qccd/procs.py`). Containers reduce the attack
 surface; they are not a proof of isolation. Kernel escapes, resource exhaustion inside the
 limits, and bugs in the checkers themselves remain risks.
 

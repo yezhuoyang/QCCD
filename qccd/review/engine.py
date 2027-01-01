@@ -75,7 +75,7 @@ def _check_env() -> dict:
 
 def _debug(job: Path, args: list[str], *, python: str, cancel: threading.Event | None) -> dict:
     """One debugger command on the staged programme, as a limited child: its JSON."""
-    from ..workspace.procs import run_limited
+    from ..procs import run_limited
     r = run_limited([python, "-m", "qccd.debug", *DEBUG_ARGS, *args], cwd=job, timeout=CHECK_TIMEOUT_S,
                     mem_mb=int(os.environ.get("QCCD_GRADER_MEM_MB", "16384")), cancel=cancel, env=_check_env())
     try:

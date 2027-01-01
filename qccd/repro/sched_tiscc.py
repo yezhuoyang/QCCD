@@ -43,7 +43,7 @@ from typing import Mapping, Sequence
 
 from .importers import import_tiscc
 from .models import TISCC, TISCC_US, tiscc_duration
-from .timed import Event, PortGraph, TimedSchedule, check
+from ..verify.timed import Event, PortGraph, TimedSchedule, check
 
 __all__ = ["programs", "simulate", "build", "round_zz", "continuable", "verify", "Deadlock"]
 

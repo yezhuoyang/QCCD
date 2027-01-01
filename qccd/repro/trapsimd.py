@@ -85,7 +85,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
-from .timed import Context, Event, PortGraph, Profile, Report, TimedSchedule, Violation, check
+from ..verify.timed import Context, Event, PortGraph, Profile, Report, TimedSchedule, Violation, check
 
 __all__ = [
     "ARMS", "IN_DIR", "OUT_DIR", "SHIFT_CLASSES",

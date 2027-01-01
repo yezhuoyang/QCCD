@@ -50,7 +50,7 @@ from typing import Sequence
 
 from . import sched
 from .models import QCCDSIM_GATESET, QCCDSimParams, qccdsim_duration
-from .timed import PortGraph, TimedSchedule, check
+from ..verify.timed import PortGraph, TimedSchedule, check
 
 __all__ = ["build", "plan", "walk_us", "publish"]
 

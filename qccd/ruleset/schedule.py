@@ -1,7 +1,7 @@
 """A paper's timed schedule, as the rules see it.
 
 The schedule is replayed in start-time order exactly as the timed checker replays it
-(`qccd.repro.timed.check`): where every ion is, which chain it stands in and in what order,
+(`qccd.verify.timed.check`): where every ion is, which chain it stands in and in what order,
 and when it holds a trap, a rail or a junction.  What the replay finds is recorded on the
 operations (did it find its ions where it said? did a split take the end ion?) and in the
 two timelines; the rules then judge.
@@ -88,7 +88,7 @@ def schedule_execution(sched, *, chain_order: str | None = None,
                      (for schedules we write ourselves), rather than one it does not time
     ``circuit``      the circuit's two-qubit gates as (control, target), in program order
     """
-    from ..repro.timed import Context, _split_order
+    from ..verify.timed import Context, _split_order
 
     dev = sched.device
     hw = schedule_hardware(dev)

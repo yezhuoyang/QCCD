@@ -5,7 +5,7 @@ the same circuits on the same machines, under the same rules. The website shows 
 `/reproduce/`; this folder is what it is made from.
 
 For each paper we ran its own published code, wrote out every operation it scheduled, and
-replayed the schedule in our checker (`qccd/repro/timed.py`) under that paper's rule profile
+replayed the schedule in our checker (`qccd/verify/timed.py`) under that paper's rule profile
 and timing law (`qccd/repro/models.py`). Three numbers are then compared: what the paper's code
 printed and what our replay measures must be **identical**; what the paper reports is matched to
 the paper's precision (exactly where it prints a number, within 0.5 % where it plots one), and a

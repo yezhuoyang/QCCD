@@ -18,7 +18,7 @@ from .importers import jones_device
 from .models import JONES_US, JONES_WISE, jones_duration
 from .__main__ import ours_profile
 from .sched_jones import stim_program
-from .timed import Event, PortGraph, TimedSchedule, check
+from ..verify.timed import Event, PortGraph, TimedSchedule, check
 
 
 def _direction(a, b):

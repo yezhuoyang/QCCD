@@ -303,7 +303,7 @@ class ResultsMixin:
         design behind anyone's back."""
         from .core import WorkspaceError
         from .evaluator import Toolchain
-        from .procs import run_limited
+        from ..procs import run_limited
         tc = Toolchain.discover()
         if tc.qccdc is None:
             raise WorkspaceError("toolchain_missing", "the compiler (qccdc_cli) is not installed: run "

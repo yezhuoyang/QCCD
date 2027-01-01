@@ -14,7 +14,7 @@ import math
 from typing import Any, Mapping
 
 from ..arch.schema import SCHEMA_VERSION
-from .timed import PortGraph
+from ..verify.timed import PortGraph
 
 __all__ = ["layout", "to_arch_doc", "to_machine", "TABLES"]
 
