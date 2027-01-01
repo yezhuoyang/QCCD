@@ -216,30 +216,6 @@ def _cmd_showcase(a) -> int:
     return 0 if not res["checks"]["failed"] else 1
 
 
-def _cmd_site(a) -> int:
-    """Only the website's gadgets/ section, wrapped as `python -m qccd site` wraps it."""
-    from .site import index_entries, standalone
-    idx = None
-    if a.index_from:
-        import re
-        text = Path(a.index_from).read_text(encoding="utf-8")
-        m = re.search(r"INDEX = (\[.*?\]);\n", text, re.S)
-        if not m:
-            print(f"no search index in {a.index_from}", file=sys.stderr)
-            return 2
-        live = json.loads(m.group(1).replace("<\\/", "</"))
-        # this section's own entries are authoritative: drop what the live site says about
-        # gadgets/ (an earlier deploy's titles and anchors) and carry the rest unchanged
-        from .site import SECTION
-        live = [row for row in live if not row["u"].startswith(f"{SECTION}/")]
-        idx = json.dumps(live + index_entries(), separators=(",", ":"), ensure_ascii=False)
-    res = standalone(Path(a.out), idx, cache_dir=a.cache)
-    ok_algs = all(r["stats"]["signed_off"] and not r["checks"]["failed"] and not r["rules"]["failed"]
-                  for r in res["algorithms"].values())
-    ok_beta = all(not r["checks"]["failed"] or k == "demo" for k, r in res["beta"].items())
-    return 0 if ok_algs and ok_beta else 1
-
-
 def _cmd_modules(a) -> int:
     from .modules import check_modules
     r = check_modules(a.dir, cache=a.cache, floorplan=a.floorplan)
@@ -322,14 +298,9 @@ def main(argv=None) -> int:
     md.add_argument("dir", help="a directory write_modules wrote (a folded page's hw/), or one file")
     md.add_argument("--floorplan", help="the machine (default: the program's own floorplan line)")
     md.add_argument("--cache", default="out/gadgets/cache")
-    st = sub.add_parser("site", help="build the website's gadgets/ section alone")
-    st.add_argument("-o", "--out", required=True, help="the section lands in OUT/gadgets/")
-    st.add_argument("--index-from", help="a site page whose search index to carry (e.g. the "
-                    "live site's index.html), so search from these pages finds the whole site")
-    common(st)
     a = ap.parse_args(argv)
     return {"build": _cmd_build, "parse": _cmd_parse, "library": _cmd_library,
-            "showcase": _cmd_showcase, "site": _cmd_site, "places": _cmd_places,
+            "showcase": _cmd_showcase, "places": _cmd_places,
             "algorithm": _cmd_algorithm, "floorplan": _cmd_floorplan,
             "optimize": _cmd_optimize, "modules": _cmd_modules}[a.cmd](a)
 
