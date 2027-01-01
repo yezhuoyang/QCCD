@@ -285,24 +285,33 @@ def read(slug: str, page: str) -> Design:
                   (said.count("accept") + said.count("reject")) // 2, len(checks) + rules.count("holds"), text.get("ham"))
 
 
-def assign(designs: dict) -> dict:
-    """Every board's designs with what their circuits do, best time first."""
+def assign(designs: dict, complete: bool = True) -> dict:
+    """Every board's designs with what their circuits do, best time first.
+
+    A build that left studies out (`studies.Studies`) is not `complete`: a board lists the designs there
+    are, and a board without any is dropped."""
     owner = {}
     for board in (b for f in FIELDS for b in f.boards):
         for named in board.designs:
             slug, does = (named, "") if isinstance(named, str) else named
             if slug not in designs:
+                if not complete:
+                    continue
                 raise ValueError(f"the board {board.id} names a design that is not built: {slug}")
             if owner.setdefault(designs[slug].circuit, (board.id, does)) != (board.id, does):
                 raise ValueError(f"the circuit of {slug} is on two boards: {board.id} and {owner[designs[slug].circuit][0]}")
     out = {b.id: [] for f in FIELDS for b in f.boards}
     for d in designs.values():
         if d.circuit not in owner:
+            if not complete:
+                continue
             raise ValueError(f"no board takes the circuit of {d.slug}: add one to FIELDS in {Path(__file__).name}")
         board, does = owner[d.circuit]
         out[board].append((d, does))
+    if not complete:
+        out = {k: v for k, v in out.items() if v}
     for k, v in out.items():
-        if len({frozenset(d.units) for d, _ in v}) < 2:
+        if complete and len({frozenset(d.units) for d, _ in v}) < 2:
             raise ValueError(f"the board {k} has one architecture: compile its circuit onto another (distributed_programs.CASES)")
     return {k: sorted(v, key=lambda x: (x[0].values["ms"], x[0].slug)) for k, v in out.items()}
 
@@ -376,10 +385,10 @@ def hamlang_name(k: str) -> str:
     return {"\\Delta": "Δ"}.get(k, k.lstrip("\\"))
 
 
-def index_body(designs: dict, guide: dict) -> str:
+def index_body(designs: dict, guide: dict, complete: bool = True) -> str:
     """`designs`: every design by its slug (`read`).  `guide`: the guide's section for a design, where it has one."""
-    taken = assign(designs)
-    circuits = sum(len(f.boards) for f in FIELDS)
+    taken = assign(designs, complete)
+    circuits = len(taken)
     plans = {u for d in designs.values() for u in d.units}
     b = ['<div class="hs">', f"<h1>{TITLE}</h1>", f'<p class="hs-goal"><b>Goal</b>{GOAL}</p>',
          '<div class="hs-chips" title="a design is listed only when every check of every layer passes">'
@@ -395,7 +404,7 @@ def index_body(designs: dict, guide: dict) -> str:
          + "".join(f'<a href="#{f.id}">{f.title}</a>' for f in FIELDS) + "</nav>"]
     for f in FIELDS:
         b.append(f'<h2 id="{f.id}">{f.title}</h2><p class="sub">{f.about}</p>')
-        b += [board_card(x, taken[x.id], guide) for x in f.boards]
+        b += [board_card(x, taken[x.id], guide) for x in f.boards if x.id in taken]
     b.append('<p class="hs-legend"><b>Numbers.</b> All are concrete: read off the program that the design\'s page plays. The time is that of '
              "one recorded run. A Bell pair can fail and is then made again, so a run with more factory attempts takes longer on the same "
              "machine: compare times between rows with equal attempts. The guide gives the worst case for the experiments where it is "
@@ -403,7 +412,7 @@ def index_body(designs: dict, guide: dict) -> str:
     return "\n".join(b)
 
 
-def index_html(folder: Path, body: str) -> dict:
+def index_html(folder: Path, body: str, complete: bool = True) -> dict:
     """The page's body, style and hints: `body` is the guide's, whose links say which designs there are."""
     from ..hamsim.site import CSS as SHARED, RANK_JS
     guide: dict = {}
@@ -413,12 +422,14 @@ def index_html(folder: Path, body: str) -> dict:
                 if m[1] not in ("programs", "distributed-machines"):
                     guide.setdefault(slug, m[1])
     slugs = dict.fromkeys(re.findall(r'href="designs/([^"#/]+)/"', body))
+    if not complete:
+        slugs = [s for s in slugs if (folder / "designs" / s / "index.html").is_file()]
     with ThreadPoolExecutor(8) as pool:                 # a page just written is slow to open: a virus scanner reads it first
         designs = dict(zip(slugs, pool.map(
             lambda s: read(s, (folder / "designs" / s / "index.html").read_text(encoding="utf-8")), slugs)))
     script = ("<script>window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, " + json.dumps(HINTS) + ");</script>"
               "<script>" + RANK_JS + JS + "</script>")
-    return dict(body=index_body(designs, guide) + script, css=SHARED + CSS)
+    return dict(body=index_body(designs, guide, complete) + script, css=SHARED + CSS)
 
 
 def index_entries() -> list[dict]:

@@ -1515,8 +1515,11 @@ with a 325 µs distillation clock and idealized shuttle times. Both runs used se
     from .distributed_boards import index_html
     from .distributed_designs import catalog, module_links
     from .distributed_programs import catalog as programs
+    from .studies import Studies
+    optional = Studies()
     heading, studies = body.split("</h1>", 1)
-    body = (heading + "</h1>" + programs(folder, put) + catalog(folder, put) + '<details id="experiments"><summary>Compiler experiments and verification results</summary>'
+    designs = programs(folder, put) + catalog(folder, put, optional.show)
+    body = (heading + "</h1>" + optional.note() + designs + '<details id="experiments"><summary>Compiler experiments and verification results</summary>'
             + module_links(studies) + '</details><script>function revealExperiment(){var e=document.getElementById(location.hash.slice(1));'
             "if(e && e.closest('#experiments')){document.getElementById('experiments').open=true;e.scrollIntoView()}}"
             "addEventListener('hashchange',revealExperiment);revealExperiment();</script>")
@@ -1528,9 +1531,12 @@ with a 325 µs distillation clock and idealized shuttle times. Both runs used se
                          '<p><a href="./">&larr; Back to the leaderboards</a></p>', 1)
     put("distributed/guide.html", PAGE.format(title="Distributed Computation guide · QCCD Studio",
         style=STYLE, extra_css=narrow, body=guide), 1, "distributed")
-    index = index_html(folder, body)
+    index = index_html(folder, body, complete=not optional.left_out)
     put("distributed/index.html", PAGE.replace("<main>", '<main class="wide">', 1).format(title="Distributed Computation · QCCD Studio",
         style=STYLE, extra_css=narrow + index["css"], body=index["body"]), 1, "distributed")
+    if optional.left_out:
+        print(f"  distributed  WITHOUT {len(optional.left_out)} studies, because QCCDCert is not installed: "
+              + ", ".join(optional.left_out))
 
 
 if __name__ == "__main__":

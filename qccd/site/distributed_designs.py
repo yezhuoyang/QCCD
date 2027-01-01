@@ -310,7 +310,8 @@ def mixed_machine_links():
             '<a href="designs/parallel-rounds/">Play two independent Bell links on four QCCDs</a></p>')
 
 
-def catalog(folder, put):
+def catalog(folder, put, show):
+    """The guide's studies and designs. `show` runs a study, or leaves it out (`studies.Studies`)."""
     from .distributed_channel_program import catalog as channel_program
     from .distributed_comb_eight import catalog as comb_eight
     from .distributed_block_limit import catalog as block_limit
@@ -443,7 +444,7 @@ and a built QCCDCert checkout.</p><pre><code>{html.escape(replay_command(folder 
     from .distributed_parity import catalog as parity_machines
     from .distributed_sequence import catalog as native_sequence
     from .distributed_request_routes import catalog as request_routes
-    controllers, feedback = policy_designs(folder, put)
+    controllers, feedback = show(policy_designs, folder, put, without=("", ""))
     from .distributed_cluster import catalog as cluster_machines
     from .distributed_ghz_floorplans import catalog as ghz_floorplans
     from .distributed_port_dispatch import catalog as port_dispatch
@@ -460,45 +461,45 @@ and a built QCCDCert checkout.</p><pre><code>{html.escape(replay_command(folder 
     from .distributed_trace_cover import catalog as trace_covers
     from .distributed_accumulator import catalog as parity_accumulator
     return f"""{mixed_machine_links()}
-{ghz_floorplans(folder, put)}
-{ladder_catalog(folder, put)}
-{comb_eight(folder, put)}
-{block_limit(folder, put)}
-{native_block_seats(folder, put)}
-{factory_deadline(folder, put)}
-{channel_program(folder, put)}
-{pentagonal_hubs(folder, put)}
-{dual_loop_hubs(folder, put)}
-{parallel_blocks(folder, put)}
-{trace_covers(folder, put)}
-{diamond_machines(folder, put)}
-{toffoli_networks(folder, put)}
-{partial_machines(folder, put)}
-{parity_phase(folder, put)}
-{cross_block(folder, put)}
-{wheel_machines(folder, put)}
-{parity_accumulator(folder, put)}
-{two_hubs(folder, put)}
-{port_dispatch(folder, put)}
-{triangle_network(folder, put)}
-{pair_placement(folder, put)}
-{cluster_machines(folder, put)}
-{parity_machines(folder, put)}
-{oracle_floorplans(folder, put)}
-{native_sequence(folder, put)}
-{request_routes(folder, put)}
+{show(ghz_floorplans, folder, put)}
+{show(ladder_catalog, folder, put)}
+{show(comb_eight, folder, put)}
+{show(block_limit, folder, put)}
+{show(native_block_seats, folder, put)}
+{show(factory_deadline, folder, put)}
+{show(channel_program, folder, put)}
+{show(pentagonal_hubs, folder, put)}
+{show(dual_loop_hubs, folder, put)}
+{show(parallel_blocks, folder, put)}
+{show(trace_covers, folder, put)}
+{show(diamond_machines, folder, put)}
+{show(toffoli_networks, folder, put)}
+{show(partial_machines, folder, put)}
+{show(parity_phase, folder, put)}
+{show(cross_block, folder, put)}
+{show(wheel_machines, folder, put)}
+{show(parity_accumulator, folder, put)}
+{show(two_hubs, folder, put)}
+{show(port_dispatch, folder, put)}
+{show(triangle_network, folder, put)}
+{show(pair_placement, folder, put)}
+{show(cluster_machines, folder, put)}
+{show(parity_machines, folder, put)}
+{show(oracle_floorplans, folder, put)}
+{show(native_sequence, folder, put)}
+{show(request_routes, folder, put)}
 {controllers}
-{figure_eight(folder, put)}
-{branching_tree(folder, put)}
-{resident_itineraries(folder, put)}
-{joint_shuttles(folder, put, "whole-itinerary")}
-{joint_shuttles(folder, put)}
-{h_tree_comparison(folder, put)}
+{show(figure_eight, folder, put)}
+{show(branching_tree, folder, put)}
+{show(resident_itineraries, folder, put)}
+{show(joint_shuttles, folder, put, "whole-itinerary")}
+{show(joint_shuttles, folder, put)}
+{show(h_tree_comparison, folder, put)}
 <h2 id="designs">One GHZ circuit on three machines</h2>
 <p>Choose a hub to play all four QCCDs and their Bell factories together. Click a factory ion to inspect its preparation attempt and follow its delivery to a gate.</p>
 <div class="tw"><table><thead><tr><th>Hub design</th><th>Preparation lanes</th><th>Factory work zones</th><th>Output ports</th><th>Peak pairs in preparation</th><th>Data ready</th></tr></thead><tbody>{comparison}</tbody></table></div>
 <p>Each simulation uses the same input circuit, three optical links and sequence of factory attempts (seed 2). The times include local ion transport, gates and feedback.</p>
 {feedback}
-{link_repair(folder, put)}
+{show(link_repair, folder, put)}
 <h2>More distributed designs</h2><div class="tw"><table><thead><tr><th>Design and animation</th>
 <th>Modules</th><th>Floorplan and factory</th><th>What to watch</th></tr></thead><tbody>""" + ''.join(entries) + "</tbody></table></div>"
