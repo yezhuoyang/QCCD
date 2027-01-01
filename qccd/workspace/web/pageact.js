@@ -969,7 +969,7 @@ function pick() {
   });
 }
 
-// The Debug panel (qccd/site/debug: fixed at the right while it is open, body[data-qdbg]) and the
+// The Debug panel (qccd/debug/panel: fixed at the right while it is open, body[data-qdbg]) and the
 // chat share the right edge.  While the panel is open the chat stands left of it, and goes back when
 // the panel closes -- unless the person placed the chat meanwhile (the caller says so: placed()).
 function keepClearOfDebug(el) {

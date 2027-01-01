@@ -117,11 +117,11 @@ DEBUG_KINDS = {"read", "view", "load", "run"}
 
 
 def test_every_debug_verb_is_declared():
-    # the Debug page (qccd/site/debug): window.QCCD_DEBUG and debug_api.json name the same verbs
+    # the Debug page (qccd/debug/panel): window.QCCD_DEBUG and debug_api.json name the same verbs
     keys = iface.api_keys(iface.DEBUG_JS.read_text(encoding="utf-8"))
     reg = iface.debug_api()
     assert sorted(keys) == sorted(reg), (
-        f"window.QCCD_DEBUG {sorted(set(keys) - set(reg))} has no declaration in qccd/site/debug/debug_api.json; "
+        f"window.QCCD_DEBUG {sorted(set(keys) - set(reg))} has no declaration in qccd/debug/panel/debug_api.json; "
         f"it declares {sorted(set(reg) - set(keys))} that QCCD_DEBUG lacks")
     bad = [k for k, v in reg.items() if v.get("kind") not in DEBUG_KINDS or not str(v.get("does") or "").strip()
            or not isinstance(v.get("args"), dict)]
@@ -135,12 +135,12 @@ def test_every_debug_control_is_described():
     from qccd.site import debugpage
     js = iface.DEBUG_JS.read_text(encoding="utf-8")
     # the Debug page's frame, the controls debug.js draws on both hosts, and the Debug button the
-    # loader puts in every Studio page (`setAttribute('data-hint', ...)`)
+    # loader puts in every Studio page, and its switch in Present mode
     used = set(re.findall(r'data-hint="([\w:-]+)"', debugpage.BODY + js))
-    used |= set(re.findall(r"setAttribute\('data-hint', '([\w:-]+)'\)", debugpage.LOADER))
+    used |= set(re.findall(r"(?:setAttribute\('data-hint', |hint: )'([\w:-]+)'", debugpage.loader()))
     table = js[js.index("window.QCCD_HINTS = Object.assign"):]
     table = table[:table.index("});") + 3]
-    described = set(re.findall(r"'([\w:-]+)': \{ t: '", table + debugpage.LOADER))
+    described = set(re.findall(r"'([\w:-]+)': \{ t: '", table + debugpage.loader()))
     assert used and not used - described, f"Debug page controls with no QCCD_HINTS entry in debug.js: {sorted(used - described)}"
     assert not described - used, f"QCCD_HINTS in debug.js describes controls the page no longer has: {sorted(described - used)}"
 
