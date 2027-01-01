@@ -216,8 +216,9 @@ shows which entries change verdict. That is the whole governance: the rules are 
 the discussion is a Discussion, the decision is a merge.
 
 ### 6.3 CI (GitHub Actions)
-- `site.yml` — on push to `main`: `python -m qccd site`, the studio harness on the built
-  page, then `rsync` of `site/` to the server named by the repository's `DEPLOY_*` settings.
+- `site.yml` — on every pull request and on push to `main`: `python -m qccd site`, then the
+  studio harness on the built page. It never reaches the server (since 2026-12-31; before, it
+  had a deploy job that never ran). `qccd/site/deploy/README.md` says how a page goes live.
 - `submission.yml` — on the submission issue form: validate, run the browser bundle
   headless (the `studio.mjs` harness driving the same `studio.html` the visitor used) and
   `qccd open`, require both verdict sets equal to the submitted ones, run `qcheck`, build

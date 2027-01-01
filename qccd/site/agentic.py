@@ -234,7 +234,7 @@ def _ops_table() -> str:
 
 def _page_tables(meas: dict | None) -> str:
     from ..workspace.interface import WORKSPACE_PLACES, editor_api
-    from ..workspace.service import PAGE_ACTIONS
+    from ..workspace.page_actions import PAGE_ACTIONS
     pstats = (meas or {}).get("page") or {}
     rows = []
     for a in PAGE_ACTIONS:
@@ -524,7 +524,7 @@ def _try_it() -> str:
 def page(PAGE: str, STYLE: str) -> str:
     from ..workspace.interface import editor_api
     from ..workspace.mcp_server import _tools
-    from ..workspace.service import PAGE_ACTIONS
+    from ..workspace.page_actions import PAGE_ACTIONS
     meas = _measured()
     n_tools = len(_tools())
     n_verbs = sum(1 for v in editor_api().values() if v["use"] == "agent")

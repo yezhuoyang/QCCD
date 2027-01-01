@@ -137,7 +137,22 @@ that plays it is framed sandboxed, apart from the reader's session, and is hande
 a message; the listener for that message is part of `studio.html`, so **`studio.html` is
 deployed together with `discuss/`**.
 
-Every later deploy is `.github/workflows/site.yml`: it rsyncs the site and
-`comments_api.py` as `qccd` and restarts the unit through that one sudo rule.  The
-database is never touched by a deploy; back it up with
+## Putting a page live
+
+By hand, and only the pages that changed. `.github/workflows/site.yml` builds the site and
+checks it on every pull request, and never reaches the server.
+
+**Never copy a whole build over the site, and never with `rsync --delete`.** The Goal 3 point
+pages and the Lean lesson engine are on the server but not in a build, so `--delete` erases
+them; and for some pages (BB144's boards) the live copy is a different, better-checked compile
+than the one a build writes. Build to a fresh folder, compare each page you mean to replace with
+the live one, keep a copy of what you replace, and upload only those files:
+
+```sh
+python -m qccd site -o out/site-deploy
+tar czf - -C out/site-deploy <changed paths> | ssh qccd@qccd.academy 'tar xzf - -C /var/www/qccd.academy'
+```
+
+`comments_api.py` is copied to `/home/qccd/` and the unit restarted through that one sudo rule.
+The database is never touched by a deploy; back it up with
 `sqlite3 /var/lib/qccd/comments.db ".backup /root/comments-$(date +%F).db"`.

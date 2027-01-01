@@ -28,6 +28,9 @@ agent = [
   # model's semantics are this release's
   "clifft==0.14.0; python_version >= '3.12'",
 ]
+# `python -m qccd site`: the Hamiltonian Simulation pages exponentiate small matrices and
+# judge their blocks with stim
+site = ["numpy>=1.26", "scipy>=1.11", "stim>=1.14"]
 official = ["fastapi==0.135.3", "uvicorn==0.43.0", "psycopg[binary]>=3.2,<3.3"]
 
 [project.scripts]

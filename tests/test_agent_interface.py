@@ -64,13 +64,13 @@ def test_the_gate_reads_the_api_as_written():
 
 def test_the_page_actions_agree_wherever_they_are_declared():
     from qccd.workspace.mcp_server import _tools
-    from qccd.workspace.service import PAGE_ACTIONS
+    from qccd.workspace.page_actions import PAGE_ACTIONS
     src = (REPO / "qccd" / "workspace" / "web" / "pageact.js").read_text(encoding="utf-8")
     body = src[src.index("function act(action, args, who)"):src.index("function safe(action")]
     implemented = set(re.findall(r"case '(\w+)':", body))
     tool = next(schema for name, _, schema in _tools() if name == "qccd_page_act")
     offered = set(tool["properties"]["action"]["enum"]) | {"read"}          # read is qccd_page_read
-    assert set(PAGE_ACTIONS) == implemented, (f"service.PAGE_ACTIONS {sorted(PAGE_ACTIONS)} and pageact.js "
+    assert set(PAGE_ACTIONS) == implemented, (f"page_actions.PAGE_ACTIONS {sorted(PAGE_ACTIONS)} and pageact.js "
                                               f"act() {sorted(implemented)} differ")
     assert offered == implemented, f"the MCP tool offers {sorted(offered)}, the page implements {sorted(implemented)}"
     skill = (REPO / "qccd" / "workspace" / "skill" / "SKILL.md").read_text(encoding="utf-8")
