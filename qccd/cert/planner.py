@@ -16,9 +16,8 @@ to the nearest site with space, then bring each operand along a shortest route t
 now (its transit sites empty, its destination with room).  Single-ion transports only; the
 parallel schedule of QCCDCert overlaps them later where they share no resource.
 
-For fixed-placement endpoint programs the Lean fallback searches all reachable joint placements
-and pending delivery stages. It can move a resident before the blocked token. The minimum-moves
-policy selects this search directly. Its objective counts single-ion moves for the full itinerary.
+A module of a distributed machine has declared seats and factory ports as well: its router is
+`qccd.distributed.endpoint_routing`, which starts from this one.
 """
 
 from __future__ import annotations
@@ -122,40 +121,6 @@ class Planner:
                     dist[d] = dist[s] + 1
                     q.append(d)
         return dist
-
-    def close_register(self, plan, source, trips, device, tc):
-        """Insert return shuttles before a remaining token that can execute at the entry traps."""
-        from ..distributed.admission import REGISTER_RETURN, certify
-
-        tokens = source["code"]
-        initial = plan["initial"]
-        position = list(initial)
-        groups = plan["transports"]
-        last_move = 0
-        for i, group in enumerate(groups):
-            for packet in group:
-                for move in packet:
-                    position[move["ion"]] = self.paths[move["path"]]["dst"]
-            if group:
-                last_move = i
-        if position == initial:
-            return plan
-        # QCCDCert proposals attach transports to the next token. Use the earliest
-        # legal slot after the last shuttle, even if a conditional pulse follows it.
-        for i in range(last_move, len(tokens)):
-            need = self.need(tokens[i])
-            if need and not (len({initial[q] for q in need[0]}) == 1 and initial[need[0][0]] in need[1]):
-                last_move = i + 1
-        if last_move == len(tokens):
-            raise NoPlan("the final endpoint token cannot execute at the entry traps")
-        query = dict(device=device, source=dict(source, code=[tokens[last_move]]), start=position,
-                     goal=initial, parked=sorted(trips), noRest=sorted(self.rest))
-        route = certify(query, checker=REGISTER_RETURN, toolchain=tc)
-        if route["status"] == "unreachable":
-            raise NoPlan("the resident register cannot return with the factory work ions parked")
-        updated = list(groups)
-        updated[last_move] = groups[last_move] + [[move] for move in route["moves"]]
-        return dict(plan, transports=updated)
 
     # ---------------------------------------------------------------- the proposal
     def initial(self, qubits: int, tokens: list[dict]) -> list[int]:
@@ -288,84 +253,16 @@ class Planner:
         return {"initial": init, "transports": steps}
 
 
-def endpoint_request(hardware, rest, source, initial, waypoints, round_trips, resident_sites=None):
-    trips = sorted((round_trips or {}).items())
-    request = dict(device=hardware["device"], source=source, initial=initial, noRest=rest, waypoints=waypoints,
-                   trips=[dict(ion=ion, sites=sites) for ion, sites in trips])
-    if resident_sites is not None:
-        count = source["qubits"] - len(trips)
-        if [q for q, _ in trips] != list(range(count, source["qubits"])):
-            raise ValueError("resident placement requires a resident register followed by work ions")
-        request.update(residentCount=count, residentSites=list(resident_sites))
-    return request
-
 
 def propose(hardware: dict, rest: list[int], qasm_path: str | Path, tc: Toolchain | None = None,
-            profile: str = "qiskit", *, initial: list[int] | None = None,
-            waypoints: tuple[tuple[int, int], ...] = (),
-            round_trips: dict[int, tuple[int, ...]] | None = None, route_evidence: dict | None = None,
-            minimum_moves: bool = False, resident_sites: tuple[int, ...] | None = None,
-            joint_rules: list[dict] | None = None, whole_itinerary: bool = False,
-            restore_register: bool = False) -> dict:
-    if whole_itinerary and joint_rules is None:
-        raise ValueError("whole-itinerary routing requires the device rule program")
-    tc = tc or find()
+            profile: str = "qiskit") -> dict:
+    """The greedy route plan of a circuit, from a placement of the planner's own."""
+    planner, prog = read_tokens(hardware, rest, qasm_path, tc or find(), profile)
+    return planner.plan(prog["qubits"], prog["code"])
+
+
+def read_tokens(hardware: dict, rest: list[int], qasm_path: str | Path, tc: Toolchain,
+                profile: str = "qiskit") -> tuple[Planner, dict]:
+    """The machine's planner, and the circuit as QCCDCert's pulse and control tokens."""
     out = tc.run("qccd-dynamic", "pulses", Path(qasm_path).resolve(), "--qasm-profile", profile)
-    prog = json.loads(out)["pulses"]
-    planner = Planner(hardware, rest)
-    if joint_rules is not None:
-        from ..distributed.shuttles import native_rules, route_itinerary
-
-        start = initial if initial is not None else planner.initial(prog["qubits"], prog["code"])
-        request = dict(endpoint=endpoint_request(hardware, rest, prog, start, waypoints, round_trips),
-                       rules=native_rules(hardware, joint_rules, tc))
-        _, proof, dead_end = route_itinerary(request, tc, whole=whole_itinerary, closed=restore_register)
-        if proof["status"] == "unreachable":
-            raise NoPlan("no legal joint shuttle sequence satisfies the complete itinerary from this placement")
-        if proof["status"] != "routed":
-            raise ValueError("unexpected joint shuttle verdict")
-        if route_evidence is not None:
-            route_evidence.update(request=request, receipt=proof)
-            if dead_end is not None:
-                route_evidence["stageFailure"] = dead_end
-            if restore_register:
-                route_evidence["restoreRegister"] = True
-        return {"initial": proof["initial"], "transports": proof["transports"]}
-    if not minimum_moves:
-        try:
-            greedy = planner.plan(prog["qubits"], prog["code"], initial=initial,
-                                  waypoints=waypoints, round_trips=round_trips)
-            if restore_register:
-                return planner.close_register(greedy, prog, round_trips or {}, hardware["device"], tc)
-            return greedy
-        except NoPlan:
-            if initial is None and not waypoints and not round_trips and resident_sites is None:
-                raise
-    if restore_register:
-        from ..distributed.admission import REGISTER_RETURN, certify
-
-        request = endpoint_request(hardware, rest, prog, initial, waypoints, round_trips)
-        proof = certify(dict(itinerary=request), checker=REGISTER_RETURN, toolchain=tc)
-        if proof["status"] == "unreachable":
-            raise NoPlan("no fixed-entry single-ion itinerary restores the register before the final token")
-        if minimum_moves and route_evidence is not None:
-            route_evidence.update(request=request, receipt=proof, restoreRegister=True)
-        return dict(initial=initial, transports=proof["transports"])
-    from ..distributed.admission import ENDPOINT_ROUTE, RESIDENT_ROUTE, certify
-
-    start = initial if initial is not None else planner.initial(prog["qubits"], prog["code"])
-    residents = prog["qubits"] - len(round_trips or {})
-    work_ports = set(start[residents:])
-    vary = resident_sites is not None and (minimum_moves or residents > 1 or
-           (residents == 1 and len(set(resident_sites) - work_ports) > 1))
-    request = endpoint_request(hardware, rest, prog, start, waypoints, round_trips, resident_sites if vary else None)
-    proof = certify(request, checker=RESIDENT_ROUTE if vary else ENDPOINT_ROUTE, toolchain=tc)
-    if proof["status"] == "unreachable":
-        if "residentSites" in request:
-            raise NoPlan("no legal single-ion route from any eligible resident placement")
-        raise NoPlan("no legal single-ion routing satisfies the endpoint itinerary from this placement")
-    if proof["status"] != "routed":
-        raise ValueError(f"unexpected endpoint routing verdict {proof['status']!r}")
-    if route_evidence is not None:
-        route_evidence.update(request=request, receipt=proof)
-    return {"initial": proof["initial"], "transports": proof["transports"]}
+    return Planner(hardware, rest), json.loads(out)["pulses"]

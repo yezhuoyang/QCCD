@@ -200,8 +200,9 @@ def test_complete_itinerary_avoids_a_measurement_dead_end(tmp_path):
 def test_joint_proposal_recovers_before_native_compilation(tmp_path):
     from qccd.cert.compile import compile_dir
     from qccd.cert.examples import device
-    from qccd.cert.planner import NoPlan, propose
+    from qccd.cert.planner import NoPlan
     from qccd.distributed.continuous import native_route_groups
+    from qccd.distributed.endpoint_routing import propose
 
     paths = [dict(src=1, dst=dest, via=[], channel=i, waveform=0) for i, dest in enumerate((0, 2))]
     hardware = device("Fork", [("left", 2), ("entry", 1), ("right", 2)], paths, [2, 2], [(0, 7), (2, 8)])

@@ -170,9 +170,10 @@ def _content(unit: Unit, layout) -> tuple[str, str]:
 
 def _compile(unit: Unit, layout, text: str, key: str) -> dict:
     """QCCDCert on one unit, kept by content in a cache folder: {target, certificate}."""
-    from ...cert.driver import SPREAD, compile_for_machine
+    from ...cert.driver import SPREAD
     from ...cert.toolchain import find
     from ...cost import corrected_model
+    from ..endpoint_routing import compile_endpoint
 
     n = len(unit.residents)
     trips = {n + i: (layout.ports[s], layout.storage, layout.gate) for i, s in enumerate(unit.slots)}
@@ -185,9 +186,9 @@ def _compile(unit: Unit, layout, text: str, key: str) -> dict:
         tc = find()
         plan = _route(unit, layout, qasm, tc)
         start = plan.pop("sites")
-        got = compile_for_machine(layout.arch, corrected_model(), qasm, Path(folder), tc=tc, initial_sites=start,
-                                  extra_rules=[SPREAD], round_trips=trips, resident_sites=layout.resident_sites,
-                                  feedback_plan=plan)
+        got = compile_endpoint(layout.arch, corrected_model(), qasm, Path(folder), tc=tc, initial_sites=start,
+                               extra_rules=[SPREAD], round_trips=trips, resident_sites=layout.resident_sites,
+                               feedback_plan=plan)
         guarded = [k for k, i in enumerate(got.compilation.execution["instructions"])
                    if i.get("pulse", {}).get("guarded")]
         out = dict(target=got.tsir, certificate=got.certificate, guarded=guarded,
