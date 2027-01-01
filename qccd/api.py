@@ -70,6 +70,7 @@ from .arch.device import ExpansionError, resolve_capacities
 from .arch import edit as _edit
 from .arch import load as _load_arch
 from .arch import save as _save_arch
+from .arch.template import DEFAULT_TEMPLATE, generated, template_doc
 from .cost.hardware import HardwareReport, hardware_report
 from .cost.models import CostModel, corrected_model, deck_model
 from .cost.combinatorial import t1_metrics
@@ -81,12 +82,6 @@ from .verify import VerificationReport, verify
 
 __all__ = ["Machine", "Program", "Cycle", "RunResult", "DeviceBuilder",
            "DEFAULT_TEMPLATE"]
-
-#: The template `Machine.ring(...)` borrows zone types, primitive curves and a
-#: control block from when none is named.  ONE definition: `render.py` ships it into
-#: the page's data blob and `engine.js` reads it from there, so the browser resolves
-#: an un-named template to the same architecture Python does without a second copy.
-DEFAULT_TEMPLATE = "ring144_24v"
 
 
 # --------------------------------------------------------------------------- program
@@ -628,8 +623,7 @@ class Machine:
                     template: str | Mapping | None = None, **kw) -> "Machine":
         """Wrap an expanded `Machine` in a full architecture, borrowing a template's
         zone types, primitive curves and control block so you only describe geometry."""
-        doc = _template_doc(template)
-        doc = dict(doc)
+        doc = template_doc(template)
         doc["name"] = name
         doc["geometry"] = _geometry_of(device, name)
         doc.update(kw)
@@ -637,10 +631,7 @@ class Machine:
 
     @classmethod
     def _gen(cls, fn, name, template, kwargs) -> "Machine":
-        doc = dict(_template_doc(template))
-        doc["name"] = name
-        doc["geometry"] = {"generator": fn, "params": kwargs}
-        return cls(Architecture.from_json(doc))
+        return cls(generated(fn, kwargs, name=name, template=template))
 
     @classmethod
     def blank(cls, generator: str, *, name: str = "custom",
@@ -704,7 +695,7 @@ class Machine:
         devices = [m.arch.device if isinstance(m, Machine) else m for m in layers]
         base = next((m for m in machines if m is not None), None)
         doc = dict(base.arch.to_json(expanded=True)) if base is not None \
-            else dict(_template_doc(None))
+            else template_doc()
         for drop in ("geometry", "description", "provenance"):
             doc.pop(drop, None)
         doc["name"] = name
@@ -785,7 +776,7 @@ class Machine:
         counted as wired directly.  Everything else -- zones, gates, measurement, cooling,
         the junction tables a plain move would read -- is the template's."""
         from .arch.c2lr import c2lr_control, c2lr_primitives, c2lr_species
-        doc = dict(_template_doc(template))
+        doc = template_doc(template)
         doc["name"] = name or f"c2lr{a}x{b}_{species.replace('-', '')}"
         doc["geometry"] = {"generator": "grid", "params": {"a": a, "b": b}}
         doc["control"] = c2lr_control(checkerboard=checkerboard, wiring=wiring)
@@ -1501,32 +1492,3 @@ def _resolve_model(model, table: str) -> CostModel:
     if model == "corrected":
         return corrected_model(table)
     raise ValueError(f"unknown model {model!r}; use 'deck', 'corrected', or a CostModel")
-
-
-_TEMPLATE_CACHE: dict[str, dict] = {}
-
-
-def _template_doc(template) -> dict:
-    """Zone types, primitive curves and control block to build a new machine on.
-
-    Defaults to `arch/ring144_24v.arch.json`, so `Machine.ring(...)` gives you a machine
-    with the corpus's sourced primitive tables rather than an empty one you would have to
-    populate before any number meant anything.
-    """
-    if isinstance(template, Mapping):
-        return dict(template)
-    key = str(template or DEFAULT_TEMPLATE)
-    if key not in _TEMPLATE_CACHE:
-        import json
-
-        root = Path(__file__).resolve().parents[1]
-        path = Path(key) if Path(key).exists() else root / "arch" / f"{key}.arch.json"
-        doc = json.loads(path.read_text(encoding="utf-8"))
-        for drop in ("geometry", "name", "description", "provenance"):
-            doc.pop(drop, None)
-        _TEMPLATE_CACHE[key] = doc
-    # a deep copy: a shallow one shared the cached template's nested blocks with every
-    # machine built on it, so one machine's edit reached the next (qccd/arch/device.py)
-    import copy
-
-    return copy.deepcopy(_TEMPLATE_CACHE[key])

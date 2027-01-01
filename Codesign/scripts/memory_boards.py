@@ -66,11 +66,11 @@ def entered(doc: dict, release) -> dict:
     (`board_device`); the study's devices are the board's entries, so on a board with physics of
     its own (qccd-physics@2) they carry it even where a generator wrote slightly different
     blocks (random16's).  On a board whose physics is the template's, as before."""
-    from qccd.api import _template_doc
+    from qccd.arch.template import template_doc
     from qccd.workspace.tasks import FIXED_BLOCKS, board_device, physics_mismatch
     out = board_device(doc, release)
     ref = release.physics()
-    own = physics_mismatch({b: _template_doc(None).get(b) for b in FIXED_BLOCKS}, release)
+    own = physics_mismatch({b: template_doc().get(b) for b in FIXED_BLOCKS}, release)
     if own and physics_mismatch(out, release):
         out = {**out, **{b: ref[b] for b in FIXED_BLOCKS if b in ref}}
     return out

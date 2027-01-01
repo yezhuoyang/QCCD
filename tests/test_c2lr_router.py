@@ -347,7 +347,7 @@ C2LR_BOARDS = ["c2lr_rep5_mem_basr@1", "c2lr_rep5_mem_ybba@1", "c2lr_surface3_me
 
 
 def test_the_c2lr_boards_are_their_shuttle_boards_experiments_on_their_own_track():
-    from qccd.api import _template_doc
+    from qccd.arch.template import template_doc
     from qccd.arch.c2lr import c2lr_primitives
     from qccd.workspace.tasks import physics_mismatch
     for rid in C2LR_BOARDS:
@@ -366,7 +366,7 @@ def test_the_c2lr_boards_are_their_shuttle_boards_experiments_on_their_own_track
         st = m["starter"]
         dev = getattr(Machine, st["generator"])(**st["params"], name=st["name"])
         assert physics_mismatch(dev.arch.to_json(), rel) == []
-        assert physics_mismatch(_template_doc(None), rel) == ["primitives", "species"]
+        assert physics_mismatch(template_doc(), rel) == ["primitives", "species"]
 
 
 def test_the_service_serves_the_track_and_no_goal_ranks_it(tmp_path):
