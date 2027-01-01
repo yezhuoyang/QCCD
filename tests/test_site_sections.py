@@ -92,8 +92,6 @@ def test_a_board_is_published_with_its_zips_and_without_its_unpublished_entries(
         return [{"key": k, "status": "ok", "page": f"{k}.studio.html"} for k in keys]
     seed = tmp_path / "seed"
     seed.mkdir()
-    for name in ("index", "index.public"):
-        (seed / f"{name}.html").write_text(f"<html><head></head><body>{name}</body></html>", encoding="utf-8")
     t = {"id": "toy", "title": "Toy", "seed_dir": seed, "restricted": ["hamsim/m"], "rows": rows("fast", "slow"),
          "disqualified": rows("broken"), "all_rows": rows("fast", "slow", "broken", "secret")}
     drawn = {}
@@ -107,13 +105,16 @@ def test_a_board_is_published_with_its_zips_and_without_its_unpublished_entries(
         return {"built": 1, "bytes": 0, "missing": ["lost-one"], "failed": []}
     monkeypatch.setattr(board.repro, "write_board", write_board)
     monkeypatch.setattr(board, "ROOT", tmp_path)
+    monkeypatch.setattr(board, "_chart", lambda task, listed: "<html><head></head><body>"
+                        + " ".join(r["key"] for r in listed) + "</body></html>")
     public, whole = "board/toy", "hamsim/m/toy"
     shown = section_pages(lambda site: board.restricted_board(site, t, drawn))
     assert {p["active"] for p in shown.values()} == {"hamsim/m"} and f"{whole}/secret.studio.html" in shown
+    assert "fast slow broken secret" in shown[f"{whole}/index.html"]["page"]
     shown = section_pages(lambda site: board.public_board(site, t, drawn))
     assert set(shown) == {f"{public}/{name}" for name in ("index.html", "fast.studio.html", "slow.studio.html",
                                                           "broken.studio.html")}
-    assert "index.public" in shown[f"{public}/index.html"]["page"]
+    assert "fast slow broken<" in shown[f"{public}/index.html"]["page"]
     assert zipped == {public: ["fast", "slow", "broken"], whole: ["fast", "slow", "broken", "secret"]}
     listed = [r["key"] for r in json.loads((tmp_path / public / "manifest.json").read_bytes())]
     assert listed == ["fast", "slow"]

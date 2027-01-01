@@ -24,7 +24,8 @@ written by `qccd.viz.render.render_html` and by nothing else.
 from a short, shrinking list of add-ons), and on the return of the removed overlay's names.
 
 **Commit no built page.** The website draws every board entry from its row, its machine and its
-programme (`qccd/site/entry.py`), so a change to the Studio reaches every page with the next build.
+programme (`qccd/site/entry.py`), and every board's chart from its rows (`qccd/site/chartpage.py`),
+so a change to either reaches every page with the next build.
 
 ## Update log: every pull request, written for people
 

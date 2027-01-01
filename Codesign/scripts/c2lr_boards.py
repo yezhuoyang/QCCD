@@ -11,8 +11,8 @@ The reference compiler of these boards is the baseline C2LR router (`qccd.compil
 not qccdc, which emits plain shuttles a C2LR device does not offer.  Every lattice below is
 compiled by it, cooled, replayed against the rules and graded exactly as `memory_boards.py`
 grades a shuttle design (`memory_boards.grade_point`: the release's noise model, budget and
-seed; R10 by check_cert.py and the proved Lean checker), and the rows and the index are written as
-the memory boards' are (`memory_boards.pages`).
+seed; R10 by check_cert.py and the proved Lean checker), and the rows are written as the
+memory boards' are (`memory_boards.write_manifest`).
 
     python Codesign/scripts/c2lr_boards.py                    # every board
     python Codesign/scripts/c2lr_boards.py --board c2lr_rep5_mem_basr --saved
@@ -132,7 +132,7 @@ def main(argv=None) -> int:
             rows = MB._keep_work(out, rows, None)
             rj.write_text(json.dumps(to_repo(rows), indent=1, default=str), encoding="utf-8")
         MB.write_task(board, release, exp)
-        MB.pages(board, release, exp, rows, out, compiled_by="the baseline C2LR router")
+        MB.write_manifest(board, release, rows, out)
     return 0
 
 
