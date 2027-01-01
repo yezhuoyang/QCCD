@@ -326,7 +326,7 @@ def _publish(root: Path, info: dict, sub_id: str, local_report: dict, tmp: Path)
     from qccd.official.worker import process_one
     from qccd.workspace.publish import compare_reports, upload_approved
     from qccd.workspace.runtime import free_port, service_request
-    from qccd.workspace.tasks import RELEASES_DIR
+    from qccd.releases import RELEASES_DIR
     svc = OfficialService(f"sqlite:///{tmp / 'official.db'}", RELEASES_DIR, tmp / "official-artifacts")
     token = svc.create_uploader("demo")
     port = free_port()

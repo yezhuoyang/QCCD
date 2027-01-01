@@ -35,7 +35,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
 from qccd.arch.c2lr import C2LR_PHYSICS, c2lr_primitives, c2lr_species  # noqa: E402
-from qccd.workspace.tasks import RELEASES_DIR, build_release, find_release  # noqa: E402
+from qccd.releases import RELEASES_DIR, build_release, find_release  # noqa: E402
 
 SPECIES = {"Ba-Sr": "basr", "Yb-Ba": "ybba"}
 #: (shuttle board, order of the first of its two C2LR boards, what the experiment is, lattice)

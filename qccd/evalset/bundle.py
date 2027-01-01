@@ -74,7 +74,7 @@ def evaluate_bundle(path, evaluation: str = "goal1", *, sample: bool = False,
     from ..qec.check import noiseless_check
     from ..qec.decode import estimate_ler
     from ..qec.extract import load_arch, load_program
-    from ..workspace.tasks import find_release
+    from ..releases import find_release
     from . import load
 
     b = open_bundle(path)

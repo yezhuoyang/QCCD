@@ -29,7 +29,7 @@ import json
 import re
 from dataclasses import replace
 
-from ..workspace.tasks import find_release
+from ..releases import find_release
 from . import board_texts, chartpage
 
 __all__ = ["board_block", "SCRIPT", "CSS", "HINTS", "connect_page", "board_ids", "script", "with_submissions", "goal_page", "goal_info", "goal_table"]
@@ -99,7 +99,7 @@ def takes_words(sets) -> str:
 def board_ids() -> dict:
     """task (a board's section id on /board/) -> the official release id and title the server ranks."""
     try:
-        from ..workspace.tasks import list_boards
+        from ..releases import list_boards
         return {b.manifest["task"]: {"id": b.id, "title": b.title, "gate_sets": list(b.gate_sets)} for b in list_boards()}
     except Exception:                       # the workspace package is optional for a site build
         return {}
@@ -629,7 +629,7 @@ def decoders() -> dict:
     from ..qec.reproduce import decoder_labels
     out = {"*": decoder_labels(None)}
     try:
-        from ..workspace.tasks import list_releases
+        from ..releases import list_releases
         for r in list_releases():
             q = r.manifest.get("qec")
             if q:
@@ -669,7 +669,7 @@ def goal_info(goal: str = "goal1") -> dict | None:
     releases on the shared noise model, as (task, release id, title)."""
     try:
         from ..official.service import OfficialService
-        from ..workspace.tasks import list_boards
+        from ..releases import list_boards
     except Exception:                       # the workspace package is optional for a site build
         return None
     g = OfficialService.GOALS.get(goal)

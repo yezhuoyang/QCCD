@@ -151,7 +151,7 @@ def grade_on_board(board: str, machine: Machine, n_data: int, tag: str, *,
     from qccd.compile.cooling import insert_cooling
     from qccd.workspace.bundle import write_bundle
     from qccd.workspace.evaluator import grade
-    from qccd.workspace.tasks import board_device, find_release
+    from qccd.releases import board_device, find_release
 
     rel = find_release(board)
     doc = board_device(machine.arch.to_json(expanded=True), rel)

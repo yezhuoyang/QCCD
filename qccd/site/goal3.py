@@ -103,7 +103,7 @@ SERIES = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#4a
 def codes() -> list[str]:
     """The codes of Goal 3's releases, in the page's order."""
     try:
-        from ..workspace.tasks import list_boards
+        from ..releases import list_boards
     except Exception:                       # the workspace package is optional for a site build
         return []
     rels = sorted((b for b in list_boards() if b.manifest.get("goal") == "goal3"), key=lambda b: b.manifest.get("order", 0))
@@ -113,7 +113,7 @@ def codes() -> list[str]:
 def data() -> dict | None:
     """Every Goal 3 release with its reference points, or None when this build has none."""
     try:
-        from ..workspace.tasks import list_boards
+        from ..releases import list_boards
     except Exception:                       # the workspace package is optional for a site build
         return None
     rels = sorted((b for b in list_boards() if b.manifest.get("goal") == "goal3"),

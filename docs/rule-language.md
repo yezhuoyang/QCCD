@@ -184,7 +184,7 @@ report's `conformance` says which board rules the entry breaks and what its set 
 adds.  The certificate, the Lean checker, the semantics and the logical error rate are the same for
 every entry.
 
-The physics is the board's (`qccd.workspace.tasks.scored_device`): a number the board has is the
+The physics is the board's (`qccd.releases.scored_device`): a number the board has is the
 board's; a number it lacks -- a degree-5 junction's crossing cost -- may come from the device, and is
 listed (`conformance.physics.added`); the budget is the board's, whole.
 

@@ -50,8 +50,8 @@ from pathlib import Path
 
 from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET
 from ..workspace.bundle import BundleError, extract_archive
-from ..workspace.jsonsafe import digest
-from ..workspace.tasks import TaskRelease
+from ..jsonsafe import digest
+from ..releases import TaskRelease
 from .campaigns import MAX_BATCH_BODY, MAX_CLAIMS_BODY, MAX_RESULT_BODY, CampaignsMixin
 from .db import Database
 from .errors import OfficialError  # noqa: F401  (one class however the service starts)
