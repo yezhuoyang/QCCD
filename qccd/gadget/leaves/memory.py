@@ -32,8 +32,8 @@ from ...compile.pipeline import CompilePolicy, compile_code
 from ...cost.models import corrected_model
 from ...ir.tsir import TSIR, Instruction, loop_shift
 from ...verify.replay import replay
-from .. import gf2
-from ..codes import CSSCode
+from ...codes import gf2
+from ...codes.css import CSSCode
 from ..model import Master, Port
 from .common import (LeafBuild, TrackedProgram, add_port_stub, declare_port_classes,
                      declare_port_zone, tidy)

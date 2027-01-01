@@ -11,7 +11,7 @@ Two vocabularies reach this module, and both have to mean exactly one Clifford:
   means editing `sys.path`, which a library imported by a server must not do.  The test is
   what keeps the copy honest -- a sign fixed in one place and not the other fails it.
 * **the gadget layer's abstract Clifford names** (`I X Y Z H S S_DAG CX CZ SWAP`, see
-  `qccd.gadget.logic.circuit`), so a program built from gadgets extracts as well as one
+  `qccd.sim.circuit`), so a program built from gadgets extracts as well as one
   compiled by qccdc.
 
 Angles must be multiples of π/2.  Anything else is outside the stabilizer formalism, and
@@ -137,7 +137,7 @@ _ALIASES = {"CNOT": "CX", "SDG": "S_DAG", "SDAG": "S_DAG", "ID": "I", "IDLE": "I
 
 
 def canonical_abstract(name: str) -> str:
-    """The canonical spelling (`qccd.gadget.logic.circuit.canonical`'s aliases), or
+    """The canonical spelling (`qccd.sim.circuit.canonical`'s aliases), or
     `NotClifford` for a name with no stabilizer meaning (T, a custom gate)."""
     key = str(name).strip().upper()
     key = _ALIASES.get(key, key)

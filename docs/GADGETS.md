@@ -369,7 +369,7 @@ mtarget = qubit, "↦", ("X"|"Y"|"Z"), { ",", qubit, "↦", ("X"|"Y"|"Z") } ;   
 ```
 
 What the hardware needs is re-derived the way LogicQ derives it, so the two tools cannot
-disagree about what a program means (`qccd/gadget/codes.py`, `gf2.py`, tested against the
+disagree about what a program means (`qccd/codes/css.py`, `gf2.py`, tested against the
 Tutorial's table):
 
 - `n` and `k` from GF(2) rank; BB matrices as `ChainQ/BBCode/Basic.lean::Internal.bb`;
@@ -454,7 +454,7 @@ syndrome round is a contact schedule with no H layers or CNOT orientation, and i
 are single-shot bare ancillas. This section is the rebuild around correctness. It fixes one
 code, the rotated surface code at d = 3, the textbook home of lattice surgery, and makes
 every gadget a **place** whose program is checked twice: as hardware (the 28 rules, §5) and
-as logic (below). Code: `qccd/gadget/{categories,surface,town,city,place_checks,verified,
+as logic (below). Code: `qccd/codes/surface.py`, `qccd/gadget/{categories,town,city,place_checks,verified,
 svg}.py`, `leaves/{bay,places}.py`, `logic/`.
 
 ### 9.1 Places, by category

@@ -27,12 +27,12 @@ __all__ = ["check", "bundle", "FILES"]
 
 #: what the page's Python needs: package markers are written empty (the real ones import the
 #: whole compiler), every other file as it is
-FILES = ("qccd/__init__.py", "qccd/gadget/__init__.py", "qccd/gadget/gf2.py", "qccd/gadget/codes.py",
+FILES = ("qccd/__init__.py", "qccd/codes/__init__.py", "qccd/codes/gf2.py", "qccd/codes/css.py",
          "qccd/hamsim/__init__.py", "qccd/hamsim/bicycle.py",
          "qccd/hamsim/lang/__init__.py", "qccd/hamsim/lang/pauli.py", "qccd/hamsim/lang/lex.py",
          "qccd/hamsim/lang/ham.py", "qccd/hamsim/lang/qec.py", "qccd/hamsim/lang/logical.py",
          "qccd/hamsim/lang/compile.py", "qccd/hamsim/lang/stack.py", "qccd/hamsim/lang/web.py")
-_EMPTY = ("qccd/__init__.py", "qccd/gadget/__init__.py", "qccd/hamsim/__init__.py")
+_EMPTY = ("qccd/__init__.py", "qccd/codes/__init__.py", "qccd/hamsim/__init__.py")
 
 
 def bundle() -> dict[str, str]:

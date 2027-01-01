@@ -40,7 +40,7 @@ from __future__ import annotations
 
 from ..logic.spec import Flow, Spec
 from ..model import Master, Port
-from ..surface import patch
+from ...codes.surface import patch
 from .bay import BayProgram
 from .bench import D, KEEP, _commutes, _paulis, door_bay
 from .common import LeafBuild, tidy

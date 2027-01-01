@@ -10,14 +10,14 @@ import random
 
 import pytest
 
-from qccd.gadget.logic.circuit import Circuit
+from qccd.sim.circuit import Circuit
 from qccd.gadget.logic.experiment import (Block, LogicalFlow, build_experiment, distance_report,
                                           logical_pauli, to_stim_experiment)
 from qccd.gadget.logic.faults import propagate
 from qccd.gadget.logic.spec import Flow, Spec, verify_flows
-from qccd.gadget.logic.statevec import qubit_state, run_postselected
-from qccd.gadget.logic.tableau import bits, pauli_bits, simulate
-from qccd.gadget.surface import Check, merged_patch, patch
+from qccd.sim.statevec import qubit_state, run_postselected
+from qccd.sim.tableau import bits, pauli_bits, simulate
+from qccd.codes.surface import Check, merged_patch, patch
 
 try:
     import stim
@@ -268,7 +268,7 @@ def test_merged_patches_measure_the_logical_product():
             for ch in small.checks:
                 if ch.basis == letter:
                     stabs.append(sum(1 << where[side][q] for q in ch.support))
-        from qccd.gadget import gf2
+        from qccd.codes import gf2
         assert gf2.in_span(stabs, product ^ want)
         assert not (product & sum(1 << q for q in seam))
 

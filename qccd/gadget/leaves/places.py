@@ -35,7 +35,7 @@ from ...cost.models import corrected_model
 from ..logic.experiment import Block, LogicalFlow, logical_pauli
 from ..logic.spec import Flow, Spec
 from ..model import Master, Port
-from ..surface import merged_patch, patch
+from ...codes.surface import merged_patch, patch
 from .bay import BayProgram, bay, place
 from .common import (LeafBuild, TrackedProgram, add_port_stub, declare_port_classes,
                      declare_port_zone, tidy)
@@ -871,7 +871,7 @@ def pharmacy(*, name: str = "inj_d3") -> LeafBuild:
 def factory(*, name: str = "msf15") -> LeafBuild:
     """15-to-1 distillation: 14 resident ions and one visitor, who leaves holding the state."""
     from ..logic.faults import propagate
-    from ..logic.statevec import qubit_state, run_postselected
+    from ...sim.statevec import qubit_state, run_postselected
 
     W = 10
     b = bay(name, W, [1], {"in": "BL", "out": "TR"}, {"in": 1, "out": 1})

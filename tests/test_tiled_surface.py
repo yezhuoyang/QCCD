@@ -62,7 +62,7 @@ def test_every_rule_and_r10_hold_at_every_distance(d, rounds, tmp_path):
 
 def _rectangle(rows, cols, rounds):
     """Syndrome rounds on a rows x cols patch: a lattice surgery's merged patch."""
-    from qccd.gadget.surface import patch
+    from qccd.codes.surface import patch
     from qccd.qec.experiments import _Check, _memory
     p = patch(rows, cols)
     checks = [_Check(c.basis, tuple(c.support), tuple(c.layers))
@@ -170,7 +170,7 @@ def test_h_bar_exchanges_the_logicals_at_full_distance(basis):
     circuit noise the smallest graphlike logical error has d faults."""
     from dataclasses import replace
 
-    from qccd.gadget import gf2
+    from qccd.codes import gf2
     from qccd.qec.experiments import hadamard_bar, ideal_stim
     for d in (3, 5):
         exp = hadamard_bar(d, basis)

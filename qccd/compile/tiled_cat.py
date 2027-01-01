@@ -60,7 +60,7 @@ class Grid:
     """The tiles a program's device spans, and what they hold."""
 
     def __init__(self, d: int, width: int, height: int):
-        from ..gadget.surface import patch as surface_patch
+        from ..codes.surface import patch as surface_patch
         self.d, self.width, self.height = d, width, height
         self.pitch = d + 1
         self.rows = self.pitch * height + 1
