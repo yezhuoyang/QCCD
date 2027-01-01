@@ -41,6 +41,8 @@ REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "out" / "distance_study"
 sys.path.insert(0, str(REPO))
 
+from qccd.arch.physics_tables import physics_table  # noqa: E402
+
 #: which primitives each scenario takes from qccd-physics-best (the rest stay physics@2's)
 SCENARIOS = {
     "helios": (),
@@ -59,7 +61,7 @@ RUNS = [  # (scenario, s, distances)
 ]
 SHOTS = {3: 400_000_000, 5: 400_000_000, 7: 150_000_000, 9: 60_000_000}
 V25, SURVIVAL = 6.9e13, 0.933
-BEST = json.loads((REPO / "qccd" / "workspace" / "physics" / "qccd-physics-best.json").read_text(encoding="utf-8"))
+BEST = physics_table("qccd-physics-best")
 
 
 def scenario_arch(doc: dict, name: str) -> dict:

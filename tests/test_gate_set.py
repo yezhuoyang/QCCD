@@ -42,6 +42,7 @@ np = pytest.importorskip("numpy")
 from qccd.api import Machine  # noqa: E402
 from qccd.arch import Architecture, c2lr, cyclone, wise  # noqa: E402
 from qccd.arch.expanded import expand  # noqa: E402
+from qccd.arch.physics_tables import physics_table  # noqa: E402
 from qccd.compile import c2lr_router, conveyor_router, cyclone_router, helios_router, wise_router  # noqa: E402
 from qccd.compile.c2lr_router import GATES_2Q, U3, SourceOp, pulses  # noqa: E402
 from qccd.cost.models import corrected_model  # noqa: E402
@@ -226,8 +227,7 @@ def test_the_default_set_is_the_lowering_it_always_was():
 #: the physics a device may carry: its own (what its generator writes, priced at `qccdsim_jones`,
 #: qccd-noise@1's clock), qccd-physics@2 (`quantinuum`, qccd-noise@2's) or qccd-physics@3
 #: (`helios`, qccd-noise@3's: the Helios nominal model, where a frame change takes no time)
-PHYS = {v: json.loads((ROOT / "qccd" / "workspace" / "physics" / f"qccd-physics@{v}.json").read_text(encoding="utf-8"))
-        for v in ("2", "3")}
+PHYS = {v: physics_table(f"qccd-physics@{v}") for v in ("2", "3")}
 BLOCKS = ("primitives", "heating", "species", "budget")
 
 
