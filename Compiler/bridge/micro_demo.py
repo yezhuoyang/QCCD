@@ -40,6 +40,7 @@ from qccd.arch.expanded import write as write_expanded  # noqa: E402
 from qccd.cost.models import corrected_model  # noqa: E402
 from qccd.ir.source_map import build as build_source  # noqa: E402
 from qccd.ir.tsir import TSIR  # noqa: E402
+from qccd.procs import python_module  # noqa: E402
 from qccd.verify import verify  # noqa: E402
 
 BUILD = COMPILER / "build"
@@ -92,10 +93,9 @@ def compile_one(name: str) -> dict:
     # small enough that the PROVED checker decides it in under a second, so this demo
     # reports R10 `passed` rather than the `partial` a big program has to settle for
     qc = BUILD / f"qc_micro_{name}.json"
-    run([sys.executable, "bridge/mk_qcheck_input.py", pre,
-         "--arch", BUILD / f"{name}.expanded.json", "-o", qc])
-    r10 = run([sys.executable, "bridge/check_cert.py", pre, "--qasm", QASM,
-               "--arch", BUILD / f"{name}.arch.json", "--qcheck", qc])
+    run(python_module("qccd.verify.mk_qcheck_input", pre, "--arch", BUILD / f"{name}.expanded.json", "-o", qc))
+    r10 = run(python_module("qccd.verify.check_cert", pre, "--qasm", QASM,
+                            "--arch", BUILD / f"{name}.arch.json", "--qcheck", qc))
     transport = sum(1 for i in prog.instructions if i.type == "simd")
     hops = sum(len(i.participants) for i in prog.instructions if i.type == "simd")
     return {

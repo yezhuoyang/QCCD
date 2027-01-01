@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import json
 import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -27,10 +26,11 @@ from ..arch import load as load_arch
 from ..arch.expanded import write as write_expanded
 from ..cost.models import corrected_model
 from ..ir.tsir import TSIR
+from ..procs import python_module
 from ..ruleset import RuleSet, check, load
 from ..ruleset.model import circuit_of_certificate
 from ..ruleset.programme import programme_execution
-from ..toolchain import BRIDGE, Toolchain
+from ..toolchain import Toolchain
 
 __all__ = ["compile_under"]
 
@@ -76,10 +76,9 @@ def compile_under(qasm: str | Path, arch_path: str | Path, ruleset: RuleSet | st
         # the proved checker decides the half it can (where every gate happens, with whom);
         # the pulses are composed back into the circuit by the other half
         qin = out / "prog.qcheck.json"
-        q = subprocess.run([sys.executable, str(BRIDGE / "mk_qcheck_input.py"), str(prefix),
-                            "--arch", str(expanded), "-o", str(qin)], capture_output=True, text=True)
-        args = [sys.executable, str(BRIDGE / "check_cert.py"), str(prefix), "--qasm", str(qasm),
-                "--arch", str(arch_path), "--json"]
+        q = subprocess.run(python_module("qccd.verify.mk_qcheck_input", prefix, "--arch", expanded, "-o", qin),
+                           capture_output=True, text=True)
+        args = python_module("qccd.verify.check_cert", prefix, "--qasm", qasm, "--arch", arch_path, "--json")
         if q.returncode == 0 and qin.exists():
             args += ["--qcheck", str(qin)]
         v = subprocess.run(args, capture_output=True, text=True, timeout=timeout)

@@ -139,12 +139,12 @@ fails a page that shows one (`tests/site.mjs`), and `check_lesson.py` fails the 
 |---|---|
 | `Compiler/lean/QCCDC/Cert/Check.lean` | the module `QCCDC.Cert.Check`, or the declaration (`Implements`, `check_sound`) |
 | `Compiler/lean/QCCDC/Pulse/Native.lean` | `QCCDC.Pulse.Native` |
-| `Compiler/bridge/check_cert.py` | the semantic check (`check_cert`), or its function (`check_binding`, `readout_plan`) |
-| `Compiler/bridge/mk_qcheck_input.py` | the device facts' builder (`mk_qcheck_input`, `trap_hops`) |
+| `qccd/verify/check_cert.py` | the semantic check (`check_cert`), or its function (`check_binding`, `readout_plan`) |
+| `qccd/verify/mk_qcheck_input.py` | the device facts' builder (`mk_qcheck_input`, `trap_hops`) |
 | `qccd/verify/rules.py` | the platform's rule checker; quote the rule's own statement |
 | `qccd/workspace/evaluator.py` | the official grader |
 | `qccd/site/compiled/bell/prog.qcheck.json` | `bell.qcheck.json`, linked to the published copy, [`data/bell.qcheck.json`](data/bell.qcheck.json) |
-| `python Compiler/bridge/check_cert.py ...` | the tool's own commands: `qccd init`, `qccd compile`, `qccd submit --local`, `qccdc ...`, `qcheck ...` |
+| `python -m qccd.verify.check_cert ...` | the tool's own commands: `qccd init`, `qccd compile`, `qccd submit --local`, `qccdc ...`, `qcheck ...` |
 
 The files a reader holds keep their names (`prog.qcert.json`, `chain4.arch.json`, `circuit.qasm`);
 the folders in front of them go. A module or function name without its file is fine.
@@ -155,8 +155,8 @@ Every claim about the QCCD platform must be true of the code as it is. Check it 
 
 * the proved checker: `Compiler/lean/QCCDC/Cert/{Syntax,Check,Perm,Sound,Commute}.lean`,
   `Compiler/lean/Main.lean` (`qcheck`);
-* what feeds it: `Compiler/bridge/mk_qcheck_input.py` (hops, gate sites, loops from the device);
-* the semantic half of R10: `Compiler/bridge/check_cert.py` (binding, witnesses, strict order,
+* what feeds it: `qccd/verify/mk_qcheck_input.py` (hops, gate sites, loops from the device);
+* the semantic half of R10: `qccd/verify/check_cert.py` (binding, witnesses, strict order,
   transport, readout, tableau / unitary against the source QASM);
 * the pulse identities: `Compiler/lean/QCCDC/Pulse/{Native,Decompose}.lean` (with Mathlib);
   the compiler's lowering: `Compiler/ocaml/lib/gateset.ml`, `gateset_composites.ml`;

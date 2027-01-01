@@ -10,7 +10,7 @@ The derivation direction matters for safety.  If this BFS and the compiler's tra
 ever disagree, the checker sees moves that are not in its hop set and **rejects** -- the
 failure is in the safe direction, which is why re-deriving here is worth the duplication.
 
-    python Compiler/bridge/mk_qcheck_input.py build/out/ghz8_grid9x9 \
+    python -m qccd.verify.mk_qcheck_input build/out/ghz8_grid9x9 \
         --arch build/grid9x9.expanded.json -o build/qcheck_ghz8_grid9x9.json
 """
 

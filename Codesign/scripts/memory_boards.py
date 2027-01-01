@@ -48,6 +48,7 @@ import small_codes as SC  # noqa: E402
 from q06_campaign import broadcast_use, buildability, score  # noqa: E402
 from qccd.arch import load  # noqa: E402
 from qccd.ir.tsir import TSIR  # noqa: E402
+from qccd.procs import python_module  # noqa: E402
 from qccd.repo_paths import resolve, to_repo  # noqa: E402
 
 OUT = ROOT / "MemoryBoard"
@@ -291,10 +292,10 @@ def grade_point(out: Path, release, exp, dev: dict, compile=None) -> dict:
     # the tree's own build, or the published checker QCCD_QCHECK names (check_cert.py reads it too)
     if SC.QCHECK.exists() or os.environ.get("QCCD_QCHECK"):
         qc = Path(str(prefix) + ".qcheck.json")
-        SC.sh([sys.executable, SC.BRIDGE / "mk_qcheck_input.py", prefix, "--arch", work / "device.expanded.json", "-o", qc])
+        SC.sh(python_module("qccd.verify.mk_qcheck_input", prefix, "--arch", work / "device.expanded.json", "-o", qc))
         try:
-            _, clog, lsecs = SC.sh([sys.executable, SC.BRIDGE / "check_cert.py", prefix, "--qasm", work / "circuit.qasm",
-                                    "--arch", arch_p, "--qcheck", qc], timeout=1800)
+            _, clog, lsecs = SC.sh(python_module("qccd.verify.check_cert", prefix, "--qasm", work / "circuit.qasm",
+                                                  "--arch", arch_p, "--qcheck", qc), timeout=1800)
             numbers["r10"] = "R10 passed" in clog
             row["r10_verdict"] = next((ln.strip() for ln in clog.splitlines() if "-> R10" in ln), "")[:160]
             row["lean_seconds"] = round(lsecs, 1)

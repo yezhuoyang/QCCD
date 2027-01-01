@@ -1,7 +1,7 @@
 """Controlled subprocesses for the trusted toolchain.
 
-Every external tool the evaluator runs (the OCaml compiler, the Lean checker, the bridge
-scripts) goes through `run_limited`: an argument LIST (never a shell string built from
+Every external tool the evaluator runs (the OCaml compiler, the Lean checker, the
+certificate's checks) goes through `run_limited`: an argument LIST (never a shell string built from
 user text), a working directory, a wall-clock timeout, an optional memory ceiling, a
 cancellation event, and a kill that takes the whole process tree -- so a timed-out or
 cancelled job does not leave a 16 GB Lean process running behind it.
@@ -26,7 +26,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Sequence
 
-__all__ = ["RunResult", "run_limited"]
+__all__ = ["RunResult", "python_module", "run_limited"]
+
+#: `python -m MODULE`, except that the package comes from here and nothing comes from the folder the
+#: process runs in: that folder holds what a person submitted, and `-m` would look there first
+_RUN_MODULE = ("import sys; sys.path[:] = [sys.argv.pop(1), *(p for p in sys.path if p)]; "
+               "import runpy; runpy.run_module(sys.argv.pop(1), run_name='__main__', alter_sys=True)")
+
+
+def python_module(name: str, *args) -> list[str]:
+    """The command that runs `name`, a module of this package, in a Python of its own."""
+    return [sys.executable, "-c", _RUN_MODULE, str(Path(__file__).resolve().parents[1]), name, *map(str, args)]
 
 
 @dataclass

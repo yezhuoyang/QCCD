@@ -169,9 +169,9 @@ declines, so it can add programs that compile but never change one that already 
 cd Compiler
 ocaml/_build/default/bin/qccdc_cli.exe compile build/bb144_esm.qasm \
     --arch build/ring144_24v.expanded.json -o build/out/bb144_rot
-python bridge/mk_qcheck_input.py build/out/bb144_rot \
+python -m qccd.verify.mk_qcheck_input build/out/bb144_rot \
     --arch build/ring144_24v.expanded.json -o build/qc_bb144.json
-python bridge/check_cert.py build/out/bb144_rot --qasm build/bb144_esm.qasm \
+python -m qccd.verify.check_cert build/out/bb144_rot --qasm build/bb144_esm.qasm \
     --arch arch/ring144_24v.arch.json --qcheck build/qc_bb144.json   # under a second in Lean
 ```
 
@@ -427,7 +427,7 @@ A programme compiled in `rzz` carries `"gate_set": "rzz"` in its `meta` and in i
 `claims`, and its stage evidence names `RZZ` pulses, which `check-stages` multiplies out like
 any other. The rzz forms of CX and CZ are Lean theorems as the `ms` forms are (`cx_decomp_rzz`,
 `cz_decomp_vz`), and every rzz form is numerically checked (`pulses-selftest`, `check-stages`,
-`bridge/check_cert.py` on the emitted programme). A binary from before the option has no `gate-sets` command and ignores `--gate-set`:
+`qccd/verify/check_cert.py` on the emitted programme). A binary from before the option has no `gate-sets` command and ignores `--gate-set`:
 `qccd.qec.compile_with_qccdc(..., gate_set="rzz")` asks it first and refuses rather than let it
 compile MS.
 
