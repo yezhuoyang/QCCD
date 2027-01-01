@@ -48,10 +48,8 @@
                                              what an agent did for a request, step by step; as a
                                              program (instructions with time, memory, effects)
 
-Entry points: `python -m qccd.workspace <command>`, or the `qccd` console script from
-`pyproject.toml`, which falls through to the existing `python -m qccd` commands for
-everything not listed here (so `qccd studio` without `--live` semantics is unchanged
-when run outside a workspace).
+The command line is `qccd` (`qccd/cli`), which hands these commands over.  `python -m qccd.workspace
+<command>` runs them too: the agents' settings name it.
 """
 
 from __future__ import annotations
@@ -128,7 +126,9 @@ def _not_a_workspace(cmd: str) -> int:
     print(f"qccd {cmd}: this folder is not a QCCD workspace (there is no {_lock_name()} here or above).\n"
           "  Make one here:              qccd init\n"
           "  or a new folder, any name:  qccd init \"My QCCD designs\"   and then cd into it\n"
-          f"  then run `qccd {cmd}` again inside it.", file=sys.stderr)
+          f"  then run `qccd {cmd}` again inside it."
+          + ("\n  The design tool as one page, without a workspace:  qccd studio -o studio.html" if cmd == "studio" else ""),
+          file=sys.stderr)
     return 2
 
 
@@ -1111,10 +1111,22 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--task", default=None, help=argparse.SUPPRESS)       # the old pinned form; not needed
     p.add_argument("--name", default="design")
     p.add_argument("--empty", action="store_true", help="start from a blank canvas, not the release's starter")
-    for name, fn in (("studio", None), ("web", None), ("serve", None), ("status", None), ("stop", None), ("validate", None),
-                     ("compile", None), ("submit", None), ("publish", None), ("import", None), ("export", None),
-                     ("leaderboard", None)):
-        q = sub.add_parser(name)
+    for name, what in (
+        ("studio", "open the Studio of this workspace, paired with your agent; with -o PAGE.html, write the "
+                   "Studio as one page instead (qccd studio -o PAGE.html --help: what it can open on)"),
+        ("web", "open a page of the website that this computer serves"),
+        ("serve", "run the workspace's service in this terminal"),
+        ("status", "the service, the agents' sessions, the newest version of the design"),
+        ("stop", "stop the service"),
+        ("validate", "check the newest version of the design against the rules"),
+        ("compile", "compile a board's circuit for the design"),
+        ("submit", "compile for a board, freeze the design and grade it"),
+        ("publish", "send a graded submission to the public leaderboard"),
+        ("import", "take in a file the Studio wrote"),
+        ("export", "save a design's files, or a run's, under exports/"),
+        ("leaderboard", "the rankings on this computer, or the published ones"),
+    ):
+        q = sub.add_parser(name, help=what, description=what)
         q.add_argument("--root", default=None)
         if name == "studio":
             q.add_argument("--no-open", action="store_true")
@@ -1171,7 +1183,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("file", nargs="?", default=None, help="check: the .qcheck.json to check")
     p.add_argument("--force", action="store_true", help="download and check it again")
     p.add_argument("--json", action="store_true")
-    p = sub.add_parser("agent")
+    p = sub.add_parser("agent", help="connect a coding agent to this workspace: Codex, Claude or Cursor")
     p.add_argument("action", choices=["install", "uninstall", "status", "connect"])
     p.add_argument("--client", required=True, choices=["codex", "claude", "cursor"])
     p.add_argument("--scope", default="project", choices=["project"])
@@ -1196,7 +1208,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--title", default=None)
     p.add_argument("--wait", action="store_true", help="run: follow it, and print the report")
     p.add_argument("--root", default=None)
-    p = sub.add_parser("mcp")
+    p = sub.add_parser("mcp", help="the tools an agent uses; its client starts this")
     p.add_argument("--client", default="generic", choices=["codex", "claude", "cursor", "generic"])
     p.add_argument("--channel", action="store_true")
     p.add_argument("--root", default=None)
@@ -1256,7 +1268,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--decoder-args", default=None, metavar="'...'",
                    help="next/run: further options passed to run.py as they are")
     p.add_argument("--server", default=None, help=argparse.SUPPRESS)
-    sub.add_parser("releases")
+    sub.add_parser("releases", help="the same list as `boards`")
     sub.add_parser("boards", help="the leaderboards a design can be submitted to")
     p = sub.add_parser("trace", help="what an agent did for a request: calls, results, page actions")
     p.add_argument("--session")
@@ -1273,23 +1285,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv=None) -> int:
-    argv = list(sys.argv[1:] if argv is None else argv)
-    if argv and argv[0] == "studio" and "--root" not in argv:
-        # outside a workspace, `qccd studio -o page.html` (and its other page-writing options) keeps
-        # its old meaning: write the static page.  Bare `qccd studio` is a person following the
-        # setup steps from the wrong folder: say so, rather than quietly writing a file
-        from .runtime import find_workspace_root
-        try:
-            find_workspace_root()
-        except FileNotFoundError:
-            if all(x in ("studio", "--no-open", "--keep-alive") for x in argv):
-                return _not_a_workspace("studio")
-            from ..cli import main as legacy
-            return legacy(argv)
-    if argv and argv[0] not in COMMANDS and argv[0] not in ("-h", "--help"):
-        # everything else is the existing toolchain CLI
-        from ..cli import main as legacy
-        return legacy(argv)
     a = build_parser().parse_args(argv)
     fn = {"init": cmd_init, "serve": cmd_serve, "studio": cmd_studio, "web": cmd_web, "toolchain": cmd_toolchain,
           "status": cmd_status,
