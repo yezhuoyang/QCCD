@@ -2,7 +2,7 @@
 //     node tests/classical_toggle_browser.mjs <page.html>
 //
 // The studio draws the wires from the measuring sites, the decoder and the classical memory
-// over the device (qccd/site/qec_cycle.js), and a reader may not want them.  The "Classical"
+// over the device (qccd/viz/js/cycle.js), and a reader may not want them.  The "Classical"
 // box in the tools bar puts ALL of it away -- a decode's lit path included, since a lit wire
 // to a place that is not drawn reads as a bug -- remembers that per viewer, and gives the
 // frame back to the device unless the reader has moved the camera.  This asks the PICTURE:

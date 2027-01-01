@@ -13,7 +13,7 @@ from typing import Mapping
 
 from ...qec import reproduce as repro
 from ...repo_paths import REPO
-from .. import board_texts, chartpage, entry, goal3, goal3_ladder, goal3_tasks, leaderboard, qec_cycle
+from .. import board_texts, chartpage, entry, goal3, goal3_ladder, goal3_tasks, leaderboard
 from .. import boards as lb
 from ..boardindex import board_index, memory_index
 from ..boardrows import public_paths
@@ -69,12 +69,10 @@ def _chart(t: dict, rows: list[dict]) -> str:
 
 
 def _entry(site, t: dict, row: dict, folder: str, active: str, drawn: Drawn) -> bool:
-    """An entry's page (`qccd/site/entry.py`).  It IS a circuit: it gets the classical layer and
-    the cycle panel too, so the half of the machine that reads the ions is visible there as well."""
+    """An entry's page (`qccd/site/entry.py`)."""
     if row.get("status") != "ok" or not row.get("page"):
         return False
-    site.put(f"{folder}/{row['page']}", drawn[t["id"], row["key"]].result(), 2, active,
-             app=True, extra=qec_cycle.studio_block())
+    site.put(f"{folder}/{row['page']}", drawn[t["id"], row["key"]].result(), 2, active, app=True)
     return True
 
 
