@@ -49,7 +49,6 @@ from qccd.verify.replay import replay
 from qccd.toolchain import Toolchain
 
 REPO = Path(__file__).resolve().parents[1]
-BRIDGE = REPO / "Compiler" / "bridge"
 QCCDC = Toolchain.discover().qccdc
 pytestmark = pytest.mark.compiler
 
@@ -153,8 +152,8 @@ def _compile(doc, circuit, tmp_path, mode=None, qasm=None, flags=()):
                         capture_output=True, text=True, timeout=600)
     assert cp.returncode == 0, cp.stdout[-800:] + cp.stderr[-800:]
     assert not json.loads((tmp_path / "prog.qcert.json").read_text(encoding="utf-8")).get("unrealised")
-    subprocess.run([sys.executable, str(BRIDGE / "insert_cooling.py"), str(tmp_path / "prog.tsir.json"), "--arch",
-                    str(tmp_path / "device.arch.json"), "-o", str(tmp_path / "prog.cooled.tsir.json")],
+    subprocess.run(python_module("qccd.compile.cool", tmp_path / "prog.tsir.json", "--arch",
+                                 tmp_path / "device.arch.json", "-o", tmp_path / "prog.cooled.tsir.json"),
                    check=True, capture_output=True)
     raw = json.loads((tmp_path / "prog.cooled.tsir.json").read_text(encoding="utf-8"))
     res = replay(TSIR.from_json(raw), arch, corrected_model("qccdsim_jones"), check_rules=True)
@@ -296,8 +295,8 @@ def _h2_minimal(case, tmp_path):
     assert cp.returncode == 0, cp.stdout[-800:] + cp.stderr[-800:]
     cert = json.loads((tmp_path / "prog.qcert.json").read_text(encoding="utf-8"))
     assert not cert.get("unrealised"), cp.stdout[-800:]
-    subprocess.run([sys.executable, str(BRIDGE / "insert_cooling.py"), str(tmp_path / "prog.tsir.json"), "--arch",
-                    str(H2_ARCH), "-o", str(tmp_path / "prog.cooled.tsir.json")], check=True, capture_output=True)
+    subprocess.run(python_module("qccd.compile.cool", tmp_path / "prog.tsir.json", "--arch", H2_ARCH,
+                                 "-o", tmp_path / "prog.cooled.tsir.json"), check=True, capture_output=True)
     arch = load_arch(H2_ARCH)
     reports = {}
     for which in ("prog.tsir.json", "prog.cooled.tsir.json"):

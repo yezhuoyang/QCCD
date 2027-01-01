@@ -42,7 +42,7 @@ What the pass does NOT do: it does not re-time, re-cost or re-cool.  Splitting o
 into three makes the programme longer, so every timing and cost claim it carried is now
 false; claims that can no longer be made are dropped rather than left to lie, and cooling
 is re-run afterwards by whoever runs this (`Compiler/bridge/make_uniform.py`, then
-`Compiler/bridge/insert_cooling.py`).
+`python -m qccd.compile.cool`).
 """
 
 from __future__ import annotations
