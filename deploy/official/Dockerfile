@@ -54,7 +54,6 @@ RUN --mount=type=bind,from=wheels,source=/wheels,target=/wheels \
 WORKDIR /opt/qccd
 COPY qccd/ ./qccd/
 COPY arch/ ./arch/
-COPY Compiler/bridge/ ./Compiler/bridge/
 COPY --from=ocaml /src/_build/default/bin/qccdc_cli.exe ./Compiler/ocaml/_build/default/bin/qccdc_cli
 COPY --from=lean /src/.lake/build/bin/qcheck ./Compiler/lean/.lake/build/bin/qcheck
 ENV PYTHONPATH=/opt/qccd \

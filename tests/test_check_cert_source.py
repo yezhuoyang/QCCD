@@ -20,7 +20,6 @@ import io
 import json
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -36,7 +35,6 @@ from qccd.toolchain import Toolchain  # noqa: E402
 from qccd.verify import check_cert as cc, unitary as U  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
-BRIDGE = REPO / "Compiler" / "bridge"
 
 HEADER = 'OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[{n}];\ncreg c[{n}];\n'
 
@@ -461,8 +459,8 @@ def _bundle(tmp: Path, release, name: str):
     write_expanded(load_arch(w / "device.arch.json"), w / "device.expanded.json")
     subprocess.run([str(qccdc), "compile", str(release.circuit_path), "--arch", str(w / "device.expanded.json"),
                     "-o", str(w / "prog")], check=True, capture_output=True)
-    subprocess.run([sys.executable, str(BRIDGE / "insert_cooling.py"), str(w / "prog.tsir.json"), "--arch",
-                    str(w / "device.arch.json"), "-o", str(w / "prog.cooled.tsir.json")], check=True, capture_output=True)
+    subprocess.run(python_module("qccd.compile.cool", w / "prog.tsir.json", "--arch", w / "device.arch.json",
+                                 "-o", w / "prog.cooled.tsir.json"), check=True, capture_output=True)
     rd = lambda f: json.loads((w / f).read_text(encoding="utf-8"))  # noqa: E731
     return write_bundle(tmp / f"b_{name}", task_id=release.id, task_digest=release.digest, device=doc,
                         program=rd("prog.cooled.tsir.json"), certified_program=rd("prog.tsir.json"),

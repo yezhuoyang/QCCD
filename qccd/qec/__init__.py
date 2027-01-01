@@ -222,10 +222,11 @@ def compile_with_qccdc(qasm_text: str, arch, workdir, *, cool: bool = True,
     work = Path(workdir)
     work.mkdir(parents=True, exist_ok=True)
     from ..arch.expanded import write as write_expanded
+    from ..procs import python_module
     from ..toolchain import Toolchain     # here: the Debug page runs this package with no compiler
 
     tools = Toolchain.discover()
-    qccdc, bridge, python = tools.qccdc, tools.bridge, tools.python
+    qccdc = tools.qccdc
     if qccdc is None:
         raise CompileFailed("toolchain_missing", "the compiler (qccdc_cli) is not installed: "
                             "run `qccd toolchain install`, or build Compiler/ocaml")
@@ -324,8 +325,7 @@ def compile_with_qccdc(qasm_text: str, arch, workdir, *, cool: bool = True,
     if cool:
         cooled = work / "prog.cooled.tsir.json"
         cooled.unlink(missing_ok=True)
-        co = run([python, bridge / "insert_cooling.py", tsir, "--arch", arch_path, "-o", cooled,
-                  "--table", table],
+        co = run(python_module("qccd.compile.cool", tsir, "--arch", arch_path, "-o", cooled, "--table", table),
                  "insert_cooling")
         if co.returncode or not cooled.exists():
             raise CompileFailed("crash", "insert_cooling failed", (co.stdout + co.stderr)[-4000:])

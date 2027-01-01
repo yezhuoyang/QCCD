@@ -29,7 +29,7 @@ crystals where the executable's own replay (`qccd.verify.replay`) puts them, and
 wire's operations run in source order.  Any failure rejects the whole manifest, as
 `check-stages` does.
 
-    python Compiler/bridge/check_c2lr_stages.py PREFIX.stages.json --qasm Q --arch A
+    python -m qccd.compile.c2lr_stages PREFIX.stages.json --qasm Q --arch A
         --expanded-arch E --program PREFIX.native.tsir.json --qccdc QCCDC
 
 prints the verdict as JSON (`accepted`, and one `stage_checks` entry per saved stage, which the
@@ -458,7 +458,7 @@ def _check_packing(native: Sequence[Mapping], cmds: Sequence[Instruction]) -> No
 
 def main(argv=None) -> int:
     import argparse
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(prog="python -m qccd.compile.c2lr_stages", description=__doc__.splitlines()[0])
     ap.add_argument("stages")
     ap.add_argument("--qasm", required=True)
     ap.add_argument("--arch", required=True)
@@ -476,3 +476,7 @@ def main(argv=None) -> int:
         return 1
     print(json.dumps(verdict))
     return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

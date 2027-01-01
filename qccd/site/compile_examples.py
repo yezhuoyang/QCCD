@@ -39,7 +39,6 @@ ROOT = HERE.parents[1]
 COMPILER = ROOT / "Compiler"
 QCCDC = COMPILER / "ocaml" / "_build" / "default" / "bin" / "qccdc_cli.exe"
 QCHECK = COMPILER / "lean" / ".lake" / "build" / "bin" / "qcheck.exe"
-BRIDGE = COMPILER / "bridge"
 OUT = HERE / "compiled"
 
 def header(n: int = 2) -> str:
@@ -169,13 +168,13 @@ def compile_one(gid: str, body: str, title: str, note: str, arch: Path, exp: Pat
     notes = [ln.strip()[2:] for ln in log.splitlines() if ln.startswith("  - ")]
     regime = re.search(r"\((\S+) regime\)", log)
     cooled = d / "prog.cooled.tsir.json"
-    rc, clog, _ = sh([sys.executable, BRIDGE / "insert_cooling.py", d / "prog.tsir.json", "--arch", arch, "-o", cooled])
+    rc, clog, _ = sh(python_module("qccd.compile.cool", d / "prog.tsir.json", "--arch", arch, "-o", cooled))
     if rc != 0:
         raise SystemExit(f"{gid}: cooling failed:\n{clog[-800:]}")
     # the repository ships this file: its provenance must not name this machine's checkout
     from qccd.ir.provenance import blank_root_file
     blank_root_file(cooled)
-    rc, rlog, _ = sh([sys.executable, BRIDGE / "check_tsir.py", cooled, "--arch", arch, "--model", "corrected", "--json"])
+    rc, rlog, _ = sh(python_module("qccd.verify.check_tsir", cooled, "--arch", arch, "--model", "corrected", "--json"))
     rules = json.loads(rlog[rlog.index("{"):]) if "{" in rlog else {"error": rlog[-400:]}
     (d / "rules.json").write_text(json.dumps(rules, indent=1) + "\n", encoding="utf-8", newline="\n")
     sh(python_module("qccd.verify.mk_qcheck_input", prefix, "--arch", exp, "-o", d / "prog.qcheck.json"))
