@@ -31,6 +31,8 @@ import sys
 import time
 from pathlib import Path
 
+from ..arch import expanded, load as load_arch
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 COMPILER = ROOT / "Compiler"
@@ -134,9 +136,7 @@ def device(name: str = "ring6d") -> tuple[Path, Path]:
     if not arch.exists():
         m = getattr(Machine, gen)(**params, name=name)
         arch.write_text(json.dumps(m.arch.to_json(), indent=1) + "\n", encoding="utf-8", newline="\n")
-    rc, log, _ = sh([sys.executable, BRIDGE / "export_arch.py", arch, "-o", exp])
-    if rc != 0:
-        raise SystemExit("export_arch failed:\n" + log[-800:])
+    expanded.write(load_arch(arch), exp)
     return arch, exp
 
 

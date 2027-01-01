@@ -92,6 +92,7 @@ from ..jsonsafe import canonical_text, digest, normalize_numbers
 from ..procs import run_limited
 from ..releases import FIXED_BLOCKS, TaskRelease, scored_device
 from ..toolchain import Toolchain
+from ..arch import expanded, load as load_arch
 from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET, label as gate_set_label
 
 __all__ = ["grade", "PROFILES", "REPORT_KIND", "comparable", "STAGE_STATUSES"]
@@ -767,11 +768,11 @@ def _lean_stage(st: _Stage, tc: Toolchain, cw: Path, limits: Mapping, cancel) ->
                 "certificate cannot be decided", severity="error")
         st.done("unsupported", "needs qcheck")
         return
-    exp = run_limited([tc.python, tc.bridge / "export_arch.py", cw / "device.arch.json",
-                       "-o", cw / "device.expanded.json"], cwd=cw, timeout=300, mem_mb=4096, cancel=cancel)
-    if not exp.ok:
-        st.diag("TOOLCHAIN.EXPORT_FAILED", (exp.stderr or exp.stdout)[-800:])
-        st.done("cancelled" if exp.status == "cancelled" else "internal_error", "export_arch")
+    try:
+        expanded.write(load_arch(cw / "device.arch.json"), cw / "device.expanded.json")
+    except Exception as exc:
+        st.diag("TOOLCHAIN.EXPORT_FAILED", f"{type(exc).__name__}: {exc}"[-800:])
+        st.done("internal_error", "expanding the machine")
         return
     mk = run_limited([tc.python, tc.bridge / "mk_qcheck_input.py", cw / "prog", "--arch",
                       cw / "device.expanded.json", "-o", cw / "prog.qcheck.json"],

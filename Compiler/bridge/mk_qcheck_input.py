@@ -82,7 +82,7 @@ def loop_slots(arch: dict, loop: dict) -> list[str]:
 
 def build(cert: dict, arch: dict) -> dict:
     """The checker's input: the certificate's fields, and the device facts read from the
-    EXPANDED architecture `arch` (`export_arch.expand`).
+    EXPANDED architecture `arch` (`qccd.arch.expanded.expand`).
 
     One definition: `check_cert.py --qcheck` rebuilds the input with this and refuses a
     file that differs, so the Lean verdict it reports is about THIS certificate on THIS
