@@ -1,5 +1,5 @@
-# The website, built by `python -m qccd site` and opened by the Studio's own harness, so a change
-# that breaks the build or the Studio page is seen in its pull request.
+# The website, built by `python -m qccd site` and its Studio page opened in Chrome, so a change
+# that breaks either is seen in its pull request.
 #
 # This workflow only builds.  Nothing here reaches qccd.academy: parts of the live site (the
 # Goal 3 point pages, the Lean lesson engine) are not made by this build, so copying it over
@@ -39,10 +39,10 @@ jobs:
           "$RUNNER_TEMP/elan-init" -y --no-modify-path --default-toolchain none
           "$HOME/.elan/bin/elan" toolchain install "$(cat qccd/distributed/ir/lean/lean-toolchain)"
       - run: python -u -m qccd site
-      - name: The Studio page opens and its self-test passes
-        run: node tests/studio.mjs site/studio.html | python -c "import json,sys; d=json.load(sys.stdin); assert not d.get('fatal'), d.get('fatal'); b=d.get('base', {}); assert b.get('ready', True), b.get('why'); print('studio ok:', b.get('lessons', 0), 'lessons')"
       - uses: actions/upload-artifact@v4
         with:
           name: site
           path: site
           retention-days: 7
+      - name: The Studio page and its links into the lessons open in Chrome
+        run: node tests/site.mjs site --only studio.html
