@@ -1627,7 +1627,7 @@ class City:
             produced[t] = Bundle(t, outs["b_out"][0], W, "b_out", outs["b_out"][1])
             # a transversal CNOT carries the frame with it: X̄ on the control also appears on
             # the target, Z̄ on the target also on the control (the frame is a logical Pauli)
-            (cx_, cz_), (tx_, tz_) = self.frame(c), self.frame(t)
+            cx_, tz_ = self.frame(c)[0], self.frame(t)[1]
             end = max(row[2] for row in self.events[before:]) if self.events[before:] else t0
             if cx_ != ZERO or tz_ != ZERO:
                 g = self.cond_json(ins)

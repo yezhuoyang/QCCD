@@ -18,7 +18,6 @@ A failure message says which thing is undeclared and where its declaration goes.
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 import sys

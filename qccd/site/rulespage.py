@@ -208,14 +208,14 @@ def page(built: dict, examples_by_rule: dict, papers_by_set: dict,
 
     b = ['<h1>The rules</h1>',
          '<div class="rules-intro">',
-         f'<p class="sub">A rule is one assertion about a machine and what a programme does on it. The machine is '
-         f'itself a text, defined on the <a href="../machine/">Machine</a> page: a rule&rsquo;s machine words '
-         f'(sites, rails, capacity, degree) are read off that text, and its execution words (operations, '
-         f'instants, occupancy) off the programme&rsquo;s replay. A rule is written in a small language you can '
-         f'read on this page, the assertion language of QCCDCert, the compiler: '
-         f'<i>for every site and every instant, the ions in the site number at most its capacity</i> is '
-         f'written <code>assert R1: forall s:sites, t:instants. occupancy(s, t) &lt;= capacity(s);</code>. '
-         f'The checker evaluates exactly that text; nothing else decides a rule.</p>',
+         '<p class="sub">A rule is one assertion about a machine and what a programme does on it. The machine is '
+         'itself a text, defined on the <a href="../machine/">Machine</a> page: a rule&rsquo;s machine words '
+         '(sites, rails, capacity, degree) are read off that text, and its execution words (operations, '
+         'instants, occupancy) off the programme&rsquo;s replay. A rule is written in a small language you can '
+         'read on this page, the assertion language of QCCDCert, the compiler: '
+         '<i>for every site and every instant, the ions in the site number at most its capacity</i> is '
+         'written <code>assert R1: forall s:sites, t:instants. occupancy(s, t) &lt;= capacity(s);</code>. '
+         'The checker evaluates exactly that text; nothing else decides a rule.</p>',
          f'<p class="sub">Rules are not fixed. A <b>rule set</b> chooses the rules a machine assumes and '
          f'sets their numbers, and the compiler takes one as input: it plans with the rules it knows how '
          f'to satisfy, and everything it produces is then checked against every rule of the set, including '
@@ -359,7 +359,7 @@ def page(built: dict, examples_by_rule: dict, papers_by_set: dict,
                           'sentence on what it protects, where it comes from, and two small programmes, one that '
                           'keeps it and one that breaks it. Press Play on either to watch the cycle the verdict '
                           'names.'))
-    b.append(f'<h2 id="all">Every rule</h2>'
+    b.append('<h2 id="all">Every rule</h2>'
              + learn.section(f'all {n_rules} rules, grouped by what they are about (the machine\'s geometry, '
                              f'occupancy, transport, control, gates, heat, cost, correctness), in the reader\'s '
                              f'browser. The group headings are the map; the cards are the territory.')

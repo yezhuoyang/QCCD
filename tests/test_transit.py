@@ -412,7 +412,7 @@ def test_repeated_swaps_stay_continuous_and_keep_both_ions():
     assert worst > 0.2, f"two marks come within {worst:.4f} during repeated swaps"
     # and the step boundaries are seamless
     for i in range(len(rows) - 1):
-        (k0, t0, a), (k1, t1, b) = rows[i], rows[i + 1]
+        (k0, t0, a), (k1, _, b) = rows[i], rows[i + 1]
         if k1 == k0 or t0 != 1.0:
             continue
         for ion in a:

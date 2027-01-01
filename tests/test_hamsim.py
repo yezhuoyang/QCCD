@@ -2,7 +2,6 @@
 an injection or a Trotter grouping, recomputed.  Fast (a few seconds)."""
 from __future__ import annotations
 
-import math
 
 import pytest
 

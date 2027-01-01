@@ -173,7 +173,7 @@ def align(q: qeclang.QecProgram, ops: list[tuple[str, tuple[int, ...]]], protoco
     how = (f"{k} cx in the same order on the same qubits; {len(prep)} ancillas prepared and read in the protocol's bases"
            if ok else (f"the circuit has {k} cx, the protocol {len(want_cx)}" if wrong is None
                        else f"the circuit's operation {wrong[1]} on q{list(wrong[2])} is not the protocol's next"))
-    return lines, [qeclang.Finding(protocol, f"the circuit the machine was compiled from is this protocol, operation by operation",
+    return lines, [qeclang.Finding(protocol, "the circuit the machine was compiled from is this protocol, operation by operation",
                                    ok, how, p.line)]
 
 

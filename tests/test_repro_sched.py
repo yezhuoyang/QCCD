@@ -15,7 +15,7 @@ import pytest
 from qccd.repro import sched
 from qccd.repro.models import QCCDSIM, QCCDSIM_PHYSICAL, QCCDSimParams, qccdsim_duration, qccdsim_gate_us
 from qccd.repro.sched import ALLOWED_KINDS, Knobs, SchedError, _ranks, build, schedule, verify
-from qccd.verify.timed import Event, PortGraph, TimedSchedule, check
+from qccd.verify.timed import PortGraph, TimedSchedule, check
 
 LAW = QCCDSimParams(gate="FM", swap="GateSwap", junction_us={2: 5, 3: 100, 4: 120})
 

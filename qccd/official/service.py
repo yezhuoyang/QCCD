@@ -42,7 +42,6 @@ import json
 import os
 import re
 import secrets
-import shutil
 import tempfile
 import time
 import urllib.parse

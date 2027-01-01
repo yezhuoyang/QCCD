@@ -7,7 +7,6 @@ ions are sorted -- the ring turns and two ions cross the junction into the cache
 
 from __future__ import annotations
 
-import copy
 import json
 import sys
 from pathlib import Path
@@ -248,7 +247,6 @@ def test_the_noise_reads_the_cooling_at_its_barrier(machine):
     assert run.all_steps[[s.kind for s in run.all_steps].index("cool")].ops == []
     assert gate.step.t0 == pytest.approx(3000.0, abs=1e-3)
     assert gate.step.nbar0["a"] == 0.0
-    words = e.words if hasattr(e, "words") else None
     frun, fe, fcool, fgate, fbudget = out["fg"]
     assert fgate.step.t0 == pytest.approx(3000.0 + SORT_US, abs=1e-3)
     assert fgate.step.nbar0["a"] > 0.0

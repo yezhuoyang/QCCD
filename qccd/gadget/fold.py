@@ -956,10 +956,8 @@ def build_folded(alg, *, out_dir, cache_dir="out/gadgets/cache", leaves=None, lo
     A run of at most `expand_limit` instructions is also expanded, and every place check and
     machine rule runs on the expansion; a larger one is not expanded here, and the page says
     so."""
-    import json as _json
     import time as _time
     from pathlib import Path as _Path
-    from .build import published
     from .categories import CATEGORIES, ORDER
     from .floorplan import FLOORPLANS_DIR, load_file
     from .judge import judge_schedule

@@ -240,9 +240,7 @@ def test_a_lattice_move_needs_a_channel_per_direction(tmp_path):
     assignment.  So east-and-west together is legal on the 32-channel WISE block and
     illegal only where the channels actually run out -- both pinned below.
     """
-    from qccd.cost import corrected_model
     from qccd.ir.tsir import TSIR, Instruction, Participant
-    from qccd.verify import verify
 
     doc = json.loads((ROOT / "arch" / "deck_unit_cell.arch.json").read_text(encoding="utf-8"))
     doc["geometry"] = {"generator": "grid", "params": {"a": 5, "b": 5}}

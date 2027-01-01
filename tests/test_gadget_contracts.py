@@ -16,8 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from qccd.gadget.algorithm import AlgorithmError, parse_algorithm, parse_algorithm_file
-from qccd.gadget.logic.contract import (check_gate, check_gates, check_pi4, program_outcomes)
+from qccd.gadget.algorithm import AlgorithmError, parse_algorithm
+from qccd.gadget.logic.contract import (check_gate, check_gates, check_pi4)
 
 ROOT = Path(__file__).resolve().parents[1]
 

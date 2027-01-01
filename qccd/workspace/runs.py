@@ -501,9 +501,7 @@ def _qccdcert_compile(work: Path, table: str, budget: float = 900) -> dict:
     engines do.  Raises when the design cannot be translated or QCCDCert refuses."""
     from ..arch.device import Architecture
     from ..cert.driver import compile_for_machine
-    from ..compile import insert_cooling
     from ..cost.models import corrected_model
-    from ..ir.tsir import TSIR
     arch = Architecture.from_json(json.loads((work / "device.arch.json").read_text(encoding="utf-8")))
     model = corrected_model(table)
     from ..cert.toolchain import Toolchain, find

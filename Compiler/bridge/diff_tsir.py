@@ -16,7 +16,6 @@ which would fail on nothing more interesting than `indent=1` versus compact sepa
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 

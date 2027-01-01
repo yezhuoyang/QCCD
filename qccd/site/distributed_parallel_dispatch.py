@@ -1,6 +1,5 @@
 """Replay independent optical waits on four heterogeneous QCCD modules."""
 import json
-from pathlib import Path
 from shutil import copyfile
 
 from ..distributed.admission import verification_session

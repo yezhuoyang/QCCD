@@ -24,7 +24,7 @@ from typing import Callable
 from . import learn
 from ..cert import frames as FR
 from ..cert.examples import OUT as CERT, read
-from ..cert.syntax import Names, lowered, rules_program
+from ..cert.syntax import Names, lowered
 from .machinesvg import device_svg
 from .shell import document
 

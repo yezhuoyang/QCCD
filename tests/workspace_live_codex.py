@@ -48,7 +48,6 @@ def main() -> int:
                                "turn_overrides": {"effort": effort}, "label": "Codex (live test)"},
                               token="owner", timeout=120)
         ev["connect"] = {k: con[k] for k in ("thread_id", "new_thread", "url", "note")}
-        sid = con["session"]["id"]
         code = service_request(info, "POST", "/api/pair-code", {}, token="owner")["code"]
         url = f"http://127.0.0.1:{info['port']}/studio#pair={code}"
         text = ("Add one new trap site with id T9 at position (6, 1), connected to the selected site C3 by a "

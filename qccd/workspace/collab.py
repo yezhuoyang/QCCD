@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import copy
 import time
-from typing import Any, Iterable, Mapping
+from typing import Iterable, Mapping
 
 from .design import entities
 from ..jsonsafe import canonical_text, check_value, digest, Limits

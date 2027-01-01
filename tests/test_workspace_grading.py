@@ -241,7 +241,7 @@ def test_publication_needs_a_person_and_binds_the_digest_and_parameters(graded, 
         ws.approve_publish(HUMAN, sub["submission_id"], "sha256:" + "1" * 64, {"visibility": "public"})
     ap = ws.approve_publish(HUMAN, sub["submission_id"], rv["bundle_digest"], {"visibility": "unlisted"})
     sent = []
-    out = ws.publish(ap["approval_id"], lambda data, meta: sent.append((data, meta)) or {"submission_id": "os_x"})
+    ws.publish(ap["approval_id"], lambda data, meta: sent.append((data, meta)) or {"submission_id": "os_x"})
     assert sent[0][1]["visibility"] == "unlisted" and sent[0][1]["bundle_digest"] == rv["bundle_digest"]
     b = extract_archive(sent[0][0], tmp_path / "x")
     assert b.digest == rv["bundle_digest"]                       # exactly the reviewed snapshot

@@ -22,7 +22,6 @@ SCORING (the manifest's metrics; the suite's `rank_by` is `speedup`):
 from __future__ import annotations
 
 import json
-import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor

@@ -73,7 +73,7 @@ from .layout import (H_MAX, H_MIN, ISO_ASPECT, K_ANISO, K_ION, K_REST, PAD_A, PA
 # narrow seam that turns them into nanometres, and it says in full why it is a separate
 # module rather than an import here.  The METAL still arrives as a parameter -- see the
 # `metal` key below -- because that one IS a build this module must not pay for.
-from .scale import DEFAULT_TECH, tech_view_model
+from .scale import tech_view_model
 from .theme import GEOMETRY, PALETTE, SEGMENT_ROLE, css_vars
 
 __all__ = ["render_html", "build_view_model"]

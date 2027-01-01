@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Iterable, Sequence
 
 __all__ = [
     "Entity", "Site", "Rail", "Ion", "Op", "Hop", "Instant", "Step", "CircuitOp", "Loop",

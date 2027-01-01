@@ -54,7 +54,7 @@ for p in (ROOT, ROOT / "tools"):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-from make_releases import LER_METRICS, METRICS_2, PER_LOGICAL, PHYSICS_2  # noqa: E402
+from make_releases import LER_METRICS, METRICS_2, PER_LOGICAL  # noqa: E402
 
 from qccd.qec.experiments import MemoryExperiment  # noqa: E402
 from qccd.qec.stim_import import memory_seq  # noqa: E402
