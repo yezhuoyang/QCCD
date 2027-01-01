@@ -863,9 +863,9 @@ def _load(name: str) -> Architecture:
 
 
 def cmd_site(args) -> int:
-    """`qccd site` -- the website as static files; see `qccd/site/build.py`."""
-    from .site.build import build
-    return build(Path(args.out))
+    """`qccd site` -- the website as static files; see `qccd/site/sections/`."""
+    from .site.sections import main
+    return main(Path(args.out), args.only, args.list)
 
 
 def cmd_cert(args) -> int:
@@ -1110,6 +1110,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_site = sub.add_parser("site", help="the website, as static files (docs/WEBSITE_PLAN.md)")
     p_site.add_argument("-o", "--out", default=str(ROOT / "site"))
+    p_site.add_argument("--only", metavar="NAME,...", help="build these sections into the site that is there")
+    p_site.add_argument("--list", action="store_true", help="name the sections")
 
     p_cert = sub.add_parser("cert", help="QCCDCert, the verified compiler: compile a circuit for a machine")
     p_cert.add_argument("action", choices=["compile", "examples"])

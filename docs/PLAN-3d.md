@@ -510,7 +510,7 @@ any machine. Its switch is the `3D` button on the transport bar.
 - Nothing is drawn while nothing changes, and the WebGL context is released when 3D is hidden.
 - A website does not inline it. `render.link_stage3d(page, prefix)` adds two script tags for
   the same two files, served once under `prefix`, and the line that shows the switch once
-  they have loaded. `qccd/site/build.py` writes the files to `static/3d/<their stamp>/` and
+  they have loaded. `qccd/site/sections/home.py` writes the files to `static/3d/<their stamp>/` and
   links every Studio page it puts, so any machine on the site can be turned and no page grows
   by the 570 KB. A page that carries the stage, and one written before the template had a
   place for it, are left as they are; a linked page read away from the site is the page it was.

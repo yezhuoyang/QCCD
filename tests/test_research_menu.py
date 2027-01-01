@@ -84,14 +84,15 @@ def test_the_research_page_is_written_in_two_forms_and_the_web_server_chooses(tm
         assert "auth_request /_authz_member;" in block and "error_page 401 = /research/index.public.html;" in block
 
 
-def test_research_is_a_part_of_the_site_that_search_finds():
+def test_research_is_a_part_of_the_site_that_search_finds(section_pages):
     from qccd.site import build
     keys = [key for key, *_ in build.PARTS]
     labels = dict((k, label) for k, label, *_ in build.PARTS)
     assert "research" in keys and labels["board"] == "QEC"
     assert labels["design"] == "Design Studio" and labels["architecture"] == "Architecture Design"
-    src = (SITE / "build.py").read_text(encoding="utf-8")
-    assert "research.build_section(out, put)" in src and 'memory_index(ts), 2, "board")' in src
+    from qccd.site.sections import board, research
+    assert {"research/index.html", "research/index.public.html"} <= set(section_pages(research.index))
+    assert section_pages(board.indexes, tasks=[])["board/memory/index.html"]["active"] == "board"
 
 
 # --------------------------------------------------------------------------- QEC and QEC Memory

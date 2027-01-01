@@ -41,7 +41,9 @@ python -m pytest tests/test_rules.py -q                 # the file about what yo
 ruff check
 ```
 
-All tests take over half an hour on one computer. GitHub runs them in parts on your pull request in about twenty minutes, so there is no need to run them all yourself. It also builds the whole website, which takes about an hour.
+All tests take over half an hour on one computer. GitHub runs them in parts on your pull request in about fifteen minutes, so there is no need to run them all yourself. It also builds the whole website.
+
+To see a page of the website you changed, build its section: `python -m qccd site --list` names them, and `python -m qccd site --only home` writes one into `site/`.
 
 A test that needs something extra says so with a marker (`history`, `node`, `browser`, `compiler`, `checker`, `lean`, `extras`, `cert`, `deck`; see [`tests/conftest.py`](tests/conftest.py)) and is skipped where that is missing. When your computer has it all, `--require node,browser,compiler` makes sure nothing is skipped silently.
 

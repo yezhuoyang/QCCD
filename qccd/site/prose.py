@@ -159,7 +159,7 @@ REWRITES: tuple[tuple[str, str], ...] = (
      "come from one table, which the studio and the leaderboard read too."),
     ("it is checked on the state itself\n(`tests/test_gadget_classical.py::test_the_t_gadget_correction_table_is_right`), while the",
      "it is checked on the state itself, while the"),
-    ("  `qccd/site/build.py` (`qccd/site/qec_cycle.py::studio_block`), so the studio's own",
+    ("  `qccd/site/sections/home.py` (`qccd/site/qec_cycle.py::studio_block`), so the studio's own",
      "  the site build, so the studio's own"),
     ("Tests: `tests/test_gadget_frontend.py` (23), `test_gadget_schedule.py` (25, including a\n"
      "mutation for every G-rule), `test_gadget_page.py` (3: the page's JS replay of every leaf\n"
