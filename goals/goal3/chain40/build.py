@@ -35,6 +35,7 @@ for _p in (str(ROOT), str(HERE.parent)):
         sys.path.insert(0, _p)
 
 import repro  # noqa: E402
+from qccd.project import REPOSITORY  # noqa: E402
 
 from chain40 import codes, estimate, pricing, schedule  # noqa: E402
 
@@ -175,7 +176,7 @@ def _readme(task: str, mine: dict) -> str:
         f"    python sample.py --noise {repro.CHAIN_NOISE} --basis Z --shots 4000",
         "",
         "A fresh sample does not repeat the recorded counts; it should agree with them within the intervals.",
-        "The code that wrote these circuits is goals/goal3/chain40 of https://github.com/yezhuoyang/QCCD.",
+        f"The code that wrote these circuits is goals/goal3/chain40 of {REPOSITORY}.",
         "",
     ]
     return "\n".join(lines)
@@ -319,13 +320,13 @@ def _codes() -> dict:
 
 
 def manifest(files: dict, created: str, boots: int = 1000) -> dict:
-    from qccd.qec.reproduce import REPO_URL, source_commit
+    from qccd.qec.reproduce import source_commit
 
     return {
         "schema": "qccd.goal3_campaign.v1", "id": repro.CAMPAIGN, "kind": repro.KIND,
         "title": "Reproduced experiments: eight codes on a 40-ion stationary chain (arXiv:2606.06455)",
         "created": created,
-        "source": {"repository": REPO_URL, "commit": source_commit()},
+        "source": {"repository": REPOSITORY, "commit": source_commit()},
         "model": {"noise": STUDY_NOISE, "physics": STUDY_PHYSICS},
         "seed_base": int(created.replace("-", "")),
         "cases": [], "codes": _codes(), "notes": campaign_notes(boots), "recorded": rows(files, boots),

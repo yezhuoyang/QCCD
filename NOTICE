@@ -30,6 +30,20 @@ whose notice follows:
     SOFTWARE.
 
 Third-party code in this repository keeps its own licence: the reproduced papers'
-artifacts under Reproduce/ (each with its LICENSE or NOTICE file), the code under
+artifacts under Reproduce/ (those whose authors chose a licence, with its LICENSE or
+NOTICE file; see below), the code under
 goals/goal3/alex/ (its LICENSE.* files), and three.js, vendored in
 qccd/viz/vendor/ (THREE.LICENSE).
+
+The schedules (*.schedule.json.gz) under Reproduce/*/artifact/ are the output of other
+groups' compilers, run by us and written in this project's format. They are not covered
+by this project's licence (Reproduce/leblond2023/artifact/ holds unchanged files of TISCC,
+with its LICENSE and NOTICE.md):
+
+  khan2026cyclone/          Cyclone, github.com/sahilkhan123/Cyclone (MIT)
+  jones2025/                PartIIProject, github.com/scottjones03/PartIIProject (MIT)
+  schoenberger2024/         MQT IonShuttler, github.com/munich-quantum-toolkit/ionshuttler (MIT)
+  saki2022/ (mts-*)         MTS-QCCD-Compiler, github.com/ashsaki/MTS-QCCD-Compiler (Apache-2.0)
+  khan2025moveless/         Moveless, github.com/sahilkhan123/Moveless (no licence published)
+  murali2020/, bach2025/,   QCCDSim, github.com/prakashmurali/QCCDSim (no licence published)
+  saki2022/ (qccdsim-*)

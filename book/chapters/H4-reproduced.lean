@@ -26,8 +26,8 @@ You need Lean's installer, elan, for the checker (lesson H1, step 1, says how to
 Then, from a terminal, on macOS or Linux:
 
 ```
-git clone -c core.autocrlf=false -b compiler https://github.com/yezhuoyang/QCCD
-cd QCCD
+git clone -c core.autocrlf=false https://github.com/QCCDStudio/qccdstudio
+cd qccdstudio
 python3.13 -m venv .venv && source .venv/bin/activate     # any Python 3.10 or newer
 pip install -e ".[agent]"
 qccd toolchain install
@@ -37,8 +37,8 @@ qccd toolchain build-checker
 On Windows, in PowerShell:
 
 ```
-git clone -c core.autocrlf=false -b compiler https://github.com/yezhuoyang/QCCD
-cd QCCD
+git clone -c core.autocrlf=false https://github.com/QCCDStudio/qccdstudio
+cd qccdstudio
 py -m venv .venv
 .venv\Scripts\activate
 pip install -e ".[agent]"

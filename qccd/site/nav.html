@@ -232,7 +232,7 @@
     + '<h3>Not running, or not set up yet?</h3>'
     + '<p>If the page does not open, start your workspace: in its folder, run <code>qccd web</code>. That '
     + 'also connects this browser to it. The first time, set up once:</p>'
-    + '<pre>git clone -b compiler https://github.com/yezhuoyang/QCCD\ncd QCCD\npython -m venv .venv\n'
+    + '<pre>__CLONE__\npython -m venv .venv\n'
     + '.venv\\Scripts\\activate\npip install -e ".[agent]"\nqccd toolchain install\ncd ..\n'
     + 'qccd init "My QCCD designs"\ncd "My QCCD designs"\nqccd agent install --client codex\nqccd web</pre>'
     + '<p class="qa-small"><b>Yours to name, anything you like:</b> the workspace folder ("My QCCD designs" is '
@@ -251,7 +251,7 @@
     + 'starts by itself when you send your first message (switch '
     + 'under &hellip; in the chat). After an update (<code>git pull</code>), run <code>qccd stop</code>, '
     + 'then <code>qccd web</code> again. '
-    + '<a href="https://github.com/yezhuoyang/QCCD/blob/compiler/docs/workspace.md">How it works</a></p>';
+    + '<a href="__WORKSPACE_DOC__">How it works</a></p>';
   function start(){
     var nav = document.getElementById('sitenav');
     if(!nav || document.getElementById('qa-btn')) return;   // this page has its own agent panel

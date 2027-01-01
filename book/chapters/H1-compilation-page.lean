@@ -362,12 +362,11 @@ below is typed as shown, except where a file you saved is: that path is yours.
 `brew install elan-init`; on Linux and Windows as
 [github.com/leanprover/elan](https://github.com/leanprover/elan) says (and step 2's command,
 run before elan is installed, prints the way for each platform). Then open a new terminal and
-install the workspace from the repository's `compiler` branch (its default branch, `main`, does
-not have the checker yet). On macOS or Linux:
+install the workspace from the repository. On macOS or Linux:
 
 ```
-git clone -c core.autocrlf=false -b compiler https://github.com/yezhuoyang/QCCD
-cd QCCD
+git clone -c core.autocrlf=false https://github.com/QCCDStudio/qccdstudio
+cd qccdstudio
 python3.13 -m venv .venv && source .venv/bin/activate     # any Python 3.10 or newer
 pip install -e ".[agent]"
 ```
@@ -375,8 +374,8 @@ pip install -e ".[agent]"
 On Windows, in PowerShell:
 
 ```
-git clone -c core.autocrlf=false -b compiler https://github.com/yezhuoyang/QCCD
-cd QCCD
+git clone -c core.autocrlf=false https://github.com/QCCDStudio/qccdstudio
+cd qccdstudio
 py -m venv .venv
 .venv\Scripts\activate
 pip install -e ".[agent]"

@@ -67,6 +67,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 
+from qccd.project import REPOSITORY  # noqa: E402
+
 LADDER = HERE / "results" / "ladder"
 WORK = HERE / "work_ladder"
 GATE_SETS = ("ms", "rzz")
@@ -259,7 +261,7 @@ def kit(code: str, case: dict, gs: str, f: Path, row: dict, *, campaign: str, of
                    "labels": lad["labels"], "gate_set": gs},
         "circuit": {"stim_sha256": sha, **({"clifft_sha256": row["clifft_sha256"]} if leak_rec else {})},
         "published": {"ler": None},
-        "built": {"repository": R.REPO_URL, "commit": commit, "builder": "goals/goal3/ladder_campaign.py"},
+        "built": {"repository": REPOSITORY, "commit": commit, "builder": "goals/goal3/ladder_campaign.py"},
         "requirements": dict(R.TESTED),
     }
     if leak_rec is not None:
@@ -446,7 +448,7 @@ def build(a) -> int:
     from qccd.qec.noise_ladder import LADDER_NOISE
     m = {"schema": "qccd.goal3_campaign.v1", "id": a.campaign, "kind": "noise_ladder", "of": a.of,
          "title": a.title or f"Experiment 2, the noise ladder: every case of {a.of} taken apart by the paper's noise factors",
-         "created": a.created, "source": {"repository": R.REPO_URL, "commit": commit},
+         "created": a.created, "source": {"repository": REPOSITORY, "commit": commit},
          "model": {"noise": LADDER_NOISE, "physics": base["model"].get("physics"),
                    "speed_m_s": base["model"].get("speed_m_s"), "gate_sets": list(gate_sets), "gate_set": "ms"},
          "seed_base": a.seed_base, "cases": manifest_cases}

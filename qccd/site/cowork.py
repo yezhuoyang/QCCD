@@ -16,7 +16,8 @@ button.  The panel opens by itself when the page is loaded with `?agent`.
 
 from __future__ import annotations
 
-REPO_CLONE = "git clone -b compiler https://github.com/yezhuoyang/QCCD"
+from .. import project
+
 
 STUDIO_CSS = """
 #qa-btn{font:inherit;font-size:13px;margin:0 6px 0 4px;padding:4px 11px 4px 9px;border:1px solid #bcd4f2;
@@ -68,7 +69,6 @@ Nothing leaves your machine unless you publish it.</p>
 <code>python3</code> a Mac comes with is 3.9: install a newer one first with
 <code>brew install python@3.13</code>.</p>
 <pre>__CLONE__
-cd QCCD
 python3.13 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[agent]"
@@ -76,7 +76,6 @@ qccd toolchain install
 cd ..</pre>
 <p class="qa-small"><b>Windows.</b></p>
 <pre>__CLONE__
-cd QCCD
 py -m venv .venv
 .venv\\Scripts\\activate
 pip install -e ".[agent]"
@@ -93,7 +92,7 @@ before using it. On Windows and Linux, build the checker once: install Lean with
 <a href="https://github.com/leanprover/elan">elan</a>, then run <code>lake build</code> in the
 checker's folder of your clone, which <code>qccd toolchain install</code> names when it finishes
 (about a minute). An Intel Mac builds the compiler from source, as
-<a href="https://github.com/yezhuoyang/QCCD/blob/compiler/Compiler/README.md">the compiler's README</a> describes.</p>
+<a href="__COMPILER_README__">the compiler's README</a> describes.</p>
 <p class="qa-small"><b>Cursor.</b> The chat runs Cursor&rsquo;s command-line agent, which the Cursor editor does not include. Install it and sign in once (on Windows: <code>irm "https://cursor.com/install?win32=true" | iex</code>, then <code>cursor-agent login</code> in a new terminal):</p>
 <pre>curl https://cursor.com/install -fsS | bash
 ~/.local/bin/cursor-agent login</pre>
@@ -147,7 +146,7 @@ unambiguous part of it, such as <code>BB</code> or <code>"surface code"</code> (
 lists them). The second command tests the design on your machine with the reference checker; the third
 submits it once you approve (<code>&lt;id&gt;</code> is what the second printed). Nothing leaves your
 machine before that. The server grades it again, then lists it.</p>
-<p class="qa-small"><a href="https://github.com/yezhuoyang/QCCD/blob/compiler/docs/workspace.md">How it works</a>:
+<p class="qa-small"><a href="__WORKSPACE_DOC__">How it works</a>:
 the workspace, what is and is not tested, and the security model.</p>
 """
 
@@ -338,7 +337,9 @@ def studio_block(root: str = "") -> str:
     """The Design page's Agent button and panel, as one style + script block.  `root` is
     the page's path to the site root ('' for studio.html itself)."""
     import json
-    panel = PANEL_HTML.replace("__CLONE__", REPO_CLONE).replace("__ROOT__", root)
+    panel = (PANEL_HTML.replace("__CLONE__", project.CLONE)
+             .replace("__COMPILER_README__", project.source("Compiler/README.md"))
+             .replace("__WORKSPACE_DOC__", project.source("docs/workspace.md")).replace("__ROOT__", root))
     js = STUDIO_JS.replace("__PANEL__", json.dumps(panel).replace("</", "<\\/"))
     return f"<style>{STUDIO_CSS}</style>\n<script>{js}</script>\n"
 

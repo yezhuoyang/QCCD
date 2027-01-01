@@ -338,7 +338,8 @@ def cmd_build(a) -> int:
     from concurrent.futures import ProcessPoolExecutor, as_completed
 
     from families import FAMILIES
-    from qccd.qec.reproduce import REPO_URL, source_commit, source_dirty
+    from qccd.project import REPOSITORY
+    from qccd.qec.reproduce import source_commit, source_dirty
     results = Path(a.results)
     codes = a.code or sorted(p.stem for p in results.glob("*.jsonl"))
     every = [r for c in codes for r in rows(results, c)]
@@ -419,7 +420,7 @@ def cmd_build(a) -> int:
         "schema": SCHEMA, "id": a.campaign,
         "title": a.title or (f"Goal 3, final run: the paper's table, every family at {v:g} m/s" if v else "Goal 3, final run"),
         "created": created,
-        "source": {"repository": REPO_URL, "commit": source_commit()},
+        "source": {"repository": REPOSITORY, "commit": source_commit()},
         "model": model, "seed_base": seed_base, "cases": cases,
     }
     if a.of:
@@ -441,7 +442,8 @@ def cmd_retarget(a) -> int:
     import urllib.parse
     import urllib.request
 
-    from qccd.qec.reproduce import REPO_URL, retarget, source_commit, source_dirty
+    from qccd.project import REPOSITORY
+    from qccd.qec.reproduce import retarget, source_commit, source_dirty
     old = json.loads(Path(a.source).read_text(encoding="utf-8"))
     if old.get("schema") != SCHEMA or old.get("kind", "goal3") != "goal3":
         raise SystemExit(f"{a.source} is not a Goal 3 campaign's manifest ({SCHEMA})")
@@ -501,7 +503,7 @@ def cmd_retarget(a) -> int:
     created = a.created or datetime.date.today().isoformat()
     manifest = {**old, "id": a.campaign, "created": created, "seed_base": a.seed_base,
                 "title": a.title or old.get("title"),
-                "source": {"repository": REPO_URL, "commit": source_commit()},
+                "source": {"repository": REPOSITORY, "commit": source_commit()},
                 "retargeted": {"from": old["id"], "compiled_at": (old.get("source") or {}).get("commit"),
                                "note": "the same compile as the campaign named in `from`: every circuit keeps its "
                                        "SHA-256; run.py and the targets are new"},

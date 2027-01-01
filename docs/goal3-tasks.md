@@ -185,7 +185,7 @@ Written by the operator after the final compile (`goals/goal3/campaign.py build`
   "id": "goal3-paper@2",
   "title": "Goal 3, final run: the paper's table, every family at 4 m/s",
   "created": "2026-12-01",
-  "source": {"repository": "https://github.com/yezhuoyang/QCCD", "commit": "<sha>"},
+  "source": {"repository": "https://github.com/QCCDStudio/qccdstudio", "commit": "<sha>"},
   "model": {"noise": "qccd-noise@3", "physics": "qccd-physics@3", "speed_m_s": 4.0, "gate_set": "ms"},
   "seed_base": 20261201,
   "cases": [
