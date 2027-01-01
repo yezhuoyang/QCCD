@@ -1,13 +1,21 @@
-// The QEC cycle panel of the studio's Design tab: the round this device runs, and the
-// classical loop around it.  Injected by qccd/site/build.py at site-build time, so it
-// touches none of the studio's own modules; it reads the page's numbers and nothing else.
+// js/cycle.js -- THE QEC CYCLE: the round this machine runs, and the classical loop around it.
+//
+// A page built with `render_html(cycle=...)` has the "QEC cycle" panel and, on the stage, the
+// classical half of the machine: the wires from the sites that measure, the decoder and the
+// classical memory (the "Classical" box puts them away).  A page without the data is asleep here.
 //
 // The round time is the page's OWN runtime -- PRICE.totals.us after an edit, the shipped
 // metrics before one -- so the panel never invents a quantum number.  The classical path
-// is __PAYLOAD__, the same table the gadget layer's places and the leaderboard read.
+// is `D.cycle` (`qccd.site.qec_cycle.studio_payload`), the same table the gadget layer's places
+// and the leaderboard read.
 (function () {
   "use strict";
-  var CFG = __PAYLOAD__;
+  if (typeof D === "undefined" || !D || !D.cycle) return;
+  var CFG = D.cycle;
+  window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, {
+    "cycle:classical": { t: "Classical", d: "Show the classical half of the machine on the machine: the wires from " +
+      "the sites that measure, the decoder and the classical memory. Untick it to see the machine alone; remembered." }
+  });
   var STATE = { decoder: "lut", mode: "store", open: false, timer: null };
 
   function fmt(us) {
@@ -721,6 +729,7 @@
     cb.id = "qcShowOn";
     cb.checked = LAYER.on;
     cb.onchange = function () { setShown(cb.checked); };
+    cb.setAttribute("data-hint", "cycle:classical");
     show.appendChild(cb);
     show.appendChild(document.createTextNode("Classical"));
     tools.insertBefore(show, b.nextSibling);
@@ -735,35 +744,16 @@
     return (LAYER.on && !embedded() && LAYER.bounds) ? LAYER.bounds : null;
   };
 
+  // where `fit()` last put the camera, so putting the layer away can tell whether the
+  // reader has moved it since (`setShown`)
+  function fitted() { LAYER.fitted = camera(); }
+  // every frame the studio draws, the lit layer follows -- a decode is one frame long,
+  // shorter than any polling interval, so the page's own `draw` calls this
+  function frameDrawn() { try { paintLit(); } catch (e) { /* the stage comes first */ } }
+
   function start() {
     LAYER.on = remembered();
     mount();
-    // where `fit()` last put the camera, so putting the layer away can tell whether the
-    // reader has moved it since (`setShown`)
-    try {
-      if (typeof fit === "function" && !fit.__qcFit) {
-        var _qcFit = fit;
-        fit = function () {
-          var r = _qcFit.apply(this, arguments);
-          LAYER.fitted = camera();
-          return r;
-        };
-        fit.__qcFit = true;
-      }
-    } catch (e) { /* not a studio page */ }
-    // every frame the studio draws, the lit layer follows -- a decode is one frame long,
-    // shorter than any polling interval, so it has to ride the studio's own draw
-    try {
-      if (typeof draw === "function" && !draw.__qcLit) {
-        var _qcDraw = draw;
-        draw = function () {
-          var r = _qcDraw.apply(this, arguments);
-          try { paintLit(); } catch (e) { /* the stage comes first */ }
-          return r;
-        };
-        draw.__qcLit = true;
-      }
-    } catch (e) { /* not a studio page */ }
     // the layer is the point of the exercise on a page that shows a circuit, so it draws
     // itself whether or not anyone opens the panel; it re-syncs only when the stage's
     // transform actually changes, so panning and playing cost nothing
@@ -784,5 +774,5 @@
   window.QEC_CYCLE = { report: report, roundUs: roundUs, toggle: toggle, state: STATE, cfg: CFG,
                        layer: LAYER, drawLayer: drawLayer, anchors: anchors,
                        lit: LIT, paintLit: paintLit, decodeSites: decodeSites, studioAt: studioAt,
-                       setShown: setShown };
+                       setShown: setShown, fitted: fitted, frame: frameDrawn };
 })();

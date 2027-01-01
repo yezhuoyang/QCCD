@@ -9,8 +9,7 @@
   official service at `/official/v1/` (qccd/official/, deploy/official/).  Only eligible,
   public submissions are listed there; the static boards above it are untouched.
 
-Both are injected by the section that writes the page the way `qec_cycle` is, so the studio and the board
-templates are not edited.  An embedded studio (`#embed`, or inside an iframe) gets no
+Both are put in by the section that writes the page, so the studio and the board templates are not edited.  An embedded studio (`#embed`, or inside an iframe) gets no
 button.  The panel opens by itself when the page is loaded with `?agent`.
 """
 

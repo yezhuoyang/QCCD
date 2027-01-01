@@ -27,15 +27,11 @@ round time: it is given the board's own replayed one.
 from __future__ import annotations
 
 import html
-import json
-from pathlib import Path
 
 from ..analysis.feedback import DECODERS, LINK, MODES, ROUND_REFERENCE, cycle_report
 
 __all__ = ["CSS", "board_block", "board_section", "loop_svg", "studio_payload",
-           "studio_block", "SHOWN_DECODERS"]
-
-HERE = Path(__file__).resolve().parent
+           "SHOWN_DECODERS"]
 
 #: the decoders the board compares, in the order it shows them
 SHOWN_DECODERS = ("lut", "fpga_bp", "gpu_bp")
@@ -222,7 +218,8 @@ def board_section(tasks: list[dict]) -> str:
 
 
 def studio_payload() -> dict:
-    """What the studio's QEC-cycle panel needs, so its JS hardcodes no latency.
+    """What the Studio's QEC cycle panel needs (`render_html(cycle=...)`, `qccd/viz/js/cycle.js`), so its
+    JS hardcodes no latency.
 
     `places` carries the decoder, the classical memory and the wire as the gadget library
     defines them -- title, silhouette and colours -- so the decoder drawn over the studio's
@@ -241,43 +238,3 @@ def studio_payload() -> dict:
                 places["wire"][key] = CATEGORIES["wire"][key]
     return {"link": LINK, "decoders": DECODERS, "modes": MODES, "places": places,
             "reference": ROUND_REFERENCE, "shown": list(SHOWN_DECODERS)}
-
-
-#: the panel's own styling, injected with it (the studio's CSS variables are in scope)
-STUDIO_CSS = """
-#tools #qcBtn.on { background: var(--navy, #1e2761); color: #fff; border-color: var(--navy, #1e2761); }
-#tools #qcShow { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px;
-  border: 1px solid var(--line, #d0d5dd); border-radius: 6px; background: var(--panel, #fff);
-  color: var(--ink, #182230); cursor: pointer; user-select: none; white-space: nowrap; }
-#tools #qcShow input { margin: 0; }
-.qc-box { position: fixed; z-index: 60; width: 452px; max-height: 76vh; overflow: auto;
-  background: #fff; border: 1px solid var(--line, #d0d5dd); border-radius: 8px;
-  box-shadow: 0 10px 28px rgba(16,24,40,.16); padding: 10px 12px 12px;
-  font: 12.5px/1.45 ui-sans-serif, system-ui, sans-serif; color: var(--ink, #182230); }
-.qc-box .qc-head { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 6px; }
-.qc-box .qc-head label { font-size: 11.5px; color: var(--muted, #667085); }
-.qc-box select { font: inherit; font-size: 11.5px; margin-left: 4px; }
-.qc-box table.qc-t { width: 100%; border-collapse: collapse; margin: 4px 0 8px; }
-.qc-box table.qc-t th { text-align: left; font-weight: 600; padding: 3px 0; width: 104px; }
-.qc-box table.qc-t td { padding: 3px 0; }
-.qc-box table.qc-t td.qc-w { color: var(--muted, #667085); font-size: 11.5px; text-align: right; }
-.qc-box .qc-v { border-left: 3px solid #0b7a4b; background: #f2fbf6; padding: 5px 8px;
-  margin: 0 0 6px; border-radius: 3px; }
-.qc-box .qc-v.bad { border-left-color: #b42318; background: #fef3f2; }
-.qc-box .qc-note { color: var(--muted, #667085); font-size: 11.5px; margin: 5px 0 0; }
-.qc-box .qc-note i { font-style: normal; opacity: .85; }
-"""
-
-
-def studio_block() -> str:
-    """The Design tab's QEC-cycle panel, as one self-contained style + script block.
-
-    It is *injected* into `studio.html` by the site build rather than built into the studio
-    itself: the panel reads the page's own priced runtime as the round and adds the
-    classical path to it, so it needs nothing from the studio's modules and cannot drift
-    from `qccd.analysis.feedback` -- the payload below IS that table.
-    """
-    js = (HERE / "qec_cycle.js").read_text(encoding="utf-8")
-    payload = json.dumps(studio_payload(), separators=(",", ":"), ensure_ascii=False)
-    js = js.replace("__PAYLOAD__", payload)
-    return f"<style>{STUDIO_CSS}</style>\n<script>{js}</script>\n"

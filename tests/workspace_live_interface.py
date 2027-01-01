@@ -27,12 +27,8 @@ sys.path.insert(0, str(REPO))
 KNOWN_DEBT = {
     # the gadget viewer (qccd/gadget/web): algorithms, demo, showcase
     "/web/gadgets/": {"app", "stageTools"},
-    # the QEC-cycle panel (qccd/site/qec_cycle.js)
-    "/web/studio.html": {"qcShowOn"},
-    # leaderboards: the chart's controls (the board index) and the QEC-cycle panel.  The entry pages'
-    # Study-notes overlay is gone: the notes, the q-labels box and the stage card are the page
-    # template's own, declared there (2026-11-09)
-    "/web/board/": {"ysel", "xsel", "log", "vchart", "vtable", "qcShowOn"},
+    # leaderboards: the chart's controls (the board index)
+    "/web/board/": {"ysel", "xsel", "log", "vchart", "vtable"},
 }
 EXTRA = ["studio.html#learn=A1", "studio.html#learn=D1"]
 

@@ -196,7 +196,7 @@ circuit join, which key on instruction id, are untouched.
 
 **On the page**, a decode frame lights the wires from every site where one of its ions was
 measured, down to the bus, along it to the decoder and on to the memory, with the outcomes
-moving down them as the frame plays (`qccd/site/qec_cycle.js`; `tests/test_board_decode.py`
+moving down them as the frame plays (`qccd/viz/js/cycle.js`; `tests/test_board_decode.py`
 measures it in pixels). The stage frames the classical floor too (`fit()` reads
 `STAGE_EXTENT`), so the outcomes are seen arriving rather than leaving the picture.
 
