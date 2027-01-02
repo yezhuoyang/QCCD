@@ -17,7 +17,7 @@ For each (circuit, device) pair of a benchmark suite, the grader runs
     <entry> --circuit circuit.qasm --device device.arch.json --expanded device.expanded.json --out DIR
 
 (`device.expanded.json` is the same device in the flat form qccdc reads, from
-`Compiler/bridge/export_arch.py`) with the directory as its working directory, no network, a
+`python -m qccd.arch.expanded`) with the directory as its working directory, no network, a
 per-pair time and memory limit and a minimal environment.  It must write
 
     DIR/program.tsir.json           the hardware program (TSIR), in the device's NATIVE gates

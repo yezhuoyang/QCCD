@@ -542,8 +542,7 @@ Compiler/
     Main.lean                  `lake exe qcheck`
   solver/
     solve.py                   UNTRUSTED z3/pysat bridge: SMT-LIB/DIMACS in, model JSON out
-  bridge/
-    export_arch.py             expanded .arch.json for OCaml
+  bridge/                      (the expanded .arch.json for OCaml: qccd/arch/expanded.py)
     check_tsir.py              run qccd.verify on emitted TSIR, report all 28 rules
   bench/
     *.qasm                     ghz, qft, bb144_esm, hgp225_esm, random Clifford

@@ -221,6 +221,7 @@ def compile_with_qccdc(qasm_text: str, arch, workdir, *, cool: bool = True,
     """
     work = Path(workdir)
     work.mkdir(parents=True, exist_ok=True)
+    from ..arch.expanded import write as write_expanded
     from ..toolchain import Toolchain     # here: the Debug page runs this package with no compiler
 
     tools = Toolchain.discover()
@@ -265,9 +266,7 @@ def compile_with_qccdc(qasm_text: str, arch, workdir, *, cool: bool = True,
             raise CompileFailed("timeout", f"{what} did not finish in {timeout:g} s",
                                 out[-4000:]) from None
 
-    ex = run([python, bridge / "export_arch.py", arch_path, "-o", expanded], "export_arch")
-    if ex.returncode or not expanded.exists():
-        raise CompileFailed("crash", "export_arch failed", (ex.stdout + ex.stderr)[-4000:])
+    write_expanded(load_arch(arch_doc), expanded)
 
     if mode == "auto":
         from ..compile.programs import closed_loops

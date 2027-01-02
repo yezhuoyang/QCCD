@@ -37,6 +37,7 @@ import pytest
 
 from qccd.api import Machine
 from qccd.arch.c2lr import DIAGONALS, NotC2LR, Variation, geometry
+from qccd.arch.expanded import expand
 from qccd.cost.models import corrected_model
 from qccd.ir.tsir import (TSIR, Instruction, Participant, reorder_or_not, swap_or_stay,
                           validate_program)
@@ -411,7 +412,7 @@ def test_the_proved_checker_accepts_a_trade_written_as_its_moves(tmp_path):
         spec.loader.exec_module(mod)
         return mod
 
-    arch = bridge("export_arch").expand(BA_SR.arch)
+    arch = expand(BA_SR.arch)
     hops = {(h["from"], h["to"]) for h in bridge("mk_qcheck_input").trap_hops(arch)}
     assert {(m["from"], m["to"]) for m in TOUR_MOVES} <= hops
     good = tmp_path / "good.json"

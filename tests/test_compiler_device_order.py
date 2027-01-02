@@ -10,7 +10,7 @@ file order to win on bb144 (134.6 -> 110.6 ms for one round by listing the data 
 Each case compiles a device and shuffled copies of it -- nodes shuffled, segments shuffled,
 each segment's two ends swapped at random, the named loops and the SIMD classes listed the
 other way round -- and asks for byte-identical programmes and certificates.  The copies are
-shuffled at the compiler's input, the expanded document `export_arch.py` writes; the hillclimb
+shuffled at the compiler's input, the expanded document `qccd.arch.expanded` writes; the hillclimb
 design is also shuffled one step earlier, as a contributor does, in the design file itself.
 Every case here fails with compiler f88754a2fa71: a different programme for a shuffled copy,
 or, for the ring beside a bare loop, no rotation at all once the bare loop is listed first.
@@ -28,6 +28,8 @@ from pathlib import Path
 import pytest
 
 from qccd.api import Machine
+from qccd.arch import load as load_arch
+from qccd.arch.expanded import write as write_expanded
 from qccd.toolchain import Toolchain
 
 REPO = Path(__file__).resolve().parents[1]
@@ -60,8 +62,7 @@ def _shuffled(doc: dict, seed: int) -> dict:
 def _export(design: dict, where: Path) -> dict:
     where.mkdir(parents=True, exist_ok=True)
     (where / "device.arch.json").write_text(json.dumps(design), encoding="utf-8")
-    subprocess.run([sys.executable, str(BRIDGE / "export_arch.py"), str(where / "device.arch.json"), "-o",
-                    str(where / "device.expanded.json")], check=True, capture_output=True)
+    write_expanded(load_arch(where / "device.arch.json"), where / "device.expanded.json")
     return json.loads((where / "device.expanded.json").read_text(encoding="utf-8"))
 
 

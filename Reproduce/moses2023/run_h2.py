@@ -35,6 +35,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 
+from qccd.arch.expanded import write as write_expanded  # noqa: E402
 from qccd.cost import corrected_model  # noqa: E402
 from qccd.qec import CompileFailed, compile_with_qccdc, load_arch, load_program  # noqa: E402
 from qccd.verify import verify  # noqa: E402
@@ -205,8 +206,7 @@ def run_minimal(work: Path, arch) -> list[dict]:
     qccdc = os.environ["QCCD_QCCDC"]
     work.mkdir(parents=True, exist_ok=True)
     exp = work / "h2.expanded.json"
-    subprocess.run([sys.executable, str(ROOT / "Compiler/bridge/export_arch.py"), str(ARCH),
-                    "-o", str(exp)], check=True, capture_output=True)
+    write_expanded(load_arch(ARCH), exp)
     out = []
     for m in MINIMAL:
         q = work / f"{m['id']}.qasm"

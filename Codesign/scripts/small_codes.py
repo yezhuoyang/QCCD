@@ -39,6 +39,7 @@ import networkx as nx  # noqa: E402
 import bb_studio as B  # noqa: E402
 from q06_campaign import broadcast_use, buildability, score  # noqa: E402
 from qccd.arch import load  # noqa: E402
+from qccd.arch.expanded import write as write_expanded  # noqa: E402
 from qccd.ir.tsir import TSIR  # noqa: E402
 from qccd.repo_paths import resolve, to_repo  # noqa: E402
 
@@ -270,9 +271,10 @@ def compile_point(out: Path, code_key: str, dev: dict, qasm: Path) -> dict:
         arch_p = Path(dev["arch"])
     row["arch"] = str(arch_p)
     expanded = out / f"{dev['key']}.expanded.json"
-    rc, log, _ = sh([sys.executable, BRIDGE / "export_arch.py", arch_p, "-o", expanded])
-    if rc != 0 or not expanded.exists():
-        return {**row, "status": "refused", "reason": "export: " + log[-300:].strip()}
+    try:
+        write_expanded(load(arch_p), expanded)
+    except ValueError as exc:
+        return {**row, "status": "refused", "reason": f"export: {exc}"}
     prefix = out / f"{dev['key']}_{code_key}"
     try:
         rc, log, secs = sh([QCCDC, "compile", qasm, "--arch", expanded, "-o", prefix], timeout=900)
