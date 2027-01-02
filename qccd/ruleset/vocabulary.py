@@ -640,11 +640,20 @@ def _one_broadcast(ctx: Ctx) -> bool:
 
 
 def _broadcast_sets(ctx: Ctx):
-    """On a machine that declares a broadcast a loop: the function that gives an operation the
-    broadcasts that move it.  None on every other execution."""
-    if ctx.exe.kind != "programme" or not ctx.hw.arch.broadcast_per_loop:
+    """The function that gives an operation the broadcasts that move it: the closed loops it
+    touches on a machine that declares a broadcast a loop, the layers it touches on a machine
+    built in layers.  An operation with no path is in the word's relation to every other, so it
+    is given every layer.  None on every other execution."""
+    if ctx.exe.kind != "programme":
         return None
-    return lambda o: _loop_broadcasts(ctx, _op(o, "same_broadcast"))
+    if ctx.hw.arch.broadcast_per_loop:
+        return lambda o: _loop_broadcasts(ctx, _op(o, "same_broadcast"))
+    dev = ctx.hw.arch.device
+    if dev.dim != 3 or len(dev.layers) < 2:
+        return None
+    every = frozenset(range(len(dev.layers)))
+    return lambda o: frozenset(dev.layer_of(s.id) for s in (
+        getattr(_op(o, "same_broadcast"), "path", None) or ())) or every
 
 
 #: Words of two operations that hold of EVERY pair on some executions, each with the test that
@@ -659,8 +668,8 @@ ALWAYS_TRUE: dict[str, Callable[[Ctx], bool]] = {"same_broadcast": _one_broadcas
 #: word is not of that kind).  Two operations then stand in the word's relation directly or
 #: through others exactly when `qccd.verify.rules.broadcast_groups` puts them in one group, and
 #: a rule that asks operations so related for one value asks each group for one value, because
-#: equality passes along the chain.  So R22 on a machine with a broadcast a loop is judged by
-#: groups too, not pair by pair.
+#: equality passes along the chain.  So R22 on a machine with a broadcast a loop or a layer is
+#: judged by groups too, not pair by pair.
 SHARES: dict[str, Callable[[Ctx], Callable | None]] = {"same_broadcast": _broadcast_sets}
 
 

@@ -901,10 +901,14 @@ class Evaluator:
             parts = []                      # (members, the pairs of them that are related or None for all)
             for k in sorted(groups, key=lambda k: tuple(map(str, k))):
                 members = [(groups[k], None)]
+                # what each member belongs to, one entry a word: all that `related` reads of it
+                belongs = {v: [] for v in groups[k]}
                 for of in shares:
                     nxt = []
                     for m, rel in members:
                         sets = {v: of(v) for v in m}
+                        for v in m:
+                            belongs[v].append(sets[v])
                         for g in broadcast_groups(sets):
                             # a group whose members each belong to one thing is a class: every
                             # two of it are related.  One with a member on two things (a
@@ -915,8 +919,8 @@ class Evaluator:
                                 nxt.append((g, (lambda x, y, sets=sets, rel=rel:
                                                 bool(sets[x] & sets[y]) and (rel is None or rel(x, y)))))
                     members = nxt
-                parts += members
-            for members, related in parts:
+                parts += [(m, rel, belongs) for m, rel in members]
+            for members, related, belongs in parts:
                 side_a = [v for v in members if all(self.ev(c, {**env, a: v}) for c in only[a])]
                 side_b = [v for v in members if all(self.ev(c, {**env, b: v}) for c in only[b])]
                 if not side_a or not side_b:
@@ -924,7 +928,14 @@ class Evaluator:
                 for f in eqs:
                     if related is not None:
                         val = {v: _hashable(self.ev(f, {**env, a: v})) for v in {*side_a, *side_b}}
-                        pair = next(((x, y) for x in side_a for y in side_b
+                        # members with one value that belong to the same things answer alike, so
+                        # the first of each kind stands for it: the pair found is the first one
+                        # all the pairs would give, without weighing thousands times thousands
+                        kinds = [{}, {}]
+                        for first, side in zip(kinds, (side_a, side_b)):
+                            for v in side:
+                                first.setdefault((val[v], tuple(belongs[v])), v)
+                        pair = next(((x, y) for x in kinds[0].values() for y in kinds[1].values()
                                      if val[x] != val[y] and related(x, y)), None)
                     else:
                         va: dict = {}
