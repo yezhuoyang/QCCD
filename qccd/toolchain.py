@@ -14,7 +14,7 @@ two-qubit circuit, the checker on a certificate it must accept and one it must r
 before calling it installed, so a binary this machine cannot run is reported now, not in the
 middle of a run.
 
-Which binaries the workspace uses (`evaluator.Toolchain.discover`): `QCCD_QCCDC` /
+Which binaries everything here uses (`Toolchain.discover`): `QCCD_QCCDC` /
 `QCCD_QCHECK` if set, else one built in this checkout, else the installed one for the
 manifest's version.  A binary installed for another version is not used: the Python side
 passes flags that an older compiler silently ignores.
@@ -31,9 +31,13 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
-__all__ = ["manifest", "platform_key", "qcheck_version", "QCHECK_SOURCES", "installed", "installed_qcheck", "installed_path", "install", "status",
+from .repo_paths import REPO
+
+__all__ = ["Toolchain", "exe_digest", "manifest", "platform_key", "qcheck_version", "QCHECK_SOURCES", "installed", "installed_qcheck", "installed_path", "install", "status",
            "ToolchainError", "RETIRED_QCCDC", "retired", "upgrade_hint", "build_checker", "run_checker"]
 
 #: compiler releases withdrawn because they emit programs that break a rule: the SHA-256 of
@@ -77,7 +81,9 @@ for _v in ("35bf68427d9c", "02bceb9117e7", "c7c535380bfb"):
 
 MANIFEST = Path(__file__).with_name("toolchain.json")
 #: the checker's own package: Lean core only, no Mathlib (its lakefile says why)
-CHECKER_DIR = Path(__file__).resolve().parents[2] / "Compiler" / "lean" / "checker"
+CHECKER_DIR = REPO / "Compiler" / "lean" / "checker"
+#: the scripts that hand a machine to the compiler and check what it made
+BRIDGE = REPO / "Compiler" / "bridge"
 ELAN_HINT = ("install Lean with elan -- macOS: `brew install elan-init`; Linux: "
              "`curl https://elan.lean-lang.org/elan-init.sh -sSf | sh`; Windows: the installer at "
              "https://github.com/leanprover/elan -- then open a new terminal")
@@ -175,6 +181,64 @@ def _sha256(p: Path) -> str:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+@dataclass
+class Toolchain:
+    """The compiler, the checker and the scripts around them, as this computer has them; None for a
+    binary that is not here."""
+
+    qccdc: Path | None
+    qcheck: Path | None
+    python: str
+    bridge: Path
+
+    @classmethod
+    def discover(cls) -> "Toolchain":
+        ocaml = REPO / "Compiler" / "ocaml" / "_build" / "default" / "bin"
+        lean = REPO / "Compiler" / "lean" / ".lake" / "build" / "bin"
+        checker = CHECKER_DIR / ".lake" / "build" / "bin"        # without Mathlib
+        return cls(qccdc=_find("QCCD_QCCDC", "qccdc_cli", ocaml),
+                   qcheck=_find("QCCD_QCHECK", "qcheck", checker, lean),
+                   python=sys.executable, bridge=BRIDGE)
+
+    def identity(self) -> dict:
+        return {"qccdc": exe_digest(self.qccdc), "qcheck": exe_digest(self.qcheck),
+                "python": platform.python_version(),
+                "bridge": _dir_digest(self.bridge, ("check_cert.py", "mk_qcheck_input.py",
+                                                    "export_arch.py", "unitary.py", "insert_cooling.py"))}
+
+
+def _find(env: str, tool: str, *builds: Path) -> Path | None:
+    """The binary `env` names, and no other when it is set; else one built in this checkout; else the
+    one `qccd toolchain install` fetched."""
+    named = os.environ.get(env)
+    if named:
+        return Path(named) if Path(named).is_file() else None
+    built = (folder / name for folder in builds for name in (f"{tool}.exe", tool))
+    return next((p for p in built if p.is_file()), None) or installed(tool=tool)
+
+
+def exe_digest(p: Path | None) -> str | None:
+    if p is None or not p.is_file():
+        return None
+    st = p.stat()
+    return _digest_of(p, st.st_size, st.st_mtime)
+
+
+@lru_cache(maxsize=None)
+def _digest_of(p: Path, size: int, mtime: float) -> str:
+    return "sha256:" + _sha256(p)
+
+
+def _dir_digest(root: Path, names) -> str:
+    h = hashlib.sha256()
+    for n in names:
+        p = root / n
+        if p.is_file():
+            h.update(n.encode())
+            h.update(p.read_bytes().replace(b"\r\n", b"\n"))
+    return "sha256:" + h.hexdigest()
 
 
 def _run(exe: Path, args: list, what: str) -> subprocess.CompletedProcess:
@@ -349,7 +413,7 @@ def _lake() -> str | None:
 def build_checker(*, say=print, lake: str | None = None) -> Path:
     """Build `qcheck` from this checkout's source and run it once -- on a certificate it must
     accept and one it must reject -- before calling it built.  The workspace then uses it: a
-    checker built in the checkout comes before an installed one (`evaluator.Toolchain.discover`).
+    checker built in the checkout comes before an installed one (`Toolchain.discover`).
     The first build downloads the Lean version the package pins (`lean-toolchain`)."""
     if not (CHECKER_DIR / "lakefile.toml").is_file():
         raise ToolchainError(f"the checker's source is not here ({CHECKER_DIR}): this needs a full checkout")
@@ -375,7 +439,6 @@ def run_checker(path, *, qcheck: Path | None = None) -> int:
     """Run the checker the workspace uses on one `.qcheck.json`: its own output, its own exit
     code (0 accepted, 1 rejected, 2 unreadable)."""
     if qcheck is None:
-        from .evaluator import Toolchain
         qcheck = Toolchain.discover().qcheck
     if qcheck is None:
         raise ToolchainError("there is no checker here: run `qccd toolchain install`, or "
@@ -387,7 +450,6 @@ def run_checker(path, *, qcheck: Path | None = None) -> int:
 
 def status(man: dict | None = None) -> dict:
     """What the workspace will use, and whether the installed binaries are the pinned ones."""
-    from .evaluator import Toolchain
     man = man or manifest()
     q = man["qccdc_cli"]
     key = platform_key()

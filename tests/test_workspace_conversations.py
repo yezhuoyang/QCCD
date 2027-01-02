@@ -168,7 +168,7 @@ def test_an_export_is_a_new_folder_inside_the_workspace(ws):
 
 
 def test_a_run_export_carries_the_compiled_program(ws):
-    from qccd.workspace.evaluator import Toolchain
+    from qccd.toolchain import Toolchain
     if Toolchain.discover().qccdc is None:
         pytest.skip("no qccdc compiler here")
     jid = ws.start_job(HUMAN, "run", {"program": "ghz4"})["job_id"]

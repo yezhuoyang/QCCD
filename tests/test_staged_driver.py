@@ -232,7 +232,7 @@ def test_missing_context_input_replaces_a_stale_success_report(job):
 
 def _real_compilation(tmp_path):
     from qccd.api import Machine
-    from qccd.workspace.evaluator import Toolchain
+    from qccd.toolchain import Toolchain
 
     toolchain = Toolchain.discover()
     if toolchain.qccdc is None:
@@ -301,7 +301,7 @@ def _project_compiler_path(monkeypatch):
 
 def _studio_workspace(tmp_path):
     from qccd.workspace.app import Workspace
-    from qccd.workspace.evaluator import Toolchain
+    from qccd.toolchain import Toolchain
     if Toolchain.discover().qccdc is None:
         pytest.skip("native compiler is not available")
     return Workspace.init(tmp_path / "studio", "ghz4@1")

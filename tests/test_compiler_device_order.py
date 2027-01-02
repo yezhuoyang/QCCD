@@ -28,7 +28,7 @@ from pathlib import Path
 import pytest
 
 from qccd.api import Machine
-from qccd.workspace.evaluator import Toolchain
+from qccd.toolchain import Toolchain
 
 REPO = Path(__file__).resolve().parents[1]
 BRIDGE = REPO / "Compiler" / "bridge"

@@ -21,7 +21,7 @@ from pathlib import Path
 import pytest
 
 from qccd.workspace.app import Workspace, WorkspaceError
-from qccd.workspace.evaluator import Toolchain
+from qccd.toolchain import Toolchain
 from qccd.releases import ReleaseError, find_board, list_boards
 
 REPO = Path(__file__).resolve().parents[1]

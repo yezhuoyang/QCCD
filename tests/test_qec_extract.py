@@ -50,9 +50,9 @@ def _arch(name: str):
 @pytest.fixture(scope="module")
 def compiled(tmp_path_factory):
     """(key, arch, mode, cool, readout) -> (experiment, arch, program doc, certificate)."""
-    from qccd.qec import _toolchain
+    from qccd.toolchain import Toolchain
 
-    if _toolchain()[0] is None:
+    if Toolchain.discover().qccdc is None:
         pytest.skip("qccdc_cli is not built")
     cache: dict = {}
 

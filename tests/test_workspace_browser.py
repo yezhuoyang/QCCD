@@ -264,7 +264,7 @@ def test_the_chat_is_one_conversation(live, tmp_path):
     agent's reply as formatted text, a change card whose Undo undoes it, a run card with its
     time, drafts saved and switched to, and the tabs only in the debug view.  The "agent" is
     HTTP with the agent token -- the MCP adapter's door."""
-    from qccd.workspace.evaluator import Toolchain
+    from qccd.toolchain import Toolchain
     root, info = live
     base = f"http://127.0.0.1:{info['port']}"
     code = service_request(info, "POST", "/api/pair-code", {}, token="owner")["code"]

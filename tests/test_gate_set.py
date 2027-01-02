@@ -811,8 +811,8 @@ def test_a_binary_from_before_the_option_is_refused_not_run(tmp_path, monkeypatc
 
 
 def test_the_released_compiler_is_refused_for_rzz():
-    """The pinned release (qccd/workspace/toolchain.json) is from before the option."""
-    from qccd.workspace.toolchain import installed
+    """The pinned release (qccd/toolchain.json) is from before the option."""
+    from qccd.toolchain import installed
     exe = installed()
     if exe is None:
         pytest.skip("no released qccdc_cli is installed here (qccd toolchain install)")
