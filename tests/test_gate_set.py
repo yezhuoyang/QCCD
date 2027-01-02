@@ -664,7 +664,7 @@ def test_the_conveyor_router_takes_the_option(cc, tmp_path):
                   'cx q[0],q[5];\ncx q[4],q[1];\ncx q[1],q[5];\ncx q[4],q[2];\ncx q[3],q[5];\nh q[4];\n'
                   'measure q[4] -> c[0];\nmeasure q[5] -> c[1];\n')
     (tmp_path / "circuit.qasm").write_text(two_checks, encoding="utf-8")
-    arch = conveyor_sandwich(4, layers=2).arch
+    arch = conveyor_sandwich(4, layers=2)
     rs = load_rules("standard")
     moves = {}
     for gs in SETS:

@@ -37,6 +37,7 @@ def render(key: str, path: Path) -> dict:
     from ..arch.sandwich import conveyor_sandwich
     from ..compile.conveyor_router import compile_conveyor, lattice_rows
     from ..compile.cooling import insert_cooling
+    from ..cost.hardware import hardware_report
     from ..cost.models import corrected_model
     from ..ir.source_map import build as build_source
     from ..verify import verify
@@ -49,7 +50,7 @@ def render(key: str, path: Path) -> dict:
     if lattice:
         positions, data_at = lattice_rows(*lattice)
     machine = conveyor_sandwich(positions, layers=layers, capacity=per_trap + 1)
-    arch = Architecture.from_json(board_device(machine.arch.to_json(expanded=True), rel))
+    arch = Architecture.from_json(board_device(machine.to_json(expanded=True), rel))
     model = corrected_model(rel.manifest.get("rank_table", "qccdsim_jones"))
     prog, cert = compile_conveyor(rel.circuit_text(), arch, n_data, name=release.split("@")[0],
                                   data_at=data_at)
@@ -77,7 +78,7 @@ def render(key: str, path: Path) -> dict:
     d = arch.device
     return {"key": key, "page": f"{key}.html", "title": title, "about": about, "board": release,
             "layers": layers, "ions": len(next(i for i in cooled.instructions if i.type == "init").placement),
-            "ms": round(ms, 2), "cycles": cycles, "dacs": machine.resources().dacs,
+            "ms": round(ms, 2), "cycles": cycles, "dacs": hardware_report(machine).dacs,
             "traps": len(d.sites()), "risers": len(d.risers)}
 
 

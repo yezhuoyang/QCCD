@@ -58,14 +58,14 @@ __all__ = [
 ]
 
 #: The listing sections that describe the GEOMETRY -- i.e. exactly the keys
-#: `api._template_doc` pops (`geometry`, `name`, `description`, `provenance`).  Everything
+#: `template.template_doc` leaves out (`geometry`, `name`, `description`, `provenance`).  Everything
 #: outside them is what a template contributes: zone types, movement classes, the control
 #: block, primitive curves, background physics and the budget.
 TEMPLATE_SKIP_SECTIONS = frozenset({"geometry", "sites", "segments", "loops"})
 
 
 def template_records(arch, *, listing=None) -> tuple[dict, ...]:
-    """The call records that declare everything `api._template_doc` keeps.
+    """The call records that declare everything `template.template_doc` keeps.
 
     `Machine.ring(..., template="ring144_24v")` reads `arch/ring144_24v.arch.json` off
     disk and drops its geometry.  A browser has no filesystem, so the emitted page ships
