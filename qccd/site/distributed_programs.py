@@ -17,8 +17,9 @@ from ..distributed.ir import archive
 from ..distributed.ir.case import compile_case
 from ..distributed.whole_machine import CHECKER, render_bundle
 from .. import project
+from ..repo_paths import REPO
 
-INPUTS = Path(__file__).resolve().parents[2] / "examples" / "distributed"
+INPUTS = REPO / "examples" / "distributed"
 CASES_DIR = Path(__file__).parent / "compiled" / "distributed"
 
 

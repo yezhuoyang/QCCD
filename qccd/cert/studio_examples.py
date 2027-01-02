@@ -16,12 +16,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ..repo_paths import MICRO_QASM, MICRO_QCCDCERT
+from ..repo_paths import MICRO_QASM, MICRO_QCCDCERT, PACKAGE, REPO as ROOT
 from .driver import SPREAD, compile_for_machine
-from .toolchain import ROOT
 
-OUT = ROOT / "qccd" / "site" / "compiled" / "cert" / "studio"
-SRC = ROOT / "qccd" / "site" / "compiled"
+OUT = PACKAGE / "site" / "compiled" / "cert" / "studio"
+SRC = PACKAGE / "site" / "compiled"
 DEVICE = "grid2x3"
 
 #: (id, statement, what it shows).  The circuits are the ones in qccd/site/compiled/<id>/.

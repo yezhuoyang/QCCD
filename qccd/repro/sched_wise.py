@@ -18,6 +18,7 @@ from .importers import jones_device
 from .models import JONES_US, JONES_WISE, jones_duration
 from .__main__ import ours_profile
 from .sched_jones import stim_program
+from ..repo_paths import REPO
 from ..verify.timed import Event, PortGraph, TimedSchedule, check
 
 
@@ -209,7 +210,7 @@ def build(dev: PortGraph, chains: Mapping[str, list[str]], qubits: Mapping[str, 
 
 
 def main():
-    root = Path(__file__).resolve().parents[2]
+    root = REPO
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--distance", type=int, choices=(2, 3, 6, 12), default=3,
                     help="Jones capacity-2 grid artifact and source circuit (default: 3)")

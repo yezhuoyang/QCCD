@@ -25,12 +25,11 @@ from ..arch import load as load_arch
 from ..cost.hardware import hardware_report
 from ..cost.models import CostModel
 from ..ir.tsir import TSIR
-from ..repo_paths import MICRO_QCCDCERT
+from ..repo_paths import MICRO_QCCDCERT, REPO as ROOT
 from ..verify import verify
 
 __all__ = ["CASES", "case_machine", "judge", "verdicts", "cases_for_page", "measured"]
 
-ROOT = Path(__file__).resolve().parents[2]
 ARCH_DIR = ROOT / "arch"
 MATRIX = ROOT / "Compiler" / "build" / "matrix"
 #: The same artifacts, shipped.  `Compiler/build/` is not in the repository, so a clone had

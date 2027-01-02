@@ -12,11 +12,12 @@ import json
 import re
 from pathlib import Path
 
+from ..repo_paths import REPO
 from ..repro import catalog
 from . import learn
 from .shell import document
 
-ROOT = Path(__file__).resolve().parents[2] / "Reproduce"
+ROOT = REPO / "Reproduce"
 
 CHECK_NAMES = [
     ("positions", "positions", "every event finds its ions where it says they are"),

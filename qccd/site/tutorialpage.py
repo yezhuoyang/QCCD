@@ -5,12 +5,10 @@ from __future__ import annotations
 import html
 import re
 
-from ..repo_paths import REPO
 from .boardrows import entry_ok, proved, round_ms, short_name
 from .docspage import DOC_BLURBS, DOC_NAMES, DOC_TAGS
+from .progress import TUTORIAL_JS
 from .shell import document
-
-TUTORIAL_JS = REPO / "qccd" / "viz" / "js" / "tutorial.js"
 
 #: One pictogram and one sentence per part of the course, keyed by the part id.
 PART_ART = {

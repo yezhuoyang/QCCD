@@ -69,12 +69,12 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from ..project import REPOSITORY
+from ..repo_paths import REPO
 
 __all__ = ["Point", "build", "write", "board_point", "write_board", "replay", "noisy_stim", "clifft_text",
            "decoder_config", "decoder_label", "decoder_labels", "decoder_run_config", "link", "zip_name",
            "LABEL", "ReproduceError"]
 
-REPO = Path(__file__).resolve().parents[2]
 SITE_URL = "https://qccd.academy"
 
 #: the button, word for word, wherever it is drawn

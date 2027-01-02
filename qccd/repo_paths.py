@@ -17,10 +17,13 @@ import re
 from pathlib import Path
 from typing import Any, Iterable
 
-__all__ = ["REPO", "MICRO_QASM", "MICRO_QCCDCERT", "PATH_KEYS", "to_repo", "from_repo", "resolve"]
+__all__ = ["REPO", "PACKAGE", "MICRO_QASM", "MICRO_QCCDCERT", "PATH_KEYS", "to_repo", "from_repo", "resolve"]
 
-#: the root of this checkout
-REPO = Path(__file__).resolve().parents[1]
+#: this package's own folder: its data files (the Studio's scripts, compiled examples) are under it
+PACKAGE = Path(__file__).resolve().parent
+#: the root of this checkout: `arch/`, `examples/`, `goals/`, `Reproduce/` are under it.  No other
+#: module counts the folders up to it (tests/test_repo_root.py)
+REPO = PACKAGE.parent
 #: the circuit Part D of the course compares machines with, and QCCDCert's compiles of it:
 #: `python -m qccd.cert.studio_examples --micro` writes them, `qccd.viz.course` reads them
 MICRO_QASM = REPO / "Compiler" / "examples" / "micro.qasm"

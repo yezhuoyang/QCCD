@@ -20,6 +20,7 @@ from ..compile import build as build_program
 from ..cost.models import corrected_model
 from ..ir.source_map import build as build_source
 from ..ir.tsir import TSIR
+from ..repo_paths import REPO as ROOT
 from ..ruleset import FAILS, HOLDS, NOT_APPLICABLE, check, legacy_config, load as load_rules
 from ..ruleset.model import circuit_of_certificate
 from ..ruleset.profiles import architecture_profiles
@@ -27,7 +28,6 @@ from ..ruleset.programme import programme_execution
 from ..verify import verify
 from ..viz.render import render_html
 
-ROOT = Path(__file__).resolve().parents[2]
 
 QASM = """OPENQASM 2.0;
 include "qelib1.inc";

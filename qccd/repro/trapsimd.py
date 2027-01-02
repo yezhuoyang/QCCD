@@ -85,6 +85,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
+from ..repo_paths import REPO
 from ..verify.timed import Context, Event, PortGraph, Profile, Report, TimedSchedule, Violation, check
 
 __all__ = [
@@ -1924,7 +1925,7 @@ if __name__ == "__main__":
     import argparse
 
     ap = argparse.ArgumentParser(description="Reproduce TrapSIMD (arXiv 2504.17886) in the timed checker")
-    ap.add_argument("out", nargs="?", default=str(Path(__file__).resolve().parents[2] / "Reproduce" / "ruan2025"))
+    ap.add_argument("out", nargs="?", default=str(REPO / "Reproduce" / "ruan2025"))
     ap.add_argument("--sizes", default="20,40,60,100")
     ap.add_argument("--lengths", default="8,14")
     a = ap.parse_args()

@@ -10,10 +10,11 @@ from ..distributed.bridge import certify_relay_cost
 from ..distributed.circuit_replay import check_clifford, simulate_output, simulate_process
 from ..distributed.continuous import render_machine_design, render_timed_modules
 from ..distributed.native_codesign import check_codesign, codesign
+from ..repo_paths import REPO
 from .distributed_h_tree import ASSETS, replay_design, write_archive
 
 
-EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "distributed"
+EXAMPLES = REPO / "examples" / "distributed"
 DESIGNS = {"triangle-relay": "Optical line with a relay", "triangle-direct": "Direct optical triangle"}
 CUTS = "triangle-placement.zip"
 RELAY_COST_RECEIPT = "triangle-relay-bell-cost.json"
