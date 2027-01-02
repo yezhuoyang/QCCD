@@ -109,9 +109,9 @@ def test_every_glossary_anchor_is_one_the_page_builders_write():
         "physics/": _physics_anchors(),
         "machine/": set(machinepage.IDS.values()) | {a for a, _ in machinepage.HEADINGS}
                     | {f"m-{k}" for k, _, _, _ in machinepage.MACHINES},
-        "compilation/": _ids_in(SITE / "certpage.py", SITE / "build.py") | set(IDS.values()),
+        "compilation/": _ids_in(SITE / "certpage.py") | set(IDS.values()),
         "evaluation/": {a for a, _ in EVAL} | _ids_in(SITE / "evaluation.py"),
-        "language/": {v["verb"] for v in VERBS} | _ids_in(SITE / "build.py"),
+        "language/": {v["verb"] for v in VERBS} | _ids_in(SITE / "languagepage.py"),
         "rules/": {r.id for r in catalogue().rules} | _ids_in(SITE / "rulespage.py"),
     }
     missing = []

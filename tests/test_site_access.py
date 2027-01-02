@@ -107,7 +107,7 @@ def test_the_bar_names_no_guarded_page():
 
 
 def test_a_restricted_entry_is_on_the_full_board_only():
-    from qccd.site.build import tasks
+    from qccd.site.boardrows import tasks
     from qccd.site.sections.board import _chart
     t = next(t for t in tasks() if t["id"] == "bb144")
     public = t["rows"] + t["disqualified"]
@@ -124,13 +124,13 @@ def test_the_section_has_no_form_for_a_visitor(section_pages):
     """The index had a second form without the Goal sections (`board/index.public.html`, 2026-12-03).  The
     whole section is for signed-in readers now, so there is one index and one script, and no page a
     visitor can fetch lists the section's pages."""
-    from qccd.site import build
+    from qccd.site import homepage
     from qccd.site.cowork import board_script
     from qccd.site.sections import board
     pages = section_pages(board.indexes, tasks=[])
     assert "board/index.html" in pages and "board/index.public.html" not in pages and "HIDE" not in board_script()
     assert "/board/index.public.html" not in SNIPPET
-    tiles = re.findall(r'<a class="tile" href="([^"]*)"', build.landing([]))
+    tiles = re.findall(r'<a class="tile" href="([^"]*)"', homepage.landing([]))
     assert len(tiles) >= 3 and all(access.guard_of(u) is None for u in tiles), tiles
     # nor does the home page's own text send a visitor to it
     home = (SITE / "landing.html").read_text(encoding="utf-8")
@@ -138,7 +138,7 @@ def test_the_section_has_no_form_for_a_visitor(section_pages):
 
 
 def test_no_other_board_names_the_unpublished_family():
-    from qccd.site.build import tasks
+    from qccd.site.boardrows import tasks
     from qccd.site.sections.board import _chart
     others = [t for t in tasks() if t["all_rows"] and t["id"] != "bb144"]
     assert len(others) >= 12

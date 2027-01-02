@@ -429,8 +429,8 @@ def test_the_design_page_s_button_is_the_template_s_own(pages):
 
 def _chart(board: str, n: int | None = None) -> tuple[str, list[dict]]:
     """A board's chart page for its first `n` ranked rows (all of them: None), and those rows."""
-    from qccd.site import board_texts, build, chartpage
-    t = next(t for t in build.tasks() if t["id"] == board)
+    from qccd.site import board_texts, boardrows, chartpage
+    t = next(t for t in boardrows.tasks() if t["id"] == board)
     rows = [r for r in t["rows"] if r.get("prefix")][:n]
     return chartpage.render(rows, board_texts.about(t, rows)), rows
 
@@ -476,8 +476,8 @@ def test_the_pages_scripts_parse(tmp_path):
 
 def test_the_leaderboard_cards_and_the_noise_page_name_each_board_s_decoder():
     from qccd.site import boards as lb
-    from qccd.site import build, shell
-    ts = build.tasks()
+    from qccd.site import boardrows, shell
+    ts = boardrows.tasks()
     cards = lb.memory_section(ts) + lb.c2lr_section(ts)
     n_cards = cards.count('<div class="lb-card"')
     assert n_cards >= 6

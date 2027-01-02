@@ -28,7 +28,7 @@ reader it is not for: hiding a link is a courtesy, never the guard.
 
 A page that exists in two forms is written twice, `x.html` and `x.public.html`, and the web
 server chooses.  The documents drop what is marked unpublished (`without_unpublished`).  Lists that
-every visitor fetches name no guarded page: the search index leaves them out (build.py), the bar
+every visitor fetches name no guarded page: the search index leaves them out (sections/search.py), the bar
 gets a member's links from the accounts service with who they are (`comments_api.MEMBER_LINKS`),
 and the Debug page carries each guard's programs in a file under a path that guard covers
 (`debugpage.GUARDED`).  `guard_of` is the one test of whether a page of the site is guarded.
