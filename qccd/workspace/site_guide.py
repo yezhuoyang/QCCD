@@ -1,7 +1,7 @@
 """What the website is and how to work it: the agent's map of qccd.academy and its Studio.
 
 `qccd_read_reference(section='site')` -- the pages and the course, read from the LIVE site's
-own search index (every page carries it, `nav.html` INDEX), so the map is the deployed site's,
+own search index (every page carries it, `shell/bar.js` INDEX), so the map is the deployed site's,
 not a copy that drifts; plus how to do the common things visibly, as a person would.
 `section='site:studio'` -- every control, panel, metric and program verb of the Studio, in the
 Studio's own words: the explain layer's HINTS table (`qccd/viz/js/editor.js`), the same

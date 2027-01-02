@@ -9,7 +9,7 @@
 The user, 2026-12-14: these are places under one new page, "Research" (Architecture Design joined them
 the same day, renamed from Architecture).  Each is a card: a
 picture, what the section is for, and what it holds today, read from the section's own catalogue.
-The bar's Research menu (`nav.html`) lists the same places; a member's QEC link is given to the
+The bar's Research menu (`shell/bar.html`) lists the same places; a member's QEC link is given to the
 bar by the accounts service, as every link to a members' page is (`comments_api.MEMBER_LINKS`).
 
 The page has two forms, like the Hamiltonian section's index: `research/index.html` for members,
