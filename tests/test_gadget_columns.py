@@ -140,7 +140,7 @@ def test_every_control_the_columns_add_is_declared_for_agents():
         used |= set(re.findall(r'dataset\.hint = "([^"]+)"', text))       # the edges app.js adds
     assert used, "no data-hint found: the pattern is wrong, not the page"
     assert {"cols:edge", "panel:width", "panel:height", "panel:timeline"} <= used, "the pattern missed the edges"
-    assert used - {"fullstack-line"} <= set(COLUMN_HINTS), used - set(COLUMN_HINTS)
+    assert used <= set(COLUMN_HINTS), used - set(COLUMN_HINTS)
     for k, h in COLUMN_HINTS.items():
         assert h["t"] and h["d"], k
 
