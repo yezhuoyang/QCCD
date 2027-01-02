@@ -66,17 +66,18 @@ class Evaluation:
 
     # ------------------------------------------------------------------ running it
     def run(self, prog, arch, *, experiment=None, qasm: str | None = None, qubit_map=None,
-            cert: Mapping | None = None, rules: bool = False, cost_model=None) -> Run:
+            cert: Mapping | None = None, rules: bool = False, cost_model=None, also=None) -> Run:
         """Replay the programme on the machine under this evaluation's clock (with `rules`, the
         verifier's rule verdicts from the same replay, in `run.facts["verification"]`).
         `cost_model` replaces the clock's own model -- a studio page priced by another model
-        (`deck`) is evaluated on the replay it shows; the grader never passes one."""
+        (`deck`) is evaluated on the replay it shows; the grader never passes one.  `also` is
+        handed every cycle of the replay (`build_run`)."""
         at4 = self.name == "qccd-noise@4"
         if at4:
             from ..qec.noise_at4_source import parse_source
         run = build_run(prog, arch, self.clock or "qccdsim_jones", experiment=experiment,
                          qasm=qasm, qubit_map=qubit_map, cert=cert, rules=rules,
-                         cost_model=cost_model, source_parser=parse_source if at4 else None)
+                         cost_model=cost_model, source_parser=parse_source if at4 else None, also=also)
         if at4:
             from ..qec.noise_at4_idle import prepare
             policy = self.params["idle_policy"].value

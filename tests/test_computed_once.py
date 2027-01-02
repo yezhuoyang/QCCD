@@ -13,6 +13,7 @@ from qccd.arch import load
 from qccd.arch import variants
 from qccd.cost.models import CorrectedModel, DeckModel, corrected_model
 from qccd.ir.tsir import TSIR
+from qccd.verify import control
 from qccd.verify.replay import replay
 from qccd.viz import render
 
@@ -70,3 +71,16 @@ def test_a_replay_prices_each_hop_once():
     prog = TSIR.load(ROOT / "SmallCode/steane/cyclone_base_steane.cooled.tsir.json")
     res = replay(prog, arch, Counting())
     assert len(asked) == len(set(asked)) < sum(res.moves_per_ion.values())
+
+
+def test_a_page_reads_its_metrics_and_its_control_view_off_one_replay(monkeypatch):
+    arch, model = load(ROOT / "arch" / "cyclone_base.arch.json"), corrected_model()
+    prog = TSIR.load(ROOT / "SmallCode/steane/cyclone_base_steane.cooled.tsir.json")
+    alone = control.control_trace(prog, arch, model).to_json()
+    calls = _count(monkeypatch, control, "replay")
+    page = render.build_view_model(arch, prog, replay(prog, arch, model), model)
+    assert page["evaluation"]["values"] and not calls
+    assert {k: page["control"][k] for k in alone if k != "notes"} == {k: v for k, v in alone.items() if k != "notes"}
+    # a page that is handed its metrics has no replay to share, and takes its own
+    again = render.build_view_model(arch, prog, replay(prog, arch, model), model, evaluation=page["evaluation"])
+    assert len(calls) == 1 and again["control"] == page["control"]

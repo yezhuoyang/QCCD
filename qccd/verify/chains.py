@@ -332,6 +332,14 @@ class Chains:
         arriving: list[tuple[int, tuple]] = []
         for (src, first), group in trains.items():
             chain = self.order.get(src, [])
+            if len(group) == 1 and chain == [group[0][0]]:
+                # an ion alone in its site, as most are in a step that moves a whole ring: at
+                # either end, in nobody's way, and the site is empty after it
+                at[group[0][0]] = [1, None]
+                arriving.append((0, group[0]))
+                del self.order[src]
+                self.at.pop(group[0][0], None)
+                continue
             end = self.end_of(src, first)
             leaving = {m[0] for m in group}
 
