@@ -2609,7 +2609,7 @@ function listenToPage() {
     else if (m.qccd === 'draft' && typeof m.text === 'string') { draftForAgent(m.text); }
   });
 }
-// The Debug panel's "Review with my agent" (qccd/site/debug/debug.js): its request is written into
+// The Debug panel's "Review with my agent" (qccd/debug/panel/debug.js): its request is written into
 // the composer, unfolded and focused, and the person sends it.  A page never sends for them -- on
 // the website mirror the page is another, untrusted origin.
 function draftForAgent(text) {

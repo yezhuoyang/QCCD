@@ -66,7 +66,7 @@ without a clock.
 **An add-on beside the page** (the site's debugger) is put away with everything else. It asks
 for a switch in the bar and a key with
 `PRESENT.addon({id, keys, label, text, hint, doc, on(), set(on), present(on)})`, and shows
-itself beside the machine when switched on (`qccd/site/debugpage.py`, `debug/inpage.css`).
+itself beside the machine when switched on (`qccd/debug/panel/`).
 
 ## A page that frames design pages
 
