@@ -19,6 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from qccd.arch.physics_tables import physics_table  # noqa: E402
 from qccd.releases import FIXED_BLOCKS, board_device, find_release, physics_mismatch, scored_device  # noqa: E402
 
 GRID = json.loads((ROOT / "arch" / "grid9x9.arch.json").read_text(encoding="utf-8"))
@@ -88,7 +89,7 @@ def test_the_goal_1_release_pins_noise_at_two_and_its_table():
     m = rel.manifest
     assert m["qec"]["noise"] == "qccd-noise@2" and m["rank_by"] == "ler_per_round"
     assert m["physics"]["rank_table"] == "quantinuum" and m["physics"]["tables"] == ["quantinuum"]
-    phys = json.loads((ROOT / "qccd" / "workspace" / "physics" / "qccd-physics@2.json").read_text(encoding="utf-8"))
+    phys = physics_table("qccd-physics@2")
     assert {b: rel.physics()[b] for b in FIXED_BLOCKS} == {b: phys[b] for b in FIXED_BLOCKS}
     assert m["qec"]["experiment"] == "surface5xz_r5"
 

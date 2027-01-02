@@ -25,6 +25,7 @@ import html
 import json
 import re
 
+from ..arch.physics_tables import physics_table
 from . import paper
 from .shell import document
 
@@ -448,12 +449,7 @@ NOISE_MODELS = (("qccd-noise@2", "noise2"), ("qccd-noise@1", "noise1"))
 
 def _physics2_rows() -> str:
     """qccd-physics@2, the physics the @2 boards are graded under: every number and its source."""
-    try:
-        from pathlib import Path
-        p = Path(__file__).resolve().parents[1] / "workspace" / "physics" / "qccd-physics@2.json"
-        d = json.loads(p.read_text(encoding="utf-8"))
-    except Exception:
-        return ""
+    d = physics_table("qccd-physics@2")
     rows = []
 
     def row(name, value, source, note=""):
