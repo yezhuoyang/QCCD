@@ -10,6 +10,7 @@ from ..distributed.admission import CHANNEL_MACHINES, certify, run_bytes, verifi
 from ..distributed.channel_profile import compile_channel_profile, simulate_profile
 from ..distributed.controller_bundle import check_profile_program
 from ..distributed.native_sequence import check_sequence
+from ..distributed.same_replay import same_replay
 from .distributed_ghz_floorplans import EXAMPLES
 from .distributed_h_tree import ASSETS
 from .distributed_screening import machines, rail_proposals
@@ -71,7 +72,7 @@ def catalog(folder, put):
     # These two pre-herald controllers have one remote operation and no extra relay register.
     for c, row, saved in zip(p["candidates"], report["controllers"], sims, strict=True):
         replay = simulate_profile(c["program"], dict(dataQubits=2, physicalQubits=4), PROFILE, row)
-        if run_bytes(replay) != run_bytes(saved):
+        if not same_replay(saved, replay):
             raise ValueError("source-compiled channel comparison failed statevector replay")
     rel = f"distributed/designs/{SLUG}/index.html"
     page = folder.parent / rel

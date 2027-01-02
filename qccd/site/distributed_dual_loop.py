@@ -5,12 +5,13 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from ..arch.generators import dual_loop, ladder
-from ..distributed.admission import NATIVE_OPEN_SERVICE, certify, run_bytes, verification_session
+from ..distributed.admission import NATIVE_OPEN_SERVICE, certify, verification_session
 from ..distributed.circuit_replay import check_clifford, simulate_output
 from ..distributed.continuous import price_order, render_machine_design, render_timed_modules
 from ..distributed.dispatch_order import timing_sweep
 from ..distributed.controller_bundle import check_open_service_archive
 from ..distributed.open_service import compare_open_service, replay_open_service, simulate_witnesses
+from ..distributed.same_replay import same_replay
 from .distributed_ghz_floorplans import EXAMPLES
 from .distributed_h_tree import ASSETS, replay_design, write_archive
 
@@ -140,7 +141,7 @@ def ladder_timing_note(folder):
             check_open_service_archive(packet, i, design)
     if (packet["floors"] != [dict(job=i, minimumNs=750000) for i in range(1, 5)]
             or certify(packet, checker=NATIVE_OPEN_SERVICE) != receipt
-            or run_bytes(simulate_witnesses(packet, receipt)) != run_bytes(simulations)):
+            or not same_replay(simulations, simulate_witnesses(packet, receipt))):
         raise ValueError("ladder timing proof or retimed simulation differs from its published inputs")
     replay_open_service(packet, receipt)
     wide = receipt["dataReady"]["firstMinusSecond"]

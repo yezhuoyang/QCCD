@@ -12,6 +12,7 @@ from ..distributed.channel_profile import select_channel_profile, simulate_profi
 from ..distributed.controller_bundle import check_profile_program
 from ..distributed.factory_deadline import check_deadline, compile_deadline, write_selection
 from ..distributed.native_sequence import check_sequence, clock_at_services, sample_clock
+from ..distributed.same_replay import same_replay
 from ..distributed.service_margin import prove_service_margin, simulate_boundary
 from .distributed_round_ports import ASSETS, CAP, SOURCE, machine
 from . import distributed_round_ports as ports
@@ -141,7 +142,7 @@ def channel_study(folder):
                 original = json.loads(z.read("receipt.json"))
             replay = simulate_profile(native, original, packet["profile"], row)
             if (candidate["archiveSha256"] != sha256(program.read_bytes()).hexdigest() or
-                    native != candidate["program"] or run_bytes(replay) != run_bytes(saved)):
+                    native != candidate["program"] or not same_replay(saved, replay)):
                 raise ValueError("channel profile statevector replay differs from the comparison")
             times.append(row["worstNs"])
             native_programs.append(native)
@@ -202,7 +203,7 @@ def service_study(folder):
             pulses = json.loads(z.read("sequence.json"))
             receipt = json.loads(z.read("receipt.json"))
         if (pulses != candidate["program"] or
-                run_bytes(simulate_boundary(pulses, receipt, row)) != run_bytes(traces)):
+                not same_replay(traces, simulate_boundary(pulses, receipt, row))):
             raise ValueError("signed boundary simulation differs from the published controller")
         rows.append(f'<tr><th scope="row"><a href="designs/{slug}/">{name}</a></th>'
                     f'<td>{row["maximumBellNs"]:,} ns</td><td>{row["maxFinishNs"]:,} ns</td>'

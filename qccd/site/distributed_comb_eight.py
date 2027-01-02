@@ -9,6 +9,7 @@ from ..distributed.admission import CHANNEL_WIRINGS, certify, run_bytes, verific
 from ..distributed.channel_profile import compile_channel_profile, simulate_profile
 from ..distributed.controller_bundle import check_channel_program, wiring_programs
 from ..distributed.native_sequence import check_sequence
+from ..distributed.same_replay import same_replay
 from .distributed_ghz_floorplans import EXAMPLES
 from .distributed_h_tree import ASSETS
 
@@ -75,7 +76,7 @@ def render_designs(folder, put):
                 raise ValueError("a signed controller branch failed to reproduce the reverse CNOT")
             cost = receipt["controllers"][index]
             sim = simulate_profile(packet["candidates"][index]["program"], checked, PROFILE, cost)
-            if run_bytes(sim) != run_bytes(simulations[index]):
+            if not same_replay(simulations[index], sim):
                 raise ValueError("simulated completion differs from the archived native run")
             put(rel, page.read_text(encoding="utf-8"), 3, "distributed")
             rows.append((widths, slug, cost["worstNs"]))

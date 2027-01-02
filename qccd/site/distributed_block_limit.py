@@ -10,6 +10,7 @@ from ..distributed.admission import BLOCK_LIMITED_MACHINES, certify, run_bytes, 
 from ..distributed.channel_profile import compile_channel_profile, simulate_profile
 from ..distributed.controller_bundle import check_profile_program
 from ..distributed.native_sequence import check_sequence
+from ..distributed.same_replay import same_replay
 from .distributed_comb_eight import ASSETS, EXAMPLES, template
 
 SLUG = "signed-block-placement"
@@ -76,7 +77,7 @@ def catalog(folder, put):
             or checked["exhaustiveSimulation"]["minimumProcessFidelity"] < 1 - 1e-10):
         raise ValueError("the native run must prepare one Bell state locally on each QCCD")
     row, = result["controllers"]
-    if run_bytes([simulate_profile(program, checked, PROFILE, row)]) != run_bytes(sims):
+    if not same_replay(sims, [simulate_profile(program, checked, PROFILE, row)]):
         raise ValueError("local statevector or QCCDCert timing replay differs from the comparison")
     put(rel, page.read_text(encoding="utf-8"), 3, "distributed")
     return (f'<h3 id="{SLUG}">Can both QCCDs prepare a Bell state with seven feedback arms?</h3>'

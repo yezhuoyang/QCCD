@@ -10,6 +10,7 @@ from ..distributed.admission import NATIVE_BLOCK_MACHINES, certify, run_bytes, v
 from ..distributed.channel_profile import compile_channel_profile, simulate_profile
 from ..distributed.controller_bundle import check_profile_program
 from ..distributed.native_sequence import check_sequence
+from ..distributed.same_replay import same_replay
 from ..distributed.sequence_synthesis import synthesize_sequence
 from .distributed_block_limit import PROFILE, proposals
 from .distributed_h_tree import ASSETS
@@ -152,7 +153,7 @@ def catalog(folder, put):
             if slug == LOCAL:
                 i = receipt["selectedInput"]
                 simulated = simulate_profile(packet["candidates"][i]["program"], checked, PROFILE, receipt["controllers"][i])
-                if run_bytes([simulated]) != run_bytes(sims):
+                if not same_replay(sims, [simulated]):
                     raise ValueError("the native seat winner differs from its published timing simulation")
             put(rel, page.read_text(encoding="utf-8"), 3, "distributed")
             milliseconds = checked["replay"]["elapsedNs"] / 1e6

@@ -212,9 +212,10 @@ def section(examples):
 
 @verification_session()
 def repeated_profile_section(folder):
-    from ..distributed.admission import CHANNEL_PROFILE, checker_hash, run_bytes
+    from ..distributed.admission import CHANNEL_PROFILE, checker_hash
     from ..distributed.channel_profile import simulate_profile
     from ..distributed.controller_bundle import check_profile_program
+    from ..distributed.same_replay import same_replay
     from .distributed_factory_deadline import channel_profile
 
     program = ASSETS / "independent-128.zip"
@@ -239,7 +240,7 @@ def repeated_profile_section(folder):
     replay = simulate_profile(candidate["program"], original, packet["profile"], row)
     if (names != ["T-junction", "ring6d", "race8", "chain4"] or widths != [2, 1, 3, 1] or
             len(row["armIndices"]) != 128 or original["remoteCalls"] != 256 or
-            replay["peakBellPairs"] != 2 or run_bytes(saved) != run_bytes(replay)):
+            replay["peakBellPairs"] != 2 or not same_replay(saved, replay)):
         raise ValueError("128-round simulation differs from its signed channel witness")
     return ('<p id="independent-128-channels">The T-junction, docked ring, racetrack and chain have '
             'two, one, three and one factory lanes respectively. With up to 8 ms per pair on channel 0 '
