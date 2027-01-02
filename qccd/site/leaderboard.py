@@ -27,6 +27,10 @@ from __future__ import annotations
 import html
 import json
 import re
+from dataclasses import replace
+
+from ..workspace.tasks import find_release
+from . import board_texts, chartpage
 
 __all__ = ["board_block", "SCRIPT", "CSS", "HINTS", "connect_page", "board_ids", "script", "with_submissions", "goal_page", "goal_info", "goal_table"]
 
@@ -694,26 +698,17 @@ def _short(page: str) -> str:
                        'hardware budget.</p>', page, count=1)
 
 
-def goal_page(page: str, goal: str = "goal1") -> str | None:
-    """A goal's ranking page (board/<goal>/), made from a memory board's chart page: the same
-    chart, its data the goal's official entries only, every code together (CHART_SCRIPT with
-    B.goal).  None when the goal has no board."""
+def goal_page(goal: str = "goal1") -> str | None:
+    """A goal's ranking page (board/<goal>/): a memory board's chart with the goal's official entries
+    only, every code together (CHART_SCRIPT with B.goal).  None when the goal has no board."""
     g = goal_info(goal)
-    if not g or not g["boards"] or "</body>" not in page:
+    if not g or not g["boards"]:
         return None
-    codes = ", ".join(t for _, _, t in g["boards"])
+    task, release, title = g["boards"][0]
     h1 = f"Goal 1: {g['title']}" if goal == "goal1" else g["title"]
-    page = re.sub(r"<title>[^<]*</title>", f"<title>{html.escape(h1)}</title>", page, count=1)
-    page = re.sub(r"<h1>[^<]*</h1>", f"<h1>{html.escape(h1)}</h1>", page, count=1)
-    page = re.sub(r'(<h1>[^<]*</h1>\s*<p class="sub">)[^<]*(</p>)',
-                  lambda m: m.group(1) + html.escape(GOAL_SUB.format(max_ions=g["max_ions"], codes=codes,
-                                                                     noise=g["noise"]) + " " + takes_words(None))
-                  + m.group(2), page, count=1)
-    page = re.sub(r"var DATA = \[.*?\];\n", "var DATA = [];\n", page, count=1, flags=re.S)
-    page = re.sub(r'<section class="dq" id="disqualified">.*?</section>', "", page, count=1, flags=re.S)
-    page = page.replace("Click a dot to see the design's numbers, its claim, and the steps to check it on.",
-                        "Loading the official entries&hellip;", 1)
-    task, _, title = g["boards"][0]
+    sub = GOAL_SUB.format(max_ions=g["max_ions"], noise=g["noise"]) + " " + takes_words(None)
+    page = chartpage.render([], replace(board_texts.memory(find_release(release), []), title=html.escape(h1),
+                                        subtitle=html.escape(sub), empty="Loading the official entries&hellip;"))
     block = board_block(task, title, seed_note=False, live=False, root="../../").replace(
         "The magenta dots are designs", "The dots are designs", 1)
     return _with_layer(page, {"goal": goal}, block, task)

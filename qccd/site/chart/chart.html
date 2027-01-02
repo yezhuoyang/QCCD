@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__</title>
+<style>
+__CSS__</style></head><body><main>
+<h1>__TITLE__</h1>
+<p class="sub">__SUBTITLE__</p>
+__INTRO__<div class="controls">
+ <label>Rank by <select id="ysel"></select></label>
+ <label>against <select id="xsel"><option value="rank">rank (best → worst)</option></select></label>
+ <label><input type="checkbox" id="log"> log scale</label>
+ <span class="seg" role="group" aria-label="view"><button id="vchart" aria-pressed="true">chart</button><button id="vtable" aria-pressed="false">table</button></span>
+ <span id="count" style="color:var(--ink3);font-size:12.5px;margin-left:auto"></span>
+</div>
+<div class="chartwrap" id="chartwrap"><svg id="svg" viewBox="0 0 1224 560" aria-label="ranking plot"></svg><div class="tip" id="tip"></div></div>
+<div class="legend" id="legend"></div>
+<div id="tablewrap" hidden></div>
+<div class="detail empty" id="detail">__EMPTY__</div>__DISQUALIFIED__
+</main>
+<script>
+__JS__</script></body></html>

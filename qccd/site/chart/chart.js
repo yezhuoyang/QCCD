@@ -1,90 +1,6 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Steane code [[7,1,3]] on QCCD — every architecture, ranked</title>
-<style>
-:root{color-scheme:light;
- --surface:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--ink3:#8a8985;--line:#e6e5e1;--grid:#efeeeb;
- --ring:#2a78d6;--lattice:#eb6834;--loops:#1baf7a;--refused:#8a8985;--accent:#2a78d6}
-*{box-sizing:border-box}
-body{margin:0;background:var(--surface);color:var(--ink);
- font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:1280px;margin:0 auto;padding:26px 28px 60px}
-h1{font-size:22px;font-weight:600;margin:0 0 2px;letter-spacing:-.01em}
-.sub{color:var(--ink2);margin:0 0 18px;max-width:80ch}
-.intro{color:var(--ink2);max-width:80ch;margin:-8px 0 16px;font-size:13.5px}.intro p{margin:0 0 8px}.intro b{color:var(--ink);font-weight:600}
-.controls{display:flex;flex-wrap:wrap;gap:18px;align-items:center;padding:10px 0 6px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:8px}
-.controls label{display:flex;gap:8px;align-items:center;color:var(--ink2);font-size:13px}
-select{font:inherit;font-size:13px;padding:5px 8px;border:1px solid #cfceca;border-radius:6px;background:#fff;color:var(--ink)}
-.seg{display:inline-flex;border:1px solid #cfceca;border-radius:6px;overflow:hidden}
-.seg button{font:inherit;font-size:13px;padding:5px 10px;border:0;background:#fff;color:var(--ink2);cursor:pointer}
-.seg button[aria-pressed="true"]{background:#eef3fb;color:var(--ink);font-weight:600}
-.chartwrap{position:relative}
-svg{display:block;width:100%;height:auto}
-.axis text{font-size:12px;fill:var(--ink2)} .axis line{stroke:var(--line)}
-.grid line{stroke:var(--grid)}
-.axtitle{font-size:12.5px;fill:var(--ink2)}
-.dot{cursor:pointer} .dot circle.hit{fill:transparent}
-.dot circle.mark{fill:currentColor;stroke:var(--surface);stroke-width:2}
-.dot.hollow circle.mark{fill:var(--surface);stroke:currentColor;stroke-width:2.5}
-.dot circle.halo{fill:none;stroke:none} .dot.sel circle.halo{stroke:var(--ink);stroke-width:1.5}
-.dot text{font-size:12px;fill:var(--ink);pointer-events:none}
-.dot text.mut{fill:var(--ink2)}
-.cross{cursor:pointer} .cross line{stroke:var(--refused);stroke-width:2}
-.cross.sel line{stroke:var(--ink)}
-.legend{display:flex;flex-wrap:wrap;gap:18px;color:var(--ink2);font-size:12.5px;margin:4px 0 14px;align-items:center}
-.legend .sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
-.legend .sw.hollow{background:#fff!important;border:2px solid var(--ink2)}
-.legend .x{display:inline-block;width:10px;height:10px;margin-right:6px;position:relative;vertical-align:-1px}
-.legend .x:before,.legend .x:after{content:"";position:absolute;left:4px;top:-1px;width:2px;height:12px;background:var(--refused);transform:rotate(45deg)}
-.legend .x:after{transform:rotate(-45deg)}
-.tip{position:absolute;pointer-events:none;background:#fff;border:1px solid #cfceca;border-radius:6px;padding:6px 9px;font-size:12.5px;box-shadow:0 2px 10px rgba(0,0,0,.08);display:none;max-width:320px}
-.tip b{font-size:13px}
-.detail{border-top:1px solid var(--line);padding-top:16px;display:grid;grid-template-columns:minmax(300px,1fr) minmax(340px,1.3fr);gap:28px}
-.detail.empty{color:var(--ink3);display:block}
-.detail h2{font-size:17px;margin:0 0 4px;font-weight:600}
-.detail .fam{color:var(--ink2);font-size:12.5px;margin-bottom:8px}
-.detail p{margin:0 0 10px;color:var(--ink2)}
-.detail table{width:100%;border-collapse:collapse;font-size:13px}
-.detail td{padding:4px 0;border-bottom:1px solid var(--grid)}
-.detail td:last-child{text-align:right;font-variant-numeric:tabular-nums}
-.ok{color:#008300} .bad{color:#c62828}
-.btns{display:flex;gap:10px;margin:8px 0 14px;flex-wrap:wrap}
-.btn{display:inline-block;padding:7px 12px;border-radius:6px;border:1px solid #cfceca;background:#fff;color:var(--ink);text-decoration:none;font-size:13px}
-.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
-.btn.dl{border-color:var(--accent);color:var(--accent);font-weight:600} .tbl td a.dl{color:var(--accent);font-weight:600}
-.steps{list-style:none;margin:0;padding:0;font-size:13px}
-.steps li{padding:3px 0;border-bottom:1px solid var(--grid)}
-.steps a{color:var(--accent);text-decoration:none;font-variant-numeric:tabular-nums;margin-right:8px}
-.steps li[data-kind=fail] a{color:#c62828} .steps li[data-kind=warn] a{color:#9a6b00}
-.tbl{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
-#tablewrap{overflow-x:auto}
-.tbl th,.tbl td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.tbl th:first-child,.tbl td:first-child{text-align:left} .tbl th{color:var(--ink2);font-weight:500;cursor:pointer}
-.tbl tr{cursor:pointer} .tbl tr:hover td{background:#f4f6fa} .tbl tr.sel td{background:#eef3fb}
-[hidden]{display:none!important}
-.dq{margin-top:30px;border-top:1px solid var(--line);padding-top:14px}
-.dq h2{font-size:17px;margin:0 0 4px;font-weight:600}
-.dqw{overflow-x:auto}.dqt td{vertical-align:top;white-space:normal;overflow-wrap:anywhere;text-align:left}.dqt th{text-align:left;cursor:default}.dqt tr{cursor:default}.dqt td a{color:inherit}.dq .dqc{color:var(--ink3);font-size:12px;margin-top:2px;max-width:640px}
-.dq .dqr a{margin-right:6px}
-</style></head><body><main>
-<h1>Steane code [[7,1,3]] on QCCD — every architecture, ranked</h1>
-<p class="sub">One syndrome-extraction round of the Steane code [[7,1,3]] compiled onto every architecture, shipped and from the study's families; the circuit checked in stim to measure exactly the code's stabilizers, every program checked against the 20 rules and, where it passed, by the proved Lean checker (R10). Each dot is a design; pick what to rank by, click a dot for its numbers and the steps in the design tool where each claim can be checked.</p>
-<div class="controls">
- <label>Rank by <select id="ysel"></select></label>
- <label>against <select id="xsel"><option value="rank">rank (best → worst)</option></select></label>
- <label><input type="checkbox" id="log"> log scale</label>
- <span class="seg" role="group" aria-label="view"><button id="vchart" aria-pressed="true">chart</button><button id="vtable" aria-pressed="false">table</button></span>
- <span id="count" style="color:var(--ink3);font-size:12.5px;margin-left:auto"></span>
-</div>
-<div class="chartwrap" id="chartwrap"><svg id="svg" viewBox="0 0 1224 560" aria-label="ranking plot"></svg><div class="tip" id="tip"></div></div>
-<div class="legend" id="legend"></div>
-<div id="tablewrap" hidden></div>
-<div class="detail empty" id="detail">Click a dot to see the design's numbers, its claim, and the steps to check it on.</div><section class="dq" id="disqualified"><h2>Disqualified &mdash; not ranked</h2><p class="sub">7 designs ran the same circuit but break at least one rule or need more hardware than the task allows, so they are not ranked above. Each is listed with what it breaks; open one to see every violation on its step in the design tool.</p><div class="dqw"><table class="tbl dqt"><tr><th>design</th><th>family</th><th>breaks</th><th>R10</th></tr><tr><td><a href="03_grid5x5.html">Steane code [[7,1,3]] on grid5x5 — a small planar lattice</a><div class="dqc">40 traps on the wires of a 5x5 junction grid</div></td><td>lattice</td><td class="dqr">over budget: dacs 1600 &gt; max_dacs 128</td><td>passed</td></tr><tr><td><a href="04_torus4x4.html">Steane code [[7,1,3]] on torus 4x4 — a periodic lattice</a><div class="dqc">every row and column a closed loop, 32 traps</div></td><td>torus</td><td class="dqr"><a href="../../rules/#R20">R20</a> <a href="../../rules/#R21">R21</a> over budget: dacs 1280 &gt; max_dacs 128</td><td>passed</td></tr><tr><td><a href="05_grid9x9.html">Steane code [[7,1,3]] on grid9x9 — the baseline lattice</a><div class="dqc">traps on the wires of a 9x9 junction grid</div></td><td>lattice</td><td class="dqr">over budget: dacs 5760 &gt; max_dacs 128</td><td>passed</td></tr><tr><td><a href="07_cylinder6x4.html">Steane code [[7,1,3]] on cylinder 6x4 — four concentric rings with spokes</a><div class="dqc">the torus drawn as a chip: 42 traps, no crossings</div></td><td>torus</td><td class="dqr">over budget: dacs 1680 &gt; max_dacs 128</td><td>passed</td></tr><tr><td><a href="08_tanner.html">Steane code [[7,1,3]] on the code&#x27;s Tanner graph as the machine</a><div class="dqc">a hub per check and per data qubit, a contact trap on every Tanner edge: every contact one hop</div></td><td>random graph</td><td class="dqr"><a href="../../rules/#R19">R19</a> <a href="../../rules/#R20">R20</a> <a href="../../rules/#R21">R21</a> over budget: dacs 1480 &gt; max_dacs 128</td><td>passed</td></tr><tr><td><a href="09_random16.html">Steane code [[7,1,3]] on random 4-regular graph, 16 junctions</a><div class="dqc">32 traps on a random expander: short paths, no drawing</div></td><td>random graph</td><td class="dqr"><a href="../../rules/#R20">R20</a> <a href="../../rules/#R21">R21</a> over budget: dacs 1280 &gt; max_dacs 128</td><td>passed</td></tr><tr><td><a href="15_chain.html">Steane code [[7,1,3]] on chain — a line of traps</a><div class="dqc">one linear trap</div></td><td>line</td><td class="dqr">over budget: dacs 1728 &gt; max_dacs 128</td><td>not run</td></tr></table></div></section>
-</main>
-<script>
-var DATA = [{"key":"01_stationary_chain","title":"Steane code [[7,1,3]] on stationary_chain \u2014 two traps, one rail","family":"line","short":"stationary_chain","answer":true,"page":"01_stationary_chain.html","gif":null,"claim":"two traps joined by one rail: the breakeven baseline","refusal":null,"compiled":true,"rules_failed":[],"rules_passed":25,"instructions":266,"sites":2,"junctions":0,"loops":0,"numbers":{"T_jones":14.689,"p_eff_vs_threshold":0.294,"T_transport":12.507,"ions_per_instruction":1.0,"transport_instructions":24,"us_per_ion":220.17,"dacs":48,"area_mm2":0.114,"pads_per_trap":4.5,"buildable":true,"drc_clean":true,"r10":true,"T_source":"replay"},"drc":0,"marks":[{"step":2,"label":"cool","kind":"note"},{"step":7,"label":"the busiest shuttle (1 ions) / a typical shuttle","kind":"note"}],"zip":"reproduce/01_stationary_chain.zip","zipname":"steane-01_stationary_chain-reproduce.zip"},{"key":"02_cyclone_base_j","title":"Steane code [[7,1,3]] on cyclone_base_j \u2014 Cyclone's base loop with junction corners: ring(38, 2, 0), 72 slots, no docks","family":"loop, no spurs","short":"cyclone_base_j","answer":false,"page":"02_cyclone_base_j.html","gif":null,"claim":"Cyclone's base, rotation on a loop without spurs; its only junctions are the four corners, which the rotation passes","refusal":null,"compiled":true,"rules_failed":[],"rules_passed":25,"instructions":227,"sites":72,"junctions":0,"loops":1,"numbers":{"T_jones":15.043,"p_eff_vs_threshold":0.258,"T_transport":10.818,"ions_per_instruction":1.67,"transport_instructions":57,"us_per_ion":95.51,"dacs":38,"area_mm2":6.039,"pads_per_trap":8.75,"buildable":false,"drc_clean":false,"r10":true,"T_source":"replay"},"drc":4,"marks":[{"step":2,"label":"cool","kind":"note"},{"step":5,"label":"a typical shuttle","kind":"note"},{"step":23,"label":"the busiest shuttle (4 ions)","kind":"note"}],"zip":"reproduce/02_cyclone_base_j.zip","zipname":"steane-02_cyclone_base_j-reproduce.zip"},{"key":"06_deck_unit_cell","title":"Steane code [[7,1,3]] on deck_unit_cell \u2014 the same lattice, broadcast-wired","family":"lattice","short":"deck_unit_cell","answer":false,"page":"06_deck_unit_cell.html","gif":null,"claim":"grid9x9 with the 32-channel WISE control block","refusal":null,"compiled":true,"rules_failed":[],"rules_passed":25,"instructions":158,"sites":144,"junctions":77,"loops":0,"numbers":{"T_jones":16.494,"p_eff_vs_threshold":0.258,"T_transport":13.629,"ions_per_instruction":1.18,"transport_instructions":55,"us_per_ion":189.37,"dacs":44,"area_mm2":6.286,"pads_per_trap":0.0,"buildable":false,"drc_clean":false,"r10":true,"T_source":"replay"},"drc":144,"marks":[{"step":2,"label":"cool","kind":"note"},{"step":5,"label":"a typical shuttle","kind":"note"},{"step":8,"label":"the busiest shuttle (2 ions)","kind":"note"}],"zip":"reproduce/06_deck_unit_cell.zip","zipname":"steane-06_deck_unit_cell-reproduce.zip"},{"key":"10_h2_racetrack","title":"Steane code [[7,1,3]] on h2_racetrack \u2014 Quantinuum's H2 loop","family":"junction-free loop","short":"h2_racetrack","answer":false,"page":"10_h2_racetrack.html","gif":null,"claim":"one continuous racetrack, no junctions","refusal":null,"compiled":true,"rules_failed":[],"rules_passed":25,"instructions":408,"sites":40,"junctions":0,"loops":1,"numbers":{"T_jones":19.003,"p_eff_vs_threshold":0.258,"T_transport":13.103,"ions_per_instruction":1.28,"transport_instructions":250,"us_per_ion":46.43,"dacs":72,"area_mm2":3.183,"pads_per_trap":7.65,"buildable":false,"drc_clean":false,"r10":true,"T_source":"replay"},"drc":8,"marks":[{"step":2,"label":"cool","kind":"note"},{"step":5,"label":"a typical shuttle","kind":"note"},{"step":101,"label":"the busiest shuttle (5 ions)","kind":"note"}],"zip":"reproduce/10_h2_racetrack.zip","zipname":"steane-10_h2_racetrack-reproduce.zip"},{"key":"11_ring24_8_j","title":"Steane code [[7,1,3]] on ring24_8_j \u2014 a small ring with junction corners: ring(14, 2, 8), 24 slots, 8 docks","family":"ring + docks","short":"ring24_8_j","answer":false,"page":"11_ring24_8_j.html","gif":null,"claim":"the study's family at the code's scale: 24 slots, 8 dock spurs, a junction at each of the loop's four corners","refusal":null,"compiled":true,"rules_failed":[],"rules_passed":25,"instructions":211,"sites":32,"junctions":8,"loops":1,"numbers":{"T_jones":19.522,"p_eff_vs_threshold":0.258,"T_transport":15.34,"ions_per_instruction":1.94,"transport_instructions":96,"us_per_ion":82.43,"dacs":35,"area_mm2":2.232,"pads_per_trap":2.25,"buildable":false,"drc_clean":false,"r10":true,"T_source":"replay"},"drc":64,"marks":[{"step":2,"label":"cool","kind":"note"},{"step":7,"label":"a typical shuttle","kind":"note"},{"step":29,"label":"the busiest shuttle (6 ions)","kind":"note"}],"zip":"reproduce/11_ring24_8_j.zip","zipname":"steane-11_ring24_8_j-reproduce.zip"},{"key":"12_cyclone_dual_loop_j","title":"Steane code [[7,1,3]] on cyclone_dual_loop_j \u2014 data loop and ancilla loop with junction corners: dual_loop(38), two loops of 72 slots","family":"two loops","short":"cyclone_dual_loop_j","answer":false,"page":"12_cyclone_dual_loop_j.html","gif":null,"claim":"two loops, the ancilla loop rotating; each loop's four corners are junctions","refusal":null,"compiled":true,"rules_failed":[],"rules_passed":25,"instructions":600,"sites":144,"junctions":0,"loops":2,"numbers":{"T_jones":20.173,"p_eff_vs_threshold":0.258,"T_transport":15.749,"ions_per_instruction":1.23,"transport_instructions":442,"us_per_ion":29.57,"dacs":44,"area_mm2":12.275,"pads_per_trap":9.08,"buildable":false,"drc_clean":false,"r10":true,"T_source":"replay"},"drc":72,"marks":[{"step":2,"label":"cool","kind":"note"},{"step":5,"label":"a typical shuttle","kind":"note"},{"step":133,"label":"the busiest shuttle (5 ions)","kind":"note"}],"zip":"reproduce/12_cyclone_dual_loop_j.zip","zipname":"steane-12_cyclone_dual_loop_j-reproduce.zip"},{"key":"13_ladder_2x72","title":"Steane code [[7,1,3]] on ladder_2x72 \u2014 rails and highways","family":"rails + highways","short":"ladder_2x72","answer":false,"page":"13_ladder_2x72.html","gif":null,"claim":"two rails joined by rungs","refusal":null,"compiled":true,"rules_failed":[],"rules_passed":25,"instructions":247,"sites":288,"junctions":46,"loops":0,"numbers":{"T_jones":23.255,"p_eff_vs_threshold":0.258,"T_transport":18.717,"ions_per_instruction":1.33,"transport_instructions":116,"us_per_ion":123.96,"dacs":56,"area_mm2":22.846,"pads_per_trap":6.0,"buildable":false,"drc_clean":false,"r10":true,"T_source":"replay"},"drc":140,"marks":[{"step":2,"label":"cool","kind":"note"},{"step":5,"label":"a typical shuttle","kind":"note"},{"step":29,"label":"the busiest shuttle (5 ions)","kind":"note"}],"zip":"reproduce/13_ladder_2x72.zip","zipname":"steane-13_ladder_2x72-reproduce.zip"},{"key":"14_ring144_24v_j","title":"Steane code [[7,1,3]] on ring144_24v_j \u2014 the shipped ring with junction corners: ring(74, 2, 24), 144 slots, 24 docks","family":"ring + docks","short":"ring144_24v_j","answer":false,"page":"14_ring144_24v_j.html","gif":null,"claim":"the study's shipped conveyor, rigid rotation with dock spurs, with a junction at each of the loop's four corners","refusal":null,"compiled":true,"rules_failed":[],"rules_passed":25,"instructions":557,"sites":168,"junctions":24,"loops":1,"numbers":{"T_jones":26.018,"p_eff_vs_threshold":0.259,"T_transport":24.441,"ions_per_instruction":1.25,"transport_instructions":465,"us_per_ion":37.55,"dacs":46,"area_mm2":11.749,"pads_per_trap":5.14,"buildable":false,"drc_clean":false,"r10":true,"T_source":"replay"},"drc":192,"marks":[{"step":2,"label":"cool","kind":"note"},{"step":5,"label":"the busiest shuttle (3 ions) / a typical shuttle","kind":"note"}],"zip":"reproduce/14_ring144_24v_j.zip","zipname":"steane-14_ring144_24v_j-reproduce.zip"}];
+var DATA = __DATA__;
 var METRICS = [
- {k:'T_jones', name:'Total running time — jones table', unit:'ms', better:'low', log:true},
+__METRICS__ {k:'T_jones', name:'Total running time — jones table', unit:'ms', better:'low', log:true},
  {k:'T_transport', name:'Total running time — transport table', unit:'ms', better:'low', log:true},
  {k:'p_eff_vs_threshold', name:'Error — p_eff / threshold', unit:'', better:'low', nd:3},
  {k:'dacs', name:'Resource — DACs', unit:'', better:'low', log:true, nd:0},
@@ -103,7 +19,7 @@ var METRICS = [
 ];
 // the control measures (opt) are offered only on a board whose rows carry them
 METRICS = METRICS.filter(function(m){ return !m.opt || DATA.some(function(d){ return d.numbers && typeof d.numbers[m.k] === 'number'; }); });
-var FAMHEX = {'ring + docks':'#2a78d6','lattice':'#eb6834','torus':'#1baf7a','random graph':'#4a3aa7','two loops':'#8a8985'};
+var FAMHEX = {'ring + docks':'#2a78d6','lattice':'#eb6834','torus':'#1baf7a','random graph':'#4a3aa7',__FAMILIES__'two loops':'#8a8985'};
 var $ = function(id){ return document.getElementById(id); };
 var ysel = $('ysel'), xsel = $('xsel'), logbox = $('log');
 METRICS.forEach(function(m){ var o = document.createElement('option'); o.value = m.k; o.textContent = m.name; ysel.appendChild(o);
@@ -233,7 +149,7 @@ function detail(d){ var el=$('detail'); el.className='detail'; el.innerHTML='';
     right.appendChild(tb); }
   el.appendChild(left); el.appendChild(right); }
 function table(){ var w=$('tablewrap'); w.innerHTML=''; var yk=ysel.value;
-  var cols=['T_jones','T_transport','p_eff_vs_threshold','dacs','select_bits_per_cycle','shim_charge_ms','shim_charge_m16_ms','area_mm2','pads_per_trap','ions_per_instruction','batches','hops'].map(metric).filter(Boolean);
+  var cols=[__COLUMNS__,'T_transport','p_eff_vs_threshold','dacs','select_bits_per_cycle','shim_charge_ms','shim_charge_m16_ms','area_mm2','pads_per_trap','ions_per_instruction','batches','hops'].map(metric).filter(Boolean);
   var t=document.createElement('table'); t.className='tbl'; var tr=document.createElement('tr');
   ['design','family','buildable'].concat(cols.map(function(m){ return m.name.split(' — ')[1]||m.name; })).forEach(function(h,i){ var th=document.createElement('th'); th.textContent=h; if (i>=3){ th.onclick=function(){ ysel.value=cols[i-3].k; draw(); }; th.title='rank by this'; if (cols[i-3].k===yk) th.style.color='#0b0b0b'; } tr.appendChild(th); });
   var zh=document.createElement('th'); zh.textContent='files'; zh.style.cursor='default'; tr.appendChild(zh); t.appendChild(tr);
@@ -248,9 +164,8 @@ ysel.onchange = function(){ var m=metric(ysel.value); logbox.checked=!!m.log; dr
 $('vchart').onclick=function(){ setView('chart'); }; $('vtable').onclick=function(){ setView('table'); };
 // a view is shareable: ?y=<measure>&x=<measure|rank>&log=0|1&sel=<key>
 var Q = {}; try { location.search.replace(/^\?/,'').split('&').forEach(function(kv){ if(!kv) return; var i=kv.indexOf('='); Q[decodeURIComponent(kv.slice(0,i))]=decodeURIComponent(kv.slice(i+1)); }); } catch(e){}
-ysel.value = metric(Q.y||'') ? Q.y : 'T_jones'; xsel.value = (Q.x==='rank' || metric(Q.x||'')) ? Q.x : 'rank';
+ysel.value = metric(Q.y||'') ? Q.y : '__RANK_BY__'; xsel.value = (Q.x==='rank' || metric(Q.x||'')) ? Q.x : 'rank';
 logbox.checked = Q.log!=null ? Q.log==='1' : !!metric(ysel.value).log; draw(); if (Q.view==='table') setView('table');
 function pushState(){ try { var q='?y='+ysel.value+'&x='+xsel.value+'&log='+(logbox.checked?1:0)+(SEL?'&sel='+SEL:'')+(VIEW==='table'?'&view=table':''); history.replaceState(null,'',q); } catch(e){} }
 [ysel,xsel,logbox].forEach(function(el){ el.addEventListener('change', pushState); });
 var ans = DATA.filter(function(d){ return d.key===Q.sel; })[0] || DATA.filter(function(d){ return d.answer; })[0]; if (ans) select(ans.key);
-</script></body></html>

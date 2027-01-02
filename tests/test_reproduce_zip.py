@@ -15,7 +15,7 @@ Everyone should be able to reproduce every single data point on all leaderboards
 * a folder that holds another compile of the point is refused;
 * nothing in a zip says whose disk it was built on;
 * the decoder of a logical error rate is named with its parameters;
-* the button is the template's own (`render_html(reproduce=)`), and a board's index offers it
+* the button is the template's own (`render_html(reproduce=)`), and a board's chart offers it
   on every compiled row.
 """
 
@@ -427,20 +427,18 @@ def test_the_design_page_s_button_is_the_template_s_own(pages):
     assert R.LABEL == "Download and reproduce"
 
 
-def test_a_board_s_index_offers_the_zip_on_every_compiled_row(tmp_path):
-    """The seed index (`bb_studio.write_index`): the button in a row's detail panel and a link
-    in the table's last column, and on a memory board the decoder of the rate."""
-    sys.path.insert(0, str(ROOT / "Codesign" / "scripts"))
-    import bb_studio as B
-    seed = json.loads((ROOT / "MemoryBoard" / "surface3_mem" / "manifest.json").read_text(encoding="utf-8"))
-    rows = [dict(r) for r in seed if r.get("status") == "ok" and r.get("prefix")
-            and not r.get("rules_failed") and not r.get("over_budget")][:2]      # two ranked rows
-    for r in rows:
-        r["reproduce"] = R.link("surface3_mem", r["key"])
-    B._RELEASE_OF.clear()
-    B.release_of(ROOT / "MemoryBoard" / "surface3_mem")
-    B._RELEASE_OF[str(tmp_path.resolve())] = "surface3_mem@1"
-    page = B.write_index(rows, tmp_path).read_text(encoding="utf-8")
+def _chart(board: str, n: int | None = None) -> tuple[str, list[dict]]:
+    """A board's chart page for its first `n` ranked rows (all of them: None), and those rows."""
+    from qccd.site import board_texts, build, chartpage
+    t = next(t for t in build.tasks() if t["id"] == board)
+    rows = [r for r in t["rows"] if r.get("prefix")][:n]
+    return chartpage.render(rows, board_texts.about(t, rows)), rows
+
+
+def test_a_board_s_chart_offers_the_zip_on_every_compiled_row():
+    """The button in a row's detail panel and a link in the table's last column, and on a memory
+    board the decoder of the rate."""
+    page, rows = _chart("surface3_mem", 2)
     data = json.loads(re.search(r"var DATA = (\[.*?\]);\n", page, re.S).group(1))
     assert len(data) == 2
     for d, r in zip(data, rows):
@@ -465,14 +463,11 @@ def _scripts_parse(page: str, tmp_path: Path) -> int:
 
 @pytest.mark.node
 def test_the_pages_scripts_parse(tmp_path):
-    """The index's chart script with the zip link, the official layer over it, and Goal 3's."""
+    """A chart's script with the zip link, the official layer over it, and Goal 3's."""
     from qccd.site import build, goal3, leaderboard
-    seed = (ROOT / "MemoryBoard" / "surface3_mem" / "index.html").read_text(encoding="utf-8")
-    sys.path.insert(0, str(ROOT / "Codesign" / "scripts"))
-    import bb_studio as B
-    fresh = B._INDEX_TEMPLATE.replace("__DATA__", "[]").replace("__FAMHEX_MORE__", "")
-    assert _scripts_parse(fresh, tmp_path) == 1
-    layered = leaderboard.with_submissions(seed, "surface3_mem", "Surface code memory, distance 3")
+    chart, _ = _chart("surface3_mem")
+    assert _scripts_parse(chart, tmp_path) == 1
+    layered = leaderboard.with_submissions(chart, "surface3_mem", "Surface code memory, distance 3")
     assert _scripts_parse(layered, tmp_path) >= 3
     assert _scripts_parse(goal3.page(build.PAGE, build.STYLE), tmp_path) >= 2
 
@@ -508,8 +503,7 @@ def test_an_official_entry_s_panel_names_its_decoder():
     assert d["bb18xz_mem@1"]["bposd"] == "BP-OSD (ldpc: product-sum BP, 30 iterations; OSD-CS order 7)"
     assert d["steanexz_mem@1"]["bposd"].startswith("BP-OSD (ldpc: product-sum BP, as many iterations as detectors")
     assert set(d["*"]) == {"pymatching", "bposd"}
-    seed = (ROOT / "MemoryBoard" / "surface3_mem" / "index.html").read_text(encoding="utf-8")
-    page = leaderboard.with_submissions(seed, "surface3_mem", "Surface code memory, distance 3")
+    page = leaderboard.with_submissions(_chart("surface3_mem")[0], "surface3_mem", "Surface code memory, distance 3")
     assert "DECODERS = {" in page and '"surface3_mem@1": {"pymatching": "Minimum-weight perfect matching (pymatching' in page
     assert "tb.appendChild(row('decoder', decoderOf(d)))" in page
     assert "if (cfg && cfg.label) return cfg.label;" in page, "a result that says its decoder in words is taken at its word"
