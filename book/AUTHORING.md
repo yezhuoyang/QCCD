@@ -173,10 +173,13 @@ Never invent a number; measure it or leave it out.
 
     python tools/book/check_lesson.py F2
 
-runs the solved file and the reader's version natively and checks the words and figures. Then in
-the browser (one Chrome at a time on the maintainer's machine; the script waits its turn):
+runs the solved file and the reader's version natively and checks the words and figures. To see the
+page, set the lesson's status to `live` in your copy and build the lessons alone:
 
-    bash <scratchpad>/leanweb/lesson-check.sh <out-dir> <port> F2
+    python -m qccd site --only lessons -o out/site        # then open out/site/book/<slug>.html
 
-builds the lesson as a draft, serves it, and reports: loads clean, every exercise starts open,
-every figure draws, every solution solves.
+The page needs the Lean engine to run Lean (`tools/book/build_packs.py` writes it: 200 MB, never in
+git). Put its `site/` folder at `out/site/book/engine/site/` and serve the site with the headers
+`Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, without
+which a browser gives Lean no threads. Check there that every exercise starts open, that every
+figure draws and that every solution solves: the browser's Lean is newer than the checker's.

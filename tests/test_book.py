@@ -28,6 +28,8 @@ from pathlib import Path
 import pytest
 
 from qccd.site import book
+from qccd.site.sections.site import Site
+from qccd.site.shell import FRAMED
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKER = ROOT / "Compiler" / "lean" / "checker"
@@ -114,15 +116,34 @@ def test_the_readers_chapter_leaves_every_exercise_open(lean, vol, c, tmp_path):
     assert not [m for m in msgs if m["line"] >= start and m["sev"] == "error"]
 
 
-def test_the_page_carries_the_lean_byte_for_byte(tmp_path):
+@pytest.fixture(scope="module")
+def pages(tmp_path_factory) -> Path:
+    """`book/` as the site's `lessons` section writes it, without the design pages in the figures."""
+    out = tmp_path_factory.mktemp("site")
+    book.build(Site(out), figures=False)
+    return out / "book"
+
+
+def test_every_lesson_stands_in_the_sites_frame_and_starts_lean_once(pages):
+    """The lessons were built by a command of their own and put into the frame by hand, so a change to
+    the frame left them behind.  The runtime's script comes before the ones that use it."""
+    assert {p.name for p in pages.glob("*.html")} == {"index.html"} | {f'{c["slug"]}.html' for _, c in LIVE}
+    for _, c in LIVE:
+        page = (pages / f'{c["slug"]}.html').read_text(encoding="utf-8")
+        assert page.count(FRAMED) == 1 and "__FOOTER__" not in page and "__SITEROOT__" not in page
+        scripts = re.findall(r'<script src="((?:engine/|book-)[^"]+)" defer></script>', page)
+        assert scripts == ["engine/book-runtime.js", "book-progress.js", "book-figure.js", "book-page.js"]
+        assert all((pages / s).is_file() for s in scripts)
+
+
+def test_the_page_carries_the_lean_byte_for_byte(pages):
     """The page reads its grader, prelude and certificate Lean out of a JSON <script>, whose text
     the browser never entity-decodes: an HTML-escaped `=>` (`=&gt;`) once made every restated
     statement with a `>` fail to parse, and an engine that dropped parse errors then counted the
     exercise solved with its statement unchecked."""
-    book.build(tmp_path, studio=False)
     for vol, c in LIVE:
         ch = book.parse_chapter(book.BOOK / c["source"], c["slug"], c.get("store"))
-        page = (tmp_path / "book" / f'{c["slug"]}.html').read_text(encoding="utf-8")
+        page = (pages / f'{c["slug"]}.html').read_text(encoding="utf-8")
         blob = re.search(r'<script type="application/json" id="bookdata">(.*?)</script>', page, re.S).group(1)
         data = json.loads(blob)
         assert data["grader"] == book.grader(ch)
@@ -193,17 +214,16 @@ def test_the_tutorials_lean_parts_keep_their_shape_and_their_progress_ids():
             assert re.fullmatch(r"[A-Z][0-9]{1,2}", l["id"])
 
 
-def test_a_lesson_page_reads_as_the_tutorial_not_a_book(tmp_path):
+def test_a_lesson_page_reads_as_the_tutorial_not_a_book(pages):
     """No reader-visible 'book', volume or chapter: the Lean lessons are part of the tutorial."""
-    book.build(tmp_path, studio=False)
     for part, c in LIVE:
-        page = (tmp_path / "book" / f'{c["slug"]}.html').read_text(encoding="utf-8")
+        page = (pages / f'{c["slug"]}.html').read_text(encoding="utf-8")
         text = re.sub(r"<script\b.*?</script>|<style\b.*?</style>", " ", page, flags=re.S)
         text = re.sub(r"<[^>]+>", " ", text)                 # tags and their attributes (URLs) go
         bad = re.findall(r"(?i)\bbook\b|\bvolume\b|\bchapter\b", text)
         assert not bad, bad
         assert f"Part {part}" in text and c["id"] in text and "Tutorial" in text
-    index = (tmp_path / "book" / "index.html").read_text(encoding="utf-8")
+    index = (pages / "index.html").read_text(encoding="utf-8")
     assert "../learn/#part-E" in index and "refresh" in index      # the first part with a live lesson
 
 

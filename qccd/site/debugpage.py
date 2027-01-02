@@ -182,7 +182,7 @@ def catalogue(app_pages: list[tuple[str, str]], index: list[dict] | None = None)
             titles[u] = str(e.get("t", ""))
     out, seen = [], set()
     for rel, title in app_pages:
-        if rel in seen or rel.startswith("debug/"):
+        if rel in seen or rel.startswith(("debug/", "book/ex/")):     # itself, and the figures inside the Lean lessons
             continue
         seen.add(rel)
         g = next(name for prefix, name in GROUPS if rel.startswith(prefix))

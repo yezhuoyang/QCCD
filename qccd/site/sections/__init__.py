@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Sequence
 
+from .. import book
 from . import board, home, learn, play, research
 from .site import MARKER, Site
 
@@ -41,6 +42,7 @@ SECTIONS = (
     Section("machine", "the machine as a text", learn.machine),
     Section("layers", "machines built in layers", learn.layers),
     Section("language", "the language and the rules, with a played example of each", learn.language),
+    Section("lessons", "the tutorial's Lean lessons, with the design pages their figures show", book.build),
     Section("compilation", "QCCDCert and its compiled examples", learn.compilation),
     Section("evaluation", "the metrics and the noise model, recomputed", learn.evaluation),
     Section("reproduce", "published papers, rerun", research.reproduce),

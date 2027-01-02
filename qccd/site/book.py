@@ -20,10 +20,11 @@ The solved file is checked by Lean as it is, so every exercise is known to be so
 the reader's version is the same file with proofs removed, so it is known to be well formed
 apart from them.  Nothing here runs Lean; the page does, in the reader's browser.
 
-    python -m qccd.site.book OUT_DIR [--packs DIR]
-        writes OUT_DIR/book/: index.html, the chapters, book-page.js, data/ (the certificates the
-        chapters prove) and engine/ (the runtime scripts; with --packs, also engine/site/: the
-        Lean engine and library packs that tools/book/build_packs.py writes -- 200 MB, never in git)
+`build` is the site's `lessons` section: `python -m qccd site --only lessons` writes `book/`, the
+lessons with the design pages their figures show, the certificates they prove (`data/`) and the
+runtime's two scripts.  The Lean engine and its library packs, which `tools/book/build_packs.py`
+writes, are 200 MB and never in git: the server keeps them in `book/engine/site/`, and a lesson
+opened from a build without them shows its text and figures' frames, with Lean not loading.
 """
 
 from __future__ import annotations
@@ -31,8 +32,6 @@ from __future__ import annotations
 import html
 import json
 import re
-import shutil
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -594,143 +593,84 @@ def redirect_html(target: str) -> str:
             f'<p>The tutorial is on the <a href="{target}">Learn page</a>.</p></body></html>')
 
 
-def studio_pages(dst: Path) -> list[Path]:
-    """The studio pages the figures embed, made by the platform's own renderer -- the same
-    engine, animation and transport as every studio page on the site -- in its embed mode:
+def figure_pages(site, gadgets: set[str]) -> int:
+    """The design pages the lessons' figures frame, in `book/ex/`:
 
-    * ex/dev-<arch>.html: the machine, no programme; a chapter figure loads into it the programme
-      Lean's replay of a certificate describes;
-    * ex/<id>.html: a published example's REAL compiled programme with its circuit through the
-      checked source map, rendered with the one design-page template."""
-    from ..arch import Architecture, load
+    * dev-<arch>.html: the machine, no programme; a figure loads into it the programme Lean's
+      replay of a certificate describes;
+    * <id>.html: a published example's REAL compiled programme, with its circuit through the
+      checked source map;
+    * gadget-<name>.html: what a `{{gadget NAME}}` figure shows (`qccd.site.gadgets.embed_page`)."""
+    from ..arch import load
     from ..cost import corrected_model
+    from ..gadget import page as viewer
     from ..ir.source_map import build as build_source
     from ..ir.tsir import TSIR
     from ..verify import verify
-    from ..viz import studio
+    from ..viz import linked, studio
     from ..viz.render import render_html
-    ex = dst / "ex"
-    ex.mkdir(parents=True, exist_ok=True)
-    out = []
-
-    def embed(p: Path) -> None:
-        # the page answers #embed itself (qccd/viz/render.py's deep links)
-        out.append(p)
-
-    for f in sorted(COMPILED.glob("*.arch.json")):
-        if f.name.endswith(".expanded.json"):
-            continue
-        arch = load(f)
-        embed(studio.write(ex / f"dev-{arch.name}.html", arch, templates=False))
-    wanted = {c["id"] for c in published_cases()}
-    model, archs = corrected_model(), {}
     from .compile_examples import load_algo, load_compiled
+    from .gadgets import VIEWER, embed_page
+    from .sections.site import STUDIO
+    written = []
+
+    def page(rel: str) -> Path:
+        written.append(rel)
+        (site.out / "book" / "ex").mkdir(parents=True, exist_ok=True)
+        return site.out / "book" / rel
+
+    archs = {}
+    for f in sorted(COMPILED.glob("*.arch.json")):
+        if not f.name.endswith(".expanded.json"):
+            archs[f.name.removesuffix(".arch.json")] = arch = load(f)
+            studio.write(page(f"ex/dev-{arch.name}.html"), arch, templates=False)
+    wanted, model = {c["id"] for c in published_cases()}, corrected_model()
     for g in load_compiled() + load_algo():
         if g["id"] not in wanted:
             continue
         dev = g["meta"].get("device", "ring6d")
-        if dev not in archs:
-            archs[dev] = Architecture.from_json(json.loads((COMPILED / f"{dev}.arch.json").read_text(encoding="utf-8")))
         prog = TSIR.load(g["dir"] / "prog.cooled.tsir.json")
-        source = build_source(prog, g["cert"], g["dir"] / "circuit.qasm")
         res = verify(prog, archs[dev], model, check_metrics=False).result
-        p = ex / f'{g["id"]}.html'
-        render_html(archs[dev], prog, res, model, p, kicker="COMPILED", headline=f'{g["meta"]["title"]} on {dev}',
-                    lede=g["meta"]["note"], source=source, open_pane="Q")
-        embed(p)
-    return out
+        render_html(archs[dev], prog, res, model, page(f'ex/{g["id"]}.html'), kicker="COMPILED",
+                    headline=f'{g["meta"]["title"]} on {dev}', lede=g["meta"]["note"],
+                    source=build_source(prog, g["cert"], g["dir"] / "circuit.qasm"), open_pane="Q")
+    for rel in written:                       # framed with `#embed`, which hides the bar
+        site.put(f"book/{rel}", (site.out / "book" / rel).read_text(encoding="utf-8"), 2, "learn", app=True)
+    for name in sorted(gadgets):              # framed in full, so without the bar
+        text = embed_page(name, page(gadget_file(name))).read_text(encoding="utf-8")
+        link, base = (linked.link, STUDIO) if linked.DATA_OPEN in text else (viewer.link, VIEWER)
+        site.write(f"book/{gadget_file(name)}", link(text, "../../" + base))
+    return len(written)
 
 
-def build(out: Path, packs: Path | None = None, studio: bool = True, drafts: bool = False,
-          only: list[str] | None = None, solutions: bool = False) -> list[Path]:
-    """`drafts`: also lessons whose status is "draft" (an author's preview, never deployed);
-    `only`: just these lesson ids; `solutions`: book/_solutions/<slug>.json, each exercise's solved
-    code, for the browser harness (never deployed)."""
+def build(site, figures: bool = True) -> None:
+    """Write every live lesson, and what it loads, through the site's own `put`."""
     from .shell import document            # the site's own document page and stylesheet
     parts = outline()["parts"]
     css = (ASSETS / "book.css").read_text(encoding="utf-8")
-    dst = out / "book"
-    dst.mkdir(parents=True, exist_ok=True)
-    written = []
-    first = next((pt["part"] for pt in parts if any(l.get("status") == "live" for l in pt["lessons"])), "A")
-    (dst / "index.html").write_text(redirect_html(f"../learn/#part-{first}"), encoding="utf-8")
-    written.append(dst / "index.html")
-
-    def shown(c: dict) -> bool:               # a lesson this build writes a page for
-        return ((c.get("status") == "live" or (drafts and c.get("status") == "draft"))
-                and (BOOK / c.get("source", "-")).exists())
     # the lessons in the tutorial's order, for each page's previous / next links
-    order = [(part, c) for part in parts for c in part["lessons"] if shown(c)]
-    gadgets: set[str] = set()                 # the design pages the built lessons frame
+    order = [(part, c) for part in parts for c in part["lessons"] if c.get("status") == "live"]
+    site.write("book/index.html", redirect_html(f'../learn/#part-{order[0][0]["part"]}'))
+    gadgets: set[str] = set()                 # the gadget pages the lessons' figures name
     for k, (part, c) in enumerate(order):
-        if only and c["id"] not in only:
-            continue
         gadgets.update(GADGET_RE.findall((BOOK / c["source"]).read_text(encoding="utf-8")))
         ch = parse_chapter(BOOK / c["source"], c["slug"], c.get("store"), c.get("ids"))
-        if solutions:
-            (dst / "_solutions").mkdir(exist_ok=True)
-            sol = {b.exercise["name"]: b.text for b in ch.blocks if b.exercise}
-            (dst / "_solutions" / f'{c["slug"]}.json').write_text(json.dumps(sol, ensure_ascii=False), encoding="utf-8")
         body = chapter_body(ch, part, c, order[k - 1][1] if k else None,
                             order[k + 1][1] if k + 1 < len(order) else None)
-        page = document(f'{c["id"]} {html.escape(ch.title)}', css=css, body=body)
         # the Lean runtime first (it defines window.Book), the figures, then the page
-        page = page.replace("</body>", '<script src="engine/book-runtime.js" defer></script>'
-                                       '<script src="book-progress.js" defer></script>'
-                                       '<script src="book-figure.js" defer></script>'
-                                       '<script src="book-page.js" defer></script></body>')
-        (dst / f'{c["slug"]}.html').write_text(page.replace("__FOOTER__", ""), encoding="utf-8")
-        written.append(dst / f'{c["slug"]}.html')
-    if gadgets:
-        # the gadget level's own pages (qccd.site.gadgets.embed_page): one self-contained file
-        # each, served beside the studio pages so they share the lesson's isolation headers
-        from .gadgets import embed_page
-        (dst / "ex").mkdir(exist_ok=True)
-        for name in sorted(gadgets):
-            written.append(embed_page(name, dst / gadget_file(name)))
-    for name in ("book-page.js", "book-figure.js", "book-progress.js"):
-        (dst / name).write_bytes((ASSETS / name).read_bytes())
-        written.append(dst / name)
-    eng = dst / "engine"
-    eng.mkdir(exist_ok=True)
-    for name in ("book-runtime.js", "lean-worker.js"):
-        (eng / name).write_bytes((ASSETS / "engine" / name).read_bytes())
-        written.append(eng / name)
-    if packs is not None:
-        site = packs / "site" if (packs / "site" / "manifest.json").exists() else packs
-        if not (site / "manifest.json").exists():
-            raise FileNotFoundError(f"{packs}: no manifest.json (run tools/book/build_packs.py)")
-        (eng / "site").mkdir(exist_ok=True)
-        for f in sorted(site.iterdir()):
-            if f.is_file():
-                shutil.copyfile(f, eng / "site" / f.name)
-                written.append(eng / "site" / f.name)
-    if studio:
-        written += studio_pages(dst)
+        site.put(f'book/{c["slug"]}.html', document(f'{c["id"]} {html.escape(ch.title)}', css=css, body=body), 1, "learn",
+                 extra='<script src="engine/book-runtime.js" defer></script>'
+                       '<script src="book-progress.js" defer></script>'
+                       '<script src="book-figure.js" defer></script>'
+                       '<script src="book-page.js" defer></script>')
+    for name in ("book-page.js", "book-figure.js", "book-progress.js", "engine/book-runtime.js", "engine/lean-worker.js"):
+        site.write(f"book/{name}", (ASSETS / name).read_bytes())
+    shown = figure_pages(site, gadgets) if figures else 0
     # the certificates the chapters prove, published beside them: what the page checks is a
     # file the reader can download and check again with the command-line checker
-    (dst / "data").mkdir(exist_ok=True)
     for c in published_cases():
         for kind, fname in (("qcheck", "prog.qcheck.json"), ("qcert", "prog.qcert.json")):
             src = c["_dir"] / fname
             if src.exists():
-                (dst / c["files"][kind]).write_bytes(src.read_bytes())
-                written.append(dst / c["files"][kind])
-    return written
-
-
-def main(argv: list[str] | None = None) -> int:
-    argv = sys.argv[1:] if argv is None else argv
-    if not argv:
-        print(__doc__)
-        return 2
-    packs = Path(argv[argv.index("--packs") + 1]) if "--packs" in argv else None
-    only = argv[argv.index("--only") + 1].split(",") if "--only" in argv else None
-    written = build(Path(argv[0]), packs, studio="--no-studio" not in argv, drafts="--drafts" in argv,
-                    only=only, solutions="--solutions" in argv)
-    print(f"wrote {len(written)} files under {Path(argv[0]) / 'book'}")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+                site.write(f'book/{c["files"][kind]}', src.read_bytes())
+    print(f"  lessons      {len(order)} Lean lessons, {shown} design pages in their figures")
