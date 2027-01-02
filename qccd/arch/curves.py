@@ -32,7 +32,7 @@ Tables in use
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Iterable, Iterator, Mapping, Sequence
+from typing import Iterator, Mapping, Sequence
 
 __all__ = [
     "CurvePoint",
@@ -112,10 +112,6 @@ class Curve:
             if p.table not in seen:
                 seen.append(p.table)
         return tuple(seen)
-
-    def by_table(self, table: str) -> "Curve":
-        pts = tuple(p for p in self.points if p.table == table)
-        return Curve(pts)
 
     def pick(self, policy: "OperatingPointPolicy") -> CurvePoint:
         """Choose one operating point.  Raises if the policy selects nothing."""
@@ -285,13 +281,3 @@ class PrimitiveSet:
             if rest:
                 scalars[name] = rest
         return PrimitiveSet(curves=curves, degree_curves=degree_curves, scalars=scalars)
-
-
-def merge_curves(*curves: Iterable[CurvePoint]) -> Curve:
-    """Concatenate curve points, preserving order and dropping exact duplicates."""
-    out: list[CurvePoint] = []
-    for group in curves:
-        for p in group:
-            if p not in out:
-                out.append(p)
-    return Curve(tuple(out))

@@ -95,13 +95,6 @@ def fmt_angle(x: float) -> str:
     return repr(int(r)) if r == int(r) else repr(r)
 
 
-def parse_angle(s: str) -> float:
-    s = s.strip().replace("π", "pi")
-    if not re.fullmatch(r"[0-9pi.+\-*/() eE]+", s):
-        raise SyntaxError_(f"not an angle: {s!r}")
-    return float(eval(s, {"__builtins__": {}}, {"pi": math.pi}))  # noqa: S307 -- digits, pi, + - * / ( ) only
-
-
 # ------------------------------------------------------------------------- authored calls
 def _move_text(mv, cls) -> str:
     """`ion:src->...->dst[cls]` for a move by sites `[ion, [src, ..., dst]]`, and

@@ -110,16 +110,6 @@ class ReplayResult:
     def total_quanta(self) -> float:
         return sum(self.quanta_components.values())
 
-    def mean_quanta_per_ion(self, ions: Sequence[str] | None = None) -> dict[str, float]:
-        names = list(ions) if ions is not None else list(self.per_ion_quanta)
-        if not names:
-            return {}
-        out: dict[str, float] = {c: 0.0 for c in QUANTA_COMPONENTS}
-        for ion in names:
-            for c, val in self.per_ion_quanta.get(ion, {}).items():
-                out[c] = out.get(c, 0.0) + val
-        return {c: v / len(names) for c, v in out.items()}
-
     def metrics(self) -> dict:
         return {
             "total_cost": self.total_cost,

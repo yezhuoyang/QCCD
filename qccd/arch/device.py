@@ -30,7 +30,7 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from functools import cached_property
-from typing import Iterable, Mapping, Sequence
+from typing import Mapping, Sequence
 
 from .control import ControlPlane, build_control_plane
 from .curves import PrimitiveSet
@@ -345,10 +345,6 @@ class Device:
         if self.dim < 3:
             return ()
         return tuple(s for s in self.segments if self.is_riser(s))
-
-    def layer_nodes(self, layer: int) -> tuple[str, ...]:
-        """The nodes of one layer, in declaration order."""
-        return tuple(n for n in self.nodes if self.layer_of(n) == layer)
 
     @staticmethod
     def layer_name(layer: int) -> str:
@@ -989,8 +985,3 @@ def resolve_capacities(device: Device, zone_types: Mapping[str, Mapping]) -> Dev
         generator=device.generator,
         params=device.params,
     )
-
-
-def iter_nodes(device: Device, ids: Iterable[str]) -> Iterable[Node]:
-    for i in ids:
-        yield device.nodes[i]

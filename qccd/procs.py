@@ -256,7 +256,3 @@ def _win_close(job) -> None:  # pragma: no cover - Windows only
         ctypes.windll.kernel32.CloseHandle(job)
     except Exception:
         pass
-
-
-def python_exe() -> str:
-    return sys.executable

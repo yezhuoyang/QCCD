@@ -223,27 +223,3 @@ def expr_text(e: frozenset) -> str:
         return "0"
     parts = sorted(v for v in e if v != "1")
     return " ⊕ ".join((["1"] if "1" in e else []) + parts)
-
-
-def check_outcome_spec(alg: Algorithm, data_blocks: list, value: int, width: int) -> dict:
-    """`Pr[ c[0,width) = value ] = 1`, with c[i] the last Z measurement of data block i."""
-    out = run(alg)
-    last: dict = {}
-    for ins in alg.instructions:
-        if ins.cvar and ((ins.kind == "ppm" and ins.blocks and len(ins.blocks) == 1 and ins.paulis == ["Z"])
-                         or (ins.kind == "read" and ins.basis == "Z")):
-            last[ins.blocks[0]] = ins.cvar
-    bits = []
-    ok = True
-    for i in range(width):
-        b = data_blocks[i]
-        name = last.get(b)
-        e = out.get(name, None) if name else None
-        want = (value >> i) & 1
-        good = e is not None and e == (ONE if want else ZERO)
-        ok &= good
-        bits.append({"c": i, "block": b, "outcome": name, "expression": expr_text(e) if e is not None else None,
-                     "want": want, "ok": good})
-    return {"checked": True, "kind": "outcome", "spec": f"Pr[ c[0,{width}) = {value} ] = 1",
-            "passed": ok, "bits": bits, "random_outcomes": len([v for v in out.values() if v - ONE]),
-            "method": "symbolic stabilizer simulation: every branch at once"}

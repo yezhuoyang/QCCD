@@ -387,12 +387,6 @@ class ControlTrace:
     notes: list[str] = field(default_factory=list)
     varies: list[int] = field(default_factory=list)  # instr ids whose hops disagreed
 
-    def for_instruction(self, instr_id: int) -> ControlRecord | None:
-        for r in self.records:
-            if r.instr_id == instr_id:
-                return r
-        return None
-
     def by_id(self) -> dict[int, ControlRecord]:
         return {r.instr_id: r for r in self.records}
 
@@ -401,31 +395,6 @@ class ControlTrace:
         table = [r.to_json(notes) for r in self.table]
         return {"records": table, "index": list(self.index), "notes": notes,
                 "varies": list(self.varies)}
-
-    def duty_rollup(self) -> dict:
-        """Where the machine's cycles go, by how much of the array is in motion.
-
-        This is the WISE argument counted rather than asserted: on the deck program
-        69% of cycles move >50% of the array (rigid rotation) and 20% move under 5%
-        (dock/undock, 164-167 sites held out by their switch).
-        """
-        out = {"busy": 0, "sparse": 0, "optical": 0, "idle": 0, "cycles": 0,
-               "site_cycles": 0, "moving_site_cycles": 0}
-        for r in self.records:
-            n = max(1, r.hops)
-            out["cycles"] += n
-            out["site_cycles"] += n * r.sites_total
-            out["moving_site_cycles"] += n * r.sites_acting
-            if r.driver == "optical":
-                out["optical"] += n
-            elif r.driver in ("idle", "undeclared") and not r.sites_acting:
-                out["idle"] += n
-            elif r.duty > 0.5:
-                out["busy"] += n
-            else:
-                out["sparse"] += n
-        return out
-
 
 def control_trace(prog: TSIR, arch: Architecture, model, *, fold: bool = True,
                   attribute_roles: bool = True) -> ControlTrace:

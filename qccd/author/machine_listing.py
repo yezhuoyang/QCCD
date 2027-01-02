@@ -194,12 +194,6 @@ class ArchListing:
     def lines_for(self, obj_id: str) -> tuple[int, ...]:
         return self.index.get(obj_id, ())
 
-    def record_at(self, physical_line: int, *, notes: bool = False) -> ArchLine | None:
-        lm = self.line_map(notes=notes)
-        if not 0 <= physical_line < len(lm):
-            return None
-        return self.lines[lm[physical_line] - 1]
-
     def by_n(self, n: int) -> ArchLine | None:
         return self.lines[n - 1] if 1 <= n <= len(self.lines) else None
 

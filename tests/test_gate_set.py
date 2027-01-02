@@ -608,13 +608,13 @@ def test_every_router_takes_the_option():
     """Each public compile entry point has `gate_set`, defaulting to the default set."""
     import inspect
 
-    from qccd.compile import tiled_cat, tiled_surface
+    from qccd.compile import tiled_surface
     entries = [c2lr_router.compile_c2lr, c2lr_router.compile_with_router, c2lr_router.compile_with_stages,
                wise_router.compile_wise, wise_router.compile_with_router,
                cyclone_router.compile_cyclone, cyclone_router.compile_with_router,
                helios_router.compile_helios, helios_router.compile_with_router,
                conveyor_router.compile_conveyor, conveyor_router.compile_with_router,
-               tiled_surface.compile_tiled, tiled_cat.play_rep, tiled_cat.play_wide, compile_with_qccdc]
+               tiled_surface.compile_tiled, compile_with_qccdc]
     for fn in entries:
         p = inspect.signature(fn).parameters.get("gate_set")
         assert p is not None and p.default == "ms", fn.__qualname__

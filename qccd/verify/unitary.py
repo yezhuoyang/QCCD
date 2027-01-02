@@ -148,23 +148,6 @@ def apply_gate(U: np.ndarray, g: np.ndarray, qubits: list[int], n: int) -> np.nd
     return T.reshape(dim, dim)
 
 
-def circuit_unitary(ops: list[dict], n: int) -> np.ndarray:
-    """The input circuit's unitary.  `measure`/`reset`/`barrier` are skipped."""
-    U = np.eye(1 << n, dtype=complex)
-    for o in ops:
-        if o["name"] in ("measure", "reset", "barrier"):
-            continue
-        got = gate_matrix(o["name"], o.get("params", []))
-        if got is None:
-            raise NotImplementedError(f"no defining unitary for {o['name']}")
-        g, k = got
-        if len(o["qubits"]) != k:
-            raise NotImplementedError(
-                f"{o['name']} on {len(o['qubits'])} qubits, expected {k}")
-        U = apply_gate(U, g, o["qubits"], n)
-    return U
-
-
 def program_unitary(instrs, qubit_of: dict[str, int], n: int) -> np.ndarray:
     """The unitary the EMITTED pulses actually realise.  A gate that is not a native pulse is
     refused by name: a pulse skipped here would be a program compared with that pulse taken
