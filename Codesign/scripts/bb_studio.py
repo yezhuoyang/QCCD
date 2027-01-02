@@ -272,7 +272,7 @@ def _make_sandwich(entry: dict) -> None:
     rel = find_release(BB_RELEASE)
     make = entry["make"]
     machine = conveyor_sandwich(make["positions"], layers=make["layers"], capacity=3)
-    doc = board_device(machine.arch.to_json(expanded=True), rel)
+    doc = board_device(machine.to_json(expanded=True), rel)
     arch = Architecture.from_json(doc)
     prefix = str(entry["prefix"])
     Path(prefix).parent.mkdir(parents=True, exist_ok=True)

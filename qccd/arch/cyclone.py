@@ -44,6 +44,8 @@ import copy
 import math
 from typing import Mapping
 
+from .template import generated
+
 __all__ = ["MAX_IONS_PER_TRAP", "SPLIT_US", "MERGE_US", "MOVE_US", "chain_gate_us", "device_doc",
            "primitives", "census", "traps_for", "is_cyclone", "fits", "spares"]
 
@@ -97,14 +99,14 @@ def traps_for(data: int, ancillas: int) -> list[tuple[int, int]]:
 
 def device_doc(x: int, n: int, *, name: str | None = None) -> dict:
     """The ring as a machine document, before any physics: x traps of capacity n."""
-    from ..api import Machine
     if x < 2 or x % 2:
         raise ValueError(f"a ring has an even number of traps, not {x}")
     if n > MAX_IONS_PER_TRAP:
         raise ValueError(f"a Cyclone trap holds at most {MAX_IONS_PER_TRAP} ions, not {n}")
     # a rectangle two sites high: x/2 traps on each long side, and a width of at least 3
-    m = Machine.ring(max(x // 2 + 2, 3), 2, 0, site_zone="trap", corners="junction", name=name or f"cyclone{x}_n{n}")
-    doc = copy.deepcopy(m.arch.to_json())
+    ring = generated("ring", {"width": max(x // 2 + 2, 3), "height": 2, "verticals": 0, "site_zone": "trap",
+                              "corners": "junction"}, name=name or f"cyclone{x}_n{n}")
+    doc = copy.deepcopy(ring.to_json())
     geo = doc["geometry"]
     geo["params"]["family"] = "cyclone"
     geo["params"]["ions_per_trap"] = n

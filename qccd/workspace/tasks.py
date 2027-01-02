@@ -292,12 +292,12 @@ def scored_device(arch_doc: Mapping, release: TaskRelease) -> tuple[dict, dict]:
 
         doc, note = scored_device(design, release)   # note = {"added": [...], "ignored": [...]}
     """
-    from ..api import _template_doc
+    from ..arch.template import template_doc
 
     if _pricing(release) == "paper":
         return _paper_scored(arch_doc, release)
     ref = release.physics()
-    tpl = _template_doc(None)
+    tpl = template_doc()
     added: list = []
     ignored: list = []
 
