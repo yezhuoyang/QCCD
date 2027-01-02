@@ -27,7 +27,7 @@ from qccd import Machine
 from qccd.arch import load
 from qccd.compile.decode import insert_decodes, windows
 from qccd.cost import corrected_model
-from qccd.ir.listing import disassemble
+from qccd.author.program_listing import disassemble
 from qccd.ir.tsir import TSIR, INSTRUCTION_TYPES, Instruction, validate_program
 from qccd.verify import verify
 

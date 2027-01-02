@@ -36,9 +36,9 @@ from qccd.compile import CoolingPolicy, build, insert_cooling  # noqa: E402
 from qccd.cost import corrected_model, deck_model, t1_metrics, t2_metrics  # noqa: E402
 from qccd.cost.hardware import hardware_report  # noqa: E402
 from qccd.ir import TSIR  # noqa: E402
-from qccd.arch.listing import architecture_listing, round_trip_check  # noqa: E402
+from qccd.author.machine_listing import architecture_listing, round_trip_check  # noqa: E402
 from qccd.ir.import_deck import DeckMissing  # noqa: E402
-from qccd.ir.listing import disassemble, quanta_trace, render  # noqa: E402
+from qccd.author.program_listing import disassemble, quanta_trace, render  # noqa: E402
 from qccd.verify.control import control_trace  # noqa: E402
 from qccd.verify import replay, verify  # noqa: E402
 from qccd.verify.replay import ReplayError  # noqa: E402
