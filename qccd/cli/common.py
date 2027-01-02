@@ -16,8 +16,8 @@ OUT = REPO / "out"
 HTML = REPO / "visualizer_24_ancillas_24_junctions_standalone.html"
 
 
-def load_machine(name: str) -> Architecture:
-    """A machine by its file, or by its name in `arch/`."""
+def machine_file(name: str) -> Path:
+    """A machine's file, by its path or by its name in `arch/`."""
     p = Path(name)
     if not p.exists():
         p = ARCH_DIR / (name if name.endswith(".arch.json") else f"{name}.arch.json")
@@ -25,7 +25,12 @@ def load_machine(name: str) -> Architecture:
         avail = ", ".join(sorted(x.stem.replace(".arch", "")
                                  for x in ARCH_DIR.glob("*.arch.json")))
         raise SystemExit(f"no such machine {name!r}; have: {avail}")
-    return load(p)
+    return p
+
+
+def load_machine(name: str) -> Architecture:
+    """A machine by its file, or by its name in `arch/`."""
+    return load(machine_file(name))
 
 
 def program_for(arch: Architecture, kind: str, spec: str = "") -> TSIR:

@@ -97,7 +97,7 @@ def cmd_reach(args) -> int:
     """What the machine can do, before anyone writes a programme for it."""
     from ..analysis import reach_report
 
-    arch = load(ARCH_DIR / f"{args.device}.arch.json")
+    arch = load_machine(args.device)
     model = deck_model() if args.model == "deck" else corrected_model()
     r = reach_report(arch, model, metric=args.metric)
     print(f"{arch.name}  [{r.model} model, distances in {r.metric}]")
