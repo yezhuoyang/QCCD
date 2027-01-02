@@ -31,6 +31,8 @@ for p in (ROOT, ROOT / "Codesign" / "scripts", HERE):
         sys.path.insert(0, str(p))
 
 TABLE = "helios"
+#: the site's Studio, from a page served as board/goal3/p/<code>/<point>.html
+STUDIO = "../../../../static/studio/"
 
 
 def rows(code: str, results: Path | None = None) -> list[dict]:
@@ -157,15 +159,23 @@ def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000
                 noise=row.get("noise"), stim=stim)
     size = page.stat().st_size
     if gz:
-        # stored compressed only: nginx serves board/goal3/p/ with gzip_static (a 45 MB BB page is 3 MB)
-        import gzip
-        page.with_name(page.name + ".gz").write_bytes(gzip.compress(page.read_bytes(), 9, mtime=0))
-        page.unlink()
+        serve(page)
     return {"code": row["code"], "family": row["family"], "point": row["point"], "status": row["status"],
             "page": f"{row['code']}/{stem or row['point']}.html", "bytes": size,
             "instructions": len(prog), "rules_failed": failed,
             # a page judged by another set than its family's says which (the Debug page reads it)
             **({"rule_set": row["rule_set"]} if row.get("rule_set") and row["rule_set"] != RULES.get(row["family"]) else {})}
+
+
+def serve(page: Path) -> Path:
+    """`page` as the site serves it: with the Studio of the site, which every design page there shares, in place
+    of its own copy, and compressed only (nginx answers board/goal3/p/ with gzip_static; a 45 MB BB page is 3 MB)."""
+    import gzip
+    from qccd.viz import linked
+    served = page.with_name(page.name + ".gz")
+    served.write_bytes(gzip.compress(linked.link(page.read_text(encoding="utf-8"), STUDIO).encode("utf-8"), 9, mtime=0))
+    page.unlink()
+    return served
 
 
 def _one(code: str, row: dict, work: Path, out: Path, gz: bool) -> dict:
@@ -181,7 +191,7 @@ def main() -> int:
     ap.add_argument("--work", type=Path, nargs="+", required=True)
     ap.add_argument("--code", nargs="*", default=[])
     ap.add_argument("--point", nargs="*", default=[])
-    ap.add_argument("--gzip", action="store_true", help="keep only <page>.html.gz, as the site serves them")
+    ap.add_argument("--gzip", action="store_true", help="keep only <page>.html.gz, as the site serves them: they load the site's Studio")
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--results", type=Path, default=None,
                     help="the rows to draw (default results/; the final run's are results/final/)")

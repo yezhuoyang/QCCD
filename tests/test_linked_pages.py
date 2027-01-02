@@ -7,6 +7,7 @@ everything a reader sees, which a real Chrome decides (tests/linked_page.mjs).
 
 from __future__ import annotations
 
+import gzip
 import json
 import re
 import subprocess
@@ -59,6 +60,22 @@ def test_a_linked_page_holds_its_title_its_data_and_nothing_of_the_studio(pages)
         assert len(rest) < 700, f"{name}: the page repeats something every page has"
         assert re.findall(r'(?:src|href)="([^"]+)"', rest) == [BASE + "studio.css", BASE + "studio.js"]
         assert json.loads(own.blob)["arch"]
+
+
+def test_a_goal_3_point_s_page_is_served_with_the_sites_studio(pages, tmp_path, monkeypatch):
+    """goals/goal3/pages.py --gzip writes the pages the site serves from board/goal3/p/<code>/: they link
+    the one Studio as every other design page does, and hold the same title and data as the page alone."""
+    monkeypatch.syspath_prepend(str(ROOT / "goals" / "goal3"))
+    import pages as goal3_pages
+    from qccd.site.sections import site
+    alone = tmp_path / "board" / "goal3" / "p" / "surface3" / "grid4x4.html"
+    alone.parent.mkdir(parents=True)
+    alone.write_text(pages["flat"], encoding="utf-8")
+    served = goal3_pages.serve(alone)
+    assert [p.name for p in alone.parent.iterdir()] == ["grid4x4.html.gz"]
+    page = gzip.decompress(served.read_bytes()).decode("utf-8")
+    assert page == linked.link(pages["flat"], goal3_pages.STUDIO)
+    assert (alone.parent / goal3_pages.STUDIO).resolve() == (tmp_path / site.STUDIO).resolve()
 
 
 def test_the_studio_is_every_script_a_page_would_carry_in_the_same_order(pages):

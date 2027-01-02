@@ -362,7 +362,8 @@ pages from the sweep's `work/` folders. Each page replays its program, and the r
 must equal the results row. The pages are served at `board/goal3/p/<code>/<point>.html`.
 [pages.json](pages.json), their index, is committed; the pages themselves are not (up to 45 MB
 each). They are stored on the server only as `.html.gz` and served with nginx's `gzip_static`
-(`deploy/official/README.md`, "Goal 3's point pages").
+(`deploy/official/README.md`, "Goal 3's point pages"). With `--gzip` a page also loads the Studio from the
+site, as every design page there does, so it opens on the site only; without it, a page stands alone.
 
 ```
 python goals/goal3/pages.py --out <dir> --work goals/goal3/work [<other trees' work> ...] --gzip

@@ -411,7 +411,7 @@ def main(argv=None) -> int:
             s.add_argument("--way", nargs="*", default=[])
             s.add_argument("--missing", action="store_true", help="only the rows that have none in --out yet")
         if name == "pages":
-            s.add_argument("--gzip", action="store_true", help="keep only <page>.html.gz, as the site serves them")
+            s.add_argument("--gzip", action="store_true", help="keep only <page>.html.gz, as the site serves them: they load the site's Studio")
         if name == "collect":
             s.add_argument("--campaign", type=Path, default=None,
                            help="the board's campaign as the official service serves it (/v1/campaigns/<id>)")
