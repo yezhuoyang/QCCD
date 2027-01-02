@@ -62,11 +62,20 @@
                        'correction is not drawn: a logical circuit does not write it, the protocol of every instruction ' +
                        'ends with a round. The amber block is where the circuit is. On a page whose machine runs a ' +
                        'whole step, that is the block the machine is executing: Play runs the step, and a click on a ' +
-                       'block takes the animation to its first instruction (a faded block is compiled with the step ' +
-                       'but past the instructions this page animates; a block with a dashed edge is animated in part). On a page whose machine runs one round of error ' +
+                       'block takes the animation to its first instruction. The page holds a stretch of a long step ' +
+                       'at a time and loads the next by itself: a faded block is executed in a stretch that is not ' +
+                       'loaded, and a click on it goes there; a block with a dashed edge runs across the edge of ' +
+                       'the stretch that is loaded. On a page whose machine runs one round of error ' +
                        'correction, Play passes every block in turn and plays that round for each block whose ' +
                        'instructions end with it (marked with a dot); any other block is shown for a moment. Click a ' +
                        'block to go to its lines in the logical circuit; point at it to read what it does under the circuit.'},
+    'layers-whole': {t: 'The whole step',
+                    d: 'The machine programme is one whole Trotter step, and this bar is all of it, first instruction ' +
+                       'on the left, last on the right. The amber mark is where the animation is. Click or drag ' +
+                       'anywhere on the bar to go there. The page holds a stretch of the step at a time (the darker ' +
+                       'stretch of the bar) and loads the next by itself: Play, Step, Glide and Phase run on through ' +
+                       'the whole step, Reset goes back to its first instruction, and a click on a line or a block ' +
+                       'that is executed elsewhere in the step goes there.'},
     'layers-flowd': {t: 'What a block of the circuit does',
                      d: 'The block pointed at, else clicked, else where the circuit is: the Hamiltonian terms it performs with their angle, and its ' +
                         'instructions in order. Each instruction tag and each Pauli letter has its card.'},
@@ -243,7 +252,7 @@
       COLS.map((k, i) => (i ? '<span class="ly-to">→</span>' : '') + '<button data-col="' + k + '" data-hint="' + HINT + '-col" title="show or hide the ' +
                          esc(TITLE(k)) + ' column">' + esc(TITLE(k)) + '</button>').join('') +
       '<span class="ly-grow"></span>' + tools + '<button class="ly-wrap" data-hint="' + HINT + '-wrap" title="wrap long lines inside their column">Wrap</button></div>' +
-      (S.note ? '<p class="ly-note">' + S.note + '</p>' : '') +
+      (S.note ? '<p class="ly-note">' + S.note + '</p>' : '') + stepHTML(S) +
       (S.now ? '<p class="ly-now" data-hint="layers-now" aria-live="off"></p>' : '') +
       '<div class="ly-cols">' + cols + '</div>';
     const colsBox = root.querySelector('.ly-cols');
@@ -291,6 +300,8 @@
       const tagOf = (s) => '<span class="ly-tg ly-k-' + esc(s[0] || 'gate') + '" data-w="' + esc(s[1]) + '">' + esc(s[1]) + '</span>';
       // a page whose machine runs one whole step: every block is executed there, as far as the page animates
       const WHOLE = !!(S.step && S.step.on), SHARE = WHOLE && S.step.share ? S.step.share : null;
+      const PT = partOf(S);
+      const elsewhere = (lines) => !!PT && lines.some((l) => PT.lq[l]);
       const onMachine = '<span class="ly-tag" title="' + (WHOLE ? 'the machine of this page (' + esc(S.machine || '') + ') executes this block: every instruction\'s own gates and the round of error correction that ends it'
         : 'the machine programme of this page (' + esc(S.machine || '') + ') is the round of error correction that ends each instruction of this block') + '">on the machine</span>';
       const detail = (tag, html) => { FLOW.push({tag, html}); return FLOW.length - 1; };
@@ -341,9 +352,12 @@
           (nd.note ? '<div class="ly-fn-n">' + nd.note + '</div>' : '') +
           (nd.steps && nd.steps.length ? '<div class="ly-fn-steps">' + nd.steps.map(tagOf).join('') + '</div>' : '') +
           (!S.machine ? '' : WHOLE
-            ? (part ? '<div class="ly-fn-n">On the machine: this page animates the first ' + Math.max(1, Math.round(100 * sh[0] / sh[1])) + '% of this block\'s operations and stops there: blocks overlap on the machine, and the page is the step\'s first instructions. The rest is compiled and judged with the whole step. Click the block to go to its first instruction.</div>'
+            ? (part ? '<div class="ly-fn-n">On the machine: this page executes ' + Math.max(1, Math.round(100 * sh[0] / sh[1])) + '% of this block\'s operations' +
+                      (PT ? ' in the stretch of the step that is loaded; the rest follows as the animation runs on (blocks overlap on the machine). Click the block to go to its first instruction.</div>'
+                          : '; the rest is compiled and judged with the whole step. Click the block to go to its first instruction.</div>')
                : here ? '<div class="ly-fn-n">On the machine: the animation executes this block, each instruction\'s own gates and the round of error correction that ends it. Click the block to go to its first instruction.</div>'
-               : far ? '<div class="ly-fn-n">Compiled and judged with the whole step, but past the instructions this page animates.</div>'
+               : far && elsewhere(nd.lines) ? '<div class="ly-fn-n">On the machine elsewhere in the step: the animation gets there by itself, and a click on the block goes to its first instruction now.</div>'
+               : far ? '<div class="ly-fn-n">Compiled and judged with the whole step, but not among the instructions this page animates.</div>'
                : '<div class="ly-fn-n">Where the step starts: every ion in its trap, before the first instruction.</div>')
             : here
             ? '<div class="ly-fn-n">Animated: the round of error correction (' + esc(S.compiled || '') + ') that ends each of its instructions. Their own gates are checked; no machine programme holds them yet.</div>'
@@ -864,6 +878,33 @@
   }
 
   // ---- on a design page: the Layers view of the Program pane -----------------------------
+  // A WHOLE STEP, A STRETCH AT A TIME.  A page keeps where every ion is at every instruction it
+  // animates, so a step too long for one page is held a stretch at a time: each stretch is a page
+  // that starts with every ion where the stretch before left it (`step.part`: this page's number,
+  // the pages, each stretch's first instruction, and for each line of the logical circuit and of
+  // the QEC program the instruction of the step it starts at).  The reader is never asked to
+  // change page: the step is one bar, and every way of moving through it -- Play, Step, a click
+  // on the bar, on a line, on a block -- loads the stretch it needs by itself (`studio`).
+  function partOf(S) { const T = S && S.step && S.step.on ? S.step.part : null; return T && T.n > 1 ? T : null; }
+  function stepHTML(S) {
+    const T = partOf(S);
+    if (!T) return '';
+    const pc = (x) => (100 * x / Math.max(1, T.total - 1)).toFixed(3) + '%';
+    const a = T.first[T.k], b = (T.k + 1 < T.n ? T.first[T.k + 1] : T.total) - 1;
+    return '<div class="ly-step" data-hint="layers-whole"><span class="ly-step-t">The whole step' + (T.T_ms ? ', ' + (T.T_ms / 1000).toFixed(2) + ' s' : '') + '</span>' +
+           '<div class="ly-step-bar" role="slider" tabindex="0" aria-label="where the animation is in the step" aria-valuemin="1" aria-valuemax="' + T.total +
+           '" aria-valuenow="' + (a + 1) + '" title="the whole step, first instruction to last: click or drag to go anywhere in it">' +
+           '<i class="ly-step-in" style="left:' + pc(a) + ';width:' + pc(b - a) + '"></i><i class="ly-step-at" style="left:' + pc(a) + '"></i></div>' +
+           '<span class="ly-step-n" role="status"></span></div>';
+  }
+
+  // the page's own `seek` (the keys, the slider), asked first whether a frame past either end is another page's
+  function seekPast(elsewhere) {
+    const base = seek;
+    // eslint-disable-next-line no-global-assign
+    seek = function (i) { if (!elsewhere(i)) return base.apply(this, arguments); };
+  }
+
   function studio(S0) {
     let S = S0, W = null;
     if (S0.hints) Object.assign(window.QCCD_HINTS, S0.hints);      // the same controls, said for this page's programs
@@ -923,7 +964,20 @@
       if (!f || f.id === undefined) return [];
       return SRC.realises[f.id] || (SRC.toward || {})[f.id] || (SRC.after || {})[f.id] || [];
     }
+    // an edited text that still is the compiled step keeps the step's parts: its lines may have
+    // moved, so they are found again through the circuit operations (the same before and after)
+    function carryPart(D) {
+      const T0 = S0.step && S0.step.part;
+      if (!T0 || !D.step || !D.step.on || D.step.part) return;
+      const to = {};
+      S0.step.lq.forEach((l, k) => { if (to[l] === undefined) to[l] = D.step.lq[k]; });
+      const moved = (m) => { const o = {}; for (const l in m) if (to[l] !== undefined) o[to[l]] = m[l]; return o; };
+      const low = {};
+      if (S0.step.low && D.step.low) S0.step.low.forEach((l, k) => { if (T0.low && T0.low[l] && low[D.step.low[k]] === undefined) low[D.step.low[k]] = T0.low[l]; });
+      D.step.part = Object.assign({}, T0, {lq: moved(T0.lq), low});
+    }
     function index(D) {
+      carryPart(D);
       opLine = D.op_qec || {};
       AT = null;
       FIRST = {}; FIRSTLQ = {}; FIRSTLOW = {}; FL = []; FQ = []; FW = [];
@@ -960,6 +1014,11 @@
             for (const l of STEP.sets[STEP.set[k]] || []) if (FIRST[l] === undefined) FIRST[l] = i;
           }
         }
+        // a later stretch opens between two operations: until its first one, the lines of that one
+        if (STEP.part && STEP.part.k > 0) {
+          const f0 = FL.findIndex((x) => x.length);
+          for (let i = 0; i < f0; i++) { FL[i] = FL[f0]; FQ[i] = FQ[f0]; FW[i] = FW[f0]; }
+        }
         STEP.share = share;       // logical line -> [operations this page's frames execute, operations in the step]
         return;
       }
@@ -971,12 +1030,115 @@
       }
     }
     function seek(i) { stop(); frame = i; phase = 1; slider.value = String(frame); draw(); }
-    // to the first frame that executes any of a layer's lines; false when none does
-    function toFirst(lines, first) {
-      const at = lines.map((l) => first[l]).filter((f) => f !== undefined);
-      if (at.length) seek(Math.min.apply(null, at));
-      return at.length > 0;
+    // MOVING THROUGH A WHOLE STEP.  The step is one run of instructions, numbered from 0; this
+    // page holds a stretch of it, and another stretch is another page.  Nothing here is the
+    // reader's to manage: wherever they go in the step, the stretch that holds it is loaded, with
+    // the speed and the colouring they had; when Play ran into it, it goes on playing.
+    const GO = 'qccd.studio.ly.go';
+    const PT = () => (STEP ? partOf({step: STEP}) : null);
+    // a frame of this page as an instruction of the step: a later stretch opens on the state
+    // after the instruction before its first
+    const whole = (f) => { const T = PT(); return T ? T.first[T.k] + f - (T.k ? 1 : 0) : f; };
+    let leaving = false, goal = null;
+    function leave(to, play) {
+      if (leaving) return;
+      leaving = true;
+      stop();
+      try { sessionStorage.setItem(GO, JSON.stringify({play: !!play, speed: speedSel.value, mode: MODE.value})); } catch (e) { /* no store: it opens paused */ }
+      syncBar();
+      // The step is one visit, whatever the page holds of it: the stretch that is left is
+      // replaced, never stacked behind Back.  A page that stayed in the browser's history would
+      // stay in its memory too (some 300 MB each), and Back would walk the reader's own moves
+      // through the step instead of leaving it.
+      location.replace(to);
     }
+    // to instruction `n` of the step, shown as executed
+    function goWhole(n, play) {
+      const T = PT();
+      if (!T) return;
+      n = Math.max(0, Math.min(T.total - 1, Math.round(n)));
+      let k = 0;
+      while (k + 1 < T.n && T.first[k + 1] <= n) k++;
+      const f = n - T.first[k] + (k ? 1 : 0);
+      if (k === T.k) { seek(f); if (play) playBtn.onclick(); return; }
+      goal = n;
+      leave(T.pages[k] + '#step=' + (f + 1), play);
+    }
+    // a key that steps past either end of the stretch steps into the one beside it
+    seekPast((i) => {
+      const T = PT();
+      if (!T || PROGRAM_STALE || (i < 0 ? !T.k : i <= lastFrame() || T.k + 1 >= T.n)) return false;
+      goWhole(whole(i), false);
+      return true;
+    });
+    // on into the next stretch, playing: it opens on the state this one ends with
+    function playOn() { const T = PT(); if (T && T.k + 1 < T.n) leave(T.pages[T.k + 1], true); }
+    // to lines of a layer: their first instruction on this page, else where they start in the step
+    function toFirst(lines, first, table) {
+      const here = lines.map((l) => first[l]).filter((f) => f !== undefined);
+      if (here.length) { seek(Math.min.apply(null, here)); return true; }
+      const T = PT();
+      const far = T && T[table] ? lines.map((l) => T[table][l]).filter(Boolean).sort((a, b) => a[2] - b[2]) : [];
+      if (far.length) goWhole(far[0][2], false);
+      return far.length > 0;
+    }
+    const toLines = (lines) => toFirst(lines, FIRSTLQ, 'lq');
+    // the animation ran to the last instruction of this stretch: the next one, playing
+    function partEnd() {
+      const T = PT();
+      if (!T || T.k + 1 >= T.n || frame < lastFrame()) { ending = false; return; }
+      if (raf) { setTimeout(partEnd, 60); return; }                         // the last instruction is still playing
+      ending = false;
+      if (phase < 1) return;                                               // paused on it
+      playOn();
+    }
+    // THE STEP'S OWN BAR: where the animation is in the whole step, and a way to anywhere in it
+    let fetched = false;
+    function syncBar(at) {
+      const T = PT(), el = W && W.root.querySelector('.ly-step');
+      if (!T || !el) return;
+      // on the way to another stretch the mark stands where the reader is going
+      const n = at !== undefined ? at : leaving && goal !== null ? goal : Math.max(0, whole(frame)), count = (x) => x.toLocaleString('en-US');
+      el.querySelector('.ly-step-at').style.left = (100 * n / Math.max(1, T.total - 1)).toFixed(3) + '%';
+      el.querySelector('.ly-step-bar').setAttribute('aria-valuenow', String(n + 1));
+      el.classList.toggle('ly-loading', leaving);
+      el.querySelector('.ly-step-n').textContent = leaving ? 'loading that stretch of the step…' : 'instruction ' + count(n + 1) + ' of ' + count(T.total);
+      // playing towards the end of this stretch: the next one is fetched ahead, so the hop is short
+      if (!fetched && raf && T.k + 1 < T.n && frame > 0.8 * lastFrame()) {
+        fetched = true;
+        const l = document.createElement('link');
+        l.rel = 'prefetch'; l.href = T.pages[T.k + 1];
+        document.head.appendChild(l);
+      }
+    }
+    function wireBar() {
+      const T = PT(), bar = W && W.root.querySelector('.ly-step-bar');
+      if (!T || !bar) return;
+      bar.addEventListener('pointerdown', (ev) => {
+        if (ev.button !== 0 || leaving) return;
+        ev.preventDefault();
+        bar.setPointerCapture(ev.pointerId);
+        const r = bar.getBoundingClientRect();
+        const nAt = (e) => Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width))) * (T.total - 1));
+        let n = nAt(ev);
+        syncBar(n);
+        const mv = (e) => { n = nAt(e); syncBar(n); };
+        const up = () => { bar.removeEventListener('pointermove', mv); goWhole(n, false); syncBar(); };
+        bar.addEventListener('pointermove', mv);
+        bar.addEventListener('pointerup', up, {once: true});
+        bar.addEventListener('pointercancel', () => { bar.removeEventListener('pointermove', mv); syncBar(); }, {once: true});
+      });
+      bar.addEventListener('keydown', (ev) => {
+        const by = {PageUp: -0.05, PageDown: 0.05}[ev.key];
+        const to = ev.key === 'Home' ? 0 : ev.key === 'End' ? T.total - 1 : by ? whole(frame) + by * T.total : null;
+        if (to === null || leaving) return;
+        ev.preventDefault();
+        goWhole(to, false);
+      });
+      syncBar();
+    }
+    // back from another stretch by the browser's Back: this page is as it was left
+    window.addEventListener('pageshow', (ev) => { if (ev.persisted && leaving) { leaving = false; goal = null; syncBar(); } });
 
     // WHERE THE CIRCUIT IS.  The machine programme of a page animates some blocks of the
     // evolution circuit (today: a round of error correction) and the circuit has more, so the
@@ -1047,7 +1209,21 @@
       refresh(false);
     }
     const basePlay = playBtn.onclick;
+    // at the end of a stretch that is not the step's last, every button that goes forward goes on
+    // into the next: the step is one run of instructions, whatever the page holds of it
+    const more = () => { const T = PT(); return !!T && !raf && !PROGRAM_STALE && P.frames.length > 0 && atEnd() && T.k + 1 < T.n; };
+    for (const id of ['step', 'glide', 'phase']) {
+      const el = document.getElementById(id), base = el && el.onclick;
+      if (base) el.onclick = function () { if (!more()) return base.apply(this, arguments); if (el.blur) el.blur(); return goWhole(whole(lastFrame()) + 1, false); };
+    }
+    // Reset is the start of the step
+    const resetEl = document.getElementById('reset'), baseReset = resetEl && resetEl.onclick;
+    if (baseReset) resetEl.onclick = function () { const T = PT(); if (!T || !T.k || PROGRAM_STALE) return baseReset.apply(this, arguments); if (resetEl.blur) resetEl.blur(); return goWhole(0, false); };
     playBtn.onclick = function () {
+      if (more()) {                                 // at the end of a stretch: Play is the next one
+        if (playBtn.blur) playBtn.blur();
+        return playOn();
+      }
       if (!showing() || PROGRAM_STALE || !P.frames.length) return basePlay();
       if (playBtn.blur) playBtn.blur();
       if (walk) { const on = playBtn.textContent === 'Pause'; halt(); if (on) return; }     // pause on a block that is not animated
@@ -1077,15 +1253,15 @@
       onSelect(layer, line, x) {
         if (AT) { if (START[layer][line] !== undefined) seek(START[layer][line]); return; }
         if (layer === 'qec' && FIRST[line] !== undefined) seek(FIRST[line]);
-        else if (layer === 'lq' && STEP) toFirst([line], FIRSTLQ); else if (layer === 'lq') jump(line);
+        else if (layer === 'lq' && STEP) toLines([line]); else if (layer === 'lq') jump(line);
         // a line of the QEC program: the first instruction that performs it; a line no instruction
         // performs (a classical decision, a brace) goes where its logical instruction starts
-        else if (layer === 'low' && STEP) { if (!toFirst([line], FIRSTLOW)) toFirst(x.lq || [], FIRSTLQ); }
+        else if (layer === 'low' && STEP) { if (!toFirst([line], FIRSTLOW, 'low')) toLines(x.lq || []); }
         else if (layer === 'low' && x.lq && x.lq.length) jump(x.lq[0]);
       },
       // a block of the circuit was clicked: on a whole step, the animation goes to its first instruction
       onBlock(lines) {
-        if (STEP) toFirst(lines, FIRSTLQ);
+        if (STEP) toLines(lines);
       },
       prepare(D) { index(D); },
       onCols(sum) {
@@ -1102,6 +1278,7 @@
         index(S);
         halt();
         order();
+        wireBar();
         refresh(false);
       },
     };
@@ -1229,6 +1406,7 @@
       return out;
     }
     function refresh(follow) {
+      syncBar();
       if (pane.getAttribute('data-view') !== 'layers') return;
       if (AT) {
         const held = {};
@@ -1296,6 +1474,7 @@
     syncCursor = function (force) {
       const before = lastCur;
       baseSync(force);
+      if (raf && !ending && frame >= lastFrame() && PT() && PT().k + 1 < PT().n) { ending = true; setTimeout(partEnd, 0); }
       if (frame !== before && showing()) {
         if (!animated()) { halt(); POS = nextAnimated(); }          // moved by hand: the stage shows an animated block
         else if (raf && frame >= lastFrame() && !ending) { ending = true; setTimeout(roundEnd, 0); }
@@ -1305,8 +1484,21 @@
     // a page that carries layers opens on them, unless the reader left them last time; a machine of
     // several units always does, since its programs are what the page is for
     let LIVE = false;
-    setTimeout(() => { if (S0.steps || kept('view') !== 'off') { setProgView('layers'); syncCursor(true); } LIVE = true; }, 0);
-    window.LAYERS = {get widget() { return W; }, get FIRST() { return FIRST; }, get FIRSTLQ() { return FIRSTLQ; }, get FIRSTLOW() { return FIRSTLOW; }, get data() { return S; }, seek, lineOfOps, opsOf,
+    setTimeout(() => {
+      if (S0.steps || kept('view') !== 'off') { setProgView('layers'); syncCursor(true); }
+      LIVE = true;
+      // the reader came here from another stretch of the step: as they had it, and playing if Play ran on
+      let go = null;
+      try { go = JSON.parse(sessionStorage.getItem(GO) || 'null'); sessionStorage.removeItem(GO); } catch (e) { go = null; }
+      if (go && PT() && !PROGRAM_STALE && !raf) {
+        const pick = (sel, v) => { if (sel && [].some.call(sel.options || [], (o) => o.value === v) && sel.value !== v) { sel.value = v; return true; } return false; };
+        pick(speedSel, go.speed);
+        if (pick(MODE, go.mode)) draw();
+        if (go.play) playBtn.onclick();
+      }
+    }, 0);
+    window.LAYERS = {get widget() { return W; }, get FIRST() { return FIRST; }, get FIRSTLQ() { return FIRSTLQ; }, get FIRSTLOW() { return FIRSTLOW; }, get data() { return S; }, seek, lineOfOps, opsOf, get part() { return PT(); },
+                     whole, goWhole,
                      get order() { return ORDER; }, get pos() { return POS; }};
   }
 

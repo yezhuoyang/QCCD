@@ -35,6 +35,19 @@
 .ly-tie-lost text{fill:#b3261e}
 .ly-tie-copy path{stroke-width:calc(var(--w) * .7)}
 .ly-tie.ly-off{display:none}
+/* the whole step as one bar: the stretch the page holds, and where the animation is */
+.ly-step{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--ly-muted)}
+.ly-step-t{flex:0 0 auto;color:var(--ly-ink);font-weight:600}
+.ly-step-n{flex:0 0 auto;min-width:15em;font-variant-numeric:tabular-nums}
+.ly-step-bar{flex:1 1 0;min-width:80px;height:14px;position:relative;cursor:pointer;touch-action:none;
+  background:linear-gradient(var(--ly-line),var(--ly-line)) 0 50%/100% 4px no-repeat}
+.ly-step-bar:focus-visible{outline:2px solid #2a78d6;outline-offset:2px;border-radius:3px}
+.ly-step-in{position:absolute;top:5px;height:4px;min-width:2px;background:#98a2b3;border-radius:2px;pointer-events:none}
+.ly-step-at{position:absolute;top:1px;width:4px;height:12px;margin-left:-2px;background:#e0a100;border-radius:2px;
+  box-shadow:0 0 0 2px rgba(224,161,0,.3);pointer-events:none}
+.ly-step.ly-loading .ly-step-at{animation:ly-wait .7s ease-in-out infinite alternate}
+.ly-step.ly-loading .ly-step-n{color:var(--ly-ink)}
+@keyframes ly-wait{to{opacity:.25}}
 .ly-cols{display:flex;flex:1 1 0;min-height:0;overflow-x:auto;border:1px solid var(--ly-line);border-radius:7px;
   background:var(--ly-panel)}
 /* a column is never squeezed: with no room for its columns the row scrolls sideways (MIN in layers.js) */
