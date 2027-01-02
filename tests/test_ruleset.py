@@ -313,6 +313,25 @@ def test_an_ion_twice_in_a_step_is_found_in_every_step_and_one_step_is_indexed_a
         assert {o.step for group in groups.values() for o in group} <= {step}
 
 
+def test_operations_that_say_the_same_share_what_they_say():
+    """A programme of 140,000 steps has five million operations on a few thousand routes: what one
+    says is kept once, and nobody can change it for the others."""
+    m = Machine.ring(3, 2, 2, name="ring6d")
+    p = m.program("there and back", provenance="off")
+    p.init({"d0": "S1"})
+    for a, b in (("S1", "S0"), ("S0", "S1"), ("S1", "S0")):
+        p.move("d0", a, b)
+    exe = programme_execution(p.build(), m.arch, corrected_model())
+    there, back, again = [o for o in exe.ops if o.kind == "move"]
+    assert (there.path, there.rails, there.ions, there.text) == (again.path, again.rails, again.ions, again.text)
+    for what in ("facts", "path", "rails", "ions", "text"):
+        assert getattr(there, what) is getattr(again, what), what
+    assert back.path == there.path[::-1] and back.rails is not there.rails
+    assert exe.hops[0].src is exe.hops[2].src is there.path[0]
+    with pytest.raises(TypeError):
+        there.facts["malformed"] = True
+
+
 def test_a_rule_written_by_hand_is_checked_with_no_code():
     """A rule this website has never seen, about a named site: the language alone decides."""
     m = Machine.ring(3, 2, 2, name="ring6d")
