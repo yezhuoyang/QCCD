@@ -132,7 +132,7 @@ def _png(w: int = 240, h: int = 120) -> bytes:
 
 def build_fixture(out: Path) -> Path:
     """A small site: the Discuss page, the Studio page, a page that plays a design, a page to cite."""
-    from qccd.__main__ import main as qccd_main
+    from qccd.cli import main as qccd_main
     from qccd.site import discuss
     from qccd.site.shell import document, with_nav
     out.mkdir(parents=True, exist_ok=True)

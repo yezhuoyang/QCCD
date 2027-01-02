@@ -509,7 +509,7 @@ def test_regen_emits_the_same_studio_that_the_studio_command_does(tmp_path):
     subprocess.run([sys.executable, "-m", "qccd", "studio", "-o", str(a)],
                    cwd=ROOT, capture_output=True, timeout=900, check=True)
 
-    from qccd.__main__ import build_parser
+    from qccd.cli import build_parser
     ns = build_parser().parse_args(["studio", "-o", str(tmp_path / "via_regen.html"),
                                     "--max-frames", "20000"])
     direct = build_parser().parse_args(["studio", "-o", str(a), "--max-frames", "20000"])
