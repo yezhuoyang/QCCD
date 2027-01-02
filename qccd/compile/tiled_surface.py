@@ -6,7 +6,7 @@ count: one round takes 12 s at d = 7, 52 s at d = 9, 176 s at d = 11 -- about tw
 d = 35, the distance RSA-2048 needs.  A surface patch on a grid needs no search.  On
 `grid(d + 1, d + 2, spacing=2)` (`qccd.arch.generators.grid`) the data ion of code qubit
 (r, c) rests in the trap of the horizontal wire `T{c}_{r+1}h`, and the measure ion of the
-check on face (i, j) (`qccd.gadget.surface.patch`) in the trap of the vertical wire
+check on face (i, j) (`qccd.codes.surface.patch`) in the trap of the vertical wire
 `T{j+1}_{i+1}v` at the face's centre -- one junction from each of its data ions: the
 junction below it for the two data ions of row i, the one above for row i + 1.
 
@@ -157,7 +157,7 @@ class _Build:
 def _face(touched: set, basis: str | None) -> tuple[int, int] | None:
     """The face whose corners hold every lattice point in `touched`: unique for three or more;
     for two beside each other there are two, one a Z face (i + j even) and one an X face, and
-    the check's basis picks it (`qccd.gadget.surface.patch`'s rule)."""
+    the check's basis picks it (`qccd.codes.surface.patch`'s rule)."""
     rs, cs = {r for r, _ in touched}, {c for _, c in touched}
     if not touched or max(rs) - min(rs) > 1 or max(cs) - min(cs) > 1:
         return None
@@ -171,7 +171,7 @@ def compile_tiled(qasm_text: str, rows: int, cols: int | None = None, *, name: s
                   gate_set: str = DEFAULT_GATE_SET) -> tuple:
     """`(program, certificate, architecture)` for a circuit of surface-code checks on a lattice of
     rows x cols data points -- uncooled.  The data qubits come first: by default q0 ..
-    q[rows*cols - 1] row-major, a rotated surface patch (`qccd.gadget.surface.patch`; cols =
+    q[rows*cols - 1] row-major, a rotated surface patch (`qccd.codes.surface.patch`; cols =
     rows: distance d; a lattice surgery's merged patch is (2d + 1) x d or d x (2d + 1)) as
     `qccd.qec.experiments.rotated_surface` writes them; with `coords`, the (row, column) of each
     (a surgery's patches and seams, `MemoryExperiment.coords`).  Every other qubit is a check's

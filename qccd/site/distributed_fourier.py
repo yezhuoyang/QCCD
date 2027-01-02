@@ -13,7 +13,7 @@ from ..distributed.native_sequence import (
     plan_archived_cover,
     playback_segments,
 )
-from ..gadget.logic.statevec import SparseState
+from ..sim.statevec import SparseState
 from .distributed_boards import NAMES
 from .distributed_h_tree import ASSETS
 

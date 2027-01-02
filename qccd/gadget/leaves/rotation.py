@@ -84,7 +84,7 @@ def rotation_source(*, name: str = "rot1") -> LeafBuild:
 def _check(n: int, dg: bool):
     """The state the ion leaves with, as a state vector, against RZn|+⟩ (or its inverse)."""
     def check(circ):
-        from ..logic.statevec import qubit_state, run_postselected
+        from ...sim.statevec import qubit_state, run_postselected
         st, p = run_postselected(circ)
         amp = qubit_state(st, circ.index["m0"])
         ph = cmath.exp((-1j if dg else 1j) * math.pi / 2 ** n)

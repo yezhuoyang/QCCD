@@ -21,7 +21,9 @@ jobs:
       matrix:
         include:         # tests/test_site_sections.py checks that no section is left out
           - name: pages
-            sections: home,physics,machine,layers,language,compilation,evaluation,gadgets,crypto,research,board
+            sections: home,physics,machine,layers,language,compilation,evaluation,gadgets,crypto,research
+          - name: board      # every design page of the leaderboard is drawn here
+            sections: board
           - name: reproduce
             sections: reproduce
           - name: distributed

@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from ..gadget import gf2
+from ..codes import gf2
 from . import progress as pd
 
 CODES = Path(__file__).resolve().parents[2] / "goals" / "goal3" / "codes"
@@ -293,7 +293,7 @@ def art_colour(d: int = 5) -> str:
 def art_bb(name: str = "bb72") -> str:
     """One X check and one Z check of a bivariate-bicycle code, each with the six data qubits it
     acts on.  A cell of the l x m torus holds an X check, a Z check and one data qubit of each block."""
-    from ..gadget.codes import TUTORIAL_BB
+    from ..codes.css import TUTORIAL_BB
     from ..qec.experiments import bb_code
     code = bb_code(name)
     l, m, a_text, b_text, (n, k, d) = TUTORIAL_BB[name]

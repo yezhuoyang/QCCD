@@ -148,7 +148,7 @@ def logic_report(build: LeafBuild, key: str, prog) -> dict:
     `status` is `verified` when every check the op has passes (a distance the op declares
     it does not have -- injection -- is reported, not failed), `failed` otherwise, and
     `none` for an op with no specification (the beta leaves)."""
-    from .logic.circuit import NotACircuit, from_tsir
+    from ..sim.circuit import NotACircuit, from_tsir
     from .logic.experiment import distance_report
     from .logic.spec import verify_flows
 

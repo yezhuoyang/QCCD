@@ -33,7 +33,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .codes import CSSCode, PolyError, bare, bivariate_bicycle, parse_poly
+from ..codes.css import CSSCode, PolyError, bare, bivariate_bicycle, parse_poly
 
 __all__ = ["LogicalProgram", "Instruction", "Declaration", "ParseError", "parse",
            "parse_file"]

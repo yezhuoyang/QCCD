@@ -96,7 +96,7 @@ service is down, nginx answers 500 and sends nothing.
 **The file nginx loads is `/etc/nginx/sites-enabled/qccd.academy`**, a file of its own on the
 droplet, not a link to `sites-available`: an include added to the other one does nothing.
 
-What this does not hide: the code of a public page. Every Studio page carries the engine, which
+What this does not hide: the code of a public page. Every Studio page loads the engine, which
 reads a machine built in layers, and the hidden 3D switch; only the files that draw in 3-D, and
 the pages above, are kept back. And the repository is public.
 

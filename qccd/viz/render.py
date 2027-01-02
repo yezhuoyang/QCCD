@@ -843,56 +843,6 @@ def stage3d_files() -> dict[str, str]:
     return {Path(name).name: (_JS_DIR / name).read_text(encoding="utf-8") for name in STAGE3D_JS}
 
 
-def link_stage3d(page: str, prefix: str) -> str:
-    """`page` with the 3-D stage LINKED where `render_html(stage3d="always")` inlines it.
-
-    For a website.  A site carries hundreds of pages and the stage is 570 KB, so it serves
-    the two files once (`stage3d_files`, under `prefix`) and every page loads them from there.
-    They are the same two scripts, followed by the same line that shows the switch -- here
-    only once they have loaded, so a page read where the files are not is the page it was.
-
-    Nothing of the page is changed.  A page that carries the stage already comes back as it
-    is; so does one written before the template had a place for the stage.
-    """
-    if '<meta name="qccd-page-3d"' in page or 'id="stage3d"' not in page:
-        return page
-    tags = "".join(f'<script src="{prefix}{name}"></script>\n' for name in stage3d_files())
-    block = (f"<!-- the 3-D stage {stage3d_stamp()}, served beside the page -->\n" + tags
-             + "<script>if(globalThis.STAGE3D&&globalThis.QCCDTHREE){"
-               "document.body.setAttribute('data-3d-ready','1'); STAGE3D.wire();}</script>\n")
-    i = page.rindex("</body>")
-    return page[:i] + block + page[i:]
-
-
-def restage3d(page: str) -> str:
-    """`page` with the 3-D stage it carries replaced by this checkout's.
-
-    A page of a machine built in layers INLINES the stage (`render_html(stage3d="auto")`), so it
-    keeps the stage of the day it was rendered, and a page of a website names the folder of the
-    stage it was linked to.  The stage has a stamp of its own (`stage3d_stamp`) so that a change to
-    it need not render any such page again: this swaps what `_stage3d_block` wrote (the stamp, the
-    two scripts, the line that shows the switch) for the current block, or the stamp in what
-    `link_stage3d` wrote for the current stamp, and touches nothing else of the page.
-
-    A page with no stage, or with the current one, comes back as it is.
-    """
-    stamp = stage3d_stamp()
-    meta, end = '<meta name="qccd-page-3d" content="', "STAGE3D.wire();</script>"
-    i = page.find(meta)
-    if i >= 0:
-        if page.startswith(stamp, i + len(meta)):
-            return page
-        j = page.index(end, i) + len(end)
-        return page[:i] + _stage3d_block() + page[j:]
-    head, tail = "<!-- the 3-D stage ", ", served beside the page -->"
-    i = page.find(head)
-    if i < 0:
-        return page
-    old = page[i + len(head): page.index(tail, i)]
-    j = page.index("STAGE3D.wire();}</script>", i)
-    return page if old == stamp else page[:i] + page[i:j].replace(old, stamp) + page[j:]
-
-
 #: THE LAYERS OF A CO-DESIGN, inlined only into a page that was given some
 #: (`render_html(layers=...)`): the Layers view of the Program pane -- the Hamiltonian, the
 #: logical circuit and the QEC protocols, a column each beside the gates and the hardware
@@ -950,6 +900,17 @@ def _parts_block() -> str:
     css = (_JS_DIR / PARTS_CSS).read_text(encoding="utf-8")
     return (f'<meta name="qccd-page-parts" content="{parts_stamp()}">\n<style>\n{css}</style>\n'
             + _js_block(PARTS_JS))
+
+
+#: THE STIM CIRCUIT BEHIND A LOGICAL ERROR RATE, inlined only into a page that was given one
+#: (`render_html(stim=...)`): the estimate, the error budget, and the circuit block by block beside
+#: the animation.  It is the page's data that says whether a page has it (`D.stim`).
+STIM_JS = ("js/stim.js",)
+STIM_CSS = "js/stim.css"
+
+
+def _stim_block() -> str:
+    return f"<style>\n{(_JS_DIR / STIM_CSS).read_text(encoding='utf-8')}</style>\n" + _js_block(STIM_JS)
 
 
 def check_parts(parts: dict, view: dict) -> dict:
@@ -7247,9 +7208,9 @@ def _gate_set_of(prog) -> str:
         return gate_sets.DEFAULT
 
 
-def _fill(title: str, blob: str, stage: bool, layers: bool, parts: bool = False) -> str:
+def _fill(title: str, blob: str, stage: bool, layers: bool, parts: bool = False, stim: bool = False) -> str:
     """The template around a page's own parts: its title and its data (both escaped already),
-    with the 3-D stage, the Layers view and the Logical labels where the page carries them.  `render_html` ends
+    with the 3-D stage, the Layers view, the stim circuit and the Logical labels where the page carries them.  `render_html` ends
     with this and `retemplate` is this, so the two cannot write different pages."""
     html = _TEMPLATE.replace("__TITLE__", title)
     html = html.replace("__STAMP__", page_stamp())
@@ -7262,7 +7223,7 @@ def _fill(title: str, blob: str, stage: bool, layers: bool, parts: bool = False)
     # and read the layers.
     html = html.replace("__STAGE3D__", "\n".join(
         part for part in (_stage3d_block() if stage else "", _layers_block() if layers else "",
-                          _parts_block() if parts else "") if part))
+                          _stim_block() if stim else "", _parts_block() if parts else "") if part))
     for bad in FORBIDDEN:
         if bad in html:
             at = html.index(bad)
@@ -7296,6 +7257,7 @@ def render_html(
     reproduce: dict | None = None,
     noise: str | None = None,
     layers: dict | None = None,
+    stim: dict | None = None,
     parts: dict | None = None,
 ) -> Path:
     """Write the self-contained page.  Returns the path written.
@@ -7326,7 +7288,9 @@ def render_html(
     beside the gates and the hardware programme, linked line to line -- and opens on it.  With
     `check` (the address of the texts' checker, a worker) the view also edits the texts and
     checks them again in the page.  It needs `source`: the circuit is the layer that joins
-    them to the machine.  `parts` names the parts of a large machine (`check_parts` says what
+    them to the machine.  `stim` is the noisy stim circuit the page's logical error rate was
+    sampled from, with the estimate and the error budget (`qccd.qec.stim_view.view`): the page
+    has a button that opens it beside the animation.  `parts` names the parts of a large machine (`check_parts` says what
     is accepted): {parts: [{id, label, short, title, role, outline, anchor, ions, nodes,
     groups: [{role, name, ions, nodes}], spans: [[line, col0, col1]]}], listing: {layer} or
     {title, lines}, roles}.  The page then has a "Logical labels" switch: every part in the
@@ -7350,13 +7314,15 @@ def render_html(
         view["reproduce"] = {"href": str(reproduce["href"]), "name": str(reproduce.get("name") or "")}
     if layers:
         view["layers"] = layers
+    if stim:
+        view["stim"] = stim
     if parts:
         view["parts"] = check_parts(parts, view)
     # names come from the device and programme files, which can be anyone's (a leaderboard entry)
     blob = json.dumps(view, separators=(",", ":"))
     _refuse_repository_paths(blob)
     html = _fill(_escape_text(f"{arch.name} - {prog.name}"), _escape_blob(blob),
-                 stage=wants_stage3d(arch, stage3d), layers=bool(layers), parts=bool(parts))
+                 stage=wants_stage3d(arch, stage3d), layers=bool(layers), parts=bool(parts), stim=bool(stim))
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     # newline="" so the page is byte-identical on every platform
@@ -7365,9 +7331,8 @@ def render_html(
 
 
 _PAGE_STAMP = re.compile(r'<meta name="qccd-page" content="([^"]*)">')
-_DATA_OPEN = '<script id="data" type="application/json">'
-#: what the website puts around a page: its bar, the Debug loader, a 3-D stage served beside it
-_WRAPPERS = ('id="sitenav"', 'id="qdbg-loader"', "<!-- the 3-D stage ")
+#: what the website puts around a page: its bar, the Debug loader
+_WRAPPERS = ('id="sitenav"', 'id="qdbg-loader"')
 
 
 def retemplate(page: str, *, parts: "dict | None" = None, layers: "dict | None" = None) -> str:
@@ -7395,20 +7360,13 @@ def retemplate(page: str, *, parts: "dict | None" = None, layers: "dict | None" 
     texts changed (a note, a link between pages) need not be compiled and judged again.  It
     needs the page's circuit (`source=`), as `render_html` does; `layers={}` takes the view away.
     """
-    if not _PAGE_STAMP.search(page):
-        raise ValueError("not a page `render_html` wrote: it carries no page stamp")
+    from . import linked
     for mark in _WRAPPERS:
         if mark in page:
             raise ValueError(f"a page the website wrapped (it holds {mark!r}): re-template the page "
                              f"`render_html` wrote, then wrap it again")
-    try:
-        i = page.index("<title>") + len("<title>")
-        title = page[i:page.index("</title>", i)]
-        j = page.index(_DATA_OPEN) + len(_DATA_OPEN)
-        blob = page[j:page.index("</script>", j)]
-        view = json.loads(blob)                         # the whole block, and nothing after it
-    except ValueError:
-        raise ValueError("a page of a template too old to read its data from: render it again") from None
+    title, blob = linked.read(page)
+    view = json.loads(blob)                             # the whole block, and nothing after it
     named = '<meta name="qccd-page-parts" content="' in page
     texts = '<meta name="qccd-page-layers" content="' in page
     if parts is not None or layers is not None:
@@ -7433,4 +7391,4 @@ def retemplate(page: str, *, parts: "dict | None" = None, layers: "dict | None" 
     if parts is not None or layers is not None or grown:
         blob = json.dumps(view, separators=(",", ":"))
     return _fill(title, _escape_blob(blob), stage='<meta name="qccd-page-3d" content="' in page,
-                 layers=texts, parts=named)
+                 layers=texts, parts=named, stim=bool(view.get("stim")))

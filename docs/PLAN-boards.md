@@ -90,7 +90,7 @@ The gate test fails when any of these happens:
 ## Phase 1: Stim and LER engine (`qccd/qec/`)
 
 * `experiments`: memory-experiment generators for repetition d, rotated surface d (the
-  Tomita–Svore schedule of `gadget/surface.py`), Steane, and BB codes. Each gives QASM plus
+  Tomita–Svore schedule of `codes/surface.py`), Steane, and BB codes. Each gives QASM plus
   detectors and observables written on **classical bits**, so they are compiler-independent.
 * `noise`: named, versioned models. `qccd-noise@1`:
 

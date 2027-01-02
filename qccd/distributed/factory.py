@@ -13,7 +13,7 @@ import random
 from fractions import Fraction
 from functools import lru_cache
 
-from ..gadget.logic.statevec import SparseState
+from ..sim.statevec import SparseState
 
 EXCITATION = 0.198
 HERALD_PROBABILITY = 2 * EXCITATION * 0.94 * 0.005 * 0.98

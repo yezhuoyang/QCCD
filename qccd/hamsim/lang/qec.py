@@ -69,7 +69,7 @@ import math
 from dataclasses import dataclass, field
 from functools import cached_property
 
-from ...gadget import codes
+from ...codes import css as codes
 from .. import bicycle
 from . import pauli as pl
 from .lex import Cursor, LangError, Tok, evaluate, expr, lex
@@ -886,7 +886,7 @@ class QecProgram:
         phis = {round(o.arg, 15) for o in rot}
         lx, lz = self._basis
         # which products of the rotations pass every check
-        from ...gadget import gf2
+        from ...codes import gf2
         HG = [sum(gf2.dot(c, g) << gi for gi, g in enumerate(groups)) for c in code.checks]
         kernel = gf2.kernel_basis(HG, len(groups))
         rows = []

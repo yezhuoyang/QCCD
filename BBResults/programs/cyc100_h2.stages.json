@@ -1,0 +1,1 @@
+{"schema": "qccd.compiler.stages.v1", "engine": "general-split", "accepted": true, "bindings": {"circuit_fnv1a": "acb8005b4ef0ccb0", "architecture_fnv1a": "85f186f3b1062573", "output_tsir_fnv1a": "4b746430f9892c42", "rules_fnv1a": "default", "rules": "the standard rule set"}}

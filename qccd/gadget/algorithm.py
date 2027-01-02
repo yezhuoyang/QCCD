@@ -104,7 +104,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .logic.circuit import Circuit
+from ..sim.circuit import Circuit
 
 __all__ = ["Instr", "Algorithm", "parse_algorithm", "AlgorithmError", "CATEGORY_OF", "parse_bit", "bit_value",
            "parse_condition", "parse_guard", "Guard", "Gate", "SOFTWARE", "CLASSICAL",

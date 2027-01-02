@@ -17,7 +17,7 @@ The construction (Z basis; X basis swaps the roles of X and Z):
 * observables: each Z logical's parity in the final readout.
 
 **The schedule is part of the experiment**, because it decides the circuit distance.  The
-rotated surface code uses `qccd.gadget.surface`'s four-layer Tomita–Svore order, which is
+rotated surface code uses `qccd.codes.surface`'s four-layer Tomita–Svore order, which is
 hook-safe and so keeps distance d.  Other CSS codes measure one check after another (all X
 checks, then all Z checks), which is always valid; with `flags=True` each weight >= 4 check
 of the type whose hook errors reach the observable gets one flag qubit (Chao–Reichardt),
@@ -72,9 +72,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable, Mapping, Sequence
 
-from ..gadget import gf2
-from ..gadget.codes import TUTORIAL_BB, CSSCode, bivariate_bicycle, parse_poly
-from ..gadget.surface import patch
+from ..codes import gf2
+from ..codes.css import TUTORIAL_BB, CSSCode, bivariate_bicycle, parse_poly
+from ..codes.surface import patch
 from .qasm import GATES_1Q, GATES_2Q, parse_qasm
 from .stimtext import StimText, declare
 
@@ -422,7 +422,7 @@ def repetition(d: int, rounds: int | None = None, *,
 
 def rotated_surface(d: int, rounds: int | None = None, basis: str = "Z", *,
                     readout: str = "appended") -> MemoryExperiment:
-    """The rotated surface code of `qccd.gadget.surface.patch(d, d)`, in its hook-safe
+    """The rotated surface code of `qccd.codes.surface.patch(d, d)`, in its hook-safe
     four-layer Tomita–Svore schedule: X checks NW NE SW SE, Z checks NW SW NE SE."""
     r = d if rounds is None else rounds
     p = patch(d, d, name=f"surface_d{d}")
@@ -476,7 +476,7 @@ def _placed(rows: int, cols: int, at: tuple[int, int], index: Mapping) -> list:
 
 
 #: how a check touches its corners: (corner order, the layer of the first).  Tomita–Svore is
-#: `qccd.gadget.surface`'s.  `_DIAGONAL` measures every X check and then every Z check, each
+#: `qccd.codes.surface`'s.  `_DIAGONAL` measures every X check and then every Z check, each
 #: touching one diagonal pair of corners and then the other: a fault on its measure ion then
 #: spreads to a diagonal pair, two opposite edges of a face, which no shortest logical string
 #: can use -- so a patch whose logicals have short representatives in both directions (a
@@ -621,7 +621,7 @@ def _phased(title: str, n: int, phases: Sequence[_Phase], final: Mapping[int, st
 
 def lattice_surgery(d: int, kind: str = "ZZ", rounds: int | None = None) -> MemoryExperiment:
     """A lattice surgery's measurement of Z̄_A Z̄_B ("ZZ") or X̄_A X̄_B ("XX") between two
-    distance-d patches (`qccd.gadget.surface.merged_patch`): A and B start in |0̄> (|+̄>), the
+    distance-d patches (`qccd.codes.surface.merged_patch`): A and B start in |0̄> (|+̄>), the
     seam in |+> (|0>), the merged patch's checks run `rounds` (default d) times, and every data
     qubit is read at the end -- A and B in their basis, the seam in its own, which is the split.
 
@@ -630,7 +630,7 @@ def lattice_surgery(d: int, kind: str = "ZZ", rounds: int | None = None) -> Memo
     same checks against the data readout.  Observables: 0, the surgery's outcome -- the
     first-round product of the checks of its basis that touch the seam, which is Z̄_A Z̄_B
     (X̄_A X̄_B), +1 here; 1 and 2, Z̄_A and Z̄_B (X̄_A, X̄_B), which the measurement keeps."""
-    from ..gadget.surface import merged_patch
+    from ..codes.surface import merged_patch
     r = d if rounds is None else rounds
     if r < 1:
         raise ValueError("a lattice surgery needs at least one round")
@@ -1113,7 +1113,7 @@ def y_memory(d: int) -> MemoryExperiment:
     """Gidney's Y-basis memory experiment on a distance-d patch (qccd/qec/inplace_y): |Ȳ>
     prepared in place -- a patch with twisted boundaries, then one transition round into the
     standard patch -- standard rounds, and Ȳ measured in place.  Transposed, his patch is ours
-    (`qccd.gadget.surface`), and every two-qubit gate is a CZ between a data qubit and a
+    (`qccd.codes.surface`), and every two-qubit gate is a CZ between a data qubit and a
     measure qubit beside it, so the tiled compiler plays it as written (`coords`, `faces`).
     The data are read inside the circuit (readout "program"); observable 0 is Ȳ, prepared and
     measured.  Its graphlike circuit distance is d (with (d - 1) / 2 padding rounds)."""
