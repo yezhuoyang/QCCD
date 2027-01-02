@@ -34,10 +34,10 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-from check_cert import find_qcheck  # noqa: E402
+sys.path.insert(0, str(HERE.parents[1]))
+from qccd.toolchain import Toolchain  # noqa: E402
 
-QCHECK = find_qcheck(HERE.parent / "lean") or HERE.parent / "lean" / ".lake" / "build" / "bin" / "qcheck"
+QCHECK = Toolchain.discover().qcheck
 
 
 # ------------------------------------------------------------------ mutations
@@ -271,8 +271,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("input", help="a qcheck input the checker already ACCEPTS")
     args = ap.parse_args(argv)
 
-    if not QCHECK.exists():
-        print(f"missing {QCHECK}; run `cd Compiler/lean && lake build qcheck`")
+    if QCHECK is None:
+        print("the Lean checker (qcheck) is not here; run `qccd toolchain install`, or `cd Compiler/lean && lake build qcheck`")
         return 2
 
     base = json.loads(Path(args.input).read_text(encoding="utf-8"))

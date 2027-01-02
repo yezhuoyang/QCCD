@@ -34,9 +34,9 @@ for c in $CIRCUITS; do
     "$EXE" compile "bench/$c.qasm" --arch "build/$d.expanded.json" \
       -o "build/out/${c}_$d" >/dev/null 2>&1 || {
         printf '%-12s %-15s %s\n' "$c" "$d" "not routable"; continue; }
-    $PY bridge/mk_qcheck_input.py "build/out/${c}_$d" --arch "build/$d.expanded.json" \
+    $PY -m qccd.verify.mk_qcheck_input "build/out/${c}_$d" --arch "build/$d.expanded.json" \
       -o "build/qcheck_${c}_$d.json" >/dev/null 2>&1
-    v=$($PY bridge/check_cert.py "build/out/${c}_$d" --qasm "bench/$c.qasm" \
+    v=$($PY -m qccd.verify.check_cert "build/out/${c}_$d" --qasm "bench/$c.qasm" \
           --arch "arch/$d.arch.json" --qcheck "build/qcheck_${c}_$d.json" 2>&1 \
         | grep -o '> R10 [a-zA-Z]*' | sed 's/> R10 //')
     printf '%-12s %-15s R10 %s\n' "$c" "$d" "$v"

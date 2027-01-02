@@ -69,12 +69,12 @@ $PY bridge/insert_cooling.py build/out/bb144_rot.tsir.json \
     --arch arch/ring144_24v.arch.json -o build/out/bb144_rot.cooled.tsir.json 2>&1 | tail -1
 $PY bridge/check_tsir.py build/out/bb144_rot.cooled.tsir.json \
     --arch arch/ring144_24v.arch.json 2>&1 | tail -3 || fail=1
-$PY bridge/check_cert.py build/out/bb144_rot --qasm build/bb144_esm.qasm \
+$PY -m qccd.verify.check_cert build/out/bb144_rot --qasm build/bb144_esm.qasm \
     --arch arch/ring144_24v.arch.json 2>&1 | tail -4
 echo "  (the proved Lean checker accepts this one too, in ~5 min -- it is not run here:"
-echo "     python bridge/mk_qcheck_input.py build/out/bb144_rot \\"
+echo "     python -m qccd.verify.mk_qcheck_input build/out/bb144_rot \\"
 echo "         --arch build/ring144_24v.expanded.json -o build/qc_bb144.json"
-echo "     python bridge/check_cert.py build/out/bb144_rot --qasm build/bb144_esm.qasm \\"
+echo "     python -m qccd.verify.check_cert build/out/bb144_rot --qasm build/bb144_esm.qasm \\"
 echo "         --arch arch/ring144_24v.arch.json --qcheck build/qc_bb144.json )"
 
 banner "verdict"
