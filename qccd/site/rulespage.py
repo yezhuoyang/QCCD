@@ -9,7 +9,6 @@ compiler is given.
 from __future__ import annotations
 
 import html
-import json
 import re
 from pathlib import Path
 
@@ -433,17 +432,16 @@ def page(built: dict, examples_by_rule: dict, papers_by_set: dict,
         from . import architecture_compilation
         page_body += architecture_compilation.section(architecture_runs)
         architecture_css = architecture_compilation.CSS
-    from ..ruleset.profiles import architecture_profiles
-    profiles = json.dumps(architecture_profiles()).replace("</", "<\\/")
-    page_body += ("<script>window.QCCD_RULE_PROFILES=" + profiles + ";</script>\n"
+    from ..ruleset.profiles import page_data
+    page_body += (page_data() + "\n"
                   + "<script>\n" + (CATEGORIES / "rules.js").read_text(encoding="utf-8") + "\n</script>")
     return document("Rules", css=CSS + (CATEGORIES / "rules.css").read_text(encoding="utf-8")
                        + learn.LAYOUT_CSS + architecture_css,
                        body=page_body)
 
 
-#: the rules' categories (qccd/workspace/web/rules.js), which the workspace's mirror of the site
-#: also lays over this page
+#: the script and style that show the rules in their groups (rules.js, rules.css), which the
+#: workspace's mirror of the site also lays over this page
 CATEGORIES = Path(__file__).resolve().parents[1] / "workspace" / "web"
 
 

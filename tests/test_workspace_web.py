@@ -249,7 +249,7 @@ def test_inject_adds_rule_categories_only_when_requested():
     assert "Static & occupancy" in grouped
     assert "Transport & control" in grouped
     assert "Operations & timing" in grouped
-    assert "['R0', 'R1', 'R2', 'R3', 'R13'" in grouped
+    assert '["R0", "R1", "R2", "R3", "R13"' in grouped
     assert "window.QCCD_RULE_PROFILES=" in grouped
     assert "Architecture rule profiles" in grouped
     for title in ("C2LR swap-or-stay lattice", "WISE switched grid",
@@ -262,7 +262,7 @@ def test_inject_adds_rule_categories_only_when_requested():
 def test_architecture_rule_profiles_are_complete_scoped_and_unique():
     from qccd.ruleset import catalogue, load
 
-    profiles = json.loads((REPO / "qccd/workspace/web/rules-profiles.json").read_text())
+    profiles = json.loads((REPO / "qccd/ruleset/profiles.json").read_text())
     assert [p["id"] for p in profiles] == ["c2lr", "wise", "cyclone", "conveyor", "helios"]
     assert [p["ruleset"] for p in profiles] == ["c2lr", "wise", "cyclone-deck", "conveyor", "helios-deck"]
     assert set(profiles[0]["rule_ids"]) == {f"C{i}" for i in range(1, 11)}
@@ -288,16 +288,15 @@ def test_architecture_rule_profiles_are_complete_scoped_and_unique():
 
 
 def test_every_rule_on_the_rules_page_has_a_category_and_the_site_groups_them():
-    """A rule left out of rules.js's groups would sit ungrouped below them."""
-    import re
+    """A rule left out of the groups would sit ungrouped below them."""
     rulespage = pytest.importorskip("qccd.site.rulespage", reason="the site package is not in this tree")
     from qccd.ruleset import catalogue
-    js = (rulespage.CATEGORIES / "rules.js").read_text(encoding="utf-8")
-    grouped = [i for lst in re.findall(r"rules: \[([^\]]*)\]", js) for i in re.findall(r"'([^']+)'", lst)]
+    from qccd.ruleset.profiles import rule_groups
+    grouped = [i for g in rule_groups() for i in g["rules"]]
     assert len(grouped) == len(set(grouped))
     assert set(grouped) == {r.id for r in catalogue().rules}
     page = rulespage.page({}, {}, {})
-    assert "Static &amp; occupancy" not in page and "'Static & occupancy'" in page and "#rule-categories" in page
+    assert "Static &amp; occupancy" not in page and '"Static & occupancy"' in page and "#rule-categories" in page
 
 
 def test_every_workspace_web_script_parses():

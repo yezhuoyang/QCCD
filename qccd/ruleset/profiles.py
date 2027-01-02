@@ -1,4 +1,5 @@
-"""Architecture-profile presentation joined to the executable rule catalogue."""
+"""How the rules are shown: in groups (`groups.json`), and architecture by architecture
+(`profiles.json`, whose rules' words come from the executable catalogue)."""
 
 from __future__ import annotations
 
@@ -7,12 +8,17 @@ from pathlib import Path
 
 from . import catalogue, load
 
-PROFILE_FILE = Path(__file__).resolve().parents[1] / "workspace" / "web" / "rules-profiles.json"
+_HERE = Path(__file__).resolve().parent
+
+
+def rule_groups() -> list[dict]:
+    """The groups, in the order shown: each has an id, a title, a sentence and its rules' ids."""
+    return json.loads((_HERE / "groups.json").read_text(encoding="utf-8"))
 
 
 def architecture_profiles() -> list[dict]:
     """Return website profiles whose rule prose comes from the checker itself."""
-    profiles = json.loads(PROFILE_FILE.read_text(encoding="utf-8"))
+    profiles = json.loads((_HERE / "profiles.json").read_text(encoding="utf-8"))
     rules = {rule.id: rule for rule in catalogue().rules}
     for profile in profiles:
         selected = load(profile["ruleset"])
@@ -27,3 +33,10 @@ def architecture_profiles() -> list[dict]:
             for rid in profile["rule_ids"]
         ]
     return profiles
+
+
+def page_data() -> str:
+    """Both, as the script a page holds before `qccd/workspace/web/rules.js`, which shows them."""
+    text = (f"window.QCCD_RULE_GROUPS={json.dumps(rule_groups())};"
+            f"window.QCCD_RULE_PROFILES={json.dumps(architecture_profiles())};")
+    return "<script>" + text.replace("</", "<\\/") + "</script>"
