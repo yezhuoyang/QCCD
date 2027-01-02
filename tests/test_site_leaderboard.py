@@ -10,21 +10,20 @@ from pathlib import Path
 
 import pytest
 
-from qccd.site import leaderboard
+from qccd.site import build, leaderboard
+from qccd.site.sections import board
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGE = ROOT / "MemoryBoard" / "surface5xz_mem" / "index.html"
 
 
-@pytest.mark.skipif(not PAGE.exists(), reason="the memory board's pages are not built")
 def test_a_ranking_page_takes_the_official_entries_into_its_chart():
-    src = PAGE.read_text(encoding="utf-8")
+    t = next(t for t in build.tasks() if t["id"] == "surface5xz_mem")
+    src = board._chart(t, t["all_rows"])
     out = leaderboard.with_submissions(src, "surface5xz_mem", "Surface code memory")
     # "Try your own design" sits right under the detail panel, before the disqualified list
     i_detail, i_try = out.index('id="detail"'), out.index('data-hint="board:try"')
     assert i_detail < i_try < out.index("</main>")
-    if 'id="disqualified"' in out:
-        assert i_try < out.index('id="disqualified"')
+    assert i_try < out.index('id="disqualified"')
     assert '"id": "surface5xz_mem@1"' in out and "/official/v1" in out
     # the button's popover links the set-up steps from two levels down
     assert 'data-root="../../"' in out
@@ -53,11 +52,10 @@ def test_every_bundle_file_the_page_offers_is_one_the_server_serves():
     assert not re.search(r"report", " ".join(f for f, _ in leaderboard.BUNDLE_FILES))
 
 
-@pytest.mark.skipif(not PAGE.exists(), reason="the memory board's pages are not built")
 def test_goal_1_is_one_chart_of_every_codes_official_entries():
     g = leaderboard.goal_info("goal1")
     assert g and any(t == "surface5xz_mem" for t, _, _ in g["boards"])
-    out = leaderboard.goal_page(PAGE.read_text(encoding="utf-8"), "goal1")
+    out = leaderboard.goal_page("goal1")
     assert "var DATA = [];" in out                      # the study's designs are not entries
     assert 'id="disqualified"' not in out
     assert "<h1>Goal 1: The best QEC design under 200 ions</h1>" in out

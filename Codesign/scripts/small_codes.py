@@ -10,9 +10,9 @@ small members of the study's own families (a ring with docks, a torus, a cylinde
 planar grid, a random 4-regular graph, the code's Tanner graph), cooled, checked against
 the 20 rules, scored on both cost tables, and -- because the certificates are small --
 put through the proved Lean checker for R10 on every point.  The circuit itself is checked
-in stim to measure exactly the code's stabilizers.  The rows land in `SmallCode/<code>/`, with
-an index per code, and one index over the four; the website draws each entry's page from its
-row, its machine and its programme (`qccd/site/entry.py`).
+in stim to measure exactly the code's stabilizers.  The rows land in `SmallCode/<code>/`.
+The website draws the pages: a code's chart from its rows (`qccd/site/chartpage.py`), and each
+entry's from its row, its machine and its programme (`qccd/site/entry.py`).
 
     python Codesign/scripts/small_codes.py            # everything
     python Codesign/scripts/small_codes.py --code steane --saved
@@ -364,9 +364,10 @@ def run_code(code_key: str, spec: dict, out: Path, only_dev: str | None) -> list
     return rows
 
 
-# --------------------------------------------------------------------------- pages
+# --------------------------------------------------------------------------- the board's rows
 
-def pages(code_key: str, spec: dict, rows: list[dict], out: Path) -> None:
+def write_manifest(spec: dict, rows: list[dict], out: Path) -> None:
+    """The code's board, `manifest.json`: every entry measured, fastest first."""
     ok = [r for r in rows if r["status"] == "ok"]
     sound = [r for r in ok if r.get("rules_ok") and r["numbers"].get("r10")]
     best = min(sound, key=lambda r: r["numbers"]["T_jones"]) if sound else None
@@ -387,46 +388,6 @@ def pages(code_key: str, spec: dict, rows: list[dict], out: Path) -> None:
         manifest.append(m)
         print(f"   {m['key']:26s} {m['status']}", flush=True)
     (out / "manifest.json").write_text(json.dumps(to_repo(manifest), indent=1, default=str), encoding="utf-8")
-    B.write_index(manifest, out, title=f"{spec['title']} on QCCD — every architecture, ranked",
-                  subtitle=f"One syndrome-extraction round of the {spec['title']} compiled onto every architecture, "
-                           f"shipped and from the study's families; the circuit checked in stim to measure exactly the "
-                           f"code's stabilizers, every program checked against the 20 rules and, where it passed, by the "
-                           f"proved Lean checker (R10).")
-
-
-def top_index(all_rows: dict[str, list[dict]], specs: dict) -> None:
-    cards = ""
-    for k, rows in all_rows.items():
-        ok = [r for r in rows if r["status"] == "ok"]
-        ok.sort(key=lambda r: r["numbers"]["T_jones"])
-        sound = [r for r in ok if r.get("rules_ok") and r["numbers"].get("r10")]
-        best = sound[0] if sound else None
-        n_r10 = sum(1 for r in ok if r["numbers"].get("r10"))
-        lines = "".join(f"<tr><td>{r['device']}{'' if r.get('rules_ok') else ' <span style=color:#c62828>(rules failed)</span>'}</td><td>{r['numbers']['T_jones']:.2f} ms</td><td>{r['numbers']['ions_per_instruction']:.1f}</td>"
-                        f"<td>{'✓' if r['numbers'].get('r10') else '–'}</td></tr>" for r in ok[:6])
-        refused = [r["device"] for r in rows if r["status"] != "ok"]
-        cards += (f"<a class='card' href='{k}/index.html'><h2>{specs[k]['title']}</h2>"
-                  f"<p>{len(ok)} of {len(rows)} architectures run it{(' · ' + str(n_r10) + ' with R10 by the Lean checker') if n_r10 else ''}"
-                  f"{(' · refused: ' + ', '.join(refused)) if refused else ''}</p>"
-                  f"<p class='best'>fastest: <b>{best['device'] if best else '–'}</b>{(' at %.2f ms' % best['numbers']['T_jones']) if best else ''}</p>"
-                  f"<table><tr><th>device</th><th>round</th><th>ions/instr</th><th>R10</th></tr>{lines}</table></a>")
-    html = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Small codes on QCCD</title><style>
-body{{margin:0;background:#fcfcfb;color:#0b0b0b;font:14px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}}
-main{{max-width:1180px;margin:0 auto;padding:28px 24px 60px}} h1{{font-size:22px;font-weight:600;margin:0 0 4px}}
-.sub{{color:#52514e;margin:0 0 20px;max-width:80ch}}
-.grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:16px}}
-.card{{display:block;background:#fff;border:1px solid #e6e5e1;border-radius:10px;padding:16px;text-decoration:none;color:inherit}}
-.card:hover{{border-color:#2a78d6}} .card h2{{font-size:16px;margin:0 0 6px;color:#1c2a4a}} .card p{{margin:0 0 6px;color:#52514e;font-size:13px}}
-.card .best{{color:#0b0b0b}} table{{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}}
-th,td{{padding:3px 0;border-bottom:1px solid #efeeeb;text-align:left}} th{{color:#8a8985;font-weight:500}} td:nth-child(n+2),th:nth-child(n+2){{text-align:right;font-variant-numeric:tabular-nums}}
-</style></head><body><main>
-<h1>Small codes on QCCD — every architecture, ranked</h1>
-<p class="sub">The same study as the BB code's, for four small codes: one syndrome-extraction round each, compiled onto every shipped device and onto small members of the ring, torus, lattice and random-graph families. Open a code for its ranking plot; click a dot there to step the program in the design tool.</p>
-<div class="grid">{cards}</div>
-<p class="sub" style="margin-top:22px">Built by <code>Codesign/scripts/small_codes.py</code>; rows in <code>SmallCode/&lt;code&gt;/rows.json</code>. Every compiled point passed the 20 rules unless its page says otherwise; R10 is the proved Lean checker's verdict on that point's certificate.</p>
-</main></body></html>"""
-    (OUT / "index.html").write_text(html, encoding="utf-8")
 
 
 def main(argv=None) -> int:
@@ -436,14 +397,9 @@ def main(argv=None) -> int:
     ap.add_argument("--saved", action="store_true",
                     help="measure the programmes of rows.json again; compile nothing")
     a = ap.parse_args(argv)
-    specs = codes()
-    all_rows: dict[str, list[dict]] = {}
-    for k, spec in specs.items():
+    for k, spec in codes().items():
         out = OUT / k
         if a.code and k != a.code:
-            rj = out / "rows.json"
-            if rj.exists():
-                all_rows[k] = resolve(json.loads(rj.read_text(encoding="utf-8")))
             continue
         rj = out / "rows.json"
         if a.saved and rj.exists():
@@ -453,10 +409,8 @@ def main(argv=None) -> int:
             if a.device and rj.exists():
                 rows = [r for r in resolve(json.loads(rj.read_text(encoding="utf-8"))) if r["device"] != a.device] + rows
             rj.write_text(json.dumps(to_repo(rows), indent=1, default=str), encoding="utf-8")
-        all_rows[k] = rows
-        pages(k, spec, rows, out)
-    top_index(all_rows, specs)
-    print(f"-> {OUT / 'index.html'}")
+        write_manifest(spec, rows, out)
+        print(f"-> {out / 'manifest.json'}")
     return 0
 
 
