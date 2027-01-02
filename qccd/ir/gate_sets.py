@@ -21,6 +21,13 @@ primitive, not the axis.  A programme may hold pulses of one set only when it wa
 nothing that reads a programme (the replay, the rules, the stim translation, `check_cert.py`)
 asks which set it is in: every pulse of `ALL_NATIVE` is read by its name.
 
+A circuit may also hold the two-qubit rotation itself, `rzz(angle)` = exp(-i angle/2 Z(x)Z) by any
+angle (a Trotter step's coupling, the small rotation of a state injection).  It is one entangling
+pulse by that angle in either set: the RZZ pulse alone in "rzz", and in "ms" the MS pulse between
+a quarter turn about Y on each ion and its inverse, four one-qubit pulses and no frame change.
+`Compiler/bridge/check_cert.py` holds what it compiled to against the circuit at every size
+(`rotation_route`).
+
 A frame change is priced by the machine's physics, as it always was (`CostModel.gate_1q`): no
 time where the machine declares a free one (`z_gate` at 0 us: the Helios nominal physics,
 qccd-physics@3), and three one-qubit pulses where it declares none.  The rzz forms lean on frame
