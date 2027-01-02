@@ -117,7 +117,7 @@ machine can do before anyone writes a program for it.
 
 | | |
 |---|---|
-| `python -m qccd studio` | **the design tool**, as one page → `out/studio.html` |
+| `python -m qccd studio -o out/studio.html` | **the design tool**, as one page |
 | `python -m qccd demo` | every device × program, rendered → `out/index.html` |
 | `python -m qccd devices` · `show <device>` | the architectures, and one in detail |
 | `python -m qccd run ring144_24v --program deck --html out/r.html` | replay, rule-check, price, render |
