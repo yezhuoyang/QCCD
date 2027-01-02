@@ -547,24 +547,26 @@ def test_the_workspace_studio_debugs_and_hands_a_review_to_the_agent(tmp_path, m
             pass
 
 
-def _bell_site(site: Path) -> Path:
-    """A site of one Studio page (the Bell example, with the site bar) and the Debug section."""
+def _bell_site(out: Path) -> Path:
+    """A site of one Studio page (the Bell example) and the Debug section, written as the site writes them."""
     from qccd.arch import load as load_arch
     from qccd.cost.models import corrected_model
     from qccd.ir.tsir import TSIR
-    from qccd.site import build as B
-    from qccd.site import debugpage as dp
+    from qccd.site.sections import play
+    from qccd.site.sections.site import STUDIO, Site
     from qccd.verify.replay import replay
+    from qccd.viz import linked
     from qccd.viz.render import render_html
-    (site / "compilation" / "ex").mkdir(parents=True)
     arch, prog, model = load_arch(ARCH), TSIR.load(PROG), corrected_model()
-    bell = site / "compilation" / "ex" / "bell.html"
+    bell = out.parent / "bell.html"
     render_html(arch, prog, replay(prog, arch, model, check_rules=True, keep_cycles=True), model, bell)
-    # the page as the site serves it: with the site bar (the loader finds the site's root from it)
-    bell.write_text(B.with_nav(bell.read_text(encoding="utf-8"), 2, "compilation", "[]", app=True),
-                    encoding="utf-8", newline="")
-    assert dp.main(["-o", str(site), "--pages", str(site)]) == 0
-    return site
+    site = Site(out)
+    site.index = []                    # what the search would find: nothing here
+    for name, text in linked.files().items():
+        site.write(STUDIO + name, text)
+    site.put("compilation/ex/bell.html", bell.read_text(encoding="utf-8"), 2, "compilation", app=True)
+    play.build(site)
+    return out
 
 
 @pytest.mark.browser

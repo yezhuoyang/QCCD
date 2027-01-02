@@ -294,4 +294,4 @@ the guide's row for every rule, a review in Chrome on both hosts, and the worksp
 panel handing a review to the agent's chat) and `tests/test_agent_interface.py` (verbs and
 controls declared).
 `node tests/debug_page.mjs <site> <studio page> [--csp ...] [--shots dir]` drives a built page.
-`python -m qccd.site.debugpage -o DIR --pages SITE` builds the section alone over a site build.
+`python -m qccd site --only debug -o SITE` builds the section alone over a site build.
