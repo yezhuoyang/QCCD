@@ -1028,7 +1028,7 @@ def _replay_for_rules(work: Path, table: str):
     from ..ir.tsir import TSIR
     from ..verify.replay import replay
     arch = Architecture.from_json(json.loads((work / "device.arch.json").read_text(encoding="utf-8")))
-    prog = TSIR.from_json(json.loads((work / "prog.cooled.tsir.json").read_text(encoding="utf-8")))
+    prog = TSIR.load(work / "prog.cooled.tsir.json")
     return replay(prog, arch, corrected_model(table), check_rules=True)
 
 
