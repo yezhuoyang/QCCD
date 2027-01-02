@@ -7259,6 +7259,7 @@ def render_html(
     layers: dict | None = None,
     stim: dict | None = None,
     parts: dict | None = None,
+    evaluation: dict | None = None,
 ) -> Path:
     """Write the self-contained page.  Returns the path written.
 
@@ -7280,7 +7281,9 @@ def render_html(
     `"auto"` gives it to a machine built in layers and to no other, `"always"` and
     `"never"` say so outright.  `noise` names the noise model the programme is judged by
     (`qccd/evalset/library/<noise>.eval`), which the evaluation and the Noise mode read; the
-    default is the one of the model's clock (`qccd.evalset.noise_for_clock`).  `layers` are
+    default is the one of the model's clock (`qccd.evalset.noise_for_clock`).  `evaluation` is the
+    page's evaluation (`evaluation_view`) where the caller has it already: for a long programme it
+    takes minutes, and may be computed beside the other replays.  `layers` are
     the layers ABOVE the circuit, for a programme that was lowered through them (a
     Hamiltonian, its logical circuit, the QEC protocols: `qccd.hamsim.lang.stack.payload`):
     {layers: [{id, title, file, lines, notes, checks}], links, protocols, op_qec, here}.  The
@@ -7303,7 +7306,7 @@ def render_html(
                             control=control, provenance=provenance,
                             template_stems=template_stems, metal=metal,
                             source=source, tech=tech,
-                            **({"evaluation": evaluation_view(arch, prog, model, noise)} if noise else {}))
+                            evaluation=evaluation or (evaluation_view(arch, prog, model, noise) if noise else True))
     view["open_pane"] = open_pane
     if ruleset:
         # absent unless given, so every other page is byte-identical to before

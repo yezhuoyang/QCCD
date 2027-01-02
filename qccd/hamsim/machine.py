@@ -217,30 +217,57 @@ def compile_step(st, x: int, work: Path | None = None, *, private: bool = False,
     return res
 
 
-def _judged(work: Path, family: str, rules: str | None = None):
-    """The point's programme replayed and judged.  `rules` names the rule set the design declares
-    where it is not its family's own (a conveyor whose traps between two loops are mirrored docks
-    declares `conveyor-mirror-deck`)."""
+def _loaded(work: Path):
+    """What a work folder holds of a compiled point: its machine, programme, certificate and prices."""
     from qccd.arch import load
-    from qccd.compile.decode import insert_decodes
     from qccd.cost.models import corrected_model
     from qccd.ir.tsir import TSIR
+    return (load(str(work / "device.arch.json")), TSIR.load(str(work / "prog.cooled.tsir.json")),
+            json.loads((work / "prog.qcert.json").read_text(encoding="utf-8")), corrected_model(TABLE))
+
+
+def _rule_set(family: str, rules: str | None = None):
+    """The family's own rule set, or the one the design declares where it is another (a conveyor whose
+    traps between two loops are mirrored docks declares `conveyor-mirror-deck`)."""
+    from qccd.ruleset import load
+    return load(rules or _goal3()[1].RULES[family])
+
+
+def _verdict(work: Path, family: str, rules: str | None = None):
+    """The point's programme judged by its rule set."""
     from qccd.ruleset import check, legacy_config
-    from qccd.ruleset import load as load_rules
     from qccd.ruleset.compile import circuit_of_certificate
     from qccd.ruleset.programme import programme_execution
+    arch, prog, cert, model = _loaded(work)
+    rs = _rule_set(family, rules)
+    return check(rs, programme_execution(prog, arch, model, circuit=circuit_of_certificate(cert),
+                                         rule_config=legacy_config(rs) or None, check_metrics=False))
+
+
+def _replayed(work: Path, family: str, rules: str | None = None):
+    """The point's programme with its decodes, replayed for its time and its heat."""
+    from qccd.compile.decode import insert_decodes
+    from qccd.ruleset import legacy_config
     from qccd.verify import verify
-    _, families = _goal3()
-    arch = load(str(work / "device.arch.json"))
-    plain = TSIR.load(str(work / "prog.cooled.tsir.json"))
-    prog = insert_decodes(TSIR.load(str(work / "prog.cooled.tsir.json")))
-    cert = json.loads((work / "prog.qcert.json").read_text(encoding="utf-8"))
-    model = corrected_model(TABLE)
-    rs = load_rules(rules or families.RULES[family])
-    judged = check(rs, programme_execution(plain, arch, model, circuit=circuit_of_certificate(cert),
-                                           rule_config=legacy_config(rs) or None, check_metrics=False))
-    report = verify(prog, arch, model, check_metrics=False, rule_config=legacy_config(rs) or None)
-    return arch, prog, cert, model, rs, judged, report
+    arch, prog, cert, model = _loaded(work)
+    prog = insert_decodes(prog)
+    return arch, prog, cert, model, verify(prog, arch, model, check_metrics=False,
+                                           rule_config=legacy_config(_rule_set(family, rules)) or None)
+
+
+def _judged(work: Path, family: str, rules: str | None = None):
+    """Both, one after the other: (machine, programme, certificate, prices, rule set, verdict, replay)."""
+    arch, prog, cert, model, report = _replayed(work, family, rules)
+    return arch, prog, cert, model, _rule_set(family, rules), _verdict(work, family, rules), report
+
+
+def _evaluated(work: Path) -> dict:
+    """What the page's Evaluation panel shows of the point's programme."""
+    from qccd.compile.decode import insert_decodes
+    from qccd.viz.notes import publishable
+    from qccd.viz.render import evaluation_view
+    arch, prog, _, model = _loaded(work)
+    return evaluation_view(publishable(arch), insert_decodes(prog), model)
 
 
 def rules_note(rs) -> str:
@@ -315,12 +342,20 @@ def render(work: Path, page: Path, *, title: str, index_href: str, max_frames: i
     then shows them as the layers above the circuit, each circuit operation linked to the protocol
     line it comes from.  `check` is the address of the page checker's worker (`lang.web`), relative
     to `page`: with it the reader can edit the texts and check them again in the page."""
+    from concurrent.futures import ProcessPoolExecutor
     from qccd.ir.source_map import build as build_source
+    from qccd.verify.control import control_trace
     from qccd.viz.notes import publishable, study_notes
     from qccd.viz.render import render_html
     res = json.loads((work / "result.json").read_text(encoding="utf-8"))
     # by the rule set the record names: the family's own unless the design declared another
-    arch, prog, cert, model, rs, judged, report = _judged(work, res["family"], res.get("rule_set"))
+    named = (work, res["family"], res.get("rule_set"))
+    rs = _rule_set(*named[1:])
+    with ProcessPoolExecutor(2) as pool:          # a step is replayed for minutes: for three things at once
+        judging, evaluating = pool.submit(_verdict, *named), pool.submit(_evaluated, work)
+        arch, prog, cert, model, report = _replayed(*named)
+        control = control_trace(prog, publishable(arch), model)
+        judged, evaluation = judging.result(), evaluating.result()
     source = build_source(prog, cert, work / "circuit.qasm")
     whole = res.get("what") == "step"
     if max_frames is None:
@@ -396,5 +431,5 @@ def render(work: Path, page: Path, *, title: str, index_href: str, max_frames: i
                 ruleset={"ruleset": rs.name, "title": rs.title, "results": judged.to_json()["rules"],
                          "note": rules_note(rs)},
                 notes=study_notes({"key": res["point"], "claim": claim}, [], numbers, index_href),
-                layers=layers)
+                layers=layers, control=control, evaluation=evaluation)
     return {"page": str(page), "bytes": page.stat().st_size, "instructions": len(prog), "rules_failed": failed}
