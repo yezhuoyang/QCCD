@@ -127,7 +127,7 @@ def open_documents(arch: Any, program: Any, model: Any = None, *, name: str | No
         raise DebugError(f"that programme cannot be read: {exc}") from None
     circuit = None
     if certificate is not None:
-        from ..ruleset.compile import circuit_of_certificate
+        from ..ruleset.model import circuit_of_certificate
         try:
             circuit = circuit_of_certificate(_doc(certificate, "certificate"))
         except (KeyError, TypeError, ValueError) as exc:

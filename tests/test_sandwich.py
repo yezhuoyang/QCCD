@@ -30,7 +30,7 @@ from qccd.compile.cooling import insert_cooling
 from qccd.cost.models import corrected_model
 from qccd.ruleset import FAILS, check, legacy_config
 from qccd.ruleset import load as load_rules
-from qccd.ruleset.compile import circuit_of_certificate
+from qccd.ruleset.model import circuit_of_certificate
 from qccd.ruleset.programme import programme_execution
 
 REPO = Path(__file__).resolve().parents[1]

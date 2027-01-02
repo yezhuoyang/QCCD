@@ -4,10 +4,9 @@
     show <set>                             one rule set, resolved: every rule written out
     check <prog.tsir.json> --arch <doc> [--rules <set or file>]
                                            replay a programme and judge it by every rule
-    compile <circuit.qasm> --arch <doc> -o <dir> [--rules <set or file>]
-                                           compile under a rule set, then judge the result
 
-A rule set is a name (`standard`, `qccdsim`, ...) or a path to a `.rules` file.
+A rule set is a name (`standard`, `qccdsim`, ...) or a path to a `.rules` file.  To compile a
+circuit under one: `python -m qccd.compile`.
 """
 
 from __future__ import annotations
@@ -19,7 +18,8 @@ import sys
 from . import FAILS, HOLDS, load, names
 
 
-def _print(report) -> int:
+def print_report(report) -> int:
+    """Every rule with its verdict; the exit code: 0 when every rule holds."""
     width = max((len(r.id) for r in report.results), default=3)
     for r in report.results:
         line = f"  {r.id:<{width}}  {r.verdict:<20} {r.title}"
@@ -47,12 +47,6 @@ def main(argv=None) -> int:
     c.add_argument("--arch", required=True)
     c.add_argument("--rules", default="standard")
     c.add_argument("--json", action="store_true")
-    k = sub.add_parser("compile")
-    k.add_argument("circuit")
-    k.add_argument("--arch", required=True)
-    k.add_argument("-o", "--out", required=True)
-    k.add_argument("--rules", default="standard")
-    k.add_argument("--qccdc", default=None, help="the compiler to run (default: the one `qccd toolchain status` shows)")
     a = ap.parse_args(argv)
 
     if a.cmd == "list":
@@ -72,16 +66,7 @@ def main(argv=None) -> int:
         if a.json:
             print(json.dumps(rep.to_json(), indent=1))
             return 0 if rep.ok else 1
-        return _print(rep)
-    if a.cmd == "compile":
-        from .compile import compile_under
-        out = compile_under(a.circuit, a.arch, load(a.rules), a.out, qccdc=a.qccdc)
-        if not out.get("compiled"):
-            print(out.get("log", "")[-2000:])
-            print("the compiler wrote no programme")
-            return 2
-        print(f"programme: {out['programme']}")
-        return _print(out["report"])
+        return print_report(rep)
     return 2
 
 

@@ -53,7 +53,7 @@ def judge(code: str, row: dict, roots: list[Path], tolerance: float = 1e-6) -> d
     from qccd.cost.models import corrected_model
     from qccd.ir.tsir import TSIR
     from qccd.ruleset import FAILS, HOLDS, check, legacy_config, load as load_rules
-    from qccd.ruleset.compile import circuit_of_certificate
+    from qccd.ruleset.model import circuit_of_certificate
     from qccd.ruleset.programme import programme_execution
     rs = load_rules(RULES[row["family"]])
     ends = []
