@@ -34,7 +34,7 @@ site = ["numpy>=1.26", "scipy>=1.11", "stim>=1.14", "pymatching>=2.2"]
 official = ["fastapi==0.135.3", "uvicorn==0.43.0", "psycopg[binary]>=3.2,<3.3"]
 
 [project.scripts]
-qccd = "qccd.workspace.cli:main"
+qccd = "qccd.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["qccd*"]
@@ -67,8 +67,7 @@ select = ["E9", "F63", "F7", "F82"]
 
 # WHO MAY IMPORT WHOM.  A part of `qccd` imports its own row and the rows below it, never one
 # above, also not from inside a function (`lint-imports`; the lint job of ci.yml runs it).  A new
-# subpackage must be given a row.  `ignored_imports` is what still goes against the order: take
-# lines out, never add one (a line that is no longer needed is an error).
+# subpackage must be given a row.  There is no exception, and none is to be added.
 [tool.importlinter]
 root_package = "qccd"
 
@@ -88,7 +87,4 @@ layers = [
   "author : compile : cert : qec : evalset : analysis : releases",
   "verify : ruleset : cost",
   "arch : ir : phys : codes : sim : history : project : repo_paths : procs : jsonsafe : toolchain",
-]
-ignored_imports = [
-  "qccd.workspace.cli -> qccd.cli",
 ]
