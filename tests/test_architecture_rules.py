@@ -14,7 +14,7 @@ from qccd.ruleset import FAILS, check, load
 from qccd.ruleset.programme import programme_execution
 
 ROOT = Path(__file__).resolve().parents[1]
-PROFILES = json.loads((ROOT / "qccd/workspace/web/rules-profiles.json").read_text(encoding="utf-8"))
+PROFILES = json.loads((ROOT / "qccd/ruleset/profiles.json").read_text(encoding="utf-8"))
 
 
 def _verdicts(ruleset: str, machine: Machine, program: TSIR):

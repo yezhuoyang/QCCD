@@ -9,13 +9,12 @@ the person's workspace carries it from the start (`workspace_inject`), with the 
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 
 from ..faults import FAULTS
 from ..guide import guide
-from ...repo_paths import PACKAGE
 from ...ruleset import catalogue, load, names
+from ...ruleset.profiles import rule_groups
 from ...ruleset.syntax import KEYWORDS
 from ...ruleset.vocabulary import TERMS
 from .lessons import ALIASES, COOKBOOK, LESSONS, SYNONYMS
@@ -37,18 +36,9 @@ def rulesets() -> list[dict]:
 
 def library() -> dict:
     """Every rule the website knows, for the Rules tab: grouped as the Rules page groups them
-    (qccd/workspace/web/rules.js), each with its words, its formula as written, and the rule sets
+    (`qccd/ruleset/groups.json`), each with its words, its formula as written, and the rule sets
     that use it."""
-    js = (PACKAGE / "workspace" / "web" / "rules.js").read_text(encoding="utf-8")
-    groups = []
-
-    def dec(t: str) -> str:
-        return json.loads('"' + t.replace("\\'", "'").replace('"', '\\"') + '"')
-
-    for m in re.finditer(r"\{\s*id:\s*'([^']+)',\s*title:\s*'((?:[^'\\]|\\.)*)',\s*blurb:\s*'((?:[^'\\]|\\.)*)',"
-                         r"\s*rules:\s*\[([^\]]*)\]", js):
-        groups.append({"id": m.group(1), "title": dec(m.group(2)), "blurb": dec(m.group(3)),
-                       "rules": re.findall(r"'([^']+)'", m.group(4))})
+    groups = rule_groups()
     sets: dict[str, list[str]] = {}
     for n in names():
         try:
