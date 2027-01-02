@@ -151,14 +151,20 @@ class Evaluator:
 
     def under(self, clock: str) -> "Evaluator":
         """The same evaluation on a replay under another operating-point table (a metric that
-        names a clock of its own); each clock is replayed once per run.  A table the machine
-        format does not declare is refused: `corrected_model` would price it on another."""
+        names a clock of its own).  A table the machine format does not declare is refused:
+        `corrected_model` would price it on another.
+
+        Only the last clock's replay is kept: it is as large as the run itself, a metric's value is
+        kept once it is known, and the metrics of the boards name each clock once."""
         from ..arch.curves import TABLES
         if clock not in TABLES:
             raise EvalError(f"clock {clock!r} is not an operating-point table (one of {', '.join(TABLES)})")
+        if clock == self.run.clock:
+            return self                          # as `value` reads a metric on the run's own clock
         runs = self.run.facts.setdefault("clocks", {})
         r = runs.get(clock)
         if r is None:
+            runs.clear()
             r = runs[clock] = build_run(self.run.prog, self.run.arch, clock,
                                         experiment=self.run.experiment,
                                         qubit_map=self.run.qubit_map or None)
