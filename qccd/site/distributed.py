@@ -17,7 +17,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from ..cost import corrected_model
-from ..distributed.admission import BRIDGE_CONNECTIVITY, certify, checker_hash, run_bytes
+from ..distributed.admission import BRIDGE_CONNECTIVITY, certify, checker_hash, run_bytes, verification_session
 from ..distributed.blocks import (
     BLOCK_ARCHIVE,
     bind_calls,
@@ -1374,6 +1374,7 @@ def write_checker(folder: Path) -> None:
                                       encoding="utf-8", newline="\n")
 
 
+@verification_session()
 def build_pages(out: Path, put):
     from . import debugpage
     site_put = put
