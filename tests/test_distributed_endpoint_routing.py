@@ -9,6 +9,7 @@ from qccd.distributed.circuit import compile_circuit
 from qccd.distributed.continuous import (
     check_route_searches, compile_targets, feedback_schedule, native_route_groups, routing_receipts,
 )
+from qccd.distributed.endpoint_routing import check_feedback, compile_endpoint
 from qccd.distributed.handoff import DEFAULT_FLIGHT_NS
 
 
@@ -40,6 +41,26 @@ def test_route_groups_preserve_scalar_pulse_boundaries():
     execution["instructions"].append({"transport": {"moves": [move]}})
     with pytest.raises(ValueError, match="after the last endpoint token"):
         native_route_groups(execution)
+
+
+@pytest.mark.parametrize("options, says", [
+    (dict(restore_register=True, feedback_plan={}), "fixed entry placement"),
+    (dict(restore_register=True, minimum_moves=True, resident_sites=("C0",)), "fixed entry placement"),
+    (dict(joint_shuttles=True, minimum_moves=True), "its own endpoint routing policy"),
+    (dict(whole_itinerary=True, feedback_plan={}, resident_sites=("C0",)), "its own endpoint routing policy"),
+    (dict(feedback_plan={}), "its resident domain"),
+])
+def test_routers_that_exclude_each_other_are_refused(options, says):
+    with pytest.raises(ValueError, match=says):
+        compile_endpoint(None, None, "endpoint.qasm", "out", initial_sites=("C0",), **options)
+
+
+def test_a_callers_plan_starts_on_declared_seats_and_its_own_ports():
+    start, trips, seats = [0, 2], {1: (2, 1)}, {0, 4}                # one resident, one work ion at port 2
+    check_feedback({"initial": [4, 2]}, start, trips, seats)
+    for initial in ([4, 3], [5, 2], [2, 2], [4], [True, 2]):
+        with pytest.raises(ValueError, match="declared resident sites or work ports"):
+            check_feedback({"initial": initial}, start, trips, seats)
 
 
 @pytest.mark.cert
