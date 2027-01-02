@@ -257,3 +257,26 @@ def test_the_shortcuts_are_the_walk():
     e = ev.evaluator(ev.run(prog, arch))
     assert e.value("peak_nbar") == e.value("flat") == e.value("walked") > 0
     assert e.value("heat") == e.value("heat_walked") > 0
+
+
+def test_another_clock_is_replayed_for_its_metric_and_let_go(monkeypatch):
+    """A metric on a clock of its own is a replay of the whole programme.  The run's own clock needs
+    none, a value is kept, and of the other clocks' replays only the last: each is as large as the run."""
+    from qccd.api import Machine
+    from qccd.compile import build
+    from qccd.evalset import interp
+    from qccd.workspace.metrics import replay_time
+
+    arch = Machine.ring(8, 2, 8).arch
+    prog = build(arch, "walk", 4)
+    clocks = []
+    real = interp.build_run
+    monkeypatch.setattr(interp, "build_run", lambda p, a, clock, **kw: (clocks.append(clock), real(p, a, clock, **kw))[1])
+    ev = load("metrics")
+    e = ev.evaluator(ev.run(prog, arch))
+    assert e.run.clock == "qccdsim_jones" and e.under("qccdsim_jones") is e
+    for _ in range(2):
+        for name, clock in (("T_jones", "qccdsim_jones"), ("T_quantinuum", "quantinuum"), ("T_transport", "transport_excitation")):
+            assert _close(e.value(name), replay_time(arch, prog, clock)[0])
+    assert clocks == ["quantinuum", "transport_excitation"]
+    assert list(e.run.facts["clocks"]) == ["transport_excitation"]
