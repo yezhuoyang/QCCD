@@ -286,6 +286,33 @@ def test_capacity_and_its_counterexample():
     assert "S0" in res["R1"].examples[0] and "3" in res["R1"].examples[0]
 
 
+def test_an_ion_twice_in_a_step_is_found_in_every_step_and_one_step_is_indexed_at_a_time():
+    """R8 pairs the operations of a step that share an ion.  The index it looks them up in holds
+    the step being judged and no other: for every step at once it was 3 GB of a long programme."""
+    from qccd.ruleset.evaluate import Evaluator
+    m = Machine.ring(3, 2, 2, name="ring6d")
+    p = m.program("twice", provenance="off")
+    p.init({"d0": "S1", "d1": "S3"})
+    for a, b in (("S1", "S0"), ("S0", "S1"), ("S1", "S0")):
+        p.move("d0", a, b)
+    prog = p.build()
+    twice = [k for k, ins in enumerate(prog.instructions) if ins.type == "simd"][::2]
+    for k in twice:
+        ins = prog.instructions[k]
+        prog.instructions[k] = replace(ins, participants=ins.participants * 2)
+    exe = programme_execution(prog, m.arch, corrected_model())
+    rules = load("standard")
+    ev = Evaluator(exe, rules.params)
+    res = ev.run(next(r for r in rules.rules if r.id == "R8"))
+    assert res.verdict == FAILS and res.count == 4           # each pair, read both ways
+    assert [s for s in range(3) if len(exe.ops_of(step=s)) == 2] == [0, 2]
+    assert [[s for s in range(3) if f"step {s}" in said] for said in res.examples] == [[0], [0], [2], [2]]
+    held = [v for key, v in ev._index.items() if key[0] == "ksim"]
+    assert held
+    for step, groups in held:
+        assert {o.step for group in groups.values() for o in group} <= {step}
+
+
 def test_a_rule_written_by_hand_is_checked_with_no_code():
     """A rule this website has never seen, about a named site: the language alone decides."""
     m = Machine.ring(3, 2, 2, name="ring6d")
