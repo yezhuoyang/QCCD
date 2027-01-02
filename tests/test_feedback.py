@@ -150,18 +150,18 @@ def test_the_board_block_and_section_state_the_cycle():
     assert qec_cycle.board_section([]) == ""
 
 
-def test_the_studio_panel_is_self_contained_and_carries_no_hardcoded_latency():
+def test_the_studio_panel_is_data_of_the_page_and_carries_no_hardcoded_latency(tmp_path):
     from qccd.site import qec_cycle
-    block = qec_cycle.studio_block()
-    assert block.startswith("<style>") and "<script>" in block
-    # the page must stay self-contained: the studio's own rule (render.py FORBIDDEN)
-    for bad in ("fetch(", "<script src=", "<link ", "@import", "XMLHttpRequest"):
-        assert bad not in block, bad
-    assert "__PAYLOAD__" not in block
+    from qccd.viz import linked, render, studio
     # the latencies arrive as data, from the one table
     payload = qec_cycle.studio_payload()
     assert payload["link"] is LINK and payload["decoders"] is DECODERS
-    assert str(LINK["readout_to_control_us"]) in block
+    page = studio.write(tmp_path / "with.html", templates=False, cycle=payload).read_text(encoding="utf-8")
+    assert json.loads(linked.read(page).blob)["cycle"] == json.loads(json.dumps(payload))
+    panel = (render._JS_DIR / render.CYCLE_JS[0]).read_text(encoding="utf-8")
+    assert panel in page and render.retemplate(page) == page
+    plain = studio.write(tmp_path / "without.html", templates=False).read_text(encoding="utf-8")
+    assert panel not in plain and '"cycle":{"link"' not in plain
     # and the panel reads the studio's own price rather than computing a round itself
-    assert "EDITOR.price" in block
-    assert 'data-embed' in block                  # no controls on the embedded examples
+    assert "EDITOR.price" in panel
+    assert "data-embed" in panel                  # no controls on the embedded examples
