@@ -475,6 +475,8 @@ export const PAGE_HOOK = `
     sites: Object.keys(HWT).map(id => [id, HWT[id].textContent, HWT[id].attrs.display !== 'none']),
     ions: Object.keys(IONP).map(i => [i, IONP[i].h.textContent, IONP[i].h.attrs.display !== 'none']) }),
   setHwLabels: (on) => setHwLabels(on),
+  zoomAt: (x, y, dy) => zoomAt(x, y, dy),
+  labelSizes: () => [...Object.values(HWT), ...Object.values(IONP).map(p => p.h)].map(t => +t.attrs['font-size']),
   nframes: () => P.frames.length,
   // the Machine pane, so a test can check that the R1-R18 verdicts are honest after an
   // edit rather than left standing as a green tick for a check that did not run

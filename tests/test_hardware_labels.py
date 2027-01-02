@@ -43,6 +43,7 @@ def _run(tmp_path):
         "const out = { built: PG.hwLabels(), button: b() };\n"
         "out.off = PG.setHwLabels(false); out.offState = PG.hwLabels(); out.offButton = b();\n"
         "out.back = PG.setHwLabels(); out.backState = PG.hwLabels();\n"
+        "out.sizes = [PG.labelSizes()]; PG.zoomAt(300, 200, 900); out.sizes.push(PG.labelSizes());\n"
         "process.stdout.write(JSON.stringify(out));\n", encoding="utf-8")
     r = subprocess.run([node, str(probe)], capture_output=True, text=True, timeout=600, cwd=str(ROOT))
     assert r.returncode == 0, r.stderr[-3000:]
@@ -71,6 +72,15 @@ def test_the_labels_button_hides_them_and_brings_them_back(tmp_path):
     assert out["offButton"] == ["tgl", "false"]
     assert out["back"] == {"on": True, "shown": True}         # no argument: it flips
     assert all(s[2] for s in out["backState"]["sites"]) and all(i[2] for i in out["backState"]["ions"])
+
+
+@pytest.mark.node
+@requires_studio
+def test_a_zoom_resizes_the_ions_names_with_the_sites(tmp_path):
+    """At once, not at the next frame: on a page that stands still the ions' names kept their old size."""
+    before, after = _run(tmp_path)["sizes"]
+    assert len(set(before)) == len(set(after)) == 1
+    assert after[0] > before[0]               # zoomed out, a name keeps its 8 px on the screen: larger in the drawing
 
 
 def test_the_label_control_is_explained():
