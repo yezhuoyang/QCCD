@@ -1,12 +1,8 @@
-"""The pulse table `qccd.sim.pulses` copies from `qccd/verify/check_cert.py`.
+"""The one pulse table, `qccd.sim.pulses`, which the certificate's check and the noisy circuit both read.
 
-This test is what keeps it a copy.  Two independent statements are checked:
-
-* the copy emits exactly what the checker emits, for all 16 `(quarter turns, axis)` cases
-  of `R` and all 4 of each entangling pulse, `MS` and `RZZ` (the two gate sets'
-  `qccd.ir.gate_sets`) -- so a sign fixed in one place and not the other fails here;
-* each emitted Clifford IS the rotation the TSIR names, compared with the unitary written
-  from its definition -- so the two cannot agree on something wrong.
+Each Clifford it writes IS the rotation the TSIR names, compared with the unitary written from its
+definition: all 16 `(quarter turns, axis)` cases of `R`, all 4 of the frame change and of each entangling
+pulse, `MS` and `RZZ` (the two gate sets', `qccd.ir.gate_sets`).
 """
 
 from __future__ import annotations
@@ -56,44 +52,34 @@ def _expm_pauli(theta: float, P) -> np.ndarray:
 
 @pytest.mark.parametrize("k", range(4))
 @pytest.mark.parametrize("axis", range(4))
-def test_r_agrees_with_check_cert(k, axis):
-    th, ph = k * PI / 2, axis * PI / 2
-    assert _circ(pulses.emit_r, 0, th, ph) == _circ(check_cert._emit_r, 0, th, ph)
-    # and with a negative spelling of the same angles
-    assert _circ(pulses.emit_r, 0, th - 2 * PI, ph - 2 * PI) == \
-        _circ(check_cert._emit_r, 0, th - 2 * PI, ph - 2 * PI)
-
-
-@pytest.mark.parametrize("k", range(4))
-@pytest.mark.parametrize("axis", range(4))
 def test_r_is_the_rotation_it_names(k, axis):
     th, ph = k * PI / 2, axis * PI / 2
     U = _expm_pauli(th, math.cos(ph) * X + math.sin(ph) * Y)
     want = stim.Tableau.from_unitary_matrix(U, endian="little")
     assert _tableau(pulses.emit_r, 1, 0, th, ph) == want
+    assert _circ(pulses.emit_r, 0, th - 2 * PI, ph - 2 * PI) == _circ(pulses.emit_r, 0, th, ph)   # the same angles
 
 
 @pytest.mark.parametrize("k", range(4))
-def test_ms_agrees_with_check_cert_and_is_the_rotation(k):
+def test_ms_is_the_rotation_it_names(k):
     th = k * PI / 2
-    assert _circ(pulses.emit_ms, 0, 1, th) == _circ(check_cert._emit_ms, 0, 1, th)
+    assert _circ(pulses.emit_ms, 0, 1, th - 2 * PI) == _circ(pulses.emit_ms, 0, 1, th)
     U = _expm_pauli(th, np.kron(X, X))
     assert _tableau(pulses.emit_ms, 2, 0, 1, th) == \
         stim.Tableau.from_unitary_matrix(U, endian="little")
 
 
 @pytest.mark.parametrize("k", range(4))
-def test_rzz_agrees_with_check_cert_and_is_the_rotation(k):
+def test_rzz_is_the_rotation_it_names(k):
     th = k * PI / 2
-    assert _circ(pulses.emit_rzz, 0, 1, th) == _circ(check_cert._emit_rzz, 0, 1, th)
-    assert _circ(pulses.emit_rzz, 0, 1, th - 2 * PI) == _circ(check_cert._emit_rzz, 0, 1, th - 2 * PI)
+    assert _circ(pulses.emit_rzz, 0, 1, th - 2 * PI) == _circ(pulses.emit_rzz, 0, 1, th)
     U = _expm_pauli(th, np.kron(Z, Z))
     assert _tableau(pulses.emit_rzz, 2, 0, 1, th) == \
         stim.Tableau.from_unitary_matrix(U, endian="little")
 
 
-def test_the_entangling_pulses_are_the_gate_sets_and_the_bridges():
-    """One table of entangling pulses in three places: the gate sets, the copy, the bridge."""
+def test_the_entangling_pulses_are_the_gate_sets():
+    """The same two names in the gate sets, in this table and in the certificate's check."""
     from qccd.ir import gate_sets
 
     assert tuple(pulses.ENTANGLING) == gate_sets.ENTANGLERS == tuple(check_cert.ENTANGLING) == ("MS", "RZZ")
@@ -113,9 +99,9 @@ def test_vz_is_the_phase_it_names(k):
         stim.Tableau.from_unitary_matrix(U, endian="little")
 
 
-def test_right_angle_predicate_is_the_bridges():
-    for x in (0.0, PI / 2, -PI, 3 * PI / 2 + 1e-12, 0.3, PI / 4):
-        assert pulses.is_right_angle(x) == check_cert.is_right_angle(x)
+def test_a_right_angle_is_a_multiple_of_a_quarter_turn():
+    assert all(map(pulses.is_right_angle, (0.0, PI / 2, -PI, 3 * PI / 2 + 1e-12)))
+    assert not any(map(pulses.is_right_angle, (0.3, PI / 4)))
 
 
 def test_non_clifford_is_refused_not_rounded():
