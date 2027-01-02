@@ -70,6 +70,11 @@ def _lean() -> bool:
         return False
 
 
+def _pyodide() -> bool:
+    from qccd.site import debugpage
+    return debugpage.release().is_file()
+
+
 def _deck() -> bool:
     from qccd.ir.import_deck import DEFAULT_HTML
     return (ROOT / DEFAULT_HTML).exists()
@@ -94,6 +99,7 @@ NEEDS = {
     "checker": ("the Lean checker: `qccd toolchain install`", lambda: _tool("qcheck")),
     "lean": ("the Lean release that qccd/distributed/ir/lean/lean-toolchain names", _lean),
     "cert": ("a QCCDCert build, which is private until its paper is out", _cert),
+    "pyodide": ("Python for the browser: `python -c \"from qccd.site import debugpage; debugpage.pyodide_files()\"`", _pyodide),
     "deck": ("the 24-ancilla schedule's page, which is third-party and not in the repository", _deck),
 }
 #: the error that says a need is missing, met while the test runs -> the need

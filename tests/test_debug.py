@@ -32,7 +32,6 @@ C = REPO / "qccd" / "site" / "compiled"
 # the Bell pair as the compiler emits it, BEFORE the cooling pass: its MS gate starts hot (R7 fails at
 # step 7), which is exactly what the pass is for -- a program with a known failure, kept in the repository
 ARCH, PROG, CERT = C / "chain4.arch.json", C / "bell" / "prog.tsir.json", C / "bell" / "prog.qcert.json"
-PYODIDE = REPO / "out" / "debug-cache"
 
 
 
@@ -468,12 +467,9 @@ def test_the_mirror_lets_the_rule_language_compile():
 
 def _pyodide_dir():
     """The runtime exactly as the page serves it (renamed and patched, debugpage.served), made from
-    the cached release; None when there is no cached release (a site build fetches it)."""
+    the cached release."""
     from qccd.site import debugpage as dp
-    tar = PYODIDE / f"pyodide-core-{dp.PYODIDE_VERSION}.tar.bz2"
-    if not tar.exists():
-        return None
-    d = PYODIDE / f"served-{dp.PYODIDE_VERSION}"
+    d = dp.CACHE / f"served-{dp.PYODIDE_VERSION}"
     d.mkdir(parents=True, exist_ok=True)
     for name, data in dp.pyodide_files().items():
         if not (d / name).exists() or (d / name).read_bytes() != data:
@@ -482,11 +478,10 @@ def _pyodide_dir():
 
 
 @pytest.mark.node
+@pytest.mark.pyodide
 def test_the_rule_language_runs_in_the_browser_runtime(tmp_path):
     """The zip the page ships, under the pinned Pyodide (in Node): the same verdicts as here."""
     d = _pyodide_dir()
-    if d is None:
-        pytest.skip("no cached Pyodide release (out/debug-cache): a site build fetches it")
     from qccd.site import debugpage as dp
     (tmp_path / "qccd-py.zip").write_bytes(dp.python_zip())
     script = tmp_path / "run.mjs"
@@ -590,12 +585,11 @@ def _bell_site(out: Path) -> Path:
 
 
 @pytest.mark.browser
+@pytest.mark.pyodide
 def test_a_website_page_opened_with_my_agent_is_reviewed_in_its_panel(tmp_path, monkeypatch):
     """A Studio page of the website, opened through the person's workspace (`qccd web`): "Review
     with my agent" writes the request into the chat frame (another origin, by message) and does not
     send it; the agent drives the same panel with its page tool (inspect, note), and reads it."""
-    if _pyodide_dir() is None:
-        pytest.skip("no cached Pyodide release (out/debug-cache): a site build fetches it")
     import http.server
     import sys
     import threading
@@ -663,11 +657,10 @@ def test_a_website_page_opened_with_my_agent_is_reviewed_in_its_panel(tmp_path, 
 
 
 @pytest.mark.browser
+@pytest.mark.pyodide
 def test_the_page_in_a_browser(tmp_path):
     """The Debug page hosting a Studio page: open, step, watch, check, crosses, report -- and the
     same under the workspace mirror's security policy."""
-    if _pyodide_dir() is None:
-        pytest.skip("no cached Pyodide release (out/debug-cache): a site build fetches it")
     site = _bell_site(tmp_path / "site")
     from qccd.workspace.mirror import mirror_csp
     assert 'id="qdbg-loader"' in (site / "compilation" / "ex" / "bell.html").read_text(encoding="utf-8")
