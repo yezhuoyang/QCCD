@@ -25,9 +25,11 @@ one movement template where an odd-even sort needs many, so the IR has to be abl
 
 from __future__ import annotations
 
+import functools
 import json
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from sys import intern
 from typing import Iterable, Iterator, Mapping, Sequence
 
 __all__ = [
@@ -67,6 +69,18 @@ INSTRUCTION_TYPES = (
 )
 
 
+def _name(x) -> str:
+    """An ion's, a trap's or a segment's name as read from a file: one string for all its uses.  A
+    step of a ring names every ion it moves, so a long programme holds each name ten thousand times."""
+    return intern(str(x))
+
+
+@functools.lru_cache(maxsize=4096)
+def _places(a: int, b: int) -> tuple[int, int]:
+    """One pair for all its uses, as `_name`."""
+    return (a, b)
+
+
 @dataclass(frozen=True, slots=True)
 class Participant:
     """One ion's movement inside a `simd` cycle."""
@@ -92,11 +106,11 @@ class Participant:
     def from_json(d: Mapping) -> "Participant":
         at = d.get("at")
         return Participant(
-            ion=str(d["ion"]),
-            src=str(d["from"]),
-            dst=str(d["to"]),
-            via=tuple(str(v) for v in d.get("via", ())),
-            at=(int(at[0]), int(at[1])) if at is not None else None,
+            ion=_name(d["ion"]),
+            src=_name(d["from"]),
+            dst=_name(d["to"]),
+            via=tuple(_name(v) for v in d.get("via", ())),
+            at=_places(int(at[0]), int(at[1])) if at is not None else None,
         )
 
 
@@ -325,21 +339,21 @@ class Instruction:
 
     @staticmethod
     def from_json(d: Mapping) -> "Instruction":
-        pairs = tuple((str(a), str(b)) for a, b in d.get("pairs", ()))
+        pairs = tuple((_name(a), _name(b)) for a, b in d.get("pairs", ()))
         return Instruction(
-            type=str(d["type"]),
+            type=_name(d["type"]),
             id=int(d["id"]),
             cls=d.get("class"),
             mode=d.get("mode"),
             template=d.get("template"),
             participants=tuple(Participant.from_json(p) for p in d.get("participants", ())),
-            holds=tuple(str(h) for h in d.get("holds", ())),
+            holds=tuple(_name(h) for h in d.get("holds", ())),
             gate=d.get("gate"),
             arity=d.get("arity"),
             params=tuple(tuple(float(x) for x in p) for p in d.get("params", ())),
             pairs=pairs,
-            ions=tuple(str(i) for i in d.get("ions", ())),
-            sites=tuple(str(s) for s in d.get("sites", ())),
+            ions=tuple(_name(i) for i in d.get("ions", ())),
+            sites=tuple(_name(s) for s in d.get("sites", ())),
             at=tuple(int(x) for x in d.get("at", ())),
             broadcast=bool(d.get("broadcast", False)),
             background=bool(d.get("background", False)),
@@ -457,7 +471,7 @@ class TSIR:
 
     @staticmethod
     def from_json(d: Mapping) -> "TSIR":
-        instrs = [Instruction.from_json(i) for i in d.get("instructions", ())]
+        instrs = [i if isinstance(i, Instruction) else Instruction.from_json(i) for i in d.get("instructions", ())]
         # the migration hook: a document written before `id_seq` existed carries ids
         # that were positions, and positions are already unique, so reinterpreting them
         # as identities is safe -- the allocator just has to resume above the highest.
@@ -480,7 +494,60 @@ class TSIR:
 
     @staticmethod
     def load(path: str | Path) -> "TSIR":
-        return TSIR.from_json(json.loads(Path(path).read_text(encoding="utf-8")))
+        return TSIR.from_json(_document(Path(path).read_text(encoding="utf-8")))
+
+
+def _document(text: str) -> dict:
+    """`json.loads(text)` of a programme, its instructions already made.
+
+    They are read one at a time, and each one's JSON is let go before the next.  Read whole, the JSON
+    of a long programme lies between the instructions made from it, and the memory it took cannot be
+    given back: 2.7 GB for a programme that holds 0.6."""
+    decode, space = json.JSONDecoder().raw_decode, json.decoder.WHITESPACE.match
+    at = 0
+
+    def expect(mark: str) -> None:
+        nonlocal at
+        at = space(text, at).end()
+        if text[at:at + 1] != mark:
+            raise ValueError(f"no {mark!r} at {at}")
+        at = space(text, at + 1).end()
+
+    def more(end: str) -> bool:
+        """Whether another item follows, or the list or object ends here."""
+        nonlocal at
+        at = space(text, at).end()
+        if text[at:at + 1] == end:
+            at += 1
+            return False
+        expect(",")
+        return True
+
+    doc: dict = {}
+    try:
+        expect("{")
+        while True:
+            key, at = decode(text, at)
+            expect(":")
+            if key == "instructions":
+                expect("[")
+                doc[key] = made = []
+                while True:
+                    one, at = decode(text, at)
+                    if type(one) is not dict:
+                        raise ValueError("an instruction is an object")
+                    made.append(Instruction.from_json(one))
+                    if not more("]"):
+                        break
+            else:
+                doc[key], at = decode(text, at)
+            if not more("}"):
+                break
+        if space(text, at).end() != len(text) or not all(type(k) is str for k in doc):
+            raise ValueError("more than one document")
+    except ValueError:
+        return json.loads(text)         # no instructions, or not a programme: json reads it, or says what is wrong
+    return doc
 
 
 def validate_program(prog: TSIR) -> list[str]:
