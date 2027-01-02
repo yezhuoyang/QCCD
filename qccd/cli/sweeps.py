@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .common import ARCH_DIR
+from .common import machine_file
 
 
 def cmd_analyses(args) -> int:
@@ -40,8 +40,13 @@ def _parse_values(raw: str):
             return x.strip()
 
     if ":" in raw:
-        lo, hi, step = (float(x) for x in raw.split(":"))
-        n = int(round((hi - lo) / step))
+        try:
+            lo, hi, step = (float(x) for x in raw.split(":"))
+            n = int(round((hi - lo) / step))
+        except (ValueError, ZeroDivisionError):
+            n = -1
+        if n < 0:
+            raise SystemExit(f"{raw!r} is not a range: write lo:hi:step, with a step that leads from lo to hi")
         # ROUND TO THE STEP'S OWN PRECISION. `0 + 3*0.2` is 0.6000000000000001, which is
         # the correct float and a terrible axis label; the sweep key is printed verbatim.
         places = max(len(x.split(".")[1]) if "." in x else 0 for x in raw.split(":"))
@@ -53,8 +58,11 @@ def cmd_sweep(args) -> int:
     """Vary one knob and print the curve -- the question an architect actually asks."""
     from ..analysis import get_analysis
 
-    cls = get_analysis(args.analysis)
-    setup = {"device": str(ARCH_DIR / f"{args.device}.arch.json")}
+    try:
+        cls = get_analysis(args.analysis)
+    except KeyError as exc:
+        raise SystemExit(exc.args[0]) from None
+    setup = {"device": str(machine_file(args.device))}
     if args.model:
         setup["model"] = args.model
     for pair in args.set or ():
@@ -67,7 +75,10 @@ def cmd_sweep(args) -> int:
     a = cls(**setup)
 
     values = _parse_values(args.values)
-    r = a.sweep(args.key, values)
+    try:
+        r = a.sweep(args.key, values)          # a value that fails is a row of the result; this is the knob's name
+    except KeyError as exc:
+        raise SystemExit(exc.args[0]) from None
     print(f"{args.analysis} on {args.device}: {args.key} over "
           f"{len(values)} settings")
     print(r.table())
