@@ -253,7 +253,7 @@ logical error rates (distance is counted, noise is not sampled).
 
 | | deliverable | state |
 |---|---|---|
-| A1 | machine vocabulary; G1–G11 as rules, equal to `place_checks.py` on every example and mutation | ✅ `qccd/ruleset/machine.py`, `library/machine.rules`; 0.05 s per example |
+| A1 | machine vocabulary; G1–G11 as rules, equal to `place_checks.py` on every example and mutation | ✅ `qccd/gadget/rules/`; 0.05 s per example |
 | A2 | floorplan language, `town.floor`, F1–F9 | ✅ `qccd/gadget/floorplan.py`; the town round-trips exactly; seven broken floorplans each fail their rule |
 | A3 | parallel scheduler, G12–G14, traffic | ✅ `city.py` `parallel=True`; every example passes F1–F9 and G1–G14 and signs off; `magic_teleport` 817 → 508 ms (2026-10-20 pricing) |
 | A4 | gate definitions, nested guards, `sx`/`h`/`t`/`tdg`/`ccx`/`cswap`, contracts | ✅ `algorithm.py`, `gates/standard.alg`, `logic/contract.py`; every gate proved; the shipped T gadget was wrong, fixed |

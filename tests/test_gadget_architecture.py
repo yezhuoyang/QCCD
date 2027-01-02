@@ -1,6 +1,6 @@
 """The machine level (docs/ARCHITECTURE.md): rules as text, floorplans, parallel execution.
 
-* G1-G11, written in the rule language (`qccd/ruleset/library/machine.rules`), give the
+* G1-G11, written in the rule language (`qccd/gadget/rules/machine.rules`), give the
   place model's own checks' verdicts (`place_checks.py`) on every example, sequential and
   parallel, and on every mutation; G12-G14 catch what those checks never looked at.
 * The town is a floorplan (`examples/gadgets/floorplans/town.floor`) that loads into exactly
@@ -25,8 +25,8 @@ from qccd.gadget.library import LeafLibrary
 from qccd.gadget.logic.flat import sign_off
 from qccd.gadget.place_checks import check_places
 from qccd.gadget.town import town
-from qccd.ruleset import check, load as load_rules, names
-from qccd.ruleset.machine import machine_execution
+from qccd.gadget.rules import machine_execution, rule_set
+from qccd.ruleset import check, names
 
 ROOT = Path(__file__).resolve().parents[1]
 ALGS = ROOT / "examples" / "gadgets" / "algorithms"
@@ -74,20 +74,19 @@ def legacy(gir, lib, leaves) -> dict:
 
 
 def ours(gir, lib, leaves) -> dict:
-    rep = check(load_rules("machine"), machine_execution(lib, leaves, gir))
+    rep = check(rule_set("machine"), machine_execution(lib, leaves, gir))
     return {r.id: r.verdict for r in rep.results}
 
 
 # ------------------------------------------------------------------------- the rules are text
 
 def test_the_machine_rules_are_text_in_the_rule_language():
-    rs = load_rules("machine")
+    rs = rule_set("machine")
     assert rs.level == "machine"
     # G1-G14 on the schedule, H1-H2 on the hardware between the gadgets (GADGETS.md §4.2-4.3)
     assert [r.id for r in rs.rules] == [f"G{i}" for i in range(1, 15)] + ["H1", "H2"]
-    assert "machine" in names("machine") and "floorplan" in names("machine")
-    assert "machine" not in names()           # the device level's list is unchanged
-    fp = load_rules("floorplan")
+    assert not {"machine", "floorplan"} & set(names())     # they are about gadgets, not about one machine
+    fp = rule_set("floorplan")
     assert [r.id for r in fp.rules] == [f"F{i}" for i in range(1, 10)]
 
 
