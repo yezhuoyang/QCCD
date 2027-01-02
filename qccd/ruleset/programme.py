@@ -21,6 +21,7 @@ programme states that the order does not have (R0's `found`).
 from __future__ import annotations
 
 from collections import Counter
+from types import MappingProxyType
 from typing import Any, Mapping, Sequence
 
 from ..ir.tsir import iter_operands, iter_pairs
@@ -118,17 +119,16 @@ def hardware_of(arch) -> Hardware:
     )
 
 
-def _stated(o: Op, ins) -> None:
+def _misstated(o: Op, ins) -> str | None:
     """R0 for a laser operation: the chain positions its instruction states (`at`) are where its
-    ions stand.  An instruction that states none claims nothing."""
+    ions stand, or what is wrong.  An instruction that states none claims nothing."""
     if not ins.at or not o.facts.get("laser"):
-        return
+        return None
     pat = o.facts.get("pattern")
-    if pat is None or tuple(pat[1]) != tuple(ins.at):
-        from ..verify.chains import pattern_text
-        o.facts["misplaced"] = True
-        o.facts["chain_problem"] = (f"{o.text or o.kind} states position(s) {list(ins.at)}; its ions "
-                                    f"stand at {pattern_text(pat)}")
+    if pat is not None and tuple(pat[1]) == tuple(ins.at):
+        return None
+    from ..verify.chains import pattern_text
+    return f"{o.text or o.kind} states position(s) {list(ins.at)}; its ions stand at {pattern_text(pat)}"
 
 
 def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] | None = None,
@@ -201,13 +201,54 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
     # first spares a call, a `Site` and two hashes for every node and ion of every step.
     said_occ: dict[str, int] = {}
     said_pos: dict[str, str | None] = {}
-    sites: dict[str, Site] = {}
+    # ONE OBJECT PER DISTINCT VALUE.  A programme of 140,000 steps has five million operations on
+    # the same few hundred ions and few thousand routes, so a node, a rail, a route, the ions of an
+    # operation, the words about it and its facts are made once and shared: a few pointers each.
+    sites: dict[str, Site] = {s.id: s for s in hw.nodes}
+    rails: dict[str, Rail] = {r.id: r for r in hw.rails}
+    walks: dict[tuple, tuple] = {}         # first node and rails -> the sites and rails passed
+    teams: dict[tuple, tuple] = {}         # names -> the ions of one operation
+    words: dict[str, str] = {}
+    facts_of: dict[tuple, Mapping[str, Any]] = {}
 
     def place(n: str) -> Site:
         x = sites.get(n)
         if x is None:
             x = sites[n] = Site(n)
         return x
+
+    def rail(s: str) -> Rail:
+        x = rails.get(s)
+        if x is None:
+            x = rails[s] = Rail(s)
+        return x
+
+    def walk(ms) -> tuple:
+        """The sites and the rails one ion passes in its hops `ms`."""
+        key = (ms[0].src, *[m.seg.id for m in ms])
+        got = walks.get(key)
+        if got is None:
+            got = walks[key] = ((place(ms[0].src), *[place(m.dst) for m in ms]),
+                                tuple([rail(m.seg.id) for m in ms]))
+        return got
+
+    def team(names: Sequence[str]) -> tuple:
+        names = tuple(names)
+        got = teams.get(names)
+        if got is None:
+            got = teams[names] = tuple([ion(i) for i in names])
+        return got
+
+    def shared(facts: dict) -> Mapping[str, Any]:
+        key = tuple(facts.items())
+        got = facts_of.get(key)
+        if got is None:
+            got = facts_of[key] = MappingProxyType(facts)
+        return got
+
+    def also(o: Op, **more) -> None:
+        """Say more about `o`, and about no other operation that shares its facts."""
+        o.facts = shared({**o.facts, **more})
 
     def occupies(n: str, i: int, c: int) -> None:
         if said_occ.get(n, said_occ) != c:
@@ -296,7 +337,7 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             for n in touched:
                 occupies(n, during, max(v.occ_before.get(n, 0), v.occ_after.get(n, 0)) + transit.get(n, 0))
             for sid, c in Counter(m.seg.id for m in v.moves).items():
-                occ.set(Rail(sid), during, c)
+                occ.set(rail(sid), during, c)
             for m in v.moves:
                 stands(m.ion, during, None)
             if c2 is not None:
@@ -312,7 +353,7 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             occupies(n, after, v.occ_after.get(n, 0))
         if moving:
             for sid in {m.seg.id for m in v.moves}:
-                occ.set(Rail(sid), after, 0)
+                occ.set(rail(sid), after, 0)
         for i in carried:
             if v.pos_before.get(i) != v.pos_after.get(i) or moving:
                 stands(i, after, v.pos_after.get(i))
@@ -323,10 +364,10 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             if isinstance((ins.meta or {}).get("op"), (list, tuple)) else \
             ((int(ins.meta["op"]),) if isinstance((ins.meta or {}).get("op"), int) else ())
 
-        def mk(kind: str, ions_: Sequence[str], site: str | None = None, **facts) -> Op:
-            o = Op(index=len(ops), kind=kind, ions=tuple(ion(i) for i in ions_), start=before,
-                   end=after, t0=t0, t1=t1, site=Site(site) if site is not None else None,
-                   step=k, serves=serves, facts=facts)
+        def mk(kind: str, ions_: Sequence[str], text: str, site: str | None = None, **facts) -> Op:
+            o = Op(index=len(ops), kind=kind, ions=team(ions_), start=before, end=after, t0=t0, t1=t1,
+                   site=place(site) if site is not None else None, step=k, serves=serves,
+                   facts=shared(facts), text=words.setdefault(text, text))
             ops.append(o)
             return o
 
@@ -377,29 +418,27 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             passed = dict(cs.passed) if cs is not None else {}
             stated = {p.ion: p.at for p in ins.participants if p.at is not None}
             for i, ms in routes:
-                path = [Site(ms[0].src)] + [Site(m.dst) for m in ms]
                 entails = ms[0].entails
-                o = mk("move", [i], None, motion=motion[i],
-                       **({"motion_mirror": motion_mirror[i]} if motion_mirror is not None else {}),
-                       split="split" in entails, merge="merge" in entails,
-                       # a reorder is a swap instruction of its own, never paid inside a move
-                       swap_paid=False, at_chain_end=i not in inside,
-                       from_inside=i in inside, passes=i in passed,
-                       exchange=bool(c2 is not None and c2.exchange))
+                facts: dict[str, Any] = {"motion": motion[i]}
+                if motion_mirror is not None:
+                    facts["motion_mirror"] = motion_mirror[i]
+                # a reorder is a swap instruction of its own, never paid inside a move
+                facts.update(split="split" in entails, merge="merge" in entails, swap_paid=False,
+                             at_chain_end=i not in inside, from_inside=i in inside,
+                             passes=i in passed, exchange=bool(c2 is not None and c2.exchange))
                 got = cs.moved.get(i) if cs is not None else None
                 if i in stated and got is not None and tuple(stated[i]) != tuple(got):
-                    o.facts["misplaced"] = True
-                    o.facts["chain_problem"] = (f"{i} states positions {list(stated[i])}, the chains "
-                                                f"give {list(got)}")
+                    facts["misplaced"] = True
+                    facts["chain_problem"] = (f"{i} states positions {list(stated[i])}, the chains "
+                                              f"give {list(got)}")
                 if got is not None:
-                    o.facts["at"] = tuple(got)
+                    facts["at"] = tuple(got)
                 if i in passed:
-                    o.facts["passes_what"] = passed[i]
+                    facts["passes_what"] = passed[i]
                 if ms[-1].dst in bends:
-                    o.facts["malformed"] = True
-                o.path = tuple(path)
-                o.rails = tuple(Rail(m.seg.id) for m in ms)
-                o.text = f"move {i} {ms[0].src}→{ms[-1].dst}"
+                    facts["malformed"] = True
+                o = mk("move", [i], f"move {i} {ms[0].src}→{ms[-1].dst}", **facts)
+                o.path, o.rails = walk(ms)
                 for m in ms:
                     # the loop step of one RAIL: a corner's two rails are each one step
                     # along the loop, as a straight rail is, so R11 sees one direction
@@ -414,18 +453,16 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
                     label = hop_labels.get(named)
                     if label is None:
                         label = hop_labels[named] = hop_label(dev, on_loop, m.src, m.dst, m.seg)
-                    hops.append(Hop(len(hops), o, ion(i), Site(m.src), Site(m.dst), Rail(m.seg.id),
+                    hops.append(Hop(len(hops), o, ion(i), place(m.src), place(m.dst), rail(m.seg.id),
                                     loop=loop, shift=shift,
                                     label_=label))
         elif ins.type == "swap":
             bad = list(cs.problems) if cs is not None else []
             for a, b in ins.pairs:
-                o = mk("swap", [a, b], v.pos_before.get(a), at=tuple(ins.at))
-                o.text = f"swap {a},{b}"
+                o = mk("swap", [a, b], f"swap {a},{b}", v.pos_before.get(a), at=tuple(ins.at))
                 mine = [x for x in bad if x.startswith(f"swap {a},{b}:") or x.startswith("swap at ")]
                 if mine:
-                    o.facts["misplaced"] = True
-                    o.facts["chain_problem"] = "; ".join(mine)
+                    also(o, misplaced=True, chain_problem="; ".join(mine))
         elif ins.type == "gate":
             declared = tuple(ins.sites)
             # a frame change and an identity are no pulse: no laser reaches the ion
@@ -434,34 +471,35 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
             for operands in iter_operands(ins):
                 site = v.pos_before.get(operands[0])
                 if len(operands) == 2:
-                    o = mk("gate2", operands, site, gate=ins.gate, declared_sites=declared,
-                           laser=True, pattern=reach.get(tuple(operands)))
-                    o.text = f"{ins.gate or 'gate'} {operands[0]},{operands[1]}"
+                    o = mk("gate2", operands, f"{ins.gate or 'gate'} {operands[0]},{operands[1]}", site,
+                           gate=ins.gate, declared_sites=declared, laser=True,
+                           pattern=reach.get(tuple(operands)))
                     hk = before
                     for i in operands:
                         heat.setdefault(ion(i), {})[hk] = float(v.quanta.get(i, 0.0))
                 else:
-                    o = mk("gate1", operands, site, gate=ins.gate, declared_sites=declared,
-                           laser=pulse, pattern=reach.get(tuple(operands)))
-                    o.text = f"{ins.gate or 'gate'} {operands[0]}"
-                _stated(o, ins)
+                    o = mk("gate1", operands, f"{ins.gate or 'gate'} {operands[0]}", site,
+                           gate=ins.gate, declared_sites=declared, laser=pulse,
+                           pattern=reach.get(tuple(operands)))
+                wrong = _misstated(o, ins)
+                if wrong is not None:
+                    also(o, misplaced=True, chain_problem=wrong)
         elif ins.type in ("measure", "reset"):
             reach = dict(zip(laser_operands(ins), cs.patterns)) if cs is not None else {}
             for i in ins.ions:
-                o = mk(ins.type, [i], v.pos_before.get(i), laser=True, pattern=reach.get((i,)))
-                o.text = f"{ins.type} {i}"
-                _stated(o, ins)
+                o = mk(ins.type, [i], f"{ins.type} {i}", v.pos_before.get(i), laser=True,
+                       pattern=reach.get((i,)))
+                wrong = _misstated(o, ins)
+                if wrong is not None:
+                    also(o, misplaced=True, chain_problem=wrong)
         elif ins.type == "cool":
             cooled = ins.ions or (tuple(v.pos_before) if ins.broadcast else ())
-            o = mk("cool", cooled, None)
-            o.text = "cool" + (" all" if not ins.ions else " " + ",".join(ins.ions[:4]))
+            o = mk("cool", cooled, "cool" + (" all" if not ins.ions else " " + ",".join(ins.ions[:4])))
             if bgv is not None and bgv.role == "opens":
-                o.facts["background"] = True
-                o.facts["closed_by"] = bgv.closed_by
+                also(o, background=True, closed_by=bgv.closed_by)
                 o.text += " in background"
                 if bgv.reasons():
-                    o.facts["malformed"] = True
-                    o.facts["background_problem"] = "; ".join(bgv.reasons())
+                    also(o, malformed=True, background_problem="; ".join(bgv.reasons()))
                 open_cool[:] = [o]
         if bgv is not None and bgv.role == "under":
             for o in ops[first_op:]:
@@ -478,13 +516,12 @@ def programme_execution(prog, arch, model, *, circuit: Sequence[CircuitOpData] |
                     why = (f"{o.text or o.kind} enters {', '.join(entered[:4])}, where cooling "
                            f"#{bgv.cool} is still cooling an ion in the background")
                 if why is not None:
-                    o.facts["malformed"] = True
-                    o.facts["background_problem"] = why
+                    also(o, malformed=True, background_problem=why)
         elif bgv is not None and bgv.role == "closes" and open_cool:
             # the cooling ends here: it lasted from its own step to the end of this wait
             open_cool[0].end = after
             open_cool[0].t1 = t1
-            open_cool[0].facts["closed_at_step"] = k
+            also(open_cool[0], closed_at_step=k)
             st["closes"] = open_cool[0]
             del open_cool[:]
         steps.append(st)

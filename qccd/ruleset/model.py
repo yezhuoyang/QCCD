@@ -99,7 +99,7 @@ class CircuitOp(Entity):
     kind = "circuit operation"
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, slots=True)
 class Op:
     """One operation of the execution.
 
@@ -111,6 +111,8 @@ class Op:
     ``rails``   for transport: the rails it uses
     ``start``/``end``  instants (indices); ``t0``/``t1`` the same in microseconds
     ``step``    the programme step, or None in a schedule
+    ``facts``   what the rules' words read off this operation alone; the operations of a
+                programme that say the same share one read-only mapping
     """
 
     index: int
@@ -125,7 +127,7 @@ class Op:
     rails: tuple[Rail, ...] = ()
     step: int | None = None
     serves: tuple[int, ...] = ()           # circuit operations this op belongs to
-    facts: dict[str, Any] = field(default_factory=dict)
+    facts: Mapping[str, Any] = field(default_factory=dict)
     text: str = ""
 
     def __hash__(self) -> int:
@@ -146,7 +148,7 @@ class Op:
         return f"{self.text or self.kind}{where}{when}"
 
 
-@dataclass(eq=False)
+@dataclass(eq=False, slots=True)
 class Hop:
     """One rail crossed by one transport operation: the unit a motion is made of."""
 
@@ -218,7 +220,7 @@ class Timeline:
         self.times: dict[Any, list[int]] = {}
         self.values: dict[Any, list[Any]] = {}
         self.default = default
-        self.dirty: dict[int, set] = {}
+        self.dirty: dict[int, list] = {}         # an instant -> the keys changed there, each once
         self.initial: set = set()
 
     def set(self, key: Any, i: int, value: Any) -> None:
@@ -229,17 +231,17 @@ class Timeline:
             if i == 0:
                 self.initial.add(key)
             else:
-                self.dirty.setdefault(i, set()).add(key)
+                self.dirty.setdefault(i, []).append(key)
             return
         vs = self.values[key]
         if vs[-1] == value:
             return
         if ts[-1] == i:
-            vs[-1] = value
+            vs[-1] = value                       # heard of at this instant already
         else:
             ts.append(i)
             vs.append(value)
-        self.dirty.setdefault(i, set()).add(key)
+            self.dirty.setdefault(i, []).append(key)
 
     def at(self, key: Any, i: int) -> Any:
         ts = self.times.get(key)
@@ -251,7 +253,7 @@ class Timeline:
     def changed(self, i: int) -> set:
         if i == 0:
             return set(self.initial)
-        return self.dirty.get(i, set())
+        return set(self.dirty.get(i, ()))
 
     def keys(self) -> Iterable[Any]:
         return self.times.keys()
