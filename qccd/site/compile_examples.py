@@ -1,11 +1,9 @@
 """`python -m qccd.site.compile_examples` -- the basic gates, compiled and verified.
 
-The Compilation page shows every basic QASM gate going through the real pipeline: the
-OCaml compiler (`qccdc_cli.exe compile`), the order inside every chain made explicit
-(`qccd.compile.chain_order.explicit`, as `compile_with_qccdc` does: qccdc keeps none), the cooling
-pass, the 22 replayed rules, the
-checker input, and R10 by the proved Lean checker and the stabilizer tableau (or the exact
-unitary outside the Clifford fragment).  Those tools live on the machine that builds the
+The Compilation page shows every basic QASM gate going through the real pipeline: compiled and
+cooled by the path every other circuit takes (`qccd.qec.compile_with_qccdc`), then the replayed
+rules, the checker input, and R10 by the proved Lean checker and the stabilizer tableau (or the
+exact unitary outside the Clifford fragment).  Those tools live on the machine that builds the
 repository, not on the machine that builds the site, so this script runs them once and
 writes what they produced under `qccd/site/compiled/<id>/`; `python -m qccd site` reads
 that directory and never needs a toolchain.  Every artefact on the page is one of these
@@ -26,19 +24,20 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 from ..arch import expanded, load as load_arch
+from ..ir.provenance import blank_root_file
 from ..procs import python_module
-from ..repo_paths import REPO as ROOT
+from ..qec import CompileFailed, compile_with_qccdc
+from ..toolchain import Toolchain
 
 HERE = Path(__file__).resolve().parent
-COMPILER = ROOT / "Compiler"
-QCCDC = COMPILER / "ocaml" / "_build" / "default" / "bin" / "qccdc_cli.exe"
-QCHECK = COMPILER / "lean" / ".lake" / "build" / "bin" / "qcheck.exe"
 OUT = HERE / "compiled"
 
 def header(n: int = 2) -> str:
@@ -119,11 +118,9 @@ ALGO_CMD = {"algo_rot": "rotate"}
 LOWERING_QASM = 'OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[3];\ncreg c[3];\nccx q[0],q[1],q[2];\n'
 
 
-def sh(cmd: list, timeout: int = 900) -> tuple[int, str, float]:
-    t0 = time.time()
-    r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout,
-                       cwd=str(COMPILER))
-    return r.returncode, (r.stdout or "") + (r.stderr or ""), time.time() - t0
+def sh(cmd: list, timeout: int = 900) -> str:
+    r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout)
+    return (r.stdout or "") + (r.stderr or "")
 
 
 def device(name: str = "ring6d") -> tuple[Path, Path]:
@@ -144,48 +141,38 @@ def compile_one(gid: str, body: str, title: str, note: str, arch: Path, exp: Pat
                 n_qubits: int = 2) -> dict:
     d = OUT / gid
     d.mkdir(parents=True, exist_ok=True)
-    qasm = d / "circuit.qasm"
+    qasm, prefix, cooled = d / "circuit.qasm", d / "prog", d / "prog.cooled.tsir.json"
     qasm.write_text(header(n_qubits) + body + "\n", encoding="utf-8", newline="\n")
-    prefix = d / "prog"
-    rc, log, secs = sh([QCCDC, ALGO_CMD.get(gid, "compile"), qasm, "--arch", exp, "-o", prefix])
-    if rc != 0 or not (d / "prog.tsir.json").exists():
-        raise SystemExit(f"{gid}: the compiler refused:\n{log[-800:]}")
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            compile_with_qccdc(qasm.read_text(encoding="utf-8"), arch, tmp, mode=ALGO_CMD.get(gid, "compile"))
+        except CompileFailed as exc:
+            raise SystemExit(f"{gid}: {exc}") from None
+        for name in ("prog.tsir.json", "prog.qcert.json", cooled.name):
+            shutil.copyfile(Path(tmp) / name, d / name)
+        compiled = json.loads((Path(tmp) / "compile.json").read_text(encoding="utf-8"))
+    log = compiled["log"]
     summary = next((ln.strip() for ln in log.splitlines() if "instructions" in ln and "layers" in ln), "")
-    # qccdc keeps no order inside a chain: the physical swaps each leaving ion needs (R42), one chain
-    # position a laser step (R34) and every position stated, written in place as compile_with_qccdc does
-    from qccd.arch import Architecture
-    from qccd.compile.chain_order import explicit
-    from qccd.cost.models import corrected_model
-    from qccd.ir.tsir import TSIR
-    cert_p = d / "prog.qcert.json"
-    ordered, cert_doc, chain_report = explicit(
-        TSIR.load(str(d / "prog.tsir.json")), json.loads(cert_p.read_text(encoding="utf-8")),
-        Architecture.from_json(json.loads(arch.read_text(encoding="utf-8"))), model=corrected_model())
-    ordered.save(str(d / "prog.tsir.json"), indent=None)
-    cert_p.write_text(json.dumps(cert_doc), encoding="utf-8")
     # the compiler's own account of its decisions (the placement candidates and their
     # scores, the hill-climb, a tight device): shown on the page as it was printed
     notes = [ln.strip()[2:] for ln in log.splitlines() if ln.startswith("  - ")]
     regime = re.search(r"\((\S+) regime\)", log)
-    cooled = d / "prog.cooled.tsir.json"
-    rc, clog, _ = sh(python_module("qccd.compile.cool", d / "prog.tsir.json", "--arch", arch, "-o", cooled))
-    if rc != 0:
-        raise SystemExit(f"{gid}: cooling failed:\n{clog[-800:]}")
     # the repository ships this file: its provenance must not name this machine's checkout
-    from qccd.ir.provenance import blank_root_file
     blank_root_file(cooled)
-    rc, rlog, _ = sh(python_module("qccd.verify.check_tsir", cooled, "--arch", arch, "--model", "corrected", "--json"))
+    rlog = sh(python_module("qccd.verify.check_tsir", cooled, "--arch", arch, "--model", "corrected", "--json"))
     rules = json.loads(rlog[rlog.index("{"):]) if "{" in rlog else {"error": rlog[-400:]}
     (d / "rules.json").write_text(json.dumps(rules, indent=1) + "\n", encoding="utf-8", newline="\n")
     sh(python_module("qccd.verify.mk_qcheck_input", prefix, "--arch", exp, "-o", d / "prog.qcheck.json"))
-    rc, vlog, lsecs = sh(python_module("qccd.verify.check_cert", prefix, "--qasm", qasm, "--arch", arch,
-                                       "--qcheck", d / "prog.qcheck.json", "--json"), timeout=1800)
+    t0 = time.time()
+    vlog = sh(python_module("qccd.verify.check_cert", prefix, "--qasm", qasm, "--arch", arch,
+                            "--qcheck", d / "prog.qcheck.json", "--json"), timeout=1800)
+    lsecs = time.time() - t0
     verdict = json.loads(vlog[vlog.index("{"):]) if "{" in vlog else {"error": vlog[-400:]}
     (d / "verdict.json").write_text(json.dumps(verdict, indent=1) + "\n", encoding="utf-8", newline="\n")
     meta = {"id": gid, "title": title, "note": note, "compiler": summary, "device": dev, "device_about": DEVICES[dev][2],
             "notes": notes, "regime": regime.group(1) if regime else "", "n_qubits": n_qubits,
-            "chain_order": chain_report,
-            "compile_seconds": round(secs, 2), "check_seconds": round(lsecs, 1)}
+            "chain_order": compiled["chain_order"],
+            "compile_seconds": round(compiled["compile_s"], 2), "check_seconds": round(lsecs, 1)}
     (d / "meta.json").write_text(json.dumps(meta, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(f"  {gid:8s} {summary[:70]:70s} rules {len(rules.get('passed', []))} passed, "
           f"{len(rules.get('failed', []))} failed | R10 {verdict.get('R10')} ({lsecs:.0f} s)", flush=True)
@@ -215,9 +202,9 @@ def main(argv=None) -> int:
     """`--only id [id ...]` compiles a subset; everything else is left as it is."""
     args = list(sys.argv[1:] if argv is None else argv)
     only = set(args[args.index("--only") + 1:]) if "--only" in args else None
-    for exe in (QCCDC, QCHECK):
-        if not exe.exists():
-            raise SystemExit(f"{exe} is not built; see Compiler/README.md")
+    tools = Toolchain.discover()
+    if tools.qccdc is None or tools.qcheck is None:
+        raise SystemExit("qccdc and qcheck are needed: run `qccd toolchain install`, or build them (Compiler/README.md)")
     paths = {name: device(name) for name in DEVICES}
     todo = [(g, 2) for g in GATES] + [(g, 1 + max(int(x) for x in re.findall(r"q\[(\d+)\]", g[1]))) for g in ALGO]
     if only is not None:
@@ -228,7 +215,7 @@ def main(argv=None) -> int:
     if only is None or "lowering" in only:
         q = OUT / "ccx.qasm"
         q.write_text(LOWERING_QASM, encoding="utf-8", newline="\n")
-        rc, log, _ = sh([QCCDC, "decompose", q])
+        log = sh([tools.qccdc, "decompose", q])
         (OUT / "lowering.txt").write_text(log, encoding="utf-8", newline="\n")
         print("  lowering ", log.strip().splitlines()[-2:])
     print(f"-> {OUT}")

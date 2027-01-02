@@ -249,7 +249,7 @@ def compile_with_qccdc(qasm_text: str, arch, workdir, *, cool: bool = True,
         arch_path = work / "device.arch.json"
         arch_path.write_text(json.dumps(arch_doc), encoding="utf-8")
     qasm_path = work / "circuit.qasm"
-    qasm_path.write_text(qasm_text, encoding="utf-8")
+    qasm_path.write_text(qasm_text, encoding="utf-8", newline="\n")      # the certificate holds its hash: one on every system
     expanded = work / "device.expanded.json"
     t0 = time.time()
     deadline = t0 + timeout

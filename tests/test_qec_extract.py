@@ -105,6 +105,19 @@ def test_the_compile_folder_may_be_relative(tmp_path, monkeypatch):
     assert prog.is_file() and cert.is_file() and prog.parent == (tmp_path / "here").resolve()
 
 
+def test_the_certificate_hashes_the_circuit_alike_on_every_system(tmp_path):
+    """The file the compiler reads has plain line ends, so one circuit has one hash (FNV-1a), on Windows too."""
+    from qccd.toolchain import Toolchain
+    if Toolchain.discover().qccdc is None:
+        pytest.skip("qccdc is not installed")
+    qasm = get_experiment("rep3").qasm
+    _, cert = compile_with_qccdc(qasm, _arch("grid9x9"), tmp_path, mode="compile", timeout=300)
+    h = 0xCBF29CE484222325
+    for byte in qasm.encode("utf-8"):
+        h = (h ^ byte) * 0x100000001B3 % 2**64
+    assert json.loads(cert.read_text(encoding="utf-8"))["circuit_fnv1a"] == f"{h:016x}"
+
+
 def test_uncooled_grid_is_an_order_of_magnitude_worse(compiled):
     reports = {}
     for cool in (True, False):
