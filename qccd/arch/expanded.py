@@ -1,4 +1,4 @@
-"""Export an architecture in *expanded* form, for the OCaml compiler to consume.
+"""A machine in its *expanded* form, which the OCaml compiler and the Lean checker's input are made from.
 
 The OCaml side must never reimplement `qccd/arch/generators.py`.  A generator is a
 parameter tuple that *expands* into an explicit graph, and the expansion is where every
@@ -7,13 +7,12 @@ a junction), loop corners, resolved capacities.  Recomputing any of that in a se
 language is how two implementations silently disagree about what a junction is.
 
 So the contract is: Python owns expansion, OCaml consumes the expanded document.
-`Architecture.to_json(expanded=True)` already emits it; this script adds the two things
+`Architecture.to_json(expanded=True)` already emits it; this module adds the two things
 the compiler needs that are not in the document -- the SIMD class table (which is
 generated from the control model, not stored) and a per-node capability summary -- and
 pins a hash so a certificate can bind itself to one architecture.
 
-    python Compiler/bridge/export_arch.py arch/ring144_24v.arch.json \
-        -o Compiler/build/ring144_24v.expanded.json
+    python -m qccd.arch.expanded arch/ring144_24v.arch.json -o Compiler/build/ring144_24v.expanded.json
 """
 
 from __future__ import annotations
@@ -21,14 +20,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+from .device import Architecture
 
-from qccd.arch import Architecture  # noqa: E402
+__all__ = ["expand", "write"]
 
 
 def expand(arch: Architecture) -> dict:
@@ -65,13 +61,8 @@ def expand(arch: Architecture) -> dict:
     return doc
 
 
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("arch", help="path to a .arch.json")
-    ap.add_argument("-o", "--out", required=True, help="where to write the expanded form")
-    args = ap.parse_args(argv)
-
-    arch = Architecture.from_json(json.loads(Path(args.arch).read_text(encoding="utf-8")))
+def write(arch: Architecture, out: str | Path) -> dict:
+    """Write `arch` to `out` in its expanded form, and return the document."""
     doc = expand(arch)
 
     # The hash covers the expanded content, so a certificate that names it is bound to
@@ -80,15 +71,25 @@ def main(argv: list[str] | None = None) -> int:
     body = json.dumps(doc, sort_keys=True, separators=(",", ":"))
     doc["sha256"] = hashlib.sha256(body.encode("utf-8")).hexdigest()
 
-    out = Path(args.out)
+    out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+    return doc
 
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("arch", help="path to a .arch.json")
+    ap.add_argument("-o", "--out", required=True, help="where to write the expanded form")
+    args = ap.parse_args(argv)
+
+    arch = Architecture.from_json(json.loads(Path(args.arch).read_text(encoding="utf-8")))
+    doc = write(arch, args.out)
     dev = arch.device
     print(f"{arch.name}: {len(dev.nodes)} nodes, {len(dev.segments)} segments, "
           f"{len(dev.junction_nodes)} junctions, {len(doc['simd_classes'])} SIMD classes "
           f"(max {doc['max_simd_classes_per_cycle']}/cycle)")
-    print(f"  -> {out}  sha256 {doc['sha256'][:12]}")
+    print(f"  -> {args.out}  sha256 {doc['sha256'][:12]}")
     return 0
 
 

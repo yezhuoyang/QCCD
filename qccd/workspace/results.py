@@ -40,6 +40,7 @@ from typing import Any, Mapping
 
 from .bundle import _FILE_LIMITS as PROGRAM_LIMITS
 from .bundle import BundleError, archive_bundle, read_bundle, write_bundle
+from ..arch import expanded, load as load_arch
 from ..jsonsafe import canonical_bytes, digest, strict_loads
 from .store import dumps, loads
 from ..releases import board_device
@@ -320,11 +321,7 @@ class ResultsMixin:
         (work / "device.arch.json").write_text(json.dumps(board_device(r.arch_doc, rel)), encoding="utf-8")
         (work / "circuit.qasm").write_bytes(rel.circuit_path.read_bytes())
         self._progress(jid, "export", "expanding the machine for the compiler")
-        ex = run_limited([tc.python, tc.bridge / "export_arch.py", work / "device.arch.json", "-o",
-                          work / "device.expanded.json"], cwd=work, timeout=300, cancel=cancel)
-        if not ex.ok:
-            return {"_status": "cancelled" if ex.status == "cancelled" else "failed",
-                    "summary": "export failed", "log": (ex.stderr or ex.stdout)[-2000:]}
+        expanded.write(load_arch(work / "device.arch.json"), work / "device.expanded.json")
         want = params.get("compiler", "auto")
         if want not in ("auto", "compile", "rotate"):
             raise WorkspaceError("bad_request", "compiler must be auto, compile or rotate", status=422)

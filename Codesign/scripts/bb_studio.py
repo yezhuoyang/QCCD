@@ -36,6 +36,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from qccd.arch import load  # noqa: E402
+from qccd.arch.expanded import write as write_expanded  # noqa: E402
 from qccd.compile.decode import insert_decodes  # noqa: E402
 from qccd.cost import corrected_model  # noqa: E402
 from qccd.ir.tsir import TSIR, iter_pairs  # noqa: E402
@@ -188,7 +189,7 @@ CATALOG: tuple[dict, ...] = (
                "difference from this one.")},
     # the shapes the compiler does not serve yet: listed, never ranked; the router work for
     # them is a separate follow-up (the user, 2026-11-02).  ring146_h2_d72 is the device the probe
-    # of 2026-11-02 compiled (export_arch gives the same expanded device) with the same compiler
+    # of 2026-11-02 compiled (the expanded device is the same) with the same compiler
     # and circuit; its logs are `<key>.compile.log` / `<key>.rotate.log`.  The others were compiled
     # here, `<key>.compile.json` recording each try.
     # grid13x13 takes ring144_24v's control.channels and control.wiring (broadcast channels, WISE
@@ -514,7 +515,7 @@ def r10_verdict(entry: dict) -> dict | None:
     qasm = Path(entry.get("qasm") or str(prefix) + ".qasm")
     arch = Path(entry["arch"])
     key = _digest([Path(str(prefix) + ".tsir.json"), Path(str(prefix) + ".qcert.json"), qasm, arch,
-                   BRIDGE / "check_cert.py", BRIDGE / "mk_qcheck_input.py", BRIDGE / "export_arch.py"]
+                   BRIDGE / "check_cert.py", BRIDGE / "mk_qcheck_input.py", ROOT / "qccd" / "arch" / "expanded.py"]
                   + ([qcheck] if qcheck else []))
     try:
         cache = json.loads(R10_CACHE.read_text(encoding="utf-8"))
@@ -531,9 +532,8 @@ def r10_verdict(entry: dict) -> dict | None:
         def run(*cmd, timeout=1800):
             p = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout)
             return p.returncode, p.stdout + p.stderr
-        rc, log = run(sys.executable, BRIDGE / "export_arch.py", arch, "-o", expanded)
-        if rc == 0:
-            rc, log = run(sys.executable, BRIDGE / "mk_qcheck_input.py", prefix, "--arch", expanded, "-o", qc)
+        write_expanded(load(arch), expanded)
+        rc, log = run(sys.executable, BRIDGE / "mk_qcheck_input.py", prefix, "--arch", expanded, "-o", qc)
         why = ""
         if rc == 0:
             rc, log = run(sys.executable, BRIDGE / "check_cert.py", prefix, "--qasm", qasm, "--arch", arch,

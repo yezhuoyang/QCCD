@@ -516,7 +516,7 @@ JSON on disk is the *only* coupling between the three languages. Nothing is shar
 so every stage is independently runnable and independently diffable.
 
 ```
-python bridge/export_arch.py arch/ring144_24v.arch.json -o build/ring144_24v.expanded.json
+python -m qccd.arch.expanded arch/ring144_24v.arch.json -o build/ring144_24v.expanded.json
 python bridge/export_deck.py -o build/deck24.tsir.json
 
 cd ocaml && dune exec bin/qccdc_cli.exe -- arch ../build/ring144_24v.expanded.json

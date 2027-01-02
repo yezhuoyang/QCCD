@@ -50,13 +50,11 @@ from __future__ import annotations
 
 import json
 import math
-import subprocess
-import sys
 import time
 from pathlib import Path
 from typing import Mapping, Sequence
 
-from ..arch import Architecture
+from ..arch import Architecture, expanded
 from ..arch.sandwich import CONVEYOR, HOP, sandwich_roles
 from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET, resolve as resolve_gate_set
 from ..ir.tsir import TSIR, Participant
@@ -795,11 +793,7 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, n_data: int,
     arch_path = Path(arch_path).resolve()
     arch = Architecture.from_json(json.loads(arch_path.read_text(encoding="utf-8")))
     (work / "circuit.qasm").write_text(qasm_text, encoding="utf-8")
-    bridge = Path(__file__).resolve().parents[2] / "Compiler" / "bridge"
-    ex = subprocess.run([sys.executable, str(bridge / "export_arch.py"), str(arch_path), "-o",
-                         str(work / "device.expanded.json")], capture_output=True, text=True)
-    if ex.returncode:
-        raise RouteError(f"export_arch failed: {(ex.stdout + ex.stderr)[-400:]}")
+    expanded.write(arch, work / "device.expanded.json")
     prog, cert = compile_conveyor(qasm_text, arch, n_data, name=name, per_layer=per_layer,
                                   align=align, wait=wait, data_at=data_at,
                                   gate_set=gate_set, full_docks=full_docks, lane_dock=lane_dock)

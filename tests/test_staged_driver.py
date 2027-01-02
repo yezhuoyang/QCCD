@@ -20,6 +20,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from qccd.arch import load as load_arch
+from qccd.arch.expanded import write as write_expanded
 from qccd.compile import driver
 from qccd.compile.physical_stages import ANNOTATIONS, finish_program
 from qccd.compile.stages import STAGE_IDS, verify_manifest
@@ -246,10 +248,7 @@ def _real_compilation(tmp_path):
     arch_path = tmp_path / "device.arch.json"
     arch_path.write_text(json.dumps(Machine.chain(4).arch.to_json()), encoding="utf-8")
     expanded = tmp_path / "device.expanded.json"
-    export = subprocess.run([toolchain.python, str(toolchain.bridge / "export_arch.py"),
-                             str(arch_path), "-o", str(expanded)],
-                            capture_output=True, text=True, timeout=30)
-    assert export.returncode == 0, export.stderr
+    write_expanded(load_arch(arch_path), expanded)
     prefix = tmp_path / "prog"
     compile_result = subprocess.run([str(toolchain.qccdc), "compile", str(qasm), "--arch",
                                      str(expanded), "-o", str(prefix)],

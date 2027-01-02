@@ -36,18 +36,16 @@ from __future__ import annotations
 import json
 import math
 import random
-import subprocess
-import sys
 import time
 from pathlib import Path
 from typing import Mapping, Sequence
 
-from ..arch import Architecture
+from ..arch import Architecture, expanded
 from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET, resolve as resolve_gate_set
 from ..ir.tsir import TSIR, Participant
 from ..verify.chains import Chains
 from ..verify.replay import bend_vias
-from .c2lr_router import GATES_2Q, U3, Refused, RouteError, SourceOp, _parse
+from .c2lr_router import GATES_2Q, Refused, SourceOp, _parse
 from .layered import Emitter, certificate
 
 __all__ = ["Plan", "plan_times", "place", "compile_cyclone", "compile_with_router", "COMPILER_NAME"]
@@ -289,11 +287,7 @@ def compile_with_router(qasm_text: str, arch_path, workdir, *, n_data: int, tabl
     arch_path = Path(arch_path).resolve()
     arch = Architecture.from_json(json.loads(arch_path.read_text(encoding="utf-8")))
     (work / "circuit.qasm").write_text(qasm_text, encoding="utf-8")
-    bridge = Path(__file__).resolve().parents[2] / "Compiler" / "bridge"
-    ex = subprocess.run([sys.executable, str(bridge / "export_arch.py"), str(arch_path), "-o",
-                         str(work / "device.expanded.json")], capture_output=True, text=True)
-    if ex.returncode:
-        raise RouteError(f"export_arch failed: {(ex.stdout + ex.stderr)[-400:]}")
+    expanded.write(arch, work / "device.expanded.json")
     prog, cert = compile_cyclone(qasm_text, arch, n_data, name=name, gate_set=gate_set, plan=plan)
     if pack:
         # as few laser steps as the rules allow: same operation, same position, one step

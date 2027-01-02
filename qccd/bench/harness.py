@@ -29,6 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from ..arch import Architecture, expanded
 from .check import geomean, grade_pair
 from .contract import CompilerSpec, Invocation, build, invoke
 from .suite import Pair, Suite
@@ -38,7 +39,6 @@ __all__ = ["run_suite", "reference_compiler", "c2lr_compiler", "REPORT_KIND", "S
 
 REPORT_KIND = "qccd.compiler_report"
 STATUSES = ("valid", "wrong", "refused", "timeout", "crash", "no_output", "not_run", "cancelled")
-REPO = Path(__file__).resolve().parents[2]
 
 
 def reference_compiler() -> CompilerSpec:
@@ -58,16 +58,11 @@ def c2lr_compiler() -> CompilerSpec:
 
 def _expand(device_doc: Mapping, dest: Path) -> tuple[Path, Path]:
     """device.arch.json and device.expanded.json for one device (cached per directory)."""
-    import subprocess
-    import sys
     dev, ex = dest / "device.arch.json", dest / "device.expanded.json"
     if not ex.exists():
         dest.mkdir(parents=True, exist_ok=True)
         dev.write_text(json.dumps(device_doc), encoding="utf-8")
-        r = subprocess.run([sys.executable, str(REPO / "Compiler" / "bridge" / "export_arch.py"), str(dev),
-                            "-o", str(ex)], capture_output=True, text=True, timeout=300)
-        if r.returncode != 0:
-            raise RuntimeError(f"export_arch failed: {(r.stderr or r.stdout)[-500:]}")
+        expanded.write(Architecture.from_json(device_doc), ex)
     return dev, ex
 
 

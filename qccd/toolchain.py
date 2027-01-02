@@ -84,6 +84,9 @@ MANIFEST = Path(__file__).with_name("toolchain.json")
 CHECKER_DIR = REPO / "Compiler" / "lean" / "checker"
 #: the scripts that hand a machine to the compiler and check what it made
 BRIDGE = REPO / "Compiler" / "bridge"
+#: what a report names beside the binaries: the Python that prepares their input and checks their result
+CHECK_SOURCES = ("Compiler/bridge/check_cert.py", "Compiler/bridge/mk_qcheck_input.py", "qccd/arch/expanded.py",
+                 "Compiler/bridge/unitary.py", "Compiler/bridge/insert_cooling.py")
 ELAN_HINT = ("install Lean with elan -- macOS: `brew install elan-init`; Linux: "
              "`curl https://elan.lean-lang.org/elan-init.sh -sSf | sh`; Windows: the installer at "
              "https://github.com/leanprover/elan -- then open a new terminal")
@@ -205,8 +208,7 @@ class Toolchain:
     def identity(self) -> dict:
         return {"qccdc": exe_digest(self.qccdc), "qcheck": exe_digest(self.qcheck),
                 "python": platform.python_version(),
-                "bridge": _dir_digest(self.bridge, ("check_cert.py", "mk_qcheck_input.py",
-                                                    "export_arch.py", "unitary.py", "insert_cooling.py"))}
+                "bridge": _sources_digest(CHECK_SOURCES)}
 
 
 def _find(env: str, tool: str, *builds: Path) -> Path | None:
@@ -231,10 +233,10 @@ def _digest_of(p: Path, size: int, mtime: float) -> str:
     return "sha256:" + _sha256(p)
 
 
-def _dir_digest(root: Path, names) -> str:
+def _sources_digest(paths) -> str:
     h = hashlib.sha256()
-    for n in names:
-        p = root / n
+    for n in paths:
+        p = REPO / n
         if p.is_file():
             h.update(n.encode())
             h.update(p.read_bytes().replace(b"\r\n", b"\n"))

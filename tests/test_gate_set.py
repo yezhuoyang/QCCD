@@ -42,6 +42,7 @@ np = pytest.importorskip("numpy")
 
 from qccd.api import Machine  # noqa: E402
 from qccd.arch import Architecture, c2lr, cyclone, wise  # noqa: E402
+from qccd.arch.expanded import expand  # noqa: E402
 from qccd.compile import c2lr_router, conveyor_router, cyclone_router, helios_router, wise_router  # noqa: E402
 from qccd.compile.c2lr_router import GATES_2Q, U3, SourceOp, pulses  # noqa: E402
 from qccd.cost.models import corrected_model  # noqa: E402
@@ -350,7 +351,7 @@ def compiled(tmp_path_factory):
                 pytest.skip(why)
             if router not in expanded:
                 expanded[router] = base / f"{router}.expanded.json"
-                expanded[router].write_text(json.dumps(_load("export_arch").expand(arch)), encoding="utf-8")
+                expanded[router].write_text(json.dumps(expand(arch)), encoding="utf-8")
             mode = "rotate" if router == "qccdc-rotate" else "compile"
             cmd = [str(exe), mode, str(qasm_path), "--arch", str(expanded[router]), "-o", str(work / "prog")]
             done = subprocess.run(cmd + (["--gate-set", gate_set] if gate_set else []), capture_output=True,
