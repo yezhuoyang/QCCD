@@ -292,12 +292,12 @@ def test_every_rule_on_the_rules_page_has_a_category_and_the_site_groups_them():
     import re
     rulespage = pytest.importorskip("qccd.site.rulespage", reason="the site package is not in this tree")
     from qccd.ruleset import catalogue
-    from qccd.site import build
+    from qccd.site import shell
     js = (rulespage.CATEGORIES / "rules.js").read_text(encoding="utf-8")
     grouped = [i for lst in re.findall(r"rules: \[([^\]]*)\]", js) for i in re.findall(r"'([^']+)'", lst)]
     assert len(grouped) == len(set(grouped))
     assert set(grouped) == {r.id for r in catalogue().rules}
-    page = rulespage.page({}, {}, build.PAGE, build.STYLE, {})
+    page = rulespage.page({}, {}, shell.PAGE, shell.STYLE, {})
     assert "Static &amp; occupancy" not in page and "'Static & occupancy'" in page and "#rule-categories" in page
 
 

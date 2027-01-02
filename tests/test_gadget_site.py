@@ -70,7 +70,7 @@ def test_the_page_names_no_path_into_the_repository(leaves, machines):
 
 
 def test_the_old_address_sends_the_reader_on():
-    from qccd.site.build import PAGE, STYLE
+    from qccd.site.shell import PAGE, STYLE
     page = site.moved_page(PAGE, STYLE)
     assert '<meta http-equiv="refresh" content="0; url=../architecture/">' in page
     assert '<a href="../architecture/">Architecture Design</a>' in page

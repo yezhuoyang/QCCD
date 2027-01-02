@@ -51,7 +51,7 @@ def test_markdown_becomes_a_tree_and_never_markup():
 
 def test_the_page_loads_its_own_scripts_and_nobody_elses():
     from qccd.site import discuss, prose
-    from qccd.site.build import PAGE, STYLE
+    from qccd.site.shell import PAGE, STYLE
     from qccd.site.comments_api import DISCUSS_CATEGORIES
     page = discuss.page(PAGE, STYLE)
     assert prose.audit(page) == []
@@ -135,7 +135,7 @@ def build_fixture(out: Path) -> Path:
     """A small site: the Discuss page, the Studio page, a page that plays a design, a page to cite."""
     from qccd.__main__ import main as qccd_main
     from qccd.site import discuss
-    from qccd.site.build import PAGE, STYLE, with_nav
+    from qccd.site.shell import PAGE, STYLE, with_nav
     out.mkdir(parents=True, exist_ok=True)
     index = [{"t": "The rules of a QCCD machine", "d": "every rule a programme is checked against", "u": "rules/", "k": "docs"},
              {"t": "Physics background", "d": "heating, cooling and the gate", "u": "physics/", "k": "docs"},

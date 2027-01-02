@@ -48,7 +48,8 @@ pytestmark = pytest.mark.browser
 def page(tmp_path_factory):
     """The page of the smallest compiled small-code entry with a few sites, as the website writes it."""
     from qccd.site import qec_cycle
-    from qccd.site.build import tasks, with_nav
+    from qccd.site.build import tasks
+    from qccd.site.shell import with_nav
     from qccd.site.entry import draw
     board, row = min(((t, r) for t in tasks() if t["seed"].startswith("SmallCode/")
                       for r in t["all_rows"] if r.get("prefix") and r["sites"] >= 4),

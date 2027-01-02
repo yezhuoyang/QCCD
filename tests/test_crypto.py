@@ -206,7 +206,7 @@ def test_the_search_index_names_the_section_its_schemes_and_its_keys(cat):
 # --------------------------------------------------------------------------- the bar and the pages under the section
 
 def _bar():
-    return (ROOT / "qccd" / "site" / "nav.html").read_text(encoding="utf-8")
+    return (ROOT / "qccd" / "site" / "shell" / "nav.html").read_text(encoding="utf-8")
 
 
 def _menu(nav: str, hint: str) -> str:

@@ -1381,7 +1381,7 @@ def build_pages(out: Path, put):
             kw.setdefault("app", True)
         site_put(rel, page, depth, active, **kw)
 
-    from .build import PAGE, STYLE
+    from .shell import PAGE, STYLE
     record = json.loads(CACHE.read_text(encoding="utf-8"))
     run = record["run"]
     verdict = check(run)
