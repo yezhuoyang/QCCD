@@ -205,7 +205,7 @@ def catalogue(app_pages: list[tuple[str, str]], index: list[dict] | None = None)
 
 
 #: THE GUARDED PROGRAMS (the user, 2026-12-04).  The Debug page and its config.json are for every
-#: visitor, so, like the search index (build.py), they name no page a visitor may not open: no Goal 3
+#: visitor, so, like the search index (sections/search.py), they name no page a visitor may not open: no Goal 3
 #: point (members only) and nothing under layers/ or hamsim/m/ (the readers granted `layers`, `hamsim`).  Each guard's rows go
 #: to a file under a path the same guard covers (`qccd/site/access.py`); debug.js fetches the files and
 #: adds what the web server lets out to the reader, so a member's Debug page still opens Goal 3 and

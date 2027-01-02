@@ -65,7 +65,7 @@ def _crumb(here: str, depth: int = 2) -> str:
 def _render_plan():
     from .md import Renderer, hints
     from ..project import source
-    from .build import DOC_NAMES
+    from .docspage import DOC_NAMES
 
     def link(target: str) -> str:
         if re.match(r"^(https?:|#|mailto:)", target):

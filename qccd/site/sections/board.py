@@ -12,9 +12,11 @@ from concurrent.futures import Future
 from typing import Mapping
 
 from ...qec import reproduce as repro
+from ...repo_paths import REPO
 from .. import board_texts, chartpage, entry, goal3, goal3_ladder, goal3_tasks, leaderboard, qec_cycle
 from .. import boards as lb
-from ..build import ROOT, board_index, memory_index, public_paths
+from ..boardindex import board_index, memory_index
+from ..boardrows import public_paths
 from ..shell import FOOTER_BLOCK, PAGE, STYLE
 
 #: every entry's page, {(board, entry): the page to come}
@@ -112,7 +114,7 @@ def public_board(site, t: dict, drawn: Drawn) -> None:
     # button would lead nowhere.
     zips = repro.write_board(t, rows, site.out / folder, log=print)
     lost = sorted(set(zips["missing"]) | set(zips["failed"]))
-    print(f"  {t['id']:12s} {sum(r.get('status') == 'ok' for r in t['rows']):3d} entries from {src.relative_to(ROOT)}"
+    print(f"  {t['id']:12s} {sum(r.get('status') == 'ok' for r in t['rows']):3d} entries from {src.relative_to(REPO)}"
           f", {zips['built']} reproduce zips ({zips['bytes'] / 1e6:.1f} MB)"
           + (f"; NO ZIP for {', '.join(lost)}" if lost else ""))
 

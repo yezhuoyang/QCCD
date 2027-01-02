@@ -7,8 +7,7 @@ from functools import cached_property
 from pathlib import Path
 
 from ...viz import linked
-from .. import build as pages
-from .. import debugpage, shell
+from .. import boardrows, debugpage, docspage, physicspage, shell, tutorialpage
 
 MARKER = ".qccd-site"
 #: where the site serves the Studio of its design pages (`viz.linked.files`)
@@ -24,19 +23,19 @@ class Site:
 
     @cached_property
     def tasks(self) -> list[dict]:
-        return pages.tasks()
+        return boardrows.tasks()
 
     @cached_property
     def lessons(self) -> tuple[list[dict], list[dict]]:
-        return pages.lessons()
+        return tutorialpage.lessons()
 
     @cached_property
     def docs(self) -> dict[str, dict]:
-        return pages.render_docs()
+        return docspage.render_docs()
 
     @cached_property
     def physics(self) -> dict:
-        return pages.render_physics()
+        return physicspage.render_physics()
 
     @cached_property
     def index(self) -> list[dict]:

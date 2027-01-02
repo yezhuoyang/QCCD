@@ -303,7 +303,7 @@ def lean_facts(m) -> str:
 # --------------------------------------------------------------------------- the drawings
 
 def dev(m, caption: str, fit=(300, 230), **kw) -> str:
-    from .build import device_svg
+    from .machinesvg import device_svg
     return fig(device_svg(m, labels=True, fit=fit, **kw), caption)
 
 
@@ -400,7 +400,7 @@ def fig_readers() -> str:
 
 def fig_state(m) -> str:
     """The state a programme steps, drawn: positions on the machine, a heat per ion, a clock."""
-    from .build import device_svg
+    from .machinesvg import device_svg
     svg = device_svg(m, labels=True, ions={"C1": ["d0"], "C2": ["d1"]}, fit=(300, 150))
     return (f'<div class="statefig"><div class="figsvg">{svg}</div>'
             f'<div class="stateparts"><div><b>pos</b><span>d0 ↦ C1, d1 ↦ C2</span><small>a partial map ions ⇀ sites(M)</small></div>'
@@ -415,7 +415,7 @@ def build_examples(out, put) -> dict:
     programme on it, and return what the page shows.  A programme that cannot be replayed on
     its machine, or that fails a rule, stops the build: the page says these programmes are
     well-typed and legal on their machines."""
-    from .build import poster
+    from .machinesvg import poster
     ms = _machines()
     check_round_trips(ms)
     built: dict = {}
