@@ -4,7 +4,8 @@
 Nothing of a page is stored, so none can fall behind the Studio, the rules or the noise model.  What
 a row claims and what its programme does are checked against each other as the page is drawn: a
 programme that breaks other rules, takes another time or gives another error budget than its row
-records is refused, and the website is not built.
+records is refused, and the website is not built.  So is a ranked one that breaks the order inside an
+ion chain, which the row cannot record (`_chain_faults`).
 """
 from __future__ import annotations
 
@@ -54,8 +55,12 @@ def draw(task: Mapping, row: Mapping) -> str:
         stim = _stim(task, row, programme, cert) if row.get("ler") else None
     else:
         shown = TSIR(name="not compiled", arch_spec=Path(row["arch"]).name)
-    report = verify(shown, arch, model, check_metrics=False)
+    chains: list[str] = []
+    report = verify(shown, arch, model, check_metrics=False, on_cycle=lambda step: chains.extend(_chain_faults(step)))
     failed = report.rules.summary()["failed"]
+    if chains and not row["rules_failed"]:
+        raise ValueError(f"{row['key']}: it is ranked, and its programme {chains[0]} ({len(chains)} such faults); "
+                         f"make its chain order explicit (qccd.compile.chain_order) and measure it again")
     _holds(row, "the rules it breaks", sorted(failed), sorted(row["rules_failed"]))
     if row.get("prefix"):
         if table == "qccdsim_jones":
@@ -69,6 +74,17 @@ def draw(task: Mapping, row: Mapping) -> str:
                            kicker=row.get("kicker") or "BB CODESIGN", headline=row["title"], lede=lede, source=source,
                            template_stems="*", notes=study_notes(row, row["marks"], numbers, "index.html"),
                            reproduce=zip_link, stim=stim, cycle=studio_payload()).read_text(encoding="utf-8")
+
+
+def _chain_faults(step) -> list[str]:
+    """What one replayed step does that no ion chain allows (R42, R34): two core rules the rule language
+    holds and `verify`, whose verdict a row records, does not."""
+    if step.chain is None:
+        return []
+    out = [f"takes {ion} out of the inside of its chain (R42, instruction {step.instr.id})" for ion in step.chain.from_inside]
+    if len(set(step.chain.patterns)) > 1:
+        out.append(f"reaches several chain positions with one laser step (R34, instruction {step.instr.id})")
+    return out
 
 
 def _file(row: Mapping, suffix: str) -> Path:

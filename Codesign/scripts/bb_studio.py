@@ -51,9 +51,11 @@ DATA = ROOT / "Codesign" / "data"
 R10_CACHE = DATA / "bb_r10.json"
 #: the board's programmes since 2026-11-02 (bb144@2): `<key>.arch.json` is the device as a
 #: design is entered on the release (`qccd.releases.board_device`), `<key>.qasm` the
-#: release's circuit, `<key>.tsir.json`/`.qcert.json`/`.stages.json` what qccdc wrote, and
-#: `<key>.cooled.tsir.json` that programme with cooling inserted (`qccd.compile.cool --table
-#: qccdsim_jones`, the release's one allowed transformation); `<key>.compile.json` records the
+#: release's circuit, `<key>.stages.json` what qccdc reported, `<key>.tsir.json`/`.qcert.json` its
+#: programme and certificate with the order inside every chain made explicit, as the workspace's
+#: compile job does since 2026-12-03 (`qccd.compile.chain_order`), and `<key>.cooled.tsir.json` that
+#: programme with cooling inserted (`qccd.compile.cool --table qccdsim_jones`, the release's one
+#: allowed transformation); `<key>.compile.json` records the
 #: modes tried, exit codes, seconds and the compiler's sha256, `<key>.<mode>.log` its output
 BB2 = ROOT / "BBResults" / "programs"
 #: the released compiler every entry of the board was compiled with
@@ -75,12 +77,11 @@ BB_RELEASE = "bb144@2"
 #: designed by Bravyi", then "Ship with what compiles").  Every compiled entry was compiled from
 #: the release's circuit (`<prefix>.qasm`, a copy of qccd/workspace/releases/bb144@2/circuit.qasm)
 #: by the released qccdc cd3efedbbc10 as the workspace's compile job runs it -- `rotate` first on a
-#: device with a closed loop, else `compile`, with no options -- and cooled by qccd.compile.cool at
-#: the rank table.  On the release's starter that gives the job's own cooled programme instruction
-#: for instruction (the same cools in the same places, 1,000.77 ms / 1,043.67 ms replayed both
-#: ways).  The devices are `qccd.releases.board_device` of a template plus a generator: the
-#: release's physics, the template's zones and control.  Which engine wrote each programme and
-#: whether it keeps the circuit's order are read off its files (`_engine_and_order`), not typed.
+#: device with a closed loop, else `compile`, with no options -- then its chain order made explicit
+#: and cooled by qccd.compile.cool at the rank table.  The devices are `qccd.releases.board_device`
+#: of a template plus a generator: the release's physics, the template's zones and control.  Which
+#: engine wrote each programme and whether it keeps the circuit's order are read off its files
+#: (`_engine_and_order`), not typed.
 #: The 29 entries before (the q06 study, compiled from 24-ancilla variants of bb144@1's round)
 #: are in the git history with their claims.
 CATALOG: tuple[dict, ...] = (
@@ -89,7 +90,7 @@ CATALOG: tuple[dict, ...] = (
     {"key": "ring146_h2_d144", "family": "ring + docks",
      "title": "ring(146, 2, 144) with junction corners: a dock for every check -- the release's starter",
      "arch": BB2 / "ring146_h2_d144.arch.json", "prefix": BB2 / "ring146_h2_d144",
-     "compiled": {"compiler": QCCDC, "date": "2026-11-02", "note": "qccdc rotate, then insert_cooling"},
+     "compiled": {"compiler": QCCDC, "date": "2026-11-02", "note": "qccdc rotate, then chain_order and insert_cooling"},
      "claim": ("The release's starter. Each of the 144 check ions waits in a dock of its own, and the "
                "144 data ions ride a loop of 288 slots, one in every second slot. Rigid rotation turns "
                "the whole loop to bring each data ion past its checks' docks in the schedule's order: "
@@ -100,7 +101,7 @@ CATALOG: tuple[dict, ...] = (
     {"key": "ring145_h3_d144", "family": "ring + docks",
      "title": "ring(145, 3, 144) with junction corners: the same 288-slot loop and 144 docks, height 3",
      "arch": BB2 / "ring145_h3_d144.arch.json", "prefix": BB2 / "ring145_h3_d144",
-     "compiled": {"compiler": QCCDC, "date": "2026-11-02", "note": "qccdc rotate, then insert_cooling"},
+     "compiled": {"compiler": QCCDC, "date": "2026-11-02", "note": "qccdc rotate, then chain_order and insert_cooling"},
      "claim": ("The same loop of 288 slots and the same 144 docks, drawn on a rectangle of height 3. The "
                "compiler writes the same programme as for ring(146, 2, 144), instruction for instruction "
                "and cool for cool (411 rotations, 11,640 hops, 411 batches); what differs is the machine: "
@@ -108,7 +109,7 @@ CATALOG: tuple[dict, ...] = (
     {"key": "ring144_h4_d144", "family": "ring + docks",
      "title": "ring(144, 4, 144) with junction corners: the same 288-slot loop and 144 docks, height 4",
      "arch": BB2 / "ring144_h4_d144.arch.json", "prefix": BB2 / "ring144_h4_d144",
-     "compiled": {"compiler": QCCDC, "date": "2026-11-02", "note": "qccdc rotate, then insert_cooling"},
+     "compiled": {"compiler": QCCDC, "date": "2026-11-02", "note": "qccdc rotate, then chain_order and insert_cooling"},
      "claim": ("The same loop and docks again, on a rectangle of height 4: once more the same programme, "
                "instruction for instruction and cool for cool, on a different machine. Drawn at height 4, "
                "some dock rails cross without a junction (V100 and V142 among them), so "
@@ -116,7 +117,7 @@ CATALOG: tuple[dict, ...] = (
     {"key": "ring218_h2_d144", "family": "ring + docks",
      "title": "ring(218, 2, 144) with junction corners: a roomier loop of 432 slots, 144 docks",
      "arch": BB2 / "ring218_h2_d144.arch.json", "prefix": BB2 / "ring218_h2_d144",
-     "compiled": {"compiler": QCCDC, "date": "2026-11-02", "note": "qccdc rotate, then insert_cooling"},
+     "compiled": {"compiler": QCCDC, "date": "2026-11-02", "note": "qccdc rotate, then chain_order and insert_cooling"},
      "claim": ("A roomier loop: 432 slots for the same 144 docks, so the data ions ride every third slot. "
                "The schedule keeps its 411 batches, but each rotation has farther to go: 18,885 hops "
                "instead of 11,640.")},
@@ -125,32 +126,35 @@ CATALOG: tuple[dict, ...] = (
     {"key": "cyc148_h2", "family": "loop without docks",
      "title": "ring(148, 2, 0) with junction corners: 292 traps of up to 4 ions, no docks",
      "arch": BB2 / "cyc148_h2.arch.json", "prefix": BB2 / "cyc148_h2",
-     "compiled": {"compiler": QCCDC, "date": "2026-11-02", "note": "qccdc compile, then insert_cooling"},
+     "compiled": {"compiler": QCCDC, "date": "2026-11-02", "note": "qccdc compile, then chain_order and insert_cooling"},
      "claim": ("No docks: one loop of 292 traps that hold up to four ions each and can all gate, so a data "
                "ion and its check meet in a trap on the loop itself. Rotation needs docks and refuses; the "
-               "general router serves it in 2,289 transport cycles, and the heating model asks for only "
-               "7 cools.")},
+               "general router serves it in 2,289 transport cycles. Another 7,114 steps swap neighbours in "
+               "their chains, so that each ion leaves from its chain's end; the heating model asks for "
+               "13 cools.")},
     {"key": "cyc148_h3", "family": "loop without docks",
      "title": "ring(148, 3, 0) with junction corners: 294 traps of up to 4 ions, height 3, no docks",
      "arch": BB2 / "cyc148_h3.arch.json", "prefix": BB2 / "cyc148_h3",
-     "compiled": {"compiler": QCCDC, "date": "2026-11-02", "note": "qccdc compile, then insert_cooling"},
+     "compiled": {"compiler": QCCDC, "date": "2026-11-02", "note": "qccdc compile, then chain_order and insert_cooling"},
      "claim": ("The 292-trap loop drawn on a rectangle of height 3, which adds a trap on each short side: "
-               "294 traps. The general router serves it in 2,215 transport cycles, with 7 cools.")},
+               "294 traps. The general router serves it in 2,215 transport cycles, with 6,285 swap steps "
+               "and 14 cools.")},
     {"key": "cyc120_h2", "family": "loop without docks",
      "title": "ring(120, 2, 0) with junction corners: 236 traps of up to 4 ions, no docks",
      "arch": BB2 / "cyc120_h2.arch.json", "prefix": BB2 / "cyc120_h2",
-     "compiled": {"compiler": QCCDC, "date": "2026-11-02", "note": "qccdc compile, then insert_cooling"},
+     "compiled": {"compiler": QCCDC, "date": "2026-11-02", "note": "qccdc compile, then chain_order and insert_cooling"},
      "claim": ("The same kind of loop with 236 traps, so the ions start up to four to a trap. The general "
-               "router still serves it directly, in 1,850 transport cycles, with 7 cools.")},
+               "router still serves it directly, in 1,850 transport cycles, with 5,903 swap steps and "
+               "8 cools.")},
     {"key": "cyc100_h2", "family": "loop without docks",
      "title": "ring(100, 2, 0) with junction corners: 196 traps of up to 4 ions, no docks",
      "arch": BB2 / "cyc100_h2.arch.json", "prefix": BB2 / "cyc100_h2",
      "compiled": {"compiler": QCCDC, "date": "2026-11-02",
-                  "note": "qccdc compile (split rounds), then insert_cooling"},
+                  "note": "qccdc compile (split rounds), then chain_order and insert_cooling"},
      "claim": ("Shorter still: 196 traps. The "
                "general router alone does not route it; its fallback does, by running each round it "
                "cannot route in halves and deferring the rest, still in the circuit's order: 1,694 "
-               "transport cycles and 7 cools, after 1,462 s of compiling.")},
+               "transport cycles, 5,682 swap steps and 10 cools, after 1,462 s of compiling.")},
     # THE CONVEYOR SANDWICH (docs/PLAN-3d.md, Codesign/findings/q07-layers.md): data that never
     # move, between two conveyor loops of ancillas.  One graph built on three layers, on two,
     # and in a plane (`qccd.arch.sandwich`), each compiled by the machine's own router
