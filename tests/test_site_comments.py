@@ -1,4 +1,4 @@
-"""THE COMMENT LAYER IN A REAL BROWSER (`qccd/site/shell/comments.html` over `comments_api.py`).
+"""THE COMMENT LAYER IN A REAL BROWSER (`qccd/site/shell/comments.js` over `comments_api.py`).
 
 `tests/comments.mjs` serves one page the site build wrote -- here a small document page
 made through the same `with_nav` every site page passes through -- with `/api/` proxied to

@@ -63,7 +63,7 @@ _TYPES = ("text/html", "text/css", "text/plain", "application/javascript", "text
 DESIGN_ALIASES = ("studio", "design", "my-studio", "your-studio")
 
 #: the website's well-known local port: qccd.academy's Agent button links to
-#: http://127.0.0.1:47100/web/<page> (qccd/site/shell/nav.html carries the same number)
+#: http://127.0.0.1:47100/web/<page> (qccd/site/shell/agent.js carries the same number)
 WEB_PORT = 47100
 
 
