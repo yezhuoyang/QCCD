@@ -1,11 +1,12 @@
 # What a pull request must pass.  `ci-ok` is the one check the rules of `main` name: it waits for
 # every other job here, so a job can be added without changing the rules.
+#
+# Nothing runs again after the merge: a pull request is merged only when it is up to date with `main`,
+# so the files of `main` are then the ones its checks ran on.  nightly.yml tests `main` every night.
 name: ci
 on:
   pull_request:
   merge_group:
-  push:
-    branches: [main]
 permissions:
   contents: read
 concurrency:
