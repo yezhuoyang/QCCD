@@ -127,6 +127,11 @@ the `ms*` noise channels). What changes with the set is the one-qubit dressing o
 |---|---|---|
 | `cx c,t` | `R c, MS c t, R c, R t, R c`: 1 MS + 4 R | `R(−π/2, π/2) t, RZZ(π/2) c t, R(π/2, π) t, VZ(−π/2) c, VZ(−π/2) t`: 1 RZZ + 2 R |
 | `cz a,b` | `H b, cx a,b, H b`: 1 MS + 6 R | `RZZ(π/2) a b, VZ(−π/2) a, VZ(−π/2) b`: 1 RZZ, no R |
+| `rzz(θ) a,b` | `R(π/2, π/2)` on both, `MS(θ) a b`, `R(−π/2, π/2)` on both: 1 MS + 4 R | `RZZ(θ) a b`: 1 RZZ, no R |
+
+`rzz(θ)` takes its angle as a number in radians: a Trotter step's coupling, or the small rotation
+of a state injection. The routers play it as the one entangling pulse above; `qccdc` writes it as
+`cx`, `rz(θ)`, `cx`, so with two.
 
 The `VZ` is priced by the machine's physics, as before: it takes no time where the machine
 declares a free frame change (`z_gate` at 0 µs, as the Helios nominal physics qccd-physics@3
