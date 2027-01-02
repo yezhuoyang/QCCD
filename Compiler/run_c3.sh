@@ -34,11 +34,11 @@ for q in $CIRCUITS; do
       unroutable=$((unroutable + 1)); continue; }
     cyc=$(echo "$out" | sed -n '2p' | sed 's/.*layers, \([0-9]*\) transport.*/\1/')
 
-    $PY bridge/insert_cooling.py "build/out/${q}_$d.tsir.json" --arch "arch/$d.arch.json" \
+    $PY -m qccd.compile.cool "build/out/${q}_$d.tsir.json" --arch "../arch/$d.arch.json" \
         -o "build/out/${q}_$d.cooled.tsir.json" >/dev/null 2>&1
 
-    r=$($PY bridge/check_tsir.py "build/out/${q}_$d.cooled.tsir.json" \
-          --arch "arch/$d.arch.json" --model corrected 2>&1)
+    r=$($PY -m qccd.verify.check_tsir "build/out/${q}_$d.cooled.tsir.json" \
+          --arch "../arch/$d.arch.json" --model corrected 2>&1)
     np=$(echo "$r" | grep -o 'passed  ([0-9]*)' | grep -o '[0-9]*')
     ms=$(echo "$r" | grep 'runtime' | awk '{print $2}')
     if echo "$r" | grep -q 'RULES FAILED'; then

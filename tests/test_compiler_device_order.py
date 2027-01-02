@@ -22,7 +22,6 @@ import copy
 import json
 import random
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -30,10 +29,10 @@ import pytest
 from qccd.api import Machine
 from qccd.arch import load as load_arch
 from qccd.arch.expanded import write as write_expanded
+from qccd.procs import python_module
 from qccd.toolchain import Toolchain
 
 REPO = Path(__file__).resolve().parents[1]
-BRIDGE = REPO / "Compiler" / "bridge"
 EXAMPLES = REPO / "Compiler" / "examples"
 SUITE = REPO / "qccd" / "bench" / "suites" / "suite@1" / "devices"
 HILLCLIMB = Path(__file__).resolve().parent / "fixtures" / "hillclimb_bb144_01-a03-c2b22c83.arch.json"
@@ -152,9 +151,9 @@ def test_surface17_hillclimb_design_compiles_whatever_its_order(key, tmp_path):
     qasm = REPO / "qccd" / "workspace" / "releases" / "surface17@1" / "circuit.qasm"
     expanded = _export(design, tmp_path / "export")
     want = _compile(expanded, qasm, "compile", tmp_path / "file")
-    subprocess.run([sys.executable, str(BRIDGE / "insert_cooling.py"), str(tmp_path / "file" / "prog.tsir.json"),
-                    "--arch", str(tmp_path / "export" / "device.arch.json"), "-o",
-                    str(tmp_path / "file" / "prog.cooled.tsir.json")], check=True, capture_output=True)
+    subprocess.run(python_module("qccd.compile.cool", tmp_path / "file" / "prog.tsir.json",
+                                 "--arch", tmp_path / "export" / "device.arch.json",
+                                 "-o", tmp_path / "file" / "prog.cooled.tsir.json"), check=True, capture_output=True)
     cooled = json.loads((tmp_path / "file" / "prog.cooled.tsir.json").read_text(encoding="utf-8"))
     res = replay(TSIR.from_json(cooled), Architecture.from_json(design), corrected_model("qccdsim_jones"),
                  check_rules=True)

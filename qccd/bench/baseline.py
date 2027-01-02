@@ -4,7 +4,7 @@
 
 It is the same path a design's own compile takes (`results._job_compile`): on a device with a
 closed loop, qccdc's rigid rotation first and its router if rotation does not apply; else
-the router; then `insert_cooling.py`.  It is the Compiler board's reference row, the
+the router; then `qccd.compile.cool`.  It is the Compiler board's reference row, the
 denominator of every speedup, and the starting point `qccd bench init-compiler` writes.
 """
 
@@ -29,6 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     from ..arch import Architecture
     from ..compile.programs import closed_loops
+    from ..procs import python_module
     from ..toolchain import Toolchain
     tc = Toolchain.discover()
     if tc.qccdc is None:
@@ -55,8 +56,8 @@ def main(argv: list[str] | None = None) -> int:
     final = prog_p
     if not a.no_cooling:
         final = out / "qccdc.cooled.tsir.json"
-        co = subprocess.run([tc.python, str(tc.bridge / "insert_cooling.py"), str(prog_p), "--arch", a.device,
-                             "-o", str(final)], capture_output=True, text=True)
+        co = subprocess.run(python_module("qccd.compile.cool", prog_p, "--arch", a.device, "-o", final),
+                            capture_output=True, text=True)
         if co.returncode != 0 or not final.exists():
             print(f"cooling failed: {(co.stdout + co.stderr)[-500:]}", file=sys.stderr)
             return 1

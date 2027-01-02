@@ -51,7 +51,7 @@ def _two_way_cycle():
 def test_a_program_that_breaks_a_rule_is_the_compilers_fault():
     arch, prog = _two_way_cycle()
     res = replay(prog, arch, corrected_model("qccdsim_jones"), check_rules=True)
-    tc = Toolchain(qccdc=Path("qccdc_cli"), qcheck=None, python="python", bridge=REPO)
+    tc = Toolchain(qccdc=Path("qccdc_cli"), qcheck=None)
     fault = results._compiler_fault(res, tc, design="my grid", program="BB [[144,12,12]]")
     assert fault["_status"] == "failed" and fault["compiler_fault"]["rules"] == ["R22"]
     s = fault["summary"]
@@ -84,7 +84,7 @@ def test_a_withdrawn_compiler_is_refused_before_compiling(tmp_path, monkeypatch)
     exe = tmp_path / "qccdc_cli.exe"
     exe.write_bytes(b"an old compiler")
     monkeypatch.setitem(toolchain.RETIRED_QCCDC, hashlib.sha256(exe.read_bytes()).hexdigest(), "73864a5c493d")
-    tc = Toolchain(qccdc=exe, qcheck=None, python="python", bridge=REPO)
+    tc = Toolchain(qccdc=exe, qcheck=None)
     with pytest.raises(WorkspaceError) as e:
         results._refuse_withdrawn_compiler(tc)
     assert e.value.code == "toolchain_withdrawn"
@@ -95,7 +95,7 @@ def test_a_withdrawn_compiler_is_refused_before_compiling(tmp_path, monkeypatch)
     # a compiler that is not withdrawn passes
     other = tmp_path / "new.exe"
     other.write_bytes(b"a current compiler")
-    results._refuse_withdrawn_compiler(Toolchain(qccdc=other, qcheck=None, python="python", bridge=REPO))
+    results._refuse_withdrawn_compiler(Toolchain(qccdc=other, qcheck=None))
 
 
 @pytest.fixture
