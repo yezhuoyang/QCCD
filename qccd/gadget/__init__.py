@@ -7,7 +7,7 @@ so a machine of 10^4 ions is scheduled over abstracts and replayed ion by ion on
 someone looks.
 """
 
-from .codes import CSSCode, bivariate_bicycle, bare, parse_poly
+from ..codes.css import CSSCode, bivariate_bicycle, bare, parse_poly
 from .logicq import LogicalProgram, Instruction, ParseError, parse, parse_file
 
 __all__ = ["CSSCode", "bivariate_bicycle", "bare", "parse_poly",

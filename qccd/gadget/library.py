@@ -20,7 +20,7 @@ import json
 from pathlib import Path
 
 from .characterize import characterize, leaf_data
-from .codes import CSSCode
+from ..codes.css import CSSCode
 from .leaves.common import LeafBuild
 from .model import Master, Transfer
 
@@ -171,7 +171,7 @@ class LeafLibrary:
             kwargs = {}
             if name == "dec_d3":
                 from ..ir.tsir import TSIR
-                from .logic.circuit import from_tsir
+                from ..sim.circuit import from_tsir
                 self.place("se_d3")
                 kwargs["se_circuit"] = from_tsir(
                     TSIR.from_json(self.data["se_d3"]["programs"]["se.1"]))

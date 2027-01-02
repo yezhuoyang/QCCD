@@ -18,7 +18,7 @@ from ..distributed.controller_bundle import write_bundle
 from ..distributed.gate_library import build_library
 from ..distributed.library_codesign import read_candidate, read_heat, verify_portfolio
 from ..distributed.native_sequence import check_sequence, playback_segments
-from ..gadget.logic.statevec import SparseState
+from ..sim.statevec import SparseState
 from .distributed_h_tree import ASSETS
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "distributed"

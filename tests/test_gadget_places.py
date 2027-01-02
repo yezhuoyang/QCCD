@@ -16,8 +16,8 @@ from qccd.gadget.characterize import logic_report
 from qccd.gadget.leaves.bay import BayProgram
 from qccd.gadget.leaves.places import PLACES
 from qccd.gadget.library import LeafLibrary
-from qccd.gadget.logic.circuit import from_tsir
-from qccd.gadget.surface import Check, patch
+from qccd.sim.circuit import from_tsir
+from qccd.codes.surface import Check, patch
 
 try:
     import stim

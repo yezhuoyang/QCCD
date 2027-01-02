@@ -56,7 +56,8 @@ try {
   for (const p of paths) {
     const level = await evaluate(`(() => { const G = window.GADGETS; G.go(${JSON.stringify(p)});
       G.seek(G.M.makespan * 0.12); G.fit();
-      const t0 = performance.now(); G.drawStage(); G.drawTimeline(); const ms = performance.now() - t0;
+      // the best of three: how long the drawing takes, not what else the machine was doing
+      const ms = Math.min(...[1, 2, 3].map(() => { const t0 = performance.now(); G.drawStage(); G.drawTimeline(); return performance.now() - t0; }));
       return { path: ${JSON.stringify(p)}, heading: document.getElementById("hudLvl").textContent,
                what: document.getElementById("hudWhat").textContent,
                step: document.getElementById("hudStep").hidden ? "" : document.getElementById("hudStep").textContent,

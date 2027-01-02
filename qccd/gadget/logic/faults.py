@@ -24,8 +24,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .circuit import NON_CLIFFORD
-from .tableau import NotClifford, bits
+from ...sim.circuit import NON_CLIFFORD
+from ...sim.tableau import NotClifford, bits
 
 __all__ = ["Fault", "Propagation", "propagate", "signatures", "low_weight_logical"]
 

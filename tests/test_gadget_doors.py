@@ -46,7 +46,7 @@ def test_each_door_aware_place_is_verified_and_faster(leaves, old, new):
 def test_its_placement_is_searched_and_cheaper():
     from qccd.gadget.leaves.bay import place
     from qccd.gadget.leaves.doors import DATA, DOCKS, N, RING_DOCKS, door_cost, search
-    from qccd.gadget.surface import patch
+    from qccd.codes.surface import patch
     p = patch(3, 3, name="surface_d3")
     assert search(p) == (DATA, DOCKS)
     ds, ad, _ = place(p, N, RING_DOCKS)

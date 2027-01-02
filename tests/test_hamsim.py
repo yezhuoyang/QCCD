@@ -8,7 +8,7 @@ import pytest
 
 pytest.importorskip("numpy")
 
-from qccd.gadget import codes, gf2
+from qccd.codes import css as codes, gf2
 from qccd.hamsim import bicycle, hamiltonian as hm, star
 
 

@@ -16,7 +16,7 @@ away makes every carry to it slower in the schedule, by replay, not by assertion
 
 from __future__ import annotations
 
-from .codes import CSSCode
+from ..codes.css import CSSCode
 from .library import LeafLibrary
 from .model import Channel, Instance, Library, Master, Port
 

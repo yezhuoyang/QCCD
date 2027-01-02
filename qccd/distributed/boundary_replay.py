@@ -5,7 +5,7 @@ from collections import defaultdict
 from functools import lru_cache
 
 from ..cert.tsir import angle
-from ..gadget.logic.statevec import SparseState
+from ..sim.statevec import SparseState
 from .circuit_replay import input_gates, local_gate
 from .check import rotate
 from .continuous import MAX_REFERENCE_DATA, inject_pair, projections, reference_inputs

@@ -184,6 +184,12 @@ try {
 
   // the admin invites the reader: nobody here makes their own account
   await signIn(ADMIN);
+  // the page's notes arrive a moment after the bar is drawn, and the bar is drawn again
+  await evaluate("document.getElementById('qc-me').click()");
+  await evaluate("window.QCCOMMENTS.reload()");
+  step('the menu stays open when the notes arrive', await evaluate("!!document.querySelector('#qcnav #qc-people-btn')"));
+  await evaluate("document.getElementById('qc-me').click()");
+  step('and a press on the name closes it', await evaluate("!document.getElementById('qc-menu')"));
   await openMenu('qc-people-btn');
   await until("!!document.getElementById('qc-people') && document.querySelectorAll('#qc-users li').length === 1", 'the people panel');
   step('admin: the panel lists the one account there is',

@@ -23,7 +23,6 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -75,19 +74,20 @@ def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000
     """One point's page.  A point compiled a second way (helios_routers.py) is the same point on the same
     machine: its page takes its own file name (`stem`), says which way it is (`label`), states its own
     numbers (`claim`) and links its own zip (`reproduce`)."""
-    import bb_studio as B
-    import memory_boards as M
     from qccd.arch import load
     from qccd.compile.decode import insert_decodes
     from qccd.cost.models import corrected_model
+    from qccd.ir.source_map import build as build_source
     from qccd.ir.tsir import TSIR
+    from qccd.qec import extract, stim_view
     from qccd.verify import verify
+    from qccd.viz.notes import publishable, study_notes
     from qccd.viz.render import render_html
 
     arch = load(str(work / "device.arch.json"))
     prog = insert_decodes(TSIR.load(str(work / "prog.cooled.tsir.json")))
     cert = json.loads((work / "prog.qcert.json").read_text(encoding="utf-8"))
-    source = B.build_source(prog, cert, work / "circuit.qasm")
+    source = build_source(prog, cert, work / "circuit.qasm")
     model = corrected_model(TABLE)
     from families import RULES
     from qccd.ruleset import FAILS, check, legacy_config
@@ -133,7 +133,14 @@ def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000
     placed, tech = sizes.drawn(json.loads((work / "device.arch.json").read_text(encoding="utf-8")),
                                row["family"], row.get("params") or {})
     drawn_arch = loads(json.dumps(placed))
-    render_html(B._publishable(drawn_arch), prog, report.result, model, page, tech=tech,
+    stim = None
+    if row["status"] == "ok":
+        # the sweep's noise model, on the experiment the release fixes
+        circuit = extract(plain, str(work / "device.arch.json"), exp, noise=row["noise"], cert=cert)
+        stim = stim_view.view(circuit, plain, name=f"{row['code']}_{row['point']}", noise=row["noise"],
+                              estimate=row["ler"], sampling=rel.manifest["qec"].get("ler"),
+                              links={"noise": "../../../noise/", "evaluation": "../../../../evaluation/"})
+    render_html(publishable(drawn_arch), prog, report.result, model, page, tech=tech,
                 kicker=f"GOAL 3 · {rel.title.removeprefix('Goal 3: ').upper()}",
                 headline=f"{rel.title} on {row['point']}" + (f" ({label})" if label else ""), lede=lede, source=source,
                 template_stems="*", max_frames=max_frames,
@@ -141,28 +148,13 @@ def build(row: dict, work: Path, rel, exp, out: Path, *, max_frames: int = 20000
                          "note": "A family is judged by its own rule set; the badges below are this "
                                  "website's machine, for comparison."},
                 # the page is served as board/goal3/p/<code>/<point>.html: Goal 3's page is two folders up
-                notes=B.study_notes({"key": stem or row["point"], "claim": claim}, [], numbers,
-                                    f"../../#{rel.manifest['task']}"),
+                notes=study_notes({"key": stem or row["point"], "claim": claim}, [], numbers,
+                                  f"../../#{rel.manifest['task']}"),
                 reproduce=reproduce or reproduce_link(row),
                 # the noise model the row was judged by (qccd-noise@7 on releases 4, qccd-noise@6 on the
                 # final run's releases 3: the paper's
                 # table); without it the page would read its clock's, qccd-noise@3
-                noise=row.get("noise"))
-    if row["status"] == "ok":
-        lr = json.loads((work / "ler_report.json").read_text(encoding="utf-8"))
-        # the sweep's noise model, on the experiment the release fixes
-        judged_on = SimpleNamespace(manifest={**rel.manifest, "qec": {**rel.manifest["qec"], "noise": row["noise"]}},
-                                    id=rel.id, title=rel.title)
-        panel = M.noise_panel({"prefix": str(work / "prog"), "cooled": str(work / "prog.cooled.tsir.json"),
-                               "arch": str(work / "device.arch.json"), "ler": row["ler"], "budget": lr["budget"],
-                               "stats": lr["stats"], "key": f"{row['code']}_{row['point']}"}, judged_on, exp)
-        # the panel links as a board's seed page does (board/<task>/<page>); this one is two deeper
-        for a, b in (('href="../noise/"', 'href="../../../noise/"'),
-                     ('href="../../evaluation/"', 'href="../../../../evaluation/"')):
-            assert panel.count(a) == 1, a
-            panel = panel.replace(a, b)
-        src = page.read_text(encoding="utf-8")
-        page.write_text(src.replace("</body>", panel + "</body>", 1), encoding="utf-8", newline="")
+                noise=row.get("noise"), stim=stim)
     size = page.stat().st_size
     if gz:
         # stored compressed only: nginx serves board/goal3/p/ with gzip_static (a 45 MB BB page is 3 MB)

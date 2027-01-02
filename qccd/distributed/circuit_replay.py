@@ -4,8 +4,8 @@ from __future__ import annotations
 import cmath
 import math
 
-from ..gadget.logic.statevec import SparseState
-from ..gadget.logic.tableau import Tableau
+from ..sim.statevec import SparseState
+from ..sim.tableau import Tableau
 from .circuit import source_gates, validate_machine
 from .factory import CYCLE_NS, SERIAL_FIXED_US, branches
 from .protocol import remote_cnot

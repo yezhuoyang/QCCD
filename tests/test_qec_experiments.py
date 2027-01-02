@@ -96,7 +96,7 @@ def test_both_bases_side_by_side_keep_the_distance(readout):
 def test_each_patch_sees_its_own_error_type():
     """A logical X on the Z patch flips observable 0 only; a logical Z on the X patch flips
     observable 1 only; neither fires a detector.  So the pair sees bit flips AND dephasing."""
-    from qccd.gadget.surface import patch
+    from qccd.codes.surface import patch
 
     exp = rotated_surface_xz(3)
     p = patch(3, 3)

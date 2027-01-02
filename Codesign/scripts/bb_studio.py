@@ -1,4 +1,4 @@
-"""The BB board: every design that runs the board's round, as clickable studio pages.
+"""The BB board: every design that runs the board's round, measured, and the board's index.
 
 Since 2026-11-02 the board is release bb144@2: Bravyi et al.'s syndrome round (one ancilla
 per check, 288 ions, the depth-8 schedule of Fig. 5 of arXiv:2308.07915), compiled from the
@@ -7,26 +7,20 @@ order.  Until then it held the q06 codesign study's 29 designs, all compiled fro
 variants of the round; those programmes no longer run the board's circuit, so they left it
 (the git history has them).  Shapes the compiler does not serve yet are listed as refusals.
 
-One `qccd studio` page per design, opened on the verified programme with its circuit
-beside it, so every instruction can be stepped, its cost read, its rule verdict seen, and
-the QASM statement it discharges found.  An index page carries each design's claim, and
-every claim links to the page and the STEP where it is visible.
+The programmes are in `BBResults/programs/`.  Each design's row of `manifest.json` carries its
+claim, its numbers, all measured on that programme (`_numbers`; until 2026-10-23 they were read
+from the study's data files, which mixed two compiles on some rows), and the study's notes on
+the steps it drew conclusions from.
 
     python Codesign/scripts/bb_studio.py -o BBResults/studio
 
-Nothing here is a second renderer.  The pages are `qccd.viz.render.render_html` over the
-same `(arch, programme, replay)` the campaign scored, the circuit join is
-`qccd.ir.source_map` (which refuses if the certificate disagrees), and every number on the
-index is measured on the programme the page shows (`_numbers`; until 2026-10-23 they were read
-from the study's data files, which mixed two compiles on some rows).  What this adds is
-the study's notes on the steps it drew conclusions from, passed to `render_html(notes=...)`:
-the page template draws them, and no page is patched after it is written.
+No page of a design is written here: the website draws it from the row, the machine and the
+programme (`qccd/site/entry.py`), so it is never older than the Studio.
 """
 
 from __future__ import annotations
 
 import argparse
-import dataclasses
 import datetime
 import hashlib
 import html
@@ -44,14 +38,12 @@ if str(ROOT) not in sys.path:
 from qccd.arch import load  # noqa: E402
 from qccd.compile.decode import insert_decodes  # noqa: E402
 from qccd.cost import corrected_model  # noqa: E402
-from qccd.ir.source_map import build as build_source  # noqa: E402
 from qccd.ir.tsir import TSIR, iter_pairs  # noqa: E402
 from qccd.verify import verify  # noqa: E402
-from qccd.viz.render import render_html  # noqa: E402
+from qccd.viz.notes import DEMUX_ALT  # noqa: E402
 from qccd.qec import reproduce as reproduce_zip  # noqa: E402
 from qccd.repo_paths import resolve, to_repo  # noqa: E402
 
-BUILD = ROOT / "Compiler" / "build"
 DATA = ROOT / "Codesign" / "data"
 BRIDGE = ROOT / "Compiler" / "bridge"
 #: every compiled entry's R10 verdict, keyed by a digest of the bytes the check read
@@ -62,21 +54,11 @@ R10_CACHE = DATA / "bb_r10.json"
 #: `<key>.cooled.tsir.json` that programme with cooling inserted (`insert_cooling.py --table
 #: qccdsim_jones`, the release's one allowed transformation); `<key>.compile.json` records the
 #: modes tried, exit codes, seconds and the compiler's sha256, `<key>.<mode>.log` its output
-BB2 = BUILD / "bb2"
+BB2 = ROOT / "BBResults" / "programs"
 #: the released compiler every entry of the board was compiled with
 QCCDC = "cd3efedbbc10"
 #: what a refused device's compile was given: the release's own limit
 TIME_LIMIT = "30 minutes (the release's compile_timeout_s, 1800 s)"
-#: the words for qccdc's engines, as `<prefix>.stages.json` names them
-ENGINE_WORDS = {"rotate": "rigid rotation (qccdc rotate)",
-                "general": "the general router (qccdc compile)",
-                "general-split": "the general router with split rounds (qccdc compile's fallback: "
-                                 "an unroutable round runs in halves, the rest deferred)",
-                "general-pieces": "the general router in pieces (qccdc compile's last fallback: a layer "
-                                  "no single plan carries runs as several, one after another)",
-                "racetrack": "the race track (qccdc compile's fallback)",
-                "conveyor": "the conveyor router (the data stand still; the ancillas of a loop "
-                            "turn and hop together)"}
 #: the colours of the families that are not on every board (`write_index`)
 FAMHEX_MORE = {"conveyor sandwich": "#b5357f"}
 #: the release every entry of this board is compiled from
@@ -299,7 +281,7 @@ FAMILY_NOTE = {
 
 
 def _make_sandwich(entry: dict) -> None:
-    """Write a conveyor sandwich's files where `build_one` reads an entry's: the device entered
+    """Write a conveyor sandwich's files where `board_row` reads an entry's: the device entered
     on the release, the release's circuit, the router's programme and certificate, and the
     programme with cooling inserted.  Nothing here needs qccdc, and the router is
     deterministic, so the files are made again on every build."""
@@ -307,6 +289,7 @@ def _make_sandwich(entry: dict) -> None:
     from qccd.arch.sandwich import conveyor_sandwich
     from qccd.compile.conveyor_router import COMPILER_NAME, compile_conveyor
     from qccd.compile.cooling import insert_cooling
+    from qccd.ir.provenance import blank_root_file
     from qccd.workspace.tasks import board_device, find_release
     rel = find_release(BB_RELEASE)
     make = entry["make"]
@@ -323,6 +306,8 @@ def _make_sandwich(entry: dict) -> None:
     cooled.meta.update(prog.meta)
     prog.save(prefix + ".tsir.json", indent=None)
     cooled.save(prefix + ".cooled.tsir.json", indent=None)
+    for suffix in (".tsir.json", ".cooled.tsir.json"):
+        blank_root_file(prefix + suffix)                # they are committed: no folder of this computer
     Path(prefix + ".qcert.json").write_text(json.dumps(cert), encoding="utf-8")
     Path(prefix + ".stages.json").write_text(json.dumps({"engine": "conveyor", "compiler": COMPILER_NAME}),
                                              encoding="utf-8")
@@ -341,7 +326,7 @@ def _numbers(entry: dict) -> dict:
     compile beside a time replayed from today's: entries 09-12 did.  Now one function
     measures one (device, programme) pair, the way `arch_profile.profile` and
     `small_codes.py` do, plus what the programme asks of the control hardware
-    (`qccd.cost.waveforms` and `hardware_report(census=...)`).  `build_one` then replaces
+    (`qccd.cost.waveforms` and `hardware_report(census=...)`).  `board_row` then replaces
     the two times with the replay of the page's own programme (decodes inserted), which is
     the same number."""
     out: dict = {}
@@ -400,11 +385,6 @@ def _engine_and_order(entry: dict) -> dict:
     if probs:
         out["order_first"] = probs[0][:240]
     return out
-
-
-#: the demultiplexer order every board row is also priced at, besides the one it declares:
-#: WISE's trade (Sec. V B 3) at an order a 1:16 analog switch delivers
-DEMUX_ALT = 16
 
 
 def _measure(entry: dict) -> dict:
@@ -515,23 +495,6 @@ def task_of(out_dir: Path) -> dict | None:
         if isinstance(t.get("seed"), str) and (ROOT / t["seed"]).resolve() == key:
             return t
     return None
-
-
-def write_reproduce_zips(rows: list[dict], out_dir: Path) -> dict | None:
-    """The board's "Download and reproduce" zips, beside its seed pages (`<out_dir>/reproduce/`).
-
-    The BB board's programs live in Compiler/build/, which is not in the repository, so the
-    site build cannot make their zips from a clean checkout: they are made here, where the
-    programs are, and the site build copies them (`qccd.qec.reproduce.write_board`).  A board
-    whose programs are committed (SmallCode, MemoryBoard) needs none of this."""
-    task = task_of(out_dir)
-    if task is None:
-        return None
-    done = reproduce_zip.write_board(task, rows, out_dir, log=print)
-    lost = sorted(set(done["missing"]) | set(done["failed"]))
-    print(f"-> {Path(out_dir) / reproduce_zip.FOLDER}: {done['built']} zips, {done['bytes'] / 1e6:.1f} MB"
-          + (f"; NO ZIP for {', '.join(lost)} (its program is not here)" if lost else ""))
-    return done
 
 
 def over_budget(arch, release_id: str | None) -> list[str]:
@@ -767,105 +730,38 @@ def _marks(entry: dict, prog: TSIR, arch, report) -> list[dict]:
 
 # --------------------------------------------------------------------------- notes
 
-def study_notes(entry: dict, marks: list[dict], numbers: dict, index_href: str) -> dict:
-    """The study's notes on a page, as `render_html(notes=...)` takes them: the facts the
-    entry was judged by, its claim, a link back to the index, and the marked steps.  The page
-    template draws them (qccd/viz/render.py); nothing is added to a page after it is written."""
-    facts = []
-    if numbers.get("T_jones") is not None:
-        facts.append(f"{numbers['T_jones']:.1f} ms (jones) / {numbers['T_transport']:.1f} ms (transport)")
-    if numbers.get("batches"):
-        facts.append(f"{numbers['batches']} batches, {numbers['hops']} hops")
-    if numbers.get("ions_per_instruction"):
-        facts.append(f"{numbers['ions_per_instruction']:.1f} ions per transport instruction")
-    if "buildable" in numbers:
-        facts.append("buildable" if numbers["buildable"] else
-                     ("DRC clean, no wells" if numbers.get("drc_clean") else "not buildable"))
-    if numbers.get("waveforms_max") is not None and numbers.get("shim_charge_ms") is not None:
-        # what the programme asks of the control hardware (`_measure`, 2026-10-23)
-        bits = numbers.get("select_bits_per_cycle") or 0
-        facts.append(f"up to {numbers['waveforms_max']} waveforms a cycle, "
-                     + (f"{bits} select bits a cycle" if bits else "no select bits")
-                     + f", shims {numbers['shim_charge_ms']:.1f} ms at 1:{numbers.get('demux_order')} "
-                       f"/ {numbers.get('shim_charge_m16_ms', 0):.1f} ms at 1:{numbers.get('demux_alt', DEMUX_ALT)}")
-    if numbers.get("recompiled"):
-        facts.append(numbers["recompiled"])
-    if numbers.get("compiled"):
-        facts.append(numbers["compiled"])
-    if numbers.get("engine"):
-        facts.append("engine: " + ENGINE_WORDS.get(numbers["engine"], numbers["engine"]))
-    if numbers.get("order_violations") == 0:
-        facts.append("gate order kept: no operation starts before an earlier one on its qubit")
-    elif numbers.get("order_violations"):
-        facts.append(f"GATE ORDER BROKEN: {numbers['order_violations']} operations start before an "
-                     "earlier one on their qubit")
-    if numbers.get("r10"):
-        facts.append("R10: Lean checker + tableau")
-    elif numbers.get("r10") is False:
-        facts.append((numbers.get("r10_verdict") or "R10 FAILED: the checker rejects the certificate")
-                     .lstrip("-> ").strip())
-    return {"title": entry["key"], "index": index_href, "facts": facts,
-            "claim": entry.get("claim") or entry.get("refusal") or "", "marks": marks}
-
-
-# --------------------------------------------------------------------------- pages
-
-def _publishable(arch):
-    """The device as a page may carry it.  `render_html` refuses a page whose data names a
-    file by its path in this repository (a reader cannot open it), and a derived device's
-    provenance does exactly that (`derived_from: Compiler/build/q06h/grid13x13.arch.json`,
-    the direct-control twins of 2026-10-23).  Such a value keeps only the file's name; every
-    other field, and the file on disk, are untouched."""
-    from qccd.viz.render import _PAYLOAD_PATH
-    prov = dict(arch.provenance or {})
-    bare = {k: Path(v).name for k, v in prov.items()
-            if isinstance(v, str) and _PAYLOAD_PATH.search(json.dumps(v))}
-    return dataclasses.replace(arch, provenance={**prov, **bare}) if bare else arch
-
-
-def build_one(entry: dict, out_dir: Path, *, max_frames: int) -> dict:
+def board_row(entry: dict, out_dir: Path) -> dict:
+    """The entry's row of its board's `manifest.json`: every number measured on the programme its
+    page shows.  The website draws the page from this row, the machine and the programme
+    (`qccd/site/entry.py`), and refuses it if they do not agree."""
     if entry.get("make"):
         _make_sandwich(entry)
     arch_p = Path(entry["arch"])
     if not arch_p.exists():
         return {**{k: str(v) for k, v in entry.items()}, "status": f"missing {arch_p.name}"}
     arch = load(str(arch_p))
-    # the page is priced on its board's clock (`table`; a Goal 1 board's is `quantinuum`), so the
-    # evaluation it carries is the one the board grades by -- the clock's noise model with it
+    # the rules are judged on the board's clock (`table`; a Goal 1 board's is `quantinuum`)
     table = entry.get("table") or "qccdsim_jones"
-    model = corrected_model(table)
-    numbers = entry["numbers"] if isinstance(entry.get("numbers"), dict) else _numbers(entry)
-    page = out_dir / f"{entry['key']}.html"
-    source = None
+    own = isinstance(entry.get("numbers"), dict)
+    numbers = dict(entry["numbers"]) if own else _numbers(entry)
     marks: list[dict] = []
     # "Download and reproduce": a compiled entry of a board has a zip (qccd/qec/reproduce.py),
     # served beside its page; the page's button and the index's row both lead to it
     board = (release_of(out_dir) or "").split("@")[0]
     zip_link = reproduce_zip.link(board, entry["key"]) if (board and entry.get("prefix")) else None
     if entry.get("prefix"):
-        prefix = Path(entry["prefix"])
-        tsir = Path(str(prefix) + ".cooled.tsir.json")
-        cert = Path(str(prefix) + ".qcert.json")
-        qasm = Path(entry.get("qasm") or (str(prefix) + ".qasm"))
-        for p in (tsir, cert, qasm):
-            if not p.exists():
-                return {**{k: str(v) for k, v in entry.items()}, "status": f"missing {p.name}"}
-        prog = TSIR.load(str(tsir))
-        # THE DECODER IS CALLED IN THE PROGRAMME, once per syndrome window
-        # (`qccd.compile.decode`): the compiler's instructions untouched, each keeping its
-        # id, plus a `decode` where a window of outcomes is complete.  It moves no ion and
-        # takes no machine time, so every replayed number below is the one the compiler's
-        # programme alone would give -- and the page lights the wires to the decoder there.
-        prog = insert_decodes(prog)
-        source = build_source(prog, json.loads(cert.read_text(encoding="utf-8")), qasm)
-        report = verify(prog, arch, model, check_metrics=False)
+        prefix = str(entry["prefix"])
+        for f in (Path(prefix + ".cooled.tsir.json"), Path(prefix + ".qcert.json"), Path(entry.get("qasm") or prefix + ".qasm")):
+            if not f.exists():
+                return {**{k: str(v) for k, v in entry.items()}, "status": f"missing {f.name}"}
+        # the programme as the page shows it, with the decoder's calls (`qccd.compile.decode`): a
+        # `decode` moves no ion and takes no time, so the numbers are the compiler's programme's
+        prog = insert_decodes(TSIR.load(prefix + ".cooled.tsir.json"))
+        report = verify(prog, arch, corrected_model(table), check_metrics=False)
         marks = _marks(entry, prog, arch, report)
         rules = report.rules.summary()
-        # The running times the board ranks by are the REPLAYED ones.  The study's data
-        # files were written when the programmes were compiled, and a programme can be
-        # rewritten afterwards (the R22 uniformising pass, a recompile); a page that
-        # quoted the old figure beside the new programme would be lying about itself.
-        numbers = dict(numbers)
+        # The running times the board ranks by are the REPLAYED ones: a programme can be rewritten
+        # after the study's data files were (a recompile, a uniformising pass).
         jones = report if table == "qccdsim_jones" else verify(prog, arch, corrected_model("qccdsim_jones"), check_metrics=False)
         numbers["T_jones"] = round(jones.result.total_us / 1000.0, 3)
         try:
@@ -874,32 +770,18 @@ def build_one(entry: dict, out_dir: Path, *, max_frames: int) -> dict:
         except Exception:      # a device whose curves lack the second table keeps the study's figure
             pass
         numbers["T_source"] = "replay"
-        if not isinstance(entry.get("numbers"), dict):
+        if not own:
             # the BB board's own rows: "every rule passes" from the page's own verdict
             numbers["rules_ok"] = not rules["failed"]
-        lede =(f"{entry['claim']}  |  {len(prog)} instructions against "
-                f"{len(source['ops'])} circuit statements; rules "
-                f"{'all pass' if not rules['failed'] else 'FAILED ' + ' '.join(rules['failed'])}")
-        headline = f"{entry['title']}"
     else:
         prog = TSIR(name="not compiled", arch_spec=str(arch_p))
-        report = verify(prog, arch, model, check_metrics=False)
-        rules = report.rules.summary()
-        lede = f"REFUSED: {entry['refusal']}  |  {entry['claim']}"
-        headline = entry["title"]
-    # `template_stems="*"` is what `qccd studio` ships by default, and the page's editor
-    # state is only initialised with a template registry present -- a page rendered
-    # without one loads, but `EDITOR.state()` is null and the harness cannot digest it.
-    render_html(_publishable(arch), prog, report.result, model, page, kicker=entry.get("kicker") or "BB CODESIGN",
-                headline=headline, lede=lede, source=source,
-                template_stems="*", max_frames=max_frames,
-                notes=study_notes(entry, marks, numbers, "index.html"), reproduce=zip_link)
+        rules = verify(prog, arch, corrected_model(table), check_metrics=False).rules.summary()
     return {**{k: (str(v) if isinstance(v, Path) else v) for k, v in entry.items()},
             **({"reproduce": zip_link} if zip_link else {}),
-            "status": "ok", "page": page.name, "instructions": len(prog),
+            "status": "ok", "page": f"{entry['key']}.html", "instructions": len(prog),
             "rules_failed": rules["failed"], "rules_passed": len(rules["passed"]),
             "disqualified": bool(rules["failed"]),
-            "marks": marks, "numbers": numbers, "bytes": page.stat().st_size,
+            "marks": marks, "numbers": numbers,
             # the website reads the top-level flag too (qccd/site/build.py::_r10)
             "r10": numbers.get("r10"),
             "over_budget": over_budget(arch_p, release_of(out_dir)),
@@ -1392,22 +1274,12 @@ def main(argv=None) -> int:
     ap.add_argument("-o", "--out", default=str(ROOT / "BBResults" / "studio"))
     ap.add_argument("--only", default=None, help="one catalogue key")
     ap.add_argument("--drafts", action="store_true", help="also build the entries marked draft")
-    ap.add_argument("--max-frames", type=int, default=20000)
     ap.add_argument("--index-only", action="store_true",
-                    help="rewrite index.html from manifest.json without re-rendering pages")
-    ap.add_argument("--no-zips", action="store_true",
-                    help="do not write the Download-and-reproduce zips beside the pages")
-    ap.add_argument("--zips-only", action="store_true",
-                    help="write the Download-and-reproduce zips from manifest.json and nothing else")
+                    help="rewrite index.html from manifest.json without measuring the entries again")
     a = ap.parse_args(argv)
     out_dir = Path(a.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     drafts = set() if a.drafts else {e["key"] for e in CATALOG if e.get("draft")}
-    if a.zips_only:
-        rows = [r for r in resolve(json.loads((out_dir / "manifest.json").read_text(encoding="utf-8")))
-                if not a.only or r["key"] == a.only]
-        done = write_reproduce_zips(rows, out_dir)
-        return 1 if done is None or done["failed"] else 0
     if a.index_only:
         rows = [r for r in resolve(json.loads((out_dir / "manifest.json").read_text(encoding="utf-8")))
                 if r["key"] not in drafts]
@@ -1415,7 +1287,7 @@ def main(argv=None) -> int:
         return 0
     rows = []
     if a.only and (out_dir / "manifest.json").exists():
-        # one page rebuilt, the others kept: the manifest is the index's record
+        # one entry measured again, the others kept: the manifest is the index's record
         # (a key the catalogue no longer names is not kept: its design has left the board)
         keys = {e["key"] for e in CATALOG}
         rows = [r for r in resolve(json.loads((out_dir / "manifest.json").read_text(encoding="utf-8")))
@@ -1425,24 +1297,19 @@ def main(argv=None) -> int:
             continue
         if entry["key"] in drafts:
             continue
-        r = build_one(entry, out_dir, max_frames=a.max_frames)
+        r = board_row(entry, out_dir)
         rows.append(r)
         print(f"  {entry['key']:30s} {r['status']:10s}"
-              + (f" {r['instructions']:5d} instr  {len(r['marks']):2d} notes  "
-                 f"{r['bytes'] / 1e6:4.1f} MB"
+              + (f" {r['instructions']:5d} instr  {len(r['marks']):2d} notes"
                  + (f"  RULES FAILED {r['rules_failed']}" if r.get('rules_failed') else "")
                  if r["status"] == "ok" else ""), flush=True)
     # the manifest first: it is the record the index is rebuilt from (`--index-only`),
-    # so a fault in the index must not lose the pages' evidence
+    # so a fault in the index must not lose the entries' evidence
     rows.sort(key=lambda r: r["key"])
     manifest = out_dir / "manifest.json"
     manifest.write_text(json.dumps(to_repo(rows), indent=1, default=str), encoding="utf-8")
     print(f"-> {manifest}")
     print(f"-> {write_board_index(rows, out_dir)}")
-    if not a.no_zips:
-        # the zips of the pages just built (one with --only: a ring's replay takes minutes)
-        write_reproduce_zips([r for r in resolve(json.loads(manifest.read_text(encoding="utf-8")))
-                              if not a.only or r["key"] == a.only], out_dir)
     return 0
 
 

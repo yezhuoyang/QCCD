@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from qccd.gadget import gf2
-from qccd.gadget.codes import TUTORIAL_BB, bivariate_bicycle, code_name, parse_poly
+from qccd.codes import gf2
+from qccd.codes.css import TUTORIAL_BB, bivariate_bicycle, code_name, parse_poly
 from qccd.gadget.logicq import ParseError, parse
 
 
