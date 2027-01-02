@@ -86,5 +86,5 @@ layers = [
   "viz : debug",
   "author : compile : cert : qec : evalset : analysis : releases",
   "verify : ruleset : cost",
-  "arch : ir : phys : codes : sim : history : project : repo_paths : procs : jsonsafe : toolchain",
+  "arch : ir : phys : codes : sim : history : project : repo_paths : procs : console : jsonsafe : toolchain",
 ]
