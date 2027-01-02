@@ -23,6 +23,7 @@ import html
 import json
 from pathlib import Path
 
+from ..repo_paths import REPO as ROOT
 from .shell import document
 
 HERE = Path(__file__).parent
@@ -31,7 +32,6 @@ SRC = HERE / "battle"
 #: the template's present mode; a tree without it builds the page without the Present button's
 #: other half, and the button stays hidden.
 PRESENT_HOST = HERE.parent / "viz" / "js" / "present_host.js"
-ROOT = HERE.parents[1]
 
 TITLE = "Side by side"
 

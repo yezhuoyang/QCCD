@@ -1,16 +1,16 @@
 """Compare QCCD geometry and Bell factory capacity on the same five-wire parity circuit."""
 import json
-from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from ..distributed.circuit_replay import simulate_output
 from ..distributed.continuous import render_machine_design, render_timed_modules
 from ..distributed.dispatch_order import timing_sweep
+from ..repo_paths import REPO
 from .distributed_h_tree import replay_design, write_archive
 
 
-EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "distributed"
+EXAMPLES = REPO / "examples" / "distributed"
 SOURCE = EXAMPLES / "parity-fanout.qasm"
 DESIGNS = {
     "parity-compact": "Short chain and racetrack",

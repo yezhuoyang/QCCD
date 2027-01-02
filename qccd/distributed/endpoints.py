@@ -4,7 +4,7 @@ from functools import cached_property
 import json
 
 from ..arch import Architecture
-from ..cert.toolchain import ROOT
+from ..repo_paths import PACKAGE
 from .handoff import GATE, PORT, STORE
 
 PORTS = (PORT, "T0_1v")
@@ -78,7 +78,7 @@ def _layout(spec, named, parked=()):
         if not raw or not all(c.isalnum() or c in "-_" for c in raw):
             raise ValueError("expected a Studio architecture name or an embedded architecture object")
         if raw not in named:
-            path = ROOT / "qccd" / "site" / "compiled" / f"{raw}.arch.json"
+            path = PACKAGE / "site" / "compiled" / f"{raw}.arch.json"
             if not path.is_file():
                 raise ValueError(f"unknown Studio architecture {raw!r}")
             named[raw] = Architecture.from_json(json.loads(path.read_bytes()))

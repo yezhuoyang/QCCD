@@ -26,6 +26,7 @@ import time
 from pathlib import Path
 from typing import Any, Mapping
 
+from ..repo_paths import REPO as _REPO
 from .check import CheckResult, noiseless_check
 from .decode import BEAM_KEYS, LerEstimate, describe_decoder, estimate_ler, per_round, wilson
 from .experiments import (EXPERIMENTS, MemoryExperiment, bb, css_memory, ideal_stim,
@@ -54,7 +55,6 @@ __all__ = [
 
 REPORT_KIND = "qccd.ler_report"
 
-_REPO = Path(__file__).resolve().parents[2]
 _LER_BUDGET_KEYS = ("decoder", "max_shots", "max_errors", "batch", "time_limit_s", "bp_max_iter",
                     "threads", *BEAM_KEYS)
 

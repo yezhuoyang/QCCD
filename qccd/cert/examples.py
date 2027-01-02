@@ -23,10 +23,10 @@ import argparse
 import json
 from pathlib import Path
 
+from ..repo_paths import PACKAGE
 from .compile import compile_dir, load
-from .toolchain import ROOT
 
-OUT = ROOT / "qccd" / "site" / "compiled" / "cert"
+OUT = PACKAGE / "site" / "compiled" / "cert"
 PI = "pi"
 
 

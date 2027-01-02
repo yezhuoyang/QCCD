@@ -14,9 +14,10 @@ import inspect
 import re
 from pathlib import Path
 
+from ..repo_paths import REPO as _REPO
+
 __all__ = ["read_reference", "SECTIONS"]
 
-_REPO = Path(__file__).resolve().parents[2]
 _SKILL = Path(__file__).resolve().parent / "skill"
 _DOCS = {"adl": "docs/adl.md", "rules": "docs/rules.md", "tsir": "docs/tsir.md", "phys": "docs/phys.md"}
 SECTIONS = ("index", "design", "boards", "interface", "site", "site:studio", "task", "operations", "rules", "evaluator", "program", "anchors",

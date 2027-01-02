@@ -12,13 +12,11 @@ noise-model team to verify, the sweep keeps the noise model's own (its slide 6, 
 from __future__ import annotations
 
 import html
-from pathlib import Path
 
 from ..arch.physics_tables import physics_table
 
 __all__ = ["section"]
 
-_ROOT = Path(__file__).resolve().parents[2]
 PENDING = "to be verified by the noise-model team"
 #: what the points this page shows ran on: the physics and the speed are the sweep's (goals/goal3/sweep.py
 #: PHYSICS_ID, FINAL_SPEED; a test holds them equal), and the noise model is the LOADED CAMPAIGN's: since

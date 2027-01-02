@@ -14,7 +14,7 @@ from pathlib import Path
 
 from ..faults import FAULTS
 from ..guide import guide
-from ...repo_paths import REPO
+from ...repo_paths import PACKAGE
 from ...ruleset import catalogue, load, names
 from ...ruleset.syntax import KEYWORDS
 from ...ruleset.vocabulary import TERMS
@@ -39,7 +39,7 @@ def library() -> dict:
     """Every rule the website knows, for the Rules tab: grouped as the Rules page groups them
     (qccd/workspace/web/rules.js), each with its words, its formula as written, and the rule sets
     that use it."""
-    js = (REPO / "qccd" / "workspace" / "web" / "rules.js").read_text(encoding="utf-8")
+    js = (PACKAGE / "workspace" / "web" / "rules.js").read_text(encoding="utf-8")
     groups = []
 
     def dec(t: str) -> str:

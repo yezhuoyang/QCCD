@@ -23,9 +23,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from ..repo_paths import REPO
+
 __all__ = ["data", "case_file", "write_files", "speed_axis", "speed_data", "SECTION", "SPEED_SECTION", "JS", "CSS"]
 
-GOAL = Path(__file__).resolve().parents[2] / "goals" / "goal3"
+GOAL = REPO / "goals" / "goal3"
 RESULTS = GOAL / "results" / "ladder"
 
 
