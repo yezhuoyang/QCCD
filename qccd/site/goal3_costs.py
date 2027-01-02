@@ -12,8 +12,9 @@ noise-model team to verify, the sweep keeps the noise model's own (its slide 6, 
 from __future__ import annotations
 
 import html
-import json
 from pathlib import Path
+
+from ..arch.physics_tables import physics_table
 
 __all__ = ["section"]
 
@@ -43,7 +44,7 @@ LADDER_PHYSICS_ID = "qccd-physics@8"
 
 def durations(physics_id: str) -> dict:
     """A physics document's id with its readout and reset times, for the page to name beside a model."""
-    p = json.loads((_ROOT / f"qccd/workspace/physics/{physics_id}.json").read_text(encoding="utf-8"))["primitives"]
+    p = physics_table(physics_id)["primitives"]
     return {"id": physics_id, "us_measure": p["measure"]["us"], "us_reset": p["reset"]["us"]}
 
 
@@ -92,7 +93,7 @@ def _numbers() -> dict:
     """What the sweep runs on, read where it is defined."""
     from ..arch import cyclone, paper, sizes, wise
     from ..evalset import load
-    phys = json.loads((_ROOT / f"qccd/workspace/physics/{PHYSICS_ID}.json").read_text(encoding="utf-8"))
+    phys = physics_table(PHYSICS_ID)
     p = phys["primitives"]
     curve = lambda k: p[k]["curve"][0]                       # noqa: E731
     ev = load(NOISE_ID)

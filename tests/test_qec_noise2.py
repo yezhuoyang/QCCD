@@ -25,18 +25,18 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from qccd.arch import Architecture  # noqa: E402
+from qccd.arch.physics_tables import physics_table  # noqa: E402
 from qccd.cost.models import corrected_model  # noqa: E402
 from qccd.qec import noise as N  # noqa: E402
 
 ARCH = ROOT / "arch"
-PHYSICS2 = ROOT / "qccd" / "workspace" / "physics" / "qccd-physics@2.json"
 PAULI = {"DEPOLARIZE1", "DEPOLARIZE2", "X_ERROR", "Z_ERROR"}
 FIXED = ("primitives", "heating", "species", "budget")
 
 
 def _with_physics2(name: str) -> dict:
     doc = json.loads((ARCH / f"{name}.arch.json").read_text(encoding="utf-8"))
-    phys = json.loads(PHYSICS2.read_text(encoding="utf-8"))
+    phys = physics_table("qccd-physics@2")
     doc.update({k: phys[k] for k in FIXED})
     return doc
 
@@ -88,7 +88,7 @@ def test_every_gate_starts_from_the_cooling_floor():
 
 
 def test_physics2_cites_every_number_and_declares_its_table():
-    phys = json.loads(PHYSICS2.read_text(encoding="utf-8"))
+    phys = physics_table("qccd-physics@2")
     assert phys["heating"]["source"] and phys["species"]["source"]
     for name, prim in phys["primitives"].items():
         if name == "gate_swap":

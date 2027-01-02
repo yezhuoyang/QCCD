@@ -51,8 +51,8 @@ class TiledError(ValueError):
 
 #: the physics a device may be given: its fixed blocks, and the operating-point table that
 #: prices them.  "best" is physics@2 with the best published trapped-ion fidelity for each operation
-PHYSICS = {"physics@2": ("qccd-physics@2.json", "quantinuum"),
-           "best": ("qccd-physics-best.json", "quantinuum")}
+PHYSICS = {"physics@2": ("qccd-physics@2", "quantinuum"),
+           "best": ("qccd-physics-best", "quantinuum")}
 FIXED_BLOCKS = ("primitives", "heating", "species", "budget")
 
 
@@ -61,18 +61,15 @@ def device(rows: int, cols: int | None = None, *, name: str | None = None,
     """The grid a rows x cols patch (cols = rows: a distance-d one) is played on: cols + 1
     junction columns, rows + 2 junction rows; with `physics`, that physics' fixed blocks
     written in (as a board does)."""
-    import json
-    from pathlib import Path
-
     from ..arch import Architecture
+    from ..arch.physics_tables import physics_table
     from ..arch.template import generated
     cols = cols or rows
     tag = f"d{rows}" if cols == rows else f"{rows}x{cols}"
     arch = generated("grid", {"a": cols + 1, "b": rows + 2, "spacing": 2}, name=name or f"tiled_{tag}")
     if physics is None:
         return arch
-    ref = json.loads((Path(__file__).resolve().parents[1] / "workspace" / "physics" /
-                      PHYSICS[physics][0]).read_text(encoding="utf-8"))
+    ref = physics_table(PHYSICS[physics][0])
     doc = arch.to_json()
     doc.update({b: ref[b] for b in FIXED_BLOCKS if b in ref})
     return Architecture.from_json(doc)

@@ -19,15 +19,15 @@ from pathlib import Path
 import pytest
 
 from qccd.arch import Architecture, paper
+from qccd.arch.physics_tables import physics_table
 
 ROOT = Path(__file__).resolve().parent.parent
-PHYS = ROOT / "qccd" / "workspace" / "physics"
 FAMILIES = {"C2LR": {"a": 4, "b": 4}, "Grid": {"a": 4, "b": 4}, "WISE": {"h": 3, "cx": 3, "cy": 3},
             "Cyclone": {"x": 8, "n": 3}, "Helios": {}, "Conveyor": {"traps": 10, "loops": 1, "capacity": 2}}
 
 
 def _doc(n: int) -> dict:
-    return json.loads((PHYS / f"qccd-physics@{n}.json").read_text(encoding="utf-8"))
+    return physics_table(f"qccd-physics@{n}")
 
 
 def _priced(n: int, fam: str) -> dict:

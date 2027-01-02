@@ -312,9 +312,8 @@ def test_gidneys_y_basis_memory_is_played_on_the_tiled_grid(tmp_path):
 def test_the_best_physics_is_physics2_but_for_three_cited_fidelities():
     """qccd-physics-best (`PHYSICS["best"]`) is qccd-physics@2 but for the fidelities of the
     two-qubit gate, the one-ion pulse and the reset, each with its source."""
-    phys = Path(__file__).resolve().parents[1] / "qccd" / "workspace" / "physics"
-    best, ref = (json.loads((phys / f).read_text(encoding="utf-8"))["primitives"]
-                 for f in ("qccd-physics-best.json", "qccd-physics@2.json"))
+    from qccd.arch.physics_tables import physics_table
+    best, ref = (physics_table(i)["primitives"] for i in ("qccd-physics-best", "qccd-physics@2"))
     changed = {k for k in ref if best[k] != ref[k]}
     assert changed == {"ms_gate", "1q_gate", "reset"}
     for k in changed:

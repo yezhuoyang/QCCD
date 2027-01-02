@@ -123,8 +123,7 @@ def test_releases_5_are_releases_4_with_the_two_new_durations_and_nothing_else()
     budget, every limit and every other number of the physics are the release before's."""
     import boards
     import sweep
-    assert json.loads(boards.PHYSICS.read_text(encoding="utf-8")) == sweep.physics()
-    assert boards.PHYSICS.name == f"{sweep.PHYSICS_ID}.json"
+    assert boards.PHYSICS_ID == sweep.PHYSICS_ID
 
     def flat(d, path=""):
         if isinstance(d, dict):
