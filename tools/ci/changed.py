@@ -10,7 +10,9 @@ import subprocess
 
 #: output -> the paths that set it
 AREAS = {
-    "toolchain": ("Compiler/ocaml/", "Compiler/lean/", "qccd/toolchain", ".github/workflows/toolchain.yml"),
+    # the last line: what only that job can test, with the compiler and the checker built from source
+    "toolchain": ("Compiler/ocaml/", "Compiler/lean/", "qccd/toolchain", ".github/workflows/toolchain.yml",
+                  "book/", "tests/test_book.py", "tests/test_gate_set.py", "tests/test_workspace_toolchain.py"),
 }
 
 

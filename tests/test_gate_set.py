@@ -43,7 +43,7 @@ from qccd.api import Machine  # noqa: E402
 from qccd.arch import Architecture, c2lr, cyclone, wise  # noqa: E402
 from qccd.arch.expanded import expand  # noqa: E402
 from qccd.arch.physics_tables import physics_table  # noqa: E402
-from qccd.compile import c2lr_router, conveyor_router, cyclone_router, helios_router, wise_router  # noqa: E402
+from qccd.compile import c2lr_router, chain_order, conveyor_router, cyclone_router, helios_router, wise_router  # noqa: E402
 from qccd.compile.c2lr_router import GATES_2Q, ROTATIONS_2Q, U3, SourceOp, pulses  # noqa: E402
 from qccd.cost.models import corrected_model  # noqa: E402
 from qccd.ir import gate_sets  # noqa: E402
@@ -510,7 +510,8 @@ def test_compile_with_qccdc_takes_the_option(tmp_path, monkeypatch, compiled):
     assert gate_sets.of_program(prog) == "rzz" and prog.meta["gate_set"] == "rzz"
     assert json.loads((tmp_path / "compile.json").read_text(encoding="utf-8"))["gate_set"] == "rzz"
     want = compiled("qccdc", "bell", "rzz")
-    assert TSIR.load(str(tmp_path / "prog.tsir.json")).to_json() == want.raw.to_json()
+    ordered, _, _ = chain_order.explicit(want.raw, want.cert, want.arch)     # what it does to qccdc's programme
+    assert TSIR.load(str(tmp_path / "prog.tsir.json")).to_json() == ordered.to_json()
     assert json.loads(Path(cert).read_text(encoding="utf-8"))["gates"] == want.cert["gates"]
 
 

@@ -1,6 +1,6 @@
 # The compiler (Compiler/ocaml) and the Lean checker (Compiler/lean/checker), built from source and
 # tested on Linux and on a Mac with Apple silicon.  ci.yml calls it when their sources change,
-# or the release that `qccd toolchain install` fetches.
+# the release that `qccd toolchain install` fetches, or the lessons and tests that only it runs.
 #
 # The artifacts are release candidates: deploy/toolchain/README.md says how a release is checked and
 # published.  Nothing here publishes.
@@ -42,7 +42,7 @@ jobs:
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.1.2/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           cd Compiler/lean/checker && "$HOME/.elan/bin/lake" build qcheck QCCDC.Cert.Commute   # the second: the Lean chapters use it
-      - run: python -m pip install pytest pytest-timeout
+      - run: python -m pip install -e ".[agent,official,site]" pytest pytest-timeout     # without them the gate-set tests are skipped
       - name: The tests that need a build from source
         run: python -m pytest tests/test_workspace_toolchain.py tests/test_gate_set.py tests/test_book.py -q -rfEs --timeout 600
       - name: The released tools install and start here
