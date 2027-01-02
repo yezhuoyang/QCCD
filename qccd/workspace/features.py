@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import time as _t
 import urllib.parse
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Callable
 
 __all__ = ["Feature", "FEATURES", "BY_NAME", "INTERNAL_ROUTES", "LOCAL_VERBS", "tools_markdown", "tools_json",

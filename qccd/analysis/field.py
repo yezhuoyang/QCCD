@@ -39,7 +39,6 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Sequence
 
 from ..arch import load
 from ..phys.build import build_layout, rects_for_field

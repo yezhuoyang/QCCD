@@ -605,7 +605,6 @@ def _lane_walk(b: Walker, lane_row: int, group: Sequence[str], sign: int, home: 
 def wide_homes(grid: Grid, targets: Sequence[Target], taken: set, lane_row: int) -> tuple:
     """Side traps above and below the lane nearest its middle, in bit-reversed order of the cat: a tree layer's
     partners are then one distance apart and their walks do not overlap.  Keeps out of the targets' columns."""
-    d = grid.d
     columns = {grid.point(t, 0, 0)[1] for t in targets[1:]}
     mid = sorted(columns)[len(columns) // 2]
     side = []

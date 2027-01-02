@@ -30,7 +30,6 @@ from dataclasses import dataclass, field
 from typing import Mapping, Sequence
 
 from ..codes.bb import Check
-from .place import window
 
 __all__ = ["Assignment", "Binding", "bind_dynamic", "bind_fixed_waves"]
 

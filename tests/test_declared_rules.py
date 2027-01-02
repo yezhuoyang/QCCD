@@ -238,7 +238,6 @@ def test_a_device_that_breaks_a_board_rule_is_eligible_under_rules_that_drop_it(
     fails); refused under the board's rules, eligible under a set without R20 and R21, and tagged
     as not keeping the board's rules -- so the board's own ranking leaves it out."""
     from qccd.workspace.bundle import read_bundle, write_bundle
-    from qccd.toolchain import Toolchain
     from qccd.workspace.evaluator import grade
     tc = _toolchain()
     sub = _graded(ws)

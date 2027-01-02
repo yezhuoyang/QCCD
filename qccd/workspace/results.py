@@ -29,17 +29,16 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import shutil
 import stat
 import threading
 import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Mapping
 
 from .bundle import _FILE_LIMITS as PROGRAM_LIMITS
-from .bundle import BundleError, archive_bundle, read_bundle, write_bundle
+from .bundle import archive_bundle, read_bundle, write_bundle
 from ..arch import expanded, load as load_arch
 from ..jsonsafe import canonical_bytes, digest, strict_loads
 from .store import dumps, loads
@@ -566,7 +565,7 @@ class ResultsMixin:
         """Freeze, then grade with the shared reference evaluator.  Returns at once with
         the submission and job ids.  `rules`: the rule set it is entered under (`rules_choice`);
         without it, the board's."""
-        from .core import WorkspaceError, new_id
+        from .core import new_id
         self._check_actor_may_write(actor, origin_prompt_id)
         if request_id:
             prior = self.store.one("SELECT response FROM idempotency WHERE key=?", (f"submit:{request_id}",))

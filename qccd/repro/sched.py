@@ -46,7 +46,7 @@ import random
 import re
 import time
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Sequence
 
 from .models import QCCDSIM, QCCDSIM_PHYSICAL, QCCDSimParams, qccdsim_duration, qccdsim_gate_us
@@ -366,7 +366,6 @@ class _State:
                     plan = alt
         s, mv, r = plan
         # commit
-        dev = self.dev
         self._reserve("T", a, s, s + ds)
         segs = leg.segs
         start = s
@@ -1214,7 +1213,6 @@ class _Run:
         st = self.st
         m = st.mark()
         avoid = frozenset((a, b))
-        t_min = 0.0
         # the ion that is ready first moves first
         self.orig = {a: st.loc[a], b: st.loc[b]}
         movers = [q for q in (a, b) if st.loc[q] != dest]

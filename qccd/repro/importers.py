@@ -10,7 +10,6 @@ faithfully raises; it is never patched into shape.
 from __future__ import annotations
 
 import json
-import math
 import re
 from collections import Counter, defaultdict
 from pathlib import Path

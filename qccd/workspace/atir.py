@@ -46,7 +46,6 @@ claims is in the workspace's own change-set log with that revision, and replays)
 from __future__ import annotations
 
 import json
-from typing import Any
 
 __all__ = ["compile_trace", "check", "listing", "ATIR_VERSION"]
 

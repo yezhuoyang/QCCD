@@ -203,7 +203,7 @@ def load(spec: str | Path, _seen: frozenset = frozenset()) -> RuleSet:
 def problems(rs: RuleSet) -> list[str]:
     """Words a rule uses that the vocabulary does not have, caught when the rule set is
     read rather than when a rule is first evaluated."""
-    from .syntax import Call, Gen, Name, Quant, walk
+    from .syntax import Call, walk
     out: list[str] = []
     for r in rs.rules:
         for f in (r.formula, r.when):

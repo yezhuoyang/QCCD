@@ -418,7 +418,6 @@ def check_places(gir: dict, lib: Library, leaves: LeafLibrary | None = None, *,
     wires = gir.get("wires") or {}
     kind_of = {i["id"]: i["kind"] for i in gir["program"]["instructions"]}
     by_id = {e[0]: e for e in events}
-    ends = {e[0]: e[2] for e in events}
     g10 = []
     if messages or wires:
         # a syndrome or a frame is consumed by a classical place; a guard is consumed by the

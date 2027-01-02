@@ -2338,7 +2338,6 @@ def _rule_cases() -> list[dict]:
     reported 1,728, both with the verdict identical -- once by checking only transport
     cycles, once by enumerating only the nodes an ion arrived at.  Counts see both.
     """
-    from qccd.verify.rules import CYCLE_RULES
 
     out = []
     for f, kind, builder in _RULE_COMBOS:
@@ -2527,7 +2526,6 @@ def _walk_of(dev, start, k):
 def _prog_refusals(arch):
     dev = arch.device
     sites = [n.id for n in dev.nodes.values() if n.kind == "site"]
-    loops = list(dev.loops)
     a = sites[0]
     far = sorted(sites)[-1]
     out = [

@@ -491,7 +491,7 @@ def _studio_note(p: dict, res: dict | None) -> str:
         "The Studio's list prints each rotation's angles, as R(θ, φ) or VZ(λ); the timed schedules "
         f"name every operation as {who} does. Ion by ion, ours runs exactly {who}'s operations, "
         "with the same partners, in the same order (checked).</small></p>",
-        f"<p><small><b>R6b.</b> On the Studio pages the rule R6b fails once for every ZZ: "
+        "<p><small><b>R6b.</b> On the Studio pages the rule R6b fails once for every ZZ: "
         + ", ".join(f"{r6b[rid]} times in {runs[rid].get('label', rid).split(' (')[0]}"
                     + ("" if r6b[rid] == gates.get(rid) else f" (of {gates.get(rid)} ZZ gates)")
                     for rid in runs if rid in r6b)
@@ -1357,11 +1357,7 @@ def _gate(p: dict, spec: dict, sched=None) -> str:
 def studio_pages(tmp: Path, only: set[str] | None = None):
     """Yield `(site path, page html, "")` for every replayed run in the catalog (the third
     element is what the site build injects into the page: nothing)."""
-    from ..api import Machine
-    from ..arch import Architecture
     from ..cost.models import corrected_model
-    from ..repro.devices import layout
-    from ..repro.studio import named_after_qubits, studio_arch_doc, to_tsir
 
     model = corrected_model("local")
     tmp.mkdir(parents=True, exist_ok=True)
@@ -1449,8 +1445,6 @@ def _design_studio(p: dict, tmp: Path, model):
     # A PROGRAMME TO WATCH: a circuit of our own (the paper's are not ours to publish),
     # compiled on this machine by the published compiler -- Reproduce/<key>/demo.py writes it.
     demo = ROOT / p["key"] / "demo" / "ghz32.tsir.json"
-    info = json.loads((ROOT / p["key"] / "demo" / "ghz32.json").read_text(encoding="utf-8")) \
-        if demo.exists() else None
     if demo.exists():
         from ..qec import load_program
         prog = load_program(demo)
@@ -1723,9 +1717,7 @@ def _ionshuttler_section(p: dict) -> str:
     if first:
         from ..api import Machine
         from ..arch import Architecture
-        from ..repro.__main__ import _open
         from ..repro.devices import layout, to_arch_doc
-        from ..verify.timed import TimedSchedule
         from .machinesvg import device_svg
         s = _ish_load(first)
         doc = to_arch_doc(s.device, {n: (x, -y) for n, (x, y) in layout(s.device, "ionshuttler").items()},

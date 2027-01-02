@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 import math
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Callable, Sequence
 
 from .model import CircuitOpData, Execution, Hardware, Ion, Op, Rail, Site, Timeline, TRANSPORT_KINDS
 
@@ -188,7 +188,7 @@ def schedule_execution(sched, *, chain_order: str | None = None,
             o.facts["malformed"] = msg
 
         if e.t1 < e.t0 - tol:
-            malformed(f"ends before it starts")
+            malformed("ends before it starts")
         unknown = [i for i in e.ions if i not in loc]
         if unknown:
             malformed(f"names unknown ion {unknown[0]}")
@@ -236,7 +236,7 @@ def schedule_execution(sched, *, chain_order: str | None = None,
             if e.kind == "gate" and len(e.ions) == 2:
                 (k1, s1), (k2, s2) = where
                 if k1 != "site" or k2 != "site":
-                    misplaced(f"gate on ions not in traps")
+                    misplaced("gate on ions not in traps")
                 elif e.at is not None and e.at not in (s1, s2):
                     misplaced(f"says trap {e.at}, its ions are in {s1} and {s2}")
                 if k1 == "site" and o.site is None:
@@ -347,11 +347,11 @@ def schedule_execution(sched, *, chain_order: str | None = None,
                 continue
             walk = [e.src, *e.path, e.dst]
             if any(x not in dev.nodes for x in e.path):
-                malformed(f"its path passes something that is not a junction")
+                malformed("its path passes something that is not a junction")
                 continue
             used = [seg_between.get(frozenset((x, y))) for x, y in zip(walk, walk[1:])]
             if None in used:
-                malformed(f"no segment joins two of its nodes")
+                malformed("no segment joins two of its nodes")
                 continue
             o.path = tuple(Site(x) for x in walk)
             o.rails = tuple(Rail(s) for s in used)

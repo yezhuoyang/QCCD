@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 
 from qccd.site import architecture_compilation as page
 from qccd.ruleset import NOT_APPLICABLE

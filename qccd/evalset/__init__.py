@@ -23,9 +23,8 @@ from typing import Any, Mapping
 
 from .interp import Circuit, EvalError, Evaluator, emit_circuit
 from .model import Run, build_run
-from .syntax import (Channel, Define, EvalSyntaxError, EvaluationSource, Metric, Requirement,
-                     parse, show)
-from .words import GROUPS, WORDS, Absent, WordError
+from .syntax import Channel, Define, EvalSyntaxError, Metric, Requirement, parse, show
+from .words import GROUPS, WORDS, Absent
 
 __all__ = ["Evaluation", "load", "names", "LIBRARY", "EvalSyntaxError", "EvalError", "Absent",
            "WORDS", "GROUPS", "Circuit", "Run", "show"]

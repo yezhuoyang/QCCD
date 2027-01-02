@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 
 from qccd.ir.tsir import TSIR, Instruction, Participant
 from qccd.ir.tsir_text import parse_instruction, parse_program, program_text, instruction_text

@@ -20,7 +20,6 @@ instead of subclassing -- a stack of them is still a cost model.
 
 from __future__ import annotations
 
-import math
 from pathlib import Path
 
 from ..arch import Architecture, load
