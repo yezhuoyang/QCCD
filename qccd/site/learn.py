@@ -665,7 +665,7 @@ JS = r"""
 # NOT ONE block keeps a cap of its own, so prose, boxes, tables and figures end on the same
 # right edge.  The caps this overrides are written in ch, which differs by font, which is how
 # the pages came to have a dozen right edges (2026-11-08).  Appended last to each page's
-# extra_css so it wins.
+# `css` so it wins.
 LAYOUT_CSS = """
 main{max-width:868px}
 main>p,main>ul,main>ol,main>blockquote,main>.sub,.note,.sum,.ask,.ideas,.ideas p,.recap,.rules-intro,dl.native,

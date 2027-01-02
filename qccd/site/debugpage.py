@@ -35,6 +35,7 @@ from pathlib import Path
 
 from ..debug import panel
 from ..viz.linked import DATA_OPEN
+from .shell import document
 
 HERE = Path(__file__).parent
 SRC = HERE / "debug"
@@ -393,18 +394,18 @@ def loader() -> str:
     return script.replace("__VERBS__", json.dumps(sorted(api["verbs"])))
 
 
-def page(PAGE: str, STYLE: str, cfg: dict) -> str:
+def page(cfg: dict) -> str:
     css = (SRC / "debug.css").read_text(encoding="utf-8") + (panel.SRC / "panel.css").read_text(encoding="utf-8")
     js = (panel.SRC / "debug.js").read_text(encoding="utf-8")
     blob = json.dumps({**cfg, "host": "frame"}, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     body = (BODY + "\n<script>window.QCCD_DEBUG_CONFIG=" + blob + ";</script>\n<script>\n" + js
             + "\n</script>")
-    out = PAGE.format(title="Debug - QCCD studio", style=STYLE, extra_css=css, body=body)
+    out = document("Debug", css=css, body=body)
     # the sheet is the whole viewport: no footer under an app
     return out.replace("__FOOTER__", "")
 
 
-def write(out: Path, put, PAGE: str, STYLE: str, app_pages: list[tuple[str, str]],
+def write(out: Path, put, app_pages: list[tuple[str, str]],
           index: list[dict] | None = None) -> int:
     """The section: the page (through the site's `put`), what a Studio page loads when its Debug
     button is pressed (inpage.js, inpage.css, config.json), the worker, the Python and the runtime,
@@ -419,7 +420,7 @@ def write(out: Path, put, PAGE: str, STYLE: str, app_pages: list[tuple[str, str]
         (out / rel).parent.mkdir(parents=True, exist_ok=True)
         (out / rel).write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")), encoding="utf-8",
                                newline="\n")
-    put("debug/index.html", page(PAGE, STYLE, cfg), 1, "debug", app=True)
+    put("debug/index.html", page(cfg), 1, "debug", app=True)
     text = lambda name: (panel.SRC / name).read_text(encoding="utf-8")
     (d / "inpage.js").write_text(text("debug.js"), encoding="utf-8", newline="\n")
     (d / "inpage.css").write_text(text("panel.css") + text("inpage.css"), encoding="utf-8", newline="\n")

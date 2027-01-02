@@ -92,11 +92,10 @@ def test_a_joint_contribution_names_every_person_and_is_found_under_each():
     assert hlog.contributors("Jane Doe and John Roe") == ["Jane Doe", "John Roe"] == hlog.contributors("Jane Doe & John Roe")
     assert hlog.contributors("Alexander Brand") == ["Alexander Brand"]
     assert any("AI agent" in x for x in hlog.problems(msg.replace("johnye", "Claude"), "Jane Doe"))
-    PAGE = "<html><head><title>{title}</title><style>{style}{extra_css}</style></head><body><main>{body}</main></body></html>"
     entries = [{"commit": "a" * 40, "time": "2026-12-16T10:00:00+00:00", "subject": "s", "source": "msg", **e},
                {"commit": "b" * 40, "time": "2026-12-16T09:00:00+00:00", "subject": "s", "source": "msg",
                 **{**e, "contributor": "John Ye"}}]
-    page = hpage.page(PAGE, "", "https://github.com/x/y", entries)
+    page = hpage.page("https://github.com/x/y", entries)
     assert 'data-c="Yuewen Hou|John Ye"' in page and "Yuewen Hou, John Ye</span>" in page
     assert ">John Ye (2)</option>" in page and ">Yuewen Hou (1)</option>" in page
 
@@ -173,8 +172,7 @@ def test_no_contributor_is_an_agent(updates):
 
 @pytest.mark.history
 def test_the_page_lists_every_update_and_its_keywords(updates):
-    PAGE = "<html><head><title>{title}</title><style>{style}{extra_css}</style></head><body><main>{body}</main></body></html>"
-    page = hpage.page(PAGE, "", "https://github.com/x/y", updates)
+    page = hpage.page("https://github.com/x/y", updates)
     assert page.count('class="hist-u"') == len(updates)
     assert 'data-k="Noise model"' in page and "#k=Noise%20model" in page
     assert not re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", page.split("<script>")[0])     # no e-mail address

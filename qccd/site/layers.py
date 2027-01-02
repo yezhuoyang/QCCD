@@ -13,6 +13,8 @@ from __future__ import annotations
 import html
 from pathlib import Path
 
+from .shell import document
+
 #: key, board release, data qubits, a surface code's (rows, cols), data ions a trap, layers,
 #: the page's title, one sentence about it
 SHOWS = (
@@ -100,7 +102,7 @@ CSS = """
 """
 
 
-def page(PAGE: str, STYLE: str, shown: list[dict]) -> str:
+def page(shown: list[dict]) -> str:
     """The page that introduces them: what a layer is, how to look, and the measured rows."""
     e = html.escape
     rows = "".join(
@@ -152,4 +154,4 @@ with by name. The programmes come from a router written for this machine, not fr
 compiler the Leaderboard's other entries use. Each passes the standard rule set, and its time
 is on its board's clock.</p>
 """
-    return PAGE.format(title="Machines built in layers - QCCD studio", style=STYLE, extra_css=CSS, body=body)
+    return document("Machines built in layers", css=CSS, body=body)
