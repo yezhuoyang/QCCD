@@ -15,7 +15,7 @@ REPO = Path(__file__).resolve().parents[1]
 
 
 def qccd(*args, cwd, env):
-    return subprocess.run([sys.executable, "-m", "qccd.workspace", *args], cwd=cwd, env=env,
+    return subprocess.run([sys.executable, "-m", "qccd", *args], cwd=cwd, env=env,
                           capture_output=True, text=True, timeout=300)
 
 
@@ -45,7 +45,33 @@ def test_init_studio_status_install_stop(tmp_path):
         assert r.returncode != 0                                             # no such submission / no TTY
     finally:
         qccd("stop", cwd=d, env=env)
-    # outside a workspace, `studio` keeps its old meaning (writes the static page)
-    r = subprocess.run([sys.executable, "-m", "qccd.workspace", "studio", "-o", str(tmp_path / "s.html")],
-                       cwd=tmp_path, env=env, capture_output=True, text=True, timeout=300)
-    assert r.returncode == 0 and (tmp_path / "s.html").exists()
+
+
+def test_studio_opens_the_workspace_or_writes_a_page(tmp_path):
+    """`qccd studio` needs a workspace; with `-o` it writes the Studio as one page, in a workspace too."""
+    env = dict(os.environ, PYTHONPATH=str(REPO) + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    r = qccd("studio", "--no-open", cwd=tmp_path, env=env)
+    assert r.returncode == 2 and "not a QCCD workspace" in r.stderr and "qccd studio -o" in r.stderr
+    assert qccd("init", ".", cwd=tmp_path, env=env).returncode == 0
+    r = qccd("studio", "-o", "s.html", cwd=tmp_path, env=env)
+    assert r.returncode == 0, r.stderr
+    assert (tmp_path / "s.html").exists()
+
+
+def test_the_command_line_lists_every_command():
+    import contextlib
+    import io
+
+    from qccd.cli import build_parser, commands, main
+    from qccd.workspace.cli import COMMANDS
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        assert main(["--help"]) == 0
+    lines = {ln.split()[0]: ln.split(None, 1)[1:] for ln in out.getvalue().splitlines() if ln.startswith("  ")}
+    tools = set(commands(build_parser())) - {"source", "disasm"}         # other names of arch and listing
+    assert set(COMMANDS) | tools == set(lines)
+    assert all(lines.values()), [k for k, v in lines.items() if not v]
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        assert main(["nosuch"]) == 2
+    assert "no command 'nosuch'" in err.getvalue()

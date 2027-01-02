@@ -1054,9 +1054,8 @@ qccd status | qccd stop
 A workspace's installed skill is brought up to the code's version when the service starts
 (it restarts itself on new code), unless it was edited; `qccd agent install` rewrites it.
 
-`python -m qccd.workspace <command>` is the same CLI without the console script. Outside a
-workspace, `qccd studio` still writes the static page exactly as `python -m qccd studio`
-does. `qccd agent install` is idempotent and also serves as repair; `qccd agent status`
+`python -m qccd <command>` is the same command line without the console script. `qccd studio -o
+page.html` writes the Studio as one page, in a workspace or outside one. `qccd agent install` is idempotent and also serves as repair; `qccd agent status`
 reports what is installed and what each client can actually do.
 
 **Offline.** After install, designing, compiling, checking and local grading contact no QCCD
