@@ -321,7 +321,7 @@ def test_a_circuit_compiles_onto_two_layers_and_every_rule_holds(tmp_path):
     """Compilation is the same: a layered machine is a graph to the compiler.  Two lattices
     of different shape, two risers, the Steane round."""
     from qccd.ir.tsir import TSIR
-    from qccd.ruleset.compile import compile_under
+    from qccd.compile.under_rules import compile_under
 
     a = Machine.grid(3, 3, name="a", template="grid9x9")
     b = Machine.grid(4, 2, name="b", template="grid9x9")

@@ -184,6 +184,20 @@ class CircuitOpData:
     text: str = ""
 
 
+def circuit_of_certificate(cert: dict) -> list[CircuitOpData]:
+    """The circuit the certificate says it compiled, with each qubit named by its ion."""
+    ion = {int(k): str(v) for k, v in (cert.get("map") or {}).items()}
+    out = []
+    for op in cert.get("circuit_ops", ()):
+        qs = tuple(ion.get(int(q), f"q{q}") for q in op.get("qubits", ()))
+        roles = ("control", "target") if op.get("name") in ("cx", "CX") and len(qs) == 2 else ()
+        args = ",".join(f"q[{q}]" for q in op.get("qubits", ()))
+        out.append(CircuitOpData(int(op["i"]), str(op["name"]), qs, roles,
+                                 text=f"{op['name']} {args}"))
+    out.sort(key=lambda c: c.index)
+    return out
+
+
 @dataclass
 class Hardware:
     """The machine as the rules see it."""

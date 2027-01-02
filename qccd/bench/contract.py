@@ -47,11 +47,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
+from ..compile import REFUSED_EXIT
+
 __all__ = ["CompilerSpec", "ContractError", "load_compiler", "invoke", "Invocation", "MANIFEST",
            "REFUSED_EXIT", "RUNTIMES", "dir_digest", "starter"]
 
 MANIFEST = "qccd-compiler.json"
-REFUSED_EXIT = 4
 RUNTIMES = ("python3", "native")
 #: what a compiler directory may hold: small enough to be a source tree, never a data dump
 MAX_FILES = 2000

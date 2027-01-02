@@ -594,7 +594,7 @@ def _circuit_of(cert: Mapping | None):
     or for one that cannot be read (the certificate stages say why)."""
     if not cert:
         return None
-    from ..ruleset.compile import circuit_of_certificate
+    from ..ruleset.model import circuit_of_certificate
     try:
         return circuit_of_certificate(cert)
     except (KeyError, TypeError, ValueError):
@@ -607,7 +607,7 @@ def _declared_rules(st: _Stage, release: TaskRelease, arch, prog, declared: Mapp
     one that could not be checked counts only where the board's own rules may be skipped (R10 is
     the certificate stages' to decide)."""
     from ..ruleset import FAILS, NOT_APPLICABLE, UNCHECKED, check, legacy_config, load
-    from ..ruleset.compile import circuit_of_certificate
+    from ..ruleset.model import circuit_of_certificate
     from ..ruleset.declared import DeclaredRulesError, changes
     from ..ruleset.programme import programme_execution
     doc = declared if isinstance(declared, Mapping) else {}

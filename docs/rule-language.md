@@ -11,7 +11,7 @@ not be told which to obey.  Now:
 * a **rule set** picks rules and sets their parameters (`qccd/ruleset/library/*.rules`);
 * the **compiler** takes a rule set as input (`qccdc ... --rules <file>`) and plans with the
   rules it knows; its output is judged by every rule of the set, including rules it has
-  never seen (`qccd/ruleset/compile.py`);
+  never seen (`qccd/compile/under_rules.py`);
 * every **paper** on Reproduce has its rule set, and its pages show every run against every
   rule.
 
@@ -146,7 +146,7 @@ written out, no `include`/`use`) and plans with:
 
 Everything else the compiler already obeys whatever the set says (a stricter programme obeys
 a weaker set).  Without `--rules` it plans with the standard set and its output is byte for
-byte what it was.  `python -m qccd.ruleset compile <qasm> --arch <doc> -o <dir> --rules <set>`
+byte what it was.  `python -m qccd.compile <qasm> --arch <doc> -o <dir> --rules <set>`
 compiles, cools, checks R10 (with the proved checker when it is built) and judges every rule.
 
 ## The rule sets
