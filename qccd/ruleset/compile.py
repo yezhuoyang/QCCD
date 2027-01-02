@@ -23,9 +23,6 @@ from typing import Any
 from . import RuleSet, check, load
 from .model import CircuitOpData
 
-ROOT = Path(__file__).resolve().parents[2]
-BRIDGE = ROOT / "Compiler" / "bridge"
-
 __all__ = ["compile_under", "circuit_of_certificate"]
 
 
@@ -43,27 +40,25 @@ def circuit_of_certificate(cert: dict) -> list[CircuitOpData]:
     return out
 
 
-def _qccdc() -> Path:
-    """`QCCD_QCCDC` when set, else this checkout's own build.  A compiler released before
-    rule sets ignores `--rules`, and the check afterwards is what reports the difference."""
-    import os
-    env = os.environ.get("QCCD_QCCDC")
-    if env:
-        return Path(env)
-    return ROOT / "Compiler" / "ocaml" / "_build" / "default" / "bin" / "qccdc_cli.exe"
-
-
 def compile_under(qasm: str | Path, arch_path: str | Path, ruleset: RuleSet | str | Path,
                   out_dir: str | Path, *, qccdc: str | Path | None = None,
                   command: str = "compile", semantics: bool = True,
                   timeout: float = 1800) -> dict[str, Any]:
-    """Compile `qasm` onto the machine under `ruleset`; cool; judge by every rule of it."""
+    """Compile `qasm` onto the machine under `ruleset`; cool; judge by every rule of it.
+
+    The compiler is `qccdc`, else the one every command uses (`Toolchain.discover`).  One released
+    before rule sets ignores `--rules`; the check afterwards is what reports the difference."""
     from ..arch import load as load_arch
     from ..compile.cooling import CoolingPolicy, insert_cooling
     from ..cost.models import corrected_model
     from ..ir.tsir import TSIR
+    from ..toolchain import BRIDGE, Toolchain
     from .programme import programme_execution
 
+    exe_path = qccdc or Toolchain.discover().qccdc
+    if exe_path is None:
+        raise RuntimeError("the compiler (qccdc_cli) is not installed: run `qccd toolchain install`, "
+                           "or build Compiler/ocaml")
     rs = ruleset if isinstance(ruleset, RuleSet) else load(ruleset)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -75,7 +70,6 @@ def compile_under(qasm: str | Path, arch_path: str | Path, ruleset: RuleSet | st
                         str(expanded)], capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError(f"the machine could not be exported: {r.stderr[-400:]}")
-    exe_path = Path(qccdc) if qccdc else _qccdc()
     prefix = out / "prog"
     r = subprocess.run([str(exe_path), command, str(qasm), "--arch", str(expanded), "-o",
                         str(prefix), "--rules", str(rules_file)],

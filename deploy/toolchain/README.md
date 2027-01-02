@@ -1,10 +1,10 @@
 # The prebuilt compiler and checker (`qccd toolchain install`)
 
 A fresh clone has the compiler's OCaml source but no binary. `qccd toolchain install`
-(`qccd/workspace/toolchain.py`) downloads a prebuilt `qccdc_cli` for Windows or Linux on x86-64
+(`qccd/toolchain.py`) downloads a prebuilt `qccdc_cli` for Windows or Linux on x86-64
 or macOS on Apple silicon from `https://qccd.academy/downloads/toolchain/qccdc/<version>/`, and
 the proved Lean checker `qcheck` for the same three from `.../toolchain/qcheck/<version>/`.
-It refuses each file unless its size and SHA-256 match `qccd/workspace/toolchain.json`, installs
+It refuses each file unless its size and SHA-256 match `qccd/toolchain.json`, installs
 it under `~/.qccd/toolchain/`, and runs it once: the compiler on a Bell circuit, the checker on a
 certificate it must accept and one it must reject. An Intel Mac builds from source.
 
@@ -46,7 +46,7 @@ Each binary carries the Lean runtime (about 140 MB), so both are published gzipp
 
 ```bash
 git archive $C Compiler/lean | tar -x -C /tmp/tc/src
-QV=$(python -c "import subprocess as s; from qccd.workspace.toolchain import QCHECK_SOURCES as P, qcheck_version as v; \
+QV=$(python -c "import subprocess as s; from qccd.toolchain import QCHECK_SOURCES as P, qcheck_version as v; \
 print(v({p: s.check_output(['git','rev-parse','--verify','-q','$C:'+p], text=True).strip() for p in P}))")
 (cd /tmp/tc/src/Compiler/lean/checker && rm -rf .lake && lake build qcheck)                     # Windows
 docker build -f deploy/toolchain/Dockerfile.qcheck-linux -o type=local,dest=/tmp/tc/qlinux /tmp/tc/src   # Linux
@@ -80,7 +80,7 @@ cp /tmp/tc/src/Compiler/ocaml/_build/default/bin/qccdc_cli.exe /tmp/tc/pub/$V/qc
 # the checker, from the same commit's Compiler/lean (the checker package needs no Mathlib)
 git archive $C Compiler/lean | tar -x -C /tmp/tc/src
 (cd /tmp/tc/src/Compiler/lean/checker && rm -rf .lake && lake build)       # with the deployment target
-QV=$(python3 -c "import json,subprocess as s; from qccd.workspace.toolchain import QCHECK_SOURCES as P, qcheck_version as v; \
+QV=$(python3 -c "import json,subprocess as s; from qccd.toolchain import QCHECK_SOURCES as P, qcheck_version as v; \
 print(v({p: s.check_output(['git','rev-parse','--verify','-q','$C:'+p], text=True).strip() for p in P}))")
 mkdir -p /tmp/tc/pub/qcheck/$QV && Q=/tmp/tc/pub/qcheck/$QV/qcheck-macos-arm64
 cp /tmp/tc/src/Compiler/lean/checker/.lake/build/bin/qcheck $Q && strip -x $Q && codesign -s - -f $Q

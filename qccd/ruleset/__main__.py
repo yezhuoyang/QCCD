@@ -52,7 +52,7 @@ def main(argv=None) -> int:
     k.add_argument("--arch", required=True)
     k.add_argument("-o", "--out", required=True)
     k.add_argument("--rules", default="standard")
-    k.add_argument("--qccdc", default=None, help="the compiler to run (default: QCCD_QCCDC, else this checkout's build)")
+    k.add_argument("--qccdc", default=None, help="the compiler to run (default: the one `qccd toolchain status` shows)")
     a = ap.parse_args(argv)
 
     if a.cmd == "list":
