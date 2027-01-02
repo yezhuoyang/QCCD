@@ -329,7 +329,7 @@ class RunsMixin:
                                + (reason or _compiler_reason(log)), "log": log[-6000:], "compilation": compilation}
         self._progress(jid, "replay", "replaying the program under the cost model")
         arch = Architecture.from_json(json.loads((work / "device.arch.json").read_text(encoding="utf-8")))
-        prog = TSIR.from_json(json.loads((work / "prog.cooled.tsir.json").read_text(encoding="utf-8")))
+        prog = TSIR.load(work / "prog.cooled.tsir.json")
         table = self.release.manifest["physics"].get("rank_table", "qccdsim_jones")
         res = replay(prog, arch, corrected_model(table), check_rules=True, keep_cycles=True)
         # an illegal program is the compiler's fault and is not shown as this design's run
