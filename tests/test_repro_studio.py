@@ -295,7 +295,7 @@ def test_a_tiscc_rotation_is_the_same_clifford_in_our_language(op, stim_name):
     """The replay writes TISCC's rotations as our compiler's R(θ, φ) and VZ(λ), with the
     angles; the stabilizer extraction's reading of those must be TISCC's own gate."""
     stim = pytest.importorskip("stim")
-    from qccd.qec.native import emit_r, emit_vz
+    from qccd.sim.pulses import emit_r, emit_vz
 
     gate, params = native_1q(op)
     assert (gate == "VZ") == op.startswith("Z_")
