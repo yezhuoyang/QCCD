@@ -280,17 +280,9 @@ def compiler_tuple(m) -> str:
 
 
 def lean_facts(m) -> str:
-    """What the proved checker is handed about this machine (`Compiler/bridge/mk_qcheck_input.py`):
+    """What the proved checker is handed about this machine (`qccd/verify/mk_qcheck_input.py`):
     the gate-capable sites, the hop pairs one cycle apart, each closed loop's slots."""
-    import sys
-    from pathlib import Path
-    here = Path(__file__).resolve().parents[2] / "Compiler" / "bridge"
-    if str(here) not in sys.path:
-        sys.path.insert(0, str(here))
-    try:
-        from mk_qcheck_input import trap_hops  # type: ignore
-    except Exception:  # the bridge is not part of every checkout; the page then says so
-        return "the bridge that writes the checker's input is not in this build"
+    from ..verify.mk_qcheck_input import trap_hops
     arch = m.arch.to_json(expanded=True)
     hops = trap_hops(arch)
     d = m.arch.device

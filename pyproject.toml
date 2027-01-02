@@ -18,7 +18,7 @@ dependencies = []
 agent = [
   "fastapi>=0.115", "starlette>=0.40", "uvicorn>=0.30", "pydantic>=2.7", "anyio>=4",
   "websockets>=13", "mcp>=2.2,<3", "mcp-types>=2.2,<3",
-  # a LOCAL grade's semantics stage (Compiler/bridge/check_cert.py) simulates the circuit;
+  # a LOCAL grade's semantics stage (qccd/verify/check_cert.py) simulates the circuit;
   # without these, `qccd submit --local` can never be eligible
   "stim>=1.14", "qiskit>=2.0", "numpy>=1.26",
   # the logical error rate (qccd/qec): matching for surface/repetition codes, BP-OSD for

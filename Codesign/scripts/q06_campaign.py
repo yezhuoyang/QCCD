@@ -48,6 +48,7 @@ from qccd.arch.expanded import write as write_expanded  # noqa: E402
 from qccd.arch.generators import _ring_slots  # noqa: E402
 from qccd.cost import corrected_model, t2_metrics  # noqa: E402
 from qccd.ir.tsir import TSIR, iter_pairs  # noqa: E402
+from qccd.procs import python_module  # noqa: E402
 from qccd.verify import replay  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -492,10 +493,9 @@ def r10(row: dict) -> dict:
     f = row["files"]
     qc = Path(f["prefix"] + ".qcheck.json")
     t0 = time.time()
-    sh([sys.executable, BRIDGE / "mk_qcheck_input.py", f["prefix"], "--arch", f["expanded"],
-        "-o", qc])
-    rc, log = sh([sys.executable, BRIDGE / "check_cert.py", f["prefix"], "--qasm", f["qasm"],
-                  "--arch", f["arch"], "--qcheck", qc])
+    sh(python_module("qccd.verify.mk_qcheck_input", f["prefix"], "--arch", f["expanded"], "-o", qc))
+    rc, log = sh(python_module("qccd.verify.check_cert", f["prefix"], "--qasm", f["qasm"],
+                               "--arch", f["arch"], "--qcheck", qc))
     verdict = next((l.strip() for l in log.splitlines() if "R10" in l and "->" in l), "")
     return {"passed": rc == 0 and "R10 passed" in log, "verdict": verdict[:200],
             "seconds": round(time.time() - t0, 1)}

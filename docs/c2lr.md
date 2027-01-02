@@ -323,7 +323,7 @@ move answers to (R2, R3, R22). So the router's programmes need a checker of thei
 - **`qccd.compile.c2lr_stages` re-checks the saved evidence and never runs the router.** Its
   bridge script is `Compiler/bridge/check_c2lr_stages.py`. Each boundary is held to:
   - **Circuit normalization:** the source as `qccdc parse` reads it, and unitaries from
-    `Compiler/bridge/unitary.py`.
+    `qccd/verify/unitary.py`.
   - **Dependency analysis:** every wire's precedence, including classical bits and barrier
     fences.
   - **Initial placement:** a bijection onto crystals, one crystal per leg, equal to the

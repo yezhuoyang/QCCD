@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT / "goals" / "goal3"))
 from qccd.arch.device import Architecture                      # noqa: E402
 from qccd.cost.models import corrected_model                   # noqa: E402
 from qccd.ir.tsir import TSIR, Instruction, Participant        # noqa: E402
+from qccd.procs import python_module                           # noqa: E402
 
 POINT = {"family": "Helios", "name": "helios98", "generator": "helios", "params": {}}
 #: the validation's transport time scale (every transport time of qccd-physics@8 at 4 m/s, times this)
@@ -445,9 +446,8 @@ def test_the_certificate_checker_finds_the_circuit_s_order_kept(compiled):
     pytest.importorskip("qiskit")           # the checker reads the source circuit with it
     import subprocess
     work = compiled["work"]
-    done = subprocess.run([sys.executable, str(ROOT / "Compiler" / "bridge" / "check_cert.py"), str(work / "prog"),
-                           "--qasm", str(work / "circuit.qasm"), "--arch", str(work / "device.arch.json"), "--json"],
-                          capture_output=True, text=True, cwd=ROOT)
+    done = subprocess.run(python_module("qccd.verify.check_cert", work / "prog", "--qasm", work / "circuit.qasm",
+                                        "--arch", work / "device.arch.json", "--json"), capture_output=True, text=True, cwd=ROOT)
     got = json.loads(done.stdout)
     assert got["order"] == "ok" and got["transport"] == "ok", done.stdout[-400:]
 

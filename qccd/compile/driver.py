@@ -16,7 +16,7 @@ from ..arch import Architecture
 from ..cost.models import corrected_model
 from ..ir.tsir import TSIR, validate_program
 from ..verify import verify
-from ..procs import run_limited
+from ..procs import python_module, run_limited
 from .physical_stages import ANNOTATIONS, finish_program, analyze_thermal, check_binding, check_schedule
 from .stages import STAGE_IDS, StageCheck, StageRecorder, verify_manifest
 
@@ -295,11 +295,11 @@ def finish_compilation(prefix, *, qasm, arch_path, expanded_arch_path, toolchain
         # The semantic checker consumes the final file, including the inserted cools.
         validation = file(".validation")
         _write(file(".validation.qcert.json"), cert)
-        args = [toolchain.python, toolchain.bridge / "check_cert.py", validation,
-                "--qasm", qasm, "--arch", arch_path, "--json"]
+        args = python_module("qccd.verify.check_cert", validation,
+                             "--qasm", qasm, "--arch", arch_path, "--json")
         if toolchain.qcheck is not None:
-            run([toolchain.python, toolchain.bridge / "mk_qcheck_input.py", validation,
-                 "--arch", expanded_arch_path, "-o", file(".validation.qcheck.json")])
+            run(python_module("qccd.verify.mk_qcheck_input", validation,
+                              "--arch", expanded_arch_path, "-o", file(".validation.qcheck.json")))
             args += ["--qcheck", file(".validation.qcheck.json")]
         # Respect the exact checker selected by Toolchain, including installed ones.
         import os

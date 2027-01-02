@@ -24,6 +24,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 
 from qccd.cost import corrected_model  # noqa: E402
+from qccd.procs import python_module  # noqa: E402
 from qccd.qec import compile_with_qccdc, load_arch, load_program  # noqa: E402
 from qccd.verify import verify  # noqa: E402
 
@@ -66,8 +67,8 @@ def main(argv: list[str]) -> int:
     # the trusted checker, on the certificate (mk_qcheck_input reads <prefix>.qcert.json)
     prefix = str(cert_path)[: -len(".qcert.json")]
     qin = work / "ghz.qin.json"
-    subprocess.run([sys.executable, str(ROOT / "Compiler" / "bridge" / "mk_qcheck_input.py"), prefix,
-                    "--arch", str(work / "device.expanded.json"), "-o", str(qin)],
+    subprocess.run(python_module("qccd.verify.mk_qcheck_input", prefix,
+                                 "--arch", work / "device.expanded.json", "-o", qin),
                    check=True, capture_output=True)
     qc = subprocess.run([str(ROOT / "Compiler" / "lean" / ".lake" / "build" / "bin" / "qcheck.exe"), str(qin)],
                         capture_output=True, text=True, timeout=3600)

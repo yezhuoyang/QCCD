@@ -4,7 +4,7 @@ Two vocabularies reach this module, and both have to mean exactly one Clifford:
 
 * **qccdc's native pulses** -- `R(θ, φ)` per ion, the frame change `VZ(λ)`, and the entangling
   pulse of the programme's gate set per pair: `MS(θ)`, or `RZZ(θ)` (`qccd.ir.gate_sets`).  The
-  table below MIRRORS `Compiler/bridge/check_cert.py` (`_emit_r`, `_emit_ms`, `_emit_rzz`,
+  table below MIRRORS `qccd/verify/check_cert.py` (`_emit_r`, `_emit_ms`, `_emit_rzz`,
   `is_right_angle`) line for line, and `tests/test_qec_native.py` asserts the two agree on
   all 16 `(quarter turns, axis)` cases of `R` and all 4 of `MS` and of `RZZ`.  It is a copy rather than
   an import because the bridge is a script directory, not a package: reaching into it
