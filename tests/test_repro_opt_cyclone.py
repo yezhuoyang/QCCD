@@ -27,7 +27,7 @@ import pytest
 
 from qccd.repro import opt_cyclone as oc
 from qccd.repro.models import CYCLONE, cyclone_duration
-from qccd.repro.timed import TimedSchedule, check
+from qccd.verify.timed import TimedSchedule, check
 
 HAS_SAT = importlib.util.find_spec("pysat") is not None
 

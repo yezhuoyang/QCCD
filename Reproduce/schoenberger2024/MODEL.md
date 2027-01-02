@@ -14,7 +14,7 @@ One artifact, two papers, two tools:
 We ran both tools ourselves. The patches in `artifact/patches/` change no constraint, constant or loop.
 They do three things: add a `--seed` argument (switching on the code's own random placement), write out
 the schedule the tool computed, and, for the diagnostic runs only, pass the code's own "without Gate
-Selection" switch. Every schedule they produced is in `artifact/` and is replayed in `qccd.repro.timed`.
+Selection" switch. Every schedule they produced is in `artifact/` and is replayed in `qccd.verify.timed`.
 
 The code is in `qccd/repro/ionshuttler.py` and the tests are in `tests/test_repro_ionshuttler.py`.
 `python -m qccd.repro.ionshuttler Reproduce/schoenberger2024` regenerates `results.json` and

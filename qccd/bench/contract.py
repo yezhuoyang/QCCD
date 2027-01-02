@@ -176,7 +176,7 @@ class Invocation:
 def build(spec: CompilerSpec, *, workdir: Path, timeout: float = 600.0, mem_mb: int = 8192,
           cancel: threading.Event | None = None) -> tuple[bool, str]:
     """Run the manifest's build step once.  A compiler without one is ready as it is."""
-    from ..workspace.procs import run_limited
+    from ..procs import run_limited
     if not spec.build:
         return True, ""
     r = run_limited(spec.argv(spec.build), cwd=spec.root, timeout=timeout, mem_mb=mem_mb, cancel=cancel,
@@ -187,7 +187,7 @@ def build(spec: CompilerSpec, *, workdir: Path, timeout: float = 600.0, mem_mb: 
 def invoke(spec: CompilerSpec, circuit: Path, device: Path, expanded: Path, out: Path, *,
            timeout: float, mem_mb: int, cancel: threading.Event | None = None) -> Invocation:
     """Run the compiler on one pair and say what came of it; never raises for the compiler's faults."""
-    from ..workspace.procs import run_limited
+    from ..procs import run_limited
     out = Path(out)
     if out.exists():
         shutil.rmtree(out)

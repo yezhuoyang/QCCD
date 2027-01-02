@@ -49,7 +49,7 @@ services:
 
   # The grader holds no credentials and has no network at all; its only writable storage is
   # the spool and a tmpfs.  Bundles are data; the toolchain runs as an unprivileged user
-  # under per-job time and memory limits (qccd/workspace/procs.py).
+  # under per-job time and memory limits (qccd/procs.py).
   grader:
     build: { context: ../.., dockerfile: deploy/official/Dockerfile }
     command: ["python", "-m", "qccd.official.worker", "grader", "--spool", "/spool"]
