@@ -50,6 +50,7 @@ include = ["qccd*"]
 "qccd.distributed.ir" = ["lean/*.lean", "lean/lean-toolchain", "tla/*.tla"]
 "qccd.bench" = ["suites/**/*", "suites/.gitattributes"]
 "qccd.ruleset" = ["library/*.rules"]
+"qccd.gadget.rules" = ["*.rules"]
 "qccd.evalset" = ["library/*.eval", "examples/*"]
 "qccd.qec" = ["inplace_y/*"]
 
@@ -86,12 +87,6 @@ layers = [
   "arch : ir : phys : codes : sim : history : project : repo_paths : procs : jsonsafe : toolchain",
 ]
 ignored_imports = [
-  "qccd.ruleset.machine -> qccd.gadget.checks",
-  "qccd.ruleset.machine -> qccd.gadget.floorplan",
-  "qccd.ruleset.machine -> qccd.gadget.heat",
-  "qccd.ruleset.machine -> qccd.gadget.planes",
-  "qccd.ruleset.machine -> qccd.gadget.roads",
-  "qccd.ruleset.machine -> qccd.gadget.synth",
   "qccd.cert.planner -> qccd.distributed.admission",
   "qccd.cert.planner -> qccd.distributed.shuttles",
   "qccd.cert.studio_examples -> qccd.viz.course",

@@ -28,7 +28,6 @@ from .evaluate import FAILS, HOLDS, NOT_APPLICABLE, UNCHECKED, Evaluator, Report
 from .model import Execution
 from .syntax import Node, Rule, RuleSetSource, RuleSyntaxError, parse, show
 from .vocabulary import TERMS
-from . import machine as _machine  # noqa: F401  (registers the machine-level words)
 from . import transport as _transport  # noqa: F401  (registers the WISE and Cyclone words)
 
 __all__ = [
@@ -111,17 +110,9 @@ def catalogue() -> RuleSetSource:
     return _CATALOGUE
 
 
-def names(level: str = "device") -> list[str]:
-    """The rule sets the website ships, by name: those about one machine (the default), or
-    with `level="machine"` those about a floorplan of places and a program scheduled on it."""
-    out = []
-    for p in LIBRARY.glob("*.rules"):
-        if p.stem == "catalogue":
-            continue
-        head = re.search(r'^level\s+"(\w+)"', p.read_text(encoding="utf-8"), re.M)
-        if (head.group(1) if head else "device") == level:
-            out.append(p.stem)
-    return sorted(out)
+def names() -> list[str]:
+    """The rule sets the website ships, by name."""
+    return sorted(p.stem for p in LIBRARY.glob("*.rules") if p.stem != "catalogue")
 
 
 def _source(spec: str | Path) -> tuple[RuleSetSource, Path | None]:

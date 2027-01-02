@@ -41,7 +41,7 @@ class DeclaredRulesError(ValueError):
 
 def _check_includes(text: str) -> None:
     src = parse(text)
-    shipped = set(names("device"))
+    shipped = set(names())
     for inc in src.includes:
         if inc not in shipped:
             raise DeclaredRulesError(f"include {inc!r}: a rule set may include one this website ships "
@@ -102,7 +102,7 @@ def rules_doc(spec: str | Path, root: Path | None = None) -> dict:
         if not p.is_file():
             raise DeclaredRulesError(f"no rule set file {s}")
         source = p.read_text(encoding="utf-8")
-    elif s not in names("device"):
+    elif s not in names():
         raise DeclaredRulesError(f"no rule set named {s!r}; the shipped ones are {', '.join(names('device'))}, "
                                  "or give a .rules file")
     from . import LIBRARY
