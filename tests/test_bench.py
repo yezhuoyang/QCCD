@@ -29,7 +29,7 @@ def suite(tmp_path_factory) -> Suite:
     pytest.importorskip("stim")
     pytest.importorskip("qiskit")
     from qccd.api import Machine
-    from qccd.workspace.tasks import find_release
+    from qccd.releases import find_release
     d = tmp_path_factory.mktemp("suites")
     circuits = [{"name": "ghz8", "qasm": (REPO / "Compiler/bench/ghz8.qasm").read_text()},
                 {"name": "bv6", "qasm": (REPO / "Compiler/examples/bv6.qasm").read_text()}]
@@ -296,7 +296,7 @@ def readout_suite(tmp_path_factory) -> Suite:
     pytest.importorskip("stim")
     pytest.importorskip("qiskit")
     from qccd.api import Machine
-    from qccd.workspace.tasks import find_release
+    from qccd.releases import find_release
     root = build_suite("r", "1", out_dir=tmp_path_factory.mktemp("rsuites"),
                        circuits=[{"name": "readout", "qasm": READOUT}, {"name": "general", "qasm": GENERAL}],
                        devices=[{"name": "chain4", "doc": Machine.chain(n=4, name="chain4").arch.to_json()}],

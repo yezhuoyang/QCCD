@@ -445,7 +445,7 @@ def build(point: Point) -> tuple[bytes, dict]:
 
     rel = None
     if point.release:
-        from ..workspace.tasks import find_release
+        from ..releases import find_release
         rel = find_release(point.release)
     # a campaign kit carries the noise experiment of a case whose rate is not sampled yet
     is_ler = point.ler is not None or point.campaign is not None
@@ -911,7 +911,7 @@ def _readme(point: Point, r: dict) -> str:
 
 
 def _release_of(task: Mapping):
-    from ..workspace.tasks import ReleaseError, find_release
+    from ..releases import ReleaseError, find_release
     rid = task.get("release") or f"{task['id']}@{task.get('version', 1)}"
     try:
         return find_release(rid)

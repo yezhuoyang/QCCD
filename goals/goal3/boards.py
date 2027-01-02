@@ -58,7 +58,7 @@ from make_releases import LER_METRICS, METRICS_2, PER_LOGICAL, PHYSICS_2  # noqa
 
 from qccd.qec.experiments import MemoryExperiment  # noqa: E402
 from qccd.qec.stim_import import memory_seq  # noqa: E402
-from qccd.workspace.tasks import RELEASES_DIR, build_release, find_release  # noqa: E402
+from qccd.releases import RELEASES_DIR, build_release, find_release  # noqa: E402
 
 SEED = 20261029
 _MATCH = {"decoder": "pymatching", "max_shots": 2_000_000, "max_errors": 200, "seed": SEED}

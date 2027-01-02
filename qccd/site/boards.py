@@ -12,7 +12,7 @@ furniture (its head, the codes' drawings, the QEC Memory page's head) is `qccd/s
                    reference compiler's, over the pairs both compile.
 
 Everything here is generated from the code that grades it, at build time: the memory boards from
-the task releases (`qccd.workspace.tasks.list_boards`), the suite and the reference compiler's
+the task releases (`qccd.releases.list_boards`), the suite and the reference compiler's
 results from `qccd.bench`, the noise model from `qccd.qec`.  So a new board, suite or noise model
 shows up on the next build with nothing edited by hand.  Every control on these pages is a link or
 a fold-out (declared by being what it is); the seed pages' chart controls, which had no
@@ -111,7 +111,7 @@ def board_href(b) -> str:
 def memory_boards() -> list:
     """The boards ranked by the logical error rate: task releases with a memory experiment."""
     try:
-        from ..workspace.tasks import list_boards
+        from ..releases import list_boards
     except Exception:                      # the workspace package is optional for a site build
         return []
     return [b for b in list_boards() if b.manifest.get("qec")]

@@ -80,7 +80,7 @@ class QecMixin:
         from ..qec import CompileFailed, compile_with_qccdc, evaluate_memory
         from ..qec.noise import get as get_noise
         from .core import WorkspaceError
-        from .tasks import board_device
+        from ..releases import board_device
         branch, rev = params["branch"], params["revision"]
         r = self.replayed(branch, rev)
         if not r.ok:

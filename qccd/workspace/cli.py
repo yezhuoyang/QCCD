@@ -133,7 +133,7 @@ def _not_a_workspace(cmd: str) -> int:
 
 
 def _lock_name() -> str:
-    from .tasks import LOCK_NAME
+    from .lock import LOCK_NAME
     return LOCK_NAME
 
 
@@ -352,7 +352,7 @@ def cmd_toolchain(a) -> int:
 
 def cmd_status(a) -> int:
     from .runtime import read_runtime
-    from .tasks import read_lock
+    from .lock import read_lock
     root = _root(a)
     lock = read_lock(root)
     info = read_runtime(lock["workspace_id"])
@@ -391,7 +391,7 @@ def _fmt_status(o) -> str:
 
 def cmd_stop(a) -> int:
     from .runtime import read_runtime
-    from .tasks import read_lock
+    from .lock import read_lock
     info = read_runtime(read_lock(_root(a))["workspace_id"])
     if not info:
         print("no service is running")
@@ -554,7 +554,7 @@ def cmd_grade(a) -> int:
     import tempfile
     from .bundle import extract_archive, read_bundle
     from .evaluator import grade
-    from .tasks import RELEASES_DIR, TaskRelease
+    from ..releases import RELEASES_DIR, TaskRelease
     src = Path(a.bundle)
     with tempfile.TemporaryDirectory() as td:
         if src.is_dir():
@@ -592,7 +592,7 @@ def cmd_grade(a) -> int:
 
 def cmd_releases(a) -> int:
     """The leaderboards (boards) a design can be submitted to, by title."""
-    from .tasks import list_boards
+    from ..releases import list_boards
     for r in list_boards():
         print(f"{r.title}\n    {(r.manifest.get('description') or '')[:110]}")
     return 0
@@ -858,7 +858,7 @@ def cmd_bench(a) -> int:
                 # one board's circuit on its suggested device (or --device ...): the C2LR boards,
                 # which no suite pair covers; graded pair by pair, compared with nothing
                 from ..bench import board_pairs
-                from .tasks import find_board
+                from ..releases import find_board
                 devices = [json.loads(Path(f).read_text(encoding="utf-8")) for f in a.device or []]
                 suite, pairs = board_pairs(find_board(a.board), devices)
                 rep = run_suite(suite, spec, workdir=Path(td), split="none", extra_pairs=pairs, reference={},
@@ -1300,7 +1300,7 @@ def main(argv=None) -> int:
           "login": cmd_login, "logout": cmd_logout, "grade": cmd_grade, "review": cmd_review,
           "task": cmd_task}[a.cmd]
     from .core import WorkspaceError
-    from .tasks import LOCK_NAME
+    from .lock import LOCK_NAME
     if a.cmd not in ("mcp", "serve"):
         # a piped Windows console is cp1252, and an agent's words carry "≈" or "→": print what
         # can be printed rather than dying mid-output (`qccd trace | more` did, 2026-09-24)

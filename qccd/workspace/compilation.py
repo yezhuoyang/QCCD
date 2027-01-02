@@ -13,7 +13,7 @@ from typing import Any, Mapping, Protocol
 from qccd.compile.stages import verify_evidence
 
 from .bundle import _FILE_LIMITS as PROGRAM_LIMITS
-from .jsonsafe import canonical_bytes, strict_loads
+from ..jsonsafe import canonical_bytes, strict_loads
 
 __all__ = ["has_stage_evidence"]
 

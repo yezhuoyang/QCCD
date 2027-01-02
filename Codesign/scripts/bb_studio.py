@@ -49,7 +49,7 @@ BRIDGE = ROOT / "Compiler" / "bridge"
 #: every compiled entry's R10 verdict, keyed by a digest of the bytes the check read
 R10_CACHE = DATA / "bb_r10.json"
 #: the board's programmes since 2026-11-02 (bb144@2): `<key>.arch.json` is the device as a
-#: design is entered on the release (`qccd.workspace.tasks.board_device`), `<key>.qasm` the
+#: design is entered on the release (`qccd.releases.board_device`), `<key>.qasm` the
 #: release's circuit, `<key>.tsir.json`/`.qcert.json`/`.stages.json` what qccdc wrote, and
 #: `<key>.cooled.tsir.json` that programme with cooling inserted (`insert_cooling.py --table
 #: qccdsim_jones`, the release's one allowed transformation); `<key>.compile.json` records the
@@ -77,7 +77,7 @@ BB_RELEASE = "bb144@2"
 #: device with a closed loop, else `compile`, with no options -- and cooled by insert_cooling.py at
 #: the rank table.  On the release's starter that gives the job's own cooled programme instruction
 #: for instruction (the same cools in the same places, 1,000.77 ms / 1,043.67 ms replayed both
-#: ways).  The devices are `qccd.workspace.tasks.board_device` of a template plus a generator: the
+#: ways).  The devices are `qccd.releases.board_device` of a template plus a generator: the
 #: release's physics, the template's zones and control.  Which engine wrote each programme and
 #: whether it keeps the circuit's order are read off its files (`_engine_and_order`), not typed.
 #: The 29 entries before (the q06 study, compiled from 24-ancilla variants of bb144@1's round)
@@ -268,7 +268,7 @@ def _make_sandwich(entry: dict) -> None:
     from qccd.compile.conveyor_router import COMPILER_NAME, compile_conveyor
     from qccd.compile.cooling import insert_cooling
     from qccd.ir.provenance import blank_root_file
-    from qccd.workspace.tasks import board_device, find_release
+    from qccd.releases import board_device, find_release
     rel = find_release(BB_RELEASE)
     make = entry["make"]
     machine = conveyor_sandwich(make["positions"], layers=make["layers"], capacity=3)
@@ -483,7 +483,7 @@ def over_budget(arch, release_id: str | None) -> list[str]:
     if not release_id or not arch or not Path(arch).exists():
         return []
     from qccd.cost.hardware import WIRING_FLOORS, hardware_report
-    from qccd.workspace.tasks import find_release
+    from qccd.releases import find_release
     budget = find_release(release_id).physics().get("budget") or {}
     return list(hardware_report(load(str(arch)), floors=WIRING_FLOORS, budget=budget).over_budget)
 
