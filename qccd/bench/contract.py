@@ -91,9 +91,12 @@ class CompilerSpec:
 
 
 def dir_digest(root: Path) -> str:
-    """The identity of a compiler: every file's path and bytes (what ran is what is named)."""
+    """The identity of a compiler: every file's path and bytes (what ran is what is named).
+
+    The files go in the order of their paths' parts, letter case included: Windows sorts paths without
+    it, and would name the same compiler differently from the grader."""
     h = hashlib.sha256()
-    for p in sorted(Path(root).rglob("*")):
+    for p in sorted(Path(root).rglob("*"), key=lambda p: p.relative_to(root).parts):
         if p.is_file() and "__pycache__" not in p.parts:
             h.update(p.relative_to(root).as_posix().encode() + b"\0")
             h.update(hashlib.sha256(p.read_bytes()).digest())
