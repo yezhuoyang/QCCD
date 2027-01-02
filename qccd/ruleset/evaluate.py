@@ -614,15 +614,19 @@ class Evaluator:
     def _keyed_sim_gen(self, kind: str, key_side: Node, probe_side: Node, other: str, name: str,
                        dom: Node, nameset: set):
         """Candidates that share a key with `other` (one value, or any element) AND happen at
-        the same time: grouped by key, then by step (a programme) or by a sorted interval
-        list per group (a schedule)."""
+        the same time: grouped by key, for the one step asked about (a programme), or by key
+        with a sorted interval list per group (a schedule).
+
+        A programme's groups are made when a step is asked about and let go at the next one.
+        The operations are walked in order, so each step's are made once; keeping them all held
+        a key and a list for every ion of every step, 3 GB on a programme of 140,000 steps."""
         exe = self.exe
         ikey = ("ksim", kind, id(dom), show(_rename(key_side, {name: "_"})))
         tol = exe.settings.get("tol", 1e-6)
 
-        def build(env):
+        def build(members):
             groups: dict = {}
-            for v in self.domain(dom, env, nameset):
+            for v in members:
                 o = v.op if isinstance(v, Hop) else v
                 if not isinstance(o, Op):
                     continue
@@ -632,7 +636,7 @@ class Evaluator:
                     continue
                 for kk in ([_join_key(k)] if kind == "eq" else [_join_key(x) for x in (k or ())]):
                     if exe.kind == "programme":
-                        groups.setdefault((kk, o.step), []).append(v)
+                        groups.setdefault(kk, []).append(v)
                     else:
                         groups.setdefault(kk, []).append((o.t0, o.t1, v))
             if exe.kind != "programme":
@@ -643,11 +647,18 @@ class Evaluator:
             return groups
 
         def gen(env):
-            groups = self._index.get(ikey)
-            if groups is None:
-                groups = self._index[ikey] = build(env)
             a = env[other]
             a_op = a.op if isinstance(a, Hop) else a
+            held = self._index.get(ikey)
+            if exe.kind == "programme":
+                if held is None or held[0] != a_op.step:
+                    held = self._index[ikey] = (
+                        a_op.step, build(self._by_step(dom, env, nameset).get(a_op.step, ())))
+                groups = held[1]
+            else:
+                if held is None:
+                    held = self._index[ikey] = build(self.domain(dom, env, nameset))
+                groups = held
             try:
                 pk = self.ev(probe_side, env)
             except EvalError:
@@ -656,7 +667,7 @@ class Evaluator:
             out: dict = {}
             for kk in probes:
                 if exe.kind == "programme":
-                    for v in groups.get((kk, a_op.step), ()):
+                    for v in groups.get(kk, ()):
                         out[id(v)] = v
                     continue
                 g = groups.get(kk)
@@ -766,6 +777,18 @@ class Evaluator:
             return [members[k] for k in sorted({k for c in where for k in by_cell.get(c, ())})]
         return gen
 
+    def _by_step(self, dom: Node, env, nameset: set) -> dict:
+        """The operations (or hops) of a programme's domain, by the step they happen in."""
+        idx = self._sim_index.get(id(dom))
+        if idx is None:
+            idx = {}
+            for v in self.domain(dom, env, nameset):
+                o = v.op if isinstance(v, Hop) else v
+                if isinstance(o, Op):
+                    idx.setdefault(o.step, []).append(v)
+            self._sim_index[id(dom)] = idx
+        return idx
+
     def _sim_gen(self, other: str, dom: Node, nameset: set):
         exe = self.exe
 
@@ -774,15 +797,7 @@ class Evaluator:
             a_op = a.op if isinstance(a, Hop) else a
             key = id(dom)
             if exe.kind == "programme":
-                idx = self._sim_index.get(key)
-                if idx is None:
-                    idx = {}
-                    for v in self.domain(dom, env, nameset):
-                        o = v.op if isinstance(v, Hop) else v
-                        if isinstance(o, Op):
-                            idx.setdefault(o.step, []).append(v)
-                    self._sim_index[key] = idx
-                return idx.get(a_op.step, [])
+                return self._by_step(dom, env, nameset).get(a_op.step, [])
             idx = self._sim_index.get(key)
             if idx is None:
                 items = []
