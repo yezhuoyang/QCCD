@@ -465,13 +465,11 @@ def point(out: Path, geom: dict, A: int, compiler: str = "bridge", *, steady: bo
 
     cooled = out / f"{tag}.cooled.tsir.json"
     op = ["--table", table, "--objective", objective]
-    _, clog = sh([sys.executable, BRIDGE / "insert_cooling.py", str(prefix) + ".tsir.json",
-                  "--arch", arch_path, "-o", cooled] + op)
+    _, clog = sh(python_module("qccd.compile.cool", str(prefix) + ".tsir.json", "--arch", arch_path, "-o", cooled, *op))
     mm = re.search(r"(\d+) global cooling operations", clog)
     if mm:
         row["cools"] = int(mm.group(1))
-    rc, rlog = sh([sys.executable, BRIDGE / "check_tsir.py", cooled, "--arch", arch_path,
-                   "--model", "corrected"] + op)
+    rc, rlog = sh(python_module("qccd.verify.check_tsir", cooled, "--arch", arch_path, "--model", "corrected", *op))
     row["rules"] = next((l.strip() for l in rlog.splitlines() if "rules passed" in l), "?")
     row["rules_ok"] = "RULES FAILED" not in rlog and rc == 0
 

@@ -206,9 +206,9 @@ def finish_compilation(prefix, *, qasm, arch_path, expanded_arch_path, toolchain
         # (the router claims nothing about a boundary).  Every other engine is qccdc's.
         c2lr = stages.get("engine") == C2LR_ENGINE
         if c2lr:
-            checked = run([toolchain.python, toolchain.bridge / "check_c2lr_stages.py", file(".stages.json"),
-                           "--qasm", qasm, "--arch", arch_path, "--expanded-arch", expanded_arch_path,
-                           "--program", file(".native.tsir.json"), "--qccdc", toolchain.qccdc])
+            checked = run(python_module("qccd.compile.c2lr_stages", file(".stages.json"),
+                                        "--qasm", qasm, "--arch", arch_path, "--expanded-arch", expanded_arch_path,
+                                        "--program", file(".native.tsir.json"), "--qccdc", toolchain.qccdc))
         else:
             checked = run([toolchain.qccdc, "check-stages", file(".stages.json"),
                            "--qasm", qasm, "--arch", expanded_arch_path,

@@ -303,7 +303,7 @@ the full corpus).
 
 ## 6d. The router in the staged pipeline (2026-10-30)
 
-The workspace's staged compiler (`qccd.compile.driver`, `Compiler/bridge/finish_staged.py`)
+The workspace's staged compiler (`qccd.compile.driver`, `python -m qccd.compile.finish`)
 accepts a native programme only when it comes with seven checked native stage boundaries.
 Those are circuit normalization, dependency analysis, initial placement, interaction
 placement, transport synthesis, native gate lowering and broadcast packing. The physical
@@ -321,7 +321,7 @@ move answers to (R2, R3, R22). So the router's programmes need a checker of thei
   - Measurements now carry their classical bits, and the layers respect them. The programmes
     and certificates of every C2LR board are byte-identical to before.
 - **`qccd.compile.c2lr_stages` re-checks the saved evidence and never runs the router.** Its
-  bridge script is `Compiler/bridge/check_c2lr_stages.py`. Each boundary is held to:
+  command is `python -m qccd.compile.c2lr_stages`. Each boundary is held to:
   - **Circuit normalization:** the source as `qccdc parse` reads it, and unitaries from
     `qccd/verify/unitary.py`.
   - **Dependency analysis:** every wire's precedence, including classical bits and barrier
