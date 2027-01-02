@@ -62,11 +62,16 @@ PY_ARCH = ("ring144_24v",)
 
 # ------------------------------------------------------------------ the runtime
 
+def release(cache: Path = CACHE) -> Path:
+    """Where the pinned release is kept once it has been downloaded."""
+    return cache / f"pyodide-core-{PYODIDE_VERSION}.tar.bz2"
+
+
 def pyodide_files(cache: Path = CACHE) -> dict[str, bytes]:
     """The runtime's five files, from the pinned release (downloaded once into `cache`,
     and refused if its digest is not the one pinned here)."""
     cache.mkdir(parents=True, exist_ok=True)
-    tar = cache / f"pyodide-core-{PYODIDE_VERSION}.tar.bz2"
+    tar = release(cache)
     if not tar.exists():
         with urllib.request.urlopen(PYODIDE_URL, timeout=120) as r:
             data = r.read()
