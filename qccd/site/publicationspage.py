@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 
 from .publications import GROUPS as PUB_GROUPS, PUBS, SOFTWARE
-from .shell import PAGE, STYLE
+from .shell import document
 
 
 def _pub_links(p: dict) -> str:
@@ -48,4 +48,4 @@ def publications_page() -> str:
     body.append('<h2 id="cite">Citing this website</h2>'
                 f'<p class="sub">{html.escape(SOFTWARE["note"])}</p>'
                 f'<div class="cite"><pre><code>{html.escape(SOFTWARE["bibtex"])}</code></pre></div>')
-    return PAGE.format(title="Publications - QCCD studio", style=STYLE, extra_css="", body="\n".join(body))
+    return document("Publications", body="\n".join(body))

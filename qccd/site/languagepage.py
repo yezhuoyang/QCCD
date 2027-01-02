@@ -10,7 +10,7 @@ from ..ir.target_text import KEYWORD_OF
 from . import learn
 from .examples import GRAMMAR, IR_TABLE, RULES, VERBS, build_example, core_form, judge, machine, text_of
 from .machinesvg import poster
-from .shell import PAGE, STYLE
+from .shell import document
 
 
 def _verdict(v: dict, focus: str | None, expect: str | None, tag: str | None) -> tuple[str, str, str]:
@@ -198,7 +198,7 @@ def language_page(built: dict) -> str:
     css = (".verb .runbox iframe.live{height:420px}"
            " .coreq{font-size:13.5px;margin:14px 0 4px} .verb .two pre.grammar{white-space:pre-wrap;font-size:12.5px}"
            + learn.LAYOUT_CSS)
-    return PAGE.format(title="Language - QCCD studio", style=STYLE, extra_css=css,
+    return document("Language", css=css,
                        body=learn.apply("\n".join(body), "language/", 1))
 
 

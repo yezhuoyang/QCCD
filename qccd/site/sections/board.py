@@ -17,7 +17,7 @@ from .. import board_texts, chartpage, entry, goal3, goal3_ladder, goal3_tasks, 
 from .. import boards as lb
 from ..boardindex import board_index, memory_index
 from ..boardrows import public_paths
-from ..shell import FOOTER_BLOCK, PAGE, STYLE
+from ..shell import FOOTER_BLOCK
 
 #: every entry's page, {(board, entry): the page to come}
 Drawn = Mapping[tuple[str, str], Future]
@@ -38,8 +38,8 @@ h2,h3{font-family:var(--serif);color:#1a2540}
 
 def build(site) -> None:
     indexes(site)
-    site.put("board/compiler/index.html", lb.compiler_page(PAGE, STYLE), 2, "board")
-    site.put("board/noise/index.html", lb.noise_page(PAGE, STYLE), 2, "board")
+    site.put("board/compiler/index.html", lb.compiler_page(), 2, "board")
+    site.put("board/noise/index.html", lb.noise_page(), 2, "board")
     boards = [t for t in site.tasks if t["all_rows"]]
     with entry.drawing(boards) as drawn:
         for t in boards:
@@ -132,12 +132,12 @@ def goal_1(site) -> None:
 def goal_3(site) -> None:
     """Per fixed code, every architecture family; every case's noise ladder, which the page fetches
     when a reader asks for it; and the newest campaign's cases as tasks (docs/goal3-tasks.md)."""
-    page = goal3.page(PAGE, STYLE)
+    page = goal3.page()
     if not page:
         return
     site.put("board/goal3/index.html", page, 2, "board")
     print("  goal3        the reference sweep and the official entries, code by code")
     files = goal3_ladder.write_files(site.out / "board" / "goal3", goal3.codes())
     print(f"  goal3 ladder {len(files)} file(s): every case's noise ladder, and the ladder campaign's index")
-    site.put("board/goal3/tasks/index.html", goal3_tasks.page(PAGE, STYLE), 3, "board")
+    site.put("board/goal3/tasks/index.html", goal3_tasks.page(), 3, "board")
     print("  goal3 tasks  the campaign's cases: claim a shard, submit a result, every record")

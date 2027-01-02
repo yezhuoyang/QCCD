@@ -31,7 +31,7 @@ pytest.importorskip("qccd.site.progress", reason="the site package is not in thi
 
 from qccd.site import progress  # noqa: E402
 from qccd.site.tutorialpage import PART_ART, PART_COLOR, lessons  # noqa: E402
-from qccd.site.shell import PAGE, STYLE, with_nav  # noqa: E402
+from qccd.site.shell import document, with_nav  # noqa: E402
 from qccd.viz.linked import DATA_OPEN  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -138,7 +138,7 @@ def fixture_site(tmp_path: Path) -> Path:
     out = tmp_path / "site"
     (out / "learn").mkdir(parents=True)
     body = "<h1>Learn</h1><h2>The course</h2>" + progress.course_section(parts, less, PART_ART, PART_COLOR)
-    page = with_nav(PAGE.format(title="Learn - QCCD studio", style=STYLE, extra_css=progress.LEARN_CSS, body=body),
+    page = with_nav(document("Learn", css=progress.LEARN_CSS, body=body),
                     1, "learn", "[]")
     (out / "learn" / "index.html").write_text(page.replace("__FOOTER__", "").replace("__SITEROOT__", "../"), encoding="utf-8")
     # the studio, as far as the sync can tell: the course's global and an EDITOR that counts
