@@ -4365,7 +4365,7 @@ def test_the_engine_carries_no_schema_constant_of_its_own(tmp_path):
     # could not tell an explanation from a declaration would forbid saying why.
     src = ENGINE.read_text(encoding="utf-8")
     code = re.sub(r"//.*", "", src)
-    assert not re.search(r"var\s+SCHEMA_VERSION\s*=", code), (
+    assert not re.search(r"\bvar\s+SCHEMA_VERSION\s*=", code), (
         "the hand-copied schema version is back; it must come from D.schema")
     # `qccdsim_jones` and `local` are the DEFAULT arguments of `CurvePoint.table` and
     # `Machine.set_curve(table=...)` -- mirrors of a Python signature, not of the enum, and
