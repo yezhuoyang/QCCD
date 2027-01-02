@@ -14,6 +14,9 @@ import pytest
 
 from qccd.hamsim import catalogue as cg, machine as mc, site
 from qccd.site import access
+from qccd.viz import linked
+from qccd.viz.notes import publishable
+from qccd.viz.render import evaluation_view
 
 ROOT = cg.ROOT
 
@@ -144,6 +147,20 @@ def test_a_whole_step_is_kept_with_its_record(public):
             circuit = tar.extractfile(first).read().decode("utf-8")
         assert first.name == "circuit.qasm"
         assert mc.circuit_digest(circuit) == mc.record(name, False)["circuit_sha256"]
+
+
+def test_the_replays_made_beside_each_other_are_those_made_in_turn(public, tmp_path, monkeypatch):
+    """A page's rules and its evaluation come from a process each, beside the one that draws it."""
+    j = next(j for j in public["entries"] if not mc.kept(j.entry.machine[1], False).exists())
+    name = j.entry.machine[1]
+    record, work = mc.record(name, False), tmp_path / "work" / name
+    monkeypatch.setattr(mc, "RECORDS", tmp_path / "points")
+    monkeypatch.setattr(mc, "work_dir", lambda name, private: work)
+    mc.save_record(record, False)
+    page = json.loads(linked.read(site.studio_page(j, tmp_path / "site")).blob)
+    arch, prog, _, model, _, judged, _ = mc._judged(work, record["family"], record.get("rule_set"))
+    assert page["evaluation"] == json.loads(json.dumps(evaluation_view(publishable(arch), prog, model)))
+    assert page["ruleset"]["results"] == json.loads(json.dumps(judged.to_json()["rules"]))
 
 
 def test_a_programme_is_kept_and_restored_whole(tmp_path, monkeypatch):
