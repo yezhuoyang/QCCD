@@ -2320,7 +2320,7 @@ function drawTimeline() {
 
 // ------------------------------------------------------------------ the tutorial
 //
-// Lessons are data (qccd/site/debugpage.py LESSONS, in CFG.lessons): each opens a Goal 3 program of
+// Lessons are data (qccd/debug/panel/lessons.py, in CFG.lessons): each opens a Goal 3 program of
 // one architecture, and walks through writing a rule, checking it, and testing it on the program as
 // compiled and on a copy broken on purpose (qccd/debug/faults.py, made in the page's Python).  A
 // step says something, may show a rule, may point at a control, may offer to do itself ("Do it for
