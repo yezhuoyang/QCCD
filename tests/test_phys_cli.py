@@ -109,7 +109,7 @@ def test_gds_names_the_library_when_asked(tmp_path):
 
 
 def test_an_unknown_technology_names_the_presets(capsys):
-    with pytest.raises(FileNotFoundError, match="eth_junction_2201.12579"):
+    with pytest.raises(SystemExit, match="eth_junction_2201.12579"):
         main(["phys", "chain", "--tech", "nope"])
 
 
