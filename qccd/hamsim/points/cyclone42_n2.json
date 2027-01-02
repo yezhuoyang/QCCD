@@ -2,7 +2,7 @@
  "T_ms": 662.695,
  "about": "Cyclone: a ring of 42 traps of up to 2 ions, its corners L-shaped junctions",
  "basis": "Z",
- "compile_seconds": 4.5,
+ "compile_seconds": 7.2,
  "family": "Cyclone",
  "instructions": 1867,
  "ions": 84,
