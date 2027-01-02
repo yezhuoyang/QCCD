@@ -397,7 +397,7 @@ def test_studio_run_stores_the_checked_bytes_when_files_change_during_ingestion(
         stored = json.loads(workspace.get_artifact(run["artifacts"]["program"]))
         assert "changed_during_ingestion" not in stored["meta"]
         from qccd.workspace.compilation import has_stage_evidence
-        from qccd.workspace.jsonsafe import canonical_bytes
+        from qccd.jsonsafe import canonical_bytes
         reference = workspace.put_artifact(canonical_bytes({**run["compilation"],
             "schema": "qccd.compilation.reference.v1"}), "application/json")
         assert has_stage_evidence(workspace, {"artifact": run["artifacts"]["program"],

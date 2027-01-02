@@ -65,7 +65,7 @@ def _now() -> float:
 def grade_one(job_dir: Path, releases: Path, suites: Path | None = None) -> int:
     """Grade one job directory in THIS process and write report.json next to it."""
     from ..workspace.evaluator import grade
-    from ..workspace.tasks import TaskRelease
+    from ..releases import TaskRelease
     job = json.loads((job_dir / "job.json").read_text(encoding="utf-8"))
     rid = str(job["release"])
     if "/" in rid or "\\" in rid or ".." in rid:
@@ -88,7 +88,7 @@ PAGE_TIMEOUT_S = 600.0
 def draw_page(job_dir: Path, releases: Path) -> int:
     """The page the leaderboard entry opens (pages.py), from the bundle just graded, into
     page.html beside the report.  Run as its own limited child after a passing grade."""
-    from ..workspace.tasks import TaskRelease
+    from ..releases import TaskRelease
     from .pages import render_entry_page
     job = json.loads((job_dir / "job.json").read_text(encoding="utf-8"))
     rid = str(job["release"])

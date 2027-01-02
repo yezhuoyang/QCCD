@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from qccd.workspace.tasks import FIXED_BLOCKS, board_device, find_release, physics_mismatch, scored_device  # noqa: E402
+from qccd.releases import FIXED_BLOCKS, board_device, find_release, physics_mismatch, scored_device  # noqa: E402
 
 GRID = json.loads((ROOT / "arch" / "grid9x9.arch.json").read_text(encoding="utf-8"))
 

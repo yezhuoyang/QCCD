@@ -331,7 +331,7 @@ def test_the_bb_board_ranks_the_sandwich_by_what_the_router_writes_today():
     release by the router, with no file from a build folder: so the row's time is the time
     of the programme this checkout's router writes, and each layer added is faster."""
     from qccd.arch.device import Architecture
-    from qccd.workspace.tasks import board_device, find_release
+    from qccd.releases import board_device, find_release
     rows = {r["key"]: r for r in json.loads((REPO / "BBResults" / "studio" / "manifest.json").read_text(encoding="utf-8"))}
     rel = find_release("bb144@2")
     model = corrected_model(rel.manifest.get("rank_table", "qccdsim_jones"))

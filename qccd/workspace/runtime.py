@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from .tasks import LOCK_NAME, read_lock
+from .lock import LOCK_NAME, read_lock
 
 __all__ = ["runtime_dir", "runtime_path", "find_workspace_root", "read_runtime", "write_runtime",
            "remove_runtime", "ensure_service", "service_request", "free_port", "health",

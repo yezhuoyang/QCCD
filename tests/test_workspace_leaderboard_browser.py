@@ -28,7 +28,7 @@ from qccd.official.worker import process_one  # noqa: E402
 from qccd.workspace.app import Workspace  # noqa: E402
 from qccd.workspace.evaluator import Toolchain  # noqa: E402
 from qccd.workspace.runtime import ensure_service, service_request  # noqa: E402
-from qccd.workspace.tasks import RELEASES_DIR  # noqa: E402
+from qccd.releases import RELEASES_DIR  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 from chrome_path import CHROME  # noqa: E402

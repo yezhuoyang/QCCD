@@ -102,7 +102,7 @@ def test_a_boards_entry_shows_the_circuit_its_row_was_graded_on():
     from qccd.qec import extract
     from qccd.qec.experiments import MemoryExperiment
     from qccd.qec.stim_view import view
-    from qccd.workspace.tasks import find_release
+    from qccd.releases import find_release
     row = next(r for r in json.loads((ROOT / "MemoryBoard/rep5_mem/rows.json").read_text(encoding="utf-8")) if r["status"] == "ok")
     rel = find_release("rep5_mem@1")
     q = rel.manifest["qec"]

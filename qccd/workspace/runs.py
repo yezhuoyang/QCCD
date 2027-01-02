@@ -32,9 +32,9 @@ import re
 from pathlib import Path
 from typing import Mapping
 
-from .jsonsafe import canonical_bytes, strict_loads
+from ..jsonsafe import canonical_bytes, strict_loads
 from .bundle import _FILE_LIMITS as PROGRAM_LIMITS
-from .tasks import board_device
+from ..releases import board_device
 
 __all__ = ["RunsMixin", "program_catalog", "resolve_program"]
 
@@ -99,7 +99,7 @@ def resolve_program(spec) -> tuple[str, str, str]:
         hit = starts[0] if len(starts) == 1 else None
     if hit is None:
         # a leaderboard by its title: that board's own circuit, byte for byte (what a submission compiles)
-        from .tasks import ReleaseError, find_board
+        from ..releases import ReleaseError, find_board
         try:
             board = find_board(spec)
             return board.manifest["task"], board.circuit_text(), f"the board {board.title}"

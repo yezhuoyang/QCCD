@@ -42,7 +42,7 @@ def render(key: str, path: Path) -> dict:
     from ..ir.source_map import build as build_source
     from ..verify import verify
     from ..viz.render import render_html
-    from ..workspace.tasks import board_device, find_release
+    from ..releases import board_device, find_release
 
     _, release, n_data, lattice, per_trap, layers, title, about = next(s for s in SHOWS if s[0] == key)
     rel = find_release(release)

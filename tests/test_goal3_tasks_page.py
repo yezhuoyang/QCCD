@@ -264,7 +264,7 @@ def _seed_variants(svc) -> dict:
 @pytest.fixture
 def world(pages, tmp_path, monkeypatch):
     from qccd.official.service import OfficialService, create_app
-    from qccd.workspace.tasks import RELEASES_DIR
+    from qccd.releases import RELEASES_DIR
     monkeypatch.setenv("QCCD_ACCOUNT_SECRET", SECRET)
     svc = OfficialService(f"sqlite:///{tmp_path / 'o.db'}", RELEASES_DIR, tmp_path / "artifacts",
                           kits_dir=tmp_path / "kits")
@@ -1484,7 +1484,7 @@ def test_goal3_draws_the_reproduced_experiments_only_while_their_campaign_is_ope
     row opens its page or its task.  The reproduction's cases are no data points of the study."""
     from qccd.official.service import OfficialService, create_app
     from qccd.site import goal3_tasks
-    from qccd.workspace.tasks import RELEASES_DIR
+    from qccd.releases import RELEASES_DIR
     both = OfficialService(f"sqlite:///{tmp_path / 'r.db'}", RELEASES_DIR, tmp_path / "artifacts-r", kits_dir=tmp_path / "kits-r")
     both.add_campaign(copy.deepcopy(MANIFEST))
     _seed(both)
@@ -1620,7 +1620,7 @@ def test_goal3_draws_the_chain_s_recorded_rows_and_a_second_reproduction_joins_t
     from chain40 import build
     from qccd.official.service import OfficialService, create_app
     from qccd.site import goal3, goal3_tasks
-    from qccd.workspace.tasks import RELEASES_DIR
+    from qccd.releases import RELEASES_DIR
     files = {t: {"url": f"repro/{repro.CAMPAIGN}/{t}.zip", "sha256": hashlib.sha256(t.encode()).hexdigest(), "bytes": 69000}
              for t in repro.CHAIN}
     chain = build.manifest(files, "2026-12-25", 20)

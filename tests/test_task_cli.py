@@ -24,7 +24,7 @@ from qccd.official.service import OfficialService, create_app  # noqa: E402
 from qccd.workspace import goal3tasks as G  # noqa: E402
 from qccd.workspace.account import write_credential  # noqa: E402
 from qccd.workspace.cli import main as qccd  # noqa: E402
-from qccd.workspace.tasks import RELEASES_DIR  # noqa: E402
+from qccd.releases import RELEASES_DIR  # noqa: E402
 
 RUN_PY = '''import argparse, hashlib, json, os
 ap = argparse.ArgumentParser()

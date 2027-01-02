@@ -555,7 +555,7 @@ def _op_studio_sync(ctx: _Ctx, op: Mapping, where: str) -> None:
         st.geom, st.seed, st.post, st.edits = fresh.geom, fresh.seed, fresh.post, []
     for i, rec in enumerate(op.get("remove") or []):
         target = clean_edit(rec, f"{where}.remove[{i}]")
-        from .jsonsafe import canonical_text
+        from ..jsonsafe import canonical_text
         key = canonical_text(_strip_meta(target))
         for j in range(len(st.edits) - 1, -1, -1):
             if canonical_text(_strip_meta(st.edits[j])) == key:

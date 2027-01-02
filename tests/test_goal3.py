@@ -30,7 +30,7 @@ for p in (ROOT, GOAL):
 pytest.importorskip("stim")
 
 from qccd.official.service import OfficialService  # noqa: E402
-from qccd.workspace.tasks import RELEASES_DIR, find_release, list_boards  # noqa: E402
+from qccd.releases import RELEASES_DIR, find_release, list_boards  # noqa: E402
 
 CODES = ("surface3", "surface5", "surface7", "color3", "color5", "color7", "bb72", "hgp58")
 

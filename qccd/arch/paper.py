@@ -74,7 +74,7 @@ __all__ = ["PHYSICS_ID", "PRICING", "SPEED_M_S", "physics", "family_of", "params
            "machine", "SOURCE"]
 
 PHYSICS_ID = "qccd-physics@8"
-#: what a release's physics says to be priced this way (`qccd.workspace.tasks.scored_device`)
+#: what a release's physics says to be priced this way (`qccd.releases.scored_device`)
 PRICING = "paper"
 SPEED_M_S = 4.0
 SOURCE = "the paper's Helios-based timing and noise table (tab:error_model, as of 2026-12-01)"

@@ -452,7 +452,7 @@ def test_a_goal3_task_waits_on_its_card_for_the_person_to_sign_in(tmp_path, monk
     from test_official_accounts import SECRET, grant
     from test_task_cli import manifest
     from qccd.official.service import OfficialService, create_app
-    from qccd.workspace.tasks import RELEASES_DIR
+    from qccd.releases import RELEASES_DIR
     monkeypatch.setenv("QCCD_ACCOUNT_SECRET", SECRET)
     svc = OfficialService(f"sqlite:///{tmp_path / 'o.db'}", RELEASES_DIR, tmp_path / "artifacts",
                           kits_dir=tmp_path / "kits")

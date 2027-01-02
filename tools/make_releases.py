@@ -26,7 +26,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
-from qccd.workspace.tasks import RELEASES_DIR, build_release, find_release  # noqa: E402
+from qccd.releases import RELEASES_DIR, build_release, find_release  # noqa: E402
 
 RING_SMALL = {"generator": "ring", "name": "ring16", "params": {"width": 8, "height": 2, "verticals": 8}}
 BOARDS = [

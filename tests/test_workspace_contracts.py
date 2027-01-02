@@ -12,7 +12,7 @@ pytest.importorskip("pydantic")
 
 from qccd.workspace.app import Workspace  # noqa: E402
 from qccd.workspace.contracts import SCHEMA_DIR, main as contracts_main  # noqa: E402
-from qccd.workspace.tasks import RELEASES_DIR  # noqa: E402
+from qccd.releases import RELEASES_DIR  # noqa: E402
 
 
 def _schema(name):
