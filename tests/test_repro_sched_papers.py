@@ -18,7 +18,7 @@ import pytest
 
 from qccd.repro import catalog, importers, models, sched_jones, sched_moveless, sched_tiscc
 from qccd.repro.__main__ import PROFILES, ROOT, _circuit, _law_and_observers, _open, check_ours
-from qccd.repro.timed import TimedSchedule, check
+from qccd.verify.timed import TimedSchedule, check
 
 
 def _replace(s: TimedSchedule, eid: int, **kw) -> TimedSchedule:

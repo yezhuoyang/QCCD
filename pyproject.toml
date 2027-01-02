@@ -82,7 +82,7 @@ layers = [
   "api",
   "compile : cert : qec : evalset : analysis",
   "verify : ruleset : cost",
-  "arch : ir : phys : codes : sim : history : project : repo_paths",
+  "arch : ir : phys : codes : sim : history : project : repo_paths : procs",
 ]
 ignored_imports = [
   "qccd.arch.cyclone -> qccd.api",
@@ -97,12 +97,10 @@ ignored_imports = [
   "qccd.ruleset.machine -> qccd.gadget.planes",
   "qccd.ruleset.machine -> qccd.gadget.roads",
   "qccd.ruleset.machine -> qccd.gadget.synth",
-  "qccd.ruleset.schedule -> qccd.repro.timed",
   "qccd.cert.planner -> qccd.distributed.admission",
   "qccd.cert.planner -> qccd.distributed.shuttles",
   "qccd.cert.studio_examples -> qccd.viz.course",
   "qccd.compile.c2lr_router -> qccd.bench.contract",
-  "qccd.compile.driver -> qccd.workspace.procs",
   "qccd.compile.tiled_surface -> qccd.api",
   "qccd.evalset.__main__ -> qccd.workspace.tasks",
   "qccd.evalset.bundle -> qccd.workspace.tasks",

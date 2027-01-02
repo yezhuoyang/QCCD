@@ -25,7 +25,7 @@ from qccd.compile.physical_stages import ANNOTATIONS, finish_program
 from qccd.compile.stages import STAGE_IDS, verify_manifest
 from qccd.cost import corrected_model
 from qccd.ir import TSIR, Instruction
-from qccd.workspace.procs import RunResult
+from qccd.procs import RunResult
 from test_physical_stages import architecture, gate, program
 
 
@@ -308,7 +308,7 @@ def _studio_workspace(tmp_path):
 
 
 def test_studio_run_stores_checked_evidence_and_pins_canonical_artifacts(tmp_path, monkeypatch):
-    from qccd.workspace import procs
+    from qccd import procs
     workspace = _studio_workspace(tmp_path)
     real_run = procs.run_limited
     finishing_calls = []
@@ -348,7 +348,7 @@ def test_studio_run_stores_checked_evidence_and_pins_canonical_artifacts(tmp_pat
 
 
 def test_studio_run_rejects_executable_changed_after_successful_worker(tmp_path, monkeypatch):
-    from qccd.workspace import procs
+    from qccd import procs
     workspace = _studio_workspace(tmp_path)
     real_run = procs.run_limited
 

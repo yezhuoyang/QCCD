@@ -289,7 +289,7 @@ import resource, sys
 sys.path.insert(0, sys.argv[1])
 outer = 2048 * 1024 * 1024
 resource.setrlimit(resource.RLIMIT_AS, (outer, outer))
-from qccd.workspace.procs import run_limited
+from qccd.procs import run_limited
 probe = "import resource; print(resource.getrlimit(resource.RLIMIT_AS)[1])"
 r = run_limited([sys.executable, "-c", probe], timeout=60, mem_mb=12288)
 print(r.status, r.stdout.strip(), outer)
@@ -317,7 +317,7 @@ def test_a_stage_that_outgrows_its_memory_limit_is_stopped_and_one_within_it_is_
     """The ceiling holds on every platform: a job object on Windows, RLIMIT_AS on Linux, the
     footprint watchdog on macOS -- where a preexec_fn setting RLIMIT_AS once made every
     stage fail to start."""
-    from qccd.workspace.procs import run_limited
+    from qccd.procs import run_limited
     ok = run_limited([sys.executable, "-c", "print('small')"], timeout=60, mem_mb=4096)
     assert ok.status == "ok" and ok.stdout.strip() == "small", ok.stderr
     hog = "import time; b = b'x' * (800 << 20); time.sleep(20)"

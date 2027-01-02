@@ -147,7 +147,7 @@ def redraw(svc, releases: Path, *, task: str | None = None) -> dict:
     the droplet).  Each page is drawn the way the grader draws it (`draw_page`, a limited child)
     and replaces artifacts/pages/<id>.html; the reports are untouched."""
     from ..workspace.bundle import extract_archive
-    from ..workspace.procs import run_limited
+    from ..procs import run_limited
     sql = "SELECT id, task, archive_sha256 FROM submissions WHERE status IN ('eligible', 'ineligible')"
     rows = svc.db.all(sql + (" AND task=?" if task else "") + " ORDER BY created_at", (task,) if task else ())
     mem = int(os.environ.get("QCCD_GRADER_MEM_MB", "16384"))
@@ -178,7 +178,7 @@ def redraw(svc, releases: Path, *, task: str | None = None) -> dict:
 
 def _grade_subprocess(job_dir: Path, releases: Path, timeout: float) -> str:
     """Run `grade_one` in a limited child with a minimal environment (no credentials)."""
-    from ..workspace.procs import run_limited
+    from ..procs import run_limited
     env = _child_env()
     mem = int(os.environ.get("QCCD_GRADER_MEM_MB", "16384"))
     r = run_limited([sys.executable, "-m", "qccd.official.worker", "one", str(job_dir), "--releases", str(releases)],

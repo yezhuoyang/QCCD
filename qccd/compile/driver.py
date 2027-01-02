@@ -16,7 +16,7 @@ from ..arch import Architecture
 from ..cost.models import corrected_model
 from ..ir.tsir import TSIR, validate_program
 from ..verify import verify
-from ..workspace.procs import run_limited
+from ..procs import run_limited
 from .physical_stages import ANNOTATIONS, finish_program, analyze_thermal, check_binding, check_schedule
 from .stages import STAGE_IDS, StageCheck, StageRecorder, verify_manifest
 

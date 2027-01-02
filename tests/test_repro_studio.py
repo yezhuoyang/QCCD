@@ -28,7 +28,7 @@ from qccd.repro.importers import JONES_NATIVE
 from qccd.repro.studio import (gate_label, named_after_qubits, native_1q, pulse_join, renamed,
                                source_payload,
                                studio_arch_doc, to_tsir)
-from qccd.repro.timed import Event, PortGraph, TimedSchedule
+from qccd.verify.timed import Event, PortGraph, TimedSchedule
 
 
 def _stim_ops(path, sched) -> list[dict]:
@@ -421,7 +421,7 @@ def test_the_timed_schedule_file_holds_what_the_checker_judged():
     reader recomputing the time or the occupancy from the file gets the checked answer.  A
     planted junction clash shows up in both the file and the checker."""
     from qccd.repro import export, models
-    from qccd.repro.timed import check
+    from qccd.verify.timed import check
 
     docs = dict(export.paper_timelines("leblond2023"))
     res = json.loads((ROOT / "leblond2023" / "results.json").read_text(encoding="utf-8"))

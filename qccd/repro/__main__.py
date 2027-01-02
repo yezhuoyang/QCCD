@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 from . import catalog, importers, models
-from .timed import TimedSchedule, check
+from ..verify.timed import TimedSchedule, check
 
 ROOT = Path(__file__).resolve().parents[2] / "Reproduce"
 

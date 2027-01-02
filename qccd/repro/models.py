@@ -17,7 +17,7 @@ import math
 from dataclasses import dataclass, field, replace
 from typing import Callable, Mapping
 
-from .timed import Context, Event, Profile
+from ..verify.timed import Context, Event, Profile
 
 __all__ = [
     "QCCDSIM",
