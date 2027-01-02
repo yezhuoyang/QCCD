@@ -4,12 +4,9 @@ Two vocabularies reach this module, and both have to mean exactly one Clifford:
 
 * **qccdc's native pulses** -- `R(θ, φ)` per ion, the frame change `VZ(λ)`, and the entangling
   pulse of the programme's gate set per pair: `MS(θ)`, or `RZZ(θ)` (`qccd.ir.gate_sets`).  The
-  table below MIRRORS `qccd/verify/check_cert.py` (`_emit_r`, `_emit_ms`, `_emit_rzz`,
-  `is_right_angle`) line for line, and `tests/test_pulses.py` asserts the two agree on
-  all 16 `(quarter turns, axis)` cases of `R` and all 4 of `MS` and of `RZZ`.  It is a copy rather than
-  an import because the bridge is a script directory, not a package: reaching into it
-  means editing `sys.path`, which a library imported by a server must not do.  The test is
-  what keeps the copy honest -- a sign fixed in one place and not the other fails it.
+  certificate's check (`qccd.verify.check_cert`) and the noisy circuit (`qccd.qec`) both read
+  this table, and `tests/test_pulses.py` compares every entry with the unitary its name defines:
+  all 16 `(quarter turns, axis)` cases of `R` and all 4 of `VZ`, of `MS` and of `RZZ`.
 * **the gadget layer's abstract Clifford names** (`I X Y Z H S S_DAG CX CZ SWAP`, see
   `qccd.sim.circuit`), so a program built from gadgets extracts as well as one
   compiled by qccdc.
@@ -47,7 +44,7 @@ class NotClifford(ValueError):
 
 
 def is_right_angle(x: float, eps: float = 1e-9) -> bool:
-    """Is `x` a multiple of π/2?  (`check_cert.is_right_angle`.)"""
+    """Is `x` a multiple of π/2?"""
     return abs(x / (PI / 2) - round(x / (PI / 2))) < eps
 
 
@@ -61,8 +58,7 @@ def quarter_turns(x: float, what: str = "angle") -> int:
 def emit_r(circ, q: int, theta: float, phi: float) -> None:
     """R(θ, φ) = exp(-i θ/2 (cos φ X + sin φ Y)), θ and φ multiples of π/2.
 
-    Mirrors `check_cert._emit_r`.  stim's `SQRT_X` is exp(-i π/4 X) up to a global phase,
-    i.e. R(+π/2, 0) -- not its dagger.  The mistake is invisible on a single gate and shows
+    stim's `SQRT_X` is exp(-i π/4 X) up to a global phase, i.e. R(+π/2, 0) -- not its dagger.  The mistake is invisible on a single gate and shows
     up only as a whole-program mismatch, which is what the noiseless check exists to catch.
     """
     k = quarter_turns(theta, "pulse angle")
@@ -85,13 +81,13 @@ def emit_r(circ, q: int, theta: float, phi: float) -> None:
 
 
 def emit_vz(circ, q: int, lam: float) -> None:
-    """VZ(λ) = diag(1, e^{iλ}): S applied λ/(π/2) times (`check_cert.tableau_from_program`)."""
+    """VZ(λ) = diag(1, e^{iλ}): S applied λ/(π/2) times."""
     for _ in range(quarter_turns(lam, "frame change")):
         circ.append("S", [q])
 
 
 def emit_ms(circ, a: int, b: int, theta: float) -> None:
-    """MS(θ) = exp(-i θ/2 X⊗X), θ a multiple of π/2.  Mirrors `check_cert._emit_ms`."""
+    """MS(θ) = exp(-i θ/2 X⊗X), θ a multiple of π/2."""
     k = quarter_turns(theta, "MS angle")
     if k == 0:
         return
@@ -103,7 +99,7 @@ def emit_ms(circ, a: int, b: int, theta: float) -> None:
 
 
 def emit_rzz(circ, a: int, b: int, theta: float) -> None:
-    """RZZ(θ) = exp(-i θ/2 Z⊗Z), θ a multiple of π/2.  Mirrors `check_cert._emit_rzz`."""
+    """RZZ(θ) = exp(-i θ/2 Z⊗Z), θ a multiple of π/2."""
     k = quarter_turns(theta, "RZZ angle")
     if k == 0:
         return

@@ -59,6 +59,8 @@ from ..arch import Architecture
 from ..arch.expanded import expand
 from ..ir.gate_sets import ALL_NATIVE, ENTANGLERS
 from ..ir.tsir import TSIR
+from ..sim import pulses
+from ..sim.pulses import is_right_angle
 from .mk_qcheck_input import build as build_qcheck_input
 
 PI = math.pi
@@ -402,10 +404,6 @@ def check_program_order(cert: dict, prog: TSIR) -> list[str]:
 # ------------------------------------------------------------------ O2 / O3
 
 
-def is_right_angle(x: float, eps: float = 1e-9) -> bool:
-    return abs(x / (PI / 2) - round(x / (PI / 2))) < eps
-
-
 #: the parameters a pulse carries when the program writes none
 _NO_PARAMS = {"R": (0.0, 0.0), "VZ": (0.0,), "MS": (0.0,), "RZZ": (0.0,)}
 
@@ -470,19 +468,17 @@ def tableau_from_program(prog: TSIR, cert: dict, n: int, anc: dict | None = None
             th, ph = p
             if not (is_right_angle(th) and is_right_angle(ph)):
                 raise NotImplementedError(f"non-Clifford pulse R({th},{ph})")
-            _emit_r(circ, qs[0], th, ph)
+            pulses.emit_r(circ, qs[0], th, ph)
         elif gate == "VZ":
             (lam,) = p
             if not is_right_angle(lam):
                 raise NotImplementedError(f"non-Clifford frame VZ({lam})")
-            # VZ(lam) = diag(1, e^{i lam}) -- S applied `lam / (pi/2)` times
-            for _ in range(round(lam / (PI / 2)) % 4):
-                circ.append("S", [qs[0]])
+            pulses.emit_vz(circ, qs[0], lam)
         else:
             (th,) = p
             if not is_right_angle(th):
                 raise NotImplementedError(f"non-Clifford {gate}({th})")
-            (_emit_rzz if gate == "RZZ" else _emit_ms)(circ, qs[0], qs[1], th)
+            pulses.emit_entangler(circ, gate, qs[0], qs[1], th)
     return stim.Tableau.from_circuit(circ)
 
 
@@ -497,56 +493,6 @@ def _defer(emit, kind: str, q: int | None, seen: dict, anc: dict) -> None:
     a = anc.get((q, j))
     if a is not None:
         emit("CX" if kind == "measure" else "SWAP", [q, a])
-
-
-def _emit_r(circ, q: int, theta: float, phi: float) -> None:
-    """R(theta, phi) = exp(-i theta/2 (cos phi X + sin phi Y)), for theta a multiple of pi/2."""
-    k = round(theta / (PI / 2)) % 4          # quarter turns
-    axis = round(phi / (PI / 2)) % 4         # 0 = X, 1 = Y, 2 = -X, 3 = -Y
-    if k == 0:
-        return
-    # rotate about +X or +Y; a negative axis is the same axis with the opposite sense
-    if axis in (0, 2):
-        base, sense = "X", (1 if axis == 0 else -1)
-    else:
-        base, sense = "Y", (1 if axis == 1 else -1)
-    turns = (k * sense) % 4
-    if turns == 0:
-        return
-    # stim's SQRT_X is exp(-i pi/4 X) up to a global phase, i.e. R(+pi/2, 0) -- NOT its
-    # dagger.  Getting this backwards is invisible on a single gate (a tableau ignores
-    # global phase) and shows up only as a whole-program mismatch, which is what this
-    # checker is for.
-    if turns == 2:
-        circ.append(base, [q])               # a pi rotation is the Pauli itself
-    elif turns == 1:
-        circ.append("SQRT_X" if base == "X" else "SQRT_Y", [q])
-    else:
-        circ.append("SQRT_X_DAG" if base == "X" else "SQRT_Y_DAG", [q])
-
-
-def _emit_ms(circ, a: int, b: int, theta: float) -> None:
-    """MS(theta) = exp(-i theta/2 X⊗X), for theta a multiple of pi/2."""
-    k = round(theta / (PI / 2)) % 4
-    if k == 0:
-        return
-    if k == 2:
-        circ.append("X", [a])
-        circ.append("X", [b])
-        return
-    circ.append("SQRT_XX" if k == 1 else "SQRT_XX_DAG", [a, b])
-
-
-def _emit_rzz(circ, a: int, b: int, theta: float) -> None:
-    """RZZ(theta) = exp(-i theta/2 Z⊗Z), for theta a multiple of pi/2."""
-    k = round(theta / (PI / 2)) % 4
-    if k == 0:
-        return
-    if k == 2:
-        circ.append("Z", [a])
-        circ.append("Z", [b])
-        return
-    circ.append("SQRT_ZZ" if k == 1 else "SQRT_ZZ_DAG", [a, b])
 
 
 def program_unitary(prog: TSIR, cert: dict, n: int, anc: dict | None = None):
