@@ -4734,8 +4734,7 @@ var HINTS = {
   'shape:ellipse': { t: 'Ellipse / circle', d: 'Drag a box; hold shift for a circle. The ring is polygonised at one side per lattice unit, and a circle too small for its rails to subtend the machine\u2019s minimum angle is refused by R20 while you are still dragging.', k: 'e' },
   'shape:line': { t: 'Line', d: 'Drag end to end for an open register: trapping sites one lattice unit apart and no orbit to rotate \u00b7 the shape the chain generator makes.', k: 'n' },
   'shape:poly': { t: 'Polyline', d: 'Click point after point. Double-click or press enter to finish it open; click the first point again to close it into an orbit. A corner tighter than the machine\u2019s minimum angle is refused by R20 with the angle it would have made.', k: 'p' },
-  // The QEC-cycle panel is another session's (qccd/site/qec_cycle.py); it rides into the
-  // page through the site build and adds its `data-hint` only once this entry resolves.
+  // the QEC cycle panel (js/cycle.js), on a page that has one
   'qec:cycle': { t: 'QEC cycle', d: 'One syndrome-extraction round and the classical loop around it: the outcomes cross a wire to a decoder, and its answer either stays in the classical memory as a Pauli-frame update or comes back to gate an operation. The panel reads this machine’s own round time and says whether the decoder keeps up with the rounds and what waiting for its answer costs.' },
   'measure': { t: 'Measure', d: 'A ruler. Click two points and it gives the distance in micrometres, in lattice units, and as a pair of offsets; click a third and it gives the angle at the middle one; click two different rails and it also gives the angle between those rails. Each click snaps to the nearest site or rail. Escape clears it, and pressing the button again leaves the tool.', k: 'm' },
   'undo':   { t: 'Undo', d: 'Take back the last gesture: a drag, a placement, a nudge.', k: 'ctrl+Z' },

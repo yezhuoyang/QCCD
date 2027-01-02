@@ -76,12 +76,10 @@ def single_pages(site) -> None:
 
 def studio(site) -> None:
     """The one page Learn and Design both are, and the compiled page Part D of the course runs on."""
-    path = studio_page.write(site.out / "studio.html")
-    # the QEC-cycle panel rides in with the hash router: the studio itself is untouched, and the
-    # panel reads the page's own priced round (qccd/site/qec_cycle.py); the Agent button is the way
-    # from this page to a local co-design workspace (qccd/site/cowork.py)
+    path = studio_page.write(site.out / "studio.html", cycle=qec_cycle.studio_payload())
+    # the Agent button is the way from this page to a local co-design workspace (qccd/site/cowork.py)
     site.put("studio.html", path.read_text(encoding="utf-8"), 0, None, app=True,
-             extra=qec_cycle.studio_block() + cowork.studio_block() + discuss.studio_block())
+             extra=cowork.studio_block() + discuss.studio_block())
     # A lesson with `page:` set runs on a COMPILED page, and says so; it links to this one by bare
     # file name.  Built here from the shipped artifact because the browser cannot compile.
     # `Compiler/build/` is not in the repository; the copy under Compiler/examples/micro/ is the

@@ -30,6 +30,7 @@ from ..verify import verify
 from ..viz.notes import publishable, study_notes
 from ..viz.render import render_html
 from ..releases import find_release
+from .qec_cycle import studio_payload
 
 __all__ = ["draw", "drawing"]
 
@@ -67,7 +68,7 @@ def draw(task: Mapping, row: Mapping) -> str:
         return render_html(publishable(arch), shown, report.result, model, Path(tmp) / "page.html",
                            kicker=row.get("kicker") or "BB CODESIGN", headline=row["title"], lede=lede, source=source,
                            template_stems="*", notes=study_notes(row, row["marks"], numbers, "index.html"),
-                           reproduce=zip_link, stim=stim).read_text(encoding="utf-8")
+                           reproduce=zip_link, stim=stim, cycle=studio_payload()).read_text(encoding="utf-8")
 
 
 def _file(row: Mapping, suffix: str) -> Path:
