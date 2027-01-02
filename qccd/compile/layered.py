@@ -6,7 +6,7 @@ source gates into native pulses (`c2lr_router.pulses`, which are qccdc's).  Noth
 the order of a qubit's gates: `play` runs each op's pulses in the op's order, and a batch holds
 ops on disjoint qubits.
 
-The certificate is the reference compiler's format (`Compiler/bridge/check_cert.py`).
+The certificate is the reference compiler's format (`qccd/verify/check_cert.py`).
 
 Where the order inside the chains is kept (`chains`, `qccd.verify.chains`), the programme states it:
 every transport step is preceded by the physical swaps that bring each leaving ion to the end it

@@ -40,10 +40,11 @@ OCAML_ENV = {
     + os.pathsep + os.environ.get("PATH", ""),
 }
 EXE = COMPILER / "ocaml" / "_build" / "default" / "bin" / "qccdc_cli.exe"
-sys.path.insert(0, str(HERE))
-from check_cert import find_qcheck  # noqa: E402
+sys.path.insert(0, str(ROOT))
+from qccd.procs import python_module  # noqa: E402
+from qccd.toolchain import Toolchain  # noqa: E402
 
-QCHECK = find_qcheck(HERE.parent / "lean") or HERE.parent / "lean" / ".lake" / "build" / "bin" / "qcheck"
+QCHECK = Toolchain.discover().qcheck
 
 DEVICES = ["stationary_chain", "chain", "grid9x9", "deck_unit_cell", "ladder_2x72",
            "ring144_24v", "cyclone_base", "cyclone_dual_loop", "h2_racetrack"]
@@ -94,11 +95,10 @@ def one(circuit: Path, device: str, outdir: Path) -> dict:
         return res
 
     qc = outdir / f"qcheck_{stem}.json"
-    sh([sys.executable, str(HERE / "mk_qcheck_input.py"), str(prefix),
-        "--arch", str(COMPILER / "build" / f"{device}.expanded.json"), "-o", str(qc)])
-    cmd = [sys.executable, str(HERE / "check_cert.py"), str(prefix),
-           "--qasm", str(circuit), "--arch", f"arch/{device}.arch.json"]
-    if QCHECK.exists() and qc.exists():
+    sh(python_module("qccd.verify.mk_qcheck_input", prefix,
+                     "--arch", COMPILER / "build" / f"{device}.expanded.json", "-o", qc))
+    cmd = python_module("qccd.verify.check_cert", prefix, "--qasm", circuit, "--arch", f"arch/{device}.arch.json")
+    if QCHECK and qc.exists():
         cmd += ["--qcheck", str(qc)]
     _, out = sh(cmd)
     verdict = "?"

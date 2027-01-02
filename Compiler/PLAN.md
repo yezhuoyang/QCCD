@@ -750,7 +750,7 @@ satisfied by teleporting ions into position.
 ### Who supplies what
 
 The compiler produces the certificate. It does **not** get to say which traps can gate or
-which pairs are one cycle apart — `bridge/mk_qcheck_input.py` reads those from the
+which pairs are one cycle apart — `qccd/verify/mk_qcheck_input.py` reads those from the
 architecture document, by code the compiler does not run. If that derivation and the
 compiler's trap graph ever disagree, the checker sees moves outside its hop set and
 **rejects**: the failure is in the safe direction, which is what makes the duplication

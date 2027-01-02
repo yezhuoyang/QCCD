@@ -32,6 +32,7 @@ import time
 from pathlib import Path
 
 from ..arch import expanded, load as load_arch
+from ..procs import python_module
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -177,9 +178,9 @@ def compile_one(gid: str, body: str, title: str, note: str, arch: Path, exp: Pat
     rc, rlog, _ = sh([sys.executable, BRIDGE / "check_tsir.py", cooled, "--arch", arch, "--model", "corrected", "--json"])
     rules = json.loads(rlog[rlog.index("{"):]) if "{" in rlog else {"error": rlog[-400:]}
     (d / "rules.json").write_text(json.dumps(rules, indent=1) + "\n", encoding="utf-8", newline="\n")
-    sh([sys.executable, BRIDGE / "mk_qcheck_input.py", prefix, "--arch", exp, "-o", d / "prog.qcheck.json"])
-    rc, vlog, lsecs = sh([sys.executable, BRIDGE / "check_cert.py", prefix, "--qasm", qasm, "--arch", arch,
-                          "--qcheck", d / "prog.qcheck.json", "--json"], timeout=1800)
+    sh(python_module("qccd.verify.mk_qcheck_input", prefix, "--arch", exp, "-o", d / "prog.qcheck.json"))
+    rc, vlog, lsecs = sh(python_module("qccd.verify.check_cert", prefix, "--qasm", qasm, "--arch", arch,
+                                       "--qcheck", d / "prog.qcheck.json", "--json"), timeout=1800)
     verdict = json.loads(vlog[vlog.index("{"):]) if "{" in vlog else {"error": vlog[-400:]}
     (d / "verdict.json").write_text(json.dumps(verdict, indent=1) + "\n", encoding="utf-8", newline="\n")
     meta = {"id": gid, "title": title, "note": note, "compiler": summary, "device": dev, "device_about": DEVICES[dev][2],

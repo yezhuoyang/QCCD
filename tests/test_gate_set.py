@@ -3,7 +3,7 @@
 `qccd/ir/gate_sets.py` names the two sets.  Held here:
 
 * the lowering: every circuit gate's pulses, in either set, multiply out to the gate's defining
-  unitary up to a global phase (`Compiler/bridge/unitary.py`), and the rzz forms are the ones
+  unitary up to a global phase (`qccd/verify/unitary.py`), and the rzz forms are the ones
   with the fewest physical pulses -- a CX is one RZZ and two one-qubit pulses on its target (no
   CX is one RZZ and a single one-qubit pulse), a CZ one RZZ and none;
 * the default set is what it was: the same pulse lists, no `gate_set` anywhere in a programme or
@@ -24,7 +24,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import itertools
 import json
 import math
@@ -54,10 +53,9 @@ from qccd.qec.extract import extract  # noqa: E402
 from qccd.ruleset import FAILS, check, legacy_config, load as load_rules  # noqa: E402
 from qccd.ruleset.model import circuit_of_certificate  # noqa: E402
 from qccd.ruleset.programme import programme_execution  # noqa: E402
-from qccd.verify import verify  # noqa: E402
+from qccd.verify import check_cert as cc, unitary as U, verify  # noqa: E402
 
 PI = math.pi
-BRIDGE = ROOT / "Compiler" / "bridge"
 SETS = ("ms", "rzz")
 TABLE = "helios"
 
@@ -72,27 +70,10 @@ MEMORY = repetition(3)
 CIRCUITS = {"bell": (BELL, 1), "ghz": (GHZ, 1), "rep3": (MEMORY.qasm, MEMORY.n_data)}
 
 
-def _load(name: str):
-    spec = importlib.util.spec_from_file_location(f"gate_set_{name}", BRIDGE / f"{name}.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-@pytest.fixture(scope="module")
-def U():
-    return _load("unitary")
-
-
-@pytest.fixture(scope="module")
-def cc():
-    return _load("check_cert")
-
-
 # ------------------------------------------------------------------ the lowering
 
 
-def _product(U, seq, ion) -> "np.ndarray":
+def _product(seq, ion) -> "np.ndarray":
     """The pulses of `seq`, multiplied out over the ions of `ion` (qubit 0 the most significant)."""
     at = {name: q for q, name in ion.items()}
     M = np.eye(1 << len(ion), dtype=complex)
@@ -104,12 +85,12 @@ def _product(U, seq, ion) -> "np.ndarray":
 
 @pytest.mark.parametrize("gate_set", SETS)
 @pytest.mark.parametrize("name", sorted(U3) + list(GATES_2Q))
-def test_every_gate_s_pulses_are_the_gate(U, gate_set, name):
+def test_every_gate_s_pulses_are_the_gate(gate_set, name):
     n = 2 if name in GATES_2Q else 1
     ion = {q: f"q{q}" for q in range(n)}
     seq = pulses(SourceOp(0, name, tuple(range(n)), 1), ion, gate_set)
     want = U.gate_matrix(name, [])[0]
-    ok, _, worst = U.same_up_to_phase(_product(U, seq, ion), want)
+    ok, _, worst = U.same_up_to_phase(_product(seq, ion), want)
     assert ok, (name, gate_set, worst)
     assert {g for g, _, _ in seq} <= set(gate_sets.NATIVE[gate_set])
     if n == 2:
@@ -117,11 +98,11 @@ def test_every_gate_s_pulses_are_the_gate(U, gate_set, name):
         other = pulses(SourceOp(0, name, (1, 0), 1), ion, gate_set)
         flipped = U.apply_gate(U.apply_gate(np.eye(4, dtype=complex), U.SWAP, [0, 1], 2), want, [0, 1], 2)
         flipped = U.apply_gate(flipped, U.SWAP, [0, 1], 2)
-        assert U.same_up_to_phase(_product(U, other, ion), flipped)[0]
+        assert U.same_up_to_phase(_product(other, ion), flipped)[0]
 
 
 @pytest.mark.parametrize("gate_set", SETS)
-def test_a_z_rotation_by_any_angle_is_one_frame_change(U, gate_set):
+def test_a_z_rotation_by_any_angle_is_one_frame_change(gate_set):
     """`rz(angle)` (a Trotter step's small rotation) is read with its angle, by a router that asks
     for it, and costs no pulse.  A router that does not ask refuses it, as it always did."""
     qasm = 'OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[2];\nrz(0.02) q[1];\nrz(-1.5e-1) q;\n'
@@ -132,7 +113,7 @@ def test_a_z_rotation_by_any_angle_is_one_frame_change(U, gate_set):
         ion = {op.qubits[0]: "a"}
         seq = pulses(op, ion, gate_set)
         assert [(g, x) for g, x, _ in seq] == [("VZ", ("a",))]
-        assert U.same_up_to_phase(_product(U, seq, {0: "a"}), U.gate_matrix("rz", list(op.params))[0])[0]
+        assert U.same_up_to_phase(_product(seq, {0: "a"}), U.gate_matrix("rz", list(op.params))[0])[0]
     with pytest.raises(c2lr_router.Refused, match="parameterised gate"):
         c2lr_router.parse_qasm(qasm.replace("rz(0.02)", "rz(pi/4)"), rz=True)
     with pytest.raises(c2lr_router.Refused, match="parameterised gate"):
@@ -143,7 +124,7 @@ def test_a_z_rotation_by_any_angle_is_one_frame_change(U, gate_set):
             refuses(qasm, arch)
 
 
-def test_the_ring_compiles_a_z_rotation_to_the_circuits_unitary(cc, U, tmp_path):
+def test_the_ring_compiles_a_z_rotation_to_the_circuits_unitary(tmp_path):
     """End to end on the Cyclone router, the one that reads `rz(angle)`: the certificate keeps the
     angle, the programme holds one VZ by it, and the EMITTED pulses multiply out to the source
     circuit's unitary -- and not to the circuit with another angle."""
@@ -168,7 +149,7 @@ def test_the_ring_compiles_a_z_rotation_to_the_circuits_unitary(cc, U, tmp_path)
     assert not U.same_up_to_phase(cc.program_unitary(prog, cert, 2), cc.source_unitary(other, 2))[0]
 
 
-def test_the_entangling_pulses_are_the_rotations_they_name(U):
+def test_the_entangling_pulses_are_the_rotations_they_name():
     for theta in (PI / 2, -PI / 2, PI, 0.37):
         assert np.allclose(U.rzz(theta), U.gate_matrix("rzz", [theta])[0])
         assert np.allclose(U.ms(theta), U.gate_matrix("rxx", [theta])[0])
@@ -200,7 +181,7 @@ def test_the_pulse_counts_of_the_two_sets():
                                       ("VZ", ("t",), (-PI / 2,))]
 
 
-def test_no_cx_is_one_rzz_and_a_single_one_qubit_pulse(U):
+def test_no_cx_is_one_rzz_and_a_single_one_qubit_pulse():
     """Two one-qubit pulses is the fewest: every CX from one RZZ(+-pi/2), ONE quarter- or half-turn
     pulse on either ion, before or after it, and any frame changes, is searched and none is a CX.
     (A frame change on the ion the pulse does not touch commutes with everything here, so the
@@ -406,7 +387,7 @@ def _rules_failed(router: str, c: _Compiled) -> dict:
     return failed
 
 
-def _r10(cc, c: _Compiled):
+def _r10(c: _Compiled):
     """Every check of check_cert.py that needs no Lean checker; returns the programme's tableau,
     composed from its emitted pulses with each readout deferred in place."""
     qc = cc.load_source(c.qasm_path)
@@ -433,7 +414,7 @@ def _two_qubit(circuit: str) -> tuple[int, int]:
 
 
 @pytest.mark.parametrize("router,circuit", CASES)
-def test_both_sets_compile_keep_the_rules_and_implement_the_circuit(compiled, cc, router, circuit):
+def test_both_sets_compile_keep_the_rules_and_implement_the_circuit(compiled, router, circuit):
     n_cx, n_cz = _two_qubit(circuit)
     tableaux = {}
     for gs in SETS:
@@ -445,7 +426,7 @@ def test_both_sets_compile_keep_the_rules_and_implement_the_circuit(compiled, cc
             assert set(g) <= set(gate_sets.NATIVE[gs]) | {"I"}, g       # I: WISE's shim charge, no pulse
             assert g[gate_sets.ENTANGLER[gs]] == n_cx + n_cz
         assert _rules_failed(router, c) == {}, (router, circuit, gs)
-        tableaux[gs] = _r10(cc, c)
+        tableaux[gs] = _r10(c)
         # what each says of its gate set: the default nothing, the other its name
         if gs == "ms":
             assert "gate_set" not in c.prog.meta and "gate_set" not in c.raw.meta
@@ -639,7 +620,7 @@ def test_every_router_takes_the_option():
         assert p is not None and p.default == "ms", fn.__qualname__
 
 
-def test_the_helios_router_in_its_own_gate_set(cc, tmp_path):
+def test_the_helios_router_in_its_own_gate_set(tmp_path):
     """Helios runs R, VZ and RZZ (arXiv:2511.05465): the batch router lowers to them, and the
     programme passes the Helios rules and is the circuit."""
     from qccd.arch import helios
@@ -654,10 +635,10 @@ def test_the_helios_router_in_its_own_gate_set(cc, tmp_path):
     exe = programme_execution(c.prog, c.arch, corrected_model(TABLE), circuit=circuit_of_certificate(c.cert),
                               rule_config=legacy_config(rs) or None, check_metrics=False)
     assert [x.id for x in check(rs, exe).results if x.verdict == FAILS] == []
-    _r10(cc, c)
+    _r10(c)
 
 
-def test_the_conveyor_router_takes_the_option(cc, tmp_path):
+def test_the_conveyor_router_takes_the_option(tmp_path):
     """The conveyor sandwich's router lowers through the same emitter: an X check and a Z check
     in rzz keep the standard rules, are the circuit, and move as the ms programme moves."""
     from qccd.arch.sandwich import conveyor_sandwich
@@ -675,13 +656,13 @@ def test_the_conveyor_router_takes_the_option(cc, tmp_path):
         exe = programme_execution(c.prog, arch, corrected_model("qccdsim_jones"), circuit=circuit_of_certificate(cert),
                                   rule_config=legacy_config(rs) or None, check_metrics=False)
         assert [x.id for x in check(rs, exe).results if x.verdict == FAILS] == []
-        _r10(cc, c)
+        _r10(c)
         moves[gs] = [(i.cls, tuple((p.ion, p.src, p.dst) for p in i.participants))
                      for i in c.raw.instructions if i.type == "simd"]
     assert moves["ms"] == moves["rzz"] and moves["ms"]
 
 
-def test_the_tiled_surface_compiler_takes_the_option(cc, tmp_path):
+def test_the_tiled_surface_compiler_takes_the_option(tmp_path):
     """The tiled compiler shares the lowering: a d = 3 surface round in rzz is one RZZ a CNOT."""
     from qccd.compile.tiled_surface import compile_tiled
     from qccd.qec import rotated_surface
@@ -692,7 +673,7 @@ def test_the_tiled_surface_compiler_takes_the_option(cc, tmp_path):
         out[gs] = (prog, cert)
         assert gate_sets.of_program(prog) == gs
         (tmp_path / f"{gs}.qasm").write_text(exp.qasm, encoding="utf-8")
-        _r10(cc, _Compiled(prog, prog, cert, arch, tmp_path / f"{gs}.qasm"))
+        _r10(_Compiled(prog, prog, cert, arch, tmp_path / f"{gs}.qasm"))
     n_cx = exp.qasm.count("cx ")
     assert _gates(out["ms"][0]).get("MS") == _gates(out["rzz"][0]).get("RZZ") == n_cx
     assert "gate_set" not in out["ms"][0].meta and out["rzz"][0].meta["gate_set"] == "rzz"
@@ -728,7 +709,7 @@ def test_an_rzz_pulse_prints_and_reads_back():
     assert call_text(*call) == "gate RZZ d0,a0 @S0;" and parse_call(call_text(*call)) == call
 
 
-def test_the_checkers_read_an_rzz_pulse_and_refuse_what_is_not_native(cc, U):
+def test_the_checkers_read_an_rzz_pulse_and_refuse_what_is_not_native():
     """`check_cert` composes RZZ by its own Clifford and its own unitary; a pulse of no gate set
     is refused by name, never skipped."""
     cert = {"map": {"0": "q0", "1": "q1"}}

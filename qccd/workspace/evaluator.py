@@ -3,8 +3,8 @@
 One contract, independent of transport: the local service, the CLI and the official
 worker all call `grade`.  It reuses the toolchain rather than restating it -- the loader
 (`Architecture.from_json`), the replay and the 27 rules (`qccd.verify.verify`), the
-trusted checker input builder (`Compiler/bridge/mk_qcheck_input.py`), the proved Lean
-checker (`qcheck`) and the semantic checker (`Compiler/bridge/check_cert.py`, whose
+trusted checker input builder (`qccd/verify/mk_qcheck_input.py`), the proved Lean
+checker (`qcheck`) and the semantic checker (`qccd/verify/check_cert.py`, whose
 `check_binding` is also the certificate binding).
 
 WHAT A PASSING REFERENCE REPORT ESTABLISHES, stage by stage (and nothing more):
@@ -89,9 +89,10 @@ from typing import Any, Callable, Mapping
 from . import EVALUATOR_NAME, EVALUATOR_VERSION, evaluator_identity
 from .bundle import Bundle, BundleError, read_bundle
 from ..jsonsafe import canonical_text, digest, normalize_numbers
-from ..procs import run_limited
+from ..procs import python_module, run_limited
 from ..releases import FIXED_BLOCKS, TaskRelease, scored_device
 from ..toolchain import Toolchain
+from ..verify import check_cert
 from ..arch import expanded, load as load_arch
 from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET, label as gate_set_label
 
@@ -692,35 +693,18 @@ def _correspondence_stage(st: _Stage, release: TaskRelease, final, certified) ->
             inserted=len(inserted), certified_instructions=len(cids))
 
 
-_CHECK_CERT: dict = {}
-
-
-def _check_cert(tc: Toolchain):
-    """`Compiler/bridge/check_cert.py`, loaded by path: the ONE definition of what binds a
-    certificate to a circuit (`check_binding`), shared with the semantics stage, which runs
-    the same file as a script."""
-    path = Path(tc.bridge) / "check_cert.py"
-    if path not in _CHECK_CERT:
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("qccd_evaluator_check_cert", path)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        _CHECK_CERT[path] = mod
-    return _CHECK_CERT[path]
-
-
 #: one idle thread that lasts as long as the process
 _STAYS = ThreadPoolExecutor(1, thread_name_prefix="qiskit")
 
 
-def _read_circuit(cc, qasm: Path):
+def _read_circuit(qasm: Path):
     """The task circuit, read by Qiskit (`check_cert.load_source`).
 
     Qiskit is imported on a thread that never ends.  Its compiled part (seen with 2.6.3, not with
     2.3.1) brings the whole process down when it is used after the thread that imported it has
     ended, and the thread of a job ends with its workspace."""
     _STAYS.submit(importlib.import_module, "qiskit.qasm2").result()
-    return cc.load_source(qasm)
+    return check_cert.load_source(qasm)
 
 
 def _binding_stage(st: _Stage, release: TaskRelease, tc: Toolchain, cw: Path, cert: Mapping,
@@ -730,9 +714,8 @@ def _binding_stage(st: _Stage, release: TaskRelease, tc: Toolchain, cw: Path, ce
     # for a circuit with a composite.  `check_binding` compares op by op, a composite with
     # the run of ops whose product is its defining unitary, plus the qubit count and map.
     try:
-        cc = _check_cert(tc)
-        qc = _read_circuit(cc, cw / "circuit.qasm")
-        src = cc.source_ops(qc)
+        qc = _read_circuit(cw / "circuit.qasm")
+        src = check_cert.source_ops(qc)
     except ImportError as exc:
         st.diag("TOOLCHAIN.QISKIT_MISSING", f"the circuit reader is not installed ({exc.name}): "
                 "pip install -e \".[agent]\"")
@@ -743,7 +726,7 @@ def _binding_stage(st: _Stage, release: TaskRelease, tc: Toolchain, cw: Path, ce
         st.done("internal_error", "check_cert.load_source")
         return
     problems = [f"the certificate does not describe the task circuit: {p}"
-                for p in cc.check_binding(dict(cert), qc, src)]
+                for p in check_cert.check_binding(dict(cert), qc, src)]
     if cert.get("unrealised"):
         problems.append(f"{len(cert['unrealised'])} circuit ops are unrealised: a partial program")
     # the gate witnesses must name certified-program instructions with matching stamps
@@ -774,8 +757,8 @@ def _lean_stage(st: _Stage, tc: Toolchain, cw: Path, limits: Mapping, cancel) ->
         st.diag("TOOLCHAIN.EXPORT_FAILED", f"{type(exc).__name__}: {exc}"[-800:])
         st.done("internal_error", "expanding the machine")
         return
-    mk = run_limited([tc.python, tc.bridge / "mk_qcheck_input.py", cw / "prog", "--arch",
-                      cw / "device.expanded.json", "-o", cw / "prog.qcheck.json"],
+    mk = run_limited(python_module("qccd.verify.mk_qcheck_input", cw / "prog", "--arch",
+                                   cw / "device.expanded.json", "-o", cw / "prog.qcheck.json"),
                      cwd=cw, timeout=300, mem_mb=4096, cancel=cancel)
     if not mk.ok:
         st.diag("TOOLCHAIN.QCHECK_INPUT_FAILED", (mk.stderr or mk.stdout)[-800:])
@@ -806,8 +789,8 @@ def _lean_stage(st: _Stage, tc: Toolchain, cw: Path, limits: Mapping, cancel) ->
 
 
 def _semantics_stage(st: _Stage, tc: Toolchain, cw: Path, limits: Mapping, cancel) -> None:
-    r = run_limited([tc.python, tc.bridge / "check_cert.py", cw / "prog", "--qasm", cw / "circuit.qasm",
-                     "--arch", cw / "device.arch.json", "--json"], cwd=cw,
+    r = run_limited(python_module("qccd.verify.check_cert", cw / "prog", "--qasm", cw / "circuit.qasm",
+                                  "--arch", cw / "device.arch.json", "--json"), cwd=cw,
                     timeout=float(limits.get("lean_timeout_s", 1800)), mem_mb=8192, cancel=cancel)
     if r.status in ("timeout", "cancelled"):
         st.done(r.status, "check_cert O1/O2")

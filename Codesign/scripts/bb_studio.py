@@ -40,6 +40,7 @@ from qccd.arch.expanded import write as write_expanded  # noqa: E402
 from qccd.compile.decode import insert_decodes  # noqa: E402
 from qccd.cost import corrected_model  # noqa: E402
 from qccd.ir.tsir import TSIR, iter_pairs  # noqa: E402
+from qccd.procs import python_module  # noqa: E402
 from qccd.verify import verify  # noqa: E402
 from qccd.viz.notes import DEMUX_ALT  # noqa: E402
 from qccd.qec import reproduce as reproduce_zip  # noqa: E402
@@ -347,17 +348,14 @@ def _engine_and_order(entry: dict) -> dict:
     prefix = entry.get("prefix")
     if not prefix or not Path(str(prefix) + ".qcert.json").is_file():
         return {}
-    import importlib.util
     import re
+    from qccd.verify.check_cert import check_program_order
     out: dict = {}
     stages = Path(str(prefix) + ".stages.json")
     if stages.is_file():
         out["engine"] = json.loads(stages.read_text(encoding="utf-8")).get("engine")
-    spec = importlib.util.spec_from_file_location("bb_studio_check_cert", BRIDGE / "check_cert.py")
-    cc = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(cc)
-    probs = cc.check_program_order(json.loads(Path(str(prefix) + ".qcert.json").read_text(encoding="utf-8")),
-                                   TSIR.load(str(prefix) + ".tsir.json"))
+    probs = check_program_order(json.loads(Path(str(prefix) + ".qcert.json").read_text(encoding="utf-8")),
+                                TSIR.load(str(prefix) + ".tsir.json"))
     total = next((int(m.group(1)) for p in probs for m in [re.match(r"\.\.\. (\d+) ops in all", p)] if m),
                  len(probs))
     out["order_violations"] = total
@@ -515,7 +513,7 @@ def r10_verdict(entry: dict) -> dict | None:
     qasm = Path(entry.get("qasm") or str(prefix) + ".qasm")
     arch = Path(entry["arch"])
     key = _digest([Path(str(prefix) + ".tsir.json"), Path(str(prefix) + ".qcert.json"), qasm, arch,
-                   BRIDGE / "check_cert.py", BRIDGE / "mk_qcheck_input.py", ROOT / "qccd" / "arch" / "expanded.py"]
+                   *(ROOT / p for p in ("qccd/verify/check_cert.py", "qccd/verify/mk_qcheck_input.py", "qccd/arch/expanded.py"))]
                   + ([qcheck] if qcheck else []))
     try:
         cache = json.loads(R10_CACHE.read_text(encoding="utf-8"))
@@ -533,11 +531,11 @@ def r10_verdict(entry: dict) -> dict | None:
             p = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout)
             return p.returncode, p.stdout + p.stderr
         write_expanded(load(arch), expanded)
-        rc, log = run(sys.executable, BRIDGE / "mk_qcheck_input.py", prefix, "--arch", expanded, "-o", qc)
+        rc, log = run(*python_module("qccd.verify.mk_qcheck_input", prefix, "--arch", expanded, "-o", qc))
         why = ""
         if rc == 0:
-            rc, log = run(sys.executable, BRIDGE / "check_cert.py", prefix, "--qasm", qasm, "--arch", arch,
-                          "--qcheck", qc)
+            rc, log = run(*python_module("qccd.verify.check_cert", prefix, "--qasm", qasm, "--arch", arch,
+                                         "--qcheck", qc))
             if "R10 passed" not in log and qc.is_file():
                 # check_cert says only that the proved checker refused; its first reason is the news
                 _, qlog = run(qcheck, qc)

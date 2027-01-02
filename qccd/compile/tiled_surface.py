@@ -21,7 +21,7 @@ writing it takes time linear in the ions.
 
 THE GATES ARE NEVER REORDERED: the layers are `c2lr_router.layers`, program order, and the
 pulses are qccdc's (`c2lr_router.pulses`).  The certificate is the reference compiler's format
-(`Compiler/bridge/check_cert.py`), built from the instructions as they are emitted: each move
+(`qccd/verify/check_cert.py`), built from the instructions as they are emitted: each move
 a step makes, at its cycle; each op's witness at its last pulse, where its ions stand together.
 
     compile_tiled(qasm_text, d)           ->  (program, certificate, architecture)

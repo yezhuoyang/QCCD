@@ -26,11 +26,9 @@ On the 3 x 3 lattice the W-S pairs are T0_0h-T1_0v (at J1_0), T0_1h-T1_1v (J1_1)
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -43,10 +41,9 @@ from qccd.ir.tsir import (TSIR, Instruction, Participant, reorder_or_not, swap_o
                           validate_program)
 from qccd.ruleset import FAILS, check, load
 from qccd.ruleset.programme import programme_execution
-from qccd.verify import ReplayError, verify
+from qccd.verify import ReplayError, check_cert, mk_qcheck_input, verify
 
 ROOT = Path(__file__).resolve().parents[1]
-BRIDGE = ROOT / "Compiler" / "bridge"
 
 BA_SR = Machine.c2lr_grid(3, 3)
 YB_BA = Machine.c2lr_grid(3, 3, species="Yb-Ba")
@@ -342,17 +339,6 @@ def test_the_c_rules_are_silent_on_every_other_device():
 
 # ------------------------------------------------------------------------- certificate
 
-def _cc():
-    spec = importlib.util.spec_from_file_location("check_cert_c2lr", BRIDGE / "check_cert.py")
-    mod = importlib.util.module_from_spec(spec)
-    sys.path.insert(0, str(BRIDGE))
-    try:
-        spec.loader.exec_module(mod)
-    finally:
-        sys.path.remove(str(BRIDGE))
-    return mod
-
-
 def _cert(moves) -> dict:
     return {"version": 1, "circuit": "c2lr", "arch": BA_SR.arch.name, "n_qubits": 2,
             "map": {"0": "q0", "1": "q1"}, "init": dict(PLACE),
@@ -374,16 +360,15 @@ TOUR_MOVES = [
 
 
 def test_the_certificate_writes_movers_as_plain_moves_and_the_check_expands_the_template():
-    cc = _cc()
     prog, cert = build(TOUR), _cert(TOUR_MOVES)
-    assert cc.check_program_transport(cert, prog, BA_SR.arch) == []
-    assert cc.check_o1(cert, BA_SR.arch) == []
-    assert "only given the device" in cc.check_program_transport(cert, prog)[0]
+    assert check_cert.check_program_transport(cert, prog, BA_SR.arch) == []
+    assert check_cert.check_o1(cert, BA_SR.arch) == []
+    assert "only given the device" in check_cert.check_program_transport(cert, prog)[0]
     # a certificate that moves a crystal the step kept still, or drops a mover, disagrees
     stayer = _cert(TOUR_MOVES + [{"t": 7, "ion": "q3", "from": "T2_1v", "to": "T1_1h"}])
-    assert any("q3" in p for p in cc.check_program_transport(stayer, prog, BA_SR.arch))
+    assert any("q3" in p for p in check_cert.check_program_transport(stayer, prog, BA_SR.arch))
     dropped = _cert(TOUR_MOVES[:-1])
-    assert any("q2" in p for p in cc.check_program_transport(dropped, prog, BA_SR.arch))
+    assert any("q2" in p for p in check_cert.check_program_transport(dropped, prog, BA_SR.arch))
 
 
 def _qcheck() -> Path | None:
@@ -405,23 +390,16 @@ def test_the_proved_checker_accepts_a_trade_written_as_its_moves(tmp_path):
     exe = _qcheck()
     if exe is None:
         pytest.skip("the Lean checker (qcheck) is not built here")
-
-    def bridge(name):
-        spec = importlib.util.spec_from_file_location(f"{name}_c2lr", BRIDGE / f"{name}.py")
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod
-
     arch = expand(BA_SR.arch)
-    hops = {(h["from"], h["to"]) for h in bridge("mk_qcheck_input").trap_hops(arch)}
+    hops = {(h["from"], h["to"]) for h in mk_qcheck_input.trap_hops(arch)}
     assert {(m["from"], m["to"]) for m in TOUR_MOVES} <= hops
     good = tmp_path / "good.json"
-    good.write_text(json.dumps(bridge("mk_qcheck_input").build(_cert(TOUR_MOVES), arch)))
+    good.write_text(json.dumps(mk_qcheck_input.build(_cert(TOUR_MOVES), arch)))
     out = subprocess.run([str(exe), str(good)], capture_output=True, text=True, timeout=300)
     assert "ACCEPTED" in out.stdout, out.stdout + out.stderr
     # and it still refuses a gate witness the moves do not support (q0's enter left out)
     bad = tmp_path / "bad.json"
-    bad.write_text(json.dumps(bridge("mk_qcheck_input").build(
+    bad.write_text(json.dumps(mk_qcheck_input.build(
         _cert([m for m in TOUR_MOVES if m["t"] not in (4, 6)]), arch)))
     out = subprocess.run([str(exe), str(bad)], capture_output=True, text=True, timeout=300)
     assert "ACCEPTED" not in out.stdout

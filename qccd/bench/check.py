@@ -18,7 +18,7 @@ The checks, in order; the first that fails decides the pair's status:
                            it happens (deferred onto a fresh qubit, `check_cert.readout_plan`)
                  general   the exact unitary, up to global phase, for circuits of <= 10 qubits,
                            measurements and resets compared the same way
-               Both read the program and the circuit through Compiler/bridge/check_cert.py, the
+               Both read the program and the circuit through qccd/verify/check_cert.py, the
                functions R10 uses: one reading of the pulses (an MS written as two ions is a
                pair), of the source, and of where it is measured.
   metrics      the board numbers (T_jones and the rest), under the suite's physics
@@ -31,14 +31,13 @@ the harness before this runs.)
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import math
-import sys
 from pathlib import Path
 from typing import Any, Mapping
 
 from ..ir.gate_sets import DEFAULT as DEFAULT_GATE_SET, NATIVE as NATIVE_BY_SET
+from ..verify import check_cert
 
 __all__ = ["grade_pair", "NATIVE_GATES", "NATIVE_BY_SET", "MAX_UNITARY_QUBITS"]
 
@@ -46,17 +45,6 @@ __all__ = ["grade_pair", "NATIVE_GATES", "NATIVE_BY_SET", "MAX_UNITARY_QUBITS"]
 #: names the sets it takes (`gate_sets`, e.g. ["ms", "rzz"]; `qccd.ir.gate_sets`)
 NATIVE_GATES = set(NATIVE_BY_SET[DEFAULT_GATE_SET])
 MAX_UNITARY_QUBITS = 10
-_BRIDGE = Path(__file__).resolve().parents[2] / "Compiler" / "bridge"
-
-
-def _bridge(name: str):
-    """A module of Compiler/bridge (check_cert, unitary): scripts, not a package."""
-    if str(_BRIDGE) not in sys.path:
-        sys.path.insert(0, str(_BRIDGE))
-    spec = importlib.util.spec_from_file_location(f"qccd_bridge_{name}", _BRIDGE / f"{name}.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
 
 
 def _wrong(checks: dict, stage: str, reason: str) -> dict:
@@ -194,28 +182,27 @@ def _semantics_inputs(prog, qmap, pair, workdir):
     operand spelling the IR allows (`program_steps`, so an MS written as two ions is a pair),
     and the circuit's measurements and resets paired with the program's (`readout_plan`)."""
     import tempfile
-    cc = _bridge("check_cert")
     cert = {"map": {str(q): ion for q, ion in qmap.items()}}
     with tempfile.TemporaryDirectory(dir=workdir) as td:
         p = Path(td) / "c.qasm"
         p.write_text(pair.qasm, encoding="utf-8")
-        src = cc.source_ops(cc.load_source(p))
+        src = check_cert.source_ops(check_cert.load_source(p))
     try:
-        steps = list(cc.program_steps(prog, {ion: q for q, ion in qmap.items()}))
-        anc, problems = cc.readout_plan(src, steps, pair.n_qubits)
+        steps = list(check_cert.program_steps(prog, {ion: q for q, ion in qmap.items()}))
+        anc, problems = check_cert.readout_plan(src, steps, pair.n_qubits)
     except NotImplementedError as exc:
         raise _Mismatch(f"the program cannot be read exactly: {exc}") from None
     if problems:
         raise _Mismatch(f"the program's measurements and resets are not the circuit's: {problems[0]}")
-    return cc, cert, src, anc
+    return cert, src, anc
 
 
 def _clifford_check(prog, qmap, pair, workdir=None) -> None:
-    cc, cert, src, anc = _semantics_inputs(prog, qmap, pair, workdir)
+    cert, src, anc = _semantics_inputs(prog, qmap, pair, workdir)
     n = pair.n_qubits
     try:
-        got = cc.tableau_from_program(prog, cert, n, anc)
-        want = cc.circuit_tableau(None, n, src, anc)
+        got = check_cert.tableau_from_program(prog, cert, n, anc)
+        want = check_cert.circuit_tableau(None, n, src, anc)
     except NotImplementedError as exc:
         raise _Mismatch(f"the program is not Clifford: {exc}") from None
     if got != want:
@@ -223,17 +210,18 @@ def _clifford_check(prog, qmap, pair, workdir=None) -> None:
 
 
 def _unitary_check(prog, qmap, pair, workdir) -> None:
-    cc, cert, src, anc = _semantics_inputs(prog, qmap, pair, workdir)
+    cert, src, anc = _semantics_inputs(prog, qmap, pair, workdir)
     width = pair.n_qubits + len(anc)
     if width > MAX_UNITARY_QUBITS:
         raise _Mismatch(f"{pair.n_qubits} qubits and {len(anc)} mid-circuit measurement(s)/reset(s) cannot be "
                         f"checked as one unitary (the suite keeps these to <= {MAX_UNITARY_QUBITS})")
     try:
-        a = cc.program_unitary(prog, cert, pair.n_qubits, anc)
-        b = cc.source_unitary(src, pair.n_qubits, anc)
+        a = check_cert.program_unitary(prog, cert, pair.n_qubits, anc)
+        b = check_cert.source_unitary(src, pair.n_qubits, anc)
     except NotImplementedError as exc:
         raise _Mismatch(f"the unitary cannot be built: {exc}") from None
-    ok, _alpha, worst = cc._unitary().same_up_to_phase(a, b)
+    from ..verify.unitary import same_up_to_phase
+    ok, _alpha, worst = same_up_to_phase(a, b)
     if not ok:
         raise _Mismatch(f"the program's unitary, measurements and resets included, is not the circuit's "
                         f"(max entry error {worst:.2e})")
