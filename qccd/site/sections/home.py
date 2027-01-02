@@ -20,7 +20,7 @@ from ..homepage import landing
 from ..peoplepage import people_page
 from ..publicationspage import publications_page
 from ..tutorialpage import learn_page
-from ..shell import PAGE, STYLE, favicon
+from ..shell import document, favicon
 from .site import STUDIO
 
 #: the pictures, fonts and scripts the site serves as they are
@@ -50,28 +50,27 @@ def single_pages(site) -> None:
     parts, less = site.lessons
     site.put("learn/index.html", learn_page(parts, less, site.docs, site.tasks), 1, "learn")
     site.put("design/index.html",
-             PAGE.format(title="Design - QCCD studio", style=STYLE,
-                         extra_css="", body='<p class="sub">Opening the studio&hellip; '
+             document("Design", body='<p class="sub">Opening the studio&hellip; '
                                             '<a href="../studio.html#design">continue</a></p>')
              .replace("<title>", '<meta http-equiv="refresh" content="0; url=../studio.html#design"><title>'),
              1, "design")
     for name in DOC_NAMES:
         site.put(f"docs/{name}/index.html", doc_page(name, site.docs[name]), 2, "learn")
     # Discuss: the page, the two scripts it runs, and the copy of KaTeX that draws its equations
-    site.put("discuss/index.html", discuss.page(PAGE, STYLE), 1, "discuss")
+    site.put("discuss/index.html", discuss.page(), 1, "discuss")
     for rel, blob in discuss.files():
         site.write(rel, blob)
     site.put("credit/index.html", credit_page(), 1, None)
     # where a person lets their own workspace submit to the leaderboard in their name
-    site.put("connect/index.html", leaderboard.connect_page(PAGE, STYLE), 1, None)
+    site.put("connect/index.html", leaderboard.connect_page(), 1, None)
     site.put("people/index.html", people_page(), 1, "people")
     # what the web server answers instead of a page that is not for this reader
     # (served at the guarded address itself, any depth deep: its links start at `/`)
-    site.put("restricted/index.html", access.sign_in_page(PAGE, STYLE), None, None)
-    site.put("restricted/no/index.html", access.not_shared_page(PAGE, STYLE), None, None)
-    site.put("agentic/index.html", agentic.page(PAGE, STYLE), 1, "agentic")
+    site.put("restricted/index.html", access.sign_in_page(), None, None)
+    site.put("restricted/no/index.html", access.not_shared_page(), None, None)
+    site.put("agentic/index.html", agentic.page(), 1, "agentic")
     site.put("publications/index.html", publications_page(), 1, "publications")
-    site.put("videos/index.html", PAGE.format(title="Videos - QCCD studio", style=STYLE, extra_css=videos.PAGE_CSS,
+    site.put("videos/index.html", document("Videos", css=videos.PAGE_CSS,
                                               body=videos.body()), 1, "videos")
 
 
@@ -103,6 +102,6 @@ def history(site) -> None:
     except (OSError, subprocess.CalledProcessError) as e:     # no git, or no repository: say so, build the rest
         print(f"  history      skipped: no git history here ({e})")
         return
-    site.put("history/index.html", update_history.page(PAGE, STYLE, project.REPOSITORY, updates), 1, "history")
+    site.put("history/index.html", update_history.page(project.REPOSITORY, updates), 1, "history")
     site.write("history/updates.json", update_history.data(updates))
     print(f"  history      {len(updates)} updates, {sum(e['source'] == 'log' for e in updates)} logged in their commit")

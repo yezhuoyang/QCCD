@@ -38,9 +38,9 @@ PARAS = [
 
 
 def fixture_page(tmp_path: Path) -> Path:
-    from qccd.site.shell import PAGE, STYLE, with_nav
+    from qccd.site.shell import document, with_nav
     body = "<h1>Fixture</h1>" + "".join(f'<p id="p{i + 1}">{t}</p>' for i, t in enumerate(PARAS))
-    page = with_nav(PAGE.format(title="Fixture - QCCD studio", style=STYLE, extra_css="", body=body), 0, "physics", "[]")
+    page = with_nav(document("Fixture", body=body), 0, "physics", "[]")
     page = page.replace("__FOOTER__", "").replace("__SITEROOT__", "")
     out = tmp_path / "site"
     out.mkdir()

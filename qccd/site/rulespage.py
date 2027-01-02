@@ -20,7 +20,7 @@ from ..ruleset.vocabulary import TERMS
 from .access import UNPUBLISHED_WORDS, planar_about, planar_formula
 from . import learn
 from .examples import RULES
-from .shell import PAGE, STYLE
+from .shell import document
 
 #: The order and the plain names of the shipped rule sets.
 SETS = (
@@ -188,10 +188,10 @@ def rules_page(built: dict, architecture_runs: list[dict] | None = None) -> str:
                 papers[n].append((p["key"], p.get("short", p["key"])))
         for n in MODEL_PAPER_SETS.get(p["key"], ()):
             papers.setdefault(n, []).append((p["key"], p.get("short", p["key"])))
-    return page(built, {R["id"]: R for R in RULES}, PAGE, STYLE, papers, architecture_runs)
+    return page(built, {R["id"]: R for R in RULES}, papers, architecture_runs)
 
 
-def page(built: dict, examples_by_rule: dict, PAGE: str, STYLE: str, papers_by_set: dict,
+def page(built: dict, examples_by_rule: dict, papers_by_set: dict,
          architecture_runs: list[dict] | None = None) -> str:
     """`built`: rule id -> {"pass": card data, "fail": card data} (the example programmes);
     `examples_by_rule`: rule id -> the example entry of `qccd.site.examples.RULES`;
@@ -437,8 +437,7 @@ def page(built: dict, examples_by_rule: dict, PAGE: str, STYLE: str, papers_by_s
     profiles = json.dumps(architecture_profiles()).replace("</", "<\\/")
     page_body += ("<script>window.QCCD_RULE_PROFILES=" + profiles + ";</script>\n"
                   + "<script>\n" + (CATEGORIES / "rules.js").read_text(encoding="utf-8") + "\n</script>")
-    return PAGE.format(title="Rules - QCCD studio", style=STYLE,
-                       extra_css=CSS + (CATEGORIES / "rules.css").read_text(encoding="utf-8")
+    return document("Rules", css=CSS + (CATEGORIES / "rules.css").read_text(encoding="utf-8")
                        + learn.LAYOUT_CSS + architecture_css,
                        body=page_body)
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .shell import PAGE, STYLE
+from .shell import document
 
 CREDIT_CSS = """
 .cr{width:100%;border-collapse:collapse;margin:10px 0 0}
@@ -115,4 +115,4 @@ this page &mdash; the record of having noticed the thing is the part worth keepi
   });
 })();
 </script>"""
-    return PAGE.format(title="Credit - QCCD studio", style=STYLE, extra_css=CREDIT_CSS, body=body)
+    return document("Credit", css=CREDIT_CSS, body=body)

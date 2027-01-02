@@ -12,7 +12,6 @@ from ..languagepage import build_examples, language_page
 from ..machinesvg import device_svg, poster
 from ..physicspage import build_phys_runs, physics_page
 from ..rulespage import rules_page
-from ..shell import PAGE, STYLE
 
 
 def physics(site) -> None:
@@ -23,7 +22,7 @@ def physics(site) -> None:
 def machine(site) -> None:
     """The machine as a text: the page every later Learn page's object is defined on."""
     shown = machinepage.build_examples(site.out, site.put)
-    site.put("machine/index.html", machinepage.page(PAGE, STYLE, shown), 1, "machine")
+    site.put("machine/index.html", machinepage.page(shown), 1, "machine")
     print(f"  machine      {len(shown)} machines read as texts, each with a programme played on it")
 
 
@@ -34,7 +33,7 @@ def layers(site) -> None:
         site.put(rel, page, 1, "layers", app=True)
         shown.append(facts)
     shutil.rmtree(tmp, ignore_errors=True)
-    site.put("layers/index.html", layerspage.page(PAGE, STYLE, shown), 1, "layers")
+    site.put("layers/index.html", layerspage.page(shown), 1, "layers")
     print(f"  layers       {len(shown)} machines built in layers, each with a programme played on it")
 
 
@@ -58,7 +57,7 @@ def compilation(site) -> None:
 
 
 def evaluation(site) -> None:
-    site.put("evaluation/index.html", evalpage.page(PAGE, STYLE, device_svg=device_svg), 1, "evaluation")
+    site.put("evaluation/index.html", evalpage.page(device_svg=device_svg), 1, "evaluation")
     for rel, blob in evalpage.files():
         site.write(rel, blob)
     print("  evaluation   the metrics, the noise model and two Goal 1 entries, recomputed")

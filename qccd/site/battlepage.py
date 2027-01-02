@@ -23,6 +23,8 @@ import html
 import json
 from pathlib import Path
 
+from .shell import document
+
 HERE = Path(__file__).parent
 SRC = HERE / "battle"
 #: the host's half of the Studio's present mode (a page that frames design pages).  It comes with
@@ -180,12 +182,12 @@ def body(examples: list[dict] | None = None) -> str:
 </div>"""
 
 
-def page(PAGE: str, STYLE: str, examples: list[dict] | None = None, root: str = "../") -> str:
+def page(examples: list[dict] | None = None, root: str = "../") -> str:
     css = (SRC / "battle.css").read_text(encoding="utf-8")
     js = (SRC / "battle.js").read_text(encoding="utf-8").replace("__HINTS__", json.dumps(HINTS))
     cfg = json.dumps({"root": root}, separators=(",", ":"))
     host = f"\n<script>\n{PRESENT_HOST.read_text(encoding='utf-8')}\n</script>" if PRESENT_HOST.exists() else ""
-    out = PAGE.format(title=f"{TITLE} - QCCD studio", style=STYLE, extra_css=css,
+    out = document(TITLE, css=css,
                       body=body(examples) + f"\n<script>window.QCCD_BATTLE_CONFIG={cfg};</script>{host}\n<script>\n{js}\n</script>")
     # an app, one viewport high: no footer under it
     return out.replace("__FOOTER__", "")
@@ -223,9 +225,9 @@ def examples() -> list[dict]:
     return []
 
 
-def write(out: Path, put, PAGE: str, STYLE: str) -> None:
+def write(out: Path, put) -> None:
     """The section: the page (through the site's `put`) and the picker's script."""
-    put("battle/index.html", page(PAGE, STYLE, examples()), 1, None, app=True)
+    put("battle/index.html", page(examples()), 1, None, app=True)
     (out / "battle").mkdir(parents=True, exist_ok=True)
     (out / "battle" / "pick.js").write_text(pick_js(), encoding="utf-8", newline="\n")
 
@@ -249,7 +251,7 @@ def main(argv=None) -> int:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(pg.replace("__SITEROOT__", shell.site_root(depth)), encoding="utf-8", newline="")
 
-    write(a.out, put, shell.PAGE, shell.STYLE)
+    write(a.out, put)
     print(f"wrote {a.out / 'battle' / 'index.html'} and pick.js")
     return 0
 

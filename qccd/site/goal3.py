@@ -42,6 +42,7 @@ import sys
 from pathlib import Path
 
 from ..qec.precision import COMPARE_ERRORS
+from .shell import document
 
 ROOT = Path(__file__).resolve().parents[2]
 GOAL = ROOT / "goals" / "goal3"
@@ -2103,7 +2104,7 @@ def _decoders(d: dict) -> str:
     return "; ".join(f"{_e(', '.join(codes))} by {_e(label)}" for label, codes in by.items() if label)
 
 
-def page(PAGE: str, STYLE: str) -> str | None:
+def page() -> str | None:
     """board/goal3/index.html, or None when this build has no Goal 3 release."""
     d = data()
     if d is None:
@@ -2406,8 +2407,7 @@ def page(PAGE: str, STYLE: str) -> str | None:
     from .goal3_tasks import SHARED_JS
     js = SHARED_JS + SCRIPT.replace("__LADDER_JS__", goal3_ladder.JS).replace("__POOL_MIN__", str(goal3_ladder.POOL_MIN)).replace("__GATE_SETS__", json.dumps(gate_sets.labels())).replace("__DATA__", json.dumps(d, separators=(",", ":")).replace("</", "<\\/"))
     hints = "<script>window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, " + json.dumps(HINTS) + ");</script>"
-    out = PAGE.format(title=f"{paper.TITLE} - QCCD studio", style=STYLE,
-                      extra_css=CSS + goal3_ladder.CSS + leaderboard.CSS, body=body)
+    out = document(paper.TITLE, css=CSS + goal3_ladder.CSS + leaderboard.CSS, body=body)
     from . import battlepage
     # the page is board/goal3/index.html: two folders below the site's root
     return out.replace("</body>", hints + f"<script>{js}</script>" + leaderboard.script() + battlepage.picker(2)

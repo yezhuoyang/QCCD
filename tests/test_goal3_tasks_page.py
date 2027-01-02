@@ -65,16 +65,16 @@ def _site_page(page: str, depth: int) -> str:
 
 @pytest.fixture(scope="module")
 def pages():
-    from qccd.site import goal3, goal3_tasks, shell
-    g3 = goal3.page(shell.PAGE, shell.STYLE)
+    from qccd.site import goal3, goal3_tasks
+    g3 = goal3.page()
     assert g3, "this tree builds no Goal 3 page"
     return {"/board/goal3/": _site_page(g3, 2),
-            "/board/goal3/tasks/": _site_page(goal3_tasks.page(shell.PAGE, shell.STYLE), 3)}
+            "/board/goal3/tasks/": _site_page(goal3_tasks.page(), 3)}
 
 
 def test_the_tasks_page_builds_and_declares_every_control():
-    from qccd.site import goal3, goal3_tasks, shell
-    p = goal3_tasks.page(shell.PAGE, shell.STYLE, codes=[{"code": "surface3", "short": "Surface d=3", "title": "t"}])
+    from qccd.site import goal3, goal3_tasks
+    p = goal3_tasks.page(codes=[{"code": "surface3", "short": "Surface d=3", "title": "t"}])
     assert "<h1>Joint-contribution tasks</h1>" in p and "/official/v1" in p and "/api/leaderboard/grant" in p
     # the page speaks of the study and its experiments, not of "Goal 3" (the user, 2026-12-12)
     from qccd.site import paper
@@ -597,7 +597,7 @@ def test_the_noise_runs_stand_beside_the_campaign_they_take_apart(world, tmp_pat
     """The board's campaign moved to a new noise model before the noise campaign did (2026-12-14, qccd-noise@7).
     The full model then draws the new campaign's cases, and a noise run draws the cases of the campaign it
     takes apart: where a run is a case's own circuit, that campaign's pooled rate, not the new campaign's."""
-    from qccd.site import goal3, goal3_ladder, shell
+    from qccd.site import goal3, goal3_ladder
     svc, lad_id, new_id = world.svc, "goal3-ladder-t@1", "goal3-next@1"
     # the noise campaign of the first campaign: grid4x4 without crosstalk is a circuit of its own
     lc = copy.deepcopy(SPEC["surface3/grid4x4"])
@@ -629,7 +629,7 @@ def test_the_noise_runs_stand_beside_the_campaign_they_take_apart(world, tmp_pat
     f = tmp_path / "index.json"
     f.write_text(json.dumps(index), encoding="utf-8")
     monkeypatch.setattr(goal3_ladder, "CAMPAIGN_INDEX", f)
-    g3 = goal3.page(shell.PAGE, shell.STYLE)
+    g3 = goal3.page()
     assert f'"ladder_of":"{CID}"' in g3 and '"ladder_noise":"qccd-noise@6"' in g3 and '"noise_id":"qccd-noise@9"' in g3
     # an index that names its model (goal3-ladder@5 on) is taken at its word
     named = tmp_path / "named.json"
@@ -689,7 +689,7 @@ def test_the_gap_section_draws_the_noise_campaign_s_pooled_rates(world, tmp_path
     uniform noise model misses" takes every rate from the campaigns.  The full model's is the board's campaign's, so
     the gap stands at once; a factor waits for POOL_MIN logical errors, and one short of them is not drawn.  A run
     added in a campaign of its own (the index's `extra`: goal3-ladder-helios@1, 2026-12-24) is drawn beside them."""
-    from qccd.site import goal3, goal3_ladder, goal3_tasks, shell
+    from qccd.site import goal3, goal3_ladder, goal3_tasks
     svc, lad_id = world.svc, "goal3-ladder-p@1"
     runs = {"logical@uniform_0.001": ("uniform_0.001", 150), "logical@uniform_0.0001": ("uniform_0.0001", 30),
             "c2lr4x4@-crosstalk": ("-crosstalk", 150), "c2lr4x4@-gate_leakage": ("-gate_leakage", 17)}
@@ -737,7 +737,7 @@ def test_the_gap_section_draws_the_noise_campaign_s_pooled_rates(world, tmp_path
         for s in L.steps() + L.leave_one_out() + L.recompiles()), encoding="utf-8")
     monkeypatch.setattr(goal3_ladder, "RESULTS", res)
     monkeypatch.setattr(goal3_ladder, "CAMPAIGN_INDEX", res / "index.json")
-    g3 = goal3.page(shell.PAGE, shell.STYLE)
+    g3 = goal3.page()
     assert "__" not in "".join(re.findall(r"__[A-Z_]+__", g3.replace("__FOOTER__", "").replace("__SITEROOT__", "")))
     assert "Every run is a case of the noise campaign " + lad_id in g3 and "until 1000 shots fail" not in g3
     world.pages = {**world.pages, "/board/goal3/": _site_page(g3, 2), "/board/goal3/ladder/campaign.json": json.dumps(index),
@@ -1253,8 +1253,8 @@ def test_the_tasks_page_lists_every_experiment_and_the_closed_runs():
     # every kind the server keeps is listed (the default listing is Experiment 1's alone): the open campaigns
     # as the experiments' cards, the closed ones in a list; a choice reloads the page on that campaign; a
     # noise case's row says the noise it samples
-    from qccd.site import goal3_tasks, paper, shell
-    page = goal3_tasks.page(shell.PAGE, shell.STYLE)
+    from qccd.site import goal3_tasks, paper
+    page = goal3_tasks.page()
     assert 'id="g3t-exps"' in page and 'id="g3t-camp-sel" ' in page and 'data-hint="goal3tasks:campaign"' in page
     assert "'/campaigns?kind=all'" in goal3_tasks.SCRIPT and "'?campaign=' + encodeURIComponent(sel.value)" in goal3_tasks.SCRIPT
     assert "'?campaign=' + encodeURIComponent(c.id)" in goal3_tasks.SCRIPT and "k.ladder.labels" in goal3_tasks.SCRIPT

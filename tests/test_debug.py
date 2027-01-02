@@ -405,8 +405,7 @@ def test_the_page_section(tmp_path):
     assert "c2lr-deck" in c11["sets"] and "same motion" in c11["about"]
     assert {"forall", "where", "implies"} <= set(cfg["keywords"])
     assert {"occupancy", "motion", "axis", "simultaneous"} <= {w["w"] for w in cfg["words"]}
-    html = dp.page("<html><head><style>{style}{extra_css}</style></head><body>{body}__FOOTER__</body></html>"
-                   .replace("{title}", ""), "", cfg)
+    html = dp.page(cfg)
     assert "window.QCCD_DEBUG_CONFIG=" in html and "__FOOTER__" not in html and "</script>" in html
 
 
@@ -426,8 +425,7 @@ def test_the_public_page_names_no_guarded_program(tmp_path, monkeypatch):
     app = [("studio.html", "x"), ("board/rep5_mem/01_ring.html", "ring"), ("board/goal1/one.html", "goal one"),
            ("layers/bb144/sandwich72_L3.html", "a sandwich"), ("static/3d/x.html", "stage"),
            ("hamsim/m/one.studio.html", "an unpublished co-design")]
-    page = "<html><head><style>{style}{extra_css}</style></head><body>{body}__FOOTER__</body></html>"
-    n = dp.write(tmp_path, put, page, "", app)
+    n = dp.write(tmp_path, put, app)
     cfg = json.loads((tmp_path / "debug" / "config.json").read_text(encoding="utf-8"))
     html = written["debug/index.html"]
     guarded = access.MEMBERS + tuple(p for ps in access.GRANTED.values() for p in ps)

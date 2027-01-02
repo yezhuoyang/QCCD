@@ -289,8 +289,7 @@ def test_the_goal3_page_draws_the_ladder_of_a_code_that_has_one(tmp_path, monkey
     assert [s["kind"] for s in d["steps"] if s["k"] == d["full"]] == ["full"]
     assert not any(s["k"].startswith("+") or s["k"] == "program" for s in d["steps"] if s["k"] != d["full"])
     assert goal3_ladder.data("surface9", ["C2LR"]) is None
-    from qccd.site import shell
-    page = goal3.page(shell.PAGE, shell.STYLE)
+    page = goal3.page()
     if page is not None:
         assert 'id="g3-ladbox"' in page and "function ladder(c)" in page and "__LADDER_JS__" not in page
         # every code's gaps, drawn once whatever tab is open, then one factor at a time: every code side by

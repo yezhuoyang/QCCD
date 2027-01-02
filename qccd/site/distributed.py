@@ -63,6 +63,7 @@ from ..distributed.protocol import simulate
 from ..distributed.shared_clock import (
     check_retry_timings, factory_trials, read_study as read_clock_study, thermal_replay, write_study as write_clock_study,
 )
+from .shell import document
 
 CACHE = Path(__file__).parent / "compiled" / "distributed-cnot.json"
 CIRCUITS = CACHE.parent / "distributed"
@@ -1381,7 +1382,6 @@ def build_pages(out: Path, put):
             kw.setdefault("app", True)
         site_put(rel, page, depth, active, **kw)
 
-    from .shell import PAGE, STYLE
     record = json.loads(CACHE.read_text(encoding="utf-8"))
     run = record["run"]
     verdict = check(run)
@@ -1529,11 +1529,11 @@ with a 325 µs distillation clock and idealized shuttle times. Both runs used se
         }"""
     guide = body.replace("<h1>Distributed Computation</h1>", '<h1>Distributed Computation: the guide</h1>'
                          '<p><a href="./">&larr; Back to the leaderboards</a></p>', 1)
-    put("distributed/guide.html", PAGE.format(title="Distributed Computation guide · QCCD Studio",
-        style=STYLE, extra_css=narrow, body=guide), 1, "distributed")
+    put("distributed/guide.html", document("Distributed Computation guide",
+        css=narrow, body=guide), 1, "distributed")
     index = index_html(folder, body, complete=not optional.left_out)
-    put("distributed/index.html", PAGE.replace("<main>", '<main class="wide">', 1).format(title="Distributed Computation · QCCD Studio",
-        style=STYLE, extra_css=narrow + index["css"], body=index["body"]), 1, "distributed")
+    put("distributed/index.html", document("Distributed Computation",
+        css=narrow + index["css"], wide=True, body=index["body"]), 1, "distributed")
     if optional.left_out:
         print(f"  distributed  WITHOUT {len(optional.left_out)} studies, because QCCDCert is not installed: "
               + ", ".join(optional.left_out))
