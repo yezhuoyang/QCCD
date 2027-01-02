@@ -14,6 +14,8 @@ import json
 import sys
 from pathlib import Path
 
+from .. import console
+
 
 def _num(v) -> str:
     if isinstance(v, float):
@@ -22,6 +24,7 @@ def _num(v) -> str:
 
 
 def main(argv=None) -> int:
+    console.plain()
     from . import load, names
 
     ap = argparse.ArgumentParser(prog="python -m qccd.evalset", description=__doc__,

@@ -22,6 +22,7 @@ import argparse
 import json
 from pathlib import Path
 
+from .. import console
 from .session import DebugError, open_files
 
 
@@ -32,6 +33,7 @@ def _text(v: str | None) -> str | None:
 
 
 def main(argv=None) -> int:
+    console.plain()
     ap = argparse.ArgumentParser(prog="python -m qccd.debug", description=__doc__.splitlines()[0])
     ap.add_argument("programme", help="a .tsir.json")
     ap.add_argument("--arch", required=True, help="the .arch.json it runs on")

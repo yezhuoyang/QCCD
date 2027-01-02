@@ -8,11 +8,13 @@ from __future__ import annotations
 import argparse
 import sys
 
+from .. import console
 from .under_rules import compile_under
 from ..ruleset.__main__ import print_report
 
 
 def main(argv=None) -> int:
+    console.plain()
     ap = argparse.ArgumentParser(prog="python -m qccd.compile", description=(
         "Compile a circuit under a rule set, cool it, and judge the result by every rule of the set."))
     ap.add_argument("circuit", help="an OpenQASM 2.0 file")

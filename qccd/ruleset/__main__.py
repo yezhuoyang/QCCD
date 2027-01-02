@@ -15,6 +15,7 @@ import argparse
 import json
 import sys
 
+from .. import console
 from . import FAILS, HOLDS, load, names
 
 
@@ -37,6 +38,7 @@ def print_report(report) -> int:
 
 
 def main(argv=None) -> int:
+    console.plain()
     ap = argparse.ArgumentParser(prog="python -m qccd.ruleset", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list")
