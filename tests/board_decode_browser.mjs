@@ -3,7 +3,7 @@
 //
 // Decoding is a TSIR instruction (docs/tsir.md): the outcomes of the ions it names go down
 // the wires from where each was MEASURED to the decoder, and the decoder's answer on to the
-// classical memory.  The studio's QEC-cycle layer (qccd/site/qec_cycle.js) lights exactly
+// classical memory.  The studio's QEC-cycle layer (qccd/viz/js/cycle.js) lights exactly
 // those wires on a decode frame.  This asks the PICTURE, because a highlight that never
 // switches on passes every count a page keeps about itself:
 //

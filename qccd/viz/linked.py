@@ -9,7 +9,8 @@ Studio is then a change to two files, and every page has it.
     studio.css    the template's styles
     studio.js     its markup, which it puts into the page, and every script the Studio runs: the
                   ones `render_html` inlines, in the same order, then the Layers view, the stim
-                  circuit and the Logical labels (each asleep unless the page's data has some)
+                  circuit, the QEC cycle and the Logical labels (each asleep unless the page's data
+                  has some)
 
 The 3-D stage stays in files of its own, in the folder `3d/` beside the Studio's, because a site
 may keep it from some readers.  `studio.js` asks for them when the page is up; where they are not
@@ -103,6 +104,7 @@ def files() -> dict[str, str]:
                       + "".join(_part(name, _source(name)) for name in render.EDITOR_JS)
                       + _optional("layers", render.LAYERS_CSS, render.LAYERS_JS)
                       + _optional("stim", render.STIM_CSS, render.STIM_JS)
+                      + _optional("cycle", render.CYCLE_CSS, render.CYCLE_JS)
                       + _optional("parts", render.PARTS_CSS, render.PARTS_JS)
                       + _part("the 3-D stage", _STAGE % json.dumps(list(render.stage3d_files())))),
     }

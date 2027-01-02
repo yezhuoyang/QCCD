@@ -81,8 +81,6 @@ check fails on any undeclared control not listed here.
 |---|---|---|
 | gadget viewer pages (`gadgets/algorithms/*`, `gadgets/demo/`, `gadgets/showcase/`) | 11–12: `bStart`, `bPlay`, `bStep`, `rate`, `bLib`, `checksBadge`, `bEdit`, `bUp`, `bFit`, `bIons`, `bClassical` | `qccd/gadget/web/` |
 | leaderboard index pages (`board/<task>/`) | the chart's `ysel`, `xsel`, `log`, `vchart`, `vtable`: declared by the site build since website/invitations 9bf8b7a (`qccd/site/boards.py`, as each page is copied); undeclared on the live site until its next deploy | the site build |
-| leaderboard entry pages (`board/<task>/<entry>.html`) | `qcShowOn` (the board overlay's controls went with the overlay on 2026-11-09: the study notes and q labels are the page template's own, declared there; pages built before then still carry the old overlay until they are rebuilt) | `qccd/site/qec_cycle.js` |
-| site Studio pages | the QEC-cycle panel's `qcShowOn` | `qccd/site/qec_cycle.js` |
 
 Every other page type is fully declared: home, rules, learn, compilation, language,
 physics, people, publications, the gadgets index, discuss, docs, and the site Studio's
