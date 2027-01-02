@@ -53,7 +53,7 @@ from qccd.author.program_listing import (  # noqa: E402
 from qccd.ir.tsir import TSIR  # noqa: E402
 from qccd.verify import replay, verify  # noqa: E402
 from qccd.verify.control import control_record, control_trace  # noqa: E402
-from qccd.viz import build_view_model, render_html  # noqa: E402
+from qccd.viz import build_view_model  # noqa: E402
 
 ARCH_DIR = ROOT / "arch"
 DEVICES = sorted(p.stem.replace(".arch", "") for p in ARCH_DIR.glob("*.arch.json"))
@@ -348,7 +348,7 @@ def test_an_undeclared_control_plane_claims_nothing():
 def test_the_control_record_and_the_verifier_cannot_disagree(ring):
     """Both read the same CycleView through the same `ControlPlane.drivable` call, so
     the panel's failure text is byte-identical to the verifier's."""
-    from qccd.verify.rules import CycleView, r4_drivable
+    from qccd.verify.rules import r4_drivable
 
     seen = []
     prog = build(ring, "rotate", 2)

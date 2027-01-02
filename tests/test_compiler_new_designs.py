@@ -26,7 +26,6 @@ verifier then did:
 
 from __future__ import annotations
 
-import copy
 import json
 import math
 import subprocess

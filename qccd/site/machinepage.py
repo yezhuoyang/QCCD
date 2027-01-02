@@ -792,7 +792,7 @@ def page(built: dict) -> str:
         ["<b>Proved checker</b>", "gate-capable sites, hops(M), each closed loop's slots", "gateSites, hops, loops: facts a certified programme cannot widen", '<a href="../rules/#R10">Rules · R10</a>'],
     ]))
     w(eg("The three projections of <code>ring6d</code>, read when the site was built."
-         f"<p><b>The Hardware record the rules read</b> (field, meaning, value here):</p>"
+         "<p><b>The Hardware record the rules read</b> (field, meaning, value here):</p>"
          + tbl(["field", "meaning", "on ring6d"], hardware_record(ring))
          + f"<p><b>The trap graph the compiler reads:</b> {compiler_tuple(ring)}.</p>"
          + f"<p><b>What the proved checker is handed:</b> {esc(lean_facts(ring))}.</p>"))

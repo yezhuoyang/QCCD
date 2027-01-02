@@ -35,7 +35,7 @@ from .design import (DesignRefused, DesignState, Replayed, base_from_arch, diff_
 from ..jsonsafe import canonical_text, digest
 from .operations import OperationError, compile_operations, describe_operations
 from .store import Store, dumps, loads
-from ..releases import DEFAULT_BOARD, TaskRelease, find_release, physics_mismatch, scored_device
+from ..releases import DEFAULT_BOARD, find_release, physics_mismatch, scored_device
 from .lock import LOCK_NAME, read_lock, write_lock
 
 __all__ = ["WorkspaceCore", "WorkspaceError", "new_id", "CONTRACT_VERSION"]

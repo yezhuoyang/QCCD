@@ -59,7 +59,7 @@ def _write(text: str) -> tuple[str, dict[int, tuple[int, ...]]]:
     lines = ["OPENQASM 2.0;", 'include "qelib1.inc";', f"qreg q[{h.n}];"]
     links: dict[int, list[int]] = {}
     at = None
-    for step, k, angle in _formula(h):
+    for step, k, turn in _formula(h):
         if step != at and h.steps > 1:
             lines.append(f"// step {step + 1} of {h.steps}")
         at, term = step, h.terms[k]
@@ -67,10 +67,10 @@ def _write(text: str) -> tuple[str, dict[int, tuple[int, ...]]]:
         post = [_TO_Z[p][1].format(q=q) for q, p in term.paulis]
         if len(term.paulis) == 1:
             (q, p), = term.paulis
-            new = [f"r{p.lower()}({angle:.15g}) q[{q}];"]
+            new = [f"r{p.lower()}({turn:.15g}) q[{q}];"]
         else:
             a, b = term.sites
-            new = [*filter(None, pre), f"rzz({angle:.15g}) q[{a}],q[{b}];", *filter(None, post)]
+            new = [*filter(None, pre), f"rzz({turn:.15g}) q[{a}],q[{b}];", *filter(None, post)]
         links.setdefault(term.line, []).extend(range(len(lines) + 1, len(lines) + len(new) + 1))
         lines += new
     return "\n".join(lines) + "\n", {k: tuple(v) for k, v in links.items()}

@@ -178,7 +178,7 @@ def _cmd_parse(a) -> int:
 
 def _cmd_library(a) -> int:
     from ..codes.css import TUTORIAL_BB, bivariate_bicycle, parse_poly
-    from .designs import tile, pair, Designer
+    from .designs import pair, Designer
     from .library import LeafLibrary
     l, m, A, B, _ = TUTORIAL_BB[a.code]
     code = bivariate_bicycle(None, l, m, parse_poly(A, l, m), parse_poly(B, l, m))

@@ -36,7 +36,7 @@ sys.path.insert(0, str(ROOT))
 
 from qccd.arch import load  # noqa: E402
 from qccd.phys.build import build_layout  # noqa: E402
-from qccd.phys.drc import RULES, Disclosure, DRCReport, check, checked  # noqa: E402
+from qccd.phys.drc import RULES, check, checked  # noqa: E402
 from qccd.phys.shapes import Cell, Inst, Layout, Poly  # noqa: E402
 from qccd.phys.tech import (  # noqa: E402
     Technology,

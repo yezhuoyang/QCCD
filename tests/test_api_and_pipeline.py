@@ -20,7 +20,6 @@ sys.path.insert(0, str(ROOT))
 from qccd import Machine  # noqa: E402
 from qccd.codes import gross_code  # noqa: E402
 from qccd.compile import CompilePolicy, build, compile_code  # noqa: E402
-from qccd.cost import deck_model  # noqa: E402
 from qccd.ir import TSIR, extract_inline_data  # noqa: E402
 from qccd.verify import ReplayError  # noqa: E402
 

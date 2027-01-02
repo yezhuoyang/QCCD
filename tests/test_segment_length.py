@@ -62,7 +62,7 @@ def test_a_longer_segment_takes_longer_when_scaling_is_on():
     m = Machine.chain(3, name="stretched")
     dev = m.device
     segs = sorted(dev.segments.values(), key=lambda s: s.id)
-    short, long = segs[0], segs[1]
+    long = segs[1]
     m.set_segment_length(long.id, 4.0)
 
     def hop(a, b):

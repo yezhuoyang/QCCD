@@ -97,7 +97,7 @@ def test_a_draft_stays_with_its_conversation_until_it_is_sent(ws):
 
 
 def test_rename_delete_and_undo(ws):
-    a, b = _session(ws), _session(ws)
+    a, _ = _session(ws), _session(ws)
     v = ws.update_view(ws.register_view(HUMAN)["id"], {"target_session": a["id"]}, HUMAN)
     _say(ws, v, a["id"], "first")
     ws.rename_session(a["id"], "  BB on   the triangle ", HUMAN)

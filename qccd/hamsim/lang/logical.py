@@ -53,7 +53,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from . import ham as hamlang, pauli as pl
-from .lex import Cursor, LangError, Tok, evaluate, expr, lex, show
+from .lex import Cursor, LangError, evaluate, expr, lex, show
 from .qec import QecProgram
 
 __all__ = ["LogicalProgram", "Instr", "Finding", "Report", "parse", "verify"]

@@ -44,7 +44,7 @@ from __future__ import annotations
 import inspect
 import json
 from dataclasses import dataclass
-from typing import Any, Mapping, Sequence
+from typing import Any, Mapping
 
 from ..arch import devices_equal
 from ..arch.component import GEOMETRY_METHODS

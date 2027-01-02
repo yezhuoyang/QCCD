@@ -14,8 +14,7 @@ from qccd.arch.device import Device, Node, Segment
 from qccd.cost import corrected_model
 from qccd.verify import verify
 from qccd.verify.rules import (
-    RULE_SOURCES, RULE_STATEMENTS, geometry_limits, geometry_violations, motion_signature,
-    rail_angle_deg,
+    RULE_SOURCES, RULE_STATEMENTS, geometry_limits, geometry_violations, rail_angle_deg,
 )
 
 

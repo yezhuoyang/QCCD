@@ -318,7 +318,7 @@ def intro(d: dict) -> str:
             share = percents(r["parts"][i])[SOURCES.index(big)]
             cells.append((t, r, big, share))
         (a, ra, ba, sa), (b, rb, bb, sb) = cells
-        num = lambda t: f'<span class="big" title="a bound above 1 says nothing">{two(t)}</span>' if t >= 1 else two(t) + (f'<span class="hs-met">meets the goal</span>' if t <= d["goal"] else "")
+        num = lambda t: f'<span class="big" title="a bound above 1 says nothing">{two(t)}</span>' if t >= 1 else two(t) + ('<span class="hs-met">meets the goal</span>' if t <= d["goal"] else "")
         src = lambda s, p: f'<i style="display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;background:{s[2]}"></i>{esc(s[1])}, {p}%'
         who = lambda r: f'<span style="white-space:nowrap">{esc(r["code"])}</span> on {esc(r["machine"])}'
         best = who(ra) if who(ra) == who(rb) else f"{who(ra)}; halved: {who(rb)}"
