@@ -109,7 +109,7 @@ def main(argv: list[str]) -> int:
     gadgets = list(dict.fromkeys(book.GADGET_RE.findall(src)))
     if gadgets:
         # a {{gadget NAME}} is a design page of the gadget level: it must be one that exists
-        from qccd.gadget.site import embed_page
+        from qccd.site.gadgets import embed_page
         with tempfile.TemporaryDirectory() as d:
             for n in gadgets:
                 try:

@@ -11,7 +11,8 @@ import pytest
 
 pytest.importorskip("numpy")
 
-from qccd.hamsim import boards as bd, catalogue as cg, site
+from qccd.hamsim import boards as bd, catalogue as cg
+from qccd.site import hamsim as site
 
 
 def _row(code, machine, one, half, **k):

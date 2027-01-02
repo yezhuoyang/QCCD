@@ -47,7 +47,7 @@ side**. Rows a page writes later (another tab of the board, a "Show all") are fo
 appear.
 
 The Goal 3 page (`qccd/site/goal3.py`, `named(p)`) is the first board to do this.
-The leaderboards of Fault-tolerant Hamiltonian Simulation do it too (`qccd/hamsim/site.py`,
+The leaderboards of Fault-tolerant Hamiltonian Simulation do it too (`qccd/site/hamsim.py`,
 `offer_compare`): a page that plays one round of error correction and a page that plays a segment of a
 Trotter step are named as different tasks.
 
