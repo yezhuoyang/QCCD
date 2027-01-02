@@ -15,6 +15,8 @@ import json
 import sys
 from pathlib import Path
 
+from .. import console
+
 
 def _cmd_build(a) -> int:
     from .build import build
@@ -236,6 +238,7 @@ def _cmd_modules(a) -> int:
 
 
 def main(argv=None) -> int:
+    console.plain()
     ap = argparse.ArgumentParser(prog="python -m qccd.gadget", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)

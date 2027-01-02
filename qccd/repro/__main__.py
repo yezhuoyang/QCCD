@@ -16,6 +16,7 @@ import sys
 import time
 from pathlib import Path
 
+from .. import console
 from . import catalog, importers, models
 from ..repo_paths import REPO
 from ..verify.timed import TimedSchedule, check
@@ -332,6 +333,7 @@ def check_paper(key: str) -> dict:
 
 
 def main(argv=None) -> int:
+    console.plain()
     ap = argparse.ArgumentParser(prog="python -m qccd.repro")
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check", help="replay every artifact run and write results.json")
