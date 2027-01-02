@@ -4,7 +4,7 @@ The user looked at `board/bb144/22_planar12_own_a72` and saw a decoder, dashed w
 classical memory drawn under the device -- and nothing ever used them: the programme had no
 instruction that sent an outcome anywhere.  Now every leaderboard programme calls the
 decoder once per syndrome window (`qccd.compile.decode`), and the site's QEC-cycle layer
-(`qccd/site/qec_cycle.js`) lights, on that frame, the wire from every site where one of its
+(`qccd/viz/js/cycle.js`) lights, on that frame, the wire from every site where one of its
 ions was MEASURED down to the bus, along it to the decoder, and on to the memory.
 
 `tests/board_decode_browser.mjs` measures the picture rather than the page's own counts:
@@ -36,17 +36,12 @@ PROBE = ROOT / "tests" / "board_decode_browser.mjs"
 TOGGLE = ROOT / "tests" / "classical_toggle_browser.mjs"
 NODE = shutil.which("node")
 
-# the classical layer is the site's (`qccd/site/qec_cycle.js`), which lives on the website
-# branch: in a checkout without it there is no page to look at
-pytest.importorskip("qccd.site.qec_cycle", reason="the site package is not in this tree")
-
 pytestmark = pytest.mark.browser
 
 
 @pytest.fixture(scope="module")
 def page(tmp_path_factory):
     """The page of the smallest compiled small-code entry with a few sites, as the website writes it."""
-    from qccd.site import qec_cycle
     from qccd.site.boardrows import tasks
     from qccd.site.shell import with_nav
     from qccd.site.entry import draw
@@ -54,7 +49,7 @@ def page(tmp_path_factory):
                       for r in t["all_rows"] if r.get("prefix") and r["sites"] >= 4),
                      key=lambda found: found[1]["instructions"])
     p = tmp_path_factory.mktemp("board_decode") / row["page"]
-    p.write_text(with_nav(draw(board, row), 2, "board", "[]", app=True, extra=qec_cycle.studio_block()),
+    p.write_text(with_nav(draw(board, row), 2, "board", "[]", app=True),
                  encoding="utf-8", newline="")
     return p
 
