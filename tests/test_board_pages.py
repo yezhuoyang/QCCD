@@ -20,7 +20,7 @@ import pytest
 
 from qccd.repo_paths import REPO
 from qccd.site import entry
-from qccd.site.boardrows import tasks
+from qccd.site.boardrows import entry_ok, proved, tasks
 from qccd.viz import linked
 
 BOARDS = {t["id"]: t for t in tasks() if t["all_rows"]}
@@ -50,6 +50,23 @@ def test_a_row_that_its_programme_does_not_bear_out_is_refused():
     faster = {**row["numbers"], "T_jones": row["numbers"]["T_jones"] / 2}
     with pytest.raises(ValueError, match="its running time in ms"):
         entry.draw(BOARDS["steane"], {**row, "numbers": faster})
+
+
+def test_a_ranked_programme_keeps_the_order_inside_its_chains():
+    """Eight programmes of the [[144,12,12]] board were made again on 2026-12-03 so that they do, and a
+    redraw of the board from an older build folder brought the old ones back two weeks later."""
+    broken = next(r for r in BOARDS["steane"]["all_rows"] if r["key"] == "04_torus4x4")
+    assert broken["rules_failed"]                                          # listed apart, never ranked
+    with pytest.raises(ValueError, match=r"ranked, and its programme takes q\d+ out of the inside of its chain \(R42"):
+        entry.draw(BOARDS["steane"], {**broken, "rules_failed": []})
+
+
+def test_a_compiled_entry_is_recorded_with_the_proved_checkers_verdict():
+    """A run that does not find the Lean checker records "R10 partial", and the page then says so
+    for good: the eleven programmes of the [[144,12,12]] board did, though all of them pass."""
+    without = [f"{board}/{r['key']}" for board, t in BOARDS.items() for r in t["all_rows"]
+               if r.get("prefix") and entry_ok(r) and not proved(r)]
+    assert not without, f"measure these again where `qccd toolchain status` finds qcheck: {without}"
 
 
 @pytest.mark.extras
