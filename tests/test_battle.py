@@ -22,8 +22,8 @@ SRC = ROOT / "qccd" / "site" / "battle"
 
 
 def _page() -> str:
-    from qccd.site import battlepage, build
-    return battlepage.page(build.PAGE, build.STYLE, [])
+    from qccd.site import battlepage, shell
+    return battlepage.page(shell.PAGE, shell.STYLE, [])
 
 
 def test_every_control_of_the_page_is_described():
@@ -131,7 +131,7 @@ def test_present_is_offered_only_where_the_build_has_the_studios_half(tmp_path, 
     (qccd/viz/js/present_host.js).  The page is built with that file when the tree has it and
     without it otherwise; either way the button starts hidden and the page's script shows it only
     when the host half is there and a side's page can present."""
-    from qccd.site import battlepage, build
+    from qccd.site import battlepage, shell
     assert '<button type="button" id="sbPresent" data-hint="battle:present" aria-pressed="false" data-always hidden>' in battlepage.body()
     js = (SRC / "battle.js").read_text(encoding="utf-8")
     assert "return !!window.QCCD_PRESENT_HOST && SIDES.some(" in js and "b.hidden = !presentable() && !on;" in js
@@ -142,9 +142,9 @@ def test_present_is_offered_only_where_the_build_has_the_studios_half(tmp_path, 
     fake = tmp_path / "present_host.js"
     fake.write_text("window.QCCD_PRESENT_HOST = {on: function () { return false; }};", encoding="utf-8")
     monkeypatch.setattr(battlepage, "PRESENT_HOST", tmp_path / "absent.js")
-    assert "window.QCCD_PRESENT_HOST = {" not in battlepage.page(build.PAGE, build.STYLE, [])
+    assert "window.QCCD_PRESENT_HOST = {" not in battlepage.page(shell.PAGE, shell.STYLE, [])
     monkeypatch.setattr(battlepage, "PRESENT_HOST", fake)
-    page = battlepage.page(build.PAGE, build.STYLE, [])
+    page = battlepage.page(shell.PAGE, shell.STYLE, [])
     assert page.index("window.QCCD_PRESENT_HOST = {") < page.index("THE ADAPTER"), "the host half comes before the page's script"
 
 
@@ -181,8 +181,8 @@ console.log(JSON.stringify(out));
 
 
 def test_the_goal3_page_offers_compare_on_every_row_that_opens_a_page():
-    from qccd.site import build, goal3
-    page = goal3.page(build.PAGE, build.STYLE)
+    from qccd.site import goal3, shell
+    page = goal3.page(shell.PAGE, shell.STYLE)
     if page is None:
         pytest.skip("this tree has no Goal 3 release")
     assert page.count('<script src="../../battle/pick.js"></script>') == 1

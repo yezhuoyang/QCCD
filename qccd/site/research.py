@@ -157,7 +157,7 @@ def _page(PAGE: str, STYLE: str, member: bool) -> str:
 
 def build_section(out, put) -> dict:
     """Write the page's two forms with the site's `put`."""
-    from .build import PAGE, STYLE
+    from .shell import PAGE, STYLE
     public = _page(PAGE, STYLE, member=False)
     for s in sections(member=True):
         if access.guard_of(s["href"]) is not None and (f'href="../{s["href"]}"' in public or s["title"] + "<" in public):
