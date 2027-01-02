@@ -54,7 +54,7 @@ from ..arch.schema import (
     export_element_docs,
     export_schema,
 )
-from ..api import DEFAULT_TEMPLATE
+from ..arch.template import DEFAULT_TEMPLATE
 from ..cost.hardware import hardware_report
 from ..arch.c2lr import is_c2lr
 from ..cost.models import C2LR_COMPONENT, SWAP_COMPONENT, CostModel
