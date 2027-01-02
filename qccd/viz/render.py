@@ -4596,13 +4596,8 @@ function draw(){
       markSet(p,'k','opacity',0.5); markOn(p,'k');
     } else markOff(p,'k');
     if(HWL_SHOWN){
-      // the hardware label replaces the number inside the ion: one name, the whole name,
-      // just above it (its site's label is across the bar, below), at the size the site
-      // labels have at this zoom (`hwlRefresh` keeps it)
-      const fs=HWL_FS || hwlFont();
-      markSet(p,'h','x',pt.x); markSet(p,'h','y',pt.y - r - 0.6*fs);
-      markSet(p,'h','font-size',fs); markSet(p,'h','stroke-width',fs*0.28);
-      markOn(p,'h'); markOff(p,'t');
+      // the hardware label replaces the number inside the ion: one name, the whole name
+      placeIonName(p); markOn(p,'h'); markOff(p,'t');
     } else if(showLabels && r >= 6){
       markOff(p,'h');
       const fs=Math.min(0.66*r, 1.5*r/Math.max(2, p.tn));
@@ -4879,13 +4874,15 @@ const applyVB=()=>{
   hwlRefresh();                  // the drawing's label size at this view box
   if(!hwlRefresh.repainted) ionLabels();
 };
-// THE LABELS OVER THE IONS (the qubit labels, the Noise mode's n-bar and channels) are sized in
+// THE LABELS OVER THE IONS (their names, the qubit labels, the Noise mode's n-bar and channels) are sized in
 // screen pixels and placed on their ion's head: a new view box rescales the drawing under them,
 // so every zoom and pan lays them out again.  They were laid out only when the label size
 // changed, which it does not while it sits at its 8 px floor, and a wheel zoom left every
 // n-bar label drifting off its ion at the old size (the user, 2026-12-04).
 function ionLabels(){
   if(!HWL_LIVE) return;
+  for(const ion in IONP) if(IONP[ion].on.h) placeIonName(IONP[ion]);
+  ionCanvasLater();
   paintQLabels();
   if(globalThis.NOISE) NOISE.labels();
 }
@@ -4921,6 +4918,12 @@ function hwlLegible(){
   const s = hwlScale();
   return hwlGap()*s.k >= 2.4*s.fit;
 }
+// an ion's name: just above it (its site's label is across the bar, below), at the sites' size
+function placeIonName(p){
+  const fs=HWL_FS || hwlFont(), c=p.at.c;
+  markSet(p,'h','x',c.cx); markSet(p,'h','y',c.cy - c.r - 0.6*fs);
+  markSet(p,'h','font-size',fs); markSet(p,'h','stroke-width',fs*0.28);
+}
 // one label's size and place, for a size `fs` in user units: a junction's name sits below
 // and right of its square; a site's across the bar from its ions, past the electrodes, on
 // the side that reads downwards (or rightwards on an upright bar)
@@ -4942,16 +4945,14 @@ function hwlRefresh(force){
   let on, s;
   hwlRefresh.repainted = false;
   try { s = hwlScale(); on = !!HWL && hwlLegible(); } catch(e) { return HWL_SHOWN; }
-  // the qubit and noisy-mode labels take the same size: redrawn when it changes
-  if(Math.abs(s.px - HWL_PX) > 0.05){
+  if(on) HWL_FS = s.px / s.k;      // the labels follow the zoom: the drawing's own size at every view box
+  // the labels over the ions take the same size: redrawn whenever it changes, however little, or a
+  // page would keep the size of whichever layout came first
+  if(s.px !== HWL_PX){
     HWL_PX = s.px;
     ionLabels(); hwlRefresh.repainted = HWL_LIVE;
   }
-  if(on){
-    // the labels follow the zoom: the drawing's own size at every view box
-    HWL_FS = s.px / s.k;
-    for(const id in HWT){ const g = HWLG[id]; if(g) hwlPlace(HWT[id], g, HWL_FS); }
-  }
+  if(on) for(const id in HWT){ const g = HWLG[id]; if(g) hwlPlace(HWT[id], g, HWL_FS); }
   if(on === HWL_SHOWN && !force) return on;
   HWL_SHOWN = on;
   for(const id in HWT) (on ? show : hide)(HWT[id]);

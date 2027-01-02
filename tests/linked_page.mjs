@@ -54,14 +54,25 @@ const STEPS = {
   'flat again': 'window.STAGE3D && STAGE3D.off()',
   'a lesson': "window.EDITOR && EDITOR.lessonLoad && EDITOR.lessonLoad('B2')",
 };
-// every element of the page's own part: its tag, its attributes, its text and its box
+// every element of the page's own part: its tag, its attributes, its text and its box; looked at
+// until two looks in a row agree, since a busy computer lays a page out later
 const SEEN = `(async () => {
-  await new Promise((r) => setTimeout(r, 350));
-  const out = [];
-  for (const e of document.querySelectorAll('main, main *')) {
+  const look = () => [...document.querySelectorAll('main, main *')].map((e) => {
     const b = e.getBoundingClientRect(), text = e.childElementCount ? '' : e.textContent;
-    out.push(e.tagName + ' ' + [...e.attributes].map((a) => a.name + '=' + a.value).sort().join(' ') + ' | ' + text
-      + ' | ' + [b.x, b.y, b.width, b.height].map((v) => Math.round(v * 10) / 10).join(','));
+    return e.tagName + ' ' + [...e.attributes].map((a) => a.name + '=' + a.value).sort().join(' ') + ' | ' + text
+      + ' | ' + [b.x, b.y, b.width, b.height].map((v) => Math.round(v * 10) / 10).join(',');
+  });
+  const pause = async () => {
+    await new Promise((r) => setTimeout(r, 350));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  };
+  await pause();
+  let out = look();
+  for (let i = 0; i < 20; i++) {
+    await pause();
+    const now = look(), same = now.length === out.length && now.every((v, k) => v === out[k]);
+    out = now;
+    if (same) break;
   }
   const body = [...document.body.attributes].map((a) => a.name + '=' + a.value).sort().join(' ');
   return { body, out, can3d: !!globalThis.STAGE3D, names: ['QCCD', 'QCCDEdit', 'EDITOR', 'NOISE', 'PRESENT', 'QCCDLayers'].filter((n) => globalThis[n]) };
