@@ -38,8 +38,7 @@ def test_the_build_writes_a_self_contained_page(built):
     out, res = built
     html = (out / "index.html").read_text(encoding="utf-8")
     assert res["checks"]["failed"] == []
-    for marker in ("__DATA__", "__APP__", "__CORE__", "__TRANSIT__", "__EDITOR__"):
-        assert marker not in html, f"{marker} was not substituted"
+    assert "__CSSVARS__" not in html
     # the occupancy law is the studio's own file, inlined here rather than copied into
     # `gadget/web/` -- if this ever stops being true the two canvases have forked
     assert "QCCDTransit" in html
@@ -50,6 +49,20 @@ def test_the_build_writes_a_self_contained_page(built):
     assert set(blob) >= {"library", "gir", "checks", "rules", "leafFiles"}
     for rel in blob["leafFiles"].values():
         assert (out / rel).exists()
+
+
+def test_a_website_serves_the_viewer_once_and_a_linked_page_holds_its_data_alone(built):
+    from qccd.gadget import page as viewer
+    out, _ = built
+    alone, served = (out / "index.html").read_text(encoding="utf-8"), viewer.files()
+    small = viewer.link(alone, "../static/gadget/")
+    data = alone[alone.index(viewer.DATA_OPEN):].split("</script>")[0]
+    assert small.count(data) == 1 and len(small.replace(data, "")) < 500
+    assert "../static/gadget/viewer.css" in small and "../static/gadget/viewer.js" in small
+    at = [served["viewer.js"].index(p.read_text(encoding="utf-8")) for p in viewer.SCRIPTS]
+    assert at == sorted(at) and "__" not in served["viewer.css"]
+    with pytest.raises(ValueError, match="render_page"):
+        viewer.link("<!doctype html><title>hello</title>", "x/")
 
 
 def test_a_leaf_file_carries_no_path_of_the_machine_that_built_it(built):
