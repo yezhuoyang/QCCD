@@ -24,6 +24,7 @@ from typing import Any
 
 from .cooling import CoolingPolicy, insert_cooling
 from ..arch import load as load_arch
+from ..arch.expanded import write as write_expanded
 from ..cost.models import corrected_model
 from ..ir.tsir import TSIR
 from ..ruleset import RuleSet, check, load
@@ -51,12 +52,9 @@ def compile_under(qasm: str | Path, arch_path: str | Path, ruleset: RuleSet | st
     out.mkdir(parents=True, exist_ok=True)
     rules_file = out / "ruleset.rules"
     rules_file.write_text(rs.text(), encoding="utf-8", newline="\n")
-    arch_path = Path(arch_path)
+    arch = load_arch(arch_path)
     expanded = out / "device.expanded.json"
-    r = subprocess.run([sys.executable, str(BRIDGE / "export_arch.py"), str(arch_path), "-o",
-                        str(expanded)], capture_output=True, text=True)
-    if r.returncode != 0:
-        raise RuntimeError(f"the machine could not be exported: {r.stderr[-400:]}")
+    write_expanded(arch, expanded)
     prefix = out / "prog"
     r = subprocess.run([str(exe_path), command, str(qasm), "--arch", str(expanded), "-o",
                         str(prefix), "--rules", str(rules_file)],
@@ -66,7 +64,6 @@ def compile_under(qasm: str | Path, arch_path: str | Path, ruleset: RuleSet | st
     tsir = out / "prog.tsir.json"
     if not tsir.exists():
         return {"ok": False, "compiled": False, "log": log, "ruleset": rs.name}
-    arch = load_arch(arch_path)
     model = corrected_model()
     cooled = insert_cooling(TSIR.load(tsir), arch, model, policy=CoolingPolicy()).program
     cooled_path = out / "prog.cooled.tsir.json"

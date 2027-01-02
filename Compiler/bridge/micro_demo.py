@@ -36,6 +36,7 @@ if str(ROOT) not in sys.path:
 
 from qccd import Machine  # noqa: E402
 from qccd.arch import Architecture  # noqa: E402
+from qccd.arch.expanded import write as write_expanded  # noqa: E402
 from qccd.cost.models import corrected_model  # noqa: E402
 from qccd.ir.source_map import build as build_source  # noqa: E402
 from qccd.ir.tsir import TSIR  # noqa: E402
@@ -58,9 +59,9 @@ DEVICES = {
 
 def build_devices() -> None:
     for name, (gen, _) in DEVICES.items():
-        gen().save(str(BUILD / f"{name}.arch.json"))
-        run([sys.executable, str(COMPILER / "bridge" / "export_arch.py"),
-             str(BUILD / f"{name}.arch.json"), "-o", str(BUILD / f"{name}.expanded.json")])
+        machine = gen()
+        machine.save(str(BUILD / f"{name}.arch.json"))
+        write_expanded(machine.arch, BUILD / f"{name}.expanded.json")
 
 
 def run(cmd, **kw):

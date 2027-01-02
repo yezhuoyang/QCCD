@@ -37,6 +37,8 @@ from pathlib import Path
 import pytest
 
 from qccd.api import Machine
+from qccd.arch import load as load_arch
+from qccd.arch.expanded import write as write_expanded
 from qccd.arch.builder import DeviceBuilder
 from qccd.arch.device import Architecture
 from qccd.compile.programs import closed_loops
@@ -141,8 +143,7 @@ def _compile(doc, circuit, tmp_path, mode=None, qasm=None, flags=()):
     qccdc's `flags` after its own arguments); the cooled program (as JSON), the architecture,
     and what the replay found."""
     (tmp_path / "device.arch.json").write_text(json.dumps(doc), encoding="utf-8")
-    subprocess.run([sys.executable, str(BRIDGE / "export_arch.py"), str(tmp_path / "device.arch.json"), "-o",
-                    str(tmp_path / "device.expanded.json")], check=True, capture_output=True)
+    write_expanded(load_arch(tmp_path / "device.arch.json"), tmp_path / "device.expanded.json")
     arch = Architecture.from_json(doc)
     mode = mode or ("rotate" if closed_loops(arch) else "compile")
     qasm = qasm or REPO / "Compiler" / "examples" / f"{circuit}.qasm"
@@ -282,8 +283,7 @@ def _h2_minimal(case, tmp_path):
     from qccd.verify import verify
 
     exp = tmp_path / "h2.expanded.json"
-    subprocess.run([sys.executable, str(BRIDGE / "export_arch.py"), str(H2_ARCH), "-o", str(exp)],
-                   check=True, capture_output=True)
+    write_expanded(load_arch(H2_ARCH), exp)
     (tmp_path / "c.qasm").write_text(case["qasm"], encoding="utf-8")
     cmd = [str(QCCDC), "compile", str(tmp_path / "c.qasm"), "--arch", str(exp), "-o", str(tmp_path / "prog")]
     if not case.get("rotate"):

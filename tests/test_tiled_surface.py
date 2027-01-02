@@ -39,6 +39,8 @@ import math
 
 import pytest
 
+from qccd.arch import load as load_arch
+from qccd.arch.expanded import write as write_expanded
 from qccd.compile.cooling import insert_cooling
 from qccd.compile.tiled_surface import TiledError, compile_tiled, device
 from qccd.cost.models import corrected_model
@@ -343,8 +345,7 @@ def test_the_proved_checker_accepts_the_certificate(tmp_path):
     prog, cert, arch = compile_tiled(exp.qasm, 5)
     arch_p = tmp_path / "dev.arch.json"
     arch_p.write_text(json.dumps(arch.to_json()), encoding="utf-8")
-    subprocess.run([sys.executable, str(BRIDGE / "export_arch.py"), str(arch_p), "-o",
-                    str(tmp_path / "dev.expanded.json")], check=True, capture_output=True)
+    write_expanded(load_arch(arch_p), tmp_path / "dev.expanded.json")
     prog.save(str(tmp_path / "prog.tsir.json"), indent=None)
     (tmp_path / "prog.qcert.json").write_text(json.dumps(cert), encoding="utf-8")
     subprocess.run([sys.executable, str(BRIDGE / "mk_qcheck_input.py"), str(tmp_path / "prog"), "--arch",

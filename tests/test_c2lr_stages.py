@@ -12,7 +12,6 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-import subprocess
 import sys
 import time
 from dataclasses import replace
@@ -24,6 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from qccd.api import Machine  # noqa: E402
+from qccd.arch import load as load_arch
+from qccd.arch.expanded import write as write_expanded
 from qccd.compile import c2lr_stages as CS  # noqa: E402
 from qccd.compile.c2lr_router import STAGE_ENGINE, compile_with_stages  # noqa: E402
 from qccd.toolchain import Toolchain  # noqa: E402
@@ -47,10 +48,7 @@ def work(tmp_path):
     w.mkdir()
     (w / "device.arch.json").write_text(json.dumps(Machine.c2lr_grid(3, 3).arch.to_json()), encoding="utf-8")
     (w / "circuit.qasm").write_text(CIRCUIT, encoding="utf-8")
-    ex = subprocess.run([sys.executable, str(ROOT / "Compiler" / "bridge" / "export_arch.py"),
-                         str(w / "device.arch.json"), "-o", str(w / "device.expanded.json")],
-                        capture_output=True, text=True, timeout=60)
-    assert ex.returncode == 0, ex.stderr
+    write_expanded(load_arch(w / "device.arch.json"), w / "device.expanded.json")
     compile_with_stages(w, name="probe")
     return w, tc
 
