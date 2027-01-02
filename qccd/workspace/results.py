@@ -481,7 +481,7 @@ class ResultsMixin:
         and every .rules file in the workspace (its `rules/` folder or its top level)."""
         from ..ruleset import load, names
         shipped = []
-        for n in names("device"):
+        for n in names():
             try:
                 rs = load(n)
                 shipped.append({"name": n, "title": rs.title, "about": rs.about})
