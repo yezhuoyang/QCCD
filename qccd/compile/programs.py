@@ -17,7 +17,7 @@ examples, CLI, tests, the compiler -- goes through the same code and the same ve
 
 from __future__ import annotations
 
-from typing import Callable, Mapping, Sequence
+from typing import Callable, Mapping
 
 from ..arch import Architecture
 from ..ir import provenance as prov

@@ -35,7 +35,6 @@ import shutil
 import subprocess
 import sys
 import time
-import zlib
 import gzip
 from pathlib import Path
 

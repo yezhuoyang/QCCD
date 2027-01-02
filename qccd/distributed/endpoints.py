@@ -2,7 +2,6 @@
 from dataclasses import dataclass
 from functools import cached_property
 import json
-from pathlib import Path
 
 from ..arch import Architecture
 from ..cert.toolchain import ROOT

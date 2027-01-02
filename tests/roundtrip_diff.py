@@ -268,7 +268,7 @@ def main(dump_path: str) -> int:
     try:
         arch = Architecture.from_json(doc, validate=True)
     except Exception as exc:  # noqa: BLE001
-        print(f"\n---- lane A (exportJson -> Architecture): REFUSED BY PYTHON ----")
+        print("\n---- lane A (exportJson -> Architecture): REFUSED BY PYTHON ----")
         print(f"  {type(exc).__name__}: {exc}")
         return 1
     okA, _ = report(js, belief_of(arch), "lane A: exportJson -> Architecture.from_json")

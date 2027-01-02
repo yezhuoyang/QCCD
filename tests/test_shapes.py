@@ -43,7 +43,6 @@ from qccd.phys.shapes import (  # noqa: E402
     Layout,
     Poly,
     Refusal,
-    Violation,
     min_gap_violations,
     min_width_violations,
     union_rects,

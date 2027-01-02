@@ -26,8 +26,7 @@ import pytest
 
 from qccd import Machine
 from qccd.arch import DeviceBuilder
-from qccd.arch.device import Device, ExpansionError
-from qccd.arch.layers import stack
+from qccd.arch.device import ExpansionError
 from qccd.cost.models import corrected_model
 from qccd.verify.rules import (direction_label, geometry_violations, hop_label,
                                loop_node_set)

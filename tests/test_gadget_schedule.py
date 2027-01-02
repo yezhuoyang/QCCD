@@ -100,7 +100,6 @@ def test_the_factory_distills_with_the_rm15_circuit(small):
 def test_the_rm15_circuit_is_the_encoder_twice_around_a_t_layer():
     from qccd.gadget.leaves.factory import rm15_circuit
     gates, out = rm15_circuit()
-    cx = [g for g in gates if g[0] == "CX"]
     t_at = next(i for i, g in enumerate(gates) if g[0] == "T")
     before = [g for g in gates[:t_at] if g[0] == "CX"]
     after = [g for g in gates[t_at:] if g[0] == "CX"]

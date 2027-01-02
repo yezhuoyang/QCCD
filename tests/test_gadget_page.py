@@ -78,7 +78,6 @@ def test_the_page_replays_every_leaf_program_exactly_as_the_verifier(built):
     assert run.returncode == 0, run.stderr
     got = json.loads(run.stdout.strip().splitlines()[-1])
     model = corrected_model("qccdsim_jones")
-    from qccd.gadget.library import LeafLibrary
     checked = 0
     for leaf_file in (out / "leaf").iterdir():
         text = leaf_file.read_text(encoding="utf-8")

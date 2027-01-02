@@ -202,7 +202,6 @@ def _cycle_r22(m, moves, lane_dock=None):
     if lane_dock is None:
         return [v for v in m.run(p, check_metrics=False).violations if v.rule == "R22"]
     from qccd.cost.models import corrected_model
-    from qccd.verify import verify
 
     report = verify(p.build(), m.arch, corrected_model("qccdsim_jones"), check_metrics=False,
                     rule_config={"lane_dock": lane_dock})
@@ -449,7 +448,6 @@ _SPLIT_ONE = [("a", "IN", "INW", ["I6"]), ("b", "IS", "ISW", ["I3"])]        # t
 def _rotate(m, moves, **kw):
     """The verdicts of one cycle of the class "shuttle"; `kw` to `verify`."""
     from qccd.cost.models import corrected_model
-    from qccd.verify import verify
 
     p = m.program("one_cycle").init({ion: src for ion, src, _, _ in moves})
     p.simd("shuttle", [list(mv) for mv in moves])

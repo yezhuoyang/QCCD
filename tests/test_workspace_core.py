@@ -250,7 +250,7 @@ def test_delivery_state_machine_and_acknowledgement(ws):
 
 
 def test_restart_recovery_marks_uncertain_and_failed_honestly(ws):
-    s = ws.register_session({"kind": "human", "id": "cli"}, client="codex", mode="appserver")
+    ws.register_session({"kind": "human", "id": "cli"}, client="codex", mode="appserver")
     v = ws.register_view(HUMAN)
     ws.send_prompt(HUMAN, body={"text": "hi"}, view_id=v["id"])
     d = ws.due_deliveries()[0]

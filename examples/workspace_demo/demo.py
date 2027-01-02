@@ -146,7 +146,7 @@ def main() -> int:
     os.environ["QCCD_RUNTIME_DIR"] = str(tmp / "runtime")
     os.environ["PYTHONPATH"] = str(REPO) + os.pathsep + os.environ.get("PYTHONPATH", "")
     from qccd.workspace.app import Workspace
-    from qccd.workspace.runtime import ensure_service, service_request
+    from qccd.workspace.runtime import ensure_service
     root = tmp / "design"
     report: dict = {"workspace": str(root), "agent": a.agent,
                     "agent_note": "scripted stand-in: fixed policy, NOT an AI model" if a.agent == "scripted"
@@ -181,8 +181,6 @@ def main() -> int:
         # 2-5. the Studio session, in real Chrome
         code = owner("POST", "/api/pair-code", {})["code"]
         ready = "window.QCCD_LIVE && QCCD_LIVE.state().paired && QCCD_LIVE.state().connected && QCCD_LIVE.state().rev !== null"
-        thread_has_reply = ("(function(pid){return fetch('/api/prompts/'+pid).then(r=>r.json()).then(p=>"
-                            "p.replies.length>0)})")
         shot = tmp / "studio.png"
         # agent-agnostic waits: a reply in THAT prompt's thread, whatever ids the agent chose
         replied = "fetch('/api/prompts/'+window.{v}).then(r=>r.json()).then(p=>p.replies.length>0)"
@@ -239,7 +237,6 @@ def main() -> int:
         hist = owner("GET", "/api/history?limit=50")["history"]
         report["history"] = [(h["revision"], h["actor"]["kind"], h["summary"]) for h in reversed(hist)]
         # 5. the invariants: protected untouched, the manual adjustment kept
-        design = owner("GET", "/api/design")
         final = json.loads(b["steps"][-2].get("value") or "{}")
         moved = final.get("moved")
         report["moved_by_hand"] = moved
@@ -325,7 +322,7 @@ def _publish(root: Path, info: dict, sub_id: str, local_report: dict, tmp: Path)
     from qccd.official.service import OfficialService, create_app
     from qccd.official.worker import process_one
     from qccd.workspace.publish import compare_reports, upload_approved
-    from qccd.workspace.runtime import free_port, service_request
+    from qccd.workspace.runtime import free_port
     from qccd.releases import RELEASES_DIR
     svc = OfficialService(f"sqlite:///{tmp / 'official.db'}", RELEASES_DIR, tmp / "official-artifacts")
     token = svc.create_uploader("demo")

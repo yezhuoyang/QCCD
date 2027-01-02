@@ -692,7 +692,7 @@ class QecProgram:
         bad = self._only(p, ops, CLIFFORD)
         if bad:
             return [bad]
-        n, off = self.code.n, {b: i * self.code.n for i, b in enumerate(blocks)}
+        off = {b: i * self.code.n for i, b in enumerate(blocks)}
         bit = lambda q: off[q[1]] + q[2]
         if any(q[0] != "d" for o in ops for q in o.qubits):
             return [Finding(p.name, "a transversal protocol touches data qubits only", False, "an ancilla is used", p.line)]
@@ -800,7 +800,7 @@ class QecProgram:
         bit = lambda q: q[2] if q[0] == "d" else index[q]
         out = []
         # every ancilla prepared before it is used
-        prepared, state, early = {}, {}, None
+        prepared, early = {}, None
         for o in ops:
             for q in o.qubits:
                 if q[0] != "a":
@@ -935,8 +935,6 @@ class QecProgram:
                                    "post-selected after the rotations", len(prep) == code.n and post is not None and bool(synd),
                            f"{len(prep)} of {code.n} qubits reset in X; {len(synd)} check outcomes before `postselect`", p.line))
         # the teleport: logical cx data -> resource, the resource read in Z, a retry at twice the angle
-        tele = next((o for o in ops[(post or 0):] if o.kind == "cx" and o.stack), None)
-        call = tele.stack[-1][0] if tele else None
         cxs = [o for o in ops[(post or 0):] if o.kind == "cx" and o.qubits[0][1] == A and o.qubits[1][1] == R]
         cx_ok = len(cxs) == code.n and all(o.qubits[0][2] == o.qubits[1][2] for o in cxs)
         read = {q[2] for o in ops[(post or 0):] if o.kind == "measure" for q in o.qubits if q[0] == "d" and q[1] == R}

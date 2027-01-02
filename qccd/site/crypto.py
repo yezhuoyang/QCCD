@@ -259,7 +259,7 @@ def index_body(cat: dict) -> str:
     s = cg.summary(cat)
     programs = sum(cg.record(r.id)["programs"]["pass"] for r in rows if r.kind == "compiled" and r.key == "rsa-2048")
     plural = lambda n, word: f"<b>{n}</b> {word}{'' if n == 1 else 's'}"
-    few, fast = s["fewest"], s["fastest"]
+    few = s["fewest"]
     b = [f"<h1>{TITLE}</h1>",
          f'<p class="bc-head">{HEADLINE}</p>',
          f'<p class="hs-goal"><b>Goal</b>{GOAL}</p>',

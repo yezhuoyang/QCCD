@@ -95,7 +95,6 @@ def main() -> int:
     a = ap.parse_args()
     sys.path.insert(0, str(a.builders))
     sys.path.insert(1, str(HERE))      # hgp_code.py
-    import stim
     from qldpc.objects import Pauli
 
     import bb_code

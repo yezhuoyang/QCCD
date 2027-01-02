@@ -431,7 +431,7 @@ def _places_page(lib, algs: dict, beta: dict, studio: Path, more=(), watch: dict
                 if (studio / f"{m.name}.{op.name}.html").exists():
                     links.append(f'<a href="../studio/{m.name}.{op.name}.html">studio</a>')
                 rules = len(op.rules.get("passed", []))
-                hw = (f'<span class="pill na">modeled</span> latency from the literature'
+                hw = ('<span class="pill na">modeled</span> latency from the literature'
                       if op.status == "modeled" else
                       f"{_pill(op.status == 'verified')} {rules} rules")
                 rows.append(f"<tr><td><code>{html.escape(op.name)}</code><br><span class=\"muted\">"
@@ -864,7 +864,7 @@ def _signed(res: dict) -> bool:
 
 
 def _algo_card(stem: str, res: dict, *, prefix: str) -> str:
-    alg, so, st, ck = res["algorithm"], res["signoff"], res["stats"], res["checks"]
+    alg, so, st = res["algorithm"], res["signoff"], res["stats"]
     lines = []
     cs = res.get("compositional") or {}
     if so.get("passed") is None and cs.get("parts"):
