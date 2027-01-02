@@ -241,10 +241,10 @@ def test_the_review_guide_says_what_every_rule_of_every_set_means():
 
 def test_the_skill_and_the_page_carry_the_same_guide():
     from qccd.debug.guide import GUIDE, guide
-    from qccd.site import debugpage as dp
+    from qccd.debug import panel
     from qccd.workspace.installers import _skill_files
     assert _skill_files()["references/review-guide.md"] == GUIDE.read_bytes()
-    assert dp.config([])["guide"] == guide()
+    assert panel.config([], {})["guide"] == guide()
 
 
 # ------------------------------------------------------------------ the glue the page and the agent call
@@ -273,8 +273,8 @@ def test_the_web_glue_speaks_json():
 
 def test_the_workspace_pages_carry_the_debugger():
     """The person's own Studio and every run's page get the panel, its rule language the service's."""
-    from qccd.site import debugpage as dp
-    html = dp.workspace_inject("/api/debug/web")
+    from qccd.debug import panel
+    html = panel.workspace_inject("/api/debug/web")
     cfg = json.loads(re.search(r"window\.QCCD_DEBUG_CONFIG=(\{.*?\});</script>", html, re.S).group(1))
     assert cfg["host"] == "inpage" and cfg["python"] == {"backend": "service", "endpoint": "/api/debug/web"}
     assert cfg["guide"]["R7"]["fix"] and cfg["catalogue"] == []
@@ -359,6 +359,7 @@ def test_the_browsers_python_imports_on_its_own(tmp_path):
 
 
 def test_the_page_section(tmp_path):
+    from qccd.debug import panel
     from qccd.site import debugpage as dp
     z1, z2 = dp.python_zip(), dp.python_zip()
     assert z1 == z2, "the Python the page runs is the same bytes every build"
@@ -382,11 +383,11 @@ def test_the_page_section(tmp_path):
                            (("chain", "Circuit on 2 QCCDs"), ("comb", "Circuit on 2 QCCDs"), ("star", "GHZ"))])
     assert [(r["g"], r["t"]) for r in linked if r["g"] != "Goal 3"] == [
         ("Distributed Computation", t) for t in ("Circuit on 2 QCCDs · chain", "Circuit on 2 QCCDs · comb", "GHZ")]
-    cfg = dp.config(cat)
-    api = json.loads((dp.SRC / "debug_api.json").read_text(encoding="utf-8"))
+    cfg = panel.config(cat, dp.PYTHON)
+    api = json.loads((panel.SRC / "debug_api.json").read_text(encoding="utf-8"))
     assert cfg["verbs"] == sorted(api["verbs"]) and cfg["rulesets"][0]["name"] == "standard"
     s = open_files(ARCH, PROG)
-    for _group, title, _what, text in dp.COOKBOOK:      # every example the page teaches with runs as it stands
+    for _group, title, _what, text in panel.COOKBOOK:      # every example the page teaches with runs as it stands
         r = s.check(None, text)
         assert r["rules"] and r["rules"][0]["verdict"] in ("holds", "fails", "does not apply"), title
     # every rule the website knows is in the library, in a group, written out; copied into one's own
@@ -700,7 +701,7 @@ def test_the_panel_puts_back_every_note_a_page_s_frames_keep():
     render = (REPO / "qccd" / "viz" / "render.py").read_text(encoding="utf-8")
     m = re.search(r'for key in \(("batch".*?)\):\s+if key in meta:', render, re.S)
     kept = set(re.findall(r'"(\w+)"', m.group(1))) | {"call"}
-    js = (REPO / "qccd" / "site" / "debug" / "debug.js").read_text(encoding="utf-8")
+    js = (REPO / "qccd" / "debug" / "panel" / "debug.js").read_text(encoding="utf-8")
     m = re.search(r"var EXPORT_META = \[(.*?)\];", js, re.S)
     put_back = set(re.findall(r"'(\w+)'", m.group(1)))
     assert {"c2lr_merge", "c2lr_merged"} <= kept and kept == put_back, (kept - put_back, put_back - kept)
@@ -712,7 +713,7 @@ def test_the_panel_puts_back_the_clock_of_units_that_run_side_by_side():
     for the sum of every unit's steps (R7 failed in the panel on 16 units, and only there)."""
     from qccd.ir import TSIR
     from qccd.verify.replay import recorded_advance
-    js = (REPO / "qccd" / "site" / "debug" / "debug.js").read_text(encoding="utf-8")
+    js = (REPO / "qccd" / "debug" / "panel" / "debug.js").read_text(encoding="utf-8")
     code = js[js.index("var EXPORT_META = ["):]
     code = code[:code.index("\n}\n") + 3]
     advances = [0, 12.5, 0, 95.0, 0.125]
