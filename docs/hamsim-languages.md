@@ -377,10 +377,27 @@ Under the Hamiltonian's text stand two views read from the same programs, each o
     every frame of the animation has them. The amber block is the one the machine is executing,
     with its lines in the logical circuit and in the protocols; nothing is walked. Play runs the
     step. A click on a block, or on a line of the logical circuit, takes the animation to its
-    first instruction. A page animates the first instructions of the step
-    (`machine.STEP_FRAMES`); a block past them is faded, and says it is compiled and judged with
-    the step but not animated here. Texts edited in the page are checked there; when they are no
-    longer the circuit that was compiled, the links go and a note says so.
+    first instruction. Texts edited in the page are checked there; when they are no longer the
+    circuit that was compiled, the links go and a note says so.
+  - **A long step, a stretch at a time.** A design page keeps where every ion is at every
+    instruction it animates, so a step of some hundred and forty thousand instructions does not
+    fit one page. It is cut into parts of at most `machine.STEP_PART` instructions
+    (`machine.step_parts`, `part_programmes`, `render_step`), a page each: the first is the one
+    the leaderboard opens, the others stand beside it (`NAME.p02.studio.html`, ...). A part is
+    cut where every ion is cooled, and is a programme of its own: an `init` that puts every ion
+    in the trap, and at the place in its chain, where the step has it there, then the step's
+    instructions. So each replays as the step does from there on, and no instruction is left out
+    or shown twice; a build whose parts do not add up to the step's time stops.
+    **None of this is the reader's to manage**, and no control names a part. Above the columns
+    the step is one bar, first instruction to last, with the stretch that is loaded and where the
+    animation is; a click or a drag on it goes anywhere in the step. Play runs on from the end of
+    a stretch into the next, and so do Step, Glide and Phase; Reset goes back to the step's first
+    instruction; a click on a line or a block that is executed elsewhere goes there. Each loads
+    the page it needs by itself, with the speed and the colouring the reader had. The page that is
+    left is replaced (`location.replace`), so it stays neither behind Back nor in the browser's
+    memory. A block of the circuit that is executed in a stretch that is not loaded is faded; one
+    with a dashed edge runs across the edge of the loaded stretch. The counts and the time at the
+    top of a page are those of the stretch it holds; the rules are the verdicts on the whole step.
   - On a page whose machine runs one round of error correction, the round stands for no single
     place of the circuit. The page keeps the circuit's position: Play passes every block in turn
     and plays the round for each block whose instructions end with it; a block that has none

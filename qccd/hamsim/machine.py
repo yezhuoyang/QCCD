@@ -19,9 +19,9 @@ shows the programme against the circuit.
 
     python -m qccd.hamsim step ENTRY          # a step: design the ring, compile, judge, write the record
 
-A round is compiled when its page is first built (`site.studio_page`, seconds).  A step takes
+A round is compiled when its page is first built (`site.studio_pages`, seconds).  A step takes
 twenty minutes or more, so the command keeps the programme beside its record (`keep`) and the
-page is built from that; a step without one compiles its record's own plan again.
+pages are built from that; a step without one compiles its record's own plan again.
 
 A work folder holds device.arch.json, circuit.qasm, prog.cooled.tsir.json, prog.qcert.json,
 compile.json and result.json (the numbers the catalogue reads).  Like Goal 3's, the compile skips
@@ -247,30 +247,17 @@ def _verdict(work: Path, family: str, rules: str | None = None):
                                          rule_config=legacy_config(rs) or None, check_metrics=False))
 
 
-def _replayed(work: Path, family: str, rules: str | None = None):
-    """The point's programme with its decodes, replayed for its time and its heat."""
+def _judged(work: Path, family: str, rules: str | None = None):
+    """The programme judged, and replayed with its decodes for its time and its heat: (machine,
+    programme, certificate, prices, rule set, verdict, replay)."""
     from qccd.compile.decode import insert_decodes
     from qccd.ruleset import legacy_config
     from qccd.verify import verify
     arch, prog, cert, model = _loaded(work)
     prog = insert_decodes(prog)
-    return arch, prog, cert, model, verify(prog, arch, model, check_metrics=False,
-                                           rule_config=legacy_config(_rule_set(family, rules)) or None)
-
-
-def _judged(work: Path, family: str, rules: str | None = None):
-    """Both, one after the other: (machine, programme, certificate, prices, rule set, verdict, replay)."""
-    arch, prog, cert, model, report = _replayed(work, family, rules)
-    return arch, prog, cert, model, _rule_set(family, rules), _verdict(work, family, rules), report
-
-
-def _evaluated(work: Path) -> dict:
-    """What the page's Evaluation panel shows of the point's programme."""
-    from qccd.compile.decode import insert_decodes
-    from qccd.viz.notes import publishable
-    from qccd.viz.render import evaluation_view
-    arch, prog, _, model = _loaded(work)
-    return evaluation_view(publishable(arch), insert_decodes(prog), model)
+    rs = _rule_set(family, rules)
+    report = verify(prog, arch, model, check_metrics=False, rule_config=legacy_config(rs) or None)
+    return arch, prog, cert, model, rs, _verdict(work, family, rules), report
 
 
 def rules_note(rs) -> str:
@@ -313,107 +300,128 @@ def against_circuit(work: Path) -> dict:
     return out
 
 
-def step_frames(prog, source: dict, layers: dict, most: int) -> int:
-    """How many instructions a step's page animates: through the last instruction of the first
-    block of the circuit that holds a rotation (its Cliffords, the rotation, their rounds of
-    error correction), and at most `most`.  The blocks after it are compiled and judged with the
-    step; a page that held them all would be some two hundred megabytes."""
-    blocks = [b for nd in layers["flow"]["nodes"] for b in (nd.get("body") or [nd])]
-    first = next((b for b in blocks if b["tag"] == "rot"), None)
-    if first is None:
-        return min(len(prog), most)
-    lines, lq = set(first["lines"]), layers["step"]["lq"]
-    mine = {o["i"] for k, o in enumerate(source["ops"]) if lq[k] in lines}
-    last = max((n for n, ins in enumerate(prog.instructions)
-                if mine.intersection(source["realises"].get(str(ins.id), ()))), default=len(prog) - 1)
-    return min(last + 1, most, len(prog))
+#: the most instructions one page of a whole step animates.  A page keeps where every ion is at every
+#: instruction it animates, so a step of some hundred and forty thousand instructions on 252 ions is
+#: shown whole in parts that follow one another, each a page of its own
+STEP_PART = 10000
 
 
-#: the most frames a step's page animates (`step_frames` ends it with the first rotation block).  A
-#: step is some hundred and forty thousand instructions and a frame is about 1.5 kB of the page
-STEP_FRAMES = 30000
+def step_parts(prog, size: int = STEP_PART) -> list[tuple[int, int]]:
+    """Where a whole step is cut into parts: [first, end) positions in the programme, each part at
+    most `size` instructions.  Every cut is at a cooling of every ion (a `cool` that names none):
+    there each ion stands in a trap and is cold, so the part that starts there starts from a state
+    an `init` can state exactly, and replays as the step does from there on."""
+    from bisect import bisect_right
+    ins = prog.instructions
+    cools = [n for n, i in enumerate(ins) if i.type == "cool" and i.broadcast and not i.ions]
+    out, first = [], 0
+    while len(ins) - first > size:
+        k = bisect_right(cools, first + size) - 1
+        if k < 0 or cools[k] <= first:
+            raise ValueError(f"no cooling of every ion within {size} instructions of instruction {first}")
+        out.append((first, cools[k]))
+        first = cools[k]
+    out.append((first, len(ins)))
+    return out
 
 
-def render(work: Path, page: Path, *, title: str, index_href: str, max_frames: int | None = None, stack=None,
-           check: str | None = None) -> dict:
-    """The point's Studio page: the programme on its machine against the circuit, with the family's
-    rules and the replayed time; `index_href` is the leaderboard the co-design is listed on,
-    relative to `page`.  `stack` is the co-design's program texts (`lang.stack.load`): the page
+def part_programmes(prog, arch, parts: list[tuple[int, int]]) -> list:
+    """The programme of each part: its instructions, after an `init` that puts every ion where the
+    step has it at that instruction, each trap's chain in its order (`qccd.verify.chains`, the
+    order the replay keeps).  The first part starts with the step's own `init`."""
+    import dataclasses
+    from qccd.ir.tsir import TSIR
+    from qccd.verify.chains import Chains
+    ins = prog.instructions
+    starts = {a: None for a, _ in parts if a}
+    chains = Chains(arch.device)
+    for n, i in enumerate(ins):
+        if n in starts:
+            starts[n] = {ion: site for site, chain in chains.order.items() for ion in chain}
+        chains.step(i)
+    out = []
+    for a, b in parts:
+        sub = TSIR(name=prog.name, arch_spec=prog.arch_spec)
+        sub.meta = dict(prog.meta)
+        sub.id_seq = prog.id_seq
+        if a:
+            sub.add(dataclasses.replace(ins[0], placement=starts[a]))
+        for i in ins[a:b]:
+            sub.add(i)
+        out.append(sub)
+    return out
+
+
+def part_page(page: Path, k: int) -> Path:
+    """The file of part `k` (from 0) of a step whose first part is `page`."""
+    if not k:
+        return page
+    stem, _, rest = page.name.partition(".")
+    return page.with_name(f"{stem}.p{k + 1:02d}.{rest}")
+
+
+COMPILED_STEP = (
+    "compiled by the Cyclone family's router, the Lean step skipped (R10 is not claimed here). One ring "
+    "holds both code blocks, the resource block and their ancillas, a still ion and a turning ion in every "
+    "trap: the shifted block and the resource block turn with the ring, the other block stands still, and "
+    "each block's ancillas are the other kind. A small rotation of STAR goes through a helper, one of the "
+    "resource block's ancillas: a CNOT from each qubit of the product, the rotation on the helper, and the "
+    "helper read in the X basis (reading 1 is a Z on each of those qubits, kept in the Pauli frame). STAR's "
+    "post-selection and retry are classical decisions: the programme is one attempt of each rotation")
+
+
+def render(work: Path, page: Path, *, title: str, index_href: str, stack=None, check: str | None = None) -> dict:
+    """The point's Studio pages: the programme on its machine against the circuit, with the rules
+    it was judged by and the replayed time; `index_href` is the leaderboard the co-design is listed
+    on, relative to `page`.  `stack` is the co-design's program texts (`lang.stack.load`): the page
     then shows them as the layers above the circuit, each circuit operation linked to the protocol
     line it comes from.  `check` is the address of the page checker's worker (`lang.web`), relative
-    to `page`: with it the reader can edit the texts and check them again in the page."""
-    from concurrent.futures import ProcessPoolExecutor
-    from qccd.ir.source_map import build as build_source
-    from qccd.verify.control import control_trace
+    to `page`: with it the reader can edit the texts and check them again in the page.
+
+    A round is one page.  A whole Trotter step is shown whole, a part a page (`render_step`):
+    `page` is the first, the others stand beside it (`part_page`).  "pages" in the answer lists
+    them all."""
+    res = json.loads((work / "result.json").read_text(encoding="utf-8"))
+    page.parent.mkdir(parents=True, exist_ok=True)
+    draw = render_step if res.get("what") == "step" else render_round
+    return {**draw(work, page, res, title=title, index_href=index_href, stack=stack, check=check),
+            "page": str(page), "rules_failed": res["rules_failed"]}
+
+
+def _replay_agrees(work: Path, ms: float, res: dict, what: str = "it") -> None:
+    if abs(ms - res["T_ms"]) > 1e-6 * max(1.0, res["T_ms"]):
+        raise ValueError(f"{work}: {what} replays to {ms} ms, result.json says {res['T_ms']} ms")
+
+
+def _passed(res: dict) -> str:
+    return "rules " + ("FAILED " + " ".join(res["rules_failed"]) if res["rules_failed"] else "all pass")
+
+
+def _design_page(path: Path, arch, prog, model, report, *, title: str, index_href: str, res: dict, claim: str,
+                 lede: str, source: dict, rules: dict, numbers: dict, layers: dict | None, evaluation: dict | None = None) -> None:
+    """One page of a compiled point, by the one template."""
     from qccd.viz.notes import publishable, study_notes
     from qccd.viz.render import render_html
-    res = json.loads((work / "result.json").read_text(encoding="utf-8"))
+    render_html(publishable(arch), prog, report.result, model, path,
+                kicker="FAULT-TOLERANT HAMILTONIAN SIMULATION", headline=f"{title} on {res['point']}", lede=lede,
+                source=source, template_stems="*", max_frames=max(20000, len(prog) + 1), ruleset=rules,
+                notes=study_notes({"key": res["point"], "claim": claim}, [], numbers, index_href), layers=layers,
+                evaluation=evaluation)
+
+
+def render_round(work: Path, page: Path, res: dict, *, title: str, index_href: str, stack=None,
+                 check: str | None = None) -> dict:
+    """The page of one round of error correction of the co-design's code."""
+    from qccd.ir.source_map import build as build_source
     # by the rule set the record names: the family's own unless the design declared another
-    named = (work, res["family"], res.get("rule_set"))
-    rs = _rule_set(*named[1:])
-    with ProcessPoolExecutor(2) as pool:          # a step is replayed for minutes: for three things at once
-        judging, evaluating = pool.submit(_verdict, *named), pool.submit(_evaluated, work)
-        arch, prog, cert, model, report = _replayed(*named)
-        control = control_trace(prog, publishable(arch), model)
-        judged, evaluation = judging.result(), evaluating.result()
-    source = build_source(prog, cert, work / "circuit.qasm")
-    whole = res.get("what") == "step"
-    if max_frames is None:
-        max_frames = None if whole else 20000         # a step: `step_frames`, once its links are known
+    arch, prog, cert, model, rs, judged, report = _judged(work, res["family"], res.get("rule_set"))
     t_ms = report.result.total_us / 1000.0
-    if abs(t_ms - res["T_ms"]) > 1e-6 * max(1.0, res["T_ms"]):
-        raise ValueError(f"{work}: replays to {t_ms} ms, result.json says {res['T_ms']} ms")
-    failed = res["rules_failed"]
-    if whole:
-        claim = (f"{res['family']} {res['point']}: one whole Trotter step ({res['ions']} ions, every instruction "
-                 f"with the round that ends it) in {t_ms / 1000.0:.2f} s on the {TABLE} table")
-    else:
-        claim = (f"{res['family']} {res['point']}: one syndrome round of the code ({res['ions']} ions) in "
-                 f"{t_ms:.2f} ms on the {TABLE} table")
-    lede = (f"{claim}  |  {len(prog)} instructions against {len(source['ops'])} circuit statements; rules "
-            f"{'all pass' if not failed else 'FAILED ' + ' '.join(failed)}")
-    page.parent.mkdir(parents=True, exist_ok=True)
-    numbers = {"compiled": "compiled as a Goal 3 point is, by the family's baseline router; the Lean step is "
-                           "skipped, so R10 is not claimed here",
-               "schedule": "the eight-layer syndrome extraction of Ismail et al. 2026 (App. B.2)"}
-    if whole:
-        numbers["compiled"] = (
-            "compiled by the Cyclone family's router, the Lean step skipped (R10 is not claimed here). One ring "
-            "holds both code blocks, the resource block and their ancillas, a still ion and a turning ion in every "
-            "trap: the shifted block and the resource block turn with the ring, the other block stands still, and "
-            "each block's ancillas are the other kind. A small rotation of STAR goes through a helper, one of the "
-            "resource block's ancillas: a CNOT from each qubit of the product, the rotation on the helper, and the "
-            "helper read in the X basis (reading 1 is a Z on each of those qubits, kept in the Pauli frame). STAR's "
-            "post-selection and retry are classical decisions: the programme is one attempt of each rotation")
-        if "order_violations" in res:
-            numbers["order_violations"] = res["order_violations"] + res.get("witness_problems", 0)
+    _replay_agrees(work, t_ms, res)
+    source = build_source(prog, cert, work / "circuit.qasm")
+    claim = (f"{res['family']} {res['point']}: one syndrome round of the code ({res['ions']} ions) in "
+             f"{t_ms:.2f} ms on the {TABLE} table")
     layers = None
-    if stack is not None and whole:
-        from .lang import stack as lstack
-        ops = source["ops"]
-        layers = lstack.payload(
-            stack, [(o["name"], tuple(o["q"]), o.get("p") or []) for o in ops], op_ids=[o["i"] for o in ops],
-            compiled="step", machine=f"{res['family']} {res['point']}", step={"registers": res["registers"]})
-        if not layers["step"]["on"]:
-            raise ValueError(f"{work}: its circuit is not one step of the texts ({layers['step']['why']})")
-        ends = step_frames(prog, source, layers, len(prog))         # where the first rotation block ends
-        if max_frames is None:
-            max_frames = min(ends, STEP_FRAMES)
-        drawn = min(len(prog), max_frames)
-        layers["note"] = (
-            "The machine's programme is one whole Trotter step on one ring: every instruction of the logical "
-            "circuit, its own gates and the round of error correction that ends it, one attempt of each rotation. "
-            + ("The animation is all of it." if drawn >= len(prog) else
-               f"It is {len(prog):,} machine instructions. This page animates the first {drawn:,}"
-               + (": the first rotation block of the circuit below, whole. The blocks after it" if drawn == ends
-                  else ". The blocks they do not reach")
-               + " are compiled and judged with the step and are faded in the circuit; the times and the rules "
-                 "are the whole step's."))
-        if check:
-            layers["check"] = check
-    elif whole:
-        max_frames = max_frames or STEP_FRAMES
-    elif stack is not None:
+    if stack is not None:
         from .lang import stack as lstack
         ops = source["ops"]
         layers = lstack.payload(
@@ -425,11 +433,106 @@ def render(work: Path, page: Path, *, title: str, index_href: str, max_frames: i
                   "programme is not compiled yet."))
         if check:
             layers["check"] = check
-    render_html(publishable(arch), prog, report.result, model, page,
-                kicker="FAULT-TOLERANT HAMILTONIAN SIMULATION", headline=f"{title} on {res['point']}",
-                lede=lede, source=source, template_stems="*", max_frames=max_frames,
-                ruleset={"ruleset": rs.name, "title": rs.title, "results": judged.to_json()["rules"],
-                         "note": rules_note(rs)},
-                notes=study_notes({"key": res["point"], "claim": claim}, [], numbers, index_href),
-                layers=layers, control=control, evaluation=evaluation)
-    return {"page": str(page), "bytes": page.stat().st_size, "instructions": len(prog), "rules_failed": failed}
+    _design_page(page, arch, prog, model, report, title=title, index_href=index_href, res=res, claim=claim,
+                 lede=f"{claim}  |  {len(prog)} instructions against {len(source['ops'])} circuit statements; {_passed(res)}",
+                 source=source, layers=layers,
+                 rules={"ruleset": rs.name, "title": rs.title, "results": judged.to_json()["rules"], "note": rules_note(rs)},
+                 numbers={"compiled": "compiled as a Goal 3 point is, by the family's baseline router; the Lean step is "
+                                      "skipped, so R10 is not claimed here",
+                          "schedule": "the eight-layer syndrome extraction of Ismail et al. 2026 (App. B.2)"})
+    return {"pages": [str(page)], "instructions": len(prog)}
+
+
+def _first_instructions(prog, source: dict, lines: list[int], parts: list[tuple[int, int]]) -> dict[str, list]:
+    """Where each line of a text starts in the step, {line: [part, instruction, its place]}:
+    `lines` is the line of each circuit operation, `parts` where the step is cut (`step_parts`)."""
+    from bisect import bisect_right
+    firsts = [a for a, _ in parts]
+    at = {o["i"]: line for o, line in zip(source["ops"], lines)}
+    out: dict[str, list] = {}
+    for n, ins in enumerate(prog.instructions):
+        for op in source["realises"].get(str(ins.id), ()):
+            if op in at:
+                out.setdefault(str(at[op]), [bisect_right(firsts, n) - 1, ins.id, n])
+    return out
+
+
+#: how many parts of a step are replayed and drawn at once
+WORKERS = 4
+
+STEP_NOTE = ("The machine's programme is one whole Trotter step on one ring: every instruction of the logical "
+             "circuit, its own gates and the round of error correction that ends it, one attempt of each rotation.")
+
+
+def _evaluated(arch, prog, model) -> dict:
+    """What a page's Evaluation panel shows of its programme.  A worker's job."""
+    from qccd.viz.notes import publishable
+    from qccd.viz.render import evaluation_view
+    return evaluation_view(publishable(arch), prog, model)
+
+
+def _draw_part(path: Path, arch, prog, model, named: tuple, page: dict) -> float:
+    """Replay one part of a step and draw its page; its time in microseconds.  A worker's job."""
+    from qccd.ruleset import legacy_config
+    from qccd.verify import verify
+    report = verify(prog, arch, model, check_metrics=False, rule_config=legacy_config(_rule_set(*named)) or None)
+    _design_page(path, arch, prog, model, report, **page)
+    return report.result.total_us
+
+
+def render_step(work: Path, page: Path, res: dict, *, title: str, index_href: str, stack, check: str | None = None,
+                size: int = STEP_PART) -> dict:
+    """A whole Trotter step as its design pages: the step cut into parts (`step_parts`), each a
+    programme of its own (`part_programmes`) replayed and drawn under the step's texts.  The reader
+    never picks one: every page knows where each line of the logical circuit and of the QEC program
+    starts in the step, and the other pages, so the Layers view shows the step as one bar and loads
+    the part a move needs by itself.  The rules are judged on the whole step; the parts' replayed
+    times must add up to the step's."""
+    from concurrent.futures import ProcessPoolExecutor
+    from qccd.compile.decode import insert_decodes
+    from qccd.ir.source_map import build as build_source
+    from .lang import stack as lstack
+    if stack is None:
+        raise ValueError(f"{work}: a step is drawn under its programs, and the entry has none")
+    named = (res["family"], res.get("rule_set"))
+    with ProcessPoolExecutor(WORKERS) as pool:
+        judging = pool.submit(_verdict, work, *named)
+        arch, prog, cert, model = _loaded(work)
+        prog = insert_decodes(prog)
+        source = build_source(prog, cert, work / "circuit.qasm")
+        ops = source["ops"]
+        layers = lstack.payload(
+            stack, [(o["name"], tuple(o["q"]), o.get("p") or []) for o in ops], op_ids=[o["i"] for o in ops],
+            compiled="step", machine=f"{res['family']} {res['point']}", step={"registers": res["registers"]})
+        step = layers["step"]
+        if not step["on"]:
+            raise ValueError(f"{work}: its circuit is not one step of the texts ({step['why']})")
+        if check:
+            layers["check"] = check
+        parts = step_parts(prog, size)
+        programmes = part_programmes(prog, arch, parts)
+        evaluating = [pool.submit(_evaluated, arch, p, model) for p in programmes]         # while the rules are judged
+        pages = [part_page(page, k) for k in range(len(parts))]
+        where = {"n": len(parts), "pages": [p.name for p in pages], "first": [a for a, _ in parts], "total": len(prog),
+                 "T_ms": res["T_ms"], "lq": _first_instructions(prog, source, step["lq"], parts),
+                 "low": _first_instructions(prog, source, step["low"], parts)}
+        claim = (f"{res['family']} {res['point']}: one whole Trotter step ({res['ions']} ions, every instruction "
+                 f"with the round that ends it) in {res['T_ms'] / 1000.0:.2f} s on the {TABLE} table")
+        numbers = {"compiled": COMPILED_STEP}
+        if "order_violations" in res:
+            numbers["order_violations"] = res["order_violations"] + res.get("witness_problems", 0)
+        rs, judged = _rule_set(*named), judging.result()
+        rules = {"ruleset": rs.name, "title": rs.title, "results": judged.to_json()["rules"],
+                 "note": rules_note(rs) + " These are the verdicts on the whole step."}
+        drawing = []
+        for k, (a, b) in enumerate(parts):
+            here = f"instructions {a + 1:,} to {b:,}"
+            drawing.append(pool.submit(_draw_part, pages[k], arch, programmes[k], model, named, {
+                "title": title, "index_href": index_href, "res": res, "claim": claim, "source": source,
+                "rules": rules, "numbers": numbers, "evaluation": evaluating[k].result(),
+                "lede": f"{claim}  |  " + (f"loaded: {here} of " if len(parts) > 1 else "")
+                        + f"{len(prog):,} instructions against {len(ops):,} circuit statements; {_passed(res)}",
+                "layers": {**layers, "step": {**step, "part": {"k": k, **where}}, "note": STEP_NOTE + (
+                    f" The counts at the top are those of the stretch that is loaded, {here}." if len(parts) > 1 else "")}}))
+        _replay_agrees(work, sum(d.result() for d in drawing) / 1000.0, res, f"the step, in {len(parts)} parts,")
+    return {"pages": [str(p) for p in pages], "instructions": len(prog)}
