@@ -135,7 +135,7 @@ def _entangler(op) -> str:
     """What a two-ion gate is called in its `why` line: its own name when it is another gate set's
     entangling pulse (`RZZ`), else "MS" -- the name the noise panels have always printed for the
     machine's two-ion gate, an authored `CX` included."""
-    from .native import ENTANGLING
+    from ..sim.pulses import ENTANGLING
 
     gate = str(getattr(op, "gate", "") or "")
     return gate if gate in ENTANGLING else "MS"
@@ -224,7 +224,7 @@ def extract(prog, arch, exp_or_spec, qasm: str | None = None, *,
     """
     from ..evalset.interp import EvalError, emit_circuit
     from ..evalset.words import Absent, WordError
-    from .native import NotClifford
+    from ..sim.pulses import NotClifford
     from .noise import evaluation as noise_evaluation
 
     prog = load_program(prog)

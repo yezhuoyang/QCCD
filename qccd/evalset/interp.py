@@ -468,7 +468,7 @@ def _label(v) -> str:
 
 def _translate(c, op: Op, sq: dict[str, int]) -> None:
     """`TRANSLATION`: one operation as stabilizer operations on its ions' qubits."""
-    from ..qec.native import ENTANGLING, emit_abstract, emit_r, emit_vz, canonical_abstract
+    from ..sim.pulses import ENTANGLING, emit_abstract, emit_r, emit_vz, canonical_abstract
 
     if op.kind == "prepare":
         c.append("R", sorted(sq[i] for i in op.ions))

@@ -165,7 +165,7 @@ def _gate_ops(ins) -> list[tuple[str, tuple[str, ...], tuple]]:
     """(kind, ions, params) for every operand of a gate instruction, read as the stim
     translation reads it (`qccd.qec.extract`): the entangling pulses (MS, RZZ) and the two-ion
     abstract gates by pair, R, VZ and the one-ion abstract gates by ion."""
-    from ..qec.native import ABSTRACT_2Q, ENTANGLING, NotClifford, canonical_abstract
+    from ..sim.pulses import ABSTRACT_2Q, ENTANGLING, NotClifford, canonical_abstract
 
     g = str(ins.gate)
     two = g in ENTANGLING
