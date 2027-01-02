@@ -31,8 +31,9 @@ pytest.importorskip("qccd.site.progress", reason="the site package is not in thi
 
 from qccd.site import progress  # noqa: E402
 from qccd.site.tutorialpage import PART_ART, PART_COLOR, lessons  # noqa: E402
-from qccd.site.shell import document, with_nav  # noqa: E402
+from qccd.site.shell import document, files, with_nav  # noqa: E402
 from qccd.viz.linked import DATA_OPEN  # noqa: E402
+from small_site import small_site  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 RUNNER = ROOT / "tests" / "progress.mjs"
@@ -125,43 +126,39 @@ def test_every_studio_page_sends_its_stars_and_no_other_page_does():
     or an app page without the course (a gadget viewer), gets none."""
     shell = '<!doctype html><html><head><title>t</title></head><body><main>{}</main></body></html>'
     course = shell.format(DATA_OPEN + "{}</script>")          # a design page, which has the course
-    marker = "window.QCCDPROGRESS = {"
-    assert with_nav(course, 2, None, "[]", app=True, extra="<script>/*hash*/</script>").count(marker) == 1
-    assert with_nav(shell.format("<p>viewer</p>"), 2, None, "[]", app=True).count(marker) == 0
-    assert with_nav(shell.format("<p>words</p>"), 1, "learn", "[]").count(marker) == 0
+    assert "window.QCCDPROGRESS = {" in files([])["progress.js"]
+    marker = 'static/site/progress.js"></script>'
+    assert with_nav(course, 2, None, app=True, extra="<script>/*hash*/</script>").count(marker) == 1
+    assert with_nav(shell.format("<p>viewer</p>"), 2, None, app=True).count(marker) == 0
+    assert with_nav(shell.format("<p>words</p>"), 1, "learn").count(marker) == 0
     # it comes last, after the page's own extras, just before </body>
-    page = with_nav(course, 0, None, "[]", app=True, extra="<script>/*hash*/</script>")
+    page = with_nav(course, 0, None, app=True, extra="<script>/*hash*/</script>")
     assert page.index("/*hash*/") < page.index(marker) < page.rindex("</body>")
 
 
 def fixture_site(tmp_path: Path) -> Path:
-    out = tmp_path / "site"
-    (out / "learn").mkdir(parents=True)
+    site = small_site(tmp_path / "site")
     body = "<h1>Learn</h1><h2>The course</h2>" + progress.course_section(parts, less, PART_ART, PART_COLOR)
-    page = with_nav(document("Learn", css=progress.LEARN_CSS, body=body),
-                    1, "learn", "[]")
-    (out / "learn" / "index.html").write_text(page.replace("__FOOTER__", "").replace("__SITEROOT__", "../"), encoding="utf-8")
+    site.put("learn/index.html", document("Learn", css=progress.LEARN_CSS, body=body), 1, "learn")
     # the studio, as far as the sync can tell: the course's global and an EDITOR that counts
     # how often it is asked to read the stars again
     studio = ('<!doctype html><html><head><meta charset="utf-8"><title>studio</title></head><body><main><p>studio</p></main>'
               + DATA_OPEN + '{}</script><script>var QCCD_TUTORIAL = { lessons: [] };'
               'window.EDITOR = { lessonsReady: function(){ window.__refreshed = (window.__refreshed || 0) + 1; return 0; } };</script>'
               '</body></html>')
-    page = with_nav(studio, 0, None, "[]", app=True)         # the course is on it, so the sync is added
-    assert page.count("window.QCCDPROGRESS = {") == 1
-    (out / "studio.html").write_text(page.replace("__FOOTER__", "").replace("__SITEROOT__", ""), encoding="utf-8")
+    page = with_nav(studio, 0, None, app=True)               # the course is on it, so the sync is added
+    assert page.count("static/site/progress.js") == 1
+    site.write("studio.html", page)
     # the book keeps its own exercises on the same account (qccd/site/book/book-progress.js);
     # a book page opened between two readers must not vouch for the course's stars
     book_js = ROOT / "qccd" / "site" / "book" / "book-progress.js"
     if book_js.exists():
         # the Learn page loads it by URL for the Lean parts' exercises
-        (out / "book").mkdir(exist_ok=True)
-        shutil.copyfile(book_js, out / "book" / "book-progress.js")
+        site.write("book/book-progress.js", book_js.read_bytes())
         book = ('<!doctype html><html><head><meta charset="utf-8"><title>book</title></head><body><main><p>a book page</p></main>'
                 "<script>" + book_js.read_text(encoding="utf-8") + "</script></body></html>")
-        page = with_nav(book, 0, None, "[]")
-        (out / "book.html").write_text(page.replace("__FOOTER__", "").replace("__SITEROOT__", ""), encoding="utf-8")
-    return out
+        site.put("book.html", book, 0, None)
+    return site.out
 
 
 @needs_course

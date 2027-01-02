@@ -155,6 +155,11 @@ python -m qccd site -o out/site-deploy
 tar czf - -C out/site-deploy <changed paths> | ssh qccd@qccd.academy 'tar xzf - -C /var/www/qccd.academy'
 ```
 
+Every page links the same files for the bar, the search, the comment layer and the page style
+(`static/site/`) and for the Studio (`static/studio/`). Upload those two folders first, then the
+pages. A change to the bar, the search index, the comments or the Studio is those files alone: no
+page needs to go up again.
+
 `comments_api.py` is copied to `/home/qccd/` and the unit restarted through that one sudo rule.
 The database is never touched by a deploy; back it up with
 `sqlite3 /var/lib/qccd/comments.db ".backup /root/comments-$(date +%F).db"`.

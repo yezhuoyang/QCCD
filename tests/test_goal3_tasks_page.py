@@ -59,7 +59,7 @@ from chrome_path import CHROME  # noqa: E402
 def _site_page(page: str, depth: int) -> str:
     """What the site build's put() makes of a page: the bar, the comment layer, the footer."""
     from qccd.site import shell
-    page = shell.with_nav(page, depth, "board", "[]")
+    page = shell.with_nav(page, depth, "board")
     return page.replace("__FOOTER__", shell.FOOTER).replace("__SITEROOT__", "../" * depth)
 
 
@@ -195,6 +195,10 @@ def _handler(world: World):
             path = urlparse(self.path).path
             if path in world.pages:
                 return self._send(200, world.pages[path], "text/html")
+            if path.startswith("/static/site/"):
+                from qccd.site import shell
+                name = path.rsplit("/", 1)[1]
+                return self._send(200, shell.files([])[name], "text/css" if name.endswith(".css") else "text/javascript")
             if path == "/api/me":
                 return self._send(200, {"user": {"name": "Ada Lovelace", "id": 3}}) if world.signed else \
                     self._send(401, {"error": "not signed in"})

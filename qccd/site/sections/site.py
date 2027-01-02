@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
-import json
+import shutil
 from functools import cached_property
 from pathlib import Path
 
 from ...viz import linked
+from ...viz.render import stage3d_files
 from .. import boardrows, debugpage, docspage, physicspage, shell, tutorialpage
 
 MARKER = ".qccd-site"
+#: the pictures, fonts and scripts the site serves as they are
+STATIC = Path(__file__).resolve().parents[1] / "static"
 #: where the site serves the Studio of its design pages (`viz.linked.files`)
 STUDIO = "static/studio/"
 
@@ -39,13 +42,9 @@ class Site:
 
     @cached_property
     def index(self) -> list[dict]:
-        """The search index.  Every page carries it, so it is made from the sources, before any page."""
+        """The search index, made from the sources: a section can be built without the others."""
         from .search import entries
         return entries(self)
-
-    @cached_property
-    def index_json(self) -> str:
-        return json.dumps(self.index, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
 
     def put(self, rel: str, page: str, depth: int | None, active: str | None, app: bool = False,
             extra: str = "") -> None:
@@ -55,12 +54,26 @@ class Site:
         for all of them (`STUDIO`): a change to the Studio is a change to those files alone."""
         if app and linked.DATA_OPEN in page:
             page = linked.link(page, "__SITEROOT__" + STUDIO)
-        page = shell.with_nav(page, depth, active, self.index_json, app=app, extra=extra)
+        page = shell.with_nav(page, depth, active, app=app, extra=extra)
         if app:
             page = debugpage.with_loader(page)      # its Debug button opens the debugger beside the program
         page = page.replace("__FOOTER__", shell.FOOTER).replace("__SITEROOT__", shell.site_root(depth))
         self.write(rel, page)
         self.pages += 1
+
+    def shared(self) -> None:
+        """What the pages link: the frame, the Studio, the pictures and fonts.  Every build writes
+        them, one section alone too, so a page is never newer than the files it loads."""
+        self.write("favicon.ico", shell.favicon())
+        shutil.copytree(STATIC, self.out / "static", dirs_exist_ok=True)
+        for name, text in shell.files(self.index).items():
+            self.write(shell.FRAME + name, text)
+        self.write(shell.FRAME + "debug.js", debugpage.loader())
+        for name, text in linked.files().items():
+            self.write(STUDIO + name, text)
+        # the 3-D stage has a folder of its own: it is for members (`../deploy/nginx-access.conf`)
+        for name, text in stage3d_files().items():
+            self.write("static/3d/" + name, text)
 
     def write(self, rel: str | Path, data: str | bytes) -> None:
         """Write any other file of the site, as it is."""

@@ -1,5 +1,7 @@
 (function(){
-  var ROOT = '__ROOT__', ACTIVE = '__ACTIVE__', INDEX = __INDEX__;
+  // this script stands where the bar goes, and says which page it is on (qccd/site/shell/__init__.py)
+  var here = document.currentScript, ROOT = here.getAttribute('data-root'), ACTIVE = here.getAttribute('data-active');
+  here.insertAdjacentHTML('beforebegin', __BAR__.replace(/__ROOT__/g, ROOT));
   var nav = document.getElementById('sitenav'), q = document.getElementById('siteq'), hits = document.getElementById('sitehits');
   if(!nav || !q || !hits) return;
   var links = nav.querySelectorAll('a[data-part]');
@@ -53,7 +55,7 @@
     var words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     HITS = []; SEL = 0;
     if(words.length){
-      HITS = INDEX.map(function(it){ return [score(it, words), it]; }).filter(function(p){ return p[0] > 0; })
+      HITS = (window.SITE_INDEX || []).map(function(it){ return [score(it, words), it]; }).filter(function(p){ return p[0] > 0; })
         .sort(function(a, b){ return b[0] - a[0]; }).slice(0, 12).map(function(p){ return p[1]; });
     }
     render();
@@ -93,5 +95,11 @@
     try { if(rel === 'studio.html' && ((E.authored && E.authored()) || (E.edits && E.edits().length))){ if(E.autosave) E.autosave(); src = 'design'; } } catch(e){}
     dbg.href = ROOT + 'debug/?src=' + encodeURIComponent(src) + (step > 1 ? '&step=' + step : '');
   });
-  window.SITENAV = { search: function(s){ q.value = s; search(); return HITS.slice(); }, index: INDEX };
+  window.SITENAV = { search: function(s){ q.value = s; search(); return HITS.slice(); },
+    get index(){ return window.SITE_INDEX || []; } };
+  // the search index comes after the page: words typed before it is there are looked up when it is
+  var index = document.createElement('script');
+  index.src = new URL('search.js', here.src).href;
+  index.onload = function(){ if(q.value.trim()) search(); };
+  document.head.appendChild(index);
 })();
