@@ -85,9 +85,9 @@ def test_the_research_page_is_written_in_two_forms_and_the_web_server_chooses(tm
 
 
 def test_research_is_a_part_of_the_site_that_search_finds(section_pages):
-    from qccd.site import build
-    keys = [key for key, *_ in build.PARTS]
-    labels = dict((k, label) for k, label, *_ in build.PARTS)
+    from qccd.site import homepage
+    keys = [key for key, *_ in homepage.PARTS]
+    labels = dict((k, label) for k, label, *_ in homepage.PARTS)
     assert "research" in keys and labels["board"] == "QEC"
     assert labels["design"] == "Design Studio" and labels["architecture"] == "Architecture Design"
     from qccd.site.sections import board, research
@@ -103,15 +103,14 @@ def test_the_section_is_named_qec_and_has_a_memory_page():
     tiles = qecpage.lines(2, 6, 12)
     assert f'href="{boards.MEMORY_DIR}"' in tiles and ">QEC Memory<" in tiles and ">QEC Logic Operations<" in tiles
     # nothing of the site's sources still prints the old name on a page
-    for name in ("goal3.py", "goal3_tasks.py", "learn.py", "boards.py", "build.py", "qecpage.py"):
+    for name in ("goal3.py", "goal3_tasks.py", "learn.py", "boards.py", "boardindex.py", "tutorialpage.py", "qecpage.py"):
         text = (SITE / name).read_text(encoding="utf-8")
         assert ">Co-Design Research<" not in text and '"Co-Design Research"' not in text, name
 
 
 def test_the_studies_are_on_the_memory_page_and_old_addresses_follow_them():
-    src = (SITE / "build.py").read_text(encoding="utf-8")
+    src = (SITE / "boardindex.py").read_text(encoding="utf-8")
     index, memory = src[src.index("def board_index("):src.index("def memory_index(")], src[src.index("def memory_index("):]
-    memory = memory[:memory.index("\ndef ", 10)]
     assert "boards.goals_section(" in memory and "boards.memory_section(" in memory and "boards.c2lr_section(" in memory
     assert "boards.goals_section(" not in index and "boards.memory_section(" not in index
     assert "qecpage.moved_script(ts)" in index
