@@ -127,7 +127,7 @@ def listing_text(m, section: str | None = None, mode: str = "full", banners: boo
     """The machine as the programme that rebuilds it, or one section of it (`geometry`,
     `zones`, `control`, `curves`, ...), without the trailing alignment comments.  `banners`
     False also drops the section banners, for an excerpt in a narrow card."""
-    from ..arch.listing import architecture_listing
+    from ..author.machine_listing import architecture_listing
     L = architecture_listing(m.arch, mode=mode)
     # an explicit geometry's builder statements are filed under sites / segments / loops;
     # the loops section otherwise holds only the derived-loops commentary
@@ -144,7 +144,7 @@ def listing_text(m, section: str | None = None, mode: str = "full", banners: boo
 def check_round_trips(ms: dict) -> None:
     """Every listing on this page rebuilds its machine, or the site is not built: the page
     says a listing denotes the machine, and that sentence is a test."""
-    from ..arch.listing import round_trip_check
+    from ..author.machine_listing import round_trip_check
     for key, m in ms.items():
         ok, diff = round_trip_check(m.arch)
         if not ok:
@@ -1018,7 +1018,7 @@ def _chain_json(m) -> str:
 
 
 def _curve_lines(m, primitive: str) -> str:
-    from ..arch.listing import architecture_listing
+    from ..author.machine_listing import architecture_listing
     L = architecture_listing(m.arch, mode="full")
     for ln in L.lines:
         if ln.kind == "call" and ln.call["method"] == "set_curve" and ln.call["args"][0] == primitive:
@@ -1027,7 +1027,7 @@ def _curve_lines(m, primitive: str) -> str:
 
 
 def _classes_lines(m) -> str:
-    from ..arch.listing import architecture_listing
+    from ..author.machine_listing import architecture_listing
     L = architecture_listing(m.arch, mode="full")
     out = []
     for ln in L.lines:

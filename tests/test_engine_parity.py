@@ -63,11 +63,10 @@ from qccd.arch import GENERATORS, TABLES, load
 from qccd.arch.device import ExpansionError
 from qccd.arch.edit import BUILD as BUILD_METHODS
 from qccd.arch.edit import SEED as SEED_METHODS
-from qccd.arch.edit import (EditError, apply_program, arch_fingerprint, canonical,
-                            statement_vocabulary)
+from qccd.arch.edit import EditError, apply_program, arch_fingerprint, canonical
 from qccd.arch.generators import expand_generator
-from qccd.arch.listing import (architecture_diff, architecture_listing,
-                              class_participants, template_records)
+from qccd.author.machine_listing import (architecture_diff, architecture_listing,
+                                         class_participants, statement_vocabulary, template_records)
 from qccd.api import DEFAULT_TEMPLATE, PROGRAM_METHODS
 from qccd.arch.schema import SCHEMA_VERSION, export_schema, validate_document
 from qccd.cost.hardware import hardware_report
@@ -2708,7 +2707,7 @@ def _call_text_cases() -> list[dict]:
     record of every shipped listing, every escape, every programme verb, and the shapes the
     declarations do not write (which stay in the call form)."""
     from qccd.arch.hardware_text import statement_text
-    from qccd.arch.listing import _call_form, _kwd, _lit
+    from qccd.author.machine_listing import _call_form, _kwd, _lit
     from qccd.ir.target_text import call_text
 
     out, seen = [], set()

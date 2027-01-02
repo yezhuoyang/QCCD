@@ -50,7 +50,7 @@ CACHE = ROOT / "out" / "debug-cache"
 
 #: qccd's packages the worker imports: the debugger, the rule language and what it reads,
 #: and the Studio's renderer (an uploaded device and programme are drawn as the site draws them)
-PY_PACKAGES = ("debug", "ruleset", "verify", "arch", "ir", "cost", "viz", "evalset", "phys", "qec", "codes")
+PY_PACKAGES = ("debug", "ruleset", "verify", "author", "arch", "ir", "cost", "viz", "evalset", "phys", "qec", "codes")
 PY_MODULES = ("__init__.py", "api.py", "repo_paths.py")
 #: the one device the renderer reads off disk (`qccd.arch.template.DEFAULT_TEMPLATE`)
 PY_ARCH = ("ring144_24v",)

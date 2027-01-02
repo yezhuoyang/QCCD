@@ -24,7 +24,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, is_dataclass, replace
 from typing import Iterable, Iterator, Mapping, Sequence
 
-from .tsir import TSIR, Instruction, iter_operands, iter_pairs
+from ..ir.tsir import TSIR, Instruction, iter_operands, iter_pairs
+from ..verify.replay import background_spans, replay
 
 __all__ = [
     "OpPoint", "Movement", "Operand", "Cost", "GroupKey", "Line", "Section",
@@ -361,8 +362,6 @@ def quanta_trace(prog: TSIR, arch, model) -> dict[int, tuple[float, float]]:
     Uses the replay's existing `probe` hook, so the numbers are the verifier's own --
     a cool shows a *negative* delta because it really does remove n-bar.
     """
-    from ..verify.replay import replay
-
     marks: list[tuple[int, float, float]] = []
 
     def probe(instr, current):
@@ -721,7 +720,6 @@ def disassemble(
             all_ions |= set(i.placement)
 
     # the barrier that closes each background cooling (docs/tsir.md) says so in its row
-    from ..verify.replay import background_spans
     closes = {id(b): c for c, b, _ in background_spans(prog).values() if b is not None}
 
     lines: list[Line] = []
