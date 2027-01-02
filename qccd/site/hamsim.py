@@ -338,10 +338,10 @@ def studio_page(j: cg.Judged, out) -> str:
     stack = cg.stack_of(j.entry, j.instance)
     if not (work / "result.json").exists() and not mc.restore(name, private, work):
         if j.entry.runs == "step":
-            mc.compile_step(stack, rec["plan"]["x"], work, private=private, plan=rec["plan"])
+            mc.compile_step(stack, rec["plan"]["x"], work, private=private, plan=rec["plan"], save=False)
         else:
-            mc.compile_point(j.entry.code, fam, name, work, private=private, rounds=rec["rounds"], basis=rec["basis"])
-        rec = mc.record(name, private)
+            mc.compile_point(j.entry.code, fam, name, work, private=private, rounds=rec["rounds"], basis=rec["basis"],
+                             save=False)
     got = json.loads((work / "result.json").read_text(encoding="utf-8"))
     if abs(got["T_ms"] - rec["T_ms"]) > 1e-6 * max(1.0, rec["T_ms"]) or got["rules_failed"] != rec["rules_failed"]:
         raise ValueError(f"{name}: the compile in {work} disagrees with its record")
