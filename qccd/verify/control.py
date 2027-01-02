@@ -161,7 +161,7 @@ class ControlRecord:
                      for b in self.banks),
             str(self.channels_engaged), str(self.sites_acting), str(self.sites_held),
             str(self.switch_closed), str(self.feasible),
-            "".join(self.problems), "".join(self.undetermined),
+            "\x01".join(self.problems), "\x01".join(self.undetermined),
         ])
 
     def to_json(self, notes: list[str] | None = None) -> dict:

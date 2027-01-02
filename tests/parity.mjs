@@ -553,7 +553,7 @@ for (const c of cases.classes || []) {
 //     render(that stmt) === the same text           byte-exact re-emission
 // The reader and the writer used to name DIFFERENT escape sets, through two open ternary
 // chains neither of which said what it covered: `"A\bB"` was read as `AbB` and written as
-// `"AB"`, `"A\x41B"` was read as `Ax41B`, and a malformed `\uZZZZ` became a NUL.
+// `"A\bB"`, `"A\x41B"` was read as `Ax41B`, and a malformed `\uZZZZ` became a NUL.
 // Measured on the shipped engine over this corpus: 18 of 378 comparisons wrong.
 for (const c of cases.strings || []) {
   compared++;
@@ -578,7 +578,7 @@ for (const c of cases.strings || []) {
 // `_perr` -- the tokenizer's ENTIRE refusal path, 19 throw sites -- was executed zero
 // times. The `strings` bucket proves valid text round-trips; nothing proved MALFORMED
 // text is refused rather than silently corrupted, which is exactly the half of the
-// ``/`` defect that mattered: an unknown escape used to fall through to `out += e`
+// `\b`/`\f` defect that mattered: an unknown escape used to fall through to `out += e`
 // and produce "AbB" with no error at all.
 for (const c of cases.refusals || []) {
   compared++;
