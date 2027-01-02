@@ -15,6 +15,7 @@ router (which lowers to either set with no binary) on the board's starter lattic
 from __future__ import annotations
 
 import dataclasses
+import importlib
 import io
 import json
 import shutil
@@ -307,7 +308,10 @@ def test_the_ranking_charts_and_goal_3_name_every_gate_set(monkeypatch, tmp_path
         assert head in g3, head
     g = tmp_path / "goal3"
     (g / "results").mkdir(parents=True)
-    shutil.copy(goal3.GOAL / "families.py", g / "families.py")
+    # Goal 3's own `families`, loaded before GOAL is a folder of this test: an import stays for
+    # every test after it, and a copy loaded from here had no rule files beside it
+    monkeypatch.syspath_prepend(str(goal3.GOAL))
+    importlib.import_module("families")
     real = (goal3.GOAL / "results" / "surface3.jsonl").read_text(encoding="utf-8").splitlines()[0]
     row = json.loads(real)
     (g / "results" / "surface3.jsonl").write_text(
