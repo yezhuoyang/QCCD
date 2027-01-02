@@ -9,6 +9,7 @@ CX is `wrong` (not native).  Needs the compiler (qccdc) and stim; skipped withou
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import sys
@@ -18,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from qccd.bench.contract import ContractError, load_compiler, pack, starter, unpack
+from qccd.bench.contract import ContractError, dir_digest, load_compiler, pack, starter, unpack
 from qccd.bench.suite import Suite, build_suite, hidden_pairs
 
 REPO = Path(__file__).resolve().parents[1]
@@ -69,6 +70,17 @@ def test_the_contract_refuses_what_it_does_not_allow(tmp_path):
         load_compiler(tmp_path)
     s = load_compiler(starter(tmp_path / "start"))
     assert s.name == "my-compiler" and s.runtime == "python3" and s.argv(s.entry)[0] == sys.executable
+
+
+def test_a_compiler_has_one_identity_on_every_system(tmp_path):
+    """Windows sorts "a.py" before "B.py", and the grader, on Linux, after it."""
+    for name in ("B.py", "a.py", "a-b/x.py", "a/x.py"):
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_bytes(name.encode())
+    want = hashlib.sha256()
+    for name in ("B.py", "a/x.py", "a-b/x.py", "a.py"):
+        want.update(name.encode() + b"\0" + hashlib.sha256(name.encode()).digest())
+    assert dir_digest(tmp_path) == "sha256:" + want.hexdigest()
 
 
 def test_a_compiler_archive_round_trips_and_unsafe_ones_are_refused(tmp_path, suite):
