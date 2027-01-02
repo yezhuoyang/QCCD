@@ -26,7 +26,7 @@ site: the equations of a discussion are drawn by a copy of KaTeX the site serves
     site/videos/           the project's videos, from qccd/site/videos.py
 
 A task is `tasks/<id>/task.json`; its `seed` names the directory whose `manifest.json`
-and pages are the board's rows today (`BBResults/studio`, `SmallCode/<code>`).
+holds the board's rows (`BBResults/studio`, `SmallCode/<code>`).
 """
 
 from __future__ import annotations
@@ -873,7 +873,7 @@ def board_index(ts: list[dict]) -> str:
             # the official leaderboard, read live from /official (qccd/site/cowork.py)
             cowork.board_section() + "</section>" +
             boards.compiler_section() + cowork.board_script()
-            + leaderboard.script(t["id"] for t in ts if (t["seed_dir"] / "index.html").exists())
+            + leaderboard.script(t["id"] for t in ts if t["all_rows"])
             + qecpage.moved_script(ts))
     return PAGE.replace("<main>", '<main class="wide">', 1).format(
         title=f"{boards.INDEX_TITLE} - QCCD studio", style=STYLE,
@@ -920,7 +920,7 @@ def memory_index(ts: list[dict]) -> str:
             + boards.goals_section(leaderboard.goal_table(base), base, qecpage.code_links(base))
             + '<section class="lb-sec" id="boards" aria-label="The memory boards">'
             + boards.memory_section(ts, base) + boards.c2lr_section(ts, base) + "</section>"
-            + leaderboard.script(t["id"] for t in ts if (t["seed_dir"] / "index.html").exists()))
+            + leaderboard.script(t["id"] for t in ts if t["all_rows"]))
     return PAGE.replace("<main>", '<main class="wide">', 1).format(
         title=f"{boards.MEMORY_TITLE} - QCCD studio", style=STYLE,
         extra_css=boards.CSS + boards.GOALS_CSS + paper.CSS + leaderboard.CSS + qecpage.CSS, body=body)
