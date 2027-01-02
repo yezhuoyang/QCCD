@@ -29,7 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     from ..arch import Architecture
     from ..compile.programs import closed_loops
-    from ..workspace.evaluator import Toolchain
+    from ..toolchain import Toolchain
     tc = Toolchain.discover()
     if tc.qccdc is None:
         print("qccdc_cli is not installed: `qccd toolchain install`, or build Compiler/ocaml", file=sys.stderr)

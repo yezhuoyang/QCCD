@@ -11,7 +11,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from qccd.compile.driver import finish_compilation
-from qccd.workspace.evaluator import Toolchain
+from qccd.toolchain import Toolchain
 
 
 def main(argv=None):

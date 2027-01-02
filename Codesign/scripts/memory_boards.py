@@ -399,8 +399,8 @@ def main(argv=None) -> int:
         # The compiler is found BEFORE anything is graded.  A bad QCCD_QCCDC used to turn every
         # design into "refused: the compiler is not installed", and those rows replaced a
         # board's saved results and pages: a typo in a path erased a leaderboard.
-        from qccd.qec import _toolchain
-        qccdc = _toolchain()[0]
+        from qccd.toolchain import Toolchain, retired
+        qccdc = Toolchain.discover().qccdc
         if qccdc is None:
             want = os.environ.get("QCCD_QCCDC")
             print("memory_boards: no compiler to grade with"
@@ -408,11 +408,7 @@ def main(argv=None) -> int:
                      ": set QCCD_QCCDC to the published compiler, or run `qccd toolchain install`")
                   + ". Nothing was written.", file=sys.stderr)
             return 2
-        try:
-            from qccd.workspace.toolchain import retired
-            why = retired(qccdc)
-        except Exception:  # noqa: BLE001 -- the workspace package is optional here
-            why = None
+        why = retired(qccdc)
         if why:
             print(f"memory_boards: {why}. Nothing was written.", file=sys.stderr)
             return 2

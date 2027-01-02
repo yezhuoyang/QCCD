@@ -292,7 +292,7 @@ def cmd_toolchain(a) -> int:
     """The prebuilt compiler (toolchain.py): `install` fetches the one for this computer,
     checked against the SHA-256 pinned in the repository; `status` says what is in use;
     `build-checker` builds the proved checker from source; `check FILE` runs it."""
-    from .toolchain import ToolchainError, build_checker, install, run_checker, status
+    from ..toolchain import ToolchainError, build_checker, install, run_checker, status
     if a.action == "build-checker":
         try:
             exe = build_checker()
