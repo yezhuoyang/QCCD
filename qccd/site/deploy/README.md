@@ -144,11 +144,9 @@ checks it on every pull request, and never reaches the server.
 
 **Never copy a whole build over the site, and never with `rsync --delete`.** The Goal 3 point
 pages and the Lean lesson engine are on the server but not in a build, so `--delete` erases
-them; and for some pages (BB144's boards) the live copy is a different, better-checked compile
-than the one a build writes. Build to a fresh folder, compare each page you mean to replace with
-the live one, keep a copy of what you replace, and upload only those files. Build the Distributed
-Computation pages where QCCDCert is installed: without it the build leaves out the studies that run
-it, and names them.
+them. Build to a fresh folder, compare each page you mean to replace with the live one, keep a copy
+of what you replace, and upload only those files. Build the Distributed Computation pages where
+QCCDCert is installed: without it the build leaves out the studies that run it, and names them.
 
 ```sh
 python -m qccd site -o out/site-deploy
