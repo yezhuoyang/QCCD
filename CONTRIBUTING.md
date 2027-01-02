@@ -26,7 +26,7 @@ Python 3.10 or newer. Node.js and Chrome are needed for the browser tests only.
 
 The package is a stack of layers, and a part may import only from its own layer and the ones below. So a machine description never depends on the website, and each part can be used and tested without what is above it. The order is at the end of [`pyproject.toml`](pyproject.toml).
 
-`ignored_imports` there lists the imports that still break the order. Take lines out when you can, and never add one. If you need something from a higher layer, move the shared code down.
+The order has no exceptions. If you need something from a higher layer, move the shared code down.
 
 ### Write a design first
 
