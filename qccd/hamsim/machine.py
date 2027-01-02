@@ -130,9 +130,9 @@ def point(code, family: str, name: str) -> dict:
 
 
 def compile_point(code, family: str, name: str, work: Path | None = None, *, private: bool = False,
-                  rounds: int = ROUNDS, basis: str = BASIS) -> dict:
-    """Compile the code's memory round on the point, judge it, write result.json and the point's
-    record; returns it."""
+                  rounds: int = ROUNDS, basis: str = BASIS, save: bool = True) -> dict:
+    """Compile the code's memory round on the point, judge it, write result.json and, with `save`, the
+    point's record; returns it."""
     work = work or work_dir(name, private)
     from . import syndrome
     sweep, _ = _goal3()
@@ -149,7 +149,8 @@ def compile_point(code, family: str, name: str, work: Path | None = None, *, pri
            "rounds": rounds, "basis": basis, "ions": exp.n_data + exp.n_ancilla, "compile_seconds": seconds,
            "schedule": "SCHEDULE_B2"}
     (work / "result.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
-    save_record(res, private)
+    if save:
+        save_record(res, private)
     return res
 
 
@@ -185,9 +186,9 @@ def circuit_digest(text: str) -> str:
 
 
 def compile_step(st, x: int, work: Path | None = None, *, private: bool = False, plan: dict | None = None,
-                 iters: int = 4000, polish: int = 300, log=None) -> dict:
+                 iters: int = 4000, polish: int = 300, log=None, save: bool = True) -> dict:
     """Compile one whole Trotter step of the stack `st` on a Cyclone ring of `x` traps, judge it,
-    write result.json and the point's record; returns it.  `plan` is a design to compile again
+    write result.json and, with `save`, the point's record; returns it.  `plan` is a design to compile again
     (a record's `plan`): without one the ring is designed here (`step.design`, minutes)."""
     from . import step as stp
     from ..compile import cyclone_router
@@ -213,8 +214,9 @@ def compile_step(st, x: int, work: Path | None = None, *, private: bool = False,
            "circuit_sha256": circuit_digest(sc.qasm), "ring_steps": stp.steps(sc, ring), "rounds": rounds,
            "plan": ring.to_json(), "compile_seconds": seconds}
     (work / "result.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
-    save_record(res, private)
-    keep(work, pt["name"], private)
+    if save:
+        save_record(res, private)
+        keep(work, pt["name"], private)
     return res
 
 
