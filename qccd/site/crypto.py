@@ -20,6 +20,7 @@ from pathlib import Path
 from ..crypto import catalogue as cg
 from ..hamsim import catalogue as ham
 from . import crypto_diagram as dg, hamsim as hs
+from .shell import document
 
 TITLE = "Break Crypto"
 HEADLINE = "Accurately assess the power and limitation of QCCD to break public-key encryption schemes"
@@ -307,19 +308,17 @@ def index_body(cat: dict) -> str:
     return ('<div class="hs bc">' + "\n".join(x for x in b if x) + "</div>").replace(ROOT_MARK, "../")
 
 
-def _page(PAGE: str, STYLE: str, body: str) -> str:
+def _page(body: str) -> str:
     hints = ("<script>window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, "
              + json.dumps(HINTS) + ");</script>")
-    return PAGE.replace("<main>", '<main class="wide">', 1).format(
-        title=f"{TITLE} - QCCD studio", style=STYLE, extra_css=CSS,
-        body=body + hints + "<script>" + hs.RANK_JS + TIP_JS + "</script>")
+    return document(TITLE, css=CSS,
+        wide=True, body=body + hints + "<script>" + hs.RANK_JS + TIP_JS + "</script>")
 
 
 def build_section(out, put) -> dict:
     """Write the section with the site's `put`."""
-    from .shell import PAGE, STYLE
     cat = cg.catalogue()
-    put(f"{SECTION}/index.html", _page(PAGE, STYLE, index_body(cat)), 1, SECTION)
+    put(f"{SECTION}/index.html", _page(index_body(cat)), 1, SECTION)
     s = cg.summary(cat)
     return {"keys": s["keys"], "compiled": s["compiled"], "projected": s["projected"], "published": s["published"]}
 

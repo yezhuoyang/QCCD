@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 
 from .boardrows import FAMHEX, GREY, entry_ok, fam_color, proved, round_ms, short_name
-from .shell import PAGE, STYLE
+from .shell import document
 
 
 def board_index(ts: list[dict]) -> str:
@@ -102,9 +102,7 @@ def board_index(ts: list[dict]) -> str:
             boards.compiler_section() + cowork.board_script()
             + leaderboard.script(t["id"] for t in ts if t["all_rows"])
             + qecpage.moved_script(ts))
-    return PAGE.replace("<main>", '<main class="wide">', 1).format(
-        title=f"{boards.INDEX_TITLE} - QCCD studio", style=STYLE,
-        extra_css=qec_cycle.CSS + boards.CSS + boards.GOALS_CSS + leaderboard.CSS + qecpage.CSS, body=body)
+    return document(boards.INDEX_TITLE, css=qec_cycle.CSS + boards.CSS + boards.GOALS_CSS + leaderboard.CSS + qecpage.CSS, wide=True, body=body)
 
 
 def _memory_cards(boards) -> list:
@@ -148,6 +146,4 @@ def memory_index(ts: list[dict]) -> str:
             + '<section class="lb-sec" id="boards" aria-label="The memory boards">'
             + boards.memory_section(ts, base) + boards.c2lr_section(ts, base) + "</section>"
             + leaderboard.script(t["id"] for t in ts if t["all_rows"]))
-    return PAGE.replace("<main>", '<main class="wide">', 1).format(
-        title=f"{boards.MEMORY_TITLE} - QCCD studio", style=STYLE,
-        extra_css=boards.CSS + boards.GOALS_CSS + paper.CSS + leaderboard.CSS + qecpage.CSS, body=body)
+    return document(boards.MEMORY_TITLE, css=boards.CSS + boards.GOALS_CSS + paper.CSS + leaderboard.CSS + qecpage.CSS, wide=True, body=body)

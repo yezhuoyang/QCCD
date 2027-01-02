@@ -40,6 +40,8 @@ from __future__ import annotations
 
 import re
 
+from .shell import document
+
 #: guarded prefixes, by what guards them: the web server's snippet says the same
 MEMBERS = ("static/3d/", "board/goal1/", "board/goal3/", "board/compiler/", "board/noise/", "history/")
 GRANTED = {"layers": ("layers/",), "hamsim": ("hamsim/m/",)}
@@ -108,20 +110,20 @@ _WAIT = """<script>
 </script>"""
 
 
-def sign_in_page(PAGE: str, STYLE: str) -> str:
+def sign_in_page() -> str:
     """What a visitor gets at a guarded address (401): the page is there once they sign in."""
     body = """<h1>For signed-in readers</h1>
 <p class="sub">This page is part of work that is not published yet, so it is shown to the
 project's readers only. Sign in from the bar above and it opens here.</p>
 <p>An account is by invitation. If you are a collaborator without one, ask the person who
 sent you this address.</p>""" + _WAIT
-    return PAGE.format(title="For signed-in readers - QCCD studio", style=STYLE, extra_css="", body=body)
+    return document("For signed-in readers", body=body)
 
 
-def not_shared_page(PAGE: str, STYLE: str) -> str:
+def not_shared_page() -> str:
     """What a member gets at an address their account was not given (403)."""
     body = """<h1>Not shared with this account</h1>
 <p class="sub">You are signed in, and this page is shared with a few named readers only. It
 holds results that are not published yet.</p>
 <p>The rest of the site is as it was: <a href="/">back to the start</a>.</p>"""
-    return PAGE.format(title="Not shared with this account - QCCD studio", style=STYLE, extra_css="", body=body)
+    return document("Not shared with this account", body=body)
