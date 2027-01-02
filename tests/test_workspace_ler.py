@@ -14,7 +14,8 @@ import time
 import pytest
 
 from qccd.workspace.app import Workspace
-from qccd.workspace.evaluator import Toolchain, metrics_agree
+from qccd.toolchain import Toolchain
+from qccd.workspace.evaluator import metrics_agree
 from qccd.releases import build_release, find_release
 
 TC = Toolchain.discover()

@@ -575,7 +575,7 @@ the template). What was replaced on the server is in `/root/qccd-site-backups/`.
    pages is equal, block for block, to the data of the pages they replace.
 2. **Publish the compiler.** `Compiler/ocaml` changed, so `tests/test_workspace_toolchain.py`
    will fail once this is committed, until the binaries are rebuilt and published and
-   `qccd/workspace/toolchain.json` is updated (`deploy/toolchain/README.md`).
+   `qccd/toolchain.json` is updated (`deploy/toolchain/README.md`).
 3. Run the parity suite's mutation guards (`-k planted_drift`), which were not run here: each
    writes about 240 MB of temporary files, and the disk had 3 GB free.
 

@@ -163,7 +163,7 @@ Every claim about the QCCD platform must be true of the code as it is. Check it 
 * the compiler: `Compiler/ocaml/lib/{place,route,compile,rotate_pipeline,cert}.ml`, `Compiler/README.md`;
 * the rules: `qccd/verify/rules.py`, the rule language `qccd/ruleset/` and `docs/rule-language.md`;
 * the official grader: `qccd/workspace/evaluator.py`, `docs/workspace.md`; the Compiler board:
-  `qccd/bench/{contract,check,harness}.py`; the toolchain: `qccd/workspace/toolchain.py`,
+  `qccd/bench/{contract,check,harness}.py`; the toolchain: `qccd/toolchain.py`,
   `deploy/toolchain/README.md`;
 * the published certificates: `qccd/site/compiled/<id>/`.
 

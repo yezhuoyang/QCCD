@@ -21,9 +21,7 @@ this package costs nothing and the rest of `qccd` stays standard-library only.
 from __future__ import annotations
 
 import json
-import os
 import subprocess
-import sys
 import time
 from pathlib import Path
 from typing import Any, Mapping
@@ -154,21 +152,6 @@ class CompileFailed(RuntimeError):
         self.log = log
 
 
-def _toolchain() -> tuple[Path | None, Path, str]:
-    """(qccdc, bridge dir, python): the workspace's discovery, else the repo's own build."""
-    try:
-        from ..workspace.evaluator import Toolchain
-
-        tc = Toolchain.discover()
-        return tc.qccdc, Path(tc.bridge), tc.python
-    except Exception:  # noqa: BLE001 -- the workspace is optional; fall back to the build tree
-        env = os.environ.get("QCCD_QCCDC")
-        ob = _REPO / "Compiler" / "ocaml" / "_build" / "default" / "bin"
-        cands = [Path(env)] if env else [ob / "qccdc_cli.exe", ob / "qccdc_cli"]
-        qccdc = next((p for p in cands if p.is_file()), None)
-        return qccdc, _REPO / "Compiler" / "bridge", sys.executable
-
-
 _BINARY_PIECES: dict = {}
 
 
@@ -238,7 +221,10 @@ def compile_with_qccdc(qasm_text: str, arch, workdir, *, cool: bool = True,
     """
     work = Path(workdir)
     work.mkdir(parents=True, exist_ok=True)
-    qccdc, bridge, python = _toolchain()
+    from ..toolchain import Toolchain     # here: the Debug page runs this package with no compiler
+
+    tools = Toolchain.discover()
+    qccdc, bridge, python = tools.qccdc, tools.bridge, tools.python
     if qccdc is None:
         raise CompileFailed("toolchain_missing", "the compiler (qccdc_cli) is not installed: "
                             "run `qccd toolchain install`, or build Compiler/ocaml")

@@ -191,8 +191,8 @@ MINIMAL = [
 
 def release_of(exe: Path, *, version_only: bool = False) -> str | None:
     """Which published release a compiler binary is: its sha256 looked up in the toolchain
-    manifest (qccd/workspace/toolchain.json); a binary not there is an unreleased build."""
-    man = json.loads((ROOT / "qccd" / "workspace" / "toolchain.json").read_text(encoding="utf-8"))
+    manifest (qccd/toolchain.json); a binary not there is an unreleased build."""
+    man = json.loads((ROOT / "qccd" / "toolchain.json").read_text(encoding="utf-8"))
     q = man["qccdc_cli"]
     digest = sha256(Path(exe))
     for plat, a in q["assets"].items():

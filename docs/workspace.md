@@ -995,7 +995,7 @@ qccd toolchain build-checker   # on a Mac: build the proved checker from source 
 `qccd toolchain install` fetches `qccdc_cli` for Windows or Linux on x86-64 or macOS on Apple
 silicon, and `qcheck` (the Lean checker) where one is published -- Windows and Linux on x86-64
 -- from qccd.academy. It refuses each download unless its size and SHA-256 match
-`qccd/workspace/toolchain.json`, installs it under `~/.qccd/toolchain/`, and runs it once
+`qccd/toolchain.json`, installs it under `~/.qccd/toolchain/`, and runs it once
 (the compiler on a test circuit, the checker on a certificate it must accept and one it must
 reject). `qccd toolchain status` says which compiler and checker are in use: `QCCD_QCCDC` /
 `QCCD_QCHECK` first, then one built in the checkout, then the installed one. Where no `qcheck`

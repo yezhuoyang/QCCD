@@ -23,7 +23,8 @@ import pytest
 
 from qccd.workspace.app import Workspace, WorkspaceError
 from qccd.workspace.bundle import BundleError, archive_bundle, extract_archive, read_bundle, write_bundle
-from qccd.workspace.evaluator import Toolchain, grade
+from qccd.toolchain import Toolchain
+from qccd.workspace.evaluator import grade
 from qccd.releases import find_release
 
 TC = Toolchain.discover()

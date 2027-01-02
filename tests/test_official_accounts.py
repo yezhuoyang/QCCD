@@ -17,7 +17,7 @@ from qccd.official.service import OfficialError, OfficialService, create_app
 from qccd.official.worker import process_one
 from qccd.workspace.app import Workspace
 from qccd.workspace.bundle import archive_bundle, read_bundle
-from qccd.workspace.evaluator import Toolchain
+from qccd.toolchain import Toolchain
 from qccd.releases import RELEASES_DIR
 
 SECRET = "s" * 40

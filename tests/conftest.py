@@ -48,7 +48,7 @@ def _browser() -> bool:
 
 
 def _tool(name: str) -> bool:
-    from qccd.workspace.evaluator import Toolchain
+    from qccd.toolchain import Toolchain
     return getattr(Toolchain.discover(), name) is not None
 
 
