@@ -86,7 +86,6 @@ layers = [
   "arch : ir : phys : codes : sim : history : project : repo_paths : procs : jsonsafe : toolchain",
 ]
 ignored_imports = [
-  "qccd.ruleset.compile -> qccd.compile.cooling",
   "qccd.ruleset.machine -> qccd.gadget.checks",
   "qccd.ruleset.machine -> qccd.gadget.floorplan",
   "qccd.ruleset.machine -> qccd.gadget.heat",
@@ -96,7 +95,6 @@ ignored_imports = [
   "qccd.cert.planner -> qccd.distributed.admission",
   "qccd.cert.planner -> qccd.distributed.shuttles",
   "qccd.cert.studio_examples -> qccd.viz.course",
-  "qccd.compile.c2lr_router -> qccd.bench.contract",
   "qccd.workspace.cli -> qccd.__main__",
   "qccd.workspace.service -> qccd.site.debugpage",
 ]

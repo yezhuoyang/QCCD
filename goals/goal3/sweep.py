@@ -471,7 +471,7 @@ def replayed(family: str, exp, arch_p: Path, cooled: Path, cert: dict, rules: st
     from qccd.ir.tsir import TSIR
     from qccd.ruleset import FAILS, HOLDS, check, legacy_config
     from qccd.ruleset import load as load_rules
-    from qccd.ruleset.compile import circuit_of_certificate
+    from qccd.ruleset.model import circuit_of_certificate
     from qccd.ruleset.programme import programme_execution
     from qccd.workspace.metrics import compute_metrics
     arch = load(str(arch_p))
