@@ -25,6 +25,7 @@ from ..arch import load as load_arch
 from ..cost.hardware import hardware_report
 from ..cost.models import CostModel
 from ..ir.tsir import TSIR
+from ..repo_paths import MICRO_QCCDCERT
 from ..verify import verify
 
 __all__ = ["CASES", "case_machine", "judge", "verdicts", "cases_for_page", "measured"]
@@ -36,25 +37,21 @@ MATRIX = ROOT / "Compiler" / "build" / "matrix"
 #: no Part D table and `qccd tutorial` skipped the companion page (Yuewen, 2026-10-15).  The
 #: copies differ from the build's only in `meta.prov.root`, blanked: it was this machine's path.
 SHIPPED = ROOT / "Compiler" / "examples" / "micro"
-#: QCCDCert's compiles of micro.qasm, for the machines it compiles (no closed loop):
-#: `python -m qccd.cert.studio_examples --micro` writes them.  They win over the others.
-QCCDCERT = SHIPPED / "qccdcert"
-MICRO_QASM = ROOT / "Compiler" / "examples" / "micro.qasm"
 
 
 def matrix_file(name: str) -> Path:
     """A compiled `micro.qasm` artifact: QCCDCert's when it compiled this machine, else the
     project's compiler's build directory when it has one (a fresh matrix run), else the copy
     the repository ships, which may not exist either."""
-    if (QCCDCERT / name).exists():
-        return QCCDCERT / name
+    if (MICRO_QCCDCERT / name).exists():
+        return MICRO_QCCDCERT / name
     built = MATRIX / name
     return built if built.exists() else SHIPPED / name
 
 
 def compiled_by(name: str) -> str:
     """Which compiler wrote a micro artifact: QCCDCert, or the project's own (rotation)."""
-    return "QCCDCert" if (QCCDCERT / name).exists() else "the project's compiler"
+    return "QCCDCert" if (MICRO_QCCDCERT / name).exists() else "the project's compiler"
 
 #: The nine shipped architectures Part D compares, in the order the table shows them.
 ARCHES = ("chain", "stationary_chain", "h2_racetrack", "cyclone_base", "cyclone_dual_loop",
