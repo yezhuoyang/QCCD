@@ -330,7 +330,8 @@ def cmd_tutorial(args) -> int:
     """`qccd tutorial` -- the studio page with its course, and the compiled companion page that the
     course's Part D steps through (the browser cannot run the compiler).  The studio page links to
     the companion by file name, so both go into one directory."""
-    from .viz.course import MICRO_QASM, matrix_file
+    from .repo_paths import MICRO_QASM
+    from .viz.course import matrix_file
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     page = dict(model=_model(args), max_frames=args.max_frames, open_pane="L")

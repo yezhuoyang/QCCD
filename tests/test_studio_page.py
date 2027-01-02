@@ -7,7 +7,8 @@ import pytest
 
 from qccd.ir import TSIR
 from qccd.viz import studio
-from qccd.viz.course import MICRO_QASM, SHIPPED
+from qccd.repo_paths import MICRO_QASM
+from qccd.viz.course import SHIPPED
 
 MICRO = SHIPPED / "micro_grid9x9.cooled.tsir.json"
 

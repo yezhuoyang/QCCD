@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from ..repo_paths import MICRO_QASM, MICRO_QCCDCERT
 from .driver import SPREAD, compile_for_machine
 from .toolchain import ROOT
 
@@ -108,9 +109,8 @@ def build_micro() -> list[str]:
     from .extensions import heat
     from ..cost import corrected_model
     from ..ir.tsir import TSIR
-    from ..viz.course import MICRO_QASM, QCCDCERT
     import subprocess
-    QCCDCERT.mkdir(parents=True, exist_ok=True)
+    MICRO_QCCDCERT.mkdir(parents=True, exist_ok=True)
     model = corrected_model()
     done = []
     for stem in MICRO_ARCHES:
@@ -121,11 +121,11 @@ def build_micro() -> list[str]:
         work = ROOT / "out" / "cert" / f"micro_{stem}"
         r = compile_for_machine(arch, model, MICRO_QASM, work)
         cooled, _ = heat(r.tsir, arch, model)
-        (QCCDCERT / f"micro_{stem}.tsir.json").write_text(json.dumps(r.tsir, indent=1) + "\n", encoding="utf-8")
-        (QCCDCERT / f"micro_{stem}.cooled.tsir.json").write_text(json.dumps(publishable(cooled.to_json()), indent=1) + "\n",
-                                                                encoding="utf-8")
-        (QCCDCERT / f"micro_{stem}.qcert.json").write_text(json.dumps(r.certificate, indent=1) + "\n",
-                                                          encoding="utf-8")
+        (MICRO_QCCDCERT / f"micro_{stem}.tsir.json").write_text(json.dumps(r.tsir, indent=1) + "\n", encoding="utf-8")
+        (MICRO_QCCDCERT / f"micro_{stem}.cooled.tsir.json").write_text(
+            json.dumps(publishable(cooled.to_json()), indent=1) + "\n", encoding="utf-8")
+        (MICRO_QCCDCERT / f"micro_{stem}.qcert.json").write_text(
+            json.dumps(r.certificate, indent=1) + "\n", encoding="utf-8")
         print(f"  micro on {stem}: {len(r.compilation.execution['instructions'])} events, {r.compilation.finish} us")
         done.append(stem)
     return done
