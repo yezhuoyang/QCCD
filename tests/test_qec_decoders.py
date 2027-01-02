@@ -27,7 +27,6 @@ pytest.importorskip("pymatching")
 pytest.importorskip("ldpc")
 
 from qccd.qec import _LER_BUDGET_KEYS, bb, get_experiment, ideal_stim  # noqa: E402
-from qccd.qec import decode as D  # noqa: E402
 from qccd.qec.decode import (BEAM_ENV, BEAM_KEYS, BEAM_PRESETS, DecoderNotInstalled, LerEstimate,  # noqa: E402
                              beam_settings, choose_decoder, describe_decoder, estimate_ler)
 

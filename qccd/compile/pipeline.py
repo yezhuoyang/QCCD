@@ -22,11 +22,11 @@ has an obvious home and a baseline to beat.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable, Mapping, Sequence
+from typing import Callable, Sequence
 
 from ..arch import Architecture, OperatingPointPolicy
-from ..codes.bb import BBCode, Check
-from ..cost.models import CostModel, corrected_model
+from ..codes.bb import BBCode
+from ..cost.models import corrected_model
 from ..ir.tsir import TSIR, Instruction, Participant, loop_shift
 from ..verify import verify
 from .cooling import CoolingPolicy, insert_cooling
@@ -242,7 +242,6 @@ def pass_simd(arch: Architecture, code: BBCode, policy: CompilePolicy, state: di
     only gets hard once contacts can be deferred, which is a different binder.
     """
     loop_id = state["loop_id"]
-    nodes = state["nodes"]
     prog = TSIR(name=f"{code.name}_esm", arch_spec=f"arch/{arch.name}.arch.json")
     ions = {q: f"d{q + 1}" for q in state["placement"]}
     plc = {ions[q]: node for q, node in state["placement"].items()}

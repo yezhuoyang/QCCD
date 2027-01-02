@@ -92,7 +92,7 @@ def main() -> int:
     print(f"  = total, replayed      {statistics.mean(transits):8.2f}   "
           f"(min {min(transits)}, max {max(transits)}; the spread is the "
           f"starting offset mod {slots // n_verticals})")
-    print(f"  PLAN 0.5 states 445; rotation-only reproduces it exactly.")
+    print("  PLAN 0.5 states 445; rotation-only reproduces it exactly.")
 
     _rule("Quanta per data ion per ESM round")
     rot_shuttle = hops * shuttle_pt.quanta

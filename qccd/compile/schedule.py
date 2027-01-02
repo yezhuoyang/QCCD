@@ -24,7 +24,6 @@ available here, which is exactly why the platform should not grant it to itself.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from typing import Mapping
 
 from ..arch import Architecture
 from ..ir.tsir import TSIR, Instruction, iter_pairs

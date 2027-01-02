@@ -343,7 +343,6 @@ console.log(JSON.stringify({ ok: rr.ok !== false, n: N(),
 def test_an_explicit_file_opens_back_byte_for_byte(studio, tmp_path):
     """Where the exact fixed point does hold: a document that was already explicit, which
     is every document the studio itself writes."""
-    doc = json.loads((ARCH / "grid9x9.arch.json").read_text(encoding="utf-8"))
     r = drive(studio, tmp_path, """
 const doc = fs.readFileSync(process.argv[3], 'utf8');
 E.importText(doc);

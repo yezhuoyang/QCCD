@@ -65,7 +65,6 @@ def build(out: Path = OUT) -> list[dict]:
     from ..arch import Architecture
     from .extensions import heat
     from ..cost import corrected_model
-    from ..ir.tsir import TSIR
     from ..verify import verify
     model = corrected_model()
     archs = {}
@@ -108,7 +107,6 @@ def build_micro() -> list[str]:
     from ..arch import Architecture
     from .extensions import heat
     from ..cost import corrected_model
-    from ..ir.tsir import TSIR
     import subprocess
     MICRO_QCCDCERT.mkdir(parents=True, exist_ok=True)
     model = corrected_model()

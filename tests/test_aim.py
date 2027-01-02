@@ -107,7 +107,7 @@ _ZOOM = """
 
 
 def _drift(page: Path, script: str) -> dict:
-    js = tmp = Path(page).with_suffix(".probe.mjs")
+    js = Path(page).with_suffix(".probe.mjs")
     js.write_text(script, encoding="utf-8")
     out = subprocess.run([NODE, str(js), str(page)], capture_output=True, text=True,
                          timeout=600)

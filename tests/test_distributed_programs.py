@@ -26,7 +26,7 @@ from zipfile import ZipFile
 
 import pytest
 
-from qccd.distributed.ir import archive, hamiltonian, native, page, proof, readback, tla, web
+from qccd.distributed.ir import archive, hamiltonian, page, proof, readback, tla, web
 from qccd.distributed.ir.case import compile_case, open_case
 from qccd.distributed.ir.check import Source, check_dqc, check_machine, check_net, read_qasm
 from qccd.distributed.ir.distribute import NoRoom, distribute, place

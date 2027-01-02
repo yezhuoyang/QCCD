@@ -13,10 +13,8 @@ of the graph.
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 from statistics import mean
-from typing import Mapping, Sequence
 
 from ..arch import Architecture
 from ..cost.models import QUANTA_COMPONENTS, CostModel
