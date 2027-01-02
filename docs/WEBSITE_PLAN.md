@@ -140,7 +140,7 @@ The compiler is 5.3 k lines of OCaml over yojson with no Unix dependency. Build 
   receive TSIR + certificate, load the TSIR as the programme (the page already renders
   TSIR: every leaderboard page is `render_html` over TSIR).
 
-Cooling insertion (`insert_cooling.py`) and the checker-input assembly
+Cooling insertion (`qccd.compile.cool`) and the checker-input assembly
 (`mk_qcheck_input.py`, the trap-hop BFS that must not come from the compiler) are ported
 to JavaScript (~200 lines together) with parity tests against the Python originals.
 

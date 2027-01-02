@@ -8,7 +8,7 @@
 #   OCaml   qccdc arch         reads every expanded architecture
 #   OCaml   qccdc roundtrip    reads and rewrites every TSIR fixture
 #   Python  diff_tsir.py       every field preserved, in order
-#   Python  check_tsir.py      the OCaml-written deck schedule still replays to
+#   Python  check_tsir         the OCaml-written deck schedule still replays to
 #                              397 184 cost / 8 808 steps with every rule passing
 #
 # The last step is the one that matters.  A round-trip that preserves the document but
@@ -69,8 +69,8 @@ done
 
 echo
 echo "=== 5. the OCaml-written deck schedule still hits the oracle ==="
-$PY bridge/check_tsir.py "$BUILD/rt_deck24.tsir.json" \
-  --arch arch/ring144_24v.arch.json --model deck \
+$PY -m qccd.verify.check_tsir "$BUILD/rt_deck24.tsir.json" \
+  --arch ../arch/ring144_24v.arch.json --model deck \
   --expect-cost 397184 --expect-steps 8808 || fail=1
 
 echo

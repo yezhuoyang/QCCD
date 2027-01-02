@@ -1,21 +1,20 @@
-"""Finish native compilation with checked physical stages and artifact acceptance."""
+"""Finish a native compilation: its stages checked, its physical stages made, its files accepted.
+
+    python -m qccd.compile.finish PREFIX --qasm C.qasm --arch A.arch.json --expanded-arch A.expanded.json
+"""
+
 from __future__ import annotations
 
 import argparse
 import json
-import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-from qccd.compile.driver import finish_compilation
-from qccd.toolchain import Toolchain
+from ..toolchain import Toolchain
+from .driver import finish_compilation
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__)
+    ap = argparse.ArgumentParser(prog="python -m qccd.compile.finish", description=__doc__.splitlines()[0])
     ap.add_argument("prefix")
     ap.add_argument("--qasm", required=True)
     ap.add_argument("--arch", required=True)

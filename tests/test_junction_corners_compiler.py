@@ -26,7 +26,6 @@ from __future__ import annotations
 import copy
 import json
 import subprocess
-import sys
 from collections import Counter
 from pathlib import Path
 
@@ -43,7 +42,6 @@ from qccd.verify.replay import replay
 from qccd.toolchain import Toolchain
 
 REPO = Path(__file__).resolve().parents[1]
-BRIDGE = REPO / "Compiler" / "bridge"
 EXAMPLES = REPO / "Compiler" / "examples"
 TOOLS = Toolchain.discover()
 QCCDC = TOOLS.qccdc
@@ -120,8 +118,8 @@ def _compile(name: str, circuit: str, mode: str, tmp_path: Path):
                          "--arch", str(exp), "--program", str(tmp_path / "prog.tsir.json")],
                         capture_output=True, text=True, timeout=600)
     assert '"accepted":true' in cs.stdout, cs.stdout[-400:] + cs.stderr[-400:]
-    subprocess.run([sys.executable, str(BRIDGE / "insert_cooling.py"), str(tmp_path / "prog.tsir.json"),
-                    "--arch", str(arch_path), "-o", str(tmp_path / "prog.cooled.tsir.json")],
+    subprocess.run(python_module("qccd.compile.cool", tmp_path / "prog.tsir.json", "--arch", arch_path,
+                                 "-o", tmp_path / "prog.cooled.tsir.json"),
                    check=True, capture_output=True)
     arch = Architecture.from_json(doc)
     dev = arch.device

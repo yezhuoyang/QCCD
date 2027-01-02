@@ -43,8 +43,8 @@ from qccd.arch import load  # noqa: E402
 from qccd.arch.expanded import write as write_expanded  # noqa: E402
 from qccd.codes.bb import gross_code  # noqa: E402
 from qccd.ir.tsir import TSIR  # noqa: E402
+from qccd.procs import python_module  # noqa: E402
 
-BRIDGE = ROOT / "Compiler" / "bridge"
 QCCDC = ROOT / "Compiler" / "ocaml" / "_build" / "default" / "bin" / "qccdc_cli.exe"
 TEMPLATE = ROOT / "Compiler" / "build" / "q06j" / "torus12x12.arch.json"   # the SOURCE doc: the expanded one carries derived keys
 
@@ -194,8 +194,8 @@ def compile_and_score(out: Path, key: str, arch_p: Path, qasm: Path, init: dict 
         m = re.search(r"(unroutable[^\n]*|Unroutable[^\n]*|unrealised[^\n]*|exception[^\n]*)", log)
         return {**row, "status": "refused", "reason": (m.group(1) if m else log[-400:]).strip()}
     cooled = Path(str(prefix) + ".cooled.tsir.json")
-    sh([sys.executable, BRIDGE / "insert_cooling.py", tsir, "--arch", arch_p, "-o", cooled])
-    rc, rlog, _ = sh([sys.executable, BRIDGE / "check_tsir.py", cooled, "--arch", arch_p, "--model", "corrected"])
+    sh(python_module("qccd.compile.cool", tsir, "--arch", arch_p, "-o", cooled))
+    rc, rlog, _ = sh(python_module("qccd.verify.check_tsir", cooled, "--arch", arch_p, "--model", "corrected"))
     row["rules"] = next((ln.strip() for ln in rlog.splitlines() if "rules passed" in ln), "?")
     row["rules_ok"] = "RULES FAILED" not in rlog and rc == 0
     row["rules_failed"] = re.findall(r"RULES FAILED: \[([^\]]*)\]", rlog)
