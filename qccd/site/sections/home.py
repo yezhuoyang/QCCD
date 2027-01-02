@@ -13,8 +13,8 @@ from ...viz.linked import files as studio_files
 from ...viz.render import stage3d_files
 from .. import access, agentic, cowork, discuss, leaderboard, qec_cycle, videos
 from .. import history as update_history
-from ..build import (DOC_NAMES, HERE, PAGE, STYLE, credit_page, doc_page, favicon, landing, learn_page,
-                     people_page, publications_page)
+from ..build import DOC_NAMES, HERE, credit_page, doc_page, landing, learn_page, people_page, publications_page
+from ..shell import PAGE, STYLE, favicon
 from .site import STUDIO
 
 

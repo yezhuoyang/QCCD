@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ...viz import linked
 from .. import build as pages
-from .. import debugpage
+from .. import debugpage, shell
 
 MARKER = ".qccd-site"
 #: where the site serves the Studio of its design pages (`viz.linked.files`)
@@ -56,10 +56,10 @@ class Site:
         for all of them (`STUDIO`): a change to the Studio is a change to those files alone."""
         if app and linked.DATA_OPEN in page:
             page = linked.link(page, "__SITEROOT__" + STUDIO)
-        page = pages.with_nav(page, depth, active, self.index_json, app=app, extra=extra)
+        page = shell.with_nav(page, depth, active, self.index_json, app=app, extra=extra)
         if app:
             page = debugpage.with_loader(page)      # its Debug button opens the debugger beside the program
-        page = page.replace("__FOOTER__", pages.FOOTER).replace("__SITEROOT__", pages.site_root(depth))
+        page = page.replace("__FOOTER__", shell.FOOTER).replace("__SITEROOT__", shell.site_root(depth))
         self.write(rel, page)
         self.pages += 1
 

@@ -138,7 +138,7 @@ def index_entries() -> list[dict]:
 
 def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print) -> dict:
     """Write `architecture/` and `gadgets/` under the site directory `out` through the site's `put`."""
-    from .build import PAGE, STYLE
+    from .shell import PAGE, STYLE
     from ..gadget.floorplan import FLOORPLANS_DIR, load_file
     from ..gadget.library import LeafLibrary
     from ..gadget.verified import build_algorithm

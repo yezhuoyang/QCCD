@@ -30,7 +30,8 @@ import pytest
 pytest.importorskip("qccd.site.progress", reason="the site package is not in this tree")
 
 from qccd.site import progress  # noqa: E402
-from qccd.site.build import PAGE, PART_ART, PART_COLOR, STYLE, lessons, with_nav  # noqa: E402
+from qccd.site.build import PART_ART, PART_COLOR, lessons  # noqa: E402
+from qccd.site.shell import PAGE, STYLE, with_nav  # noqa: E402
 from qccd.viz.linked import DATA_OPEN  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
