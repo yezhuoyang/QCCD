@@ -44,6 +44,7 @@ from qccd.arch.device import Architecture
 from qccd.compile.programs import closed_loops
 from qccd.cost.models import corrected_model
 from qccd.ir.tsir import TSIR
+from qccd.procs import python_module
 from qccd.verify.replay import replay
 from qccd.toolchain import Toolchain
 
@@ -251,8 +252,8 @@ def test_the_proved_checker_admits_a_move_that_crosses_a_junction_site(tmp_path)
     raw, arch, _ = _compile(hexagon_lattice(True), "steane_esm", tmp_path, mode="compile")
     crossing = [p for ins in raw["instructions"] if ins["type"] == "simd" for p in ins["participants"] if len(p["via"]) > 1]
     assert crossing, "no move crosses a junction site: the check has nothing to see"
-    subprocess.run([sys.executable, str(BRIDGE / "mk_qcheck_input.py"), str(tmp_path / "prog"), "--arch",
-                    str(tmp_path / "device.expanded.json"), "-o", str(tmp_path / "qin.json")], check=True, capture_output=True)
+    subprocess.run(python_module("qccd.verify.mk_qcheck_input", tmp_path / "prog", "--arch",
+                                 tmp_path / "device.expanded.json", "-o", tmp_path / "qin.json"), check=True, capture_output=True)
     cp = subprocess.run([str(qcheck), str(tmp_path / "qin.json")], capture_output=True, text=True, timeout=900)
     assert "ACCEPTED" in cp.stdout, (cp.stdout + cp.stderr)[-600:]
 
@@ -306,8 +307,8 @@ def _h2_minimal(case, tmp_path):
         reports[which] = rep.rules.summary()
     qcheck = REPO / "Compiler" / "lean" / ".lake" / "build" / "bin" / ("qcheck.exe" if sys.platform == "win32" else "qcheck")
     if qcheck.exists():
-        subprocess.run([sys.executable, str(BRIDGE / "mk_qcheck_input.py"), str(tmp_path / "prog"), "--arch", str(exp),
-                        "-o", str(tmp_path / "qin.json")], check=True, capture_output=True)
+        subprocess.run(python_module("qccd.verify.mk_qcheck_input", tmp_path / "prog", "--arch", exp,
+                                     "-o", tmp_path / "qin.json"), check=True, capture_output=True)
         qc = subprocess.run([str(qcheck), str(tmp_path / "qin.json")], capture_output=True, text=True, timeout=900)
         assert "ACCEPTED" in qc.stdout, (qc.stdout + qc.stderr)[-600:]
     raw = json.loads((tmp_path / "prog.tsir.json").read_text(encoding="utf-8"))
@@ -419,14 +420,10 @@ def _r10(prefix, qasm, arch, expanded):
     against the circuit's (`check_cert.py`), and the proved Lean checker when it is built."""
     pytest.importorskip("stim")
     pytest.importorskip("qiskit")
-    sys.path.insert(0, str(BRIDGE))
-    from check_cert import find_qcheck
-
-    cmd = [sys.executable, str(BRIDGE / "check_cert.py"), str(prefix), "--qasm", str(qasm), "--arch", str(arch),
-           "--json"]
-    if find_qcheck(REPO / "Compiler" / "lean") is not None:
-        subprocess.run([sys.executable, str(BRIDGE / "mk_qcheck_input.py"), str(prefix), "--arch", str(expanded),
-                        "-o", str(prefix) + ".qin.json"], check=True, capture_output=True)
+    cmd = python_module("qccd.verify.check_cert", prefix, "--qasm", qasm, "--arch", arch, "--json")
+    if Toolchain.discover().qcheck is not None:
+        subprocess.run(python_module("qccd.verify.mk_qcheck_input", prefix, "--arch", expanded,
+                                     "-o", str(prefix) + ".qin.json"), check=True, capture_output=True)
         cmd += ["--qcheck", str(prefix) + ".qin.json"]
     cp = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
     return json.loads(cp.stdout)
@@ -520,9 +517,8 @@ def test_a_crowded_layer_is_split_not_refused(tmp_path):
     doc = json.loads((REPO / "arch" / "grid9x9.arch.json").read_text(encoding="utf-8"))
     _, _, bad = _compile(doc, None, tmp_path, mode="compile", qasm=tmp_path / "c.qasm")
     assert not bad, f"{dict(Counter(v.rule for v in bad))}; first: {bad[0]}"
-    cp = subprocess.run([sys.executable, str(BRIDGE / "check_cert.py"), str(tmp_path / "prog"),
-                         "--qasm", str(tmp_path / "c.qasm"), "--arch", str(tmp_path / "device.arch.json"),
-                         "--json"], capture_output=True, text=True, timeout=600)
+    cp = subprocess.run(python_module("qccd.verify.check_cert", tmp_path / "prog", "--qasm", tmp_path / "c.qasm",
+                                      "--arch", tmp_path / "device.arch.json", "--json"), capture_output=True, text=True, timeout=600)
     verdict = json.loads(cp.stdout)
     assert verdict["order"] == "ok" and verdict["o2_semantics"] == "ok" and verdict["o1_transport"] == "ok"
 
@@ -547,9 +543,8 @@ def test_a_layer_no_single_plan_carries_is_routed_in_pieces(tmp_path):
     _, _, bad = _compile(doc, None, tmp_path, mode="compile", qasm=tmp_path / "c.qasm", flags=["--pieces"])
     assert not bad, f"{dict(Counter(v.rule for v in bad))}; first: {bad[0]}"
     assert json.loads((tmp_path / "prog.stages.json").read_text(encoding="utf-8"))["engine"] == "general-pieces"
-    cp = subprocess.run([sys.executable, str(BRIDGE / "check_cert.py"), str(tmp_path / "prog"),
-                         "--qasm", str(tmp_path / "c.qasm"), "--arch", str(tmp_path / "device.arch.json"),
-                         "--json"], capture_output=True, text=True, timeout=600)
+    cp = subprocess.run(python_module("qccd.verify.check_cert", tmp_path / "prog", "--qasm", tmp_path / "c.qasm",
+                                      "--arch", tmp_path / "device.arch.json", "--json"), capture_output=True, text=True, timeout=600)
     verdict = json.loads(cp.stdout)
     assert all(verdict[k] == "ok" for k in ("binding", "transport", "o1_transport", "order", "o2_semantics")), verdict
 

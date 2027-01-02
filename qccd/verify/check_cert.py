@@ -42,7 +42,7 @@ of a qubit is a CNOT onto a fresh qubit, its `j`-th reset a SWAP with one, so a 
 the wrong ion, at an inequivalent point, or one the circuit does not have moves the tableau
 or the unitary like any gate.  `barrier` is skipped on both sides.
 
-    python Compiler/bridge/check_cert.py build/out/ghz8_grid9x9 \
+    python -m qccd.verify.check_cert build/out/ghz8_grid9x9 \
         --qasm bench/ghz8.qasm --arch arch/grid9x9.arch.json
 """
 
@@ -50,23 +50,16 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.util
 import json
 import math
-import os
 import subprocess
-import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-from qccd.arch import Architecture  # noqa: E402
-from qccd.arch.expanded import expand  # noqa: E402
-from qccd.ir.gate_sets import ALL_NATIVE, ENTANGLERS  # noqa: E402
-from qccd.ir.tsir import TSIR  # noqa: E402
+from ..arch import Architecture
+from ..arch.expanded import expand
+from ..ir.gate_sets import ALL_NATIVE, ENTANGLERS
+from ..ir.tsir import TSIR
+from .mk_qcheck_input import build as build_qcheck_input
 
 PI = math.pi
 #: the pulses the hardware executes, and so the only gates the semantic half can compose: the
@@ -83,35 +76,9 @@ NO_PULSE = "I"
 #: what both semantic routes skip: readout, re-preparation and fences are not unitaries
 NON_UNITARY = ("measure", "reset", "barrier")
 
-_BRIDGE_MODULES: dict = {}
-
-
-def _bridge(name: str):
-    """A script beside this file, loaded by path: this module is imported by path too
-    (`qccd/bench/check.py`, `qccd/workspace/evaluator.py`), when its directory need not be
-    on `sys.path`."""
-    if name not in _BRIDGE_MODULES:
-        spec = importlib.util.spec_from_file_location(f"qccd_check_cert_{name}", HERE / f"{name}.py")
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        _BRIDGE_MODULES[name] = mod
-    return _BRIDGE_MODULES[name]
-
-
 def _unitary():
-    return _bridge("unitary")
-
-
-def find_qcheck(lean: Path) -> Path | None:
-    """The built Lean checker: `QCCD_QCHECK`, else the standalone `lean/checker` package's
-    build, else the full package's; `qcheck.exe` on Windows, `qcheck` elsewhere."""
-    if os.environ.get("QCCD_QCHECK"):
-        return Path(os.environ["QCCD_QCHECK"])
-    for d in (lean / "checker" / ".lake" / "build" / "bin", lean / ".lake" / "build" / "bin"):
-        for name in ("qcheck.exe", "qcheck"):
-            if (d / name).is_file():
-                return d / name
-    return None
+    from . import unitary           # here: it needs numpy, and most of this module does not
+    return unitary
 
 
 def qcheck_binding(qcheck_input: Path, cert: dict, arch: Architecture) -> list[str]:
@@ -124,7 +91,7 @@ def qcheck_binding(qcheck_input: Path, cert: dict, arch: Architecture) -> list[s
     must equal it.  An input made from another program, or from another device, is refused
     rather than believed.
     """
-    want = json.loads(json.dumps(_bridge("mk_qcheck_input").build(cert, expand(arch))))
+    want = json.loads(json.dumps(build_qcheck_input(cert, expand(arch))))
     try:
         got = json.loads(Path(qcheck_input).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
@@ -1001,7 +968,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--qasm", required=True)
     ap.add_argument("--arch", required=True)
     ap.add_argument("--qcheck", default=None,
-                    help="a qcheck input from mk_qcheck_input.py; runs the PROVED Lean "
+                    help="a qcheck input from `python -m qccd.verify.mk_qcheck_input`; runs the PROVED Lean "
                          "checker and lets R10 be reported as `passed`")
     ap.add_argument("--max-unitary-qubits", type=int, default=10,
                     help="fall back to an exact unitary comparison up to this size; "
@@ -1015,7 +982,8 @@ def main(argv: list[str] | None = None) -> int:
     # as the fallback older callers relied on
     arch_path = Path(args.arch)
     if not arch_path.is_absolute() and not arch_path.exists():
-        arch_path = ROOT / args.arch
+        from ..repo_paths import REPO
+        arch_path = REPO / args.arch
     arch = Architecture.from_json(json.loads(arch_path.read_text(encoding="utf-8")))
 
     verdict: dict = {"program": prog.name, "arch": arch.name}
@@ -1065,7 +1033,8 @@ def main(argv: list[str] | None = None) -> int:
     lean_ok: bool | None = None
     unbound: list[str] = []
     if args.qcheck:
-        exe = find_qcheck(ROOT / "Compiler" / "lean")
+        from ..toolchain import Toolchain
+        exe = Toolchain.discover().qcheck
         unbound = qcheck_binding(Path(args.qcheck), cert, arch)
         if unbound:
             # its verdict would be about some other certificate: not run, not believed

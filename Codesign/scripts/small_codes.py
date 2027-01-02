@@ -41,6 +41,7 @@ from q06_campaign import broadcast_use, buildability, score  # noqa: E402
 from qccd.arch import load  # noqa: E402
 from qccd.arch.expanded import write as write_expanded  # noqa: E402
 from qccd.ir.tsir import TSIR  # noqa: E402
+from qccd.procs import python_module  # noqa: E402
 from qccd.repo_paths import resolve, to_repo  # noqa: E402
 
 BRIDGE = ROOT / "Compiler" / "bridge"
@@ -335,8 +336,8 @@ def compile_point(out: Path, code_key: str, dev: dict, qasm: Path) -> dict:
         numbers["build_error"] = f"{type(exc).__name__}"
     # R10: the fast checkers, then the proved one -- small certificates take it seconds
     qc = Path(str(prefix) + ".qcheck.json")
-    sh([sys.executable, BRIDGE / "mk_qcheck_input.py", prefix, "--arch", expanded, "-o", qc])
-    rc, clog, lsecs = sh([sys.executable, BRIDGE / "check_cert.py", prefix, "--qasm", qasm, "--arch", arch_p, "--qcheck", qc], timeout=1800)
+    sh(python_module("qccd.verify.mk_qcheck_input", prefix, "--arch", expanded, "-o", qc))
+    rc, clog, lsecs = sh(python_module("qccd.verify.check_cert", prefix, "--qasm", qasm, "--arch", arch_p, "--qcheck", qc), timeout=1800)
     verdict = next((ln.strip() for ln in clog.splitlines() if "-> R10" in ln), "")
     numbers["r10"] = "R10 passed" in clog
     row.update(status="ok", numbers=numbers, r10_verdict=verdict[:160], lean_seconds=round(lsecs, 1),

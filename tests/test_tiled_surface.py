@@ -32,7 +32,6 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import math
@@ -44,10 +43,11 @@ from qccd.arch.expanded import write as write_expanded
 from qccd.compile.cooling import insert_cooling
 from qccd.compile.tiled_surface import TiledError, compile_tiled, device
 from qccd.cost.models import corrected_model
+from qccd.procs import python_module
 from qccd.qec.experiments import rotated_surface
 from qccd.verify import verify
 
-from test_c2lr_router import BRIDGE, _r10, _r10_blocks
+from test_c2lr_router import _r10, _r10_blocks
 
 
 @pytest.mark.parametrize("d, rounds", [(3, 1), (5, 3), (9, 2)])
@@ -348,8 +348,8 @@ def test_the_proved_checker_accepts_the_certificate(tmp_path):
     write_expanded(load_arch(arch_p), tmp_path / "dev.expanded.json")
     prog.save(str(tmp_path / "prog.tsir.json"), indent=None)
     (tmp_path / "prog.qcert.json").write_text(json.dumps(cert), encoding="utf-8")
-    subprocess.run([sys.executable, str(BRIDGE / "mk_qcheck_input.py"), str(tmp_path / "prog"), "--arch",
-                    str(tmp_path / "dev.expanded.json"), "-o", str(tmp_path / "q.json")],
+    subprocess.run(python_module("qccd.verify.mk_qcheck_input", tmp_path / "prog", "--arch",
+                                 tmp_path / "dev.expanded.json", "-o", tmp_path / "q.json"),
                    check=True, capture_output=True)
     out = subprocess.run([str(exe), str(tmp_path / "q.json")], capture_output=True, text=True, timeout=600)
     assert "ACCEPTED" in out.stdout, out.stdout + out.stderr

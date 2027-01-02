@@ -444,7 +444,7 @@ python goals/goal3/pages.py --out <dir> --work goals/goal3/work [<other trees' w
 - **32 of the 217 pages animate only part of their program.** A page holds 20,000 frames, and most of WISE's
   programs on the larger codes are longer (BB72's reach 195,000 instructions). Such a page says "truncated", and its
   self-check covers the frames it animates. Its numbers are always the whole program's.
-- **Certificates:** the sweep skips the Lean step. `Compiler/bridge/check_cert.py` accepts the certificates of all
+- **Certificates:** the sweep skips the Lean step. `qccd/verify/check_cert.py` accepts the certificates of all
   217 compiled points for transport and for each qubit's gate order (run by hand on 2026-11-19 to 11-22; `tests/test_goal3_deck.py`
   keeps one point of each family). A family's best point should go through the full grader before the paper quotes it.
 - **The HGP code is ours, not Alex's.** Alex had no explicit HGP construction yet, so Goal 3 took the textbook one

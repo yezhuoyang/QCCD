@@ -32,7 +32,7 @@ Only the four single diagonals are used, which arXiv:2403.00756 demonstrates (Se
 programmes pass `c2lr-demonstrated` as well as `c2lr`.  The checkerboard two-pair steps are
 the device's to offer and a better router's to use.
 
-The certificate is the reference compiler's format (`Compiler/bridge/check_cert.py`): each
+The certificate is the reference compiler's format (`qccd/verify/check_cert.py`): each
 crystal a step moves is a plain move at the step's cycle, leg -> junction -> partner leg,
 taken from the replay's own expansion (`C2LRTracker.expand`), so the certificate cannot
 disagree with what the device does; a crystal that stays writes nothing.  The proved Lean

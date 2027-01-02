@@ -8,7 +8,7 @@ transits a plain move may not make.  This is the same re-check for the router
 the router; each boundary is decided from what can be established without it:
 
   circuit normalization   the source as qccdc parses it (`qccdc parse`), op for op, and each
-                          normalized op's unitary against its source op's (Compiler/bridge/unitary.py)
+                          normalized op's unitary against its source op's (qccd/verify/unitary.py)
   dependency analysis     every wire's precedence: qubits, the classical bits measurements
                           write, barrier fences
   initial placement       a bijection of qubits onto crystals, one crystal at rest in each leg,
@@ -41,7 +41,6 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -68,12 +67,11 @@ COVERAGE = {
     "transport_synthesis": ["every swap-or-stay step re-derived from the device's matching (qccd.verify.c2lr)",
                             "C1, C2 and C6 as the replay judges them",
                             "every crystal at rest in a leg after each step"],
-    "native_gate_lowering": ["each op's pulse product equal to its gate up to phase (Compiler/bridge/unitary.py)",
+    "native_gate_lowering": ["each op's pulse product equal to its gate up to phase (qccd/verify/unitary.py)",
                              "operands at the assigned site"],
     "broadcast_packing": ["per-ion ordered atomic effects preserved by the grouping",
                           "command provenance equal to the ops whose pulses it carries"],
 }
-_BRIDGE = Path(__file__).resolve().parents[2] / "Compiler" / "bridge"
 
 
 class Failed(ValueError):
@@ -87,13 +85,6 @@ def _require(ok: bool, message: str) -> None:
 
 def _sha(path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-
-
-def _unitary():
-    if str(_BRIDGE) not in sys.path:
-        sys.path.insert(0, str(_BRIDGE))
-    import unitary
-    return unitary
 
 
 # ------------------------------------------------------------------ the evidence's values
@@ -140,8 +131,8 @@ def source_circuit(qccdc, circuit_path) -> dict:
 
 def _unitary_of(ops: Sequence[dict], qubits: Sequence[int]) -> Any:
     """The product of `ops` (in order) on the local register `qubits`."""
-    u = _unitary()
     import numpy as np
+    from ..verify import unitary as u
     local = {q: k for k, q in enumerate(qubits)}
     U = np.eye(1 << len(qubits), dtype=complex)
     for o in ops:
@@ -177,10 +168,10 @@ def check_normalization(source: dict, stage: Mapping) -> dict:
             _require(len(group) == 1 and {**group[0], "i": so["i"]} == so,
                      f"source op {s} ({so['name']}) is changed by normalization")
             continue
-        u = _unitary()
+        from ..verify.unitary import same_up_to_phase
         _require(all(set(o["qubits"]) <= set(so["qubits"]) for o in group),
                  f"the normalization of op {s} touches other qubits")
-        ok, _, worst = u.same_up_to_phase(_unitary_of(group, so["qubits"]), _unitary_of([so], so["qubits"]))
+        ok, _, worst = same_up_to_phase(_unitary_of(group, so["qubits"]), _unitary_of([so], so["qubits"]))
         _require(ok, f"the normalization of op {s} ({so['name']}) differs from it (worst entry {worst:.1e})")
     return {"n_qubits": source["n_qubits"], "n_clbits": source["n_clbits"], "ops": norm,
             "source": [int(s) for s in src]}
@@ -214,9 +205,9 @@ def check_manifest(doc: Mapping, *, circuit_path, arch_path, expanded_arch_path,
                    qccdc) -> dict:
     """The verdict on a saved stage manifest, or `Failed` naming the first thing wrong."""
     from ..cost.models import corrected_model
+    from ..verify import unitary as u
     from ..verify.c2lr import C2LRTracker, StepError
     from ..verify.replay import replay
-    u = _unitary()
 
     _require(doc.get("schema") == SCHEMA, "unknown stage schema")
     _require(doc.get("engine") == ENGINE, f"engine {doc.get('engine')!r} is not the C2LR router")

@@ -32,6 +32,7 @@ from qccd.arch import Architecture, c2lr, cyclone, wise  # noqa: E402
 from qccd.compile import c2lr_router, cyclone_router, wise_router  # noqa: E402
 from qccd.cost.models import corrected_model  # noqa: E402
 from qccd.ir.tsir import TSIR, Instruction, Participant  # noqa: E402
+from qccd.procs import python_module  # noqa: E402
 from qccd.ruleset import FAILS, check, legacy_config, load as load_rules  # noqa: E402
 from qccd.ruleset.model import circuit_of_certificate  # noqa: E402
 from qccd.ruleset.programme import programme_execution  # noqa: E402
@@ -186,9 +187,8 @@ def test_each_family_keeps_its_own_rule_set(compiled):
 def test_the_certificate_checker_finds_the_circuit_s_order_kept(compiled):
     """The independent word on what the compilers did: every op in its place on every qubit."""
     _family, _exp, _arch, _prog, _cert, work = compiled
-    done = subprocess.run([sys.executable, str(ROOT / "Compiler" / "bridge" / "check_cert.py"), str(work / "prog"),
-                           "--qasm", str(work / "circuit.qasm"), "--arch", str(work / "device.arch.json"), "--json"],
-                          capture_output=True, text=True, cwd=ROOT)
+    done = subprocess.run(python_module("qccd.verify.check_cert", work / "prog", "--qasm", work / "circuit.qasm",
+                                        "--arch", work / "device.arch.json", "--json"), capture_output=True, text=True, cwd=ROOT)
     got = json.loads(done.stdout)
     assert got["order"] == "ok" and got["transport"] == "ok", done.stdout[-400:]
 
