@@ -304,7 +304,7 @@ class ResultsMixin:
         design behind anyone's back."""
         from .core import WorkspaceError
         from ..toolchain import Toolchain
-        from ..procs import run_limited
+        from ..procs import python_module, run_limited
         tc = Toolchain.discover()
         if tc.qccdc is None:
             raise WorkspaceError("toolchain_missing", "the compiler (qccdc_cli) is not installed: run "
@@ -340,12 +340,13 @@ class ResultsMixin:
             accepted, False when it is rejected (the reason is logged), or the job's result."""
             nonlocal compilation, log
             self._progress(jid, "stages", "checking stage artifacts, timing, cooling and source semantics")
-            args = [tc.python, tc.bridge / "finish_staged.py", work / "prog", "--qasm", work / "circuit.qasm",
-                    "--arch", work / "device.arch.json", "--expanded-arch", work / "device.expanded.json",
-                    "--qccdc", tc.qccdc, "--table",
-                    (rel.manifest.get("physics") or {}).get("rank_table", "qccdsim_jones"),
-                    "--timeout", str(budget), "--semantic-timeout", str(verification_budget),
-                    "--semantic-mem-mb", str(verification_memory)]
+            args = python_module(
+                "qccd.compile.finish", work / "prog", "--qasm", work / "circuit.qasm",
+                "--arch", work / "device.arch.json", "--expanded-arch", work / "device.expanded.json",
+                "--qccdc", tc.qccdc, "--table",
+                (rel.manifest.get("physics") or {}).get("rank_table", "qccdsim_jones"),
+                "--timeout", budget, "--semantic-timeout", verification_budget,
+                "--semantic-mem-mb", verification_memory)
             if tc.qcheck is not None:
                 args += ["--qcheck", tc.qcheck]
             co = run_limited(args, cwd=work, timeout=2 * budget + verification_budget + 600,

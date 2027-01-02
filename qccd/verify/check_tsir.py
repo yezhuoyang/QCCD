@@ -6,7 +6,7 @@ Python, OCaml, a round-trip, a SAT model -- it is judged here, by the same
 "compiler test harness": a program the compiler likes and the verifier rejects is a
 rejected program.
 
-    python Compiler/bridge/check_tsir.py Compiler/build/deck24.tsir.json \
+    python -m qccd.verify.check_tsir Compiler/build/deck24.tsir.json \
         --arch arch/ring144_24v.arch.json --model deck \
         --expect-cost 397184 --expect-steps 8808
 
@@ -17,25 +17,19 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-from qccd.arch import Architecture  # noqa: E402
-from qccd.cost.models import corrected_model, deck_model  # noqa: E402
-from qccd.ir.tsir import TSIR, validate_program  # noqa: E402
-from qccd.verify import verify  # noqa: E402
+from ..arch import load
+from ..cost.models import corrected_model, deck_model
+from ..ir.tsir import TSIR, validate_program
+from . import verify
 
 MODELS = {"deck": deck_model, "corrected": corrected_model}
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(prog="python -m qccd.verify.check_tsir", description=__doc__.splitlines()[0])
     ap.add_argument("program", help="a .tsir.json")
-    ap.add_argument("--arch", default="arch/ring144_24v.arch.json")
+    ap.add_argument("--arch", required=True)
     ap.add_argument("--model", default="deck", choices=sorted(MODELS))
     ap.add_argument("--table", default="qccdsim_jones")
     ap.add_argument("--objective", default="fastest",
@@ -58,8 +52,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {e}")
         return 2
 
-    arch_path = ROOT / args.arch if not Path(args.arch).is_absolute() else Path(args.arch)
-    arch = Architecture.from_json(json.loads(arch_path.read_text(encoding="utf-8")))
+    arch = load(args.arch)
     model = (corrected_model(args.table, objective=args.objective)
              if args.model == "corrected" else MODELS[args.model]())
 

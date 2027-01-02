@@ -126,7 +126,6 @@ def job(tmp_path, monkeypatch):
     }
     file(".stages.json").write_text(json.dumps(stages), encoding="utf-8")
     toolchain = SimpleNamespace(qccdc="test-native-compiler", qcheck=None,
-                               python=sys.executable, bridge=tmp_path,
                                identity=lambda: {"test": "mock external processes only"})
     state = {"semantic": good_semantics(), "semantic_status": "ok",
              "native_verdict": {"accepted": True}, "native_status": "ok", "calls": []}
@@ -313,7 +312,7 @@ def test_studio_run_stores_checked_evidence_and_pins_canonical_artifacts(tmp_pat
     finishing_calls = []
 
     def track_run(args, **kwargs):
-        if any(str(arg).endswith("finish_staged.py") for arg in args):
+        if any(arg == "qccd.compile.finish" for arg in args):
             finishing_calls.append(([str(arg) for arg in args], kwargs))
         return real_run(args, **kwargs)
 
@@ -353,7 +352,7 @@ def test_studio_run_rejects_executable_changed_after_successful_worker(tmp_path,
 
     def mutate_output(args, **kwargs):
         result = real_run(args, **kwargs)
-        if result.ok and any(str(arg).endswith("finish_staged.py") for arg in args):
+        if result.ok and any(arg == "qccd.compile.finish" for arg in args):
             target = Path(kwargs["cwd"]) / "prog.cooled.tsir.json"
             content = json.loads(target.read_text(encoding="utf-8"))
             content["meta"]["changed_after_worker"] = True

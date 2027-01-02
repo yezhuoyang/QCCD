@@ -1,38 +1,23 @@
-"""Pass 8 -- cooling insertion, by calling the pass that already exists.
+"""Cool a compiled program's ions often enough for its gates (rules R7 and R7c).
 
-`qccd/compile/cooling.py` inserts the cooling a program needs to satisfy R7 and R7c, and
-it does something better than "works on the cases tried": its R7 trigger **provably
-converges in one pass**, because a global cool zeroes every ion, so inserting one
-strictly lowers n-bar everywhere downstream -- and the pass asserts that on a re-replay
-rather than assuming it.
+The OCaml compiler writes a program without cooling; `qccd/compile/cooling.py` decides where it goes,
+and a second opinion in OCaml about when an ion is too hot to gate would buy nothing.  This is the command:
 
-Reimplementing that in OCaml would buy nothing and would create a second opinion about
-when an ion is too hot to gate.  `Compiler/PLAN.md` says of this pass: *call it, do not
-rewrite it*.  This is the call.
-
-    python Compiler/bridge/insert_cooling.py build/out/ghz8_grid9x9.tsir.json \
-        --arch arch/grid9x9.arch.json -o build/out/ghz8_grid9x9.cooled.tsir.json
+    python -m qccd.compile.cool ghz8.tsir.json --arch arch/grid9x9.arch.json -o ghz8.cooled.tsir.json
 """
 
 from __future__ import annotations
 
 import argparse
-import json
-import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
-from qccd.arch import Architecture  # noqa: E402
-from qccd.compile.cooling import CoolingPolicy, insert_cooling  # noqa: E402
-from qccd.cost.models import corrected_model  # noqa: E402
-from qccd.ir.tsir import TSIR  # noqa: E402
+from ..arch import load
+from ..cost.models import corrected_model
+from ..ir.tsir import TSIR
+from .cooling import CoolingPolicy, insert_cooling
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = argparse.ArgumentParser(prog="python -m qccd.compile.cool", description=__doc__.splitlines()[0])
     ap.add_argument("program")
     ap.add_argument("--arch", required=True)
     ap.add_argument("-o", "--out", required=True)
@@ -44,8 +29,7 @@ def main(argv: list[str] | None = None) -> int:
                     help="override the architecture's R7 budget (a sweep axis)")
     args = ap.parse_args(argv)
 
-    arch_path = ROOT / args.arch if not Path(args.arch).is_absolute() else Path(args.arch)
-    arch = Architecture.from_json(json.loads(arch_path.read_text(encoding="utf-8")))
+    arch = load(args.arch)
     prog = TSIR.load(args.program)
     model = corrected_model(args.table, objective=args.objective)
 

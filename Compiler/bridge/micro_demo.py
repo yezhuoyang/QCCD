@@ -77,8 +77,8 @@ def compile_one(name: str) -> dict:
     """Compile, cool, verify, and check R10.  Returns what the comparison needs."""
     pre = OUT / f"micro_{name}"
     run([EXE, "compile", QASM, "--arch", BUILD / f"{name}.expanded.json", "-o", pre])
-    run([sys.executable, "bridge/insert_cooling.py", f"{pre}.tsir.json",
-         "--arch", BUILD / f"{name}.arch.json", "-o", f"{pre}.cooled.tsir.json"])
+    run(python_module("qccd.compile.cool", f"{pre}.tsir.json",
+                      "--arch", BUILD / f"{name}.arch.json", "-o", f"{pre}.cooled.tsir.json"))
 
     arch = Architecture.from_json(
         json.loads((BUILD / f"{name}.arch.json").read_text(encoding="utf-8")))

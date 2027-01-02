@@ -224,7 +224,7 @@ def test_digests_and_task_binding_are_checked(frozen, tmp_path):
 def test_skipped_or_unsupported_required_checks_are_never_eligible(frozen, tmp_path):
     rep = grade(find_release("ghz4@1"), frozen, "draft", workdir=tmp_path / "d")
     assert not rep["eligibility"]["eligible"] and _stages(rep)["lean_certificate"] == "skipped"
-    no_lean = Toolchain(qccdc=TC.qccdc, qcheck=None, python=TC.python, bridge=TC.bridge)
+    no_lean = Toolchain(qccdc=TC.qccdc, qcheck=None)
     rep = grade(find_release("ghz4@1"), frozen, "reference", workdir=tmp_path / "n", toolchain=no_lean)
     assert _stages(rep)["lean_certificate"] == "unsupported" and not rep["eligibility"]["eligible"]
 

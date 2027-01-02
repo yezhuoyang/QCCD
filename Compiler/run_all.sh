@@ -65,10 +65,10 @@ echo "-- BB[[144,12,12]] on ring144_24v, which the individual-ion router cannot 
 QC=ocaml/_build/default/bin/qccdc_cli.exe
 $QC rotate build/bb144_esm.qasm --arch build/ring144_24v.expanded.json \
     -o build/out/bb144_rot 2>&1 | tail -3 || fail=1
-$PY bridge/insert_cooling.py build/out/bb144_rot.tsir.json \
-    --arch arch/ring144_24v.arch.json -o build/out/bb144_rot.cooled.tsir.json 2>&1 | tail -1
-$PY bridge/check_tsir.py build/out/bb144_rot.cooled.tsir.json \
-    --arch arch/ring144_24v.arch.json 2>&1 | tail -3 || fail=1
+$PY -m qccd.compile.cool build/out/bb144_rot.tsir.json \
+    --arch ../arch/ring144_24v.arch.json -o build/out/bb144_rot.cooled.tsir.json 2>&1 | tail -1
+$PY -m qccd.verify.check_tsir build/out/bb144_rot.cooled.tsir.json \
+    --arch ../arch/ring144_24v.arch.json 2>&1 | tail -3 || fail=1
 $PY -m qccd.verify.check_cert build/out/bb144_rot --qasm build/bb144_esm.qasm \
     --arch arch/ring144_24v.arch.json 2>&1 | tail -4
 echo "  (the proved Lean checker accepts this one too, in ~5 min -- it is not run here:"

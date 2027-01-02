@@ -54,14 +54,14 @@ Compiler/ocaml/_build/default/bin/qccdc_cli.exe check-stages build/prog.stages.j
 
 A C2LR lattice is compiled by the C2LR router instead (`qccd.compile.c2lr_router`), whose stage
 file names the engine `c2lr-router`. Its swap-or-stay steps name no routes, so `check-stages`
-cannot replay them: `Compiler/bridge/check_c2lr_stages.py` re-checks those stages, and the
+cannot replay them: `python -m qccd.compile.c2lr_stages` re-checks those stages, and the
 driver picks the checker by engine (docs/c2lr.md, section 6d).
 
 After the usual architecture export and native compilation, run the remaining
 stages and final acceptance with:
 
 ```bash
-python Compiler/bridge/finish_staged.py build/prog --qasm circuit.qasm \
+python -m qccd.compile.finish build/prog --qasm circuit.qasm \
   --arch device.arch.json --expanded-arch build/device.expanded.json
 ```
 
@@ -523,7 +523,7 @@ cd ocaml && dune exec bin/qccdc_cli.exe -- arch ../build/ring144_24v.expanded.js
            dune exec bin/qccdc_cli.exe -- roundtrip ../build/deck24.tsir.json -o ../build/out.tsir.json
 
 python bridge/diff_tsir.py  build/deck24.tsir.json build/out.tsir.json
-python bridge/check_tsir.py build/out.tsir.json --model deck \
+python -m qccd.verify.check_tsir build/out.tsir.json --arch ../arch/ring144_24v.arch.json --model deck \
        --expect-cost 397184 --expect-steps 8808
 ```
 
