@@ -34,6 +34,7 @@ from pathlib import Path
 from ..gadget.build import build
 from ..gadget.categories import CATEGORIES, ORDER
 from ..gadget.logicq import parse, parse_file
+from ..gadget.page import link
 from ..gadget.programs import showcase
 from ..repo_paths import REPO as ROOT
 from .shell import FRAMED, document
@@ -52,6 +53,9 @@ ALGORITHMS = ROOT / "examples" / "gadgets" / "algorithms"
 #: the beta showcase: 8 rows of 6 pairs of tiles
 SHOWCASE = (8, 6)
 
+#: where the site serves the viewer of its gadget pages (`gadget.page.files`), from a page of it
+VIEWER = "static/gadget/"
+VIEWER_AT = "__SITEROOT__" + VIEWER
 #: the section's name: in the bar's Research menu, on its front page and in every page's line of where it is
 #: (the user, 2026-12-14: "Architecture" is "Architecture Design", a place under Research)
 TITLE = "Architecture Design"
@@ -155,7 +159,7 @@ def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print) -
         where = base / "algorithms" / f.stem
         res = build_algorithm(f, out_dir=where, leaves=leaves, studio_dir=studio, log=log)
         page = (where / "index.html").read_text(encoding="utf-8")
-        put(f"{SECTION}/algorithms/{f.stem}/index.html", page, 3, HOME, app=True)
+        put(f"{SECTION}/algorithms/{f.stem}/index.html", link(page, VIEWER_AT), 3, HOME, app=True)
         algs[f.stem] = res
 
     # -- the beta builds, at the addresses they have always had ------------------------------
@@ -171,7 +175,7 @@ def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print) -
                     log=log, **size)
         (where / f"{prog.name}.lq").write_text(prog.source, encoding="utf-8")
         page = (where / "index.html").read_text(encoding="utf-8")
-        put(f"{SECTION}/{key}/index.html", page, 2, HOME, app=True)
+        put(f"{SECTION}/{key}/index.html", link(page, VIEWER_AT), 2, HOME, app=True)
         beta[key] = res
 
     # the studio pages are app pages: the bar and the comment layer, once each
