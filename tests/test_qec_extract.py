@@ -94,6 +94,17 @@ def test_compiles_extracts_and_checks(compiled, key, arch, mode):
     assert set(rep["tools"]) == {"stim", "pymatching", "ldpc"}
 
 
+def test_the_compile_folder_may_be_relative(tmp_path, monkeypatch):
+    """The compiler runs inside the folder, so a relative one is made absolute first."""
+    from qccd.toolchain import Toolchain
+
+    if Toolchain.discover().qccdc is None:
+        pytest.skip("qccdc_cli is not built")
+    monkeypatch.chdir(tmp_path)
+    prog, cert = compile_with_qccdc(get_experiment("rep3").qasm, _arch("grid9x9"), "here", mode="compile", timeout=300)
+    assert prog.is_file() and cert.is_file() and prog.parent == (tmp_path / "here").resolve()
+
+
 def test_uncooled_grid_is_an_order_of_magnitude_worse(compiled):
     reports = {}
     for cool in (True, False):
