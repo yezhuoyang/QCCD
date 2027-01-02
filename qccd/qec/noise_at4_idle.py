@@ -6,7 +6,7 @@ src/qccd_presets.py:151-161,194-201 (neither CNOT operand resets).
 """
 import math
 from collections import defaultdict
-from .native import quarter_turns
+from ..sim.pulses import quarter_turns
 from ..evalset.model import Op, OPERATED
 from ..evalset.words import word
 

@@ -48,10 +48,9 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any, Mapping
 
+from ..sim.pulses import ABSTRACT_2Q, ENTANGLING, NotClifford, canonical_abstract, emit_abstract, emit_r, emit_vz
 from .experiments import MemoryExperiment, append_readout
 from .extract import Extraction, ExtractionError, load_arch, load_program, resolve_qubit_map
-from .native import (ABSTRACT_2Q, ENTANGLING, NotClifford, canonical_abstract, emit_abstract,
-                     emit_r, emit_vz)
 from .noise import NoiseModel, get as get_noise
 from .qasm import parse_qasm
 from .stimtext import StimText, declare

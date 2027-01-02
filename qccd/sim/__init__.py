@@ -5,8 +5,9 @@
     tableau     a stabilizer tableau whose signs are symbolic in the measurement record,
                 so one run covers every outcome; stabilizer flows are read off a Choi state
     statevec    a sparse state vector for the few non-Clifford circuits (the T factory)
+    pulses      what one gate of a program does to a stabilizer state, written as stim's gates
 
 Nothing here imports another part of `qccd`.  Who uses it: `qccd.gadget.logic` (is a gadget
 what it promises?), `qccd.distributed` (does a distributed run compute the source circuit?)
-and `qccd.qec.native`.
+and `qccd.qec` (the noisy circuit of a program).
 """

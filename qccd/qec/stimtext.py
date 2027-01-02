@@ -6,7 +6,7 @@ extracted program one operation at a time spent most of the extraction's time in
 `stim.Circuit` once is two orders of magnitude cheaper and gives the same circuit.
 
 `StimText.append(name, targets, arg)` has the signature the pulse emitters in
-`qccd.qec.native` call, so they write into either a real `stim.Circuit` (the tests that
+`qccd.sim.pulses` call, so they write into either a real `stim.Circuit` (the tests that
 compare them with the bridge) or this.
 """
 

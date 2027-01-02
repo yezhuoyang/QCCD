@@ -38,7 +38,7 @@ def native_1q(op: str | None) -> tuple[str, tuple[float, ...]] | None:
     TISCC writes ``P_θ`` for exp(-iθP) (its own table maps X_pi/4 to stim's SQRT_X, Z_pi/4
     to S, Z_pi/2 to Z; `src/hardwaremodel.cpp`), a turn through 2θ.  Our language's pulse
     is R(θ, φ) = exp(-iθ/2 (cos φ X + sin φ Y)) and its Z rotation VZ(λ) = diag(1, e^{iλ})
-    (`qccd.qec.native`), so X_θ is R(2θ, 0), Y_θ is R(2θ, π/2) and Z_θ is VZ(2θ).  An
+    (`qccd.sim.pulses`), so X_θ is R(2θ, 0), Y_θ is R(2θ, π/2) and Z_θ is VZ(2θ).  An
     artifact that records no angle (Jones's RY, RX) gets None and stays a bare R."""
     m = _PAULI_ANGLE.match(op) if isinstance(op, str) else None    # TrapSIMD's ops are numbers
     if not m:
