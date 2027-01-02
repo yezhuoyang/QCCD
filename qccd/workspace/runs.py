@@ -193,7 +193,7 @@ class RunsMixin:
                               _refuse_withdrawn_compiler)
         from .metrics import replay_time
         from .perf import performance
-        from .procs import run_limited
+        from ..procs import run_limited
 
         from ..cert import toolchain as cert_toolchain
         tc = Toolchain.discover()
@@ -530,7 +530,7 @@ def _c2lr_compile(work: Path, name: str, gate_set: str = "ms"):
     reads qccdc's: ok with the programme's length, or nonzero with the router's refusal."""
     import time
     from ..compile.c2lr_router import COMPILER_NAME, Refused, compile_with_stages
-    from .procs import RunResult
+    from ..procs import RunResult
     t0 = time.time()
     try:
         n = compile_with_stages(work, name=name, gate_set=gate_set)

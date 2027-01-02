@@ -13,7 +13,7 @@ import pytest
 
 from qccd.repro.models import (QCCDSIM, QCCDSIM_PHYSICAL, TISCC, QCCDSimAnalyzer,
                                QCCDSimParams, qccdsim_duration, tiscc_duration)
-from qccd.repro.timed import Event, PortGraph, Profile, TimedSchedule, check
+from qccd.verify.timed import Event, PortGraph, Profile, TimedSchedule, check
 
 ROOT = Path(__file__).resolve().parents[1]
 

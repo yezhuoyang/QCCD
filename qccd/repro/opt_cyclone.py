@@ -68,7 +68,7 @@ from typing import Any, Mapping, Sequence
 
 from .importers import cyclone_circuit, cyclone_device
 from .models import CYCLONE, cyclone_duration
-from .timed import Event, Report, TimedSchedule, check
+from ..verify.timed import Event, Report, TimedSchedule, check
 
 __all__ = ["Plan", "gate_us", "ring_device", "naive_plan", "write", "circuit_for",
            "verify", "stim_check", "step_cost", "plan_cost", "strict_times", "optimize",

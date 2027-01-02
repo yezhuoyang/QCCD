@@ -12,7 +12,7 @@ import dataclasses
 import pytest
 
 from qccd.repro import trapsimd as ts
-from qccd.repro.timed import Event, check
+from qccd.verify.timed import Event, check
 
 EXAMPLES = [
     (ts.w1_eager, ts.w1_program, 982.0),
@@ -46,7 +46,7 @@ def test_the_worked_examples_replay_to_the_papers_numbers(build, prog, makespan)
 
 
 def test_a_saved_example_reloads_and_rechecks_from_the_file_alone(tmp_path):
-    from qccd.repro.timed import TimedSchedule
+    from qccd.verify.timed import TimedSchedule
 
     path = ts.w1_batched().save(tmp_path / "fig6.schedule.json")
     rep = checked(TimedSchedule.load(path), ts.w1_program())
@@ -200,10 +200,10 @@ def test_the_program_rule_catches_an_order_the_circuit_forbids():
 
 
 def test_the_core_checker_gaps_and_what_covers_them():
-    """MODEL.md sec. 8: five things qccd.repro.timed could not express, on three positions in
+    """MODEL.md sec. 8: five things qccd.verify.timed could not express, on three positions in
     a row, and what covers each.  Gaps 3 and 4 were closed in the core checker on 2026-10-07
     (a hop follows segments; broadcast cycles never overlap)."""
-    from qccd.repro.timed import PortGraph, Profile, TimedSchedule
+    from qccd.verify.timed import PortGraph, Profile, TimedSchedule
 
     row = PortGraph(sites={f"P{i}": {"capacity": 1} for i in range(3)},
                     segments={"a": ("P0", "P1"), "b": ("P1", "P2")})

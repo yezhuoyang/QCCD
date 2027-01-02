@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from qccd.repro import ionshuttler as ish
-from qccd.repro.timed import check
+from qccd.verify.timed import check
 
 ROOT = Path(__file__).resolve().parents[1] / "Reproduce" / "schoenberger2024"
 ART = ROOT / "artifact"
@@ -379,7 +379,7 @@ def test_layout_a_retimed_move_is_caught():
 
 
 def test_a_saved_schedule_reloads_and_rechecks_from_the_file_alone(tmp_path):
-    from qccd.repro.timed import TimedSchedule
+    from qccd.verify.timed import TimedSchedule
 
     s = ish.import_ionshuttler(FILES[0], circuits_dir=ROOT / "circuits")
     again = TimedSchedule.load(s.save(tmp_path / "x.schedule.json"))

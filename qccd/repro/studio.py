@@ -10,7 +10,7 @@ say which moment of the paper's clock a frame is.
 
 What the Studio then shows is the paper's schedule judged by THIS platform's model (one
 cycle at a time, our 27 rules).  The reproduction itself -- the paper's clock, the paper's
-rules -- is `qccd.repro.timed.check`; the page says both, and which is which.
+rules -- is `qccd.verify.timed.check`; the page says both, and which is which.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from typing import Any, Mapping
 
 from ..ir.tsir import TSIR, Instruction, Participant
 from .devices import TABLES, to_arch_doc
-from .timed import Event, TimedSchedule
+from ..verify.timed import Event, TimedSchedule
 
 __all__ = ["node_id", "studio_arch_doc", "renamed", "named_after_qubits", "gate_label", "to_tsir",
            "native_1q", "pulse_join", "source_payload"]

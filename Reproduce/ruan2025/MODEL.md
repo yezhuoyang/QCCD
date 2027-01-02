@@ -3,7 +3,7 @@
 The paper releases no code, schedules or circuits. The reproduction therefore has two parts:
 
 1. **Exact.** The two fully specified worked examples (Fig. 6 and Fig. 7) are written event by event and
-   replayed in `qccd.repro.timed`. They must reach the paper's own makespans: 982 / 732 µs and 823 / 545 µs.
+   replayed in `qccd.verify.timed`. They must reach the paper's own makespans: 982 / 732 µs and 823 / 545 µs.
 2. **Model level.** We use the paper's device, its timing table and its broadcast rule. The circuits are
    **rebuilt** from the paper's description and scheduled by **our** compiler. The comparison with Table 3
    is therefore a comparison of models, not of artifacts.

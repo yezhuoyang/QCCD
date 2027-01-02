@@ -89,7 +89,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-from .timed import Context, Event, PortGraph, Profile, Report, TimedSchedule, Violation, check
+from ..verify.timed import Context, Event, PortGraph, Profile, Report, TimedSchedule, Violation, check
 
 __all__ = [
     "SAT", "HEURISTIC", "PRINTED", "CLOCK_OFFSET", "IONSHUTTLER_SAT", "IONSHUTTLER_HEURISTIC",

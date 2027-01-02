@@ -50,7 +50,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Sequence
 
 from .models import QCCDSIM, QCCDSIM_PHYSICAL, QCCDSimParams, qccdsim_duration, qccdsim_gate_us
-from .timed import Event, PortGraph, TimedSchedule, check
+from ..verify.timed import Event, PortGraph, TimedSchedule, check
 
 __all__ = ["schedule", "build", "Knobs", "verify", "SchedError", "ALLOWED_KINDS", "candidates"]
 

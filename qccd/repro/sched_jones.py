@@ -52,7 +52,7 @@ from typing import Mapping, Sequence
 
 from .models import JONES, JONES_US, jones_duration
 from .sched import _Busy
-from .timed import Event, PortGraph, TimedSchedule, check
+from ..verify.timed import Event, PortGraph, TimedSchedule, check
 
 __all__ = ["stim_program", "layers", "build", "publish", "Deadlock"]
 
