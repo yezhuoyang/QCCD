@@ -1,4 +1,4 @@
-"""The Debug page's tutorial (qccd/site/debugpage.py LESSONS) and the broken copies it teaches with
+"""The Debug page's tutorial (qccd/debug/panel/lessons.py) and the broken copies it teaches with
 (qccd/debug/faults.py).
 
 A lesson says what the checker will answer: "this rule fails on the good program", "the broken copy
@@ -26,6 +26,7 @@ for p in (ROOT, GOAL):
 from qccd.debug import assertion_rules, open_documents  # noqa: E402
 from qccd.debug.faults import FAULTS, break_program, faults_for  # noqa: E402
 from qccd.ruleset import names, parse  # noqa: E402
+from qccd.debug.panel import LESSONS, config  # noqa: E402
 from qccd.site import debugpage as dp  # noqa: E402
 
 DO_KEYS = {"open", "fault", "check", "write", "tab", "rview", "q", "go", "open_rule", "set"}
@@ -40,14 +41,14 @@ def test_every_lesson_is_well_formed():
     """Ids unique; every step's action and expectation in the page's vocabulary; every rule a
     lesson writes parses; every broken copy is one the lesson's family can have; every lesson's
     Goal 3 program exists; a count it quotes ({n:ID}, {at:ID}) is of a rule some step makes fail."""
-    ids = [l["id"] for l in dp.LESSONS]
+    ids = [l["id"] for l in LESSONS]
     assert len(ids) == len(set(ids)) >= 9
     sets = set(names())
     pages = dp.goal3_pages()
     g3 = {(r["c"], r["f"]) for r in pages}
     points = {(r["c"], r["p"]) for r in pages}
     families = set()
-    for l in dp.LESSONS:
+    for l in LESSONS:
         families.add(l["family"])
         assert l["set"] in sets, l["id"]
         assert (l["code"], l["family"]) in g3, f"{l['id']}: no Goal 3 {l['family']} program on {l['code']}"
@@ -74,17 +75,17 @@ def test_every_lesson_is_well_formed():
                 assert rid in failing, f"{where}: quotes {rid}'s count before any step makes it fail"
     # every Goal 3 architecture is taught; broadcasting, odd-even and in-chain swaps among them
     assert {"C2LR", "WISE", "Cyclone", "Grid", "Conveyor"} <= families
-    text = json.dumps(dp.LESSONS)
+    text = json.dumps(LESSONS)
     for word in ("broadcast", "odd-even", "in-chain swap", "Load", "Save"):
         assert word in text, word
-    tags = {st.get("tag") for l in dp.LESSONS for st in l["steps"]}
+    tags = {st.get("tag") for l in LESSONS for st in l["steps"]}
     assert {"a good rule", "a bad rule", "a bad program"} <= tags, "good and bad examples, of rules and of programs"
 
 
 def test_the_page_carries_the_lessons_and_the_faults():
     public, guarded = dp.split_guarded(dp.catalogue([]))
-    cfg = dp.config(public)
-    assert [l["id"] for l in cfg["lessons"]] == [l["id"] for l in dp.LESSONS]
+    cfg = config(public, dp.PYTHON)
+    assert [l["id"] for l in cfg["lessons"]] == [l["id"] for l in LESSONS]
     assert set(cfg["faults"]) == set(FAULTS)
     # the lessons' programs are for members: in their file, not in the page every visitor fetches
     assert not [r for r in cfg["catalogue"] if r["g"] == "Goal 3"]
@@ -102,7 +103,7 @@ def _compile(family: str, tmp: Path):
     import sweep
     from families import points_for
     exp = boards.experiment("surface3")
-    lesson = next(l for l in dp.LESSONS if l["family"] == family)
+    lesson = next(l for l in LESSONS if l["family"] == family)
     meta = json.loads((GOAL / "codes" / "surface3_z" / "meta.json").read_text(encoding="utf-8"))
     pts = points_for(family, meta)
     # the lesson's point, else the family's first, as the page picks its program
@@ -165,9 +166,9 @@ def _play(lesson, arch, good) -> list[str]:
     return problems
 
 
-@pytest.mark.parametrize("lesson_id", [l["id"] for l in dp.LESSONS])
+@pytest.mark.parametrize("lesson_id", [l["id"] for l in LESSONS])
 def test_every_lesson_says_what_the_checker_answers(lesson_id, programs):
-    lesson = next(l for l in dp.LESSONS if l["id"] == lesson_id)
+    lesson = next(l for l in LESSONS if l["id"] == lesson_id)
     arch, good = programs(lesson["family"])
     assert _play(lesson, arch, good) == []
 
@@ -175,7 +176,7 @@ def test_every_lesson_says_what_the_checker_answers(lesson_id, programs):
 @pytest.mark.parametrize("family", ["C2LR", "WISE", "Cyclone", "Conveyor"])
 def test_every_fault_breaks_its_rule_where_it_says_and_the_good_program_keeps_it(family, programs):
     arch, good = programs(family)
-    lesson = next(l for l in dp.LESSONS if l["family"] == family)
+    lesson = next(l for l in LESSONS if l["family"] == family)
     for fid in faults_for(family):
         f = FAULTS[fid]
         b = break_program(arch, good, fid, lesson["set"])

@@ -345,12 +345,12 @@ DEBUG_BESIDE = r"""(() => { const B = document.body, r = document.getElementById
 
 
 def test_the_debugger_is_put_away_and_comes_back_beside_the_machine(tmp_path):
-    """The site's debugger in a presented page (`PRESENT.addon`, qccd/site/debugpage.py): put
+    """The site's debugger in a presented page (`PRESENT.addon`, qccd/debug/panel): put
     away with the rest, back beside the machine with the B key, and as it was after leaving."""
     if node is None or not _chrome():
         pytest.skip("node or Chrome is missing")
     from qccd.api import Machine
-    from qccd.site import debugpage
+    from qccd.debug import panel
     g = Machine.grid(3, 3, name="flat")
     names = [n.id for n in g.arch.device.nodes.values() if n.kind != "junction"]
     q = g.program("hop")
@@ -358,7 +358,7 @@ def test_the_debugger_is_put_away_and_comes_back_beside_the_machine(tmp_path):
     g.render(q, tmp_path / "plain.html")
     page = (tmp_path / "plain.html").read_text(encoding="utf-8")
     j = page.rindex("</body>")
-    (tmp_path / "debug.html").write_text(page[:j] + debugpage.workspace_inject() + page[j:], encoding="utf-8")
+    (tmp_path / "debug.html").write_text(page[:j] + panel.workspace_inject() + page[j:], encoding="utf-8")
     st = _drive(tmp_path, "debug", [
         {"wait": READY + " && !!window.QCCD_DEBUG_INPAGE", "timeout": 120000, "stopOnFail": True},
         {"eval": DEBUG_OPEN},
