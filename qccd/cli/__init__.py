@@ -28,6 +28,8 @@ from __future__ import annotations
 import argparse
 import sys
 
+from .. import console
+
 
 def build_parser() -> argparse.ArgumentParser:
     """The commands about machines and programs, each declared by the module that runs it."""
@@ -47,6 +49,7 @@ def main(argv=None) -> int:
         return 0 if argv else 2
     if argv[0] in workspace.COMMANDS and not _writes_a_page(argv, workspace.build_parser()):
         return workspace.main(argv)
+    console.plain()
     tools = build_parser()
     if argv[0] not in commands(tools):
         print(f"qccd: there is no command {argv[0]!r}; `qccd --help` lists them", file=sys.stderr)
