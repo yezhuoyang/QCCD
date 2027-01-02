@@ -219,7 +219,7 @@ def compile_with_qccdc(qasm_text: str, arch, workdir, *, cool: bool = True,
     chain's end (R42), one chain position a laser step (R34), and every position stated.  The
     programme and certificate files are rewritten in place; `compile.json` counts what was added.
     """
-    work = Path(workdir)
+    work = Path(workdir).resolve()      # the compiler runs inside it
     work.mkdir(parents=True, exist_ok=True)
     from ..arch.expanded import write as write_expanded
     from ..procs import python_module
