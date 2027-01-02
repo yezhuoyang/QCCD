@@ -21,7 +21,7 @@ bundle.
 | browser design state | `editor.js` `GEOM/SEED/POST/EDITS` + `PROG` | the page's truth is a **list of records**, replayed from scratch (`replay()`); undo pops records |
 | record vocabularies | `qccd/arch/edit.py` (`OPS`, `SEED`, `MUTATE`, `BUILD`, `apply_edit`), `qccd/author/calls.py` (`apply_call`, `apply_program`) | parity with `edit.js` is held by `tests/test_edit_parity.py` |
 | architecture document | `qccd/arch/device.py` (`Architecture.to_json/from_json`), `qccd/arch/schema.py` (`SCHEMA_VERSION = "0.3"`) | validation runs on load only |
-| browser export | `editor.js::documentRecord` (`kind: qccd.studio`), `qccd/__main__.py::cmd_open` | `cmd_open` trusted the browser-serialised `arch` |
+| browser export | `editor.js::documentRecord` (`kind: qccd.studio`), `qccd/cli/programs.py::cmd_open` | `cmd_open` trusted the browser-serialised `arch` |
 | program | `qccd/ir/tsir.py` (TSIR, stable instruction ids), `qccd/author/program.py::Program.apply_calls` | |
 | rules, replay | `qccd/verify/` (28 rules; passed/failed/skipped/partial) | R10 is decided outside Python |
 | compiler | `Compiler/ocaml` → `qccdc_cli` (compile/rotate/parse), `Compiler/bridge/*.py` | Python has no QASM compiler |
