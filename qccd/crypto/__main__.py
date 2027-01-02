@@ -1,6 +1,4 @@
-"""`python -m qccd.crypto show`    the leaderboards, as text
-`python -m qccd.crypto page OUT.html`    the section's index alone, without the site's bar (to look at)
-"""
+"""`python -m qccd.crypto show`    the leaderboards, as text"""
 from __future__ import annotations
 
 import argparse
@@ -25,17 +23,10 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m qccd.crypto", description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("show")
-    pg = sub.add_parser("page")
-    pg.add_argument("out")
-    a = ap.parse_args(argv)
+    ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
-    if a.cmd == "show":
-        _show()
-    else:
-        from . import site
-        site.standalone_index(a.out)
-        print(a.out)
+    _show()
     return 0
 
 
