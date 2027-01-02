@@ -26,6 +26,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
+from qccd.arch.physics_tables import physics_table  # noqa: E402
 from qccd.releases import RELEASES_DIR, build_release, find_release  # noqa: E402
 
 RING_SMALL = {"generator": "ring", "name": "ring16", "params": {"width": 8, "height": 2, "verticals": 8}}
@@ -67,7 +68,6 @@ LER_BUDGET = {"decoder": "pymatching", "max_shots": 200000, "max_errors": 200, "
 # "quantinuum" table, the only one that physics declares.  Measured 2026-10-21 with qccdc
 # c774b87b677f: surface5xz compiles on grid9x9 (6.0e-5 per round, 598 ms), deck_unit_cell and
 # cyclone_base, and passes every rule.
-PHYSICS_2 = REPO / "qccd" / "workspace" / "physics" / "qccd-physics@2.json"
 GRID_9 = {"generator": "grid", "name": "grid9x9", "params": {"a": 9, "b": 9}}
 GRID_5 = {"generator": "grid", "name": "grid5x5", "params": {"a": 5, "b": 5}}
 #: Goal 1 is ONE leaderboard over every curated code that fits in 200 ions (the user, 2026-10-21):
@@ -212,7 +212,7 @@ def main() -> int:
                                "ler": LER_BUDGET})
         rel = find_release(f"{task}@1")
         print(f"{rel.id}: {rel.title} -> {d} ({rel.digest[:23]}...)")
-    physics_2 = json.loads(PHYSICS_2.read_text(encoding="utf-8"))
+    physics_2 = physics_table("qccd-physics@2")
     for task, order, key, title, description, start, rank_by, budget in MEMORY_2:
         if (RELEASES_DIR / f"{task}@1").exists():
             print(f"{task}@1 exists; left alone")
