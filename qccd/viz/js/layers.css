@@ -84,6 +84,15 @@
 .ly-bar .ly-run,.ly-bar .ly-edit.on{color:#fff;background:var(--ly-head);border-color:var(--ly-head);font-weight:600}
 .ly-bar button:disabled{opacity:.5;cursor:default}
 .ly-lines[hidden]{display:none}
+/* two texts in one column: the one that stands over (the QEC program) has the larger share,
+   the other folds under its own head */
+.ly-half{display:flex;flex-direction:column;min-height:0;flex:2 1 0}
+.ly-half.ly-half-over{flex:3 1 0}
+.ly-half.ly-shut{flex:0 0 auto}
+.ly-half>h5{margin:0;padding:5px 6px 5px 9px;background:var(--ly-soft);border-bottom:1px solid var(--ly-line)}
+.ly-half.ly-shut>h5{border-bottom:0}
+/* where an instruction of the layer above starts */
+.ly-ln.ly-g0{border-top:1px solid var(--ly-line)}
 .ly-ed{flex:1 1 0;min-height:0;display:flex;background:#fffdf7}
 .ly-gut{width:2.9em;padding:4px 6px 0 0;overflow:hidden;text-align:right;color:var(--ly-muted);user-select:none;
   font:10.5px/17.825px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
@@ -111,6 +120,7 @@
 .ly-t-tex{color:#6d28d9;font-weight:700}
 .ly-t-sym{color:#8a8985}
 .ly-t-pauli{color:#0b5cad;font-weight:700}
+.ly-t-name{color:var(--ly-ink);font-weight:700}
 .ly [data-w]{cursor:pointer}
 .ly [data-w]:hover{text-decoration:underline dotted;text-underline-offset:2px}
 .ly .ly-tg[data-w]:hover{text-decoration:none;box-shadow:0 0 0 2px rgba(24,34,48,.28)}

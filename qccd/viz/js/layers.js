@@ -1,5 +1,8 @@
-// THE LAYERS OF A CO-DESIGN: the Hamiltonian, the logical circuit and the QEC protocols, each
-// its whole program in a full-height column, beside the circuit and the machine programme.
+// THE LAYERS OF A CO-DESIGN: the Hamiltonian, the logical circuit and the QEC layer, each its
+// whole program in a full-height column, beside the circuit and the machine programme.  The QEC
+// column holds two texts: the logical circuit lowered to the code (every instruction as its
+// transversal gate, automorphism or rotation steps, and the round of error correction that ends
+// it, written out), over the protocols that define those words.
 //
 // The data is `render_html(layers=...)`'s (qccd/hamsim/lang/stack.py `payload`): each layer's
 // lines already coloured word by word, a note for every word of its language, every check with
@@ -11,7 +14,8 @@
 // Hamiltonian is read as math; Edit shows its text.  The links --
 //
 //     Hamiltonian line <-> logical lines   the terms each rz performs (computed by the checker)
-//     logical line     <-> protocol        the instruction's name
+//     logical line     <-> QEC program     the operations on the code the instruction is lowered to
+//     QEC program line <-> protocol        where its protocol writes it, and the protocol it performs
 //     protocol line    <-> circuit op      the protocol's expansion against the compiled circuit
 //
 // A click on a line lights what it is linked to in every other layer; on a design page a
@@ -36,17 +40,18 @@
                     d: 'Long lines wrap inside their column (on), or run on and scroll sideways (off).'},
     'layers-line': {t: 'A line of one layer',
                     d: 'Click to light what this line is linked to in every other layer: the Hamiltonian terms a rotation ' +
-                       'performs, the protocol an instruction is lowered by, the instructions that use a protocol. On a ' +
-                       'design page a protocol line the machine executes also takes the animation to it. Click again to clear. ' +
+                       'performs, the operations on the code an instruction is lowered to, the protocol that defines each, ' +
+                       'the instructions that use a protocol. On a design page a line the machine executes also takes the ' +
+                       'animation to it: a line of the logical circuit, of the QEC program or of a protocol. Click again to clear. ' +
                        'Every highlighted word has a card: point at it for what it is, what it means and how it is written; ' +
                        'a click on the word keeps its card open until the next click or Escape.'},
     'layers-term': {t: 'A row of the Hamiltonian, written out',
                     d: 'The Hamiltonian on its lattice, every Pauli product with its number. A row is one layer of the ' +
                        'product formula: products on disjoint spins with one Pauli pattern. Click to light the logical ' +
                        'rotation that performs it, and its block in the evolution circuit below. Click again to clear.'},
-    'layers-sec': {t: 'A section under the Hamiltonian',
-                   d: 'Click to fold or unfold it: the Hamiltonian written out term by term, or the evolution circuit. ' +
-                      'It stays as you left it.'},
+    'layers-sec': {t: 'A section of a column',
+                   d: 'Click to fold or unfold it: the Hamiltonian written out term by term, the evolution circuit, or ' +
+                      'the protocols under the QEC program. It stays as you left it.'},
     'layers-flow': {t: 'A block of the evolution circuit',
                     d: 'The logical circuit as a circuit diagram, time running left to right, a wire for each code block, ' +
                        'between the brackets of the repeat. It shows as much as the column has room for: each block gate ' +
@@ -135,9 +140,18 @@
     const LAY = S.layers.map((l) => l.id);
     const BY = {};
     for (const l of S.layers) BY[l.id] = l;
+    // A LAYER MAY STAND OVER ANOTHER, in that one's column (`over`): the logical circuit lowered
+    // to the code, over the protocols that define its words.  It is a layer in every other way:
+    // its lines are linked, clicked and followed by the animation as any layer's are.
+    const HOST = {};
+    for (const l of S.layers) if (l.over && BY[l.over] && !BY[l.over].over) HOST[l.id] = l.over;
+    const OWN = LAY.filter((k) => !HOST[k]);
+    const colOf = (k) => HOST[k] || k;
+    const overOf = (k) => LAY.filter((h) => HOST[h] === k);
     const extra = opts.extra || [];
-    const COLS = LAY.concat(extra.map((x) => x.id));
-    const TITLE = (k) => (BY[k] ? BY[k].title : extra.find((x) => x.id === k).title);
+    const COLS = OWN.concat(extra.map((x) => x.id));
+    // a column is named after the text that stands first in it
+    const TITLE = (k) => (BY[k] ? BY[overOf(k)[0] || k].title : extra.find((x) => x.id === k).title);
     const dflt = (opts.cols || COLS).join(',');
     const chosen = new Set((store.get('cols') || dflt).split(',').filter((k) => COLS.includes(k)));
     if (!chosen.size) for (const k of dflt.split(',')) chosen.add(k);
@@ -146,7 +160,7 @@
     // graph.  A selection lights what it comes from (walking up the layers only) and what it
     // becomes (walking down only) -- never up and then down, which would light its siblings.
     const ORDER = {};
-    LAY.forEach((k, i) => { ORDER[k] = i; });
+    [].concat.apply([], OWN.map((k) => overOf(k).concat([k]))).forEach((k, i) => { ORDER[k] = i; });
     const EDGE = {};
     const edge = (a, la, b, lb) => { (EDGE[a + ':' + la] = EDGE[a + ':' + la] || []).push([b, lb]); };
     for (const key in S.links) {
@@ -187,16 +201,21 @@
 
     // ---- the page
     const HINT = opts.hint || 'layers';
+    const SHUT = new Set((store.get('shut') || '').split(',').filter(Boolean));
     let cols = '';
-    for (const k of LAY) {
-      const L = BY[k], bad = L.checks.filter((c) => !c.ok).length;
-      cols += '<section class="ly-col" data-layer="' + k + '"><header><h4>' + esc(L.title) + '</h4><span class="ly-file">' +
-              esc(L.file) + '</span><button class="ly-chk' + (bad ? ' bad' : '') + '" data-hint="' + HINT + '-checks" title="the checks of this layer">' +
+    for (const k of OWN) {
+      const L = BY[k], bad = L.checks.filter((c) => !c.ok).length, over = overOf(k), T = BY[over[0] || k];
+      // the text that stands over this one has the room it needs; this one folds under its own head
+      const texts = !over.length ? '<div class="ly-lines" data-layer="' + k + '"></div>' :
+        over.map((h) => '<div class="ly-half ly-half-over"><div class="ly-lines" data-layer="' + h + '"></div></div>').join('') +
+        secHead('under-' + k, esc(T.under || L.title), esc(T.under_sub || L.file), 'ly-half') + '<div class="ly-lines" data-layer="' + k + '"></div></div>';
+      cols += '<section class="ly-col" data-layer="' + k + '"><header><h4' + (T.sub ? ' title="' + esc(T.sub) + '"' : '') + '>' + esc(T.title) + '</h4><span class="ly-file">' +
+              esc(T.file) + '</span><button class="ly-chk' + (bad ? ' bad' : '') + '" data-hint="' + HINT + '-checks" title="the checks of this layer">' +
               (bad ? bad + ' of ' + L.checks.length + ' fail' : L.checks.length + ' checks ✓') + '</button>' +
               (S.steps ? '<button class="ly-st" data-dir="-1" data-hint="layers-step" title="the statement before">‹</button>' +
                          '<button class="ly-st" data-dir="1" data-hint="layers-step" title="the next statement">›</button>' : '') +
               '<button class="ly-x" data-hint="' + HINT + '-close" title="hide this column">×</button></header>' +
-              '<div class="ly-checks" hidden></div><div class="ly-lines" data-layer="' + k + '"></div></section>';
+              '<div class="ly-checks" hidden></div>' + texts + '</section>';
     }
     // ---- editing (a page that can check a text again: opts.edit = {layers, run(request, say)})
     const ED = opts.edit || null;
@@ -228,14 +247,15 @@
       (S.now ? '<p class="ly-now" data-hint="layers-now" aria-live="off"></p>' : '') +
       '<div class="ly-cols">' + cols + '</div>';
     const colsBox = root.querySelector('.ly-cols');
+    // a text being edited is never folded away
+    if (editing) for (const p of root.querySelectorAll('.ly-half.ly-shut')) p.classList.remove('ly-shut');
     // ---- under a layer's text.  The Hamiltonian written out on its lattice, a row for each
     // layer of the product formula; and the evolution circuit as a flow of blocks, time running
     // down, a wire for each code block.  The flow is read from the logical circuit (`S.flow`),
     // so it is the diagram of whatever scheme compiled that circuit.  A row and a block stand
     // for logical lines: they light with them (the executing ones amber), and a click goes there.
-    const SHUT = new Set((store.get('shut') || '').split(',').filter(Boolean));
-    function secHead(id, title, sub) {
-      return '<div class="ly-sec' + (SHUT.has(id) ? ' ly-shut' : '') + '" data-sec="' + id + '"><h5 role="button" tabindex="0" aria-expanded="' + !SHUT.has(id) +
+    function secHead(id, title, sub, cls) {
+      return '<div class="ly-sec' + (cls ? ' ' + cls : '') + (SHUT.has(id) ? ' ly-shut' : '') + '" data-sec="' + id + '"><h5 role="button" tabindex="0" aria-expanded="' + !SHUT.has(id) +
              '" data-hint="' + HINT + '-sec" title="fold or unfold"><span class="ly-sec-t">' + title + '</span><small>' + sub + '</small></h5>';
     }
     function termsHTML(C, k) {
@@ -351,6 +371,7 @@
       const L = BY[k];
       const byLine = {};
       for (const c of L.checks) (byLine[c.line] = byLine[c.line] || []).push(c);
+      const g0 = new Set(L.starts || []);       // the lines where an instruction of the layer above starts
       const parts = [];
       L.lines.forEach((spans, i) => {
         const ln = i + 1, cs = byLine[ln] || [], bad = cs.some((c) => !c.ok);
@@ -367,7 +388,7 @@
                                  '">' + (bad ? '✗' : '✓') + '</span>' : '<span class="ly-mk"></span>';
         // the protocol the page's machine programme was compiled from
         const onM = k === 'qec' && !!S.machine && !!S.protocols && !!S.protocols[S.compiled] && S.protocols[S.compiled][0] === ln;
-        parts.push('<div class="ly-ln' + (bad ? ' ly-bad' : '') + (hasLink(k, ln) ? '' : ' ly-plain') + (onM ? ' ly-here' : '') +
+        parts.push('<div class="ly-ln' + (bad ? ' ly-bad' : '') + (hasLink(k, ln) ? '' : ' ly-plain') + (onM ? ' ly-here' : '') + (g0.has(ln) ? ' ly-g0' : '') +
                    '" data-layer="' + k + '" data-line="' + ln + '" data-hint="' + HINT + '-line"><span class="ly-no">' + ln + '</span>' + mark +
                    '<span class="ly-tx">' + (tx || ' ') + (onM ? '<span class="ly-tag" title="the machine programme of this page is one round of this protocol: ' +
                    esc(S.machine) + '">on the machine</span>' : '') + '</span></div>');
@@ -380,6 +401,7 @@
       ROWS[k] = {};
       for (const r of box.querySelectorAll('.ly-ln')) ROWS[k][r.getAttribute('data-line')] = r;
       const list = root.querySelector('.ly-col[data-layer="' + k + '"] .ly-checks');
+      if (!list) continue;                       // a text over another: the column's checks are that one's
       list.innerHTML = L.checks.map((c, i) => '<div class="ly-check" data-layer="' + k + '" data-line="' + c.line + '" data-hint="' + HINT + '-check">' +
         '<span class="' + (c.ok ? 'ok' : 'no') + '">' + (c.ok ? '✓' : '✗') + '</span><span>' + esc(c.claim) +
         (c.how ? '<small>' + esc(c.how) + (c.line ? ' · line ' + c.line : '') + '</small>' : '') + '</span></div>').join('');
@@ -486,7 +508,7 @@
       ta.scrollTop = Math.max(0, (line - 1) * lh - ta.clientHeight / 3);
       return true;
     }
-    const colEl = (k) => (BY[k] ? root.querySelector('.ly-col[data-layer="' + k + '"]') : extra.find((x) => x.id === k).el);
+    const colEl = (k) => (BY[k] ? root.querySelector('.ly-col[data-layer="' + colOf(k) + '"]') : extra.find((x) => x.id === k).el);
     const linesOf = (k) => root.querySelector('.ly-lines[data-layer="' + k + '"]');
     function inView(k, line) {
       const col = linesOf(k), el = ROWS[k][line];
@@ -603,22 +625,27 @@
       for (const k of LAY) {
         const ls = x[k].slice().sort((a, b) => a - b);
         for (const l of ls) if (!(k === layer && l === line)) mark(k, l, 'ly-link');
-        if (ls.length && k !== layer && chosen.has(k)) inView(k, ls[0]);
+        if (ls.length && k !== layer && chosen.has(colOf(k))) inView(k, ls[0]);
       }
       underMarks();
       if (!quiet && opts.onSelect) opts.onSelect(layer, line, x);
       return x;
     }
+    // `follow`: true brings every layer's executing lines into view; 'moved' only those of a
+    // layer whose executing lines changed, so a text follows the animation from one operation to
+    // the next and stays where its reader scrolled it in between
     let CUR = {};
+    const SEEN = {};
     // `held` is where every other program that runs at the same time stands
     function setCursor(cur, follow, held) {
       clear('ly-cur'); clear('ly-at');
       for (const k in held || {}) for (const l of held[k]) mark(k, l, 'ly-at');
       CUR = cur || {};
       for (const k of LAY) {
-        const ls = [].concat(CUR[k] || []);
+        const ls = [].concat(CUR[k] || []), key = ls.join(',');
         for (const l of ls) mark(k, l, 'ly-cur');
-        if (follow && ls.length && chosen.has(k) && !SEL) inView(k, ls[0]);
+        if (ls.length && chosen.has(colOf(k)) && !SEL && (follow === true || (follow && key !== SEEN[k]))) inView(k, ls[0]);
+        SEEN[k] = key;
       }
       underMarks();
     }
@@ -638,7 +665,7 @@
     const MIN = 180;
     let standing = opts.standing === undefined ? true : !!opts.standing;      // extra columns stand only while the view shows
     function applyCols() {
-      for (const k of LAY) colEl(k).hidden = !chosen.has(k);
+      for (const k of OWN) colEl(k).hidden = !chosen.has(k);
       for (const b of root.querySelectorAll('.ly-bar button[data-col]')) b.className = chosen.has(b.getAttribute('data-col')) ? 'on' : '';
       for (const h of homes) {
         const el = h.x.el, want = standing && chosen.has(h.x.id);
@@ -714,7 +741,7 @@
       });
       return e;
     }
-    for (const k of LAY) colEl(k).prepend(edgeFor(k));
+    for (const k of OWN) colEl(k).prepend(edgeFor(k));
     for (const h of homes) h.edge = edgeFor(h.x.id);
     function setCol(k, on) {
       if (on === undefined) on = !chosen.has(k);
@@ -765,7 +792,7 @@
       if (g) {              // a written-out row, a block of the flow: to the line it stands for
         const to = g.getAttribute('data-goto').split(':'), gl = +to[1], gw = t.closest('[data-w]');
         if (gw) pin(gw, ev.clientX, ev.clientY);
-        if (SEL && SEL.layer === to[0] && SEL.line === gl) { if (!gw) select(null); } else { select(to[0], gl); if (chosen.has(to[0])) inView(to[0], gl); }
+        if (SEL && SEL.layer === to[0] && SEL.line === gl) { if (!gw) select(null); } else { select(to[0], gl); if (chosen.has(colOf(to[0]))) inView(to[0], gl); }
         if (opts.onBlock && g.hasAttribute('data-fi') && g.hasAttribute('data-lines')) opts.onBlock(g.getAttribute('data-lines').split(',').map(Number));
         return;
       }
@@ -864,7 +891,7 @@
     // every frame has them too: the lines of the operations it executes, or carries ions for, and
     // between two of those the lines of the last.  The circuit's position is then the animation's:
     // nothing is walked.  FIRSTLQ is the first frame of each logical line that this page animates.
-    let STEP = null, FL = [], FQ = [], FIRSTLQ = {};
+    let STEP = null, FL = [], FQ = [], FW = [], FIRSTLQ = {}, FIRSTLOW = {};
     // EVERY INSTRUCTION SAYS ITS LINE IN EVERY LAYER (`S.steps`, {instruction: [lines of each layer]}):
     // a page whose programs run at several places at once.  AT is the lines of each frame, START the
     // first frame of each line, HELD the last line each box of a layer (`panes`) had reached.
@@ -899,7 +926,7 @@
     function index(D) {
       opLine = D.op_qec || {};
       AT = null;
-      FIRST = {}; FIRSTLQ = {}; FL = []; FQ = [];
+      FIRST = {}; FIRSTLQ = {}; FIRSTLOW = {}; FL = []; FQ = []; FW = [];
       if (D.steps) { STEP = null; indexSteps(D); return; }
       STEP = D.step && D.step.on ? D.step : null;
       if (STEP) {
@@ -909,23 +936,25 @@
         // an operation is executed in this page when every instruction that performs it is among the page's frames
         const need = {}, got = {};
         for (const id in SRC.realises) for (const o of SRC.realises[id]) { const k = at[o]; if (k !== undefined) need[k] = (need[k] || 0) + 1; }
-        let lq = [], qec = [];
+        let lq = [], qec = [], low = [];
         for (let i = 0; i < P.frames.length; i++) {
           const real = SRC.realises[P.frames[i].id] || [];
           const ops = real.length ? real : opsOf(P.frames[i]);
-          const a = new Set(), b = new Set();
+          const a = new Set(), b = new Set(), c = new Set();
           for (const o of ops) {
             const k = at[o];
             if (k === undefined) continue;
             a.add(STEP.lq[k]);
             for (const l of STEP.sets[STEP.set[k]] || []) b.add(l);
+            if (STEP.low) c.add(STEP.low[k]);
           }
-          if (a.size) { lq = Array.from(a).sort(num); qec = Array.from(b).sort(num); }
-          FL.push(lq); FQ.push(qec);
+          if (a.size) { lq = Array.from(a).sort(num); qec = Array.from(b).sort(num); low = Array.from(c).sort(num); }
+          FL.push(lq); FQ.push(qec); FW.push(low);
           for (const o of real) {
             const k = at[o];
             if (k === undefined) continue;
             if (FIRSTLQ[STEP.lq[k]] === undefined) FIRSTLQ[STEP.lq[k]] = i;
+            if (STEP.low && FIRSTLOW[STEP.low[k]] === undefined) FIRSTLOW[STEP.low[k]] = i;
             got[k] = (got[k] || 0) + 1;
             if (got[k] === need[k]) share[STEP.lq[k]][0]++;
             for (const l of STEP.sets[STEP.set[k]] || []) if (FIRST[l] === undefined) FIRST[l] = i;
@@ -942,6 +971,12 @@
       }
     }
     function seek(i) { stop(); frame = i; phase = 1; slider.value = String(frame); draw(); }
+    // to the first frame that executes any of a layer's lines; false when none does
+    function toFirst(lines, first) {
+      const at = lines.map((l) => first[l]).filter((f) => f !== undefined);
+      if (at.length) seek(Math.min.apply(null, at));
+      return at.length > 0;
+    }
 
     // WHERE THE CIRCUIT IS.  The machine programme of a page animates some blocks of the
     // evolution circuit (today: a round of error correction) and the circuit has more, so the
@@ -1039,16 +1074,18 @@
       cols: S0.cols ? S0.cols.slice(0, wide ? 9 : window.innerWidth >= 1400 ? 2 : 1) : wide ? ['ham', 'lq', 'qec', 'hw'] : window.innerWidth >= 1400 ? ['lq', 'qec', 'hw'] : ['lq', 'qec'],
       standing: false,
       onStep: step,
-      onSelect(layer, line) {
+      onSelect(layer, line, x) {
         if (AT) { if (START[layer][line] !== undefined) seek(START[layer][line]); return; }
         if (layer === 'qec' && FIRST[line] !== undefined) seek(FIRST[line]);
-        else if (layer === 'lq' && STEP) { if (FIRSTLQ[line] !== undefined) seek(FIRSTLQ[line]); } else if (layer === 'lq') jump(line);
+        else if (layer === 'lq' && STEP) toFirst([line], FIRSTLQ); else if (layer === 'lq') jump(line);
+        // a line of the QEC program: the first instruction that performs it; a line no instruction
+        // performs (a classical decision, a brace) goes where its logical instruction starts
+        else if (layer === 'low' && STEP) { if (!toFirst([line], FIRSTLOW)) toFirst(x.lq || [], FIRSTLQ); }
+        else if (layer === 'low' && x.lq && x.lq.length) jump(x.lq[0]);
       },
       // a block of the circuit was clicked: on a whole step, the animation goes to its first instruction
       onBlock(lines) {
-        if (!STEP) return;
-        const at = lines.map((l) => FIRSTLQ[l]).filter((f) => f !== undefined);
-        if (at.length) seek(Math.min.apply(null, at));
+        if (STEP) toFirst(lines, FIRSTLQ);
       },
       prepare(D) { index(D); },
       onCols(sum) {
@@ -1183,6 +1220,14 @@
       if (box) new MutationObserver(again).observe(box, {attributes: true, attributeFilter: ['viewBox']});
     }
 
+    // the lines of the QEC program that logical lines are lowered to; `only`: the rounds of
+    // error correction that end their instructions, by that protocol
+    function lowOf(lines, only) {
+      const to = S.links && S.links['lq:low'], L = S.layers.find((l) => l.id === 'low'), out = [];
+      if (!to || !L) return out;
+      for (const l of lines) for (const m of to[l] || []) if (!only || (L.end || {})[m] === only) out.push(m);
+      return out;
+    }
     function refresh(follow) {
       if (pane.getAttribute('data-view') !== 'layers') return;
       if (AT) {
@@ -1200,13 +1245,15 @@
       if (STEP) {
         // before the step's first operation: where it starts, the lines that place the spins
         const start = S.flow && S.flow.nodes[0] && S.flow.nodes[0].tag === 'prep' ? S.flow.nodes[0].lines : [];
-        W.setCursor({qec: FQ[frame] || [], lq: FL[frame] && FL[frame].length ? FL[frame] : start}, follow);
+        W.setCursor({qec: FQ[frame] || [], low: FW[frame] || [], lq: FL[frame] && FL[frame].length ? FL[frame] : start}, follow);
         return;
       }
       const q = lineOfOps(opsOf(P.frames[frame]));
-      if (POS < 0) { W.setCursor({qec: q ? [q] : [], lq: q ? (S.here || []) : []}, follow); return; }
-      // the block the circuit is at; the protocol's line only while the machine animates that block
-      W.setCursor({qec: q && animated() ? [q] : [], lq: ORDER[POS].lines}, follow);
+      if (POS < 0) { W.setCursor({qec: q ? [q] : [], low: q ? lowOf(S.here || [], S.compiled) : [], lq: q ? (S.here || []) : []}, follow); return; }
+      // the block the circuit is at; the protocol's line, and the rounds that end the block's
+      // instructions, only while the machine animates that block
+      const on = animated();
+      W.setCursor({qec: q && on ? [q] : [], low: lowOf(ORDER[POS].lines, on ? S.compiled : ''), lq: ORDER[POS].lines}, follow);
     }
     const baseSyncWidth = syncProgWidth;
     // eslint-disable-next-line no-global-assign
@@ -1253,13 +1300,13 @@
         if (!animated()) { halt(); POS = nextAnimated(); }          // moved by hand: the stage shows an animated block
         else if (raf && frame >= lastFrame() && !ending) { ending = true; setTimeout(roundEnd, 0); }
       }
-      if (force || frame !== before) refresh(!!force);
+      if (force || frame !== before) refresh(force ? true : 'moved');
     };
     // a page that carries layers opens on them, unless the reader left them last time; a machine of
     // several units always does, since its programs are what the page is for
     let LIVE = false;
     setTimeout(() => { if (S0.steps || kept('view') !== 'off') { setProgView('layers'); syncCursor(true); } LIVE = true; }, 0);
-    window.LAYERS = {get widget() { return W; }, get FIRST() { return FIRST; }, get FIRSTLQ() { return FIRSTLQ; }, get data() { return S; }, seek, lineOfOps, opsOf,
+    window.LAYERS = {get widget() { return W; }, get FIRST() { return FIRST; }, get FIRSTLQ() { return FIRSTLQ; }, get FIRSTLOW() { return FIRSTLOW; }, get data() { return S; }, seek, lineOfOps, opsOf,
                      get order() { return ORDER; }, get pos() { return POS; }};
   }
 
