@@ -592,7 +592,6 @@ a.gl:hover,a.gl:focus{border-bottom:1px solid #2a78d6;color:#1c2a4a;text-decorat
 """
 
 JS = r"""
-<script>
 (function(){
   if(typeof document === 'undefined' || !document.querySelector) return;
   // ---- the glossary card -----------------------------------------------------------------
@@ -658,7 +657,6 @@ JS = r"""
     poster.addEventListener('keydown', function(ev){ if(ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); go(); } });
   });
 })();
-</script>
 """
 
 # The six Learn pages share one column and one measure: 868 px main (762 px of content) and

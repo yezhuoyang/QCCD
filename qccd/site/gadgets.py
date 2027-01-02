@@ -16,10 +16,9 @@ logical algorithm scheduled on it, ion by ion, and signed off against its ideal 
     gadgets/demo/              beta: every realised LogicQ instruction, one refusal
     gadgets/plan/              docs/GADGETS.md, rendered like the site's other reference docs
 
-`python -m qccd site` calls `index_entries()` before any page is written (every page carries
-the search index) and `build_section(out, put)` with its own `put`, so each page here gets
-the site's bar, search and comment layer like any other.  `python -m qccd site --only gadgets`
-builds this section alone.
+`python -m qccd site` calls `index_entries()` for the search index, and `build_section(out, put)`
+with its own `put`, so each page here gets the site's bar, search and comment layer like any other.
+`python -m qccd site --only gadgets` builds this section alone.
 
 `embed_page(name, dst)` writes one page as a figure for the tutorial: no bar, no file beside
 it, nothing fetched.
@@ -37,7 +36,7 @@ from ..gadget.categories import CATEGORIES, ORDER
 from ..gadget.logicq import parse, parse_file
 from ..gadget.programs import showcase
 from ..repo_paths import REPO as ROOT
-from .shell import document
+from .shell import FRAMED, document
 
 __all__ = ["index_entries", "build_section", "SECTION", "embed_page", "export_place_arch"]
 
@@ -178,7 +177,7 @@ def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print) -
     # the studio pages are app pages: the bar and the comment layer, once each
     for page_path in sorted(studio.glob("*.html")) if studio.exists() else []:
         page = page_path.read_text(encoding="utf-8")
-        if 'id="sitenav"' not in page:
+        if FRAMED not in page:
             put(f"{SECTION}/studio/{page_path.name}", page, 2, HOME, app=True)
 
     town_lib = next(iter(algs.values()))["library"] if algs else None

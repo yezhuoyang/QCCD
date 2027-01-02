@@ -36,7 +36,7 @@ from pathlib import Path
 from ..debug import panel
 from ..repo_paths import PACKAGE, REPO as ROOT
 from ..viz.linked import DATA_OPEN
-from .shell import document
+from .shell import FRAME, document
 
 HERE = Path(__file__).parent
 SRC = HERE / "debug"
@@ -323,14 +323,14 @@ BODY = """<div id="dbg">
 </div>"""
 
 
-#: What every Studio page of the site carries (the site build appends it, as it does the hash
-#: router): a Debug button beside the Studio's transport, and the bar's Debug link, both of which
+#: What every Studio page of the site loads (`with_loader`; the site serves it once, as `debug.js` of
+#: its frame): a Debug button beside the Studio's transport, and the bar's Debug link, both of which
 #: open the debugger HERE, beside the program the reader is looking at -- no other page, no reload,
 #: the reader's own unsaved design included.  The debugger itself (debug/inpage.js, inpage.css,
 #: config.json) loads the first time it is opened.  An agent's `debug` verbs work on the page
 #: before then: each opens the panel and runs.  Nothing happens inside a frame (the Debug page's
 #: own, an embedded example) or on an embed.
-LOADER = r"""<script id="qdbg-loader">
+LOADER = r"""
 (function(){
   if(window.self !== window.top || /(^|[#&])embed(&|$)/.test(location.hash)) return;
   var nav = document.getElementById('sitenav'), brand = nav && nav.querySelector('.sn-brand');
@@ -382,7 +382,7 @@ __DEBUG_BUTTON__
   }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
-</script>"""
+"""
 LOADER_TITLE = 'debug this program here: step it forward and back, watch ions and places, check rules (failures are crossed out in red)'
 
 
@@ -437,7 +437,7 @@ def with_loader(page: str) -> str:
     if 'id="qdbg-loader"' in page or STUDIO_MARK not in page:
         return page
     j = page.rindex("</body>")
-    return page[:j] + loader() + page[j:]
+    return page[:j] + f'<script id="qdbg-loader" src="__SITEROOT__{FRAME}debug.js"></script>\n' + page[j:]
 
 
 def index_entries() -> list[dict]:

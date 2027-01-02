@@ -483,6 +483,33 @@ def test_the_mcp_page_tools_are_page_actions():
 
 
 @pytest.mark.browser
+def test_the_sites_own_frame_knows_it_is_on_a_mirror(tmp_path, site):
+    """The bar and the comment layer come from files every page links (qccd/site/shell), which the
+    mirror passes on as they are: notes keep the site's own address, and the agent reaches them."""
+    from qccd.site import shell
+    from small_site import small_site
+    small = small_site(site.root, [{"t": "The framed page", "d": "", "u": "framed/", "k": "docs"}])
+    small.put("framed/index.html", shell.document("Framed", body="<h1>Framed</h1><p>Words.</p>"), 1, "learn")
+    small.out = site.root / "web"                   # the mirror's address, with the page as it sends it
+    small.shared()
+    page = inject(SiteMirror(site.url).get("framed/").body.decode("utf-8"),
+                  {"chat_origin": BASE, "web_origin": WEB, "studio_url": BASE + "/studio"})
+    small.write("framed/index.html", page)
+    spec = tmp_path / "spec.json"
+    spec.write_text(json.dumps({"pages": {"a": f"{site.url}/web/framed/"}, "steps": [
+        {"wait": "!!window.QCCD_COMMENTS_HOOK && !!window.SITE_INDEX && !!document.getElementById('sitenav')",
+         "timeout": 20000, "stopOnFail": True},
+        {"eval": "JSON.stringify([QCCD_COMMENTS_HOOK().page(), SITENAV.search('framed').length, "
+                 "document.querySelector('#sitenav .sn-brand').getAttribute('href'), "
+                 "getComputedStyle(document.getElementById('qa-btn')).display])"}]}), encoding="utf-8")
+    r = subprocess.run(["node", str(REPO / "tests" / "workspace_browser.mjs"), str(spec)], capture_output=True,
+                       timeout=120, cwd=REPO)
+    out = json.loads(r.stdout.decode("utf-8") or "{}")
+    assert out.get("steps", [{}])[-1].get("value"), json.dumps(out)[:3000]
+    assert json.loads(out["steps"][-1]["value"]) == ["/framed/", 1, "../", "none"]
+
+
+@pytest.mark.browser
 def test_the_website_with_the_chat_in_chrome(tmp_path, site, monkeypatch):
     from qccd.workspace.runtime import ensure_service, service_request
     monkeypatch.setenv("QCCD_RUNTIME_DIR", str(tmp_path / "runtime"))
@@ -1310,15 +1337,22 @@ def test_the_trace_keeps_mcp_calls_and_page_actions(svc, capsys):
     assert "CALL qccd_get_context" in text and "PAGE scroll" in text and "sk-123" not in text
 
 
-def test_the_site_guide_is_the_live_sites_map_and_the_studios_own_words(svc, site):
+@pytest.mark.parametrize("built", ["now", "before 2027"])
+def test_the_site_guide_is_the_live_sites_map_and_the_studios_own_words(svc, site, built):
     ws, state, c, w = svc
     idx = [{"t": "Learn", "d": "the course", "u": "learn/", "k": "part"},
            {"t": "Design", "d": "build a device", "u": "studio.html#design", "k": "part"},
            {"t": "R7 · cold ions", "d": "a rule, with a passing and a failing programme", "u": "rules/#R7", "k": "rule"},
            {"t": "Lesson A1 · Two sites", "d": "the course, part A", "u": "studio.html#learn=A1", "k": "lesson"}]
-    home = PAGES["index.html"].replace("</body>", "<script>var ROOT = './', ACTIVE = '', INDEX = "
-                                       + json.dumps(idx).replace("</", "<\\/") + ";</script></body>")
-    (site.root / "index.html").write_text(home, encoding="utf-8")
+    if built == "now":
+        from qccd.site import shell
+        frame = site.root / shell.FRAME
+        frame.mkdir(parents=True)
+        (frame / "search.js").write_text(shell.files(idx)["search.js"], encoding="utf-8")
+    else:                                            # every page had the index
+        home = PAGES["index.html"].replace("</body>", "<script>var ROOT = './', ACTIVE = '', INDEX = "
+                                           + json.dumps(idx).replace("</", "<\\/") + ";</script></body>")
+        (site.root / "index.html").write_text(home, encoding="utf-8")
     from qccd.workspace import site_guide
     site_guide._cache.pop("index", None)
     g = c.get("/api/reference?section=site", headers=AGENT).json()

@@ -577,17 +577,13 @@ def _bell_site(out: Path) -> Path:
     from qccd.cost.models import corrected_model
     from qccd.ir.tsir import TSIR
     from qccd.site.sections import play
-    from qccd.site.sections.site import STUDIO, Site
     from qccd.verify.replay import replay
-    from qccd.viz import linked
     from qccd.viz.render import render_html
+    from small_site import small_site
     arch, prog, model = load_arch(ARCH), TSIR.load(PROG), corrected_model()
     bell = out.parent / "bell.html"
     render_html(arch, prog, replay(prog, arch, model, check_rules=True, keep_cycles=True), model, bell)
-    site = Site(out)
-    site.index = []                    # what the search would find: nothing here
-    for name, text in linked.files().items():
-        site.write(STUDIO + name, text)
+    site = small_site(out)
     site.put("compilation/ex/bell.html", bell.read_text(encoding="utf-8"), 2, "compilation", app=True)
     play.build(site)
     return out
