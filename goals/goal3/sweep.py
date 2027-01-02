@@ -69,6 +69,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 
+from qccd.arch.physics_tables import physics_ids, physics_table  # noqa: E402
+
 TABLE = "helios"
 #: the noise model and physics of the current releases: the paper's error model (Table II, Eqs. 1-2, App. B;
 #: 2026-12-01) with its measurement crosstalk by distance (qccd-noise@7, 2026-12-14; releases 3 ran on qccd-noise@6)
@@ -82,7 +84,6 @@ FINAL_SPEED = 4.0
 #: a crossing's 1 us added to its rails', a staying C2LR crystal heated as a swapping one.  qccd-physics@6,
 #: which releases 3 and 4 pin, had 150 us and 20 us
 PHYSICS_ID = "qccd-physics@8"
-PHYSICS = ROOT / "qccd" / "workspace" / "physics" / f"{PHYSICS_ID}.json"
 
 
 def release(code: str, noise: str | None = None):
@@ -119,18 +120,17 @@ def rounds_run(exp) -> int:
 
 def physics(physics_id: str | None = None) -> dict:
     """Today's physics document (PHYSICS_ID), or the published one of that id."""
-    return json.loads(PHYSICS.with_name(f"{physics_id or PHYSICS_ID}.json").read_text(encoding="utf-8"))
+    return physics_table(physics_id or PHYSICS_ID)
 
 
 def physics_id(rel) -> str:
-    """Which physics document a release carries (`qccd/workspace/physics/`): a row names the document its
+    """Which physics document a release carries (`qccd.arch.physics_tables`): a row names the document its
     machine was priced by, which is its release's and not always today's (the noise ladder's releases
     pin qccd-physics@6).  A release whose copy is no published document is named by its digest."""
     doc = rel.physics()
-    files = sorted(PHYSICS.parent.glob("qccd-physics@*.json"), key=lambda f: -int(f.stem.split("@")[1]))
-    for f in files:
-        if json.loads(f.read_text(encoding="utf-8")) == doc:
-            return f.stem
+    for published in physics_ids():
+        if physics_table(published) == doc:
+            return published
     return str(rel.manifest["physics"]["digest"])
 
 

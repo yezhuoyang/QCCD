@@ -29,6 +29,7 @@ for p in (ROOT, GOAL):
 pytest.importorskip("stim")
 
 from qccd.arch import Architecture, c2lr, cyclone, wise  # noqa: E402
+from qccd.arch.physics_tables import physics_table  # noqa: E402
 from qccd.compile import c2lr_router, wise_router  # noqa: E402
 from qccd.cost.models import corrected_model  # noqa: E402
 from qccd.ir.tsir import TSIR, Instruction, Participant  # noqa: E402
@@ -37,7 +38,7 @@ from qccd.ruleset import FAILS, check, legacy_config, load as load_rules  # noqa
 from qccd.ruleset.model import circuit_of_certificate  # noqa: E402
 from qccd.ruleset.programme import programme_execution  # noqa: E402
 
-PHYS = json.loads((ROOT / "qccd" / "workspace" / "physics" / "qccd-physics@3.json").read_text(encoding="utf-8"))
+PHYS = physics_table("qccd-physics@3")
 TABLE = "helios"
 
 

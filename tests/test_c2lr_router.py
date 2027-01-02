@@ -261,8 +261,9 @@ def test_the_text_writes_the_hand_written_circuit_on_a_c2lr_memory(noise):
         # @2 prices at the "quantinuum" table: the lattice on qccd-physics@2's blocks
         from qccd.arch import Architecture
         from qccd.arch.c2lr import c2lr_primitives
+        from qccd.arch.physics_tables import physics_table
         doc = m.arch.to_json()
-        phys = json.loads((ROOT / "qccd/workspace/physics/qccd-physics@2.json").read_text(encoding="utf-8"))
+        phys = physics_table("qccd-physics@2")
         doc.update({b: phys[b] for b in ("primitives", "heating", "budget")})
         doc["primitives"] = {**doc["primitives"], **{k: v for k, v in c2lr_primitives("Ba-Sr").items()
                                                       if k not in ("merge", "split")}}
