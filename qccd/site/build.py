@@ -897,7 +897,7 @@ def _study_codes() -> list[str]:
 def _logic_count() -> int:
     """The logical algorithms written on verified gadgets (the QEC index's second research line)."""
     try:
-        from ..gadget.site import index_entries
+        from .gadgets import index_entries
         return sum(1 for r in index_entries()               # an algorithm's row, not the row of their index page
                    if str(r.get("u", "")).startswith("gadgets/algorithms/") and r.get("k") == "gadgets")
     except Exception:

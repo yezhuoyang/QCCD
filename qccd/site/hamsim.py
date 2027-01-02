@@ -24,8 +24,8 @@ import json
 import math
 import re
 
-from . import boards as bd, catalogue as cg
-from .lang import ham as hamlang
+from ..hamsim import boards as bd, catalogue as cg
+from ..hamsim.lang import ham as hamlang
 
 TITLE = "Fault-tolerant Hamiltonian Simulation"
 PUBLIC_DIR, MEMBER_DIR = "e", "m"
@@ -287,7 +287,7 @@ def offer_compare(text: str) -> str:
 
 
 def _page(PAGE: str, STYLE: str, title: str, body: str) -> str:
-    from ..site import battlepage
+    from . import battlepage
     body = offer_compare(body)
     hints = ("<script>window.QCCD_HINTS = Object.assign(window.QCCD_HINTS || {}, "
              + json.dumps(HINTS | bd.HINTS) + ");</script>")
@@ -297,15 +297,15 @@ def _page(PAGE: str, STYLE: str, title: str, body: str) -> str:
 
 def build_section(out, put) -> dict:
     """Write the section with the site's `put`.  Returns what was written, for the build log."""
-    from ..site.build import PAGE, STYLE
+    from .build import PAGE, STYLE
     full = cg.catalogue(private=True)
     public = cg.catalogue(private=False)
     # what a design page checks edited texts with: the worker and the languages' own sources
     from pathlib import Path
-    from .lang import web
+    from ..hamsim.lang import web
     check = Path(out) / "hamsim" / "check"
     check.mkdir(parents=True, exist_ok=True)
-    (check / "worker.js").write_text((Path(__file__).parent / "web" / "worker.js").read_text(encoding="utf-8"),
+    (check / "worker.js").write_text((Path(cg.__file__).parent / "web" / "worker.js").read_text(encoding="utf-8"),
                                      encoding="utf-8", newline="\n")
     (check / "lang.json").write_text(json.dumps(web.bundle(), ensure_ascii=False, separators=(",", ":")),
                                      encoding="utf-8", newline="\n")
@@ -331,7 +331,7 @@ def studio_page(j: cg.Judged, out) -> str:
     drawn from the programme kept with its record, and a round is compiled again (seconds); either
     must agree with its committed record, as a Goal 3 page must replay to its row."""
     from pathlib import Path
-    from . import machine as mc
+    from ..hamsim import machine as mc
     fam, name = j.entry.machine
     private = bool(j.entry.restricted)
     work = mc.work_dir(name, private)

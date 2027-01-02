@@ -59,7 +59,7 @@ def _plural(n: int, word: str, many: str | None = None) -> str:
 
 
 def _architecture() -> dict:
-    from ..gadget import site as gs
+    from . import gadgets as gs
     chips = ["places, roads and a control floor"]
     try:
         rows = gs.index_entries()
@@ -75,7 +75,8 @@ def _architecture() -> dict:
 
 
 def _crypto() -> dict:
-    from ..crypto import catalogue as cg, site as cs
+    from ..crypto import catalogue as cg
+    from . import crypto as cs
     chips = []
     try:
         s = cg.summary(cg.catalogue())
@@ -90,7 +91,7 @@ def _crypto() -> dict:
 
 
 def _hamsim() -> dict:
-    from ..hamsim import site as hs
+    from . import hamsim as hs
     chips = []
     try:
         from ..hamsim import catalogue as hc

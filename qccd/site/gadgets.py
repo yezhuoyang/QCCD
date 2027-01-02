@@ -32,10 +32,10 @@ import json
 import re
 from pathlib import Path
 
-from .build import build
-from .categories import CATEGORIES, ORDER
-from .logicq import parse, parse_file
-from .programs import showcase
+from ..gadget.build import build
+from ..gadget.categories import CATEGORIES, ORDER
+from ..gadget.logicq import parse, parse_file
+from ..gadget.programs import showcase
 
 __all__ = ["index_entries", "build_section", "SECTION", "embed_page", "export_place_arch"]
 
@@ -63,9 +63,9 @@ def _crumb(here: str, depth: int = 2) -> str:
 
 
 def _render_plan():
-    from ..site.md import Renderer, hints
+    from .md import Renderer, hints
     from ..project import source
-    from ..site.build import DOC_NAMES
+    from .build import DOC_NAMES
 
     def link(target: str) -> str:
         if re.match(r"^(https?:|#|mailto:)", target):
@@ -78,7 +78,7 @@ def _render_plan():
         return source(path) + frag
 
     r = Renderer(hints(), link)
-    from ..site import prose
+    from . import prose
     body = r.render(prose.strip(PLAN.read_text(encoding="utf-8"), PLAN.stem))
     return body, r.headings
 
@@ -138,10 +138,10 @@ def index_entries() -> list[dict]:
 
 def build_section(out: Path, put, *, cache_dir="out/gadgets/cache", log=print) -> dict:
     """Write `architecture/` and `gadgets/` under the site directory `out` through the site's `put`."""
-    from ..site.build import PAGE, STYLE
-    from .floorplan import FLOORPLANS_DIR, load_file
-    from .library import LeafLibrary
-    from .verified import build_algorithm
+    from .build import PAGE, STYLE
+    from ..gadget.floorplan import FLOORPLANS_DIR, load_file
+    from ..gadget.library import LeafLibrary
+    from ..gadget.verified import build_algorithm
 
     base = Path(out) / SECTION
     studio = base / "studio"
@@ -370,7 +370,7 @@ def _all_masters(libs) -> list:
 def _places_page(lib, algs: dict, beta: dict, studio: Path, more=(), watch: dict | None = None) -> str:
     """The places every machine is built from (the town and the larger machines, `more`),
     category by category, and how each is checked."""
-    from .svg import design_svg, icon
+    from ..gadget.svg import design_svg, icon
 
     pool = _all_masters([lib, *more])
 
@@ -611,7 +611,7 @@ def moved_page(PAGE: str, STYLE: str) -> str:
 def _blocks(pool) -> str:
     """What a machine is built from: every kind of place, grouped, each a link to its
     verified masters on the places page."""
-    from .svg import icon
+    from ..gadget.svg import icon
 
     have = {m.family for m in pool}
     out = []
@@ -644,8 +644,8 @@ def _algo_rows(algs: dict) -> str:
 def _landing(machines: dict, town_lib, algs: dict, beta: dict) -> str:
     """Architecture Design, the section's front page: what a fault-tolerant QCCD computer is built from
     at scale, what its designer decides, how a design is judged, and the designs measured here."""
-    from .checks import ION_LOSS_QUANTA
-    from .svg import design_svg
+    from ..gadget.checks import ION_LOSS_QUANTA
+    from ..gadget.svg import design_svg
 
     sub = f"../{SECTION}/"
     std, wide = machines.get("fullstack"), machines.get("fullstack_wide")
@@ -915,7 +915,7 @@ def _algo_card(stem: str, res: dict, *, prefix: str) -> str:
 
 
 def _algorithms_page(lib, algs: dict) -> str:
-    from .svg import design_svg
+    from ..gadget.svg import design_svg
 
     body = [
         _crumb("Logical Algorithm"),
@@ -981,7 +981,7 @@ _EMBED_LEAVES: dict = {}
 
 
 def _leaves(cache_dir, log):
-    from .library import LeafLibrary
+    from ..gadget.library import LeafLibrary
     key = str(Path(cache_dir).resolve())
     if key not in _EMBED_LEAVES:
         _EMBED_LEAVES[key] = LeafLibrary(cache_dir, log=log or (lambda *a, **k: None))
@@ -993,7 +993,7 @@ def export_place_arch(m: str, dst: Path, *, cache_dir="out/gadgets/cache", log=N
     verified on -- to `dst`, as the studio loads any device.  Its `name` is the place's own
     ("msf15", "ls_d3"): unique among the places, and none is the name of another device the
     site ships."""
-    from .leaves.places import PLACES
+    from ..gadget.leaves.places import PLACES
     if m not in PLACES:
         raise KeyError(f"no place {m!r} with a device: {', '.join(sorted(PLACES))}")
     leaves = _leaves(cache_dir, log)
@@ -1020,9 +1020,9 @@ def embed_page(name: str, dst: Path, *, focus: str | None = None,
     import shutil
     import tempfile
 
-    from .leaves.classical import CLASSICAL
-    from .leaves.places import PLACES
-    from .verified import build_algorithm
+    from ..gadget.leaves.classical import CLASSICAL
+    from ..gadget.leaves.places import PLACES
+    from ..gadget.verified import build_algorithm
 
     log = log or (lambda *a, **k: None)
     dst = Path(dst)
