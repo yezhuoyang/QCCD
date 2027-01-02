@@ -147,6 +147,25 @@ def test_a_whole_step_is_kept_with_its_record(public):
         assert mc.circuit_digest(circuit) == mc.record(name, False)["circuit_sha256"]
 
 
+@pytest.mark.parametrize("kept_ms", [1.0, None])
+def test_a_page_compiled_again_is_checked_against_the_committed_record(public, tmp_path, monkeypatch, kept_ms):
+    """The website's own compile never replaces the record: one that disagrees is refused."""
+    j = next(j for j in public["entries"] if not mc.kept(j.entry.machine[1], False).exists())
+    name = j.entry.machine[1]
+    record = mc.record(name, False)
+    if kept_ms is not None:
+        record["T_ms"] = kept_ms
+    monkeypatch.setattr(mc, "RECORDS", tmp_path / "points")
+    monkeypatch.setattr(mc, "work_dir", lambda name, private: tmp_path / "work" / name)
+    before = mc.save_record(record, False).read_bytes()
+    if kept_ms is not None:
+        with pytest.raises(ValueError, match="disagrees with its record"):
+            site.studio_page(j, tmp_path / "site")
+    else:
+        assert "<title>" in site.studio_page(j, tmp_path / "site")
+    assert (tmp_path / "points" / f"{name}.json").read_bytes() == before
+
+
 def test_a_programme_is_kept_and_restored_whole(tmp_path, monkeypatch):
     monkeypatch.setattr(mc, "RECORDS", tmp_path / "points")
     work = tmp_path / "work"
