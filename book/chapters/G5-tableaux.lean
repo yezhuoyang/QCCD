@@ -318,9 +318,9 @@ def quarterTab (n : Nat) (Q : PS) : Tab :=
 /-!
 ## 4. The pulses, and the circuit's gates
 
-`check_cert` translates each native pulse into `stim`'s gates (`_emit_r`, `_emit_ms`, and `S`
-for a `VZ`), for angles that are multiples of π/2 only: "R(theta, phi) = exp(-i theta/2 (cos phi X +
-sin phi Y)), for theta a multiple of pi/2", the axis read as "0 = X, 1 = Y, 2 = -X, 3 = -Y" quarter
+`check_cert` translates each native pulse into `stim`'s gates (`emit_r`, `emit_ms`, and `S`
+for a `VZ`), for angles that are multiples of π/2 only: "R(θ, φ) = exp(-i θ/2 (cos φ X +
+sin φ Y)), θ and φ multiples of π/2", the axis read as "0 = X, 1 = Y, 2 = -X, 3 = -Y" quarter
 turns of φ. A `T` gate's phase π/4 is off that grid, and there `check_cert` falls back to the
 full matrix. In our terms, with angles in eighths of a turn: `R θ φ` is θ/2 quarter turns about
 the axis φ/2; `VZ λ` is λ/2 quarter turns about Z (diag(1, e^(iλ)) is that up to a phase); `MS θ`
