@@ -29,22 +29,29 @@ EVALUATOR_VERSION = "1.0.0"
 _PKG = Path(__file__).resolve().parent.parent
 
 
-def _source_digest() -> str:
-    """Digest of the Python sources the evaluator's verdict depends on.
+#: What a verdict depends on: the code and data that judge a submission (`evaluator`) and a
+#: compiler (`bench`), whoever calls them.  `tests/test_evaluator_digest.py` follows the
+#: evaluator's imports and fails when one of them is not here.
+_JUDGES = ("arch", "author", "bench", "codes", "compile", "cost", "evalset", "ir", "phys", "qec", "ruleset",
+           "sim", "verify", "api.py", "jsonsafe.py", "procs.py", "releases.py", "repo_paths.py", "toolchain.py",
+           "workspace/bundle.py", "workspace/evaluator.py", "workspace/metrics.py")
 
-    The replay, the rules, the cost models, the IR and the architecture loader decide
-    every number a report carries; a change to any of them is a different evaluator.
-    """
+
+def _source_files() -> list[Path]:
+    """The files of `_JUDGES`: the modules, and the rule sets, metrics and tables they read."""
+    found: list[Path] = []
+    for name in _JUDGES:
+        p = _PKG / name
+        found += [p] if p.is_file() else sorted(f for f in p.rglob("*") if f.is_file() and "__pycache__" not in f.parts)
+    return found
+
+
+def _source_digest() -> str:
+    """Digest of the files a report's numbers come from: change one and it is a different evaluator."""
     h = hashlib.sha256()
-    for sub in ("verify", "cost", "ir", "arch", "author", "compile"):
-        for p in sorted((_PKG / sub).rglob("*.py")):
-            h.update(p.relative_to(_PKG).as_posix().encode())
-            h.update(p.read_bytes().replace(b"\r\n", b"\n"))
-    for p in ("api.py", "workspace/evaluator.py", "workspace/bundle.py", "workspace/metrics.py"):
-        f = _PKG / p
-        if f.exists():
-            h.update(p.encode())
-            h.update(f.read_bytes().replace(b"\r\n", b"\n"))
+    for f in _source_files():
+        h.update(f.relative_to(_PKG).as_posix().encode())
+        h.update(f.read_bytes().replace(b"\r\n", b"\n"))
     return "sha256:" + h.hexdigest()
 
 
