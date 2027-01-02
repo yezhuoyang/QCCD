@@ -12,7 +12,7 @@ from __future__ import annotations
 import html
 from typing import Mapping, Sequence
 
-from ..api import _template_doc
+from ..arch.template import template_doc
 from ..qec import reproduce as repro
 from ..workspace.tasks import FIXED_BLOCKS, find_release, physics_mismatch
 from .chartpage import Board, ranked
@@ -60,7 +60,7 @@ def memory(release, rows: Rows) -> Board:
     graded, time = release.manifest["qec"], _time_of(release)
     budget = graded["ler"]
     compiler = "the baseline C2LR router" if release.manifest.get("track") == "c2lr" else "the reference compiler"
-    own = physics_mismatch({b: _template_doc(None).get(b) for b in FIXED_BLOCKS}, release)
+    own = physics_mismatch({b: template_doc().get(b) for b in FIXED_BLOCKS}, release)
     physics = ("the board's own physics, which every design is entered with" if own
                else "each machine's own physics")
     sampled = [r["ler"]["errors"] for r in rows if r.get("ler") and ranked(r)]

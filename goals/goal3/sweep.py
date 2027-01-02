@@ -177,7 +177,7 @@ def device_doc(point: dict, exp, phys: dict | None = None) -> dict:
         # data traps that stand still between one or two conveyor loops, drawn in one plane
         from qccd.arch.sandwich import conveyor_sandwich
         doc = json.loads(json.dumps(conveyor_sandwich(p["traps"], layers=1, loops=p["loops"], capacity=p["capacity"],
-                                                      name=point["name"]).arch.to_json()))
+                                                      name=point["name"]).to_json()))
         prims, species = phys["primitives"], phys["species"]
     elif point["generator"] == "lattice":
         # the default QCCD machine: the junction lattice as this website's boards draw it, every

@@ -251,7 +251,7 @@ def goal3_point(code: str, *, layers: int = 3, per_trap: int = 1, cooling: str =
     side = math.isqrt(exp.n_data)
     if lattice and code.startswith("surface") and per_trap == 1 and side * side == exp.n_data:
         positions, data_at = conveyor_router.lattice_rows(side, side)
-    machine = conveyor_sandwich(positions, layers=layers, capacity=per_trap + visitors)
+    machine = Machine(conveyor_sandwich(positions, layers=layers, capacity=per_trap + visitors))
     tag = f"{machine.arch.name}_p{per_trap}_{cooling}" + (f"_v{visitors}" if visitors != 1 else "")
     row = {"code": code, "release": rel.id, "physics": "qccd-physics@3", "family": "Sandwich",
            "point": tag, "layers": layers, "per_trap": per_trap, "visitors": visitors,
@@ -372,7 +372,7 @@ def run_boards(only: list[str] | None = None) -> list[dict]:
         top = leader(board)
         for visitors in ((1, 2) if board == "bb144" else (1,)):
             for layers in (3, 2, 1):
-                machine = conveyor_sandwich(positions, layers=layers, capacity=per_trap + visitors)
+                machine = Machine(conveyor_sandwich(positions, layers=layers, capacity=per_trap + visitors))
                 tag = machine.arch.name + (f"_v{visitors}" if visitors != 1 else "")
                 b = brief(grade_on_board(release, machine, n_data, tag, data_at=data_at))
                 d = machine.arch.device

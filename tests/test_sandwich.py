@@ -21,6 +21,7 @@ from pathlib import Path
 
 import pytest
 
+from qccd import Machine
 from qccd.arch.sandwich import CONVEYOR, HOP, conveyor_sandwich, sandwich_roles
 from qccd.compile.c2lr_router import Refused, _parse
 from qccd.compile.conveyor_router import (_families, _windows, compile_conveyor,
@@ -56,6 +57,10 @@ measure q[5] -> c[1];
 """
 
 
+def sandwich(positions: int, **kw) -> Machine:
+    return Machine(conveyor_sandwich(positions, **kw))
+
+
 def simd(prog, kind=None):
     return [i for i in prog.instructions if i.type == "simd"
             and (kind is None or (i.meta or {}).get("kind") == kind)]
@@ -76,7 +81,7 @@ def rules_failed(machine, prog, cert, table="qccdsim_jones") -> list[str]:
 
 @pytest.mark.parametrize("layers, n_layers, risers, nodes", [(1, 1, 0, 32), (2, 2, 8, 32), (3, 3, 16, 32)])
 def test_one_graph_built_three_ways(layers, n_layers, risers, nodes):
-    m = conveyor_sandwich(8, layers=layers)
+    m = sandwich(8, layers=layers)
     d = m.arch.device
     # 8 data traps, 8 slots a loop and 4 bends a loop
     assert (len(d.layers), len(d.risers), len(d.nodes)) == (n_layers, risers, nodes)
@@ -98,8 +103,8 @@ def test_one_graph_built_three_ways(layers, n_layers, risers, nodes):
 
 
 def test_three_layers_put_a_loop_below_the_data_and_one_above():
-    d = conveyor_sandwich(8, layers=3).arch.device
-    roles = sandwich_roles(conveyor_sandwich(8, layers=3).arch)
+    d = sandwich(8, layers=3).arch.device
+    roles = sandwich_roles(sandwich(8, layers=3).arch)
     z = lambda n: d.nodes[n].pos[2]
     assert {z(n) for n in roles["data"]} == {1.0}
     assert [{z(n) for n in lp["slots"]} for lp in roles["loops"]] == [{0.0}, {2.0}]
@@ -110,19 +115,19 @@ def test_three_layers_put_a_loop_below_the_data_and_one_above():
 
 
 def test_each_layer_of_a_sandwich_has_its_own_broadcast():
-    dacs = [conveyor_sandwich(72, layers=k).resources().dacs for k in (1, 2, 3)]
+    dacs = [sandwich(72, layers=k).resources().dacs for k in (1, 2, 3)]
     assert dacs[0] < dacs[1] < dacs[2], dacs
     assert dacs[2] <= 128, "three layers of 72 traps fit the boards' DAC budget"
 
 
 def test_a_sandwich_is_one_two_or_three_layers():
     with pytest.raises(ValueError, match="1 or 2 layers, or in 3"):
-        conveyor_sandwich(8, layers=4)
+        sandwich(8, layers=4)
     with pytest.raises(ValueError, match="1 or 2 layers, or in 3"):
-        conveyor_sandwich(8, layers=3, loops=1)
+        sandwich(8, layers=3, loops=1)
     with pytest.raises(ValueError, match="one loop or two"):
-        conveyor_sandwich(8, loops=3)
-    assert len(conveyor_sandwich(8, layers=2, loops=1).arch.device.layers) == 2
+        sandwich(8, loops=3)
+    assert len(sandwich(8, layers=2, loops=1).arch.device.layers) == 2
 
 
 def test_a_machine_that_is_not_a_sandwich_says_so():
@@ -150,7 +155,7 @@ def test_every_gate_plays_in_a_trap_even_one_that_meets_no_one(layers):
     """A slot has no gate laser (R41): a one-qubit gate on an ancilla plays in the trap it visits
     for its next two-qubit gate, or, when none follows (an `h` before a `reset`), in the trap it
     faces, carried down for it alone."""
-    m = conveyor_sandwich(4, layers=layers)
+    m = sandwich(4, layers=layers)
     prog, cert = compile_conveyor(BETWEEN_RESETS, m.arch, 4, name="between_resets")
     assert rules_failed(m, prog, cert) == []
     d = m.arch.device
@@ -170,7 +175,7 @@ def test_every_gate_plays_in_a_trap_even_one_that_meets_no_one(layers):
 
 @pytest.mark.parametrize("layers", [1, 2, 3])
 def test_a_programme_passes_the_standard_rules_on_every_build(layers):
-    m = conveyor_sandwich(4, layers=layers)
+    m = sandwich(4, layers=layers)
     prog, cert = compile_conveyor(TWO_CHECKS, m.arch, 4, name="two_checks")
     assert rules_failed(m, prog, cert) == []
     assert prog.meta["compiler"] == "conveyor-router"
@@ -180,14 +185,14 @@ def test_a_programme_passes_the_standard_rules_on_every_build(layers):
 @pytest.mark.parametrize("layers", [1, 3])
 def test_the_surface_code_passes_the_standard_rules(layers):
     positions, data_at = lattice_rows(3, 3)
-    m = conveyor_sandwich(positions, layers=layers)
+    m = sandwich(positions, layers=layers)
     prog, cert = compile_conveyor(SURFACE3.read_text(encoding="utf-8"), m.arch, 9, name="surface3",
                                   data_at=data_at)
     assert rules_failed(m, prog, cert) == []
 
 
 def test_the_data_never_move():
-    m = conveyor_sandwich(4, layers=3)
+    m = sandwich(4, layers=3)
     prog, _ = compile_conveyor(TWO_CHECKS, m.arch, 4)
     movers = {p.ion for i in simd(prog) for p in i.participants}
     assert movers == {"q4", "q5"}, "only the ancillas ride"
@@ -208,7 +213,7 @@ def test_loops_in_different_layers_turn_in_the_same_cycle():
     qasm = BB144.read_text(encoding="utf-8")
     both = {}
     for layers in (1, 3):
-        m = conveyor_sandwich(72, layers=layers, capacity=3)
+        m = sandwich(72, layers=layers, capacity=3)
         prog, _ = compile_conveyor(qasm, m.arch, 144, name="bb144")
         loop_of = {f"q{q}": (0 if q < 216 else 1) for q in range(144, 288)}
         both[layers] = sum(len({loop_of[p.ion] for p in i.participants}) == 2 for i in simd(prog, "rotate"))
@@ -219,7 +224,7 @@ def test_every_layer_added_takes_cycles_off_a_round_of_the_bicycle_code():
     qasm = BB144.read_text(encoding="utf-8")
     cycles = {}
     for layers in (1, 2, 3):
-        m = conveyor_sandwich(72, layers=layers, capacity=3)
+        m = sandwich(72, layers=layers, capacity=3)
         prog, _ = compile_conveyor(qasm, m.arch, 144, name="bb144")
         cycles[layers] = len(simd(prog))
     assert cycles[3] < cycles[2] < cycles[1], cycles
@@ -229,7 +234,7 @@ def test_every_layer_added_takes_cycles_off_a_round_of_the_bicycle_code():
 def test_a_translation_of_the_bicycle_code_is_one_offset_or_two():
     """Numbered 6 i + j on its 12 x 6 torus, a layer of gates is one loop offset, or two
     where the translation wraps a row: 9 visits a loop a round, 18 in all."""
-    m = conveyor_sandwich(72, layers=3, capacity=3)
+    m = sandwich(72, layers=3, capacity=3)
     prog, _ = compile_conveyor(BB144.read_text(encoding="utf-8"), m.arch, 144, name="bb144", wait=0)
     assert prog.meta["placement"] == "index"
     assert len(simd(prog, "hop")) == 36, "18 visits, a descent and an ascent each"
@@ -249,7 +254,7 @@ def test_a_surface_code_round_is_four_gate_layers_whatever_its_distance(path, d)
     qasm = path.read_text(encoding="utf-8")
     positions, data_at = lattice_rows(d, d)
     assert positions == d * (d + 1) + (d * (d + 1)) % 2
-    m = conveyor_sandwich(positions, layers=3)
+    m = sandwich(positions, layers=3)
     prog, _ = compile_conveyor(qasm, m.arch, d * d, name=f"surface{d}", data_at=data_at,
                                align="vote", wait=float("inf"))
     ms = [i for i in prog.instructions if i.type == "gate" and (i.meta or {}).get("kind") == "ms"]
@@ -274,8 +279,8 @@ def test_a_boundary_check_has_a_window_and_a_bulk_check_has_none():
 
 
 def test_two_visitors_share_a_trap_only_where_it_has_room():
-    m2 = conveyor_sandwich(72, layers=1, capacity=3)
-    m3 = conveyor_sandwich(72, layers=1, capacity=4)
+    m2 = sandwich(72, layers=1, capacity=3)
+    m3 = sandwich(72, layers=1, capacity=4)
     qasm = BB144.read_text(encoding="utf-8")
     for m, most in ((m2, 3), (m3, 4)):
         prog, cert = compile_conveyor(qasm, m.arch, 144, name="bb144")
@@ -297,7 +302,7 @@ def test_two_visitors_share_a_trap_only_where_it_has_room():
 def test_a_gate_between_two_data_qubits_is_refused():
     bad = TWO_CHECKS.replace("cx q[4],q[0];", "cx q[1],q[0];", 1)
     with pytest.raises(Refused, match="between two data qubits"):
-        compile_conveyor(bad, conveyor_sandwich(4).arch, 4)
+        compile_conveyor(bad, sandwich(4).arch, 4)
 
 
 def test_more_ancillas_than_slots_is_refused():
@@ -308,7 +313,7 @@ def test_more_ancillas_than_slots_is_refused():
 
 def test_a_trap_too_small_for_its_data_and_a_visitor_is_refused():
     with pytest.raises(Refused, match="too few for its"):
-        compile_conveyor(BB144.read_text(encoding="utf-8"), conveyor_sandwich(72, capacity=2).arch, 144)
+        compile_conveyor(BB144.read_text(encoding="utf-8"), sandwich(72, capacity=2).arch, 144)
 
 
 def test_the_study_table_is_the_table_the_script_writes():
@@ -336,7 +341,7 @@ def test_the_bb_board_ranks_the_sandwich_by_what_the_router_writes_today():
         assert row["status"] == "ok" and row["rules_failed"] == [] and not row["over_budget"]
         assert row["family"] == "conveyor sandwich" and row["numbers"]["engine"] == "conveyor"
         assert row["numbers"]["order_violations"] == 0
-        arch = Architecture.from_json(board_device(conveyor_sandwich(72, layers=layers, capacity=3)
+        arch = Architecture.from_json(board_device(sandwich(72, layers=layers, capacity=3)
                                                    .arch.to_json(expanded=True), rel))
         prog, _ = compile_conveyor(rel.circuit_text(), arch, 144, name="bb144")
         cooled = insert_cooling(prog, arch, model).program
