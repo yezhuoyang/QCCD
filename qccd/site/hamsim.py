@@ -297,7 +297,7 @@ def _page(PAGE: str, STYLE: str, title: str, body: str) -> str:
 
 def build_section(out, put) -> dict:
     """Write the section with the site's `put`.  Returns what was written, for the build log."""
-    from .build import PAGE, STYLE
+    from .shell import PAGE, STYLE
     full = cg.catalogue(private=True)
     public = cg.catalogue(private=False)
     # what a design page checks edited texts with: the worker and the languages' own sources

@@ -464,26 +464,26 @@ def _scripts_parse(page: str, tmp_path: Path) -> int:
 @pytest.mark.node
 def test_the_pages_scripts_parse(tmp_path):
     """A chart's script with the zip link, the official layer over it, and Goal 3's."""
-    from qccd.site import build, goal3, leaderboard
+    from qccd.site import goal3, leaderboard, shell
     chart, _ = _chart("surface3_mem")
     assert _scripts_parse(chart, tmp_path) == 1
     layered = leaderboard.with_submissions(chart, "surface3_mem", "Surface code memory, distance 3")
     assert _scripts_parse(layered, tmp_path) >= 3
-    assert _scripts_parse(goal3.page(build.PAGE, build.STYLE), tmp_path) >= 2
+    assert _scripts_parse(goal3.page(shell.PAGE, shell.STYLE), tmp_path) >= 2
 
 
 # ------------------------------------------------------------------ the decoder, wherever a rate is shown
 
 def test_the_leaderboard_cards_and_the_noise_page_name_each_board_s_decoder():
     from qccd.site import boards as lb
-    from qccd.site import build
+    from qccd.site import build, shell
     ts = build.tasks()
     cards = lb.memory_section(ts) + lb.c2lr_section(ts)
     n_cards = cards.count('<div class="lb-card"')
     assert n_cards >= 6
     assert cards.count('decoded by <a href="noise/#decoders">Minimum-weight perfect matching (pymatching)</a>') == n_cards
     assert "each with Download and reproduce" in cards
-    page = lb.noise_page(build.PAGE, build.STYLE)
+    page = lb.noise_page(shell.PAGE, shell.STYLE)
     assert '<h2 id="decoders">How each rate is decoded</h2>' in page
     for label in ("Minimum-weight perfect matching (pymatching)",
                   "BP-OSD (ldpc: product-sum BP, 30 iterations; OSD-CS order 7)",
@@ -516,7 +516,7 @@ GOAL3 = ROOT / "goals" / "goal3"
 
 
 def test_goal_3_links_every_built_point_and_names_each_code_s_decoder():
-    from qccd.site import build, goal3
+    from qccd.site import goal3, shell
     index = json.loads((GOAL3 / "bundles.json").read_text(encoding="utf-8"))
     sys.path.insert(0, str(GOAL3))
     import bundles
@@ -538,7 +538,7 @@ def test_goal_3_links_every_built_point_and_names_each_code_s_decoder():
     assert by["goal3_surface3_mem"]["decoder"] == "Minimum-weight perfect matching (pymatching)"
     for code in ("color3", "bb72", "hgp58"):
         assert by[f"goal3_{code}_mem"]["decoder"] == "BP-OSD (ldpc: product-sum BP, 30 iterations; OSD-CS order 7)"
-    page = goal3.page(build.PAGE, build.STYLE)
+    page = goal3.page(shell.PAGE, shell.STYLE)
     # a button, open where the reader looks: under each family's best below the charts, and on every point
     assert '<h3 id="every-point">' in page and '<details id="g3-reproduce" open>' in page
     assert '<h3 id="best">' in page and "tr.appendChild(namedDl(fl))" in page
