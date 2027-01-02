@@ -532,7 +532,7 @@ class Device:
         every loop and reads `self.nodes[nxt].pos`, so a loop naming an unknown node dies
         as a bare `KeyError: 'ZZ'` deep inside `corners` -- and `Machine.blank_device`
         serializes before `Architecture.from_json` ever gets to `check_structure`, which
-        holds the right words.  A dispatcher (`qccd.arch.edit.apply_call`) cannot be more
+        holds the right words.  A dispatcher (`qccd.author.calls.apply_call`) cannot be more
         careful than the constructor it dispatches into, so the constructor asks this
         first.  `check_structure` uses the same two message builders, so the wording has
         exactly one home.

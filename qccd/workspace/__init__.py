@@ -36,7 +36,7 @@ def _source_digest() -> str:
     every number a report carries; a change to any of them is a different evaluator.
     """
     h = hashlib.sha256()
-    for sub in ("verify", "cost", "ir", "arch", "compile"):
+    for sub in ("verify", "cost", "ir", "arch", "author", "compile"):
         for p in sorted((_PKG / sub).rglob("*.py")):
             h.update(p.relative_to(_PKG).as_posix().encode())
             h.update(p.read_bytes().replace(b"\r\n", b"\n"))

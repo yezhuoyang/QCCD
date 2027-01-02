@@ -19,7 +19,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Mapping
 
-from ..api import DEFAULT_TEMPLATE, Machine
+from ..arch.template import DEFAULT_TEMPLATE
+from ..author.machine import Machine
 from ..arch import load as load_arch
 from ..cost.hardware import hardware_report
 from ..cost.models import CostModel

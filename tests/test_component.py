@@ -34,7 +34,7 @@ sys.path.insert(0, str(ROOT))
 from qccd.arch import Architecture  # noqa: E402
 from qccd.arch.component import (  # noqa: E402
     CompError, Component, instance_of, instantiate, translate_point)
-from qccd.arch.edit import apply_call  # noqa: E402
+from qccd.author.calls import apply_call  # noqa: E402
 from qccd.arch.schema import export_schema  # noqa: E402
 from qccd.author.machine_listing import (  # noqa: E402
     TEMPLATE_SKIP_SECTIONS, component_records, template_records)

@@ -14,8 +14,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ..api import DeviceBuilder, Machine
-from ..arch import Architecture, load
+from ..arch import Architecture, DeviceBuilder, load
+from ..author.machine import Machine
 from ..cost import CostModel, corrected_model
 from ..ir import TSIR
 from ..ir.source_map import build as build_source

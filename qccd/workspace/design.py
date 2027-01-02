@@ -13,7 +13,7 @@ is a second list, `program.calls`.  A saved studio file (`kind: "qccd.studio"`) 
 lists plus the architecture the browser serialized from them.
 
 This module is the SAME replay in Python, through the whitelists the toolchain already
-owns -- `qccd.arch.edit.apply_program` / `apply_call` for statements and
+owns -- `qccd.author.calls.apply_program` / `apply_call` for statements and
 `qccd.arch.edit.apply_edit` for topology, whose JS mirror `tests/test_edit_parity.py`
 holds equal.  It never trusts the `arch` a client serialized: the workspace recomputes
 the architecture from the records, so the design a human edited in the browser and the
@@ -30,8 +30,8 @@ from typing import Any, Iterable, Mapping, Sequence
 
 from ..arch import validate_document
 from ..arch.device import Architecture
-from ..arch.edit import (BUILD, MUTATE, SEED, EditError, TopologyError, apply_call,
-                         apply_edit, apply_program)
+from ..arch.edit import BUILD, MUTATE, SEED, EditError, TopologyError, apply_edit
+from ..author.calls import apply_call, apply_program
 from ..jsonsafe import canonical_text, digest
 
 __all__ = [
