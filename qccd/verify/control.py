@@ -50,7 +50,7 @@ from .rules import CycleView, action_label, path_actions, r4_drivable
 
 __all__ = [
     "ChannelBank", "ControlRecord", "ControlTrace",
-    "control_record", "idle_record", "control_trace", "NOTES",
+    "control_record", "idle_record", "control_trace", "ControlCollector", "NOTES",
 ]
 
 
@@ -396,34 +396,36 @@ class ControlTrace:
         return {"records": table, "index": list(self.index), "notes": notes,
                 "varies": list(self.varies)}
 
+class ControlCollector:
+    """Every cycle's control record, taken from a replay that runs anyway: pass it as the
+    replay's `on_cycle=`, then ask for the `trace`.  The records see the very state the rules
+    and the metrics read, and the programme is not replayed again for them."""
+
+    def __init__(self, *, attribute_roles: bool = True):
+        self._per_instr: dict[int, list[ControlRecord]] = {}
+        self._roles = attribute_roles
+
+    def __call__(self, view: CycleView) -> None:
+        bucket = self._per_instr.setdefault(view.instr.id, [])
+        bucket.append(control_record(view, hop=len(bucket), attribute_roles=self._roles))
+
+    def trace(self, prog: TSIR, arch: Architecture, *, fold: bool = True) -> ControlTrace:
+        return assemble_trace(prog, arch, self._per_instr, fold=fold)
+
+
 def control_trace(prog: TSIR, arch: Architecture, model, *, fold: bool = True,
                   attribute_roles: bool = True) -> ControlTrace:
-    """Replay `prog` and build one control record per machine cycle.
+    """Replay `prog` and build one control record per machine cycle (`ControlCollector`, for a
+    caller that replays it anyway).
 
     With `fold=True` a multi-hop template collapses to its first hop -- exact on every
     program measured (0 of the deck program's 90 multi-hop instructions had hops with
     differing shapes) and never silent: any instruction whose hops disagreed is listed
     in `ControlTrace.varies`.
-
-    This runs its own replay.  A caller that is about to replay anyway should instead
-    pass `on_cycle=` to `replay()` and hand the collected records to `assemble_trace`:
-    the records then see byte-identical state to the rule pass and nothing is replayed
-    twice.
     """
-    per_instr: dict[int, list[ControlRecord]] = {}
-    order: list[int] = []
-
-    def collect(view: CycleView) -> None:
-        iid = view.instr.id
-        bucket = per_instr.get(iid)
-        if bucket is None:
-            bucket = per_instr[iid] = []
-            order.append(iid)
-        bucket.append(control_record(view, hop=len(bucket),
-                                     attribute_roles=attribute_roles))
-
-    replay(prog, arch, model, check_rules=False, keep_cycles=False, on_cycle=collect)
-    return assemble_trace(prog, arch, per_instr, fold=fold)
+    collected = ControlCollector(attribute_roles=attribute_roles)
+    replay(prog, arch, model, check_rules=False, keep_cycles=False, on_cycle=collected)
+    return collected.trace(prog, arch, fold=fold)
 
 
 def assemble_trace(prog: TSIR, arch: Architecture,

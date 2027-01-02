@@ -62,7 +62,7 @@ from ..author.program_listing import disassemble, to_page_model
 from ..ir.provenance import log_of, thin
 from ..ir.tsir import C2LR_TEMPLATES, TSIR, iter_operands, iter_pairs
 from ..repo_paths import REPO
-from ..verify.control import ControlTrace, control_trace
+from ..verify.control import ControlCollector, ControlTrace, control_trace
 from ..verify.replay import ReplayResult, recorded_advance
 from ..verify.rules import rule_statements
 from . import course as _course
@@ -145,7 +145,7 @@ def _json_number(v):
     return v
 
 
-def evaluation_view(arch: Architecture, prog: TSIR, model: CostModel, noise: str | None = None) -> dict:
+def evaluation_view(arch: Architecture, prog: TSIR, model: CostModel, noise: str | None = None, also=None) -> dict:
     """THE EVALUATION, as a studio page carries it.
 
     The parse trees of what the page is judged by -- every board metric, the hardware budget
@@ -154,6 +154,7 @@ def evaluation_view(arch: Architecture, prog: TSIR, model: CostModel, noise: str
     grader's interpreter (`qccd.evalset`) gives them on the shipped machine and programme, for
     the page to show until then and to check itself against.  A metric that cannot be computed
     on this page (no experiment, no sample, an empty programme) is in `missing` with why.
+    `also` is handed every cycle of the programme's replay, as `replay(on_cycle=)` would be.
     """
     from ..evalset import Absent, EvalError, for_page, noise_for_clock
     from ..evalset.ast_json import payload
@@ -168,7 +169,7 @@ def evaluation_view(arch: Architecture, prog: TSIR, model: CostModel, noise: str
                    "closed_loops": {lid: list(lp.nodes) for lid, lp in arch.device.loops.items()
                                     if lp.closed}}
     try:
-        run = ev.run(prog, arch, cost_model=model)
+        run = ev.run(prog, arch, cost_model=model, also=also)
         e = ev.evaluator(run)
         values: dict = {}
         missing: dict = {}
@@ -239,6 +240,7 @@ def build_view_model(
     source: dict | None = None,
     tech=None,
     evaluation: bool | dict = True,
+    noise: str | None = None,
 ) -> dict:
     """Everything the page needs, as plain JSON.
 
@@ -449,8 +451,9 @@ def build_view_model(
     # `hardware_report` keeps the scheme, the notes and the counts the metrics do not name,
     # and every count the evaluation defines is the evaluation's -- the wiring floors
     # included, as the grader counts them.
+    collected = ControlCollector() if control is None and include_control else None
     ev_block = (evaluation if isinstance(evaluation, dict)
-                else evaluation_view(arch, prog, model) if evaluation else None)
+                else evaluation_view(arch, prog, model, noise, collected) if evaluation else None)
     hw_view = hw.as_dict()
     hw_view["report"] = {k: hw_view.get(k) for k in HARDWARE_METRICS}
     for field_, metric in HARDWARE_METRICS.items():
@@ -495,9 +498,9 @@ def build_view_model(
     trace = control
     if trace is None and include_control:
         # the record must see byte-identical state to R4d, so it is collected from the
-        # same CycleView the rules judge -- a second replay, but the cheap one
-        # (no rules, no cycle records)
-        trace = control_trace(prog, arch, model)
+        # CycleViews of the replay the metrics were read from, where the page computed them
+        shared = evaluation and ev_block is not evaluation and "error" not in ev_block
+        trace = collected.trace(prog, arch) if shared else control_trace(prog, arch, model)
     ctl: dict | None = None
     if include_control and trace is not None:
         ctl = trace.to_json()
@@ -7321,7 +7324,7 @@ def render_html(
                             control=control, provenance=provenance,
                             template_stems=template_stems, metal=metal,
                             source=source, tech=tech,
-                            evaluation=evaluation or (evaluation_view(arch, prog, model, noise) if noise else True))
+                            evaluation=evaluation or True, noise=noise)
     view["open_pane"] = open_pane
     if ruleset:
         # absent unless given, so every other page is byte-identical to before

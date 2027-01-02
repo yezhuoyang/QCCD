@@ -914,6 +914,8 @@ def replay(
                         c2lr=facts,
                         chain=chain_step,
                         background=under,
+                        entails={} if c2lr_step is not None else
+                                {p.ion: charged for p, (charged, _) in zip(sub, implied)},
                     )
                     if on_cycle is not None:
                         on_cycle(view)

@@ -220,6 +220,10 @@ class CycleView:
     #: that opens one, on every cycle under it and on the barrier that closes it; None on every
     #: other cycle, which is every cycle of a programme without one.
     background: object = None
+    #: On a transport cycle, the splits and merges the clock charged each ion's move
+    #: (`qccd.verify.replay.move_entails`); empty on every other cycle and on a C2LR step,
+    #: which is one primitive.
+    entails: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
     def gate_sites(self) -> tuple[str, ...]:
         """Where the gates of this instruction actually happen.

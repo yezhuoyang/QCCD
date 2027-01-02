@@ -223,40 +223,6 @@ class Heat(_AbcMapping):
     __hash__ = None
 
 
-def _move_tables(arch):
-    """The replay's tables for `move_entails`: the conveyor nodes and each spur's rails."""
-    from ..verify.rules import conveyor_nodes, rails_to_loop
-
-    dev = arch.device
-    conveyor = conveyor_nodes(dev)
-    return conveyor, {n: rails_to_loop(dev, conveyor, n) for n in dev.nodes if n not in conveyor}
-
-
-def _view_entails(arch, v, tables) -> dict:
-    """ion -> the splits and merges the clock charges that ion's move in cycle `v`,
-    recomputed with the replay's own rule (`qccd.verify.replay.move_entails`): the class's
-    declaration, a spur off a conveyor, and the chains it leaves and joins."""
-    from types import SimpleNamespace
-
-    from ..verify.replay import move_entails
-
-    if v.instr.type != "simd" or not v.moves:
-        return {}
-    if v.c2lr is not None and v.c2lr.template:
-        # a C2LR step is one waveform priced by its own primitive: the replay charges its
-        # crystals no split or merge, an enter into an occupied leg included
-        return {}
-    by_ion: dict[str, list] = {}
-    for m in v.moves:
-        by_ion.setdefault(m.ion, []).append(m)
-    sub = [SimpleNamespace(ion=i, src=ms[0].src, dst=ms[-1].dst) for i, ms in by_ion.items()]
-    routes = [[m.seg for m in ms] for ms in by_ion.values()]
-    declared = arch.entails(v.instr.cls) if v.instr.cls else ()
-    conveyor, rails = tables
-    return {p.ion: tuple(charged)
-            for p, (charged, _) in zip(sub, move_entails(declared, sub, v.occ_before, routes, conveyor, rails))}
-
-
 def _cycle_depth(moves, charged: dict) -> int:
     """One transport cycle's depth: its longest route, a rail and each split or merge one deep."""
     routes: dict[int, int] = {}
@@ -291,10 +257,12 @@ class _Cycles:
 
 
 def build_run(prog, arch, clock: str = "qccdsim_jones", *, experiment=None, qasm: str | None = None,
-              qubit_map=None, cert: Mapping | None = None, cost_model=None, rules: bool = False, source_parser=None) -> Run:
+              qubit_map=None, cert: Mapping | None = None, cost_model=None, rules: bool = False, source_parser=None,
+              also=None) -> Run:
     """Replay `prog` on `arch` under the clock (an operating-point table, at its fastest
     points) and build the run.  With an experiment, the run also carries its appended
-    readout and the qubit -> ion map the circuit is read through."""
+    readout and the qubit -> ion map the circuit is read through.  `also` is handed every cycle's
+    view too, so that what else a caller reads off the programme needs no replay of its own."""
     from ..arch.c2lr import is_c2lr
     from ..cost.models import corrected_model
     from ..qec.extract import load_arch, load_program, resolve_qubit_map
@@ -316,7 +284,6 @@ def build_run(prog, arch, clock: str = "qccdsim_jones", *, experiment=None, qasm
                 if ion not in ion_ix:
                     ion_ix[ion] = len(ion_order)
                     ion_order.append(ion)
-    tables = _move_tables(arch)
     # KEYED BY THE INSTRUCTION ITSELF, never by its id: the replay hands each view and probe
     # the programme's own instruction objects, and an id is not unique in every programme --
     # Goal 3's Grid programmes reuse 0..41 -- so an id key merged a later instruction's
@@ -345,6 +312,8 @@ def build_run(prog, arch, clock: str = "qccdsim_jones", *, experiment=None, qasm
         return d
 
     def on_cycle(v) -> None:
+        if also is not None:
+            also(v)
         c = cyc.get(id(v.instr))
         if c is None:
             c = cyc[id(v.instr)] = _Cycles(keep(v.pos_before, "pos"), keep(v.occ_before, "occ"))
@@ -357,10 +326,9 @@ def build_run(prog, arch, clock: str = "qccdsim_jones", *, experiment=None, qasm
         if v.instr.type == "barrier":
             pass                                 # a wait: no machine step of its own
         elif v.instr.type == "simd":
-            charged = _view_entails(arch, v, tables)
-            for ion, ch in charged.items():
+            for ion, ch in v.entails.items():
                 c.entails.setdefault(ion, []).extend(ch)
-            c.depth += _cycle_depth(v.moves, charged)
+            c.depth += _cycle_depth(v.moves, v.entails)
         else:
             c.depth += 1
             if on_c2lr and v.instr.type == "gate":
