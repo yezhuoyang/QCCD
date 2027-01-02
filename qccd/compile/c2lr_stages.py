@@ -219,7 +219,7 @@ def check_manifest(doc: Mapping, *, circuit_path, arch_path, expanded_arch_path,
     arch = Architecture.from_json(json.loads(Path(arch_path).read_text(encoding="utf-8")))
     _require(is_c2lr(arch), f"{arch.name} does not declare C2LR control")
     legs = set(geometry(arch).legs)
-    program = TSIR.from_json(json.loads(Path(program_path).read_text(encoding="utf-8")))
+    program = TSIR.load(program_path)
     _require(not validate_program(program), "serialized executable has invalid TSIR structure")
     source = source_circuit(qccdc, circuit_path)
 
