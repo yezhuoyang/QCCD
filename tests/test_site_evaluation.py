@@ -18,9 +18,9 @@ pytest.importorskip("qccd.site.evaluation", reason="the site package is not in t
 
 @pytest.fixture(scope="module")
 def page_html() -> str:
-    from qccd.site import build, shell
+    from qccd.site import machinesvg, shell
     from qccd.site.evaluation import page
-    return page(shell.PAGE, shell.STYLE, device_svg=build.device_svg)
+    return page(shell.PAGE, shell.STYLE, device_svg=machinesvg.device_svg)
 
 
 def test_every_metric_and_channel_a_page_can_show_has_a_card(page_html):

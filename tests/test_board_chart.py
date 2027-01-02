@@ -9,7 +9,7 @@ import re
 import pytest
 
 from qccd.site import board_texts, chartpage
-from qccd.site.build import tasks
+from qccd.site.boardrows import tasks
 
 BOARDS = {t["id"]: t for t in tasks() if t["all_rows"]}
 

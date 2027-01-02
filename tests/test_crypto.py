@@ -233,7 +233,7 @@ def test_the_bar_names_the_section_and_architecture_beside_it():
 
 def test_the_leaderboard_is_its_own_entry_of_the_bar():
     """The user, 2026-12-10: "Please don't put Leaderboard in Break Crypto"."""
-    from qccd.site import build
+    from qccd.site import homepage
     nav = _bar()
     # QEC (Co-Design Research until 2026-12-14) is for signed-in readers (the user, 2026-12-12), so the bar's
     # own text does not name it: the accounts service gives a signed-in reader the link, as a line of the
@@ -244,8 +244,8 @@ def test_the_leaderboard_is_its_own_entry_of_the_bar():
     assert link["title"] == "QEC" and link["part"] == "board"
     assert f'class="sn-mbtn" href="__ROOT__research/" data-part="{link["menu"]}"' in nav
     assert f'data-part="{link["bar"]}"' in nav and f'data-part="{link["bar"]}"' not in _menu(nav, "site:learn")
-    assert any(key == "board" for key, *_ in build.PARTS)               # still a part of the site of its own
-    src = (ROOT / "qccd" / "site" / "build.py").read_text(encoding="utf-8")
+    assert any(key == "board" for key, *_ in homepage.PARTS)               # still a part of the site of its own
+    src = (ROOT / "qccd" / "site" / "boardindex.py").read_text(encoding="utf-8")
     assert "Break Crypto</a> &rsaquo; the leaderboards" not in src       # no breadcrumb puts it under the section
     body = site.index_body(cg.catalogue())
     assert "board/" not in body, "Break Crypto lists or links the leaderboards"
