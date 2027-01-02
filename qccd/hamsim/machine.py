@@ -236,7 +236,7 @@ def _rule_set(family: str, rules: str | None = None):
 def _verdict(work: Path, family: str, rules: str | None = None):
     """The point's programme judged by its rule set."""
     from qccd.ruleset import check, legacy_config
-    from qccd.ruleset.compile import circuit_of_certificate
+    from qccd.ruleset.model import circuit_of_certificate
     from qccd.ruleset.programme import programme_execution
     arch, prog, cert, model = _loaded(work)
     rs = _rule_set(family, rules)

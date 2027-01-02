@@ -13,7 +13,12 @@ from .pipeline import CompilePolicy, CompileResult, compile_code
 from .programs import BUILDERS, build, from_deck, odd_even, rotate, walk
 from .uniform import SplitRecord, UniformReport, make_uniform
 
+#: what a compiler exits with for a circuit and machine it does not compile (the contract
+#: `qccd.compiler@1`, `qccd/bench/contract.py`): the pair costs it coverage, not eligibility
+REFUSED_EXIT = 4
+
 __all__ = [
+    "REFUSED_EXIT",
     "ION_LOSS_ROUND_TRIPS",
     "CoolingPolicy",
     "CoolingResult",
