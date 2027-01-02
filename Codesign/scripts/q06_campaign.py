@@ -44,6 +44,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from qccd.arch import load  # noqa: E402
+from qccd.arch.expanded import write as write_expanded  # noqa: E402
 from qccd.arch.generators import _ring_slots  # noqa: E402
 from qccd.cost import corrected_model, t2_metrics  # noqa: E402
 from qccd.ir.tsir import TSIR, iter_pairs  # noqa: E402
@@ -402,7 +403,7 @@ def point(out: Path, geom: dict, A: int, compiler: str = "bridge", *, steady: bo
         return row
     exp = out / f"{name}.expanded.json"
     if not exp.exists():
-        sh([sys.executable, BRIDGE / "export_arch.py", arch_path, "-o", exp])
+        write_expanded(load(arch_path), exp)
 
     qasm = out / f"{tag}.qasm"
     gen = [sys.executable, BRIDGE / "gen_bb144.py", "-o", qasm]

@@ -40,6 +40,7 @@ sys.path.insert(0, str(ROOT / "Codesign" / "scripts"))
 
 from q06_campaign import broadcast_use, score  # noqa: E402
 from qccd.arch import load  # noqa: E402
+from qccd.arch.expanded import write as write_expanded  # noqa: E402
 from qccd.codes.bb import gross_code  # noqa: E402
 from qccd.ir.tsir import TSIR  # noqa: E402
 
@@ -177,7 +178,7 @@ def compile_and_score(out: Path, key: str, arch_p: Path, qasm: Path, init: dict 
     # the compiler reads the EXPANDED document (per-node degrees computed by the exporter);
     # the Python side reads the source document
     expanded = arch_p.with_name(arch_p.name.replace(".arch.json", ".expanded.json"))
-    sh([sys.executable, BRIDGE / "export_arch.py", arch_p, "-o", expanded])
+    write_expanded(load(arch_p), expanded)
     cmd = [QCCDC, "compile", qasm, "--arch", expanded, "-o", prefix, "--no-rotate"]
     if init:
         pl = out / f"{key}.placement.json"

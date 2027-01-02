@@ -32,6 +32,7 @@ import re
 from pathlib import Path
 from typing import Mapping
 
+from ..arch import expanded, load as load_arch
 from ..jsonsafe import canonical_bytes, strict_loads
 from .bundle import _FILE_LIMITS as PROGRAM_LIMITS
 from ..releases import board_device
@@ -237,11 +238,7 @@ class RunsMixin:
         (work / "device.arch.json").write_text(json.dumps(device), encoding="utf-8")
         (work / "circuit.qasm").write_text(qasm, encoding="utf-8")
         self._progress(jid, "export", "expanding the machine for the compiler")
-        ex = run_limited([tc.python, tc.bridge / "export_arch.py", work / "device.arch.json", "-o",
-                          work / "device.expanded.json"], cwd=work, timeout=300, cancel=cancel)
-        if not ex.ok:
-            return {"_status": "cancelled" if ex.status == "cancelled" else "failed",
-                    "summary": "exporting the design for the compiler failed", "log": (ex.stderr or ex.stdout)[-2000:]}
+        expanded.write(load_arch(work / "device.arch.json"), work / "device.expanded.json")
         modes = ([mode] if mode not in ("auto", "qccdcert")
                  else (["rotate", "compile"] if closed_loops(r.arch) else ["compile"]))
         from ..arch.c2lr import is_c2lr
