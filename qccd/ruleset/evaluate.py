@@ -111,10 +111,6 @@ class Report:
         return out
 
 
-class _Stop(Exception):
-    pass
-
-
 #: Words read off a per-key timeline of the execution, `f(x, t)`: the instants pruning judges
 #: an `(x, t)` pair only where x's value changed (`Evaluator._instants_pair`).
 TIMELINE_TERMS = ("occupancy", "position", "entered")

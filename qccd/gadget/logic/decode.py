@@ -107,27 +107,3 @@ def lookup_table(exp, *, max_entries: int = 4096) -> dict:
         "their logical effect" if clashes else
         "a fault with no syndrome at all flips a logical observable")
     return report
-
-
-def reaction_time(op_duration_us: float, last_measurement_us: float, *,
-                  latency: dict | None = None) -> dict:
-    """When a decision that depends on an op's measurements can be acted on.
-
-    The reaction time of the literature (Walking Cat, 2604.19481) is the interval from the
-    last measurement a decision depends on to the decoded result being available.  Here it
-    is the wire to the decoder, the lookup, the write into the memory, and the wire that
-    carries the guard back."""
-    L = dict(LATENCY, **(latency or {}))
-    out = L["link_us"] + L["lookup_us"] + L["write_us"]
-    return {
-        "last_measurement_us": round(last_measurement_us, 3),
-        "op_ends_us": round(op_duration_us, 3),
-        "decoded_us": round(last_measurement_us + out, 3),
-        "guard_ready_us": round(last_measurement_us + out + L["resolve_us"]
-                                + L["decision_us"], 3),
-        "reaction_us": round(out, 3),
-        "slack_us": round(op_duration_us - last_measurement_us, 3),
-        "note": "the decision is ready this long after the last measurement it depends on; "
-                "if that is less than the time the ions spend leaving the place, the "
-                "decoder costs the schedule nothing",
-    }
