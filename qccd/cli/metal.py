@@ -4,13 +4,22 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..arch import load
 from ..cost import corrected_model
 from ..ir import TSIR
 from ..verify import verify
 from ..viz import render_html
 from ..viz.render import build_view_model
-from .common import ARCH_DIR
+from .common import load_machine
+
+
+def _technology(name: str):
+    """A fabrication technology, by a preset's name or by its file."""
+    from ..phys.tech import load_technology
+
+    try:
+        return load_technology(name)
+    except FileNotFoundError as exc:
+        raise SystemExit(str(exc)) from None
 
 
 def cmd_phys(args) -> int:
@@ -21,10 +30,9 @@ def cmd_phys(args) -> int:
     """
     from ..phys.build import build_layout
     from ..phys.drc import check as drc_check
-    from ..phys.tech import load_technology
 
-    arch = load(ARCH_DIR / f"{args.device}.arch.json")
-    tech = load_technology(args.tech)
+    arch = load_machine(args.device)
+    tech = _technology(args.tech)
     layout = build_layout(arch, tech)
     summary = layout.summary()
 
@@ -80,10 +88,9 @@ def cmd_gds(args) -> int:
     """Write the derived electrodes as GDSII, which a fab tool can open."""
     from ..phys.build import build_layout
     from ..phys.gds import read_gds, write_gds
-    from ..phys.tech import load_technology
 
-    arch = load(ARCH_DIR / f"{args.device}.arch.json")
-    tech = load_technology(args.tech)
+    arch = load_machine(args.device)
+    tech = _technology(args.tech)
     layout = build_layout(arch, tech)
     out = Path(args.out or f"{args.device}.gds")
     write_gds(layout, out, name=args.name)
