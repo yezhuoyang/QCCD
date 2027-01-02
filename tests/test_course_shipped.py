@@ -42,7 +42,7 @@ def test_the_shipped_artifacts_carry_no_path_from_the_machine_that_built_them():
 
 
 def test_without_a_build_directory_the_table_and_the_companion_still_come_out(tmp_path, monkeypatch):
-    from qccd.__main__ import cmd_tutorial
+    from qccd.cli.pages import cmd_tutorial
     from qccd.cost.models import corrected_model
 
     monkeypatch.setattr(course, "MATRIX", tmp_path / "no-build-directory")
