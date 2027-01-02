@@ -363,7 +363,7 @@ def test_the_decoder_is_named_with_its_parameters():
 
 
 def test_every_release_with_a_logical_error_rate_names_a_decoder():
-    from qccd.workspace.tasks import list_releases
+    from qccd.releases import list_releases
     seen = 0
     for rel in list_releases():
         q = rel.manifest.get("qec")

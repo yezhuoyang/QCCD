@@ -1039,7 +1039,7 @@ re-parented): `qccd-official:2ac7e33` plus three things from the commit, everyth
 unchanged. They are `qccd/official/service.py` (`GOALS["goal3"]`, `GET /v1/goals/goal3`: per fixed
 code, each public entry's architecture family read from its device, its time per round over both
 memories and its logical error rate per round; a release that names no `goal` stays in Goal 1),
-`qccd/workspace/tasks.py` (`build_release(goal=)`) and the six releases
+`qccd/releases.py` (`build_release(goal=)`) and the six releases
 `goal3_{surface,color}{3,5,7}_mem@1` (goals/goal3/boards.py). Built ON THE DROPLET, COPY only
 (`/root/img_d89e184`; every file in the image equals `ctx.sha`); 70 layers, `2ac7e33`'s 67 plus
 three. No grader code changed, so no census; the rehearsal ran both images on a copy of the

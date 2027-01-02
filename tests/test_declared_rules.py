@@ -20,7 +20,7 @@ import pytest
 from qccd.official.service import OfficialError, OfficialService, create_app
 from qccd.ruleset import load
 from qccd.ruleset.declared import DeclaredRulesError, changes, load_declared, rules_doc
-from qccd.workspace.tasks import RELEASES_DIR
+from qccd.releases import RELEASES_DIR
 
 HUMAN = {"kind": "human", "id": "cli"}
 
@@ -274,7 +274,7 @@ def test_the_noise_model_prices_a_number_the_device_brought_and_nothing_else_wit
     which is the entry's own and is listed as such."""
     from qccd.arch.device import Architecture
     from qccd.qec.noise import NoiseModel2
-    from qccd.workspace.tasks import find_release, scored_device
+    from qccd.releases import find_release, scored_device
     grid = json.loads((Path(__file__).resolve().parents[1] / "arch" / "grid9x9.arch.json").read_text(encoding="utf-8"))
     grid["primitives"]["junction_cross"]["curve_by_degree"]["5"] = [{"us": 120.0, "quanta": 3.0, "table": "cyclone"}]
     doc, note = scored_device(grid, find_release("surface5xz_mem@1"))

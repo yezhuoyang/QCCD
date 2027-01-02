@@ -77,7 +77,7 @@ def test_a_revision_is_loaded_only_over_its_campaign(tmp_path):
     pytest.importorskip("fastapi")
     from qccd.official.errors import OfficialError
     from qccd.official.service import OfficialService
-    from qccd.workspace.tasks import RELEASES_DIR
+    from qccd.releases import RELEASES_DIR
     svc = OfficialService(f"sqlite:///{tmp_path / 'o.db'}", RELEASES_DIR, tmp_path / "artifacts", kits_dir=tmp_path / "kits")
 
     def refused(m, said):

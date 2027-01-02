@@ -14,7 +14,7 @@ from typing import Mapping, Sequence
 
 from ..arch.template import template_doc
 from ..qec import reproduce as repro
-from ..workspace.tasks import FIXED_BLOCKS, find_release, physics_mismatch
+from ..releases import FIXED_BLOCKS, find_release, physics_mismatch
 from .chartpage import Board, ranked
 
 __all__ = ["about", "memory"]

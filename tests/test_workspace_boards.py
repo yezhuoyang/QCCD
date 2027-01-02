@@ -22,7 +22,7 @@ import pytest
 
 from qccd.workspace.app import Workspace, WorkspaceError
 from qccd.workspace.evaluator import Toolchain
-from qccd.workspace.tasks import ReleaseError, find_board, list_boards
+from qccd.releases import ReleaseError, find_board, list_boards
 
 REPO = Path(__file__).resolve().parents[1]
 TC = Toolchain.discover()

@@ -40,9 +40,9 @@ from typing import Any, Mapping
 
 from .bundle import _FILE_LIMITS as PROGRAM_LIMITS
 from .bundle import BundleError, archive_bundle, read_bundle, write_bundle
-from .jsonsafe import canonical_bytes, digest, strict_loads
+from ..jsonsafe import canonical_bytes, digest, strict_loads
 from .store import dumps, loads
-from .tasks import board_device
+from ..releases import board_device
 
 # The compiler's programmes are read with the limits a submitted bundle's files get
 # (`bundle._FILE_LIMITS`), not the general default: a canonicalised bb144 round is 15,223
@@ -106,7 +106,7 @@ class ResultsMixin:
     def board(self, ref: str | None = None):
         """A board (task release) by its title or short name; none named: the workspace's default."""
         from .core import WorkspaceError
-        from .tasks import ReleaseError, find_board
+        from ..releases import ReleaseError, find_board
         if not ref:
             return self.release
         try:
@@ -115,7 +115,7 @@ class ResultsMixin:
             raise WorkspaceError("unknown_board", str(exc), status=404) from None
 
     def boards(self) -> list:
-        from .tasks import list_boards
+        from ..releases import list_boards
         return [b.board() for b in list_boards(getattr(self, "release_dirs", None))]
 
     # ------------------------------------------------------------------ jobs
@@ -652,7 +652,7 @@ class ResultsMixin:
     def _bundle_board(self, bundle_dir: Path):
         """The board a frozen bundle was made for -- the exact release its manifest names, digest checked."""
         from .core import WorkspaceError
-        from .tasks import ReleaseError, find_release
+        from ..releases import ReleaseError, find_release
         task = (read_bundle(bundle_dir).manifest.get("task") or {})
         try:
             rel = find_release(task.get("id") or self.release.id, getattr(self, "release_dirs", None))
@@ -848,7 +848,7 @@ class ResultsMixin:
         return out
 
     def _board_title(self, release_id: str) -> str:
-        from .tasks import ReleaseError, find_release
+        from ..releases import ReleaseError, find_release
         try:
             return find_release(release_id, getattr(self, "release_dirs", None)).title
         except ReleaseError:

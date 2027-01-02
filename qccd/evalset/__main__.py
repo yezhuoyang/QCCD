@@ -79,7 +79,7 @@ def main(argv=None) -> int:
     if a.cmd == "agree":
         from ..qec import MemoryExperiment
         from ..qec.extract import extract, load_arch, load_program
-        from ..workspace.tasks import find_release
+        from ..releases import find_release
         from .bundle import open_bundle
         from .compare import same_circuit
         ev = load("goal1")

@@ -32,7 +32,7 @@ from qccd.api import Machine
 from qccd.compile.c2lr_router import (Refused, compile_c2lr, compile_with_router, layers, parse_qasm)
 from qccd.cost.models import corrected_model
 from qccd.verify import verify
-from qccd.workspace.tasks import find_release
+from qccd.releases import find_release
 
 ROOT = Path(__file__).resolve().parents[1]
 BRIDGE = ROOT / "Compiler" / "bridge"
@@ -306,7 +306,7 @@ def test_the_metrics_count_a_swap_or_stay_step_as_transport():
 def test_the_grader_judges_a_release_by_the_rule_set_it_declares(tmp_path):
     from qccd.ruleset import legacy_config, load
     from qccd.workspace.evaluator import ALLOWED_PARTIAL, _Stage, _rules_stage
-    from qccd.workspace.tasks import TaskRelease
+    from qccd.releases import TaskRelease
     assert legacy_config(load("c2lr-demonstrated")) == {"c2lr_forms": ("diagonal",)}
     assert "C8" in ALLOWED_PARTIAL
     m = Machine.c2lr_grid(3, 3)
@@ -349,7 +349,7 @@ C2LR_BOARDS = ["c2lr_rep5_mem_basr@1", "c2lr_rep5_mem_ybba@1", "c2lr_surface3_me
 def test_the_c2lr_boards_are_their_shuttle_boards_experiments_on_their_own_track():
     from qccd.arch.template import template_doc
     from qccd.arch.c2lr import c2lr_primitives
-    from qccd.workspace.tasks import physics_mismatch
+    from qccd.releases import physics_mismatch
     for rid in C2LR_BOARDS:
         rel = find_release(rid)
         base = find_release(rel.manifest["task"].split("_", 1)[1].rsplit("_", 1)[0] + "@1")
@@ -371,7 +371,7 @@ def test_the_c2lr_boards_are_their_shuttle_boards_experiments_on_their_own_track
 
 def test_the_service_serves_the_track_and_no_goal_ranks_it(tmp_path):
     from qccd.official.service import OfficialError, OfficialService
-    from qccd.workspace.tasks import RELEASES_DIR
+    from qccd.releases import RELEASES_DIR
     svc = OfficialService(f"sqlite:///{tmp_path / 'o.db'}", RELEASES_DIR, tmp_path / "artifacts")
     t = svc.track_board("c2lr")
     assert [b["release"] for b in t["boards"]] == C2LR_BOARDS

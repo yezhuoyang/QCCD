@@ -32,11 +32,11 @@ from typing import Any, Iterable, Mapping
 
 from .design import (DesignRefused, DesignState, Replayed, base_from_arch, diff_designs,
                      empty_design, entities, entity_summary, replay, touched_entities)
-from .jsonsafe import canonical_text, digest
+from ..jsonsafe import canonical_text, digest
 from .operations import OperationError, compile_operations, describe_operations
 from .store import Store, dumps, loads
-from .tasks import (DEFAULT_BOARD, LOCK_NAME, TaskRelease, find_release, physics_mismatch,
-                    read_lock, scored_device, write_lock)
+from ..releases import DEFAULT_BOARD, TaskRelease, find_release, physics_mismatch, scored_device
+from .lock import LOCK_NAME, read_lock, write_lock
 
 __all__ = ["WorkspaceCore", "WorkspaceError", "new_id", "CONTRACT_VERSION"]
 
@@ -827,7 +827,7 @@ class WorkspaceCore:
         of the mirror) into the live workspace -- as a change set, so the same validation,
         protection and conflict rules apply.  A file made from an older revision than the
         current head is a conflict: raw file edits never overwrite newer UI edits."""
-        from .jsonsafe import strict_loads
+        from ..jsonsafe import strict_loads
         p = Path(path).resolve()
         if not p.is_file():
             raise WorkspaceError("not_found", f"{p} does not exist", status=404)

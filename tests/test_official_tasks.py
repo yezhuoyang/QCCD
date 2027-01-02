@@ -25,7 +25,7 @@ from qccd.official import campaigns as C  # noqa: E402
 from qccd.official.accounts import sign_grant  # noqa: E402
 from qccd.official.service import OfficialError, OfficialService, create_app  # noqa: E402
 from qccd.qec.decode import per_round, wilson  # noqa: E402
-from qccd.workspace.tasks import RELEASES_DIR  # noqa: E402
+from qccd.releases import RELEASES_DIR  # noqa: E402
 
 SECRET = "t" * 40
 STIM_A, STIM_A_RZZ, STIM_B = "a" * 64, "d" * 64, "b" * 64

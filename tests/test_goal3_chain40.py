@@ -300,7 +300,7 @@ def test_the_server_keeps_recorded_rows_and_has_nothing_to_claim(manifest, tmp_p
     pytest.importorskip("fastapi")
     from qccd.official.errors import OfficialError
     from qccd.official.service import OfficialService
-    from qccd.workspace.tasks import RELEASES_DIR
+    from qccd.releases import RELEASES_DIR
     board = json.loads((ROOT / "tests" / "fixtures" / "goal3_campaign.json").read_text(encoding="utf-8"))
     svc = OfficialService(f"sqlite:///{tmp_path / 'o.db'}", RELEASES_DIR, tmp_path / "artifacts", kits_dir=tmp_path / "kits")
     svc.add_campaign(copy.deepcopy(board))
