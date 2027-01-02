@@ -242,6 +242,43 @@ round of error correction included. Wires
 are ions. A `shift` is a relabelling of which ion stands where, since it is transport and no
 gate.
 
+`qec_level` (logical circuit to operations on the code). The logical circuit says `cx A, B;`
+and leaves the rest to the protocol. This pass writes out what that instruction is on the code,
+in order and in full, one operation on whole blocks a line, each line led by the kind of
+operation it is, as LogicQ's lowered form does:
+
+```
+repeat 100 {
+  transversal cx A, B;
+  extraction syndrome A;
+  extraction syndrome B;
+  star rz(0.02) B {
+    prepare |+⟩ B_R;
+    extraction syndrome B_R;
+    rotate zrot(-0.424405) B_R;  // 18 rotations
+    extraction syndrome B_R;
+    postselect sx, sz;
+    transversal cx B, B_R;
+    measure Z B_R -> m;
+    retry rz(0.04) B on odd rows of m;
+  }
+  extraction syndrome B;
+  automorphism shift(2, 0) A;
+  extraction syndrome A;
+  ...
+}
+```
+
+A protocol of one piece (a transversal gate, an automorphism, an extraction) is one line. A
+protocol that is not (the small rotation) holds its steps between braces, one for each
+top-level statement of its protocol that does something. The round of error correction that
+ends every instruction, which a logical circuit never writes, is a line here. Nobody writes
+this program: it is computed from the two texts (`QecProgram.outline` gives one instruction's
+steps), and every physical operation of the step belongs to exactly one of its lines (by the
+top-level statement that wrote it, `Op.top`). So a machine that runs the step is always on one
+line of it. The code has no lattice surgery today; a protocol that used it would be a line
+here in the same way.
+
 `align` (protocol to compiled circuit). The syndrome protocol's expansion is set against the
 circuit the machine was compiled from. Its CNOTs must be the protocol's, in order, on the same
 qubits. This is the L4 check, and it gives each circuit operation the protocol line it comes
@@ -305,6 +342,16 @@ Pointing at a highlighted word opens its card (what it is, what it means, how it
 a click keeps the card open. A test fails when a highlighted word has no card. The Hamiltonian is
 shown as math (`stack.math_line`); **Edit** shows its text.
 
+The QEC column holds two texts. The **QEC program** stands first: the logical circuit lowered
+to the code (`qec_level`, drawn by `stack.level`), every line led by its kind as a tag in that
+kind's colour. Under it, under a head that folds, are the **protocols** that define its words.
+A line of the program is linked up to the logical line it comes from and down to the protocol
+lines that write it and that it performs; a click lights both. On a page whose machine runs a
+whole step, the amber lines are the operations on the code that the machine is executing, and
+the text follows them; a click on a line takes the animation to the first machine instruction
+that performs it. On a page whose machine runs one round, the amber lines are the rounds that
+end the instructions of the block the circuit is at.
+
 Under the Hamiltonian's text stand two views read from the same programs, each of which folds:
 
 - **Written out** (`stack.concrete`): the Hamiltonian on its lattice, every Pauli product with its
@@ -360,8 +407,9 @@ that list.
 ## Toward LogicQ
 
 Taken from LogicQ already: the code declaration `code NAME as Family { ...; params = (n, k, d); }`,
-logical qubits as `A[r]`, and the vocabulary of its mixed IR for what a protocol is
-(`transversal`, `automorphism`, a magic-free rotation).
+logical qubits as `A[r]`, the vocabulary of its mixed IR for what a protocol is
+(`transversal`, `automorphism`, a magic-free rotation), and the form of its lowered program:
+the logical circuit as a list of operations on the code, each led by its kind (`qec_level`).
 
 Not yet LogicQ:
 

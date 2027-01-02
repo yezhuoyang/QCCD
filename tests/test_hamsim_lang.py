@@ -223,8 +223,8 @@ def test_the_payload_links_the_layers_line_to_line(ring):
     qasm = syndrome.memory_experiment(cg.ENTRIES[0].code, rounds=1, basis="Z").qasm
     ops = stack.circuit_ops(qasm)
     P = stack.payload(ring, ops, machine="Cyclone x")
-    assert [L["id"] for L in P["layers"]] == ["ham", "lq", "qec"]
-    for L in P["layers"]:
+    assert [L["id"] for L in P["layers"]] == ["ham", "lq", "qec", "low"]
+    for L in P["layers"][:3]:
         text = stack.read({"ham": PUBLISHED[0][0], "lq": PUBLISHED[0][1], "qec": PUBLISHED[0][2]}[L["id"]])
         assert "\n".join("".join(t for _, t in spans) for spans in L["lines"]) == text      # the text itself, nothing lost
         assert L["checks"] and all(c["ok"] for c in L["checks"])
@@ -315,7 +315,7 @@ def test_a_design_page_carries_its_layers_and_every_other_page_is_unchanged(tmp_
     assert '"check":"../check/worker.js"' in checked.replace('": "', '":"')
     assert f'<meta name="qccd-page" content="{R.page_stamp()}">' in page and f'content="{R.page_stamp()}"' in plain
     data = json.loads(re.search(r'<script id="data" type="application/json">(.*?)</script>', page, re.S).group(1))
-    assert [L["id"] for L in data["layers"]["layers"]] == ["ham", "lq", "qec"]
+    assert [L["id"] for L in data["layers"]["layers"]] == ["ham", "lq", "qec", "low"]
     # the layers are an addition after everything else: without them the page is the page it was
     blob = re.compile(r'<script id="data" type="application/json">.*?</script>', re.S)
     stripped = page[:page.index('<meta name="qccd-page-layers"')] + page[page.rindex("\n</body>"):]
@@ -692,7 +692,7 @@ def test_the_circuit_has_a_position_and_play_passes_every_block(ring):
     js = (ROOT / "qccd" / "viz" / "js" / "layers.js").read_text(encoding="utf-8")
     ad = js.split("function studio(S0) {")[1]
     for piece in ("let ORDER = [], POS = -1", "function advance()", "function dwell()", "function arrive()", "function roundEnd()", "function jump(line)",
-                  "const basePlay = playBtn.onclick;", "W.setCursor({qec: q && animated() ? [q] : [], lq: ORDER[POS].lines}, follow);",
+                  "const basePlay = playBtn.onclick;", "W.setCursor({qec: q && on ? [q] : [], low: lowOf(ORDER[POS].lines, on ? S.compiled : ''), lq: ORDER[POS].lines}, follow);",
                   "else if (layer === 'lq') jump(line);", "POS = nextAnimated();"):
         assert piece in ad, piece
     # a page with no animated block keeps the old behaviour, and the reader is told what is not animated
@@ -716,8 +716,8 @@ def test_on_a_whole_step_the_amber_block_is_what_the_machine_executes():
     for piece in ("STEP = D.step && D.step.on ? D.step : null;", "if (!S.flow || !S.machine || STEP) return;",
                   "a.add(STEP.lq[k]);", "if (FIRSTLQ[STEP.lq[k]] === undefined) FIRSTLQ[STEP.lq[k]] = i;",
                   "if (got[k] === need[k]) share[STEP.lq[k]][0]++;", "STEP.share = share;",
-                  "W.setCursor({qec: FQ[frame] || [], lq: FL[frame] && FL[frame].length ? FL[frame] : start}, follow);",
-                  "else if (layer === 'lq' && STEP) { if (FIRSTLQ[line] !== undefined) seek(FIRSTLQ[line]); }",
+                  "W.setCursor({qec: FQ[frame] || [], low: FW[frame] || [], lq: FL[frame] && FL[frame].length ? FL[frame] : start}, follow);",
+                  "else if (layer === 'lq' && STEP) toFirst([line], FIRSTLQ);",
                   "onBlock(lines) {", "prepare(D) { index(D); }",
                   "S0.step ? {step: {registers: S0.step.registers}} : {}"):
         assert piece in ad, piece
@@ -755,6 +755,103 @@ def test_a_steps_page_ends_with_its_first_rotation_block():
     none = {**layers, "flow": {"nodes": [{"tag": "prep", "lines": [1]}]}}
     assert mc.step_frames(prog, source, none, 100) == 7 and mc.step_frames(prog, source, none, 5) == 5
     assert 20000 <= mc.STEP_FRAMES <= 40000
+
+
+def test_the_logical_circuit_is_lowered_to_the_code(ring):
+    """The project lead, 2026-12-10: "QEC protocols just define the code, we should also show the
+    logic program lowered to QEC layer, where syndrome extraction / lattice surgery / transversal
+    gate are explicit, at this layer.  Just like LogicQ, and when the program flows, the
+    corresponding part will be highlighted."  One step of the logical circuit is written out as
+    operations on the code, each line led by its kind, the round that ends every instruction
+    explicit; and every physical operation of the step belongs to exactly one of its lines."""
+    lvl = comp.qec_level(ring.lq, ring.qec)
+    low = stack.level(ring)
+    text = ["".join(x for _, x in spans) for spans in low["layer"]["lines"]]
+    assert len(text) == len(lvl.rows)
+    assert text[:8] == ["repeat 100 {", "  transversal h A;", "  extraction syndrome A;", "  transversal h B;",
+                        "  extraction syndrome B;", "  transversal cx A, B;", "  extraction syndrome A;",
+                        "  extraction syndrome B;"]
+    # a small rotation holds its own steps between braces; the round that ends it comes after them
+    a = text.index("  star rz(0.02) B {")
+    assert [ln.strip().split(" ")[0] for ln in text[a:a + 11]] == ["star", "prepare", "extraction", "rotate", "extraction", "postselect",
+                                                                  "transversal", "measure", "retry", "}", "extraction"]
+    assert text[a + 6] == "    transversal cx B, B_R;" and text[a + 10] == "  extraction syndrome B;" and text[-1] == "}"
+    assert text[a + 3] == "    rotate zrot(-0.424405) B_R;  // 18 rotations" and text[a + 8] == "    retry rz(0.04) B on odd rows of m;"
+    assert "  automorphism shift(2, 0) A;" in text
+    # no line of the logical circuit writes a round; every instruction of the lowered program ends with one
+    assert "syndrome" not in "\n".join(ln for ln in ring.texts["lq"].split("\n") if not ln.lstrip().startswith("//"))
+    for k, ins in enumerate(ring.lq.body):
+        mine = [lvl.rows[n - 1][2] for n in lvl.of(k)]
+        assert mine[0].name == ins.name and mine[0].blocks == ins.blocks and mine[-1].kind == "extraction"
+        assert {s.blocks[0] for s in mine if not isinstance(s, str) and s.kind == "extraction" and len(s.lines) == 2
+                and s.blocks[0] in ins.blocks} == set(ins.blocks)
+    # every physical operation belongs to one line, and that line says what it is
+    sc = comp.step_circuit(ring.lowered(), ring.qec)
+    assert len(sc.tops) == len(sc.ops) == 34620
+    at = [lvl.at[(k, t)] for (k, _), t in zip(sc.owner, sc.tops)]
+    kinds = {}
+    for n, (gate, _, _) in zip(at, sc.ops):
+        kinds.setdefault(lvl.rows[n - 1][2].kind, set()).add(gate)
+    assert kinds["transversal"] == {"cx", "h", "s", "sdg"} and kinds["extraction"] == {"reset", "h", "cx", "measure"}
+    assert kinds["prepare"] == {"reset", "h"} and kinds["measure"] == {"measure"} and "rz" in kinds["rotate"]
+    assert set(kinds) == {"transversal", "extraction", "prepare", "rotate", "measure"}      # a shift is transport: no gate
+    assert at == sorted(at)                                    # the step runs down the program, never back
+    n = ring.qec.code.n
+    assert sum(1 for x in at if x == 2) == n and text[1] == "  transversal h A;"
+    # an outline is the protocol's own statements: every operation of the expansion in one step
+    for name, blocks, numbers in (("cx", ["A", "B"], []), ("rz", ["B"], [0.02]), ("shift", ["A"], [2, 0]), ("syndrome", ["A"], [])):
+        steps = ring.qec.outline(name, blocks, numbers)
+        tops = [t for s in steps for t in (s.tops if not s.body else [t for b in s.body for t in b.tops])]
+        assert len(tops) == len(set(tops)) and {o.top for o in ring.qec.expand(name, blocks, numbers)} <= set(tops)
+    # the page: the program stands over the protocols, linked to the circuit above and the protocols below
+    P = stack.payload(ring)
+    L = P["layers"][-1]
+    assert (L["id"], L["over"], L["title"], L["under"]) == ("low", "qec", "QEC program", "Protocols") and L["checks"] == []
+    words = {x for spans in L["lines"] for cls, x in spans if cls and cls not in ("com", "num")}
+    assert words >= {"repeat", "transversal", "extraction", "automorphism", "star", "prepare", "rotate", "measure", "postselect",
+                     "retry", "cx", "h", "rz", "shift", "syndrome", "zrot"} and words <= set(L["notes"])
+    assert {L["notes"][w]["k"] for w in ("transversal", "extraction", "automorphism", "star")} == {"gate", "ec", "move", "rot"}
+    cx = next(i for i in ring.lq.body if i.name == "cx")
+    assert P["links"]["lq:low"][str(cx.line)][:3] == [6, 7, 8]
+    spans = P["protocols"]
+    assert P["links"]["low:qec"]["6"] == [spans["cx"][0]] and P["links"]["low:qec"]["7"][1] == spans["syndrome"][0]
+    assert spans["cx"][0] < P["links"]["low:qec"]["7"][0] <= spans["cx"][1]            # the call, inside cx's protocol
+    assert set(L["end"].values()) == {"syndrome"} and all(text[int(n) - 1].startswith("  extraction ") for n in L["end"])
+    assert L["starts"][:3] == [2, 4, 6] and len(L["starts"]) == len(ring.lq.body)
+    # on a page whose machine runs the step, every operation has its line of this program
+    S = stack.payload(ring, [(g, q, [a] if a is not None else []) for g, q, a in sc.ops], compiled="step", machine="x",
+                      step={"registers": [list(r) for r in sc.registers]})["step"]
+    assert S["on"] and S["low"] == at
+    # a circuit that is not read has no lowered program, and the page is the three texts
+    broken = stack.payload(_edited(ring, lq=ring.texts["lq"].replace("cx A, B;", "cx A B;", 1)))
+    assert [x["id"] for x in broken["layers"]] == ["ham", "lq", "qec"] and "lq:low" not in broken["links"]
+
+
+def test_the_qec_program_stands_over_its_protocols_and_follows_the_machine():
+    """What the Layers view does with the lowered program: it is a layer drawn in the QEC column
+    over the protocols, its lines light with the operations the machine executes, and a click on
+    one takes the animation to the first instruction that performs it."""
+    js = (ROOT / "qccd" / "viz" / "js" / "layers.js").read_text(encoding="utf-8")
+    css = (ROOT / "qccd" / "viz" / "js" / "layers.css").read_text(encoding="utf-8")
+    for piece in ("for (const l of S.layers) if (l.over && BY[l.over] && !BY[l.over].over) HOST[l.id] = l.over;",
+                  "const COLS = OWN.concat(extra.map((x) => x.id));",
+                  "[].concat.apply([], OWN.map((k) => overOf(k).concat([k]))).forEach((k, i) => { ORDER[k] = i; });",
+                  "'<div class=\"ly-half ly-half-over\"><div class=\"ly-lines\" data-layer=\"' + h + '\"></div></div>'",
+                  "secHead('under-' + k, esc(T.under || L.title), esc(T.under_sub || L.file), 'ly-half')",
+                  "(g0.has(ln) ? ' ly-g0' : '')",
+                  # the animation's own lines, frame by frame, and the first frame of each
+                  "if (STEP.low) c.add(STEP.low[k]);", "FL.push(lq); FQ.push(qec); FW.push(low);",
+                  "if (STEP.low && FIRSTLOW[STEP.low[k]] === undefined) FIRSTLOW[STEP.low[k]] = i;",
+                  "else if (layer === 'low' && STEP) { if (!toFirst([line], FIRSTLOW)) toFirst(x.lq || [], FIRSTLQ); }",
+                  "else if (layer === 'low' && x.lq && x.lq.length) jump(x.lq[0]);",
+                  # on a page whose machine runs one round: the rounds that end the block's instructions
+                  "function lowOf(lines, only) {",
+                  # a text follows the animation when its executing lines change
+                  "if (ls.length && chosen.has(colOf(k)) && !SEL && (follow === true || (follow && key !== SEEN[k]))) inView(k, ls[0]);",
+                  "if (force || frame !== before) refresh(force ? true : 'moved');"):
+        assert piece in js, piece
+    assert ".ly-half.ly-half-over{" in css and ".ly-t-name{" in css and ".ly-ln.ly-g0{" in css
+    assert ".ly-half.ly-shut{flex:0 0 auto}" in css
 
 
 def test_error_correction_is_in_every_logical_operation_and_not_in_the_circuit(ring):
